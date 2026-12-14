@@ -1,4 +1,5 @@
 // spec/engine/index.md, "Story: Rehearse channel actions in the browser"
+import { Schema as S } from "effect";
 import { isAbsolute, join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { chromium, type BrowserContext, type Page } from "playwright";
@@ -24,12 +25,22 @@ function localOrigin(input: string): string {
   return url.origin;
 }
 
-async function searchTwin(page: Page, { query }: { query: string }) {
+const websiteSearch = S.decodeUnknownSync(S.Struct({
+  query: S.NonEmptyString,
+  searchLabel: S.optionalKey(S.NonEmptyString.check(S.isMaxLength(100), S.isPattern(/^[^\p{Cc}]+$/u))),
+  searchName: S.optionalKey(S.Literals(["q", "search", "search_query"])),
+}));
+
+async function searchTwin(page: Page, input: unknown) {
+  const { query, searchLabel, searchName } = websiteSearch(input);
+  if (!!searchLabel !== !!searchName) throw new Error("Incomplete website search metadata");
   const form = page.getByRole("search");
   const submit = form.getByRole("button", { name: "Search", exact: true });
   if (await submit.getAttribute("data-story") !== 'spec/index.md, "Story: Find and select"' ||
     await submit.getAttribute("data-quint") !== "search") throw new Error("Unexpected website search control");
-  await form.getByLabel("Search", { exact: true }).fill(query);
+  const field = form.getByLabel(searchLabel ?? "Search", { exact: true });
+  if (await field.getAttribute("name") !== (searchName ?? "q")) throw new Error("Unexpected website search field");
+  await field.fill(query);
   await submit.click();
   const status = page.getByRole("status").filter({ hasText: query });
   await status.waitFor({ state: "visible" });

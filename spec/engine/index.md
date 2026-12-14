@@ -561,7 +561,9 @@ continuations bind to the video, ordering and page size.
 ### Only a local simulation may submit to the rehearsal service
 
 On a trusted shared practice site, use a fresh loopback run and only
-fictional fixtures. Check the task before a simulated write. The test
+fictional fixtures. Search using the catalogue's exact label and field.
+Hold a partial description or a mismatched form. For older sites with
+neither field, require the original Search input named q. Check the task before a simulated write. The test
 driver binds a single confirmation to the exact site, run, page version,
 selected item and text. Refuse changes, missing grants and replays.
 Check persisted results in a second context, reset and verify an empty
