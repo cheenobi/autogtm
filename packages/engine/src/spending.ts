@@ -6,6 +6,7 @@ import { queuePressurePaused } from "../gen/engine__marketingPolicy.ts";
 import { active } from "./authority.ts";
 import { day, restrictedLine } from "./contacts.ts";
 import { parse, requireThat } from "./ledger.ts";
+import { reportingMetrics } from "./measurements.ts";
 import { campaignPolicy } from "./policy.ts";
 import { amount, id, type Action, type Tables } from "./records.ts";
 
@@ -81,6 +82,7 @@ export function campaignHealth(tables: Tables, campaign: string, all = tables.ac
   }
   let spentCents = 0;
   const impressions = new Map<string, number>();
+  const measurements = reportingMetrics(tables);
   for (const row of all) {
     const { packet, metrics } = row;
     if (packet.campaign !== campaign || row.state.phase !== "Confirmed") continue;
@@ -91,8 +93,9 @@ export function campaignHealth(tables: Tables, campaign: string, all = tables.ac
     }
     confirmed.set(packet.id, row);
     if (packet.amountCents) {
-      spentCents = add(spentCents, metrics?.spentCents ?? packet.amountCents);
-      impressions.set(packet.id, metrics?.impressions ?? tables.video.find(packet.id)?.views ?? 0);
+      const confirmedMetrics = measurements(row);
+      spentCents = add(spentCents, confirmedMetrics?.spentCents ?? capCharge(packet.amountCents, metrics?.spentCents ?? 0));
+      impressions.set(packet.id, confirmedMetrics?.impressions ?? tables.video.find(packet.id)?.views ?? 0);
     }
   }
   if (impressions.size) {

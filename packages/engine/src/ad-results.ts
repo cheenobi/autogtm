@@ -3,11 +3,13 @@ import { readFileSync } from "node:fs";
 import { Schema as S } from "effect";
 import { adClickBps, adCoverageGap, adReportStop, adReportTotals, adReportWindow } from "../gen/engine.ts";
 import { active } from "./authority.ts";
+import { adReceiptKey } from "./ad-binding.ts";
 import { distributionSource } from "./distribution-check.ts";
 import type { Workspace } from "./engine.ts";
 import { fingerprint, parse, requireThat } from "./ledger.ts";
 import { adStatement as statement, amount, id, type Action } from "./records.ts";
-import { adMeasurement, latestPerformance, observePerformance } from "./report.ts";
+import { adMeasurement, latestPerformance } from "./measurements.ts";
+import { observePerformance } from "./report.ts";
 import { summarizeCost } from "./spending.ts";
 
 const opt = S.optionalKey;
@@ -57,7 +59,7 @@ function rate(row: Reading) {
 function keys(row: Row) {
   return {
     placement: fingerprint(["ad", row.channel, row.adRef]),
-    receipt: fingerprint(["receipt", row.channel, row.receipt]),
+    receipt: adReceiptKey(row.channel, row.receipt),
     proof: fingerprint(["evidence", row.proof]),
   };
 }
@@ -108,6 +110,7 @@ function placementState(w: Workspace, productId: string, at: number, all: Action
       overBudget: daily > limits.daily || monthly > limits.monthly };
   };
   const baseline = costs(actions);
+  const matchesReceipt = tables.adReceipts.verifier();
   const placements = actions.flatMap(action => {
     const target = mapping(action);
     if (!target) return [];
@@ -115,7 +118,7 @@ function placementState(w: Workspace, productId: string, at: number, all: Action
     const { prior, manual } = reading;
     const measuredCents = action.metrics?.spentCents ?? null;
     const ended = at >= target.ends;
-    const gap = adCoverageGap(prior?.through ?? 0, target.ends, at, manual);
+    const gap = matchesReceipt(target) ? adCoverageGap(prior?.through ?? 0, target.ends, at, manual) : "receipt-conflict";
     const missing = gap !== "covered";
     const recommendation = adReportStop(measuredCents ?? 0, target.ceilingCents,
       baseline.overBudget || (measuredCents ?? 0) > limits.perTask, ended, missing || !available);
@@ -145,7 +148,7 @@ export function adResults(w: Workspace, productId: string, value: unknown = {}) 
     const at = w.now();
     const scope = { productId, simulated: w.simulated, currency: "USD" as const };
     const reviews = w.store.collection(productId, "ad-review", reviewed);
-    const claims = w.store.collection("workspace", "ad-claim", hash);
+    const claims = tables.adReceipts.claims;
     const batch = fingerprint([scope, rows]);
     const old = expected && reviews.find(expected);
     if (old) {
@@ -180,6 +183,7 @@ export function adResults(w: Workspace, productId: string, value: unknown = {}) 
       const { proof, receipt, placement: key } = keys(row);
       const owner = fingerprint([scope, row.actionId, row.fingerprint, row.receipt, row.runRef, row.adRef]);
       const holds = placement ? validate(row, placement.target, placement.prior, at) : ["No matching confirmed distribution ad"];
+      if (placement?.gap === "receipt-conflict") holds.push("Confirmation receipt ownership needs reconciliation");
       if (placement?.manual) holds.push("Manual performance history needs reconciliation");
       if ([proof, receipt, key, row.actionId].some(ref => repeated.has(ref))) holds.push("Duplicate placement, receipt or proof in this batch");
       if (claims.find(proof) || proofs.has(row.proof)) holds.push("Proof already recorded");
@@ -198,7 +202,8 @@ export function adResults(w: Workspace, productId: string, value: unknown = {}) 
     const selected = candidates.map(({ row, placement, holds, sample, delta }, i) => {
       const target = placement?.target;
       const lowerBound = (row.mediaCents ?? 0) + (row.otherCents ?? 0);
-      const gap = target ? adCoverageGap(row.through, target.ends, at, !!placement?.manual) : null;
+      const gap = placement?.gap === "receipt-conflict" ? placement.gap :
+        target ? adCoverageGap(row.through, target.ends, at, !!placement?.manual) : null;
       const recommendation = target ? adReportStop(Math.max(placement?.measuredCents ?? 0, lowerBound), target.ceilingCents,
         (projected ?? baseline).overBudget || lowerBound > limits.perTask, at >= target.ends, !!held || !available || gap !== "covered") : "hold-for-review";
       return {

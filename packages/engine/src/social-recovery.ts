@@ -1,7 +1,7 @@
 // spec/engine/index.md, "Story: Publish reviewed social content and reconcile delivery"
 // spec/engine/index.md, "Story: Freeze operations and separate product accounts"
 import { Schema as S } from "effect";
-import { candidateMatches, mayRecover, recoverSocial } from "../gen/engine.ts";
+import { candidateMatches, mayRecover, recoverSocial, socialRecoveryProof } from "../gen/engine.ts";
 import { identity } from "./authority.ts";
 import { distinctXPost, settle } from "./dispatch.ts";
 import type { Workspace } from "./engine.ts";
@@ -87,6 +87,11 @@ export async function readSocial(workspace:Workspace, productId:string, value:un
     const reviewer = "reviewer" in input ? input.reviewer : "provider verification";
     if (pending) {
       requireThat(pendingPublication(current,at),"Another execution holds this action");
+      // spec/engine/index.md, "Recover a publication with independent evidence"
+      const photo = !!packet.imageUrl && current.providerStage === "candidate" && receipt.endsWith(":media:"+published);
+      requireThat(socialRecoveryProof(packet.channel,!!packet.assetHash && !!packet.original,
+        !!packet.videoUrl && !!packet.assetHash && current.providerStage !== "upload",photo),
+        "Social metrics alone cannot confirm publication");
       requireUploadCheckpoint(workspace,current);
       settle(tables,{id:input.id,outcome:"confirmed",evidence:published,reviewer},at,undefined,undefined,published);
     } else if (current.receipt !== published) {
@@ -94,11 +99,6 @@ export async function readSocial(workspace:Workspace, productId:string, value:un
         published.startsWith("xvideo:"+input.postId+":"),"Receipt changed during lookup");
       distinctXPost(tables,input.id,input.postId);
       tables.actions.put(input.id,{...current,receipt:published,result:published},at,"verified legacy X post "+fingerprint(reviewer));
-    }
-    const resolved = tables.actions.get(input.id);
-    if (!attested && !resolved.mediaAttestation && resolved.confirmation !== "provider") {
-      requireThat(resolved.state.phase === "Confirmed" && resolved.receipt === published, "Receipt changed during verification");
-      tables.actions.put(input.id, { ...resolved, confirmation:"provider" }, at, "independently verified social receipt");
     }
     if (attested) {
       requireThat("assetHash" in input && input.assetHash && input.assetHash === packet.assetHash,"Original asset attestation required");

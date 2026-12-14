@@ -282,4 +282,12 @@ it("pins one explicit anonymous directory read and refuses same-origin redirects
   expect(network.get).toHaveBeenCalledTimes(2);
   expect(w.store.verify().count).toBe(audit.count + 1);
   expect(w.tables(id).research.list()).toEqual([]);
+  w.run(id, "resume", { reason: "Ready for another lookup" });
+  network.lookup.mockImplementationOnce(() => {
+    w.run(id, "lockdown", { reason: "Stop during lookup", reviewer: "Owner" });
+    w.run(id, "unlock", { reason: "Reviewed", reviewer: "Owner" });
+    return Promise.resolve([{ address: "93.184.216.34" }]);
+  });
+  await expect(companyScout(w, id, request)).rejects.toThrow(/paused/);
+  expect(network.get).toHaveBeenCalledTimes(2);
 }, 90_000);

@@ -8,6 +8,7 @@ import { day } from "./contacts.ts";
 import type { Workspace } from "./engine.ts";
 import { fingerprint, parse, requireThat } from "./ledger.ts";
 import { amount, id, resultInput, type Action, type Tables } from "./records.ts";
+import { reportingMetrics } from "./measurements.ts";
 import { attribute } from "./report.ts";
 
 const opt = S.optionalKey;
@@ -64,10 +65,10 @@ function bucket(lifetime = false) {
         if (row.type === "positive") positive.add(contact);
       }
     },
-    placement(action: Action) {
+    placement(cost: number | undefined) {
       placements++;
-      if (!action.metrics) missing = true;
-      else spend = add(spend, action.metrics.spentCents);
+      if (cost === undefined) missing = true;
+      else spend = add(spend, cost);
     },
     record(row: Result, reviewed: Set<string>, owner: string | undefined, charged: boolean) {
       const { event, valueCents = 0 } = row;
@@ -115,7 +116,7 @@ function returned(results: Result[]) {
   return values;
 }
 
-function summarize(actions: Map<string, Action>, replies: Reply[], results: Result[], reviewed: Set<string>, interval: Period) {
+function summarize(observation: ReturnType<typeof reportingMetrics>, actions: Map<string, Action>, replies: Reply[], results: Result[], reviewed: Set<string>, interval: Period) {
   const total = bucket(true);
   const groups = new Map<string, { startsOn: string; channel: string; sums: ReturnType<typeof bucket> }>();
   function group(startsOn: string, channel: string) {
@@ -134,8 +135,9 @@ function summarize(actions: Map<string, Action>, replies: Reply[], results: Resu
     const { packet, verifiedAt } = row;
     if (!verifiedAt) continue;
     if (packet.amountCents) {
-      total.placement(row);
-      group(start(verifiedAt, interval), packet.channel).placement(row);
+      const cost = observation(row)?.spentCents;
+      total.placement(cost);
+      group(start(verifiedAt, interval), packet.channel).placement(cost);
     }
     if (packet.contactId && packet.kind !== "reply") {
       const messages = threads.get(packet.id) ?? [];
@@ -192,6 +194,7 @@ export function outcomes(w: Workspace, productId: string, value: unknown = {}) {
     const scope = { motion, simulated: w.simulated, currency: "USD" as const };
     const actions = new Map(tables.actions.list().filter(row => row.packet.productId === productId &&
       attributable(row.packet.kind, row.state.phase === "Confirmed")).map(row => [row.packet.id, row]));
+    const observation = reportingMetrics(tables);
     const reviews = w.store.collection(productId, "outcome-review", outcomeReview);
     const keys = tables.outcomeKeys;
     const reviewed = new Set(reviews.list().flatMap(row => row.refs));
@@ -200,7 +203,7 @@ export function outcomes(w: Workspace, productId: string, value: unknown = {}) {
     const included = existing.filter(row => actions.has(row.actionId));
     if (!("events" in input)) {
       const period = input.period ?? "week";
-      return { op: "report" as const, ...scope, period, asOf: at, ...summarize(actions, replies, included, reviewed, period),
+      return { op: "report" as const, ...scope, period, asOf: at, ...summarize(observation, actions, replies, included, reviewed, period),
         note: "UTC weeks start Monday. Imports use event time, manual entries use recording time and replies follow the original delivery cohort. Ambiguous threads or no recipients leave the rate unknown. Spend and costs use lifetime measurements only. Anonymous publications count once, never as identified customers. Attribution is descriptive." };
     }
     const { events, reviewer, preview: expected } = input;
@@ -251,7 +254,7 @@ export function outcomes(w: Workspace, productId: string, value: unknown = {}) {
     const previous = expected ? reviews.find(expected) : undefined;
     const preview = fingerprint({ batch, product, baseline: existing, actions: [...actions.values()], replies });
     const planned = pending.map(item => item.row);
-    const projected = summarize(actions, replies, [...included, ...planned], accepted, "week").totals;
+    const projected = summarize(observation, actions, replies, [...included, ...planned], accepted, "week").totals;
     const selected = new Map<string, { source: string; channel: string; event: string; count: number; valueCents: number }>();
     for (const { event } of pending) {
       const channel = actions.get(event.actionId)?.packet.channel;
@@ -262,7 +265,7 @@ export function outcomes(w: Workspace, productId: string, value: unknown = {}) {
       row.valueCents = add(row.valueCents, event.valueCents ?? 0);
       selected.set(key, row);
     }
-    const request = { ...scope, previous: summarize(actions, replies, included, reviewed, "week").totals, projected,
+    const request = { ...scope, previous: summarize(observation, actions, replies, included, reviewed, "week").totals, projected,
       incoming: events.length, newEvents: planned.length, duplicates: events.length - planned.length, selected: [...selected.values()] };
     if (!reviewer) return { op: "preview" as const, ...request, preview, committed: false, added: 0, canCommit: active(tables, productId) };
     const reviewerHash = fingerprint(reviewer);

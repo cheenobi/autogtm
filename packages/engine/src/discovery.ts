@@ -305,12 +305,13 @@ export async function discovery(w: Workspace, productId: string, value: unknown)
   requireThat(parsed._tag === "Some", "Supply a page URL with HTML or explicit public-read intent. Compare only supplied HTML.");
   const input = parsed.value;
   const tables = w.tables(productId);
+  const { uninterrupted } = tables.researchCheckpoint();
   const { brief, version } = tables.products.get(productId);
   const url = publicUrl(input.url);
   requireThat(url && !input.url.includes("#") && url.origin === publicUrl(brief.url)?.origin,
     "Use a public HTTPS page on the current product origin without credentials or a fragment");
   const permitted = () => researchPermitted(!("html" in input), "intent" in input, active(tables, productId),
-    tables.products.get(productId).version === version);
+    tables.products.get(productId).version === version && uninterrupted());
   requireThat(permitted(), "Research paused or missing public-read intent");
   const topics = (input.topics ?? []).map(fold);
   requireThat(new Set(topics).size === topics.length, "Select distinct topics");

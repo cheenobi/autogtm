@@ -114,13 +114,13 @@ export class Workspace {
     const tables = this.tables(productId);
     const input = parse(S.Union([S.Struct({ intent:S.Literal("public-read"), urls: S.mutable(S.Array(researchUrl)).check(S.isMinLength(1), S.isMaxLength(20)) }),
       S.Struct({ url: researchUrl, html: S.NonEmptyString.check(S.isMaxLength(2_000_000)) })]), value);
+    const { unchanged, uninterrupted } = tables.researchCheckpoint();
     const { version } = tables.products.get(productId);
     const permitted = () => researchPermitted("urls" in input, "intent" in input && input.intent === "public-read",
-      active(tables, productId), tables.products.get(productId).version === version);
+      active(tables, productId), tables.products.get(productId).version === version && uninterrupted());
     requireThat(permitted(), "Research paused or missing public read intent");
     requireThat(("urls" in input ? input.urls : [input.url]).every(validResearchUrl),
       "Expected public HTTPS research URLs");
-    const unchanged = tables.researchCheckpoint();
     const origin = "urls" in input ? "page" : "document";
     const observations = "urls" in input ? await inspectPages(input.urls, this.researchBrowser, permitted, () => this.now())
       : [await inspectHtml(input.url, input.html, this.researchBrowser)];

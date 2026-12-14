@@ -16,6 +16,7 @@ import { day } from "../src/contacts.ts";
 import { reserve } from "../src/dispatch.ts";
 import { distribution } from "../src/distribution.ts";
 import { Workspace } from "../src/engine.ts";
+import { outcomes } from "../src/outcomes.ts";
 import { fingerprint } from "../src/ledger.ts";
 
 const execute = promisify(execFile);
@@ -146,6 +147,7 @@ test("a CLI ad rehearsal keeps estimates out of booked spend and accepts reviewe
   expect(notices()).toEqual(["ad-stop-over-cap", "ad-final-missing"]);
   expect(adResults(w, product, review(row(2100, 8)))).toMatchObject({ added: 1, measuredDeltaCents: 0 });
   expect(notices()).toEqual(["ad-stop-over-cap"]);
+  expect(outcomes(w, product)).toMatchObject({ totals: { paidSpendCents: 2111 } });
   expect(query()).toMatchObject({ placements: [{ gap: "covered", missing: false, measurementSource: "ad-results",
     rehearsalEstimate: { spentCents: 1200 }, measuredCents: 2111, last: { through: ends, clicks: 8 } }] });
   expect(report()).toMatchObject({ actions: [{ measuredSpendCents: 2111, measurementSource: "ad-results",
@@ -216,6 +218,13 @@ test("only an audited legacy browser outcome can be read as an estimate, never a
     } else {
       expect(query()).toMatchObject({ placements: [{ manual: true, measuredCents: 1200,
         measurementSource: "unbound", rehearsalEstimate: null }] });
+      expect(run("status")).toMatchObject({
+        totals: { measuredSpendCents: null, budgetExposureCents: 1200, unmeasuredPlacements: 1 },
+        audiences: [{ measuredSpendCents: null, unmeasuredPlacements: 1 }],
+        channels: [{ unmeasuredPlacements: 1, impressions: null, clicks: null, views: null }],
+      });
+      expect(outcomes(w, product)).toMatchObject({ totals: { paidSpendCents: null, costPerPaidAcquisitionCents: null } });
+      expect(run("campaign-health", { campaign })).toMatchObject({ adImpressions: 0, spentCents: 1200 });
       expect(adResults(w, product, { rows: [row(100, 1)] })).toMatchObject({ canCommit: false, held: 1 });
       expect(w.store.verify()).toEqual(before);
     }
