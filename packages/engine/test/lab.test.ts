@@ -2,6 +2,7 @@
 import { chromium, type Browser, type Locator, type Page } from "playwright";
 import { afterAll, beforeAll, expect, test } from "vitest";
 import { startLab } from "../src/lab.ts";
+import { inspectHtml } from "../src/research.ts";
 import { channels } from "../src/strategy.ts";
 
 const story = 'spec/engine/index.md, "Story: Test the marketing plan without provider credits"';
@@ -62,6 +63,7 @@ async function enter(page: Page, id: string) {
   await press(page, "Approve test challenge", "labAccess");
   expect(await page.locator("h1").innerText()).toBe("App authorization");
   await press(page, "Allow local access", "labAccess");
+  if (["alpha-phone", "the-network", "field-notes"].includes(id)) return;
   expect(await page.locator("h1").innerText()).toBe(label);
   expect(await page.getByRole("feed").getByRole("article").count()).toBeGreaterThan(0);
 }
@@ -73,6 +75,8 @@ test("the standalone prototype previews account, review and checkout", async () 
       await activate(page.getByText(name, { exact: true }), action);
     }
     expect(await page.getByRole("status").innerText()).toContain("500 cents");
+    await activate(page.getByText("Preview outcome reporting", { exact: true }), "labCommit");
+    expect(await page.getByText(/separate meeting receipt/).isVisible()).toBe(true);
   });
 });
 
@@ -240,5 +244,90 @@ test("honors an unsubscribe and refuses a composition path on a read-only site",
     expect(await page.getByRole("alert").innerText()).toContain("unsubscribed");
     await enter(page, "craigslist");
     expect((await page.goto(lab.origin + "/craigslist/compose/message"))?.status()).toBe(400);
+  });
+});
+
+const journeys = [
+  ["alpha-phone", "Open Source", "Record a first build", "contributors", "activation"],
+  ["alpha-phone", "Simulate trial signup", "Record trial signup", "enthusiasts", "signup"],
+  ["alpha-phone", "Contact us", "Record evaluation meeting", "enterprise", "meeting"],
+  ["the-network", "Open in ChatGPT", "Confirm gathering invitation", "gatherings", "requested → invited → confirmed"],
+  ["the-network", "Use in iMessage", "Confirm introduction invitation", "introductions", "requested → invited → confirmed"],
+  ["field-notes", "Book a venue pilot", "Record venue pilot", "pilot", "meeting"],
+  ["field-notes", "Try a paid walk", "Pay with test balance", "walk", "sale"],
+] as const;
+
+test.each(journeys)("follows the %s page from %s through a synthetic receipt", { timeout: 60000 },
+  async (product, entry, approval, audience, success) => {
+    await visit(async page => {
+      await page.setViewportSize({ width: 390, height: 844 });
+      await enter(page, product);
+      expect(await page.locator("body").evaluate(node => node.scrollWidth <= window.innerWidth)).toBe(true);
+      expect(await page.locator("a[href]").evaluateAll(nodes => nodes.every(node =>
+        new URL(node.getAttribute("href") ?? "", location.href).origin === location.origin))).toBe(true);
+      if (product === "alpha-phone") {
+        expect(await page.title()).toBe("Alpha — Enterprise Edition");
+        expect(await page.locator('meta[property="og:title"]').getAttribute("content")).toBe(await page.title());
+        expect(await page.locator('link[rel="canonical"]').getAttribute("href")).toBe("https://alphaphone.dev/");
+        expect(await page.locator("#stage .story").count()).toBe(7);
+        await follow(page, "Hardware");
+        await press(page, "Tablet");
+        expect(await page.locator('[data-model="tablet"]').getAttribute("aria-pressed")).toBe("true");
+      }
+      if (product === "the-network") {
+        expect(await page.title()).toBe("The Network");
+        expect(await page.getByRole("navigation", { name: "Open your agent" }).getByRole("link").count()).toBe(8);
+      }
+      await follow(page, entry);
+      if (audience === "enterprise") {
+        expect(await page.getByLabel("Work email").isDisabled()).toBe(true);
+        expect(await page.getByLabel("Work email").inputValue()).toBe("guest@team.example");
+      }
+      if (product === "the-network") {
+        await follow(page, approval);
+        const refused = await page.request.post(lab.origin + "/the-network/review/" + audience, {
+          headers: { origin: lab.origin }, form: { goal: audience, requested: "yes" }, maxRedirects: 0,
+        });
+        expect(refused.status()).toBe(400);
+        await refused.dispose();
+        await activate(page.getByLabel("Adult in NYC, eligible to participate"), "labCommit");
+        await activate(page.getByLabel("Current request for this invitation"), "labCommit");
+      }
+      await press(page, "Review fixture");
+      expect(await page.getByText(/guest@team.example/).count()).toBe(1);
+      await press(page, approval, audience === "walk" ? "labCharge" : "labCommit");
+      const status = page.getByRole("status").first();
+      const activity = page.locator("article[data-state]");
+      expect(await activity.getAttribute("data-state"), await activity.innerText()).toBe("confirmed");
+      expect(await status.innerText()).toContain(success);
+      await page.reload();
+      if (product === "field-notes") {
+        expect(await activity.innerText()).toContain("No audience success metric");
+        if (audience === "walk") {
+          expect(await page.getByLabel("Net test revenue").innerText()).toBe("500 cents");
+          await press(page, "Refund test purchase", "labCharge");
+          await page.reload();
+          expect(await page.getByLabel("Net test revenue").innerText()).toBe("0 cents");
+          expect(await page.getByLabel("Net test spend").innerText()).toBe("0 cents");
+        }
+      } else {
+        const scores = page.getByRole("table", { name: "Confirmed fixture outcomes" });
+        expect(await scores.getByRole("row", { name: audience + " 1" }).count()).toBe(1);
+        expect(await scores.getByRole("cell", { name: "1", exact: true }).count()).toBe(1);
+      }
+    });
+  });
+
+test("the research client can inspect the offline launch metadata without fetching pages", { timeout: 60000 }, async () => {
+  await visit(async page => {
+    for (const [product, url] of [["alpha-phone", "https://alphaphone.dev/"], ["the-network", "https://ntwrk.party/"]]) {
+      await enter(page, product);
+      const result = await inspectHtml(url, await page.content());
+      expect(result.error).toBeUndefined();
+      expect(result.url).toBe(url);
+      expect(result.title).toBe(await page.title());
+      expect(result.summary).toBe(await page.locator('meta[name="description"]').getAttribute("content"));
+      expect(result.facts.length).toBeGreaterThan(0);
+    }
   });
 });

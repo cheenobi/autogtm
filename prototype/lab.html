@@ -29,10 +29,19 @@ textarea{resize:vertical;min-height:9rem}output{font: .87rem/1.45 ui-monospace,m
 .instagram article,.facebook article{max-width:34rem;margin:1rem auto}.youtube ytd-rich-item-renderer{display:block}.youtube img{aspect-ratio:16/9}
 .chat article{border-radius:1rem 1rem 1rem 0;background:#fff}.chat .outgoing{background:#d8f2e4;margin-left:2rem}
 @media(max-width:760px){.layout{display:block}nav{gap:.4rem}nav a{font-size:.9rem}header div{gap:.4rem}}
+.alpha-page,.network-page,.walk-page{--ink:#142344;background:#fbfcff;border:1px solid #dde6f2;border-radius:1rem;padding:clamp(1rem,4vw,3rem)}
+.alpha-page .story{padding:2.4rem 0;border-top:1px solid #e0e7f1;scroll-margin:2rem}.alpha-page h1,.network-page h1,.walk-page h1{font-size:clamp(2.4rem,7vw,5.5rem);line-height:1.02;margin:1.5rem 0}
+.alpha-page h2{font-size:clamp(1.75rem,4vw,3.25rem);line-height:1.05}.alpha-page em{font-family:Georgia,serif;font-weight:400;color:#2757bb}
+.alpha-page .kicker{font-weight:650;color:#3156a8}.alpha-page .story p{max-width:36rem;font-size:1.1rem}.alpha-page [aria-pressed=false]{background:white;color:#142344;border:1px solid var(--line)}
+.network-page{background:#fff;--ink:#141414;color:#141414}.network-page header,.network-page header a,.network-page header a:visited{background:white;color:#151515}
+.network-page main{padding:0;margin:1.4rem 0}.network-page nav a,.network-page .mt-7 a{display:inline-flex;align-items:center;justify-content:center;min-height:2.75rem;border-radius:.625rem;border:1px solid #c8ccd1;padding:.55rem .75rem;text-decoration:none}
+.network-page footer,.network-page .mt-7{display:flex;gap:1rem;margin:1.3rem 0}.network-page mark{background:#fcf195}.network-page #policy{font-size:.88rem;color:#555}
+fieldset{border:1px solid var(--line);border-radius:.6rem}fieldset label{display:flex;align-items:center;gap:.7rem}input[type=checkbox]{width:1.3rem;height:1.3rem}
+table{width:100%;margin:.7rem 0}th,td{text-align:left;padding:.3rem;border-bottom:1px solid var(--line)}
 </style>
 </head>
 <body>
-<header><div><a href="/">AutoGTM / Campaign lab</a><span>Local simulation only</span> Fictional data · No real credentials or purchases</div></header>
+<header><div><a href="/" data-story='spec/engine/index.md, "Story: Test the marketing plan without provider credits"' data-quint="labAccess">AutoGTM / Campaign lab</a><span>Local simulation only</span> Fictional data · No real credentials or purchases</div></header>
 <main data-story='spec/engine/index.md, "Story: Test the marketing plan without provider credits"' data-quint="labAccess">
 <section class="narrow">
 <p class="eyebrow">Preview · Meta Ads</p>
@@ -44,6 +53,10 @@ textarea{resize:vertical;min-height:9rem}output{font: .87rem/1.45 ui-monospace,m
 <details><summary data-story='spec/engine/index.md, "Story: Test the marketing plan without provider credits"' data-quint="labCharge">Preview checkout</summary>
 <p role="status">Test balance · 500 cents available</p>
 </details></details></details>
+<details><summary data-story='spec/engine/index.md, "Story: Test the marketing plan without provider credits"' data-quint="labCommit">Preview outcome reporting</summary>
+<p>Alpha Phone · Enterprise evaluation</p>
+<p>Delivering the pilot plan counts as zero meetings. A separate meeting receipt adds one enterprise outcome.</p>
+</details>
 </section>
 </main>
 </body>

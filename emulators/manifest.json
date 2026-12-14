@@ -32,7 +32,7 @@
         "examples/motions/ashby.json"
       ],
       "status": "unverified",
-      "contractHash": "2d7967eecb79577178fcf90374cf468b28e219c67ec068b7f6c93d8564d88886",
+      "contractHash": "c86a4f194846ee4250a19b0b2c80b952e7f5c72d2318c3d7e9872cc57acafcf3",
       "notes": "One anonymous jobs GET only. Refer to emulators/board-evidence.json for the observed route and known gaps."
     },
     {
@@ -50,7 +50,7 @@
         "examples/motions/ashby.json"
       ],
       "status": "unverified",
-      "contractHash": "2d7967eecb79577178fcf90374cf468b28e219c67ec068b7f6c93d8564d88886",
+      "contractHash": "c86a4f194846ee4250a19b0b2c80b952e7f5c72d2318c3d7e9872cc57acafcf3",
       "notes": "Public job board feeds for the example board. Use paged for multiple Lever pages. No submissions.",
       "startCommand": "node emulators/service.mjs boards",
       "port": 47836,
@@ -263,7 +263,7 @@
         "packages/engine/src/mail.ts"
       ],
       "status": "unverified",
-      "contractHash": "bb71717c1be2a67d6278310b3ba0f0e111f738d729d0405aca89e1c49e3e4351",
+      "contractHash": "be5164b826b668191113477d49b3fc926cb1463a2e9f0bc67090038b7cc5313e",
       "notes": "Rehearse email, sms, podcast, press, partners, referral, creators, vc, sales, seo, google-ads, research via marketing at /action/{channel}/{kind}. Use social for API simulations. Use community for Instagram and YouTube comments. Use mail for Gmail draft rehearsal."
     },
     {
@@ -281,7 +281,7 @@
         "examples/motions/ashby.json"
       ],
       "status": "unverified",
-      "contractHash": "2d7967eecb79577178fcf90374cf468b28e219c67ec068b7f6c93d8564d88886",
+      "contractHash": "c86a4f194846ee4250a19b0b2c80b952e7f5c72d2318c3d7e9872cc57acafcf3",
       "notes": "One anonymous jobs GET only. Refer to emulators/board-evidence.json for the observed route and known gaps."
     },
     {
@@ -348,6 +348,67 @@
       "notes": "Rehearse mastodon via marketing at /action/{channel}/{kind}."
     },
     {
+      "service": "lab",
+      "kind": "http",
+      "provider": "vibestack-custom",
+      "baseUrlEnv": "LAB_BASE_URL",
+      "files": [
+        "emulators/lab.mjs",
+        "packages/engine/src/lab-catalog.ts",
+        "packages/engine/src/lab-launch.ts",
+        "packages/engine/src/lab-pages.ts",
+        "packages/engine/src/lab-services.ts",
+        "packages/engine/src/lab.ts",
+        "packages/engine/src/browser-creative.ts",
+        "packages/engine/src/browser-emulator.ts",
+        "packages/engine/src/browser-surfaces.ts",
+        "packages/engine/src/browser.ts",
+        "packages/engine/src/social-emulator.ts",
+        "packages/engine/src/social-input.ts",
+        "packages/engine/src/social-metrics.ts",
+        "packages/engine/src/social-network.ts",
+        "packages/engine/src/social-reel-emulator.ts",
+        "packages/engine/src/social-reels.ts",
+        "packages/engine/src/social-snapshot.ts",
+        "packages/engine/src/social-types.ts",
+        "packages/engine/src/social.ts",
+        "packages/engine/src/apollo.ts",
+        "packages/engine/src/community-emulator.ts",
+        "packages/engine/src/community-input.ts",
+        "packages/engine/src/community-read.ts",
+        "packages/engine/src/community-types.ts",
+        "packages/engine/src/community.ts",
+        "packages/engine/src/inbound.ts",
+        "packages/engine/src/mail-emulator.ts",
+        "packages/engine/src/mail-mime.ts",
+        "packages/engine/src/mail-replies.ts",
+        "packages/engine/src/mail.ts",
+        "packages/engine/src/boards-emulator.ts",
+        "packages/engine/src/boards.ts",
+        "packages/engine/src/vertical.ts",
+        "examples/motions/greenhouse.json",
+        "examples/motions/lever.json",
+        "examples/motions/ashby.json",
+        "emulators/grace.json",
+        "emulators/launch-pages.json",
+        "emulators/contracts.json",
+        "prototype/lab.html",
+        "resources/strategy/channels.json",
+        "examples/launch/alpha-phone.json",
+        "examples/launch/the-network.json",
+        "examples/launch/product.json",
+        "examples/launch/prospect.json",
+        "examples/launch/account.json",
+        "examples/launch/apollo.json"
+      ],
+      "status": "unverified",
+      "contractHash": "3cf155ca2200a4a57a56cd1275fa662c9b5fb923521f74259b2d2ffd06b4d732",
+      "notes": "Synthetic browser journeys and in-process local services. No provider credentials. Local fixtures cannot establish current upstream parity.",
+      "startCommand": "node emulators/lab.mjs",
+      "port": 47850,
+      "healthPath": "/health"
+    },
+    {
       "service": "lever",
       "kind": "http",
       "provider": "vibestack-custom",
@@ -362,7 +423,7 @@
         "examples/motions/ashby.json"
       ],
       "status": "unverified",
-      "contractHash": "2d7967eecb79577178fcf90374cf468b28e219c67ec068b7f6c93d8564d88886",
+      "contractHash": "c86a4f194846ee4250a19b0b2c80b952e7f5c72d2318c3d7e9872cc57acafcf3",
       "notes": "One anonymous jobs GET only. Refer to emulators/board-evidence.json for the observed route and known gaps."
     },
     {
@@ -395,7 +456,7 @@
         "packages/engine/src/inbound.ts"
       ],
       "status": "unverified",
-      "contractHash": "1f0a98a4bc35628eb091c93e1e7f06e02b8e0af67b92417dbb525042366be351",
+      "contractHash": "fff3ac5020a62b5561248e35c72e2c578fe6456b12e3a963b1c08f86d32df3b2",
       "notes": "Gmail profile, draft and thread rehearsal for studio@field-notes.example. In-memory drafts only. No send endpoint.",
       "startCommand": "node emulators/service.mjs mail",
       "port": 47838,

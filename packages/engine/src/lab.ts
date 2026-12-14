@@ -4,11 +4,12 @@ import { once } from "node:events";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { labAccess, labCommit } from "../gen/engine.ts";
 import { scenarios } from "./browser-surfaces.ts";
-import { inboxFor, sites, type Article, type Operation, type Site } from "./lab-catalog.ts";
+import { inboxFor, launchSites, sites, type Article, type Operation, type Site } from "./lab-catalog.ts";
 import {
   accessPage, charged, composePage, directory, documentPage, feedPage, inboxPage,
-  paid, resultPage, reviewPage, workspacePage,
+  landingPage, launchCompose, paid, resultPage, reviewPage, workspacePage,
 } from "./lab-pages.ts";
+import { goalFor, launchCopy } from "./lab-launch.ts";
 import { startLabServices, type Entry, type LabServices, type Packet, type Result } from "./lab-services.ts";
 import { requireThat } from "./ledger.ts";
 
@@ -99,6 +100,16 @@ function targetFor(site: Site, state: State, kind: Operation, target: string) {
 }
 
 function readPacket(site: Site, state: State, kind: Operation, data: URLSearchParams): Packet {
+  if (site.section === "Launch") {
+    const goal = goalFor(site.id, kind);
+    const network = site.id === "the-network";
+    check(data.get("goal") === goal && (network ? data.size === 3 && data.get("adult") === "yes" &&
+      data.get("requested") === "yes" : data.size === 1));
+    return { id: randomUUID(), productId: "launch", accountId: "pilot", channel: site.id, kind,
+      target: "guest@team.example", subject: "Your requested " + site.label + " update",
+      body: launchCopy[goal] + "\n\n" + site.label + " · 100 Example Plaza, Brooklyn NY 11201\nReply STOP to opt out.",
+      ...(goal === "walk" ? { amountCents: 500 } : {}) };
+  }
   const target = data.get("target") ?? "";
   const comment = targetFor(site, state, kind, target);
   const payment = paid(site, kind);
@@ -170,6 +181,10 @@ async function change(site: Site, state: State, access: Access, services: LabSer
     check(entry);
     if (route === "refund") {
       check(charged(entry) > 0);
+      if (entry.packet.kind === "walk") {
+        services.refund(entry.packet.id);
+        if (entry.result.outcome) entry.result.outcome.revenueCents = 0;
+      }
       entry.refunded = true;
     } else if (route === "finish") {
       check(entry.result.state === "pending");
@@ -198,9 +213,13 @@ async function view(site: Site, state: State, access: Access, route: string, que
     return resultPage(site, row);
   }
   if (route === "activity" || (route === "drafts" && site.section === "Mail") ||
-    (route === "billing" && (site.section === "Ads" || site.id === "newswire"))) {
+    (route === "billing" && (site.section === "Ads" || site.id === "newswire" || site.id === "field-notes"))) {
     const rows = entries.filter(row => route === "activity" || (route === "drafts" ? row.result.state === "draft" : row.packet.amountCents));
     return rows.map(row => resultPage(site, row)).join("") || "<p>No activity yet</p>";
+  }
+  if (site.section === "Launch") {
+    check(query.size === 0);
+    return launchCompose(site, route);
   }
   state.articles ??= await services.articles(site);
   if (route.startsWith("compose/")) {
@@ -228,10 +247,10 @@ async function serve(req: IncomingMessage, res: ServerResponse, services: LabSer
   if (req.method === "GET" && req.url === "/") return send(res, directory());
   if (req.method === "GET" && req.url === "/health") {
     res.writeHead(200, { "content-type": "application/json" });
-    return res.end('{"service":"autogtm-lab","synthetic":true}');
+    return res.end('{"service":"lab","synthetic":true}');
   }
   const [, id, ...parts] = url.pathname.split("/");
-  const site = sites.get(id);
+  const site = sites.get(id) ?? launchSites.get(id);
   if (!site) return send(res, documentPage("Unknown", "<h1>Unknown workspace</h1>"), 404);
   const route = parts.join("/");
   const state: State = states.get(id) ?? { sessions: new Map(), entries: [], busy: false, stopped: new Set<string>() };
@@ -239,6 +258,7 @@ async function serve(req: IncomingMessage, res: ServerResponse, services: LabSer
   const { access, rotate } = fixtureSession(req, res, site, state);
   if (req.method === "GET") {
     if (access.phase !== "ready") return send(res, accessPage(site, access.phase, route === "denied"));
+    if (site.section === "Launch" && route === site.home) return send(res, landingPage(site, url.searchParams));
     return send(res, workspacePage(site, state.entries, await view(site, state, access, route, url.searchParams, services)));
   }
   check(req.method === "POST" && req.headers.origin === origin && !url.search);

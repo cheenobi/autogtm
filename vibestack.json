@@ -1,6 +1,7 @@
 {
   "remote": {
     "include": [],
+    "commands": { "qa:sites": { "watch": true } },
     "provision": ["pnpm exec vibestack doctor --install", "sh emulators/provision.sh"],
     "provisionInputs": ["emulators/provision.sh"]
   },

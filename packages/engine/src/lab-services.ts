@@ -13,6 +13,7 @@ import { pullCommunity, replyCommunity, type CommunityComment } from "./communit
 import { draftMail, verifyMail } from "./correspondence.ts";
 import { Workspace } from "./engine.ts";
 import { fixtureArticles, type Article, type Operation, type Site } from "./lab-catalog.ts";
+import { launchJourneys } from "./lab-launch.ts";
 import { requireThat } from "./ledger.ts";
 import { startMailEmulator } from "./mail-emulator.ts";
 import { publication } from "./social-metrics.ts";
@@ -23,6 +24,7 @@ export type Result = {
   state: "draft" | "confirmed" | "pending" | "rejected" | "uncertain" | "takeover";
   text: string; receipt?: string; reply?: string; metrics?: SocialMetrics;
   spend?: { spentCents: number; clicks: number; impressions: number };
+  outcome?: { event: string; campaign: string; revenueCents: number; audiences: readonly { id: string; successes: number }[] };
   preview?: string; comments?: CommunityComment[];
 };
 export type Entry = { packet: Packet; result: Result; refunded: boolean };
@@ -74,6 +76,8 @@ export async function startLabServices() {
     cleanup.push(social.close);
     const browser = await openRehearsal();
     cleanup.push(browser.close);
+    const journeys = launchJourneys(browser);
+    cleanup.push(() => { journeys.close(); return Promise.resolve(); });
 
     async function articles(site: Site): Promise<readonly Article[]> {
       if (["greenhouse", "lever", "ashby"].includes(site.id)) {
@@ -120,6 +124,7 @@ export async function startLabServices() {
 
     async function perform(packet: Packet): Promise<Result> {
       const { channel, kind, body, subject, comment } = packet;
+      if (packet.productId === "launch") return journeys.execute(packet);
       if (kind === "draft") return mailDraft(packet, mail);
       if (kind === "match") {
         const person = await apolloEnrich(packet.target, apollo);
@@ -154,7 +159,7 @@ export async function startLabServices() {
       const row = await browser.lookup(packet);
       return { state: row.state, receipt: row.receipt, text: row.text, spend: row.metrics };
     }
-    return { close, articles, perform, finish, reconcile,
+    return { close, articles, perform, finish, reconcile, refund: journeys.refund,
       endpoints: { boards: boards.origin, apollo: apollo.origin, mail: mail.origin, community: community.origin,
         social: social.origin, marketing: browser.origin } };
   } catch (error) {

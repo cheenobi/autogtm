@@ -6,6 +6,7 @@ import { surfaces } from "../packages/engine/src/browser-surfaces.ts";
 const root = resolve(import.meta.dirname, "..");
 const manifest = loadManifest(root);
 const managed = new Set(["MARKETING_BASE_URL", "APOLLO_BASE_URL", "SOCIAL_BASE_URL", "BOARDS_BASE_URL", "COMMUNITY_BASE_URL", "MAIL_BASE_URL"]);
+managed.add("LAB_BASE_URL");
 const sources = "packages/engine/src/";
 const all = readdirSync(resolve(root, sources)).sort();
 const filesFor = prefix => all.filter(name => name.startsWith(prefix) && name.endsWith(".ts")).map(name => sources + name);
@@ -18,14 +19,14 @@ const boards = [...filesFor("boards"), sources + "vertical.ts", ...["greenhouse"
 const groups = new Map();
 
 function entry(service, baseUrlEnv, contract, notes, port) {
-  const files = ["emulators/service.mjs", ...new Set(contract)];
+  const files = [service === "lab" ? "emulators/lab.mjs" : "emulators/service.mjs", ...new Set(contract)];
   const prior = manifest.entries.find(item => item.service === service);
   if (prior && !managed.has(prior.baseUrlEnv)) throw new Error("Service already registered outside marketing");
   if (prior && prior.status !== "unverified") return prior;
   return {
     service, kind: "http", provider: "vibestack-custom", baseUrlEnv, files,
     status: "unverified", contractHash: computeContractHash(root, files), notes,
-    ...(port ? { startCommand: "node emulators/service.mjs " + service, port, healthPath: "/health" } : {}),
+    ...(port ? { startCommand: service === "lab" ? "node emulators/lab.mjs" : "node emulators/service.mjs " + service, port, healthPath: "/health" } : {}),
   };
 }
 
@@ -37,6 +38,10 @@ for (const [id, { url }] of surfaces) {
 }
 
 const entries = [
+  entry("lab", "LAB_BASE_URL", [...filesFor("lab"), ...browser, ...social, ...apollo, ...community, ...mail, ...boards,
+    "emulators/grace.json", "emulators/launch-pages.json", "emulators/contracts.json", "prototype/lab.html", "resources/strategy/channels.json",
+    ...["alpha-phone", "the-network", "product", "prospect", "account", "apollo"].map(name => "examples/launch/" + name + ".json")],
+    "Synthetic browser journeys and in-process local services. No provider credentials. Local fixtures cannot establish current upstream parity.", 47850),
   entry("marketing", "MARKETING_BASE_URL", browser,
     "Shared browser workflows with isolated accounts and synthetic replies. Use fictional data. Live provider compatibility remains unverified.", 47833),
   entry("apollo", "APOLLO_BASE_URL", apollo,

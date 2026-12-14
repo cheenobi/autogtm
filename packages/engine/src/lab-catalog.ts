@@ -6,7 +6,14 @@ import { requireThat } from "./ledger.ts";
 import { channels } from "./strategy.ts";
 
 export const labStory = 'spec/engine/index.md, "Story: Test the marketing plan without provider credits"';
+export const outcomeActions = {
+  contributors: "Record a first build", enthusiasts: "Record trial signup", enterprise: "Record evaluation meeting",
+  gatherings: "Confirm gathering invitation", introductions: "Confirm introduction invitation",
+  pilot: "Record venue pilot", walk: "Buy the test walk",
+};
+export type Goal = keyof typeof outcomeActions;
 export const actions = {
+  ...outcomeActions,
   post: "Publish post", reel: "Share Reel", comment: "Post comment", message: "Send message",
   reply: "Send reply", draft: "Save draft", submit: "Submit for review", ad: "Place test ad",
   record: "Save record", generate: "Generate preview", match: "Match person", research: "Search",
@@ -24,6 +31,26 @@ export type Article = typeof feed.Type;
 function load<T>(name: string, schema: S.Decoder<T>) {
   return S.decodeUnknownSync(schema)(JSON.parse(readFileSync(new URL("../../../" + name, import.meta.url), "utf8")));
 }
+export const landings = new Map(Object.entries(load("emulators/launch-pages.json", S.Record(words, S.Struct({
+  source: words, provenance: words, title: words, head: S.Array(words), content: S.optionalKey(words),
+  sections: S.optionalKey(S.Array(S.Struct({
+    id: words, classes: words, heading: words, text: S.String, kicker: S.String,
+    options: S.Array(S.Struct({ key: S.Literals(["screen", "model"]), value: words, label: words, pressed: S.Boolean })),
+  }))),
+})))));
+export const launchSites = new Map<string, Site>();
+function launch(id: string, label: string, deliverables: string[], metrics: string[], ...operations: Goal[]) {
+  const page = landings.get(id);
+  requireThat(page && !launchSites.has(id), "Missing product page");
+  launchSites.set(id, { id, label, home: "home", title: page.title, prompt: page.provenance, section: "Launch",
+    operations, deliverables, metrics });
+}
+launch("alpha-phone", "Alpha Phone", ["First reproducible build", "Trial signup", "Enterprise evaluation"],
+  ["activation", "signup", "meeting"], "contributors", "enthusiasts", "enterprise");
+launch("the-network", "The Network", ["Requested gathering", "Requested introduction"],
+  ["Confirmed invitation"], "gatherings", "introductions");
+launch("field-notes", "Field Notes", ["Venue pilot", "Paid walk"], ["Meeting and sale examples"], "pilot", "walk");
+
 export const grace = new Map(Object.entries(load("emulators/grace.json", S.Struct({
   feeds: S.Record(words, S.Array(feed)),
 })).feeds));
