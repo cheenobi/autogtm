@@ -17,7 +17,7 @@ import {
   DEFAULT_MANIFEST_PATH,
   loadManifest,
   resolveManifestStatus,
-} from "vibestack/emulate";
+} from "../../../tools/vibestack/vibestack/emulate/registry.ts";
 import {
   assertNoSecrets,
   diffShapes,

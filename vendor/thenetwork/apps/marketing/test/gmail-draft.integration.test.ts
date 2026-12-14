@@ -623,18 +623,18 @@ describe("PaidAdapter mock URL routing & Apollo draft validation fixes", () => {
   test("ignores self-sent emails, quoted CAN-SPAM footers, and personal newsletters during STOP classification and poll reconciliation", async () => {
     const clock = new SimClock(Date.parse("2026-11-30T15:00:00.000Z"));
     const comp = new MarketingComplianceRuntime({ env: { NODE_ENV: "test" }, clock });
-    const footer = comp.buildGmailLocalCanSpamFooter("shawgotbags@gmail.com");
-    const envFooter = comp.buildCanSpamEmailEnvelope("shawgotbags@gmail.com", "email").footerText;
+    const footer = comp.buildGmailLocalCanSpamFooter("mailbox@example.test");
+    const envFooter = comp.buildCanSpamEmailEnvelope("mailbox@example.test", "email").footerText;
 
     const selfSent = classifyPolledGmailMessage(
       {
         threadId: "t-self-1",
-        fromEmail: "shawgotbags@gmail.com",
+        fromEmail: "mailbox@example.test",
         subject: "Self test",
         snippet: `Hello from local Gmail! ${envFooter.replace(/\n/g, " ")}`,
         receivedLabel: "1:55 PM",
       },
-      "shawgotbags@gmail.com",
+      "mailbox@example.test",
     );
     expect(selfSent.kind).toBe("self");
     expect(selfSent.isOptOut).toBe(false);
@@ -647,7 +647,7 @@ describe("PaidAdapter mock URL routing & Apollo draft validation fixes", () => {
         snippet: `Sounds great, let us meet Thursday at 4pm! On Mon wrote: ${footer.replace(/\n/g, " ")}`,
         receivedLabel: "2:00 PM",
       },
-      "shawgotbags@gmail.com",
+      "mailbox@example.test",
     );
     expect(quotedReply.kind).toBe("reply");
     expect(quotedReply.isOptOut).toBe(false);
@@ -661,7 +661,7 @@ describe("PaidAdapter mock URL routing & Apollo draft validation fixes", () => {
         snippet: "Top stories this week. Unsubscribe from this newsletter.",
         receivedLabel: "2:05 PM",
       },
-      "shawgotbags@gmail.com",
+      "mailbox@example.test",
     );
     expect(newsletter.kind).toBe("ignored");
     expect(newsletter.isOptOut).toBe(false);
@@ -677,7 +677,7 @@ describe("PaidAdapter mock URL routing & Apollo draft validation fixes", () => {
     });
 
     const adapter = new GmailLocalAdapter({
-      account: "shawgotbags@gmail.com",
+      account: "mailbox@example.test",
       clock,
       store,
       compliance: comp,
@@ -687,11 +687,11 @@ describe("PaidAdapter mock URL routing & Apollo draft validation fixes", () => {
           Promise.resolve({
             status: "polled",
             cdpConnected: true,
-            activeAccount: "shawgotbags@gmail.com",
+            activeAccount: "mailbox@example.test",
             messages: [
               {
                 threadId: "t-self-1",
-                fromEmail: "shawgotbags@gmail.com",
+                fromEmail: "mailbox@example.test",
                 subject: "Self test",
                 snippet: `Checking local Gmail ${envFooter.replace(/\n/g, " ")}`,
                 receivedLabel: "1:55 PM",
@@ -725,7 +725,7 @@ describe("PaidAdapter mock URL routing & Apollo draft validation fixes", () => {
     const poll = await adapter.pollInbox({ limit: 20 });
     expect(poll.ok).toBe(true);
     expect(poll.stopsCount).toBe(1);
-    expect(comp.suppression.check({ kind: "email", value: "shawgotbags@gmail.com", scope: "marketing" }).suppressed).toBe(false);
+    expect(comp.suppression.check({ kind: "email", value: "mailbox@example.test", scope: "marketing" }).suppressed).toBe(false);
     expect(comp.suppression.check({ kind: "email", value: "newsletter@substack.com", scope: "marketing" }).suppressed).toBe(false);
     expect(comp.suppression.check({ kind: "email", value: "random-friend@personal.org", scope: "marketing" }).suppressed).toBe(false);
     expect(comp.suppression.check({ kind: "email", value: "tracked@venue.nyc", scope: "marketing" }).suppressed).toBe(true);

@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
-import { EMULATE_USAGE, runEmulateCommand, type EmulateCliIo } from "vibestack/emulate";
+import { EMULATE_USAGE, runEmulateCommand, type EmulateCliIo } from "../tools/vibestack/vibestack/emulate/cli.ts";
 import {
   auditExternalServices,
   computeContractHash,
@@ -13,8 +13,8 @@ import {
   type EmulatorEntry,
   type ExternalServiceAudit,
   type ExternalServiceReference,
-} from "vibestack/emulate";
-import { redactStringSecrets } from "vibestack/emulate";
+} from "../tools/vibestack/vibestack/emulate/registry.ts";
+import { redactStringSecrets } from "../tools/vibestack/vibestack/emulate/verify.ts";
 
 export const REPO_ROOT = path.resolve(import.meta.dirname, "..");
 
@@ -73,16 +73,6 @@ const IGNORED_SERVICES = new Set([
 
 /** Map fragmented URL/env/SDK slugs to canonical manifest `service` IDs. */
 const SERVICE_ALIASES: Readonly<Record<string, string>> = {
-  bumble: "dating",
-  hinge: "dating",
-  tinder: "dating",
-  postmarkapp: "email",
-  "rentahuman-default": "rentahuman",
-  "stripe-api": "stripe",
-  "tremendous-api": "tremendous",
-  "upwork-default": "upwork",
-  "x-api-user": "x",
-  "x-oauth2": "x",
   surplusintelligence: "surplus",
   "default-surplus": "surplus",
   "default-openai": "openai",

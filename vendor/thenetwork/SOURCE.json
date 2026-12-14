@@ -2,6 +2,7 @@
   "repository": "https://github.com/eliza-research/thenetwork",
   "ref": "develop",
   "commit": "6ebc064c7baeeb648bf6e16cba290ab13761fc37",
+  "marketingTree": "d2eba9898d5ccb09dca4da364c9191bcbf4a95b8",
   "license": "LICENSE",
   "build": {
     "commands": [
@@ -27,7 +28,29 @@
     "apps/site/public/fonts/host-grotesk.woff2": "apps/site/public/fonts/OFL.txt",
     "prototype/fonts/host-grotesk.woff2": "apps/site/public/fonts/OFL.txt"
   },
+  "referenceOnlyGitBlobs": {
+    "docs/design/2026-11-27-observatory-marketing-overhaul.md": "75250f9361c24664974eeba2a0762be097fb8260",
+    "docs/marketing/CITY-LAUNCH-PLAYBOOK.md": "414bc16f7bbff0b49ef03976637a146cb79bff98",
+    "docs/marketing/NYC-STREET-TEAMS-AND-AGENCIES.md": "3b63504fc8555432d4824b747378a93c183b41ca",
+    "docs/marketing/PRD.md": "7cec2ee6d522983ee097860b57a5330571ac56ac",
+    "docs/marketing/README.md": "d7cb46b78760d061feeba219ab94d58857d1095b",
+    "docs/marketing/SLOP-CASH-INTEGRATION.md": "d84556996b9f27245cd988488a41fa385c258ee9",
+    "docs/marketing/STRATEGY.md": "2c1442fbfddd0394bde5e64a5149a980cb736dfc",
+    "docs/results/2026-11-30-marketing-contact-fence.md": "98049638c28d53c8aa3752df3c1f735dd7886d6b",
+    "docs/results/2026-11-30-marketing-objection-handoff.md": "08965e105a9120aba4a22c28b35b9ba1b72a34e8",
+    "docs/results/2026-11-30-marketing-persona-tick-qualification.md": "4750cd2f7d02b96f01e90071f84ff3be89e730a9",
+    "docs/results/2026-12-01-marketing-prompt-privacy.md": "685292c3fc160704e27c90a1a49f041258f4e901",
+    "docs/results/2026-12-01-marketing-venue-closure.md": "b49c561e693476e621d69515c660ea9ba10f1996",
+    "docs/results/2026-12-03-marketing-budget-runner.md": "5c4818aca17f127ec0a91e6dea4f6794db14b522",
+    "docs/results/2026-12-03-marketing-cache-live-receipt.md": "86d7d67ce5f1d84918940a162563431be48eb7d6",
+    "docs/results/2026-12-03-vibestack-0.3.2-marketing-twins-e2e.md": "5a2a247ab4a5d6cef2da254af0ddeb0f5dc608f7",
+    "docs/results/2026-12-04-emulate-observatory-marketing-qa.md": "b274b02e9a72022eaeaf176314cef64f671163ad"
+  },
   "adapted": {
+    "apps/marketing/test/gmail-draft.integration.test.ts": {
+      "reason": "Replace the upstream sample sender consistently in test inputs and suppression lookup with the same reserved example.test fixture. All assertions and expected results are preserved.",
+      "sha256": "2acbd7474dd781463859d29e0c6f1d463a3bd0c5ea6957647bbc5f6c4352b2f2"
+    },
     "apps/marketing/test/marketing.integration.test.ts": {
       "reason": "Use authenticated throwaway PostgreSQL. Relay the password to the child CLI and give the temporary Apollo service role a random password. All assertions and restricted permissions are unchanged.",
       "sha256": "9c8207209af3afe0dec52a595f426d38c280a4bd58f3fca003dd1a270027a680"
@@ -129,32 +152,24 @@
       "sha256": "93486cb3a20471970d1ebf48b6e97a7c818a85b47144ba01ba11c914d8860ee2"
     },
     "packages/mock-services/test/emulate-parity.test.ts": {
-      "reason": "Use the installed public Vibestack registry. For the local map tile test, generate 500 personas from the upstream synthetic v1 seed in memory instead of distributing the separate dataset. All assertions are unchanged.",
-      "sha256": "ab93aea13ae1ce8505d8568c3b7922c83eda4fc9a25e13e1ec0e68f6e19c2818"
+      "reason": "For the local map tile test, generate 500 personas from the upstream synthetic v1 seed in memory instead of distributing the separate dataset. All assertions are unchanged.",
+      "sha256": "07312131472085cc9c24a198b88dc4a82173d980edb9d5464cd035ee18b1d620"
     },
     "packages/mock-services/test/layer2-web-twins.test.ts": {
       "reason": "Import venue providers directly from their source module. All assertions are unchanged.",
       "sha256": "c30eb4b819d24694bfb4685563a23c57f47233a3d700ff8d7e7a08538b62fdd0"
     },
-    "packages/mock-services/test/manifest-verify-guard.test.ts": {
-      "reason": "Use the installed public Vibestack registry and its current API names. All assertions are unchanged.",
-      "sha256": "caf5c2ce2ead21b973b6a9970eff0ee8d3b41c9df33ced08af46e923b11b0d14"
-    },
-    "packages/mock-services/test/mock-services.test.ts": {
-      "reason": "Use the installed public Vibestack registry and its current API names. All assertions are unchanged.",
-      "sha256": "2ee69946faf2622d3be540fac829555f0aed8c84af8eb452b018e43b5849f2d8"
-    },
     "packages/ui/styles.css": {
       "reason": "Add blank lines between CSS rules.",
       "sha256": "be2582f6d54e9469f62f59461ef984a565b9236bd1975ee6117fde0dfc3a17ee"
     },
-    "prototype/tokens.css": {
-      "reason": "Normalize CSS formatting with the host stylelint rules.",
-      "sha256": "9205a147b902729eec896eafc14afc991e4eba5ba7c39cd0183c0164aee28a74"
+    "prototype/marketing.html": {
+      "reason": "Use reserved example.test mailboxes for local Gmail fixtures.",
+      "sha256": "96014730d1c7c446432a11594a65cc63427ed587fd55272c4909cd61810b18be"
     },
-    "scripts/vibestack-emulate.ts": {
-      "reason": "Use the installed public Vibestack audit API. Map newly recognized provider host and environment aliases to the existing service handlers.",
-      "sha256": "2d1566b4be4f422f9a0d1057cfa1ed97bcd3523213535c5a781695387c1dc5b3"
+    "prototype/tokens.css": {
+      "reason": "Normalize CSS formatting and use clip-path: inset(50%) to keep .sr-only text visually hidden and accessible to screen readers.",
+      "sha256": "2f1bed636e7f40c10d945b819c3b5c99150b320fcea4c7b1e19caa738e524cdb"
     },
     "spec/product/stories.md": {
       "reason": "Only the F59 and F60 acceptance criteria and their original model references.",
@@ -163,6 +178,10 @@
     "tests/qa/qa-helpers.ts": {
       "reason": "Use the public Vibestack QA API in place of the source monorepo CLI. The story journeys and assertions are unchanged.",
       "sha256": "59e48ecd286f770dbaced47895c237b7899ce9acea9e34018786ac6f44e413cc"
+    },
+    "tools/vibestack/vibestack/util.ts": {
+      "reason": "Retain only the unmodified parseTomlStringArray function used by the pinned emulator registry.",
+      "sha256": "d94d062e89ff604f98e32af814d51c7d1c6cc44fca41d330f970c71b5c45b11a"
     }
   },
   "gitBlobs": {
@@ -1450,16 +1469,22 @@
     "tests/qa/offline-firewall.ts": "7905c22fd4376ae2904f2bf9f2c093cf2c9b3fd8",
     "tests/qa/qa-helpers.ts": "8c10d211455fd4cbc014d2c9fcdbea94f4f4b8c4",
     "tools/vibestack/LICENSE": "f13b6048ee160b8f2451b26260af369ca4461ee0",
+    "tools/vibestack/vibestack/config.ts": "02a720d98c1be7fd3a6591b763d21e45f6e4c54f",
     "tools/vibestack/vibestack/design/generate.ts": "c975b67fa795c8b60cd7aa0176ebf2d06869334f",
     "tools/vibestack/vibestack/design/project.ts": "447644c2a496b1203a8c69606ef87a2386dc4733",
     "tools/vibestack/vibestack/design/tokens.ts": "4bbee3facd99568981b7ead52543f4e7abe41369",
+    "tools/vibestack/vibestack/emulate/cli.ts": "535f81edd34b436461e9bf1c85f19ff07fb3d6a4",
     "tools/vibestack/vibestack/emulate/fixtures.ts": "f62b5c4001320f03670ebc69a101ab40bc0d30bd",
+    "tools/vibestack/vibestack/emulate/index.ts": "380c20c4d9989f2082f8ee0f711d4367a51710b6",
+    "tools/vibestack/vibestack/emulate/registry.ts": "988d65c910063eee29058638a53cdf4f5d71a286",
+    "tools/vibestack/vibestack/emulate/runtime.ts": "4d6d1777ad94be2599f97be7e8a3364af1e19e85",
     "tools/vibestack/vibestack/emulate/server.ts": "8484e8c4cba810354395c4a2ff624a72a5d3f91f",
     "tools/vibestack/vibestack/emulate/verify.ts": "22804766e2b5d003f6106c777a5d6c63d4139fb1",
     "tools/vibestack/vibestack/memory.ts": "d12c82db716e1a1933558aad86a2a31420c395c6",
     "tools/vibestack/vibestack/redact.ts": "fa9b8e255933e700dcd095daca25ada5856e1dd3",
     "tools/vibestack/vibestack/run.ts": "a722f0ee7d1b4b706168ed8862670883d53154d9",
-    "tools/vibestack/vibestack/simulator.ts": "d329b76db95a1a6382b5f05c1094c125eed979dd"
+    "tools/vibestack/vibestack/simulator.ts": "d329b76db95a1a6382b5f05c1094c125eed979dd",
+    "tools/vibestack/vibestack/util.ts": "92692ace4b069a65c1f930b56b7ba908d1e5a83f"
   },
   "thirdParty": {
     "apps/site/public/fonts/OFL.txt": {

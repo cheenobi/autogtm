@@ -3,11 +3,12 @@ import { createHash, randomBytes } from "node:crypto";
 import { once } from "node:events";
 import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { createServer } from "node:net";
-import { tmpdir, userInfo } from "node:os";
+import { homedir, tmpdir, userInfo } from "node:os";
 import { delimiter, dirname, join, relative, resolve, sep } from "node:path";
 
 type Manifest = {
   commit: string;
+  marketingTree: string;
   gitBlobs: Record<string, string>;
   adapted: Record<string, { sha256: string }>;
   thirdParty: Record<string, { sha256: string }>;
@@ -22,7 +23,7 @@ const usage = `Usage: pnpm network <command>
   browsers    Install Chromium and prime the optional Browser Use driver with uvx
   audit       Audit the original service integrations against the emulator manifest [--json]
   parity      Run the HTTP twin suites and replay saved provider shapes locally
-  typecheck   Check the original shell, tests and web app
+  typecheck   Check the shell, web app, tests and compatibility harness
   model       Run the campaign model, its safety check and reachability witnesses
   sim         Run one simulation [--quick] [--json] [--days N] [--seed N] [--city nyc,sf]
   gates       Run the multi-seed simulation and determinism checks [--quick] [--json]
@@ -31,20 +32,48 @@ const usage = `Usage: pnpm network <command>
   cli         Run an offline command, e.g. cli doctor --json
 `;
 
+function gitHash(kind: "blob" | "tree", data: Buffer) {
+  return createHash("sha1").update(kind + " " + data.length + "\0").update(data).digest("hex");
+}
+
+function gitTree(blobs: [string, string][]): string {
+  const children = new Map<string, [string, string][]>();
+  for (const [path, hash] of blobs) {
+    const slash = path.indexOf("/");
+    const name = slash < 0 ? path : path.slice(0, slash + 1);
+    const group = children.get(name) ?? [];
+    group.push([path.slice(name.length), hash]);
+    children.set(name, group);
+  }
+  const entries = [...children.keys()].sort().flatMap(name => {
+    const group = children.get(name)!;
+    const tree = name.endsWith("/");
+    const entry = tree ? "40000 " + name.slice(0, -1) : "100644 " + name;
+    return [Buffer.from(entry + "\0"), Buffer.from(tree ? gitTree(group) : group[0][1], "hex")];
+  });
+  return gitHash("tree", Buffer.concat(entries));
+}
+
 function verify() {
   const source: Manifest = JSON.parse(readFileSync(join(root, "SOURCE.json"), "utf8"));
+  const prefix = "apps/marketing/";
+  const marketing = Object.entries(source.gitBlobs)
+    .filter(([name]) => name.startsWith(prefix))
+    .map(([name, hash]): [string, string] => [name.slice(prefix.length), hash]);
+  if (gitTree(marketing) !== source.marketingTree) throw new Error("Incomplete upstream marketing tree.");
   const files = [...Object.keys(source.gitBlobs), ...Object.keys(source.thirdParty)];
+  const base = realpathSync(root) + sep;
   for (const file of files) {
     const full = join(root, file);
-    if (!realpathSync(full).startsWith(realpathSync(root) + sep)) throw new Error("Invalid source path " + file);
+    if (!realpathSync(full).startsWith(base)) throw new Error("Invalid source path " + file);
     const bytes = readFileSync(full);
     const digest = source.adapted[file]?.sha256 ?? source.thirdParty[file]?.sha256;
     const actual = digest
       ? createHash("sha256").update(bytes).digest("hex")
-      : createHash("sha1").update("blob " + bytes.length + "\0").update(bytes).digest("hex");
+      : gitHash("blob", bytes);
     if (actual !== (digest ?? source.gitBlobs[file])) throw new Error("Source differs from manifest: " + file);
   }
-  return { commit: source.commit, files: files.length, marketing: files.filter(f => f.startsWith("apps/marketing/")).length };
+  return { commit: source.commit, files: files.length, marketing: marketing.length, tree: source.marketingTree };
 }
 
 const env: NodeJS.ProcessEnv = {};
@@ -148,12 +177,12 @@ async function main() {
       await run(node, ["node_modules/playwright/cli.js", "install", "chromium"]);
       return run("uvx", ["--no-build", "--from", "browser-use==1.0.9", "python", "-c", "import browser_harness"]);
     case "typecheck":
-      return run(node, ["node_modules/typescript/bin/tsc", "--noEmit", "-p", "apps/marketing/tsconfig.json"]);
+      return run(node, ["node_modules/typescript/bin/tsc", "--noEmit", "-p", "tsconfig.json"]);
     case "audit":
       if (args.some(arg => arg !== "--json")) throw new Error(usage);
       return run(node, ["--import", "tsx", "scripts/vibestack-emulate.ts", "audit", ...args]);
     case "parity":
-      return run(node, ["node_modules/vitest/vitest.mjs", "run", "packages/mock-services/test"], { NETWORK_PARITY_ONLY: "1" });
+      return run(node, ["node_modules/vitest/vitest.mjs", "run"], { NETWORK_PARITY_ONLY: "1" });
     case "model":
       return run(node, ["scripts/quint-check.ts", "marketing_campaign", "--jobs", "2"]);
     case "gates":
@@ -164,14 +193,27 @@ async function main() {
     case "serve": {
       const port = args.length ? Number(args[1]) : 4949;
       if ((args.length && (args[0] !== "--port" || args.length !== 2)) || !Number.isInteger(port) || port < 0 || port > 65535) throw new Error(usage);
-      return run(node, ["--import", "tsx", "apps/marketing/src/server.ts"], {
-        MARKETING_EMULATE: "1", MARKETING_ENV: "development", MARKETING_HOST: "127.0.0.1", MARKETING_PORT: String(port),
-      });
+      const home = mkdtempSync(join(tmpdir(), "autogtm-console-"));
+      const cache = process.platform === "darwin" ? "Library/Caches" : process.platform === "win32" ? "AppData/Local" : ".cache";
+      try {
+        await run(node, ["--import", "tsx", "apps/marketing/src/server.ts"], {
+          HOME: home,
+          PLAYWRIGHT_BROWSERS_PATH: env.PLAYWRIGHT_BROWSERS_PATH ?? join(homedir(), cache, "ms-playwright"),
+          MARKETING_EMULATE: "1",
+          MARKETING_ENV: "development",
+          MARKETING_HOST: "127.0.0.1",
+          MARKETING_PORT: String(port),
+        });
+      } finally {
+        rmSync(home, { recursive: true, force: true });
+      }
+      return;
     }
     case "sim":
     case "cli": {
       const request = action === "sim" ? ["sim", ...args] : args;
       if (!["sim", "cities", "desire-lanes", "doctor", "bandit", "video-lint", "vip-invite", "playbook-lint"].includes(request[0])) throw new Error(usage);
+      if (request.some(arg => /^--(?:db|host|port|probe|cdp-url|driver)(?:=|$)/.test(arg))) throw new Error(usage);
       return run(node, ["--import", "tsx", "apps/marketing/src/cli.ts", ...request]);
     }
     default:

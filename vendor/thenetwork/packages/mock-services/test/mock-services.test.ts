@@ -8,10 +8,10 @@ import {
   captureExchange,
   diffShapes,
   extractShape,
-  resolveManifestStatus,
-  loadManifest,
+  manifestStatus,
+  readManifest,
   verifyEmulatorParity,
-} from "vibestack/emulate";
+} from "../../../tools/vibestack/vibestack/emulate/index.ts";
 import { BlooioClient, ChannelSendError, parseBlooioWebhook, SIGNATURE_HEADER, verifyBlooioSignature } from "@thenetwork/blooio";
 import { SimClock, verifyLumaWebhookSignature } from "@thenetwork/core";
 import { serveHttp, type HttpServer } from "../../core/src/runtime/http.ts";
@@ -661,8 +661,8 @@ describe("packages/mock-services external HTTP contracts", () => {
 
   it("validates emulators/manifest.json mock-services coverage and passes diffShapes + assertNoSecrets parity", async () => {
     const repoRoot = path.resolve(import.meta.dirname, "..", "..", "..");
-    const manifest = loadManifest(repoRoot);
-    const status = resolveManifestStatus(repoRoot, manifest);
+    const manifest = readManifest(repoRoot);
+    const status = manifestStatus(repoRoot);
 
     expect(status.exists).toBe(true);
     expect(status.summary.stale).toBe(0);
