@@ -15,7 +15,7 @@ type Snapshot = LabDocument & { site: string; sha256: string };
 function provenance(id: string) {
   if (grace.has(id)) return "Grace feed data and adapted selectors";
   if (landings.has(id)) return landings.get(id)?.provenance;
-  if (sites.get(id)?.section === "Mail" || ["events", "community"].includes(id)) return "The Network fixture patterns with synthetic content";
+  if (sites.get(id)?.section === "Mail" || ["events", "community", "linkedin", "x"].includes(id)) return "The Network fixture patterns with synthetic content";
   if (["greenhouse", "lever", "ashby"].includes(id)) return "Anonymous API shape with fictional jobs";
   return "AutoGTM synthetic workspace";
 }

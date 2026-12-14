@@ -441,6 +441,7 @@
         "emulators/gtm.json.gz",
         "packages/engine/src/lab-catalog.ts",
         "packages/engine/src/lab-channels.ts",
+        "packages/engine/src/lab-conversations.ts",
         "packages/engine/src/lab-coverage.ts",
         "packages/engine/src/lab-feed.ts",
         "packages/engine/src/lab-grace-pages.ts",
@@ -522,7 +523,7 @@
         "examples/launch/apollo.json"
       ],
       "status": "unverified",
-      "contractHash": "88eb1784236432f32a136b8ac8b83a88245fd1730c6587dc137dcd9b899b68ce",
+      "contractHash": "70ab244efc2071a300e1dcb10277d1981bfde70c249b5d19583bd4c5340f7346",
       "notes": "Synthetic browser journeys and in-process local services. No provider credentials. Local fixtures cannot establish current upstream parity.",
       "startCommand": "node emulators/service.mjs lab",
       "port": 47850,

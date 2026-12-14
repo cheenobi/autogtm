@@ -112,6 +112,9 @@ function siteRows({ contracts, metrics }: Coverage) {
       <p>${html(assigned)}</p><p>${row.operations.map(op => badge(actions[op])).join("")}</p>
       <p>${html(row.work ?? "Inspect fictional records and verify the selected item.")}</p>
       ${row.deliverables.length ? `<p><b>Outputs</b> · ${html(row.deliverables.join(" · "))}</p>` : ""}
+      ${row.conversation ? `<p><b>Conversation pages</b> · ${html(row.conversation.source)}
+        <br>${html(row.conversation.label)} · <code>${html(row.conversation.entry)}</code>
+        <br><code>${html(row.conversation.directory)}</code><br><code>${html(row.conversation.messages)}</code></p>` : ""}
       ${row.publicReference ? `<p><b>Public reference</b> · ${html(row.publicReference.scope)} HTTP ${row.publicReference.status}
         <br><small>${html(row.publicReference.url)}</small><br>${row.publicReference.elements.map(badge).join("") || "No page elements reused."}</p>` : ""}
       ${row.operator ? `<p><b>Application route</b> · ${html(row.operator.mode)} · ${html(row.operator.review)}</p>
