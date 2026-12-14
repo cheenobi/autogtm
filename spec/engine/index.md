@@ -560,6 +560,14 @@ continuations bind to the video, ordering and page size.
 
 ### Only a local simulation may submit to the rehearsal service
 
+On a trusted shared practice site, use a fresh loopback run and only
+fictional fixtures. Check the task before a simulated write. The test
+driver binds a single confirmation to the exact site, run, page version,
+selected item and text. Refuse changes, missing grants and replays.
+Check persisted results in a second context, reset and verify an empty
+session. Keep Craigslist limited to reading. A practice score supplies
+no evidence of real publication or delivery.
+
 Browser rehearsals use loopback origins and a separate ledger. A live
 handoff leaves submission to the operator in the provider interface.
 Craigslist is restricted to research even during rehearsal.
@@ -2151,6 +2159,107 @@ pure def lawNeverSolicitClosedDeal(motion: str, direct: bool, ready: bool, match
   not(qualifiedOutreach(motion, direct, true, ready, matched, true))
 ```
 
+### Inspect pipeline progress from stored opportunities
+
+For one product, report each stored opportunity once, including open work
+with qualification gaps, completed goals and losses. Recheck readiness
+as of the workspace clock. Use the adapter's final stage for custom goals.
+Show a simulation flag and aggregate figures only. Keep the fixed research
+and lost labels. Identify adapter-defined stages by their one-based positions.
+Never copy identifiers, free text or evidence.
+
+Select an exact opportunity campaign, unassigned opportunities or all of
+them. Optional inclusive UTC dates select the first recorded research
+revision. Require real, ordered dates starting no later than today.
+Report how many matching records lack an opening date when filtering.
+Show subsequent progress through the present for this cohort.
+The private dashboard shows current stage counts and reach for the full
+pipeline. Include each denominator and label incomplete histories. Omit
+this section when there are no opportunities.
+
+Count current stages even without history. For reach, use all selected
+opportunities with an ordered, contiguous history from research through
+the current revision. Count each observed stage once per eligible opportunity.
+Give both counts and basis points, withholding the rate for an empty base.
+Never infer skipped steps. A review in place preserves entry time. Measure
+open age and elapsed time to the next distinct stage from ledger timestamps.
+Report losses at the stage they left. Aggregate explicit dates on open work
+by kind and UTC day relative to today, including the next seven days.
+
+```quint
+pure def pipelineWindow(filtered: bool, known: bool, opened: int, begin: int, endExclusive: int): bool =
+  not(filtered) or (known and begin <= opened and opened < endExclusive)
+
+pure def lawPipelineNeedsOpening(opened: int, begin: int, endExclusive: int): bool =
+  not(pipelineWindow(true, false, opened, begin, endExclusive))
+
+pure def pipelineStart(initialStage: str, revision: int, recorded: int, now: int): bool =
+  initialStage == "research" and revision == 1 and recorded <= now
+
+pure def lawPipelineNoLegacyStart(initialStage: str, recorded: int, now: int): bool =
+  not(pipelineStart(initialStage, 0, recorded, now))
+
+pure def pipelineHistory(started: bool, revision: int, entries: int, ordered: bool, tipMatches: bool): bool =
+  started and revision > 0 and entries == revision and ordered and tipMatches
+
+pure def lawPipelineNoMissingRevisions(revision: int, entries: int): bool =
+  entries < revision implies not(pipelineHistory(true, revision, entries, true, true))
+
+pure def pipelineMovement(stage: str, following: str, goal: str): str =
+  if (stage == goal or stage == "lost") "closed"
+  else if (following == stage) "review"
+  else if (following == "") "open"
+  else if (following == "lost") "lost" else "advanced"
+
+pure def lawPipelineReviewIsNotProgress(stage: str, goal: str): bool =
+  (stage != goal and stage != "lost") implies pipelineMovement(stage, stage, goal) == "review"
+
+pure def lawPipelineGoalIsClosed(goal: str, following: str): bool =
+  pipelineMovement(goal, following, goal) == "closed"
+
+pure def pipelineDate(daysAway: int): str =
+  if (daysAway < 0) "past" else if (daysAway == 0) "today"
+  else if (daysAway <= 7) "soon" else "later"
+
+pure def lawPipelineNearDate(daysAway: int): bool =
+  pipelineDate(daysAway) == "soon" implies (daysAway > 0 and daysAway <= 7)
+```
+
+Report evidenced product and compute wins separately from linked sales
+net of refunds. Separate fundraising commitments from funds received.
+Only count a monetary event on a confirmed, reviewed, unerased action
+bound to a stored revision of the selected opportunity. Keep first-party
+imports separate from manual records and apply refunds to the original
+sale's group. Never add closing milestones to events or infer cash from a
+commitment. Without evidence leave amounts unknown. Do not value hiring
+or custom outcomes and never estimate open pipeline value.
+
+```quint
+pure def pipelineValue(motion: str, kind: str): bool =
+  if (motion == "product" or motion == "gpu") kind == "won" or kind == "sale" or kind == "refund"
+  else motion == "fundraise" and (kind == "committed" or kind == "commitment" or kind == "funded")
+
+pure def lawPipelineNoSoftValue(motion: str): bool =
+  not(pipelineValue(motion, "soft"))
+
+pure def lawPipelineNoHiringValue(kind: str): bool =
+  not(pipelineValue("job", kind) or pipelineValue("recruit", kind) or pipelineValue("custom", kind))
+
+pure def lawPipelineNoCapitalAsSales(kind: str): bool =
+  pipelineValue("fundraise", kind) implies not(pipelineValue("product", kind) or pipelineValue("gpu", kind))
+
+pure def pipelineCredit(bound: bool, kind: str, confirmed: bool, erased: bool, receipt: bool,
+  verified: int, occurred: int, now: int): bool =
+  bound and attributable(kind, confirmed) and not(erased) and receipt
+    and verified > 0 and verified <= occurred and occurred <= now
+
+pure def lawPipelineNoUnboundCredit(kind: str, verified: int, occurred: int, now: int): bool =
+  not(pipelineCredit(false, kind, true, false, true, verified, occurred, now))
+
+pure def lawPipelineNoErasedCredit(kind: str, verified: int, occurred: int, now: int): bool =
+  not(pipelineCredit(true, kind, true, true, true, verified, occurred, now))
+```
+
 ### Shortlist funds from current, reviewed mandates
 
 For a private fundraise, bind the round to the current brief revision and
@@ -3214,6 +3323,74 @@ pure def watchMatch(fresh: bool, role: bool, place: bool, location: bool, contra
 
 pure def lawIncompleteWatchHolds(prior: bool, present: bool, closed: bool, same: bool): bool =
   watchChange(false, prior, present, closed, same) == "held"
+```
+
+### Compare watched openings against a job seeker's preferences
+
+For an active job brief, review one to five distinct saved watches locally.
+Use only openings returned by their latest reports for the current brief.
+Keep boards separate by provider, board and region. A newer partial read or
+different capture of a board in the selection supersedes the older results,
+even when the new report has no openings. Hold conflicting ties. Show each
+unambiguous posting once in watch report order. Withhold unsafe text and refuse
+personal details, protected traits and supplied posting data as filters.
+
+Match a requested role in the title. Look for each requested skill in the
+saved description only. Quote the observed wording. For place preferences
+require one exact geographic location or country label. For workplace
+preferences require one explicit workplace label. A bare workplace in the
+location field can supply that label when workplace metadata is absent.
+Never infer geography from remote work, a board region or a description.
+Show a conflicting workplace as unmet. Treat missing evidence and possible
+negations as unknown. Separate title matches with gaps from suggestions.
+A mention establishes neither a requirement nor a credential.
+
+Only the applicant chooses an opening by its current digest. For a choice
+with a usable description, show the saved excerpt and the watch ID and
+exact posting URL for application preparation. Leave evidence, campaign
+and history checks to application.
+Never rank people, score suitability, fetch, save, export or contact anyone.
+
+```quint
+pure def roleReviewAllowed(motion: str, operating: bool, safe: bool): bool =
+  motion == "job" and operating and safe
+
+pure def roleReviewBoard(complete: bool, boardCurrent: bool, latest: bool): str =
+  if (not(complete)) "held"
+  else if (not(boardCurrent)) "stale"
+  else if (not(latest)) "superseded"
+  else "current"
+
+pure def roleReviewFinding(quoted: bool, contrary: bool, uncertain: bool): str =
+  if (not(quoted) or uncertain) "unknown"
+  else if (contrary) "unmet" else "matched"
+
+pure def roleReviewResult(boardCurrent: bool, unique: bool, safe: bool, title: bool, gaps: int): str =
+  if (not(boardCurrent and unique and safe and title)) "omit"
+  else if (gaps == 0) "suggestion" else "review"
+
+pure def roleReviewChoice(matches: int, described: bool): bool =
+  matches == 1 and described
+
+pure def lawRoleReviewOnlyForSeekers(motion: str, operating: bool, safe: bool): bool =
+  roleReviewAllowed(motion, operating, safe) implies (motion == "job" and operating and safe)
+
+pure def lawRoleReviewHoldsOldBoards(complete: bool, boardCurrent: bool, latest: bool): bool =
+  (roleReviewBoard(complete, boardCurrent, latest) == "current") implies (complete and boardCurrent and latest)
+
+pure def lawRoleReviewNeedsQuote(quoted: bool, contrary: bool, uncertain: bool): bool =
+  (roleReviewFinding(quoted, contrary, uncertain) == "matched") implies
+    (quoted and not(contrary or uncertain))
+
+pure def lawRoleReviewNeedsEvidence(boardCurrent: bool, unique: bool, safe: bool, title: bool, gaps: int): bool =
+  (roleReviewResult(boardCurrent, unique, safe, title, gaps) != "omit") implies
+    (boardCurrent and unique and safe and title)
+
+pure def lawRoleReviewSeparatesGaps(gaps: int): bool =
+  (gaps > 0) implies (roleReviewResult(true, true, true, true, gaps) == "review")
+
+pure def lawRoleReviewNeedsChoice(matches: int, described: bool): bool =
+  roleReviewChoice(matches, described) implies (matches == 1 and described)
 ```
 
 ### Prepare a private application from a watched opening

@@ -18,6 +18,12 @@ import { socialExamples } from "../src/social-input.ts";
 
 const prototypeHtml = readFileSync(new URL("../../../prototype/campaign.html", import.meta.url), "utf8");
 const campaign: Dashboard = {
+  progress: { total: 8, open: 4, achieved: 3, lost: 1, incompleteHistory: 1, stages: [
+    { stage: "research", current: 2, reached: 7, eligible: 7 },
+    { stage: "diligence", current: 2, reached: 5, eligible: 7 },
+    { stage: "committed", current: 3, reached: 3, eligible: 7 },
+    { stage: "lost", current: 1, reached: 1, eligible: 7 },
+  ] },
   product: "Lark & Reed", motion: "fundraise", simulated: false, asOf: "2026-11-24T10:00:00.000Z",
   totals: {
     sent: 400, delivered: 400, replies: 75, positive: 18, stopped: 3, responseBps: 1875,
@@ -424,6 +430,11 @@ test.each(["rendered", "prototype"])("%s dashboard stays readable and navigable 
         const pilots = main.getByRole("region", {name:"Growth experiments",exact:true}).and(
           page.locator(`[data-story='spec/engine/index.md, "Story: Measure acquisition and guard paid distribution"'][data-quint="experimentDecision"]`));
         expect(await pilots.getByText("Review results",{exact:true}).isVisible()).toBe(true);
+        // spec/engine/index.md, "Story: Qualify a job, recruiting mandate or compute deal"
+        const progress = main.getByRole("region", { name: "Opportunity progress" }).and(
+          page.locator(`[data-story='spec/engine/index.md, "Story: Qualify a job, recruiting mandate or compute deal"'][data-quint="pipelineHistory"]`));
+        expect(await progress.getByText(prototype ? "3 of 3 reached" : "5 of 7 reached", {exact:true}).isVisible()).toBe(true);
+        expect(await progress.getByText(prototype ? /3 open · 0 achieved/u : /4 open · 3 achieved/u).isVisible()).toBe(true);
         const channels = main.getByRole("table", { name: "Channel performance" });
         const summary = main.getByRole("region", { name: "Video by channel", exact: true }).and(
           page.locator(`[data-story='spec/engine/index.md, "Story: Produce and track marketing videos"'][data-quint="videoHighlight"]`));

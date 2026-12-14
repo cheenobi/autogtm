@@ -52,6 +52,8 @@ pnpm -s gtm twins
 pnpm -s gtm twins '{"sites":["linkedin","gmail","craigslist"],"run":"pilot","browse":true}'
 ```
 
+To exercise the full local catalogue in a disposable process, point `VIBESTACK_EMULATORS_DIR` to the trusted checkout or extracted website bundle and run `node emulators/website-check.mjs`. It opens an ephemeral loopback server, checks browser search and reset on each site, verifies the confirmation prompts and closes the server. With that same variable set, the optional `site-practice.test.ts` journey checks fictional social comments, a Gmail reply, media playback and Craigslist search on a separate isolated server. Confirmation for those practice writes belongs to the test driver.
+
 Give a browser agent a returned `url` and the corresponding `tasks[].prompt`. Use a distinct run name for each agent. AutoGTM keeps Craigslist research-only even in rehearsal. Its separate `readOnly` prompt supports reading and search without a publishing task. With `browse`, AutoGTM opens Chromium on a separate run, searches each selected site by its visible controls, checks the result against that site's API and resets the check. The named run stays available. This command rejects live mode, ledger paths and file outputs. No campaign data, real credentials, provider calls or LLM are needed.
 
 ### Rehearse a sale from a sourced company list
@@ -270,6 +272,10 @@ For a repeatable watch, create a product in `job` or `recruit` mode. Run `job-wa
 
 When comparing audiences, choose the campaign for an opening. Add its `campaign` value to the returned `select` object for `job-watch` and to the top level of the `application` input for both preview and export. A single configured campaign is selected automatically. Board scans stay shared. The resulting opportunity belongs to the selected campaign and cannot be reused for another audience.
 
+A job seeker can compare saved openings locally. After the sample scan, run `pnpm -s gtm role-review sample-seeker @examples/motions/role-review.json`. Include up to five saved watch IDs and describe your preferred job titles, skills, places and workplace arrangements. `suggestions` includes supporting excerpts. `needsReview` flags missing or conflicting evidence. The tool only compares postings to your requested terms. You decide whether to apply.
+
+For a second region, scan `@examples/motions/watch-eu.json` with `job-watch`, then run `role-review` with [the two-watch example](examples/motions/role-review-boards.json). Add the `digest` of a described opening as `choose` in your private input file to obtain the exact `watch` and `posting` for the application. Recheck the original posting before sharing any materials.
+
 For a job search, follow the [fictional applicant setup](resources/application.json) and try `application sample-seeker @examples/motions/application.json`. Select one current posting from `job-watch`, pair its requirements with your own approved evidence, and identify any gaps. Review the cover letter, experience notes and interview prompts. To export a private packet, repeat the exact selection with the returned `preview`, a `reviewer` matching the applicant and `--out packet.json`. Apply in the employer's interface and record the actual receipt separately.
 
 A role or mandate without an explicit `through` date is current only through its observation day in UTC. Inspect `validThrough` in the source review. A null value denotes no fixed end date.
@@ -367,6 +373,12 @@ Keep YouTube and Instagram on their native `community-pull` route. Local decisio
 Start a preview with `experiment PRODUCT @examples/launch/experiment.json`. When the brief defines audience experiments, set `plan.campaign` to the audience campaign ID to select the right channel plan. Adapt the goal, primary outcome, exposure window, exclusion rules, assignment, minimum sample and stopping threshold before collecting any results. Register the exact plan with `op:"register"`, the preview digest and reviewer. Use `op:"source"` with the experiment ID and paired sample, then verify and attest the returned claim. Call `op:"observe"` with the same ID and sample plus its preview digest. `experiment PRODUCT` shows the decision and uncertainty.
 
 See the [measurement rules](resources/experiment.json) for the aggregate export and assignment audit. A guardrail breach stops the experiment. Incomplete windows and unverified randomization stay on hold. An observational comparison is descriptive. No result authorizes spend. The dashboard counts decisions alongside current safety checks, receipt reviews and publishing tasks.
+
+### Inspect pipeline progress
+
+`pnpm -s gtm pipeline PRODUCT` reports opportunity counts, observed stage reach, losses, elapsed time, upcoming dates and recorded amounts. The dashboard includes current stage counts and reach when opportunities exist. For a cohort, pass `{"campaign":"pilot","from":"2026-10-01","through":"2026-10-31"}`. Dates select the first recorded research entry in UTC. `{"campaign":null}` selects unassigned opportunities.
+
+Current counts include incomplete histories. Stage reach and elapsed time require an unbroken sequence of observed revisions. Skipped stages receive no credit. Funding commitments and deals won remain separate from attributed receipts. Refunds follow the original sale. Avoid adding milestones to receipts. The engine assigns no projected value to an offer, candidate or opportunity.
 
 ### Reconcile first-party outcomes
 

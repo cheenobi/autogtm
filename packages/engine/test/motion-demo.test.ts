@@ -46,6 +46,8 @@ test("reopen every fixture ledger after a guided browser rehearsal, then disting
       const { productId, motion, channel } = row;
       for (const file of [row.db, row.audit, row.dashboard, guide.guide]) expect(statSync(file).mode & 0o077).toBe(0);
       expect(readFileSync(row.dashboard, "utf8")).toContain("Simulation");
+      expect(readFileSync(row.dashboard, "utf8")).toContain('data-quint="pipelineHistory"');
+      expect(readFileSync(row.dashboard, "utf8")).toContain("1 of 1 reached");
       const w = new Workspace(row.db);
       try {
         const tables = w.tables(productId);

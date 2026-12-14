@@ -1,0 +1,7 @@
+{
+  "watches": ["engineering", "engineering-eu"],
+  "roles": ["Test Infrastructure Engineer"],
+  "skills": ["browser test", "build failures"],
+  "locations": ["DE"],
+  "workplaces": ["remote"]
+}
