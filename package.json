@@ -14,7 +14,7 @@
     "cli": "node packages/cli/src/main.ts",
     "gtm": "node packages/engine/src/main.ts",
     "qa:sync": "node emulators/shared.mjs",
-    "qa:full": "node emulators/offline.mjs --full",
+    "qa:full": "spec gen && node emulators/offline.mjs --full",
     "qa:offline": "node emulators/offline.mjs",
     "qa:examples": "node emulators/offline.mjs --examples",
     "qa:pages": "node emulators/offline.mjs --pages",
