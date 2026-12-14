@@ -1,4 +1,9 @@
 {
+  "remote": {
+    "include": [],
+    "provision": ["pnpm exec vibestack doctor --install", "sh emulators/provision.sh"],
+    "provisionInputs": ["emulators/provision.sh"]
+  },
   "spec": {
     "owners": {
       "engine": { "dir": "packages/engine", "lang": "ts", "runtime": "plain" }

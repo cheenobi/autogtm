@@ -518,6 +518,17 @@
       "Story: Freeze operations and separate product accounts / A reservation stays exclusive while the provider is running": [
         "f37b24d53041",
         "2471dcfca421"
+      ],
+      "## Story: Test the marketing plan without provider credits": [
+        "06a1b3446576"
+      ],
+      "Story: Test the marketing plan without provider credits / A fictional account grants access only after the local challenge and consent": [
+        "04458b5c3453",
+        "bd8ffda7eeb3"
+      ],
+      "Story: Test the marketing plan without provider credits / Commit one reviewed fixture at a time and count simulated charges once": [
+        "e70c3853ab40",
+        "6217aee70a87"
       ]
     },
     "spec/index.md": {
