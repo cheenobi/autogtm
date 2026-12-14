@@ -12,6 +12,7 @@ import type { Workspace } from "./engine.ts";
 import { fingerprint, parse, requireThat } from "./ledger.ts";
 import { id, label, text, type Tables } from "./records.ts";
 import { revisionHash } from "./revisions.ts";
+import { experimentFor } from "./targets.ts";
 
 const { title, copy, cta, aspect, duration, colors, fps } = brief.fields;
 const preset = S.Struct({ aspect: S.requiredKey(aspect), duration: S.requiredKey(duration) });
@@ -104,15 +105,19 @@ function captions(hook: string, claim: string, action: string, seconds: number) 
   });
 }
 
+// spec/engine/index.md, "Story: Plan a launch from product evidence"
 function prepare(tables: Tables, productId: string, choice: Selection, at: number) {
   const product = tables.products.get(productId);
   const { taskId, deliverable, campaign, brand } = choice;
   const task = queue(tables, productId, at).tasks.find(row => row.id === taskId);
   requireThat(task?.status === "ready" && task.report?.status === "ready" && task.revision,
     "Select a completed, current sourced task for this brief");
+  const audience = experimentFor(product.brief, campaign);
+  requireThat(task.audienceId === audience?.id && task.campaign === audience?.campaign, "Select a task in this campaign audience");
+  const skill = audience ? taskId.slice(audience.id.length + 1) : taskId;
   const { report } = task;
   const item = report.deliverables.find(row => row.name === deliverable);
-  requireThat(item && deliverables.get(taskId)?.includes(deliverable), "Choose a creative deliverable from the selected task");
+  requireThat(item && deliverables.get(skill)?.includes(deliverable), "Choose a creative deliverable from the selected task");
   const material = [report.nextStep, ...report.gaps, ...report.deliverables.map(row => row.content)];
   requireThat(!material.some(value => declined.test(fold(value))), "The task declined this work");
   requireThat(!material.some(value => sensitive.test(fold(value))) && report.gaps.every(clean) &&
@@ -154,6 +159,7 @@ function prepare(tables: Tables, productId: string, choice: Selection, at: numbe
   const commonCta = creativeLine("cta", choice.cta);
   const scripts = choice.variants.map(variant => {
     const { id, channel, hook, claim = choice.claim, cta = choice.cta } = variant;
+    experimentFor(product.brief, campaign, channel);
     const defaults = platforms.get(channel);
     requireThat(defaults, "Choose a video platform");
     const { aspect = defaults.aspect, duration = defaults.duration } = variant;

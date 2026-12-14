@@ -7,6 +7,7 @@ import {
 import { maxPlatformReportRisk } from "../gen/engine__marketingPolicy.ts";
 import { paidChecks } from "./ad-results.ts";
 import { campaignDraftId, queue } from "./agents.ts";
+import { checkTracking } from "./analytics.ts";
 import { checkAsset } from "./assets.ts";
 import { identity } from "./authority.ts";
 import { checkPermission, counted, day, excluded, isSuppressed, targetFor } from "./contacts.ts";
@@ -19,6 +20,7 @@ import { currentBrief } from "./revisions.ts";
 import { schedule } from "./schedule.ts";
 import { reserved } from "./spending.ts";
 import { outreachTemplate } from "./strategy.ts";
+import { targetStep } from "./targets.ts";
 import { opportunityDetails } from "./vertical.ts";
 
 const group = S.Literals(["safety", "receipts", "contacts", "publishing", "measurement", "pipeline", "agents", "setup"]);
@@ -70,7 +72,7 @@ function assignment(tables: Tables, productId: string, at: number, accounts: Acc
     const { status, channel, id } = task;
     const count = states.get(status) ?? 0;
     states.set(status, count + 1);
-    const context = { taskId: id, ...(channel ? { channel } : {}) };
+    const context = { ...(!task.audienceId ? { taskId: id } : {}), ...(channel ? { channel } : {}) };
     const row = locate("plan", "/" + index);
     if (status === "ready") {
       if (task.revision) revisions.set(id, task.revision);
@@ -113,13 +115,15 @@ function recovery(w: Workspace, productId: string, tables: Tables, actions: Acti
   }
 }
 
+// spec/engine/index.md, "Story: Qualify a job, recruiting mandate or compute deal"
+// spec/engine/index.md, "Story: Measure acquisition and guard paid distribution"
 function snapshot(w: Workspace, productId: string, query: ReturnType<typeof input>) {
   requireThat(query._tag === "Some", "Use a group, non-negative offset and a limit of 1 to 100");
   const { group: filter, offset = 0, limit = 25 } = query.value;
   const tables = w.tables(productId);
   const product = tables.products.get(productId);
   const { brief, limits } = product;
-  const motion = brief.motion ?? "product";
+  const motion = brief.target?.id ?? brief.motion ?? "product";
   const { paused, posts, at } = schedule(w, productId);
   const locked = tables.control.find("lockdown")?.locked ?? false;
   const dates = calendar(at);
@@ -224,7 +228,8 @@ function snapshot(w: Workspace, productId: string, query: ReturnType<typeof inpu
       add("roster-empty", "contacts", locate("contacts", "", { command: "roster", fields: ["contacts"] }));
     }
     for (const [index, row] of listOpportunities(tables, productId, at).entries()) {
-      if (!motionStage(motion, row.stage, "lost", false, 0) || (row.contactId && restricted.has(row.contactId))) continue;
+      const open = brief.target ? targetStep(brief.target, row.stage, "lost", false) : motionStage(motion, row.stage, "lost", false, 0);
+      if (!open || (row.contactId && restricted.has(row.contactId))) continue;
       if (row.ready) pipeline.set(row.id, fingerprint(tables.opportunities.get(row.id)));
       const details = opportunityDetails(row.details);
       const context = dates("followUpOn" in details ? details.followUpOn : undefined);
@@ -251,6 +256,7 @@ function snapshot(w: Workspace, productId: string, query: ReturnType<typeof inpu
       if (!contact) return "route-held";
       try {
         checkPermission(tables, productId, contact, packet.channel, packet.campaign, at);
+        checkTracking(tables, packet, at);
         if (targetFor(contact, packet.channel) !== packet.target) return "route-held";
       } catch { return "route-held"; }
       if ((motion === "fundraise" || packet.channel === "vc" || contact.role === "investor") &&
