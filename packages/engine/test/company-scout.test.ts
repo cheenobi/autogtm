@@ -257,7 +257,7 @@ it("pins one explicit anonymous directory read and refuses same-origin redirects
   network.lookup.mockResolvedValue([{ address: "93.184.216.34" }]);
   function respond(statusCode: number, headers: Record<string, string>) {
     network.get.mockImplementationOnce((_, send) => {
-      send(Object.assign(Readable.from([Buffer.from(String(html))]), { statusCode, headers }));
+      send(Object.assign(Readable.from([Buffer.from(parse(S.String, html))]), { statusCode, headers }));
       return new EventEmitter();
     });
   }
@@ -274,9 +274,9 @@ it("pins one explicit anonymous directory read and refuses same-origin redirects
   respond(302, { location: "/go?ref=private" });
   await expect(companyScout(w, id, request)).rejects.toThrow(/redirect/);
   expect(network.get).toHaveBeenCalledTimes(2);
-  network.lookup.mockImplementationOnce(async () => {
+  network.lookup.mockImplementationOnce(() => {
     w.run(id, "pause", { reason: "Stop before connecting" });
-    return [{ address: "93.184.216.34" }];
+    return Promise.resolve([{ address: "93.184.216.34" }]);
   });
   await expect(companyScout(w, id, request)).rejects.toThrow(/paused/);
   expect(network.get).toHaveBeenCalledTimes(2);

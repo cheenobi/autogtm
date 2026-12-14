@@ -163,6 +163,11 @@ async function execute(args: string[]) {
     }
     case "video-render": return renderVideo(json(first), output(out,".mp4"));
   }
+  return workspaceCommand(command, first, second, db, out, !!live);
+}
+
+async function workspaceCommand(command: string, first: string | undefined, second: string | undefined,
+  db: string | undefined, out: string | undefined, live: boolean) {
   const file = db ?? (live ? ".autogtm/live.sqlite" : ".autogtm/simulation.sqlite");
   const w = new Workspace(file, !live);
   try {
