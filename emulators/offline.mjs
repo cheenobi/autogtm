@@ -1,14 +1,15 @@
 import { spawnSync } from "node:child_process";
 import { mkdtempSync, rmSync } from "node:fs";
 import { networkInterfaces, tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { chromium } from "playwright";
 
-if (process.argv.length !== 2) throw new Error("Usage: pnpm qa:offline");
+if (process.argv.length > 3) throw new Error("Usage: pnpm qa:offline [scenario.json]");
 const root = fileURLToPath(new URL("../", import.meta.url));
 const home = mkdtempSync(join(tmpdir(), "autogtm-offline-"));
-const program = [process.execPath, join(root, "node_modules/vitest/vitest.mjs"), "run", "--maxWorkers", "1", "--reporter", "verbose"];
+const program = process.argv[2] ? [process.execPath, join(root, "emulators/scenario.mjs"), resolve(process.argv[2])] :
+  [process.execPath, join(root, "node_modules/vitest/vitest.mjs"), "run", "--maxWorkers", "1", "--reporter", "verbose"];
 const browserCache = chromium.executablePath().split(/[/\\]chromium-\d+[/\\]/)[0];
 const env = {
   HOME: home, TMPDIR: home, CI: "true", LANG: "C.UTF-8", TZ: "UTC",
@@ -27,7 +28,7 @@ try {
     run(["/usr/bin/sandbox-exec", "-p", policy, ...program]);
   } else if (process.platform === "linux") {
     const isolated = Object.entries(networkInterfaces()).every(([name, rows]) => name === "lo" && rows.every(row => row.internal));
-    const verify = 'test "$(ls /sys/class/net 2>/dev/null || true)" != "" && test "$(cut -d: -f1 /proc/net/dev | tail -n +3 | tr -d "[:space:]")" = lo || exit 70; echo "AutoGTM QA · network interfaces limited to lo"; exec "$@"';
+    const verify = 'test "$(ls /sys/class/net 2>/dev/null || true)" != "" && test "$(cut -d: -f1 /proc/net/dev | tail -n +3 | tr -d "[:space:]")" = lo || exit 70; echo "AutoGTM QA · network interfaces limited to lo" >&2; exec "$@"';
     const check = ["/bin/sh", "-ec", verify, "offline", ...program];
     const setup = "/usr/sbin/ip link set lo up";
     if (isolated) run(check);

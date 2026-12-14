@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
-import { chmodSync, copyFileSync, mkdtempSync, rmSync, symlinkSync } from "node:fs";
+import { fixtureAgents } from "./binaries.mjs";
+import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { coverage, launches } from "../packages/engine/src/lab-coverage.ts";
@@ -12,17 +13,8 @@ if (!import.meta.main || process.argv.length !== 2) throw new Error("Usage: pnpm
 const home = mkdtempSync(join(tmpdir(), "autogtm-workers-"));
 const workspace = new Workspace(":memory:");
 try {
-  const binaries = ["codex", "claude"];
-  symlinkSync(process.execPath, join(home, "node"));
-  for (const name of binaries) {
-    const command = join(home, name);
-    copyFileSync(new URL("./agent-fixture.mjs", import.meta.url), command);
-    chmodSync(command, 0o700);
-  }
-  process.env.PATH = home;
-  process.env.HOME = home;
-  process.env.TMPDIR = home;
-  process.env.AUTOGTM_CODEX = join(home, "codex");
+  const { binaries, env } = fixtureAgents(home);
+  Object.assign(process.env, env);
   delete process.env.CODEX_HOME;
   delete process.env.CLAUDE_CONFIG_DIR;
   const create = (launch, billing = "subscription") => {

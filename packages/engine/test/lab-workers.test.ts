@@ -2,6 +2,9 @@
 // spec/engine/index.md, "Story: Coordinate parallel agents"
 // spec/engine/marketingPolicy.md, "Story: Enforce daily LLM budgets, queue backpressure, and cross-surface contact hygiene"
 // spec/engine/index.md, "Story: Plan a launch from product evidence"
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { execFile } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
@@ -46,3 +49,34 @@ test("starts every registered HTTP service independently and checks its declared
     results: expect.arrayContaining(services.map(service => expect.objectContaining({ service, pass: true, omittedFields: [] }))),
   });
 }, 120000);
+
+test("checks the saved CLI scenario across ledger restarts and denies unlisted commands", async () => {
+  const runner = fileURLToPath(new URL("../../../emulators/scenario.mjs", import.meta.url));
+  const fixture = fileURLToPath(new URL("../../../examples/launch/qa.json", import.meta.url));
+  const { stdout } = await execute(process.execPath, [runner, fixture], {
+    env: { PLAYWRIGHT_BROWSERS_PATH: process.env.PLAYWRIGHT_BROWSERS_PATH }, encoding: "utf8",
+  });
+  const result: unknown = JSON.parse(stdout);
+  expect(result).toMatchObject({
+    synthetic: true, product: "field-notes", steps: 20,
+    results: expect.arrayContaining([
+      expect.objectContaining({ id: "cap", state: "refused" }),
+      expect.objectContaining({ id: "unarmed", state: "refused" }),
+      expect.objectContaining({ id: "duplicate", state: "refused" }),
+      expect.objectContaining({ id: "final", observations: {
+        simulated: true, "settings.limits.armed": false, "totals.sent": 1, "totals.revenueCents": 0,
+      } }),
+    ]),
+  });
+  const dir = await mkdtemp(join(tmpdir(), "autogtm-denied-"));
+  try {
+    const invalid = join(dir, "invalid.json");
+    for (const pair of [{ command: "--live" }, { command: "create", input: { $fixture: "../outside.json" } },
+      { command: "deliver", input: { intent: "publish" } }, { command: "press-watch", input: { op: "public-read" } }]) {
+      await writeFile(invalid, JSON.stringify({ product: "test", steps: [{ id: "check", ...pair }] }));
+      await expect(execute(process.execPath, [runner, invalid], { env: {} })).rejects.toMatchObject({ code: 1 });
+    }
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+}, 180000);
