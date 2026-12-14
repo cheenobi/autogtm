@@ -79,6 +79,10 @@ pure def lawFailedPageHasNoEvidence(source: str, facts: int): bool =
 ### A real public read is an explicit action
 
 Allow offline documents and local examples without a network request.
+For live claims only a public page read can be observed evidence. Keep
+supplied documents separate from successful or failed page observations.
+A person can attest a verified claim independently. A failed current page
+read still blocks a claim about that source.
 A list of URLs requires explicit public-read intent in every workspace.
 Keep dated page evidence and its origin. An unchanged refresh supports
 the same claim. A failure or missing fact on the latest observation blocks
@@ -140,11 +144,19 @@ pure def lawMarketHoldsBlockSearch(named: bool, markets: int, required: int, mat
 
 ### Follow published bylines by topic
 
-Use a saved public RSS or Atom document and its exact publisher URL.
+Use a saved public RSS or Atom document and its exact publisher URL, or
+request one direct public feed with the product ID, reviewed feed URL,
+publisher URL and explicit public-read intent even in simulation. Check
+the public host and active brief before the request and again before
+saving. Read at most 1,000,000 bytes of UTF-8 XML over anonymous HTTPS.
+Never follow redirects, article links or XML references. Require one host,
+no URL parameters and a matching feed self-link when supplied. Preserve
+the actual feed URL and retrieval time separately from imported documents
+and their supplied dates. Apply the same offline parser to both sources.
 Accept only that publisher's own dated stories. Keep article links, titles,
 dates, topics, bylines and the revision history. Group matches by outlet
-for a person to review. Never infer an address, profile or permission from
-a byline. Skip unsigned work and duplicate entries.
+and origin for a person to review. Never infer an address, profile or
+permission from a byline. Skip unsigned work and duplicate entries.
 
 ```quint
 pure def pressSource(publisherHost: str, articleHost: str, dated: int, observed: int): bool =
@@ -161,10 +173,132 @@ pure def lawNoInferredByline(matches: int): bool = not(pressBeat(0, matches))
 pure def lawNoUnmatchedBeat(bylines: int): bool = not(pressBeat(bylines, 0))
 ```
 
+### Audit the product page and compare supplied revisions
+
+Inspect a single page on the active brief's origin. Read a public page only
+on explicit request. Compare two supplied HTML revisions at that same URL
+with the same questions, renderer and checks. Keep document evidence separate
+from HTTP observations. Report Googlebot exclusions and preview limits before
+editorial suggestions. An adjacent answer and a reference are structural
+evidence only. Separate observed findings, editorial checks and unknowns.
+Never infer crawl access, indexing, rich results, factual support, ranking
+or an AI citation from the source. Do not follow links or write to the page.
+
+```quint
+pure def discoveryPreview(excluded: bool, withheld: bool, limited: bool): str =
+  if (excluded) "noindex"
+  else if (withheld) "nosnippet"
+  else if (limited) "limited"
+  else "unverified"
+
+pure def discoveryAnswer(adjacent: bool, restricted: bool, linked: bool): str =
+  if (not(adjacent)) "missing"
+  else if (restricted) "restricted"
+  else if (linked) "reference-present"
+  else "review-evidence"
+
+pure def discoveryChange(prior: bool, observed: bool): str =
+  if (prior and observed) "persistent"
+  else if (prior) "resolved"
+  else if (observed) "introduced"
+  else "absent"
+
+pure def lawDiscoveryExclusion(withheld: bool, limited: bool): bool =
+  discoveryPreview(true, withheld, limited) == "noindex"
+
+pure def lawDiscoveryReference(adjacent: bool, restricted: bool, linked: bool): bool =
+  (discoveryAnswer(adjacent, restricted, linked) == "reference-present") implies
+    (adjacent and not(restricted) and linked)
+```
+
+### Scout organizations from one selected public directory
+
+A local batch may reuse its offline Chromium process. Each static document gets a fresh isolated context with scripts, service workers, downloads and network routes blocked. Close the context even on failure. Keep the main page summary primary and include visible neighboring body paragraphs in bounded facts, so later restrictions remain visible to qualification.
+
+An operator selects one public HTTPS company index and a segment, exact
+brief goal, markets and job titles. Inspect either supplied static HTML or
+one explicit anonymous public read. Recheck the active brief before the
+read and when returning. No redirects, logins, follow-up requests, script
+execution, profile collection, contact creation or durable writes. Refuse
+gates, restricted snippets and oversized inputs. Read only bounded visible
+organization cards and explicit organization data from JSON-LD. Keep the
+original source, capture digest, origin, location, label, direct link and
+descriptive excerpt together as untrusted data. Normalize visible whitespace.
+
+Keep separate hosts separate, grouping only an optional www prefix. Keep
+the winning link's exact host for later research. Exclude the product and
+directory hosts and their subdomains, indirect or sensitive links, ads,
+conflicting names, negative evidence, suppressed website links and both
+brief and operator exclusions before ranking. An exclusion on a duplicate
+holds the whole group. Never borrow text across listings. Require at least
+one selected descriptive term, defaulting to the segment. Score ten per
+distinct matching term and one per distinct selected market on that same
+description. Allow a higher term minimum and a required market match.
+Names, URLs, titles, goals and existing observations give no points.
+Keep the highest scoring listing per host, break ties by host and retain
+at most the requested number of companies, up to sixty.
+
+Separate directory leads from dated first-party observations. Only current
+usable reads on the exact host count, with documents allowed in simulation.
+Never use an old capture to replace a failed refresh. A preview has no
+requests. Only exact, distinct retained target pages selected by the
+operator can enter proposed research batches of ten and market maps of
+twenty. If a selected URL is absent from the current retained list, refuse
+the full selection. No result establishes fit, identity, contact details or
+permission. A person reviews every request.
+
+```quint
+pure def scoutSource(document: bool, requested: bool, paused: bool, stable: bool, restricted: bool): bool =
+  (document != requested) and mayInspect(not(document), requested, paused) and stable and not(restricted)
+
+pure def lawScoutSingleSource(document: bool, requested: bool, paused: bool, stable: bool, restricted: bool): bool =
+  scoutSource(document, requested, paused, stable, restricted) implies
+    (document != requested and not(paused) and stable and not(restricted))
+
+pure def scoutHold(excluded: bool, suppressed: bool, sensitive: bool, conflict: bool): bool =
+  excluded or suppressed or sensitive or conflict
+
+pure def lawScoutNoSuppressedSite(excluded: bool, sensitive: bool, conflict: bool): bool =
+  scoutHold(excluded, true, sensitive, conflict)
+
+pure def scoutScore(terms: int, markets: int, minimum: int, needsMarket: bool, blocked: bool): int =
+  if (blocked or minimum < 1 or terms < minimum or terms > 8 or markets < 0 or markets > 8 or (needsMarket and markets == 0)) 0
+  else 10 * terms + markets
+
+pure def lawScoutNeedsDescription(markets: int, minimum: int, needsMarket: bool, blocked: bool): bool =
+  scoutScore(0, markets, minimum, needsMarket, blocked) == 0
+
+pure def lawScoutHoldsDominate(terms: int, markets: int, minimum: int, needsMarket: bool): bool =
+  scoutScore(terms, markets, minimum, needsMarket, true) == 0
+
+pure def lawScoutScoreBound(terms: int, markets: int, minimum: int, needsMarket: bool, blocked: bool): bool =
+  scoutScore(terms, markets, minimum, needsMarket, blocked) >= 0 and
+    scoutScore(terms, markets, minimum, needsMarket, blocked) <= 88
+
+pure def scoutBatch(selected: int, retained: int, exact: bool, research: bool): bool =
+  exact and selected > 0 and selected <= retained and retained <= 60 and
+    selected <= (if (research) 10 else 20)
+
+pure def lawScoutRequiresSelection(retained: int, exact: bool, research: bool): bool =
+  not(scoutBatch(0, retained, exact, research))
+
+pure def lawScoutBatchBound(selected: int, retained: int, exact: bool, research: bool): bool =
+  scoutBatch(selected, retained, exact, research) implies
+    (exact and selected > 0 and selected <= retained and retained <= 60 and
+      (if (research) selected <= 10 else selected <= 20))
+```
+
 ## Story: Rehearse channel actions in the browser
 
 > As an operator, I want to run the actual browser workflow against local
 > services, including rejection, takeover and loss of acknowledgement.
+
+The local contract check distinguishes documented field checks, synthetic
+refusals and replay of public GET shapes. Require each selected field.
+The X and Pinterest services echo fictional fixtures only in the running
+process. Private snapshots omit newly submitted copy and links. Mailbox
+totals count distinct threads and messages, including drafts. YouTube
+continuations bind to the video, ordering and page size.
 
 ### Only a local simulation may submit to the rehearsal service
 
@@ -190,6 +324,12 @@ pure def lawNoLiveRehearsal(local: bool, craigslist: bool, outbound: bool): bool
 
 ### Suppression follows the recipient across products and channels
 
+Read the newly authored message separately from quoted history and
+opt-out instructions. Automatic response headers and explicit automated
+reply markers keep a vacation notice out of human responses. A mention
+of being away, by itself, cannot override a direct stop or abuse report
+in an otherwise verified reply.
+
 Match the thread and the sender before attributing a reply. Exclude
 autoresponders and delivery notifications from human reply counts.
 A refusal, report, known minor, hard bounce or explicit opt-out blocks
@@ -206,6 +346,22 @@ pure def lawStopAlwaysSuppresses(kind: str): bool = (kind == "stop") implies sup
 ```
 
 ### Retain opt-outs when a contact is forgotten
+
+Mail attribution requires the exact reviewed address pair and a unique
+validated reply path to the sent message. During a safety poll of that
+bound thread, inspect a reply with only a canonical sender match, a copy
+or multiple recipients, a different Reply-To or a list footer separately.
+Require a single original author matching the recipient, the verified
+mailbox among distinct To addresses, consistent Sender and delivery
+headers, and matching full-message metadata. Never use a copy or
+Reply-To address as identity evidence. Leave failed authentication,
+foreign or ambiguous authors, wrong destinations, blind copies, resent
+or bulk mail and draft or sent messages unread.
+
+Keep only the message and action digests and the reason for review.
+In this separate path, explicit stops, abuse reports and minor disclosures
+block linked routes. No such message counts as a response, verifies a
+delivery failure or becomes a parent for subsequent replies.
 
 Process later replies in the same verified conversation. An orphaned
 safety signal must be reviewable without counting as a matched human
@@ -248,9 +404,72 @@ pure def lawNoPrematureAssignment(leaseUntil: int, now: int, turns: int, cap: in
   not(assignable(true, false, leaseUntil, now, turns, cap, false))
 ```
 
+### Reserve a CLI agent call before submitting evidence
+
+A CLI worker in either workspace mode needs explicit sharing consent and a
+positive token estimate. The product operator sets both daily ceilings in
+tokens and USD microdollars. Each call reserves its own estimates together
+with the existing turn and lease before a process starts. Parallel workers
+share that product's ledger. The budget day is real UTC at dispatch, even
+in a simulated workspace. Manual assignments invoke no CLI and keep their
+ordinary turn quota. The agent budget cannot authorize ads or outreach.
+
+A metered call needs a positive cost estimate. Only a separately confirmed
+fixed subscription with no metered fallback may reserve zero incremental
+cost. Record provider usage separately from estimates and reconciled cost.
+An active call consumes its reservation. Until settled, hold the larger
+of reserved and observed exposure in each dimension. A missing receipt,
+failed call or overdue reservation blocks new calls, including after a day
+change. A successful subscription call with recorded usage can settle at
+zero incremental cost on the operator's declaration. A metered call always
+needs billing review, including a confirmed zero. These checks limit
+admission. A provider can exceed a reservation.
+
+A reviewer can resolve a completed or overdue call against a unique
+provider record, even while paused. Keep the actual amount if it exceeds
+the original cap. Never lower the observed token count or count the
+same evidence twice. Identical replay makes no change. A cycle stops on
+a hold. Reconciliation cannot launch a process or approve a task.
+
+```quint
+pure def agentBudgetRoom(active: bool, clear: bool, fixedPlan: bool, confirmedPlan: bool,
+    tokens: int, estimatedTokens: int, tokenCap: int, cost: int, estimatedCost: int, costCap: int): bool =
+  active and clear and estimatedTokens > 0 and fixedPlan == confirmedPlan
+    and (if (fixedPlan) estimatedCost == 0 else estimatedCost > 0)
+    and P::llmBudgetWithinCaps(tokens, estimatedTokens, tokenCap, cost, estimatedCost, costCap)
+
+pure def agentExposure(reservation: int, observed: int, reconciledCost: bool): int =
+  if (reconciledCost or observed > reservation) observed else reservation
+
+pure def agentUsageState(finished: bool, overdue: bool, fixedPlan: bool, successful: bool,
+    reportedTokens: int, reviewed: bool): str =
+  if (reviewed) "reconciled"
+  else if (not(finished) and not(overdue)) "reserved"
+  else if (finished and fixedPlan and successful and reportedTokens > 0) "subscription"
+  else "review"
+
+pure def agentReceiptAllowed(needsReview: bool, unique: bool, observed: int, tokens: int, micros: int): bool =
+  needsReview and unique and observed >= 0 and tokens >= observed and micros >= 0
+
+pure def lawNoMeteredZeroReservation(tokens: int, estimate: int, cap: int, cost: int, costCap: int): bool =
+  not(agentBudgetRoom(true, true, false, false, tokens, estimate, cap, cost, 0, costCap))
+
+pure def lawUnconfirmedChargeNeedsReview(successful: bool, tokens: int): bool =
+  agentUsageState(true, false, false, successful, tokens, false) == "review"
+
+pure def lawNoDuplicateAgentReceipt(observed: int, tokens: int, micros: int): bool =
+  not(agentReceiptAllowed(true, false, observed, tokens, micros))
+```
+
 ### A connected assistant gets one narrow view
 
-Expose only tasks and summaries for the selected product. Inbound remote
+Expose only tasks and summaries for the selected product. For audience
+experiments give the research assistant a session-specific key for each
+eligible task. A key identifies one task in one plan revision, without
+disclosing its audience, campaign, private task key or worker token.
+Video briefs select only their campaign's creative task and authorized
+channels. The agenda follows the selected target's own stages and checks
+whether subject permission or an analytics grant has expired. Inbound remote
 requests need the configured operator, client, audience, scope and an
 unexpired signature. A lease belongs to its session. Only facts explicitly
 shared for assistant use leave the local store. A tool cannot approve or
@@ -278,6 +497,77 @@ pure def assistantMayPrepare(available: bool, reviewed: bool, now: int, expires:
 
 pure def lawWithdrawnOfferCannotDraft(reviewed: bool, now: int, expires: int, count: int): bool =
   not(assistantMayPrepare(false, reviewed, now, expires, count))
+```
+
+### Put safety and receipts first in a read-only operator queue
+
+Show only the selected product's current work. During a freeze show only
+safety and receipt checks. Compare contact dates in the contact's time zone
+and scheduled work against the workspace clock. Surface restrictions instead
+of follow-ups, then unresolved receipts before dated work. Only suggest
+local inspection and manual preparation. Never copy identities, generated
+content, credentials or approval values, claim a task or trigger delivery.
+The private dashboard summarizes pending work, safety holds, unresolved
+receipts and experiments without embedding the operator's input packets.
+
+```quint
+pure def agendaVisible(operating: bool, category: str): bool =
+  operating or category == "safety" or category == "receipts"
+
+pure def agendaTiming(target: int, now: int): str =
+  if (target < now) "overdue" else if (target == now) "due" else "later"
+
+pure def agendaPriority(category: str, blocked: bool, timing: str): int =
+  if (category == "safety") 0
+  else if (category == "receipts") 1
+  else if (timing == "overdue") 2
+  else if (timing == "due") 3
+  else if (timing == "later") 8
+  else if (blocked) 4
+  else if (category == "agents") 5
+  else if (category == "setup") 7 else 6
+
+pure def agendaContact(restricted: bool, authorized: bool, busy: bool, dated: bool): str =
+  if (restricted) "restricted"
+  else if (busy) "held"
+  else if (not(authorized)) "permission"
+  else if (dated) "follow-up" else "none"
+
+pure def lawOnlyFrozenRecovery(category: str): bool =
+  agendaVisible(false, category) implies (category == "safety" or category == "receipts")
+
+pure def lawNoRestrictedFollowUp(authorized: bool, busy: bool, dated: bool): bool =
+  agendaContact(true, authorized, busy, dated) == "restricted"
+```
+
+### Execute one bounded campaign cycle
+
+Preview a named product, active brief revision and ordered steps. The
+operator reviews the exact plan, included accounts, action fingerprints,
+public reads and agent sharing. Run intake first and stop on a failed or
+ambiguous observation. Only release explicitly selected, due, approved
+unpaid posts through the regular publisher. Member sharing, permission
+grants, spend, outreach approval and arbitrary commands stay outside the
+cycle. No stage can start after a pause, revision or lost lease. Persist
+a compact checkpoint before each stage. An interrupted attempt requires
+review. Never retry the same cycle or repeat an uncertain write. A fresh
+cycle may request read-only reconciliation.
+
+```quint
+pure def cycleAdmission(active: bool, currentRevision: bool, exact: bool, unique: bool, free: bool, count: int): bool =
+  active and currentRevision and exact and unique and free and count >= 1 and count <= 8
+
+pure def cycleCanContinue(active: bool, currentRevision: bool, held: bool, clean: bool): bool =
+  active and currentRevision and held and clean
+
+pure def lawNoAutomaticReplay(active: bool, currentRevision: bool, exact: bool, free: bool, count: int): bool =
+  not(cycleAdmission(active, currentRevision, exact, false, free, count))
+
+pure def lawFaultHoldsCycle(active: bool, currentRevision: bool, held: bool): bool =
+  not(cycleCanContinue(active, currentRevision, held, false))
+
+pure def lawStoppedCycleCannotProceed(currentRevision: bool, held: bool, clean: bool): bool =
+  not(cycleCanContinue(false, currentRevision, held, clean))
 ```
 
 ## Story: Qualify companies and manage introductions
@@ -311,6 +601,11 @@ pure def lawNoCraigslistLead(sources: int, hasBasis: bool, hasProfile: bool): bo
 ```
 
 ### Keep professional research separate from permission
+
+A Craigslist listing, regional host or relay address remains research
+only. Check the parsed host, subdomain and mailbox domain during review
+and outreach, including encoded hosts, trailing DNS dots and URLs without
+a path. Recheck the action's own source when reserving it.
 
 Review an exact batch before import. Any conflicting route or invalid row
 keeps the whole batch out. An enrichment lookup records a source. A named
@@ -347,6 +642,30 @@ pure def lawCommitmentsRequireValue(priorStage: str, investor: bool, cents: int)
   advances(priorStage, "committed", investor, cents) implies (investor and cents > 0)
 ```
 
+### Import a reviewed list of professional contacts
+
+Review only an explicitly named, bounded professional CSV for this
+product. Require an adult professional review, a supplied evidence URL,
+employer, role, time zone, segment and personal professional route. Never
+derive a person or a route from a company page or a provider ID. Reject
+restricted records and private fields. Ignore unrelated export columns.
+Select by exact company, segment and role. Group canonical aliases without
+merging different evidence or bypassing conflicts through a filter.
+Require a fresh observation within the last 30 UTC dates. Recheck the
+roster and the exact input at commit. Reject the whole batch on error.
+Record only research contacts with unknown fit and an audited receipt in
+one transaction. An exact retry returns the prior result without adding
+contacts or restoring erased data. Permission requires a separate review.
+
+```quint
+pure def prospectBatch(eligible: int, rejected: int, fresh: bool, rosterReady: bool): bool =
+  eligible > 0 and rejected == 0 and fresh and rosterReady
+
+pure def lawNoPartialProspectImport(eligible: int, rejected: int, fresh: bool, rosterReady: bool): bool =
+  (rejected > 0 or not(fresh) or not(rosterReady)) implies
+    not(prospectBatch(eligible, rejected, fresh, rosterReady))
+```
+
 ## Story: Review one exact action before release
 
 > As a product owner, I want approval bound to one account, recipient,
@@ -359,6 +678,9 @@ slot or funds, the engine rechecks policy, including any late suppression,
 pause, budget change or session challenge. A crash after reservation leaves
 the claim pending. An operator reconciles it using evidence. A confirmed
 receipt is permanent. A refused or cancelled action never dispatches.
+A challenge during a reserved attempt or apparent success without a receipt
+preserves the attempt and its budget as uncertain. Only verified refusal
+or operator-confirmed cancellation frees the reservation.
 
 ```quint
 type Phase = Draft | Approved | Reserved | Uncertain | Confirmed | Cancelled
@@ -395,6 +717,15 @@ pure def sometimesAmbiguous(d: Dispatch): bool = d.phase == Uncertain
 pure val eval_witness_sometimesRecovered = (("approve", true), ("reserve", true), "loseReceipt", ("confirm", true))
 ```
 
+### Review a reserved packet in a private browser
+
+A private browser review is available only for a single exact, outstanding supervised reservation. Recheck account and product eligibility, the approved publisher, rights, capacity, audience permission and evidence when the operator views, copies or opens the official service. Refuse automated, paid, device-bound and unsupported routes. A click can copy reviewed text or open a fixed publisher URL without packet data. Neither click nor closing the review records a delivery. The operator verifies the account and destination, completes any submission manually, and reconciles with independent evidence.
+
+```quint
+pure def handoffAvailable(d: Dispatch, exact: bool, supervised: bool, healthy: bool): bool =
+  d.phase == Reserved and d.attempts == 1 and exact and supervised and healthy
+```
+
 ### Product boundaries and the contact fence apply at dispatch
 
 Never route a campaign to another product's account. Apply recipient-local
@@ -427,8 +758,19 @@ own explicit scope or a single, unambiguous route. SMS and WhatsApp
 require consent even after an introduction. Honor campaign restrictions
 and expiry at approval and at the instant of release. Apply the same
 checks to individual outreach and agent-prepared audiences.
+In live mode require an explicit permission review for this person, even
+if a previously imported row already names a basis. Recheck current brief
+exclusions, including email domains and their subdomains. Apply cooldowns
+across linked routes and products without revealing another product's
+recipient or message to the caller.
 
 ```quint
+pure def eligiblePermission(simulated: bool, reviewed: bool, excluded: bool): bool =
+  not(excluded) and (simulated or reviewed)
+
+pure def lawCheckLivePermission(excluded: bool): bool =
+  not(eligiblePermission(false, false, excluded))
+
 pure def permittedRoute(sameRoute: bool, samePurpose: bool, active: bool, mobile: bool, consent: bool): bool =
   sameRoute and samePurpose and active and (not(mobile) or consent)
 
@@ -453,6 +795,59 @@ pure def lawDraftIsNeverProof(draftId: str, draftMessage: str, localMessage: str
   not(distinctSentProof(true, draftId, draftId, draftMessage, localMessage))
 ```
 
+### Release one expected email with verified consent
+
+A separate operator command can submit one new unscheduled plain-text
+email from the enrolled primary address to its exact allowlisted
+recipient. Require the approved reviewer, packet fingerprint and prior
+permission-review digest for active opt-in to this email campaign.
+The operator confirms this particular operational message is expected.
+Require a clear sender, postal address and reply STOP instructions.
+Never release a draft or tracked multipart message through this command.
+Tracking needs a separate reviewed mail draft. Recheck active opt-in,
+the product exclusions and the exact route at signal collection.
+Never release by schedule,
+agent or batch. Keep loopback rehearsals separate from live accounts.
+
+Check the signed-in account and recheck all dispatch guards before
+claiming one durable attempt. Never retry the submission. Confirm only
+after an exact Gmail Sent message and unique thread anchor match the
+account, recipient, subject, content digest and actual RFC Message-ID.
+Keep lost or ambiguous outcomes charged and uncertain. Recovery is
+read-only against Gmail and requires the original RFC Message-ID if
+the provider acknowledgement was lost. A Sent copy cannot establish
+delivery to the recipient. Retain reply handling and erasure.
+
+Before approval, an operator may check the exact local packet, including
+the sender identity, three-line footer and reviewed consent. This check
+never contacts Gmail, writes a record, approves mail or reserves an
+attempt. Direct release requires a matching verification digest for the
+enrolled sender and allowlist. Verification expires at 24 hours. Check
+all dispatch guards again at release. Preserve manual draft eligibility.
+
+Only the original approving reviewer can recover a direct send. An
+access challenge after acknowledgement holds the account and leaves
+the attempt uncertain. Resolve the account hold before recovery.
+Never repeat the submission. For the Sent content digest, normalize
+LF and CRLF to CRLF and preserve all other UTF-8 content exactly.
+
+```quint
+pure def directMail(approved: bool, exact: bool, expected: bool, consent: bool,
+  reviewed: bool, listed: bool, currentRevision: bool): bool =
+  approved and exact and expected and consent and reviewed and listed and currentRevision
+
+pure def lawDirectMailNeedsConsent(approved: bool, exact: bool, expected: bool,
+  reviewed: bool, listed: bool, currentRevision: bool): bool =
+  not(directMail(approved, exact, expected, false, reviewed, listed, currentRevision))
+
+pure def sentMail(acknowledged: bool, originalId: bool, sent: bool, unique: bool, samePacket: bool): bool =
+  (acknowledged or originalId) and sent and unique and samePacket
+
+pure def lawSentMailNeedsEvidence(acknowledged: bool, originalId: bool, sent: bool, unique: bool, samePacket: bool): bool =
+  sentMail(acknowledged, originalId, sent, unique, samePacket) implies
+    ((acknowledged or originalId) and sent and unique and samePacket)
+```
+
 ## Story: Lease a healthy account and resolve takeover
 
 > As a channel operator, I want a security challenge to pause all further
@@ -473,6 +868,61 @@ pure def lawChallengeStopsSession(online: bool, busy: bool, battery: int, temper
   not(sessionReady(online, busy, true, battery, temperature, today, day, false, false, duration, false))
 ```
 
+### Bind an inventory device to one product and one active session
+
+A physical device uses one opaque, lower-case inventory key. Do not use
+a phone number, hardware serial or a person's name. The key stays with
+one product. Accounts enrolled on that device share its UTC action count,
+warm-up clock, unresolved sessions and takeover state. Any leased account
+blocks new leases for the device. Each collaborator supplies the matching
+device key at lease acquisition and with each telemetry reading. An
+unresolved challenge or suspension invalidates every lease on the device.
+The holder must request a fresh lease after the hold clears.
+
+Allow existing account-only simulated devices. A live device cannot lease
+or act without its inventory binding. A legacy live account can record its
+first binding with no current lease or pending dispatch. Retain its usage.
+New accounts cannot raise the daily ramp originally attested for a device.
+A later account level may lower the permitted actions further.
+
+```quint
+pure def handsetBound(simulated: bool, physical: bool, enrolledUnit: bool, sameUnit: bool, sameBrand: bool): bool =
+  if (enrolledUnit) physical and sameUnit and sameBrand
+  else simulated and sameUnit
+
+pure def handsetFree(held: bool, pending: bool, needsHelp: bool): bool =
+  not(held) and not(pending) and not(needsHelp)
+
+pure def handsetDay(initialDay: int, firstDay: int, utcDay: int, reportedDay: int): int =
+  if (utcDay < firstDay) 0
+  else if (initialDay + utcDay - firstDay < reportedDay) initialDay + utcDay - firstDay
+  else reportedDay
+
+pure def lawLivePhoneNeedsBinding(physical: bool, sameUnit: bool, sameBrand: bool): bool =
+  not(handsetBound(false, physical, false, sameUnit, sameBrand))
+
+pure def lawCannotShareHandsetAcrossBrands(simulated: bool, physical: bool, sameUnit: bool): bool =
+  not(handsetBound(simulated, physical, true, sameUnit, false))
+
+pure def lawHoldBlocksSiblingLease(pending: bool, needsHelp: bool): bool =
+  not(handsetFree(true, pending, needsHelp))
+
+pure def lawNewAccountCannotAdvanceRamp(initialDay: int, firstDay: int, utcDay: int, reportedDay: int): bool =
+  (utcDay >= firstDay) implies handsetDay(initialDay, firstDay, utcDay, reportedDay) <= initialDay + utcDay - firstDay
+```
+
+### Hold challenged accounts until resolved
+
+An authentication challenge suspends the account and invalidates device access independently of the action's delivery state. A retained pending receipt cannot defeat a challenge. Resolution and publication verification are separate operator actions. An explicit creator rehearsal may complete a held YouTube or TikTok upload with a fresh reading from its unexpired device lease. Recheck the original pending action and current account without charging another reservation.
+
+```quint
+pure def holdAccount(challenge: bool, alreadyHeld: bool): bool =
+  challenge or alreadyHeld
+
+pure def lawNoResolutionWithoutChallenge(challenge: bool): bool =
+  not(challenge) implies not(holdAccount(challenge, false))
+```
+
 ## Story: Measure acquisition and guard paid distribution
 
 > As a growth lead, I want spend and outcomes attributed to their source,
@@ -480,7 +930,17 @@ pure def lawChallengeStopsSession(online: bool, busy: bool, battery: int, temper
 
 ### F59 counts outstanding reservations toward positive spend caps
 
+Before reserving a paid placement or paid submission, read the product's
+messaging accounts again. A suspended line or one awaiting human takeover
+pauses paid intake across that product, including when the selected ad
+account is healthy. Check the selected account independently. Resolving
+one line does not clear another line's hold. A restriction on another
+product does not propagate through the paid intake queue.
+
 An ad buy is a paid action on an armed product with no emergency pause.
+Each audience report uses its own campaign and channel set. Count open
+reservations in its exposure and display measured spend as unknown until
+all its confirmed paid placements report spend.
 Reserve its full cost against UTC daily and monthly caps, including
 unresolved prior claims, before browser execution. For creative work,
 publication needs verified rights, safety review and final approval.
@@ -506,12 +966,38 @@ Compute response rate over distinct recipients of confirmed outreach,
 excluding hard bounces and follow-up replies. Count a human refusal as a
 reply, separately from positive interest. A manual opt-out affects the
 campaign safety check without generating a reply. Count acquisitions once
-per recipient or publication, excluding fully refunded sales.
+per recipient, first-party subject or unidentified converting publication,
+excluding fully refunded sales.
 
 Use the latest provider spend in the report when present. Charge at least
 the authorized amount to the cap, even if the ad underspends. Record new
 cumulative observations only for confirmed actions, strictly in time order.
 Keep observed zero separate from a missing count.
+
+Apply the same rules to the whole product and independently to each channel.
+Count each recipient of verified, confirmed direct outreach once. Exclude
+outbound replies and threads with a matched hard bounce. Count each matched
+human message, each distinct responder and each distinct positive responder
+separately. A human refusal counts as a response. Automated notices and
+manual opt-outs earn no response credit.
+
+Keep unmatched messages and messages awaiting review separate. They cannot
+establish a response or a bounce. Withhold both response and positive rates
+when the cohort has no eligible recipients or any ambiguous replies. Show
+which condition applies. Zero is a measured rate only with a nonempty,
+uncontested cohort.
+
+Report lifetime measured spend only when at least one paid placement is
+confirmed and every such placement has a provider measurement. Use the latest
+cumulative amount per placement, including a reported zero. Otherwise show
+unknown. Keep reservations and uncertain attempts out of measured spend.
+
+Budget exposure includes outstanding reservations and uncertain attempts
+once, plus the greater of authorized and observed cost for each confirmed
+placement. Keep lifetime exposure separate from current UTC day and month
+cap usage. Mark active attempts as in progress until reconciliation is
+available. Preserve legacy ledger totals and raw ratios for compatibility.
+Use only measured amounts and reportable rates for dashboard results.
 
 ```quint
 pure def responseBase(confirmed: bool, hasRecipient: bool, bounced: bool, followUp: bool): bool =
@@ -546,6 +1032,28 @@ pure def lawNoUnconsentedSignal(active: bool, automated: bool, duplicate: bool):
   not(countSignal(false, active, automated, duplicate))
 ```
 
+### Do not use internal work to justify more spending
+
+Only a confirmed message, reply, comment, post, submission or ad can
+support a conversion. Ignore any legacy conversions attached to research,
+generation, edits, archives or record keeping when computing campaign
+health. Approving or reserving a live paid placement requires its verified
+distribution plan. A hand-entered draft cannot bypass that review.
+
+```quint
+pure def attributable(kind: str, confirmed: bool): bool =
+  confirmed and (kind == "message" or kind == "reply" or kind == "comment"
+    or kind == "post" or kind == "submit" or kind == "ad")
+
+pure def placementRequired(simulated: bool, paid: bool, reviewed: bool): bool =
+  simulated or not(paid) or reviewed
+
+pure def lawNoAcquisitionFromResearch(confirmed: bool): bool =
+  not(attributable("research", confirmed))
+
+pure def lawLivePaidReview(paid: bool): bool = paid implies not(placementRequired(false, paid, false))
+```
+
 ### Authorize a bounded placement against verified claims
 
 Require a named editorial contact or a paid distribution plan with a
@@ -562,12 +1070,201 @@ pure def lawNoRestrictedPlacements(verified: bool, amount: int, authorized: int,
   not(distributionPermitted(true, verified, amount, authorized, begins, ends, now))
 ```
 
+### Review a preregistered growth experiment
+
+Commit one immutable, reviewed control and variant before the first UTC
+day of measurement. Bind the product, channel, assignment method,
+eligible population, exclusions, primary conversion, minimum meaningful
+lift, guardrail, cost ceiling and sample required in each arm. Compare
+distinct eligible units using a single paired cumulative export. Require
+an attestation of the exact aggregate evidence. Duplicate imports add no
+units. Corrections name the current export and preserve every revision.
+
+Stop on a measured guardrail or cost breach, even before the flight ends.
+Hold when the final UTC day has not fully elapsed, the final export or
+a required measure is missing, the scope changed or either sample falls
+short. Descriptive comparisons cannot establish incrementality. Randomized
+estimates need assignment audit evidence. Use the independent binomial
+Wilson and Newcombe 95% intervals at the fixed horizon. Compare the lower
+and upper limits, rounded outward in basis points, with the registered
+minimum lift. Missing cohort measures and undefined rates stay unknown.
+No experiment authorizes delivery or spending.
+
+```quint
+pure def experimentRegistration(exact: bool, active: bool, now: int, begins: int, ends: int): bool =
+  exact and active and now < begins and begins < ends
+
+pure def experimentHarm(events: int, eligible: int, ceilingBps: int): bool =
+  eligible > 0 and events * 10000 > eligible * ceilingBps
+
+pure def experimentDecision(breach: bool, closed: bool, complete: bool, control: int, treatment: int,
+  minimum: int, randomized: bool, verified: bool): str =
+  if (breach) "stop"
+  else if (not(closed) or not(complete) or minimum <= 0 or control < minimum or treatment < minimum) "hold"
+  else if (not(randomized)) "descriptive"
+  else if (verified) "review"
+  else "hold"
+
+pure def experimentComparison(lowBps: int, highBps: int, minimumBps: int): str =
+  if (lowBps > highBps or minimumBps <= 0) "unknown"
+  else if (lowBps >= minimumBps) "meets-minimum"
+  else if (highBps < 0) "below-control"
+  else if (highBps < minimumBps) "below-minimum"
+  else "inconclusive"
+
+pure def lawExperimentStopsForHarm(closed: bool, complete: bool, control: int, treatment: int,
+  minimum: int, randomized: bool, verified: bool): bool =
+  experimentDecision(true, closed, complete, control, treatment, minimum, randomized, verified) == "stop"
+
+pure def lawExperimentNeedsClosedWindow(complete: bool, control: int, treatment: int,
+  minimum: int, randomized: bool, verified: bool): bool =
+  experimentDecision(false, false, complete, control, treatment, minimum, randomized, verified) == "hold"
+
+pure def lawNoUnverifiedIncrementality(closed: bool, complete: bool, control: int, treatment: int,
+  minimum: int, randomized: bool): bool =
+  experimentDecision(false, closed, complete, control, treatment, minimum, randomized, false) != "review"
+```
+
+### Review first-party outcomes against confirmed delivery
+
+Import only a reviewed batch from first-party product, billing, sales,
+hiring or finance records. Bind each immutable event reference and proof
+to one exact confirmed action across the workspace. Hold the whole batch on
+conflicts, stale previews or mismatched evidence. Count identical replays
+once. Record UTC occurrence times, positive USD cents for financial events
+and cumulative refunds within the original sale. Credit each recipient once across periods, excluding fully refunded sales.
+For public work, accept only a product-specific opaque digest of a stable
+first-party subject ID. Bind it to the product again locally. Never use an
+email, profile or device identifier. Where no first-party subject was
+observed, count a converting publication once. Show that fallback count
+separately and withhold cost per identified customer. Never add a fallback
+credit to an already identified acquisition. Report overall spend from
+actual observations. Do not allocate lifetime costs to a calendar period
+without evidence for that period. Detect reuse of an explicit proof digest
+across imports and manual claims. Keep
+commitments separate from cash received. Treat attribution as descriptive.
+
+```quint
+pure def acquisitionBasis(direct: bool, identified: bool, anyKnown: bool): str =
+  if (direct) "contact" else if (identified) "subject" else if (anyKnown) "unresolved" else "publication"
+
+pure def lawNoExtraAnonymousCredit(direct: bool): bool =
+  acquisitionBasis(direct, false, true) != "publication"
+
+pure def lawContactsStayDistinct(identified: bool, anyKnown: bool): bool =
+  acquisitionBasis(true, identified, anyKnown) == "contact"
+
+pure def outcomeSource(motion: str, origin: str, outcomeName: str): bool =
+  if (origin == "product") outcomeName == "visit" or outcomeName == "signup" or outcomeName == "activation"
+    or outcomeName == "retained" or outcomeName == "referral" or outcomeName == "citation"
+  else if (origin == "crm") outcomeName == "meeting"
+  else if (origin == "billing") outcomeName == "sale" or outcomeName == "refund"
+  else if (origin == "hiring") (motion == "job" or motion == "recruit")
+    and (outcomeName == "application" or outcomeName == "interview" or outcomeName == "offer" or outcomeName == "hire")
+  else origin == "finance" and motion == "fundraise" and (outcomeName == "commitment" or outcomeName == "funded")
+
+pure def outcomeEligible(exact: bool, confirmed: bool, erased: bool, verified: int, occurred: int, now: int): bool =
+  exact and confirmed and not(erased) and verified > 0 and verified < occurred and occurred <= now
+
+pure def outcomeValue(outcomeName: str, cents: int, usd: bool, linked: bool): bool =
+  (linked == (outcomeName == "refund")) and
+    (if (outcomeName == "sale" or outcomeName == "refund" or outcomeName == "commitment" or outcomeName == "funded")
+      usd and cents > 0 else not(usd) and cents == 0)
+
+pure def outcomeRefund(sameSale: bool, sold: int, refunded: int, amount: int, saleAt: int, occurred: int): bool =
+  sameSale and saleAt <= occurred and amount > 0 and refunded >= 0 and refunded + amount <= sold
+
+pure def lawNoBackdatedConversion(verified: int, occurred: int, now: int): bool =
+  occurred <= verified implies not(outcomeEligible(true, true, false, verified, occurred, now))
+
+pure def lawNoExcessRefund(sold: int, refunded: int, amount: int, saleAt: int, occurred: int): bool =
+  outcomeRefund(true, sold, refunded, amount, saleAt, occurred) implies refunded + amount <= sold
+```
+
+### Reconcile cumulative paid placement reports
+
+Use operator-reviewed dashboard rows for a confirmed distribution ad in
+one product. Bind one external run, individual ad, approval fingerprint
+and confirmation receipt. Require one row per placement, fresh dated USD
+totals from the approved launch, explicit additional costs and the correct
+click definition. Hold the batch on missing evidence, duplicate claims,
+conflicting bindings, inconsistent periods or falling cumulative values.
+Commit the exact preview atomically through performance history. An exact
+review replay spends nothing. Record actual overspend and recommend a
+manual stop without releasing a hold, changing the budget or operating an
+external account. Clicks per impression may exceed one and cannot stand
+in for visits, replies, conversions or acquired customers.
+
+```quint
+pure def adReportWindow(launch: int, finish: int, verified: int, startAt: int, through: int, observed: int, nowAt: int, priorEnd: int, priorObservation: int): bool =
+  startAt == launch and through > launch and through <= finish and through >= priorEnd and
+    observed >= through and observed >= verified and observed > priorObservation and observed <= nowAt
+
+pure def adReportTotals(media: int, extra: int, views: int, clicks: int, oldMedia: int, oldExtra: int, oldViews: int, oldClicks: int): bool =
+  media >= oldMedia and extra >= oldExtra and views >= oldViews and clicks >= oldClicks and
+    (views > 0 or clicks == 0)
+
+pure def adReportStop(spent: int, ceiling: int, overBudget: bool, ended: bool, missing: bool): str =
+  if (spent > ceiling) "stop-over-cap"
+  else if (spent == ceiling) "stop-at-cap"
+  else if (overBudget) "stop-over-budget"
+  else if (ended) "verify-stop"
+  else if (missing) "hold-for-review"
+  else "monitor"
+
+pure def adClickBps(clicks: int, views: int): int =
+  if (views <= 0) 0 else (clicks * 10000) / views
+
+pure def lawAdOverspendVisible(spent: int, ceiling: int, overBudget: bool, ended: bool, missing: bool): bool =
+  (spent > ceiling) implies (adReportStop(spent, ceiling, overBudget, ended, missing) == "stop-over-cap")
+
+pure def lawAdNoRegressingClicks(media: int, views: int, clicks: int, prior: int): bool =
+  (clicks < prior) implies not(adReportTotals(media, 0, views, clicks, 0, 0, 0, prior))
+```
+
+### Keep paid placement stops and coverage gaps visible
+
+Use the greatest observation timestamp per action, independent of storage
+order. Surface a paid spend stop as a safety item and missing evidence as
+a receipt item, even during a product pause or workspace freeze. Ask for
+a fresh dashboard check after a full day of uncovered delivery. At the end
+of the flight require a final cumulative statement. These are read-only
+reminders. Neither preview nor a stop notice changes a provider account.
+Keep reviewed imports disabled during a freeze and retain the higher
+totals when a provider revises a cumulative statement downward.
+
+```quint
+pure def adCoverageGap(through: int, finish: int, nowAt: int, manual: bool): str =
+  if (manual) "manual"
+  else if (through >= finish) "covered"
+  else if (nowAt >= finish) "final-missing"
+  else if (through <= 0) "missing"
+  else if (nowAt - through >= 86400000) "stale"
+  else "covered"
+
+pure def lawAdFinalGap(through: int, finish: int, nowAt: int): bool =
+  (through < finish and finish <= nowAt) implies (adCoverageGap(through, finish, nowAt, false) == "final-missing")
+```
+
 ## Story: Enrich a selected professional through Apollo
 
 > As a researcher, I want to search for candidates first, then reserve
 > credits for a single reviewed, relevant work profile.
 
 ### Search cannot grant permission or consume an enrichment reservation
+
+Use bodyless POST requests for People Search and People Enrichment.
+Search criteria must be non-personal business terms. Never enter a person’s
+name, contact details, credentials or URLs. Text validation cannot reliably
+identify a name in a free-form field. Use bare company domains only in
+the domain filter. Repeat each array key with [] in the query. Reject
+unknown fields, duplicate values, repeated scalar keys, malformed or
+sensitive-looking terms and queries exceeding 4,096 encoded bytes. Match
+only the exact provider ID from the reviewed search selection. Send it
+with reveal_personal_emails, reveal_phone_number, run_waterfall_email and
+run_waterfall_phone all explicitly false. Keep the live key in the
+x-api-key header. Redact request URLs from logs. The loopback service
+uses synthetic records without credentials or real credit consumption.
 
 Search results are research inputs. Before matching an ID, require a fresh
 selection, an explicit decision, a non-suppressed subject and credit headroom.
@@ -585,6 +1282,27 @@ pure def lawNoUnapprovedMatch(dayUsed: int, dayCap: int, monthUsed: int, monthCa
 
 pure def freshObservation(seen: int, now: int, window: int): bool =
   window > 0 and seen <= now and now - seen < window
+```
+
+### Recheck the selected employer and retire stale enrichment
+
+Apply the current brief exclusions, contact suppression and age rules to
+searches, reservations, cached profiles and provider responses. A match
+must still belong to the reviewed selection and company, agree with any
+observed domain and satisfy the requested domain filter. A new employer
+invalidates the old profile. Hold uncertain or mismatched charges until
+reconciled. Remove search records after one day, profiles after thirty
+days and blocked records on review, erasure, advancement or reopening.
+Keep the credit fingerprint and accounting evidence without retaining
+the provider ID after retirement.
+
+```quint
+pure def apolloEmployer(selected: str, observed: str, expectedDomain: str, actualDomain: str, inScope: bool): bool =
+  inScope and selected != "" and selected == observed and (expectedDomain == "" or expectedDomain == actualDomain)
+
+pure def lawApolloRejectsEmployerChange(selected: str, observed: str, expectedDomain: str, actualDomain: str): bool =
+  (selected != observed or (expectedDomain != "" and expectedDomain != actualDomain))
+    implies not(apolloEmployer(selected, observed, expectedDomain, actualDomain, true))
 ```
 
 ## Story: Qualify a job, recruiting mandate or compute deal
@@ -661,6 +1379,43 @@ pure def lawNeverSolicitClosedDeal(motion: str, direct: bool, ready: bool, match
   not(qualifiedOutreach(motion, direct, true, ready, matched, true))
 ```
 
+### Shortlist funds from current, reviewed mandates
+
+For a private fundraise, bind the round to the current brief revision and
+goal. Select the sectors or geographies from its markets. Review up to 20
+distinct funds with one to four exact first-party HTTPS URLs each. Require
+the fund name on each page and complete, visible mandate statements for a
+matching sector, geography, stage and inclusive initial check range in
+whole USD. Compare the intended check with that range and the round target.
+Never infer fit from a fund name, historical deal, percentage or unrelated
+number. Require the latest capture to be usable and less than 30 days old
+by default, with an age limit of at most 90 days. Supplied documents count
+only during simulation. Other current pages on the same host can flag
+conflicts and exclusions only. Inspect at most 100 pages in total.
+
+Hold exclusions, conflicting evidence, refresh failures and incomplete
+reviews. Apply the existing fit score to supported dimensions and distinct
+mandate URLs. A score cannot override a hold. An omitted contact
+leaves a research candidate only. For a supplied contact recheck investor
+identity, introduction, restrictions, permission and outstanding actions.
+Hold unresolved qualifications or a history with only closed deals. Keep contact
+details private. Offer dated, unconfirmed findings for human qualification.
+Never create an opportunity, grant permission, contact a person, recommend
+an investment or count a commitment from this review.
+
+```quint
+pure def investorCandidate(named: bool, geographies: int, sector: bool, stage: bool, checkFit: bool,
+  excluded: bool, conflict: bool, stale: bool, held: bool): bool =
+  not(held) and marketFit(named, geographies, 3,
+    (if (sector) 1 else 0) + (if (stage) 1 else 0) + (if (checkFit) 1 else 0),
+    excluded, conflict, stale) == "shortlist"
+
+pure def lawInvestorCandidateNeedsEvidence(named: bool, geographies: int, sector: bool, stage: bool, checkFit: bool,
+  excluded: bool, conflict: bool, stale: bool, held: bool): bool =
+  investorCandidate(named, geographies, sector, stage, checkFit, excluded, conflict, stale, held) implies
+    (named and geographies > 0 and sector and stage and checkFit and not(excluded or conflict or stale or held))
+```
+
 ## Story: Produce and track marketing videos
 
 > As a creative lead, I want editable video variants, proof of rights and
@@ -673,12 +1428,71 @@ per publication once. Completions cannot exceed starts. Never infer
 engagement, conversion or watch time from a missing measure. Store the
 creative fingerprint with the approval so edits need a new review.
 
+Only a confirmed post or advertisement may advance a creative to published
+or measured. Wire submissions and edits do not prove distribution of a
+video. Keep verified Page Reel starts, including zero, out of the missing
+measurements queue. For a human-attested release, say who verified it and
+how without exposing identity or suggesting automatic provider validation.
+Keep the provider's play signal separate from other measurements.
+
+```quint
+pure def videoPublication(kind: str, confirmed: bool, erased: bool): bool =
+  confirmed and not(erased) and (kind == "post" or kind == "ad")
+
+pure def lawSubmissionIsNotVideoPublication(confirmed: bool, erased: bool): bool =
+  not(videoPublication("submit", confirmed, erased))
+
+pure def videoReceiptRequired(provider: bool, channel: str, hasVideo: bool): bool =
+  provider and (channel == "youtube" or channel == "tiktok" or
+    (hasVideo and (channel == "instagram" or channel == "x")))
+
+pure def lawCreatorNeedsProviderProof(hasVideo: bool): bool =
+  videoReceiptRequired(true, "youtube", hasVideo) and videoReceiptRequired(true, "tiktok", hasVideo)
+```
+
 ```quint
 pure def videoSample(confirmed: bool, lastTime: int, observed: int, views: int, completions: int): bool =
   confirmed and observed > lastTime and views >= 0 and completions >= 0 and completions <= views
 
 pure def lawUnpublishedHasNoMetrics(lastTime: int, observed: int, views: int, completions: int): bool =
   not(videoSample(false, lastTime, observed, views, completions))
+```
+
+### Import creator measurements for one reviewed campaign
+
+Accept one to twenty-five different confirmed video posts from a single
+campaign, product, publisher account and channel per lifetime export.
+Each supplied platform ID must resolve to its reviewed receipt, action
+fingerprint and approved video digest. Bind each post to one owner and
+each source proof to one import. Recheck the exact preview, publisher,
+product state, UTC date and latest observations in one transaction before
+a named reviewer commits. Keep the source digest and aggregate readings,
+never the source file, viewer data or raw provider identifiers in the import.
+
+Use UTC milliseconds, at or after verification, strictly later than the
+previous observation and no later than now. Only map unambiguous fields
+and one unit of total watch time. Round totals to whole seconds. Count
+independent impressions and interaction totals without inventing views.
+Keep Page Reel plays separate. Require explicit views for playback data
+and positive views for average percentage viewed. Preserve repeat viewing
+above one hundred percent. Never infer completions from a percentage.
+Compare an original against alternate cuts only with complete matched
+completion counts under the existing creative comparison rule.
+
+```quint
+pure def insightObservation(verified: int, lastTime: int, observed: int, at: int, hasViews: bool, views: int,
+    completed: int, watched: int, average: bool, playback: bool, counted: bool): bool =
+  counted and verified > 0 and observed >= verified and observed <= at and
+  videoSample(true, lastTime, observed, views, completed) and watched >= 0 and
+  (hasViews or (not(playback) and views == 0 and completed == 0 and watched == 0)) and
+  (views > 0 or (watched == 0 and not(average)))
+
+pure def insightBatch(sizeOfBatch: int, publications: int, operating: bool, named: bool, exact: bool): bool =
+  sizeOfBatch >= 1 and sizeOfBatch <= 25 and publications == sizeOfBatch and operating and named and exact
+
+pure def lawCreatorExportNeedsExactSelection(sizeOfBatch: int, publications: int, operating: bool, named: bool, exact: bool): bool =
+  (sizeOfBatch != publications or not(operating) or not(named) or not(exact))
+    implies not(insightBatch(sizeOfBatch, publications, operating, named, exact))
 ```
 
 ### Preserve video and rights when adding sound
@@ -722,6 +1536,119 @@ pure def lawNoCreativeRankAcrossGaps(variants: int, copies: int, paired: int, sm
   (paired < copies or smallestBase <= 0) implies not(creativeComparable(variants, copies, paired, smallestBase, sameWindow))
 ```
 
+### Review sourced script excerpts before creating editable cuts
+
+Use one ready creative deliverable from the current product plan. Recheck
+its prerequisites and public evidence each time. Select complete original
+lines or sentences. Use the product name for branding and questions or
+invitations for creative copy. Each factual statement must also match a
+cited fact on the product host. Require citations from the last thirty UTC
+days. Stop on private material, a declined task or a pause. Show gaps,
+script lines, timed captions and the provenance of each cut to the reviewer.
+
+Preview one to twelve distinct hooks. Bind the preview to the workspace
+mode, product, brief revision, task, sources, choices, gaps, UTC day and
+exact projects and captions. Only a named reviewer returning that preview
+can create files in a fresh local directory. Keep rendering, rights checks,
+asset approval, spending and publication separate.
+
+```quint
+pure def videoBriefAllowed(operating: bool, currentRevision: bool, sourced: bool, cuts: int, hooks: int,
+  writing: bool, reviewed: bool, exact: bool): bool =
+  operating and currentRevision and sourced and cuts > 0 and cuts <= 12 and cuts == hooks
+    and (not(writing) or (reviewed and exact))
+
+pure def lawOnlyReviewedVideoBriefWrites(operating: bool, currentRevision: bool, sourced: bool, cuts: int,
+  hooks: int, reviewed: bool, exact: bool): bool =
+  videoBriefAllowed(operating, currentRevision, sourced, cuts, hooks, true, reviewed, exact) implies
+    (operating and currentRevision and sourced and cuts > 0 and cuts <= 12 and cuts == hooks and reviewed and exact)
+```
+
+### Assemble a silent reel from original product shots
+
+Plan one to eight ordered local H.264 MP4, PNG or JPEG shots. Confirm
+rights to each original and check any supplied SHA-256 against the exact
+bytes used. A trim must fit its clip. Hold stills without trimming them.
+Contain the shot or crop it to cover the frame. Cut or overlap adjacent
+shots by at most half a second. Keep part of each shot outside the fades.
+The first shot starts without a transition. Count each overlap once.
+
+Use bounded local copies and fixed editing operations. Write a new private
+file only after verifying one silent H.264 stream at 30 frames per second
+with the planned dimensions, frame count and whole-second duration.
+Return the media reference and ordered digests and timings for review.
+Adding sound, reviewing the final asset and releasing it are separate steps.
+
+```quint
+pure def montageWindow(first: bool, video: bool, trimMs: int, durationMs: int, fadeInMs: int, fadeOutMs: int): bool =
+  trimMs >= 0 and (video or trimMs == 0) and durationMs <= 60000
+    and (not(first) or fadeInMs == 0) and fadeInMs >= 0 and fadeInMs <= 500
+    and fadeOutMs >= 0 and fadeOutMs <= 500 and fadeInMs + fadeOutMs < durationMs
+
+pure def montageAllowed(licensed: bool, shots: int, fits: bool, lengthMs: int, seconds: int): bool =
+  licensed and shots > 0 and shots <= 8 and fits and seconds >= 1 and seconds <= 60
+    and lengthMs == seconds * 1000
+
+pure def lawEachShotHasSoloTime(first: bool, video: bool, trimMs: int, durationMs: int, fadeInMs: int, fadeOutMs: int): bool =
+  montageWindow(first, video, trimMs, durationMs, fadeInMs, fadeOutMs) implies
+    (durationMs - fadeInMs - fadeOutMs > 0 and (video or trimMs == 0))
+
+pure def lawOnlyBoundedOriginalReels(licensed: bool, shots: int, fits: bool, lengthMs: int, seconds: int): bool =
+  montageAllowed(licensed, shots, fits, lengthMs, seconds) implies
+    (licensed and fits and shots > 0 and shots <= 8 and lengthMs >= 1000 and lengthMs <= 60000)
+```
+
+### Bind production to reviewed originals and a fresh edit
+
+Preview a local captioned cut from operator copy or one sourced script.
+For a sourced script, apply the same current plan, first-party citations
+and excerpt checks as a video brief. Show the exact editable project,
+captions and composition timing. Hash each original shot, WAV and optional
+generated score. Require rights and bounded timing. The silent reel must
+cover exactly the edit. Every audio excerpt must fit. A preview writes
+neither files nor ledger records.
+
+Bind the preview to the workspace mode, product revision, UTC day, new
+asset ID, destination, project, captions, timing and source digests.
+Only a named reviewer returning that exact preview may render. Use the
+checked shot bytes and trimmed PCM excerpts. Keep relative media references,
+a private manifest and a new directory. At registration, recheck activity,
+current evidence, frame timing and the final MP4 digest. Bind the manifest
+to that asset in the ledger. Leave safety and QA unapproved. Production
+never authorizes spending, scheduling or publication.
+
+```quint
+pure def productionAllowed(operating: bool, currentRevision: bool, fits: bool,
+  writing: bool, reviewed: bool, exact: bool): bool =
+  operating and currentRevision and fits and (not(writing) or (reviewed and exact))
+
+pure def lawFreshReviewedProduction(operating: bool, currentRevision: bool, fits: bool,
+  reviewed: bool, exact: bool): bool =
+  productionAllowed(operating, currentRevision, fits, true, reviewed, exact) implies
+    (operating and currentRevision and fits and reviewed and exact)
+```
+
+### Show a recent video observation for each measured channel
+
+Near the top of the campaign dashboard, show the most recent dated video
+measurement per channel in campaign order. Include only confirmed video
+publications with at least one measured counter, observed between confirmation
+and the snapshot. For tied observations use the last in ledger order. Keep
+unknown counters distinct from measured zero. Label platform definitions,
+including media views across posts on X. Never pool or rank views between
+channels. Show delivery impressions separately in channel performance and
+never substitute them for missing video views. Facebook Page Reel starts
+exclude replays. Keep these lifetime starts distinct from video views.
+
+```quint
+pure def videoHighlight(confirmed: bool, video: bool, measured: bool, verifiedAt: int, observed: int, asOf: int, previous: int): bool =
+  confirmed and video and measured and verifiedAt > 0 and observed >= verifiedAt and observed <= asOf and observed >= previous
+
+pure def lawVideoHighlightNeedsObservation(confirmed: bool, video: bool, measured: bool, verifiedAt: int, observed: int, asOf: int, previous: int): bool =
+  videoHighlight(confirmed, video, measured, verifiedAt, observed, asOf, previous) implies
+    (confirmed and video and measured and observed >= verifiedAt and observed <= asOf and observed >= previous)
+```
+
 ## Story: Publish reviewed social content and reconcile delivery
 
 > As a social account owner, I want to publish reviewed assets at the
@@ -733,6 +1660,10 @@ Release requires an approved packet for this account and channel, an
 explicitly selected transport, a due date in the past or present, and a
 healthy session. A draft, processing status or upload is not a published
 post. Record unconfirmed outcomes for reconciliation without a second send.
+Verify a managed rehearsal against its original service instance. Use the
+provider clock for simulated publication checks and the workspace clock for
+scheduling and measurement. Preserve unlisted visibility and never convert a
+private upload to public through a rehearsal command.
 
 ```quint
 pure def publishable(approved: bool, authorized: bool, healthy: bool, due: int, now: int, paused: bool): bool =
@@ -740,6 +1671,76 @@ pure def publishable(approved: bool, authorized: bool, healthy: bool, due: int, 
 
 pure def lawFuturePostCannotPublish(due: int, now: int): bool =
   (due > now) implies not(publishable(true, true, true, due, now, false))
+```
+
+### Respect the member's control of professional posts
+
+An automated release cannot publish a member's LinkedIn post. In a
+live workspace only the authenticated author may share the exact public
+copy immediately after previewing it and actively confirming the share.
+No scheduled or agentic posting on this route. Live proofs retain only a
+local digest. No enrichment or activity tracking with member API data.
+A Threads container or pending processing state is not a published post.
+Verify the exact account, copy, media ID and publication time before
+confirming. Keep unknown counts unknown.
+
+```quint
+pure def memberRelease(simulated: bool, professional: bool, scheduled: bool, interactive: bool, exact: bool): bool =
+  exact and (simulated or not(professional) or (interactive and not(scheduled)))
+
+pure def lawProtectProfessionalMember(scheduled: bool, exact: bool): bool =
+  not(memberRelease(false, true, scheduled, false, exact))
+```
+
+### Choose one original image Pin
+
+Each Pin needs the owner's individual approval, including scheduled Pins.
+Bind one fresh, owner-created image and its rights, verified SHA-256,
+account, public board, title, accessible alternative text, description
+and the product's exact HTTPS page. Use only a user-authorized app with
+Standard access for live publication. Confirm the authenticated account,
+board ownership, public visibility and absence of an ad-only restriction.
+Recheck the approved image and send a single standard JPEG or PNG Pin.
+
+A write acknowledgement alone cannot confirm publication. Read back
+the same Pin with its authenticated owner, board, image type, submission
+time, title, description, alternative text and link. Never retry a lost
+or conflicting result. Keep only a local commitment for a live receipt.
+A later check requires the owner to supply the matching Pin ID and reads
+the current data again. Count only observed lifetime comments. Leave
+views, likes and shares unknown.
+
+```quint
+pure def pinEligible(original: bool, image: bool, board: bool, destination: bool,
+  titleLength: int, altLength: int, descriptionLength: int): bool =
+  original and image and board and destination and
+  titleLength > 0 and titleLength <= 100 and altLength > 0 and altLength <= 500 and
+  descriptionLength > 0 and descriptionLength <= 800
+
+pure def lawPinRequiresOriginal(image: bool, board: bool, destination: bool,
+  titleLength: int, altLength: int, descriptionLength: int): bool =
+  not(pinEligible(false, image, board, destination, titleLength, altLength, descriptionLength))
+```
+
+### Prepare a release around one reviewed video
+
+A release can contain one cut of a video plus distinct accompanying copy
+for selected social channels. Each platform has one post and a reviewed
+account. Verify the current file digest, intended audience, timing, source,
+disclosures and rights for each destination. Prepare the drafts together
+only when the preview still matches, with no payment, approval or publication.
+A report may refresh selected receipts. Verify each fingerprint, leave
+unavailable values unknown and never publish from the measurement path.
+
+```quint
+pure def releaseReady(posts: int, channels: int, captions: int, videos: int, reviewed: bool, exact: bool): bool =
+  posts > 0 and posts <= 9 and posts == channels and posts == captions and videos > 0 and videos <= posts and reviewed and exact
+
+pure def lawNoUnreviewedRelease(posts: int, channels: int, captions: int, videos: int, exact: bool): bool =
+  not(releaseReady(posts, channels, captions, videos, false, exact))
+
+pure def lawNoDuplicateDestination(posts: int, channels: int, captions: int, videos: int): bool =
+  (channels != posts) implies not(releaseReady(posts, channels, captions, videos, true, true))
 ```
 
 ### Dispatch only reviewed publications from a schedule
@@ -775,6 +1776,294 @@ pure def lawCommunityNeverRetries(confirmed: bool, complete: bool, freshComment:
   not(communityEligible(confirmed, complete, freshComment, canReply, suppressed, true))
 ```
 
+### Verify a single original video on X
+
+An X video is a single original, reviewed MP4 with rights evidence for a public post. Its file digest, caption, connected owner and destination are part of the approved packet. Live release also needs a user grant and an explicit X video publishing opt-in. Check the public account before upload and again after processing. Only a matching processed upload may be attached once. Keep the media key with its candidate post ID until a fresh read matches the exact author, caption, creation window and sole video attachment. An upload, failed processing or missing acknowledgement is never a confirmed post. Recovery reads status or verifies a known post only. For an upload with no creation attempt, the owner checks the original packet and timeline before separate manual handling. An uncertain creation must be reconciled before any further action. Report public media views for that video across X separately from post impressions, retaining unknown counts as missing.
+
+```quint
+pure def xVideoEligible(original: bool, mp4: bool, publicPost: bool, reviewed: bool): bool =
+  original and mp4 and publicPost and reviewed
+pure def xVideoReady(processed: bool, exactUpload: bool, currentAccount: bool, attempted: bool): bool =
+  processed and exactUpload and currentAccount and not(attempted)
+
+pure def lawOnlyOriginalXVideo(mp4: bool, publicPost: bool, reviewed: bool): bool =
+  not(xVideoEligible(false, mp4, publicPost, reviewed))
+
+pure def lawNoXCreationReplay(processed: bool, exactUpload: bool, currentAccount: bool): bool =
+  not(xVideoReady(processed, exactUpload, currentAccount, true))
+```
+
+### Recover a publication with independent evidence
+
+The optional providerStage is upload, publishing or candidate. Publishing records intent immediately before the request because a crash can prevent knowing whether it reached the provider. Pending media or containers never count as posts. Store acknowledged X post and Instagram media identifiers before readback. Verify the reviewed account, caption, time window, audience and video identity against the original approval. An operator recovering an unacknowledged publication supplies the action ID, unchanged fingerprint, provider post ID and reviewer. A known candidate ID or attempted X attachment key cannot be substituted. Reject duplicate X post attribution across plain and structured receipts. An owner who independently re-uploaded a file after an upload-only hold must attest to the approved assetHash if the returned X media key differs. Persist mediaAttestation with the reviewer, assetHash and time and report the source as human-attested. The same explicit check can upgrade an older manually recorded X post ID. Never treat an operator's statement as provider proof of transcoded bytes.
+
+```quint
+pure def candidateMatches(uploadOnly: bool, knownMedia: str, suppliedMedia: str): bool =
+  not(uploadOnly) and suppliedMedia != "" and (knownMedia == "" or knownMedia == suppliedMedia)
+
+pure def lawUploadIsNotProof(knownMedia: str, suppliedMedia: str): bool =
+  not(candidateMatches(true, knownMedia, suppliedMedia))
+
+pure def lawCannotSwitchPublication(knownMedia: str, suppliedMedia: str): bool =
+  (knownMedia != "" and knownMedia != suppliedMedia) implies
+    not(candidateMatches(false, knownMedia, suppliedMedia))
+```
+
+### Verify YouTube uploads and TikTok creator inbox publications
+
+Checkpoint the TikTok inbox publish ID before sending any bytes and the
+YouTube video ID before reading the video. Commit the receipt, stage and
+original rehearsal source together. Bind them to the reviewed request,
+including the product, action, account, destination, disclosures, media
+digest, reviewer and original reservation and submission times. Never
+retain a resumable session URL, upload token or media bytes. Refresh the
+private rehearsal snapshot when TikTok accepts the bytes. A late response
+can preserve progress for the original attempt without authorizing a write.
+
+Keep these identifiers through expiry and an operator's uncertain decision.
+Only the executing holder or independent provider verification of the exact
+receipt may confirm these provider posts. A reviewer cannot supply a bare
+ID or an unverified statement as proof. Recovery only reads, never uploads.
+An explicit local creator action remains separate. Use the provider clock
+for publication times, allowing one minute of skew in either direction.
+Waiting for a creator or processing does not expire the receipt.
+
+For YouTube, even a processed upload needs an independent read of the
+same video by the authenticated channel. Check the approved metadata and
+publication time. Require processed status and the exact public or unlisted
+visibility. Private approval never authorizes publication. For TikTok,
+resolve the original inbox request to exactly one public ID and read that
+video under the same creator account. An inbox notification is insufficient.
+Check the provider time when returned. In rehearsal also verify the original
+request and uploaded bytes by digest. A local digest does not attest to
+the provider's transcoded bytes.
+
+```quint
+pure def youtubeCandidate(status: str, sameOwner: bool): bool =
+  sameOwner and (status == "uploaded" or status == "processed")
+
+pure def lateCreatorReceipt(started: bool, deadline: int, now: int, uncertain: bool,
+  released: bool, attempts: int): bool =
+  started and deadline > 0 and deadline <= now and uncertain and released and attempts == 1
+
+pure def creatorCheckpoint(channel: str, stage: str, exact: bool): bool =
+  exact and ((channel == "youtube" and stage == "candidate") or
+    (channel == "tiktok" and stage == "upload"))
+
+pure def creatorTime(submitted: int, published: int, now: int): bool =
+  submitted > 0 and published > 0 and submitted <= now + 60000 and
+  published >= submitted - 60000 and published <= now + 60000
+
+pure def youtubePublished(status: str, requested: str, observed: str,
+  exactVideo: bool, exactOwner: bool, exactRequest: bool, timely: bool): bool =
+  status == "processed" and (requested == "public" or requested == "unlisted") and
+  observed == requested and exactVideo and exactOwner and exactRequest and timely
+
+pure def tiktokPublished(status: str, publicIds: int): bool =
+  status == "PUBLISH_COMPLETE" and publicIds == 1
+
+pure def lawYouTubeCandidateNeedsOwner(status: str): bool =
+  not(youtubeCandidate(status, false))
+
+pure def lawLateCreatorReceiptKeepsOneAttempt(started: bool, deadline: int, now: int,
+  uncertain: bool, released: bool, attempts: int): bool =
+  lateCreatorReceipt(started, deadline, now, uncertain, released, attempts) implies
+    (started and deadline <= now and uncertain and released and attempts == 1)
+
+pure def lawCreatorRequiresOriginalCheckpoint(channel: str, stage: str): bool =
+  not(creatorCheckpoint(channel, stage, false))
+
+pure def lawCreatorRolesStaySeparate(exact: bool): bool =
+  not(creatorCheckpoint("youtube", "upload", exact)) and
+  not(creatorCheckpoint("tiktok", "candidate", exact))
+
+pure def lawCreatorTimeBound(submitted: int, published: int, now: int): bool =
+  creatorTime(submitted, published, now) implies
+    (published >= submitted - 60000 and published <= now + 60000)
+
+pure def lawYouTubePrivateNeverPublishes(status: str, observed: str): bool =
+  not(youtubePublished(status, "private", observed, true, true, true, true))
+
+pure def lawYouTubeNeedsExactReadback(status: str, requested: str, observed: str,
+  exactVideo: bool, exactOwner: bool, exactRequest: bool, timely: bool): bool =
+  youtubePublished(status, requested, observed, exactVideo, exactOwner, exactRequest, timely) implies
+    (status == "processed" and requested == observed and observed != "private" and
+      exactVideo and exactOwner and exactRequest and timely)
+
+pure def lawTikTokNeedsSinglePublicPost(status: str, publicIds: int): bool =
+  tiktokPublished(status, publicIds) implies (status == "PUBLISH_COMPLETE" and publicIds == 1)
+```
+
+### Publish one original Facebook Page Reel and verify its lifetime plays
+
+The operator selects an original MP4, usage rights, approved public caption
+and authorized Facebook Page. Bind that Page, creative digest, caption,
+destination and original-footage declaration to the reviewed packet. Require
+explicit video QA, approval of this fingerprint, a due schedule if present,
+the exact local file, an explicit delivery intent and a single reservation.
+Live operation requires a Page token and separate publishing opt-in. Recheck
+the Page, opt-in and current social flight before each write. The only writes
+are one start, one exact binary upload and one public finish in that order.
+
+Persist a pending receipt before each possible write and each acknowledgement
+before moving on. Keep the video ID as soon as it is known. Preserve partial
+evidence if a response is lost or the worker stops. An interrupted reservation
+can be examined after expiry. Never retry or resume a write. Reconciliation
+only reads the selected provider object. Leave a lost finish acknowledgement,
+conflicting identity or human stop for operator review.
+
+Confirm only a successful finish with a fresh independent read of the same
+published video on the same Page, the exact caption, a valid creation time
+and one matching lifetime Reel insight. Encoding readiness alone proves
+nothing about publication. Allow one minute of clock skew and a maximum of
+24 hours from submission to creation. Preserve earlier confirmation when a
+later measurement is unavailable. Record blue_reels_play_count separately.
+It counts lifetime plays excluding replays. Keep observed zero, leave missing
+counts unknown and never convert plays to reach, generic views or impressions.
+
+```quint
+pure def pageReelEligible(original: bool, mp4: bool, publicPost: bool, rights: bool, reviewed: bool): bool =
+  original and mp4 and publicPost and rights and reviewed
+
+pure def pageReelWrite(prior: str, requested: str, optedIn: bool, approved: bool, exactClaim: bool): bool =
+  optedIn and approved and exactClaim and (
+    (prior == "reserved" and requested == "starting") or
+    (prior == "started" and requested == "uploading") or
+    (prior == "uploaded" and requested == "finishing")
+  )
+
+pure def pageReelTime(submitted: int, created: int, now: int): bool =
+  submitted > 0 and created > 0 and submitted <= now + 60000 and
+  created >= submitted - 60000 and created <= submitted + 86400000 and created <= now + 60000
+
+pure def pageReelPublished(videoStatus: str, publishingPhase: str, publishStatus: str): bool =
+  videoStatus == "ready" and publishingPhase == "complete" and publishStatus == "published"
+
+pure def pageReelConfirmed(acknowledged: bool, exactVideo: bool, published: bool, reelInsight: bool): bool =
+  acknowledged and exactVideo and published and reelInsight
+
+pure def pageReelSample(confirmed: bool, prior: int, observed: int, plays: int): bool =
+  confirmed and observed > prior and plays >= 0 and plays <= 9007199254740991
+
+pure def lawPageReelNeedsOriginalAndReview(original: bool, mp4: bool, publicPost: bool, rights: bool, reviewed: bool): bool =
+  pageReelEligible(original, mp4, publicPost, rights, reviewed) implies (original and rights and reviewed)
+
+pure def lawPageReelOnlyOnApproval(prior: str, requested: str, optedIn: bool, approved: bool, exactClaim: bool): bool =
+  pageReelWrite(prior, requested, optedIn, approved, exactClaim) implies (optedIn and approved and exactClaim)
+
+pure def lawPageReelNeverReissues(requested: str): bool =
+  not(pageReelWrite("starting", requested, true, true, true)) and
+  not(pageReelWrite("uploading", requested, true, true, true)) and
+  not(pageReelWrite("finishing", requested, true, true, true)) and
+  not(pageReelWrite("acknowledged", requested, true, true, true))
+
+pure def lawPageReelFinishFollowsUpload(prior: str): bool =
+  pageReelWrite(prior, "finishing", true, true, true) implies (prior == "uploaded")
+
+pure def lawPageReelTimeBound(submitted: int, created: int, now: int): bool =
+  pageReelTime(submitted, created, now) implies
+    (created >= submitted - 60000 and created <= submitted + 86400000 and created <= now + 60000)
+
+pure def lawPageReelMissingAckStaysPending(exactVideo: bool, published: bool, reelInsight: bool): bool =
+  not(pageReelConfirmed(false, exactVideo, published, reelInsight))
+
+pure def lawPageReelNeedsExplicitPublication(phase: str, status: str): bool =
+  pageReelPublished("ready", phase, status) implies (phase == "complete" and status == "published")
+
+pure def lawPageReelReadyIsInsufficient(acknowledged: bool, exactVideo: bool, reelInsight: bool): bool =
+  not(pageReelConfirmed(acknowledged, exactVideo, false, reelInsight))
+
+pure def lawPageReelRequiresSpecificEvidence(acknowledged: bool, published: bool): bool =
+  not(pageReelConfirmed(acknowledged, true, published, false)) and
+  not(pageReelConfirmed(acknowledged, false, published, true))
+
+pure def lawPageReelCountsOnlyAfterConfirmation(prior: int, observed: int, plays: int): bool =
+  not(pageReelSample(false, prior, observed, plays))
+
+pure def lawPageReelAcceptsObservedZero(prior: int, observed: int): bool =
+  (observed > prior) implies pageReelSample(true, prior, observed, 0)
+```
+
+### Resolve a missing Page Reel acknowledgement without replay
+
+When a reserved Page Reel becomes uncertain, copy its exact durable checkpoint
+receipt to the action before releasing the flight, including after manual
+expiry or takeover. Never substitute reviewer text. A matched published
+readback fixes the original video and creation time even if the finish reply
+or the insight is missing. Ordinary cancellation cannot erase that evidence.
+Keep the same Page, original file digest and caption from being sent again
+under a different action. Reserve the video identity across provider, local
+and plain Facebook receipts.
+
+Only an operator who inspected that publication can close a lost finish.
+Require the original uncertain action, approval fingerprint, checkpoint,
+Page, video ID, observed creation time, explicit published attestation and
+reviewer. Refuse an active claim, conflict, changed identity, challenged or
+suspended account, missing readback or previous resolution. Close the dispatch
+as human-confirmed with a distinct local receipt, reviewer digest and time.
+Keep the original finishing checkpoint. This decision makes no provider
+request and supplies neither a finish acknowledgement, a verified provider
+receipt nor a play count. Only acknowledged verification can sample plays.
+
+On an authenticated Page request, a 401, a provider authentication challenge
+or denial of access to the Page or upload requires an account challenge.
+A bare denial of insight permission alone leaves the metric unavailable.
+Record the challenge against the current owner of the reviewed Page and
+invalidate its lease independently of delivery. Keep pending evidence and
+any prior confirmation or measurement. Resolve access separately before
+read-only verification. Never repeat a provider write.
+
+```quint
+pure def pageReelPendingReceipt(decisionCode: str, checkpoint: str): str =
+  if (decisionCode == "uncertain" or decisionCode == "takeover") checkpoint else ""
+
+pure def pageReelDispositionAllowed(decisionCode: str, published: bool): bool =
+  decisionCode != "cancelled" or not(published)
+
+pure def pageReelDuplicate(published: bool, samePage: bool, sameFile: bool, sameCaption: bool): bool =
+  published and samePage and sameFile and sameCaption
+
+pure def pageReelAttributionAllowed(reel: bool, reelReceipt: bool, taken: bool): bool =
+  (reel or not(reelReceipt)) and not(taken)
+
+pure def pageReelCanAttest(uncertain: bool, stage: str, exact: bool, published: bool,
+  held: bool, resolved: bool, eligible: bool, reviewed: bool): bool =
+  uncertain and stage == "finishing" and exact and published and not(held) and
+    not(resolved) and eligible and reviewed
+
+pure def pageReelChallenge(authenticated: bool, status: int, insights: bool, challenged: bool): bool =
+  authenticated and (status == 401 or challenged or (status == 403 and not(insights)))
+
+pure def lawPageReelNeverDropsPending(decisionCode: str, checkpoint: str): bool =
+  (decisionCode == "uncertain" or decisionCode == "takeover") implies
+    (pageReelPendingReceipt(decisionCode, checkpoint) == checkpoint)
+
+pure def lawPageReelPublishedCannotBeCancelled(decisionCode: str): bool =
+  pageReelDispositionAllowed(decisionCode, true) implies decisionCode != "cancelled"
+
+pure def lawPageReelBlocksPublishedCopy(published: bool): bool =
+  published implies pageReelDuplicate(published, true, true, true)
+
+pure def lawPageReelIdentityUsedOnce(reel: bool, reelReceipt: bool): bool =
+  not(pageReelAttributionAllowed(reel, reelReceipt, true))
+
+pure def lawPageReelAttestationIsLocal(uncertain: bool, stage: str, exact: bool, published: bool,
+  held: bool, resolved: bool, eligible: bool, reviewed: bool): bool =
+  pageReelCanAttest(uncertain, stage, exact, published, held, resolved, eligible, reviewed) implies
+    (not(pageReelConfirmed(stage == "acknowledged", exact, published, true)) and
+      uncertain and stage == "finishing" and exact and published and not(held) and not(resolved) and
+      eligible and reviewed)
+
+pure def lawPageReelChallengeSurvivesReadback(insights: bool, status: int): bool =
+  pageReelChallenge(true, 401, insights, false) and pageReelChallenge(true, status, insights, true)
+
+pure def lawPageReelInsightDenialNeedsChallenge(challenged: bool): bool =
+  pageReelChallenge(true, 403, true, challenged) == challenged
+
+pure def lawPageReelHealthIsNotAuthority(status: int, challenged: bool): bool =
+  not(pageReelChallenge(false, status, false, challenged))
+```
+
 ## Story: Prepare a paced campaign from sourced agent work
 
 > As an operator, I want to inspect a sourced template and the selected
@@ -793,6 +2082,11 @@ Keep superseded drafts cancellable. Every release still requires independent
 review of the exact content.
 
 ```quint
+pure def observedOrigin(simulated: bool, origin: str): bool = simulated or origin == "page"
+
+pure def lawDocumentIsNotAPublicRead(simulated: bool): bool =
+  observedOrigin(simulated, "document") == simulated
+
 pure def sourceBacked(observed: bool, supplied: bool, attested: bool, failed: bool): bool =
   not(failed) and (observed or supplied or attested)
 
@@ -829,6 +2123,62 @@ pure def lawNoRemovalOnPartialRead(sameBoard: bool, prior: bool, present: bool, 
   not(observedRemoval(sameBoard, false, prior, present, errors))
 ```
 
+### Compare a named board watch only against its last complete reading
+
+Keep one fixed selection per product and watch. Require explicit intent for
+each live read. Commit changes by provider, board, region and posting ID only
+after a complete scan of that board. A failed or partial read leaves the
+previous baseline intact and holds that board for review. Repeated facts
+produce no new event. Match published role, workplace, location, employment
+and skill terms without inferring a person's eligibility. A current exact
+selection can only propose an unqualified opportunity for human review.
+
+```quint
+pure def watchChange(complete: bool, prior: bool, present: bool, closed: bool, same: bool): str =
+  if (not(complete)) "held"
+  else if (observedRemoval(true, complete, prior, present, 0)) (if (closed) "closed" else "removed")
+  else if (not(present)) "absent"
+  else if (not(prior)) "new"
+  else if (same) "seen" else "changed"
+
+pure def watchMatch(fresh: bool, role: bool, place: bool, location: bool, contract: bool, skills: bool, excluded: bool): bool =
+  fresh and role and place and location and contract and skills and not(excluded)
+
+pure def lawIncompleteWatchHolds(prior: bool, present: bool, closed: bool, same: bool): bool =
+  watchChange(false, prior, present, closed, same) == "held"
+```
+
+### Prepare a private application from a watched opening
+
+A job seeker selects one exact URL from a current complete watch. Match
+literal excerpts of the observed posting to the applicant's own approved
+experience in private brief records. Preserve direct examples, transferable
+examples and missing evidence separately. A gap cannot supply a credential.
+Require at least one example. Omit personal traits and contact information.
+Reuse a qualification proposal without recording a stage change. Refuse a
+closed, superseded, already pursued or ambiguous opening. Show the editable
+draft and interview prompts locally. Export only after the same applicant
+acknowledges the exact preview for this brief revision, watch capture and
+evidence. Acknowledgement never applies, contacts anyone or proves submission.
+
+```quint
+pure def applicationEvidence(kind: str, quoted: bool, anchored: bool, approved: bool): bool =
+  if (kind == "gap") quoted and not(approved)
+  else quoted and (kind == "direct" or kind == "transferable") and anchored and approved
+
+pure def applicationReady(job: bool, operating: bool, matches: int, available: bool, examples: int): bool =
+  job and operating and matches == 1 and available and examples > 0
+
+pure def applicationExport(ready: bool, owner: bool, exact: bool): bool =
+  ready and owner and exact
+
+pure def lawApplicationNeedsExamples(job: bool, operating: bool, matches: int, available: bool): bool =
+  not(applicationReady(job, operating, matches, available, 0))
+
+pure def lawApplicationNeedsReview(ready: bool, owner: bool, exact: bool): bool =
+  applicationExport(ready, owner, exact) implies (ready and owner and exact)
+```
+
 ## Story: Freeze operations and separate product accounts
 
 > As an operator, I want a workspace emergency stop and one accountable
@@ -851,6 +2201,15 @@ pure def lawGlobalStopOverridesResume(paused: bool, authorized: bool): bool =
 ```
 
 ### One canonical sender belongs to a single account and product
+
+Match LinkedIn person URNs, handles, prefixed handles and personal profile
+URLs by the same normalized slug. Recognize country hosts and a single
+level of valid URL encoding. A malformed escape or an encoded separator
+cannot turn a different path into the same person. Use that identity when
+checking exclusions, suppression, prior touches and account ownership.
+Keep existing route hashes linked on upgrade. Require the current or
+original sender key and reject conflicting owners on any recognized key.
+Check the provider identity separately.
 
 Canonicalize sender routes across account names and channels. Multiple
 products cannot enroll one provider account or rotate aliases to reset
@@ -906,6 +2265,28 @@ pure def mayReconcile(activeUntil: int, now: int, owns: bool, reviewed: bool): b
 
 pure def lawActiveAttemptCannotBeCancelled(activeUntil: int, now: int, reviewed: bool): bool =
   (activeUntil > now) implies not(mayReconcile(activeUntil, now, false, reviewed))
+```
+
+### Recheck each social write against the current reservation
+
+Before each mutating social request, recheck the exact unexpired reservation, reviewed packet, product and approved creative. Confirm the canonical sender and provider ID still belong to that active account and that its health and any required device lease remain valid. Changes to the workspace stop, product or account since reservation invalidate the flight even after an immediate resume. Serialize each check with starting just that request and release the ledger lock before waiting for the response. An earlier upload can require review, but cannot confirm publication. A stop cannot retract an already issued request. Preserve read-only receipt verification and opt-out handling. A local creator's separate publish step also requires an active workspace and the original pending upload.
+
+```quint
+pure def flightReady(claim: bool, currentRevision: bool, owned: bool, healthy: bool, running: bool): bool =
+  claim and currentRevision and owned and healthy and running
+
+pure def lawStoppedFlightNeverWrites(claim: bool, currentRevision: bool, owned: bool, healthy: bool): bool =
+  not(flightReady(claim, currentRevision, owned, healthy, false))
+```
+
+Retain the exact in-flight reservation until release or expiry. A provider acknowledgment is a candidate, never sufficient evidence by itself. Persist the pending identifier and provider stage with the original rehearsal source before attempting verification. These updates cannot reset the reservation clock or mask an earlier stop. A crashed attempt can be recovered with read-only verification after the holder's window ends. Keep an earlier upload distinct from a request that may have reached the publisher. Never repeat a write during recovery.
+
+```quint
+pure def recoverSocial(pending: bool, reserved: bool, untilAt: int, at: int): bool =
+  pending and (not(reserved) or untilAt <= at)
+
+pure def lawActiveSocialClaimHolds(untilAt: int, at: int): bool =
+  (untilAt > at) implies not(recoverSocial(true, true, untilAt, at))
 ```
 
 ## Story: Test the marketing plan without provider credits

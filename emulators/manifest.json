@@ -11,7 +11,7 @@
         "packages/engine/src/apollo.ts"
       ],
       "status": "unverified",
-      "contractHash": "bf5a9544538fad7b0076dfbc3b122fbe2bfaf2817cf8a6ac85319eab8b297fc8",
+      "contractHash": "af8fe6d23eeb241bd7e983e3801fbe5df4dae925b45829163789626ca43ca3ab",
       "notes": "Professional search and selection by ID with redacted results, enrichment credit receipts and uncertain delivery.",
       "startCommand": "node emulators/service.mjs apollo",
       "port": 47834,
@@ -32,7 +32,7 @@
         "examples/motions/ashby.json"
       ],
       "status": "unverified",
-      "contractHash": "2d7967eecb79577178fcf90374cf468b28e219c67ec068b7f6c93d8564d88886",
+      "contractHash": "fbd72fbe64900c1ae866a13eceedd0d4c0149a35c99341dfe32f4332aa079a06",
       "notes": "One anonymous jobs GET only. Refer to emulators/board-evidence.json for the observed route and known gaps."
     },
     {
@@ -50,7 +50,7 @@
         "examples/motions/ashby.json"
       ],
       "status": "unverified",
-      "contractHash": "2d7967eecb79577178fcf90374cf468b28e219c67ec068b7f6c93d8564d88886",
+      "contractHash": "fbd72fbe64900c1ae866a13eceedd0d4c0149a35c99341dfe32f4332aa079a06",
       "notes": "Public job board feeds for the example board. Use paged for multiple Lever pages. No submissions.",
       "startCommand": "node emulators/service.mjs boards",
       "port": 47836,
@@ -68,17 +68,22 @@
         "packages/engine/src/browser-surfaces.ts",
         "packages/engine/src/browser.ts",
         "packages/engine/src/social-emulator.ts",
+        "packages/engine/src/social-flight.ts",
         "packages/engine/src/social-input.ts",
         "packages/engine/src/social-metrics.ts",
         "packages/engine/src/social-network.ts",
+        "packages/engine/src/social-recovery.ts",
         "packages/engine/src/social-reel-emulator.ts",
         "packages/engine/src/social-reels.ts",
         "packages/engine/src/social-snapshot.ts",
         "packages/engine/src/social-types.ts",
+        "packages/engine/src/social-x-proof.ts",
+        "packages/engine/src/social-xvideo-emulator.ts",
+        "packages/engine/src/social-xvideo.ts",
         "packages/engine/src/social.ts"
       ],
       "status": "unverified",
-      "contractHash": "d1f2c0a7a7a869eb24a765d529d15e064c2b4c196969058e37ae0a1897c6347a",
+      "contractHash": "974a4f2a75583cbfc7e4821aa9693d3168a9f6d6ec69513814770e81e792be9e",
       "notes": "Rehearse bluesky via marketing at /action/{channel}/{kind}. Use social for API simulations."
     },
     {
@@ -94,7 +99,7 @@
         "packages/engine/src/browser.ts"
       ],
       "status": "unverified",
-      "contractHash": "694dcf4f0d2291b6b6a2e1a6bac7485b148cc0b3977d4d3557b9c6bb49729599",
+      "contractHash": "2dcc27556dd5802723bcfd4d9c90691036c8b646a3f77283c1af06eab7872081",
       "notes": "Rehearse video via marketing at /action/{channel}/{kind}."
     },
     {
@@ -110,7 +115,7 @@
         "packages/engine/src/browser.ts"
       ],
       "status": "unverified",
-      "contractHash": "694dcf4f0d2291b6b6a2e1a6bac7485b148cc0b3977d4d3557b9c6bb49729599",
+      "contractHash": "2dcc27556dd5802723bcfd4d9c90691036c8b646a3f77283c1af06eab7872081",
       "notes": "Rehearse aeo, chatgpt, image via marketing at /action/{channel}/{kind}."
     },
     {
@@ -130,7 +135,7 @@
         "packages/engine/src/inbound.ts"
       ],
       "status": "unverified",
-      "contractHash": "c6bba019d9d6898b491001a1a0a98aca4112b348892674ba6aa8c2bbd0f80b67",
+      "contractHash": "a63e9d11cb09c9593cfab5ae5aec074fae314fc4c9acbe4ea2959e3193f1ce6f",
       "notes": "Instagram and YouTube comment rehearsal. POST /__control/seed with the channel and receipt for a question and STOP. Limit 100 posts per channel.",
       "startCommand": "node emulators/service.mjs community",
       "port": 47837,
@@ -149,7 +154,7 @@
         "packages/engine/src/browser.ts"
       ],
       "status": "unverified",
-      "contractHash": "694dcf4f0d2291b6b6a2e1a6bac7485b148cc0b3977d4d3557b9c6bb49729599",
+      "contractHash": "2dcc27556dd5802723bcfd4d9c90691036c8b646a3f77283c1af06eab7872081",
       "notes": "Rehearse craigslist via marketing at /action/{channel}/{kind}."
     },
     {
@@ -165,7 +170,7 @@
         "packages/engine/src/browser.ts"
       ],
       "status": "unverified",
-      "contractHash": "694dcf4f0d2291b6b6a2e1a6bac7485b148cc0b3977d4d3557b9c6bb49729599",
+      "contractHash": "2dcc27556dd5802723bcfd4d9c90691036c8b646a3f77283c1af06eab7872081",
       "notes": "Rehearse discord via marketing at /action/{channel}/{kind}."
     },
     {
@@ -181,7 +186,7 @@
         "packages/engine/src/browser.ts"
       ],
       "status": "unverified",
-      "contractHash": "694dcf4f0d2291b6b6a2e1a6bac7485b148cc0b3977d4d3557b9c6bb49729599",
+      "contractHash": "2dcc27556dd5802723bcfd4d9c90691036c8b646a3f77283c1af06eab7872081",
       "notes": "Rehearse events via marketing at /action/{channel}/{kind}."
     },
     {
@@ -191,6 +196,13 @@
       "baseUrlEnv": "MARKETING_BASE_URL",
       "files": [
         "emulators/service.mjs",
+        "packages/engine/src/page-reel-input.ts",
+        "packages/engine/src/page-reel-proof.ts",
+        "packages/engine/src/page-reel-store.ts",
+        "packages/engine/src/page-reels-emulator.ts",
+        "packages/engine/src/page-reels.ts",
+        "packages/engine/src/social-network.ts",
+        "packages/engine/src/social-flight.ts",
         "packages/engine/src/browser-creative.ts",
         "packages/engine/src/browser-emulator.ts",
         "packages/engine/src/browser-surfaces.ts",
@@ -198,11 +210,14 @@
         "packages/engine/src/social-emulator.ts",
         "packages/engine/src/social-input.ts",
         "packages/engine/src/social-metrics.ts",
-        "packages/engine/src/social-network.ts",
+        "packages/engine/src/social-recovery.ts",
         "packages/engine/src/social-reel-emulator.ts",
         "packages/engine/src/social-reels.ts",
         "packages/engine/src/social-snapshot.ts",
         "packages/engine/src/social-types.ts",
+        "packages/engine/src/social-x-proof.ts",
+        "packages/engine/src/social-xvideo-emulator.ts",
+        "packages/engine/src/social-xvideo.ts",
         "packages/engine/src/social.ts",
         "packages/engine/src/community-emulator.ts",
         "packages/engine/src/community-input.ts",
@@ -212,8 +227,8 @@
         "packages/engine/src/inbound.ts"
       ],
       "status": "unverified",
-      "contractHash": "a4949fc211ee71d81f2133b3d540328eeca241b088d3b89db075337c30b37a74",
-      "notes": "Rehearse facebook, meta-ads via marketing at /action/{channel}/{kind}. Use social for API simulations. Use community for Instagram and YouTube comments."
+      "contractHash": "ba046439048b7a89bf3b440e68d121a47141ac82661ff3f3f746cebf6d5a036f",
+      "notes": "Rehearse facebook, meta-ads via marketing at /action/{channel}/{kind}. Use social for API simulations. Use community for Instagram and YouTube comments. Use page-reels for Page video uploads."
     },
     {
       "service": "github",
@@ -228,7 +243,7 @@
         "packages/engine/src/browser.ts"
       ],
       "status": "unverified",
-      "contractHash": "694dcf4f0d2291b6b6a2e1a6bac7485b148cc0b3977d4d3557b9c6bb49729599",
+      "contractHash": "2dcc27556dd5802723bcfd4d9c90691036c8b646a3f77283c1af06eab7872081",
       "notes": "Rehearse github via marketing at /action/{channel}/{kind}."
     },
     {
@@ -243,13 +258,18 @@
         "packages/engine/src/browser-surfaces.ts",
         "packages/engine/src/browser.ts",
         "packages/engine/src/social-emulator.ts",
+        "packages/engine/src/social-flight.ts",
         "packages/engine/src/social-input.ts",
         "packages/engine/src/social-metrics.ts",
         "packages/engine/src/social-network.ts",
+        "packages/engine/src/social-recovery.ts",
         "packages/engine/src/social-reel-emulator.ts",
         "packages/engine/src/social-reels.ts",
         "packages/engine/src/social-snapshot.ts",
         "packages/engine/src/social-types.ts",
+        "packages/engine/src/social-x-proof.ts",
+        "packages/engine/src/social-xvideo-emulator.ts",
+        "packages/engine/src/social-xvideo.ts",
         "packages/engine/src/social.ts",
         "packages/engine/src/community-emulator.ts",
         "packages/engine/src/community-input.ts",
@@ -260,11 +280,12 @@
         "packages/engine/src/mail-emulator.ts",
         "packages/engine/src/mail-mime.ts",
         "packages/engine/src/mail-replies.ts",
+        "packages/engine/src/mail-send.ts",
         "packages/engine/src/mail.ts"
       ],
       "status": "unverified",
-      "contractHash": "bb71717c1be2a67d6278310b3ba0f0e111f738d729d0405aca89e1c49e3e4351",
-      "notes": "Rehearse email, sms, podcast, press, partners, referral, creators, vc, sales, seo, google-ads, research via marketing at /action/{channel}/{kind}. Use social for API simulations. Use community for Instagram and YouTube comments. Use mail for Gmail draft rehearsal."
+      "contractHash": "308406ec84e3a87cd4a38c1ae1deab4f6f432a7f457318d0c23446f693c3e272",
+      "notes": "Rehearse email, sms, podcast, press, partners, referral, creators, vc, sales, seo, google-ads, research via marketing at /action/{channel}/{kind}. Use social for API simulations. Use community for Instagram and YouTube comments. Use mail for Gmail draft and thread rehearsal."
     },
     {
       "service": "greenhouse",
@@ -281,7 +302,7 @@
         "examples/motions/ashby.json"
       ],
       "status": "unverified",
-      "contractHash": "2d7967eecb79577178fcf90374cf468b28e219c67ec068b7f6c93d8564d88886",
+      "contractHash": "fbd72fbe64900c1ae866a13eceedd0d4c0149a35c99341dfe32f4332aa079a06",
       "notes": "One anonymous jobs GET only. Refer to emulators/board-evidence.json for the observed route and known gaps."
     },
     {
@@ -297,7 +318,7 @@
         "packages/engine/src/browser.ts"
       ],
       "status": "unverified",
-      "contractHash": "694dcf4f0d2291b6b6a2e1a6bac7485b148cc0b3977d4d3557b9c6bb49729599",
+      "contractHash": "2dcc27556dd5802723bcfd4d9c90691036c8b646a3f77283c1af06eab7872081",
       "notes": "Rehearse crm via marketing at /action/{channel}/{kind}."
     },
     {
@@ -312,13 +333,18 @@
         "packages/engine/src/browser-surfaces.ts",
         "packages/engine/src/browser.ts",
         "packages/engine/src/social-emulator.ts",
+        "packages/engine/src/social-flight.ts",
         "packages/engine/src/social-input.ts",
         "packages/engine/src/social-metrics.ts",
         "packages/engine/src/social-network.ts",
+        "packages/engine/src/social-recovery.ts",
         "packages/engine/src/social-reel-emulator.ts",
         "packages/engine/src/social-reels.ts",
         "packages/engine/src/social-snapshot.ts",
         "packages/engine/src/social-types.ts",
+        "packages/engine/src/social-x-proof.ts",
+        "packages/engine/src/social-xvideo-emulator.ts",
+        "packages/engine/src/social-xvideo.ts",
         "packages/engine/src/social.ts",
         "packages/engine/src/community-emulator.ts",
         "packages/engine/src/community-input.ts",
@@ -328,7 +354,7 @@
         "packages/engine/src/inbound.ts"
       ],
       "status": "unverified",
-      "contractHash": "a4949fc211ee71d81f2133b3d540328eeca241b088d3b89db075337c30b37a74",
+      "contractHash": "4bba6f80b44c3b75de04f1baf2775f192996a100594a226ec24b8f0716b5aac7",
       "notes": "Rehearse instagram via marketing at /action/{channel}/{kind}. Use social for API simulations. Use community for Instagram and YouTube comments."
     },
     {
@@ -344,8 +370,99 @@
         "packages/engine/src/browser.ts"
       ],
       "status": "unverified",
-      "contractHash": "694dcf4f0d2291b6b6a2e1a6bac7485b148cc0b3977d4d3557b9c6bb49729599",
+      "contractHash": "2dcc27556dd5802723bcfd4d9c90691036c8b646a3f77283c1af06eab7872081",
       "notes": "Rehearse mastodon via marketing at /action/{channel}/{kind}."
+    },
+    {
+      "service": "lab",
+      "kind": "http",
+      "provider": "vibestack-custom",
+      "baseUrlEnv": "LAB_BASE_URL",
+      "files": [
+        "emulators/service.mjs",
+        "packages/engine/src/lab-catalog.ts",
+        "packages/engine/src/lab-channels.ts",
+        "packages/engine/src/lab-coverage.ts",
+        "packages/engine/src/lab-feed.ts",
+        "packages/engine/src/lab-launch.ts",
+        "packages/engine/src/lab-listings.ts",
+        "packages/engine/src/lab-media.ts",
+        "packages/engine/src/lab-pages.ts",
+        "packages/engine/src/lab-report.ts",
+        "packages/engine/src/lab-services.ts",
+        "packages/engine/src/lab.ts",
+        "packages/engine/src/effectcraft-format.ts",
+        "packages/engine/src/effectcraft-render.ts",
+        "packages/engine/src/effectcraft-scene.ts",
+        "packages/engine/src/effectcraft.ts",
+        "packages/engine/src/page-reel-input.ts",
+        "packages/engine/src/page-reel-proof.ts",
+        "packages/engine/src/page-reel-store.ts",
+        "packages/engine/src/page-reels-emulator.ts",
+        "packages/engine/src/page-reels.ts",
+        "packages/engine/src/social-network.ts",
+        "packages/engine/src/social-flight.ts",
+        "packages/engine/src/threads-emulator.ts",
+        "packages/engine/src/threads.ts",
+        "packages/engine/src/professional-emulator.ts",
+        "packages/engine/src/professional.ts",
+        "packages/engine/src/pins-emulator.ts",
+        "packages/engine/src/pins.ts",
+        "packages/engine/src/browser-creative.ts",
+        "packages/engine/src/browser-emulator.ts",
+        "packages/engine/src/browser-surfaces.ts",
+        "packages/engine/src/browser.ts",
+        "packages/engine/src/social-emulator.ts",
+        "packages/engine/src/social-input.ts",
+        "packages/engine/src/social-metrics.ts",
+        "packages/engine/src/social-recovery.ts",
+        "packages/engine/src/social-reel-emulator.ts",
+        "packages/engine/src/social-reels.ts",
+        "packages/engine/src/social-snapshot.ts",
+        "packages/engine/src/social-types.ts",
+        "packages/engine/src/social-x-proof.ts",
+        "packages/engine/src/social-xvideo-emulator.ts",
+        "packages/engine/src/social-xvideo.ts",
+        "packages/engine/src/social.ts",
+        "packages/engine/src/apollo.ts",
+        "packages/engine/src/community-emulator.ts",
+        "packages/engine/src/community-input.ts",
+        "packages/engine/src/community-read.ts",
+        "packages/engine/src/community-types.ts",
+        "packages/engine/src/community.ts",
+        "packages/engine/src/inbound.ts",
+        "packages/engine/src/mail-emulator.ts",
+        "packages/engine/src/mail-mime.ts",
+        "packages/engine/src/mail-replies.ts",
+        "packages/engine/src/mail-send.ts",
+        "packages/engine/src/mail.ts",
+        "packages/engine/src/boards-emulator.ts",
+        "packages/engine/src/boards.ts",
+        "packages/engine/src/vertical.ts",
+        "examples/motions/greenhouse.json",
+        "examples/motions/lever.json",
+        "examples/motions/ashby.json",
+        "examples/video/launch.json",
+        "examples/video/page-reel.json",
+        "emulators/grace.json",
+        "emulators/launch-pages.json",
+        "emulators/traffic.json",
+        "prototype/lab.html",
+        "prototype/coverage.html",
+        "resources/strategy/channels.json",
+        "examples/launch/alpha-phone.json",
+        "examples/launch/the-network.json",
+        "examples/launch/product.json",
+        "examples/launch/prospect.json",
+        "examples/launch/account.json",
+        "examples/launch/apollo.json"
+      ],
+      "status": "unverified",
+      "contractHash": "c5371c63b1556837e72fb8a294eebfbf6caa6eb03c81247b1d0850875434817e",
+      "notes": "Synthetic browser journeys and in-process local services. No provider credentials. Local fixtures cannot establish current upstream parity.",
+      "startCommand": "node emulators/service.mjs lab",
+      "port": 47850,
+      "healthPath": "/health"
     },
     {
       "service": "lever",
@@ -362,7 +479,7 @@
         "examples/motions/ashby.json"
       ],
       "status": "unverified",
-      "contractHash": "2d7967eecb79577178fcf90374cf468b28e219c67ec068b7f6c93d8564d88886",
+      "contractHash": "fbd72fbe64900c1ae866a13eceedd0d4c0149a35c99341dfe32f4332aa079a06",
       "notes": "One anonymous jobs GET only. Refer to emulators/board-evidence.json for the observed route and known gaps."
     },
     {
@@ -372,14 +489,17 @@
       "baseUrlEnv": "MARKETING_BASE_URL",
       "files": [
         "emulators/service.mjs",
+        "packages/engine/src/professional-emulator.ts",
+        "packages/engine/src/professional.ts",
+        "packages/engine/src/social-network.ts",
         "packages/engine/src/browser-creative.ts",
         "packages/engine/src/browser-emulator.ts",
         "packages/engine/src/browser-surfaces.ts",
         "packages/engine/src/browser.ts"
       ],
       "status": "unverified",
-      "contractHash": "694dcf4f0d2291b6b6a2e1a6bac7485b148cc0b3977d4d3557b9c6bb49729599",
-      "notes": "Rehearse linkedin, linkedin-ads via marketing at /action/{channel}/{kind}."
+      "contractHash": "e0696c6242765c976e140bee80ac13b8357e75b6f935e90a01ea75dfffa293dd",
+      "notes": "Rehearse linkedin, linkedin-ads via marketing at /action/{channel}/{kind}. Use professional for a local member-initiated text share."
     },
     {
       "service": "mail",
@@ -391,12 +511,13 @@
         "packages/engine/src/mail-emulator.ts",
         "packages/engine/src/mail-mime.ts",
         "packages/engine/src/mail-replies.ts",
+        "packages/engine/src/mail-send.ts",
         "packages/engine/src/mail.ts",
         "packages/engine/src/inbound.ts"
       ],
       "status": "unverified",
-      "contractHash": "1f0a98a4bc35628eb091c93e1e7f06e02b8e0af67b92417dbb525042366be351",
-      "notes": "Gmail profile, draft and thread rehearsal for studio@field-notes.example. In-memory drafts only. No send endpoint.",
+      "contractHash": "44b0d25eed3d2089cc542073a212d07e7c5829538ec7676802c9828cd9cde5ab",
+      "notes": "Gmail profile, draft and thread rehearsal for studio@field-notes.example. Draft access alone cannot submit. A separate rehearsal capability enables synthetic Sent receipts.",
       "startCommand": "node emulators/service.mjs mail",
       "port": 47838,
       "healthPath": "/health"
@@ -414,7 +535,7 @@
         "packages/engine/src/browser.ts"
       ],
       "status": "unverified",
-      "contractHash": "694dcf4f0d2291b6b6a2e1a6bac7485b148cc0b3977d4d3557b9c6bb49729599",
+      "contractHash": "2dcc27556dd5802723bcfd4d9c90691036c8b646a3f77283c1af06eab7872081",
       "notes": "Shared browser workflows with isolated accounts and synthetic replies. Use fictional data. Live provider compatibility remains unverified.",
       "startCommand": "node emulators/service.mjs marketing",
       "port": 47833,
@@ -428,17 +549,22 @@
       "files": [
         "emulators/service.mjs",
         "packages/engine/src/social-emulator.ts",
+        "packages/engine/src/social-flight.ts",
         "packages/engine/src/social-input.ts",
         "packages/engine/src/social-metrics.ts",
         "packages/engine/src/social-network.ts",
+        "packages/engine/src/social-recovery.ts",
         "packages/engine/src/social-reel-emulator.ts",
         "packages/engine/src/social-reels.ts",
         "packages/engine/src/social-snapshot.ts",
         "packages/engine/src/social-types.ts",
+        "packages/engine/src/social-x-proof.ts",
+        "packages/engine/src/social-xvideo-emulator.ts",
+        "packages/engine/src/social-xvideo.ts",
         "packages/engine/src/social.ts"
       ],
       "status": "unverified",
-      "contractHash": "187f760e80bf53939ff29f6c80787402358ac97b1e6e5f7ddf806c8a5ac59385",
+      "contractHash": "c479d84e08ada2155ec52b2bc195c7f2251f728469381c5576df40b87a58ee34",
       "notes": "Use social for API simulations."
     },
     {
@@ -454,24 +580,52 @@
         "packages/engine/src/browser.ts"
       ],
       "status": "unverified",
-      "contractHash": "694dcf4f0d2291b6b6a2e1a6bac7485b148cc0b3977d4d3557b9c6bb49729599",
+      "contractHash": "2dcc27556dd5802723bcfd4d9c90691036c8b646a3f77283c1af06eab7872081",
       "notes": "Rehearse community via marketing at /action/{channel}/{kind}."
+    },
+    {
+      "service": "page-reels",
+      "kind": "http",
+      "provider": "vibestack-custom",
+      "baseUrlEnv": "PAGE_REELS_BASE_URL",
+      "files": [
+        "emulators/service.mjs",
+        "packages/engine/src/page-reel-input.ts",
+        "packages/engine/src/page-reel-proof.ts",
+        "packages/engine/src/page-reel-store.ts",
+        "packages/engine/src/page-reels-emulator.ts",
+        "packages/engine/src/page-reels.ts",
+        "packages/engine/src/social-network.ts",
+        "packages/engine/src/social-flight.ts"
+      ],
+      "status": "unverified",
+      "contractHash": "c2f8d706139eb114178ead1a43be954db4a7c323b7c7aee464b9b94ca94c2588",
+      "notes": "Original Facebook Page Reel approvals, upload phases, publication evidence and lifetime starts. Use Page 102.",
+      "startCommand": "node emulators/service.mjs page-reels",
+      "port": 47843,
+      "healthPath": "/health"
     },
     {
       "service": "pinterest",
       "kind": "http",
       "provider": "vibestack-custom",
-      "baseUrlEnv": "MARKETING_BASE_URL",
+      "baseUrlEnv": "PINS_BASE_URL",
       "files": [
         "emulators/service.mjs",
+        "packages/engine/src/pins-emulator.ts",
+        "packages/engine/src/pins.ts",
+        "packages/engine/src/social-network.ts",
         "packages/engine/src/browser-creative.ts",
         "packages/engine/src/browser-emulator.ts",
         "packages/engine/src/browser-surfaces.ts",
         "packages/engine/src/browser.ts"
       ],
       "status": "unverified",
-      "contractHash": "694dcf4f0d2291b6b6a2e1a6bac7485b148cc0b3977d4d3557b9c6bb49729599",
-      "notes": "Rehearse pinterest via marketing at /action/{channel}/{kind}."
+      "contractHash": "02a00bcc5ff28c19dda5fd56cf93849a3bb692c8b8dd7217528d03bf833ff57a",
+      "notes": "Original image Pin to a public owned board or a supervised browser rehearsal.",
+      "startCommand": "node emulators/service.mjs pinterest",
+      "port": 47842,
+      "healthPath": "/health"
     },
     {
       "service": "prnewswire",
@@ -486,7 +640,7 @@
         "packages/engine/src/browser.ts"
       ],
       "status": "unverified",
-      "contractHash": "694dcf4f0d2291b6b6a2e1a6bac7485b148cc0b3977d4d3557b9c6bb49729599",
+      "contractHash": "2dcc27556dd5802723bcfd4d9c90691036c8b646a3f77283c1af06eab7872081",
       "notes": "Rehearse newswire via marketing at /action/{channel}/{kind}."
     },
     {
@@ -502,8 +656,26 @@
         "packages/engine/src/browser.ts"
       ],
       "status": "unverified",
-      "contractHash": "694dcf4f0d2291b6b6a2e1a6bac7485b148cc0b3977d4d3557b9c6bb49729599",
+      "contractHash": "2dcc27556dd5802723bcfd4d9c90691036c8b646a3f77283c1af06eab7872081",
       "notes": "Rehearse producthunt, directory via marketing at /action/{channel}/{kind}."
+    },
+    {
+      "service": "professional",
+      "kind": "http",
+      "provider": "vibestack-custom",
+      "baseUrlEnv": "PROFESSIONAL_BASE_URL",
+      "files": [
+        "emulators/service.mjs",
+        "packages/engine/src/professional-emulator.ts",
+        "packages/engine/src/professional.ts",
+        "packages/engine/src/social-network.ts"
+      ],
+      "status": "unverified",
+      "contractHash": "cddc18834ef33625c5d24636ef2bb2d99692aa0ef1c6a7a107e54c3410c528bb",
+      "notes": "Text review, immediate member sharing and confirmation against synthetic fixture data.",
+      "startCommand": "node emulators/service.mjs professional",
+      "port": 47840,
+      "healthPath": "/health"
     },
     {
       "service": "reddit",
@@ -518,7 +690,7 @@
         "packages/engine/src/browser.ts"
       ],
       "status": "unverified",
-      "contractHash": "694dcf4f0d2291b6b6a2e1a6bac7485b148cc0b3977d4d3557b9c6bb49729599",
+      "contractHash": "2dcc27556dd5802723bcfd4d9c90691036c8b646a3f77283c1af06eab7872081",
       "notes": "Rehearse reddit via marketing at /action/{channel}/{kind}."
     },
     {
@@ -534,7 +706,7 @@
         "packages/engine/src/browser.ts"
       ],
       "status": "unverified",
-      "contractHash": "694dcf4f0d2291b6b6a2e1a6bac7485b148cc0b3977d4d3557b9c6bb49729599",
+      "contractHash": "2dcc27556dd5802723bcfd4d9c90691036c8b646a3f77283c1af06eab7872081",
       "notes": "Rehearse slack via marketing at /action/{channel}/{kind}."
     },
     {
@@ -545,17 +717,22 @@
       "files": [
         "emulators/service.mjs",
         "packages/engine/src/social-emulator.ts",
+        "packages/engine/src/social-flight.ts",
         "packages/engine/src/social-input.ts",
         "packages/engine/src/social-metrics.ts",
         "packages/engine/src/social-network.ts",
+        "packages/engine/src/social-recovery.ts",
         "packages/engine/src/social-reel-emulator.ts",
         "packages/engine/src/social-reels.ts",
         "packages/engine/src/social-snapshot.ts",
         "packages/engine/src/social-types.ts",
+        "packages/engine/src/social-x-proof.ts",
+        "packages/engine/src/social-xvideo-emulator.ts",
+        "packages/engine/src/social-xvideo.ts",
         "packages/engine/src/social.ts"
       ],
       "status": "unverified",
-      "contractHash": "187f760e80bf53939ff29f6c80787402358ac97b1e6e5f7ddf806c8a5ac59385",
+      "contractHash": "c479d84e08ada2155ec52b2bc195c7f2251f728469381c5576df40b87a58ee34",
       "notes": "Provider-specific account checks, posts, uploads and metrics against local API simulations.",
       "startCommand": "node emulators/service.mjs social",
       "port": 47835,
@@ -574,8 +751,34 @@
         "packages/engine/src/browser.ts"
       ],
       "status": "unverified",
-      "contractHash": "694dcf4f0d2291b6b6a2e1a6bac7485b148cc0b3977d4d3557b9c6bb49729599",
+      "contractHash": "2dcc27556dd5802723bcfd4d9c90691036c8b646a3f77283c1af06eab7872081",
       "notes": "Rehearse newsletter via marketing at /action/{channel}/{kind}."
+    },
+    {
+      "service": "t",
+      "kind": "http",
+      "provider": "vibestack-custom",
+      "baseUrlEnv": "SOCIAL_BASE_URL",
+      "files": [
+        "emulators/service.mjs",
+        "packages/engine/src/social-emulator.ts",
+        "packages/engine/src/social-flight.ts",
+        "packages/engine/src/social-input.ts",
+        "packages/engine/src/social-metrics.ts",
+        "packages/engine/src/social-network.ts",
+        "packages/engine/src/social-recovery.ts",
+        "packages/engine/src/social-reel-emulator.ts",
+        "packages/engine/src/social-reels.ts",
+        "packages/engine/src/social-snapshot.ts",
+        "packages/engine/src/social-types.ts",
+        "packages/engine/src/social-x-proof.ts",
+        "packages/engine/src/social-xvideo-emulator.ts",
+        "packages/engine/src/social-xvideo.ts",
+        "packages/engine/src/social.ts"
+      ],
+      "status": "unverified",
+      "contractHash": "c479d84e08ada2155ec52b2bc195c7f2251f728469381c5576df40b87a58ee34",
+      "notes": "Use social for API simulations. The X emulator attaches a synthetic t.co media link to video post text. No link resolution or redirect is requested."
     },
     {
       "service": "telegram",
@@ -590,24 +793,30 @@
         "packages/engine/src/browser.ts"
       ],
       "status": "unverified",
-      "contractHash": "694dcf4f0d2291b6b6a2e1a6bac7485b148cc0b3977d4d3557b9c6bb49729599",
+      "contractHash": "2dcc27556dd5802723bcfd4d9c90691036c8b646a3f77283c1af06eab7872081",
       "notes": "Rehearse telegram via marketing at /action/{channel}/{kind}."
     },
     {
       "service": "threads",
       "kind": "http",
       "provider": "vibestack-custom",
-      "baseUrlEnv": "MARKETING_BASE_URL",
+      "baseUrlEnv": "THREADS_BASE_URL",
       "files": [
         "emulators/service.mjs",
+        "packages/engine/src/threads-emulator.ts",
+        "packages/engine/src/threads.ts",
+        "packages/engine/src/social-network.ts",
         "packages/engine/src/browser-creative.ts",
         "packages/engine/src/browser-emulator.ts",
         "packages/engine/src/browser-surfaces.ts",
         "packages/engine/src/browser.ts"
       ],
       "status": "unverified",
-      "contractHash": "694dcf4f0d2291b6b6a2e1a6bac7485b148cc0b3977d4d3557b9c6bb49729599",
-      "notes": "Rehearse threads via marketing at /action/{channel}/{kind}."
+      "contractHash": "e76f03c60e2d4a1c59d6046f4056e3ec554d16f83b7eac17cc787390bacbf1e3",
+      "notes": "Use threads for text publishing and receipts or marketing for a supervised browser rehearsal.",
+      "startCommand": "node emulators/service.mjs threads",
+      "port": 47841,
+      "healthPath": "/health"
     },
     {
       "service": "tiktok",
@@ -621,17 +830,22 @@
         "packages/engine/src/browser-surfaces.ts",
         "packages/engine/src/browser.ts",
         "packages/engine/src/social-emulator.ts",
+        "packages/engine/src/social-flight.ts",
         "packages/engine/src/social-input.ts",
         "packages/engine/src/social-metrics.ts",
         "packages/engine/src/social-network.ts",
+        "packages/engine/src/social-recovery.ts",
         "packages/engine/src/social-reel-emulator.ts",
         "packages/engine/src/social-reels.ts",
         "packages/engine/src/social-snapshot.ts",
         "packages/engine/src/social-types.ts",
+        "packages/engine/src/social-x-proof.ts",
+        "packages/engine/src/social-xvideo-emulator.ts",
+        "packages/engine/src/social-xvideo.ts",
         "packages/engine/src/social.ts"
       ],
       "status": "unverified",
-      "contractHash": "d1f2c0a7a7a869eb24a765d529d15e064c2b4c196969058e37ae0a1897c6347a",
+      "contractHash": "974a4f2a75583cbfc7e4821aa9693d3168a9f6d6ec69513814770e81e792be9e",
       "notes": "Rehearse tiktok, tiktok-ads via marketing at /action/{channel}/{kind}. Use social for API simulations."
     },
     {
@@ -642,17 +856,22 @@
       "files": [
         "emulators/service.mjs",
         "packages/engine/src/social-emulator.ts",
+        "packages/engine/src/social-flight.ts",
         "packages/engine/src/social-input.ts",
         "packages/engine/src/social-metrics.ts",
         "packages/engine/src/social-network.ts",
+        "packages/engine/src/social-recovery.ts",
         "packages/engine/src/social-reel-emulator.ts",
         "packages/engine/src/social-reels.ts",
         "packages/engine/src/social-snapshot.ts",
         "packages/engine/src/social-types.ts",
+        "packages/engine/src/social-x-proof.ts",
+        "packages/engine/src/social-xvideo-emulator.ts",
+        "packages/engine/src/social-xvideo.ts",
         "packages/engine/src/social.ts"
       ],
       "status": "unverified",
-      "contractHash": "187f760e80bf53939ff29f6c80787402358ac97b1e6e5f7ddf806c8a5ac59385",
+      "contractHash": "c479d84e08ada2155ec52b2bc195c7f2251f728469381c5576df40b87a58ee34",
       "notes": "Use social for API simulations."
     },
     {
@@ -668,7 +887,7 @@
         "packages/engine/src/browser.ts"
       ],
       "status": "unverified",
-      "contractHash": "694dcf4f0d2291b6b6a2e1a6bac7485b148cc0b3977d4d3557b9c6bb49729599",
+      "contractHash": "2dcc27556dd5802723bcfd4d9c90691036c8b646a3f77283c1af06eab7872081",
       "notes": "Rehearse whatsapp via marketing at /action/{channel}/{kind}."
     },
     {
@@ -683,17 +902,22 @@
         "packages/engine/src/browser-surfaces.ts",
         "packages/engine/src/browser.ts",
         "packages/engine/src/social-emulator.ts",
+        "packages/engine/src/social-flight.ts",
         "packages/engine/src/social-input.ts",
         "packages/engine/src/social-metrics.ts",
         "packages/engine/src/social-network.ts",
+        "packages/engine/src/social-recovery.ts",
         "packages/engine/src/social-reel-emulator.ts",
         "packages/engine/src/social-reels.ts",
         "packages/engine/src/social-snapshot.ts",
         "packages/engine/src/social-types.ts",
+        "packages/engine/src/social-x-proof.ts",
+        "packages/engine/src/social-xvideo-emulator.ts",
+        "packages/engine/src/social-xvideo.ts",
         "packages/engine/src/social.ts"
       ],
       "status": "unverified",
-      "contractHash": "d1f2c0a7a7a869eb24a765d529d15e064c2b4c196969058e37ae0a1897c6347a",
+      "contractHash": "974a4f2a75583cbfc7e4821aa9693d3168a9f6d6ec69513814770e81e792be9e",
       "notes": "Rehearse x, x-ads via marketing at /action/{channel}/{kind}. Use social for API simulations."
     },
     {
@@ -709,7 +933,7 @@
         "packages/engine/src/browser.ts"
       ],
       "status": "unverified",
-      "contractHash": "694dcf4f0d2291b6b6a2e1a6bac7485b148cc0b3977d4d3557b9c6bb49729599",
+      "contractHash": "2dcc27556dd5802723bcfd4d9c90691036c8b646a3f77283c1af06eab7872081",
       "notes": "Rehearse hackernews via marketing at /action/{channel}/{kind}."
     },
     {
@@ -724,13 +948,18 @@
         "packages/engine/src/browser-surfaces.ts",
         "packages/engine/src/browser.ts",
         "packages/engine/src/social-emulator.ts",
+        "packages/engine/src/social-flight.ts",
         "packages/engine/src/social-input.ts",
         "packages/engine/src/social-metrics.ts",
         "packages/engine/src/social-network.ts",
+        "packages/engine/src/social-recovery.ts",
         "packages/engine/src/social-reel-emulator.ts",
         "packages/engine/src/social-reels.ts",
         "packages/engine/src/social-snapshot.ts",
         "packages/engine/src/social-types.ts",
+        "packages/engine/src/social-x-proof.ts",
+        "packages/engine/src/social-xvideo-emulator.ts",
+        "packages/engine/src/social-xvideo.ts",
         "packages/engine/src/social.ts",
         "packages/engine/src/community-emulator.ts",
         "packages/engine/src/community-input.ts",
@@ -740,7 +969,7 @@
         "packages/engine/src/inbound.ts"
       ],
       "status": "unverified",
-      "contractHash": "a4949fc211ee71d81f2133b3d540328eeca241b088d3b89db075337c30b37a74",
+      "contractHash": "4bba6f80b44c3b75de04f1baf2775f192996a100594a226ec24b8f0716b5aac7",
       "notes": "Rehearse youtube via marketing at /action/{channel}/{kind}. Use social for API simulations. Use community for Instagram and YouTube comments."
     }
   ]

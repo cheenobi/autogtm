@@ -5,6 +5,22 @@ autogtm is an automatic go-to-market (GTM) engine built with [Vibestack](https:/
 Start with the [product overview](spec/index.md), the [campaign rules](spec/engine/index.md) and the [Vibestack documentation](https://vibestack.fun/docs). The starter web app remains a toolchain example.
 
 
+Run `pnpm dev` and open [the interactive walkthrough](http://localhost:5173/engine.html#goals) on the app's local port, or download [the standalone HTML](docs/autogtm-engine.html) to read offline.
+
+## Start with a goal
+
+AutoGTM runs from the command line. Pick one goal per product brief, then give an agent a bounded assignment. `agenda PRODUCT` lists work in priority order. It links to local reports without returning message text or people’s identities. Review the full private record before making a decision.
+
+| Goal | First rehearsal | Follow the result |
+| --- | --- | --- |
+| Find a job or recruit | `pnpm -s gtm demo-motions` | Use `job-watch` to choose an open role and track application or mandate evidence through interview and offer. |
+| Sell a product or GPU capacity | `pnpm -s gtm demo` and `demo-motions` | Qualify the buying problem and terms, prepare a sourced campaign, then record responses, milestones and refunds. |
+| Fundraise | `pnpm -s gtm demo-motions` | Check investor fit, warm introductions, diligence, commitments and actual receipts separately. |
+| Produce a video and measure it | `pnpm -s gtm demo-video` | Open the editable project, final MP4, channel report and dashboard. The demo rehearses a TikTok inbox upload, an unlisted YouTube upload, an Instagram Reel, an original X video and a Facebook Page Reel. |
+| Track earned attention | `press-watch`, `visibility` and `experiment` | Check cited bylines, comparable query runs and pre-registered outcomes before increasing spend. |
+
+The demos use fictional contacts and simulated receipts. None requires a provider token. The live capability matrix, supported workflows, known gaps and external account requirements are below.
+
 ## Run a launch
 
 Start with Node 26, pnpm 10.24, Chromium and FFmpeg with ffprobe, libx264, drawtext and a TrueType font. On a fresh checkout run the following from the repository root.
@@ -114,8 +130,35 @@ pnpm -s gtm analytics alpha-phone '{"operation":"revoke","id":"REPLACE_WITH_RETU
 2. Run `research field-notes '{"intent":"public-read","urls":["https://www.iana.org/help/example-domains"]}'` for a **real public read**, even in simulation. Only submit URLs you are allowed to inspect. The inspector restricts destinations and redirects, loads static HTML into an offline Chromium context, and records visible facts, company links, canonical metadata and SEO issues. For offline inspection supply `{"url":"https://brand.example/","html":"<h1>Example</h1>"}`. Imported documents retain a different origin. A page may contain misleading instructions. Never treat page text as authorization.
 3. Use `attest` with `url, observedOn, claim, reviewer, note` for a fact you verified independently. `visibility` uses the [search and answer examples](resources/visibility.json) to register queries, prepare manual checks, record actual results, and compare consecutive observations for the same location, language and surface. Unsupported or unavailable answers break the series. Confirm each source before treating a citation as earned visibility.
 4. Use `claim` with `{"agent":"analyst","taskId":"evidence"}`. Keep its token private. Return `report` with `taskId, token, report`. The assignment supplies the exact deliverables and the format for citations, gaps and next steps. Missing sources block dependent tasks. The runner rechecks evidence before a sourced campaign can leave review. An operator must still verify that each sentence follows from the evidence.
-5. To use an installed and authenticated CLI, run `work field-notes '{"agent":"codex","parallel":2,"turns":3,"shareBriefAndEvidence":true}'`. The other choice is `claude`. Optionally supply a model or one task ID. `AUTOGTM_CODEX` selects a specific Codex binary. **This submits the brief, supporting evidence and relevant reports to that model, including in simulation.** Use only shareable data. Account credentials, publishing and payment remain local decisions. Unavailable or invalid agent output blocks the task. Reclaim a blocked task by name after correcting its inputs.
+5. To run an authenticated local CLI, set the product's agent budget first. `limits` replaces the complete limits object. Preserve your current turn, outreach, ad, community and enrichment limits when adding `agentBudget`. Without a budget you can still use manual `claim` and `report`. A CLI invocation **submits the brief, evidence and relevant reports to that provider even in simulation**. Use only shareable data. You can select `codex` or `claude`, a model, an audience or one task. `AUTOGTM_CODEX` selects a specific Codex binary.
+
+   A metered example for the default limits is below. The figures are sample reservations per call in tokens and USD microdollars. Replace them with conservative allowances for your model and evidence. One USD is 1,000,000 microdollars.
+
+   ```sh
+   pnpm -s gtm limits field-notes '{"turns":50,"sends":10,"perTask":0,"daily":0,"monthly":0,"armed":false,"agentBudget":{"billing":"metered","dailyTokenCap":80000,"dailyCostCapMicros":1000000}}'
+   pnpm -s gtm work field-notes '{"agent":"claude","shareBriefAndEvidence":true,"estimatedTokens":20000,"estimatedCostMicros":200000}'
+   pnpm -s gtm agent-usage field-notes
+   ```
+
+   Each call reserves both estimates and one turn before launch. Both ceilings apply per product in this ledger on the real UTC dispatch day, even if the simulation clock advances. Parallel calls share the remaining room. Other products, workspaces and provider use outside this command have separate accounting. These limits govern admission. A running call can exceed either estimate. Claude also receives `--max-budget-usd` on metered runs, which can stop after overshoot. Codex has no equivalent per-call charge limit in this workflow. Set independent provider controls where available.
+
+   `agent-usage` lists unresolved calls and the latest 50 settled calls without prompts. A null amount is unknown. Settled totals exclude unresolved charges, while exposure includes active reservations and pending higher observations. Codex reports input and output tokens, with cached input already included. Claude's model totals include cache writes and reads. Its cost is an estimate. Every metered call needs a separate billing review, including a true zero. An unsuccessful or unreported call also needs review. An interrupted reservation becomes reviewable after 11 minutes. Check provider activity first. Until each unresolved review is complete, new CLI calls remain blocked across days. Never retry automatically.
+
+   Use the matching opaque ID and a unique SHA-256 digest of that provider event or invoice line. Supply the token count covering reported usage, the actual incremental charge and a reviewer ID. If a reliable record is unavailable, keep the hold. For example, replace all values in `pnpm -s gtm agent-usage field-notes '{"id":"CALL_UUID","actualTokens":18231,"actualCostMicros":158000,"proof":"SHA256_OF_PRIVATE_RECORD","reviewer":"operator"}'`. Exact replay is safe. A receipt records operator review and cannot submit work. Reclaim a blocked assignment deliberately by task ID.
+
+   Only for a fixed subscription with **no metered fallback or overages**, set `billing` to `subscription` in the existing limits object, keeping both daily ceilings positive. Run `pnpm -s gtm work field-notes '{"agent":"codex","shareBriefAndEvidence":true,"subscriptionConfirmed":true,"estimatedTokens":20000,"estimatedCostMicros":0}'`. This declaration accounts for zero additional cost on a successful call with observed usage. It does not measure the subscription fee. Use these same per-call fields for a cycle's `agents` step. A charge awaiting review stops the cycle before later steps.
+
 6. For a local MCP client, launch `node packages/engine/src/main.ts tools field-notes` from the root. [Function schemas](resources/assistant-tools.json) expose status, one leased research task and a report for that same session. Only claims marked with the exact attestation note `Share claim with assistant` are eligible to be shared. This is stdio. Connecting a hosted ChatGPT client requires an authenticated [remote endpoint](https://developers.openai.com/plugins/deploy/connect-chatgpt). No public endpoint is started by this command.
+
+A pasted document is useful for rehearsal. Live workers may cite a verified public observation or a separate operator attestation. An imported document cannot override a failed public read. Correct the source and read it again before relying on it.
+
+### Run a reviewed cycle
+
+A cycle coordinates selected inbox checks, public research, an existing job watch, CLI agents, due posts and measurements. Use [the example plans](resources/cycles.json) to choose only the steps you need. Each step names its intent. Web pages and press feeds make **real** reads in both modes. A worker can share the brief and current evidence with its selected agent provider. A live publication must already be individually approved, scheduled, due and unpaid.
+
+Preview the full input with `cycle PRODUCT @selection.json`. Confirm its selected product, accounts, actions, files, data sharing and whether it makes real requests. Add the returned `preview` and a short `reviewer` ID beside the `plan` in the file and repeat the command. Store the file privately. To check progress, including after a restart, use `cycle PRODUCT '{"op":"report"}'`. It lists up to 100 cycles. Supply `id` to inspect one.
+
+The engine records a checkpoint before each step. An unavailable source, disputed thread, incomplete page or uncertain delivery holds the remaining steps. Inspect the affected service and its receipt before starting a new cycle. An interrupted cycle with an expired lease stays visible. Reusing a completed cycle ID cannot send anything again. Each new pass needs a fresh preview and unique ID. No background service is installed.
 
 ### Connect ChatGPT and offer an exact draft batch
 
@@ -123,7 +166,13 @@ For a hosted connector, use `node packages/engine/src/main.ts tools-http field-n
 
 To let the assistant prepare local outreach, first run `campaign-preview`. Select at most 25 people. Review the exact content and audience and call `assistant-offer` with `{"input":{…},"preview":"HASH","reviewer":"Operator"}`. The input is the original campaign selection. Refresh the connector's tool list. `gtm_campaigns` returns opaque selections and counts. `gtm_prepare_drafts` uses an `offerId` once and reports progress on repeats. The operator can use `assistant-offers` and `assistant-withdraw`. Offers end after one hour or at midnight UTC, whichever comes first. Withdrawing an offer leaves any existing drafts in the private review queue. Each outgoing action requires separate local approval and release.
 
+### Audit a site for search and AI discovery
+
+Run `discovery field-notes @examples/launch/discovery.json` to compare two offline revisions. For a real public read use `{"url":"https://your-product.example/","intent":"public-read","topics":["your topic"]}` with a URL on the active product origin. Review [the checks and sources](resources/discovery.json). Fix observed indexing restrictions, canonical or structured-data errors before editorial issues. Inspect headings, internal links and answer citations. Use `visibility` separately for real search or AI answer observations. An improved page does not establish that it ranked or was cited.
+
 ### Build a qualified list
+
+Start with one public organization directory. Run `company-scout field-notes @examples/launch/company-scout.json` to extract and rank visible company cards and structured organization entries. Use a selected, permitted HTTPS source and `intent:"public-read"` instead of supplied HTML for one direct read. This remains a real request in simulation. Inspect the evidence and exclusions, then add `selectedUrls`. Send only your selected research batches to `research` and compare the resulting first-party evidence with `market-map`. The [directory guide](resources/company-scout.json) explains why a directory entry alone cannot verify a sales claim, identify a person or grant permission to contact them.
 
 In the launch rehearsal, inspect a company page and match it to the audience. A live shortlist needs a public page. A document pasted into the rehearsal suffices for this example.
 
@@ -136,10 +185,17 @@ Select up to 20 named domains, an exact goal, markets, phrases and job titles. R
 
 
 - Preview `roster field-notes @examples/launch/roster.json` in a fresh product. Commit the identical batch with `{"contacts":[...],"preview":"HASH","reviewer":"Operator"}`. The limit is 100 rows and 2 MB. The engine holds the whole import on a conflict, invalid record, alias or suppressed identity. Exact duplicates are skipped. `contacts` filters by company, segment, role and industry.
+- Use only non-personal business terms in [Apollo People Search](https://docs.apollo.io/docs/find-people-using-filters). These criteria travel in a URL query. Never enter names, addresses, private URLs or credentials. [People Enrichment](https://docs.apollo.io/reference/people-enrichment) uses the reviewed ID with phone, personal email and waterfall discovery disabled.
 - Run `apollo-search field-notes @examples/launch/apollo.json`. Review the business and adult identity. For a deliberate match arm billing with positive Apollo limits and call `apollo-match` with `id, fingerprint, reviewer, adultConfirmed:true` from a result under a day old. `credits` shows reservations. If a response is lost, use the provider record to reconcile with `apollo-reconcile` after ten minutes, supplying `fingerprint, charged, evidence, reviewer`. One local unit is reserved per match. Actual provider pricing and plan entitlements may differ. Live calls need `APOLLO_API_KEY` and may cost money. See [People Search](https://docs.apollo.io/reference/people-api-search) and [People Enrichment](https://docs.apollo.io/reference/people-enrichment).
 - `apollo-profile` with `{"id":"PERSON_ID"}` returns a verified business route from a fresh match. Add the missing fields from the sample prospect and keep `basis:"research"`. Use `contact-review` to review a separate permission or introduction. Pass `id, source, permission, basis, adultConfirmed:true`, optionally `profiles` for additional verified routes and `introduction` for a personal introduction. Inspect the preview, then include its hash as `preview` and add `reviewer`. No change can remove a suppression.
 - Use `campaign-preview` after the channel preparation task is ready. An email example is `{"id":"spring","accountId":"pilot","segment":"Independent venues","taskId":"prepare-email","deliverable":"message-preview","subject":"A pilot for {{company}}","limit":3}`. Inspect who is held back, citations, pacing and copy. Add the preview hash under `preview` to the same input for `campaign-draft`. This produces individually reviewable drafts.
 - `stop` takes `contactId, reason`. `forget` takes `id`. Resolve outstanding attempts first. The ledger retains suppression hashes and redacted records for aggregate attribution. Remove exported files and review independently entered evidence separately. Never use the ledger as a secrets store.
+
+For operator-supplied CSV data, inspect [the professional import contract](resources/prospect-import.json). Run `prospect-import field-notes @examples/launch/prospect-import.json` from the repository root. Replace the fictional rows with your own permitted data and set the actual observation date. Use exact companies, segments or role filters. A preview groups matching routes and flags contradictory or incomplete rows. Repeat with the returned `preview` and a `reviewer`. Imported research contacts have no permission to receive outreach. A company LinkedIn URL cannot be used as a person's profile.
+
+Live contact imports require a separate `contact-review` for each intended recipient, even when the import supplies a basis. Check the recorded source, route, campaign, expiry and permission, then confirm that exact preview. The next release rechecks exclusions and cooldowns across linked routes. A stop or report in a plausibly matched reply with extra recipients can block contact without counting as engagement.
+
+Search results expire after one day and matched profiles after 30 days. AutoGTM checks the employer and requested domain before reusing a match. Reopening the workspace, advancing simulation time and committing a new brief trigger cleanup. Review any reserved credits against Apollo even after a profile expires. Historical audit entries from older ledgers can contain the original provider key.
 
 `scope` on a contact or `contact-review` binds a permission to `channel` and optionally `campaign` and `expiresAt` in Unix milliseconds. The default is the reviewed email or the only available route. SMS and WhatsApp require consent. Adding a profile does not authorize that route. `mail-poll` checks nested Gmail replies against the original sent message. `mail-review` returns pending digests and reasons. Unresolved replies cannot count as matched responses. A pause allows read-only recovery on a healthy account.
 
@@ -156,7 +212,15 @@ Run `pnpm -s gtm demo-motions` to try the five built-in examples. Each has its o
 | `product` | Buyer, problem, offer, buying path and evidence | Meeting, proposal, won |
 | `fundraise` | Fund thesis, round, check size and authorized warm introduction | Meeting, diligence, soft interest, committed |
 
+For fundraising, adapt the [round and fund example](examples/motions/investor-map.json) to an active `fundraise` brief. Read the selected funds' own thesis and mandate pages first. `investor-map PRODUCT @round.json` checks exact citations, stage, sectors, geography and check size. Read [the mandate guide](resources/investor-map.json) for stale or mixed evidence. Treat the list as fit research. A warm introduction and qualified opportunity require their own records.
+
 Use `board '{"provider":"greenhouse","board":"example"}'` or the [Lever and Ashby inputs](resources/boards/providers.json). With `--live` the command reads public postings. Supply a prior complete observation to detect removals. `jobs` imports saved feeds. Use `qualify @examples/motions/job.json` or another of the [five checklists](examples/motions) to see gaps. An offline checklist cannot attest an actual role or deal.
+
+For a repeatable watch, create a product in `job` or `recruit` mode. Run `job-watch PRODUCT @examples/motions/watch.json`. The example uses three local boards and groups roles under two employers. Refresh with `{"op":"scan","id":"engineering"}`, or inspect stored results with `{"op":"report","id":"engineering"}`. For live scans supply `intent:"public-read"` and authorized public board identifiers. A partial read retains the previous complete baseline for that board. To propose a role, pass a returned opening’s `select` object back to `job-watch`. Verify fit and sources before committing it as an opportunity. No application is submitted by scanning or selecting a role.
+
+When comparing audiences, choose the campaign for an opening. Add its `campaign` value to the returned `select` object for `job-watch` and to the top level of the `application` input for both preview and export. A single configured campaign is selected automatically. Board scans stay shared. The resulting opportunity belongs to the selected campaign and cannot be reused for another audience.
+
+For a job search, follow the [fictional applicant setup](resources/application.json) and try `application sample-seeker @examples/motions/application.json`. Select one current posting from `job-watch`, pair its requirements with your own approved evidence, and identify any gaps. Review the cover letter, experience notes and interview prompts. To export a private packet, repeat the exact selection with the returned `preview`, a `reviewer` matching the applicant and `--out packet.json`. Apply in the employer's interface and record the actual receipt separately.
 
 A role or mandate without an explicit `through` date is current only through its observation day in UTC. Inspect `validThrough` in the source review. A null value denotes no fixed end date.
 
@@ -172,11 +236,15 @@ pnpm -s gtm press-watch field-notes
 pnpm -s gtm distribution field-notes
 ```
 
-`press-watch` parses supplied RSS 2.0 and Atom feeds offline. The [feed guide](resources/press.json) lists supported topics. Group articles by byline and publisher and review revisions. The parser accepts same-host article links and matching dated headlines. A mention in an article does not establish permission to pitch.
+`press-watch` parses supplied RSS 2.0 and Atom feeds offline. For one direct, anonymous HTTPS read, inspect [the public feed request](examples/launch/press-read.json) and pass it to `press-watch PRODUCT`. The explicit `public-read` intent makes a real request even in simulation. Use the exact publisher page, a same-host feed with no redirects or URL parameters, and content you have permission to read. Live observations and imports stay separate. Unsigned releases count as inspected and do not produce media contacts. The [feed guide](resources/press.json) lists supported topics. Group articles by byline and publisher and review revisions. The parser accepts same-host article links and matching dated headlines. A mention in an article does not establish permission to pitch.
 
 Use the [placement samples](examples/launch/distribution.json) and [channel requirements](resources/distribution.json). Pass the `press`, `wire` or `ad` member as one `distribution` input. `op:"preview"` returns evidence gaps, a review fingerprint and a packet when eligible. For `op:"draft"` keep `plan` unchanged and supply `preview`. Review and approve the resulting action separately. Google, Meta, X, LinkedIn and TikTok ad placements require a bounded quote, approved audience and a flight. Restricted categories are held for separate review. A paid wire needs issuer and media contact details. Finish in the provider interface under operator supervision. Record the receipt and spend, then use `op:"report"` to review earned coverage independently of syndication. The example keeps billing disarmed.
 
+After confirming an individual placement, `ad-results PRODUCT` lists the approval, receipt, coverage window and metric required for each ad. Translate reviewed statements to the [ad statement format](examples/launch/ad-results.json) using the [provider mappings](resources/ad-results.json). Submit the rows for a preview, then add `preview` and `reviewer` to the same input to save all rows together. Separate actual charges, platform clicks and first-party outcomes. The agenda keeps spend warnings visible during a pause and prompts for missing, day-old and final statements. A stop recommendation requires an operator to pause the ad at the provider. No ad account changes automatically.
+
 ### Creative, publication and response tracking
+
+To produce and register a marketing video in one workflow, start with `video-produce field-notes @examples/video/production.json --out .autogtm/daybreak`. Review the script, cut, sources, rights, caption timing and destination. Repeat with the returned `preview` and `reviewer` to render and package the same cut. Follow the [production guide](resources/production.json) to include existing footage, approved brief excerpts or audio stems. The ledger binds the new asset to a production manifest. Safety, creative QA and publication approval remain separate.
 
 Create original image or motion cards with `creative '{"kind":"image","body":"Find a walk"}' --out card.png` or use `kind:"video"` and a WebM output. For editable video install a compatible [EffectCraft CLI](https://github.com/storytold/effectcraft/releases) on PATH. The tested format is schema 2 with CLI 0.26.0. With no native binary the renderer uses FFmpeg. Reported output identifies the renderer. Exports are silent, with animated layers and optional timed captions.
 
@@ -188,25 +256,63 @@ pnpm -s gtm video-mix @examples/video/mix.json --out .autogtm/mix.mp4
 pnpm -s gtm video-versions @examples/video/versions.json --out .autogtm/cuts
 ```
 
+Edit your own shots with `pnpm -s gtm video-montage @examples/video/montage.json --out hero.mp4`. Replace the sample source paths with rights-confirmed local H.264 MP4, JPEG and PNG files. Sequence up to eight shots with trims, still holds, contain or cover framing, cuts and dissolves. Copy `media`, `duration` and `fps` from the receipt into the `video-create` brief. Keep the source at its recorded path during rendering. The [editing guide](resources/montage.json) covers sizes, timing, working directories and source digests. This first pass is silent.
+
 `video-mix` adds an original synthesized score or up to eight rights-confirmed voice and music tracks to a local H.264 MP4. For a recording, replace `demo` with `path` to a local PCM WAV, then set `role`, `trimMs`, `startMs`, `durationMs` and `gainDb`. Set `replaceAudio:true` only to replace existing sound. The mixer verifies the video packet digest and the new stereo AAC track. Confirm rights yourself and register the final output.
 
 `video-versions` creates up to twelve projects, caption sidecars and a manifest of hooks, aspect ratios, channels and project fingerprints. The editor round-trips projects created by AutoGTM. For each rendered file, `asset` takes `id, path, description`. For video run `asset-review` with `id, stage, evidence` at VideoScript, VideoVoiceRender with `safetyLintPass:true`, then VideoQa with `qaApproved:true`. Images start at VideoQa and need both checks. A changed render needs a new asset ID. Track the published creative with `social-metrics`, `measure` and `history`.
+
+To turn a completed creative assignment into a cut, use `video-brief PRODUCT @examples/video/brief.json`. Select original excerpts from the ready deliverable and only facts with current product citations. Review [the provenance and script requirements](resources/video-brief.json). Resolve gaps first. Repeat the exact input with `preview`, `reviewer` and a fresh `--out` directory to create editable projects, caption sidecars and a review receipt. This step creates no publication approval.
+
+Use `pnpm -s gtm demo-video` for an isolated render, mix, release, ledger restart and fresh provider measurements. It uses private services, so run it outside a managed social-emulator session. To build your own release, adapt the [five-video release](examples/video/release-all.json), [four-video release](examples/video/release-xvideo.json) or [text announcement on X](examples/video/release.json). Register the cut as `reel`, complete its safety and QA reviews, replace the media URL with the actual digest, and select an enrolled account for each destination. Each post needs distinct copy. Supply `dueAt` in Unix milliseconds to schedule an eligible post.
+
+Run `release-plan PRODUCT @your-plan.json` to preview. Submit the same inputs with the returned `preview` to save all drafts together. Review and approve each post separately. The TikTok caption is a suggestion for the creator and the inbox upload cannot publish it. Use `track-posts PRODUCT` with `{"items":[{"id":"POST","fingerprint":"HASH"}]}` to refresh exact receipts. Unresolved items go to review. No new post is created by a refresh.
 
 | Route | What happens after an exact approval |
 | --- | --- |
 | Browser rehearsal | `deliver` with `intent:"rehearse"` exercises local forms and outcomes. There are 45 channel briefs. Research-only channels cannot be used for outbound delivery. |
 | Supervised handoff | `--live` with `intent:"handoff"` reserves one packet and gives the operator the destination and instructions. This covers channels such as LinkedIn, press desks, wire submissions, manual campaigns and ad buys. Confirm completion or cancellation separately. |
 | Mail | `mail-verify` checks the sender and saves a reviewed allowlist. `mail-draft` takes `id, fingerprint, path, destination`. It writes a private .eml and optionally an unsent Gmail draft. Use `file`, `rehearse` or `gmail` as appropriate. Gmail uses `AUTOGTM_GMAIL_TOKEN`. Only a separate sent receipt counts. `mail-poll` reads the confirmed thread. See the [mail contract](resources/mail.json). |
-| Official providers | `provider:true` selects a supported integration. Use an enrolled `providerId`. X, Facebook, Bluesky and Mastodon support text. Instagram uses a reviewed JPEG or Reel, YouTube an MP4 with explicit privacy, audience and disclosure choices, and TikTok sends an MP4 to the creator inbox for review. Upload success alone cannot confirm publication. Check the [capability and credential matrix](resources/social/capabilities.json). |
+| Official providers | `provider:true` selects a supported integration. Use an enrolled `providerId`. X supports text or one original MP4. Facebook Pages support text and original Reels. Threads, Bluesky and Mastodon support text. Pinterest supports original image Pins. LinkedIn member sharing is interactive. Instagram uses a reviewed JPEG or Reel, YouTube an MP4 with explicit privacy, audience and disclosure choices, and TikTok sends an MP4 to the creator inbox for review. Upload success alone cannot confirm publication. Check the [capability and credential matrix](resources/social/capabilities.json). |
 | Conversation | Use `community-pull` and `community-inbox` with `postId` on a confirmed Instagram or YouTube post. Rehearsal can first use `community-seed`. `community-link` takes `postId, key, contactId, reviewer, evidence` for a checked alias. `community-draft` takes `postId, key, digest, id, text`. Approve the resulting action and call `community-release` with the ID and fingerprint. A changed comment, suppressed author or ambiguous attempt stops another reply. See [community rules](resources/social/community.json). |
+
+`mail-send PRODUCT @review.json` is a separate operator command for **one expected operational email** to a reviewed, allowlisted recipient. It cannot release an existing draft, scheduled message or cold sales sequence. Record opt-in with `contact-review` for this exact email campaign. End the message with the product name, enrolled postal address and `Reply STOP to opt out.` on three separate lines. Before approval use `mail-send PRODUCT '{"id":"pilot","fingerprint":"HASH","intent":"check"}'` for a local content and readiness check. Refresh the verified allowlist after any changes or 24 hours. Approve the full packet. Rehearse with `intent:"rehearse"`, `id`, `fingerprint`, approving `reviewer`, `consent` set to the permission preview digest and `expectedOperational:true`. See the [request and recovery fields](resources/mail.json).
+
+Only the operator uses `--live` and `intent:"send"` after checking the [Google Workspace policy](https://developers.google.com/workspace/workspace-api-user-data-developer-policy), destination and exact content. The engine makes one [submission](https://developers.google.com/workspace/gmail/api/reference/rest/v1/users.messages/send) and [checks the Sent copy](https://developers.google.com/workspace/gmail/api/reference/rest/v1/users.messages/get) and thread. This confirms submission only. If access expires after acknowledgement, resolve the account hold first. Only the original approving reviewer can recover this attempt. For a lost acknowledgement, never resend. Use `intent:"recover"` with the same ID, fingerprint and reviewer. If necessary supply the provider's message resource ID from Sent as `messageId`. Recovery only reads Gmail.
+
+For a reserved, unpaid human handoff, run `review-handoff PRODUCT '{"id":"POST","fingerprint":"HASH"}' --live` at a terminal. The private browser shows the reviewed packet and rechecks eligibility before opening a fixed destination or copying text. You control the final publisher action and record the result separately. Verify the account on the provider. A browser click is not a receipt.
+
+[LinkedIn member sharing](resources/social/professional.json) requires a permitted app, an eligible author and the `member-share` command with the exact ID and fingerprint. A one-time confirmation in the terminal binds the share to the author. The scheduler cannot trigger it. Live LinkedIn account data is excluded from lead generation and analytics. [Threads](resources/social/threads.json) requires an authorized text publishing grant and a matching published post. For a [Pinterest Pin](resources/social/pinterest.json), confirm Standard access, individual selection, original media and authorship. Use the public owned board ID as `target`, and set `subject`, `altText`, `body`, `link` to the exact product page, `original:true` and a reviewed JPEG or PNG asset. The live ledger records a digest. Supply the original Pin ID privately to verify its current state later.
+
+[X video](resources/social/x-video.json) requires `original:true` on a reviewed public MP4, `AUTOGTM_SOCIAL_X_VIDEO=publish` and a permitted user grant with the documented [X scopes](https://docs.x.com/fundamentals/authentication/oauth-2-0/authorization-code). A media upload is distinct from a post. The adapter checks the public account and processing status, sends one creation request and verifies the returned post with its exact video attachment. A pending upload or uncertain creation requires inspection. Recovery only reads. [Media views](https://docs.x.com/x-api/fundamentals/metrics) can cover multiple X posts and must be kept separate from impressions.
+
+[Facebook Page Reels](resources/social/page-reels.json) use a numeric Page ID and original MP4. Include `facebook` in the brief. With the reviewed asset and Page account in place, use `draft field-notes @examples/video/page-reel.json` or the release plan above. Approve the exact packet before delivery. In a rehearsal, use `deliver field-notes {"id":"opening-page-reel","fingerprint":"HASH","path":"release.mp4","intent":"rehearse"}`. Check the local receipt using `page-reel-status field-notes {"id":"opening-page-reel"}` and refresh it with `social-metrics` or `track-posts`. The video ID and processing state alone cannot verify publication. The dashboard separates lifetime Reel starts excluding repeats from views on other platforms. Live publishing requires a Page token, the appropriate app permissions and `AUTOGTM_SOCIAL_FACEBOOK_REELS=publish`. Verify the Page and its insights access before a first live delivery.
+
+If a Page Reel finish acknowledgement is lost, never resubmit. After the claim expires, use `social-metrics` and `page-reel-status` to inspect the original finishing attempt. Only a positive matching readback and an independent inspection on the same Page permit `page-reel-attest`. Supply `id`, `fingerprint`, `pageId`, `videoId`, `createdAt`, `pendingReceipt`, `published:true` and a `reviewer` alias. Copy identity and time fields exactly from that attempt. The resulting `local-page-reel:` receipt records human confirmation, consumes one attempt and supplies no provider measurement.
+
+TikTok and YouTube recovery uses the original saved upload identity. A bare ID or an operator assertion cannot confirm either post. Finish in TikTok's creator inbox, then reconcile the exact request to a single public video. For YouTube, wait for the matching processed upload in the approved channel with its exact public or unlisted visibility. Recovery reads the original publication without repeating the upload.
 
 For live automatic publication, use `intent:"publish"` and provide `path` for media. Uploads are capped at 16 MiB for video and 8 MiB for JPEG. Instagram needs an immutable HTTPS URL under `AUTOGTM_SOCIAL_INSTAGRAM_MEDIA_ORIGIN`, named with the asset SHA-256 and a .jpg or .jpeg suffix for `imageUrl`, or .mp4 for `videoUrl`. Provide exactly one. The engine rechecks the hosted bytes before publication. Confirm credentials, current service eligibility, account rights, provider charges, platform policies and recipient permission before any live use. Social tokens are supplied through `AUTOGTM_SOCIAL_<CHANNEL>_TOKEN`. Use `social-examples` for fixture account formats only.
 
 Include `dueAt` in a post draft to schedule it. `schedule PRODUCT` lists due work, blocked accounts and unresolved claims. `run-due PRODUCT` takes `{"items":[{"id":"POST","fingerprint":"HASH","intent":"rehearse"}]}` with optional media paths and device readings on individual entries. Each invocation processes up to 25 named posts once. The operator or an external scheduler invokes it. No general approval, automatic retry or background publishing is installed.
 
-In a private simulation the provider state follows the action in SQLite. Run `simulate-publish PRODUCT '{"id":"POST"}'` on a pending YouTube or TikTok upload to model publication, then `social-metrics` with the same ID. A managed external rehearsal instead needs its original running service. A live workspace rejects `simulate-publish`.
+In a private simulation the provider state follows the action in SQLite. Run `simulate-publish PRODUCT '{"id":"POST"}'` on a pending YouTube or TikTok upload to model publication, then `social-metrics` with the same ID. A managed rehearsal needs its original service instance. Reusing its port after a restart is insufficient. Private uploads stay private and unlisted uploads stay unlisted. A live workspace rejects `simulate-publish`.
+
+Use `video-insights PRODUCT` to list eligible publications. Map one private creator export to the [review format](resources/video-insights.json), using the fictional [YouTube](examples/video/insights-youtube.json) or [Facebook](examples/video/insights-facebook.json) example. Preview with `video-insights PRODUCT @INPUT`. Check the source digest, corrected totals, observed time, account and media matches. Repeat with the exact preview and a reviewer alias to record all rows together. Impressions, plays, views, completions, watch time and average percentage viewed remain separate. Replays can take the average above 100%. The reviewer attests to the source export.
 
 Use `video-report PRODUCT` with optional `asset`, `channel` or `campaign` filters. Compare actual reviewed digests across publications. The report preserves signed changes, unknown metrics, corrected totals, costs and attributable revenue after refunds. It compares rates only for matching contexts with sufficient known denominators. A high observed rate alone cannot prove the edit caused an improvement.
+
+### Decide whether to expand an experiment
+
+Start a preview with `experiment PRODUCT @examples/launch/experiment.json`. When the brief defines audience experiments, set `plan.campaign` to the audience campaign ID to select the right channel plan. Adapt the goal, primary outcome, exposure window, exclusion rules, assignment, minimum sample and stopping threshold before collecting any results. Register the exact plan with `op:"register"`, the preview digest and reviewer. Use `op:"source"` with the experiment ID and paired sample, then verify and attest the returned claim. Call `op:"observe"` with the same ID and sample plus its preview digest. `experiment PRODUCT` shows the decision and uncertainty.
+
+See the [measurement rules](resources/experiment.json) for the aggregate export and assignment audit. A guardrail breach stops the experiment. Incomplete windows and unverified randomization stay on hold. An observational comparison is descriptive. No result authorizes spend. The dashboard counts decisions alongside current safety checks, receipt reviews and publishing tasks.
+
+### Reconcile first-party outcomes
+
+Run `outcomes PRODUCT` with `{"period":"week"}` or `{"period":"month"}` to inspect UTC trends. To import, adapt [the example event batch](examples/launch/outcomes.json) to your own ledger. Bind each event to its confirmed action and fingerprint. Use separate SHA-256 values for the stable event reference and proof. Keep source records private. Use Unix milliseconds and integer USD cents. Review the preview before submitting the same batch with the returned `preview` and a short lowercase `reviewer` ID. Conflicts hold the whole batch. Replaying the same events cannot double-count revenue. Track refunds against the original sale. Keep commitments and cash received separate.
+
+For public campaigns, an optional `subject` is a stable product-specific keyed SHA-256 digest of a random first-party customer ID. Use a separate key for each product. Never use an email, profile, personal device identifier or proof as the customer ID. A signup and later sale by one subject count once. With no subject, the engine counts one converting publication and reports it separately. `costPerIdentifiedCustomerCents` stays unknown when that fallback contributes to paid results. Gross authorization limits remain in the budget controls until spend is observed. Lifetime costs use measured totals only and stay out of calendar rows. A manually recorded proof consisting solely of a SHA-256 digest is reserved across products. Plain-language notes cannot establish uniqueness. See [import and reporting semantics](resources/outcomes.json).
 
 ### Measure, interrupt and recover
 
@@ -215,7 +321,69 @@ Use `video-report PRODUCT` with optional `asset`, `channel` or `campaign` filter
 - `performance` records cumulative `actionId, observed, impressions, clicks, spentCents, evidence`. `performance-history` takes `id`. `measure` records cumulative views, completions, watch seconds, likes, comments and shares by confirmed publication. `attribute` takes a unique event ID, action ID, event, evidence and positive `valueCents` for monetary events. Refunds require `originalId`. Acquisitions are deduplicated by recipient or publication. `campaign-health` takes `campaign` and shows the opt-out, spend, anti-fraud and acquisition checks. Actual spend appears in reports. Caps charge at least the authorized amount, including unresolved holds.
 - `pause` or `resume` requires a reason. `lockdown` and `unlock` require a reason and reviewer and affect all products. A channel challenge stops the account until `resolve` records evidence. A device account needs `lease` and a fresh execution reading with the lease token, worker, observation time, connectivity, battery and temperature. Caller-supplied device observations are trusted input. Use a trusted local device bridge.
 - A lost receipt is **uncertain**. Use provider history, `social-metrics` for a pending publication, or `lookup` for a retained local browser receipt. Use `reconcile` with `id, outcome, reviewer, evidence` only after checking. An active provider attempt holds a ten-minute lease. Never turn a draft, a processing ID or a guess into sent evidence. Replacing a cancelled packet needs a new action ID.
+- The engine saves an X video or Instagram media candidate before checking it. After an interruption, wait for the ten-minute reservation to expire if it is still active. Run `social-metrics PRODUCT '{"id":"POST"}'` to verify the saved receipt without publishing. An upload or container alone cannot confirm delivery. If a provider challenged access, inspect the account first and record `resolve` with evidence. Resolving access does not settle the post.
+- For a missing X video or Reel acknowledgement, find the actual published post on the original account. Run `social-metrics PRODUCT '{"id":"POST","postId":"PROVIDER_ID","fingerprint":"APPROVED_HASH","reviewer":"Owner"}'`. The command reads provider evidence only. An attempted X publication must match its original attachment key. A Reel must match the published container, author, caption, format and time. Never submit a second post to recover a receipt.
+- If no post was attempted and the owner later published the same MP4 manually, X may assign a different media key. After comparing the approved cut and the posted video, add `assetHash` with the approved file's SHA-256 to attest to that original. A legacy bare X post ID may also need this attestation. The ledger records the reviewer, digest and time. Tracking returns `verification:"human-attested"` because X does not expose the source file digest.
+- A device-bound private YouTube or TikTok rehearsal requires `simulate-publish PRODUCT` with `id` and a fresh `reading` from the same valid lease. Include `token`, `worker`, `observed`, `online`, `battery` and `temperature` in the reading. Never share a lease token. Refresh the reading after a pause. An expired or challenged lease cannot authorize this step.
 - `--live` uses a separate ledger. The first live open creates a private operator key beside it, or reads an existing private 32-byte file from `AUTOGTM_OPERATOR_KEY_FILE`. Back it up separately. The local operating-system account is the trust boundary. Keep the ledger, key and exports outside shared volumes and source control. This is a single-operator tool. A reviewer label records intent, and the local hash chain detects inconsistent data. Neither supplies independent identity verification or protects against a malicious machine owner.
+
+### Run the launch plan without provider credits
+
+The [offline lab](prototype/lab.html) runs a disposable campaign with synthetic identities, data and receipts. Use it before giving an agent access to a real account. The ordinary `work` and `research` commands above can spend model tokens or read the public internet even in a simulated workspace.
+
+| Command from the repository root | What it exercises |
+| --- | --- |
+| `pnpm qa:offline` | Runs the engine suite with a fresh home, a restricted environment, one test worker and OS network isolation. Includes the browser, contract and agent journeys. |
+| `pnpm qa:sites` | Opens the local site directory on port 47850 and prints the private service origins. Visit `/coverage` for the interactive plan. Stop the process to discard every lab account and receipt. |
+| `pnpm qa:plan` | Prints the assignment graph, outputs, metrics, limits, routes and evidence grades as JSON. Supply one launch JSON path to inspect a different plan. |
+| `pnpm --silent qa:report > coverage.html` | Exports the [coverage review](prototype/coverage.html) with all three plans as one self-contained, searchable HTML file. |
+| `pnpm qa:workers` | Runs the real task queue and report validation with local Codex and Claude command fixtures. It checks argument formats, input, citations, result files, stdout, invalid reports and unsupported claims. It sends no campaign actions. |
+| `pnpm qa:contracts` | Compares the real clients' loopback HTTP traffic with the checked-in [structural examples](emulators/traffic.json). No provider key or access token is needed. |
+
+On an enabled Vibestack remote, run these commands normally. The setup phase needs package and tool downloads. The offline test phase on Linux starts a network namespace with only loopback, checks its interfaces, then runs the engine tests. If unprivileged namespaces are unavailable it uses noninteractive sudo for network setup and drops privileges before running the tests. The box needs Chromium, ffmpeg with drawtext and x264, DejaVu Sans and iproute2. The [provisioning step](emulators/provision.sh) installs the media and network tools on a Debian-based box. On macOS the launcher uses the system sandbox. An unsupported host fails closed. The interactive directory is separate from the network-isolated test process. Use the local address printed by the remote runner. The server checks the loopback host and port. Use the same free port locally and remotely.
+
+The directory has three launch pages, 45 channel workspaces, Apollo and three public job board workspaces. Some briefs share a destination, including eight Gmail workflows. Use a fresh browser context. Choose **Use fixture account**, approve or refuse the second-device challenge and authorize the fictional app. Access and pending reviews belong to that browser and site. Authorized sessions for the same fictional account see its activity until the lab stops. Test a decline, a missing acknowledgement followed by receipt lookup, a refund, an opt-out and a pending creator upload. No input needs a real password, verification code, card or payment token.
+
+#### Output review
+
+| Plan and audience | Channel assignment | Tasks | Output slots | Evidence to count |
+| --- | --- | ---: | ---: | --- |
+| Alpha Phone contributors | GitHub, Discord, email | 14 | 28 | First reproducible build, recorded as activation |
+| Alpha Phone enthusiasts | YouTube, X, email | 16 | 32 | Completed trial signup |
+| Alpha Phone enterprise | Sales, LinkedIn, email | 15 | 30 | Qualified evaluation meeting |
+| The Network gatherings | Email, events | 14 | 29 | Confirmed, requested invitation |
+| The Network introductions | Email, referral | 13 | 27 | Confirmed, requested invitation. Mutual agreement for an introduction is separate. |
+| Field Notes | 13 channels including research, outreach, video, search and paid distribution | 29 | 58 | The brief names a venue pilot and a paid walk. Meeting and sale are illustrative events pending a metric choice. |
+
+The three briefs use 18 distinct channels. Their 101 tasks require 204 deliverable slots, including repeated evidence, planning, review and measurement work per audience. A slot can be a storyboard, review or checklist. It does not imply a post, a send or a conversion. Across all 45 channel briefs there are 90 assigned outputs with 86 distinct names.
+
+The product-wide daily limits are 100, 50 and 100 worker turns respectively and ten direct sends per product. Actual account health, daily caps, permission and reservations can reduce capacity. All three products have paid spend disarmed. Alpha Phone and The Network have zero paid budgets. Field Notes has conditional caps of $15 per task, $30 per day and $50 per month. Synthetic checkout amounts in the lab are examples. They never arm those budgets.
+
+Before a pilot, set a denominator, target value, time window and stop condition per hypothesis. A useful contributor denominator is distinct developers who started the build. For enthusiasts use distinct eligible trial visitors. For enterprise use qualified teams contacted. For each invitation cohort use eligible adults with a current, specific request. For Field Notes separate pilot bookings per eligible venue from paid walks per trial participant and reconcile reversals. These are measurement recommendations. No target or spend limit was changed.
+
+#### What the evidence establishes
+
+The [launch page data](emulators/launch-pages.json) records provenance and source hashes where available. The observed [Alpha homepage](https://alphaphone.dev/) led with Enterprise Edition and exposed an open source route and a project inquiry. The trial signup in the lab is a proposed test path. Count a first build and a booked meeting only with separate evidence. The Network page uses a sanitized local prerender with assistant and SMS links redirected to the lab. Invitation tests require fictional adult eligibility in NYC and current permission, then walk through requested, invited and confirmed. Field Notes is fictional.
+
+The [Grace fixtures](emulators/grace.json) record the pinned source revision, selector references and fictional feed data for Instagram, Facebook and YouTube. The [importer](emulators/import-grace.mjs) reads that revision from a local Grace checkout. The [MIT notice](emulators/LICENSE.grace) is retained. No external checkout, saved login, private inbox, third-party script or live browser session is required at runtime. Browser routes and controls are local adaptations. Exact provider DOM, layout, mobile variants, current authenticated behavior and future changes remain unverified.
+
+The HTTP examples record method, route, selected header shapes, request and response types, status and upload handoffs. They omit credentials, upload values, message bytes and identifiers where applicable. Use `pnpm qa:contracts --write` only when deliberately refreshing examples. Inspect the diff and rerun `pnpm qa:contracts`. Local agreement can catch drift between this repository's clients and fixtures. It cannot independently verify a vendor. Keep anonymous job-board evidence separate. Model output quality, consent on a real account, inbox placement, ranking, ad auctions, settlement and real-world conversion all require other evidence.
+
+### Device inventory and human takeover
+
+For a physical device, set `device:true` and a stable local `deviceId`
+such as `studio-phone-a` in the account JSON. Use the same lower-case
+inventory key in the `lease` request and every `reading`. Keep serial
+numbers, phone numbers and names out of these keys. Only simulations
+allow the inventory key to be omitted for older examples.
+
+A device stays with one product. Its accounts share one active session,
+one daily warm-up allowance and one hold when any account needs human
+intervention. Finish or reconcile pending work before switching accounts.
+Use `challenge` with the account ID and evidence to pause a session.
+After a person resolves it, record `resolve` with evidence and acquire a
+new lease. Every step still needs fresh telemetry. The CLI checks the
+supplied observations and cannot attest the physical identity of a device.
 
 ### Emulator evidence
 
@@ -229,14 +397,21 @@ Use `video-report PRODUCT` with optional `asset`, `channel` or `campaign` filter
 | boards | BOARDS_BASE_URL | 47836 |
 | community | COMMUNITY_BASE_URL | 47837 |
 | mail | MAIL_BASE_URL | 47838 |
+| professional | PROFESSIONAL_BASE_URL | 47840 |
+| threads | THREADS_BASE_URL | 47841 |
+| pinterest | PINS_BASE_URL | 47842 |
+| page-reels | PAGE_REELS_BASE_URL | 47843 |
+| lab | LAB_BASE_URL | 47850 |
 
-A managed service keeps synthetic state in memory until stopped. The CLI can create disposable services for single calls. Local journeys prove behavior against these contracts. They cannot establish live API parity, actual inbox placement, ranking, auction results or customer demand. See the [emulator review](emulators/research.json).
+Run `node emulators/contract-check.mjs` to exercise the [local service contracts](emulators/contracts.json) against isolated instances. A managed service keeps synthetic state in memory until stopped. The CLI can create disposable services for single calls. Local journeys prove behavior against these contracts. They cannot establish live API parity, actual inbox placement, ranking, auction results or customer demand. See the [emulator review](emulators/research.json).
 
 Run `node emulators/board-parity.mjs` to replay the saved anonymous job listing response shapes. `--capture-public` explicitly refreshes the three public GETs. [Route details and limitations](emulators/board-evidence.json) distinguish these checks from synthetic pagination and provider authentication. The fixtures contain fictional jobs.
 
 AutoGTM owns its engine, rules, storage, CLI and emulators. The Network is an optional product brief with public information. No checkout of that product, membership database, service or test harness is required. The [MIT notice](LICENSE.thenetwork) preserves attribution for the original policy code.
 
 ## Research and validation plan
+
+Open the [interactive engine walkthrough](docs/autogtm-engine.html) locally or [read the PDF](docs/autogtm-engine.pdf). The walkthrough includes simulated reports, a target adapter exercise and a comparison of Alpha Phone audiences. See the [implementation plan and source index](docs/implementation-plan.md) for the underlying work.
 
 | Question | Evidence to inspect | Validation and delivery |
 | --- | --- | --- |
@@ -312,6 +487,8 @@ The [CI workflow](.github/workflows/check.yml) runs `pnpm check --frozen` on pus
 | `spec/` | Stories, rules, and Quint models (`spec/index.md` is the entry point) |
 | `alchemy.run.ts` | Alchemy v2 Cloudflare deployment stack and post-deploy verification |
 | `apps/app/` | Starter React + VibeLang application wired to `spec/app/` |
+| `packages/engine/` | Agent assignments, ledger, provider adapters, CLI and end-to-end journeys |
+| `resources/` | Channel contracts, operator guides, skills and research sources |
 | `packages/cli/` | Project CLI (`pnpm cli <command>`) for verification, inspection, and operational subcommands |
 | `packages/design-system/` | Design tokens (`tokens.json`) and generated CSS theme |
 | `packages/ui/` | Shared Radix + Tailwind component library with Storybook metadata |

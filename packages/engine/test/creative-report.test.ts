@@ -114,6 +114,8 @@ test("pools copies by digest within a channel and compares only complete, matche
   }
   claim("wire", "sunrise", "newswire");
   confirm("wire");
+  expect(() => measure("wire", { views: 1000 })).toThrow("unpublished measurement");
+  expect(run("status",{})).toMatchObject({videos:[]});
   claim("paid", "sunrise", "meta-ads");
   confirm("paid");
   measure("late", { views: 0, completions: 0 });

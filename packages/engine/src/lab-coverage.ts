@@ -1,0 +1,109 @@
+// spec/engine/index.md, "Story: Test the marketing plan without provider credits"
+import { readFileSync } from "node:fs";
+import { Schema as S } from "effect";
+import { surfaces } from "./browser-surfaces.ts";
+import { sites, grace, landings, launchSites, type Site } from "./lab-catalog.ts";
+import { requireThat } from "./ledger.ts";
+import { brief, limits, defaults } from "./records.ts";
+import { socialExamples } from "./social-input.ts";
+import { channels, planLaunch } from "./strategy.ts";
+
+function read<T>(path: string, schema: S.Decoder<T>) {
+  return S.decodeUnknownSync(schema)(JSON.parse(readFileSync(new URL("../../../" + path + ".json", import.meta.url), "utf8")));
+}
+const input = S.Struct({ brief, limits: S.optionalKey(limits) });
+export const readLaunch = S.decodeUnknownSync(input, { onExcessProperty: "error" });
+export const launches = ["alpha-phone", "the-network", "product"].map(name => read("examples/launch/" + name, input));
+const registry = read("emulators/manifest", S.Struct({ entries: S.Array(S.Struct({
+  status: S.NonEmptyString, service: S.NonEmptyString, port: S.optionalKey(S.Int),
+})) })).entries;
+const metrics = read("resources/strategy/metrics", S.Record(S.NonEmptyString, S.NonEmptyString));
+const output = read("resources/strategy/channels", S.Record(S.NonEmptyString, S.Struct({
+  work: S.NonEmptyString, hold: S.NonEmptyString, role: S.NonEmptyString,
+})));
+const exchange = S.Struct({
+  service: S.NonEmptyString, scenario: S.NonEmptyString, method: S.NonEmptyString, path: S.NonEmptyString,
+  request: S.NullOr(S.String), status: S.Int, response: S.NullOr(S.String), auth: S.Boolean,
+  location: S.Boolean, headers: S.Array(S.String),
+});
+export const traces = read("emulators/traffic", S.Struct({ records: S.Array(exchange) })).records;
+
+function plan(launch: typeof input.Type) {
+  const { brief, limits = defaults } = launch;
+  const tasks = planLaunch(brief);
+  const cohorts = brief.audiences ?? [{ id: undefined, channels: brief.channels, audience: brief.audience,
+    successMetric: undefined, campaign: undefined, hypothesis: undefined }];
+  const page = landings.get(brief.id);
+  const site = launchSites.get(brief.id);
+  return {
+    product: brief.id, name: brief.name, url: brief.url, goals: brief.goals, exclusions: brief.exclusions, limits, tasks: tasks.length,
+    page: page && site && new URL(brief.url).href === page.source ? {
+      path: "/" + site.id + "/" + site.home, provenance: page.provenance, title: page.title,
+    } : undefined,
+    turnsAvailable: limits.turns, minimumDaysAtCap: limits.turns ? Math.ceil(tasks.length / limits.turns) : null,
+    audiences: cohorts.map(cohort => {
+      const scoped = tasks.filter(task => task.audienceId === cohort.id);
+      return {
+        ...cohort, successMetric: cohort.successMetric ?? null,
+        terminal: cohort.successMetric === "outcome" ? brief.target?.stages.at(-1) : undefined,
+        tasks: scoped.length, outputs: scoped.reduce((n, task) => n + task.deliverables.length, 0),
+        work: scoped.map(({ id, channel, deliverables, metrics, dependsOn, title, role }) => ({ id, title, role, channel, deliverables, metrics, dependsOn })),
+      };
+    }),
+  };
+}
+
+const specialized = new Map([["linkedin", "professional"], ["threads", "threads"], ["pinterest", "pinterest"]]);
+function transport(site: Site) {
+  const official = Object.hasOwn(socialExamples, site.id);
+  const comments = ["instagram", "youtube"].includes(site.id);
+  const service = specialized.get(site.id);
+  if (service) return [service];
+  if (official) return ["social", ...(comments ? ["community"] : []), ...(site.id === "facebook" ? ["page-reels"] : [])];
+  if (site.section === "Mail") return ["mail"];
+  if (site.id === "apollo") return ["apollo"];
+  if (["greenhouse", "lever", "ashby"].includes(site.id)) return ["boards"];
+  return [];
+}
+
+export function coverage(products: readonly (typeof input.Type)[] = launches) {
+  const plans = products.map(plan);
+  const contracts = [...sites.values()].map(site => {
+    const api = transport(site);
+    const assignments = plans.flatMap(product => product.audiences.filter(group => group.channels.includes(site.id))
+      .map(group => ({ product: product.product, audience: group.id, campaign: group.campaign })));
+    const exchanges = traces.filter(row => api.includes(row.service) &&
+      ((row.service === "mail" && (site.id === "email" || row.scenario !== "send")) || row.service === "apollo" || row.scenario.split("/")[0].split("-")[0] === site.id));
+    requireThat(!api.length || exchanges.length, "No example traffic for " + site.id);
+    return {
+      channel: site.id, site: site.label, section: site.section, destination: surfaces.get(site.id)?.url ?? null,
+      local: "/" + site.id + "/" + site.home, operations: site.operations, assignments,
+      assignment: site.title, deliverables: site.deliverables, metrics: site.metrics,
+      role: output[site.id]?.role, work: output[site.id]?.work, hold: output[site.id]?.hold, api,
+      graceArticles: grace.get(site.id)?.length ?? 0, exchanges: exchanges.length,
+      responseEvidence: api.includes("boards") ? "anonymous GET shape" : "synthetic",
+      liveWebsiteVerified: false,
+    };
+  });
+  const outputs = [...sites.values()].flatMap(row => row.deliverables);
+  requireThat(contracts.every(row => row.metrics.every(name => Object.hasOwn(metrics, name))), "Undefined channel metric");
+  const plansWithGaps = plans.filter(row => row.audiences.some(audience => !audience.successMetric));
+  return {
+    summary: {
+      channels: channels.length, websiteWorkspaces: contracts.length,
+      destinations: new Set(contracts.map(row => row.destination).filter(Boolean)).size,
+      channelOutputs: outputs.length, uniqueChannelOutputNames: new Set(outputs).size,
+      assignedChannels: contracts.filter(site => site.assignments.length).length,
+      tasks: plans.reduce((count, item) => count + item.tasks, 0),
+      outputs: plans.flatMap(item => item.audiences).reduce((sum, audience) => sum + audience.outputs, 0),
+      officialSocialAdapters: Object.keys(socialExamples).length + specialized.size, registeredContracts: registry.length,
+      registryByStatus: Object.fromEntries([...new Set(registry.map(row => row.status))].map(key => [key, registry.filter(row => row.status === key).length])),
+      launchPages: plans.filter(row => row.page).length, exchanges: traces.length,
+      missingSuccessMetrics: plansWithGaps.map(row => row.product),
+      sitesWithSavedResponseShapes: contracts.filter(row => row.api.includes("boards")).length,
+      websitesVerified: contracts.filter(row => row.liveWebsiteVerified).length,
+    },
+    plans, contracts, metrics, services: registry.filter(row => row.port),
+    interpretation: "Tasks and deliverables are planned work. Spend, sends and turns are limits. A fixture result never proves a real business outcome or a current website match.",
+  };
+}

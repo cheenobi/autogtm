@@ -12,7 +12,10 @@ import { Workspace } from "../src/engine.ts";
 import { parse } from "../src/ledger.ts";
 import { accountInput, brief, draft, limits, prospect } from "../src/records.ts";
 import { runDue, schedule } from "../src/schedule.ts";
-import { reelExample, socialExamples, startSocialEmulator } from "../src/social.ts";
+import { pinsExample } from "../src/pins.ts";
+import { linkedinExample } from "../src/professional.ts";
+import { threadsExample } from "../src/threads.ts";
+import { publishSocial, reelExample, socialExamples, startSocialEmulator } from "../src/social.ts";
 import { motionExamples } from "../src/vertical.ts";
 
 const load = (name:string):unknown => JSON.parse(readFileSync(new URL("../../../examples/launch/" + name + ".json", import.meta.url),"utf8"));
@@ -22,7 +25,7 @@ const lead = parse(prospect,load("prospect"));
 const message = parse(draft,load("message"));
 const id = plan.brief.id;
 const bob = { ...lead, id:"bob", profiles:{email:"bob@others.example"} };
-const channels = [...plan.brief.channels,"sales","vc","facebook","mastodon","craigslist","sms"];
+const channels = [...plan.brief.channels,"threads","linkedin","pinterest","sales","vc","facebook","mastodon","craigslist","sms"];
 const reviewer = "Rehearsal operator";
 const approval = { evidence:"Provider confirmation", reviewer };
 const post = { id:"new", campaign:"pilot", accountId:"social", kind:"post", target:"public", channel:"x",
@@ -173,6 +176,73 @@ test("rechecks the holder, fresh telemetry, takeover and global stop independent
   expect(tables.devices.get("social").used).toBe(1);
 });
 
+// spec/engine/index.md, "Story: Lease a healthy account and resolve takeover"
+// spec/engine/index.md, "Story: Freeze operations and separate product accounts"
+test("shares one handset's warm-up limit and holds across accounts, workers and restarts", () => {
+  const file = join(folder(),"studio.sqlite");
+  const { w, add, tables, run, approve } = setup(file);
+  const day = 86400000;
+  run("advance",{milliseconds:day - w.now() % day + 3600000});
+  const deviceId = "studio-phone";
+  const first = { ...account, id:"social", channel:"x", sender:"studio-one", device:true, deviceId, warmupDay:1 };
+  const second = { ...first, id:"aux", channel:"instagram", sender:"studio-two", warmupDay:90 };
+  run("account",first);
+  run("account",second);
+  add("unrelated");
+  expect(() => w.run("unrelated","account",{...first,sender:"studio-three"})).toThrow("another product");
+  expect(() => run("account",{...first,deviceId:"other-phone"})).toThrow("immutable");
+  const other = new Workspace(file);
+  onTestFinished(() => other.close());
+  const request = { id:first.id, deviceId, worker:"studio", seconds:30, online:true, battery:60, temperature:20, voip:false };
+  const sibling = { ...request, id:second.id, worker:"second" };
+  const acquire = () => parse(S.Struct({ token:S.String, worker:S.String, expires:S.Int, used:S.Int }),run("lease",request));
+  expect(() => run("lease",{...request,deviceId:"another"})).toThrow("inventory key");
+  const prior = acquire();
+  expect(() => other.run(id,"lease",sibling)).toThrow("busy");
+  const problem = { id:second.id, evidence:"Account needs a human" };
+  other.run(id,"challenge",problem);
+  expect(tables.devices.get(first.id).expires).toBe(0);
+  expect(() => run("lease",request)).toThrow("busy");
+  other.run(id,"resolve",problem);
+  const current = acquire();
+  expect(current.token).not.toBe(prior.token);
+  const telemetry = { worker:request.worker,token:current.token,deviceId,observed:w.now(),online:true,battery:60,temperature:20 };
+  for (let i=0; i<5; i++) {
+    const action = approve({...post,id:"step-"+i,body:"Original studio post "+i});
+    const claim = (reading: unknown) => w.store.transaction(() => reserve(tables,id,action.id,w.now(),action.fingerprint,{reading}));
+    if (!i) {
+      expect(() => claim({...telemetry,deviceId:"another"})).toThrow("inventory key");
+      expect(() => claim({...telemetry,token:prior.token})).toThrow("Device holder");
+    }
+    expect(claim(telemetry).state.phase).toBe("Reserved");
+    run("reconcile",{id:action.id,evidence:"Posted "+i,reviewer,outcome:"confirmed"});
+  }
+  run("advance",{milliseconds:30000});
+  expect(tables.devices.get(first.id).used).toBe(5);
+  expect(() => other.run(id,"lease",sibling)).toThrow("busy");
+  run("advance",{milliseconds:day});
+  expect(other.run(id,"lease",sibling)).toMatchObject({used:0});
+  run("account",{...second,suspended:true});
+  expect(tables.devices.get(second.id).expires).toBe(0);
+  expect(() => run("lease",request)).toThrow("busy");
+  run("account",second);
+  expect(acquire().used).toBe(0);
+});
+
+// spec/engine/index.md, "Story: Lease a healthy account and resolve takeover"
+test("requires an inventory key for a physical session in a live workspace without a network call", () => {
+  const w = new Workspace(join(folder(),"physical.sqlite"),false);
+  onTestFinished(() => w.close());
+  w.create(plan);
+  const unit = { ...account, device:true };
+  expect(() => w.run(id,"account",unit)).toThrow("inventory key");
+  const deviceId = "test-handset";
+  w.run(id,"account",{...unit,deviceId});
+  const request = { id:unit.id,worker:"operator",seconds:30,online:true,battery:60,temperature:20,voip:false };
+  expect(() => w.run(id,"lease",request)).toThrow("inventory key");
+  expect(w.run(id,"lease",{...request,deviceId})).toMatchObject({worker:"operator",used:0});
+});
+
 // spec/engine/index.md, "Story: Enrich a selected professional through Apollo"
 test("holds one credit per match, verifies the exact search, purges stopped subjects and expires stale selections", async () => {
   const {w,run} = setup();
@@ -259,7 +329,7 @@ test("reconciles a pending upload only after the provider confirms publication a
     dueAt:later,provider:true});
   const upload = () => deliver(w,id,{...release,path},{social:service});
   await expect(upload()).rejects.toThrow("schedule");
-  run("advance",{milliseconds:110000});
+  expect(run("advance",{milliseconds:110000})).toMatchObject({simulated:true,principal:"simulation"});
   writeFileSync(path,Buffer.concat([Buffer.from(provider.videoBase64,"base64"),Buffer.from([1])]));
   await expect(upload()).rejects.toThrow("differs");
   writeFileSync(path,Buffer.from(provider.videoBase64,"base64"));
@@ -267,6 +337,13 @@ test("reconciles a pending upload only after the provider confirms publication a
   expect(action.state.phase).toBe("Uncertain");
   expect(tables.accounts.get("social").takeover).toBe(false);
   expect(action.pendingReceipt).toMatch(/^upload:/);
+  // spec/engine/index.md, "Verify YouTube uploads and TikTok creator inbox publications"
+  for (const evidence of [action.pendingReceipt?.slice(7),"Reviewed in Studio"]) {
+    expect(() => run("reconcile",{id:post.id,reviewer,outcome:"confirmed",evidence})).toThrow();
+  }
+  expect(tables.actions.get(post.id).receipt).toBeUndefined();
+  expect(tables.creative.get("cut").stage).toBe("VideoQa");
+  expect(tables.samples.list()).toHaveLength(0);
   await expect(syncSocial(w,id,{id:post.id},service)).rejects.toThrow("not confirmed");
   run("challenge",{id:"social",evidence:"Security prompt"});
   expect(tables.accounts.get("social").takeover).toBe(true);
@@ -391,7 +468,10 @@ test("two preapproved posts get distinct stable receipts and can be measured in 
 
 // spec/engine/index.md, "Story: Rehearse channel actions in the browser"
 // spec/engine/index.md, "Story: Produce and track marketing videos"
-test.each(["youtube","tiktok"] as const)("restores a private %s upload across workspaces without resubmission", async channel => {
+test.each([
+  {channel:"youtube",privacy:"public"}, {channel:"youtube",privacy:"unlisted"},
+  {channel:"youtube",privacy:"private"}, {channel:"tiktok",privacy:undefined}
+] as const)("restores a private $channel upload with $privacy visibility across workspaces without resubmission", async ({channel,privacy}) => {
   const file = join(folder(),"workspace.sqlite");
   const { w,run,approve } = setup(file);
   const path = join(folder(),"media.mp4");
@@ -403,12 +483,29 @@ test.each(["youtube","tiktok"] as const)("restores a private %s upload across wo
     run("asset-review",{id:"cut",evidence:"Checked",...step});
   }
   const item = approve({...post,channel,asset:"cut",provider:true,...(channel === "youtube"
-    ? {subject:"Trailer",madeForKids:false,privacy:"public",synthetic:false} : {target:"creator-inbox"})});
+    ? {subject:"Trailer",madeForKids:false,privacy,target:privacy,synthetic:false} : {target:"creator-inbox"})});
   const result = await deliver(w,id,{...item,path});
   expect(result.action.state.phase).toBe("Uncertain");
   const next = new Workspace(file);
   try {
+    // spec/engine/index.md, "Verify YouTube uploads and TikTok creator inbox publications"
+    const tables = next.tables(id);
+    const pending = tables.actions.get(item.id);
+    expect(pending.pendingReceipt).toMatch(channel === "youtube" ? /^upload:[A-Za-z0-9_-]{11}$/ : /^inbox:v_inbox_file~/);
+    for (const evidence of [pending.pendingReceipt?.split(":")[1],"Operator saw an upload","7400000000000100001"]) {
+      expect(() => next.run(id,"reconcile",{id:item.id,outcome:"confirmed",evidence,reviewer})).toThrow();
+    }
+    expect(() => next.run(id,"measure",{actionId:item.id,observed:next.now(),views:1,evidence:"Operator"})).toThrow();
+    expect(tables.actions.get(item.id)).toEqual(pending);
+    expect(tables.actions.list().filter(row => row.state.phase === "Confirmed")).toHaveLength(0);
+    expect(tables.creative.get("cut").stage).toBe("VideoQa");
+    expect(tables.samples.list()).toHaveLength(0);
     await expect(syncSocial(next,id,{id:item.id})).rejects.toThrow();
+    if (privacy === "private") {
+      await expect(finishUpload(next,id,{id:item.id})).rejects.toThrow("private upload");
+      expect(next.tables(id).actions.get(item.id).state).toMatchObject({phase:"Uncertain",attempts:1});
+      return;
+    }
     expect(await finishUpload(next,id,{id:item.id})).toMatchObject({views:83});
     expect(next.tables(id).actions.get(item.id).state).toMatchObject({phase:"Confirmed",attempts:1});
     await expect(finishUpload(next,id,{id:item.id})).rejects.toThrow();
@@ -469,9 +566,10 @@ test("binds an Instagram Reel to reviewed video bytes through publication, resta
   for (const step of [{stage:"VideoScript"},{stage:"VideoVoiceRender",safetyLintPass:true},{stage:"VideoQa",qaApproved:true}]) {
     run("asset-review",{id:"cut",evidence:"Checked",...step});
   }
-  const input = {...post,channel:"instagram",asset:"cut",provider:true,videoUrl:reelExample.videoUrl};
+  const input = {...post,channel:"instagram",asset:"cut",provider:true,videoUrl:reelExample.videoUrl,dueAt:w.now()+120000};
   expect(() => run("draft",{...input,videoUrl:"https://media.example.com/other.mp4"})).toThrow("Reel digest");
   const release = approve(input);
+  run("advance",{milliseconds:300000});
   writeFileSync(path,Buffer.concat([bytes,Buffer.from([0])]));
   await expect(deliver(w,id,{...release,path})).rejects.toThrow("Reel differs");
   expect(tables.actions.get(input.id).state.phase).toBe("Approved");
@@ -485,5 +583,151 @@ test("binds an Instagram Reel to reviewed video bytes through publication, resta
     expect(await syncSocial(next,id,{id:input.id})).toMatchObject({views:83,likes:7});
     expect(next.tables(id).samples.list()).toHaveLength(2);
     expect(next.run(id,"status")).toMatchObject({videos:[{label:"cut",channel:"instagram",views:83}]});
+  } finally { next.close(); }
+});
+
+// spec/engine/index.md, "Story: Publish reviewed social content and reconcile delivery"
+test.each([linkedinExample,threadsExample])("rehearses a reviewed $channel text post and reopens only its exact proof", async item => {
+  const file = join(folder(),"workflow.sqlite");
+  const { w,run,approve,tables } = setup(file);
+  const { channel,accountId,text } = item;
+  run("account",{...account,id:"social",channel,sender:"studio",providerId:accountId});
+  run("advance",{milliseconds:300000});
+  const input = {...post,channel,body:text,provider:true};
+  const release = approve(input);
+  const result = await deliver(w,id,release);
+  expect(result.action.state).toMatchObject({phase:"Confirmed",attempts:1});
+  expect(tables.actions.get(input.id).receipt).toBeTruthy();
+  const next = new Workspace(file);
+  try {
+    next.run(id,"advance",{milliseconds:500});
+    const metrics = await syncSocial(next,id,{id:input.id});
+    expect(metrics).toMatchObject(channel === "linkedin" ? {views:null,likes:null,comments:3,shares:0} : {views:83,likes:7,shares:2});
+    expect(next.tables(id).samples.list()).toHaveLength(2);
+    await expect(deliver(next,id,release)).rejects.toThrow();
+    expect(next.tables(id).actions.get(input.id).state.attempts).toBe(1);
+  } finally { next.close(); }
+});
+
+// spec/engine/index.md, "Story: Publish reviewed social content and reconcile delivery"
+test("does not turn a live professional review into agent publication or a scheduled share", async () => {
+  const { w,run,approve,tables } = setup(join(folder(),"live.sqlite"),false);
+  run("account",{...account,id:"social",channel:"linkedin",sender:"studio",providerId:"memberApproved"});
+  const content = { ...post, channel:"linkedin", provider:true };
+  expect(() => run("draft",{...content,dueAt:w.now()})).toThrow("cannot be scheduled");
+  const release = approve(content);
+  await expect(deliver(w,id,{...release,intent:"publish"})).rejects.toThrow("member-share");
+  await expect(syncSocial(w,id,{id:content.id})).rejects.toThrow("on LinkedIn");
+  expect(tables.actions.get(content.id).state.phase).toBe("Approved");
+});
+
+// spec/engine/index.md, "Story: Publish reviewed social content and reconcile delivery"
+test("a restarted emulator reusing the same port and upload ID cannot confirm another publication", async () => {
+  const {w,tables,run,approve} = setup();
+  const example = socialExamples.youtube;
+  const path = join(folder(),"movie.mp4");
+  writeFileSync(path,Buffer.from(example.videoBase64,"base64"));
+  run("account",{...account,id:"social",channel:"youtube",sender:"studio",providerId:example.accountId});
+  registerAsset(w,id,{id:"cut",path,description:"Trailer"});
+  for (const step of [{stage:"VideoScript"},{stage:"VideoVoiceRender",safetyLintPass:true},{stage:"VideoQa",qaApproved:true}]) {
+    run("asset-review",{id:"cut",evidence:"Checked",...step});
+  }
+  const item = approve({...post,channel:"youtube",asset:"cut",provider:true,subject:"Trailer",madeForKids:false,privacy:"public",synthetic:false});
+  const first = await startSocialEmulator();
+  const sent = await deliver(w,id,{...item,path},{social:first}).finally(first.close);
+  expect(sent.action.pendingReceipt).toMatch(/^upload:/);
+  const second = await startSocialEmulator(Number(new URL(first.origin).port));
+  onTestFinished(second.close);
+  const other = await publishSocial({...example,privacyStatus:"public"},second);
+  expect(other.receipt).toBe(sent.action.pendingReceipt);
+  const result = await fetch(second.origin+"/_rehearsal/publish",{method:"POST",
+    headers:{"content-type":"application/json",authorization:"Bearer rehearsal-youtube"},body:JSON.stringify({receipt:other.receipt})});
+  expect(result.ok).toBe(true);
+  await expect(syncSocial(w,id,{id:item.id},second)).rejects.toThrow("original rehearsal");
+  expect(tables.actions.get(item.id).state).toMatchObject({phase:"Uncertain",attempts:1});
+  expect(tables.samples.list()).toHaveLength(0);
+});
+
+// spec/engine/index.md, "Story: Qualify companies and manage introductions"
+// spec/engine/index.md, "Story: Review one exact action before release"
+test("checks exclusions against existing contacts as well as new domains after a reviewed change of audience", () => {
+  const {run,tables} = setup();
+  const brief = {...tables.products.get(id).brief,exclusions:["Market.Example","A different team"]};
+  const change = {brief,reason:"Stop outreach to these businesses"};
+  const {preview} = S.decodeUnknownSync(S.Struct({preview:S.String}))(run("brief-review",change));
+  run("brief-review",{...change,preview,reviewer});
+  expect(() => run("draft",message)).toThrow("Excluded by brief");
+  expect(() => run("contact",{...bob,profiles:{email:"new@sub.market.example"}})).toThrow("Excluded by brief");
+  expect(() => run("contact",{...bob,company:"A different TEAM"})).toThrow("Excluded by brief");
+  expect(run("contact",{...bob,profiles:{email:"new@othermarket.example"}})).toMatchObject({id:bob.id});
+});
+
+// spec/engine/index.md, "Story: Review one exact action before release"
+// spec/engine/index.md, "Story: Lease a healthy account and resolve takeover"
+test("a takeover keeps the attempted delivery reserved until reconciliation", () => {
+  const {w,tables,run,approve} = setup();
+  const release = approve(message);
+  w.store.transaction(() => reserve(tables,id,message.id,w.now(),release.fingerprint));
+  expect(run("reconcile",{...approval,id:message.id,outcome:"takeover"})).toMatchObject({state:{phase:"Uncertain",attempts:1}});
+  expect(tables.accounts.get(account.id).takeover).toBe(true);
+  run("resolve",{id:account.id,evidence:"Re-authenticated"});
+  const next = approve({...message,id:"another"});
+  expect(() => w.store.transaction(() => reserve(tables,id,next.id,w.now(),next.fingerprint))).toThrow("outstanding");
+  run("reconcile",{...approval,id:message.id,outcome:"cancelled",evidence:"Confirmed missing in sent mail and drafts"});
+  expect(w.store.transaction(() => reserve(tables,id,next.id,w.now(),next.fingerprint)).state.phase).toBe("Reserved");
+});
+
+// spec/engine/index.md, "Story: Review one exact action before release"
+test("enforces recipient cooldown across two products with the same action ID and linked routes", () => {
+  const {w,run,add,tables,approve} = setup();
+  add("neighbor");
+  const neighbor = (command:string,value:unknown) => w.run("neighbor",command,value);
+  const tomorrow = (Math.floor(w.now()/86400000)+1)*86400000 + 12*3600000;
+  run("advance",{milliseconds:tomorrow-w.now()});
+  neighbor("account",{...account,sender:"another@other.example"});
+  neighbor("contact",{...bob,profiles:{...bob.profiles,instagram:lead.profiles.instagram},basis:"business",timeZone:"UTC"});
+  const r = approve(message);
+  w.store.transaction(() => reserve(tables,id,r.id,w.now(),r.fingerprint));
+  run("reconcile",{...approval,id:r.id,outcome:"confirmed"});
+  neighbor("draft",{...message,contactId:bob.id});
+  const other = w.tables("neighbor");
+  const {fingerprint} = other.actions.get(message.id);
+  neighbor("approve",{id:message.id,fingerprint,reviewer});
+  const claim = () => w.store.transaction(() => reserve(other,"neighbor",message.id,w.now(),fingerprint));
+  expect(claim).toThrow("cooldown");
+  expect(other.actions.get(message.id).state.attempts).toBe(0);
+  run("advance",{milliseconds:14*86400000});
+  expect(claim().state.phase).toBe("Reserved");
+});
+
+// spec/engine/index.md, "Story: Publish reviewed social content and reconcile delivery"
+test("requires reviewed original Pin media, the exact product URL and an owned board", async () => {
+  const db = join(folder(),"board.sqlite");
+  const {w,run,approve,tables} = setup(db);
+  const {channel,accountId,boardId,title,altText,text,link,original,imageBase64} = pinsExample;
+  const path = join(folder(),"white.png");
+  const bytes = Buffer.from(imageBase64,"base64");
+  writeFileSync(path,bytes);
+  run("account",{...account,id:"social",channel,sender:"studio",providerId:accountId});
+  const art = registerAsset(w,id,{id:"swatch",path,description:altText});
+  run("asset-review",{id:art.id,stage:"VideoQa",safetyLintPass:true,qaApproved:true,evidence:"Review complete"});
+  const input = {...post,channel,provider:true,target:boardId,asset:art.id,body:text,subject:title,altText,original,link};
+  expect(() => run("draft",{...input,link:"https://other.example/"})).toThrow("product URL");
+  expect(() => run("draft",{...input,original:false})).toThrow("original");
+  const release = approve(input);
+  writeFileSync(path,Buffer.concat([bytes,Buffer.from([7])]));
+  await expect(deliver(w,id,{...release,path})).rejects.toThrow("differs");
+  expect(tables.actions.get(release.id).state.phase).toBe("Approved");
+  writeFileSync(path,bytes);
+  run("advance",{milliseconds:3600000});
+  expect(await deliver(w,id,{...release,path})).toMatchObject({
+    action:{state:{phase:"Confirmed",attempts:1}},stats:{views:null,likes:null,comments:3,shares:null},
+  });
+  const next = new Workspace(db);
+  try {
+    next.run(id,"advance",{milliseconds:1000});
+    expect(await syncSocial(next,id,{id:input.id})).toMatchObject({comments:3,views:null});
+    expect(next.tables(id).samples.list()).toHaveLength(2);
+    await expect(deliver(next,id,{...release,path})).rejects.toThrow();
   } finally { next.close(); }
 });

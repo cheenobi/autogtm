@@ -1,5 +1,6 @@
 // spec/engine/index.md, "Story: Produce and track marketing videos"
 // spec/engine/marketingPolicy.md, "Story: Enforce brand isolation, video QA gates, BD kit verification, bandit reallocation bounds, and k-anonymous demand reporting"
+import { videoPublication } from "../gen/engine.ts";
 import { createHash } from "node:crypto";
 import { closeSync, constants, fstatSync, openSync, readFileSync } from "node:fs";
 import { Schema as S } from "effect";
@@ -38,11 +39,12 @@ export function media(path: string) {
   return { format, digest, bytes };
 }
 
-export function registerAsset(workspace: Workspace, productId: string, input: unknown) {
+export function registerAsset(workspace: Workspace, productId: string, input: unknown, verify?: (digest: string) => void) {
   const { id: key, path, description } = parse(registration, input);
   const { digest, format } = media(path);
   const tables = workspace.tables(productId);
   return workspace.store.transaction(() => {
+    verify?.(digest);
     const prior = tables.media.find(key);
     requireThat(!tables.creative.find(key) && (!prior || (prior.digest === digest && prior.format === format &&
       prior.description === description)), "Use a new ID for each creative revision");
@@ -130,7 +132,7 @@ export function checkAsset(tables: Tables, packet: Packet): void {
 }
 
 function advance(tables: Tables, packet: Packet, stage: "VideoPublished" | "VideoMeasured", at: number) {
-  if (!["post", "ad", "submit", "edit"].includes(packet.kind)) return;
+  if (!videoPublication(packet.kind,true,false)) return;
   const row = bound(tables, packet)?.row;
   if (!row || !approved(row) || !canTransitionVideoStage(row.stage, stage, row.safetyLintPass, row.qaApproved)) return;
   tables.creative.put(row.id, { ...row, stage, updated: at }, at, stage);

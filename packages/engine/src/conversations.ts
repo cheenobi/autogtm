@@ -5,7 +5,7 @@ import { randomUUID } from "node:crypto";
 import { Schema as S } from "effect";
 import { communityEligible, suppress, touchAllowed } from "../gen/engine.ts";
 import { canSendOutreach, maxPlatformReportRisk } from "../gen/engine__marketingPolicy.ts";
-import { active, identity, reading } from "./authority.ts";
+import { active, identity, invalidateDevice, reading } from "./authority.ts";
 import { communityReplyFingerprint, pullCommunity, replyCommunity,
   type CommunityComment, type CommunityPage, type CommunityPost, type CommunityTransport } from "./community.ts";
 import { seedCommunityPost } from "./community-emulator.ts";
@@ -16,6 +16,7 @@ import type { Workspace } from "./engine.ts";
 import { fingerprint, parse, requireThat } from "./ledger.ts";
 import { amount, id, label, text } from "./records.ts";
 import { rehearsal, SocialFailure } from "./social-network.ts";
+import { SocialFlight } from "./social-flight.ts";
 import type { SocialOutcome } from "./social-types.ts";
 
 const postInput = S.Struct({ postId: id });
@@ -177,6 +178,7 @@ export function conversations(workspace: Workspace, productId: string, transport
     }
     if (takeover) {
       const { account } = publication(postId, false);
+      invalidateDevice(tables, account.id, at);
       tables.accounts.put(account.id, { ...account, takeover: true }, at, "community permissions require review");
     }
   }
@@ -349,7 +351,8 @@ export function conversations(workspace: Workspace, productId: string, transport
         return { ...authorized, ...begin(authorized.parent) };
       });
       const flight = randomUUID();
-      const response = await replyCommunity(reply, claim => store.transaction(() => {
+      const guard = new SocialFlight(workspace,productId,input,flight);
+      const response = guard.outcome(await replyCommunity(reply, claim => store.transaction(() => {
         const { community, reviewedBy } = approved(input);
         const { key, digest, authorId, commentId, post } = reply.comment;
         requireThat(fingerprint(claim) === fingerprint({ ...post, key, digest, authorId, commentId, fingerprint: community.fingerprint }),
@@ -361,7 +364,7 @@ export function conversations(workspace: Workspace, productId: string, transport
         claims.put(key, { productId, postId: parent, actionId: row.packet.id, author: author(reply.comment), digest,
           fingerprint: community.fingerprint, at }, at, "public reply reserved");
         return { state: "reserved", fingerprint: community.fingerprint, suppressed: false, reviewedBy };
-      }), service, page => store.transaction(() => observe(parent, token, page)));
+      }), service, page => store.transaction(() => observe(parent, token, page)), guard));
       return store.transaction(() => {
         const row = tables.actions.get(input.id);
         if (row.flight?.tokenHash !== fingerprint(flight)) {

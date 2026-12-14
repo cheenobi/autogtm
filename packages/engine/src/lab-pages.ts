@@ -2,7 +2,13 @@
 import { readFileSync } from "node:fs";
 import { escapeHtml as html } from "vibestack/emulate";
 import { labCharge } from "../gen/engine.ts";
-import { actions, inboxFor, labStory, sites, type Article, type Operation, type Site } from "./lab-catalog.ts";
+import { actions, inboxFor, labStory, landings, launchSites, sites, type Article, type Operation, type Site } from "./lab-catalog.ts";
+import { eventCard, mailFolder } from "./lab-listings.ts";
+import { pinAlt } from "./lab-channels.ts";
+import type { Attachment } from "./lab-media.ts";
+import { detailPath, graceCard } from "./lab-feed.ts";
+import { goalFor, launchCopy } from "./lab-launch.ts";
+import { requireThat } from "./ledger.ts";
 import type { Entry, Packet } from "./lab-services.ts";
 
 const template = readFileSync(new URL("../../../prototype/lab.html", import.meta.url), "utf8");
@@ -19,14 +25,14 @@ export function documentPage(title: string, content: string) {
 
 export function directory() {
   const groups = new Map<string, string[]>();
-  for (const site of sites.values()) {
+  for (const site of [...launchSites.values(), ...sites.values()]) {
     const cards = groups.get(site.section) ?? [];
     cards.push(`<a class="card" href="/${site.id}/${site.home}" ${bind("labAccess")}><strong>${html(site.label)}</strong>
       <small>${html(site.title)}</small><span class="eyebrow">${site.operations.map(name => actions[name]).join(" · ")}</span></a>`);
     groups.set(site.section, cards);
   }
-  return documentPage("Sites", `<h1>Choose a test workspace</h1><p>${sites.size} local workspaces. Each has its own fictional account. Restart the lab to discard all activity.</p>
-    <nav>${[...groups.keys()].map(name => link("#" + name, name, "labAccess")).join("")}</nav>
+  return documentPage("Sites", `<h1>Choose a test workspace</h1><p>${launchSites.size} launch pages and ${sites.size} local workspaces. Each has its own fictional account. Restart the lab to discard all activity.</p>
+    <nav>${link("/coverage", "Launch coverage")}${[...groups.keys()].map(name => link("#" + name, name, "labAccess")).join("")}</nav>
     ${[...groups].map(([name, cards]) => `<section id="${name}"><h2>${name}</h2><div class="grid">${cards.join("")}</div></section>`).join("")}`);
 }
 
@@ -55,8 +61,10 @@ export function workspacePage(site: Site, entries: Entry[], content: string) {
   return documentPage(site.label, `<div class="${site.id}"><p class="eyebrow">${site.section} / Studio account</p>
     <h1>${html(site.label)}</h1><nav aria-label="Workspace">
     ${link(root + site.home, "Home")}${inbox}${link(root + "activity", "Activity")}
-    ${site.section === "Mail" ? link(root + "drafts", "Drafts (" + drafts + ")") : ""}
-    ${site.section === "Ads" || site.id === "newswire" ? link(root + "billing", "Billing", "labCharge") : ""}
+    ${site.operations.includes("save") ? link(root + "saved", "Saved") : ""}
+    ${site.section === "Mail" ? `<div class="toolbar"><form action="${root}compose/draft"><button id="compose-btn" gh="cm" ${bind("labCommit")}>Compose</button></form>
+      <div class="nav-pills">${link(root + "drafts", "Drafts (" + drafts + ")")} ${link(root + "sent", "Sent")}</div></div>` : ""}
+    ${site.section === "Ads" || site.id === "newswire" || site.id === "field-notes" ? link(root + "billing", "Billing", "labCharge") : ""}
     ${form(site, "access/expire", "Sign out", "labAccess")}</nav>
     <div class="layout"><section>${content}</section>
     <aside><p class="eyebrow">Assignment</p><h2>${html(site.title)}</h2>
@@ -71,56 +79,75 @@ export function composeLink(site: Site, kind: Operation, target = "", label = ac
 }
 function card(site: Site, item: Article, detail: boolean, entries: Entry[]) {
   const base = "/" + site.id + "/";
-  const href = base + (site.id === "instagram" ? "p/" : site.id === "youtube" ? "watch/" : "posts/") + encodeURIComponent(item.slug);
+  const href = base + detailPath(site, item);
   const controls = site.operations.includes("comment") ? composeLink(site, "comment", item.id, "Comment") : "";
-  const comments = entries.filter(entry => entry.packet.kind === "comment" && entry.packet.target === item.id && entry.result.state === "confirmed")
+  const comments = entries.toReversed().filter(entry => entry.packet.kind === "comment" && entry.packet.target === item.id && entry.result.state === "confirmed")
     .map(entry => entry.packet.body);
-  const text = `<article data-post-id="${html(item.id)}" class="${site.id === "instagram" ? "ig-post" : site.id === "facebook" ? "fb-post" : "item"}">
+  if (site.operations.includes("save")) return graceCard(site, item, detail, entries, comments);
+  const heading = `<h3><a id="title-${html(item.slug)}" href="${href}" ${bind("labCommit")}>${html(item.title)}</a></h3>`;
+  const thread = detail ? [...item.comments, ...comments].map(body => `<blockquote>${html(body)}</blockquote>`).join("") : "";
+  if (site.operations.includes("rsvp")) return eventCard(site, item, entries, detail, heading, thread + controls);
+  return `<article data-post-id="${html(item.id)}" class="item">
     <p class="eyebrow">${html(item.author)}</p>${item.image ? `<img alt="${html(item.title)}" src="${html(item.image)}">` : ""}
-    <h3><a id="title-${html(item.slug)}" href="${href}" ${bind("labCommit")}>${html(item.title)}</a></h3>
-    <p class="copy">${html(item.body)}</p>${detail ? [...item.comments, ...comments].map(body => `<blockquote>${html(body)}</blockquote>`).join("") : ""}
+    ${heading}<p class="copy">${html(item.body)}</p>${thread}
     <div class="row">${controls}${site.id === "apollo" ? composeLink(site, "match", item.id) : ""}</div></article>`;
-  return site.id === "youtube" ? "<ytd-rich-item-renderer>" + text + "</ytd-rich-item-renderer>" : text;
 }
 
 export function feedPage(site: Site, articles: readonly Article[], entries: Entry[], search: string, detail: boolean) {
   const searchLabel = site.id === "instagram" ? "Search input" : site.id === "facebook" ? "Search Facebook" : "Search";
   const matching = articles.filter(row => [row.author, row.title, row.body].join(" ").toLowerCase().includes(search.toLowerCase()));
-  const tools = site.operations.filter(name => !["research", "reply", "match", "comment"].includes(name));
+  const tools = site.operations.filter(name => !["research", "reply", "match", "comment", "like", "save", "rsvp"].includes(name));
+  const cards = matching.map(item => card(site, item, detail, entries)).join("") || '<p role="status">No matching records</p>';
+  const feed = site.id === "youtube" && !detail ? `<ytd-browse page-subtype="home"><ytd-rich-grid-renderer>${cards}</ytd-rich-grid-renderer></ytd-browse>` : cards;
   return `<form role="search" action="/${site.id}/${site.home}"><label>${searchLabel}
     <input type="search" name="q" maxlength="100" value="${html(search)}" placeholder="${html(site.prompt)}"></label>${button("Search")}</form>
     <nav>${tools.map(name => composeLink(site, name)).join("")}</nav>
-    <section role="feed" aria-label="${html(site.label)} feed">${matching.map(item => card(site, item, detail, entries)).join("") ||
-      '<p role="status">No matching records</p>'}</section>`;
+    <section role="feed" aria-label="${html(site.label)} feed">${feed}</section>`;
 }
 
-export const paid = (site: Site, kind: Operation) => kind === "ad" || (site.id === "newswire" && kind === "submit");
-export function composePage(site: Site, kind: Operation, target: string) {
+export const paid = (site: Site, kind: Operation) => kind === "ad" || kind === "walk" || (site.id === "newswire" && kind === "submit");
+function showAsset(site: Site, file?: Attachment) {
+  if (!file) return "";
+  const root = "/" + site.id + "/media/";
+  const media = file.type === "image/jpeg"
+    ? `<img alt="${html(pinAlt)}" src="${root + file.hash}">`
+    : `<video aria-label="Field Notes preview" preload="metadata" controls muted playsinline poster="${root + file.poster}" src="${root + file.hash}"></video>`;
+  return `<figure class="attachment" data-digest="${file.hash}">${media}<figcaption>${html(file.name)} · ${file.bytes} bytes<br>
+    <small>SHA-256 ${file.hash}</small></figcaption></figure>`;
+}
+
+export function composePage(site: Site, kind: Operation, target: string, asset?: Attachment) {
   const mail = site.section === "Mail";
   const heading = kind === "comment" ? (site.id === "instagram" ? "Add a comment…" : "Add a comment") :
-    kind === "reply" ? "Reply" : kind === "message" ? "Message" : site.prompt;
-  const copy = "The workshop starts at 10 on Saturday." + (mail ? "\n\nField Notes · 100 Example Plaza, Brooklyn NY 11201\nReply STOP to opt out." : "");
-  const title = mail || (kind === "post" && site.id === "youtube");
-  const upload = ["youtube", "tiktok", "instagram"].includes(site.id) && ["post", "reel"].includes(kind);
-  const media = site.id === "instagram" && kind !== "reel" ? "Workshop JPEG" : "Workshop MP4";
+    kind === "reply" ? "Reply" : kind === "message" || kind === "send" ? "Message" : site.prompt;
+  const copy = "The workshop starts at 10 on Saturday." + (mail ? "\n\nField Notes\n100 Example Plaza, Brooklyn NY 11201\nReply STOP to opt out." : "");
+  const title = mail || (kind === "post" && ["youtube", "pinterest"].includes(site.id));
+  const options = kind === "message" ? ["positive", "stop", "negative", "bounce", "silent", "reject", "timeout"] :
+    kind === "send" ? ["silent", "positive", "stop"] : ["silent", "timeout"];
   const field = kind === "match" ? "<p>One simulated credit. No personal email or phone enrichment.</p>" :
-    `<label>${html(heading)}<textarea name="body" id="${site.id === "youtube" && kind === "comment" ? "comment-input" : "copy"}" maxlength="5000" required>${html(copy)}</textarea></label>`;
-  const fields = `${hidden("target", target)}<p>Destination · ${html(target)}</p>
-    ${title ? `<label>${mail ? "Subject" : "Title"}<input name="subject" maxlength="100" value="Market workshop" required></label>` : ""}
-    ${upload ? `<p>Fixture media · ${media} · Creator review required for video uploads</p>` : ""}
+    `<label>${html(heading)}<textarea name="body" ${mail ? 'aria-label="Message Body" role="textbox"' : ""} id="${site.id === "youtube" && kind === "comment" ? "comment-input" : "copy"}" maxlength="5000" required>${html(copy)}</textarea></label>`;
+  const destination = mail ? `<label>To<input type="text" name="target" readonly value="${html(target)}" aria-label="To recipients"></label>`
+    : hidden("target", target) + `<p>Destination · ${html(target)}</p>`;
+  const fields = `${destination}
+    ${title ? `<label>${mail ? "Subject" : "Title"}<input name="${mail ? "subjectbox" : "subject"}" maxlength="100" value="Market workshop" required></label>` : ""}
+    ${asset ? hidden("asset", asset.hash) + showAsset(site, asset) : ""}
+    ${asset && site.id === "pinterest" ? `<p>Board 501 · Field Notes · ${pinAlt}</p>` : ""}
+    ${asset && site.id === "tiktok" ? "<p>Only the video goes to the simulated creator inbox. Add the caption during creator review.</p>" : ""}
+    ${kind === "send" ? "<p>One requested pilot email to a fictional, opted-in adult. Uses the local Gmail service only.</p>" : ""}
     ${field}${paid(site, kind) ? '<label>Maximum USD cents<input name="amount" value="500" type="number" min="1" max="100000" required></label>' : ""}
-    ${kind === "message" || paid(site, kind) ? `<label>Test response<select name="scenario">
-    ${(kind === "message" ? ["positive", "stop", "negative", "bounce", "silent", "reject", "timeout"] : ["silent", "timeout"]).map(name => "<option>" + name + "</option>").join("")}</select></label>` : ""}`;
-  return `<article><h2>${actions[kind]}</h2>${form(site, "review/" + kind, "Review fixture", "labCommit", fields)}</article>`;
+    ${kind === "message" || kind === "send" || paid(site, kind) ? `<label>Test response<select name="scenario">
+    ${options.map(name => "<option>" + name + "</option>").join("")}</select></label>` : ""}`;
+  return `<article ${mail ? 'role="dialog" aria-label="New Message" id="compose-host"' : ""}><h2>${actions[kind]}</h2>${form(site, "review/" + kind, "Review fixture", "labCommit", fields)}</article>`;
 }
 
 export function reviewPage(site: Site, packet: Packet) {
   const amount = packet.amountCents ?? 0;
   const key = hidden("id", packet.id);
-  return `<article><h2>Review · ${actions[packet.kind]}</h2><p>${html(packet.target)} · ${html(packet.subject ?? "")}</p>
-    <p class="copy">${html(packet.body)}</p>
+  const name = packet.kind === "rsvp" || packet.kind === "like" || packet.kind === "save" ? packet.body : actions[packet.kind];
+  return `<article><h2>Review · ${html(name)}</h2><p>${html(packet.target)} · ${html(packet.subject ?? "")}</p>
+    ${showAsset(site, packet.asset)}<p class="copy">${html(packet.body)}</p>
     ${amount ? `<p class="warn">Fixture wallet · ${amount} USD cents · No money will move.</p>` : ""}
-    <div class="row">${form(site, "commit", amount ? "Pay with test balance" : actions[packet.kind], amount ? "labCharge" : "labCommit", key)}
+    <div class="row">${form(site, "commit", amount ? "Pay with test balance" : name, amount ? "labCharge" : "labCommit", key)}
     ${amount ? form(site, "decline", "Simulate decline", "labCharge", key) : ""}
     ${form(site, "cancel", "Cancel", "labCommit", key)}</div></article>`;
 }
@@ -132,8 +159,10 @@ export function resultPage(site: Site, entry: Entry) {
     `<img src="${html(result.preview)}" alt="Generated fixture">` : `<video controls src="${html(result.preview)}"></video>`) : "";
   return `<article data-id="${html(packet.id)}" data-state="${result.state}"><h2>${actions[packet.kind]}</h2>
     <p role="status">${refunded ? "Refunded" : result.state} · ${html(result.text)}</p><p class="copy">${html(packet.body)}</p>
-    ${preview}<output aria-label="Receipt">${html(result.receipt ?? "")}</output>
-    ${result.metrics || result.spend ? `<p>${html(JSON.stringify(result.metrics ?? result.spend))}</p>` : ""}
+    ${site.section === "Mail" ? `<p>${html(packet.subject ?? "")} · ${html(packet.target)}</p>${result.reply ? `<blockquote>${html(result.reply)}</blockquote>` : ""}` : ""}
+    ${result.outcome ? outcomeTable(result.outcome) : ""}
+    ${showAsset(site, packet.asset)}${preview}<output aria-label="Receipt">${html(result.receipt ?? "")}</output>
+    ${result.metrics || result.spend || result.reel ? `<p>${html(JSON.stringify(result.metrics ?? result.spend ?? result.reel))}</p>` : ""}
     ${result.state === "pending" ? form(site, "finish", "Confirm creator publication", "labCommit", key) : ""}
     ${result.state === "uncertain" && packet.scenario === "timeout" ? form(site, "lookup", "Look up receipt", "labCommit", key) : ""}
     ${charged(entry) ? form(site, "refund", "Refund test purchase", "labCharge", key) : ""}</article>`;
@@ -152,5 +181,84 @@ export function inboxPage(site: Site, entries: Entry[]) {
     return messages;
   });
   return `<section class="chat" aria-label="Inbox"><h2>Inbox</h2>
+    ${site.section === "Mail" ? mailFolder(site, "inbox", entries) : ""}
     <article><p>Maya · Can you share the workshop time?</p>${composeLink(site, "reply", "", "Reply to Maya")}</article>${rows.join("")}</section>`;
+}
+
+function outcomeTable(outcome: NonNullable<Entry["result"]["outcome"]>) {
+  const rows = outcome.audiences.map(row => `<tr><th scope="row">${html(row.id)}</th><td>${row.successes}</td></tr>`);
+  return `<section aria-label="Simulated outcomes"><h3>Campaign · ${html(outcome.campaign)}</h3>
+    ${rows.length ? `<table><caption>Confirmed fixture outcomes</caption><tbody>${rows.join("")}</tbody></table>` :
+      "<p>Illustrative event. No audience success metric is configured.</p>"}
+    <output aria-label="Net test revenue">${outcome.revenueCents} cents</output></section>`;
+}
+
+function alphaPage(site: Site, query: URLSearchParams) {
+  const sections = landings.get(site.id)?.sections;
+  requireThat(sections, "Missing Alpha page");
+  const selected = query.get("screen");
+  requireThat(!query.size || (query.size === 1 && sections.some(row => row.options.some(option => option.value === selected))), "Unknown screen");
+  const header = `<nav id="navigation" aria-label="Main">${["Alpha home", "Alpha OS", "Integrations", "Security", "Hardware", "Make it yours"]
+    .map((name, index) => link("#" + sections[index].id, name)).join("")}${composeLink(site, "enterprise", "", "Contact us")}</nav>`;
+  const body = sections.map(row => {
+    const tag = row.id === "alpha" ? "h1" : "h2";
+    const selection = row.options.find(option => option.value === selected) ?? row.options.find(option => option.pressed);
+    const controls = row.options.map(option =>
+      `<button name="screen" value="${html(option.value)}" data-${option.key}="${html(option.value)}" aria-pressed="${option === selection}" ${bind("labCommit")}>${html(option.label)}</button>`);
+    const extra = row.id === "alpha" ? link("#alpha-os", "Enterprise Edition") + composeLink(site, "contributors", "", "Open Source") :
+      row.id === "project" ? composeLink(site, "enterprise", "", "Discuss your project") :
+      row.id === "hardware" ? composeLink(site, "enterprise", "", "Discuss this design") : "";
+    const choices = selection ? `<form class="switch row" action="/alpha-phone/home#${row.id}">${controls.join("")}
+      <output aria-label="Selected preview">${html(selection.label)}</output></form>` : "";
+    requireThat(!row.heading.replace(/<br>|<\/?em>/g, "").includes("<"), "Invalid heading");
+    return `<section id="${html(row.id)}" class="${html(row.classes)}"><div class="kicker">${html(row.kicker)}</div>
+      <${tag}>${row.heading}</${tag}><p>${html(row.text)}</p>${choices}<div class="row">${extra}</div></section>`;
+  });
+  return `<div class="alpha-page">${header}<div id="stage">${body.join("")}</div>
+    <aside><h2>Additional test destination</h2><p>The observed homepage had no trial signup control.</p>
+    ${composeLink(site, "enthusiasts", "", "Simulate trial signup")}</aside></div>`;
+}
+
+const agents = ["chatgpt", "claude", "grok", "gemini", "perplexity", "cursor", "openclaw", "hermes", "imessage"];
+export function landingPage(site: Site, query: URLSearchParams) {
+  const page = landings.get(site.id);
+  requireThat(page && (site.id === "alpha-phone" || !query.size), "Unknown launch page");
+  const nav = `<nav aria-label="Test controls">${link("/" + site.id + "/activity", "Activity")}
+    ${form(site, "access/expire", "Sign out", "labAccess")}<small>${html(page.provenance)} · Adapted for offline QA</small></nav>`;
+  const story = bind("labCommit");
+  const content = site.id === "alpha-phone" ? alphaPage(site, query) : site.id === "the-network" ?
+    `<div class="network-page">${page.content?.replaceAll("<a ", "<a " + story + " ")}
+      <p id="policy">All participants and events here are fictional. No messages leave the lab.</p></div>` :
+    `<article class="walk-page"><p class="eyebrow">Field Notes · Brooklyn and Queens</p><h1>Hear the market</h1>
+      <p>A self-guided audio walk that connects listeners to the people behind local markets.</p>
+      <div class="row">${composeLink(site, "pilot", "", "Book a venue pilot")}${composeLink(site, "walk", "", "Try a paid walk")}</div></article>`;
+  return documentPage(site.label, nav + content).replace(/<title>[^<]*<\/title>/, () =>
+    `<title>${html(page.title)}</title>\n${page.head.join("\n")}`);
+}
+
+export function launchCompose(site: Site, route: string) {
+  if (site.id === "the-network" && agents.some(name => route === "participate/" + name)) {
+    return `<article><h2>Requested invitation</h2><p>Local handoff via ${html(route.slice(12))}. No agent or phone will be contacted.</p>
+      <div class="row">${site.operations.map(operation => composeLink(site, operation)).join("")}</div></article>`;
+  }
+  const kind = site.operations.find(name => "compose/" + name === route);
+  requireThat(kind, "Unknown launch action");
+  const goal = goalFor(site.id, kind);
+  const fields = goal === "enterprise" ?
+    `<section id="contact" aria-labelledby="project-title"><h2 id="project-title">Discuss your project.</h2>
+    <label>Company<input name="company" disabled value="Demo"></label>
+    <label>Work email<input type="email" name="email" disabled value="guest@team.example"></label>
+    <label>What do you want to build?<textarea disabled name="job">A deployment pilot for a fictional field team.</textarea></label>
+    <label>Project focus<select disabled name="focus"><option>Alpha OS and integrations</option></select></label>
+    <label>Fleet size (optional)<input disabled name="count" value="10"></label>
+    <p>A test inquiry alone counts as zero meetings. Include a separate fictional appointment receipt.</p></section>` :
+    site.id === "the-network" ?
+    `<fieldset><legend>Review the fictional request</legend>
+    <label><input type="checkbox" name="adult" value="yes" required ${bind("labCommit")}>Adult in NYC, eligible to participate</label>
+    <label><input type="checkbox" name="requested" value="yes" required ${bind("labCommit")}>Current request for this invitation</label></fieldset>
+    <p>Requested → invited → confirmed. Separate mutual consent is still needed for any introduction.</p>` :
+    goal === "walk" ? "<p>One test walk · 500 cents · Refundable in this session</p>" :
+    "<p>Check the separate test outcome receipt. A click or an email delivery alone earns no conversion.</p>";
+  return `<article><h2>${actions[kind]}</h2><p>${html(launchCopy[goal])}</p>
+    ${form(site, "review/" + kind, "Review fixture", "labCommit", hidden("goal", goal) + fields)}</article>`;
 }

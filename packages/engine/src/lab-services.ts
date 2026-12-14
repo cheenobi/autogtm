@@ -1,59 +1,40 @@
 // spec/engine/index.md, "Story: Test the marketing plan without provider credits"
 import { readFileSync } from "node:fs";
-import { mkdtemp, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 import { Schema as S } from "effect";
 import { apolloEnrich, apolloSearch, startApolloEmulator } from "./apollo.ts";
 import { startBoardsEmulator } from "./boards-emulator.ts";
 import { discoverJobs } from "./boards.ts";
+import { startBrowserEmulator } from "./browser-emulator.ts";
 import { openRehearsal, type BrowserAction } from "./browser.ts";
 import { seedCommunityPost, startCommunityEmulator } from "./community-emulator.ts";
 import { pullCommunity, replyCommunity, type CommunityComment } from "./community.ts";
-import { draftMail, verifyMail } from "./correspondence.ts";
-import { Workspace } from "./engine.ts";
-import { fixtureArticles, type Article, type Operation, type Site } from "./lab-catalog.ts";
+import { workspaceExamples } from "./lab-listings.ts";
+import { grace, type Article, type Operation, type Site } from "./lab-catalog.ts";
+import { reviewedPost, reviewedMail } from "./lab-channels.ts";
+import { labMedia, type Attachment } from "./lab-media.ts";
+import { launchJourneys } from "./lab-launch.ts";
 import { requireThat } from "./ledger.ts";
 import { startMailEmulator } from "./mail-emulator.ts";
+import { startPageReelsEmulator } from "./page-reels-emulator.ts";
+import type { PageReelMetrics } from "./page-reel-proof.ts";
+import { startPinsEmulator } from "./pins-emulator.ts";
+import { startProfessionalEmulator } from "./professional-emulator.ts";
+import { startThreadsEmulator } from "./threads-emulator.ts";
 import { publication } from "./social-metrics.ts";
 import { publishSocial, reelExample, socialExamples, startSocialEmulator, type SocialMetrics } from "./social.ts";
 
-export type Packet = BrowserAction & { kind: Operation; comment?: CommunityComment };
+export type Packet = BrowserAction & { kind: Operation; asset?: Attachment; comment?: CommunityComment };
 export type Result = {
   state: "draft" | "confirmed" | "pending" | "rejected" | "uncertain" | "takeover";
-  text: string; receipt?: string; reply?: string; metrics?: SocialMetrics;
+  text: string; receipt?: string; reply?: string; metrics?: SocialMetrics; reel?: PageReelMetrics;
   spend?: { spentCents: number; clicks: number; impressions: number };
+  outcome?: { event: string; campaign: string; revenueCents: number; audiences: readonly { id: string; successes: number }[] };
   preview?: string; comments?: CommunityComment[];
 };
 export type Entry = { packet: Packet; result: Result; refunded: boolean };
 const profiles = new Map(Object.values(socialExamples).map(row => [String(row.channel), row] as const));
 const fixture = (filename: string): unknown =>
   JSON.parse(readFileSync(new URL("../../../examples/launch/" + filename + ".json", import.meta.url), "utf8"));
-
-async function mailDraft(packet: Packet, service: { origin: string }): Promise<Result> {
-  const workspace = new Workspace(":memory:");
-  const directory = await mkdtemp(join(tmpdir(), "autogtm-lab-"));
-  try {
-    const id = "field-notes";
-    workspace.create(fixture("product"));
-    workspace.run(id, "account", fixture("account"));
-    workspace.run(id, "contact", fixture("prospect"));
-    await verifyMail(workspace, id, { id: "pilot", allowlist: [packet.target] }, service);
-    workspace.run(id, "draft", {
-      id: packet.id, campaign: "spring-pilot", accountId: "pilot", channel: "email", kind: "message",
-      contactId: "mira", source: "https://field-notes.example/pilot", subject: packet.subject, body: packet.body,
-    });
-    const row = workspace.tables(id).actions.get(packet.id);
-    requireThat(row.packet.target === packet.target && row.packet.body === packet.body, "Mail changed before review");
-    const selection = { id: packet.id, fingerprint: row.fingerprint };
-    workspace.run(id, "approve", { ...selection, reviewer: "Fixture editor" });
-    const draft = await draftMail(workspace, id, { ...selection, path: join(directory, "review.eml"), destination: "rehearse" }, service);
-    return { state: "draft", receipt: draft.draftId, text: "Unsent Gmail draft saved" };
-  } finally {
-    workspace.close();
-    await rm(directory, { force: true, recursive: true });
-  }
-}
 
 export async function startLabServices() {
   const cleanup: Array<() => Promise<void>> = [];
@@ -62,6 +43,15 @@ export async function startLabServices() {
     for (const result of failures) if (result.status === "rejected") throw new Error("Could not stop a lab service");
   };
   try {
+    const media = labMedia();
+    const professional = await startProfessionalEmulator();
+    cleanup.push(professional.close);
+    const threads = await startThreadsEmulator();
+    cleanup.push(threads.close);
+    const pins = await startPinsEmulator();
+    cleanup.push(pins.close);
+    const pageReels = await startPageReelsEmulator();
+    cleanup.push(pageReels.close);
     const boards = await startBoardsEmulator();
     cleanup.push(boards.close);
     const apollo = await startApolloEmulator();
@@ -72,8 +62,19 @@ export async function startLabServices() {
     cleanup.push(community.close);
     const social = await startSocialEmulator();
     cleanup.push(social.close);
-    const browser = await openRehearsal();
-    cleanup.push(browser.close);
+    const marketing = await startBrowserEmulator();
+    cleanup.push(marketing.stop);
+    let instance: ReturnType<typeof openRehearsal> | undefined;
+    function getBrowser() {
+      instance ??= openRehearsal({ origin: marketing.origin }).catch((error: unknown) => {
+        instance = undefined;
+        throw error;
+      });
+      return instance;
+    }
+    cleanup.push(async () => { await (await instance)?.close(); });
+    const journeys = launchJourneys(getBrowser);
+    cleanup.push(() => { journeys.close(); return Promise.resolve(); });
 
     async function articles(site: Site): Promise<readonly Article[]> {
       if (["greenhouse", "lever", "ashby"].includes(site.id)) {
@@ -87,7 +88,7 @@ export async function startLabServices() {
         return rows.map(row => ({ id: row.id, slug: row.id, title: row.name, body: row.title,
           author: row.company, image: "", comments: [] }));
       }
-      return fixtureArticles(site);
+      return grace.get(site.id) ?? workspaceExamples(site);
     }
 
     async function published(channel: string, receipt: string): Promise<Result> {
@@ -120,7 +121,8 @@ export async function startLabServices() {
 
     async function perform(packet: Packet): Promise<Result> {
       const { channel, kind, body, subject, comment } = packet;
-      if (kind === "draft") return mailDraft(packet, mail);
+      if (packet.productId === "launch") return journeys.execute(packet);
+      if (kind === "draft" || kind === "send") return reviewedMail(packet, mail, mail);
       if (kind === "match") {
         const person = await apolloEnrich(packet.target, apollo);
         return { state: "confirmed", text: [person.name, person.email, "1 simulated credit"].join(" · "), receipt: person.id };
@@ -130,11 +132,20 @@ export async function startLabServices() {
           state: "reserved", suppressed: false, reviewedBy: "Fixture editor", fingerprint: claim.fingerprint,
         }), community);
       }
+      const bytes = packet.asset ? await media.bytes(packet.asset) : undefined;
+      if (kind === "post" && channel === "linkedin") return reviewedPost(packet, professional);
+      if (kind === "post" && channel === "threads") return reviewedPost(packet, threads);
+      if (kind === "post" && channel === "pinterest") return reviewedPost(packet, pins, bytes);
+      if (kind === "reel" && channel === "facebook") return reviewedPost(packet, pageReels, bytes);
+      if (kind === "clip" && channel === "x") return reviewedPost(packet, social, bytes);
       const account = profiles.get(channel);
       if (account && (kind === "post" || kind === "reel")) {
-        const data = kind === "reel" ? { ...reelExample, text: body } :
-          account.channel === "youtube" ? { ...account, title: subject, text: body, privacyStatus: "public" } :
-          account.channel === "tiktok" ? account : { ...account, text: body };
+        const videoBase64 = bytes?.toString("base64");
+        const url = "https://media.example.com/" + packet.asset?.hash;
+        const data = kind === "reel" ? { ...reelExample, text: body, videoBase64, videoUrl: url + ".mp4" } :
+          account.channel === "youtube" ? { ...account, title: subject, text: body, privacyStatus: "public", videoBase64 } :
+          account.channel === "tiktok" ? { ...account, videoBase64 } :
+          account.channel === "instagram" ? { ...account, text: body, imageUrl: url + ".jpg" } : { ...account, text: body };
         const result = await publishSocial(data, social);
         if (result.state === "confirmed" && result.receipt) return published(channel, result.receipt);
         if (result.state === "takeover" && result.receipt && (channel === "tiktok" || channel === "youtube")) {
@@ -142,21 +153,23 @@ export async function startLabServices() {
         }
         return result;
       }
+      const browser = await getBrowser();
       const result = await browser.run(packet);
       const reply = (await browser.inbox(packet.productId, packet.accountId)).find(row => row.actionId === packet.id);
-      const media = result.artifact;
+      const creative = result.artifact;
       return {
         state: result.state, text: result.text, receipt: result.receipt, spend: result.metrics, reply: reply?.body,
-        ...(media ? { preview: "data:" + media.mediaType + ";base64," + media.data } : {}),
+        ...(creative ? { preview: "data:" + creative.mediaType + ";base64," + creative.data } : {}),
       };
     }
     async function reconcile(packet: Packet): Promise<Result> {
-      const row = await browser.lookup(packet);
+      const row = await (await getBrowser()).lookup(packet);
       return { state: row.state, receipt: row.receipt, text: row.text, spend: row.metrics };
     }
-    return { close, articles, perform, finish, reconcile,
+    return { close, media, articles, perform, finish, reconcile, refund: journeys.refund,
       endpoints: { boards: boards.origin, apollo: apollo.origin, mail: mail.origin, community: community.origin,
-        social: social.origin, marketing: browser.origin } };
+        professional: professional.origin, threads: threads.origin, pins: pins.origin, page_reels: pageReels.origin,
+        social: social.origin, marketing: marketing.origin } };
   } catch (error) {
     await close();
     throw error;
