@@ -13,7 +13,7 @@
   "devDependencies": {
     "@types/node": "catalog:",
     "typescript": "catalog:",
-    "vibestack": "https://github.com/SlopDotCash/vibestack/releases/download/v0.4.7/vibestack-0.4.7.tgz",
+    "vibestack": "https://github.com/lalalune/vibestack/releases/download/v0.4.8/vibestack-0.4.8.tgz",
     "vitest": "catalog:"
   },
   "dependencies": {
