@@ -132,23 +132,18 @@ pure def lawNoImplicitRead(paused: bool): bool =
 
 ### Recheck every public request and retire redirected sources
 
-Every public read needs an explicit request, an operating workspace and
-the product state it started with. A pause or lockdown in between ends the
-attempt, even after recovery. A batch writes only if no other batch changed
-its sources meanwhile.
+A public read needs an explicit request, an operating product and the state
+it started with; a pause or lockdown in between ends the attempt for good. A
+batch writes only if its sources are unchanged.
 
-A page's facts count only when its recorded request and final URL match.
-A redirect retires the evidence at the visited URL; a supplied document
-never retires a page. Against the previous observation a claim is added,
-unchanged or removed; a failed read leaves it unverified. A withdrawn fact
-counts again only after a later verification.
+A page counts only when its recorded request and final URL match. A redirect
+retires the visited URL; a document never retires a page. A newly observed
+claim is added; a claim missing from an available or redirected read is
+removed, and from a failed read unverified. A removed fact counts again only
+after a later verification.
 
-The review flags unverified sources, unsupported citations and each open
-draft or approval that relies on stale work.
-
-Malformed or sensitive input is refused before any lookup. A page failure is
-an unavailable observation and does not stop the batch. The review withholds
-query strings, sensitive paths and sensitive claim text.
+The review is blocked by an unverified source, an unsupported citation or a
+draft or approval relying on stale work, and withholds sensitive text.
 
 ```quint
 pure def researchPermitted(publicRead: bool, requested: bool, operating: bool, stable: bool): bool =
@@ -1551,22 +1546,15 @@ pure def lawNoExcessRefund(sold: int, refunded: int, amount: int, saleAt: int, o
 
 ### Measure returns and repeat purchases after reviewed signups
 
-A cohort window is outside the measure when unauthorized or empty, then
-pending, open, and mature once closed. A later signal counts only in the
-same campaign and strictly after signup. A reviewed export covers a signup
-only if it spans the signup through the window's close, and certifies
-coverage only for an active product with registrations, no gaps and 1 to 366
-days.
+A cohort window is outside when unauthorized or empty, then pending, open,
+and mature once closed. A signal counts only in the same campaign and
+strictly after signup. An export covers a signup only if it spans the signup
+through the window's close, and is reviewable only for an active product with
+registrations, no gaps and 1 to 366 days.
 
-With mature windows, verify coverage first, then wait for the minimum
-sample, then investigate a shortfall against the goal, review refunds or
-compare cohorts.
-
-A cohort starts at each identity's earliest reviewed first-party signup,
-never joined by publication, device or time alone. Returns are measured on
-day 7, 30 or 90, and a repeat buyer needs two distinct purchase times.
-Missing evidence never proves inactivity, and results are aggregate, never
-personal or causal.
+Without a mature window, wait. Then verify coverage, wait for the minimum
+sample, investigate a shortfall against the goal, review refunds, or compare
+cohorts. Results are aggregate, never personal.
 
 ```quint
 pure def retentionWindow(opens: int, closes: int, now: int, authorized: bool): str =
@@ -1783,20 +1771,11 @@ pure def lawNoBillingWithoutOwner(wire: bool, exceeded: bool, stopped: str, disc
 
 ### Correct an ad delivery time without recounting spend
 
-An ad statement or cumulative ad invoice with unchanged coverage, amounts,
-counts and finality may establish a previously unknown last delivery or
-move it strictly later. Require a new proof and a fresh observation within
-the existing time checks. Compare the actual delivery time against the
-latest known across both sources, from launch through the covered end
-inclusive. A later check time, a new proof or an omitted, equal or earlier
-delivery time alone cannot establish progress. This exception does not
-apply to a newswire invoice. Preserve every ordinary billing, coverage,
-performance and finality check.
-
-A delivery exactly at the verified stop keeps that stop. A later delivery
-reopens the review without adding a second charge, impression or click.
-Bind the preview to the placement's latest known delivery. An exact replay
-adds nothing and cannot reopen a subsequently verified stop.
+A statement or cumulative invoice with unchanged coverage, amount and
+finality may record a later last delivery. The delivery falls from launch
+through the covered end and strictly after the latest known one. A newswire
+invoice cannot be corrected this way, and the correction exposes no new
+spend.
 
 ```quint
 pure def deliveryProgress(launch: int, through: int, deliveredAt: int, lastKnown: int): bool =
@@ -1820,64 +1799,21 @@ pure def lawNoRebillingForTiming(wire: bool, cents: int, priorCost: int, priorTh
 
 ### Review field evidence without releasing funds
 
-A local operator can inspect one creator video, street shift or venue
-placement for a selected campaign, brief revision and explicitly
-consenting adult contact. Require a matching audience when configured,
-a separately reviewed permission for this exact channel and campaign,
-an active product and workspace, a healthy campaign and no exclusion,
-ban or global stop. Check those conditions again when recording and
-reporting. Never grant a permission, contact anyone, activate a venue,
-ship a kit, authorize money, or count a signup or placement as a result.
+A field review needs an operating product, a healthy campaign, an adult
+contact with permission scoped to this channel and campaign, the configured
+audience and no restriction. The observation falls at or after that
+permission, not in the future, and before midnight UTC fourteen days after
+its date.
 
-Apply the F59 proof gates to the verified adult age range, evidence URL,
-disclosure, time and location checks, completed work or verified signups
-and required releases. Verify both endpoints of the certified inclusive
-18 through 120 range against the F59 adult gate without collecting an
-individual age. A creator also needs a product-owned video at passing
-safety and QA review, a signed commercial release and reviewed spoken,
-visual and native disclosures. A venue needs a signed contract, a unique
-placement marker, a separate successful business callback receipt and
-a nonnegative offer within both the reviewed venue ceiling and current
-per-task ceiling. A positive offer also requires armed limits and room
-in the daily and monthly budgets including outstanding commitments.
-Compare the full pool of unexpired field offers, drafts and approvals
-with both caps. Count each offer once even when held. An offer consumes
-room for another provisional field review until its deadline. It is not a
-reservation, expense or permission to spend. Actual placements still
-require their own authorization and receipts.
-Apply the F59 deal and kit predicates only as evidence
-screens. No PIN, personal document, phone, location, proof URL or media
-payload belongs in the field ledger. A creator observation must follow
-the video's QA approval or coincide with it. Preserve the date of the
-approval through later publication and measurement. A new QA decision
-requires a fresh review. Accept direct TikTok, YouTube, Instagram,
-Threads, X and Facebook video links by recognized post path. For those
-links, bind evidence by platform and media identifier across aliases
-and changing handles. Permit the video ID as the sole query on a
-YouTube watch URL. Require other proof links to be unsigned public
-permalinks without queries, credentials or fragments. Never fetch an
-evidence link in a field review.
+A creator video needs QA approval, a signed release and spoken, visual and
+native disclosures. An offer is zero, or armed and within the per-task cap
+and the daily and monthly room left after other outstanding offers. A
+decision needs the exact preview, a separate reviewer, fresh and safe input
+and supporting evidence not already claimed.
 
-Require exact dated operator attestations for the complete evidence
-commitment and, for a venue, a separately reviewed six-digit DTMF
-confirmation receipt. Require distinct attester and reviewer aliases,
-with a different attester for the callback. These are local operator
-statements, without independent provider or identity verification.
-Bind the preview to current inputs, mode, permission, review evidence
-and workspace history. Reject stale changes, mismatched modes,
-conflicting assignments or reused evidence across the workspace.
-An identical review replay adds no history. A replaced attestation
-invalidates its earlier approval even if the text is unchanged. Only an
-exact new preview of the same original packet inside its review window
-may renew that decision. Keep evidence claimed and the earlier history
-intact. Bind the participant through the reviewed permission document and
-its revision. Erasing permission breaks the link. Reusing a contact ID
-cannot attach a prior receipt. Omit standalone hashes of short contact IDs
-or reviewer aliases from the receipts. Keep the rehearsal separate.
-Require the observation after permission and within the current brief.
-Close review at midnight UTC fourteen days after the observation's UTC
-date. Keep historical reviews visible, showing holds when their guards
-no longer pass and highlighting venues due for a manual follow-up audit.
+A review is held when its guards fail; from the deadline a venue is due for
+audit and other work expires; otherwise it is reviewed. A review never
+contacts anyone or authorizes money.
 
 ```quint
 pure def fieldDeadline(observedDay: int): int = observedDay + 14
@@ -1928,19 +1864,13 @@ pure def lawNoDisarmedFieldOffer(cents: int, perTask: int, dailyLeft: int, month
 
 ### Close a due venue audit with separate evidence
 
-After the review window closes, allow one private follow-up per venue.
-Check the exact original commitment and all current product, contact and
-evidence holds. Only accept a dated observation from the audit deadline
-onward and within fourteen UTC dates of the follow-up. Require a new,
-unclaimed evidence digest and a separate attester for the observation.
-Bind the review to the current ledger and exact observation. An identical
-replay writes nothing. Do not use an audit as permission to contact,
-activate, charge, ship or count a conversion. A local observation that
-a marker was seen or removed establishes no independent provider result.
-Reopen the hold if evidence changes. Within the follow-up window the
-same observation may be reviewed again under a new attestation. Retain
-the earlier review in the audit history. Other work cannot be audited as
-a venue. A completed audit never clears an independent restriction.
+Only a venue due for audit can be audited, against its exact original
+commitment and current holds. The observation falls from the audit deadline
+and not in the future. It needs the exact preview, a separate attester and
+new, unclaimed evidence.
+
+Supporting evidence marks the venue audited, otherwise held; an audit never
+lifts another hold. A due or held audit stays on the agenda until audited.
 
 ```quint
 pure def fieldAuditReady(venue: bool, exact: bool, supported: bool, observedAt: int, deadline: int, nowAt: int): bool =
@@ -2196,9 +2126,9 @@ pure def lawNoAutomaticOffer(motion: str, priorStage: str, cents: int): bool =
 
 ### Review the current qualification before contacting a candidate or customer
 
-Evidence counts from its observation date through its expiry. Direct
-outreach linked to an opportunity needs that opportunity ready, matched to
-the contact and not closed. Only product outreach may be direct without a
+Evidence counts from its observation date through its expiry. Outreach
+linked to an opportunity must be direct, with that opportunity ready, matched
+to the contact and not closed. Only product outreach may be direct without a
 linked opportunity.
 
 ```quint
@@ -2219,39 +2149,15 @@ pure def lawNeverSolicitClosedDeal(motion: str, direct: bool, ready: bool, match
   not(qualifiedOutreach(motion, direct, true, ready, matched, true))
 ```
 
-Before qualification, an initial application or introduction, drafting,
-approval and reservation, check the latest authoritative board evidence
-for a watched job or recruiting mandate. Use the product, provider,
-case-insensitive board, region and posting ID. Include matching URL aliases
-and retain their board and posting digests with the qualification.
-A former watch event matching a legacy URL can only hold an unbound
-role for review. Historical links cannot authorize a new contact.
-Compare all selections for that board, including readings with different
-role filters. Hold missing, stale, incomplete, contradictory, withheld
-or excluded postings. Require the same title, posting and application
-destination. A new, earlier cutoff invalidates the previous review
-immediately. A later reading cannot extend the saved deadline. A held
-reading never deletes an earlier qualification.
+A role bound to a board watch needs authoritative, present evidence with the
+same title, posting and application destination, before its cutoff;
+otherwise it is held. A verified, timely application or introduction
+supports later milestones on the same receipt, recorded not in the future,
+but never new outreach.
 
-A verified initial application or introduction recorded for a watched
-role or a role with a documented deadline, before the exclusive cutoff,
-can support subsequent evidenced milestones on the same
-opportunity, contact, campaign, role and receipt. Use the recorded instant
-and historical opening and mandate validity only for that process. Check
-the current attestations and later event chronology. A backdated receipt
-or a research revision alone cannot establish a timely submission. Never
-use this historical exception to qualify outreach or a new submission.
-A validity window on a standalone qualification is not a posting deadline.
-Require fresh evidence when such a window ends.
-
-For an unsubmitted recruiting search the operator can refresh the
-opportunity by its ID, the exact digest of a current selected opening
-and a review note. Require the same scoped posting and unexpired saved
-bounds. Retain contact, campaign, stage, mandate, other details and
-history. Decline after an attempted release or introduction. An approved
-unsent draft does not block repair. Append one unqualified revision.
-Require independent requalification and new review before dispatch.
-No historical action authorization transfers to a refreshed opening.
+An unsubmitted recruiting search, with no release or introduction
+attempted, may be refreshed to the exact current reading of the same
+posting when it changed and is unexpired. The refreshed opportunity needs new qualification.
 
 ```quint
 pure def hiringWatchReady(bound: bool, authoritative: bool, present: bool, sameRoute: bool, cutoffCovered: bool): bool =
@@ -3207,26 +3113,15 @@ pure def lawNoRemovalOnPartialRead(sameBoard: bool, prior: bool, present: bool, 
 
 ### Compare a named board watch only against its last complete reading
 
-An incomplete read holds the watch. A complete read marks each posting
-closed or removed, absent, new, seen or changed. A posting matches when it
-is fresh, fits the role, workplace, location, contract and skills, and is
-not excluded.
+An incomplete read holds the watch and keeps the previous baseline. A
+complete read marks each posting closed or removed, absent, new, seen or
+changed. A posting matches when it is fresh, fits the role, workplace,
+location, contract and skills, and is not excluded; a workplace or contract
+filter matches only an explicit label.
 
-A workplace or employment filter matches only an explicit label. A partial
-read keeps the previous baseline. A pause or lockdown during a read ends the
-attempt and leaves the watch unchanged. A match only proposes an unqualified
-opportunity for human review, without judging a person's eligibility.
-
-Keep a supplied application deadline as an absolute UTC timestamp on the
-watched posting. A date alone begins at midnight UTC. Record an absent
-deadline separately from a legacy reading that did not check one.
-A known deadline is exclusive. At or after that instant withhold the
-opening on every read, including after reopening the workspace, at
-selection, when finishing role review and before preparing, acknowledging
-or exporting an application. Check the selected research revision again
-before changing it. Show the current deadline with the role. Do not infer
-a closure event merely from opening an old report. Require a fresh board
-observation for a legacy reading without this check.
+An opening is open only on a reading that checked its deadline and, if it
+has one, only before that exclusive deadline. A match only proposes an unqualified
+opportunity for human review.
 
 ```quint
 pure def vacancyOpen(checked: bool, timed: bool, deadline: int, nowAt: int): bool =
@@ -3350,28 +3245,11 @@ An application needs one available opening in an operating job search and at
 least one example. Export needs the applicant's approval of the exact
 preview.
 
-When a public posting URL, application URL or title changes, or a posting
-gains an earlier or previously unknown deadline, require the applicant
-to name the existing research opportunity explicitly for reconciliation.
-Keep the earlier known cutoff when a board omits or extends it.
-Require its exact provider, known case-insensitive board, region and
-posting identifier, the same product and campaign and a unique current
-watch selection. A URL alone cannot prove identity. Keep the existing
-opportunity ID, contact, campaign, stage, approved materials and all
-qualification history. Do not change an expired, closed, ambiguous,
-submitted, interviewed or otherwise pursued opportunity.
-
-Preview the current public posting, changed fields and prior revision
-digest. Never expose previous or private links in this review. Bind
-the preview to the applicant, approved evidence, brief, watch, revised
-public facts and exact saved revision. Only the same applicant's matching
-acknowledgement can append one rechecked research qualification. A
-replay cannot write again. An ordinary application review remains
-read-only. Reconciliation cannot export a packet, grant outreach
-permission, submit an application or contact anyone. Always save the
-revised research record as unqualified, even if all supporting claims
-became verified during preview. Require separate qualification and
-prepare a fresh application after reconciling.
+A posting change is reconciled onto the same opening in the same scope, at
+the research stage and not yet pursued, with current watch proof and an
+actual change. It shows a preview and records only after the applicant's
+review. A new deadline replaces the saved one only when earlier or when none
+was saved. The reconciled opportunity is saved unqualified.
 
 ```quint
 pure def earlierPostingDeadline(hasSaved: bool, savedAt: int, hasNew: bool, observedAt: int): bool =

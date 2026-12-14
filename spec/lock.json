@@ -326,7 +326,7 @@
         "20e771fd35e7"
       ],
       "Story: Research markets / Recheck every public request and retire redirected sources": [
-        "c0c10ea64bc5",
+        "dbb0b69bfa0a",
         "5d77a67393a2",
         "2290fe805d63"
       ],
@@ -534,7 +534,7 @@
         "b2413c4198a0"
       ],
       "Story: Measure acquisition / Measure returns and repeat purchases after reviewed signups": [
-        "3a3a7044c778",
+        "f34baac6c9bc",
         "e41505840888"
       ],
       "Story: Measure acquisition / Reconcile cumulative paid placement reports": [
@@ -555,16 +555,16 @@
         "90161567d049"
       ],
       "Story: Measure acquisition / Correct an ad delivery time without recounting spend": [
-        "e84d3f63c4cb",
+        "d8a507c38e6f",
         "db9e9eb4475f",
         "572069f6bb44"
       ],
       "Story: Measure acquisition / Review field evidence without releasing funds": [
-        "6f2a48edbe25",
+        "4d6b82b0c6da",
         "389ce4895640"
       ],
       "Story: Measure acquisition / Close a due venue audit with separate evidence": [
-        "5092623ec0f8",
+        "20345f3a0ae3",
         "8369f8f1bc62"
       ],
       "Story: Measure acquisition / Review a bounded incremental campaign trial": [
@@ -609,7 +609,7 @@
         "fcbb65d563e4"
       ],
       "Story: Qualify a deal / Review the current qualification before contacting a candidate or customer": [
-        "9c2857995fd7",
+        "d9d905f03b50",
         "e24f57efdebe"
       ],
       "Story: Qualify a deal / Inspect pipeline progress from stored opportunities": [
@@ -742,7 +742,7 @@
         "b277de63095e"
       ],
       "Story: Find open roles / Compare a named board watch only against its last complete reading": [
-        "57dbf07f1dab",
+        "709dab83fc09",
         "60db66ef80fd",
         "1933135a3226"
       ],
@@ -755,7 +755,7 @@
         "3f5f470b5ff0"
       ],
       "Story: Find open roles / Prepare a private application from a watched opening": [
-        "9867a392efa7",
+        "ddd80a2c6a3d",
         "7e5aede59154"
       ],
       "Story: Find open roles / Rehearse one job search without applying": [
