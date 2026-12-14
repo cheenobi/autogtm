@@ -212,7 +212,8 @@ async function practice(browser:Browser, run:string, site:Awaited<ReturnType<typ
     if (id === "craigslist") {
       expect(await researched()).toBe(false);
       const {label,field} = site.search;
-      const input = page.getByRole("search").getByLabel(label,{exact:true});
+      const search = page.getByRole("search");
+      const input = search.locator(":is(input:not([type=hidden]),textarea)").and(search.getByLabel(label,{exact:true}));
       expect(await input.getAttribute("name")).toBe(field);
       await input.fill("bicycle");
       expect((await step("search","Search",{[field]:"bicycle"})).query).toBe("bicycle");
