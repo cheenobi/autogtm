@@ -4,7 +4,7 @@ import { revisionHash } from "./revisions.ts";
 // spec/engine/index.md, "Story: Review an action before release"
 import { isIP } from "node:net";
 import { Schema as S } from "effect";
-import { distributionPermitted, placementReadiness, placementRequired, initial, sameAccount } from "../gen/engine.ts";
+import { allocationSlot, distributionPermitted, placementReadiness, placementRequired, initial, sameAccount } from "../gen/engine.ts";
 import { maxPlatformReportRisk } from "../gen/engine__marketingPolicy.ts";
 import { evidence, uncited } from "./agents.ts";
 import { checkAsset } from "./assets.ts";
@@ -64,6 +64,17 @@ const iso = (at: number) => new Date(at).toISOString();
 const normalized = (value: string) => value.normalize("NFKC").replace(/\p{Cf}/gu, "").toLowerCase();
 const restricted = /\b(?:hiring|recruit(?:ment|ing)?|employment|jobs?|vacanc(?:y|ies)|housing|mortgages?|loans?|credit|insurance|invest(?:ing|ment)|political|election|patients?|minors?|children|teens?|race|ethnicity|religion|pregnan(?:t|cy)|disability|sexual orientation|gender)\b/iu;
 const words = /^[\p{L}\p{M}][\p{L}\p{M} .,'’&-]*$/u;
+
+export function distributionUsage(others: Action[], at: number) {
+  return others.filter(row => !row.erased && (row.state.phase === "Draft" || row.state.phase === "Approved" || (counted(row) &&
+    (reserved(row) || Math.floor((row.reservedAt ?? 0) / day) === Math.floor(at / day)))));
+}
+
+export function distributionCapacity(used: Action[], account: { id: string; dailyCap: number }) {
+  const rows = used.filter(row => row.packet.accountId === account.id);
+  const outstanding = rows.some(reserved);
+  return { count: rows.length, outstanding, open: allocationSlot(outstanding, rows.length, account.dailyCap) };
+}
 
 export function distributionSource(packet: Packet) {
   if (!placementPacket(packet)) return;
@@ -232,10 +243,9 @@ export function reviewDistribution(tables: Tables, productId: string, plan: Dist
     requireThat(lines.every(row => !/[\p{Cc}\p{Cf}]/u.test(row.claim)) && S.is(label)(plan.headline.claim),
       "Use one clean line for each cited statement");
     const schedule = "begins" in plan ? plan.begins : plan.embargoUntil;
-    const used = others.filter(row => !row.erased && (row.state.phase === "Draft" || row.state.phase === "Approved" || (counted(row) &&
-      (reserved(row) || Math.floor((row.reservedAt ?? 0) / day) === Math.floor(at / day)))));
-    const accountUse = used.filter(row => row.packet.accountId === account.id);
-    requireThat(!accountUse.some(reserved) && accountUse.length < account.dailyCap, "Account capacity or outstanding reservation requires review");
+    const used = distributionUsage(others, at);
+    const capacity = distributionCapacity(used, account);
+    requireThat(capacity.open, "Account capacity or outstanding reservation requires review");
     const pitch = plan.channel === "press" ? editorial(tables, plan, body, account, others) : undefined;
     let paid: { rights: string; review: string; amountCents: number } | undefined;
     if (plan.channel !== "press") {
@@ -296,7 +306,7 @@ export function reviewDistribution(tables: Tables, productId: string, plan: Dist
     const issue = validateAction(packet);
     requireThat(!issue, issue ?? "Invalid distribution action");
     const candidate = { packet, fingerprint: fingerprint(packet), state: initial, created: at };
-    if (pitch) checkRecipient(tables, candidate, at, accountUse.length, account.dailyCap, simulated);
+    if (pitch) checkRecipient(tables, candidate, at, capacity.count, account.dailyCap, simulated);
     if (paid) checkSpend(tables, candidate, others, at);
     checkAsset(tables, packet);
     if (!holds.length) prepared = { input, packet, fingerprint: candidate.fingerprint };

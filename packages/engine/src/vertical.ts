@@ -2,6 +2,7 @@
 import { readFileSync } from "node:fs";
 import { isIP } from "node:net";
 import { Schema as S } from "effect";
+import { vacancyOpen } from "../gen/engine.ts";
 import { parse, requireThat } from "./ledger.ts";
 import { id, target, type Target } from "./records.ts";
 import { targetStep, validateTarget } from "./targets.ts";
@@ -150,10 +151,16 @@ export function jobContext(value: unknown, screen?: JobScreen) {
 const evidence = S.Struct({ source: field, fact: field, observedOn: field });
 const finding = S.Struct({ ...evidence.fields, confirmed: flag });
 const event = S.Struct({ ...evidence.fields, on: field });
+// spec/engine/index.md, "Compare a named board watch only against its last complete reading"
+export function beforeApplicationDeadline(value: string | null | undefined, at: number) {
+  const deadline = typeof value === "string" ? Date.parse(value) : 0;
+  return Number.isFinite(deadline) && vacancyOpen(value !== undefined, typeof value === "string", deadline, at);
+}
+
 const role = S.Struct({
   title: field, url: field, open: flag, provider: opt(provider), id: field, applyUrl: field,
   board: opt(S.String.check(S.isPattern(/^[A-Za-z0-9][A-Za-z0-9_-]{0,99}$/u))), region: opt(S.Literals(["global", "eu"])),
-  department: nullable, location: nullable, postedAt: nullable, updatedAt: nullable,
+  department: nullable, location: nullable, postedAt: nullable, updatedAt: nullable, applicationDeadline: field,
   observedOn: field, through: field,
   evidence: opt(S.Struct({ source: line, fact: S.String.check(S.isMaxLength(8192)), observedOn: field })),
 });
@@ -216,12 +223,14 @@ function checklist() {
   return { items, check, fact, confirm };
 }
 
-function hiringReview(input: Extract<typeof intake.Type, { motion: "job" | "recruit" }>, list: ReturnType<typeof checklist>, today: string) {
+function hiringReview(input: Extract<typeof intake.Type, { motion: "job" | "recruit" }>, list: ReturnType<typeof checklist>, today: string, at: number) {
   const { role, interview, followUpOn } = input;
+  const roleDay = Number.isFinite(at) ? new Date(at).toISOString().slice(0, 10) : today;
   const url = role?.url;
   const linked = postingLink(url);
   list.check("role", "Verify an open role with a job title and a public posting URL.",
-    Boolean(role?.open && plain(role.title) && linked && (role.through === undefined || (day(role.through) && role.through >= today))
+    Boolean(role?.open && plain(role.title) && linked && (role.through === undefined || (day(role.through) && role.through >= roleDay))
+      && beforeApplicationDeadline(role.applicationDeadline ?? null, at)
       && (role.applyUrl === undefined || postingLink(role.applyUrl))
       && (!role.evidence || (role.evidence.source === url && role.evidence.fact.trim()))), linked ? url : undefined);
   if (input.motion === "job") {
@@ -229,7 +238,7 @@ function hiringReview(input: Extract<typeof intake.Type, { motion: "job" | "recr
   } else {
     const end = input.mandate?.through;
     list.confirm("mandate", "Document the employer's authorization for this search.",
-      end === undefined || (day(end) && end >= today) ? input.mandate : undefined);
+      end === undefined || (day(end) && end >= roleDay) ? input.mandate : undefined);
     list.confirm("agencyFit", "Confirm the agency covers the role's specialty and location.", input.agencyFit);
     list.confirm("route", "Verify a relevant professional introduction route.", input.route);
   }
@@ -294,7 +303,8 @@ export function opportunityDetails(value: unknown) {
   return result.value;
 }
 
-export function inspectOpportunity(value: unknown, today = new Date().toISOString().slice(0, 10), adapter?: Target) {
+export function inspectOpportunity(value: unknown, date?: string, adapter?: Target, at = date ? Date.parse(date) : Date.now()) {
+  const today = date ?? new Date(at).toISOString().slice(0, 10);
   const input = opportunityDetails(value);
   requireThat(!adapter || input.motion === "custom", "Use this target's custom opportunity fields");
   const list = checklist();
@@ -334,7 +344,7 @@ export function inspectOpportunity(value: unknown, today = new Date().toISOStrin
       break;
     case "job":
     case "recruit":
-      review = hiringReview(input, list, today);
+      review = hiringReview(input, list, today, at);
       break;
   }
   const gaps = list.items.filter(item => !item.met).map(item => item.requirement);

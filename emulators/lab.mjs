@@ -1,7 +1,10 @@
 import { startLab } from "../packages/engine/src/lab.ts";
 
-if (process.argv.length !== 2) throw new Error("Usage: pnpm qa:sites");
-const lab = await startLab(Number(process.env.PORT ?? "47850"));
+const port = process.argv[2] ?? process.env.PORT ?? "47850";
+if (process.argv.length > 3 || !/^\d{1,5}$/.test(port) || Number(port) > 65535) {
+  throw new Error("Usage: pnpm qa:sites [port]");
+}
+const lab = await startLab(Number(port));
 process.stdout.write("AutoGTM synthetic sites · " + lab.origin + "/\n");
 for (const [key, origin] of Object.entries(lab.endpoints)) {
   process.stdout.write(key.toUpperCase() + "_BASE_URL=" + origin + "\n");

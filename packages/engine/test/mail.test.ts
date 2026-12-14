@@ -1,3 +1,4 @@
+import { agenda } from "../src/agenda.ts";
 import { createHash } from "node:crypto";
 import { mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -698,3 +699,61 @@ test.each(["email","sales","vc","press","partners","creators","podcast","referra
     expect(run("status", {})).toMatchObject({ actions: [{ phase:"Reserved", execution:{ method:"Local MIME file" } }] });
   },
 );
+
+// spec/engine/index.md, "Put safety and receipts first in a read-only operator queue"
+// spec/engine/index.md, "Story: Attribute replies and honor opt-outs"
+// spec/engine/index.md, "Story: Review an action before release"
+test("reopens a human conversation for a later question even at the same instant and holds outdated answers", async () => {
+  const { workspace, service, thread, tables, poll, run, claim } = await inbox();
+  run("advance", { milliseconds: 1 });
+  const replies = () => agenda(workspace, product, { group: "contacts" }).items.filter(item => item.reason === "reply");
+  const receive = async (id: string, body: string, headers: Record<string,string> = {}) => {
+    service.messages.push(incoming(thread, id, body, headers));
+    await poll();
+  };
+  const draft = (id: string) => {
+    run("draft", { ...proposal, id, kind: "reply", parent: proposal.id, subject: "Re: " + subject });
+    return { id, fingerprint: tables.actions.get(id).fingerprint, reviewer: "Operator" };
+  };
+  const confirm = (id: string) => run("reconcile", { id, outcome: "confirmed", evidence: "sent-" + id, reviewer: "Operator" });
+  await receive("first", "Yes, please send details.");
+  const initial = replies()[0];
+  expect(initial.next).toMatchObject({ command: "status", pointer: "/replies/0" });
+  draft("answer");
+  expect(replies()).toEqual([initial]);
+  claim("answer");
+  expect(replies()).toEqual([initial]);
+  confirm("answer");
+  expect(replies()).toHaveLength(0);
+  await receive("auto", "Out of office", { "Auto-Submitted": "auto-replied" });
+  expect(replies()).toHaveLength(0);
+  await receive("second", "Can I bring my team?");
+  const next = replies()[0];
+  expect(next.next.pointer).toBe("/replies/2");
+  expect(next.ref).not.toEqual(initial.ref);
+  const old = draft("old");
+  const ready = draft("ready");
+  run("approve", ready);
+  await receive("more", "How much per person?", { "In-Reply-To": "<second@market.example>" });
+  expect(replies()).toMatchObject([{ next: { pointer: "/replies/3" } }]);
+  const audit = workspace.store.verify();
+  expect(() => run("approve", old)).toThrow(/newer human/i);
+  expect(() => workspace.store.transaction(() => reserve(tables, product, ready.id, workspace.now(), ready.fingerprint))).toThrow(/newer human/i);
+  const queue = agenda(workspace, product);
+  expect(queue.items.filter(item => item.reason === "reply-changed")).toHaveLength(2);
+  expect(JSON.stringify(queue)).not.toMatch(/mira|How much|bring my team|@market|market\.example|Editor/i);
+  expect(workspace.store.verify()).toEqual(audit);
+  for (const { id } of [old, ready]) run("reconcile", { id, outcome: "cancelled", reviewer: "Operator", evidence: "Never reserved." });
+  draft("newest");
+  claim("newest");
+  await receive("after", "Can we do Tuesday?");
+  confirm("newest");
+  expect(replies()).toMatchObject([{ next: { pointer: "/replies/4" } }]);
+  const seen = workspace.store.verify();
+  await poll();
+  expect(workspace.store.verify()).toEqual(seen);
+  expect(new Set(tables.replies.list().map(item => item.at)).size).toBe(1);
+  await receive("last", "STOP");
+  expect(replies()).toHaveLength(0);
+  expect(run("contacts", {})).toMatchObject([{ suppressed: true }]);
+});

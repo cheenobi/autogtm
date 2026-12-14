@@ -95,6 +95,7 @@ export function reviewAsset(tables: Tables, input: unknown, at: number) {
     const passed = video ? row.safetyLintPass && safetyLintPass !== false : safetyLintPass ?? row.safetyLintPass;
     requireThat(!qaApproved || passed, "QA approval requires passing safety lint");
     return tables.creative.put(key, { ...next, safetyLintPass: passed, qaApproved: qaApproved === true,
+      ...(video && qaApproved ? { qaApprovedAt: at } : {}),
       ...((!video && safetyLintPass !== undefined) || safetyLintPass === false ? { lintEvidence: evidence } : {}),
       ...(qaApproved !== undefined ? { qaEvidence: evidence } : {}) }, at, "creative QA reviewed");
   }

@@ -3,7 +3,7 @@
 // spec/engine/marketingPolicy.md, "Story: Keep brands, videos and reports safe"
 import { Schema as S } from "effect";
 import {
-  allocationAssessment, allocationFloor, allocationGoal, allocationMature, allocationShare, allocationStopReady, allocationTrial,
+  allocationAssessment, allocationEvidence, allocationFloor, allocationGoal, allocationMature, allocationShare, allocationStopReady, allocationTrial,
   outcomeEligible, outcomeSource, outcomeValue,
 } from "../gen/engine.ts";
 import { banditMaxStepDeltaBps, banditStepDeltaAllowed, maxPlatformReportRisk, queuePressurePaused } from "../gen/engine__marketingPolicy.ts";
@@ -11,7 +11,7 @@ import { acquisitionOwners } from "./acquisition.ts";
 import { paidChecks } from "./ad-results.ts";
 import { active, identity } from "./authority.ts";
 import { day, restrictedLine } from "./contacts.ts";
-import { distributionSource } from "./distribution-check.ts";
+import { distributionCapacity, distributionSource, distributionUsage } from "./distribution-check.ts";
 import type { Workspace } from "./engine.ts";
 import { experimentSummary } from "./experiment.ts";
 import { fingerprint, parse, requireThat } from "./ledger.ts";
@@ -33,29 +33,49 @@ const up = (value: number, count: number, scale = 1) =>
 function firstParty(w: Workspace, productId: string, tables: Tables, actions: Action[], now: number, motion: string) {
   const bindings = new Map(actions.map(row => [row.packet.id, row]));
   const results = tables.results.list().toSorted((a, b) => a.at - b.at);
-  const owners = acquisitionOwners(bindings, results);
+  const emptyThrough = new Map<string, number>();
+  for (const row of tables.adReports.list()) {
+    if (!row.impressions) emptyThrough.set(row.actionId, Math.max(emptyThrough.get(row.actionId) ?? 0, row.through));
+  }
   const reviews = new Map<string, number>();
   for (const review of w.store.collection(productId, "outcome-review", outcomeReview).list()) {
     for (const ref of review.refs) reviews.set(ref, review.at);
   }
-  const first = new Map<string, { campaign: string; channel: string; at: number; conflict: boolean }>();
-  const candidates = results.flatMap(row => {
+  const verified = new Set<string>();
+  const disputed = new Set<string>();
+  for (const row of results) {
     const action = bindings.get(row.actionId);
-    if (!action || !row.subject || !owners.has(row.id)) return [];
+    if (!action || (!row.subject && !row.originalId)) continue;
     const { packet } = action;
     const observed = reviews.get(row.id);
     const source = /^first-party:(product|billing|hiring|finance):([a-f0-9]{64})$/u.exec(row.evidence);
     const claim = tables.outcomeKeys.find(row.id)?.claim;
     const valid = source && claim && observed !== undefined && observed >= row.at && observed <= now &&
       tables.outcomeKeys.find(source[2])?.claim === claim && row.id !== source[2] &&
-      !tables.paidEvidence.claimed(source[2]) && outcomeSource(motion, source[1], row.event) &&
+      !tables.paidEvidence.claimed(source[2]) && !tables.paidEvidence.claimed(row.id) && outcomeSource(motion, source[1], row.event) &&
       outcomeValue(row.event, row.valueCents ?? 0, !!row.valueCents, !!row.originalId) &&
       outcomeEligible(packet.productId === productId && action.fingerprint === fingerprint(packet),
         !!action.reviewedBy && !!action.receipt, !!action.erased, action.verifiedAt ?? 0, row.at, now);
+    const plan = packet.kind === "ad" ? distributionSource(packet)?.plan : undefined;
+    const launch = plan && "begins" in plan ? plan.begins : 0;
+    if (allocationEvidence(!!valid, row.at, launch, emptyThrough.get(row.actionId) ?? 0)) verified.add(row.id);
+    else if (row.originalId) {
+      const subject = tables.results.find(row.originalId)?.subject;
+      if (subject) disputed.add(subject);
+    }
+  }
+  const owners = acquisitionOwners(bindings, results.filter(row => verified.has(row.id)));
+  const first = new Map<string, { campaign: string; channel: string; at: number; conflict: boolean }>();
+  const candidates = results.flatMap(row => {
+    const action = bindings.get(row.actionId);
+    if (!action || !row.subject || (verified.has(row.id) && !owners.has(row.id))) return [];
+    const { packet } = action;
+    const item = { actionId: packet.id, subject: row.subject, event: row.event, at: row.at };
+    if (!verified.has(row.id) || disputed.has(row.subject)) return [{ ...item, valid: false }];
     const previous = first.get(row.subject);
     if (!previous) first.set(row.subject, { campaign: packet.campaign, channel: packet.channel, at: row.at, conflict: false });
     else if (previous.at === row.at && (previous.campaign !== packet.campaign || previous.channel !== packet.channel)) previous.conflict = true;
-    return [{ actionId: packet.id, subject: row.subject, event: row.event, at: row.at, valid: !!valid }];
+    return [{ ...item, valid: true }];
   });
   return (campaign: string, channel: string, ids: Set<string>, goal: string, holds: Set<string>) => {
     const acquired = new Set<string>(), pending = new Set<string>();
@@ -108,6 +128,7 @@ export function allocation(w: Workspace, productId: string, value: unknown) {
     const coverage = new Map(paidChecks(w, productId, now, actions).map(row => [row.id, row]));
     const billing = new Map(closeoutChecks(tables, productId, actions).map(row => [row.id, row.reason]));
     const latest = latestPerformance(tables.performance.list());
+    const used = distributionUsage(actions, now);
     const experiments = experimentSummary(w, productId).experiments;
     const credit = firstParty(w, productId, tables, actions, now, brief.target?.id ?? brief.motion ?? "product");
     const goals = new Set<string>();
@@ -133,6 +154,10 @@ export function allocation(w: Workspace, productId: string, value: unknown) {
         if (!currentBrief(product, packet.briefHash)) issues.add("brief-changed");
         if (!account || identity(account) !== packet.accountHash || account.suspended || account.takeover ||
           !account.warmupDay || !account.dailyCap || account.risk > maxPlatformReportRisk) issues.add("account-review");
+        if (account) {
+          const capacity = distributionCapacity(used, account);
+          if (!capacity.open) issues.add(capacity.outstanding ? "outstanding-reservation" : "account-capacity");
+        }
         if (!w.simulated && (row.confirmation === "emulator" || packet.scenario || row.rehearsalEstimate)) {
           issues.add("rehearsal-evidence");
           return [];

@@ -20,7 +20,7 @@ const commands = [
   "mail-verify", "mail-draft", "mail-send", "mail-poll", "mail-review",
   "board", "apollo-search", "apollo-match", "credits", "apollo-profile", "apollo-reconcile",
   "simulate-publish", "social-metrics", "community-seed", "community-pull", "community-inbox",
-  "community-link", "community-draft", "community-release", "ad-results",
+  "community-link", "community-draft", "community-release", "ad-results", "paid-close", "allocation", "field-proof",
   "press-watch", "visibility", "experiment", "opportunity", "opportunities", "agenda", "outcomes",
   "search-performance", "retention", "research-review", "organization-routes", "attribute", "analytics", "lockdown", "unlock", "stage", "stage-source", "attest", "performance",
 ];
@@ -55,6 +55,16 @@ function expand(input, prior) {
     const value = lookup(prior, input.$from);
     assert.ok(["number", "boolean", "string"].includes(typeof value), "Select one prior scalar");
     return value;
+  }
+  if (Object.hasOwn(input, "$field")) {
+    const { $field, ...updates } = input;
+    assert.ok(["create", "contact", "permission", "street", "venue"].includes($field), "Use a fictional field record");
+    const file = join(root, "resources/field-proof.json");
+    assert.equal(realpathSync(file), file);
+    const allowed = $field === "permission" ? ["preview", "reviewer"] :
+      $field === "venue" || $field === "street" ? ["observedAt", "preview"] : [];
+    assert.ok(Object.keys(updates).every(key => allowed.includes(key)), "Only review fields can change");
+    return { ...parse(file)[$field], ...expand(updates, prior) };
   }
   if (Object.hasOwn(input, "$fixture")) {
     assert.match(input.$fixture, /^(?:launch|motions|targets|video)\/[a-z0-9-]+\.json$/);

@@ -1,7 +1,7 @@
 // spec/engine/index.md, "Story: Measure acquisition"
 // spec/engine/index.md, "Reconcile a provider stop and the final bill for a paid placement"
 import { Schema as S } from "effect";
-import { invoiceProgress, paidObservation as timely, paidReviewIssue, validDelivery } from "../gen/engine.ts";
+import { deliveryProgress, invoiceDelivery, invoiceProgress, paidObservation as timely, paidReviewIssue, validDelivery } from "../gen/engine.ts";
 import { active } from "./authority.ts";
 import { distributionSource } from "./distribution-check.ts";
 import type { Workspace } from "./engine.ts";
@@ -90,8 +90,14 @@ function check(tables: Tables, event: RecordInput, target: Placement, now: numbe
     if (!validDelivery(target.begins, end, event.lastDeliveryAt ?? 0, target.lastDeliveryAt ?? 0)) {
       holds.push("Check the last delivery against launch, coverage and known activity");
     }
-    if (!invoiceProgress(channel === "newswire", event.totalCents, target.invoiceCents ?? 0, target.invoiceThrough ?? 0,
-      event.through, event.final, target.final)) holds.push("Review the cumulative amount, billing coverage and finality");
+    // spec/engine/index.md, "Correct an ad delivery time without recounting spend"
+    const wire = channel === "newswire";
+    const cost = target.invoiceCents ?? 0, through = target.invoiceThrough ?? 0;
+    const later = deliveryProgress(target.begins, end, event.lastDeliveryAt ?? 0, target.lastDeliveryAt ?? 0);
+    if (!invoiceProgress(wire, event.totalCents, cost, through, event.through, event.final, target.final) &&
+        !invoiceDelivery(wire, event.totalCents, cost, through, event.through, event.final, target.final, later)) {
+      holds.push("Review the cumulative amount, billing coverage and finality");
+    }
     const owner = tables.adReceipts.claims.find(fingerprint(["invoice", event.invoiceRef]));
     if (owner && owner !== fingerprint(target.binding)) holds.push("Invoice already belongs to another placement");
   } else if (channel === "newswire" || end < Math.max(target.lastDeliveryAt ?? 0, target.stoppedAt ?? 0)) {

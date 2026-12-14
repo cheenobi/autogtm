@@ -1,5 +1,5 @@
 import { once } from "node:events";
-import { createServer } from "node:http";
+import { createServer, type IncomingHttpHeaders } from "node:http";
 import { createEmulatorControlClient } from "vibestack/emulate";
 import { expect, it, onTestFinished } from "vitest";
 import { apolloPerson as person, maskedApolloProfile } from "../../../emulators/.shared/gtm/fixtures/provider-responses.ts";
@@ -101,41 +101,34 @@ it("paginates and separates the professional's location from company headquarter
 });
 
 // spec/engine/index.md, "Story: Enrich a contact"
-it("sends only the documented POST query parameters without authentication and ignores extra contact data", async () => {
+it("omits request details from emulator logs and ignores extra contact data", async () => {
   const { service, control } = await rehearsal();
   const profile = { ...person, personal_emails: ["private@personal.example"], phone_numbers: ["5550100000"] };
   await control.armFault({ path: search, status: 200, body: { people: [profile] } });
   expect(await apolloSearch(query, service)).toEqual([{ ...expected, verified: false }]);
   const [request] = await control.requests();
   expect(request).toMatchObject({ method: "POST", path: search });
-  expect(request.query).toEqual({ "person_titles[]": "Founder", "q_organization_domains_list[]": "orbit.example", page: "1", per_page: "25" });
-  expect(request.body).toBeUndefined();
   await control.armFault({ path: match, status: 200, body: { person: profile } });
   expect(await apolloEnrich(id, service)).toEqual({ ...expected, verified: true, email: "avery@orbit.example" });
   const [enrichment] = await control.requests();
   expect(enrichment).toMatchObject({ method: "POST", path: match });
-  expect(enrichment.query).toEqual({ id, reveal_personal_emails: "false", reveal_phone_number: "false",
-    run_waterfall_email: "false", run_waterfall_phone: "false" });
-  expect(enrichment.body).toBeUndefined();
-  for (const { headers } of [request, enrichment]) {
-    expect(headers["content-type"]).toBe("application/json");
-    expect(headers["content-length"]).toBe("0");
-    expect(headers["cache-control"]).toBe("no-cache");
-    expect(Object.keys(headers)).not.toContain("x-api-key");
-    expect(Object.keys(headers)).not.toContain("authorization");
+  for (const row of [request, enrichment]) {
+    expect(row.query).toEqual({});
+    expect(row.headers).toEqual({});
+    expect(row.body).toBeUndefined();
   }
 });
 
 // spec/engine/index.md, "Story: Enrich a contact"
 it("preserves repeated arrays and business punctuation on the wire with empty POST bodies", async () => {
-  const requests: { verb: string; url: string; size: number }[] = [];
+  const requests: { verb: string; url: string; size: number; headers: IncomingHttpHeaders }[] = [];
   const server = createServer((req, res) => {
     let size = 0;
     req.on("data", (chunk: Buffer) => { size += chunk.length; });
     req.on("end", () => {
-      requests.push({ verb: req.method ?? "", url: req.url ?? "", size });
+      requests.push({ verb: req.method ?? "", url: req.url ?? "", size, headers: req.headers });
       res.writeHead(200, { "content-type": "application/json" });
-      res.end(JSON.stringify(requests.length === 1 ? { people: [person] } : { person }));
+      res.end(JSON.stringify(req.url?.startsWith(search + "?") ? { people: [person] } : { person }));
     });
   });
   server.listen(0, "127.0.0.1");
@@ -168,6 +161,20 @@ it("preserves repeated arrays and business punctuation on the wire with empty PO
       ["run_waterfall_email", "false"], ["run_waterfall_phone", "false"],
     ]);
     for (const value of [person.email, person.name]) expect(decodeURIComponent(second.search)).not.toContain(value);
+    await apolloSearch(query, local);
+    const defaults = new URL(requests[2].url, local.origin);
+    expect(requests[2]).toMatchObject({ verb: "POST", size: 0 });
+    expect(defaults.pathname).toBe(search);
+    expect([...defaults.searchParams]).toEqual([
+      ["person_titles[]", "Founder"], ["q_organization_domains_list[]", "orbit.example"], ["page", "1"], ["per_page", "25"],
+    ]);
+    for (const { headers } of requests) {
+      expect(headers["content-type"]).toBe("application/json");
+      expect(headers["content-length"]).toBe("0");
+      expect(headers["cache-control"]).toBe("no-cache");
+      expect(Object.keys(headers)).not.toContain("x-api-key");
+      expect(Object.keys(headers)).not.toContain("authorization");
+    }
   } finally {
     server.close();
     await once(server, "close");

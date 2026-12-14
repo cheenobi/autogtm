@@ -36,7 +36,9 @@ function route(channel: string) {
     channel === "email" ? "reviewed email" : "operator interface";
   const localServices = ["marketing", ...(linked ? [local] : []), ...(nativeComments ? ["community"] : []),
     ...(channel === "facebook" ? ["page-reels"] : []), ...(channel === "email" ? ["mail"] : [])];
-  const commands = readOnly ? ["research"] : paid ? ["distribution", "action", "reconcile", ...(channel.endsWith("-ads") ? ["ad-results"] : [])] :
+  const commands = readOnly ? ["research"] : paid ? ["distribution", "action", "reconcile",
+    ...(channel.endsWith("-ads") ? ["ad-results", "paid-close", "allocation"] : ["paid-close"])] :
+    channel === "creators" || channel === "partners" ? ["plan", "action", "contact-review", "attest", "field-proof"] :
     channel === "email" ? ["campaign-preview", "mail-verify", "mail-draft", "mail-send", "mail-poll"] :
       linked ? [channel === "linkedin" ? "member-share" : "deliver",
         ...(channel === "linkedin" ? [] : ["social-metrics"]), ...(nativeComments ? ["community-pull", "community-release"] : ["social-triage"])] :
@@ -65,7 +67,8 @@ export function interfaces(channel?: string) {
       { route:"Assistant", commands:["tools", "tools-http", "chat-review"], sharing:"A connected client can receive approved material. A review session returns advice only." },
       { route:"Apollo", commands:["apollo-search", "apollo-match"], sharing:"A live search shares filters. An approved enrichment can consume credits. A match grants no outreach authority." },
       { route:"Gmail", commands:["mail-verify", "mail-draft", "mail-send", "mail-poll"], sharing:"Local MIME stays on disk. Provider drafts upload content. Only a separate release can send. Sent verification cannot establish inbox delivery." },
-      { route:"Placement", commands:["distribution", "ad-results"], sharing:"The operator can incur real charges at the provider. A browser estimate is synthetic." },
+      { route:"Field evidence", commands:["field-proof"], sharing:"Local evidence and follow-up checks only. Operator testimony cannot activate a placement or authorize payment." },
+      { route:"Placement", commands:["distribution", "ad-results", "paid-close", "allocation"], sharing:"The operator can incur real charges at the provider. A browser estimate is synthetic." },
     ],
     channels: visible.map(route),
   };
