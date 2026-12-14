@@ -10,6 +10,7 @@ import { parse, requireThat } from "./ledger.ts";
 import { id, type Action, type Tables } from "./records.ts";
 import { adMeasurement, latestPerformance } from "./measurements.ts";
 import { reserved } from "./spending.ts";
+import { chargeable } from "./paid-guard.ts";
 
 const command = S.Union([
   S.Struct({ op: S.Literal("preview"), plan: distributionPlan }),
@@ -32,7 +33,7 @@ export function distributionEntries(tables: Tables, rows: Action[], at: number, 
       return [];
     }
     if (!source) {
-      if ((!selected || selected === packet.id) && !placementRequired(simulated, !!packet.amountCents, false)) {
+      if ((!selected || selected === packet.id) && !placementRequired(simulated, chargeable(simulated, packet), false)) {
         invalid.push({ actionId: packet.id, holds: ["Prepare and verify the live placement through distribution"] });
       }
       return [];
