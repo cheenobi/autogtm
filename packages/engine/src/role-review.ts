@@ -3,6 +3,7 @@ import { Schema as S } from "effect";
 import { roleReviewAllowed, roleReviewChoice, roleReviewFinding, roleReviewResult } from "../gen/engine.ts";
 import { active } from "./authority.ts";
 import type { Workspace } from "./engine.ts";
+import { findingStatus, mention, roleDescription } from "./job-excerpts.ts";
 import { safeJobText as safe } from "./job-privacy.ts";
 import { jobWatch, watchAuthority } from "./job-watch.ts";
 import { requireThat } from "./ledger.ts";
@@ -41,19 +42,17 @@ function preferences(value: unknown) {
 }
 
 function finding(preference: string, requested: readonly string[], field: string, excerpt?: string, contrary = false) {
-  const uncertain = field === "description" && /\b(?:no|never|not|without|excluding|don['’]t|doesn['’]t)\b/iu.test(excerpt ?? "");
-  return { preference, requested, field, status: roleReviewFinding(!!excerpt, contrary, uncertain), excerpt: excerpt ?? null };
+  const status = field === "description" ? findingStatus(excerpt) : roleReviewFinding(!!excerpt, contrary, false);
+  return { preference, requested, field, status, excerpt: excerpt ?? null };
 }
 
 function explain(job: Opening, input: Request) {
-  const heading = [job.title, job.department, job.location].filter(Boolean).join(" · ") + " · ";
-  const description = job.fact.startsWith(heading) ? job.fact.slice(heading.length) : "";
+  const description = roleDescription(job);
   const title = input.roles.find(role => phrase(role).test(job.title));
   const checks = [finding("role", input.roles, "title", title ? job.title : undefined)];
-  const sentences = description.split(/(?<=[.!?])\s+/u);
   for (const skill of input.skills ?? []) {
     const pattern = phrase(skill);
-    const line = sentences.find(s => pattern.test(s));
+    const line = mention(description, s => pattern.test(s));
     checks.push(finding("skill", [skill], "description", line));
   }
   if (input.locations) {

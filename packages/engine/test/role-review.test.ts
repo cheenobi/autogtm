@@ -85,6 +85,85 @@ it("quotes the saved description, waits for a choice and passes only its identif
   expect(w.tables(product).actions.list()).toEqual([]);
 }, 60_000);
 
+// spec/engine/index.md, "Keep the same watched posting private across revisions"
+// spec/engine/index.md, "Story: Qualify a job, recruiting mandate or compute deal"
+it("retains a late Ashby duty across private paragraphs for review and an unsubmitted application", async () => {
+  const control = createEmulatorControlClient(server.origin);
+  for (const item of rehearsal.attest) w.run(product, "attest", item);
+  const jobUrl = "https://jobs.ashbyhq.com/example/docs";
+  const duty = "Build tutorials & maintain code samples.";
+  const descriptionPlain = [
+    "Our team has many offices worldwide. ".repeat(36), "What you’ll do",
+    "Build a package for private@example.test.", "Use the access key opaque-fixture.",
+    "Write to 123 Main Street for details.", duty, "Build an exercise with job\u0001hidden data.",
+    "Use a link at https://site.example/apply.", "Applicants of every gender are welcome.",
+    "Contact 6123 4567 for details.", "Read the privacy notice for candidate rights.",
+  ].join("\n\n");
+  const sample = { jobUrl, applyUrl: jobUrl + "/application", isListed: true, title: job.title, descriptionPlain };
+  const selected = { ...scan, boards: [{ ...board, provider: "ashby" }], skills: ["tutorials", "code samples"] };
+  const arm = (descriptionHtml: string) => control.armFault({ path: "/posting-api/job-board/example",
+    status: 200, body: { jobs: [{ ...sample, descriptionHtml }] } });
+  await arm("<p>Contact another@example.test.</p>");
+  const watched = await jobWatch(w, product, selected);
+  if (watched.op !== "scan") throw new Error("Missing board scan");
+  const [opening] = watched.employers[0].sources[0].openings;
+  expect(opening.fact).toBe(job.title + " · " + duty);
+  expect(opening.signals.skills).toEqual(selected.skills);
+  const reads = await control.state();
+  const review = await roleReview(w, product, { watches: [scan.id], roles: ["Engineer"],
+    skills: selected.skills, choose: opening.digest });
+  expect(review.suggestions[0].descriptionExcerpt).toBe(duty);
+  expect(review.application).toEqual({ watch: scan.id, posting: jobUrl });
+  const { applicant, matrix } = file(rehearsal.application);
+  const result = await application(w, product, { ...review.application, applicant, matrix });
+  expect(result).toMatchObject({ op: "preview", acknowledged: false });
+  expect(result.packet.draft.letter).toContain("Build tutorials");
+  expect(await control.state()).toEqual(reads);
+  await arm("<p>Contract only. Contact withheld@example.test.</p>");
+  const excluded = await jobWatch(w, product, { ...selected, id: "filtered", exclude: ["contract"] });
+  expect(excluded).toMatchObject({ summary: { current: 1, openings: 0 } });
+  const stored = w.store.db.prepare("SELECT data FROM documents").all();
+  expect(JSON.stringify([watched, review, result, excluded, stored])).not.toMatch(
+    /opaque-fixture|private@|another@|withheld@|Main Street|6123|gender|site\.example|candidate rights|worldwide|hidden data|<p>|Contract only/u);
+  expect(w.tables(product).opportunities.list()).toEqual([]);
+}, 60_000);
+
+// spec/engine/index.md, "Keep the same watched posting private across revisions"
+it("keeps only literal HTML duties and refuses negated, heading-only or cross-sentence claims", async () => {
+  const control = createEmulatorControlClient(server.origin);
+  for (const item of rehearsal.attest) w.run(product, "attest", item);
+  const content = [
+    "<p>Build <strong>tutorials</strong> &amp; maintain code samples.</p>",
+    "<p>Use Java. No Java required.</p><p>Experience with tutorials is not required.</p>",
+    "<script>Build malicious examples.</script><p>Write <a href='mailto:x@example.test'>private letters</a>.</p>",
+    "<p>Use tools with an embedded &#64; handle.</p><p>Use private details and a secret credential.</p>",
+  ].join("");
+  const arm = () => control.armFault({ path, status: 200, body: {
+    jobs: [{ ...job, content, departments: [{ name: "Kotlin" }] }], meta: { total: 1 },
+  } });
+  await arm();
+  const watched = await jobWatch(w, product, scan);
+  if (watched.op !== "scan") throw new Error("Missing observation");
+  const [opening] = watched.employers[0].sources[0].openings;
+  expect(opening.fact).toContain("Build tutorials & maintain code samples.");
+  expect(opening.fact).not.toMatch(/[<>\p{Cc}\p{Cf}]|malicious|private letters|embedded|credential|mailto|handle/u);
+  const input = { watches: [scan.id], roles: [job.title], skills: ["Documentation", "Kotlin", "Java", "tutorials", "code samples"] };
+  const reviewed = await roleReview(w, product, input);
+  expect(reviewed.suggestions).toEqual([]);
+  const checks = reviewed.needsReview[0].checks;
+  expect(checks.map(item => item.status)).toEqual(["matched", "unknown", "unknown", "unknown", "unknown", "matched"]);
+  expect(checks[3].excerpt).toBe("No Java required.");
+  const applicationInput = { ...file(rehearsal.application), watch: scan.id };
+  await expect(application(w, product, applicationInput)).rejects.toThrow(/attestation|requirement/);
+  for (const [index, skill] of ["Documentation", "Kotlin", "Java", "tutorials", "samples Use"].entries()) {
+    await arm();
+    const filtered = await jobWatch(w, product, { ...scan, id: "watch-" + index, skills: [skill] });
+    expect(filtered).toMatchObject({ summary: { current: 1, openings: 0 } });
+  }
+  const stored = w.store.db.prepare("SELECT data FROM documents").all();
+  expect(JSON.stringify(stored)).not.toMatch(/malicious|private letters|embedded|credential|mailto|<strong>|<script>/u);
+}, 60_000);
+
 it("separates board regions and checks location independently of remote work", async () => {
   await jobWatch(w, product, file("examples/motions/watch-eu.json"));
   const result = await roleReview(w, product, several);

@@ -6,6 +6,7 @@ import { startBoardsEmulator } from "./boards-emulator.ts";
 import { discoverJobs, type BoardSnapshot } from "./boards.ts";
 import { day } from "./contacts.ts";
 import type { Workspace } from "./engine.ts";
+import { findingStatus, mention, roleDescription, roleExcerpt } from "./job-excerpts.ts";
 import { safeJobText } from "./job-privacy.ts";
 import { fingerprint, parse, requireThat } from "./ledger.ts";
 import { watchedId, watchedOpportunity } from "./opportunities.ts";
@@ -86,12 +87,12 @@ function plan(input: Plan) {
 // spec/engine/index.md, "Keep the same watched posting private across revisions"
 function screening(board: Source, query: Plan, exclusions: string[]) {
   const terms = [...exclusions, ...(query.exclude ?? [])].map(folded).filter(Boolean);
-  return (value: string) => {
+  return (value: string, description: string) => {
     const raw = folded(board.employer + " " + value);
     const aliases = raw.replace(/\bon site\b/gu, "onsite").replace(/\b(full|part)time\b/gu, "$1 time").replace(/\bintern\b/gu, "internship");
     const excluded = terms.some(term => (" " + raw + " ").includes(" " + term + " ") ||
       (" " + aliases + " ").includes(" " + term + " "));
-    return { excluded, withheld: restricted(value) };
+    return { excluded, excerpt: excluded ? "" : roleExcerpt(description, query.skills ?? []) };
   };
 }
 
@@ -104,8 +105,8 @@ function clean(job: BoardSnapshot["jobs"][number], context?: NonNullable<BoardSn
   })) return;
   const department = field(job.department);
   const location = field(job.location);
-  const excerpt = context?.screening?.withheld || context?.screening?.excluded ? null : field(job.evidence.fact);
-  const fact = excerpt ?? [title, department, location].filter(Boolean).join(" · ");
+  const excerpt = field(context?.screening?.excerpt);
+  const fact = [title, department, location, excerpt].filter(Boolean).join(" · ");
   return { id: job.id, title, url: job.url, applyUrl: job.applyUrl, postedAt: job.postedAt, updatedAt: job.updatedAt,
     department, location, workplace: field(context?.workplace), employment: field(context?.employment), country: field(context?.country), fact };
 }
@@ -119,7 +120,8 @@ function signals(job: Job, query: Plan, observedAt: string, excluded: boolean) {
   const workplaces = match(query.workplaces, place);
   const locations = match(query.locations, location);
   const employment = match(query.employment, contract);
-  const skills = match(query.skills, job.fact);
+  const description = roleDescription(job);
+  const skills = query.skills?.filter(skill => findingStatus(mention(description, line => contains(line, skill))) === "matched") ?? [];
   const current = [job.postedAt, job.updatedAt].every(date => !date || Date.parse(date) <= Date.parse(observedAt));
   const matched = watchMatch(current, !!roles.length, !query.workplaces || !!workplaces.length, !query.locations || !!locations.length,
     !query.employment || !!employment.length, skills.length === (query.skills?.length ?? 0), excluded);
@@ -210,7 +212,8 @@ function report(watch: Watch, motion: string, exclusions: string[], history: Eve
     const { last, baseline } = watch.sources[i];
     const { status } = authority(board, last);
     const matches = baseline?.entries.filter(item => item.matched) ?? [];
-    const screened = matches.filter(row => watchScreen(required, row.excluded !== undefined, row.excluded === true));
+    const screened = matches.filter(row => watchScreen(required, row.excluded !== undefined, row.excluded === true) &&
+      (!selection.skills || signals(row.job, selection, last.observedAt, false).matched));
     const openings = status === "current" ? screened.map(({ key, job, firstSeenAt, change }) => {
       const digest = fingerprint([id, revision, key, job, last.digest]);
       return { key, digest, change, firstSeenAt, observedAt: last.observedAt, ...job,
@@ -218,7 +221,7 @@ function report(watch: Watch, motion: string, exclusions: string[], history: Eve
         select: { op: "select" as const, id, key, digest } };
     }) : [];
     return { ...board, status, last, lastCompleteAt: baseline?.reading.observedAt ?? null, lastMatched: matches.length, openings,
-      ...(matches.length !== screened.length ? { refresh: "Rescan to check exclusions before redaction." } : {}) };
+      ...(matches.length !== screened.length ? { refresh: "Rescan to check exclusions and skill evidence." } : {}) };
   });
   const employers = [...new Set(boards.map(row => row.employer))].map(employer => ({
     employer, sources: boards.filter(row => row.employer === employer),

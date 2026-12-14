@@ -2267,6 +2267,97 @@ pure def lawNoBillingWithoutOwner(wire: bool, exceeded: bool, stopped: str, disc
   paidReviewIssue(wire, false, exceeded, stopped, discrepant, hasBill) == "payment-owner"
 ```
 
+### Review a bounded incremental campaign trial
+
+Review one existing campaign at a time. Keep every decision read-only.
+Use its approved audience, supported ad channels and consistent acquisition
+goal. Only an identified first-party signup, activation or net sale backed
+by a reviewed event counts toward that goal. Attribute a subject once to
+its earliest acquisition channel and campaign in the product. Hold tied
+attribution across channels or campaigns. Exclude anonymous, manual,
+immature and fully refunded results. Use a fourteen-day maturity window
+for provider stops and for credited outcomes.
+
+Require a complete reviewed ad statement, a verified stop and a matching
+final bill covering delivery. Exclude estimates. Keep unknown cost,
+delivery and dependent results unknown. Flag contradictory evidence,
+zero cost or delivery, changed accounts and changed product briefs.
+A registered experiment stop or unresolved sample on the same campaign
+and channel blocks that trial. Historical attribution does not establish
+incremental lift.
+
+Apply F59 campaign health, billing, queue and pause controls. Count STOP
+against distinct delivered direct recipients, never impressions. A
+campaign without direct deliveries has no measured STOP rate. Preserve
+the F59 halt and Wilson sample rules. For additional spend review, hold
+at the source allocator's stricter three percent STOP threshold. Require
+the policy minimum CPA sample in reviewed impressions per ad channel.
+Round observed unit cost and displayed risk upward. Use the policy target
+as the trial ceiling and distinguish a breach of the hard CPA limit.
+
+Deduct UTC daily and monthly charges including holds, then pending draft
+and approval ceilings across the product. Each campaign review is a
+separate scenario sharing that headroom. Without recorded allocation
+weights, start from zero incremental spend. Reserve at least thirty
+percent. Divide the remaining allowance equally among configured paid
+channels and apply the F59 step bound from zero. Round dollar amounts
+down to whole USD cents. Limit each proposal by the per-task cap and its
+largest verified placement. Leave every held portion, provider minimum
+shortfall and rounding remainder unassigned. A proposal needs a new
+distribution review and conveys no spending authority.
+
+```quint
+pure def allocationMature(occurred: int, nowAt: int): bool =
+  occurred > 0 and nowAt - occurred >= 1209600000
+
+pure def allocationGoal(goal: str, expected: str): bool =
+  (goal == "signup" or goal == "activation" or goal == "sale") and (expected == "" or expected == goal)
+
+pure def allocationStopReady(contacted: int, stopped: int): bool =
+  contacted >= 0 and stopped >= 0 and (stopped == 0 or stopped * 100 < contacted * 3)
+
+pure def allocationAssessment(impressions: int, minimum: int, cents: int, acquired: int,
+    unitCost: int, target: int, ceiling: int): str =
+  if (impressions < minimum) "insufficient-impressions"
+  else if (acquired <= 0) "no-mature-acquisitions"
+  else if (acquired > impressions) "review-attribution"
+  else if (cents <= 0 or unitCost <= 0) "review-cost"
+  else if (unitCost > ceiling) "cpa-over-limit"
+  else if (unitCost > target) "cpa-above-target"
+  else "review"
+
+pure def allocationShare(channels: int, maxStep: int): int =
+  if (channels <= 0 or maxStep <= 0) 0
+  else if (7000 / channels < maxStep) 7000 / channels else maxStep
+
+pure def allocationTrial(ready: bool, portion: int, perTask: int, largest: int): int =
+  if (not(ready) or portion <= 0 or perTask <= 0 or largest <= 0) 0
+  else if (portion <= perTask and portion <= largest) portion
+  else if (perTask <= largest) perTask else largest
+
+pure def allocationFloor(channel: str, cents: int): bool =
+  if (channel == "linkedin-ads") cents >= 10000
+  else if (channel == "tiktok-ads") cents > 5000 else cents > 0
+
+pure def lawAllocationNoPrematureCredit(occurred: int, nowAt: int): bool =
+  allocationMature(occurred, nowAt) implies nowAt >= occurred + 1209600000
+
+pure def lawAllocationNoStoppedTrial(contacted: int, stopped: int): bool =
+  (contacted > 0 and stopped * 100 >= contacted * 3) implies not(allocationStopReady(contacted, stopped))
+
+pure def lawAllocationStepBound(channels: int, maxStep: int): bool =
+  maxStep >= 0 implies allocationShare(channels, maxStep) <= maxStep
+
+pure def lawAllocationHold(portion: int, perTask: int, largest: int): bool =
+  allocationTrial(false, portion, perTask, largest) == 0
+
+pure def lawAllocationBounded(ready: bool, portion: int, perTask: int, largest: int): bool =
+  allocationTrial(ready, portion, perTask, largest) > 0 implies
+    (ready and allocationTrial(ready, portion, perTask, largest) <= portion
+      and allocationTrial(ready, portion, perTask, largest) <= perTask
+      and allocationTrial(ready, portion, perTask, largest) <= largest)
+```
+
 ### Check the placement device before offering a handoff
 
 For an approved placement that is due on a device, inspect its own
@@ -3741,6 +3832,20 @@ the decision from this check survives. Never retain a raw body or quote
 a withheld description in watch state, changes or proposals. A prior
 reading without this check needs a refresh when exclusions apply.
 Redaction cannot turn an exclusion into a match.
+
+After checking the whole posting, extract at most 600 characters of
+complete, public role sentences from one description. Skip introductory
+copy, links, private or protected details, credentials, markup and
+unsafe sentences. Keep safe duties and qualifications even when adjacent
+paragraphs are withheld. Prefer explicit qualifications, requested
+skills and possible negations. Preserve selected wording and source
+order. Do not stitch fragments into a new claim. An excluded description
+supplies no excerpt. A posting with no usable description supplies no
+skill evidence or application text. Title, location and department
+are never skill proof. Treat a possible negation as unknown even when
+the same skill appears elsewhere. An applicant must quote within
+one affirmative sentence and may not turn a negated phrase into a
+requirement.
 
 Within one product, retain the provider, case-insensitive board, region
 (default global) and provider posting ID on a watched opportunity. A new

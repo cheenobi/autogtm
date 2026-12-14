@@ -6,6 +6,7 @@ import { evidence } from "./agents.ts";
 import { active } from "./authority.ts";
 import { day } from "./contacts.ts";
 import type { Workspace } from "./engine.ts";
+import { findingStatus, mention, roleDescription } from "./job-excerpts.ts";
 import { safeJobText as safe } from "./job-privacy.ts";
 import { jobWatch, watchAuthority } from "./job-watch.ts";
 import { fingerprint, requireThat } from "./ledger.ts";
@@ -43,7 +44,8 @@ function matrix(tables: Tables, productId: string, input: Request, description: 
   return input.matrix.map(item => {
     const quote = item.requirement;
     const key = fold(quote);
-    const quoted = safe(quote) && !!key && !seen.has(key) && description.includes(quote) && contains(description, quote);
+    const line = mention(description, sentence => sentence.includes(quote) && contains(sentence, quote));
+    const quoted = safe(quote) && !!key && !seen.has(key) && findingStatus(line) === "matched";
     seen.add(key);
     if (item.kind === "gap") {
       requireThat(applicationEvidence(item.kind, quoted, false, false), "Quote a distinct, exact requirement from the current description");
@@ -56,7 +58,8 @@ function matrix(tables: Tables, productId: string, input: Request, description: 
     const attested = approval.supported && approval.origin === "attested" && "reviewer" in approval && approval.reviewer === input.applicant &&
       approval.at !== undefined && approval.at >= (product.revised ?? product.created) && approval.at <= now;
     const anchored = /\p{L}/u.test(item.topic) && !/^(and|or|an|as|of|in|on|to|for|with|the|from|at|is|my|our|we)$/u.test(fold(item.topic))
-      && contains(quote, item.topic) && contains(fact, item.topic);
+      && contains(quote, item.topic) && contains(fact, item.topic) &&
+      findingStatus(mention(description, sentence => contains(sentence, item.topic))) === "matched";
     requireThat(applicationEvidence(item.kind, quoted, anchored, attested),
       "Check the exact posting excerpt, shared topic and applicant's dated attestation for this brief");
     return { kind: item.kind, requirement: quote, experience: item.experience, topic: item.topic, approval: fingerprint(approval) };
@@ -141,10 +144,10 @@ export async function application(w: Workspace, productId: string, value: unknow
     const observedOn = job.observedAt.slice(0, 10);
     requireThat(revisionHash(latest.brief, latest.revision) === brief && saved && typeof saved === "object" &&
       "revision" in saved && saved.revision === watch.revision && observedOn === today, "Brief or observation changed. Refresh the watch.");
-    const heading = [job.title, job.department, job.location].filter(Boolean).join(" · ") + " · ";
-    requireThat(job.fact.startsWith(heading) && [job.fact, board.employer, job.title].every(safe),
+    const description = roleDescription(job);
+    requireThat(description && [job.fact, board.employer, job.title].every(safe),
       "Use a posting with a public role description free of sensitive details");
-    const items = matrix(tables, productId, input, job.fact.slice(heading.length), now);
+    const items = matrix(tables, productId, input, description, now);
     const facts = items.flatMap(item => item.experience ? [item.experience] : []);
     const prior = tracked(tables, { provider: board.provider, board: board.board, region: board.region,
       id: job.id, url: job.url, applyUrl: job.applyUrl, title: job.title }, today, selected.campaign);
