@@ -450,7 +450,7 @@
         "851c8e6d8673"
       ],
       "Story: Review an action before release / Identify the execution route and evidence for each action": [
-        "d297b94df46e",
+        "ce58a0657406",
         "843b1e54e79b"
       ],
       "Story: Review an action before release / Review a reserved packet in a private browser": [
@@ -530,7 +530,7 @@
         "75246756370c"
       ],
       "Story: Measure acquisition / Review first-party outcomes against confirmed delivery": [
-        "d4616bc73cda",
+        "180670eddc9e",
         "b2413c4198a0"
       ],
       "Story: Measure acquisition / Measure returns and repeat purchases after reviewed signups": [
@@ -550,7 +550,7 @@
         "459a98912a6b"
       ],
       "Story: Measure acquisition / Reconcile a provider stop and the final bill for a paid placement": [
-        "a1762a11932b",
+        "73a5010f9032",
         "8382b2ee0206",
         "90161567d049"
       ],
@@ -560,7 +560,7 @@
         "572069f6bb44"
       ],
       "Story: Measure acquisition / Review field evidence without releasing funds": [
-        "4d6b82b0c6da",
+        "d0ddbcbe7b7e",
         "389ce4895640"
       ],
       "Story: Measure acquisition / Close a due venue audit with separate evidence": [
@@ -568,7 +568,7 @@
         "8369f8f1bc62"
       ],
       "Story: Measure acquisition / Review a bounded incremental campaign trial": [
-        "5505da745309",
+        "3074f6400524",
         "91e2d1cf9cc7"
       ],
       "Story: Measure acquisition / Check the placement device before offering a handoff": [
@@ -609,11 +609,11 @@
         "fcbb65d563e4"
       ],
       "Story: Qualify a deal / Review the current qualification before contacting a candidate or customer": [
-        "d9d905f03b50",
+        "b08b2b69be6e",
         "e24f57efdebe"
       ],
       "Story: Qualify a deal / Inspect pipeline progress from stored opportunities": [
-        "3f2e35bf6bbd",
+        "1c190c8a435c",
         "697570fa113a",
         "c93027119c93"
       ],

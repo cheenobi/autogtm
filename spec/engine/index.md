@@ -1012,19 +1012,13 @@ pure val eval_witness_sometimesRecovered = (("approve", true), ("reserve", true)
 
 ### Identify the execution route and evidence for each action
 
-Each action's evidence label is, first match wins: withheld once erased,
-cancelled, check provider history while reserved or uncertain, awaiting
-release before confirmation, then a human attestation, or the source
-recorded at confirmation: a Gmail Sent copy, a provider receipt, a browser
-rehearsal, operator evidence, or source unrecorded. A simulation shows a
-simulated Sent copy or an emulated receipt instead.
-
-A provider receipt comes only from a service channel: X, Instagram,
-Facebook, Bluesky, Mastodon, YouTube, TikTok, Threads, LinkedIn or
-Pinterest, never Craigslist or Hacker News. A social receipt is trusted
-only when confirmed, not erased and never promoted by a later metrics read.
-Review commands for field evidence, provider stops, invoices and ad trials
-grant no authority.
+First match wins: withheld once erased, cancelled, check provider history
+while Reserved or Uncertain, awaiting release until Confirmed, human
+attestation, then the source (a Sent copy, else a service, local browser or
+operator): Gmail Sent copy, provider receipt, operator evidence or unrecorded;
+simulation shows a simulated copy, emulated receipt or browser rehearsal. Only
+a service network, never Craigslist or Hacker News, gives a receipt, trusted
+only confirmed, unerased and not promoted by metrics.
 
 ```quint
 pure def socialReceiptTrusted(phase: str, receipt: bool, erased: bool, promoted: bool): bool =
@@ -1481,18 +1475,13 @@ pure def lawNoUnverifiedIncrementality(closed: bool, complete: bool, control: in
 
 ### Review first-party outcomes against confirmed delivery
 
-Each source reports only its own outcomes: product events from the product,
-meetings from the CRM, sales and refunds from billing, hiring stages for job
-and recruiting work, and commitments and funding for a fundraise. An outcome
-counts only on an exact, confirmed, unerased action, after its verification
-and not in the future. Sales, refunds, commitments and funding carry
-positive USD cents and other outcomes carry none. A refund belongs to its
-sale, follows it and never takes the refunded total above it.
-
-Credit an acquisition to the direct contact, else to an identified
-first-party subject, else to the converting publication when no subject was
-observed at all. A subject never duplicates a direct contact, and a retained
-or referral subject needs consent.
+Sources report only their own outcomes: product events, CRM meetings, billing
+sales and refunds, job or recruiting stages, fundraise commitments and funding,
+on an exact, confirmed, unerased action after verification, not in the future.
+Only money outcomes carry USD cents, all positive; only a refund links its
+sale, no earlier and within its total. Credit the contact, else a separate
+identified subject (signup, activation, sale, hire, funding, or a consented
+retention or referral), else unresolved if any is known, else the publication.
 
 ```quint
 pure def subjectReturn(eventName: str): bool = eventName == "retained" or eventName == "referral"
@@ -1697,19 +1686,13 @@ pure def lawNoReassignedAdBill(occupied: bool, sameOwner: bool): bool =
 
 ### Reconcile a provider stop and the final bill for a paid placement
 
-A stop or billing check follows the confirmation and the covered period,
-comes after the previous check and is not in the future. Each cumulative
-invoice keeps or raises its amount and coverage, stays final once final,
-changes something, and is positive for a wire. A cost increase books only
-the excess over the authorization and earlier costs, so no overrun is
-charged twice.
-
-A stopped ad needs coverage through its stop; otherwise coverage runs to the
-latest of the scheduled end, the stop and the last delivery. A recorded last
-delivery lies within the covered flight and not before earlier evidence.
-Coverage past the stop or higher totals reopen a verified stop. Review
-issues come in order: wrong owner, reopened stop, overrun, discrepancy, then
-a missing invoice for a wire or a stopped ad.
+A check comes no earlier than confirmation and coverage, after the last check
+and never in the future. A cumulative invoice never lowers amount, coverage or
+finality, changes something, is positive for a wire and books only cost above
+both authorization and prior cost. Coverage runs to a stop, else the latest of
+end, stop and a delivery in the flight, not before prior evidence. A recorded
+stop is verified unless later coverage or higher totals reopen it. First issue:
+owner, reopened, overrun, difference, no invoice for a wire or verified stop.
 
 ```quint
 pure def paidObservation(confirmedAt: int, covered: int, checked: int, previous: int, nowAt: int): bool =
@@ -1799,21 +1782,13 @@ pure def lawNoRebillingForTiming(wire: bool, cents: int, priorCost: int, priorTh
 
 ### Review field evidence without releasing funds
 
-A field review needs an operating product, a healthy campaign, an adult
-contact with permission scoped to this channel and campaign, the configured
-audience and no restriction. The observation falls at or after that
-permission, not in the future, and before midnight UTC fourteen days after
-its date.
-
-A creator video needs QA approval, a signed release and spoken, visual and
-native disclosures. An offer is zero, or armed and within the per-task cap
-and the daily and monthly room left after other outstanding offers. A
-decision needs the exact preview, a separate reviewer, fresh and safe input
-and supporting evidence not already claimed.
-
-A review is held when its guards fail; from the deadline a venue is due for
-audit and other work expires; otherwise it is reviewed. A review never
-contacts anyone or authorizes money.
+A review needs an operating product, a healthy campaign, an adult's scoped
+permission, its audience and no restriction, seen between permission and now,
+within 14 days. Creator video needs approval, a release and spoken, visual and
+native labels; an offer is zero or armed within task, daily and monthly room.
+A decision needs the exact preview, a separate reviewer, fresh, safe, unclaimed
+support. Unmet guards hold; then from day 14 venues are audit-due, others
+expire, and before it they are reviewed.
 
 ```quint
 pure def fieldDeadline(observedDay: int): int = observedDay + 14
@@ -1897,20 +1872,13 @@ pure def lawAuditRequiresSupportingEvidence(supported: bool): bool =
 
 ### Review a bounded incremental campaign trial
 
-A trial measures signups, activations or sales matching the campaign's goal
-and credits an outcome only after 14 days. STOPs must stay below 3% of
-contacted recipients. Credit needs independently reviewed evidence dated
-from launch and after any reviewed interval with no impressions. A trial
-needs a free account slot: nothing outstanding and under the daily limit.
-
-The assessment needs the minimum impressions and a mature acquisition, then
-flags more acquisitions than impressions, missing cost, cost per acquisition
-over the hard limit, or above target.
-
-Each paid channel gets an equal share of 70% of the headroom, at most the
-step bound. A ready proposal is the smallest of that share, the per-task cap
-and the largest verified placement; otherwise it is zero. LinkedIn needs at
-least $100, TikTok more than $50, and other channels any positive amount.
+A trial counts goal-matching signups, activations or sales, needs a daily slot
+free with none outstanding and STOPs under 3% of contacts, and credits
+independent evidence from launch, past empty intervals, after 14 days. Flags:
+too few impressions, no mature acquisition, more acquisitions than impressions,
+no cost, CPA over limit, then target, else review. A ready trial takes the
+least of a 70% equal share within the step bound, the task cap and largest
+verified placement, if over $0, at least $100 on LinkedIn, over $50 on TikTok.
 
 ```quint
 pure def allocationEvidence(independent: bool, occurred: int, launch: int, emptyThrough: int): bool =
@@ -2126,10 +2094,8 @@ pure def lawNoAutomaticOffer(motion: str, priorStage: str, cents: int): bool =
 
 ### Review the current qualification before contacting a candidate or customer
 
-Evidence counts from its observation date through its expiry. Outreach
-linked to an opportunity must be direct, with that opportunity ready, matched
-to the contact and not closed. Only product outreach may be direct without a
-linked opportunity.
+Evidence is current from observation through expiry. Linked outreach must be
+direct to a ready, matched, open opportunity; unlinked direct is product only.
 
 ```quint
 pure def currentEvidence(observed: int, today: int, through: int): bool =
@@ -2149,15 +2115,10 @@ pure def lawNeverSolicitClosedDeal(motion: str, direct: bool, ready: bool, match
   not(qualifiedOutreach(motion, direct, true, ready, matched, true))
 ```
 
-A role bound to a board watch needs authoritative, present evidence with the
-same title, posting and application destination, before its cutoff;
-otherwise it is held. A verified, timely application or introduction
-supports later milestones on the same receipt, recorded not in the future,
-but never new outreach.
-
-An unsubmitted recruiting search, with no release or introduction
-attempted, may be refreshed to the exact current reading of the same
-posting when it changed and is unexpired. The refreshed opportunity needs new qualification.
+A watched role needs authoritative, present evidence on the same route before
+its cutoff. The same verified, timely receipt, recorded by now, supports later
+steps, never outreach. An unattempted search refreshes to its posting's exact,
+new, unexpired reading.
 
 ```quint
 pure def hiringWatchReady(bound: bool, authoritative: bool, present: bool, sameRoute: bool, cutoffCovered: bool): bool =
@@ -2188,18 +2149,13 @@ pure def lawRecruitingRefreshRequiresSelection(research: bool, attempted: bool, 
 
 ### Inspect pipeline progress from stored opportunities
 
-A date filter keeps opportunities whose known opening date falls in the
-range. Reach uses only histories that start in research at revision one, not
-in the future, and record every revision in order up to the current one. An
-opportunity at its goal or lost is closed; a review in place is not
-progress; otherwise it is open, lost or advanced. Dated work is past, today,
-within seven days or later.
-
-Only product and compute deals carry sales value (wins, sales and refunds),
-and only fundraising carries capital (commitments and funding). Hiring and
-custom outcomes carry none. A monetary event counts only on a bound,
-confirmed, unerased outreach action with a receipt, occurring after
-verification and not in the future.
+A date filter keeps known openings from its start, before its end. Reach needs
+a history from research at revision one, not in the future, with every
+revision in order up to the current one. Movement is closed at the goal or
+lost, review when unchanged, else open, lost or advanced; dates are past,
+today, soon within a week or later. Only product and compute carry sales
+value, only fundraising capital, on a bound, confirmed, unerased outreach with
+a receipt, from verification, not in the future.
 
 ```quint
 pure def pipelineWindow(filtered: bool, known: bool, opened: int, begin: int, endExclusive: int): bool =
