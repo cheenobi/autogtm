@@ -1,10 +1,10 @@
 {
   "remote": {
-    "include": [".cache/qa-twins/vibestack-websites.tar.gz", ".cache/qa-twins/vibestack-websites.tar.gz.sha256"],
-    "setupInputs": ["pnpm-lock.yaml", "pnpm-workspace.yaml", "package.json", ".npmrc", "pnpmfile.cjs", "patches/**", "emulators/gtm.json.gz", "emulators/gtm.lock.json", "emulators/shared.mjs"],
+    "include": [],
+    "setupInputs": ["pnpm-lock.yaml", "pnpm-workspace.yaml", "package.json", ".npmrc", "pnpmfile.cjs", "patches/**", "emulators/shared.lock.json", "emulators/shared.mjs"],
     "setup": ["pnpm install --frozen-lockfile --prefer-offline", "node emulators/shared.mjs"],
     "env": ["VIBESTACK_QA_TIMEOUT_MS=1200000"],
-    "commands": { "qa:sites": { "watch": true } },
+    "commands": { "qa:sites": { "watch": true }, "qa:twins": { "watch": true } },
     "provision": ["pnpm exec vibestack doctor --install", "sh emulators/provision.sh"],
     "provisionInputs": ["emulators/provision.sh"]
   },

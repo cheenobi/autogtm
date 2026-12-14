@@ -2,7 +2,7 @@
 // spec/engine/index.md, "Story: Attribute replies and honor opt-outs"
 import { createServer, type RequestListener } from "node:http";
 import { expect, it } from "vitest";
-import { instagramAccount, instagramComments, youtubeChannels, youtubeComments } from "../../../emulators/.shared/gtm/fixtures/provider-responses.ts";
+import { instagramAccount, instagramComments, youtubeChannels, youtubeComments } from "../../../emulators/.shared/emulators/gtm/fixtures/provider-responses.ts";
 import { communityReplyFingerprint, pullCommunity, replyCommunity, type CommunityPost } from "../src/community.ts";
 import { socialExamples } from "../src/social-input.ts";
 

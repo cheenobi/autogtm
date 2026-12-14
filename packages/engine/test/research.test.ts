@@ -16,7 +16,7 @@ import { visibility } from "../src/visibility.ts";
 import { setupReview } from "./chat-review-fixture.ts";
 
 const network = await vi.hoisted(async () => {
-  const fixtures = await import("../../../emulators/.shared/gtm/fixtures/research.ts");
+  const fixtures = await import("../../../emulators/.shared/emulators/gtm/fixtures/research.ts");
   const transport = fixtures.researchTransport();
   return { fixtures, ...transport, lookup: vi.fn(transport.lookup), get: vi.fn(transport.get) };
 });

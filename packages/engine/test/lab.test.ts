@@ -8,8 +8,7 @@ import { chromium, type Browser, type Locator, type Page } from "playwright";
 import { createEmulatorControlClient } from "vibestack/emulate";
 import { afterAll, beforeAll, expect, test } from "vitest";
 import { publicElements } from "../src/lab-catalog.ts";
-import { startLab } from "../src/lab.ts";
-import { labPrototype } from "../src/lab-pages.ts";
+import { labPrototype, startLab } from "../src/lab.ts";
 import { inspectHtml } from "../src/research.ts";
 import { channels } from "../src/strategy.ts";
 
@@ -319,14 +318,15 @@ test.each(workspaces)("walks the %s surface and checks stored effects after a re
         expect(await page.getByRole("link", { name: "Archive item" }).count()).toBe(0);
       }
       if (charge) {
-        expect(await page.getByLabel("Net test spend").innerText()).toBe("500 cents");
+        expect(await page.getByLabel("Net test spend").innerText()).toBe("$5.00");
         await press(page, "Refund test purchase", "labCharge");
-        expect(await page.getByLabel("Net test spend").innerText()).toBe("0 cents");
+        expect(await page.getByLabel("Net test spend").innerText()).toBe("$0.00");
       }
       if (["Publish post", "Share Reel", "Publish video", "Save record"].includes(name)) {
         await page.goto(home);
         const current = page.getByRole("feed").getByRole("article").first();
-        expect(await current.innerText()).toContain("10 on Saturday");
+        expect(await current.innerText()).toContain(name === "Publish video" ?
+          "Watch the preview of Saturday’s workshop." : "10 on Saturday");
         if (name === "Publish video" || name === "Share Reel" || (name === "Publish post" && ["youtube", "tiktok"].includes(id))) {
           await activate(current.getByRole("heading").getByRole("link"), "labCommit");
           expect(await page.locator("figure").getAttribute("data-digest")).toBe(hash);
@@ -416,7 +416,9 @@ test("refuses invalid transitions, foreign forms, stale reviews, double spending
     await enter(page, "meta-ads");
     const spend = page.getByLabel("Net test spend");
     const home = page.url();
-    const previous = Number.parseInt(await spend.innerText(), 10);
+    const previous = await spend.innerText();
+    expect(previous).toMatch(/^\$\d+\.\d\d$/);
+    const charged = "$" + (Number(previous.slice(1)) + 5).toFixed(2);
     await follow(page, "Place test ad");
     await press(page, "Review fixture");
     const stale = await page.locator('form[action$="/commit"] input[name="id"]').inputValue();
@@ -430,7 +432,7 @@ test("refuses invalid transitions, foreign forms, stale reviews, double spending
       expect((await second.goto(path + "review"))?.status()).toBe(400);
     });
     await press(page, "Simulate decline", "labCharge");
-    expect(await spend.innerText()).toBe(previous + " cents");
+    expect(await spend.innerText()).toBe(previous);
     expect(await submit("commit", { id: stale })).toBe(400);
     await page.goto(home);
     await follow(page, "Place test ad");
@@ -442,10 +444,10 @@ test("refuses invalid transitions, foreign forms, stale reviews, double spending
     expect(await page.locator("article[data-state]").getAttribute("data-state")).toBe("uncertain");
     expect(await submit("commit", { id })).toBe(400);
     await press(page, "Look up receipt");
-    expect(await spend.innerText()).toBe(previous + 500 + " cents");
+    expect(await spend.innerText()).toBe(charged);
     await press(page, "Refund test purchase", "labCharge");
     expect(await submit("refund", { id })).toBe(400);
-    expect(await spend.innerText()).toBe(previous + " cents");
+    expect(await spend.innerText()).toBe(previous);
     await press(page, "Sign out", "labAccess");
   });
 });
@@ -571,7 +573,7 @@ test.each(journeys)("follows the %s page from %s through a synthetic receipt", {
           expect(await activity.getAttribute("data-id")).toBe(id);
           expect(await activity.innerText()).toContain("Refunded");
           expect(await page.getByLabel("Net test revenue").innerText()).toBe("$0.00");
-          expect(await page.getByLabel("Net test spend").innerText()).toBe("0 cents");
+          expect(await page.getByLabel("Net test spend").innerText()).toBe("$0.00");
         }
       } else {
         const scores = page.getByRole("table", { name: "Confirmed fixture outcomes" });
@@ -702,7 +704,7 @@ test("the plan review links audience outputs and API examples and filters its st
       expect(await page.getByText("reproduction-guide · release-note", { exact: true }).count()).toBe(1);
       await browse(page.getByRole("link", { name: "API contracts", exact: true }));
       await browse(page.locator(".exchange summary").filter({ hasText: "mail" }));
-      expect(await page.locator(".exchange tbody tr").count()).toBe(250);
+      expect(await page.locator(".exchange tbody tr").count()).toBe(251);
       for (const [name, expected] of [["assistant", "gtm_submit_review"], ["analytics", "/gtm/{source}/conversion/{id}"]]) {
         const group = page.locator(".exchange").filter({ has: page.getByText(name, { exact: true }) });
         await browse(group.locator("summary"));
@@ -994,7 +996,7 @@ async function inspectReport(page: Page, preview: boolean) {
     expect(await control.getAttribute("data-quint")).toBeNull();
   }
   const list = select("Exchange");
-  expect(await list.locator("option").count()).toBe(preview ? 3 : 250);
+  expect(await list.locator("option").count()).toBe(preview ? 3 : 251);
   expect(await tab("Previous").isDisabled()).toBe(true);
   const first = await page.locator("#route").innerText();
   await browse(tab("Next"));

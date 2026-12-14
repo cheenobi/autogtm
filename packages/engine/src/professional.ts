@@ -7,8 +7,8 @@ import { decodeSocialResponse, rehearsal, SocialChallenge, SocialFailure } from 
 import { SocialFlight } from "./social-flight.ts";
 import type { SocialMetrics, SocialOutcome, SocialTransport } from "./social-types.ts";
 
-import { linkedinExample } from "../../../emulators/.shared/gtm/api/social-fixtures.ts";
-export { linkedinExample };
+import { linkedinExample as linkedIn } from "../../../emulators/.shared/emulators/gtm/api/social-fixtures.ts";
+export const linkedinExample = Object.freeze({ channel: linkedIn.channel, accountId: linkedIn.accountId, text: linkedIn.text });
 
 const member = S.String.check(S.isPattern(/^[A-Za-z0-9_-]{1,128}$/));
 const author = S.String.check(S.isPattern(/^urn:li:person:[A-Za-z0-9_-]{1,128}$/));

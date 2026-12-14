@@ -18,7 +18,7 @@ const pagePost = S.Struct({
   shares: S.optionalKey(S.Struct({ count })),
 });
 const tweet = S.Struct({ data: S.Struct({
-  id: numberId, author_id: numberId, public_metrics: S.Struct({
+  id: numberId, author_id: numberId, attachments: S.optionalKey(S.Unknown), public_metrics: S.Struct({
     impression_count: S.optionalKey(count), like_count: count, reply_count: count, retweet_count: count,
   }),
 }) });
@@ -122,9 +122,10 @@ async function measure(
   const { request } = client;
   switch (channel) {
     case "x": {
-      const { data } = await request(tweet, "/2/tweets/" + id + "?tweet.fields=author_id,public_metrics");
+      const { data } = await request(tweet, "/2/tweets/" + id + "?tweet.fields=attachments,author_id,public_metrics");
       sameId(id, data.id);
       sameId(accountId, data.author_id);
+      if (data.attachments !== undefined) throw new SocialFailure("takeover", "Use the reviewed media receipt for an X post with attachments.");
       const metrics = data.public_metrics;
       return { views: metrics.impression_count ?? null, likes: metrics.like_count, comments: metrics.reply_count, shares: metrics.retweet_count };
     }

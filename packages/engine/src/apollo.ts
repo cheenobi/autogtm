@@ -4,10 +4,10 @@ import { request as httpsRequest } from "node:https";
 import { Schema as S } from "effect";
 
 import {
-  apolloFilters, domainSchema, invalid, matchPath, maxQueryBytes, personIdSchema, searchPath, searchQuery, switches, validApolloId,
-} from "../../../emulators/.shared/gtm/api/apollo-query.ts";
+  apolloApiKey, apolloFilters, arrays, domainSchema, invalid, matchPath, maxQueryBytes, personIdSchema, searchPath, searchQuery, switches, validApolloId,
+} from "../../../emulators/.shared/emulators/gtm/api/apollo-query.ts";
 export { apolloFilters, validApolloId };
-export { startApolloEmulator } from "../../../emulators/.shared/gtm/api/apollo-emulator.ts";
+export { startApolloEmulator } from "../../../emulators/.shared/emulators/gtm/api/apollo-emulator.ts";
 
 export type ApolloCandidate = {
   id: string;
@@ -29,16 +29,32 @@ function loopback(transport: Transport): string {
   return url.origin;
 }
 
-async function post(path: typeof searchPath | typeof matchPath, params: URLSearchParams, transport?: Transport): Promise<unknown> {
+export function apolloRoute(path: string, params: URLSearchParams, body?: unknown) {
   const query = params.toString();
-  if (Buffer.byteLength(query) > maxQueryBytes) throw invalid();
+  if (body !== undefined || Buffer.byteLength(query) > maxQueryBytes) throw invalid();
+  if (path === matchPath) {
+    if (!validApolloId(params.get("id")) || params.size !== switches.length + 1 ||
+      switches.some(name => params.get(name) !== "false")) throw invalid();
+  } else {
+    if (path !== searchPath) throw invalid();
+    const fields: Record<string, unknown> = {};
+    for (const key of arrays) if (params.has(key + "[]")) fields[key] = params.getAll(key + "[]");
+    if (params.has("q_keywords")) fields.q_keywords = params.get("q_keywords");
+    for (const key of ["page", "per_page"]) if (params.has(key)) fields[key] = Number(params.get(key));
+    if (searchQuery(apolloFilters(fields)).toString() !== query) throw invalid();
+  }
+  return path + "?" + query;
+}
+
+async function post(path: typeof searchPath | typeof matchPath, params: URLSearchParams, transport?: Transport): Promise<unknown> {
+  const route = apolloRoute(path, params);
   const live = transport === undefined;
   const origin = live ? "https://api.apollo.io" : loopback(transport);
   const configured = process.env.APOLLO_API_KEY?.trim();
-  const key = live ? configured : undefined;
-  if (live && (!key || key.length > 8192 || !/^[!-~]+$/.test(key))) throw new Error("Apollo API key is missing or invalid.");
+  const key = live ? configured : apolloApiKey;
+  if (live && (!key || key === apolloApiKey || key.length > 8192 || !/^[!-~]+$/.test(key))) throw new Error("Apollo API key is missing or invalid.");
   if (configured && [...params.values()].some(value => value.includes(configured))) throw invalid();
-  const target = origin + path + "?" + query;
+  const target = origin + route;
   const signal = AbortSignal.timeout(live ? 15_000 : 2_000);
   const response = await new Promise<IncomingMessage>((resolve, reject) => {
     const options = { method: "POST", signal, agent: false, rejectUnauthorized: true };

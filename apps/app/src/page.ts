@@ -3,7 +3,6 @@ import type { ManagedRuntime } from "effect";
 import workspace, { type Page } from "virtual:workspace";
 import { Machine } from "../gen/app.effect.vibe";
 import type { Event, View } from "../gen/app.ts";
-import { followed } from "./browse.vibe";
 
 export const pageFor = (view: View): Page | undefined => view.open ? workspace.products[view.open] : workspace.overview;
 
@@ -15,6 +14,6 @@ export function eventAt(href: string): Event | undefined {
 
 export async function restore(runtime: ManagedRuntime.ManagedRuntime<Machine, unknown>): Promise<void> {
   const shown = await runtime.runPromise(Machine.use((machine) => machine.get()));
-  if (!pageFor(shown)) await runtime.runPromiseExit(followed({ type: "home" }));
+  if (!pageFor(shown)) await runtime.runPromiseExit(Machine.use((machine) => machine.receive({ type: "home" })));
   document.title = (pageFor(shown) ?? workspace.overview).title;
 }

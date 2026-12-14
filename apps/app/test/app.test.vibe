@@ -18,7 +18,7 @@ layer(KeyValueStore.layerMemory)((it) => {
     }
     const again = try reopened()
     // spec/app/index.md, "The app shows the overview or one product's dashboard"
-    try (try KeyValueStore.KeyValueStore).set("view", JSON.stringify({ open: 3 }))
+    try (try KeyValueStore.KeyValueStore).set("view", '{"open":3}')
     const invalid = reopened() catch (error) => error._tag
     try Effect.try(() => assert.deepStrictEqual([again, invalid], [{ open: "summit-compute" }, "NotAState"]))
   })

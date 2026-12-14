@@ -4,14 +4,15 @@ import { Schema as S } from "effect";
 import { apolloEnrich, apolloSearch, startApolloEmulator } from "./apollo.ts";
 import { startBoardsEmulator } from "./boards-emulator.ts";
 import { discoverJobs } from "./boards.ts";
-import { startBrowserEmulator } from "./browser-emulator.ts";
-import { openRehearsal, type BrowserAction } from "./browser.ts";
+import { startBrowserEmulator } from "../../../emulators/.shared/emulators/gtm/web/browser-emulator.ts";
+import { openRehearsal } from "./browser.ts";
 import { seedCommunityPost, startCommunityEmulator } from "./community-emulator.ts";
 import { pullCommunity, replyCommunity, type CommunityComment } from "./community.ts";
-import { workspaceExamples } from "./lab-listings.ts";
-import { feeds, type Article, type Operation, type Site } from "./lab-catalog.ts";
+import { workspaceExamples } from "../../../emulators/.shared/emulators/gtm/web/lab-listings.ts";
+import type { CampaignEntry, CampaignPacket } from "../../../emulators/.shared/emulators/gtm/web/lab-server.ts";
+import { feeds, type Article, type Site } from "./lab-catalog.ts";
 import { reviewedPost, reviewedMail } from "./lab-channels.ts";
-import { labMedia, type Attachment } from "./lab-media.ts";
+import { labMedia } from "./lab-media.ts";
 import { launchJourneys } from "./lab-launch.ts";
 import { fingerprint, requireThat } from "./ledger.ts";
 import { startMailEmulator } from "./mail-emulator.ts";
@@ -23,7 +24,7 @@ import { startThreadsEmulator } from "./threads-emulator.ts";
 import { publication, youtubeRequest } from "./social-metrics.ts";
 import { publishSocial, reelExample, socialExamples, startSocialEmulator, type SocialMetrics } from "./social.ts";
 
-export type Packet = BrowserAction & { kind: Operation; version?: string; asset?: Attachment; comment?: CommunityComment };
+export type Packet = CampaignPacket<CommunityComment>;
 export type Result = {
   state: "draft" | "confirmed" | "pending" | "rejected" | "uncertain" | "takeover";
   text: string; receipt?: string; reply?: string; metrics?: SocialMetrics; reel?: PageReelMetrics;
@@ -31,7 +32,7 @@ export type Result = {
   outcome?: { event: string; campaign: string; revenueCents: number; audiences: readonly { id: string; successes: number }[] };
   preview?: string; comments?: CommunityComment[]; submittedAt?: number;
 };
-export type Entry = { packet: Packet; result: Result; refunded: boolean };
+export type Entry = CampaignEntry<CommunityComment>;
 const profiles = new Map(Object.values(socialExamples).map(row => [String(row.channel), row] as const));
 const fixture = (filename: string): unknown =>
   JSON.parse(readFileSync(new URL("../../../examples/launch/" + filename + ".json", import.meta.url), "utf8"));
@@ -186,5 +187,3 @@ export async function startLabServices() {
     throw error;
   }
 }
-
-export type LabServices = Awaited<ReturnType<typeof startLabServices>>;

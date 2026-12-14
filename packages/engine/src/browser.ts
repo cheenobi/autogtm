@@ -1,9 +1,9 @@
 // spec/engine/index.md, "Story: Rehearse a channel in the browser"
 import { Schema as S } from "effect";
-import { isAbsolute, join } from "node:path";
-import { pathToFileURL } from "node:url";
+import { isAbsolute, join, resolve } from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { chromium, type BrowserContext, type Page } from "playwright";
-import { startBrowserEmulator } from "./browser-emulator.ts";
+import { startBrowserEmulator } from "../../../emulators/.shared/emulators/gtm/web/browser-emulator.ts";
 import { drawCreative } from "./browser-creative.ts";
 import {
   accountStates, actionDigest, digest, forms, story, surfaces, validateAction,
@@ -66,12 +66,15 @@ function isWebsiteClient(value: unknown): value is {
     "websiteAgentCommand" in value && typeof value.websiteAgentCommand === "function";
 }
 
+export const sharedWebsites = fileURLToPath(new URL("../../../emulators/.shared", import.meta.url));
+
 export async function websiteTwins(options: WebsiteOptions) {
   const baseUrl = localOrigin(process.env.VIBESTACK_TWINS_URL ?? "http://127.0.0.1:4319");
   const checkout = process.env.VIBESTACK_EMULATORS_DIR;
   if (!checkout || !isAbsolute(checkout)) throw new Error("Set VIBESTACK_EMULATORS_DIR to the absolute path of a trusted vibestack-emulators checkout.");
+  if (resolve(checkout) !== sharedWebsites) throw new Error("Use VIBESTACK_EMULATORS_DIR=" + sharedWebsites + " from pnpm qa:sync.");
   const driver = () => ({ chromium, search: searchTwin });
-  const client: unknown = await import(pathToFileURL(join(checkout, "qa/agent.mjs")).href);
+  const client: unknown = await import(pathToFileURL(join(sharedWebsites, "qa/agent.mjs")).href);
   if (!isWebsiteClient(client)) throw new Error("Update the emulator checkout and restart the server to enforce read-only website runs.");
   const { data } = await client.websiteAgentCommand({
     baseUrl, sites: options.sites, run: options.run, driver: options.browse ? driver : undefined, readOnlySites: ["craigslist"],

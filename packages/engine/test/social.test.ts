@@ -3,7 +3,7 @@ import { createServer, type RequestListener } from "node:http";
 import { expect, it } from "vitest";
 import {
   instagramAccount, instagramContainer, instagramProcessing, tiktokCreator, xPost, xUser, youtubeChannels,
-} from "../../../emulators/.shared/gtm/fixtures/provider-responses.ts";
+} from "../../../emulators/.shared/emulators/gtm/fixtures/provider-responses.ts";
 import { publishSocial, socialExamples, socialMetrics, startSocialEmulator } from "../src/social.ts";
 
 const observed = { views: 83, likes: 7, comments: 0, shares: 2 };

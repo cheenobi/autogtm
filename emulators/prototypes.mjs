@@ -16,7 +16,7 @@ for (const name of Object.keys(prototypes)) {
   if (html !== before) writeFileSync(path, html);
 }
 const lab = new URL("../prototype/lab.html", import.meta.url);
-const { labPrototype } = await import("../packages/engine/src/lab-pages.ts");
+const { labPrototype } = await import("../packages/engine/src/lab.ts");
 const before = readFileSync(lab, "utf8");
 const generated = labPrototype(before);
 if (generated !== before) writeFileSync(lab, generated);

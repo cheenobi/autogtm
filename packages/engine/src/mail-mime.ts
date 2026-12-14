@@ -7,7 +7,7 @@ import { canonical } from "./contacts.ts";
 import { fingerprint, requireThat } from "./ledger.ts";
 import { amount, id, label, text, tracking, type Action } from "./records.ts";
 
-import { mailbox, messageId } from "../../../emulators/.shared/gtm/api/mail-address.ts";
+import { mailbox, messageId } from "../../../emulators/.shared/emulators/gtm/api/mail-address.ts";
 export { mailbox, messageId };
 
 const channels = new Set(["email", "sales", "vc", "press", "partners", "creators", "podcast", "referral"]);

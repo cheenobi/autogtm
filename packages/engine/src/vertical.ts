@@ -7,8 +7,8 @@ import { fingerprint, parse, requireThat } from "./ledger.ts";
 import { id, target, type Target } from "./records.ts";
 import { targetStep, validateTarget } from "./targets.ts";
 
-import { decodeFeed, posting } from "../../../emulators/.shared/gtm/api/boards-feed.ts";
-export { jobFeedExamples } from "../../../emulators/.shared/gtm/api/boards-feed.ts";
+import { decodeFeed, posting } from "../../../emulators/.shared/emulators/gtm/api/boards-feed.ts";
+export { jobFeedExamples } from "../../../emulators/.shared/emulators/gtm/api/boards-feed.ts";
 
 const opt = S.optionalKey;
 const line = S.String.check(S.isMaxLength(2048));

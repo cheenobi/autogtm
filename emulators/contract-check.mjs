@@ -112,13 +112,27 @@ async function boards(call, report) {
 
 // spec/engine/index.md, "Story: Enrich a contact"
 async function apollo(call) {
+  const { apolloApiKey } = await import("./.shared/emulators/gtm/api/apollo-query.ts");
+  const { apolloRoute } = await import("../packages/engine/src/apollo.ts");
   const path = "/api/v1/people/match";
   const page = "/api/v1/mixed_people/api_search";
+  const headers = { "x-api-key": apolloApiKey };
   const post = (route, status = 200) => call(route, {
-    method: "POST", status, headers: { "content-type": "application/json", "content-length": "0", "cache-control": "no-cache" },
+    method: "POST", status, headers: { ...headers, "content-type": "application/json", "content-length": "0", "cache-control": "no-cache" },
   });
+  const rejected = (route, body) => {
+    const [path, query] = route.split("?");
+    try { apolloRoute(path, new URLSearchParams(query), body); }
+    catch { return; }
+    throw new Mismatch("AutoGTM accepted an unsafe Apollo request");
+  };
   const query = page + "?person_titles%5B%5D=Founder&person_titles%5B%5D=Head%20of%20Sales&page=1&per_page=2";
-  await call(page, {body: {person_titles: ["Founder"]}, status: 422});
+  rejected(page, {person_titles: ["Founder"]});
+  const absent = await call(query, {method: "POST", status: 401});
+  const invalid = await call(query, {method: "POST", headers: {"x-api-key":"invalid-fixture"}, status: 401});
+  requireThat(absent.error_details?.code === "AUTH.AUTHENTICATION.CREDENTIALS_MISSING" &&
+    invalid.error_details?.code === "AUTH.AUTHENTICATION.API_KEY_INVALID", "Apollo fixture authentication");
+  await call(page, {headers, body: {person_titles: ["Founder"], reveal_phone_number: true}, status: 422});
   await post(page + "?person_titles=Founder", 422);
   await post(query + "&page=2", 422);
   const search = await post(query);
@@ -130,9 +144,11 @@ async function apollo(call) {
   requireThat(person?.id === "000000000000000000000001", "selected synthetic person ID");
   const route = path + "?id=" + person.id +
     "&reveal_personal_emails=false&reveal_phone_number=false&run_waterfall_email=false&run_waterfall_phone=false";
-  await post(route.replace("reveal_personal_emails=false", "reveal_personal_emails=true"), 422);
+  rejected(route.replace("reveal_personal_emails=false", "reveal_personal_emails=true"));
+  rejected(route, {id: person.id});
+  await post(route.replace("reveal_phone_number=false", "reveal_phone_number=true"), 400);
   await post(route + "&id=" + person.id, 422);
-  await call(route, {body: {id: person.id}, status: 400});
+  await call(route, {headers, body: {id: person.id}, status: 422});
   await call("/__control/fault", {body: {method: "POST", path, status: 429, remaining: 1}});
   await post(route, 429);
   const state = async () => (await call("/__control/state")).state;

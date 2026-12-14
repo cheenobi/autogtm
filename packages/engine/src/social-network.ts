@@ -5,7 +5,7 @@ import { Schema as S } from "effect";
 import { SocialFlight } from "./social-flight.ts";
 import type { SocialAccount, SocialChannel, SocialTransport } from "./social-types.ts";
 
-import { numberId, videoId } from "../../../emulators/.shared/gtm/api/social-ids.ts";
+import { numberId, videoId } from "../../../emulators/.shared/emulators/gtm/api/social-ids.ts";
 export { numberId, videoId };
 
 const providers = {

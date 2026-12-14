@@ -1,3 +1,6 @@
+import { verifyShared } from "./shared.mjs";
+
+verifyShared();
 const name = process.argv[2];
 const port = Number(process.env.PORT);
 if (!Number.isSafeInteger(port) || port < 1024 || port > 65535) throw new Error("Expected a local port between 1024 and 65535");
@@ -7,7 +10,11 @@ async function launch() {
     const { startLab } = await import("../packages/engine/src/lab.ts");
     return startLab(port);
   }
-  const { startGtmService } = await import("./.shared/gtm/service.ts");
+  if (name === "social") {
+    const { startCampaignSocial } = await import("./.shared/emulators/gtm/api/social-emulator.ts");
+    return startCampaignSocial(port);
+  }
+  const { startGtmService } = await import("./.shared/emulators/gtm/service.ts");
   return startGtmService(name, port);
 }
 

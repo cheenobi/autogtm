@@ -45,7 +45,7 @@ const root = resolve(import.meta.dirname, "..");
 
 export function boardCapturePath(service) {
   check(probes.some(probe => probe.service === service), "Unsupported service");
-  return "emulators/.shared/gtm/fixtures/captures/" + service + "/public-jobs.json";
+  return "emulators/.shared/emulators/gtm/fixtures/captures/" + service + "/public-jobs.json";
 }
 
 class Refusal extends Error {}

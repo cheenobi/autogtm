@@ -5,8 +5,8 @@ import { nodeId, numberId, rehearsal, sameId, SocialChallenge, SocialFailure } f
 import { SocialFlight } from "./social-flight.ts";
 import type { SocialMetrics, SocialOutcome, SocialTransport } from "./social-types.ts";
 
-import { threadsExample } from "../../../emulators/.shared/gtm/api/social-fixtures.ts";
-import { copy, validText } from "../../../emulators/.shared/gtm/api/threads-text.ts";
+import { threadsExample } from "../../../emulators/.shared/emulators/gtm/api/social-fixtures.ts";
+import { copy, validText } from "../../../emulators/.shared/emulators/gtm/api/threads-text.ts";
 export { threadsExample };
 
 const account = { channel: S.Literal("threads"), accountId: numberId };

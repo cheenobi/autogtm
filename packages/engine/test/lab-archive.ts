@@ -4,9 +4,7 @@ import { gzipSync } from "node:zlib";
 import type { APIRequestContext } from "playwright";
 import { prototype } from "../src/html-kit.ts";
 import type { LabDocument } from "../src/lab.ts";
-import { feeds, landings, launchSites, sites } from "../src/lab-catalog.ts";
-import { graceDetails } from "../src/lab-grace-pages.ts";
-import { sourceDetails } from "../src/lab-reference.ts";
+import { feeds, graceDetails, landings, launchSites, sites, sourceDetails } from "../src/lab-catalog.ts";
 
 const template = prototype("pages").html;
 const digest = (bytes: string | Buffer) => createHash("sha256").update(bytes).digest("hex");

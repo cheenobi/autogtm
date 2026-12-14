@@ -7,7 +7,7 @@ import { join } from "node:path";
 import { Schema as S } from "effect";
 import { createEmulatorControlClient } from "vibestack/emulate";
 import { afterEach, beforeEach, expect, it } from "vitest";
-import { greenhouseRevisions } from "../../../emulators/.shared/gtm/fixtures/provider-responses.ts";
+import { greenhouseRevisions } from "../../../emulators/.shared/emulators/gtm/fixtures/provider-responses.ts";
 import { startBoardsEmulator } from "../src/boards-emulator.ts";
 import { discoverJobs } from "../src/boards.ts";
 import { day } from "../src/contacts.ts";

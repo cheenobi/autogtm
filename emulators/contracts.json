@@ -5,7 +5,7 @@
     "lab": {
       "minimum": "Public directory and report, isolated fixture identity and refused credential input.",
       "localOnly": "Synthetic profiles, consent, messages, charges and launch results. No live access or parity claim.",
-      "sources": ["spec/engine/index.md", "resources/lab/launch-pages.json", "emulators/.shared/gtm/web/social-feeds.json", "emulators/.shared/gtm/web/public-elements.json", "emulators/.shared/gtm/fixtures/traffic.json"]
+      "sources": ["spec/engine/index.md", "emulators/.shared/emulators/gtm/web/launch/launch-pages.json", "emulators/.shared/emulators/gtm/web/social-feeds.json", "emulators/.shared/emulators/gtm/web/public-elements.json", "emulators/.shared/emulators/gtm/fixtures/traffic.json"]
     },
     "boards": {
       "minimum": "Greenhouse, Lever and Ashby public job lists, nonempty titles, stored JSON shapes, Lever pagination.",
@@ -18,7 +18,7 @@
     },
     "apollo": {
       "minimum": "Bodyless POST. Search repeats person_titles[] in the query and returns masked profiles. Match sends the selected ID and four false reveal and waterfall parameters, then checks the returned identity.",
-      "localOnly": "Keyless synthetic data only. Use only non-personal business search criteria. AutoGTM rejects JSON bodies, duplicate scalars, ambiguous filters and private-field requests. Injected 429 recovery and the credit receipt are local checks. No provider authentication, billing or live parity was observed.",
+      "localOnly": "The loopback service accepts its synthetic X-Api-Key only. Use non-personal business search criteria. AutoGTM rejects JSON bodies, duplicate scalars, ambiguous filters and private-field requests before sending. Authentication errors, injected 429 recovery and credit receipts are local checks. Live provider authentication, billing and parity remain unverified.",
       "sources": [
         "https://docs.apollo.io/docs/find-people-using-filters",
         "https://docs.apollo.io/reference/people-api-search",

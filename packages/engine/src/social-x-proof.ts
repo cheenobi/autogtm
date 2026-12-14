@@ -4,7 +4,7 @@ import { Schema as S } from "effect";
 import { numberId, sameId, single, type SocialClient } from "./social-network.ts";
 import type { SocialMetrics } from "./social-types.ts";
 
-import { xId } from "../../../emulators/.shared/gtm/api/social-ids.ts";
+import { xId } from "../../../emulators/.shared/emulators/gtm/api/social-ids.ts";
 export { xId };
 export const xKey = S.String.check(S.isPattern(/^13_[1-9]\d{0,18}$/));
 const hash = S.String.check(S.isPattern(/^[a-f0-9]{64}$/));

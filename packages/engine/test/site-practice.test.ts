@@ -10,6 +10,7 @@ import { promisify } from "node:util";
 import { Schema as S } from "effect";
 import { chromium, type Browser } from "playwright";
 import { expect, test } from "vitest";
+import { sharedWebsites } from "../src/browser.ts";
 
 const fixtures = [
   ["instagram","sunrise","Sunrise over the bay"],
@@ -292,10 +293,10 @@ test("protects the real ledger, local files and the read-only allowlist before l
   }
 });
 
-test.runIf(process.env.VIBESTACK_EMULATORS_DIR)("completes local social and mail handoffs with one simulated approval per write and no Craigslist activity",
+test("completes local social and mail handoffs with one simulated approval per write and no Craigslist activity",
   {timeout:180_000},async () => {
-    const checkout = process.env.VIBESTACK_EMULATORS_DIR;
-    if (!checkout || !isAbsolute(checkout)) throw new Error("Expected an absolute trusted website bundle path");
+    const checkout = sharedWebsites;
+    if (!checkout || !isAbsolute(checkout)) throw new Error("Expected the pinned shared website directory");
     const source:unknown = await import(pathToFileURL(join(checkout,"src/server.ts")).href);
     if (!isServer(source)) throw new Error("Missing local practice server");
     const server = await source.startTwins({port:0});

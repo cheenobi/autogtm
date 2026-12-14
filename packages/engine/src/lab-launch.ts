@@ -4,7 +4,7 @@ import { Schema as S } from "effect";
 import type { openRehearsal } from "./browser.ts";
 import { deliver } from "./delivery.ts";
 import { Workspace } from "./engine.ts";
-import { launchSites, outcomeActions, type Goal } from "./lab-catalog.ts";
+import { goalFor } from "../../../emulators/.shared/emulators/gtm/web/lab-launch.ts";
 import type { Packet, Result } from "./lab-services.ts";
 import { requireThat } from "./ledger.ts";
 
@@ -18,21 +18,6 @@ const status = S.decodeUnknownSync(S.Struct({
   totals: S.Struct({ revenueCents: S.Int, sent: S.Int }),
   audiences: S.Array(S.Struct({ id: S.String, successes: S.Int, successMetric: S.String })),
 }));
-const goals = new Map(Object.entries(outcomeActions));
-export const launchCopy: Record<Goal, string> = {
-  contributors: "Here is the requested first-build checklist. Let us know when the starter project builds.",
-  enthusiasts: "Here is the requested trial demonstration. You can choose whether to sign up.",
-  enterprise: "Here is the requested deployment plan. We can discuss a pilot at an evaluation meeting.",
-  gatherings: "You asked for an invitation to a small gathering in New York. Please confirm if you would like to attend.",
-  introductions: "Please confirm the invitation you requested. An introduction requires separate agreement from both people.",
-  pilot: "Here is the requested venue pilot outline. We can book a first recording at your market.",
-  walk: "Here is the sample walk you requested. The full fictional market walk costs five test dollars.",
-};
-export function goalFor(channel: string, kind: string): Goal {
-  const goal = Object.keys(launchCopy).find(key => key === kind);
-  requireThat(goal && goals.has(goal) && launchSites.get(channel)?.operations.some(op => op === goal), "Unknown launch goal");
-  return goal as Goal;
-}
 
 function invitation(workspace: Workspace, id: string, campaign: string, observedOn: string) {
   const run = (command: string, value: unknown) => workspace.run(id, command, value);

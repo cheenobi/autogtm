@@ -19,6 +19,8 @@
     "qa:examples": "node emulators/offline.mjs --examples",
     "qa:pack": "node emulators/offline.mjs --pack",
     "qa:sites": "node emulators/lab.mjs",
+    "qa:twins": "node emulators/shared.mjs --check && node emulators/.shared/src/cli.ts",
+    "qa:handoff": "node emulators/shared.mjs --check >&2 && VIBESTACK_EMULATORS_DIR=\"$PWD/emulators/.shared\" node packages/engine/src/main.ts twins",
     "qa:plan": "node emulators/coverage.mjs",
     "qa:contracts": "node emulators/traffic.mjs",
     "qa:workers": "node emulators/workers.mjs",
@@ -45,7 +47,7 @@
     "@alchemy.run/cloudflare": "catalog:",
     "@alchemy.run/test": "catalog:",
     "@antithesishq/bombadil": "catalog:",
-    "@effect/platform-node": "4.1.1",
+    "@effect/platform-node": "4.1.6",
     "@effect/vitest": "catalog:",
     "@eslint-react/eslint-plugin": "catalog:",
     "@eslint/js": "catalog:",
@@ -70,7 +72,7 @@
     "vibelang": "catalog:",
     "vibelang-runtime": "catalog:",
     "vibelang-vite": "catalog:",
-    "vibestack": "https://github.com/lalalune/vibestack/releases/download/v0.4.8/vibestack-0.4.8.tgz",
+    "vibestack": "https://github.com/lalalune/vibestack/releases/download/v0.5.0/vibestack-0.5.0.tgz",
     "vite": "catalog:",
     "vitest": "catalog:"
   }

@@ -4,7 +4,7 @@ import { networkInterfaces, tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { chromium } from "playwright";
-import { prepareWebsites } from "./website-bundle.mjs";
+import { checkout, verifyShared } from "./shared.mjs";
 
 if (process.argv.length > 3) throw new Error("Usage: pnpm qa:offline [scenario.json]");
 const root = fileURLToPath(new URL("../", import.meta.url));
@@ -29,7 +29,8 @@ function run(args) {
 }
 
 try {
-  if (full || !process.argv[2]) Object.assign(env, prepareWebsites(root, home, full));
+  process.stderr.write("Verified shared emulators · " + verifyShared() + "\n");
+  if (full || !process.argv[2]) env.VIBESTACK_EMULATORS_DIR = checkout;
   if (process.platform === "darwin") {
     const policy = '(version 1)(allow default)(deny network-outbound)(allow network-outbound (remote ip "localhost:*") (remote unix-socket))';
     run(["/usr/bin/sandbox-exec", "-p", policy, ...program]);

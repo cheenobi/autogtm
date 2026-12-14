@@ -6,7 +6,7 @@ import { fingerprint, parse, requireThat } from "./ledger.ts";
 import { readMetrics, socialExamples } from "./social-input.ts";
 import { connect, numberId, rehearsal, sameId, SocialFailure, videoId } from "./social-network.ts";
 
-import { seedPath } from "../../../emulators/.shared/gtm/api/community-emulator.ts";
+import { seedPath } from "../../../emulators/.shared/emulators/gtm/api/community-emulator.ts";
 
 export const pageLimit = 25;
 export const youtubeId = S.String.check(S.isPattern(/^[A-Za-z0-9_-][A-Za-z0-9_.-]{0,159}$/));

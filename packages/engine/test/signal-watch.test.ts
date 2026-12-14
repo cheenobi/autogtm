@@ -8,7 +8,7 @@ import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import { Schema as S } from "effect";
 import { afterEach, aroundAll, beforeEach, expect, it, vi } from "vitest";
-import { marketSignals } from "../../../emulators/.shared/gtm/fixtures/provider-responses.ts";
+import { marketSignals } from "../../../emulators/.shared/emulators/gtm/fixtures/provider-responses.ts";
 import { day } from "../src/contacts.ts";
 import { Workspace } from "../src/engine.ts";
 import { fingerprint, parse } from "../src/ledger.ts";
@@ -18,7 +18,7 @@ import type { ResearchBrowser } from "../src/research.ts";
 import { signalWatch } from "../src/signal-watch.ts";
 
 const network = await vi.hoisted(async () => {
-  const { address, researchTransport } = await import("../../../emulators/.shared/gtm/fixtures/research.ts");
+  const { address, researchTransport } = await import("../../../emulators/.shared/emulators/gtm/fixtures/research.ts");
   const transport = researchTransport();
   return { address, ...transport, lookup: vi.fn(transport.lookup), get: vi.fn(transport.get) };
 });

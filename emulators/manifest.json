@@ -9,12 +9,11 @@
       "files": [
         "emulators/service.mjs",
         "emulators/shared.mjs",
-        "emulators/gtm.lock.json",
-        "emulators/gtm.json.gz",
+        "emulators/shared.lock.json",
         "packages/engine/src/apollo.ts"
       ],
       "status": "unverified",
-      "contractHash": "9d233c8b9acd16979e139f0fcb0270ea264e4ad69245f480b4672cb4fd1e269b",
+      "contractHash": "9809f40367c6a61893d52523bbf4c8feeb4435bffb0289099cbd4c4b754aaef8",
       "notes": "Professional search and selection by ID with redacted results, enrichment credit receipts and uncertain delivery.",
       "startCommand": "node emulators/service.mjs apollo",
       "port": 47834,
@@ -28,20 +27,19 @@
       "files": [
         "emulators/service.mjs",
         "emulators/shared.mjs",
-        "emulators/gtm.lock.json",
-        "emulators/gtm.json.gz",
+        "emulators/shared.lock.json",
         "packages/engine/src/boards-emulator.ts",
         "packages/engine/src/boards.ts",
         "packages/engine/src/vertical.ts"
       ],
       "status": "verified",
-      "contractHash": "3dd148067fdd5da2d7f68222a19313331cb2be4fd2c05d0f9cc5325c7ffef99a",
-      "verifiedAt": "2026-12-14T21:54:58.501Z",
+      "contractHash": "d5481db5d00cb50aacf2507f84f1c873dacf4948f8c7a2be620cf0125affdaf1",
+      "verifiedAt": "2026-12-14T23:36:53.880Z",
       "verifiedEndpoints": [
         "GET /posting-api/job-board/example"
       ],
-      "capturesDir": "emulators/.shared/gtm/fixtures/captures/ashbyhq",
-      "notes": "One anonymous jobs GET only. Refer to emulators/.shared/gtm/fixtures/board-evidence.json for the observed route and known gaps."
+      "capturesDir": "emulators/.shared/emulators/gtm/fixtures/captures/ashbyhq",
+      "notes": "One anonymous jobs GET only. Refer to emulators/.shared/emulators/gtm/fixtures/board-evidence.json for the observed route and known gaps."
     },
     {
       "service": "boards",
@@ -51,14 +49,13 @@
       "files": [
         "emulators/service.mjs",
         "emulators/shared.mjs",
-        "emulators/gtm.lock.json",
-        "emulators/gtm.json.gz",
+        "emulators/shared.lock.json",
         "packages/engine/src/boards-emulator.ts",
         "packages/engine/src/boards.ts",
         "packages/engine/src/vertical.ts"
       ],
       "status": "unverified",
-      "contractHash": "3dd148067fdd5da2d7f68222a19313331cb2be4fd2c05d0f9cc5325c7ffef99a",
+      "contractHash": "d5481db5d00cb50aacf2507f84f1c873dacf4948f8c7a2be620cf0125affdaf1",
       "notes": "Public job board feeds for the example board. Use paged for multiple Lever pages. No submissions.",
       "startCommand": "node emulators/service.mjs boards",
       "port": 47836,
@@ -72,10 +69,8 @@
       "files": [
         "emulators/service.mjs",
         "emulators/shared.mjs",
-        "emulators/gtm.lock.json",
-        "emulators/gtm.json.gz",
+        "emulators/shared.lock.json",
         "packages/engine/src/browser-creative.ts",
-        "packages/engine/src/browser-emulator.ts",
         "packages/engine/src/browser-surfaces.ts",
         "packages/engine/src/browser.ts",
         "packages/engine/src/social-continuation.ts",
@@ -93,7 +88,7 @@
         "packages/engine/src/social.ts"
       ],
       "status": "unverified",
-      "contractHash": "93a077fe30e87af0fe31315ba8dd0641140804e7ae496bb70d33463591879e66",
+      "contractHash": "5792ffa70dc786613a1ad1b25213e51cd59541de9092ff43309c9329e3425c0c",
       "notes": "Rehearse bluesky via marketing at /action/{channel}/{kind}. Use social for API simulations."
     },
     {
@@ -104,15 +99,13 @@
       "files": [
         "emulators/service.mjs",
         "emulators/shared.mjs",
-        "emulators/gtm.lock.json",
-        "emulators/gtm.json.gz",
+        "emulators/shared.lock.json",
         "packages/engine/src/browser-creative.ts",
-        "packages/engine/src/browser-emulator.ts",
         "packages/engine/src/browser-surfaces.ts",
         "packages/engine/src/browser.ts"
       ],
       "status": "unverified",
-      "contractHash": "c8c16bd191effb84ff5479b6eb44b8daff902ad34b055b869e0d0c3cc2859205",
+      "contractHash": "e84c71fa3835cdace6e16e3063db915e26c5511be7f9c18daab2e900b82ea275",
       "notes": "Rehearse video via marketing at /action/{channel}/{kind}."
     },
     {
@@ -123,15 +116,13 @@
       "files": [
         "emulators/service.mjs",
         "emulators/shared.mjs",
-        "emulators/gtm.lock.json",
-        "emulators/gtm.json.gz",
+        "emulators/shared.lock.json",
         "packages/engine/src/browser-creative.ts",
-        "packages/engine/src/browser-emulator.ts",
         "packages/engine/src/browser-surfaces.ts",
         "packages/engine/src/browser.ts"
       ],
       "status": "unverified",
-      "contractHash": "c8c16bd191effb84ff5479b6eb44b8daff902ad34b055b869e0d0c3cc2859205",
+      "contractHash": "e84c71fa3835cdace6e16e3063db915e26c5511be7f9c18daab2e900b82ea275",
       "notes": "Rehearse aeo, chatgpt, image via marketing at /action/{channel}/{kind}."
     },
     {
@@ -142,8 +133,7 @@
       "files": [
         "emulators/service.mjs",
         "emulators/shared.mjs",
-        "emulators/gtm.lock.json",
-        "emulators/gtm.json.gz",
+        "emulators/shared.lock.json",
         "packages/engine/src/community-emulator.ts",
         "packages/engine/src/community-input.ts",
         "packages/engine/src/community-read.ts",
@@ -154,7 +144,7 @@
         "packages/engine/src/inbound.ts"
       ],
       "status": "unverified",
-      "contractHash": "6efefd906e8c8f274e0e2003661a829fcf3b86c950a63eb80ad4dedde33b86d7",
+      "contractHash": "1b757a6c6a45a5f0957815843a1e02b600118d5ecbe101df463af0651b2c208e",
       "notes": "Instagram and YouTube comment rehearsal. POST /__control/seed with the channel and receipt for a question and STOP. Limit 100 posts per channel.",
       "startCommand": "node emulators/service.mjs community",
       "port": 47837,
@@ -168,15 +158,13 @@
       "files": [
         "emulators/service.mjs",
         "emulators/shared.mjs",
-        "emulators/gtm.lock.json",
-        "emulators/gtm.json.gz",
+        "emulators/shared.lock.json",
         "packages/engine/src/browser-creative.ts",
-        "packages/engine/src/browser-emulator.ts",
         "packages/engine/src/browser-surfaces.ts",
         "packages/engine/src/browser.ts"
       ],
       "status": "unverified",
-      "contractHash": "c8c16bd191effb84ff5479b6eb44b8daff902ad34b055b869e0d0c3cc2859205",
+      "contractHash": "e84c71fa3835cdace6e16e3063db915e26c5511be7f9c18daab2e900b82ea275",
       "notes": "Rehearse craigslist via marketing at /action/{channel}/{kind}."
     },
     {
@@ -187,15 +175,13 @@
       "files": [
         "emulators/service.mjs",
         "emulators/shared.mjs",
-        "emulators/gtm.lock.json",
-        "emulators/gtm.json.gz",
+        "emulators/shared.lock.json",
         "packages/engine/src/browser-creative.ts",
-        "packages/engine/src/browser-emulator.ts",
         "packages/engine/src/browser-surfaces.ts",
         "packages/engine/src/browser.ts"
       ],
       "status": "unverified",
-      "contractHash": "c8c16bd191effb84ff5479b6eb44b8daff902ad34b055b869e0d0c3cc2859205",
+      "contractHash": "e84c71fa3835cdace6e16e3063db915e26c5511be7f9c18daab2e900b82ea275",
       "notes": "Rehearse discord via marketing at /action/{channel}/{kind}."
     },
     {
@@ -206,15 +192,13 @@
       "files": [
         "emulators/service.mjs",
         "emulators/shared.mjs",
-        "emulators/gtm.lock.json",
-        "emulators/gtm.json.gz",
+        "emulators/shared.lock.json",
         "packages/engine/src/browser-creative.ts",
-        "packages/engine/src/browser-emulator.ts",
         "packages/engine/src/browser-surfaces.ts",
         "packages/engine/src/browser.ts"
       ],
       "status": "unverified",
-      "contractHash": "c8c16bd191effb84ff5479b6eb44b8daff902ad34b055b869e0d0c3cc2859205",
+      "contractHash": "e84c71fa3835cdace6e16e3063db915e26c5511be7f9c18daab2e900b82ea275",
       "notes": "Rehearse events via marketing at /action/{channel}/{kind}."
     },
     {
@@ -225,8 +209,7 @@
       "files": [
         "emulators/service.mjs",
         "emulators/shared.mjs",
-        "emulators/gtm.lock.json",
-        "emulators/gtm.json.gz",
+        "emulators/shared.lock.json",
         "packages/engine/src/page-reel-input.ts",
         "packages/engine/src/page-reel-proof.ts",
         "packages/engine/src/page-reel-store.ts",
@@ -235,7 +218,6 @@
         "packages/engine/src/social-network.ts",
         "packages/engine/src/social-flight.ts",
         "packages/engine/src/browser-creative.ts",
-        "packages/engine/src/browser-emulator.ts",
         "packages/engine/src/browser-surfaces.ts",
         "packages/engine/src/browser.ts",
         "packages/engine/src/social-continuation.ts",
@@ -257,7 +239,7 @@
         "packages/engine/src/inbound.ts"
       ],
       "status": "unverified",
-      "contractHash": "eace68f0832e0f727533f21a228c8ca8d8f3e42a36eb2296df9aef41ab0a6d69",
+      "contractHash": "89f55fd5be6ca7bc8b4d3fba8502505dfd37c70ad4e60dc0cc336a935cac0775",
       "notes": "Rehearse facebook, meta-ads via marketing at /action/{channel}/{kind}. Use social for API simulations. Use community for Instagram and YouTube comments. Use page-reels for Page video uploads."
     },
     {
@@ -268,15 +250,13 @@
       "files": [
         "emulators/service.mjs",
         "emulators/shared.mjs",
-        "emulators/gtm.lock.json",
-        "emulators/gtm.json.gz",
+        "emulators/shared.lock.json",
         "packages/engine/src/browser-creative.ts",
-        "packages/engine/src/browser-emulator.ts",
         "packages/engine/src/browser-surfaces.ts",
         "packages/engine/src/browser.ts"
       ],
       "status": "unverified",
-      "contractHash": "c8c16bd191effb84ff5479b6eb44b8daff902ad34b055b869e0d0c3cc2859205",
+      "contractHash": "e84c71fa3835cdace6e16e3063db915e26c5511be7f9c18daab2e900b82ea275",
       "notes": "Rehearse github via marketing at /action/{channel}/{kind}."
     },
     {
@@ -287,10 +267,8 @@
       "files": [
         "emulators/service.mjs",
         "emulators/shared.mjs",
-        "emulators/gtm.lock.json",
-        "emulators/gtm.json.gz",
+        "emulators/shared.lock.json",
         "packages/engine/src/browser-creative.ts",
-        "packages/engine/src/browser-emulator.ts",
         "packages/engine/src/browser-surfaces.ts",
         "packages/engine/src/browser.ts",
         "packages/engine/src/social-continuation.ts",
@@ -319,7 +297,7 @@
         "packages/engine/src/mail.ts"
       ],
       "status": "unverified",
-      "contractHash": "48958c4adfee20bbdf21333dc578c6e402808b1ad5c1d2ec727e8a1d3432705b",
+      "contractHash": "1019910420d5cfa572fcb7c2bf8e90002059e1d08366285b537d3285ccdcbdd6",
       "notes": "Rehearse email, sms, podcast, press, partners, referral, creators, vc, sales, seo, google-ads, research via marketing at /action/{channel}/{kind}. Use social for API simulations. Use community for Instagram and YouTube comments. Use mail for Gmail draft and thread rehearsal."
     },
     {
@@ -330,20 +308,19 @@
       "files": [
         "emulators/service.mjs",
         "emulators/shared.mjs",
-        "emulators/gtm.lock.json",
-        "emulators/gtm.json.gz",
+        "emulators/shared.lock.json",
         "packages/engine/src/boards-emulator.ts",
         "packages/engine/src/boards.ts",
         "packages/engine/src/vertical.ts"
       ],
       "status": "verified",
-      "contractHash": "3dd148067fdd5da2d7f68222a19313331cb2be4fd2c05d0f9cc5325c7ffef99a",
-      "verifiedAt": "2026-12-14T21:54:55.754Z",
+      "contractHash": "d5481db5d00cb50aacf2507f84f1c873dacf4948f8c7a2be620cf0125affdaf1",
+      "verifiedAt": "2026-12-14T23:36:53.099Z",
       "verifiedEndpoints": [
         "GET /v1/boards/open/jobs"
       ],
-      "capturesDir": "emulators/.shared/gtm/fixtures/captures/greenhouse",
-      "notes": "One anonymous jobs GET only. Refer to emulators/.shared/gtm/fixtures/board-evidence.json for the observed route and known gaps."
+      "capturesDir": "emulators/.shared/emulators/gtm/fixtures/captures/greenhouse",
+      "notes": "One anonymous jobs GET only. Refer to emulators/.shared/emulators/gtm/fixtures/board-evidence.json for the observed route and known gaps."
     },
     {
       "service": "hubspot",
@@ -353,15 +330,13 @@
       "files": [
         "emulators/service.mjs",
         "emulators/shared.mjs",
-        "emulators/gtm.lock.json",
-        "emulators/gtm.json.gz",
+        "emulators/shared.lock.json",
         "packages/engine/src/browser-creative.ts",
-        "packages/engine/src/browser-emulator.ts",
         "packages/engine/src/browser-surfaces.ts",
         "packages/engine/src/browser.ts"
       ],
       "status": "unverified",
-      "contractHash": "c8c16bd191effb84ff5479b6eb44b8daff902ad34b055b869e0d0c3cc2859205",
+      "contractHash": "e84c71fa3835cdace6e16e3063db915e26c5511be7f9c18daab2e900b82ea275",
       "notes": "Rehearse crm via marketing at /action/{channel}/{kind}."
     },
     {
@@ -372,10 +347,8 @@
       "files": [
         "emulators/service.mjs",
         "emulators/shared.mjs",
-        "emulators/gtm.lock.json",
-        "emulators/gtm.json.gz",
+        "emulators/shared.lock.json",
         "packages/engine/src/browser-creative.ts",
-        "packages/engine/src/browser-emulator.ts",
         "packages/engine/src/browser-surfaces.ts",
         "packages/engine/src/browser.ts",
         "packages/engine/src/social-continuation.ts",
@@ -399,7 +372,7 @@
         "packages/engine/src/inbound.ts"
       ],
       "status": "unverified",
-      "contractHash": "082a4ec17ae236696896d1dadcc1a942c6d5eb09c7a69d8fb6aff36d73c584a5",
+      "contractHash": "bb0e7cd8391b0f0b993ba534c045baa864b46c5e95dd5d1d05ea4f96a0c2b6e7",
       "notes": "Rehearse instagram via marketing at /action/{channel}/{kind}. Use social for API simulations. Use community for Instagram and YouTube comments."
     },
     {
@@ -410,15 +383,13 @@
       "files": [
         "emulators/service.mjs",
         "emulators/shared.mjs",
-        "emulators/gtm.lock.json",
-        "emulators/gtm.json.gz",
+        "emulators/shared.lock.json",
         "packages/engine/src/browser-creative.ts",
-        "packages/engine/src/browser-emulator.ts",
         "packages/engine/src/browser-surfaces.ts",
         "packages/engine/src/browser.ts"
       ],
       "status": "unverified",
-      "contractHash": "c8c16bd191effb84ff5479b6eb44b8daff902ad34b055b869e0d0c3cc2859205",
+      "contractHash": "e84c71fa3835cdace6e16e3063db915e26c5511be7f9c18daab2e900b82ea275",
       "notes": "Rehearse mastodon via marketing at /action/{channel}/{kind}."
     },
     {
@@ -429,18 +400,12 @@
       "files": [
         "emulators/service.mjs",
         "emulators/shared.mjs",
-        "emulators/gtm.lock.json",
-        "emulators/gtm.json.gz",
+        "emulators/shared.lock.json",
         "packages/engine/src/lab-catalog.ts",
         "packages/engine/src/lab-channels.ts",
         "packages/engine/src/lab-coverage.ts",
-        "packages/engine/src/lab-feed.ts",
-        "packages/engine/src/lab-grace-pages.ts",
         "packages/engine/src/lab-launch.ts",
-        "packages/engine/src/lab-listings.ts",
         "packages/engine/src/lab-media.ts",
-        "packages/engine/src/lab-pages.ts",
-        "packages/engine/src/lab-reference.ts",
         "packages/engine/src/lab-report.ts",
         "packages/engine/src/lab-services.ts",
         "packages/engine/src/lab.ts",
@@ -462,7 +427,6 @@
         "packages/engine/src/pins-emulator.ts",
         "packages/engine/src/pins.ts",
         "packages/engine/src/browser-creative.ts",
-        "packages/engine/src/browser-emulator.ts",
         "packages/engine/src/browser-surfaces.ts",
         "packages/engine/src/browser.ts",
         "packages/engine/src/social-continuation.ts",
@@ -512,7 +476,7 @@
         "examples/launch/apollo.json"
       ],
       "status": "unverified",
-      "contractHash": "94f38fc2fb69f187c7c4b035c091886be6d77df0dd8538ed549907ebf21558b7",
+      "contractHash": "cb0990a3da320cdeace1c18b1d66d30089ac5c2e1d72bac669ae4680c8f9aa0c",
       "notes": "Synthetic browser journeys and in-process local services. No provider credentials. Local fixtures cannot establish current upstream parity.",
       "startCommand": "node emulators/service.mjs lab",
       "port": 47850,
@@ -526,20 +490,19 @@
       "files": [
         "emulators/service.mjs",
         "emulators/shared.mjs",
-        "emulators/gtm.lock.json",
-        "emulators/gtm.json.gz",
+        "emulators/shared.lock.json",
         "packages/engine/src/boards-emulator.ts",
         "packages/engine/src/boards.ts",
         "packages/engine/src/vertical.ts"
       ],
       "status": "verified",
-      "contractHash": "3dd148067fdd5da2d7f68222a19313331cb2be4fd2c05d0f9cc5325c7ffef99a",
-      "verifiedAt": "2026-12-14T21:54:57.072Z",
+      "contractHash": "d5481db5d00cb50aacf2507f84f1c873dacf4948f8c7a2be620cf0125affdaf1",
+      "verifiedAt": "2026-12-14T23:36:53.471Z",
       "verifiedEndpoints": [
         "GET /v0/postings/example"
       ],
-      "capturesDir": "emulators/.shared/gtm/fixtures/captures/lever",
-      "notes": "One anonymous jobs GET only. Refer to emulators/.shared/gtm/fixtures/board-evidence.json for the observed route and known gaps."
+      "capturesDir": "emulators/.shared/emulators/gtm/fixtures/captures/lever",
+      "notes": "One anonymous jobs GET only. Refer to emulators/.shared/emulators/gtm/fixtures/board-evidence.json for the observed route and known gaps."
     },
     {
       "service": "linkedin",
@@ -549,18 +512,16 @@
       "files": [
         "emulators/service.mjs",
         "emulators/shared.mjs",
-        "emulators/gtm.lock.json",
-        "emulators/gtm.json.gz",
+        "emulators/shared.lock.json",
         "packages/engine/src/professional-emulator.ts",
         "packages/engine/src/professional.ts",
         "packages/engine/src/social-network.ts",
         "packages/engine/src/browser-creative.ts",
-        "packages/engine/src/browser-emulator.ts",
         "packages/engine/src/browser-surfaces.ts",
         "packages/engine/src/browser.ts"
       ],
       "status": "unverified",
-      "contractHash": "287da55e8027266aeb5ad93337ed8c3cfe9b24e3313c66f7de2e43627b22d30c",
+      "contractHash": "ac75d960dd651fe5d692195657e1a3fe2b96ccd9534b2d34c9edbe596b431f11",
       "notes": "Rehearse linkedin, linkedin-ads via marketing at /action/{channel}/{kind}. Use professional for a local member-initiated text share."
     },
     {
@@ -571,8 +532,7 @@
       "files": [
         "emulators/service.mjs",
         "emulators/shared.mjs",
-        "emulators/gtm.lock.json",
-        "emulators/gtm.json.gz",
+        "emulators/shared.lock.json",
         "packages/engine/src/mail-emulator.ts",
         "packages/engine/src/mail-mime.ts",
         "packages/engine/src/mail-replies.ts",
@@ -581,7 +541,7 @@
         "packages/engine/src/inbound.ts"
       ],
       "status": "unverified",
-      "contractHash": "2f934ff1f4b477f3d303b2e818e4666e79d6a8273be680a5d2a73e1f7fe8cf4e",
+      "contractHash": "da63dd38e3841b4b0db8196102f3bb36ea37dd2a487ae9a66eeab2d02f8f13f2",
       "notes": "Gmail profile, draft and thread rehearsal for studio@field-notes.example. Draft access alone cannot submit. A separate rehearsal capability enables synthetic Sent receipts.",
       "startCommand": "node emulators/service.mjs mail",
       "port": 47838,
@@ -595,15 +555,13 @@
       "files": [
         "emulators/service.mjs",
         "emulators/shared.mjs",
-        "emulators/gtm.lock.json",
-        "emulators/gtm.json.gz",
+        "emulators/shared.lock.json",
         "packages/engine/src/browser-creative.ts",
-        "packages/engine/src/browser-emulator.ts",
         "packages/engine/src/browser-surfaces.ts",
         "packages/engine/src/browser.ts"
       ],
       "status": "unverified",
-      "contractHash": "c8c16bd191effb84ff5479b6eb44b8daff902ad34b055b869e0d0c3cc2859205",
+      "contractHash": "e84c71fa3835cdace6e16e3063db915e26c5511be7f9c18daab2e900b82ea275",
       "notes": "Shared browser workflows with isolated accounts and synthetic replies. Use fictional data. Live provider compatibility remains unverified.",
       "startCommand": "node emulators/service.mjs marketing",
       "port": 47833,
@@ -617,8 +575,7 @@
       "files": [
         "emulators/service.mjs",
         "emulators/shared.mjs",
-        "emulators/gtm.lock.json",
-        "emulators/gtm.json.gz",
+        "emulators/shared.lock.json",
         "packages/engine/src/social-continuation.ts",
         "packages/engine/src/social-emulator.ts",
         "packages/engine/src/social-flight.ts",
@@ -634,7 +591,7 @@
         "packages/engine/src/social.ts"
       ],
       "status": "unverified",
-      "contractHash": "a9ecb1ff530a53d18b654b10bc993c5c723f46cd3cc0182a40498d10df6c79df",
+      "contractHash": "03a333dce44c1884fe26c000d6360dbaeb5de0b47a216a32bd73758b82873046",
       "notes": "Use social for API simulations."
     },
     {
@@ -645,15 +602,13 @@
       "files": [
         "emulators/service.mjs",
         "emulators/shared.mjs",
-        "emulators/gtm.lock.json",
-        "emulators/gtm.json.gz",
+        "emulators/shared.lock.json",
         "packages/engine/src/browser-creative.ts",
-        "packages/engine/src/browser-emulator.ts",
         "packages/engine/src/browser-surfaces.ts",
         "packages/engine/src/browser.ts"
       ],
       "status": "unverified",
-      "contractHash": "c8c16bd191effb84ff5479b6eb44b8daff902ad34b055b869e0d0c3cc2859205",
+      "contractHash": "e84c71fa3835cdace6e16e3063db915e26c5511be7f9c18daab2e900b82ea275",
       "notes": "Rehearse community via marketing at /action/{channel}/{kind}."
     },
     {
@@ -664,8 +619,7 @@
       "files": [
         "emulators/service.mjs",
         "emulators/shared.mjs",
-        "emulators/gtm.lock.json",
-        "emulators/gtm.json.gz",
+        "emulators/shared.lock.json",
         "packages/engine/src/page-reel-input.ts",
         "packages/engine/src/page-reel-proof.ts",
         "packages/engine/src/page-reel-store.ts",
@@ -675,7 +629,7 @@
         "packages/engine/src/social-flight.ts"
       ],
       "status": "unverified",
-      "contractHash": "27d5d9c8a3ffda71af7f6542dde4204f915dba3fe47ba905e7a283fb0873dde5",
+      "contractHash": "28acef2ecf2958089bfce87133a606c11d031b5f0ca64dfeb2cfa303b33c0705",
       "notes": "Original Facebook Page Reel approvals, upload phases, publication evidence and lifetime starts. Use Page 102.",
       "startCommand": "node emulators/service.mjs page-reels",
       "port": 47843,
@@ -689,18 +643,16 @@
       "files": [
         "emulators/service.mjs",
         "emulators/shared.mjs",
-        "emulators/gtm.lock.json",
-        "emulators/gtm.json.gz",
+        "emulators/shared.lock.json",
         "packages/engine/src/pins-emulator.ts",
         "packages/engine/src/pins.ts",
         "packages/engine/src/social-network.ts",
         "packages/engine/src/browser-creative.ts",
-        "packages/engine/src/browser-emulator.ts",
         "packages/engine/src/browser-surfaces.ts",
         "packages/engine/src/browser.ts"
       ],
       "status": "unverified",
-      "contractHash": "780752b514c8c4d6d79b7bf0996e7685cdccd4483415dc56ade56aa379349cc1",
+      "contractHash": "8b758d9ef4d9ed582ca3cf322715ec341e676e8bb09243d1ff8c3a874851f244",
       "notes": "Original image Pin to a public owned board or a supervised browser rehearsal.",
       "startCommand": "node emulators/service.mjs pinterest",
       "port": 47842,
@@ -714,15 +666,13 @@
       "files": [
         "emulators/service.mjs",
         "emulators/shared.mjs",
-        "emulators/gtm.lock.json",
-        "emulators/gtm.json.gz",
+        "emulators/shared.lock.json",
         "packages/engine/src/browser-creative.ts",
-        "packages/engine/src/browser-emulator.ts",
         "packages/engine/src/browser-surfaces.ts",
         "packages/engine/src/browser.ts"
       ],
       "status": "unverified",
-      "contractHash": "c8c16bd191effb84ff5479b6eb44b8daff902ad34b055b869e0d0c3cc2859205",
+      "contractHash": "e84c71fa3835cdace6e16e3063db915e26c5511be7f9c18daab2e900b82ea275",
       "notes": "Rehearse newswire via marketing at /action/{channel}/{kind}."
     },
     {
@@ -733,15 +683,13 @@
       "files": [
         "emulators/service.mjs",
         "emulators/shared.mjs",
-        "emulators/gtm.lock.json",
-        "emulators/gtm.json.gz",
+        "emulators/shared.lock.json",
         "packages/engine/src/browser-creative.ts",
-        "packages/engine/src/browser-emulator.ts",
         "packages/engine/src/browser-surfaces.ts",
         "packages/engine/src/browser.ts"
       ],
       "status": "unverified",
-      "contractHash": "c8c16bd191effb84ff5479b6eb44b8daff902ad34b055b869e0d0c3cc2859205",
+      "contractHash": "e84c71fa3835cdace6e16e3063db915e26c5511be7f9c18daab2e900b82ea275",
       "notes": "Rehearse producthunt, directory via marketing at /action/{channel}/{kind}."
     },
     {
@@ -752,14 +700,13 @@
       "files": [
         "emulators/service.mjs",
         "emulators/shared.mjs",
-        "emulators/gtm.lock.json",
-        "emulators/gtm.json.gz",
+        "emulators/shared.lock.json",
         "packages/engine/src/professional-emulator.ts",
         "packages/engine/src/professional.ts",
         "packages/engine/src/social-network.ts"
       ],
       "status": "unverified",
-      "contractHash": "5f09f65ac6a6abe6914cbb3cf875345ee3d22f0615ba8682677eb2e2214703e1",
+      "contractHash": "2f7494630968a148f217b636e91fd23d083d47970a13c6c481ae4d8d2bda4927",
       "notes": "Text review, immediate member sharing and confirmation against synthetic fixture data.",
       "startCommand": "node emulators/service.mjs professional",
       "port": 47840,
@@ -773,15 +720,13 @@
       "files": [
         "emulators/service.mjs",
         "emulators/shared.mjs",
-        "emulators/gtm.lock.json",
-        "emulators/gtm.json.gz",
+        "emulators/shared.lock.json",
         "packages/engine/src/browser-creative.ts",
-        "packages/engine/src/browser-emulator.ts",
         "packages/engine/src/browser-surfaces.ts",
         "packages/engine/src/browser.ts"
       ],
       "status": "unverified",
-      "contractHash": "c8c16bd191effb84ff5479b6eb44b8daff902ad34b055b869e0d0c3cc2859205",
+      "contractHash": "e84c71fa3835cdace6e16e3063db915e26c5511be7f9c18daab2e900b82ea275",
       "notes": "Rehearse reddit via marketing at /action/{channel}/{kind}."
     },
     {
@@ -792,15 +737,13 @@
       "files": [
         "emulators/service.mjs",
         "emulators/shared.mjs",
-        "emulators/gtm.lock.json",
-        "emulators/gtm.json.gz",
+        "emulators/shared.lock.json",
         "packages/engine/src/browser-creative.ts",
-        "packages/engine/src/browser-emulator.ts",
         "packages/engine/src/browser-surfaces.ts",
         "packages/engine/src/browser.ts"
       ],
       "status": "unverified",
-      "contractHash": "c8c16bd191effb84ff5479b6eb44b8daff902ad34b055b869e0d0c3cc2859205",
+      "contractHash": "e84c71fa3835cdace6e16e3063db915e26c5511be7f9c18daab2e900b82ea275",
       "notes": "Rehearse slack via marketing at /action/{channel}/{kind}."
     },
     {
@@ -811,8 +754,7 @@
       "files": [
         "emulators/service.mjs",
         "emulators/shared.mjs",
-        "emulators/gtm.lock.json",
-        "emulators/gtm.json.gz",
+        "emulators/shared.lock.json",
         "packages/engine/src/social-continuation.ts",
         "packages/engine/src/social-emulator.ts",
         "packages/engine/src/social-flight.ts",
@@ -828,7 +770,7 @@
         "packages/engine/src/social.ts"
       ],
       "status": "unverified",
-      "contractHash": "a9ecb1ff530a53d18b654b10bc993c5c723f46cd3cc0182a40498d10df6c79df",
+      "contractHash": "03a333dce44c1884fe26c000d6360dbaeb5de0b47a216a32bd73758b82873046",
       "notes": "Provider-specific account checks, posts, uploads and metrics against local API simulations.",
       "startCommand": "node emulators/service.mjs social",
       "port": 47835,
@@ -842,15 +784,13 @@
       "files": [
         "emulators/service.mjs",
         "emulators/shared.mjs",
-        "emulators/gtm.lock.json",
-        "emulators/gtm.json.gz",
+        "emulators/shared.lock.json",
         "packages/engine/src/browser-creative.ts",
-        "packages/engine/src/browser-emulator.ts",
         "packages/engine/src/browser-surfaces.ts",
         "packages/engine/src/browser.ts"
       ],
       "status": "unverified",
-      "contractHash": "c8c16bd191effb84ff5479b6eb44b8daff902ad34b055b869e0d0c3cc2859205",
+      "contractHash": "e84c71fa3835cdace6e16e3063db915e26c5511be7f9c18daab2e900b82ea275",
       "notes": "Rehearse newsletter via marketing at /action/{channel}/{kind}."
     },
     {
@@ -861,8 +801,7 @@
       "files": [
         "emulators/service.mjs",
         "emulators/shared.mjs",
-        "emulators/gtm.lock.json",
-        "emulators/gtm.json.gz",
+        "emulators/shared.lock.json",
         "packages/engine/src/social-continuation.ts",
         "packages/engine/src/social-emulator.ts",
         "packages/engine/src/social-flight.ts",
@@ -878,7 +817,7 @@
         "packages/engine/src/social.ts"
       ],
       "status": "unverified",
-      "contractHash": "a9ecb1ff530a53d18b654b10bc993c5c723f46cd3cc0182a40498d10df6c79df",
+      "contractHash": "03a333dce44c1884fe26c000d6360dbaeb5de0b47a216a32bd73758b82873046",
       "notes": "Use social for API simulations. The X emulator attaches a synthetic t.co media link to video post text. No link resolution or redirect is requested."
     },
     {
@@ -889,15 +828,13 @@
       "files": [
         "emulators/service.mjs",
         "emulators/shared.mjs",
-        "emulators/gtm.lock.json",
-        "emulators/gtm.json.gz",
+        "emulators/shared.lock.json",
         "packages/engine/src/browser-creative.ts",
-        "packages/engine/src/browser-emulator.ts",
         "packages/engine/src/browser-surfaces.ts",
         "packages/engine/src/browser.ts"
       ],
       "status": "unverified",
-      "contractHash": "c8c16bd191effb84ff5479b6eb44b8daff902ad34b055b869e0d0c3cc2859205",
+      "contractHash": "e84c71fa3835cdace6e16e3063db915e26c5511be7f9c18daab2e900b82ea275",
       "notes": "Rehearse telegram via marketing at /action/{channel}/{kind}."
     },
     {
@@ -908,18 +845,16 @@
       "files": [
         "emulators/service.mjs",
         "emulators/shared.mjs",
-        "emulators/gtm.lock.json",
-        "emulators/gtm.json.gz",
+        "emulators/shared.lock.json",
         "packages/engine/src/threads-emulator.ts",
         "packages/engine/src/threads.ts",
         "packages/engine/src/social-network.ts",
         "packages/engine/src/browser-creative.ts",
-        "packages/engine/src/browser-emulator.ts",
         "packages/engine/src/browser-surfaces.ts",
         "packages/engine/src/browser.ts"
       ],
       "status": "unverified",
-      "contractHash": "793eb7719da7020c69171068669400a70a24650cf6dffd4232a4ce2af1976de4",
+      "contractHash": "8d48fbd3af79429d4ec231a2cf3e6451b3f4def1813066a23e1eca20886af582",
       "notes": "Use threads for text publishing and receipts or marketing for a supervised browser rehearsal.",
       "startCommand": "node emulators/service.mjs threads",
       "port": 47841,
@@ -933,10 +868,8 @@
       "files": [
         "emulators/service.mjs",
         "emulators/shared.mjs",
-        "emulators/gtm.lock.json",
-        "emulators/gtm.json.gz",
+        "emulators/shared.lock.json",
         "packages/engine/src/browser-creative.ts",
-        "packages/engine/src/browser-emulator.ts",
         "packages/engine/src/browser-surfaces.ts",
         "packages/engine/src/browser.ts",
         "packages/engine/src/social-continuation.ts",
@@ -954,7 +887,7 @@
         "packages/engine/src/social.ts"
       ],
       "status": "unverified",
-      "contractHash": "93a077fe30e87af0fe31315ba8dd0641140804e7ae496bb70d33463591879e66",
+      "contractHash": "5792ffa70dc786613a1ad1b25213e51cd59541de9092ff43309c9329e3425c0c",
       "notes": "Rehearse tiktok, tiktok-ads via marketing at /action/{channel}/{kind}. Use social for API simulations."
     },
     {
@@ -965,8 +898,7 @@
       "files": [
         "emulators/service.mjs",
         "emulators/shared.mjs",
-        "emulators/gtm.lock.json",
-        "emulators/gtm.json.gz",
+        "emulators/shared.lock.json",
         "packages/engine/src/social-continuation.ts",
         "packages/engine/src/social-emulator.ts",
         "packages/engine/src/social-flight.ts",
@@ -982,7 +914,7 @@
         "packages/engine/src/social.ts"
       ],
       "status": "unverified",
-      "contractHash": "a9ecb1ff530a53d18b654b10bc993c5c723f46cd3cc0182a40498d10df6c79df",
+      "contractHash": "03a333dce44c1884fe26c000d6360dbaeb5de0b47a216a32bd73758b82873046",
       "notes": "Use social for API simulations."
     },
     {
@@ -993,15 +925,13 @@
       "files": [
         "emulators/service.mjs",
         "emulators/shared.mjs",
-        "emulators/gtm.lock.json",
-        "emulators/gtm.json.gz",
+        "emulators/shared.lock.json",
         "packages/engine/src/browser-creative.ts",
-        "packages/engine/src/browser-emulator.ts",
         "packages/engine/src/browser-surfaces.ts",
         "packages/engine/src/browser.ts"
       ],
       "status": "unverified",
-      "contractHash": "c8c16bd191effb84ff5479b6eb44b8daff902ad34b055b869e0d0c3cc2859205",
+      "contractHash": "e84c71fa3835cdace6e16e3063db915e26c5511be7f9c18daab2e900b82ea275",
       "notes": "Rehearse whatsapp via marketing at /action/{channel}/{kind}."
     },
     {
@@ -1012,10 +942,8 @@
       "files": [
         "emulators/service.mjs",
         "emulators/shared.mjs",
-        "emulators/gtm.lock.json",
-        "emulators/gtm.json.gz",
+        "emulators/shared.lock.json",
         "packages/engine/src/browser-creative.ts",
-        "packages/engine/src/browser-emulator.ts",
         "packages/engine/src/browser-surfaces.ts",
         "packages/engine/src/browser.ts",
         "packages/engine/src/social-continuation.ts",
@@ -1033,7 +961,7 @@
         "packages/engine/src/social.ts"
       ],
       "status": "unverified",
-      "contractHash": "93a077fe30e87af0fe31315ba8dd0641140804e7ae496bb70d33463591879e66",
+      "contractHash": "5792ffa70dc786613a1ad1b25213e51cd59541de9092ff43309c9329e3425c0c",
       "notes": "Rehearse x, x-ads via marketing at /action/{channel}/{kind}. Use social for API simulations."
     },
     {
@@ -1044,15 +972,13 @@
       "files": [
         "emulators/service.mjs",
         "emulators/shared.mjs",
-        "emulators/gtm.lock.json",
-        "emulators/gtm.json.gz",
+        "emulators/shared.lock.json",
         "packages/engine/src/browser-creative.ts",
-        "packages/engine/src/browser-emulator.ts",
         "packages/engine/src/browser-surfaces.ts",
         "packages/engine/src/browser.ts"
       ],
       "status": "unverified",
-      "contractHash": "c8c16bd191effb84ff5479b6eb44b8daff902ad34b055b869e0d0c3cc2859205",
+      "contractHash": "e84c71fa3835cdace6e16e3063db915e26c5511be7f9c18daab2e900b82ea275",
       "notes": "Rehearse hackernews via marketing at /action/{channel}/{kind}."
     },
     {
@@ -1063,10 +989,8 @@
       "files": [
         "emulators/service.mjs",
         "emulators/shared.mjs",
-        "emulators/gtm.lock.json",
-        "emulators/gtm.json.gz",
+        "emulators/shared.lock.json",
         "packages/engine/src/browser-creative.ts",
-        "packages/engine/src/browser-emulator.ts",
         "packages/engine/src/browser-surfaces.ts",
         "packages/engine/src/browser.ts",
         "packages/engine/src/social-continuation.ts",
@@ -1090,7 +1014,7 @@
         "packages/engine/src/inbound.ts"
       ],
       "status": "unverified",
-      "contractHash": "082a4ec17ae236696896d1dadcc1a942c6d5eb09c7a69d8fb6aff36d73c584a5",
+      "contractHash": "bb0e7cd8391b0f0b993ba534c045baa864b46c5e95dd5d1d05ea4f96a0c2b6e7",
       "notes": "Rehearse youtube via marketing at /action/{channel}/{kind}. Use social for API simulations. Use community for Instagram and YouTube comments."
     }
   ],

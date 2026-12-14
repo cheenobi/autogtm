@@ -12,7 +12,7 @@ import { brief, limits, prospect } from "../src/records.ts";
 import type { ResearchBrowser } from "../src/research.ts";
 
 const network = await vi.hoisted(async () => {
-  const fixtures = await import("../../../emulators/.shared/gtm/fixtures/research.ts");
+  const fixtures = await import("../../../emulators/.shared/emulators/gtm/fixtures/research.ts");
   const transport = fixtures.researchTransport();
   return { fixtures, ...transport, lookup: vi.fn(transport.lookup), get: vi.fn(transport.get) };
 });

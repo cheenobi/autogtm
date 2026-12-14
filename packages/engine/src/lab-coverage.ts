@@ -6,10 +6,8 @@ import { day } from "./contacts.ts";
 import { distributionPlan } from "./distribution-check.ts";
 import { experimentPlan, experimentSample } from "./experiment.ts";
 import { interfaces } from "./interfaces.ts";
-import { sites, feeds, landings, launchSites, publicElements, referenceFor, type Site } from "./lab-catalog.ts";
-import { conversationRoutes } from "../../../emulators/.shared/gtm/web/lab-conversations.ts";
-import { graceDetails } from "./lab-grace-pages.ts";
-import { sourceDetails } from "./lab-reference.ts";
+import { sites, feeds, graceDetails, landings, launchSites, publicElements, referenceFor, sourceDetails, type Site } from "./lab-catalog.ts";
+import { conversationRoutes } from "../../../emulators/.shared/emulators/gtm/web/lab-conversations.ts";
 import { launchFixture } from "./launch-demo.ts";
 import { requireThat } from "./ledger.ts";
 import { accountInput, amount, brief, limits, defaults } from "./records.ts";
@@ -34,9 +32,9 @@ const exchange = S.Struct({
   location: S.Boolean, headers: S.Array(S.String),
   outcome: S.optionalKey(S.Literals(["rejected", "takeover", "uncertain"])),
 });
-const baseline = ["emulators/.shared/gtm/fixtures/traffic", "emulators/app-traffic"]
+const baseline = ["emulators/.shared/emulators/gtm/fixtures/traffic", "emulators/app-traffic"]
   .flatMap(name => read(name, S.Struct({ records: S.Array(exchange) })).records);
-const failures = read("emulators/.shared/gtm/fixtures/traffic-failures", S.Struct({
+const failures = read("emulators/.shared/emulators/gtm/fixtures/traffic-failures", S.Struct({
   probes: S.Array(S.Struct({ service: S.NonEmptyString, scenario: S.NonEmptyString })), records: S.Array(exchange),
 }));
 export const traces = [...baseline, ...failures.records].map(row => {

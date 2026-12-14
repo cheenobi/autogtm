@@ -4,8 +4,8 @@ import { Schema as S } from "effect";
 import { numberId, SocialFailure } from "./social-network.ts";
 import type { SocialAccount, SocialExamples, SocialMetricsInput, SocialPublishInput } from "./social-types.ts";
 
-import { socialExamples as examples } from "../../../emulators/.shared/gtm/api/social-fixtures.ts";
-export { reelExample, xVideoExample } from "../../../emulators/.shared/gtm/api/social-fixtures.ts";
+import { socialExamples as examples } from "../../../emulators/.shared/emulators/gtm/api/social-fixtures.ts";
+export { reelExample, xVideoExample } from "../../../emulators/.shared/emulators/gtm/api/social-fixtures.ts";
 
 export const socialExamples: SocialExamples = examples;
 const videoDigest = (bytes: Buffer) => createHash("sha256").update(bytes).digest("hex");

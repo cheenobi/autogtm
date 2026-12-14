@@ -88,7 +88,7 @@ async function invoke(product, command, input, home, env) {
   if (command === "deliver") assert.equal(input?.intent, "rehearse");
   assert.ok(!Object.hasOwn(input ?? {}, "path"), "Use in-memory records and local fixtures only");
   if (command === "search-performance" && input?.op === "import") {
-    assert.match(input.csvFile, /^emulators\/\.shared\/gtm\/fixtures\/reports\/search-performance-(before|after)\.csv$/);
+    assert.match(input.csvFile, /^emulators\/\.shared\/emulators\/gtm\/fixtures\/reports\/search-performance-(before|after)\.csv$/);
     const file = join(root, input.csvFile);
     assert.equal(realpathSync(file), file);
     input = { ...input, csvFile: file };

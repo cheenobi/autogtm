@@ -7,8 +7,8 @@ import { numberId, rehearsal, SocialChallenge, SocialFailure } from "./social-ne
 import { SocialFlight } from "./social-flight.ts";
 import type { SocialMetrics, SocialOutcome, SocialTransport } from "./social-types.ts";
 
-import { pinsExample } from "../../../emulators/.shared/gtm/api/social-fixtures.ts";
-import { account, type content, hash, image, packet, PinContentError, pinDigest, publicLink, reviewed, type Review } from "../../../emulators/.shared/gtm/api/pins-content.ts";
+import { pinsExample } from "../../../emulators/.shared/emulators/gtm/api/social-fixtures.ts";
+import { account, type content, hash, image, packet, PinContentError, pinDigest, publicLink, reviewed, type Review } from "../../../emulators/.shared/emulators/gtm/api/pins-content.ts";
 export { pinsExample };
 
 const sha = (value:Uint8Array | string) => createHash("sha256").update(value).digest("hex");

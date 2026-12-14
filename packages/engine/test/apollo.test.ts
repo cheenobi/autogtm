@@ -1,9 +1,10 @@
 import { once } from "node:events";
 import { createServer, type IncomingHttpHeaders } from "node:http";
 import { createEmulatorControlClient } from "vibestack/emulate";
-import { expect, it, onTestFinished } from "vitest";
-import { apolloPerson as person, maskedApolloProfile } from "../../../emulators/.shared/gtm/fixtures/provider-responses.ts";
-import { apolloEnrich, apolloSearch, decodeApolloMatch, decodeApolloSearch, startApolloEmulator } from "../src/apollo.ts";
+import { expect, it, onTestFinished, vi } from "vitest";
+import { apolloApiKey } from "../../../emulators/.shared/emulators/gtm/api/apollo-query.ts";
+import { apolloPerson as person, maskedApolloProfile } from "../../../emulators/.shared/emulators/gtm/fixtures/provider-responses.ts";
+import { apolloEnrich, apolloRoute, apolloSearch, decodeApolloMatch, decodeApolloSearch, startApolloEmulator } from "../src/apollo.ts";
 
 const search = "/api/v1/mixed_people/api_search";
 const match = "/api/v1/people/match";
@@ -121,6 +122,9 @@ it("omits request details from emulator logs and ignores extra contact data", as
 
 // spec/engine/index.md, "Story: Enrich a contact"
 it("preserves repeated arrays and business punctuation on the wire with empty POST bodies", async () => {
+  const configured = "FictionalConfiguredCredential";
+  vi.stubEnv("APOLLO_API_KEY", configured);
+  onTestFinished(() => { vi.unstubAllEnvs(); });
   const requests: { verb: string; url: string; size: number; headers: IncomingHttpHeaders }[] = [];
   const server = createServer((req, res) => {
     let size = 0;
@@ -172,7 +176,8 @@ it("preserves repeated arrays and business punctuation on the wire with empty PO
       expect(headers["content-type"]).toBe("application/json");
       expect(headers["content-length"]).toBe("0");
       expect(headers["cache-control"]).toBe("no-cache");
-      expect(Object.keys(headers)).not.toContain("x-api-key");
+      expect(headers["x-api-key"]).toBe(apolloApiKey);
+      expect(JSON.stringify(headers)).not.toContain(configured);
       expect(Object.keys(headers)).not.toContain("authorization");
     }
   } finally {
@@ -250,7 +255,7 @@ it("withholds unknown, personal, role, malformed and off-domain emails even when
 it("rejects conflicting identities, provider errors and unmatched records without falling back to contact data", async () => {
   const { service, control } = await rehearsal();
   await expect(apolloEnrich("missing", service)).rejects.toThrow("did not match");
-  expect(await control.state()).toMatchObject({ matches: 1, credits: 0, receipts: [{ id: "missing", credits: 0 }] });
+  expect(await control.state()).toMatchObject({ matches: 1, credits: 0, receipts: [{ request_id_str: "sim-1", id: null, credits: 0 }] });
   for (const body of [
     {}, { person: null }, { person: { ...person, id: undefined } }, { person: { ...person, id: "another" } },
     { person: { ...person, person_id: "another" } }, { person: { ...person, match_confidence: "low" } },
@@ -332,37 +337,52 @@ it("rejects unsafe requests at the emulator boundary without recording an enrich
   await expect(apolloSearch({ ...query, reveal_personal_emails: true }, service)).rejects.toThrow(/filter/);
   expect(await control.requests()).toEqual([]);
   await control.clearFaults();
-  const post = (route: string, body: object) => fetch(service.origin + route, {
-    method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body),
-  });
-  for (const field of ["reveal_personal_emails", "reveal_phone_number", "run_waterfall_email", "run_waterfall_phone"]) {
-    expect((await post(match, { ...privateMatch, [field]: true })).status).toBe(422);
-  }
-  expect((await post(match, { ...privateMatch, email: person.email })).status).toBe(422);
-  expect((await post(match + "?reveal_phone_number=true", privateMatch)).status).toBe(400);
-  expect((await post(match + "/extra", privateMatch)).status).toBe(404);
-  const send = async (route: string) => {
-    const result = await fetch(service.origin + route, { method: "POST", redirect: "error", headers: {
-      "content-type": "application/json", "cache-control": "no-cache",
-    } });
-    await result.arrayBuffer();
-    return result.status;
+  const send = async (route: string, key: string = apolloApiKey, body?: object) => {
+    const response = await fetch(service.origin + route, {
+      method: "POST", redirect: "error", headers: { "content-type": "application/json", "cache-control": "no-cache",
+        ...(key ? { "x-api-key": key } : {}) }, ...(body ? { body: JSON.stringify(body) } : {}),
+    });
+    await response.arrayBuffer();
+    return response.status;
   };
   const params = "id=" + id + "&reveal_personal_emails=false&reveal_phone_number=false&run_waterfall_email=false&run_waterfall_phone=false";
+  const route = match + "?" + params;
+  expect(await send(route, "")).toBe(401);
+  expect(await send(route, "invalid-fixture")).toBe(401);
+  expect(await send(match + "/extra", apolloApiKey, privateMatch)).toBe(404);
+  expect(await send(route, apolloApiKey, privateMatch)).toBe(422);
+  expect(await send(search, apolloApiKey, { ...query, reveal_personal_emails: true })).toBe(422);
+  const refuse = (path: string, wire: string, body?: object) => {
+    expect(() => apolloRoute(path, new URLSearchParams(wire), body)).toThrow("Invalid Apollo search filters");
+  };
+  const flags = ["reveal_personal_emails", "reveal_phone_number", "run_waterfall_email", "run_waterfall_phone"];
+  for (const field of flags) {
+    refuse(match, "", { ...privateMatch, [field]: true });
+    refuse(match, params.replace(field + "=false", field + "=true"));
+    refuse(match, params.split("&").filter(pair => !pair.startsWith(field + "=")).join("&"));
+  }
+  refuse(match, "", { ...privateMatch, email: person.email });
+  refuse(match, "reveal_phone_number=true", privateMatch);
+  refuse(match, params, privateMatch);
+  refuse(search, "", query);
   for (const wire of [
-    params + "&id=" + id, params + "&email=disabled", params.replace("id=", "name="),
-    params.replace("reveal_phone_number=false&", ""), params.replace("false", "False"),
-    ...["reveal_personal_emails", "reveal_phone_number", "run_waterfall_email", "run_waterfall_phone"].map(
-      field => params.replace(field + "=false", field + "=true")),
-  ]) expect(await send(match + "?" + wire)).toBe(422);
-  expect((await post(match + "?" + params, privateMatch)).status).toBe(400);
-  expect((await post(search, query)).status).toBe(422);
+    params + "&id=" + id, params + "&email=disabled", params.replace("id=", "name="), params.replace("false", "False"),
+  ]) {
+    refuse(match, wire);
+    expect(await send(match + "?" + wire)).toBe(422);
+  }
+  for (const field of flags.slice(1)) {
+    expect(await send(route.replace(field + "=false", field + "=true"))).toBe(400);
+  }
   for (const wire of [
     "person_titles=Founder", "person_titles[]=Founder&person_titles[]=FOUNDER", "person_titles[]=Founder&page=1&page=2",
     "q_keywords=Studio&q_keywords=Gallery", "q_keywords=Studio&per_page=03", "page=1&per_page=10",
     "person_titles[]=Founder&reveal_personal_emails=false", "person_titles[]=Founder&&page=1", "q_keywords=%ZZ",
     "person_titles[]=Founder&person_titles=Director", "q_keywords=" + "x".repeat(4097),
-  ]) expect(await send(search + "?" + wire)).toBe(422);
+  ]) {
+    expect(() => apolloRoute(search, new URLSearchParams(wire))).toThrow();
+    expect(await send(search + "?" + wire)).toBe(422);
+  }
   expect(await control.state()).toMatchObject({ searches: 0, matches: 0, credits: 0, receipts: [] });
   expect(await send(search + "?person_titles[]=Founder&person_titles[]=Head%20of%20Sales")).toBe(200);
   expect(await control.requests()).toEqual([]);

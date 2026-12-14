@@ -8,7 +8,7 @@ import { expect, onTestFinished, test } from "vitest";
 import { Workspace } from "../src/engine.ts";
 import { searchExport, searchPerformance } from "../src/search-performance.ts";
 
-const reports = "emulators/.shared/gtm/fixtures/reports/";
+const reports = "emulators/.shared/emulators/gtm/fixtures/reports/";
 const example = (name: string) => readFileSync(new URL("../../../" + (name.endsWith(".csv") ? reports : "examples/launch/") + name, import.meta.url), "utf8");
 const product: unknown = JSON.parse(example("product.json"));
 const site = "https://field-notes.example/";

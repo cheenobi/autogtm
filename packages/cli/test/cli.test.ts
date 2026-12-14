@@ -85,9 +85,12 @@ function scratchApp(): { readonly root: string; readonly app: string; readonly t
   const app = path.join(root, "apps/app");
   const design = path.join(root, "packages/design-system");
   const modules = path.join(templateRoot, "apps/app/node_modules");
-  for (const file of ["tsconfig.base.json", "apps/app/package.json", "apps/app/tsconfig.json", "apps/app/vite.config.ts", "apps/app/index.html", "apps/app/src", "apps/app/gen", "packages/design-system/package.json", "packages/design-system/tokens.json", "packages/design-system/design.md"]) {
+  for (const file of ["tsconfig.base.json", "apps/app/package.json", "apps/app/tsconfig.json", "apps/app/vite.config.ts", "apps/app/workspace.ts", "apps/app/index.html", "apps/app/src", "apps/app/gen", "packages/design-system/package.json", "packages/design-system/tokens.json", "packages/design-system/design.md"]) {
     fs.cpSync(path.join(templateRoot, file), path.join(root, file), { recursive: true });
   }
+  fs.symlinkSync(path.join(templateRoot, "packages/engine"), path.join(root, "packages/engine"));
+  const shell = path.join(app, "src/App.tsx");
+  fs.writeFileSync(shell, fs.readFileSync(shell, "utf8").replace("<Shown view={state} />", '<input aria-label="Name" /><Shown view={state} />'));
   fs.symlinkSync(fs.realpathSync(path.join(templateRoot, "packages/design-system/node_modules")), path.join(design, "node_modules"));
   const installed = fs.readdirSync(modules).filter((name) => !name.startsWith("."))
     .flatMap((name) => name.startsWith("@") ? fs.readdirSync(path.join(modules, name)).map((scoped) => `${name}/${scoped}`) : [name]);
@@ -784,25 +787,30 @@ describe("project CLI", () => {
       expect(await stylesheet()).toContain("--brand: oklch(0.55 0.2 30);");
       expect(fs.readFileSync(path.join(path.dirname(tokens), "generated/theme.css"), "utf8")).toContain("--color-brand");
 
-      const loaded = await Promise.all(["src/main.tsx", "src/App.tsx", "src/greeter.vibe"].map((module) => fetch(new URL(module, url))));
+      const loaded = await Promise.all(["src/main.tsx", "src/App.tsx", "src/browse.vibe"].map((module) => fetch(new URL(module, url))));
       expect(loaded.map((response) => response.status)).toEqual([200, 200, 200]);
       const browser = await chromium.launch();
       try {
         const page = await browser.newPage();
         await page.goto(url);
         const named = page.getByLabel("Name");
-        const greetings = () => page.getByLabel("Greetings").textContent();
+        // spec/app/index.md, "Story: Browse the workspace"
+        const overview = page.getByRole("main", { name: "Workspace overview" });
         await named.fill("Ada");
-        await page.getByRole("button", { name: "Greet" }).click();
-        await expect.poll(greetings, { timeout: 10_000 }).toBe("1");
+        await overview.locator('.queue a[href="field-notes.html"]').click();
+        await expect.poll(() => page.locator("h1").textContent(), { timeout: 10_000 }).toBe("Field Notes");
+        expect(await page.evaluate(() => localStorage.getItem("view"))).toBe(JSON.stringify({ open: "field-notes" }));
         await named.fill("Grace");
         await page.evaluate(() => Object.assign(window, { typedInto: document.activeElement }));
-        const greeter = path.join(app, "src/greeter.vibe");
+        const browse = path.join(app, "src/browse.vibe");
         const rewired = nextHmrMessage(socket, (message) => message.type === "full-reload" || message.updates?.some((update) => update.path === "/src/main.tsx") === true);
-        fs.writeFileSync(greeter, fs.readFileSync(greeter, "utf8").replace('stored("greeter")', 'stored("greeted")'));
+        fs.writeFileSync(browse, fs.readFileSync(browse, "utf8").replace('stored("view")', 'stored("other-view")'));
         expect((await rewired).updates?.filter((update) => update.path.endsWith(".tsx")).map((update) => `${update.path} takes ${update.acceptedPath ?? ""}`).sort())
-          .toEqual(["/src/App.tsx takes /src/App.tsx", "/src/main.tsx takes /src/greeter.vibe"]);
-        await expect.poll(greetings, { timeout: 10_000 }).toBe("0");
+          .toEqual(["/src/App.tsx takes /src/App.tsx", "/src/main.tsx takes /src/browse.vibe"]);
+        await expect.poll(() => overview.isVisible(), { timeout: 10_000 }).toBe(true);
+        expect(await page.getByRole("status").textContent()).toBe("field-notes");
+        expect(await page.evaluate(() => localStorage.getItem("view"))).toBe(JSON.stringify({ open: "field-notes" }));
+        expect(await page.evaluate(() => localStorage.getItem("other-view"))).toBeNull();
         expect(await page.evaluate(() => {
           const field = document.querySelector<HTMLInputElement>("input[aria-label=Name]");
           return { kept: "typedInto" in window && window.typedInto === field, typed: field?.value, focused: document.activeElement === field };
