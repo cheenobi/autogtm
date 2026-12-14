@@ -1,11 +1,15 @@
 // spec/engine/index.md, "Story: Test the marketing plan without provider credits"
 import { readFileSync } from "node:fs";
 import { Schema as S } from "effect";
+import { effectiveGmailDailyCap } from "../gen/engine__marketingPolicy.ts";
+import { day } from "./contacts.ts";
+import { distributionPlan } from "./distribution-check.ts";
+import { experimentPlan, experimentSample } from "./experiment.ts";
 import { surfaces } from "./browser-surfaces.ts";
 import { sites, grace, landings, launchSites, type Site } from "./lab-catalog.ts";
 import { launchFixture } from "./launch-demo.ts";
 import { requireThat } from "./ledger.ts";
-import { brief, limits, defaults } from "./records.ts";
+import { accountInput, amount, brief, limits, defaults } from "./records.ts";
 import { socialExamples } from "./social-input.ts";
 import { channels, planLaunch } from "./strategy.ts";
 
@@ -51,6 +55,57 @@ function plan(launch: typeof input.Type) {
         work: scoped.map(({ id, channel, deliverables, metrics, dependsOn, title, role }) => ({ id, title, role, channel, deliverables, metrics, dependsOn })),
       };
     }),
+  };
+}
+
+function exampleTargets() {
+  const { plan } = read("examples/launch/experiment", S.Struct({ plan: experimentPlan }));
+  const { exampleSample } = read("resources/experiment", S.Struct({ exampleSample: experimentSample }));
+  const retention = read("examples/launch/retention", S.Struct({
+    period: S.NonEmptyString, window: amount,
+    goal: S.Struct({ metric: S.NonEmptyString, minimumSample: amount, rateBps: amount }),
+  }));
+  const account = read("examples/launch/account", accountInput);
+  const product = read("examples/launch/product", S.Struct({ brief, limits }));
+  const owner = product.limits;
+  const placement = S.Struct({ plan: distributionPlan });
+  const distribution = read("examples/launch/distribution", S.Struct({ ad: placement, wire: placement }));
+  const wire = distribution.wire.plan;
+  const ad = distribution.ad.plan;
+  requireThat(wire.channel === "newswire" && ad.channel === "meta-ads" && product.brief.id === "field-notes" &&
+    plan.channel === account.channel && plan.channel === "email" && plan.variantShareBps === 5000 &&
+    plan.primary === "activation" && plan.guardrail === "opt-out", "Review experiment or placement assumptions");
+  const days = 1 + (Date.parse(plan.through) - Date.parse(plan.startsOn)) / day;
+  requireThat(Number.isInteger(days) && days > 0, "Invalid experiment window");
+  const count = plan.minimumPerArm * 2;
+  const warmup = Math.min(owner.sends, account.dailyCap, effectiveGmailDailyCap(account.warmupDay, account.dailyCap));
+  const rate = (count: number | null | undefined, total: number | null) => count != null && total ? count / total : null;
+  function arm(sample: typeof exampleSample.control) {
+    return {
+      ...sample, activationRate: rate(sample.activated, sample.eligible),
+      customerRate: rate(sample.customers, sample.eligible), optOutRate: rate(sample.harmed, sample.eligible),
+    };
+  }
+  return {
+    synthetic: true, product: product.brief.id, plan,
+    capacity: {
+      assumption: "One separate email per eligible account. All daily capacity available to this one experiment.",
+      minimumTotal: count, days, requiredDaily: Math.ceil(count / days), productDaily: owner.sends,
+      maximumEmails: days * owner.sends, minimumDays: owner.sends > 0 ? Math.ceil(count / owner.sends) : null,
+      accountDaily: account.dailyCap, atCurrentWarmup: warmup, warmupDay: account.warmupDay,
+      accountCeiling: days * Math.min(owner.sends, account.dailyCap), linkFree: account.linkFree,
+    },
+    illustration: {
+      control: arm(exampleSample.control), variant: arm(exampleSample.variant),
+      assignmentAuditSupplied: Boolean(exampleSample.assignmentAudit),
+    },
+    retention,
+    placements: {
+      armed: owner.armed, perTask: owner.perTask, daily: owner.daily, monthly: owner.monthly,
+      newswire: { amountCents: wire.amountCents, authorizedCents: wire.authorizedCents,
+        expiresAt: new Date(wire.quote.expiresAt).toISOString(), publishAt: new Date(wire.publishAt).toISOString() },
+      ad: { amountCents: ad.amountCents, authorizedCents: ad.authorizedCents, goal: ad.goal, placement: ad.placement },
+    },
   };
 }
 
@@ -115,6 +170,7 @@ export function coverage(products: readonly (typeof input.Type)[] = launches) {
       sitesWithSavedResponseShapes: contracts.filter(row => row.api.includes("boards")).length,
       websitesVerified: contracts.filter(row => row.liveWebsiteVerified).length,
     },
+    exampleTargets: products === launches ? exampleTargets() : undefined,
     separateDemo: products === launches ? exampleSummary() : undefined,
     plans, contracts, metrics, services: registry.filter(row => row.port),
     interpretation: "Tasks and deliverables are planned work. Spend, sends and turns are limits. A fixture result never proves a real business outcome or a current website match.",

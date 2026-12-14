@@ -141,6 +141,9 @@ test("the standalone prototype previews account, review and checkout", async () 
     expect(await page.locator("[data-event-id=workshop]").innerText()).toContain("restores the original capacity");
     await activate(page.getByText("Preview outcome reporting", { exact: true }), "labCommit");
     expect(await page.getByText(/separate meeting receipt/).isVisible()).toBe(true);
+    await activate(page.getByText("Preview item management", { exact: true }), "labCommit");
+    expect(await page.getByText(/A stale review/).isVisible()).toBe(true);
+    expect(await page.getByText(/Archiving an ad/).isVisible()).toBe(true);
   });
 });
 
@@ -207,6 +210,18 @@ test.each(workspaces)("walks the %s surface and checks stored effects after a re
       if (name === "Share Reel" && id === "facebook") expect(await status.innerText()).toContain('"excludesReplays":true');
       await page.reload();
       expect(await status.getByLabel("Receipt", { exact: true }).innerText()).toBe(receipt);
+      const original = page.url();
+      if (name === "Place test ad") {
+        expect(await page.getByRole("link", { name: "Edit item" }).count()).toBe(0);
+        await follow(page, "Archive item");
+        await page.getByLabel("Reason for archive").fill("Campaign complete");
+        await press(page, "Review fixture");
+        await press(page, "Archive item");
+        expect(await status.getAttribute("data-state")).toBe("confirmed");
+        await page.goto(original);
+        expect(await status.innerText()).toContain("Archived · history retained");
+        expect(await page.getByRole("link", { name: "Archive item" }).count()).toBe(0);
+      }
       if (charge) {
         expect(await page.getByLabel("Net test spend").innerText()).toBe("500 cents");
         await press(page, "Refund test purchase", "labCharge");
@@ -214,7 +229,41 @@ test.each(workspaces)("walks the %s surface and checks stored effects after a re
       }
       if (["Publish post", "Share Reel", "Publish video", "Save record"].includes(name)) {
         await page.goto(home);
-        expect(await page.getByRole("feed").getByRole("article").first().innerText()).toContain("10 on Saturday");
+        const current = page.getByRole("feed").getByRole("article").first();
+        expect(await current.innerText()).toContain("10 on Saturday");
+        if (name === "Publish video" || name === "Share Reel" || (name === "Publish post" && ["youtube", "tiktok"].includes(id))) {
+          await activate(current.getByRole("heading").getByRole("link"), "labCommit");
+          expect(await page.locator("figure").getAttribute("data-digest")).toBe(hash);
+          expect(await page.getByLabel("Field Notes preview").getAttribute("src")).toBe("/" + id + "/media/" + hash);
+        }
+        if (["crm", "reddit", "newsletter", "telegram", "github"].includes(id)) {
+          const replacement = "Schedule revised · " + id;
+          await page.goto(original);
+          await follow(page, "Edit item");
+          const label = page.getByLabel("Replacement");
+          expect(await label.inputValue()).toContain("10 on Saturday");
+          await label.fill(replacement);
+          await press(page, "Review fixture");
+          expect(await page.locator("p.copy").innerText()).toBe(replacement);
+          await press(page, "Save changes");
+          expect(await status.getAttribute("data-state")).toBe("confirmed");
+          await page.goto(home);
+          await page.reload();
+          expect(await current.innerText()).toContain(replacement);
+          await page.goto(original);
+          expect(await status.getByLabel("Receipt", { exact: true }).innerText()).toBe(receipt);
+          await follow(page, "Archive item");
+          expect(await page.locator("blockquote").innerText()).toBe(replacement);
+          await page.getByLabel("Reason for archive").fill("Workshop closed");
+          await press(page, "Review fixture");
+          await press(page, "Archive item");
+          expect(await status.getAttribute("data-state")).toBe("confirmed");
+          await page.goto(home);
+          expect(await page.getByRole("feed").innerText()).not.toContain(replacement);
+          await page.goto(original);
+          expect(await status.innerText()).toContain("Archived · history retained");
+          expect(await page.getByRole("link", { name: "Edit item" }).count()).toBe(0);
+        }
       }
       if (name === "Comment") {
         await page.goto(home);
@@ -305,6 +354,34 @@ test("refuses invalid transitions, foreign forms, stale reviews, double spending
   });
 });
 
+test("rejects a stale revision from a second authorized browser", { timeout: 60000 }, async () => {
+  await visit(async page => {
+    await enter(page, "crm");
+    await follow(page, "Save record");
+    await press(page, "Review fixture");
+    await press(page, "Save record");
+    const activity = page.url();
+    await follow(page, "Edit item");
+    await page.getByLabel("Replacement").fill("Outdated plan");
+    await press(page, "Review fixture");
+    await visit(async other => {
+      await enter(other, "crm");
+      await other.goto(activity);
+      await follow(other, "Edit item");
+      await other.getByLabel("Replacement").fill("Updated pilot plan");
+      await press(other, "Review fixture");
+      await press(other, "Save changes");
+      expect(await other.getByRole("status").filter({ hasText: "Revision saved" }).count()).toBe(1);
+    });
+    await press(page, "Save changes");
+    expect(await page.getByRole("alert").innerText()).toContain("stale");
+    await page.goto(activity);
+    await follow(page, "Home");
+    expect(await page.getByRole("feed").innerText()).toContain("Updated pilot plan");
+    expect(await page.getByRole("feed").innerText()).not.toContain("Outdated plan");
+  });
+});
+
 test("honors an unsubscribe and refuses a composition path on a read-only site", { timeout: 60000 }, async () => {
   await visit(async page => {
     await enter(page, "sms");
@@ -315,6 +392,8 @@ test("honors an unsubscribe and refuses a composition path on a read-only site",
     await press(page, "Send message");
     await follow(page, "Inbox");
     expect(await page.locator(".chat").innerText()).toContain("STOP");
+    expect(await page.locator(".chat").innerText()).toContain("Replies closed");
+    expect(await page.getByRole("link", { name: /Reply/ }).count()).toBe(0);
     await page.goto(home);
     await follow(page, "Send message");
     await press(page, "Review fixture");
@@ -494,6 +573,11 @@ test("the plan review links audience outputs and API examples and filters its st
       expect(await rows.count()).toBe(total - api);
       await follow(page, "Plan");
       expect(await page.locator(".audience").count()).toBe(6);
+      const review = await page.locator("#targets").innerText();
+      expect(review).toContain("2,000 eligible accounts");
+      expect(review).toContain("At most 140 sends");
+      expect(review).toContain("$799 fictional wire quote exceeds the $15 task cap");
+      expect(review).toContain("30% retention on day 7");
       const demo = page.getByRole("complementary", { name: "Separate demo" });
       expect(await demo.innerText()).toContain("Bench Notes");
       expect(await demo.innerText()).toContain("10 tasks and 20 outputs");
@@ -570,6 +654,7 @@ test("verifies a local Gmail Sent thread and enforces STOP across drafts and bro
       await follow(page, "Inbox");
       expect(await page.locator(".chat").innerText()).toContain(option === "positive" ? "please send the pilot" : "STOP");
     }
+    expect(await page.getByRole("link", { name: /Reply/ }).count()).toBe(0);
     for (const name of ["Submit test email", "Save draft", "Send message"]) {
       await page.goto(home);
       await follow(page, name);

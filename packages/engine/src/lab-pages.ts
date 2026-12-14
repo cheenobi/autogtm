@@ -6,7 +6,7 @@ import { actions, inboxFor, labStory, landings, launchSites, sites, type Article
 import { eventCard, mailFolder } from "./lab-listings.ts";
 import { pinAlt } from "./lab-channels.ts";
 import type { Attachment } from "./lab-media.ts";
-import { detailPath, graceCard } from "./lab-feed.ts";
+import { activeVersion, detailPath, graceCard } from "./lab-feed.ts";
 import { goalFor, launchCopy } from "./lab-launch.ts";
 import { requireThat } from "./ledger.ts";
 import type { Entry, Packet } from "./lab-services.ts";
@@ -83,12 +83,14 @@ function card(site: Site, item: Article, detail: boolean, entries: Entry[]) {
   const controls = site.operations.includes("comment") ? composeLink(site, "comment", item.id, "Comment") : "";
   const comments = entries.toReversed().filter(entry => entry.packet.kind === "comment" && entry.packet.target === item.id && entry.result.state === "confirmed")
     .map(entry => entry.packet.body);
-  if (site.operations.includes("save")) return graceCard(site, item, detail, entries, comments);
+  const asset = detail ? entries.find(entry => entry.packet.id === item.id)?.packet.asset : undefined;
+  const player = asset?.type === "video/mp4" ? showAsset(site, asset) : "";
+  if (site.operations.includes("save")) return graceCard(site, item, detail, entries, comments, player);
   const heading = `<h3><a id="title-${html(item.slug)}" href="${href}" ${bind("labCommit")}>${html(item.title)}</a></h3>`;
   const thread = detail ? [...item.comments, ...comments].map(body => `<blockquote>${html(body)}</blockquote>`).join("") : "";
   if (site.operations.includes("rsvp")) return eventCard(site, item, entries, detail, heading, thread + controls);
   return `<article data-post-id="${html(item.id)}" class="item">
-    <p class="eyebrow">${html(item.author)}</p>${item.image ? `<img alt="${html(item.title)}" src="${html(item.image)}">` : ""}
+    <p class="eyebrow">${html(item.author)}</p>${player || (item.image ? `<img alt="${html(item.title)}" src="${html(item.image)}">` : "")}
     ${heading}<p class="copy">${html(item.body)}</p>${thread}
     <div class="row">${controls}${site.id === "apollo" ? composeLink(site, "match", item.id) : ""}</div></article>`;
 }
@@ -96,7 +98,7 @@ function card(site: Site, item: Article, detail: boolean, entries: Entry[]) {
 export function feedPage(site: Site, articles: readonly Article[], entries: Entry[], search: string, detail: boolean) {
   const searchLabel = site.id === "instagram" ? "Search input" : site.id === "facebook" ? "Search Facebook" : "Search";
   const matching = articles.filter(row => [row.author, row.title, row.body].join(" ").toLowerCase().includes(search.toLowerCase()));
-  const tools = site.operations.filter(name => !["research", "reply", "match", "comment", "like", "save", "rsvp"].includes(name));
+  const tools = site.operations.filter(name => !["research", "reply", "match", "comment", "like", "save", "rsvp", "edit", "archive"].includes(name));
   const cards = matching.map(item => card(site, item, detail, entries)).join("") || '<p role="status">No matching records</p>';
   const feed = site.id === "youtube" && !detail ? `<ytd-browse page-subtype="home"><ytd-rich-grid-renderer>${cards}</ytd-rich-grid-renderer></ytd-browse>` : cards;
   return `<form role="search" action="/${site.id}/${site.home}"><label>${searchLabel}
@@ -116,7 +118,13 @@ function showAsset(site: Site, file?: Attachment) {
     <small>SHA-256 ${file.hash}</small></figcaption></figure>`;
 }
 
-export function composePage(site: Site, kind: Operation, target: string, asset?: Attachment) {
+export function composePage(site: Site, kind: Operation, target: string, asset?: Attachment, prior?: ReturnType<typeof activeVersion>) {
+  if (prior) {
+    const fields = hidden("target", target) + hidden("version", prior.id) +
+      `<label>${kind === "edit" ? "Replacement" : "Reason for archive"}<textarea name="body" required maxlength="5000" ${bind("labCommit")}>${kind === "edit" ? html(prior.body) : ""}</textarea></label>`;
+    return `<article><h2>${kind === "edit" ? "Edit item" : "Archive item"}</h2><p>Current version</p>
+      <blockquote>${html(prior.body)}</blockquote>${form(site, "review/" + kind, "Review fixture", "labCommit", fields)}</article>`;
+  }
   const mail = site.section === "Mail";
   const heading = kind === "comment" ? (site.id === "instagram" ? "Add a comment…" : "Add a comment") :
     kind === "reply" ? "Reply" : kind === "message" || kind === "send" ? "Message" : site.prompt;
@@ -152,11 +160,16 @@ export function reviewPage(site: Site, packet: Packet) {
     ${form(site, "cancel", "Cancel", "labCommit", key)}</div></article>`;
 }
 
-export function resultPage(site: Site, entry: Entry) {
+export function resultPage(site: Site, entry: Entry, entries: Entry[]) {
   const { packet, result, refunded } = entry;
   const key = hidden("id", packet.id);
   const preview = result.preview ? (result.preview.startsWith("data:image/") ?
     `<img src="${html(result.preview)}" alt="Generated fixture">` : `<video controls src="${html(result.preview)}"></video>`) : "";
+  const changeable = site.operations.includes("archive") && ["ad", "post", "record"].includes(packet.kind) && result.state === "confirmed";
+  const current = changeable ? activeVersion(entries, packet.id) : undefined;
+  const changes = current ? `<nav aria-label="Manage item">
+    ${site.operations.includes("edit") ? composeLink(site, "edit", packet.id, "Edit item") : ""}
+    ${composeLink(site, "archive", packet.id)}</nav>` : changeable ? "<p>Archived · history retained</p>" : "";
   return `<article data-id="${html(packet.id)}" data-state="${result.state}"><h2>${actions[packet.kind]}</h2>
     <p role="status">${refunded ? "Refunded" : result.state} · ${html(result.text)}</p><p class="copy">${html(packet.body)}</p>
     ${site.section === "Mail" ? `<p>${html(packet.subject ?? "")} · ${html(packet.target)}</p>${result.reply ? `<blockquote>${html(result.reply)}</blockquote>` : ""}` : ""}
@@ -165,14 +178,15 @@ export function resultPage(site: Site, entry: Entry) {
     ${result.metrics || result.spend || result.reel ? `<p>${html(JSON.stringify(result.metrics ?? result.spend ?? result.reel))}</p>` : ""}
     ${result.state === "pending" ? form(site, "finish", "Confirm creator publication", "labCommit", key) : ""}
     ${result.state === "uncertain" && packet.scenario === "timeout" ? form(site, "lookup", "Look up receipt", "labCommit", key) : ""}
+    ${changes}
     ${charged(entry) ? form(site, "refund", "Refund test purchase", "labCharge", key) : ""}</article>`;
 }
 
-export function inboxPage(site: Site, entries: Entry[]) {
+export function inboxPage(site: Site, entries: Entry[], stopped: boolean) {
   const rows = entries.flatMap(entry => {
     const { packet, result } = entry;
     const messages = result.reply ? [`<article><p>${html(result.reply)}</p>
-      ${packet.scenario === "positive" ? composeLink(site, "reply", packet.target, "Reply") : ""}</article>`] : [];
+      ${packet.scenario === "positive" && !stopped ? composeLink(site, "reply", packet.target, "Reply") : ""}</article>`] : [];
     for (const row of result.comments ?? []) {
       messages.push(`<article data-comment="${row.key}"><p>${html(row.text)}</p>
         ${row.canReply && !row.suppressed ? composeLink(site, "reply", row.key, "Reply to comment") : "<small>Replies closed</small>"}</article>`);
@@ -182,7 +196,7 @@ export function inboxPage(site: Site, entries: Entry[]) {
   });
   return `<section class="chat" aria-label="Inbox"><h2>Inbox</h2>
     ${site.section === "Mail" ? mailFolder(site, "inbox", entries) : ""}
-    <article><p>Maya · Can you share the workshop time?</p>${composeLink(site, "reply", "", "Reply to Maya")}</article>${rows.join("")}</section>`;
+    <article><p>Maya · Can you share the workshop time?</p>${stopped ? "<small>Replies closed</small>" : composeLink(site, "reply", "", "Reply to Maya")}</article>${rows.join("")}</section>`;
 }
 
 function outcomeTable(outcome: NonNullable<Entry["result"]["outcome"]>) {

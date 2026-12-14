@@ -23,7 +23,7 @@ import { startThreadsEmulator } from "./threads-emulator.ts";
 import { publication, youtubeRequest } from "./social-metrics.ts";
 import { publishSocial, reelExample, socialExamples, startSocialEmulator, type SocialMetrics } from "./social.ts";
 
-export type Packet = BrowserAction & { kind: Operation; asset?: Attachment; comment?: CommunityComment };
+export type Packet = BrowserAction & { kind: Operation; version?: string; asset?: Attachment; comment?: CommunityComment };
 export type Result = {
   state: "draft" | "confirmed" | "pending" | "rejected" | "uncertain" | "takeover";
   text: string; receipt?: string; reply?: string; metrics?: SocialMetrics; reel?: PageReelMetrics;

@@ -14,6 +14,17 @@ export function reaction(entries: Entry[], target: string, kind: "like" | "save"
   return selected(entries, target, kind) ? "Remove from saved" : "Save";
 }
 
+export function activeVersion(entries: Entry[], target: string) {
+  const published = entries.find(row => row.packet.id === target && row.result.state === "confirmed" &&
+    ["post", "record", "ad"].includes(row.packet.kind));
+  if (!published) return;
+  const change = entries.find(row => row.packet.target === target && row.result.state === "confirmed" &&
+    (row.packet.kind === "edit" || row.packet.kind === "archive"));
+  if (change?.packet.kind === "archive") return;
+  const { id, body } = (change ?? published).packet;
+  return { id, body };
+}
+
 export function detailPath(site: Site, item: Article) {
   const slug = encodeURIComponent(item.slug);
   switch (site.id) {
@@ -61,7 +72,7 @@ function discussion(site: Site, item: Article, comments: readonly string[]) {
   return `<div class="${site.id === "instagram" ? "ig-comments-list" : "fb-comments-list"}">${list}${form}</div>`;
 }
 
-export function graceCard(site: Site, item: Article, detail: boolean, entries: Entry[], replies: readonly string[]) {
+export function graceCard(site: Site, item: Article, detail: boolean, entries: Entry[], replies: readonly string[], player: string) {
   const { info } = item;
   const id = html(item.id);
   const base = "/" + site.id + "/";
@@ -82,7 +93,8 @@ export function graceCard(site: Site, item: Article, detail: boolean, entries: E
   const text = html(item.body);
   const thread = detail ? discussion(site, item, comments) : "";
   if (video) {
-    const card = `<article data-post-id="${id}"><a class="yt-thumb-wrap" data-nav="true" href="${href}" ${binding}>${image}<span class="yt-duration-badge">${html(info?.duration ?? "Fixture video")}</span></a>
+    const thumbnail = `<a class="yt-thumb-wrap" data-nav="true" href="${href}" ${binding}>${image}<span class="yt-duration-badge">${html(info?.duration ?? "Fixture video")}</span></a>`;
+    const card = `<article data-post-id="${id}">${player || thumbnail}
       <div class="yt-card-meta"><div class="yt-card-text">${heading}<div class="yt-card-sub">${byline}</div>
       <div class="yt-card-sub">${html(info?.views ?? "Fixture views")} • ${age}</div></div></div>
       <p class="copy">${text}</p><div class="row"><like-button-view-model>${like}</like-button-view-model>
@@ -94,14 +106,14 @@ export function graceCard(site: Site, item: Article, detail: boolean, entries: E
     return `<article class="ig-post" data-post-id="${id}">
       <header class="ig-post-header"><div class="ig-post-header-left"><div class="ig-handle-row">${byline} • <time>${age}</time></div>
       <div class="ig-post-location">${html(info?.location ?? "")}</div></div></header>
-      <div class="ig-media-frame">${image}</div><div class="ig-action-bar row"><div class="ig-action-left row">${like}${comment}</div>${save}</div>
+      <div class="ig-media-frame">${player || image}</div><div class="ig-action-bar row"><div class="ig-action-left row">${like}${comment}</div>${save}</div>
       <div class="ig-likes-line" data-like-count="${id}">${likes} likes</div>
       <div class="ig-caption"><strong>${author}</strong> <span>${text}</span></div>${heading}${thread}</article>`;
   }
   return `<div class="fb-card" role="article" data-post-id="${id}">
     <div class="fb-post-header"><div class="fb-post-author-wrap"><div class="fb-post-author-meta">
     <div class="fb-post-author-name">${byline}</div><div class="fb-post-submeta">${age} · Public</div></div></div></div>
-    <div class="fb-post-body">${text}</div>${image}${heading}
+    <div class="fb-post-body">${text}</div>${player || image}${heading}
     <div class="fb-reactions-row"><span class="fb-reactions-left" role="toolbar" aria-label="See who reacted to this">
       <span data-like-count="${id}">${likes}</span> likes</span>
       <span class="fb-reactions-right">${comments.length} comments · ${info?.shares ?? 0} shares</span></div>

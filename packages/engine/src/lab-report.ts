@@ -50,7 +50,28 @@ function productTable(row: Plan) {
     ${row.audiences.map(audienceTable).join("")}</article>`;
 }
 
-function planSummary({ summary, plans, separateDemo }: Coverage) {
+const percentage = (rate: number | null) => rate === null ? "unknown" : (rate * 100).toFixed(1) + "%";
+function exampleTable({ plan, capacity, illustration, retention, placements }: NonNullable<Coverage["exampleTargets"]>) {
+  const { control, variant } = illustration;
+  const placement = placements.ad;
+  return `<section id="targets"><p class="eyebrow">Field Notes · Separate examples</p><h2>Can the planned test reach its sample?</h2>
+    <article class="product">
+    <h3>${capacity.minimumTotal.toLocaleString("en-US")} eligible accounts · ${capacity.days} days</h3>
+    <p>${html(plan.startsOn)} through ${html(plan.through)} · ${plan.minimumPerArm} accounts per arm. Test the route preview against the title alone. Aim for at least ${plan.minimumLiftBps / 100} percentage points more first walks with opt-outs at or below ${plan.ceilingBps / 100}% in each arm. Budget ${dollars(plan.budgetCents)}.</p>
+    <div class="note"><b>At most ${capacity.maximumEmails} sends in the window</b><br>
+      With one email per account, enrollment would require an average of about ${capacity.requiredDaily} per day. The product cap of ${capacity.productDaily} means at least ${capacity.minimumDays} days.
+      The sample mailbox caps sends at ${capacity.accountDaily} per day and allows ${capacity.atCurrentWarmup} at warm-up day ${capacity.warmupDay}. Suppression and other campaigns can reduce capacity.</div>
+    <p>Choose a longer enrollment window or collect assignments inside the product with appropriate consent. Keep small email tests focused on delivery and review until the sample is feasible.</p>
+    <div class="cols"><div><h3>What the example numbers mean</h3>
+    <p>The fictional groups show ${percentage(control.activationRate)} and ${percentage(variant.activationRate)} activation, with ${percentage(control.optOutRate)} and ${percentage(variant.optOutRate)} opt-outs. ${illustration.assignmentAuditSupplied ? "Review the assignment evidence separately." : "The sample omits an assignment audit."} Treat these as arithmetic examples only.</p>
+    <p>The separate retention query asks for ${retention.goal.rateBps / 100}% retention on day ${retention.window} for at least ${retention.goal.minimumSample} mature registrations per ${html(retention.period)}. Missing observation coverage leaves the rate unknown.</p></div>
+    <div><h3>Placement limits</h3>
+    <p>The ${dollars(placements.newswire.amountCents)} fictional wire quote exceeds the ${dollars(placements.perTask)} task cap and the ${dollars(placements.monthly)} monthly cap. The ${dollars(placement.amountCents)} ${html(placement.placement)} test has a ${html(placement.goal)} objective. Spend is ${placements.armed ? "armed" : "disarmed"}.</p>
+    <p>Track ad clicks, first-party visits, first walks and paid conversions separately. The trial experiment does not measure venue bookings or net sales.</p></div></div>
+    </article></section>`;
+}
+
+function planSummary({ summary, plans, separateDemo, exampleTargets }: Coverage) {
   return `<div id="plan"><p class="sub">These are work assignments and test paths. No real sends, charges or business results appear here.</p>
     <div class="numbers">
       <div><strong>${summary.outputs}</strong><span>Deliverable slots</span></div>
@@ -63,6 +84,7 @@ function planSummary({ summary, plans, separateDemo }: Coverage) {
     <section><p class="eyebrow">Audience hypotheses</p><h2>What counts as a win</h2>
     <p class="sub">Open each audience for its tasks, dependencies and outputs. Colors show how outputs are split across audiences in the order listed.</p>
     ${plans.map(productTable).join("")}</section>
+    ${exampleTargets ? exampleTable(exampleTargets) : ""}
     ${separateDemo ? `<aside class="note" aria-label="Separate demo"><b>${html(separateDemo.name)} · separate fictional exercise</b>
       <p>${separateDemo.tasks} tasks and ${separateDemo.outputs} outputs are excluded from the launch totals. The example allows ${separateDemo.dailyCredits} simulated Apollo credit and ${separateDemo.sends} reviewed email. The ${dollars(separateDemo.pilotCents)} pilot is a test receipt.</p></aside>` : ""}
     <section><p class="eyebrow">Evidence quality</p><h2>How far the fixtures reach</h2>

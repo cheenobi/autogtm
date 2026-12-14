@@ -44,6 +44,12 @@ test("keeps the paid pilot fixture separate from the three launch plans", async 
   const plans: unknown = JSON.parse((await execute(process.execPath, [runner], { env: {}, encoding: "utf8" })).stdout);
   expect(plans).toMatchObject({
     summary: { tasks: 101, outputs: 204, assignedChannels: 18, missingSuccessMetrics: ["field-notes"] },
+    exampleTargets: {
+      synthetic: true, capacity: { days: 14, minimumTotal: 2000, requiredDaily: 143, maximumEmails: 140, minimumDays: 200, atCurrentWarmup: 5, accountCeiling: 112 },
+      placements: { armed: false, newswire: { amountCents: 79900 }, ad: { amountCents: 1200 } },
+      illustration: { assignmentAuditSupplied: false, control: { activationRate: 0.1 }, variant: { activationRate: 0.15 } },
+      retention: { window: 7, goal: { rateBps: 3000, minimumSample: 100 } },
+    },
     separateDemo: { synthetic: true, product: "bench-notes", tasks: 10, outputs: 20, pilotCents: 45000, dailyCredits: 1, sends: 1 },
   });
 }, 30000);

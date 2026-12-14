@@ -15,6 +15,7 @@ export type Goal = keyof typeof outcomeActions;
 export const actions = {
   ...outcomeActions,
   like: "Like", save: "Save", rsvp: "Reserve a place",
+  edit: "Save changes", archive: "Archive item",
   post: "Publish post", clip: "Publish video", send: "Submit test email", reel: "Share Reel", comment: "Post comment", message: "Send message",
   reply: "Send reply", draft: "Save draft", submit: "Submit for review", ad: "Place test ad",
   record: "Save record", generate: "Generate preview", match: "Match person", research: "Search",
@@ -69,6 +70,8 @@ function add(section: string, id: string, home: string, prompt: string, ...opera
     ["greenhouse", "Greenhouse"], ["lever", "Lever"], ["ashby", "Ashby"], ["apollo", "Apollo"],
   ]).get(id);
   requireThat(label && !sites.has(id) && operations.length > 0, "Unexpected lab surface " + id);
+  if (operations.includes("record") || (operations.includes("post") && section !== "Social")) operations.push("edit", "archive");
+  if (operations.includes("ad")) operations.push("archive");
   if (grace.has(id)) operations.push("like", "save");
   if (id === "events" || id === "community") operations.push("rsvp");
   sites.set(id, { id, label, home, prompt, section, operations,

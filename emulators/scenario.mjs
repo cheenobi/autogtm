@@ -22,7 +22,7 @@ const commands = [
   "simulate-publish", "social-metrics", "community-seed", "community-pull", "community-inbox",
   "community-link", "community-draft", "community-release", "ad-results",
   "press-watch", "visibility", "experiment", "opportunity", "opportunities", "agenda", "outcomes",
-  "attribute", "analytics", "lockdown", "unlock", "stage", "stage-source", "attest", "performance",
+  "retention", "research-review", "organization-routes", "attribute", "analytics", "lockdown", "unlock", "stage", "stage-source", "attest", "performance",
 ];
 const step = S.Struct({
   id: key, command: S.Literals(commands), input: S.optionalKey(S.Unknown), refusal: S.optionalKey(S.NonEmptyString),

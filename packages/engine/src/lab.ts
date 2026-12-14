@@ -11,7 +11,7 @@ import {
   landingPage, launchCompose, paid, resultPage, reviewPage, workspacePage,
 } from "./lab-pages.ts";
 import { booking, mailFolder } from "./lab-listings.ts";
-import { detailPath, reaction, selected } from "./lab-feed.ts";
+import { activeVersion, detailPath, reaction, selected } from "./lab-feed.ts";
 import { goalFor, launchCopy } from "./lab-launch.ts";
 import { reportPage, reportScript } from "./lab-report.ts";
 import { startLabServices, type Entry, type LabServices, type Packet, type Result } from "./lab-services.ts";
@@ -94,6 +94,10 @@ function destination(site: Site, kind: Operation) {
 }
 
 function targetFor(site: Site, state: State, kind: Operation, target: string) {
+  if (kind === "edit" || kind === "archive") {
+    check(activeVersion(state.entries, target));
+    return;
+  }
   if (kind === "match" || kind === "rsvp" || kind === "comment" || kind === "like" || kind === "save") {
     check(state.articles?.some(row => row.id === target));
     return;
@@ -119,10 +123,12 @@ function readPacket(site: Site, state: State, kind: Operation, data: URLSearchPa
   }
   const target = data.get("target") ?? "";
   const comment = targetFor(site, state, kind, target);
+  const prior = kind === "edit" || kind === "archive" ? activeVersion(state.entries, target) : undefined;
+  check(!prior || (data.get("version") === prior.id && (kind !== "edit" || data.get("body")?.trim() !== prior.body)));
   const payment = paid(site, kind);
   const title = site.section === "Mail" || (["youtube", "pinterest"].includes(site.id) && kind === "post");
   const subjectKey = site.section === "Mail" ? "subjectbox" : "subject";
-  const fields = ["target", ...(kind === "match" ? [] : ["body"]), ...(title ? [subjectKey] : []),
+  const fields = ["target", ...(prior ? ["version"] : []), ...(kind === "match" ? [] : ["body"]), ...(title ? [subjectKey] : []),
     ...(asset ? ["asset"] : []), ...(payment ? ["amount"] : []),
     ...(payment || kind === "message" || kind === "send" ? ["scenario"] : [])];
   check(!asset || data.get("asset") === asset.hash);
@@ -139,10 +145,11 @@ function readPacket(site: Site, state: State, kind: Operation, data: URLSearchPa
   if (kind === "send") check(scenario === "silent" || scenario === "positive" || scenario === "stop");
   check(scenario && scenario !== "takeover" && (!payment || scenario === "silent" || scenario === "timeout"));
   return { id: randomUUID(), productId: "lab", accountId: site.id, channel: site.id, kind, body, target, scenario,
-    ...(asset ? { asset } : {}), ...(comment ? { comment } : {}), ...(title ? { subject } : {}), ...(payment ? { amountCents } : {}) };
+    ...(prior ? { version: prior.id } : {}), ...(asset ? { asset } : {}), ...(comment ? { comment } : {}), ...(title ? { subject } : {}), ...(payment ? { amountCents } : {}) };
 }
 
 function blocked(state: State, packet: Packet) {
+  if (packet.version) return packet.version !== activeVersion(state.entries, packet.target)?.id;
   if (packet.kind === "rsvp") return packet.body !== booking(state.entries, packet.target);
   if (packet.kind === "like" || packet.kind === "save") return packet.body !== reaction(state.entries, packet.target, packet.kind);
   return (["message", "reply", "draft", "send"].includes(packet.kind) && state.stopped.has(packet.target)) ||
@@ -179,6 +186,12 @@ async function commit(site: Site, state: State, access: Access, services: LabSer
 
 function publishToFeed(state: State, entry: Entry) {
   const { id, kind, body, subject } = entry.packet;
+  if (kind === "edit" || kind === "archive") {
+    const target = entry.packet.target;
+    state.articles = kind === "archive" ? state.articles?.filter(row => row.id !== target) :
+      state.articles?.map(row => row.id === target ? { ...row, body } : row);
+    return;
+  }
   if (kind !== "post" && kind !== "reel" && kind !== "clip" && kind !== "record") return;
   const article = { id, slug: id, title: subject ?? (kind === "record" ? "Saved record" : "Studio update"), body,
     author: "Studio", comments: [], image: entry.packet.asset ? "/" + entry.packet.channel + "/media/" + entry.packet.asset.poster : "" };
@@ -225,11 +238,11 @@ async function view(site: Site, state: State, access: Access, route: string, que
     check(access.review);
     return reviewPage(site, access.review);
   }
-  if (route === inboxFor(site) && site.operations.includes("reply")) return inboxPage(site, entries);
+  if (route === inboxFor(site) && site.operations.includes("reply")) return inboxPage(site, entries, state.stopped.has(destination(site, "reply")));
   if (route.startsWith("activity/")) {
     const row = entries.find(entry => "activity/" + entry.packet.id === route);
     check(row);
-    return resultPage(site, row);
+    return resultPage(site, row, entries);
   }
   if (site.section === "Mail" && (route === "sent" || route === "drafts")) {
     check(!query.size);
@@ -238,7 +251,7 @@ async function view(site: Site, state: State, access: Access, route: string, que
   if (route === "activity" ||
     (route === "billing" && (site.section === "Ads" || site.id === "newswire" || site.id === "field-notes"))) {
     const rows = entries.filter(row => route === "activity" || row.packet.amountCents);
-    return rows.map(row => resultPage(site, row)).join("") || "<p>No activity yet</p>";
+    return rows.map(row => resultPage(site, row, entries)).join("") || "<p>No activity yet</p>";
   }
   if (site.section === "Launch") {
     check(query.size === 0);
@@ -250,7 +263,8 @@ async function view(site: Site, state: State, access: Access, route: string, que
     check(kind && (query.size === 0 || (query.size === 1 && query.has("target"))));
     const target = query.get("target") ?? destination(site, kind);
     targetFor(site, state, kind, target);
-    return composePage(site, kind, target, await services.media.attachment(site.id, kind));
+    return composePage(site, kind, target, await services.media.attachment(site.id, kind),
+      kind === "edit" || kind === "archive" ? activeVersion(entries, target) : undefined);
   }
   if (route === "saved" && site.operations.includes("save")) {
     return feedPage(site, state.articles.filter(item => selected(entries, item.id, "save")), entries, "", false);
