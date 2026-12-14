@@ -31,11 +31,24 @@ export function reviewBrief(tables:Tables,productId:string,value:unknown,at:numb
   const { brief:prior } = current;
   requireThat(!!reviewer === !!expected, "Supply the reviewed preview and reviewer together");
   const same = prior.id === next.id && prior.name === next.name && prior.url === next.url &&
-    (prior.motion ?? "product") === (next.motion ?? "product");
+    (prior.motion ?? "product") === (next.motion ?? "product") &&
+    fingerprint(prior.target ?? null) === fingerprint(next.target ?? null);
   requireThat(same, "Use a new product ID for a different identity or motion");
   requireThat(next.channels.length === new Set(next.channels).size && prior.channels.every(item => next.channels.includes(item)),
     "Preserve existing channels and add only distinct channels");
   requireThat(prior.evidence?.every(item => next.evidence?.includes(item)) ?? true, "Preserve historical evidence references");
+  for (const experiment of prior.audiences ?? []) {
+    requireThat(next.audiences?.some(item => fingerprint(item) === fingerprint(experiment)),
+      "Preserve existing experiments and add a new audience and campaign for a changed hypothesis");
+  }
+  if (!prior.audiences && next.audiences) {
+    const used = new Set([
+      ...tables.actions.list().map(row => row.packet.campaign),
+      ...tables.opportunities.list().map(row => row.campaign),
+      ...tables.analyticsSources.list().map(row => row.campaign),
+    ]);
+    requireThat(next.audiences.every(item => !used.has(item.campaign)), "Use new campaigns to avoid reassigning historical outcomes");
+  }
   sourceUrl(next.url);
   verifyReferences(next,at);
   const plan = planLaunch(next);

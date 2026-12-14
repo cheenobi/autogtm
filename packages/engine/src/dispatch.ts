@@ -3,6 +3,7 @@ import { Schema as S } from "effect";
 import { apply, distinctSentProof, mayReconcile, decodeEvent, decodeState, initial, publishable, sameAccount } from "../gen/engine.store.ts";
 import { canSendOutreach } from "../gen/engine__marketingPolicy.ts";
 import { requireCampaignEvidence } from "./agents.ts";
+import { checkTracking } from "./analytics.ts";
 import { checkAsset, publishedAsset } from "./assets.ts";
 import { active, identity, useDevice } from "./authority.ts";
 import { opportunityBinding } from "./opportunities.ts";
@@ -90,6 +91,7 @@ export function propose(tables: Tables, productId: string, value: unknown, at: n
   const opportunityHash = opportunityBinding(tables,productId,input,at);
   const packet = { ...input, briefHash:revisionHash(tables.products.get(productId).brief,tables.products.get(productId).revision), ...(opportunityHash ? { opportunityHash } : {}), ...(community ? {community} : {}), target, productId, sender: account.sender, accountHash:identity(account),
     ...(asset ? { assetHash: asset.digest } : {}) };
+  checkTracking(tables, packet, at);
   const issue = validateAction(packet);
   requireThat(!issue, issue ?? "Invalid action");
   return tables.actions.put(input.id, { packet, fingerprint: fingerprint(packet), state: initial, created: at }, at, "draft");
@@ -98,6 +100,7 @@ export function propose(tables: Tables, productId: string, value: unknown, at: n
 export function approve(tables: Tables, input: unknown, at: number) {
   const decision = parse(S.Struct({ id, fingerprint: id, reviewer: label }), input);
   const row = tables.actions.get(decision.id);
+  checkTracking(tables, row.packet, at);
   requireThat(currentBrief(tables.products.get(row.packet.productId),row.packet.briefHash), "Product brief changed after drafting");
   if (row.packet.contactId) checkPermission(tables.contacts.get(row.packet.contactId),row.packet.channel,row.packet.campaign,at);
   requireCampaignEvidence(tables, row.packet, at);
@@ -114,6 +117,7 @@ export function reserve(tables: Tables, productId: string, actionId: string, at:
   options: {token?:string; reading?: unknown; community?:string} = {}) {
   const row = tables.actions.get(actionId);
   const { packet } = row;
+  checkTracking(tables, packet, at);
   const account = tables.accounts.get(packet.accountId);
   const product = tables.products.get(productId);
   requireThat(!packet.community || (options.token && options.community === packet.community.fingerprint), "Community approval required");

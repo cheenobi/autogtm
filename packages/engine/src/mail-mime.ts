@@ -5,7 +5,7 @@ import { resolve } from "node:path";
 import { Schema as S } from "effect";
 import { canonical } from "./contacts.ts";
 import { fingerprint, requireThat } from "./ledger.ts";
-import { amount, id, label, text, type Action } from "./records.ts";
+import { amount, id, label, text, tracking, type Action } from "./records.ts";
 
 const channels = new Set(["email", "sales", "vc", "press", "partners", "creators", "podcast", "referral"]);
 const domain = /^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/i;
@@ -56,6 +56,31 @@ function subjectLine(subject: string) {
   return words.map(value => "=?UTF-8?B?" + Buffer.from(value).toString("base64") + "?=").join("\r\n ");
 }
 
+// spec/engine/index.md, "Story: Measure acquisition and guard paid distribution"
+function content({ packet, fingerprint: digest }: Action) {
+  const part = (format: string, body: string) => [
+    "Content-Type: text/" + format + "; charset=UTF-8", "Content-Transfer-Encoding: base64",
+    "", ...Buffer.from(body).toString("base64").match(/.{1,76}/g) ?? [], "",
+  ];
+  const plain = part("plain", packet.body.replaceAll(/\r?\n/g, "\r\n"));
+  if (!packet.tracking) return plain;
+  const { origin, token, destination } = packet.tracking;
+  const url = URL.parse(origin);
+  requireThat(S.is(tracking)(packet.tracking) && packet.channel === "email" && packet.kind === "message" &&
+    url?.protocol === "https:" && url.origin === origin && (!destination || URL.parse(destination)?.origin === origin),
+  "Invalid first-party measurement binding");
+  const base = origin + "/gtm/" + token;
+  const html = packet.body.split(/\r?\n/).map(line => {
+    const safe = line.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
+    return line === destination ? '<a href="' + base + '/click">' + safe + '</a>' : safe;
+  }).join("<br>\r\n");
+  const beacon = '<img src="' + base + '/open.gif" alt="" width="1" height="1">';
+  const boundary = "autogtm-" + digest.slice(0, 40);
+  return ['Content-Type: multipart/alternative; boundary="' + boundary + '"', "",
+    "--" + boundary, ...plain, "--" + boundary, ...part("html", "<html><body>" + html + beacon + "</body></html>"),
+    "--" + boundary + "--", ""];
+}
+
 function render(action: Action, path: string, parent?: MailThread) {
   const { reservedAt, packet } = action;
   requireThat(action.state.phase === "Reserved" && reservedAt !== undefined, "Reserve the approved action before drafting");
@@ -69,12 +94,10 @@ function render(action: Action, path: string, parent?: MailThread) {
   } else requireThat(!parent && !packet.parent, "New mail cannot select a parent");
   const date = new Date(reservedAt).toUTCString().replace(/GMT$/, "+0000");
   const mid = "<" + fingerprint([identity.fingerprint, reservedAt]) + "@" + sender.split("@")[1] + ">";
-  const body = Buffer.from(packet.body.replaceAll(/\r?\n/g, "\r\n")).toString("base64");
   const bytes = Buffer.from([
     "Date: " + date, "From: " + sender, "To: " + target, "Subject: " + subjectLine(subject), "Message-ID: " + mid,
     ...(parent ? ["In-Reply-To: " + parent.messageId, "References: " + parent.messageId] : []),
-    "X-Unsent: 1", "MIME-Version: 1.0", "Content-Type: text/plain; charset=UTF-8", "Content-Transfer-Encoding: base64",
-    "", ...(body.match(/.{1,76}/g) ?? []), "",
+    "X-Unsent: 1", "MIME-Version: 1.0", ...content(action),
   ].join("\r\n"));
   const sha256 = createHash("sha256").update(bytes).digest("hex");
   const saved: MailDraft = { ...identity, messageId: mid, path: resolve(path), sha256, ...(parent ? { parent } : {}) };

@@ -1,7 +1,8 @@
 // spec/engine/index.md, "Story: Measure acquisition and guard paid distribution"
-import { responseBase, responseBps, videoSample } from "../gen/engine.ts";
+import { audienceMatch, responseBase, responseBps, videoSample } from "../gen/engine.ts";
 import { measuredAsset } from "./assets.ts";
 import { queue } from "./agents.ts";
+import { analyticsReport } from "./analytics.ts";
 import { isSuppressed } from "./contacts.ts";
 import { reserved, summarizeCost } from "./dispatch.ts";
 import { fingerprint, parse, requireThat } from "./ledger.ts";
@@ -111,8 +112,26 @@ export function snapshot(tables: Tables, productId: string, at: number, simulate
   }));
   const tasks = queue(tables, productId, at).tasks.map(({ title, status, agent }) => ({ title, status, ...(agent ? { agent } : {}) }));
   const alertRows = all.filter(reserved).map(row => "Reconcile " + row.packet.id + " before retrying this account");
+  const analytics = analyticsReport(tables,productId);
+  const win = brief.target?.stages.at(-1) ??
+    (brief.motion === "job" || brief.motion === "recruit" ? "accepted" : brief.motion === "fundraise" ? "committed" : "won");
+  const audiences = (brief.audiences ?? []).map(experiment => {
+    const { campaign, successMetric } = experiment;
+    const rows = confirmed.filter(({ packet }) =>
+      audienceMatch(campaign, packet.campaign, experiment.channels.includes(packet.channel)));
+    const ids = new Set(rows.map(row => row.packet.id));
+    const successes = successMetric === "outcome"
+      ? opportunities.filter(row => audienceMatch(campaign, row.campaign ?? "", true) && row.stage === win).length
+      : results.filter(row => ids.has(row.actionId) && row.event === successMetric).length;
+    return {
+      id:experiment.id, audience:experiment.audience, campaign, hypothesis:experiment.hypothesis,
+      successMetric, goal:successMetric === "outcome" ? brief.target?.outcome ?? win : successMetric,
+      successes, ...audience(tables,rows), spendCents:summarizeCost(rows,at).total,
+    };
+  });
   return {
-    product: brief.name, motion: brief.motion ?? "product", simulated, asOf: new Date(at).toISOString(),
+    product: brief.name, motion: brief.target?.name ?? brief.motion ?? "product", simulated, asOf: new Date(at).toISOString(),
+    audiences, analytics,
     totals: {
       sent: outgoing.length, ...engagement, stopped, spendCents: costs.total, reservedCents: costs.held,
       revenueCents: value("sale") - value("refund"), committedCents: opportunities.filter(row => row.stage === "committed").reduce((sum,row) => sum + row.cents, 0),
