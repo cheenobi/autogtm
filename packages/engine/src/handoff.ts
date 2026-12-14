@@ -21,7 +21,7 @@ import { currentBrief } from "./revisions.ts";
 import { reserved } from "./spending.ts";
 
 const reviewUrl = "https://handoff.invalid/review";
-const templateHash = "a75fc6b1c778f3963ff0395c817f54dff3c0aea4e75fb35b686231f8c31bc45a";
+const templateHash = "4b3902d4419fb585fd84e0eaa3ac8526b4289376fa4cacccb3d4231f42219a4e";
 const request = S.Struct({ id, fingerprint:id });
 const client = promisify(execFile);
 const mail = "https://mail.google.com/mail/#drafts";
