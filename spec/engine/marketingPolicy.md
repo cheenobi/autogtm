@@ -400,14 +400,27 @@ pure def lawBdDealRequiresBoundsCallbackAndContract(
 
 ### A bandit arm stays within its CPA and STOP-rate ceilings
 
-The default STOP ceiling is 500 bps (5%). The CPA ceiling is 4,500 cents in
-Q1–Q2, 3,500 in Q3–Q4 and 2,500 from Q5; without a phase it is the arm's
-target times its multiplier, rounded to cents.
+The default STOP ceiling is 500 bps (5%). The CPA ceiling tightens by phase:
+4,500 cents in Q1–Q2, 3,500 in Q3–Q4 and 2,500 from Q5. Without a phase it is
+the arm's target times its multiplier in basis points, rounded to cents.
 
 ```quint
 pure val banditMaxStopRateBps: int = 500
 pure val banditQ1Q2MaxCpaCents: int = 4500
+pure val banditQ3Q4MaxCpaCents: int = 3500
 pure val banditSteadyStateMaxCpaCents: int = 2500
+
+pure def banditCpaCeiling(phase: str, targetCpaCents: int, multiplierBps: int): int =
+  if (phase == "q1_q2_calibration") banditQ1Q2MaxCpaCents
+  else if (phase == "q3_q4_growth") banditQ3Q4MaxCpaCents
+  else if (phase == "q5_plus_steady") banditSteadyStateMaxCpaCents
+  else (targetCpaCents * multiplierBps + 5000) / 10000
+
+pure def lawCpaCeilingTightensByPhase(targetCpaCents: int, multiplierBps: int): bool =
+  banditCpaCeiling("q1_q2_calibration", targetCpaCents, multiplierBps)
+    > banditCpaCeiling("q3_q4_growth", targetCpaCents, multiplierBps)
+  and banditCpaCeiling("q3_q4_growth", targetCpaCents, multiplierBps)
+    > banditCpaCeiling("q5_plus_steady", targetCpaCents, multiplierBps)
 
 pure def banditArmEligible(
   cpaCents: int,

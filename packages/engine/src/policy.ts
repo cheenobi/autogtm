@@ -9,11 +9,10 @@ import {
   adultParticipantAge,
   antiFraudPayoutAllowed,
   banditArmEligible,
+  banditCpaCeiling,
   banditMaxStepDeltaBps,
   banditMaxStopRateBps,
   banditMinStopSamples,
-  banditQ1Q2MaxCpaCents,
-  banditSteadyStateMaxCpaCents,
   banditStepDeltaAllowed,
   banditStopKillSampleReady,
   banditStopKillTriggered,
@@ -216,12 +215,8 @@ function observedBps(p: Input<typeof rate>): number {
 }
 
 function cpaCeiling(p: Input<typeof arm>): number {
-  switch (p.cpaPhase) {
-    case "q1_q2_calibration": return banditQ1Q2MaxCpaCents;
-    case "q3_q4_growth": return 3500;
-    case "q5_plus_steady": return banditSteadyStateMaxCpaCents;
-    case "target": return Number((BigInt(p.targetCpaCents) * BigInt(p.maxCpaMultiplierBps) + 5000n) / 10000n);
-  }
+  const exact = p.cpaPhase !== "target" || Number.isSafeInteger(p.targetCpaCents * p.maxCpaMultiplierBps + 5000);
+  return exact ? banditCpaCeiling(p.cpaPhase, p.targetCpaCents, p.maxCpaMultiplierBps) : NaN;
 }
 
 function wilsonLowerBound95(stops: number, contacts: number): number {
