@@ -26,7 +26,7 @@ const exchange = S.Struct({
   request: S.NullOr(S.String), status: S.Int, response: S.NullOr(S.String), auth: S.Boolean,
   location: S.Boolean, headers: S.Array(S.String),
 });
-export const traces = read("emulators/contracts", S.Struct({ records: S.Array(exchange) })).records;
+export const traces = read("emulators/traffic", S.Struct({ records: S.Array(exchange) })).records;
 
 function plan(launch: typeof input.Type) {
   const { brief, limits = defaults } = launch;

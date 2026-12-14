@@ -18,7 +18,7 @@ import { publishSocial, reelExample, socialExamples, startSocialEmulator } from 
 if (!import.meta.main || process.argv.length > 3 || ![undefined, "--write"].includes(process.argv[2])) {
   throw new Error("Usage: pnpm qa:contracts [--write]");
 }
-const reference = new URL("./contracts.json", import.meta.url);
+const reference = new URL("./traffic.json", import.meta.url);
 const sample = name => JSON.parse(readFileSync(new URL("../examples/launch/" + name + ".json", import.meta.url), "utf8"));
 const records = [];
 const cleanup = [];

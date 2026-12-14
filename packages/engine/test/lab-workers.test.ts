@@ -26,7 +26,7 @@ test("checks all launch deliverables through both local CLI protocols, including
 }, 120000);
 
 test("matches the local HTTP request and response contracts with no provider credentials", async () => {
-  const runner = fileURLToPath(new URL("../../../emulators/contracts.mjs", import.meta.url));
+  const runner = fileURLToPath(new URL("../../../emulators/traffic.mjs", import.meta.url));
   const { stdout } = await execute(process.execPath, [runner], { env: {}, encoding: "utf8" });
   const result: unknown = JSON.parse(stdout);
   expect(result).toEqual({
