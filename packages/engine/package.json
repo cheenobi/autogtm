@@ -7,17 +7,20 @@
     ".": "./src/engine.ts"
   },
   "scripts": {
-    "typecheck": "tsc --noEmit",
+    "typecheck": "vibelang --noEmit -p .",
     "test": "vitest run"
   },
   "devDependencies": {
     "@types/node": "catalog:",
     "typescript": "catalog:",
+    "vibelang": "catalog:",
+    "vibelang-vite": "catalog:",
     "vibestack": "https://github.com/lalalune/vibestack/releases/download/v0.4.8/vibestack-0.4.8.tgz",
     "vitest": "catalog:"
   },
   "dependencies": {
     "playwright": "catalog:",
-    "effect": "catalog:"
+    "effect": "catalog:",
+    "vibelang-runtime": "catalog:"
   }
 }
