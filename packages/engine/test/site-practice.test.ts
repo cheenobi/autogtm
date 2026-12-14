@@ -96,8 +96,10 @@ async function practice(browser:Browser, run:string, site:Awaited<ReturnType<typ
     await context.route("**/*",async route => {
       const request = route.request();
       const target = new URL(request.url());
+      const controlScript = target.pathname === "/controls.js" && request.resourceType() === "script" &&
+        (id === "craigslist" || id === "instagram" || id === "x");
       const read = request.method() === "GET" && (target.href === url || !target.search &&
-        /^\/(?:styles\.css|favicon\.ico|previews\/[a-z]+\.svg|media\/sky\.webm)$/u.test(target.pathname));
+        (controlScript || /^\/(?:styles\.css|favicon\.ico|previews\/[a-z]+\.svg|media\/sky\.webm)$/u.test(target.pathname)));
       const form = request.method() === "POST" && target.href === url && !!permit &&
         request.headers()["content-type"]?.startsWith("application/x-www-form-urlencoded") &&
         signature(new URLSearchParams(request.postData() ?? "")) === permit;
@@ -138,11 +140,13 @@ async function practice(browser:Browser, run:string, site:Awaited<ReturnType<typ
       const story = stories[operation];
       const quint = story === "Participate on a site" ? "participate" : operation;
       const selector = "[data-story='spec/index.md, \"Story: "+story+"\"'][data-quint='"+quint+"'][data-action='"+operation+"']";
-      const button = page.getByRole("button",{name,exact:true}).and(page.locator(selector));
-      await button.waitFor({state:"visible"});
+      const role = id === "craigslist" && operation === "selectItem" ? "link" : "button";
+      const control = page.getByRole(role,{name,exact:true}).and(page.locator(selector));
+      await control.waitFor({state:"visible"});
+      if (role === "link") expect(await control.getAttribute("href")).toBe("#listing-"+item);
       permit = signature(new URLSearchParams({...fields,version:before.version,operation}));
       const [response] = await Promise.all([
-        page.waitForResponse(res => res.url() === url && res.request().method() === "POST"),button.click(),
+        page.waitForResponse(res => res.url() === url && res.request().method() === "POST"),control.click(),
       ]);
       await page.waitForLoadState("load");
       expect(permit).toBeUndefined();
@@ -157,9 +161,12 @@ async function practice(browser:Browser, run:string, site:Awaited<ReturnType<typ
     expect((await page.goto(url))?.status()).toBe(200);
     expect(await page.getByText("Local simulation",{exact:true}).isVisible()).toBe(true);
     const complete = () => page.getByText("✓ Task completed",{exact:true}).isVisible();
+    const researched = () => page.getByText("✓ Research complete",{exact:true}).isVisible();
     if (reset) {
       expect(await complete()).toBe(id !== "craigslist");
+      expect(await researched()).toBe(id === "craigslist");
       expect(await step("reset","Reset run")).toMatchObject(guest);
+      expect(await researched()).toBe(false);
       expect(await page.getByText("Practice task",{exact:true}).isVisible()).toBe(true);
       expect(await page.getByRole("button",{name:"Sign in",exact:true}).isVisible()).toBe(true);
     }
@@ -180,17 +187,21 @@ async function practice(browser:Browser, run:string, site:Awaited<ReturnType<typ
     const mail = id === "gmail";
     if (id === "craigslist") {
       const {label,field} = site.search;
+      expect(await researched()).toBe(false);
       const input = page.getByRole("search").getByLabel(label,{exact:true});
       expect(await input.getAttribute("name")).toBe(field);
       await input.fill("bicycle");
       expect((await step("search","Search",{[field]:"bicycle"})).query).toBe("bicycle");
       expect(await page.getByRole("status").innerText()).toBe("1 results for “bicycle”");
+      expect(await researched()).toBe(true);
+      expect(await complete()).toBe(false);
     }
     const selected = await step(mail ? "readMessage" : "selectItem",title,{item});
     expect(selected.selected).toBe(item);
     expect(await page.getByRole("heading",{name:title,exact:true}).isVisible()).toBe(true);
     if (id === "craigslist") {
       await expect(step("reply","Reply")).rejects.toThrow("Research only");
+      expect(await page.getByRole("button",{name:"Reply to listing",exact:true}).count()).toBe(0);
       expect((await state()).history).toEqual([]);
     } else if (id === "tiktok") {
       expect((await step("play","Play",{item})).history).toMatchObject([{kind:"play",target:item}]);

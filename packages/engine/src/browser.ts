@@ -38,7 +38,7 @@ async function searchTwin(page: Page, input: unknown) {
   const submit = form.getByRole("button", { name: "Search", exact: true });
   if (await submit.getAttribute("data-story") !== 'spec/index.md, "Story: Find and select"' ||
     await submit.getAttribute("data-quint") !== "search") throw new Error("Unexpected website search control");
-  const field = form.getByLabel(searchLabel ?? "Search", { exact: true });
+  const field = form.locator(":is(input:not([type=hidden]),textarea)").and(form.getByLabel(searchLabel ?? "Search", { exact: true }));
   if (await field.getAttribute("name") !== (searchName ?? "q")) throw new Error("Unexpected website search field");
   await field.fill(query);
   await submit.click();
