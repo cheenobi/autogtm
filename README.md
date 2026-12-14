@@ -2,7 +2,7 @@
 
 autogtm is an automatic go-to-market (GTM) engine built with [Vibestack](https://github.com/SlopDotCash/vibestack).
 
-This initial workspace includes Vibestack's greeting demo so you can run the app and verify the toolchain before adding GTM workflows. Start with the [product overview](spec/index.md) and [Vibestack documentation](https://vibestack.fun/docs).
+Start with the [product overview](spec/index.md), the [original marketing system](vendor/thenetwork) and the [Vibestack documentation](https://vibestack.fun/docs). The starter web app remains a toolchain example.
 
 
 ## Research and migration plan
@@ -11,9 +11,24 @@ This initial workspace includes Vibestack's greeting demo so you can run the app
 | --- | --- | --- |
 | Which pieces of The Network actually run a campaign? | Trace server, CLI, Postgres, device, dashboard, simulator and test imports from [develop at 6ebc064](https://github.com/eliza-research/thenetwork/tree/6ebc064c7baeeb648bf6e16cba290ab13761fc37/apps/marketing) including indirect package dependencies. | Preserve the MIT source and provenance, run its model, original tests and city simulation separately, and compare the active policy and device definitions. |
 | What must change for a second product? | Trace F59 and F60, brand keys, city packs, account ownership, leases, budget reservations and contact suppression. | Run two products against one ledger. Test opt-outs across aliases, disjoint content, separate spend, emergency pause and ambiguous receipts. |
-| How do research and sales connect to capital and distribution? | Compare Outreachr and the ten linked GTM libraries by workflow, code, tests, license and evidence quality. Inspect how each treats unavailable data and human approval. | Turn reusable methods into original skills and sourced tasks. Exercise dependence, worker conflicts, rejection, follow-up and conversion stages with synthetic fixtures. |
+| How do research and sales connect to capital and distribution? | Compare Outreachr, Recruit AI and the linked GTM libraries by workflow, code, tests, license and evidence quality. Inspect how each treats unavailable data and human approval. | Turn reusable methods into original skills and sourced tasks. Exercise dependence, worker conflicts, rejection, follow-up and conversion stages with synthetic fixtures. |
 | Which interfaces support automation? | Compare documented platform rules, real browser surfaces, the existing digital twins and sandbox limits. | Default to local simulations. Separately label public reads, supervised handoffs, verified provider responses, synthetic results and missing parity evidence. |
 | How do we learn whether it worked? | Preserve campaign, channel, audience, creative, exposure, delivery, reply, qualified opportunity, conversion, time, spend and negative signals. | Report denominators, separate responses from autoresponders, reconcile uncertain outcomes and never combine forecasts or test results with realized outcomes. |
+
+### What to automate next
+
+The [first review](resources/strategy/research.json) and [additional review](resources/research/expansion.json) trace 26 public repositories to pinned revisions, licenses, relevant paths, specific adaptations and limitations. The reusable output is 36 original plays across product sales, job search, recruiting, GPU services and fundraising. Use the [18 research and operating skills](resources/strategy/skills.json), [45 channel briefs](resources/strategy/channels.json), [motion-specific tasks](resources/strategy/motions.json), [metric definitions](resources/strategy/metrics.json) and [primary guidance](resources/strategy/guidance.json) as data. A channel brief describes a workflow. Check the transport separately before expecting a live integration.
+
+Prioritize the problem that is constraining growth. The first review includes 12 experiments with explicit stop conditions.
+
+| If the observed problem is | Give an agent this assignment | Check before expanding |
+| --- | --- | --- |
+| Good traffic, weak product use | Find the first point of failure in onboarding. Offer one contextual aid to a small cohort. | Activation and retention by cohort, support load, time to value |
+| Little buying intent | Track dated procurement notices, integration requests, job openings and reviews from permitted sources. Separate relevance from permission. | Qualified conversations per verified trigger, excluding duplicated leads |
+| Trust or budget barriers | Build a reproducible calculator, proof of concept, comparison or customer education session. Verify every claim and quote. | Successful evaluations, attributable pipeline and a matched comparison |
+| One distribution channel dominates | Test co-marketing with an integration partner, a specialist newsletter, a creator or a local community. | Incremental users, disclosures, contribution margin and cancellations |
+| Strong sales, high churn | Review opt-in win and loss interviews, onboarding failures and expired trials. Send proposed fixes to the product owner. | Renewals and net retained revenue in mature cohorts |
+| Unclear social performance | Change one creative element per variant and record release time, audience, asset digest and cumulative play counts. | Completion, shares, downstream conversions and complaints at the same age |
 
 ### Sources that change the design
 
