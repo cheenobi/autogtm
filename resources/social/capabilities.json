@@ -1,0 +1,144 @@
+{
+  "story": "Publish reviewed social content and reconcile delivery",
+  "scope": "Official APIs for one reviewed original post or upload. Credentials, provider review and live behavior were not tested.",
+  "approval": [
+    "Before calling without a loopback transport, reserve the exact approved account, publication destination, content, asset digest, audience, campaign, due time and cost. Check provider permissions, account health, applicable limits, disclosures and rights, including music.",
+    "Obtain explicit creator consent before transfer. Offer an editable preview and independent selection of destination, audience and required disclosures. Respect removals, consent withdrawals, platform terms and account-specific restrictions.",
+    "Apply the approved budget to every billable API operation, including account verification and metrics reads. The adapter does not enforce budgets, schedule work, store approvals or refresh tokens.",
+    "Keep credentials in the named runtime environment variables only. Never put credentials, signed URLs or upload session locations into the approval packet, logs or evidence.",
+    "Persist the receipt and state together. Investigate uncertain outcomes and pending receipts with the provider before further action. Do not resend automatically."
+  ],
+  "unsupported": [
+    "Browser posting, password login, arbitrary API origins, redirects, third-party upload hosts, bulk distribution, cross-account duplication, engagement automation, replies, mentions, direct messages and ads",
+    "Arbitrary token names, caller-supplied credentials, session refresh, automatic retries, background polling and automatic completion of pending uploads",
+    "Channels outside this matrix, including Threads, LinkedIn and Reddit"
+  ],
+  "transport": {
+    "local": "Pass the exact http://127.0.0.1:PORT origin from startSocialEmulator. Use socialExamples[channel].accountId. Reuse the same running service for metrics. State is ephemeral and isolated from live accounts.",
+    "fixtures": "Example MP4 data is a synthetic file header for transport tests only. The emulator never fetches media. For a local creator action, POST /_rehearsal/publish with JSON containing receipt and Authorization Bearer rehearsal-<channel> for tiktok or youtube. The response contains the simulated published id.",
+    "live": "Omitting transport selects pinned production HTTPS endpoints. Each operation verifies the credential against the immutable provider account ID. A single token per channel is selected from the process environment.",
+    "limits": "30 seconds per operation, 256 KiB per JSON response and one whole canonical base64 MP4 up to 16 MiB per video. Validate actual codecs, duration, dimensions and content before approval.",
+    "metrics": "Request channel, accountId and receipt only. Counts are nonnegative safe integers. Unavailable fields are null. Missing, unverified or mismatched records raise a sanitized error. Keep providers and metric definitions separate."
+  },
+  "channels": {
+    "x": {
+      "accountId": "Numeric X user ID",
+      "tokenEnv": "AUTOGTM_SOCIAL_X_TOKEN",
+      "origins": ["https://api.x.com"],
+      "publish": "POST /2/tweets with text. A matching authenticated account and a post ID are required.",
+      "approval": "User-context OAuth 2 bearer with users.read, tweet.read and tweet.write as applicable. Confirm API access, credits, per-operation spend and compliance with automation rules. Avoid duplicate or misleading posts and unsolicited interactions.",
+      "unsupported": ["Media, replies, quotes, edits, more than one cashtag and long posts. Provider weighted text limits still apply."],
+      "metrics": { "views": "impression_count", "likes": "like_count", "comments": "reply_count", "shares": "retweet_count" },
+      "docs": [
+        "https://docs.x.com/x-api/users/get-my-user",
+        "https://docs.x.com/x-api/posts/create-post",
+        "https://docs.x.com/x-api/posts/manage-tweets/introduction",
+        "https://docs.x.com/x-api/posts/get-post-by-id",
+        "https://docs.x.com/x-api/fundamentals/metrics",
+        "https://help.x.com/en/rules-and-policies/x-automation"
+      ]
+    },
+    "facebook": {
+      "accountId": "Numeric Facebook Page ID",
+      "tokenEnv": "AUTOGTM_SOCIAL_FACEBOOK_TOKEN",
+      "origins": ["https://graph.facebook.com"],
+      "publish": "POST /v27.0/{page-id}/feed with message and published=true. The receipt must be a composite Page ID and post ID.",
+      "approval": "Page access token for a person authorized to publish to that Page. Review applicable Page tasks, app review and access level for pages_manage_posts, pages_read_engagement and any additional engagement permissions required by the Page.",
+      "unsupported": ["Personal timelines, Groups, Page media, unpublished or targeted posts, Page Insights view counts"],
+      "metrics": { "views": null, "likes": "LIKE reactions summary", "comments": "comments summary", "shares": "shares.count" },
+      "docs": [
+        "https://developers.facebook.com/documentation/pages-api/posts",
+        "https://developers.facebook.com/docs/graph-api/reference/post/",
+        "https://developers.facebook.com/docs/graph-api/reference/object/reactions/",
+        "https://developers.facebook.com/docs/graph-api/reference/object/comments/"
+      ]
+    },
+    "instagram": {
+      "accountId": "Numeric Instagram professional account ID linked to the authenticated Facebook Page",
+      "tokenEnv": "AUTOGTM_SOCIAL_INSTAGRAM_TOKEN",
+      "mediaOriginEnv": "AUTOGTM_SOCIAL_INSTAGRAM_MEDIA_ORIGIN",
+      "origins": ["https://graph.facebook.com"],
+      "publish": "Instagram API with Facebook Login. POST /v27.0/{ig-user-id}/media with image_url and caption. Check status_code once. Only FINISHED permits POST /media_publish with creation_id. A container:<id> receipt alone cannot confirm publication or supply metrics.",
+      "approval": "Page access token, instagram_basic, instagram_content_publish, pages_read_engagement and instagram_manage_insights for metrics. Check app review, account roles, Page authorization and content publishing limits. Configure one controlled public HTTPS origin without a trailing slash. Approve an immutable JPEG path with no query, redirect or credentials. Meta retrieves the URL independently.",
+      "unsupported": ["Personal accounts, Instagram Login tokens, mutable or signed media links, video, carousels, stories and automatic resumption of pending containers"],
+      "metrics": { "views": "lifetime views", "likes": "lifetime likes", "comments": "lifetime comments", "shares": "lifetime shares" },
+      "docs": [
+        "https://developers.facebook.com/documentation/instagram-platform/instagram-api-with-facebook-login/get-started",
+        "https://developers.facebook.com/documentation/instagram-platform/content-publishing",
+        "https://developers.facebook.com/documentation/instagram-platform/instagram-graph-api/reference/ig-container",
+        "https://developers.facebook.com/documentation/instagram-platform/reference/instagram-media",
+        "https://developers.facebook.com/documentation/instagram-platform/reference/instagram-media/insights"
+      ]
+    },
+    "tiktok": {
+      "accountId": "Creator open_id for this TikTok app",
+      "tokenEnv": "AUTOGTM_SOCIAL_TIKTOK_TOKEN",
+      "origins": ["https://open.tiktokapis.com"],
+      "uploadOrigins": ["https://open-upload.tiktokapis.com", "https://upload.us.tiktokapis.com"],
+      "publish": "Upload only. POST /v2/post/publish/inbox/video/init/ then PUT the MP4 once to the returned /video/ session without the OAuth bearer. HTTP 201 yields takeover with inbox:<publish_id>. The creator must open the TikTok inbox notification and complete editing and publication.",
+      "approval": "Approved Content Posting API Upload integration, user.info.basic and video.upload grants. Require explicit creator consent, editable preview, rights and disclosure review. Respect pending share caps. Use video.list for video metrics. Check the approved app use case and creator workflow before enabling uploads.",
+      "unsupported": ["Direct Post, internal Direct Post utilities, default audience selection, server-side captions for inbox uploads, URL pulls, multipart transfer and non-allowlisted upload regions"],
+      "metrics": { "views": "view_count", "likes": "like_count", "comments": "comment_count", "shares": "share_count" },
+      "reconcile": "Supply a public video ID, or the inbox receipt if status is PUBLISH_COMPLETE with exactly one public ID. Select an explicit video if the creator made multiple posts.",
+      "docs": [
+        "https://developers.tiktok.com/docs/en/content-sharing-guidelines",
+        "https://developers.tiktok.com/docs/en/tiktok-api-v2-get-user-info",
+        "https://developers.tiktok.com/docs/en/content-posting-api-reference-upload-video",
+        "https://developers.tiktok.com/docs/en/content-posting-api-media-transfer-guide",
+        "https://developers.tiktok.com/docs/en/content-posting-api-reference-get-video-status",
+        "https://developers.tiktok.com/docs/en/tiktok-api-v2-video-query"
+      ]
+    },
+    "youtube": {
+      "accountId": "YouTube channel ID returned by channels.list with mine=true",
+      "tokenEnv": "AUTOGTM_SOCIAL_YOUTUBE_TOKEN",
+      "origins": ["https://www.googleapis.com"],
+      "uploadOrigins": ["https://www.googleapis.com", "https://youtube.googleapis.com"],
+      "publish": "Start videos.insert resumable upload with snippet and status, subscriber notifications disabled. PUT the MP4 once. Only a processed video matching the requested public or unlisted visibility can confirm. Processing, private or changed visibility yields takeover with upload:<video-id>.",
+      "approval": "Owner OAuth bearer with youtube.readonly and youtube.upload or appropriate equivalent grants. Review quota, OAuth verification, upload audit restrictions and YouTube terms. Explicitly collect the title, description, private/unlisted/public choice, made-for-kids designation and synthetic media declaration. Check any additional disclosures in Studio.",
+      "unsupported": ["CMS delegation, automatic upload resumption, subscriber notifications, scheduling, private-video performance attribution and YouTube Analytics shares"],
+      "metrics": { "views": "statistics.viewCount", "likes": "statistics.likeCount", "comments": "statistics.commentCount", "shares": null },
+      "reconcile": "Supply the video ID or upload receipt. Processing must be complete and visibility public or unlisted. Recheck the intended visibility and owner before confirming delivery.",
+      "docs": [
+        "https://developers.google.com/youtube/terms/required-minimum-functionality",
+        "https://developers.google.com/youtube/v3/docs/channels/list",
+        "https://developers.google.com/youtube/v3/docs/videos/insert",
+        "https://developers.google.com/youtube/v3/guides/using_resumable_upload_protocol",
+        "https://developers.google.com/youtube/v3/docs/videos/list",
+        "https://developers.google.com/youtube/v3/docs/videos"
+      ]
+    },
+    "bluesky": {
+      "accountId": "did:plc identifier of a Bluesky-hosted account",
+      "tokenEnv": "AUTOGTM_SOCIAL_BLUESKY_TOKEN",
+      "origins": ["https://bsky.social"],
+      "publish": "POST /xrpc/com.atproto.repo.createRecord with an app.bsky.feed.post text record. Verify the record URI belongs to the approved repository.",
+      "approval": "Active session access JWT for the account. Respect community guidelines, automation disclosure and rate limits. Only publish original public text the owner approved.",
+      "unsupported": ["Custom PDS hosts, passwords, refresh JWTs, facets, media, replies and quotes"],
+      "metrics": { "views": null, "likes": "likeCount", "comments": "replyCount", "shares": "repostCount" },
+      "docs": [
+        "https://atproto.com/blog/create-post",
+        "https://github.com/bluesky-social/atproto/blob/main/lexicons/com/atproto/server/getSession.json",
+        "https://github.com/bluesky-social/atproto/blob/main/lexicons/com/atproto/repo/createRecord.json",
+        "https://github.com/bluesky-social/atproto/blob/main/lexicons/app/bsky/feed/getPosts.json",
+        "https://github.com/bluesky-social/atproto/blob/main/lexicons/app/bsky/feed/defs.json",
+        "https://bsky.social/about/support/community-guidelines"
+      ]
+    },
+    "mastodon": {
+      "accountId": "Numeric local account ID on mastodon.social",
+      "tokenEnv": "AUTOGTM_SOCIAL_MASTODON_TOKEN",
+      "origins": ["https://mastodon.social"],
+      "publish": "POST /api/v1/statuses with public text. Require a public status returned for the approved account.",
+      "approval": "User OAuth access token with profile or read:accounts, write:statuses for posting and read:statuses for reads. Verify current instance rules, permitted automation, bot labeling and content-warning requirements.",
+      "unsupported": ["Other instances, restricted audiences, media, replies and content requiring a warning"],
+      "metrics": { "views": null, "likes": "favourites_count", "comments": "replies_count", "shares": "reblogs_count" },
+      "docs": [
+        "https://docs.joinmastodon.org/methods/accounts/",
+        "https://docs.joinmastodon.org/methods/statuses/",
+        "https://docs.joinmastodon.org/entities/Status/",
+        "https://mastodon.social/about"
+      ]
+    }
+  }
+}

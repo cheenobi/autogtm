@@ -1,0 +1,163 @@
+import { Schema as S } from "effect";
+import { apply, distinctSentProof, mayReconcile, decodeEvent, decodeState, initial, publishable, sameAccount } from "../gen/engine.store.ts";
+import { canSendOutreach } from "../gen/engine__marketingPolicy.ts";
+import { requireCampaignEvidence } from "./agents.ts";
+import { checkAsset, publishedAsset } from "./assets.ts";
+import { active, identity, useDevice } from "./authority.ts";
+import { opportunityBinding } from "./opportunities.ts";
+import { checkSpend, reserved } from "./spending.ts";
+import { validateAction } from "./browser-surfaces.ts";
+import { checkRecipient, counted, day, targetFor } from "./contacts.ts";
+import { fingerprint, parse, requireThat } from "./ledger.ts";
+import { draft, id, label, text, type Action, type Tables, type communityBinding } from "./records.ts";
+
+export { reserved, summarizeCost } from "./spending.ts";
+
+export class Refusal extends Error {}
+
+export function recordTransition(tables: Tables, row: Action, input: unknown, at: number) {
+  const decoded = decodeEvent(input);
+  if (!decoded.ok) throw new Refusal("Unknown dispatch event");
+  const event = decoded.value;
+  const state = decodeState(row.state);
+  requireThat(state.ok, "Invalid dispatch state");
+  const next = apply(state.value, event);
+  if (!next.ok) throw new Refusal("Refused " + event.type + " from " + row.state.phase);
+  return tables.actions.put(row.packet.id, { ...row, state: next.value }, at, event.type).state;
+}
+
+const directChannels = new Set(["email", "vc", "sales", "press", "partners", "creators", "podcast", "sms", "whatsapp", "referral"]);
+const creative = new Set(["post", "ad", "submit", "edit"]);
+const guarded = new Set(["craigslist", "hackernews"]);
+
+// spec/engine/index.md, "Story: Review one exact action before release"
+export function propose(tables: Tables, productId: string, value: unknown, at: number, simulated: boolean, community?:typeof communityBinding.Type) {
+  const input = parse(draft, value);
+  requireThat(!tables.actions.find(input.id), "Action ID already used");
+  const account = tables.accounts.get(input.accountId);
+  requireThat(account.productId === productId && account.channel === input.channel, "Account channel mismatch");
+  requireThat(!guarded.has(input.channel) || input.kind === "research", "Read-only channel");
+  requireThat(!input.scenario || simulated, "No simulated response in a live workspace");
+  const conversation = ["youtube", "instagram"].includes(input.channel) && input.kind === "comment";
+  requireThat(conversation === !!community && (!community || input.parent), "Reply through the matched community conversation");
+  const direct = input.kind === "message" || input.kind === "reply" || (input.kind === "comment" && !community);
+  requireThat(input.kind !== "comment" || community || (!directChannels.has(input.channel) && input.review && input.rights && input.contactId),
+    "Public comments require a reviewed conversation or verified author");
+  requireThat(!directChannels.has(input.channel) || direct || input.kind === "research", "Contact route requires a recipient");
+  requireThat(direct === !!input.contactId && direct !== !!input.target, "Use a contact for messages or an explicit destination for publication");
+  requireThat(input.kind !== "ad" || input.amountCents, "Ad budget is missing");
+  requireThat(!input.channel.endsWith("-ads") || ["ad","research","archive"].includes(input.kind), "Use a capped ad buy");
+  requireThat(!input.amountCents || input.kind === "ad" || input.kind === "submit", "Unexpected charge");
+  if (input.provider) {
+    requireThat(input.kind === "post" && account.providerId && ["x","instagram","facebook","bluesky","mastodon","youtube","tiktok"].includes(input.channel),
+      "Automatic publishing requires an eligible provider and account");
+    if (input.channel === "youtube") {
+      requireThat(input.subject && input.asset && input.privacy && input.madeForKids !== undefined && input.synthetic !== undefined
+        && input.target === input.privacy, "Specify matching YouTube audience, title and disclosure fields");
+    } else {
+      requireThat(input.privacy === undefined && input.synthetic === undefined && input.madeForKids === undefined && input.subject === undefined,
+        "Visibility, title and audience fields are supported only by YouTube");
+      requireThat(input.target === (input.channel === "tiktok" ? "creator-inbox" : "public"), "Explicit provider audience required");
+    }
+    requireThat((input.channel === "instagram") === !!input.imageUrl, "Instagram requires a reviewed JPEG URL");
+    requireThat(["youtube", "tiktok", "instagram"].includes(input.channel) === !!input.asset, "Media uploads require an approved media ID");
+  }
+  if (creative.has(input.kind)) requireThat(input.review && input.rights, "Creative review and rights evidence required");
+  if (input.kind === "reply") {
+    const parent = input.parent && tables.actions.get(input.parent);
+    requireThat(parent && parent.state.phase === "Confirmed" && parent.packet.contactId === input.contactId &&
+      parent.packet.accountId === input.accountId && tables.replies.list().some(reply => reply.actionId === input.parent && reply.human),
+    "Reply needs a matched human conversation");
+  }
+  const target = input.contactId ? targetFor(tables.contacts.get(input.contactId), input.channel) : input.target;
+  requireThat(target, "No target");
+  if (input.kind === "edit" || input.kind === "archive") {
+    const original = tables.actions.get(target);
+    requireThat(original.state.phase === "Confirmed" && original.packet.accountId === input.accountId &&
+      ["post","record","ad"].includes(original.packet.kind), "Change the original on the same account");
+  }
+  const asset = input.asset && tables.media.get(input.asset);
+  if (input.provider && input.channel === "instagram") {
+    requireThat(asset && asset.format === "image/jpeg" && (input.imageUrl?.endsWith("/" + asset.digest + ".jpg") ||
+      input.imageUrl?.endsWith("/" + asset.digest + ".jpeg")), "Use the approved JPEG digest as the filename");
+  }
+  const opportunityHash = opportunityBinding(tables,productId,input,at);
+  const packet = { ...input, ...(opportunityHash ? { opportunityHash } : {}), ...(community ? {community} : {}), target, productId, sender: account.sender, accountHash:identity(account),
+    ...(asset ? { assetHash: asset.digest } : {}) };
+  const issue = validateAction(packet);
+  requireThat(!issue, issue ?? "Invalid action");
+  return tables.actions.put(input.id, { packet, fingerprint: fingerprint(packet), state: initial, created: at }, at, "draft");
+}
+
+export function approve(tables: Tables, input: unknown, at: number) {
+  const decision = parse(S.Struct({ id, fingerprint: id, reviewer: label }), input);
+  const row = tables.actions.get(decision.id);
+  requireCampaignEvidence(tables, row.packet, at);
+  requireThat(opportunityBinding(tables,row.packet.productId,row.packet,at) === row.packet.opportunityHash, "Opportunity changed after drafting");
+  const state = recordTransition(tables, row, { type: "approve", exact: row.fingerprint === decision.fingerprint && row.fingerprint === fingerprint(row.packet) }, at);
+  return tables.actions.put(decision.id, { ...row, reviewedBy: decision.reviewer, state }, at, "approved");
+}
+
+// spec/engine/index.md, "Story: Lease a healthy account and resolve takeover"
+// spec/engine/index.md, "Story: Review one exact action before release"
+// spec/engine/index.md, "Story: Publish reviewed social content and reconcile delivery"
+export function reserve(tables: Tables, productId: string, actionId: string, at: number, expected: string,
+  options: {token?:string; reading?: unknown; community?:string} = {}) {
+  const row = tables.actions.get(actionId);
+  const { packet } = row;
+  const account = tables.accounts.get(packet.accountId);
+  const product = tables.products.get(productId);
+  requireThat(!packet.community || (options.token && options.community === packet.community.fingerprint), "Community approval required");
+  requireThat(!row.erased && active(tables, productId), "Workspace or product paused");
+  requireThat(row.fingerprint === expected && expected === fingerprint(packet) && packet.productId === productId, "Approval no longer matches");
+  requireThat(sameAccount(productId, account.productId, !account.suspended, product.paused)
+    && account.channel === packet.channel && packet.accountHash === identity(account), "Inactive, paused or changed account");
+  requireCampaignEvidence(tables, packet, at);
+  requireThat(opportunityBinding(tables,productId,packet,at) === packet.opportunityHash, "Opportunity changed after review");
+  const all = tables.actions.list();
+  const used = all.filter(item => counted(item) && (reserved(item) || Math.floor((item.reservedAt ?? 0) / day) === Math.floor(at / day)));
+  const onAccount = used.filter(item => item.packet.accountId === account.id);
+  requireThat(!onAccount.some(reserved), "Reconcile the outstanding account claim first");
+  const healthy = !account.takeover && account.risk <= 24 && account.warmupDay > 0;
+  requireThat(publishable(row.state.phase === "Approved", !!row.reviewedBy, healthy, packet.dueAt ?? 0, at, product.paused),
+    "Unapproved, pending schedule or unhealthy account");
+  requireThat(onAccount.length < account.dailyCap, "Daily account cap reached");
+  if (packet.contactId || packet.community) {
+    requireThat(canSendOutreach(false, false, product.paused, used.filter(item => item.packet.contactId || item.packet.community).length, product.limits.sends),
+      "Daily outreach cap reached");
+    if (packet.contactId) checkRecipient(tables, row, at, onAccount.length, account.dailyCap, tables.mode.get("clock").simulated);
+  }
+  if (packet.amountCents) checkSpend(tables, row, all, at);
+  checkAsset(tables, packet);
+  useDevice(tables, packet.accountId, options.reading, at);
+  const state = recordTransition(tables, row, { type: "reserve", allowed: true }, at);
+  return tables.actions.put(actionId, { ...row, state, reservedAt: at,
+    ...(options.token ? { flight:{tokenHash:fingerprint(options.token), until:at + 600000} } : {}) }, at, "claimed");
+}
+
+// spec/engine/index.md, "Story: Freeze operations and separate product accounts"
+export function settle(tables: Tables, input: unknown, at: number, token?: string) {
+  const answer = parse(S.Struct({ id, outcome: S.Literals(["confirmed","cancelled","uncertain","takeover"]), evidence: text, reviewer:S.optionalKey(label) }), input);
+  const row = tables.actions.get(answer.id);
+  const owned = !!token && row.flight?.tokenHash === fingerprint(token);
+  requireThat(!row.erased && mayReconcile(row.flight?.until ?? 0, at, owned, !!answer.reviewer),
+    "Active execution or missing reconciliation reviewer");
+  const confirmed = answer.outcome === "confirmed";
+  requireThat(!confirmed || !/^(?:inbox|upload|container):/i.test(answer.evidence), "A pending upload is not a publication receipt");
+  const mail = tables.mail.find(answer.id);
+  requireThat(!mail || distinctSentProof(confirmed, answer.evidence, mail.draftId ?? "", mail.draftMessageId ?? "", mail.messageId),
+    "Confirm the sent receipt separately from the draft");
+  if (confirmed) requireThat(!tables.actions.list().some(other => (other.receipt === answer.evidence || other.receiptHash === fingerprint(answer.evidence)) && other.packet.channel === row.packet.channel),
+    "Receipt already attributed");
+  const state = recordTransition(tables, row, confirmed ? { type: "confirm", evidence: true }
+    : answer.outcome === "uncertain" ? { type: "loseReceipt" } : { type: "cancel", verified: true }, at);
+  if (answer.outcome === "takeover") {
+    const account = tables.accounts.get(row.packet.accountId);
+    tables.accounts.put(account.id, { ...account, takeover: true }, at, "security challenge");
+  }
+  if (confirmed) publishedAsset(tables, row.packet, at);
+  const completed = { ...row };
+  delete completed.flight;
+  return tables.actions.put(answer.id, { ...completed, state, verifiedAt: at, result: answer.evidence,
+    ...(confirmed ? { receipt: answer.evidence } : {}) }, at, answer.outcome + (answer.reviewer ? " " + fingerprint(answer.reviewer) : ""));
+}

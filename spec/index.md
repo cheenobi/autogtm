@@ -1,6 +1,11 @@
-# autogtm
+# AutoGTM
 
-autogtm is an automatic go-to-market (GTM) engine. The current spec covers
-the Vibestack starter demo. GTM workflows are still to be defined.
+AutoGTM turns a product brief into a research and distribution plan. Agents
+work from sources, queue work for review and measure outcomes. A local
+rehearsal uses simulated identities, money and responses. Operator-confirmed
+work runs in a separate workspace.
 
+- [Marketing engine](./engine/)
+- [Campaign policy](./engine/marketingPolicy.md)
+- [Device safety](./engine/marketingDevice.md)
 - [Starter app](./app/)

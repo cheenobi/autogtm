@@ -1,0 +1,193 @@
+// spec/engine/index.md, "Story: Plan a launch from product evidence"
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { join, resolve } from "node:path";
+import { parseArgs } from "node:util";
+import { Schema as S } from "effect";
+import { discoverJobs } from "./boards.ts";
+import { startBoardsEmulator } from "./boards-emulator.ts";
+import { openRehearsal, renderCreative } from "./browser.ts";
+import { registerAsset } from "./assets.ts";
+import { versions } from "./cutdown.ts";
+import { deliver, syncSocial } from "./delivery.ts";
+import { draftMail, pollMail, verifyMail } from "./correspondence.ts";
+import { conversations } from "./conversations.ts";
+import { dashboard, demo } from "./demo.ts";
+import { editVideo, makeVideo, renderVideo } from "./effectcraft.ts";
+import { Workspace } from "./engine.ts";
+import { parse, requireThat } from "./ledger.ts";
+import { playsFor } from "./plays.ts";
+import { evaluatePolicy, policyExamples } from "./policy.ts";
+import { id, motion, text } from "./records.ts";
+import { roster } from "./roster.ts";
+import { runDue, schedule } from "./schedule.ts";
+import { socialExamples } from "./social.ts";
+import { channelBrief, channels } from "./strategy.ts";
+import { importJobs, inspectOpportunity, motionExamples } from "./vertical.ts";
+import { visibility } from "./visibility.ts";
+import { work } from "./worker.ts";
+
+const help = [
+  "pnpm gtm [--db path] [--live] command [product-id] [JSON | @file | -] [--out path]",
+  "Simulation is the default. Live data uses a separate ledger. Output paths must be new.",
+  "Try pnpm gtm demo for a complete loopback launch and a dashboard.",
+  "Without a product ID",
+  "  create @examples/launch/product.json   channels   plays motion   policy-examples   policy JSON",
+  "  examples   board JSON   qualify @examples/motions/job.json   jobs @examples/motions/lever.json   social-examples",
+  "  creative JSON --out card.png   video-create @examples/video/launch.json --out launch.ecproj",
+  "  video-versions @examples/video/versions.json --out cuts",
+  "  video-edit @launch.ecproj JSON --out edit.ecproj   video-render @edit.ecproj --out edit.mp4",
+  "With a product ID",
+  "  tools   plan   replan   research   visibility   claim   report   work   attest   campaign-preview   campaign-draft",
+  "  community-seed   community-pull   community-inbox   community-link   community-draft   community-release",
+  "  lockdown   unlock   account   challenge   resolve   lease   pause   resume   limits   advance",
+  "  contact   contacts   contact-review   roster   stop   forget   apollo-search   apollo-match   apollo-profile   apollo-reconcile   credits",
+  "  opportunity   opportunities   opportunity-history   stage-source   stage   asset   asset-review   draft   action   approve   deliver   schedule   run-due   reconcile",
+  "  mail-verify   mail-draft   mail-poll   history   performance   performance-history   campaign-health   campaign-signal   lookup   reply   measure   social-metrics   attribute   audit   status   dashboard --out report.html",
+  "See README.md for inputs, service settings, review and recovery.",
+].join("\n");
+
+function json(input?: string): unknown {
+  requireThat(input, "Provide JSON, @file or - for stdin");
+  const raw = input === "-" ? readFileSync(0, "utf8") : input.startsWith("@") ? readFileSync(input.slice(1), "utf8") : input;
+  requireThat(Buffer.byteLength(raw) <= 8_000_000, "Input exceeds 8 MB");
+  try { return JSON.parse(raw); }
+  catch { throw new Error("Invalid JSON input"); }
+}
+
+function output(file?: string, ext?: string) {
+  requireThat(file && (!ext || file.endsWith(ext)), "Specify --out with a new " + (ext ?? "") + " path");
+  return resolve(file);
+}
+
+function save(file: string, data: string | Buffer) {
+  writeFileSync(file, data, { mode:0o600, flag:"wx" });
+  return { output:file, bytes: Buffer.byteLength(data) };
+}
+
+async function execute(args: string[]) {
+  const { values, positionals } = parseArgs({ args, allowPositionals:true, options:{
+    live:{type:"boolean"}, db:{type:"string"}, out:{type:"string"}, help:{type:"boolean", short:"h"},
+  } });
+  const [command, first, second] = positionals;
+  const { out, live, db } = values;
+  if (!command || values.help || command === "help") return help;
+  requireThat(positionals.length <= 3, "Too many arguments. Pass one JSON object or @file.");
+  switch (command) {
+    case "demo":
+      requireThat(!live && !db && !first, "Demo always creates its own rehearsal ledger");
+      return demo(out ?? ".autogtm");
+    case "plays": return playsFor(parse(motion, first ?? "product"));
+    case "channels": return Object.fromEntries(channels.map(name => [name, channelBrief(name)]));
+    case "examples": return motionExamples;
+    case "qualify": return inspectOpportunity(json(first));
+    case "jobs": return importJobs(json(first));
+    case "board": {
+      const origin = process.env.BOARDS_BASE_URL;
+      const local = !origin && !live ? await startBoardsEmulator() : undefined;
+      try {
+        const result = await discoverJobs(json(first), live ? undefined : local ?? { origin:origin ?? "" });
+        return out ? save(output(out, ".json"), JSON.stringify(result)) : result;
+      } finally { await local?.close(); }
+    }
+    case "policy-examples": return policyExamples;
+    case "policy": return evaluatePolicy(json(first));
+    case "social-examples": return socialExamples;
+    case "creative": {
+      const brief = parse(S.Struct({ kind:S.Literals(["image","video"]), body:text }), json(first));
+      const file = output(out, brief.kind === "image" ? ".png" : ".webm");
+      const result = await renderCreative(brief.kind, brief.body);
+      return { ...save(file, Buffer.from(result.data,"base64")), mediaType: result.mediaType };
+    }
+    case "video-create": case "video-edit": {
+      const project = command === "video-create" ? makeVideo(json(first)) : editVideo({ project:json(first), changes:json(second) });
+      return save(output(out,".ecproj"), JSON.stringify(project));
+    }
+    case "video-versions": {
+      const directory = output(out);
+      const batch = versions(json(first));
+      mkdirSync(directory,{mode:0o700});
+      for (const clip of batch.versions) {
+        save(join(directory,clip.projectFile),JSON.stringify(clip.project));
+        if (clip.vtt && clip.vttFile) save(join(directory,clip.vttFile),clip.vtt);
+      }
+      const manifest = save(join(directory,"manifest.json"),JSON.stringify(batch.manifest,null,2));
+      return { directory, manifest, count:batch.versions.length };
+    }
+    case "video-render": return renderVideo(json(first), output(out,".mp4"));
+  }
+  const file = db ?? (live ? ".autogtm/live.sqlite" : ".autogtm/simulation.sqlite");
+  const w = new Workspace(file, !live);
+  try {
+    if (command === "create") return w.create(json(first));
+    const key = parse(id, first);
+    if (command === "tools") {
+      requireThat(!second && !out, "Start the tool server with one product ID");
+      const { serveAssistant } = await import("./assistant-tools.ts");
+      await serveAssistant(w,key);
+      return;
+    }
+    const value = second === undefined ? {} : json(second);
+    switch (command) {
+      case "schedule": return schedule(w,key);
+      case "run-due": return await runDue(w,key,value);
+      case "roster": return roster(w,key,value);
+      case "visibility": {
+        const report = visibility(w,key,value);
+        return out ? save(output(out,".json"),JSON.stringify(report,null,2)) : report;
+      }
+      case "community-seed": case "community-pull": case "community-inbox":
+      case "community-link": case "community-draft": case "community-release": {
+        const origin = process.env.COMMUNITY_BASE_URL;
+        requireThat(live || origin, "Use the original local COMMUNITY_BASE_URL service");
+        const service = conversations(w,key,live ? "live" : { origin:origin ?? "" });
+        if (command === "community-seed") return await service.seed(value);
+        if (command === "community-pull") return await service.pull(value);
+        if (command === "community-inbox") return service.inbox(value);
+        if (command === "community-link") return service.link(value);
+        if (command === "community-draft") return service.draft(value);
+        return await service.release(value);
+      }
+      case "mail-verify": return await verifyMail(w,key,value);
+      case "mail-draft": return await draftMail(w,key,value);
+      case "mail-poll": return await pollMail(w,key,value);
+      case "dashboard": return dashboard(w, key, output(out, ".html"));
+      case "work": return await work(w, key, value);
+      case "claim": return w.claim(key, value);
+      case "research": return await w.research(key, value);
+      case "apollo-search": return await w.apollo(key).search(value);
+      case "apollo-match": return await w.apollo(key).enrich(value);
+      case "apollo-reconcile": return w.apollo(key).reconcile(value);
+      case "apollo-profile": return w.apollo(key).contact(parse(S.Struct({id}),value).id);
+      case "credits": return w.apollo(key).usage();
+      case "asset": return registerAsset(w, key, value);
+      case "social-metrics": {
+        const origin = process.env.SOCIAL_BASE_URL;
+        requireThat(live || origin, "For shared rehearsal receipts, set SOCIAL_BASE_URL to the running local service");
+        return await syncSocial(w, key, value, !live && origin ? {origin} : undefined);
+      }
+      case "lookup": {
+        const origin = process.env.MARKETING_BASE_URL;
+        requireThat(!live && origin, "Lookup needs the original local MARKETING_BASE_URL service");
+        const action = w.tables(key).actions.get(parse(S.Struct({id}), value).id);
+        const browser = await openRehearsal({ origin, namespace:key });
+        try { return await browser.lookup(action.packet); }
+        finally { await browser.close(); }
+      }
+      case "deliver": return await deliver(w, key, value);
+      default: return w.run(key, command, value);
+    }
+  } finally {
+    w.close();
+  }
+}
+
+if (import.meta.main) {
+  try {
+    const result = await execute(process.argv.slice(2));
+    if (result !== undefined) process.stdout.write((typeof result === "string" ? result : JSON.stringify(result,null,2)) + "\n");
+  } catch (error) {
+    const message = error instanceof Error ? error.message.slice(0,1200) : "Command failed";
+    process.stderr.write(JSON.stringify({ error:message }) + "\n");
+    process.exitCode = 1;
+  }
+}

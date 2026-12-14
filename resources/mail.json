@@ -1,0 +1,57 @@
+{
+  "stories": [
+    "Review one exact action before release",
+    "Attribute responses and honor opt-outs"
+  ],
+  "scope": "One supervised plain-text draft for one reviewed mailbox. Only a person releases it. No send operation, batch upload, mailbox search, refresh, automatic retry or background polling.",
+  "module": "packages/engine/src/mail.ts",
+  "local": {
+    "operation": "saveMailDraft(reservedAction, path, parent?) returns a MailDraft with an absolute path, SHA-256, RFC Message-ID, action ID, fingerprint, sender, target and subject. No network or token is needed.",
+    "file": "Use a new .eml path inside a private directory outside version control. Keep the file private and erase it and its saved binding when retention ends or the contact is forgotten. Review replies and draft files as private correspondence.",
+    "format": "Single ASCII mailbox in each of From and To, one nonempty subject, UTF-8 plain text, CRLF line endings and MIME base64 transfer encoding. Long or non-ASCII subjects use UTF-8 encoded words. No recipient lists, alternate From addresses, attachments, HTML, hidden recipients, automatic signatures or appended copy.",
+    "reply": "For a reviewed reply, supply the saved parent MailThread for the same action parent, sender, recipient and subject. The draft includes In-Reply-To, References and the parent Gmail thread ID for the API."
+  },
+  "supervision": [
+    "Select one expected, permitted message. Review the complete packet and approve its fingerprint. Reserve it through the engine so account health, configuration, warm-up, contact basis, allowlist, suppression, opt-out footer, timing and limits are checked. Recheck safety and the claim before each external operation.",
+    "Keep simulated and live work separate. Record a single draft attempt durably before calling createGmailDraft. Use the returned MailDraft unchanged. The adapter verifies the file against the reserved action before upload.",
+    "A saved file and a GmailDraft are drafts only. Keep the reservation pending. In Gmail Drafts, a person must check the signed-in account, exact single recipient, subject, complete body and current consent before manually releasing or discarding the draft. Stop on any challenge or edit. Obtain new approval for changed copy.",
+    "Only after manual release, reconcile using evidence from Sent and save a MailThread for this action. Save the actual Gmail threadId and bracketed RFC Message-ID from Sent if Gmail replaced the draft identifiers. Never use a draft ID as proof of delivery or as the RFC Message-ID.",
+    "MailError.state is takeover for account or authorization problems, rejected for a refusal or failed read, and uncertain for a lost or invalid draft acknowledgement. On interruption inspect the account and reconcile any partial draft before considering another attempt. Save no credentials or message bodies in logs."
+  ],
+  "gmail": {
+    "selection": "Pass the literal gmail as transport only for an authorized live workspace. verifyGmailSender(sender, transport) checks the authenticated primary email address against the reviewed sender using users.getProfile for me. Each operation repeats the check. Aliases and a different signed-in mailbox are refused.",
+    "origin": "https://gmail.googleapis.com/gmail/v1/users/me/",
+    "tokenEnv": "AUTOGTM_GMAIL_TOKEN",
+    "credential": "Supply a short-lived user OAuth 2 access token from a trusted runtime secret manager for this operation only. Never use a password, refresh token, arbitrary token variable name, command-line credential or URL parameter. Loopback uses only a rehearsal credential.",
+    "restrictedScopes": {
+      "createGmailDraft": "https://www.googleapis.com/auth/gmail.compose",
+      "readGmailReplies": "https://www.googleapis.com/auth/gmail.readonly"
+    },
+    "permissions": "Both scopes are restricted. Request only the scope needed for each operation, with informed account-owner consent. The compose grant also permits sending, so protect it accordingly. The adapter only posts to drafts. The readonly grant permits mailbox reads. A metadata-only grant cannot retrieve bodies. Follow Google's verification, data-use and security assessment requirements as applicable.",
+    "requests": [
+      "GET profile?fields=emailAddress",
+      "POST drafts with message.raw in base64url and threadId only for a reply",
+      "GET threads/{threadId}?format=metadata",
+      "GET messages/{id}?format=full only for matched candidates"
+    ],
+    "bounds": "No redirects. Maximum 2 MiB per JSON response, 100 messages per thread and 30 seconds per live operation. Route failed lookups and incomplete reviews to a person."
+  },
+  "responses": {
+    "binding": "MailThread includes actionId, fingerprint, sender, target, subject, threadId and messageId. Use the saved record from the ledger. Require a confirmed action and exactly one matching SENT message. Each inbound message must be in that thread and addressed only to the sender. Match the exact recipient mailbox and In-Reply-To or the last References ID. Reject conflicting evidence, extra recipients, bulk messages, drafts and self-authored messages.",
+    "operation": "readGmailReplies(confirmedAction, savedThread, transport) returns replies and review. Pass each reply directly to workspace.run(productId, 'reply', reply) for idempotency, classification, suppression and purge. Keep reply bodies transient. Review contains provider message IDs requiring human inspection. Resolve these before further contact.",
+    "content": "Read one inline UTF-8 text/plain part, excluding attachments, forwarded message parts, HTML and snippets. Auto-response headers travel to the engine classifier. For delivery notices, require the matching failed recipient, a consistent delivery action and enhanced status. Preserve the daemon in headers.from and bind from to the failed contact so permanent failures suppress and delays stay nonhuman."
+  },
+  "rehearsal": "Pass the service object returned by startMailEmulator(sender) as transport. Seed synthetic Sent and inbound messages in service.messages, inspect calls and drafts, and close the service. The HTTP server listens on 127.0.0.1. If the sandbox refuses the listener with EPERM, the same HTTP client and server communicate through a private in-memory stream pair. No provider or real credential is involved.",
+  "sources": [
+    "https://developers.google.com/workspace/gmail/api/auth/scopes",
+    "https://developers.google.com/workspace/gmail/api/reference/rest/v1/users/getProfile",
+    "https://developers.google.com/workspace/gmail/api/reference/rest/v1/users.drafts/create",
+    "https://developers.google.com/workspace/gmail/api/reference/rest/v1/users.messages",
+    "https://developers.google.com/workspace/gmail/api/reference/rest/v1/users.threads/get",
+    "https://developers.google.com/workspace/gmail/api/reference/rest/v1/users.messages/get",
+    "https://www.rfc-editor.org/rfc/rfc5322.html",
+    "https://www.rfc-editor.org/rfc/rfc2045.html",
+    "https://www.rfc-editor.org/rfc/rfc2047.html",
+    "https://www.rfc-editor.org/rfc/rfc3464.html"
+  ]
+}

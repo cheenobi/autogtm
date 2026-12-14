@@ -1,0 +1,259 @@
+// spec/engine/index.md, "Story: Qualify a job, recruiting mandate or compute deal"
+// spec/engine/index.md, "Story: Qualify companies and manage introductions"
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { Schema as S } from "effect";
+import { expect, onTestFinished, test } from "vitest";
+import { day } from "../src/contacts.ts";
+import { reserve } from "../src/dispatch.ts";
+import { Workspace } from "../src/engine.ts";
+import { inspectOpportunity, motionExamples } from "../src/vertical.ts";
+
+type Motion = keyof typeof motionExamples;
+const date = (at: number) => new Date(at).toISOString().slice(0, 10);
+const proof = S.Struct({ url: S.String, observedOn: S.String, claim: S.String });
+const readSource = S.decodeUnknownSync(proof);
+const evaluate = S.decodeUnknownSync(S.Struct({
+  review: S.Struct({
+    ready: S.Boolean, sample: S.Boolean, gaps: S.Array(S.String),
+    sources: S.Array(S.Struct({ ...proof.fields, id: S.String, origin: S.String, supported: S.Boolean, current: S.Boolean })),
+  }),
+}));
+const brief = {
+  id: "studio", name: "Studio", channels: ["email"], url: "https://studio.example/",
+  description: "The studio requested a trial.", markets: ["Local"], goals: ["Pilot"], audience: "Teams",
+  evidence: [...new Set([...(JSON.stringify(motionExamples).match(/record:[a-z-]+/g) ?? []), "record:event", "record:referral"])],
+};
+const account = { id: "desk", channel: "email", sender: "desk@studio.example", postalAddress: "100 Example Plaza",
+  dailyCap: 5, warmupDay: 3, risk: 0, linkFree: true, suspended: false };
+const direct = { id: "direct", kind: "message", channel: "email", accountId: "desk", contactId: "guest",
+  subject: "Trial details", body: "We can set up a trial. Reply STOP to opt out. 100 Example Plaza",
+  source: brief.url, campaign: "pilot" };
+const linked = { ...direct, opportunityId: "target" };
+const job = { motion: "job", role: motionExamples.job.role, materials: motionExamples.job.materials };
+const roles = { product: "buyer", job: "employer", recruit: "candidate", fundraise: "investor", gpu: "buyer" };
+
+function setup(motion: Motion, path = ":memory:", simulated = true) {
+  const workspace = new Workspace(path, simulated);
+  onTestFinished(() => workspace.close());
+  const { product } = workspace.create({ brief: { ...brief, motion } });
+  const run = (command: string, value: unknown = {}) => workspace.run(brief.id, command, value);
+  if (simulated) run("advance", { milliseconds: day + day / 2 - (workspace.now() % day) });
+  const today = date(workspace.now());
+  const tables = workspace.tables(brief.id);
+  const add = (id: string, role = roles[motion]) => run("contact", {
+    id, name: "Demo", company: "Sample", segment: "Professional", industry: "Technology", role, timeZone: "UTC",
+    profiles: { email: id + "@team.example" }, sources: ["https://team.example/directory"], minor: false, banned: false,
+    ...(role === "investor" ? { basis: "intro", introduction: motionExamples.fundraise.introduction?.fact } : { basis: "consent" }),
+    permission: "Requested this conversation", fit: { audience: true, market: true, stage: true, size: true },
+  });
+  add("guest");
+  run("account", account);
+  function attest(source: typeof proof.Type, note = "Verified against the signed record.") {
+    run("attest", { ...readSource(source), reviewer: "Operator", note });
+  }
+  function submit(details: unknown, id = "target", contactId = "guest") {
+    return evaluate(run("opportunity", { id, contactId, details, evidence: "Reviewed scope" })).review;
+  }
+  function support(details: unknown, id = "target", contactId = "guest") {
+    const first = submit(details, id, contactId);
+    for (const row of first.sources) if (!row.supported) attest(row);
+    const current = submit(details, id, contactId);
+    expect(current.gaps).toEqual([]);
+    return current;
+  }
+  function milestone(stage: string, cents = 0, details?: object) {
+    const data = { id: "target", stage, cents, evidence: "Signed notes", source: { url: "record:event", observedOn: today },
+      ...(details ? { details } : {}) };
+    const source = readSource(run("stage-source", data));
+    attest(source);
+    return { ...data, source };
+  }
+  function approve() {
+    run("draft", linked);
+    const { fingerprint } = tables.actions.get(linked.id);
+    run("approve", { id: linked.id, fingerprint, reviewer: "Editor" });
+    return () => workspace.store.transaction(() => reserve(tables, brief.id, linked.id, workspace.now(), fingerprint));
+  }
+  return { workspace, tables, product, today, run, add, attest, submit, support, milestone, approve };
+}
+
+test.each(["product", "job", "recruit", "gpu", "fundraise"] as const)(
+  "binds %s to one contact, exact dated evidence and the latest revision", motion => {
+    const { run, add, submit, support, tables, approve } = setup(motion);
+    const details = motion === "job" ? job : motionExamples[motion];
+    const initial = submit(details);
+    expect(initial).toMatchObject({ ready: false, sample: false });
+    expect(initial.sources.some(row => row.id === "contact" && !row.supported)).toBe(true);
+    expect(() => run("draft", linked)).toThrow("qualified opportunity");
+    if (motion === "product") expect(run("draft", { ...direct, id: "generic" })).toMatchObject({ state: { phase: "Draft" } });
+    else expect(() => run("draft", direct)).toThrow("qualified opportunity");
+    const current = support(details);
+    expect(current.sources.every(source => source.supported && source.current)).toBe(true);
+    add("other");
+    expect(() => run("draft", { ...linked, contactId: "other" })).toThrow("qualified opportunity");
+    expect(() => submit(details, "target", "other")).toThrow("contact cannot change");
+    const reserveOnce = approve();
+    expect(tables.actions.get(linked.id).packet.opportunityHash).toMatch(/^[a-f0-9]{64}$/);
+    expect(reserveOnce().state.phase).toBe("Reserved");
+  },
+);
+
+test("provides a synthetic unlinked walkthrough only in a simulated ledger", () => {
+  const folder = mkdtempSync(join(tmpdir(), "jobs-audit-"));
+  onTestFinished(() => rmSync(folder, { recursive: true, force: true }));
+  const live = setup("job", join(folder, "work.sqlite"), false);
+  const data = { id: "sample", details: motionExamples.job, evidence: "Documentation" };
+  expect(live.run("opportunity", data)).toMatchObject({ review: { ready: false, sample: false } });
+  const demo = setup("job");
+  expect(demo.run("opportunity", data)).toMatchObject({ review: { ready: true, sample: true } });
+  expect(() => demo.run("draft", { ...linked, opportunityId: "sample" })).toThrow("qualified opportunity");
+  expect(demo.run("opportunity", { ...data, details: { ...job, materials: { source: "record:invented", fact: "Unsupported" } } }))
+    .toMatchObject({ review: { ready: false, sample: false } });
+});
+
+test("persists a closed role and the earlier qualification across database reopen", () => {
+  const folder = mkdtempSync(join(tmpdir(), "job-ledger-"));
+  onTestFinished(() => rmSync(folder, { recursive: true, force: true }));
+  const file = join(folder, "work.sqlite");
+  const { support, submit, approve, today, workspace, tables, run, milestone } = setup("job", file);
+  support(job);
+  const reserveOnce = approve();
+  const before = tables.actions.get(linked.id);
+  expect(submit({ ...job, role: { ...job.role, open: false } }).ready).toBe(false);
+  expect(reserveOnce).toThrow("qualified opportunity");
+  expect(tables.actions.get(linked.id)).toEqual(before);
+  expect(submit({ ...job, role: { ...job.role, postedAt: date(workspace.now() + day), observedOn: today } }).ready).toBe(false);
+  expect(submit({ ...job, role: { ...job.role, open: false } }).ready).toBe(false);
+  const reopened = new Workspace(file);
+  try {
+    expect(reopened.run(brief.id, "opportunities")).toMatchObject([{ ready: false, review: { scope: "workspace" } }]);
+    const history = reopened.tables(brief.id).qualifications.list();
+    expect(history.map(row => row.ready)).toEqual([false, true, false, false, false]);
+    expect(history.at(-1)).toMatchObject({ details: { role: { open: false } } });
+    expect(reopened.store.verify().count).toBeGreaterThan(5);
+  } finally { reopened.close(); }
+  expect(run("stage", milestone("lost"))).toMatchObject({ stage: "lost", ready: false });
+});
+
+test("preserves each qualification, requires receipts at the right milestone and cannot change the role", () => {
+  const { run, support, today, milestone, tables, submit } = setup("job");
+  support(job);
+  expect(() => run("stage", { id: "target", stage: "applied", evidence: "Notes" })).toThrow("dated stage source");
+  const applied = milestone("applied");
+  expect(() => run("stage", applied)).toThrow("milestone");
+  const withApplication = { ...job, application: { source: "record:application-receipt", on: today }, followUpOn: today };
+  support(withApplication);
+  expect(() => run("stage", applied)).toThrow("exact milestone");
+  expect(run("stage", milestone("applied"))).toMatchObject({ stage: "applied", ready: true });
+  const interview = milestone("interview");
+  expect(() => run("stage", interview)).toThrow("milestone");
+  const complete = { ...withApplication, interview: { source: "record:interview-notes", on: today } };
+  support(complete);
+  expect(() => run("stage", interview)).toThrow("exact milestone");
+  expect(run("stage", milestone("interview", 0, complete))).toMatchObject({ stage: "interview", ready: true });
+  expect(() => submit({ ...complete, role: { ...job.role, url: "https://careers.example/jobs/999" } })).toThrow("separate opportunity");
+  expect(() => run("stage", { ...interview, stage: "offer" })).toThrow("exact milestone");
+  expect(run("stage", milestone("offer"))).toMatchObject({ stage: "offer" });
+  expect(run("stage", milestone("accepted"))).toMatchObject({ stage: "accepted" });
+  expect(() => submit(complete)).toThrow("Terminal");
+  expect(() => run("draft", linked)).toThrow("qualified opportunity");
+  const history = tables.qualifications.list();
+  expect(history.map(row => row.revision)).toEqual(history.map((_, n) => n + 1));
+  expect(history.filter(row => row.milestone).map(row => row.stage)).toEqual([
+    "applied", "applied", "applied", "interview", "offer", "accepted",
+  ]);
+  expect(run("opportunity-history", { id: "target" })).toEqual(history);
+});
+
+test("rejects a revoked mandate, mismatched contact role, stale authorization and an attempted reuse after review", () => {
+  const { support, submit, add, run, approve, workspace, today } = setup("recruit");
+  const tomorrow = date(workspace.now() + day);
+  const details = { ...motionExamples.recruit, role: { ...motionExamples.recruit.role, through: tomorrow } };
+  support(details);
+  const reserveOnce = approve();
+  run("advance", { milliseconds: day });
+  expect(run("opportunities")).toMatchObject([{ ready: false, review: { gaps: [expect.stringContaining("mandate")] } }]);
+  expect(reserveOnce).toThrow("qualified opportunity");
+  const updated = { ...details, observedOn: tomorrow };
+  support(updated);
+  expect(reserveOnce).toThrow("Opportunity changed");
+  expect(submit({ ...updated, mandate: { ...details.mandate, observedOn: today, confirmed: false } }).ready).toBe(false);
+  add("investor", "investor");
+  expect(submit(updated, "other", "investor").ready).toBe(false);
+});
+
+test("rechecks supported capacity and demand expiry at reservation and before booking revenue", () => {
+  const { run, support, today, workspace, approve, milestone, submit } = setup("gpu");
+  const details = { ...motionExamples.gpu, observedOn: today,
+    request: { ...motionExamples.gpu.request, from: today, through: today },
+    availability: { ...motionExamples.gpu.availability, from: today, through: today },
+  };
+  support(details);
+  expect(submit({ ...details, request: { ...details.request, count: 3 } }).ready).toBe(false);
+  support(details);
+  run("stage", milestone("meeting"));
+  run("stage", milestone("proposal"));
+  const reserveOnce = approve();
+  const close = milestone("won", 500);
+  expect(() => run("stage", { ...close, cents: 9000 })).toThrow("exact milestone");
+  run("advance", { milliseconds: day });
+  expect(inspectOpportunity(details, date(workspace.now())).ready).toBe(false);
+  expect(() => run("stage", close)).toThrow("Requalify");
+  expect(reserveOnce).toThrow("qualified opportunity");
+  expect(run("opportunities")).toMatchObject([{ stage: "proposal", ready: false, cents: 0 }]);
+});
+
+test("requires a reviewed investor introduction and rechecks changed attestations on approval and reservation", () => {
+  const { run, submit, support, approve, tables, attest } = setup("fundraise");
+  const details = motionExamples.fundraise;
+  const source = support(details).sources.find(item => item.id === "introduction");
+  if (!source) throw new Error("Missing introduction check");
+  const reserveOnce = approve();
+  run("draft", { ...linked, id: "next" });
+  const { fingerprint } = tables.actions.get("next");
+  attest(source, "The introduction needs another review.");
+  expect(() => run("approve", { id: "next", fingerprint, reviewer: "Editor" })).toThrow("qualified opportunity");
+  expect(reserveOnce).toThrow("qualified opportunity");
+  const other = { ...details, introduction: { ...details.introduction, fact: "A different introduction." } };
+  for (const row of submit(other).sources) if (!row.supported) attest(row);
+  expect(submit(other).gaps).toContain("Match the opportunity to an eligible contact and the required role or introduction.");
+});
+
+test("honors the supplied brief, a captured fact and failed re-observation even after attestation", async () => {
+  const { workspace, support, run, product, attest, approve } = setup("product");
+  const url = "https://studio.example/proof";
+  const [observed] = await workspace.research(brief.id, { url, html: "<p>The trial includes a working demo.</p>" });
+  expect(observed.usable).toBe(true);
+  const details = { ...motionExamples.product,
+    buyer: { source: brief.url, observedOn: date(product.created), fact: brief.description },
+    proof: { source: url, fact: observed.facts[0] },
+  };
+  const assessment = support(details);
+  expect(assessment.sources.find(row => row.id === "buyer")?.origin).toBe("supplied");
+  const source = assessment.sources.find(row => row.id === "proof");
+  if (!source) throw new Error("Missing proof");
+  expect(source.origin).toBe("observed");
+  const reserveOnce = approve();
+  await workspace.research(brief.id, { url, html: "<title>Unavailable</title>" });
+  attest(source);
+  expect(reserveOnce).toThrow("qualified opportunity");
+  expect(run("opportunities")).toMatchObject([{ ready: false }]);
+}, 60_000);
+
+test("erases linked revisions and personal receipts without losing unrelated qualifications or shared sources", () => {
+  const { run, support, add, today, milestone, tables } = setup("job");
+  const applied = { ...job, application: { source: "record:application-receipt", on: today }, followUpOn: today };
+  run("opportunity", { id: "target", details: job, evidence: "Early research" });
+  support(applied);
+  run("stage", milestone("applied"));
+  add("other");
+  support(job, "another", "other");
+  expect(tables.attestations.list().some(row => row.claim.includes("contact guest"))).toBe(true);
+  run("forget", { id: "guest" });
+  expect(run("opportunity-history", { id: "target" })).toEqual([]);
+  expect(run("opportunities")).toMatchObject([{ id: "another", ready: true }]);
+  expect(tables.attestations.list().some(row => row.claim.includes("contact guest"))).toBe(false);
+  expect(tables.attestations.list().some(row => row.url === job.role?.url)).toBe(true);
+});

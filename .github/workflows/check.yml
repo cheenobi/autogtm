@@ -106,6 +106,14 @@ jobs:
       - run: pnpm exec vibestack doctor --install
         env:
           VIBESTACK_CHROMIUM_CACHE_HIT: ${{ steps.playwright-cache.outputs.cache-hit }}
+      - name: Install the video export tools
+        run: |
+          if ! command -v ffmpeg || ! ffmpeg -hide_banner -filters 2>/dev/null | grep 'drawtext'; then
+            sudo apt-get update
+            sudo apt-get install -y ffmpeg fonts-dejavu-core
+          fi
+          ffmpeg -hide_banner -encoders 2>/dev/null | grep 'libx264'
+          ffprobe -version
       - run: pnpm check --frozen
       - run: |
           if [[ -f turbo.json || -f turbo.jsonc ]]; then

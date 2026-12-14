@@ -1,0 +1,23 @@
+{
+  "name": "@autogtm/engine",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/engine.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "devDependencies": {
+    "@types/node": "catalog:",
+    "typescript": "catalog:",
+    "vibestack": "https://github.com/SlopDotCash/vibestack/releases/download/v0.4.7/vibestack-0.4.7.tgz",
+    "vitest": "catalog:"
+  },
+  "dependencies": {
+    "playwright": "catalog:",
+    "effect": "catalog:"
+  }
+}

@@ -41,3 +41,6 @@ test/__traces__/
 .autogtm/
 *.sqlite
 *.sqlite-*
+
+*.operator-key
+*.eml

@@ -1,0 +1,717 @@
+{
+  "version": 1,
+  "entries": [
+    {
+      "service": "apollo",
+      "kind": "http",
+      "provider": "vibestack-custom",
+      "baseUrlEnv": "APOLLO_BASE_URL",
+      "files": [
+        "emulators/service.mjs",
+        "packages/engine/src/apollo.ts"
+      ],
+      "status": "unverified",
+      "contractHash": "bf5a9544538fad7b0076dfbc3b122fbe2bfaf2817cf8a6ac85319eab8b297fc8",
+      "notes": "Professional search and selection by ID with redacted results, enrichment credit receipts and uncertain delivery.",
+      "startCommand": "node emulators/service.mjs apollo",
+      "port": 47834,
+      "healthPath": "/health"
+    },
+    {
+      "service": "ashbyhq",
+      "kind": "http",
+      "provider": "vibestack-custom",
+      "baseUrlEnv": "BOARDS_BASE_URL",
+      "files": [
+        "emulators/service.mjs",
+        "packages/engine/src/boards-emulator.ts",
+        "packages/engine/src/boards.ts",
+        "packages/engine/src/vertical.ts",
+        "examples/motions/greenhouse.json",
+        "examples/motions/lever.json",
+        "examples/motions/ashby.json"
+      ],
+      "status": "unverified",
+      "contractHash": "36cfe21e1d0db2eb75ad691cb008de2fbc14e7cdb076a72a9c678bd738e5a7e5",
+      "notes": "Use boards for anonymous job listings. See resources/boards/providers.json."
+    },
+    {
+      "service": "boards",
+      "kind": "http",
+      "provider": "vibestack-custom",
+      "baseUrlEnv": "BOARDS_BASE_URL",
+      "files": [
+        "emulators/service.mjs",
+        "packages/engine/src/boards-emulator.ts",
+        "packages/engine/src/boards.ts",
+        "packages/engine/src/vertical.ts",
+        "examples/motions/greenhouse.json",
+        "examples/motions/lever.json",
+        "examples/motions/ashby.json"
+      ],
+      "status": "unverified",
+      "contractHash": "36cfe21e1d0db2eb75ad691cb008de2fbc14e7cdb076a72a9c678bd738e5a7e5",
+      "notes": "Public job board feeds for the example board. Use paged for multiple Lever pages. No submissions.",
+      "startCommand": "node emulators/service.mjs boards",
+      "port": 47836,
+      "healthPath": "/health"
+    },
+    {
+      "service": "bsky",
+      "kind": "http",
+      "provider": "vibestack-custom",
+      "baseUrlEnv": "MARKETING_BASE_URL",
+      "files": [
+        "emulators/service.mjs",
+        "packages/engine/src/browser-creative.ts",
+        "packages/engine/src/browser-emulator.ts",
+        "packages/engine/src/browser-surfaces.ts",
+        "packages/engine/src/browser.ts",
+        "packages/engine/src/social-emulator.ts",
+        "packages/engine/src/social-input.ts",
+        "packages/engine/src/social-metrics.ts",
+        "packages/engine/src/social-network.ts",
+        "packages/engine/src/social-types.ts",
+        "packages/engine/src/social.ts"
+      ],
+      "status": "unverified",
+      "contractHash": "dc0d190c6817dcdc763ca9650fa3d16e85b77c30ec0f6741a8ad779d2d1e451d",
+      "notes": "Rehearse bluesky via marketing at /action/{channel}/{kind}. Use social for API simulations."
+    },
+    {
+      "service": "canva",
+      "kind": "http",
+      "provider": "vibestack-custom",
+      "baseUrlEnv": "MARKETING_BASE_URL",
+      "files": [
+        "emulators/service.mjs",
+        "packages/engine/src/browser-creative.ts",
+        "packages/engine/src/browser-emulator.ts",
+        "packages/engine/src/browser-surfaces.ts",
+        "packages/engine/src/browser.ts"
+      ],
+      "status": "unverified",
+      "contractHash": "694dcf4f0d2291b6b6a2e1a6bac7485b148cc0b3977d4d3557b9c6bb49729599",
+      "notes": "Rehearse video via marketing at /action/{channel}/{kind}."
+    },
+    {
+      "service": "chatgpt",
+      "kind": "http",
+      "provider": "vibestack-custom",
+      "baseUrlEnv": "MARKETING_BASE_URL",
+      "files": [
+        "emulators/service.mjs",
+        "packages/engine/src/browser-creative.ts",
+        "packages/engine/src/browser-emulator.ts",
+        "packages/engine/src/browser-surfaces.ts",
+        "packages/engine/src/browser.ts"
+      ],
+      "status": "unverified",
+      "contractHash": "694dcf4f0d2291b6b6a2e1a6bac7485b148cc0b3977d4d3557b9c6bb49729599",
+      "notes": "Rehearse aeo, chatgpt, image via marketing at /action/{channel}/{kind}."
+    },
+    {
+      "service": "community",
+      "kind": "http",
+      "provider": "vibestack-custom",
+      "baseUrlEnv": "COMMUNITY_BASE_URL",
+      "files": [
+        "emulators/service.mjs",
+        "packages/engine/src/community-emulator.ts",
+        "packages/engine/src/community-input.ts",
+        "packages/engine/src/community-read.ts",
+        "packages/engine/src/community-types.ts",
+        "packages/engine/src/community.ts",
+        "packages/engine/src/social-network.ts",
+        "packages/engine/src/social-input.ts",
+        "packages/engine/src/inbound.ts"
+      ],
+      "status": "unverified",
+      "contractHash": "97022624cb8305240ac20c397cf55b9865ca1bdd07e34d5ff0cf9e4d1030aa69",
+      "notes": "Instagram and YouTube comment rehearsal. POST /__control/seed with the channel and receipt for a question and STOP. Limit 100 posts per channel.",
+      "startCommand": "node emulators/service.mjs community",
+      "port": 47837,
+      "healthPath": "/health"
+    },
+    {
+      "service": "craigslist",
+      "kind": "http",
+      "provider": "vibestack-custom",
+      "baseUrlEnv": "MARKETING_BASE_URL",
+      "files": [
+        "emulators/service.mjs",
+        "packages/engine/src/browser-creative.ts",
+        "packages/engine/src/browser-emulator.ts",
+        "packages/engine/src/browser-surfaces.ts",
+        "packages/engine/src/browser.ts"
+      ],
+      "status": "unverified",
+      "contractHash": "694dcf4f0d2291b6b6a2e1a6bac7485b148cc0b3977d4d3557b9c6bb49729599",
+      "notes": "Rehearse craigslist via marketing at /action/{channel}/{kind}."
+    },
+    {
+      "service": "discord",
+      "kind": "http",
+      "provider": "vibestack-custom",
+      "baseUrlEnv": "MARKETING_BASE_URL",
+      "files": [
+        "emulators/service.mjs",
+        "packages/engine/src/browser-creative.ts",
+        "packages/engine/src/browser-emulator.ts",
+        "packages/engine/src/browser-surfaces.ts",
+        "packages/engine/src/browser.ts"
+      ],
+      "status": "unverified",
+      "contractHash": "694dcf4f0d2291b6b6a2e1a6bac7485b148cc0b3977d4d3557b9c6bb49729599",
+      "notes": "Rehearse discord via marketing at /action/{channel}/{kind}."
+    },
+    {
+      "service": "eventbrite",
+      "kind": "http",
+      "provider": "vibestack-custom",
+      "baseUrlEnv": "MARKETING_BASE_URL",
+      "files": [
+        "emulators/service.mjs",
+        "packages/engine/src/browser-creative.ts",
+        "packages/engine/src/browser-emulator.ts",
+        "packages/engine/src/browser-surfaces.ts",
+        "packages/engine/src/browser.ts"
+      ],
+      "status": "unverified",
+      "contractHash": "694dcf4f0d2291b6b6a2e1a6bac7485b148cc0b3977d4d3557b9c6bb49729599",
+      "notes": "Rehearse events via marketing at /action/{channel}/{kind}."
+    },
+    {
+      "service": "facebook",
+      "kind": "http",
+      "provider": "vibestack-custom",
+      "baseUrlEnv": "MARKETING_BASE_URL",
+      "files": [
+        "emulators/service.mjs",
+        "packages/engine/src/browser-creative.ts",
+        "packages/engine/src/browser-emulator.ts",
+        "packages/engine/src/browser-surfaces.ts",
+        "packages/engine/src/browser.ts",
+        "packages/engine/src/social-emulator.ts",
+        "packages/engine/src/social-input.ts",
+        "packages/engine/src/social-metrics.ts",
+        "packages/engine/src/social-network.ts",
+        "packages/engine/src/social-types.ts",
+        "packages/engine/src/social.ts",
+        "packages/engine/src/community-emulator.ts",
+        "packages/engine/src/community-input.ts",
+        "packages/engine/src/community-read.ts",
+        "packages/engine/src/community-types.ts",
+        "packages/engine/src/community.ts",
+        "packages/engine/src/inbound.ts"
+      ],
+      "status": "unverified",
+      "contractHash": "0b1a2fdcbf4bea2285df2c223d72c3150a1897d5fbaffaa1432a6b7290bf6887",
+      "notes": "Rehearse facebook, meta-ads via marketing at /action/{channel}/{kind}. Use social for API simulations. Use community for Instagram and YouTube comments."
+    },
+    {
+      "service": "github",
+      "kind": "http",
+      "provider": "vibestack-custom",
+      "baseUrlEnv": "MARKETING_BASE_URL",
+      "files": [
+        "emulators/service.mjs",
+        "packages/engine/src/browser-creative.ts",
+        "packages/engine/src/browser-emulator.ts",
+        "packages/engine/src/browser-surfaces.ts",
+        "packages/engine/src/browser.ts"
+      ],
+      "status": "unverified",
+      "contractHash": "694dcf4f0d2291b6b6a2e1a6bac7485b148cc0b3977d4d3557b9c6bb49729599",
+      "notes": "Rehearse github via marketing at /action/{channel}/{kind}."
+    },
+    {
+      "service": "google",
+      "kind": "http",
+      "provider": "vibestack-custom",
+      "baseUrlEnv": "MARKETING_BASE_URL",
+      "files": [
+        "emulators/service.mjs",
+        "packages/engine/src/browser-creative.ts",
+        "packages/engine/src/browser-emulator.ts",
+        "packages/engine/src/browser-surfaces.ts",
+        "packages/engine/src/browser.ts",
+        "packages/engine/src/social-emulator.ts",
+        "packages/engine/src/social-input.ts",
+        "packages/engine/src/social-metrics.ts",
+        "packages/engine/src/social-network.ts",
+        "packages/engine/src/social-types.ts",
+        "packages/engine/src/social.ts",
+        "packages/engine/src/community-emulator.ts",
+        "packages/engine/src/community-input.ts",
+        "packages/engine/src/community-read.ts",
+        "packages/engine/src/community-types.ts",
+        "packages/engine/src/community.ts",
+        "packages/engine/src/inbound.ts",
+        "packages/engine/src/mail-emulator.ts",
+        "packages/engine/src/mail-mime.ts",
+        "packages/engine/src/mail-replies.ts",
+        "packages/engine/src/mail.ts"
+      ],
+      "status": "unverified",
+      "contractHash": "a48a11583c8861147ab061e0906e0ccd70dfc9b653cecaefbf48b55ee5320b41",
+      "notes": "Rehearse email, sms, podcast, press, partners, referral, creators, vc, sales, seo, google-ads, research via marketing at /action/{channel}/{kind}. Use social for API simulations. Use community for Instagram and YouTube comments. Use mail for Gmail draft rehearsal."
+    },
+    {
+      "service": "greenhouse",
+      "kind": "http",
+      "provider": "vibestack-custom",
+      "baseUrlEnv": "BOARDS_BASE_URL",
+      "files": [
+        "emulators/service.mjs",
+        "packages/engine/src/boards-emulator.ts",
+        "packages/engine/src/boards.ts",
+        "packages/engine/src/vertical.ts",
+        "examples/motions/greenhouse.json",
+        "examples/motions/lever.json",
+        "examples/motions/ashby.json"
+      ],
+      "status": "unverified",
+      "contractHash": "36cfe21e1d0db2eb75ad691cb008de2fbc14e7cdb076a72a9c678bd738e5a7e5",
+      "notes": "Use boards for anonymous job listings. See resources/boards/providers.json."
+    },
+    {
+      "service": "hubspot",
+      "kind": "http",
+      "provider": "vibestack-custom",
+      "baseUrlEnv": "MARKETING_BASE_URL",
+      "files": [
+        "emulators/service.mjs",
+        "packages/engine/src/browser-creative.ts",
+        "packages/engine/src/browser-emulator.ts",
+        "packages/engine/src/browser-surfaces.ts",
+        "packages/engine/src/browser.ts"
+      ],
+      "status": "unverified",
+      "contractHash": "694dcf4f0d2291b6b6a2e1a6bac7485b148cc0b3977d4d3557b9c6bb49729599",
+      "notes": "Rehearse crm via marketing at /action/{channel}/{kind}."
+    },
+    {
+      "service": "instagram",
+      "kind": "http",
+      "provider": "vibestack-custom",
+      "baseUrlEnv": "MARKETING_BASE_URL",
+      "files": [
+        "emulators/service.mjs",
+        "packages/engine/src/browser-creative.ts",
+        "packages/engine/src/browser-emulator.ts",
+        "packages/engine/src/browser-surfaces.ts",
+        "packages/engine/src/browser.ts",
+        "packages/engine/src/social-emulator.ts",
+        "packages/engine/src/social-input.ts",
+        "packages/engine/src/social-metrics.ts",
+        "packages/engine/src/social-network.ts",
+        "packages/engine/src/social-types.ts",
+        "packages/engine/src/social.ts",
+        "packages/engine/src/community-emulator.ts",
+        "packages/engine/src/community-input.ts",
+        "packages/engine/src/community-read.ts",
+        "packages/engine/src/community-types.ts",
+        "packages/engine/src/community.ts",
+        "packages/engine/src/inbound.ts"
+      ],
+      "status": "unverified",
+      "contractHash": "0b1a2fdcbf4bea2285df2c223d72c3150a1897d5fbaffaa1432a6b7290bf6887",
+      "notes": "Rehearse instagram via marketing at /action/{channel}/{kind}. Use social for API simulations. Use community for Instagram and YouTube comments."
+    },
+    {
+      "service": "joinmastodon",
+      "kind": "http",
+      "provider": "vibestack-custom",
+      "baseUrlEnv": "MARKETING_BASE_URL",
+      "files": [
+        "emulators/service.mjs",
+        "packages/engine/src/browser-creative.ts",
+        "packages/engine/src/browser-emulator.ts",
+        "packages/engine/src/browser-surfaces.ts",
+        "packages/engine/src/browser.ts"
+      ],
+      "status": "unverified",
+      "contractHash": "694dcf4f0d2291b6b6a2e1a6bac7485b148cc0b3977d4d3557b9c6bb49729599",
+      "notes": "Rehearse mastodon via marketing at /action/{channel}/{kind}."
+    },
+    {
+      "service": "lever",
+      "kind": "http",
+      "provider": "vibestack-custom",
+      "baseUrlEnv": "BOARDS_BASE_URL",
+      "files": [
+        "emulators/service.mjs",
+        "packages/engine/src/boards-emulator.ts",
+        "packages/engine/src/boards.ts",
+        "packages/engine/src/vertical.ts",
+        "examples/motions/greenhouse.json",
+        "examples/motions/lever.json",
+        "examples/motions/ashby.json"
+      ],
+      "status": "unverified",
+      "contractHash": "36cfe21e1d0db2eb75ad691cb008de2fbc14e7cdb076a72a9c678bd738e5a7e5",
+      "notes": "Use boards for anonymous job listings. See resources/boards/providers.json."
+    },
+    {
+      "service": "linkedin",
+      "kind": "http",
+      "provider": "vibestack-custom",
+      "baseUrlEnv": "MARKETING_BASE_URL",
+      "files": [
+        "emulators/service.mjs",
+        "packages/engine/src/browser-creative.ts",
+        "packages/engine/src/browser-emulator.ts",
+        "packages/engine/src/browser-surfaces.ts",
+        "packages/engine/src/browser.ts"
+      ],
+      "status": "unverified",
+      "contractHash": "694dcf4f0d2291b6b6a2e1a6bac7485b148cc0b3977d4d3557b9c6bb49729599",
+      "notes": "Rehearse linkedin, linkedin-ads via marketing at /action/{channel}/{kind}."
+    },
+    {
+      "service": "mail",
+      "kind": "http",
+      "provider": "vibestack-custom",
+      "baseUrlEnv": "MAIL_BASE_URL",
+      "files": [
+        "emulators/service.mjs",
+        "packages/engine/src/mail-emulator.ts",
+        "packages/engine/src/mail-mime.ts",
+        "packages/engine/src/mail-replies.ts",
+        "packages/engine/src/mail.ts",
+        "packages/engine/src/inbound.ts"
+      ],
+      "status": "unverified",
+      "contractHash": "64c29a87092edc8064f49efa52ab15532f17d4ef88d8e0b8c74aa583168f6a29",
+      "notes": "Gmail profile, draft and thread rehearsal for studio@field-notes.example. In-memory drafts only. No send endpoint.",
+      "startCommand": "node emulators/service.mjs mail",
+      "port": 47838,
+      "healthPath": "/health"
+    },
+    {
+      "service": "marketing",
+      "kind": "http",
+      "provider": "vibestack-custom",
+      "baseUrlEnv": "MARKETING_BASE_URL",
+      "files": [
+        "emulators/service.mjs",
+        "packages/engine/src/browser-creative.ts",
+        "packages/engine/src/browser-emulator.ts",
+        "packages/engine/src/browser-surfaces.ts",
+        "packages/engine/src/browser.ts"
+      ],
+      "status": "unverified",
+      "contractHash": "694dcf4f0d2291b6b6a2e1a6bac7485b148cc0b3977d4d3557b9c6bb49729599",
+      "notes": "Shared browser workflows with isolated accounts and synthetic replies. Use fictional data. Live provider compatibility remains unverified.",
+      "startCommand": "node emulators/service.mjs marketing",
+      "port": 47833,
+      "healthPath": "/health"
+    },
+    {
+      "service": "mastodon",
+      "kind": "http",
+      "provider": "vibestack-custom",
+      "baseUrlEnv": "SOCIAL_BASE_URL",
+      "files": [
+        "emulators/service.mjs",
+        "packages/engine/src/social-emulator.ts",
+        "packages/engine/src/social-input.ts",
+        "packages/engine/src/social-metrics.ts",
+        "packages/engine/src/social-network.ts",
+        "packages/engine/src/social-types.ts",
+        "packages/engine/src/social.ts"
+      ],
+      "status": "unverified",
+      "contractHash": "40d7b9ac606fb29169e5d5bab4236464700336de0582e134b07276e7989271e3",
+      "notes": "Use social for API simulations."
+    },
+    {
+      "service": "meetup",
+      "kind": "http",
+      "provider": "vibestack-custom",
+      "baseUrlEnv": "MARKETING_BASE_URL",
+      "files": [
+        "emulators/service.mjs",
+        "packages/engine/src/browser-creative.ts",
+        "packages/engine/src/browser-emulator.ts",
+        "packages/engine/src/browser-surfaces.ts",
+        "packages/engine/src/browser.ts"
+      ],
+      "status": "unverified",
+      "contractHash": "694dcf4f0d2291b6b6a2e1a6bac7485b148cc0b3977d4d3557b9c6bb49729599",
+      "notes": "Rehearse community via marketing at /action/{channel}/{kind}."
+    },
+    {
+      "service": "pinterest",
+      "kind": "http",
+      "provider": "vibestack-custom",
+      "baseUrlEnv": "MARKETING_BASE_URL",
+      "files": [
+        "emulators/service.mjs",
+        "packages/engine/src/browser-creative.ts",
+        "packages/engine/src/browser-emulator.ts",
+        "packages/engine/src/browser-surfaces.ts",
+        "packages/engine/src/browser.ts"
+      ],
+      "status": "unverified",
+      "contractHash": "694dcf4f0d2291b6b6a2e1a6bac7485b148cc0b3977d4d3557b9c6bb49729599",
+      "notes": "Rehearse pinterest via marketing at /action/{channel}/{kind}."
+    },
+    {
+      "service": "prnewswire",
+      "kind": "http",
+      "provider": "vibestack-custom",
+      "baseUrlEnv": "MARKETING_BASE_URL",
+      "files": [
+        "emulators/service.mjs",
+        "packages/engine/src/browser-creative.ts",
+        "packages/engine/src/browser-emulator.ts",
+        "packages/engine/src/browser-surfaces.ts",
+        "packages/engine/src/browser.ts"
+      ],
+      "status": "unverified",
+      "contractHash": "694dcf4f0d2291b6b6a2e1a6bac7485b148cc0b3977d4d3557b9c6bb49729599",
+      "notes": "Rehearse newswire via marketing at /action/{channel}/{kind}."
+    },
+    {
+      "service": "producthunt",
+      "kind": "http",
+      "provider": "vibestack-custom",
+      "baseUrlEnv": "MARKETING_BASE_URL",
+      "files": [
+        "emulators/service.mjs",
+        "packages/engine/src/browser-creative.ts",
+        "packages/engine/src/browser-emulator.ts",
+        "packages/engine/src/browser-surfaces.ts",
+        "packages/engine/src/browser.ts"
+      ],
+      "status": "unverified",
+      "contractHash": "694dcf4f0d2291b6b6a2e1a6bac7485b148cc0b3977d4d3557b9c6bb49729599",
+      "notes": "Rehearse producthunt, directory via marketing at /action/{channel}/{kind}."
+    },
+    {
+      "service": "reddit",
+      "kind": "http",
+      "provider": "vibestack-custom",
+      "baseUrlEnv": "MARKETING_BASE_URL",
+      "files": [
+        "emulators/service.mjs",
+        "packages/engine/src/browser-creative.ts",
+        "packages/engine/src/browser-emulator.ts",
+        "packages/engine/src/browser-surfaces.ts",
+        "packages/engine/src/browser.ts"
+      ],
+      "status": "unverified",
+      "contractHash": "694dcf4f0d2291b6b6a2e1a6bac7485b148cc0b3977d4d3557b9c6bb49729599",
+      "notes": "Rehearse reddit via marketing at /action/{channel}/{kind}."
+    },
+    {
+      "service": "slack",
+      "kind": "http",
+      "provider": "vibestack-custom",
+      "baseUrlEnv": "MARKETING_BASE_URL",
+      "files": [
+        "emulators/service.mjs",
+        "packages/engine/src/browser-creative.ts",
+        "packages/engine/src/browser-emulator.ts",
+        "packages/engine/src/browser-surfaces.ts",
+        "packages/engine/src/browser.ts"
+      ],
+      "status": "unverified",
+      "contractHash": "694dcf4f0d2291b6b6a2e1a6bac7485b148cc0b3977d4d3557b9c6bb49729599",
+      "notes": "Rehearse slack via marketing at /action/{channel}/{kind}."
+    },
+    {
+      "service": "social",
+      "kind": "http",
+      "provider": "vibestack-custom",
+      "baseUrlEnv": "SOCIAL_BASE_URL",
+      "files": [
+        "emulators/service.mjs",
+        "packages/engine/src/social-emulator.ts",
+        "packages/engine/src/social-input.ts",
+        "packages/engine/src/social-metrics.ts",
+        "packages/engine/src/social-network.ts",
+        "packages/engine/src/social-types.ts",
+        "packages/engine/src/social.ts"
+      ],
+      "status": "unverified",
+      "contractHash": "40d7b9ac606fb29169e5d5bab4236464700336de0582e134b07276e7989271e3",
+      "notes": "Provider-specific account checks, posts, uploads and metrics against local API simulations.",
+      "startCommand": "node emulators/service.mjs social",
+      "port": 47835,
+      "healthPath": "/health"
+    },
+    {
+      "service": "substack",
+      "kind": "http",
+      "provider": "vibestack-custom",
+      "baseUrlEnv": "MARKETING_BASE_URL",
+      "files": [
+        "emulators/service.mjs",
+        "packages/engine/src/browser-creative.ts",
+        "packages/engine/src/browser-emulator.ts",
+        "packages/engine/src/browser-surfaces.ts",
+        "packages/engine/src/browser.ts"
+      ],
+      "status": "unverified",
+      "contractHash": "694dcf4f0d2291b6b6a2e1a6bac7485b148cc0b3977d4d3557b9c6bb49729599",
+      "notes": "Rehearse newsletter via marketing at /action/{channel}/{kind}."
+    },
+    {
+      "service": "telegram",
+      "kind": "http",
+      "provider": "vibestack-custom",
+      "baseUrlEnv": "MARKETING_BASE_URL",
+      "files": [
+        "emulators/service.mjs",
+        "packages/engine/src/browser-creative.ts",
+        "packages/engine/src/browser-emulator.ts",
+        "packages/engine/src/browser-surfaces.ts",
+        "packages/engine/src/browser.ts"
+      ],
+      "status": "unverified",
+      "contractHash": "694dcf4f0d2291b6b6a2e1a6bac7485b148cc0b3977d4d3557b9c6bb49729599",
+      "notes": "Rehearse telegram via marketing at /action/{channel}/{kind}."
+    },
+    {
+      "service": "threads",
+      "kind": "http",
+      "provider": "vibestack-custom",
+      "baseUrlEnv": "MARKETING_BASE_URL",
+      "files": [
+        "emulators/service.mjs",
+        "packages/engine/src/browser-creative.ts",
+        "packages/engine/src/browser-emulator.ts",
+        "packages/engine/src/browser-surfaces.ts",
+        "packages/engine/src/browser.ts"
+      ],
+      "status": "unverified",
+      "contractHash": "694dcf4f0d2291b6b6a2e1a6bac7485b148cc0b3977d4d3557b9c6bb49729599",
+      "notes": "Rehearse threads via marketing at /action/{channel}/{kind}."
+    },
+    {
+      "service": "tiktok",
+      "kind": "http",
+      "provider": "vibestack-custom",
+      "baseUrlEnv": "MARKETING_BASE_URL",
+      "files": [
+        "emulators/service.mjs",
+        "packages/engine/src/browser-creative.ts",
+        "packages/engine/src/browser-emulator.ts",
+        "packages/engine/src/browser-surfaces.ts",
+        "packages/engine/src/browser.ts",
+        "packages/engine/src/social-emulator.ts",
+        "packages/engine/src/social-input.ts",
+        "packages/engine/src/social-metrics.ts",
+        "packages/engine/src/social-network.ts",
+        "packages/engine/src/social-types.ts",
+        "packages/engine/src/social.ts"
+      ],
+      "status": "unverified",
+      "contractHash": "dc0d190c6817dcdc763ca9650fa3d16e85b77c30ec0f6741a8ad779d2d1e451d",
+      "notes": "Rehearse tiktok, tiktok-ads via marketing at /action/{channel}/{kind}. Use social for API simulations."
+    },
+    {
+      "service": "tiktokapis",
+      "kind": "http",
+      "provider": "vibestack-custom",
+      "baseUrlEnv": "SOCIAL_BASE_URL",
+      "files": [
+        "emulators/service.mjs",
+        "packages/engine/src/social-emulator.ts",
+        "packages/engine/src/social-input.ts",
+        "packages/engine/src/social-metrics.ts",
+        "packages/engine/src/social-network.ts",
+        "packages/engine/src/social-types.ts",
+        "packages/engine/src/social.ts"
+      ],
+      "status": "unverified",
+      "contractHash": "40d7b9ac606fb29169e5d5bab4236464700336de0582e134b07276e7989271e3",
+      "notes": "Use social for API simulations."
+    },
+    {
+      "service": "whatsapp",
+      "kind": "http",
+      "provider": "vibestack-custom",
+      "baseUrlEnv": "MARKETING_BASE_URL",
+      "files": [
+        "emulators/service.mjs",
+        "packages/engine/src/browser-creative.ts",
+        "packages/engine/src/browser-emulator.ts",
+        "packages/engine/src/browser-surfaces.ts",
+        "packages/engine/src/browser.ts"
+      ],
+      "status": "unverified",
+      "contractHash": "694dcf4f0d2291b6b6a2e1a6bac7485b148cc0b3977d4d3557b9c6bb49729599",
+      "notes": "Rehearse whatsapp via marketing at /action/{channel}/{kind}."
+    },
+    {
+      "service": "x",
+      "kind": "http",
+      "provider": "vibestack-custom",
+      "baseUrlEnv": "MARKETING_BASE_URL",
+      "files": [
+        "emulators/service.mjs",
+        "packages/engine/src/browser-creative.ts",
+        "packages/engine/src/browser-emulator.ts",
+        "packages/engine/src/browser-surfaces.ts",
+        "packages/engine/src/browser.ts",
+        "packages/engine/src/social-emulator.ts",
+        "packages/engine/src/social-input.ts",
+        "packages/engine/src/social-metrics.ts",
+        "packages/engine/src/social-network.ts",
+        "packages/engine/src/social-types.ts",
+        "packages/engine/src/social.ts"
+      ],
+      "status": "unverified",
+      "contractHash": "dc0d190c6817dcdc763ca9650fa3d16e85b77c30ec0f6741a8ad779d2d1e451d",
+      "notes": "Rehearse x, x-ads via marketing at /action/{channel}/{kind}. Use social for API simulations."
+    },
+    {
+      "service": "ycombinator",
+      "kind": "http",
+      "provider": "vibestack-custom",
+      "baseUrlEnv": "MARKETING_BASE_URL",
+      "files": [
+        "emulators/service.mjs",
+        "packages/engine/src/browser-creative.ts",
+        "packages/engine/src/browser-emulator.ts",
+        "packages/engine/src/browser-surfaces.ts",
+        "packages/engine/src/browser.ts"
+      ],
+      "status": "unverified",
+      "contractHash": "694dcf4f0d2291b6b6a2e1a6bac7485b148cc0b3977d4d3557b9c6bb49729599",
+      "notes": "Rehearse hackernews via marketing at /action/{channel}/{kind}."
+    },
+    {
+      "service": "youtube",
+      "kind": "http",
+      "provider": "vibestack-custom",
+      "baseUrlEnv": "MARKETING_BASE_URL",
+      "files": [
+        "emulators/service.mjs",
+        "packages/engine/src/browser-creative.ts",
+        "packages/engine/src/browser-emulator.ts",
+        "packages/engine/src/browser-surfaces.ts",
+        "packages/engine/src/browser.ts",
+        "packages/engine/src/social-emulator.ts",
+        "packages/engine/src/social-input.ts",
+        "packages/engine/src/social-metrics.ts",
+        "packages/engine/src/social-network.ts",
+        "packages/engine/src/social-types.ts",
+        "packages/engine/src/social.ts",
+        "packages/engine/src/community-emulator.ts",
+        "packages/engine/src/community-input.ts",
+        "packages/engine/src/community-read.ts",
+        "packages/engine/src/community-types.ts",
+        "packages/engine/src/community.ts",
+        "packages/engine/src/inbound.ts"
+      ],
+      "status": "unverified",
+      "contractHash": "0b1a2fdcbf4bea2285df2c223d72c3150a1897d5fbaffaa1432a6b7290bf6887",
+      "notes": "Rehearse youtube via marketing at /action/{channel}/{kind}. Use social for API simulations. Use community for Instagram and YouTube comments."
+    }
+  ]
+}

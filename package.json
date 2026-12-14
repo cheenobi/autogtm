@@ -13,6 +13,7 @@
     "studio": "spec studio --open",
     "cli": "node packages/cli/src/main.ts",
     "network": "node tools/network.ts",
+    "gtm": "node packages/engine/src/main.ts",
     "check": "spec check",
     "gen": "spec gen",
     "accept": "spec accept",

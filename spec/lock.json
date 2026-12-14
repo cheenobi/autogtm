@@ -129,9 +129,344 @@
         "c4404bb2e91c"
       ]
     },
+    "spec/engine/marketingPolicy.md": {
+      "@document": [
+        "d9cdde3f77fd"
+      ],
+      "## Story: Hire and pay only verified adult participants within campaign limits": [
+        "d3426880c9c2"
+      ],
+      "Story: Hire and pay only verified adult participants within campaign limits / Only verified adults aged 18 through 120 may participate in paid marketing tasks": [
+        "23750d62516d",
+        "27fffefbce74"
+      ],
+      "Story: Hire and pay only verified adult participants within campaign limits / Campaign spend obeys per-task, daily, monthly, billing, lockdown, and slop.cash gates": [
+        "c2ba01cbbcac",
+        "4da1c4783892"
+      ],
+      "Story: Hire and pay only verified adult participants within campaign limits / Only open-source developer bounties may use the slop.cash payout rail": [
+        "5f5de8f04608",
+        "36db6ad6f01e",
+        "b3dd19623d9b"
+      ],
+      "Story: Hire and pay only verified adult participants within campaign limits / Human street-team and creator payouts require complete proof and verified adult status": [
+        "50a5f2aec7bb",
+        "4a401ebb8d32",
+        "01e6894703bd"
+      ],
+      "Story: Hire and pay only verified adult participants within campaign limits / Creator video proofs also require signed commercial likeness releases": [
+        "273980ebf999",
+        "fa80d0199403",
+        "2745d2791cab"
+      ],
+      "## Story: Enforce anti-fraud payout caps, BD deal bounds, and bandit eligibility": [
+        "dfa14b84adb2"
+      ],
+      "Story: Enforce anti-fraud payout caps, BD deal bounds, and bandit eligibility / Anti-fraud payout checks block VoIP, cap prepaid/MVNO and lifetime consumer bonuses, enforce W-9 over $500, and block duplicates or quarantined clusters": [
+        "5affc2646765",
+        "94dcc95ee0ea"
+      ],
+      "Story: Enforce anti-fraud payout caps, BD deal bounds, and bandit eligibility / Automated BD venue deals stay inside venue budget bounds and require phone callback and signed contract": [
+        "dbd7687c50f5",
+        "70247c5b7f09"
+      ],
+      "Story: Enforce anti-fraud payout caps, BD deal bounds, and bandit eligibility / Bandit arms stay eligible only within CPA and STOP-rate ceilings": [
+        "73875cf24a88",
+        "5f820b44b85f"
+      ],
+      "Story: Enforce anti-fraud payout caps, BD deal bounds, and bandit eligibility / Campaigns and arms compare the exact STOP rate with the ceiling": [
+        "262bd69f9856",
+        "699704125aff"
+      ],
+      "## Story: Enforce agent subscription caps and the global STOP fence": [
+        "266ae1f5cb4c"
+      ],
+      "Story: Enforce agent subscription caps and the global STOP fence / Agent turns and direct outreach stop immediately on STOP, ban, lockdown, or cap exhaustion": [
+        "72872d969dea",
+        "136dd44d2f8d"
+      ],
+      "## Story: Enforce daily LLM budgets, queue backpressure, and cross-surface contact hygiene": [
+        "32d372482019"
+      ],
+      "Story: Enforce daily LLM budgets, queue backpressure, and cross-surface contact hygiene / Daily LLM calls stay within token and cost ceilings": [
+        "cb27924085eb",
+        "c26d1c6345e3"
+      ],
+      "Story: Enforce daily LLM budgets, queue backpressure, and cross-surface contact hygiene / Paid acquisition pauses when platform queues or messaging lines are under pressure": [
+        "07057346fd17",
+        "10c4b42ae201"
+      ],
+      "Story: Enforce daily LLM budgets, queue backpressure, and cross-surface contact hygiene / Cross-surface contact safety and cooldowns block minors, opt-outs, bans, quiet hours, and spam streaks": [
+        "512aa05eb4e8",
+        "4556c8ebfde2"
+      ],
+      "## Story: Gate Apollo enrichment credits, 10-platform outreach risk, and out-of-network quality intake": [
+        "4122974fa43e"
+      ],
+      "Story: Gate Apollo enrichment credits, 10-platform outreach risk, and out-of-network quality intake / Apollo enrichment credits obey daily and monthly caps, billing arming, lockdown, suppression, and adult-only safety": [
+        "29da32cd3205",
+        "0f6a405fad82"
+      ],
+      "Story: Gate Apollo enrichment credits, 10-platform outreach risk, and out-of-network quality intake / Platform outreach fails closed on suspended channels, high report risk, or unsolicited links on link-free platforms": [
+        "14c01e590bc2",
+        "6af3d95dcf85",
+        "dc6e642e5fc7"
+      ],
+      "Story: Gate Apollo enrichment credits, 10-platform outreach risk, and out-of-network quality intake / Out-of-network quality intake invites verified high-signal adults at most once after delivering value": [
+        "91bc7bdfd03a",
+        "2bbcc7f96dba",
+        "26a1a2e62166"
+      ],
+      "## Story: Send and review local-device Gmail outreach safely": [
+        "e22e9eb94587"
+      ],
+      "Story: Send and review local-device Gmail outreach safely / An operator can review an expected operational email in local Gmail": [
+        "d66bb4f62db7",
+        "d26d2f3f9bb3"
+      ],
+      "Story: Send and review local-device Gmail outreach safely / Local-device Gmail warm-up caps ramp monotonically from 5 to 50 sends per day": [
+        "d5071137a1d2",
+        "6f390f55e880"
+      ],
+      "Story: Send and review local-device Gmail outreach safely / Direct local Gmail sends fail closed on takeover, unconfigured session, allowlist miss, or cap exhaustion": [
+        "e6610f34aa7d",
+        "ec2e3256a048"
+      ],
+      "Story: Send and review local-device Gmail outreach safely / Local Gmail inbox polling isolates self-sends, automated newsletters, and untracked senders from STOP suppression": [
+        "42414ef250bb",
+        "ef21267f4239"
+      ],
+      "## Story: Enforce brand isolation, video QA gates, BD kit verification, bandit reallocation bounds, and k-anonymous demand reporting": [
+        "947648bc6d30"
+      ],
+      "Story: Enforce brand isolation, video QA gates, BD kit verification, bandit reallocation bounds, and k-anonymous demand reporting / Brand isolation keeps slop.date and peon.biz strictly air-gapped": [
+        "304667d5e79e",
+        "eb83bdd88677"
+      ],
+      "Story: Enforce brand isolation, video QA gates, BD kit verification, bandit reallocation bounds, and k-anonymous demand reporting / Short-form video stage transitions require safety lint before voice render and both safety lint and QA approval before publish": [
+        "b12b90c1132d",
+        "4561bcc02fcb"
+      ],
+      "Story: Enforce brand isolation, video QA gates, BD kit verification, bandit reallocation bounds, and k-anonymous demand reporting / BD physical kit shipping and live venue activation require DTMF callback verification, signed contract, and contact safety": [
+        "350137b9dc3e",
+        "c396cf81ed47",
+        "f4a36d0293ef"
+      ],
+      "Story: Enforce brand isolation, video QA gates, BD kit verification, bandit reallocation bounds, and k-anonymous demand reporting / Bandit weight shifts stay within maxStepDeltaBps and Day-15 agency reserve unlocks when no-show rate stays at or below 15 percent": [
+        "7fa32f2bbf3b",
+        "640221745809"
+      ],
+      "Story: Enforce brand isolation, video QA gates, BD kit verification, bandit reallocation bounds, and k-anonymous demand reporting / Supply and demand cells require at least k = 5 adult members before reporting": [
+        "37fb360c4aa6",
+        "1f1a6507d3cb"
+      ],
+      "Story: Enforce brand isolation, video QA gates, BD kit verification, bandit reallocation bounds, and k-anonymous demand reporting / Craigslist stays read-only with zero automated outbound messaging": [
+        "7b61ad0ab196",
+        "4aee947f5504"
+      ]
+    },
+    "spec/engine/marketingDevice.md": {
+      "@document": [
+        "dd8f06fa13ae"
+      ],
+      "## Story: Protect attached phones from battery, thermal, and warm-up abuse": [
+        "0f6efcf25147"
+      ],
+      "Story: Protect attached phones from battery, thermal, and warm-up abuse / Safe device operation requires battery between 35 and 80 percent and temperature between 0 and 41 C": [
+        "12a7f771b0ba",
+        "c9b6a443f606"
+      ],
+      "Story: Protect attached phones from battery, thermal, and warm-up abuse / Daily warm-up action caps increase monotonically with warm-up day": [
+        "b4eeb8f01494",
+        "ce73d57e94e0"
+      ],
+      "Story: Protect attached phones from battery, thermal, and warm-up abuse / Device execution requires online status, exclusive lease, safe envelope, remaining warm-up quota, and no lockdown, STOP, or human takeover challenge": [
+        "233b59a2ffff",
+        "1b137d0c7a9c",
+        "9af8f259d858"
+      ],
+      "Story: Protect attached phones from battery, thermal, and warm-up abuse / Physical device leases are time-bounded and reject VoIP-only SIM carriers": [
+        "a44027bc020f",
+        "08c56530e446",
+        "428a348db805"
+      ]
+    },
+    "spec/engine/index.md": {
+      "@document": [
+        "97399a11ecfb"
+      ],
+      "## Story: Plan a launch from product evidence": [
+        "573069675a5b"
+      ],
+      "Story: Plan a launch from product evidence / Every launch needs a product, market, audience, objective and channel": [
+        "265961685ce1",
+        "0a8d951f1633"
+      ],
+      "## Story: Research markets and search visibility": [
+        "f4f3abc2aee3"
+      ],
+      "Story: Research markets and search visibility / Evidence requires a source and at least one observed fact": [
+        "bd535a056359",
+        "ae90a3acf22e"
+      ],
+      "Story: Research markets and search visibility / Compare observed answers and search results under the same conditions": [
+        "2135fe56fc6c",
+        "2df9bae41945"
+      ],
+      "## Story: Rehearse channel actions in the browser": [
+        "baa7b043d9b2"
+      ],
+      "Story: Rehearse channel actions in the browser / Only a local simulation may submit to the rehearsal service": [
+        "c864e9fd0db5",
+        "4f3df96817fd",
+        "1604696c698d"
+      ],
+      "## Story: Attribute responses and honor opt-outs": [
+        "cbaca8a98058"
+      ],
+      "Story: Attribute responses and honor opt-outs / Suppression follows the recipient across products and channels": [
+        "77b2a79eeae0",
+        "ad41893988bb"
+      ],
+      "## Story: Coordinate parallel agents": [
+        "02521e1e72fc"
+      ],
+      "Story: Coordinate parallel agents / Only the current worker may return a report for a ready task": [
+        "08965e9a29d2",
+        "e220bc786eac",
+        "f5e181538c13"
+      ],
+      "## Story: Qualify companies and manage introductions": [
+        "10d2fa8c9f40"
+      ],
+      "Story: Qualify companies and manage introductions / Unknown fit earns no credit and evidence comes before outreach": [
+        "cf573ee63818",
+        "f2c8f419dc1f"
+      ],
+      "Story: Qualify companies and manage introductions / Keep professional research separate from permission": [
+        "73b7c24583d6",
+        "e3c41f231f08"
+      ],
+      "Story: Qualify companies and manage introductions / Separate interest from commitments and realized revenue": [
+        "6141c5cffbfc",
+        "909e327be1e9"
+      ],
+      "## Story: Review one exact action before release": [
+        "0b04600dd906"
+      ],
+      "Story: Review one exact action before release / Claim a reviewed action once and reconcile uncertainty": [
+        "80d10379b35f",
+        "851c8e6d8673"
+      ],
+      "Story: Review one exact action before release / Product boundaries and the contact fence apply at dispatch": [
+        "08b03184d7c6",
+        "c2a2489b540d",
+        "6f9b2aabe283"
+      ],
+      "Story: Review one exact action before release / A mail draft cannot serve as proof of dispatch": [
+        "bf048c99b268",
+        "a3f50e6934bf"
+      ],
+      "## Story: Lease a healthy account and resolve takeover": [
+        "c5cedb1c3bc6"
+      ],
+      "Story: Lease a healthy account and resolve takeover / F60 requires current telemetry, one holder and explicit resolution": [
+        "2925c2c03312",
+        "c73da15e5e7d",
+        "735aa1ec4005"
+      ],
+      "## Story: Measure acquisition and guard paid distribution": [
+        "7d00af4d266b"
+      ],
+      "Story: Measure acquisition and guard paid distribution / F59 counts outstanding reservations toward positive spend caps": [
+        "ebeb9d27f6b4",
+        "664cfc775157",
+        "319ab7fedd24"
+      ],
+      "Story: Measure acquisition and guard paid distribution / Count recipients once and reconcile actual spend": [
+        "a0ff98dc2702",
+        "8a5a9f0f0579"
+      ],
+      "## Story: Enrich a selected professional through Apollo": [
+        "be4d85f3a3d3"
+      ],
+      "Story: Enrich a selected professional through Apollo / Search cannot grant permission or consume an enrichment reservation": [
+        "80ea4bbb794a",
+        "b4623af2258f",
+        "dc6e642e5fc7"
+      ],
+      "## Story: Qualify a job, recruiting mandate or compute deal": [
+        "611ee054b3ec"
+      ],
+      "Story: Qualify a job, recruiting mandate or compute deal / Separate the candidate and employer path from product sales": [
+        "a233758f3536",
+        "33e54c97dec3",
+        "ee73db2963a8"
+      ],
+      "Story: Qualify a job, recruiting mandate or compute deal / Review the current qualification before contacting a candidate or customer": [
+        "cc12898ba2ae",
+        "4a739c4cd53f"
+      ],
+      "## Story: Produce and track marketing videos": [
+        "386a49c31b4d"
+      ],
+      "Story: Produce and track marketing videos / Tie every measurement to one confirmed publication and creative": [
+        "b050f9745264",
+        "f3a56d3d0cd1"
+      ],
+      "## Story: Publish reviewed social content and reconcile delivery": [
+        "22dcb990efab"
+      ],
+      "Story: Publish reviewed social content and reconcile delivery / A schedule never grants approval": [
+        "91a63718b151",
+        "ef9b99bfe3f1"
+      ],
+      "Story: Publish reviewed social content and reconcile delivery / Dispatch only reviewed publications from a schedule": [
+        "0dbb8f828d8a",
+        "8f23769f10c4"
+      ],
+      "Story: Publish reviewed social content and reconcile delivery / Respond once to a verified comment on a confirmed publication": [
+        "47cc3dde6b23",
+        "028fb0193e60"
+      ],
+      "## Story: Prepare a paced campaign from sourced agent work": [
+        "cebe63f29004"
+      ],
+      "Story: Prepare a paced campaign from sourced agent work / Verify sources before preparing a bounded audience": [
+        "de141f45d083",
+        "3e4bf964f563"
+      ],
+      "## Story: Discover open roles on a public job board": [
+        "2ae263fdcd67"
+      ],
+      "Story: Discover open roles on a public job board / Infer removals only after a complete observation of the same board": [
+        "5ad1b25250a0",
+        "b277de63095e"
+      ],
+      "## Story: Freeze operations and separate product accounts": [
+        "0cabff9230a2"
+      ],
+      "Story: Freeze operations and separate product accounts / A workspace stop overrides every product and agent": [
+        "1522ce6ff42e",
+        "af792973cb80"
+      ],
+      "Story: Freeze operations and separate product accounts / One canonical sender belongs to a single account and product": [
+        "2096dfa6d61a",
+        "37c194de3cd7"
+      ],
+      "Story: Freeze operations and separate product accounts / A leased device is rechecked at execution": [
+        "ef932b5e49f7",
+        "ec7d75ad1c4b",
+        "833f36df840d"
+      ],
+      "Story: Freeze operations and separate product accounts / A reservation stays exclusive while the provider is running": [
+        "f37b24d53041",
+        "2471dcfca421"
+      ]
+    },
     "spec/index.md": {
       "@document": [
-        "4dbe035d600a"
+        "7f86ee62a9dd"
       ]
     }
   },
