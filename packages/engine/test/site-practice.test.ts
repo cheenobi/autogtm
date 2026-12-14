@@ -96,8 +96,8 @@ async function practice(browser:Browser, run:string, site:Awaited<ReturnType<typ
     await context.route("**/*",async route => {
       const request = route.request();
       const target = new URL(request.url());
-      const controlScript = target.pathname === "/controls.js" && request.resourceType() === "script" &&
-        (id === "craigslist" || id === "instagram" || id === "x");
+      const controlScript = target.href === origin+"/controls.js" && request.resourceType() === "script" &&
+        ["craigslist","instagram","x","gmail","tiktok"].includes(id);
       const read = request.method() === "GET" && (target.href === url || !target.search &&
         (controlScript || /^\/(?:styles\.css|favicon\.ico|previews\/[a-z]+\.svg|media\/sky\.webm)$/u.test(target.pathname)));
       const form = request.method() === "POST" && target.href === url && !!permit &&
