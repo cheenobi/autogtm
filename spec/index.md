@@ -6,3 +6,4 @@ distribution work.
 - [Marketing engine](./engine/)
 - [Campaign policy](./engine/marketingPolicy.md)
 - [Device safety](./engine/marketingDevice.md)
+- [Starter app](./app/)

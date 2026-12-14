@@ -16,7 +16,7 @@ module impl {
     inspection: ["core", "table", "stat", "bar", "buttons", "fields"],
     pages: ["core", "fields"],
     lab: ["core", "table", "buttons", "fields"],
-    index: ["core", "buttons", "fields"],
+    index: ["core"],
   } as const;
 
   type Prototype = keyof typeof prototypes;

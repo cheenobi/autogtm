@@ -17,8 +17,8 @@ module t {
   import type { draft } from "../src/records.vibe";
   import { socialExamples } from "../src/social-input.vibe";
 
-  export function register(baseUrl: string) {
-    const prototypeHtml = readFileSync(new URL("../../../prototype/campaign.html", baseUrl), "utf8");
+  export function register(__metaUrl: string) {
+    const prototypeHtml = readFileSync(new URL("../../../prototype/campaign.html", __metaUrl), "utf8");
     const panelBindings = [
       ["audiences", "Plan a launch", "audienceMatch"], ["analytics", "Measure acquisition", "countSignal"],
       ["channels", "Measure acquisition", "attributable"], ["video", "Produce videos", "videoSample"],
@@ -131,6 +131,7 @@ module t {
     const approval = S.Struct({ fingerprint: S.String });
     const channelMetrics = S.Struct({
       channel: S.String, sent: S.Int, delivered: S.Int, replies: S.Int, positive: S.Int, humanReplies: S.Int,
+      directHumanReplies:S.Int, followUpHumanReplies:S.Int,
       impressions: S.NullOr(S.Int), latestVideo: S.NullOr(S.Struct({ observed: S.Int, views: S.NullOr(S.Int),
         likes: S.NullOr(S.Int), comments: S.NullOr(S.Int), shares: S.NullOr(S.Int) })),
       ambiguousReplies: S.Int, measuredResponseBps: S.NullOr(S.Int), measuredPositiveBps: S.NullOr(S.Int),
@@ -175,7 +176,8 @@ module t {
         expect(status).toMatchObject({ totals });
         expect(outcomes(w, product)).toMatchObject({ op: "report", totals: {
           delivered: totals.delivered, responders: totals.replies, positiveResponders: totals.positive,
-          humanReplies: totals.humanReplies, ambiguousReplies: totals.ambiguousReplies, bouncedThreads: totals.bounced,
+          humanReplies:totals.humanReplies, directHumanReplies:totals.directHumanReplies, followUpHumanReplies:totals.followUpHumanReplies,
+          ambiguousReplies:totals.ambiguousReplies, bouncedThreads:totals.bounced,
           responseBps: totals.measuredResponseBps, paidSpendCents: totals.measuredSpendCents,
         } });
         expect(w.store.verify()).toEqual(before);
@@ -321,6 +323,9 @@ module t {
       message("repeat", "mira");
       settle("repeat");
       run("reply", { ...thread, actionId: "repeat", id: "thanks", body: "Thanks for sharing." });
+      const original = view("before-follow-up");
+      expect(original.totals).toMatchObject({ delivered:1,replies:1,positive:1,humanReplies:2,followUpHumanReplies:0 });
+      expect(original.channel("email")).toMatchObject({ delivered:1,replies:1,humanReplies:2 });
       message("follow", "mira", "email", "invite");
       settle("follow");
       run("reply", { ...thread, actionId: "follow", id: "extra", body: "Yes please!" });
@@ -332,7 +337,7 @@ module t {
       const body = "550 5.1.1 Recipient address rejected";
       run("reply", { id: "bounce", actionId: "failed", from: address("pat"), body });
       const confirmed = view("confirmed");
-      expect(confirmed.totals).toMatchObject({ sent: 5, delivered: 2, replies: 2, positive: 1, humanReplies: 3, bounced: 1,
+      expect(confirmed.totals).toMatchObject({ sent: 5, delivered: 2, replies: 2, positive: 1, humanReplies: 4, directHumanReplies: 3, followUpHumanReplies: 1, bounced: 1,
         ambiguousReplies: 0, measuredResponseBps: 10000, measuredPositiveBps: 5000 });
       expect(confirmed.html).toContain("<strong>100%</strong><span>Response rate</span>");
       message("unresolved", "sam");
@@ -348,13 +353,42 @@ module t {
       expect(run("reply", { ...thread, id: "stray", from: address("other"), body: "STOP" }))
         .toMatchObject({ matched: false, review: true });
       const contested = view("contested");
-      expect(contested.totals).toMatchObject({ replies: 2, humanReplies: 3, ambiguousReplies: 2, measuredResponseBps: null });
-      expect(contested.channel("email")).toMatchObject({ delivered: 2, replies: 1, humanReplies: 2, ambiguousReplies: 2,
+      expect(contested.totals).toMatchObject({ replies: 2, humanReplies: 4, directHumanReplies: 3, followUpHumanReplies: 1, ambiguousReplies: 2, measuredResponseBps: null });
+      expect(contested.channel("email")).toMatchObject({ delivered: 2, replies: 1, humanReplies: 3,
+        directHumanReplies: 2, followUpHumanReplies: 1, ambiguousReplies: 2,
         measuredResponseBps: null, measuredPositiveBps: null });
       expect(contested.channel("sales")).toMatchObject({ delivered: 1, replies: 1, positive: 0, ambiguousReplies: 0,
         measuredResponseBps: 10000, measuredPositiveBps: 0 });
-      expect(contested.html).toContain("<dt>Human replies</dt><dd>3</dd>");
+      expect(contested.html).toContain("<dt>Human replies</dt><dd>4</dd>");
       expect(contested.html).toContain("<dt>Replies in review</dt><dd>2</dd>");
+    });
+
+    // spec/engine/index.md, "Story: Attribute replies and honor opt-outs"
+    // spec/engine/index.md, "Count each reached recipient once"
+    test("ties replies across a month boundary to their own delivery and excludes a bounced parent despite another delivery", () => {
+      const { w, run, claim, settle, view } = rehearsal();
+      const from = "rowan@venue.example";
+      run("contact", {id:"rowan",name:"Rowan",company:"Venue",segment:"Local",role:"buyer",profiles:{email:from},
+        sources:[pilotSource],timeZone:"UTC",basis:"consent",permission:"Requested a pilot",minor:false,banned:false,
+        fit:{audience:true,market:true,stage:false,size:false}});
+      const send = (id:string, parent?:string) => {
+        claim({id,contactId:"rowan",accountId:"email",channel:"email",source:pilotSource,campaign:"pilot",
+          body:"Here is the schedule. 1 Studio Lane. Reply STOP to opt out.",kind:parent ? "reply" : "message",...(parent ? {parent} : {})});
+        settle(id);
+      };
+      send("first");
+      run("reply",{id:"question",actionId:"first",from,body:"Which day?"});
+      run("advance",{milliseconds:86_400_000});
+      send("answer","first");
+      run("reply",{id:"confirmed",actionId:"answer",from,body:"Yes please!"});
+      send("another");
+      expect(view("month-boundary").totals).toMatchObject({delivered:1,replies:1,directHumanReplies:1,followUpHumanReplies:1});
+      expect(outcomes(w,"studio",{period:"month"})).toMatchObject({periods:[
+        {startsOn:"2090-01-01",channel:"email",delivered:1,humanReplies:2,responders:1,followUpHumanReplies:1,responseBps:10000},
+        {startsOn:"2090-02-01",channel:"email",delivered:1,humanReplies:0,responders:0,followUpHumanReplies:0,responseBps:0},
+      ]});
+      run("reply",{id:"returned",actionId:"first",from,body:"550 5.1.1 Recipient address rejected"});
+      expect(view("bounced-root").totals).toMatchObject({delivered:1,replies:0,humanReplies:0,followUpHumanReplies:0,bounced:1});
     });
 
     // spec/engine/index.md, "Story: Measure acquisition"
@@ -548,9 +582,9 @@ module t {
         }
       } finally { await browser.close(); }
     });
+
   }
 }
 
 import { register } from t;
-
 register(import.meta.url);

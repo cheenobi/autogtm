@@ -20,6 +20,14 @@ Start with an outcome and the evidence that would prove it. One product can run 
 - [Engine requirements and executable rules](../spec/engine/index.md), [implementation](../packages/engine/src/) and [tests](../packages/engine/test/)
 - [Operating instructions](../README.md) and [offline dashboard prototype](../prototype/campaign.html)
 
+## Moving a campaign between systems
+
+1. Identify the source revision and preserve the history needed to honor opt-outs. Keep existing unsubscribe routes and monitored inboxes available for their original users.
+2. Before building the next prospect list, review [prior opt-outs](../README.md#carry-existing-opt-outs-into-a-new-workspace). Map each address independently and hold unmapped records. Compare the accepted route count with the source. Check one blocked route on another product in the same ledger.
+3. Import professional information with evidence. Reconcile employer, segment and fit against the new offer. A good match still needs a separate permission review. A watched recruiting opportunity needs a new qualification if its duties, location or work terms change.
+4. Use [the conversation exercise](../examples/launch/qa-conversation.json) to check inbox replay and conflicts. Reconcile the dashboard with first-party outcomes. Replies to a follow-up belong to the original delivery period, even across a calendar boundary. Withhold rates while replies are disputed.
+5. Compare the [reviewed acquisition target](../examples/launch/economics.json) with mature paid-channel results after refunds. The operator decides whether to order a new placement within the existing limits. For a video, keep the reviewed media digest and track each platform's verified publication and subsequent measurements.
+
 ## Deployment work
 
 Run an offline rehearsal first. For a real pilot, connect only the approved provider accounts, route the collector through the product's HTTPS origin, verify consent and opt-out handling, and test one end-to-end receipt. Refresh proxy classification data on the trusted edge. Reconcile individual provider results and web events against independently verified business outcomes before expanding the campaign.

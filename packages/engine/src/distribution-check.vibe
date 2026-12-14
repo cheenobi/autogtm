@@ -11,7 +11,7 @@ module impl {
   import { checkAsset } from "./assets.vibe";
   import { active, identity } from "./authority.vibe";
   import { validateAction } from "./browser-surfaces.vibe";
-  import { checkRecipient, counted, day, isSuppressed, links, sourceUrl, targetFor } from "./contacts.vibe";
+  import { checkRecipient, counted, day, fitBinding, isSuppressed, links, sourceUrl, targetFor } from "./contacts.vibe";
   import { fingerprint, parse, requireThat } from "./ledger.vibe";
   import { placementPacket } from "./measurements.vibe";
   import { chargeable } from "./paid-guard.vibe";
@@ -302,7 +302,7 @@ module impl {
       const visible = plan.headline.claim + "\n" + input.body + "\n" + lines.map(row => row.claim).join("\n");
       requireThat(!/\brecord:/iu.test(visible) && !uncited(visible, copySources), "Remove private references or unsupported links from the copy");
       const opportunityHash = opportunityBinding(tables, productId, input, at);
-      const packet = { ...input, productId, briefHash, target, sender: account.sender, accountHash, ...(media ? { assetHash: media.digest } : {}),
+      const packet = { ...input, ...fitBinding(pitch?.contact), productId, briefHash, target, sender: account.sender, accountHash, ...(media ? { assetHash: media.digest } : {}),
         ...(opportunityHash ? { opportunityHash } : {}) };
       const issue = validateAction(packet);
       requireThat(!issue, issue ?? "Invalid distribution action");
@@ -341,7 +341,6 @@ module impl {
     const check = placementCheck(tables, packet, source.plan, at);
     requireThat(check.reason === "current", "Distribution evidence or conditions changed. " + check.holds.join(". "));
   }
-}
 
-export { distributionPlan, distributionUsage, distributionCapacity, distributionSource, reviewDistribution, placementCheck, requireDistributionEvidence } from impl;
-export type { DistributionPlan } from impl;
+}
+export { distributionPlan, distributionUsage, distributionCapacity, distributionSource, reviewDistribution, placementCheck, requireDistributionEvidence, type DistributionPlan } from impl;

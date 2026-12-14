@@ -1,6 +1,6 @@
 // spec/engine/index.md, "Story: Measure acquisition"
 import { execution } from "./execution.vibe";
-import { adMeasurementAllowed, attributable, audienceMatch, capCharge, mayReconcile, responseBase, responseBps, videoHighlight, videoPublication, videoSample } from "../gen/engine.ts";
+import { adMeasurementAllowed, attributable, audienceMatch, capCharge, followUpResponse, mayReconcile, responseBase, responseBps, videoHighlight, videoPublication, videoSample } from "../gen/engine.ts";
 import { measuredAsset } from "./assets.vibe";
 import { queue } from "./agents.vibe";
 import { analyticsReport } from "./analytics.vibe";
@@ -86,34 +86,81 @@ type Reply = ReturnType<Tables["replies"]["get"]>;
 
 // spec/engine/index.md, "Story: Attribute replies and honor opt-outs"
 // spec/engine/index.md, "Story: Measure acquisition"
-function audience(cohort: Action[], threads: Map<string, Reply[]>) {
-  const recipients = new Set<string>(), responders = new Set<string>(), positive = new Set<string>();
-  let humanReplies = 0, ambiguousReplies = 0, bounced = 0;
-  for (const { packet } of cohort) {
-    const { contactId, id, kind } = packet;
-    if (!contactId || kind === "reply") continue;
-    const replies = threads.get(id) ?? [];
-    const matched = replies.filter(reply => !reply.review && reply.matched !== false);
-    ambiguousReplies += replies.length - matched.length;
-    if (!responseBase(true, true, matched.some(reply => reply.type === "bounce"), false)) {
-      bounced++;
-      continue;
-    }
-    recipients.add(contactId);
-    for (const reply of matched) {
-      if (!reply.human) continue;
-      humanReplies++;
-      responders.add(contactId);
-      if (reply.type === "positive") positive.add(contactId);
+export type ResponseThread = {
+  verifiedAt: number; channel: string; recipient: string; bounced: boolean; held: number;
+  first: Reply[]; subsequent: Reply[];
+};
+
+// spec/engine/index.md, "Count each reached recipient once"
+export function responseThreads(cohort: Iterable<Action>, replies: Map<string, Reply[]>) {
+  const conversations: ResponseThread[] = [];
+  const repliesTo = new Map<string, Action[]>();
+  const roots: Action[] = [];
+  for (const row of cohort) {
+    const { contactId, kind, parent } = row.packet;
+    if (!row.verifiedAt || !contactId || row.state.phase !== "Confirmed") continue;
+    if (kind !== "reply") roots.push(row);
+    else if (parent) {
+      const children = repliesTo.get(parent) ?? [];
+      children.push(row);
+      repliesTo.set(parent,children);
     }
   }
-  const rate = responseBps(responders.size, recipients.size);
-  const positiveRate = responseBps(positive.size, recipients.size);
+  function messages(id: string) {
+    const all = replies.get(id) ?? [];
+    const matched = all.filter(reply => !reply.review && reply.matched !== false);
+    return { held:all.length - matched.length, human:matched.filter(row => row.human),
+      bounced:matched.some(row => row.type === "bounce") };
+  }
+  for (const { packet, verifiedAt } of roots) {
+    const { id, accountId, contactId, productId, channel, campaign } = packet;
+    if (!verifiedAt || !contactId) continue;
+    const first = messages(id);
+    const reached = responseBase(true,true,first.bounced,false);
+    const group: ResponseThread = { verifiedAt, channel, recipient:contactId, bounced:!reached, held:first.held,
+      first:first.human, subsequent:[] };
+    conversations.push(group);
+    if (!reached) continue;
+    const queue = [id];
+    for (const parent of queue) {
+      for (const { packet:answer } of repliesTo.get(parent) ?? []) {
+        if (answer.contactId !== contactId || answer.accountId !== accountId || answer.channel !== channel ||
+          answer.productId !== productId || answer.campaign !== campaign) continue;
+        const next = messages(answer.id);
+        group.held += next.held;
+        if (!followUpResponse(reached,next.bounced)) continue;
+        for (const human of next.human) group.subsequent.push(human);
+        queue.push(answer.id);
+      }
+    }
+  }
+  return conversations;
+}
+
+export function audience(threads: ResponseThread[]) {
+  const recipients = new Set<string>(), responders = new Set<string>(), positive = new Set<string>();
+  const humanReplySources = { gmail:0, "owner-export":0, manual:0, simulated:0, unrecorded:0 };
+  let directHumanReplies = 0, followUpHumanReplies = 0, ambiguousReplies = 0, bounced = 0;
+  for (const { recipient, bounced:failed, held, first, subsequent } of threads) {
+    ambiguousReplies += held;
+    if (failed) { bounced++; continue; }
+    recipients.add(recipient);
+    directHumanReplies += first.length;
+    followUpHumanReplies += subsequent.length;
+    for (const reply of [...first,...subsequent]) {
+      humanReplySources[reply.simulated ? "simulated" : reply.origin ?? "unrecorded"]++;
+      responders.add(recipient);
+      if (reply.type === "positive") positive.add(recipient);
+    }
+  }
+  const rate = responseBps(responders.size,recipients.size);
+  const positiveRate = responseBps(positive.size,recipients.size);
   const reportable = recipients.size > 0 && ambiguousReplies === 0;
   return {
-    delivered: recipients.size, replies: responders.size, positive: positive.size, bounced, humanReplies, ambiguousReplies,
-    responseBps: rate, positiveBps: positiveRate,
-    measuredResponseBps: reportable ? rate : null, measuredPositiveBps: reportable ? positiveRate : null,
+    delivered:recipients.size, replies:responders.size, positive:positive.size, bounced, ambiguousReplies,
+    humanReplies:directHumanReplies + followUpHumanReplies, directHumanReplies, followUpHumanReplies, humanReplySources,
+    responseBps:rate, positiveBps:positiveRate,
+    measuredResponseBps:reportable ? rate : null, measuredPositiveBps:reportable ? positiveRate : null,
   };
 }
 
@@ -205,7 +252,7 @@ export function snapshot(tables: Tables, productId: string, at: number, simulate
   }
   function measures(rows: Action[]) {
     const cohort = rows.filter(row => row.packet.productId === productId && row.verifiedAt && eligible.has(row.packet.id));
-    return { ...audience(cohort, threads), ...spending(rows, cohort, at, observed) };
+    return { ...audience(responseThreads(cohort, threads)), ...spending(rows, cohort, at, observed) };
   }
   const stopped = contacts.filter(row => isSuppressed(tables, row.profiles)).length;
   const value = (name: string) => results.filter(row => row.event === name).reduce((total, row) => total + (row.valueCents ?? 0), 0);
@@ -235,7 +282,7 @@ export function snapshot(tables: Tables, productId: string, at: number, simulate
   return {
     product: brief.name, motion: brief.target?.name ?? brief.motion ?? "product", simulated, asOf: new Date(at).toISOString(),
     audiences, analytics,
-    metricNote: "Use measuredSpendCents, measuredResponseBps and measuredPositiveBps for reporting. Paid costs use the higher of a reviewed invoice and eligible delivery costs. Ad impressions and clicks require a reviewed statement. Channel impressions and clicks sum reported observations only. Check unmeasuredPlacements for missing paid reports. Inspect ad-results for statement coverage and unbound history. Legacy spendCents uses the authorization for missing costs. Legacy responseBps and positiveBps are raw ratios. Budget exposure includes holds and the higher of authorized and measured cost per confirmed placement. Use latestVideo for a single video observation per channel and impressions for reported delivery. Legacy channel views may include impressions.",
+    metricNote: "Use measuredSpendCents, measuredResponseBps and measuredPositiveBps for reporting. Paid costs use the higher of a reviewed invoice and eligible delivery costs. Ad impressions and clicks require a reviewed statement. Channel impressions and clicks sum reported observations only. Check unmeasuredPlacements for missing paid reports. Inspect ad-results for statement coverage and unbound history. Legacy spendCents uses the authorization for missing costs. Legacy responseBps and positiveBps are raw ratios. Budget exposure includes holds and the higher of authorized and measured cost per confirmed placement. Use latestVideo for a single video observation per channel and impressions for reported delivery. Legacy channel views may include impressions. Response rates combine sources. Check humanReplySources for Gmail thread reads, owner-reviewed exports, manual reports, simulations and historical replies with unrecorded origin.",
     totals: {
       sent: outgoing.length, ...measures(all), stopped,
       revenueCents: value("sale") - value("refund"), committedCents: opportunities.filter(row => row.stage === "committed").reduce((sum,row) => sum + row.cents, 0),

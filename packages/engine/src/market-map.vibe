@@ -1,19 +1,20 @@
 // spec/engine/index.md, "Story: Research markets"
 import { Schema as S } from "effect";
-import { freshObservation, marketEvidence, marketFit } from "../gen/engine.ts";
+import { freshObservation, marketAffiliation, marketEvidence, marketFit } from "../gen/engine.ts";
 import { currentResearch, usableRead } from "./agents.vibe";
 import { active } from "./authority.vibe";
-import { canonical, day, isSuppressed, links } from "./contacts.vibe";
+import { canonical, day, excluded, excludesEmployer, isSuppressed, links } from "./contacts.vibe";
 import type { Workspace } from "./engine.vibe";
 import { fingerprint, requireThat } from "./ledger.vibe";
-import { label, type Contact, type Tables } from "./records.vibe";
+import { id, label, type Contact, type Tables } from "./records.vibe";
+import { crmSelection } from "./targets.vibe";
 
 const phrase = label.check(S.isBetweenLength(2, 120), S.isPattern(/^[\p{L}\p{N}][\p{L}\p{N} .,'’&()+#-]*$/u));
 const domain = S.String.check(S.isMaxLength(253), S.isPattern(/^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/i));
 const company = S.Struct({ name: phrase, domain });
 const list = S.Array(phrase).check(S.isBetweenLength(1, 8));
 const query = S.Struct({
-  segment: phrase, goal: label, markets: list, titles: list,
+  segment: phrase, audienceId: S.optionalKey(id), goal: label, markets: list, titles: list,
   matchTerms: S.optionalKey(list), exclusions: S.optionalKey(list),
   maxAgeDays: S.optionalKey(S.Int.check(S.isBetween({ minimum: 1, maximum: 90 }))),
   companies: S.Array(company).check(S.isBetweenLength(1, 20)),
@@ -36,6 +37,8 @@ export function criteria(input: unknown, brief: Brief) {
   const selected = companies.map(row => ({ ...row, domain: row.domain.toLowerCase() }));
   requireThat(new Set(selected.map(row => row.domain)).size === selected.length && selected.every(row =>
     !blocked.test(row.domain) && URL.parse("https://" + row.domain)?.hostname === row.domain), "Use distinct first-party company domains");
+  requireThat(new Set(selected.map(target => employerHost(target.domain))).size === selected.length,
+    "Use one company domain per employer, either the bare host or its www alias");
   for (const values of [[segment], markets, titles, matchTerms, exclusions, ...selected.map(row => [row.name])]) {
     requireThat(new Set(values.map(fold)).size === values.length && values.every(value => visible(value) &&
       /\p{L}/u.test(value) && !/^(?:(?:any|all)(?: |$)|(?:everyone|anyone|contacts|people|employees|unknown)$)/u.test(fold(value))),
@@ -43,7 +46,9 @@ export function criteria(input: unknown, brief: Brief) {
   }
   requireThat(visible(goal), "Use a non-sensitive business goal");
   const negatives = [...new Set([...(brief.exclusions ?? []), ...exclusions])];
-  return { segment, goal, markets, titles, matchTerms, maxAgeDays, companies: selected, negatives, exclusions };
+  // spec/engine/index.md, "Test several audience hypotheses for the same product"
+  const selection = crmSelection(brief, segment, parsed.value.audienceId);
+  return { segment, selection, goal, markets, titles, matchTerms, maxAgeDays, companies: selected, negatives, exclusions };
 }
 type Query = ReturnType<typeof criteria>;
 
@@ -74,18 +79,29 @@ function profile(channel: string, raw: string, target: Company) {
   if (slug(handle) === slug(brand) || slug(handle) === slug(target.name)) return url.href;
 }
 
-function crm(tables: Tables, rows: Contact[], target: Company, segment: string) {
+// spec/engine/index.md, "Shortlist companies from current first-party observations"
+const employerHost = (host: string) => host.toLowerCase().replace(/^www\./u, "");
+
+function manualAffiliation(row: Contact, domain: string) {
+  const domains = Object.values(row.profiles).flatMap(value => {
+    const address = /@([a-z0-9.-]+)>?$/iu.exec(value);
+    return address && !value.startsWith("@") ? [address[1].toLowerCase()] : [];
+  });
+  if (domains.length) return domains.every(host => host === domain);
+  return row.sources.length > 0 && row.sources.every(url => publicPage(url)?.hostname === domain);
+}
+
+// spec/engine/index.md, "Import a reviewed list of professional contacts"
+function crm(tables: Tables, rows: Contact[], target: Company, selection: Query["selection"]) {
+  const host = employerHost(target.domain);
   const members = rows.filter(row => {
     if (!same(row.company, target.name) || row.banned || row.minor || isSuppressed(tables, row.profiles)) return false;
-    const domains = Object.values(row.profiles).flatMap(value => {
-      const address = /@([a-z0-9.-]+)>?$/iu.exec(value);
-      return address && !value.startsWith("@") ? [address[1].toLowerCase()] : [];
-    });
-    if (domains.length) return domains.every(host => host === target.domain);
-    return row.sources.length > 0 && row.sources.every(url => publicPage(url)?.hostname === target.domain);
+    return marketAffiliation(!!row.csvOrigin, employerHost(row.csvOrigin?.employerDomain ?? ""), host,
+      !row.csvOrigin && manualAffiliation(row, target.domain));
   });
   const roles = [...new Set(members.map(row => row.role))].sort();
-  return { total: members.length, inSegment: members.filter(row => same(row.segment, segment)).length,
+  return { total: members.length, inSegment: members.filter(row =>
+    selection.campaign ? row.segment === selection.segment : same(row.segment, selection.segment)).length,
     byRole: roles.map(role => ({ role, count: members.filter(row => row.role === role).length })) };
 }
 
@@ -169,8 +185,8 @@ function assess(target: Company, filter: Query, pages: Page[], owners: Map<strin
   const markets = filter.markets.filter(value => seen("market", value));
   const terms = filter.matchTerms.filter(value => seen("term", value));
   const exclusions = filter.negatives.filter(value => {
-    const metadata = [target.name, target.domain, filter.segment, ...filter.titles, ...filter.markets];
-    return withheld.has(value) || metadata.some(item => same(item, value)) ||
+    const metadata = [target.name, target.domain, filter.segment, filter.selection.segment, ...filter.titles, ...filter.markets];
+    return withheld.has(value) || excludesEmployer(target.domain, value) || metadata.some(item => same(item, value)) ||
       cited.some(hit => hit.kind === "exclusion" && hit.phrase === value);
   });
   const stale = observations.some(row => row.status !== "current");
@@ -216,10 +232,10 @@ function build(workspace: Workspace, productId: string, input: unknown) {
       owners.set(key, (owners.get(key) ?? new Set<string>()).add(group.target.domain));
     }
   }
-  const contacts = tables.contacts.list();
+  const contacts = tables.contacts.list().filter(row => !excluded(tables, productId, row));
   const companies = [...groups.values()].map(({ target, pages }) => {
     pages.sort((a, b) => b.row.at - a.row.at || a.source.url.localeCompare(b.source.url));
-    return { ...assess(target, filter, pages, owners, tables), crm: crm(tables, contacts, target, filter.segment) };
+    return { ...assess(target, filter, pages, owners, tables), crm: crm(tables, contacts, target, filter.selection) };
   });
   const count = (decision: string) => companies.filter(row => row.decision === decision).length;
   const rollup = {
@@ -233,11 +249,11 @@ function build(workspace: Workspace, productId: string, input: unknown) {
   };
   const { segment, goal, markets, matchTerms, titles, exclusions, maxAgeDays } = filter;
   const request = { segment, goal, markets, matchTerms, titles, ...(exclusions.length ? { exclusions } : {}),
-    maxAgeDays, companies: filter.companies };
+    maxAgeDays, companies: filter.companies, ...(filter.selection.campaign ? { audienceId: filter.selection.segment } : {}) };
   const expiresAt = companies.flatMap(row => row.observations.flatMap(source => source.expiresAt ?? [])).sort()[0] ?? null;
   return {
     productId, briefVersion: version, simulated, asOf: new Date(now).toISOString(), expiresAt,
-    query: request, briefExclusions: (brief.exclusions ?? []).map(exclusionLabel), rollup, companies,
+    query: request, crmSelection: filter.selection, briefExclusions: (brief.exclusions ?? []).map(exclusionLabel), rollup, companies,
     digest: fingerprint({ productId, version, simulated, request, companies }),
     review: "Check quoted observations and organization links manually. Search proposals are scoped to one domain and selected titles. No identity or outreach permission is inferred.",
   };

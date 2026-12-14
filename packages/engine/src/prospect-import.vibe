@@ -1,14 +1,14 @@
 // spec/engine/index.md, "Story: Qualify companies and introductions"
 module impl {
   import { Schema as S } from "effect";
-  import { freshObservation, prospectBatch } from "../gen/engine.ts";
+  import { employerCheckable, freshObservation, prospectBatch } from "../gen/engine.ts";
   import { active } from "./authority.vibe";
-  import { day, excluded, routes } from "./contacts.vibe";
+  import { day, domainRules, employerDomain as domain, excluded, personalMail as personal, privateEmployerHost as privateHost, professionalLabel as professional, routes, sensitiveProfessional as sensitive } from "./contacts.vibe";
   import type { Workspace } from "./engine.vibe";
   import { fingerprint, requireThat } from "./ledger.vibe";
   import { prospectCsv } from "./prospect-csv.vibe";
   import { amount, id, label, role, type prospect, type Tables } from "./records.vibe";
-  import { rosterInTransaction } from "./roster.vibe";
+  import { rosterInTransaction, segmentHold } from "./roster.vibe";
 
   const terms = S.Array(label).check(S.isBetweenLength(1, 100));
   const request = S.Struct({
@@ -28,25 +28,15 @@ module impl {
   type Prospect = typeof prospect.Type;
   type Decision = ReturnType<typeof rosterInTransaction>["rows"][number];
   type Row = { row: number; status: Decision["status"] | "filtered"; reason?: string; id?: string; channels?: string[] };
-  type Member = { row: Row; contact: Prospect; identity: string };
+  type Member = { row: Row; contact: Prospect; identity: string; employerDomain?: string };
   type Group = { keys: Set<string>; members: Member[] };
 
   const fold = (value: string) => value.normalize("NFKC").toLowerCase().trim().replace(/\s+/gu, " ");
-  const personal = /(?:^|\.)(?:gmail\.com|googlemail\.com|outlook\.com|hotmail\.com|live\.com|icloud\.com|me\.com|aol\.com|protonmail\.com|proton\.me|yahoo\.[a-z.]+|mail\.com|fastmail\.com|gmx\.[a-z.]+)$/iu;
-  const privateHost = /(?:^|\.)(?:craigslist\.(?:org|com)|local|localhost|internal|onion|lan|home|arpa|invalid)$/iu;
-  const sensitive = /\b(?:minor|under[ -]?18|high school|teenager|children|child|religion|ethnicity|racial|political affiliation|union membership|sexual orientation|health status|patient|disability|diagnosis)\b/iu;
-  const domain = /^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/iu;
   class Invalid extends Error {}
   class Restricted extends Invalid {}
 
   function check(ok: unknown, message: string): asserts ok {
     if (!ok) throw new Invalid(message);
-  }
-
-  function professional(value: string) {
-    const normal = value.normalize("NFKC");
-    return normal.length <= 320 && /\p{L}/u.test(normal) && !/^[=+\-@]|[<>\p{Cc}\p{Cf}@]|:\/\/|(?:\d[ .()-]*){8}/u.test(normal)
-      && !/^(?:unknown|n\/a|none|null|private|redacted|unavailable)$/iu.test(normal);
   }
 
   function employer(fields: Map<string, string>) {
@@ -63,7 +53,7 @@ module impl {
     return name;
   }
 
-  function convert(fields: Map<string, string>, input: Request, apollo: boolean, tables: Tables): Prospect {
+  function convert(fields: Map<string, string>, input: Request, apollo: boolean, tables: Tables) {
     const { defaults } = input;
     if (fields.has("restrictions") || /unsub|opt[ _-]*out|do[ _-]*not|not[ _-]*interested|bad[ _-]*data|bounc|suppress|restrict|disqualif/iu.test(fields.get("stage") ?? "")) {
       throw new Restricted("Withhold restricted, opted-out or bounced records");
@@ -116,17 +106,18 @@ module impl {
       check(/^[a-z0-9_-]{3,80}$/iu.test(person), "Check Apollo person ID");
       profiles.apollo = person;
     }
-    if (!host && tables.products.get(input.productId).brief.exclusions?.some(item => domain.test(item.trim().replace(/^@/u, "")))) {
+    if (!employerCheckable(true, !!host, domainRules(tables.products.get(input.productId).brief.exclusions))) {
       throw new Invalid("Supply the employer domain to check brief exclusions");
     }
     if (excluded(tables, input.productId, { name, company, segment, title, industry, profiles, domain: host })) {
       throw new Restricted("Excluded by the current product brief");
     }
-    return {
+    const contact: Prospect = {
       id: "csv-" + fingerprint([input.productId, routes(profiles).sort()]), name, company, segment, role: chosen.value, timeZone,
       ...(title ? { title } : {}), ...(industry ? { industry } : {}), profiles, sources: [source],
       basis: "research", minor: false, banned: false, fit: { audience: false, market: false, stage: false, size: false },
     };
+    return { contact, employerDomain:host };
   }
 
   function selected(contact: Prospect, filters: Request["filters"]) {
@@ -134,9 +125,9 @@ module impl {
     return matches(filters?.companies, contact.company) && matches(filters?.segments, contact.segment) && matches(filters?.roles, contact.role);
   }
 
-  function group(groups: Group[], row: Row, contact: Prospect) {
+  function group(groups: Group[], row: Row, contact: Prospect, employerDomain?: string) {
     const keys = routes(contact.profiles).sort();
-    const member = { row, contact, identity: fingerprint({ ...contact, profiles: keys }) };
+    const member = { row, contact, employerDomain, identity: fingerprint({ ...contact, profiles: keys, employerDomain }) };
     const matches = groups.filter(item => keys.some(key => item.keys.has(key)));
     for (const item of matches) groups.splice(groups.indexOf(item), 1);
     groups.push({ keys: new Set([...keys, ...matches.flatMap(item => [...item.keys])]),
@@ -153,7 +144,7 @@ module impl {
     row.reason = item.status === "alias" ? "Review existing aliases before importing" :
       item.status === "conflict" ? "Check the existing record and conflicting fields" :
         item.status === "restricted" ? "Withhold the restricted or suppressed recipient" :
-          item.reason === "Invalid time zone" ? item.reason : "Check contact fields against the roster contract";
+          item.reason === "Invalid time zone" || item.reason === segmentHold ? item.reason : "Check contact fields against the roster contract";
   }
 
   function prepare(csv: ReturnType<typeof prospectCsv>, input: Request, tables: Tables) {
@@ -162,10 +153,10 @@ module impl {
       const row: Row = { row: index + 2, status: "invalid" };
       try {
         check(fields, "Match the header's column count. Quote embedded commas");
-        const contact = convert(fields, input, csv.apollo, tables);
+        const { contact, employerDomain } = convert(fields, input, csv.apollo, tables);
         row.status = selected(contact, input.filters) ? "new" : "filtered";
         row.channels = Object.keys(contact.profiles).filter(key => key !== "apollo");
-        group(groups, row, contact);
+        group(groups, row, contact, employerDomain);
       } catch (error) {
         if (!(error instanceof Invalid)) throw error;
         row.status = error instanceof Restricted ? "restricted" : "invalid";
@@ -211,7 +202,15 @@ module impl {
       const contacts = candidates.map(group => group.members[0].contact);
       const roster = contacts.length ? rosterInTransaction(w, productId, { contacts }) : undefined;
       for (const item of roster?.rows ?? []) {
-        candidates[item.row - 1].members.forEach(({ row }, index) => decision(item, row, index > 0));
+        const { members } = candidates[item.row - 1];
+        const origin = item.status === "duplicate" && tables.contacts.get(members[0].contact.id).csvOrigin;
+        if (origin && origin.employerDomain !== members[0].employerDomain) {
+          for (const {row} of members) {
+            row.status = "conflict";
+            row.reason = origin.employerDomain ? "Check the recorded employer domain before importing" :
+              "Verify the missing employer in contact-review with operation employer before reimporting";
+          }
+        } else members.forEach(({ row }, index) => decision(item, row, index > 0));
       }
       const eligible = rows.filter(row => row.status === "new").length;
       const rejected = rows.filter(row => !["new", "duplicate", "filtered"].includes(row.status)).length;
@@ -236,10 +235,17 @@ module impl {
         }));
         reviews.put(preview, { input: identity, reviewer, at, added, observedOn: input.observedOn, digest: csv.digest,
           roster: roster.preview, records }, at, "reviewed professional CSV");
+        // spec/engine/index.md, "Import a reviewed list of professional contacts"
+        for (const {members:[member]} of candidates) {
+          if (member.row.status !== "new") continue;
+          const row = tables.contacts.get(member.contact.id);
+          const csvOrigin = { receipt:preview, ...(member.employerDomain ? {employerDomain:member.employerDomain} : {}) };
+          tables.contacts.put(row.id,{...row,csvOrigin},at,"bound reviewed CSV origin");
+        }
       }
       return { ...scope, preview, canCommit, committed: !!reviewer, replay: false, added, rows, aliases, holds };
     });
   }
-}
 
+}
 export { prospectImport } from impl;

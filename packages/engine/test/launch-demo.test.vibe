@@ -10,12 +10,13 @@
 // spec/engine/index.md, "Story: Attribute replies and honor opt-outs"
 // spec/engine/index.md, "Story: Measure acquisition"
 module t {
+  import { createRequire as __createRequire } from "node:module";
+  import { pathToFileURL as __pathToFileURL } from "node:url";
   import { execFile } from "node:child_process";
   import { mkdtempSync, readFileSync, readdirSync, rmSync, statSync } from "node:fs";
   import { tmpdir } from "node:os";
   import { dirname, join } from "node:path";
-  import { createRequire } from "node:module";
-  import { fileURLToPath, pathToFileURL } from "node:url";
+  import { fileURLToPath } from "node:url";
   import { promisify } from "node:util";
   import { Schema as S } from "effect";
   import { expect, test } from "vitest";
@@ -24,17 +25,17 @@ module t {
   import { outcomes } from "../src/outcomes.vibe";
   import { amount, id } from "../src/records.vibe";
 
-  export function run(moduleUrl: string) {
+  export function register(__metaUrl: string) {
+    const __vibeReg = __pathToFileURL(__createRequire(__metaUrl).resolve("vibelang/register")).href;
     const execute = promisify(execFile);
-    const cli = fileURLToPath(new URL("../src/main.vibe", moduleUrl));
-    const vibelangRegister = pathToFileURL(createRequire(moduleUrl).resolve("vibelang/register")).href;
+    const cli = fileURLToPath(new URL("../src/main.vibe", __metaUrl));
     const location = S.decodeUnknownSync(S.Struct({
       db: S.String, dashboard: S.String, actionId: id, product: id, audit: S.Struct({ events: amount }),
     }));
 
     test("launches a single reviewed pilot, reopens the sale and refuses outreach after STOP", async () => {
       const folder = mkdtempSync(join(tmpdir(), "launch-test-"));
-      const launch = (...args: string[]) => execute(process.execPath, ["--import", vibelangRegister, cli, "demo-launch", "--out", folder, ...args], {
+      const launch = (...args: string[]) => execute(process.execPath, ["--import", __vibeReg, cli, "demo-launch", "--out", folder, ...args], {
         env: { ...process.env, APOLLO_BASE_URL: "", MAIL_BASE_URL: "" },
       });
       try {
@@ -104,7 +105,7 @@ module t {
     // spec/engine/index.md, "Story: Rehearse a channel in the browser"
     test("explains each available interface and its evidence without opening a workspace", async () => {
       const read = async (...args:string[]) => {
-        const {stdout} = await execute(process.execPath, ["--import", vibelangRegister, cli, ...args]);
+        const {stdout} = await execute(process.execPath, ["--import", __vibeReg, cli, ...args]);
         const data:unknown = JSON.parse(stdout);
         return data;
       };
@@ -122,11 +123,18 @@ module t {
         if (["craigslist","hackernews"].includes(row.channel)) {
           expect(row).toMatchObject({ mode:"research only", commands:["research"], privateHandoffKinds:[] });
         }
-        if (row.channel.endsWith("-ads")) expect(row.commands).toEqual(["distribution","action","reconcile","ad-results","paid-close","allocation"]);
+        if (row.channel.endsWith("-ads")) expect(row.commands).toEqual(["distribution","action","reconcile","ad-results","paid-close","allocation","economics"]);
         if (row.channel === "newswire") expect(row.commands).toContain("paid-close");
+        if (!row.channel.endsWith("-ads")) expect(row.commands).not.toContain("economics");
+        if (row.privateHandoffKinds.includes("message")) expect(row.commands).toContain("inbox-import");
         if (row.channel === "partners" || row.channel === "creators") expect(row.commands).toContain("field-proof");
       }
       expect(entries.filter(row => row.mode === "reviewed provider post")).toHaveLength(10);
+      expect(entries.filter(row => row.commands.includes("continue-reel")).map(row => row.channel)).toEqual(["instagram"]);
+      expect(entries.find(row => row.channel === "events")?.commands).toContain("event-watch");
+      expect(entries.find(row => row.channel === "research")?.commands).toContain("event-watch");
+      expect(entries.find(row => row.channel === "crm")?.commands).toEqual(expect.arrayContaining(["contact-review","inbox-import","agenda"]));
+      expect(entries.find(row => row.channel === "chatgpt")?.commands).toContain("assistant-offer");
       expect(entries.find(row => row.channel === "linkedin")?.commands).toContain("member-share");
       expect(entries.find(row => row.channel === "instagram")?.commands).toContain("community-pull");
       expect(entries.find(row => row.channel === "facebook")?.localServices).toContain("page-reels");
@@ -137,7 +145,9 @@ module t {
       await expect(read("channels","imaginary")).rejects.toThrow("Choose a channel");
       await expect(read("interfaces","x","extra")).rejects.toThrow("at most one channel");
     }, 30_000);
+
   }
 }
-import { run } from t;
-run(import.meta.url);
+
+import { register } from t;
+register(import.meta.url);

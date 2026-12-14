@@ -16,8 +16,8 @@ module t {
   import { jobWatch } from "../src/job-watch.vibe";
   import { inspectOpportunity, motionExamples } from "../src/vertical.vibe";
 
-  export function register(metaUrl: string) {
-    const sample: unknown = JSON.parse(readFileSync(new URL("../../../examples/motions/watch.json", metaUrl), "utf8"));
+  export function register(__metaUrl: string) {
+    const sample: unknown = JSON.parse(readFileSync(new URL("../../../examples/motions/watch.json", __metaUrl), "utf8"));
     const product = (motion: string) => ({ brief: {
       id: motion, motion, name: "Engineering watch", description: "Review technical roles.",
       audience: "Hiring teams", url: "https://lab.example/", markets: ["Remote"], goals: ["Review a role"], channels: ["research"],
@@ -92,6 +92,7 @@ module t {
     }, 60_000);
 
     // spec/engine/index.md, "Story: Plan a launch"
+    // spec/engine/index.md, "An excluded posting stays excluded and keeps its opening across revisions"
     it("shares board scans and binds a selected opening to its single or explicitly chosen campaign", async () => {
       const audiences = ["teams", "studios"].map(name => ({
         id: name, campaign: "pilot-" + name, audience: name, hypothesis: "Find suitable roles", channels: ["research"], successMetric: "outcome",
@@ -110,6 +111,17 @@ module t {
       expect(w.run("agency", "opportunity", selected.opportunity)).toMatchObject({ row: { campaign: choice.campaign, stage: "research" } });
       expect(await jobWatch(w, "agency", choice)).toMatchObject({ existingId: selected.opportunity.id, opportunity: null });
       await expect(jobWatch(w, "agency", { ...select, campaign: "pilot-studios" })).rejects.toThrow(/another campaign/);
+      const { role } = selected.opportunity.details;
+      const details = { motion: "recruit", role: { title: role.title, url: role.applyUrl, open: true } };
+      const alias = { id: "manual", campaign: "pilot-studios", details, evidence: "Reviewed the public application route" };
+      w.run("agency", "opportunity", { ...alias, id: "empty", details: { motion: "recruit" } });
+      const before = w.store.verify();
+      expect(() => w.run("agency", "opportunity", alias)).toThrow(/another campaign/);
+      expect(() => w.run("agency", "opportunity", { ...alias, id: "empty" })).toThrow(/another campaign/);
+      expect(() => w.run("agency", "opportunity", { ...alias, campaign: choice.campaign })).toThrow(/existing watched opportunity/);
+      expect(w.run("agency", "opportunity-history", { id: "empty" })).toHaveLength(1);
+      expect(await jobWatch(w, "agency", choice)).toMatchObject({ existingId: selected.opportunity.id, opportunity: null });
+      expect(w.store.verify()).toEqual(before);
     }, 60_000);
 
     it("keeps an incomplete board on hold and records each changed fact, closure and confirmed absence only once", async () => {
@@ -419,5 +431,4 @@ module t {
 }
 
 import { register } from t;
-
 register(import.meta.url);

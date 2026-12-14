@@ -1,7 +1,6 @@
 // spec/engine/index.md, "Story: Measure acquisition"
 // spec/engine/index.md, "Size a trial budget from mature, independent results"
 // spec/engine/marketingPolicy.md, "Story: Cap payouts and deals"
-
 module impl {
   import { Schema as S } from "effect";
   import {
@@ -96,7 +95,7 @@ module impl {
 
   export function allocation(w: Workspace, productId: string, value: unknown) {
     const { campaign } = parse(request, value);
-    return w.store.transaction(() => {
+    const read = () => {
       const tables = w.tables(productId);
       const now = w.now();
       const product = tables.products.get(productId);
@@ -225,8 +224,9 @@ module impl {
           stopRateBps: health.contactedCount ? up(health.stoppedCount, health.contactedCount, 10000) : null },
         note: "This trial starts at zero incremental spend. Campaigns share product headroom. Never add their proposals together. Verify every new placement independently. Historical attribution does not predict lift.",
       };
-    });
+    };
+    return w.store.db.isTransaction ? read() : w.store.transaction(read);
   }
-}
 
+}
 export { allocation } from impl;

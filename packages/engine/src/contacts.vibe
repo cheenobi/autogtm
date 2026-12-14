@@ -1,9 +1,13 @@
 import { Schema as S } from "effect";
-import { aliasSuppressed, contactReview, eligiblePermission, freshObservation, eligibleLead, fitPoints, humanReply, mayOwn, permittedRoute, suppress, touchAllowed } from "../gen/engine.ts";
+import { aliasSuppressed, contactReview, correctAudience, correctedFit, correctedScope, eligiblePermission, employerCheckable, employerCorrection, employerProof, freshObservation, eligibleLead, fitCurrent, fitDecision, fitPoints, humanReply, mayOwn, messageFit, observedOrigin, permittedRoute, researchProvenance, researchRenewed, suppress, touchAllowed } from "../gen/engine.ts";
 import { craigslistOutboundAllowed, effectiveGmailDailyCap, canDispatchLocalGmail, shouldSuppressFromGmailPoll } from "../gen/engine__marketingPolicy.ts";
-import { classifyReply } from "./inbound.vibe";
+import { replySignals } from "./inbound.vibe";
 import { decode, fingerprint, parse, requireThat } from "./ledger.vibe";
-import { id, label, permissionScope, prospect, replyInput, type Action, type Contact, type Tables } from "./records.vibe";
+import { id, label, permissionScope, prospect, replyInput, type Action, type Contact, type Experiment, type Tables } from "./records.vibe";
+import { publicUrl, restrictedResearchHost } from "./research.vibe";
+import { currentBrief, revisionHash } from "./revisions.vibe";
+import { parseSource } from "./strategy.vibe";
+import { mappedSegment } from "./targets.vibe";
 
 export function links(value:string) {
   return value.normalize("NFKC").replaceAll(/\p{Cf}/gu, "").match(/(?:https?:\/\/|www\.|record:)[^\s<>"']+|(?<![@\w.-])(?:[\p{L}\p{N}-]+\.)+[\p{L}]{2,63}(?:\/[^\s<>"']*)?/giu) ?? [];
@@ -106,12 +110,14 @@ export function isSuppressed(tables: Tables, profiles: Record<string, string>) {
 // spec/engine/index.md, "Story: Freeze and isolate products"
 export function linkAliases(tables: Tables, profiles: Record<string, string>, at: number, reason?: string) {
   const keys = [...linkedKeys(tables, profiles)].sort();
-  const prior = keys.map(key => tables.suppressed.find(key)).find(Boolean);
+  const history = keys.map(key => tables.suppressed.find(key));
+  const prior = history.find(item => item?.reason === "minor") ?? history.find(Boolean);
+  const retained = prior?.reason === "minor" && reason !== "erased" ? "minor" : reason ?? prior?.reason ?? "restricted";
   for (const key of keys) {
     const before = tables.aliases.find(key);
     if (!before || before.keys.length !== keys.length) tables.aliases.put(key, { keys }, at, "link recipient routes");
     if (aliasSuppressed(!!tables.suppressed.find(key), keys.includes(key), !!reason || !!prior)) {
-      tables.suppressed.put(key, { at, reason:reason ?? prior?.reason ?? "restricted" }, at, "contact fence");
+      tables.suppressed.put(key, { at, reason:retained }, at, "contact fence");
     }
   }
 }
@@ -142,24 +148,49 @@ export function matchingContact(tables: Tables, profiles: Record<string, string>
   return tables.contacts.list().find(row => routes(row.profiles).some(key => keys.has(key)));
 }
 
+// spec/engine/index.md, "Import a reviewed list of professional contacts"
+export const personalMail = /(?:^|\.)(?:gmail\.com|googlemail\.com|outlook\.com|hotmail\.com|live\.com|icloud\.com|me\.com|aol\.com|protonmail\.com|proton\.me|yahoo\.[a-z.]+|mail\.com|fastmail\.com|gmx\.[a-z.]+)$/iu;
+export const privateEmployerHost = /(?:^|\.)(?:craigslist\.(?:org|com)|local|localhost|internal|onion|lan|home|arpa|invalid)$/iu;
+export const sensitiveProfessional = /\b(?:minor|under[ -]?18|high school|teenager|children|child|religion|ethnicity|racial|political affiliation|union membership|sexual orientation|health status|patient|disability|diagnosis)\b/iu;
+export function professionalLabel(value: string) {
+  const normal = value.normalize("NFKC");
+  return normal.length <= 320 && /\p{L}/u.test(normal) && !/^[=+\-@]|[<>\p{Cc}\p{Cf}@]|:\/\/|(?:\d[ .()-]*){8}/u.test(normal)
+    && !/^(?:unknown|n\/a|none|null|private|redacted|unavailable)$/iu.test(normal);
+}
+
+export const employerDomain = /^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/iu;
+export const domainRules = (rules?: readonly string[]) =>
+  !!rules?.some(value => employerDomain.test(value.normalize("NFKC").trim().replace(/^@/u,"")));
+const fold = (value:string) => value.trim().normalize("NFKC").toLowerCase();
+
+// spec/engine/index.md, "Import a reviewed list of professional contacts"
+// spec/engine/index.md, "Shortlist companies from current first-party observations"
+export function excludesEmployer(employer: string, value: string) {
+  const host = fold(employer).replace(/^www\./u, "");
+  const domain = fold(value).replace(/^@/u, "");
+  return host === domain || "www." + host === domain || host.endsWith("." + domain);
+}
+
 export function excluded(tables: Tables, productId:string,
   data:Pick<typeof prospect.Type, "company"|"name"|"profiles"> &
-    Partial<Pick<typeof prospect.Type,"segment"|"industry"|"title">> & {domain?:string}) {
+    Partial<Pick<Contact,"segment"|"industry"|"title"|"csvOrigin"|"audienceRepair">> & {domain?:string}) {
   const { exclusions } = tables.products.get(productId).brief;
   if (!exclusions?.length) return false;
-  const fold = (value:string) => value.trim().normalize("NFKC").toLowerCase();
-  const fields = [data.company, data.name, data.segment, data.industry, data.title, data.domain, ...Object.values(data.profiles)].map(v => v && fold(v));
+  const employer = data.csvOrigin ? data.csvOrigin.employerDomain : data.domain;
+  if (!employerCheckable(!!data.csvOrigin, !!employer, domainRules(exclusions))) return true;
+  const fields = [data.company, data.name, data.segment, data.industry, data.title, employer, ...Object.values(data.profiles)].map(v => v && fold(v));
   const domains = Object.values(data.profiles).flatMap(value => {
     if (address.test(value)) return [fold(value.split("@")[1])];
     const url = URL.parse(value);
     return url && /^https?:$/.test(url.protocol) ? [fold(url.hostname)] : [];
   });
-  if (data.domain) domains.push(fold(data.domain));
   const linkedin = data.profiles.linkedin && linkedinSlug(data.profiles.linkedin);
   return exclusions.some(value => {
     const rule = fold(value);
     const domain = rule.replace(/^@/, "");
-    return fields.includes(rule) || (!!linkedin && linkedinSlug(rule) === linkedin) ||
+    return fields.includes(rule) || (!!employer && excludesEmployer(employer, rule)) ||
+      (!!data.audienceRepair && fingerprint(rule) === data.audienceRepair.priorSegmentHash) ||
+      (!!linkedin && linkedinSlug(rule) === linkedin) ||
       domains.some(name => name === domain || name.endsWith("." + domain));
   });
 }
@@ -194,8 +225,232 @@ export function addContact(tables: Tables, productId: string, input: unknown, at
   return tables.contacts.put(data.id, { ...data, score, stage: "research", cents: 0, updated: at }, at, "sourced");
 }
 
+// spec/engine/index.md, "Unknown fit earns no credit and evidence comes before outreach"
+export const fitClaim = "Private professional fit review. ";
+const fitRequest = S.Struct({
+  operation:S.Literal("fit"), id, adultConfirmed:S.Literal(true), fit:prospect.fields.fit,
+  source:S.Struct({ url:label, observedOn:label }), reviewer:S.optionalKey(label), preview:S.optionalKey(id),
+});
+
+function supportedFit(tables: Tables, key: string, sequence: number) {
+  const entry = tables.attestations.find(key);
+  if (!entry || !sequence || tables.evidenceSequence("attestation", key) !== sequence) return false;
+  if (entry.url.startsWith("record:")) return true;
+  const page = publicUrl(entry.url);
+  if (!page) return false;
+  const latest = tables.research.find(fingerprint(page.href));
+  if (!latest) return true;
+  const capture = tables.evidenceSequence("capture", fingerprint(latest));
+  return latest.usable && !latest.error && !latest.supersededBy && researchRenewed(capture, sequence) &&
+    observedOrigin(tables.mode.get("clock").simulated, latest.origin ?? "unknown") &&
+    researchProvenance(latest.origin ?? "unknown", latest.requestedUrl === (latest.redirectedFrom?.[0] ?? latest.url), latest.finalUrl === latest.url) &&
+    new Date(latest.at).toISOString().slice(0,10) <= entry.observedOn;
+}
+
+const freshFit = (observedOn: string, at: number) => freshObservation(Date.parse(observedOn), at, 30 * day);
+
+export function currentFit(tables: Tables, productId: string, row: Contact, at: number) {
+  const review = row.fitReview;
+  return fitCurrent(row.fit.audience, row.fit.market, !!review,
+    !!review && currentBrief(tables.products.get(productId),review.briefHash),
+    !!review && supportedFit(tables, review.evidence, review.sequence), !!review && freshFit(review.observedOn, at));
+}
+
+export function fitBinding(row?: Contact): Pick<Action["packet"], "fitHash"> {
+  return row?.fitReview ? { fitHash:row.fitReview.preview } : {};
+}
+
+// spec/engine/index.md, "Story: Qualify companies and introductions"
+function reviewFit(tables: Tables, productId: string, value: unknown, at: number) {
+  const { id:key, fit, source, reviewer, preview:expected } = parse(fitRequest, value);
+  requireThat(!!reviewer === !!expected, "Supply the exact fit preview and reviewer together");
+  const row = tables.contacts.get(key);
+  const { brief, revision, paused } = tables.products.get(productId);
+  const operating = !paused && !tables.control.find("lockdown")?.locked;
+  const eligible = !row.banned && !row.minor && !isSuppressed(tables,row.profiles) && !excluded(tables,productId,row);
+  requireThat(operating && eligible, "Paused, suppressed or restricted contact fit review");
+  requireThat(!fit.audience || mappedSegment(brief, row.segment),
+    "Select a contact in a configured audience");
+  const { url, observedOn } = source;
+  checkSources([...row.sources,url],row.profiles);
+  const page = publicUrl(url);
+  requireThat((url.startsWith("record:") && brief.evidence?.includes(url)) ||
+    (page && !restrictedResearchHost(page.hostname) && !/[?#@]/u.test(url) && row.sources.includes(url)),
+  "Use this contact's public professional source or an approved brief record");
+  const briefHash = revisionHash(brief, revision);
+  const decision = fingerprint([productId, briefHash, tables.mode.get("clock").simulated, row,
+    tables.evidenceSequence("permission", key), fit, source]);
+  const support = (flag:boolean) => flag ? "supported" : "unconfirmed";
+  const claim = fitClaim + "Audience " + support(fit.audience) + ", market " + support(fit.market) +
+    ", stage " + support(fit.stage) + ", size " + support(fit.size) + ". Decision " + decision + ".";
+  const required = { ...source, claim };
+  parseSource({ id:"fit", ...required }, { recordRefs:brief.evidence });
+  requireThat(freshFit(observedOn, at), "Fit evidence must be from the last 30 UTC dates");
+  const evidence = fingerprint([url, observedOn, claim]);
+  const sequence = tables.evidenceSequence("attestation", evidence);
+  const supported = supportedFit(tables, evidence, sequence);
+  const pending = tables.actions.list().filter(action => action.packet.contactId === key &&
+    !["Confirmed","Cancelled"].includes(action.state.phase));
+  const inFlight = pending.some(action => counted(action));
+  const affected = pending.filter(action => action.packet.kind === "message");
+  const score = fitPoints(fit.audience, fit.market, fit.stage, fit.size, !!row.introduction, new Set(row.sources).size);
+  const canCommit = fitDecision(true, true, supported, operating, eligible, inFlight);
+  const preview = canCommit ? fingerprint({ decision, score, evidence, sequence,
+    affected:affected.map(action => [action.fingerprint,action.state.phase]) }) : null;
+  const result = { operation:"fit", preview, required, supported, inFlight, canCommit, heldMessages:affected.length,
+    previous:{fit:row.fit,score:row.score}, proposed:{fit,score}, permissionChanged:false };
+  if (!reviewer) return { ...result, committed:false };
+  requireThat(preview && fitDecision(expected === preview, !!reviewer, supported, operating, eligible, inFlight),
+    "Stale fit review, missing exact attestation or outstanding delivery");
+  const fitReview = { preview, reviewerHash:fingerprint(reviewer), at, briefHash, evidence, sequence, observedOn };
+  tables.contacts.put(key, { ...row, fit, score, fitReview, updated:at }, at, "operator reviewed professional fit");
+  return { ...result, committed:true };
+}
+
+// spec/engine/index.md, "Import a reviewed list of professional contacts"
+export const employerClaim = "Private employer verification. ";
+const employerRequest = S.decodeUnknownOption(S.Struct({
+  operation:S.Literal("employer"), id, adultConfirmed:S.Literal(true), employerDomain:label,
+  source:S.Struct({url:label, observedOn:label, claim:label}),
+  preview:S.optionalKey(id), reviewer:S.optionalKey(label),
+}), { onExcessProperty:"error" });
+const sharedEmployer = /(?:^|\.)(?:google\.com|forms\.gle|medium\.com|linktr\.ee|bit\.ly|tinyurl\.com|notion\.site|github\.io|vercel\.app|apollo\.io|substack\.com|typeform\.com)$/iu;
+const firm = (value: string) => fold(value).replace(/[^\p{L}\p{M}\p{N}+#&]+/gu, " ").trim();
+
+function reviewEmployer(tables: Tables, productId: string, value: unknown, at: number) {
+  const parsed = employerRequest(value);
+  requireThat(parsed._tag === "Some", "Give the existing CSV contact, adult confirmation, employer domain and exact dated public evidence");
+  const { id:key, employerDomain:host, source, reviewer, preview:expected } = parsed.value;
+  requireThat(!!expected === !!reviewer && (!reviewer || professionalLabel(reviewer)), "Supply the exact employer preview and a named reviewer together");
+  const row = tables.contacts.get(key);
+  const origin = row.csvOrigin;
+  requireThat(origin && origin.employerDomain === undefined && !row.employerReview, "Only a missing employer on a reviewed CSV origin can be verified");
+  const { brief, revision, paused } = tables.products.get(productId);
+  const { url, observedOn, claim } = source;
+  const page = publicUrl(url);
+  requireThat(host === fold(host) && !host.startsWith("www.") && employerDomain.test(host) &&
+    !personalMail.test(host) && !privateEmployerHost.test(host) && !sharedEmployer.test(host) && !restrictedResearchHost(host) &&
+    page && page.href === url && page.hostname.replace(/^www\./u, "") === host && !/[?#@]/u.test(url) &&
+    /^\/(?:(?:about(?:-us)?|company|careers|press|newsroom|overview)\/?)?$/iu.test(page.pathname),
+    "Use a direct public employer homepage or company page on the exact declared domain");
+  checkSources([...row.sources, url], row.profiles);
+  const csvOrigin = { receipt:origin.receipt, employerDomain:host };
+  const roots = [host, "www." + host].map(domain => new URL("https://" + domain).href);
+  const website = { name:row.company, company:row.company, domain:host, profiles:{ website:url, site:roots[0], url:roots[1] } };
+  const eligible = !paused && !tables.control.find("lockdown")?.locked && !row.minor && !row.banned &&
+    !isSuppressed(tables, row.profiles) && !excluded(tables, productId, { ...row, csvOrigin }) && !excluded(tables, productId, website) &&
+    ![url, ...roots].some(site => isSuppressed(tables, { website:site, site, url:site })) &&
+    [row.name,row.company,row.segment,row.title,row.industry].every(field => !field ||
+      (professionalLabel(field) && !sensitiveProfessional.test(fold(field).replace(/\s+/gu, " "))));
+  const email = row.profiles.email;
+  const emailHost = email && fold(email.split("@")[1] ?? "");
+  const compatible = !email || (address.test(email) && (emailHost === host || emailHost.endsWith("." + host)));
+  const pending = tables.actions.list().filter(item => item.packet.contactId === key &&
+    !["Confirmed","Cancelled"].includes(item.state.phase));
+  const routes = linkedKeys(tables, row.profiles);
+  const outstanding = pending.some(item => item.packet.kind !== "message" || counted(item)) ||
+    tables.contactTouches(item => !!item.packet.contactId && ["Reserved","Uncertain"].includes(item.state.phase) &&
+      routes.has(fingerprint(canonical(item.packet.channel, item.packet.target)))).length > 0;
+  const employer = firm(row.company);
+  const matches = !!employer && [employer, "about " + employer].includes(firm(claim)) && professionalLabel(claim);
+  requireThat(employerCorrection(!!origin, origin.employerDomain !== undefined, matches, compatible, eligible, outstanding),
+    "Verify the exact employer name and work address. Resolve pauses, exclusions, restrictions or outstanding delivery first");
+  const simulated = tables.mode.get("clock").simulated;
+  const latest = tables.research.find(fingerprint(url));
+  const canonicalPrefix = "Canonical URL declared as ";
+  requireThat(latest && latest.url === url && latest.usable && !latest.error && !latest.supersededBy && !latest.redirectedFrom?.length &&
+    observedOrigin(simulated, latest.origin ?? "unknown") &&
+    researchProvenance(latest.origin ?? "unknown", latest.requestedUrl === url, latest.finalUrl === url) &&
+    latest.facts.includes(claim) && !latest.facts.some(fact => fact.startsWith("Robots directives") ||
+      (fact.startsWith(canonicalPrefix) && publicUrl(fact.slice(canonicalPrefix.length))?.hostname.replace(/^www\./u,"") !== host)) &&
+    new Date(latest.at).toISOString().slice(0,10) === observedOn && latest.at <= at && freshFit(observedOn, at),
+    "Use a fresh, direct public observation with the exact dated employer fact");
+  const capture = fingerprint(latest);
+  const captured = tables.evidenceSequence("capture", capture);
+  requireThat(captured > 0, "Record a fresh employer observation");
+  const decision = fingerprint(["employer", productId, revisionHash(brief, revision), simulated, row, csvOrigin,
+    tables.evidenceSequence("permission", key), source, capture, captured, pending.map(item => [item.fingerprint,item.state])]);
+  const required = { url, observedOn, claim:employerClaim + "I independently confirmed the affiliation and domain. Decision " + decision + "." };
+  const evidence = fingerprint([url,observedOn,required.claim]);
+  const sequence = tables.evidenceSequence("attestation", evidence);
+  const witness = tables.attestations.find(evidence);
+  const supported = !!witness && professionalLabel(witness.reviewer) && witness.at <= at && witness.at >= latest.at;
+  const canCommit = employerProof(supported, freshFit(observedOn, at), captured, sequence, true, true);
+  const fit = { audience:false, market:false, stage:false, size:false };
+  const score = fitPoints(false,false,false,false,!!row.introduction,new Set(row.sources).size);
+  const proposed = { employerDomain:host, fit, score };
+  const preview = canCommit ? fingerprint({decision, proposed, evidence, sequence}) : null;
+  const result = { operation:"employer", required, preview, proposed, canCommit, needsFitReview:true, permissionChanged:false, heldMessages:pending.length };
+  if (!reviewer) return { ...result, committed:false };
+  requireThat(preview && employerProof(supported, freshFit(observedOn, at), captured, sequence, !!reviewer, expected === preview),
+    "Stale employer review or missing exact attestation");
+  const employerReview = { preview, reviewerHash:fingerprint(reviewer), at, capture, observedOn, evidence, sequence };
+  const updated = { ...row, csvOrigin, fit, score, employerReview, updated:at };
+  delete updated.fitReview;
+  tables.contacts.put(key, updated, at, "operator verified missing CSV employer");
+  return { ...result, committed:true };
+}
+
+// spec/engine/index.md, "Keep professional research separate from permission"
+export function audienceHistory(tables: Tables, actions: Action[]) {
+  const used = new Set([...actions.map(item => item.packet.contactId), ...tables.opportunities.list().map(item => item.contactId),
+    ...tables.qualifications.list().map(item => item.contactId)]);
+  const tracked = new Set(tables.analyticsSources.list().map(item => item.contactHash));
+  return (row: Contact) => row.stage !== "research" || !!row.cents || used.has(row.id) || tracked.has(fingerprint(row.id));
+}
+
+function routeMatches(row: Contact, approved: string | undefined, channel: string) {
+  return approved === channel || (approved === "email" && postal.has(channel) && !row.profiles[channel] && !!row.profiles.email);
+}
+
+export function compatibleAudience(row: Contact, audience: Experiment) {
+  const { scope } = row;
+  return !scope || ((!scope.campaign || scope.campaign === audience.campaign) &&
+    audience.channels.some(channel => routeMatches(row, scope.channel, channel)));
+}
+
+function reviewAudience(tables: Tables, productId: string, value: unknown, at: number) {
+  const { id:key, segment, campaign, preview:expected, reviewer } = parse(S.Struct({
+    operation:S.Literal("audience"), id, segment:id, campaign:id, adultConfirmed:S.Literal(true),
+    preview:S.optionalKey(id), reviewer:S.optionalKey(label),
+  }), value);
+  requireThat(!!reviewer === !!expected, "Supply the exact audience preview and reviewer together");
+  const row = tables.contacts.get(key);
+  const { brief, revision, paused } = tables.products.get(productId);
+  const chosen = brief.audiences?.find(item => item.id === segment && item.campaign === campaign);
+  const eligible = !paused && !tables.control.find("lockdown")?.locked && !row.banned && !row.minor &&
+    !isSuppressed(tables, row.profiles) && !excluded(tables, productId, row) && !excluded(tables, productId, { ...row, segment });
+  const unused = !audienceHistory(tables, tables.actions.list())(row);
+  const scope = row.scope;
+  const compatible = !!chosen && compatibleAudience(row, chosen);
+  requireThat(correctAudience(!mappedSegment(brief, row.segment), !!chosen, eligible, unused, compatible),
+    "Choose an exact audience and campaign for an unrestricted, unmapped contact without prior activity or a conflicting scope");
+  checkSources(row.sources, row.profiles);
+  const fit = { ...row.fit, audience:false };
+  const score = fitPoints(false, fit.market, fit.stage, fit.size, !!row.introduction, new Set(row.sources).size);
+  const proposed = { segment, campaign, fit, score };
+  const simulated = tables.mode.get("clock").simulated;
+  const needsScopedPermission = !row.permission || row.basis === "research" || !scope || scope.campaign !== campaign ||
+    (scope.expiresAt !== undefined && scope.expiresAt <= at) || (!simulated && !tables.permissions.find(key));
+  const preview = fingerprint(["audience", productId, revisionHash(brief, revision), simulated,
+    row, tables.evidenceSequence("permission", key), proposed, needsScopedPermission]);
+  const result = { operation:"audience", preview, proposed, permissionChanged:false, needsFitReview:true,
+    needsScopedPermission, previous:{ segment:row.segment, fit:row.fit, score:row.score } };
+  if (!reviewer) return { ...result, committed:false };
+  requireThat(contactReview(expected === preview, !!reviewer, !eligible, !!chosen, !unused), "Stale audience correction preview");
+  const audienceRepair = { priorSegmentHash:fingerprint(fold(row.segment)), preview, reviewerHash:fingerprint(reviewer), at };
+  const updated = { ...row, segment, fit, score, audienceRepair, updated:at };
+  delete updated.fitReview;
+  tables.contacts.put(key, updated, at, "operator corrected unmapped audience");
+  return { ...result, committed:true };
+}
+
 // spec/engine/index.md, "Story: Qualify companies and introductions"
 export function reviewContact(tables: Tables, productId: string, input: unknown, at: number) {
+  if (input && typeof input === "object" && "operation" in input) {
+    if (input.operation === "employer") return reviewEmployer(tables, productId, input, at);
+    return input.operation === "audience" ? reviewAudience(tables, productId, input, at) : reviewFit(tables, productId, input, at);
+  }
   const { id:key, source, reviewer, preview:expected, profiles:extra, ...review } = parse(S.Struct({
     id, source:label, permission:label, basis:S.Literals(["business","intro","consent"]), introduction:S.optionalKey(label),
     profiles:S.optionalKey(prospect.fields.profiles), reviewer:S.optionalKey(label), preview:S.optionalKey(id),
@@ -207,13 +462,19 @@ export function reviewContact(tables: Tables, productId: string, input: unknown,
   requireThat(Object.entries(row.profiles).every(([name,value]) => profiles[name] === value), "Preserve existing routes");
   requireThat(!row.minor && !row.banned && !isSuppressed(tables,profiles), "Suppressed or restricted contact");
   checkSources([source, ...row.sources], profiles);
-  requireThat(!tables.control.find("lockdown")?.locked && !tables.products.get(productId).paused, "Review paused");
+  // spec/engine/index.md, "Keep professional research separate from permission"
+  const { brief, revision, paused } = tables.products.get(productId);
+  requireThat(!tables.control.find("lockdown")?.locked && !paused, "Review paused");
+  requireThat(!excluded(tables,productId,row), "Excluded by brief");
   const hashes = linkedKeys(tables, profiles);
   for (const other of tables.contacts.list()) {
     requireThat(other.id === key || !routes(other.profiles).some(route => hashes.has(route)), "Route belongs to another contact");
   }
   const pending = tables.actions.list().some(a => a.packet.contactId === key && !["Confirmed","Cancelled"].includes(a.state.phase));
   requireThat(!row.scope || review.scope, "Reconfirm the route and restrictions for this contact");
+  requireThat(correctedScope(!!row.audienceRepair,
+    !!brief.audiences?.some(item => item.id === row.segment && item.campaign === review.scope?.campaign)),
+  "Review permission for the exact corrected campaign");
   const original = { ...decode(prospect, row) };
   delete original.introduction;
   delete original.scope;
@@ -223,7 +484,7 @@ export function reviewContact(tables: Tables, productId: string, input: unknown,
     sources:[...new Set([...row.sources,source])],
   },at);
   requireThat(review.basis !== "intro" || review.introduction, "Review a current introduction");
-  const preview = fingerprint({ productId, row, data, score, pending });
+  const preview = fingerprint({ productId, briefHash:revisionHash(brief,revision), row, data, score, pending });
   if (!reviewer) return { preview, contact:data, pending, committed:false };
   requireThat(contactReview(expected === preview, !!reviewer, isSuppressed(tables,profiles), !!data.permission, pending),
     "Stale approval or outstanding contact action");
@@ -242,7 +503,9 @@ export function targetFor(contact: Contact, channel: string): string {
   return route;
 }
 
-export function checkPermission(tables: Tables, productId:string, contact: Contact, channel: string, campaign: string, at:number) {
+// spec/engine/index.md, "Unknown fit earns no credit and evidence comes before outreach"
+export function checkPermission(tables: Tables, productId:string, contact: Contact, channel: string, campaign: string, at:number,
+  packet?: Pick<Action["packet"], "kind"|"fitHash">) {
   checkSources(contact.sources, contact.profiles);
   const denied = excluded(tables,productId,contact);
   const approval = tables.permissions.find(contact.id);
@@ -250,12 +513,21 @@ export function checkPermission(tables: Tables, productId:string, contact: Conta
     denied ? "Excluded by brief" : "Review contact permission before live outreach");
   const routes = Object.keys(contact.profiles).filter(name => name !== "apollo");
   const approvedChannel = contact.scope?.channel ?? (contact.profiles.email ? "email" : routes.length === 1 ? routes[0] : undefined);
-  const match = approvedChannel === channel || (approvedChannel === "email" && postal.has(channel) &&
-    !contact.profiles[channel] && !!contact.profiles.email);
+  const match = routeMatches(contact, approvedChannel, channel);
   const purpose = contact.scope?.campaign;
+  requireThat(correctedScope(!!contact.audienceRepair, purpose === campaign), "Review permission for the exact corrected campaign");
   const active = contact.basis !== "research" && !!contact.permission && (contact.scope?.expiresAt === undefined || contact.scope.expiresAt > at);
   requireThat(permittedRoute(match, purpose === undefined || purpose === campaign, active,
     channel === "sms" || channel === "whatsapp", contact.basis === "consent"), "Recipient lacks permission for this route and purpose");
+  if (packet?.kind === "reply") requireThat(!contact.minor && !contact.banned && !isSuppressed(tables,contact.profiles),
+    "Suppressed or restricted contact");
+  if (packet?.kind === "message") {
+    if (contact.csvOrigin) requireThat(!contact.minor && !contact.banned && !isSuppressed(tables,contact.profiles),
+      "Suppressed or restricted contact");
+    requireThat(correctedFit(!!contact.audienceRepair, !!contact.fitReview) &&
+      messageFit(!!contact.csvOrigin, !!contact.fitReview, packet.fitHash === contact.fitReview?.preview,
+      currentFit(tables, productId, contact, at)), "Contact fit missing, changed or expired. Review fit and prepare a new draft");
+  }
 }
 
 export function counted(row: Action) {
@@ -279,7 +551,7 @@ export function checkRecipient(tables: Tables, action: Action, at: number, used:
   const product = tables.products.get(packet.productId);
   const blocked = isSuppressed(tables, contact.profiles);
   const cold = contact.basis === "business";
-  checkPermission(tables,packet.productId,contact,packet.channel,packet.campaign,at);
+  checkPermission(tables,packet.productId,contact,packet.channel,packet.campaign,at,packet);
   requireThat(eligibleLead(contact.sources.length, contact.basis !== "research" && !!contact.permission,
     targetFor(contact, packet.channel) === packet.target,
     [...contact.sources, ...Object.values(contact.profiles), packet.source].some(restricted), blocked),
@@ -317,7 +589,18 @@ export function checkRecipient(tables: Tables, action: Action, at: number, used:
 }
 
 // spec/engine/index.md, "Story: Attribute replies and honor opt-outs"
-export function receive(tables: Tables, input: unknown, at: number) {
+export function inboundDisposition(channel:string, message:typeof replyInput.Type) {
+  const mail = postal.has(channel);
+  const { type, minorOptOut } = replySignals({ text: message.body, channel: mail ? "email" : channel, ...message });
+  const bulk = Object.entries(message.headers ?? {}).some(([k,v]) =>
+    /^list-id$|^list-unsubscribe$/i.test(k) || (/^precedence$/i.test(k) && /bulk|list|junk/i.test(v)));
+  const stopped = suppress(type) && (!mail || shouldSuppressFromGmailPoll(type === "bounce", false, bulk, true, true, type === "minor"));
+  return { type, bulk, stopped, minorOptOut:minorOptOut && !bulk };
+}
+
+export function receive(tables: Tables, input: unknown, at: number, origin:"manual"|"gmail"|"owner-export" = "manual",
+  receivedAt?:number) {
+  const source = { origin, simulated:tables.mode.get("clock").simulated, ...(receivedAt !== undefined ? { receivedAt } : {}) };
   const message = parse(replyInput, input);
   const action = tables.actions.get(message.actionId);
   const { packet } = action;
@@ -326,11 +609,7 @@ export function receive(tables: Tables, input: unknown, at: number) {
   requireThat(sender !== canonical(packet.channel, packet.sender), "Reply sender mismatch");
   const tracked = sender === canonical(packet.channel, packet.target);
   const contact = tables.contacts.get(packet.contactId);
-  const mail = postal.has(packet.channel);
-  const type = classifyReply({ text: message.body, channel: mail ? "email" : packet.channel, ...message });
-  const bulk = Object.entries(message.headers ?? {}).some(([k,v]) =>
-    /^list-id$|^list-unsubscribe$/i.test(k) || (/^precedence$/i.test(k) && /bulk|list|junk/i.test(v)));
-  const stopped = suppress(type) && (!mail || shouldSuppressFromGmailPoll(type === "bounce", false, bulk, true, true, type === "minor"));
+  const { type, bulk, stopped, minorOptOut } = inboundDisposition(packet.channel, message);
   requireThat((tracked && action.state.phase === "Confirmed") || stopped, "Reply sender mismatch or unresolved delivery");
   const prior = tables.replies.find(message.id);
   const digest = fingerprint(message);
@@ -343,14 +622,14 @@ export function receive(tables: Tables, input: unknown, at: number) {
     const known = senderKeys(packet.channel, message.from).some(route => keys.has(fingerprint(route)));
     if (tracked || known) block(tables, contact.profiles, at, type);
     else block(tables, { [packet.channel]:message.from }, at, type);
-    return tables.replies.put(message.id, {id:message.id,actionId:message.actionId,type,human:false,at,digest,
+    return tables.replies.put(message.id, {...source,id:message.id,actionId:message.actionId,type,human:false,at,digest,
       review:true, matched:tracked || known, nextStep:"Verify the sender and thread. Keep the sender suppressed."},at,"suppression held for review");
   }
   if (stopped) block(tables, contact.profiles, at, type);
   const nextStep = stopped ? "Suppress all contact routes" : type === "positive" ? "Review and schedule a conversation"
     : type === "objection" ? "Route the objection to a person" : "Review before following up";
-  return tables.replies.put(message.id, { id: message.id, actionId: message.actionId, type,
-    human: humanReply(type) && !bulk, at, digest, nextStep }, at, "inbound");
+  return tables.replies.put(message.id, { ...source, id: message.id, actionId: message.actionId, type,
+    ...(minorOptOut ? { minorOptOut:true } : {}), human: humanReply(type) && !bulk, at, digest, nextStep }, at, "inbound");
 }
 
 export function stopContact(tables: Tables, input: unknown, at: number) {

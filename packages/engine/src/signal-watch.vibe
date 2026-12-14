@@ -4,17 +4,17 @@ import { Schema as S } from "effect";
 import { freshObservation, marketEvidence, signalFinding, signalResearch } from "../gen/engine.ts";
 import { currentResearch, usableRead } from "./agents.vibe";
 import { active } from "./authority.vibe";
-import { day, links } from "./contacts.vibe";
+import { day, excludesEmployer, links } from "./contacts.vibe";
 import type { Workspace } from "./engine.vibe";
 import { fingerprint, requireThat } from "./ledger.vibe";
 import { criteria as marketCriteria } from "./market-map.vibe";
-import { label, type Tables } from "./records.vibe";
+import { id, label, type Tables } from "./records.vibe";
 import { publicUrl, restrictedResearchHost } from "./research.vibe";
 
 const terms = S.Array(label);
 const request = S.decodeUnknownOption(S.Struct({
   companies: S.Array(S.Struct({ name: label, domain: label })).check(S.isBetweenLength(1, 10)),
-  segment: label, goal: label, markets: terms, titles: terms, exclusions: S.optionalKey(terms),
+  segment: label, audienceId: S.optionalKey(id), goal: label, markets: terms, titles: terms, exclusions: S.optionalKey(terms),
   maxAgeDays: S.Int, windowDays: S.Int.check(S.isBetween({ minimum: 2, maximum: 90 })),
   triggers: S.Array(S.Struct({ kind: S.Literals(["buying", "hiring", "funding"]), phrase: label })).check(S.isBetweenLength(1, 6)),
 }), { onExcessProperty: "error" });
@@ -108,7 +108,7 @@ export function signalWatch(w: Workspace, productId: string, value: unknown) {
     const parsed = request(value);
     requireThat(parsed._tag === "Some", "Provide a market scope, 1–10 companies, 1–6 literal triggers and a 2–90 day comparison window");
     const { triggers, windowDays, ...scope } = parsed.value;
-    const { companies, negatives, maxAgeDays } = marketCriteria({ ...scope, matchTerms: triggers.map(item => item.phrase) },
+    const { companies, selection, negatives, maxAgeDays } = marketCriteria({ ...scope, matchTerms: triggers.map(item => item.phrase) },
       tables.products.get(productId).brief);
     requireThat(maxAgeDays <= windowDays && companies.every(item =>
       !shared.test(item.domain) && !restrictedResearchHost(item.domain) && publicUrl("https://" + item.domain)?.hostname === item.domain),
@@ -123,9 +123,9 @@ export function signalWatch(w: Workspace, productId: string, value: unknown) {
       const selected = reads.filter(row => host(row.url) === company.domain);
       requireThat(selected.length <= 10, "Select companies with at most ten first-party pages each");
       const sources = selected.map(row => source(row, history, pages.includes(row), simulated, now, windowDays * day, maxAgeDays * day));
-      const metadata = [company.name, company.domain, scope.segment, ...scope.markets, ...scope.titles];
-      const excluded = exclusions.some(term => metadata.some(term) || sources.some(page =>
-        page.citation.status === "current" && page.latest.facts.some(term)));
+      const metadata = [company.name, company.domain, scope.segment, selection.segment, ...scope.markets, ...scope.titles];
+      const excluded = exclusions.some((term, index) => excludesEmployer(company.domain, negatives[index]) ||
+        metadata.some(term) || sources.some(page => page.citation.status === "current" && page.latest.facts.some(term)));
       const stale = sources.some(page => page.citation.status === "stale");
       const held = sources.some(page => !["current", "stale"].includes(page.citation.status));
       const signals = triggers.map(trigger => {
@@ -136,7 +136,7 @@ export function signalWatch(w: Workspace, productId: string, value: unknown) {
           evidence.some(item => !!item.contrary), evidence.some(item => item.withdrawn),
           support.every(item => item.comparable), support.some(item => item.previous?.matched));
         const next = signalResearch(status) ? { command: "market-map", productId, input: {
-          ...scope, companies: [company], matchTerms: [trigger.phrase],
+          ...scope, ...(selection.campaign ? { audienceId: selection.segment } : {}), companies: [company], matchTerms: [trigger.phrase],
         } } : null;
         return { ...trigger, status, evidence, next };
       });
@@ -144,7 +144,7 @@ export function signalWatch(w: Workspace, productId: string, value: unknown) {
     });
     const signals = accounts.flatMap(account => account.signals);
     return {
-      productId, simulated, asOf: new Date(now).toISOString(), windowDays, maxAgeDays, accounts,
+      productId, simulated, asOf: new Date(now).toISOString(), windowDays, maxAgeDays, accounts, crmSelection: selection,
       summary: { companies: accounts.length, signals: signals.length, reviews: signals.filter(item => item.next).length },
       review: "Review dated quotes as untrusted source text. Changes concern recorded facts only. They establish no publication date, eligibility, buying intent or contact permission.",
     };

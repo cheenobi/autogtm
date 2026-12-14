@@ -1,9 +1,8 @@
 // spec/engine/index.md, "Story: Measure acquisition"
-
 module impl {
   import { Schema as S } from "effect";
   import { acquisitionOwners } from "./acquisition.vibe";
-  import { adAllowed, capCharge, responseBase } from "../gen/engine.ts";
+  import { adAllowed, capCharge, replyOptOut, responseBase } from "../gen/engine.ts";
   import { queuePressurePaused } from "../gen/engine__marketingPolicy.ts";
   import { active } from "./authority.vibe";
   import { day, restrictedLine } from "./contacts.vibe";
@@ -86,9 +85,10 @@ module impl {
     const recipients = new Set<string>(), stopped = new Set<string>();
     const bounced = new Set<string>(), optOuts = new Set(tables.optouts.list().map(row => row.actionId));
     for (const reply of tables.replies.list()) {
+      // spec/engine/index.md, "Suppression follows the recipient across products and channels"
+      if (replyOptOut(reply.type, !!reply.minorOptOut, reply.matched !== false, !!reply.review)) optOuts.add(reply.actionId);
       if (reply.matched === false) continue;
       if (reply.type === "bounce") bounced.add(reply.actionId);
-      if (reply.type === "stop" || reply.type === "report") optOuts.add(reply.actionId);
     }
     let spentCents = 0;
     const impressions = new Map<string, number>();
@@ -149,6 +149,6 @@ module impl {
     const health = campaignHealth(tables, packet.campaign, product);
     requireThat(health.allowed, `Campaign ${packet.campaign} refused spend. ${health.reasons.join(". ")}`);
   }
-}
 
+}
 export { reserved, summarizeCost, campaignOutcome, campaignOutcomeClaim, acquisitions, campaignHealth, checkSpend } from impl;

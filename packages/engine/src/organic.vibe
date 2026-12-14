@@ -50,7 +50,7 @@ export async function releasePublication(
 }
 
 export function publicationStats(
-  row:Action, accountId:string|undefined, receipt:string, local?:SocialTransport,
+  row:Action, accountId:string|undefined, receipt:string, local?:SocialTransport, attested = false,
 ) {
   const { packet } = row;
   const lookup = { channel:packet.channel, accountId, receipt };
@@ -72,6 +72,8 @@ export function publicationStats(
     boardId:packet.target,title:packet.subject,altText:packet.altText,link:packet.link,assetHash:packet.assetHash});
   if (packet.channel === "threads") return threadsPublication(lookup,local,review);
   if (packet.channel === "linkedin") return professionalPublication(lookup,local,review);
-  return publication(lookup,local,packet.privacy,packet.videoUrl ? {caption:packet.body, submittedAt:review.submittedAt} : undefined,
+  const acknowledged = row.providerStage === "candidate" ? row.pendingReceipt?.split(":media:")[1] ?? "" : "";
+  const association = {acknowledged,attested};
+  return publication(lookup,local,packet.privacy,packet.videoUrl ? {caption:packet.body, submittedAt:review.submittedAt,association} : undefined,
     row.providerStage === undefined ? undefined : row.providerStage !== "upload");
 }

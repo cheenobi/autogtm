@@ -1,20 +1,21 @@
 // spec/engine/index.md, "Story: Rehearse a channel in the browser"
 // spec/engine/index.md, "Only a local simulation may submit to the rehearsal service"
-
 module t {
+  import { createRequire as __createRequire } from "node:module";
+  import { pathToFileURL as __pathToFileURL } from "node:url";
   import { execFile } from "node:child_process";
   import { randomUUID } from "node:crypto";
   import { mkdtempSync, readdirSync, rmSync } from "node:fs";
   import { tmpdir } from "node:os";
   import { isAbsolute, join } from "node:path";
-  import { createRequire } from "node:module";
   import { fileURLToPath, pathToFileURL } from "node:url";
   import { promisify } from "node:util";
   import { Schema as S } from "effect";
   import { chromium, type Browser } from "playwright";
   import { expect, test } from "vitest";
 
-  export function register(baseUrl: string) {
+  export function register(__metaUrl: string) {
+    const __vibeReg = __pathToFileURL(__createRequire(__metaUrl).resolve("vibelang/register")).href;
     const fixtures = [
       ["instagram","sunrise","Sunrise over the bay"],
       ["x","launch","Lantern is live"],
@@ -24,8 +25,7 @@ module t {
       ["craigslist","bike","City bicycle, 54 cm"],
     ] as const;
     const sites = fixtures.map(([id]) => id);
-    const cli = fileURLToPath(new URL("../src/main.vibe", baseUrl));
-    const vibelangRegister = pathToFileURL(createRequire(baseUrl).resolve("vibelang/register")).href;
+    const cli = fileURLToPath(new URL("../src/main.vibe", __metaUrl));
     const link = { id:S.String,url:S.String,prompt:S.String };
     const handoff = S.decodeUnknownSync(S.Struct({
       origin:S.String, run:S.String, sites:S.Array(S.Struct({id:S.String,url:S.String,stateUrl:S.String,
@@ -53,7 +53,7 @@ module t {
     }
 
     async function links(checkout:string,origin:string,run:string,completed:boolean) {
-      const {stdout} = await promisify(execFile)(process.execPath,["--import",vibelangRegister,cli,"twins",JSON.stringify({run,sites})],{
+      const {stdout} = await promisify(execFile)(process.execPath, ["--import", __vibeReg, cli,"twins",JSON.stringify({run,sites})],{
         env:{VIBESTACK_EMULATORS_DIR:checkout,VIBESTACK_TWINS_URL:origin},encoding:"utf8",timeout:30_000,
       });
       const result = handoff(JSON.parse(stdout));
@@ -103,8 +103,9 @@ module t {
           const target = new URL(request.url());
           const controlScript = target.href === origin+"/controls.js" && request.resourceType() === "script" &&
             ["craigslist","instagram","x","gmail","tiktok","youtube"].includes(id);
+          const wordmark = id === "x" && target.href === origin+"/marks/x.svg" && request.resourceType() === "image";
           const read = request.method() === "GET" && (target.href === url || !target.search &&
-            (controlScript || /^\/(?:styles\.css|favicon\.ico|previews\/[a-z]+\.svg|media\/sky\.webm)$/u.test(target.pathname)));
+            (controlScript || wordmark || /^\/(?:styles\.css|favicon\.ico|previews\/[a-z]+\.svg|media\/sky\.webm)$/u.test(target.pathname)));
           const form = request.method() === "POST" && target.href === url && !!permit &&
             request.headers()["content-type"]?.startsWith("application/x-www-form-urlencoded") &&
             signature(new URLSearchParams(request.postData() ?? "")) === permit;
@@ -145,10 +146,10 @@ module t {
           const story = stories[operation];
           const quint = story === "Participate on a site" ? "participate" : operation;
           const selector = "[data-story='spec/index.md, \"Story: "+story+"\"'][data-quint='"+quint+"'][data-action='"+operation+"']";
-          const role = id === "craigslist" && operation === "selectItem" ? "link" : "button";
+          const role = (id === "craigslist" || id === "youtube") && operation === "selectItem" ? "link" : "button";
           const control = page.getByRole(role,{name,exact:true}).and(page.locator(selector));
           await control.waitFor({state:"visible"});
-          if (role === "link") expect(await control.getAttribute("href")).toBe("#listing-"+item);
+          if (role === "link") expect(await control.getAttribute("href")).toBe((id === "youtube" ? "#film-" : "#listing-")+item);
           permit = signature(new URLSearchParams({...fields,version:before.version,operation}));
           const [response] = await Promise.all([
             page.waitForResponse(res => res.url() === url && res.request().method() === "POST"),control.click(),
@@ -165,8 +166,9 @@ module t {
         };
         expect((await page.goto(url))?.status()).toBe(200);
         expect(await page.getByText("Local simulation",{exact:true}).isVisible()).toBe(true);
-        const complete = () => page.getByText("✓ Task completed",{exact:true}).isVisible();
-        const researched = () => page.getByText("✓ Research complete",{exact:true}).isVisible();
+        const progress = page.locator("details.mission > summary");
+        const complete = () => progress.getByText("Task completed",{exact:true}).isVisible();
+        const researched = () => progress.getByText("Research complete",{exact:true}).isVisible();
         if (id === "craigslist") {
           expect(await page.locator("details.mission p").textContent()).toBe("Use search for read-only research.");
           expect(await page.locator('[data-action="post"],[data-action="reply"],[data-action="compose"]').count()).toBe(0);
@@ -176,19 +178,23 @@ module t {
           expect(await researched()).toBe(id === "craigslist");
           expect(await step("reset","Reset run")).toMatchObject(guest);
           expect(await researched()).toBe(false);
-          expect(await page.getByText("Practice task",{exact:true}).isVisible()).toBe(true);
+          expect(await progress.getByText("Practice task",{exact:true}).isVisible()).toBe(true);
           expect(await page.getByRole("button",{name:"Sign in",exact:true}).isVisible()).toBe(true);
         }
         expect(await state()).toMatchObject(guest);
         expect((await step("signIn","Sign in")).phase).toBe("challenge");
         if (!reset) {
-          await page.getByRole("radio",{name:"Deny sign-in",exact:true}).check();
-          await step("verify","Verify",{approved:"false"});
-          expect(await page.getByRole("alert").innerText()).toBe("Demo approval declined. Try again.");
+          await step("verify","Deny",{approved:"false"});
+          expect(await page.getByRole("alert").innerText()).toBe("Sign-in declined.");
         }
-        await page.getByRole("radio",{name:"Approve sign-in",exact:true}).check();
-        expect(await step("verify","Verify",{approved:"true"})).toMatchObject({phase:"active",history:[]});
+        expect(await step("verify","Approve",{approved:"true"})).toMatchObject({phase:"active",history:[]});
         expect(await complete()).toBe(false);
+        if (id === "x") {
+          const mark = page.getByRole("img",{name:"X",exact:true});
+          expect(await mark.isVisible()).toBe(true);
+          expect(await mark.getAttribute("src")).toBe("/marks/x.svg");
+          expect(await mark.evaluate(node => node instanceof HTMLImageElement && node.complete && node.naturalWidth > 0)).toBe(true);
+        }
         if (reset) {
           expect(await step("reset","Reset run")).toMatchObject(guest);
           return;
@@ -223,7 +229,9 @@ module t {
           expect(await page.locator("a.cl-goto-post").count()).toBe(0);
           await input.fill("bicycle");
           expect((await step("search","Search",{[field]:"bicycle"})).query).toBe("bicycle");
-          expect(await page.getByRole("status").innerText()).toBe("1 results for “bicycle”");
+          const status = page.getByRole("status");
+          expect(await status.locator("q").innerText()).toBe("bicycle");
+          expect(await status.locator("b").innerText()).toBe("1");
           expect(await researched()).toBe(true);
           expect(await complete()).toBe(false);
         }
@@ -238,7 +246,8 @@ module t {
           expect((await state()).history).toEqual([]);
         } else if (id === "tiktok") {
           expect((await step("play","Play",{item})).history).toMatchObject([{kind:"play",target:item}]);
-          expect(await page.getByRole("status").innerText()).toBe("Now playing · "+title);
+          expect(await page.getByRole("status").innerText()).toBe("Now playing");
+          expect(await page.getByRole("heading",{name:title,exact:true}).isVisible()).toBe(true);
           await page.waitForFunction(() => {
             const player = document.querySelector("video[aria-label='Local video preview']");
             return player instanceof HTMLVideoElement && player.readyState >= 2 && player.currentTime > 0 && !player.paused;
@@ -257,8 +266,9 @@ module t {
           expect(await complete()).toBe(false);
           const posted = await commit(grant);
           expect(posted.history).toEqual([...selected.history,{kind:grant.operation,target:item,text}]);
-          const visible = page.getByText(text,{exact:true}).and(page.locator(mail ? "blockquote p" : "blockquote"));
+          const visible = page.locator(mail ? ".email-message-card.sent .email-message-body p" : id === "youtube" ? ".video-comment p" : ".comment p");
           expect(await visible.isVisible()).toBe(true);
+          expect(await visible.textContent()).toBe(mail ? text : "Riley Park"+text);
           await expect(commit(grant)).rejects.toThrow("Exact simulated confirmation required");
           expect(await state()).toEqual(posted);
         }
@@ -273,7 +283,7 @@ module t {
     test("protects the real ledger, local files and the read-only allowlist before loading a website companion", { timeout: 30_000 }, async () => {
       const dir = mkdtempSync(join(tmpdir(), "isolated-sites-"));
       const request = JSON.stringify({ run: "practice", sites, browse:true });
-      const call = (...args: string[]) => promisify(execFile)(process.execPath, ["--import", vibelangRegister, cli, "twins", ...args], {
+      const call = (...args: string[]) => promisify(execFile)(process.execPath, ["--import", __vibeReg, cli, "twins", ...args], {
         cwd:dir, env:{}, encoding:"utf8", timeout:10_000,
       });
       try {
@@ -308,9 +318,9 @@ module t {
           } finally { await browser.close(); }
         } finally { await server.close(); }
       });
+
   }
 }
 
 import { register } from t;
-
 register(import.meta.url);

@@ -3,27 +3,27 @@
 // spec/engine/marketingPolicy.md, "Story: Budget agents, models and contacts"
 // spec/engine/index.md, "Story: Plan a launch"
 module t {
+  import { createRequire as __createRequire } from "node:module";
+  import { pathToFileURL as __pathToFileURL } from "node:url";
   import { mkdtemp, rm, writeFile } from "node:fs/promises";
   import { tmpdir } from "node:os";
   import { join } from "node:path";
   import { execFile } from "node:child_process";
-  import { createRequire } from "node:module";
-  import { fileURLToPath, pathToFileURL } from "node:url";
+  import { fileURLToPath } from "node:url";
   import { promisify } from "node:util";
   import { Schema as S } from "effect";
   import { chromium } from "playwright";
   import { expect, test } from "vitest";
 
-  const execute = promisify(execFile);
-
-  export function register(metaUrl: string) {
-    const vibelangRegister = pathToFileURL(createRequire(metaUrl).resolve("vibelang/register")).href;
-    const runNode = (args: string[], env: NodeJS.ProcessEnv = {}) =>
-      execute(process.execPath, ["--import", vibelangRegister, ...args], { env, encoding: "utf8" });
+  export function register(__metaUrl: string) {
+    const __vibeReg = __pathToFileURL(__createRequire(__metaUrl).resolve("vibelang/register")).href;
+    const execute = promisify(execFile);
 
     test("checks all launch deliverables through both local CLI protocols, including invalid reports", async () => {
-      const runner = fileURLToPath(new URL("../../../emulators/workers.mjs", metaUrl));
-      const { stdout } = await runNode([runner], { AUTOGTM_CODEX: "/unavailable", PATH: "/unavailable" });
+      const runner = fileURLToPath(new URL("../../../emulators/workers.mjs", __metaUrl));
+      const { stdout } = await execute(process.execPath, ["--import", __vibeReg, runner], {
+        env: { AUTOGTM_CODEX: "/unavailable", PATH: "/unavailable" }, encoding: "utf8",
+      });
       const result: unknown = JSON.parse(stdout);
       expect(result).toMatchObject({
         synthetic: true, agents: ["codex", "claude"], refused: 6, simulatedMeteredReceipts: 2,
@@ -37,16 +37,16 @@ module t {
     }, 120000);
 
     test("keeps the paid pilot fixture separate from the three launch plans", async () => {
-      const runner = fileURLToPath(new URL("../../../emulators/coverage.mjs", metaUrl));
-      const demo = fileURLToPath(new URL("../../../examples/launch/demo-launch.json", metaUrl));
-      const { stdout } = await runNode([runner, demo]);
+      const runner = fileURLToPath(new URL("../../../emulators/coverage.mjs", __metaUrl));
+      const demo = fileURLToPath(new URL("../../../examples/launch/demo-launch.json", __metaUrl));
+      const { stdout } = await execute(process.execPath, ["--import", __vibeReg, runner, demo], { env: {}, encoding: "utf8" });
       const one: unknown = JSON.parse(stdout);
       expect(one).toMatchObject({
         summary: { tasks: 10, outputs: 20, assignedChannels: 1 },
         plans: [{ product: "bench-notes", audiences: [{ successMetric: "sale" }] }],
       });
       expect(one).not.toHaveProperty("separateDemo");
-      const plans: unknown = JSON.parse((await runNode([runner])).stdout);
+      const plans: unknown = JSON.parse((await execute(process.execPath, ["--import", __vibeReg, runner], { env: {}, encoding: "utf8" })).stdout);
       expect(plans).toMatchObject({
         summary: { tasks: 101, outputs: 204, assignedChannels: 18, missingSuccessMetrics: ["field-notes"],
           publicReferenceSites: 9, sitesWithPublicElements: 5, renderedPageStates: 19, graceViews: 32,
@@ -62,22 +62,22 @@ module t {
     }, 30000);
 
     test("matches the local HTTP request and response contracts with no provider credentials", async () => {
-      const runner = fileURLToPath(new URL("../../../emulators/traffic.mjs", metaUrl));
-      const { stdout } = await runNode([runner]);
+      const runner = fileURLToPath(new URL("../../../emulators/traffic.mjs", __metaUrl));
+      const { stdout } = await execute(process.execPath, ["--import", __vibeReg, runner], { env: {}, encoding: "utf8" });
       const result: unknown = JSON.parse(stdout);
       expect(result).toEqual({
         synthetic: true, exchanges: 250,
         counts: { professional: 22, threads: 19, pinterest: 21, "page-reels": 30, social: 82, community: 15, boards: 9, apollo: 3, mail: 16, assistant: 22, analytics: 11 },
       });
-      const output = await runNode([runner, "--examples"]);
+      const output = await execute(process.execPath, ["--import", __vibeReg, runner, "--examples"], { env: {}, encoding: "utf8" });
       const dump = S.decodeUnknownSync(S.Struct({
         sources: S.Struct({ client: S.Int, probe: S.Int, application: S.Int }),
         examples: S.Array(S.Struct({
-          service: S.String, scenario: S.String, source: S.Literals(["application", "client", "probe"]),
-          outcome: S.optionalKey(S.Literals(["takeover", "rejected", "uncertain"])),
-          request: S.Struct({ method: S.String, path: S.String, authenticated: S.Boolean, body: S.Unknown }),
-          response: S.Struct({ status: S.Int, body: S.Unknown }),
-        })) }))(JSON.parse(output.stdout));
+        service: S.String, scenario: S.String, source: S.Literals(["application", "client", "probe"]),
+        outcome: S.optionalKey(S.Literals(["takeover", "rejected", "uncertain"])),
+        request: S.Struct({ method: S.String, path: S.String, authenticated: S.Boolean, body: S.Unknown }),
+        response: S.Struct({ status: S.Int, body: S.Unknown }),
+      })) }))(JSON.parse(output.stdout));
       expect(dump.examples).toHaveLength(250);
       expect(dump.sources).toEqual({ client: 206, application: 33, probe: 11 });
       expect(dump.examples.filter(row => row.scenario === "linkedin/read-unavailable").at(-1)).toMatchObject({
@@ -116,8 +116,8 @@ module t {
     }, 60000);
 
     test("starts every registered HTTP service independently and checks its declared minimum contract", async () => {
-      const runner = fileURLToPath(new URL("../../../emulators/contract-check.mjs", metaUrl));
-      const { stdout } = await runNode([runner]);
+      const runner = fileURLToPath(new URL("../../../emulators/contract-check.mjs", __metaUrl));
+      const { stdout } = await execute(process.execPath, ["--import", __vibeReg, runner], { env: {}, encoding: "utf8" });
       const result: unknown = JSON.parse(stdout);
       const services = ["lab", "boards", "apollo", "mail", "community", "social", "professional", "threads", "pinterest", "page-reels", "marketing"];
       expect(result).toMatchObject({
@@ -131,9 +131,11 @@ module t {
 
     // spec/engine/index.md, "Close a due venue audit with separate evidence"
     test("checks the saved CLI scenario across ledger restarts and denies unlisted commands", async () => {
-      const runner = fileURLToPath(new URL("../../../emulators/scenario.mjs", metaUrl));
-      const fixture = fileURLToPath(new URL("../../../examples/launch/qa.json", metaUrl));
-      const { stdout } = await runNode([runner, fixture], { PLAYWRIGHT_BROWSERS_PATH: chromium.executablePath().split(/[/\\]chromium-\d+[/\\]/)[0] });
+      const runner = fileURLToPath(new URL("../../../emulators/scenario.mjs", __metaUrl));
+      const fixture = fileURLToPath(new URL("../../../examples/launch/qa.json", __metaUrl));
+      const { stdout } = await execute(process.execPath, ["--import", __vibeReg, runner, fixture], {
+        env: { PLAYWRIGHT_BROWSERS_PATH: chromium.executablePath().split(/[/\\]chromium-\d+[/\\]/)[0] }, encoding: "utf8",
+      });
       const result: unknown = JSON.parse(stdout);
       expect(result).toMatchObject({
         synthetic: true, product: "field-notes", steps: 20,
@@ -145,16 +147,16 @@ module t {
       expect(rows.find(row => row.id === "final")?.observations).toEqual({
         simulated: true, "settings.limits.armed": false, "totals.sent": 1, "totals.revenueCents": 0,
       });
-      const measurement = fileURLToPath(new URL("../../../examples/launch/qa-measurement.json", metaUrl));
-      const output = await runNode([runner, measurement]);
+      const measurement = fileURLToPath(new URL("../../../examples/launch/qa-measurement.json", __metaUrl));
+      const output = await execute(process.execPath, ["--import", __vibeReg, runner, measurement], { env: {}, encoding: "utf8" });
       const evidence = S.decodeUnknownSync(S.Struct({ results: S.Array(S.JsonObject) }))(JSON.parse(output.stdout));
       expect(evidence.results.length).toBe(13);
       expect(evidence.results.find(row => row.id === "stale")?.state).toBe("refused");
       expect(evidence.results.find(row => row.id === "comparison")?.observations).toMatchObject({
         "priorities.0.changes.clicks": -24, "pages.1.current.clicks": 0, "pages.3.current.clicks": null,
       });
-      const field = fileURLToPath(new URL("../../../examples/launch/qa-field.json", metaUrl));
-      const audited = await runNode([runner, field]);
+      const field = fileURLToPath(new URL("../../../examples/launch/qa-field.json", __metaUrl));
+      const audited = await execute(process.execPath, ["--import", __vibeReg, runner, field], { env: {}, encoding: "utf8" });
       const review = S.decodeUnknownSync(S.Struct({ synthetic: S.Boolean, results: S.Array(S.JsonObject) }))(JSON.parse(audited.stdout));
       expect(review.synthetic).toBe(true);
       expect(review.results).toHaveLength(22);
@@ -164,20 +166,56 @@ module t {
       const dir = await mkdtemp(join(tmpdir(), "autogtm-denied-"));
       try {
         const invalid = join(dir, "invalid.json");
+        for (const [command, input, reason] of [
+          ["event-watch", { intent: "public-read" }, "Use the saved event calendar"],
+          ["inbox-import", { op: "import", simulated: false }, "Use a fictional owner export"],
+          ["inbox-import", { op: "import", simulated: true, path: "../private.json" }, "Use in-memory records"],
+        ] as const) {
+          await writeFile(invalid, JSON.stringify({ product: "test", steps: [{ id: "check", command, input }] }));
+          const denied = execute(process.execPath, ["--import", __vibeReg, runner, invalid], { env: {} });
+          await expect(denied).rejects.toMatchObject({code:1});
+          await expect(denied).rejects.toHaveProperty("stderr", expect.stringContaining(reason));
+        }
         for (const pair of [{ command: "--live" }, { command: "field-proof", input: { $field: "../outside" } },
           { command: "field-proof", input: { $field: "venue", simulated: false } }, { command: "create", input: { $fixture: "../outside.json" } },
           { command: "search-performance", input: { op: "import", csvFile: "../private.csv" } },
           { command: "deliver", input: { intent: "publish" } }, { command: "press-watch", input: { op: "public-read" } }]) {
           await writeFile(invalid, JSON.stringify({ product: "test", steps: [{ id: "check", ...pair }] }));
-          await expect(runNode([runner, invalid])).rejects.toMatchObject({ code: 1 });
+          await expect(execute(process.execPath, ["--import", __vibeReg, runner, invalid], { env: {} })).rejects.toMatchObject({ code: 1 });
         }
       } finally {
         await rm(dir, { recursive: true, force: true });
       }
     }, 180000);
+
+    // spec/engine/index.md, "Review upcoming events from one public calendar"
+    // spec/engine/index.md, "Story: Attribute replies and honor opt-outs"
+    // spec/engine/index.md, "Put safety and receipts first in a read-only operator queue"
+    test("rehearses one requested guide, replays the private export and blocks competing and stale answers", async () => {
+      const runner = fileURLToPath(new URL("../../../emulators/scenario.mjs", __metaUrl));
+      const fixture = fileURLToPath(new URL("../../../examples/launch/qa-conversation.json", __metaUrl));
+      const { stdout } = await execute(process.execPath, ["--import", __vibeReg, runner, fixture], {
+        env: { PLAYWRIGHT_BROWSERS_PATH: chromium.executablePath().split(/[/\\]chromium-\d+[/\\]/)[0] }, encoding: "utf8",
+      });
+      const review = S.decodeUnknownSync(S.Struct({ synthetic: S.Boolean, results: S.Array(S.JsonObject) }))(JSON.parse(stdout));
+      expect(review.synthetic).toBe(true);
+      expect(review.results).toHaveLength(25);
+      expect(review.results.filter(row => row.state === "refused").map(row => row.id)).toEqual(["competing", "stale"]);
+      const observed = (id: string) => review.results.find(row => row.id === id)?.observations;
+      expect(observed("calendar")).toMatchObject({ "source.origin": "document", "events.length": 2, "changes.length": 1 });
+      expect(observed("research-only")).toMatchObject({ "pipeline.length": 0, "actions.length": 0 });
+      expect(observed("sent")).toMatchObject({ "action.confirmation": "emulator", "replies.length": 0 });
+      expect(observed("replayed")).toMatchObject({ replay: true, outbound: false });
+      expect(observed("credited")).toMatchObject({ "totals.replies": 1, "totals.humanReplySources.simulated": 2 });
+      expect(observed("withdrawn")).toMatchObject({ "summary.withdrawn": 2, "summary.events.0.suppressed": true });
+      expect(observed("final")).toMatchObject({
+        "totals.sent": 1, "totals.stopped": 1, "totals.measuredResponseBps": null, "totals.ambiguousReplies": 2,
+      });
+      expect(stdout).not.toMatch(/fictional_venue|field_notes_demo|venue@hall|fixture-thread-8|incoming-[45]|let's meet|[a-f0-9]{64}/i);
+    }, 90000);
+
   }
 }
 
 import { register } from t;
-
 register(import.meta.url);

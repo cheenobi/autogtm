@@ -5,6 +5,7 @@
     "Preview an eligible campaign with one to 25 recipients. Keep the exact private selection and output digest in a private file.",
     "Select one to six claims suitable for sharing, each with current HTTPS evidence and the exact attestation note Proposal reviews only. Share claim with assistant additionally allows research sessions. Re-attest the same claim, date and source with Withhold from assistant to revoke standing sharing.",
     "Use whole, distinct excerpts in order from the unrendered text. Keep placeholders. Remove identifiers at the source. Never project a rendered message.",
+    "A segment or account named pilot conflicts with the second excerpt below. In that case, select only the first excerpt and a separately attested claim without that word. Keep the original IDs.",
     "Use intention explore-fit, propose-pilot, invite-demo, request-feedback or request-introduction. Replace all demonstration material and placeholder digests."
   ],
   "preview": {
@@ -61,11 +62,11 @@
       "suggestedRevisions": [
         {
           "quote": "Our walks double attendance.",
-          "replacement": "Try a short audio walk during the pilot."
+          "replacement": "Try a short audio walk with one group."
         }
       ],
       "verificationChecklist": [
-        "Check the attendance figures against a dated pilot report."
+        "Check the attendance figures against a dated trial report."
       ]
     }
   },

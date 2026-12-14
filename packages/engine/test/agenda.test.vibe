@@ -1,5 +1,4 @@
 // spec/engine/index.md, "Story: Work the operator agenda"
-
 module t {
   import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
   import { tmpdir } from "node:os";
@@ -111,8 +110,148 @@ module t {
     expect(next().optOutRequests).toBe(0);
   });
 
+  const inbox = { ...account, channel: "email", sender: "team@studio.example", postalAddress: "1 Studio Lane" };
+  const letter = (id: string) => ({
+    id, accountId: inbox.id, channel: inbox.channel, kind: "message", contactId: id, campaign: "private-pilot", source: evidence,
+    subject: "Private invitation", body: "Private message. 1 Studio Lane. Reply STOP to opt out.",
+  });
+  function confirmed(w: Workspace, id: string, overrides: object = {}, delay = 0) {
+    const run = (command: string, value: unknown) => w.run(product, command, value);
+    run("contact", { ...contact(id), ...overrides });
+    run("draft", letter(id));
+    const tables = w.tables(product);
+    const exact = tables.actions.get(id).fingerprint;
+    run("approve", { id, reviewer, fingerprint: exact });
+    w.store.transaction(() => reserve(tables, product, id, w.now(), exact));
+    if (delay) run("advance", { milliseconds: delay });
+    run("reconcile", { id, outcome: "confirmed", evidence: "private-receipt-" + id, reviewer });
+  }
+
+  // spec/engine/index.md, "Put safety and receipts first in a read-only operator queue"
+  test("surfaces a single private thread check fourteen days after confirmation and never treats silence as a reply", () => {
+    const dir = mkdtempSync(join(tmpdir(), "agenda-threads-"));
+    const path = join(dir, "private.sqlite");
+    const w = new Workspace(path);
+    const id = "private-first";
+    const reviews = (workspace: Workspace) => agenda(workspace, product, { group: "contacts" }).items;
+    try {
+      w.create({ brief });
+      w.run(product, "advance", { milliseconds: 0 });
+      w.run(product, "account", inbox);
+      confirmed(w, id, {}, day);
+      const dueAt = w.now() + 14 * day;
+      w.run(product, "advance", { milliseconds: 14 * day - 1 });
+      expect(reviews(w)).toEqual([]);
+      w.run(product, "advance", { milliseconds: 1 });
+      const audit = w.store.verify();
+      const due = reviews(w);
+      expect(due).toMatchObject([{ reason: "thread-review", dueAt, timing: "due", blocked: false,
+        next: { command: "status", pointer: "/actions/0", detail: { command: "action", fields: ["id"] } } }]);
+      expect(JSON.stringify(due)).not.toMatch(/private-|@|https:|fingerprint|draft|deliver|approve/i);
+      expect(reviews(w)).toEqual(due);
+      expect(() => w.run(product, "draft", { ...letter(id), id: "answer", kind: "reply", parent: id })).toThrow(/human conversation/);
+      expect(w.store.verify()).toEqual(audit);
+      const reopened = new Workspace(path);
+      try {
+        expect(reviews(reopened)).toEqual(due);
+        expect(reopened.tables(product).actions.list()).toHaveLength(1);
+        expect(reopened.store.verify()).toEqual(audit);
+      } finally { reopened.close(); }
+      const run = (command: string, input: unknown) => w.run(product, command, input);
+      run("advance", { milliseconds: day });
+      expect(reviews(w)).toMatchObject([{ timing: "overdue", ref: due[0].ref }]);
+      run("challenge", { id: inbox.id, evidence });
+      expect(reviews(w)).toEqual([]);
+      run("resolve", { id: inbox.id, evidence });
+      run("lockdown", { reviewer, reason: "Review" });
+      expect(reviews(w)).toEqual([]);
+      run("unlock", { reviewer, reason: "Ready" });
+      expect(reviews(w)).toMatchObject([{ ref: due[0].ref }]);
+      run("reply", { id: "response", actionId: id, from: contact(id).profiles.email, body: "Can we meet next week?" });
+      expect(reviews(w)).toMatchObject([{ reason: "reply", next: { pointer: "/replies/0" } }]);
+      run("forget", { id });
+      expect(reviews(w)).toEqual([]);
+    } finally {
+      w.close();
+      rmSync(dir, { force: true, recursive: true });
+    }
+  });
+
+  // spec/engine/index.md, "Put safety and receipts first in a read-only operator queue"
+  // spec/engine/index.md, "Story: Attribute replies and honor opt-outs"
+  test("keeps separate reminders for two parent messages to one person and closes only the answered parent", () => {
+    const { w, tables, run, approve, next } = setup();
+    run("account", inbox);
+    const first = "private-first", second = "private-second";
+    confirmed(w, first);
+    function reserveLetter(id: string, parent?: string) {
+      run("draft", { ...letter(first), id, subject: "Private question " + id, ...(parent ? { kind: "reply", parent } : {}) });
+      const exact = approve(id);
+      w.store.transaction(() => reserve(tables, product, id, w.now(), exact));
+    }
+    const confirm = (id: string) => run("reconcile", { id, outcome: "confirmed", evidence: "private-receipt-" + id, reviewer });
+    const incoming = (id: string, actionId: string, body: string) => run("reply", { id, actionId, from: contact(first).profiles.email, body });
+    const reminders = () => next({ group: "contacts" }).items;
+    reserveLetter(second);
+    confirm(second);
+    incoming("private-original", first, "Can we meet next week?");
+    incoming("private-other", second, "Can my team join?");
+    incoming("private-newest", first, "Can we meet on Friday?");
+    expect(run("status")).toMatchObject({ replies: [{ id: "private-original" }, { id: "private-other" }, { id: "private-newest" }] });
+    const audit = w.store.verify();
+    const open = reminders();
+    expect(open).toMatchObject([
+      { reason: "reply", next: { command: "status", pointer: "/replies/1" } },
+      { reason: "reply", next: { command: "status", pointer: "/replies/2" } },
+    ]);
+    expect(open[0].ref).not.toBe(open[1].ref);
+    expect(JSON.stringify(open)).not.toMatch(/private-|@|can we meet|my team/i);
+    expect(w.store.verify()).toEqual(audit);
+    reserveLetter("private-answer", first);
+    expect(reminders()).toEqual(open);
+    confirm("private-answer");
+    expect(reminders()).toEqual([open[0]]);
+    run("pause", { reason: "Review" });
+    expect(reminders()).toEqual([]);
+    run("resume", { reason: "Resume review" });
+    expect(reminders()).toEqual([open[0]]);
+    incoming("private-stop", first, "STOP");
+    expect(reminders()).toEqual([]);
+  });
+
+  // spec/engine/index.md, "Put safety and receipts first in a read-only operator queue"
+  test("lets saved dates, earlier outcomes, cross-product work and any response override derived reminders", () => {
+    const { w, run, next, tables } = setup();
+    run("advance", { milliseconds: day + 12 * 3_600_000 - w.now() % day });
+    run("account", inbox);
+    confirmed(w, "private-planned", { nextOn: new Date(w.now() + 20 * day).toISOString().slice(0, 10) });
+    confirmed(w, "private-cold", { basis: "business" });
+    confirmed(w, "private-expiry", { scope: { channel: "email", expiresAt: w.now() + 14 * day } });
+    confirmed(w, "private-away");
+    confirmed(w, "private-outcome");
+    confirmed(w, "private-intro", { role: "investor", basis: "intro", introduction: "Private introduction" });
+    confirmed(w, "private-elsewhere", { profiles: { email: "f.ir.st+inquiry@gmail.com" } });
+    run("reply", { id: "ooo", actionId: "private-away", from: contact("private-away").profiles.email, body: "I am out of office." });
+    expect(tables.replies.get("ooo").type).toBe("away");
+    run("attribute", { id: "meeting", actionId: "private-outcome", event: "meeting", evidence });
+    run("advance", { milliseconds: 14 * day });
+    const checks = () => next({ group: "contacts" }).items.filter(item => item.reason === "thread-review");
+    expect(checks()).toHaveLength(2);
+    expect(next({ group: "contacts" }).items.map(item => item.reason).sort()).toEqual(["follow-up", "permission", "thread-review", "thread-review"]);
+    w.create({ brief: { ...brief, id: "other" } });
+    w.run("other", "account", { ...inbox, sender: "different@studio.example" });
+    w.run("other", "contact", { ...contact("same"), profiles: { email: "first@googlemail.com" } });
+    w.run("other", "draft", letter("same"));
+    expect(checks()).toHaveLength(1);
+    w.run("other", "contact", contact("private-intro"));
+    w.run("other", "stop", { contactId: "private-intro", reason: "Do not contact" });
+    expect(checks()).toEqual([]);
+    expect(tables.actions.list()).toHaveLength(7);
+  });
+
   // spec/engine/index.md, "Story: Plan a launch"
   // spec/engine/index.md, "Story: Measure acquisition"
+  // spec/engine/index.md, "Keep professional research separate from permission"
   test("uses the selected audience for contact reminders and holds approved mail after tracking is revoked", () => {
     const audience = { id:"Independents", campaign:"pilot", audience:"Independent teams", hypothesis:"Offer a pilot",
       channels:["email"], successMetric:"activation" };
@@ -125,7 +264,12 @@ module t {
     run("contact", { ...contact("other"), nextOn:today, scope:{ channel:"email", campaign:"unrelated" } });
     run("contact", { ...contact("outside"), nextOn:today, segment:"Other" });
     const reminders = next({ group:"contacts" });
-    expect(reminders.items.filter(item => item.reason === "permission")).toHaveLength(2);
+    expect(reminders.items.filter(item => item.reason === "permission")).toMatchObject([
+      { next:{ pointer:"/1" }, blocked:true, nextOn:today, timing:"due" },
+    ]);
+    expect(reminders.items.filter(item => item.reason === "audience-review")).toMatchObject([
+      { next:{ pointer:"/2", detail:{ command:"contact-review" } }, blocked:true, nextOn:today, timing:"due" },
+    ]);
     expect(reminders.items.filter(item => item.reason === "follow-up")).toMatchObject([{ next:{ pointer:"/0" } }]);
     run("account", { ...account, channel:"email", sender:"team@studio.example", postalAddress:"1 Studio Lane" });
     const tag = analyticsCommand(w, product, { operation:"issue", campaign:"pilot", actionId:"invite",
@@ -139,6 +283,47 @@ module t {
     const held = next({ group:"publishing" });
     expect(held.items).toMatchObject([{ reason:"route-held", blocked:true }]);
     expect(JSON.stringify(held)).not.toContain(tag.tracking.token);
+  });
+
+  // spec/engine/index.md, "Put safety and receipts first in a read-only operator queue"
+  // spec/engine/index.md, "Keep professional research separate from permission"
+  test("keeps overdue investor reviews ahead of undated work without authorizing an introduction or a follow-up", () => {
+    const audience = { id:"Funds", campaign:"seed", audience:"Early stage funds", hypothesis:"Check mandate",
+      channels:["email"], successMetric:"activation" };
+    const { w, tables, run, next } = setup({ motion:"fundraise", audiences:[audience] });
+    const timeZone = "Pacific/Kiritimati";
+    const nextOn = new Intl.DateTimeFormat("sv-SE", { timeZone:"Pacific/Honolulu" }).format(w.now());
+    const investor = (id:string) => ({ ...contact(id), role:"investor", timeZone, nextOn });
+    run("contact", { ...investor("undated"), nextOn:"private invalid date" });
+    run("contact", investor("review"));
+    run("contact", { ...investor("held"), scope:{ channel:"email", campaign:"another" } });
+    const queue = () => next({ group:"contacts" });
+    const audit = w.store.verify();
+    const reminders = queue();
+    const overdue = { blocked:true, priority:2, timing:"overdue", timeZone, nextOn };
+    expect(reminders.items).toMatchObject([
+      { ...overdue, reason:"audience-review", next:{ pointer:"/1", detail:{ command:"contact-review" } } },
+      { ...overdue, reason:"audience-held", next:{ pointer:"/2" } },
+      { reason:"audience-review", blocked:true, priority:4 },
+    ]);
+    expect(reminders.items[1].next.detail).toBeUndefined();
+    expect(reminders.items[2].nextOn).toBeUndefined();
+    expect(JSON.stringify(reminders)).not.toMatch(/private invalid|private-|Private Person|Private Company|@|https:/iu);
+    expect(w.store.verify()).toEqual(audit);
+    const review = { operation:"audience", id:"review", adultConfirmed:true, segment:audience.id, campaign:audience.campaign };
+    expect(() => run("contact-review", { ...review, id:"held" })).toThrow("conflicting scope");
+    const { preview } = S.decodeUnknownSync(S.Struct({ preview:S.String }))(run("contact-review", review));
+    expect(run("contact-review", { ...review, preview, reviewer })).toMatchObject({ committed:true, permissionChanged:false });
+    expect(tables.contacts.get("review")).toMatchObject({ segment:audience.id, nextOn, timeZone, fit:{ audience:false } });
+    expect(queue().items.filter(item => item.reason === "introduction")).toMatchObject([{ ...overdue }]);
+    expect(queue().items.some(item => item.reason === "follow-up")).toBe(false);
+    expect(tables.permissions.list()).toEqual([]);
+    expect(tables.actions.list()).toEqual([]);
+    run("stop", { contactId:"held", reason:"Withdrawn" });
+    expect(queue().items.some(item => item.reason === "audience-held")).toBe(false);
+    expect(next({ group:"safety" }).items).toContainEqual(expect.objectContaining({ reason:"restricted", blocked:true }));
+    run("pause", { reason:"Review holds" });
+    expect(queue().items).toEqual([]);
   });
 
   test("holds a scheduled post during account challenges, active attempts, timeouts and workspace freeze", () => {
@@ -322,9 +507,8 @@ module t {
     expect(agenda(w, "product", { group: "pipeline" }).items.map(item => item.reason)).toEqual(["qualification-gap"]);
   });
 
-  export const loaded = true;
+  export const __loaded = true;
 }
 
-import { loaded } from t;
-
-void loaded;
+import { __loaded } from t;
+void __loaded;

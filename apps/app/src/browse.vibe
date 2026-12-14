@@ -1,0 +1,9 @@
+// spec/app/index.md, "Story: Browse the workspace"
+import { Machine, stored } from "../gen/app.effect.vibe"
+
+export const view = stored("view")
+
+export effect function followed(input: unknown) {
+  const machine = try Machine
+  return try machine.receive(input)
+}

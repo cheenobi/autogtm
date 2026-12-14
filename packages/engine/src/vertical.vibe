@@ -1,12 +1,15 @@
 // spec/engine/index.md, "Story: Qualify a deal"
 module impl {
   import { readFileSync } from "node:fs";
+  let __metaUrl = "";
+  export function initBase(url: string) { __metaUrl = url; }
   import { isIP } from "node:net";
   import { Schema as S } from "effect";
   import { vacancyOpen } from "../gen/engine.ts";
-  import { parse, requireThat } from "./ledger.vibe";
+  import { fingerprint, parse, requireThat } from "./ledger.vibe";
   import { id, target, type Target } from "./records.vibe";
   import { targetStep, validateTarget } from "./targets.vibe";
+
   import { decodeFeed, posting } from "../../../emulators/.shared/gtm/api/boards-feed.ts";
 
   const opt = S.optionalKey;
@@ -126,9 +129,9 @@ module impl {
   // spec/engine/index.md, "An excluded posting stays excluded and keeps its opening across revisions"
   function screeningText(row: typeof posting.Type) {
     const location = typeof row.location === "string" ? row.location : row.location?.name;
-    return [row.title, row.text, row.content, row.descriptionPlain, row.descriptionHtml, row.description,
-      row.department, row.team, row.categories?.department, row.categories?.team, location, row.categories?.location,
-      ...(row.categories?.allLocations ?? []), ...(row.departments ?? []).map(item => item.name)].map(plain).join(" ");
+    const fields = [row.title, row.text, row.content, row.descriptionPlain, row.descriptionHtml, row.description,
+      row.department, row.team, row.categories?.department, row.categories?.team, location, row.categories?.location].map(plain);
+    return [...fields, (row.categories?.allLocations ?? []).map(plain), (row.departments ?? []).map(item => plain(item.name))];
   }
 
   export type JobScreen = (text: string, description: string) => { excluded: boolean; excerpt: string };
@@ -141,8 +144,12 @@ module impl {
     const country = plain(row.country);
     if (!workplace && !employment && !country && !screen) return;
     const source = screen && S.decodeUnknownSync(posting)(value);
-    const screening = screen && source && screen([screeningText(source), workplace, employment, country].join(" "),
-      decodeText(source.content || source.descriptionPlain || source.descriptionHtml || source.description));
+    // spec/engine/index.md, "A hiring step needs current watch evidence and never authorizes outreach"
+    const terms = source && [...screeningText(source), workplace, employment, country];
+    const screening = screen && source && terms && {
+      ...screen(terms.flat().join(" "), decodeText(source.content || source.descriptionPlain || source.descriptionHtml || source.description)),
+      termsHash: fingerprint(terms),
+    };
     return { ...(workplace ? { workplace } : {}), ...(employment ? { employment } : {}), ...(country ? { country } : {}),
       ...(screening ? { screening } : {}) };
   }
@@ -193,21 +200,19 @@ module impl {
   const intake = S.Union([sale, search, agency, compute, venture, custom]);
   const decodeIntake = S.decodeUnknownOption(intake, { onExcessProperty: "error" });
 
-  export function createMotionExamples(metaUrl: string) {
-    function example<T>(name: string, schema: S.Decoder<T>): T {
-      const path = new URL("../../../examples/motions/" + name + ".json", metaUrl);
-      const data: unknown = JSON.parse(readFileSync(path, "utf8"));
-      return S.decodeUnknownSync(schema, { onExcessProperty: "error" })(data);
-    }
-
-    return {
-      get product() { return example("product", sale); },
-      get job() { return example("job", search); },
-      get recruit() { return example("recruit", agency); },
-      get gpu() { return example("gpu", compute); },
-      get fundraise() { return example("fundraise", venture); },
-    };
+  function example<T>(name: string, schema: S.Decoder<T>): T {
+    const path = new URL("../../../examples/motions/" + name + ".json", __metaUrl);
+    const data: unknown = JSON.parse(readFileSync(path, "utf8"));
+    return S.decodeUnknownSync(schema, { onExcessProperty: "error" })(data);
   }
+
+  export const motionExamples = {
+    get product() { return example("product", sale); },
+    get job() { return example("job", search); },
+    get recruit() { return example("recruit", agency); },
+    get gpu() { return example("gpu", compute); },
+    get fundraise() { return example("fundraise", venture); },
+  };
   type Check = { key: string; requirement: string; met: boolean; source: string | null };
 
   function checklist() {
@@ -382,13 +387,12 @@ module impl {
       "A closed target cannot advance again");
     return { scope: "checklist", target: key, outcome: adapter.outcome, checks, transitions };
   }
+
 }
 
-export { jobFeedExamples } from "../../../emulators/.shared/gtm/api/boards-feed.ts";
-export {
-  beforeApplicationDeadline, importJobs, inspectOpportunity, jobContext, opportunityDetails, testTarget,
-  type JobScreen,
-} from impl;
-import { createMotionExamples } from impl;
+import { initBase } from impl;
 
-export const motionExamples = createMotionExamples(import.meta.url);
+initBase(import.meta.url);
+
+export { jobFeedExamples } from "../../../emulators/.shared/gtm/api/boards-feed.ts";
+export { beforeApplicationDeadline, importJobs, inspectOpportunity, jobContext, motionExamples, opportunityDetails, testTarget, type JobScreen } from impl;

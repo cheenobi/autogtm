@@ -1,5 +1,5 @@
 module impl {
-  import { answerCurrent, suppress, newswireBudget, audienceMatch, pageReelEligible, videoReceiptRequired, confirmationOrigin, serviceChannel } from "../gen/engine.ts";
+  import { answerAvailable, answerClaims, answerReviewBoundary, conversationAnswered, suppress, newswireBudget, audienceMatch, pageReelEligible, videoReceiptRequired, confirmationOrigin, serviceChannel } from "../gen/engine.ts";
   import { isPageReel, pageReelDisposition, requireDistinctPageReel } from "./page-reel-store.vibe";
   import { currentBrief, revisionHash } from "./revisions.vibe";
   import { Schema as S } from "effect";
@@ -15,10 +15,11 @@ module impl {
   import { paidWire } from "./measurements.vibe";
   import { nonSubmission, reviewCancellation, type CancellationReview } from "./paid-guard.vibe";
   import { validateAction } from "./browser-surfaces.vibe";
-  import { checkPermission, checkRecipient, counted, day, targetFor } from "./contacts.vibe";
+  import { checkPermission, checkRecipient, counted, day, fitBinding, targetFor } from "./contacts.vibe";
   import { fingerprint, parse, requireThat } from "./ledger.vibe";
   import { confirmation, draft, id, label, text, type Action, type Tables, type communityBinding } from "./records.vibe";
 
+  export { reserved, summarizeCost } from "./spending.vibe";
 
   export class Refusal extends Error {}
 
@@ -32,6 +33,7 @@ module impl {
     const event = dispatchEvent(input);
     if (event.type === "approve" || event.type === "reserve") {
       requireThat(fingerprint(tables.actions.get(row.packet.id)) === fingerprint(row), "Refresh the action before release");
+      requireThat(replyIsCurrent(tables, row), replyHold);
       requireDistributionEvidence(tables, row.packet, at);
     }
     return transition(tables, row, event, at);
@@ -132,11 +134,15 @@ module impl {
     if (input.kind === "reply") {
       const parent = input.parent && tables.actions.get(input.parent);
       requireThat(parent && parent.state.phase === "Confirmed" && parent.packet.contactId === input.contactId &&
-        parent.packet.accountId === input.accountId && tables.replies.list().some(reply => reply.actionId === input.parent && reply.human),
+        parent.packet.accountId === input.accountId && !parent.erased,
       "Reply needs a matched human conversation");
+      requireThat(conversationState(tables).available(parent.packet.id), "Reply needs a matched human conversation. " + replyHold);
     }
-    if (input.contactId) checkPermission(tables,productId,tables.contacts.get(input.contactId),input.channel,input.campaign,at);
-    const target = input.contactId ? targetFor(tables.contacts.get(input.contactId), input.channel) : input.target;
+    // spec/engine/index.md, "Unknown fit earns no credit and evidence comes before outreach"
+    const contact = input.contactId ? tables.contacts.get(input.contactId) : undefined;
+    const binding = input.kind === "message" ? fitBinding(contact) : {};
+    if (contact) checkPermission(tables,productId,contact,input.channel,input.campaign,at,{kind:input.kind,...binding});
+    const target = contact ? targetFor(contact, input.channel) : input.target;
     requireThat(target, "No target");
     const asset = input.asset && tables.media.get(input.asset);
     if (input.provider && input.channel === "instagram") {
@@ -147,7 +153,7 @@ module impl {
     }
     const opportunityHash = opportunityBinding(tables,productId,input,at);
     const packet = { ...input, briefHash:revisionHash(tables.products.get(productId).brief,tables.products.get(productId).revision), ...(opportunityHash ? { opportunityHash } : {}), ...(community ? {community} : {}), target, productId, sender: account.sender, accountHash:identity(account),
-      ...(asset ? { assetHash: asset.digest } : {}) };
+      ...binding, ...(asset ? { assetHash: asset.digest } : {}) };
     checkOriginal(tables, packet);
     checkTracking(tables, packet, at);
     const issue = validateAction(packet);
@@ -170,22 +176,67 @@ module impl {
 
   // spec/engine/index.md, "Put safety and receipts first in a read-only operator queue"
   // spec/engine/index.md, "Story: Attribute replies and honor opt-outs"
+  const replyHold = "Check the newer human response or the existing answer and its receipt before replying";
+
+  function cancelledAnswer(tables: Tables, row: Action) {
+    if (row.state.phase !== "Cancelled" || !row.result || row.verifiedAt === undefined ||
+      row.receipt || row.receiptHash || row.pendingReceipt || row.flight) return false;
+    const path = tables.actionHistory(row.packet.id);
+    return path.some(({ reason, at }, index) => at === row.verifiedAt && index > 0 && path[index - 1].at === at &&
+      /(?:^| )cancel$/u.test(path[index - 1].reason) && /(?:^| )cancelled(?: [a-f0-9]{64})?$/u.test(reason));
+  }
+
+  export function conversationState(tables: Tables, actions = tables.actions.list(), replies = tables.replies.list()) {
+    const threads = new Map<string, { incoming: number; id: string; claims: Set<string>; confirmed: number }>();
+    const withdrawals = new Map<string,number>();
+    for (const reply of replies) {
+      if (reply.origin === "owner-export" && reply.review && reply.matched === false) {
+        const seq = tables.messageOrder("withdrawal",reply.id);
+        if (seq > (withdrawals.get(reply.actionId) ?? 0)) withdrawals.set(reply.actionId,seq);
+      }
+      if (!reply.human || reply.matched === false || reply.review || suppress(reply.type)) continue;
+      const incoming = tables.messageOrder("reply", reply.id);
+      if (incoming > (threads.get(reply.actionId)?.incoming ?? 0)) {
+        threads.set(reply.actionId, { incoming, id: reply.id, claims: new Set(), confirmed: 0 });
+      }
+    }
+    for (const row of actions) {
+      const { kind, parent, id } = row.packet;
+      if (row.erased || kind !== "reply" || !parent) continue;
+      const thread = threads.get(parent);
+      if (!thread) continue;
+      const seq = tables.messageOrder("action", id);
+      if (row.state.phase === "Confirmed") thread.confirmed = Math.max(thread.confirmed, seq);
+      if (answerClaims(row.state.phase, seq, thread.incoming, cancelledAnswer(tables, row))) thread.claims.add(id);
+    }
+    function available(parent?: string, id?: string) {
+      if (!parent) return false;
+      const thread = threads.get(parent);
+      if (!thread) return false;
+      const own = id && thread.claims.has(id) ? 1 : 0;
+      const boundary = answerReviewBoundary(thread.incoming, withdrawals.get(parent) ?? 0);
+      return answerAvailable(id ? tables.messageOrder("action", id) : 0, boundary, !id, thread.claims.size > own);
+    }
+    function unanswered(parent: string, id: string) {
+      const thread = threads.get(parent);
+      return thread?.id === id && !conversationAnswered(thread.incoming, thread.confirmed);
+    }
+    return { available, unanswered };
+  }
+
   export function replyIsCurrent(tables: Tables, row: Action) {
     const { kind, parent, id } = row.packet;
-    if (kind !== "reply") return true;
-    const latest = tables.replies.list().filter(reply => reply.actionId === parent && reply.human && reply.matched !== false &&
-      !reply.review && !suppress(reply.type)).at(-1);
-    return !!latest && answerCurrent(tables.messageOrder("action", id), tables.messageOrder("reply", latest.id));
+    return kind !== "reply" || conversationState(tables).available(parent, id);
   }
 
   export function approve(tables: Tables, input: unknown, at: number) {
     const decision = parse(S.Struct({ id, fingerprint: id, reviewer: label }), input);
     const row = tables.actions.get(decision.id);
-    requireThat(replyIsCurrent(tables, row), "Check the newer human response and prepare a fresh reply");
+    requireThat(replyIsCurrent(tables, row), replyHold);
     checkOriginal(tables, row.packet);
     checkTracking(tables, row.packet, at);
     requireThat(currentBrief(tables.products.get(row.packet.productId),row.packet.briefHash), "Product brief changed after drafting");
-    if (row.packet.contactId) checkPermission(tables,row.packet.productId,tables.contacts.get(row.packet.contactId),row.packet.channel,row.packet.campaign,at);
+    if (row.packet.contactId) checkPermission(tables,row.packet.productId,tables.contacts.get(row.packet.contactId),row.packet.channel,row.packet.campaign,at,row.packet);
     requireCampaignEvidence(tables, row.packet, at);
     requireDistributionEvidence(tables,row.packet,at);
     requireThat(opportunityBinding(tables,row.packet.productId,row.packet,at) === row.packet.opportunityHash, "Opportunity changed after drafting");
@@ -200,7 +251,7 @@ module impl {
     options: {token?:string; reading?: unknown; community?:string} = {}) {
     const row = tables.actions.get(actionId);
     const { packet } = row;
-    requireThat(replyIsCurrent(tables, row), "Check the newer human response and prepare a fresh reply");
+    requireThat(replyIsCurrent(tables, row), replyHold);
     checkOriginal(tables, packet);
     checkTracking(tables, packet, at);
     const account = tables.accounts.get(packet.accountId);
@@ -249,7 +300,7 @@ module impl {
 
   // spec/engine/index.md, "Story: Freeze and isolate products"
   // spec/engine/index.md, "Story: Measure acquisition"
-  export function settle(tables: Tables, input: unknown, at: number, token?: string, verifiedMail?: string, verifiedSocial?:string) {
+  export function settle(tables: Tables, input: unknown, at: number, token?: string, verifiedMail?: string, verifiedSocial?:string | {owner:string}) {
     const disposition = parse(S.Struct({ id, outcome: S.Literals(["confirmed","cancelled","uncertain","takeover"]), evidence: text,
       reviewer:S.optionalKey(label), nonSubmission: S.optionalKey(nonSubmission) }), input);
     const answer = { ...disposition };
@@ -269,7 +320,9 @@ module impl {
     }
     if (confirmed && videoReceiptRequired(!!row.packet.provider, row.packet.channel,
       row.packet.channel === "instagram" ? !!row.packet.videoUrl : !!row.packet.assetHash)) {
-      requireThat(owned || verifiedSocial === answer.evidence,"Verify the video through social-metrics before confirmation");
+      const attested = typeof verifiedSocial === "object" && verifiedSocial.owner === answer.evidence &&
+        row.packet.channel === "instagram" && !!row.packet.videoUrl;
+      requireThat(owned || verifiedSocial === answer.evidence || attested,"Verify the video through social-metrics before confirmation");
     }
     if (confirmed && row.packet.provider && row.packet.channel === "x") {
       const postId = row.packet.assetHash ? /^xvideo:([1-9]\d{0,18}):13_[1-9]\d{0,18}:[a-f0-9]{64}$/.exec(answer.evidence)?.[1] : answer.evidence;
@@ -311,8 +364,6 @@ module impl {
     return tables.actions.put(answer.id, { ...completed, state, verifiedAt: at, result: answer.evidence,
       ...(confirmed ? { receipt: answer.evidence } : {}) }, at, answer.outcome + (answer.reviewer ? " " + fingerprint(answer.reviewer) : ""));
   }
+
 }
-
-export { reserved, summarizeCost } from "./spending.vibe";
-
-export { Refusal, recordTransition, previewAction, propose, replyIsCurrent, approve, reserve, distinctXPost, settle } from impl;
+export { reserved, summarizeCost, Refusal, recordTransition, previewAction, propose, conversationState, replyIsCurrent, approve, reserve, distinctXPost, settle } from impl;
