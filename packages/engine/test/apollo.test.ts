@@ -2,16 +2,13 @@ import { once } from "node:events";
 import { createServer } from "node:http";
 import { createEmulatorControlClient } from "vibestack/emulate";
 import { expect, it, onTestFinished } from "vitest";
+import { apolloPerson as person, maskedApolloProfile } from "../../../emulators/.shared/gtm/fixtures/provider-responses.ts";
 import { apolloEnrich, apolloSearch, decodeApolloMatch, decodeApolloSearch, startApolloEmulator } from "../src/apollo.ts";
 
 const search = "/api/v1/mixed_people/api_search";
 const match = "/api/v1/people/match";
 const query = { person_titles: ["Founder"], q_organization_domains_list: ["orbit.example"] };
 const id = "000000000000000000000001";
-const person = {
-  id, name: "Avery Rowan", title: "Founder", organization: { name: "Orbit Tools", primary_domain: "orbit.example" },
-  email_status: "verified", email: "Avery@Orbit.Example", match_confidence: "high",
-};
 const expected = { id, name: "Avery Rowan", company: "Orbit Tools", title: "Founder", domain: "orbit.example" };
 const privateMatch = {
   id, reveal_personal_emails: false, reveal_phone_number: false, run_waterfall_email: false, run_waterfall_phone: false,
@@ -25,10 +22,7 @@ async function rehearsal() {
 
 // spec/engine/index.md, "Story: Enrich a selected professional through Apollo"
 it("preserves masked names and unknown fields without trusting email hints or nested contact records", () => {
-  const profile = {
-    id, first_name: "Avery", last_name_obfuscated: "R***", title: null, organization: { name: "Orbit Tools" },
-    has_email: true, has_direct_phone: "Yes", contact: person, personal_emails: ["private@personal.example"],
-  };
+  const profile = maskedApolloProfile;
   expect(decodeApolloSearch({ people: [profile, { ...person, id: "second" }] }, 2)).toEqual([
     { id, name: "Avery R***", title: "", company: "Orbit Tools", domain: "", verified: false },
     { ...expected, id: "second", verified: false },

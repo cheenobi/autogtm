@@ -20,7 +20,7 @@ const views = S.Struct({
 const source = S.decodeUnknownSync(S.Struct({
   revision: text, inputs: sha, products: S.Struct({ instagram: views, facebook: views, youtube: views }),
   assets: S.Record(sha, S.String.check(S.isPattern(/^data:image\/svg\+xml[^<>"'\s]+$/))),
-}))(JSON.parse(readFileSync(new URL("../../../emulators/grace-views.json", import.meta.url), "utf8")));
+}))(JSON.parse(readFileSync(new URL("../../../emulators/.shared/gtm/web/grace-views.json", import.meta.url), "utf8")));
 const digest = (value: string) => createHash("sha256").update(value).digest("hex");
 const bind = `data-story="${html(labStory)}" data-quint="labCommit"`;
 

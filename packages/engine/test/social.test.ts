@@ -1,6 +1,9 @@
 // spec/engine/index.md, "Story: Publish reviewed social content and reconcile delivery"
 import { createServer, type RequestListener } from "node:http";
 import { expect, it } from "vitest";
+import {
+  instagramAccount, instagramContainer, instagramProcessing, tiktokCreator, xPost, xUser, youtubeChannels,
+} from "../../../emulators/.shared/gtm/fixtures/provider-responses.ts";
 import { publishSocial, socialExamples, socialMetrics, startSocialEmulator } from "../src/social.ts";
 
 const observed = { views: 83, likes: 7, comments: 0, shares: 2 };
@@ -150,7 +153,7 @@ it("does not repeat uncertain posts or follow redirects and suppresses provider 
   const service = await serve((req, res) => {
     requests.push(req.method + " " + req.url + " " + req.headers.authorization);
     res.setHeader("content-type", "application/json");
-    if (req.url === "/2/users/me") return res.end(JSON.stringify({ data: { id: "101" } }));
+    if (req.url === "/2/users/me") return res.end(JSON.stringify({ data: xUser }));
     if (status === 0) return res.destroy();
     if (status === 307) res.setHeader("location", "/unapproved");
     res.writeHead(status);
@@ -194,12 +197,12 @@ it("blocks upload credentials and bytes from crossing loopback origins, includin
       res.writeHead(307, { location: other.origin + "/redirect" });
       return res.end();
     }
-    if (req.url?.startsWith("/youtube/v3/channels")) return res.end(JSON.stringify({ items: [{ id: socialExamples.youtube.accountId }] }));
+    if (req.url?.startsWith("/youtube/v3/channels")) return res.end(JSON.stringify(youtubeChannels));
     if (req.url?.startsWith("/upload/youtube/")) {
       res.setHeader("location", destination + "/upload/youtube/v3/videos?uploadType=resumable&upload_id=secret-part");
       return res.end();
     }
-    const data = req.url?.startsWith("/v2/user/") ? { user: { open_id: socialExamples.tiktok.accountId } } :
+    const data = req.url?.startsWith("/v2/user/") ? tiktokCreator :
       { upload_url: destination + "/video/?upload_id=555&upload_token=secret-part", publish_id: "v_inbox_file~v2.555" };
     return res.end(JSON.stringify({ data, error: { code: "ok" } }));
   });
@@ -226,9 +229,9 @@ it("keeps an Instagram container distinct from media and never publishes before 
   const service = await serve((req, res) => {
     requests.push(req.method + " " + req.url);
     res.setHeader("content-type", "application/json");
-    if (req.url?.includes("/me?")) return res.end(JSON.stringify({ instagram_business_account: { id: "103" } }));
-    if (req.method === "POST") return res.end(JSON.stringify({ id: "100" }));
-    return res.end(JSON.stringify({ id: "100", status_code: "IN_PROGRESS" }));
+    if (req.url?.includes("/me?")) return res.end(JSON.stringify(instagramAccount));
+    if (req.method === "POST") return res.end(JSON.stringify(instagramContainer));
+    return res.end(JSON.stringify(instagramProcessing));
   });
   try {
     const result = await publishSocial(socialExamples.instagram, service);
@@ -242,11 +245,11 @@ it("keeps an Instagram container distinct from media and never publishes before 
 
 // spec/engine/index.md, "Story: Publish reviewed social content and reconcile delivery"
 it("rejects invalid metrics, wrong authors and mismatched post IDs without exposing response data", async () => {
-  const valid = { id: "123", author_id: "101", public_metrics: { like_count: 1, reply_count: 2, retweet_count: 3 } };
+  const valid = xPost;
   let data: unknown = valid;
   const service = await serve((req, res) => {
     res.setHeader("content-type", "application/json");
-    res.end(JSON.stringify({ data: req.url === "/2/users/me" ? { id: "101" } : data }));
+    res.end(JSON.stringify({ data: req.url === "/2/users/me" ? xUser : data }));
   });
   try {
     const lookup = { channel: "x", accountId: "101", receipt: "123" };

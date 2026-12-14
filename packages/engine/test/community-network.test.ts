@@ -2,6 +2,7 @@
 // spec/engine/index.md, "Story: Attribute responses and honor opt-outs"
 import { createServer, type RequestListener } from "node:http";
 import { expect, it } from "vitest";
+import { instagramAccount, instagramComments, youtubeChannels, youtubeComments } from "../../../emulators/.shared/gtm/fixtures/provider-responses.ts";
 import { communityReplyFingerprint, pullCommunity, replyCommunity, type CommunityPost } from "../src/community.ts";
 import { socialExamples } from "../src/social-input.ts";
 
@@ -24,11 +25,7 @@ async function serve(listener: RequestListener) {
 it("keeps lost or ambiguous Instagram acknowledgements uncertain without redirects, retries or leaked details", async () => {
   const accountId = socialExamples.instagram.accountId;
   const post: CommunityPost = { channel: "instagram", accountId, receipt: "710", state: "confirmed" };
-  const media = { id: post.receipt, owner: { id: accountId }, username: "workshop", is_comment_enabled: true };
-  const row = {
-    id: "711", from: { id: "712", username: "visitor" }, media: { id: post.receipt },
-    text: "Where?", timestamp: "2026-12-01T00:00:00+0000", hidden: false,
-  };
+  const { media, comments } = instagramComments(post.receipt);
   const requests: string[] = [];
   let code = 200;
   let response = "";
@@ -36,9 +33,9 @@ it("keeps lost or ambiguous Instagram acknowledgements uncertain without redirec
     const path = req.url?.split("?")[0];
     requests.push(req.method + " " + path + " " + req.headers.authorization);
     res.setHeader("content-type", "application/json");
-    if (path === "/v27.0/me") return res.end(JSON.stringify({ instagram_business_account: { id: accountId } }));
+    if (path === "/v27.0/me") return res.end(JSON.stringify(instagramAccount));
     if (path === "/v27.0/710") return res.end(JSON.stringify(media));
-    if (path === "/v27.0/710/comments") return res.end(JSON.stringify({ data: [row] }));
+    if (path === "/v27.0/710/comments") return res.end(JSON.stringify(comments));
     if (code === 0) return res.destroy();
     if (code === 307) res.setHeader("location", "/redirect");
     res.writeHead(code);
@@ -78,21 +75,8 @@ it("keeps lost or ambiguous Instagram acknowledgements uncertain without redirec
 // spec/engine/index.md, "Story: Publish reviewed social content and reconcile delivery"
 it("refuses mismatched YouTube ownership before send and checks the resulting author, parent, text and receipt", async () => {
   const accountId = socialExamples.youtube.accountId;
-  const author = "UC" + "b".repeat(22);
   const post: CommunityPost = { channel: "youtube", accountId, receipt: "workshop123", state: "confirmed" };
-  const video = {
-    id: post.receipt, snippet: { channelId: accountId }, status: { privacyStatus: "public", uploadStatus: "processed" },
-  };
-  const snippet = {
-    channelId: accountId, videoId: post.receipt, textDisplay: "Where?", updatedAt: "2026-01-01T00:00:00Z",
-    authorChannelId: { value: author },
-  };
-  const thread = { id: "UgThread", snippet: {
-    channelId: accountId, videoId: post.receipt, isPublic: true, canReply: true, totalReplyCount: 0,
-    topLevelComment: { id: "UgParent", snippet },
-  } };
-  const answer = { parentId: "UgParent", textOriginal: "Room 12.", authorChannelId: { value: accountId }, channelId: accountId };
-  const ack = { id: "UgParent.Reply", snippet: answer };
+  const { author, video, thread, answer, ack } = youtubeComments(post.receipt);
   let videos: object[] = [video];
   let result: object = ack;
   let writes = 0;
@@ -102,7 +86,7 @@ it("refuses mismatched YouTube ownership before send and checks the resulting au
       writes++;
       return res.end(JSON.stringify(result));
     }
-    const items = req.url?.startsWith("/youtube/v3/channels?") ? [{ id: accountId }] :
+    const items = req.url?.startsWith("/youtube/v3/channels?") ? youtubeChannels.items :
       req.url?.startsWith("/youtube/v3/videos?") ? videos : [thread];
     res.end(JSON.stringify({ items }));
   });

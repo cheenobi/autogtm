@@ -1,16 +1,14 @@
 // spec/engine/index.md, "Story: Research markets and search visibility"
 // spec/engine/index.md, "Compare dated first-party signals before proposing further research"
 import { execFile } from "node:child_process";
-import { EventEmitter } from "node:events";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
-import type { RequestOptions } from "node:https";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { Readable } from "node:stream";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import { Schema as S } from "effect";
 import { afterEach, aroundAll, beforeEach, expect, it, vi } from "vitest";
+import { marketSignals } from "../../../emulators/.shared/gtm/fixtures/provider-responses.ts";
 import { day } from "../src/contacts.ts";
 import { Workspace } from "../src/engine.ts";
 import { fingerprint, parse } from "../src/ledger.ts";
@@ -19,10 +17,11 @@ import { brief, limits } from "../src/records.ts";
 import type { ResearchBrowser } from "../src/research.ts";
 import { signalWatch } from "../src/signal-watch.ts";
 
-const network = vi.hoisted(() => ({
-  lookup: vi.fn<(host: string) => Promise<{ address: string }[]>>(),
-  get: vi.fn<(options: RequestOptions, respond: (body: Readable) => void) => EventEmitter>(),
-}));
+const network = await vi.hoisted(async () => {
+  const { address, researchTransport } = await import("../../../emulators/.shared/gtm/fixtures/research.ts");
+  const transport = researchTransport();
+  return { address, ...transport, lookup: vi.fn(transport.lookup), get: vi.fn(transport.get) };
+});
 vi.mock("node:dns/promises", () => ({ lookup: network.lookup }));
 vi.mock("node:https", () => ({ get: network.get }));
 
@@ -32,9 +31,7 @@ const launch = parse(S.Struct({ brief, limits }), data("product"));
 const input = parse(S.Record(S.String, S.Json), data("signal-watch"));
 const product = launch.brief.id;
 const url = "https://market.example/projects";
-const hiring = "We are hiring an audio producer in Brooklyn.";
-const rfp = "Our Brooklyn team issued an audio guide RFP.";
-const html = (fact: string) => "<main><h1>Fictional Market</h1><p>" + fact + "</p></main>";
+const { hiring, rfp, html } = marketSignals;
 const read = (fact: string, source = url) => w.research(product, { url: source, html: html(fact) });
 const report = () => signalWatch(w, product, input);
 const advance = (milliseconds = day) => w.run(product, "advance", { milliseconds });
@@ -48,8 +45,9 @@ aroundAll(run => Workspace.withResearchBrowser(shared => {
   return run();
 }));
 beforeEach(() => {
-  network.lookup.mockReset().mockRejectedValue(new Error("Unexpected DNS"));
-  network.get.mockReset().mockImplementation(() => { throw new Error("Unexpected request"); });
+  network.reset();
+  network.lookup.mockReset();
+  network.get.mockReset();
   dir = mkdtempSync(join(tmpdir(), "signal-watch-"));
   db = join(dir, "private.sqlite");
   w = new Workspace(db, true, browser);
@@ -196,13 +194,9 @@ it("requires live provenance and retires a redirected page without using a suppl
     const current = () => signalWatch(live, product, scope).accounts[0];
     await live.research(product, { url: original, html: html(rfp) });
     expect(current().signals[0]).toMatchObject({ status: "held", evidence: [] });
-    network.lookup.mockResolvedValue([{ address: "93.184.216.34" }]);
+    network.lookup.mockResolvedValue([{ address: network.address }]);
     function response(statusCode: number, location?: string) {
-      network.get.mockImplementationOnce((_, send) => {
-        send(Object.assign(Readable.from([Buffer.from(html(rfp))]), { statusCode,
-          headers: { "content-type": "text/html", location } }));
-        return new EventEmitter();
-      });
+      network.reply(statusCode, html(rfp), { "content-type": "text/html", ...(location ? { location } : {}) });
     }
     const request = { urls: [original], intent: "public-read" };
     response(200);
