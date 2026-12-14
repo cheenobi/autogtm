@@ -8,9 +8,8 @@ import os from "node:os";
 import path from "node:path";
 import type { Readable } from "node:stream";
 import { text as readText } from "node:stream/consumers";
-import { chromium } from "playwright";
-import { buildTokenProject } from "vibestack/design/project";
 import { loadManifest } from "vibestack/emulate";
+import { vibestackVite } from "vibestack/vite";
 import { describe, expect, test, vi } from "vitest";
 import { commands, defineCommand, runCli, type CliIo } from "../src/index.ts";
 
@@ -61,47 +60,9 @@ async function hmrSocket(url: string): Promise<WebSocket> {
   return new WebSocket(`${url.replace(/^http/, "ws")}?token=${token}`, "vite-hmr");
 }
 
-interface HmrMessage {
-  readonly type: string;
-  readonly event?: string;
-  readonly data?: { readonly css?: string };
-  readonly updates?: readonly { readonly path: string; readonly acceptedPath?: string }[];
-}
-
-function nextHmrMessage(socket: WebSocket, matches: (message: HmrMessage) => boolean): Promise<HmrMessage> {
-  return new Promise((resolve) => {
-    const listen = (event: MessageEvent<string>) => {
-      const message = parseJson(event.data) as HmrMessage;
-      if (!matches(message)) return;
-      socket.removeEventListener("message", listen);
-      resolve(message);
-    };
-    socket.addEventListener("message", listen);
-  });
-}
-
-function scratchApp(): { readonly root: string; readonly app: string; readonly tokens: string } {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), "tokens-hmr-"));
-  const app = path.join(root, "apps/app");
-  const design = path.join(root, "packages/design-system");
-  const modules = path.join(templateRoot, "apps/app/node_modules");
-  for (const file of ["tsconfig.base.json", "apps/app/package.json", "apps/app/tsconfig.json", "apps/app/vite.config.ts", "apps/app/index.html", "apps/app/src", "apps/app/gen", "packages/design-system/package.json", "packages/design-system/tokens.json", "packages/design-system/design.md"]) {
-    fs.cpSync(path.join(templateRoot, file), path.join(root, file), { recursive: true });
-  }
-  fs.symlinkSync(fs.realpathSync(path.join(templateRoot, "packages/design-system/node_modules")), path.join(design, "node_modules"));
-  const installed = fs.readdirSync(modules).filter((name) => !name.startsWith("."))
-    .flatMap((name) => name.startsWith("@") ? fs.readdirSync(path.join(modules, name)).map((scoped) => `${name}/${scoped}`) : [name]);
-  for (const name of installed) {
-    const link = path.join(app, "node_modules", name);
-    fs.mkdirSync(path.dirname(link), { recursive: true });
-    fs.symlinkSync(name === "@autogtm/design-system" ? design : fs.realpathSync(path.join(modules, name)), link);
-  }
-  buildTokenProject(design);
-  return { root, app, tokens: path.join(design, "tokens.json") };
-}
-
-function scratchProject(proxied: number): { readonly root: string; readonly main: string } {
+function scratchProject(proxied?: number): { readonly root: string; readonly main: string } {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "device-project-"));
+  const proxy = proxied === undefined ? "" : `, proxy: { "/api": "http://localhost:${String(proxied)}" }`;
   const files: Readonly<Record<string, string>> = {
     "package.json": JSON.stringify({ name: "scratch", private: true, type: "module", packageManager: "pnpm@10.24.0" }),
     "pnpm-workspace.yaml": "packages:\n  - apps/*\n",
@@ -109,17 +70,17 @@ function scratchProject(proxied: number): { readonly root: string; readonly main
     "spec/index.md": "# Scratch\n",
     "apps/app/package.json": JSON.stringify({ name: "@autogtm/app", private: true, type: "module" }),
     "apps/app/index.html": "<!doctype html>\n<title>Scratch</title>\n",
-    "apps/app/vite.config.ts": `export default { server: { watch: { usePolling: true, interval: 50 }, proxy: { "/api": "http://localhost:${String(proxied)}" } } };\n`,
+    "apps/app/vite.config.ts": `export default { server: { watch: { usePolling: true, interval: 50 }${proxy} } };\n`,
   };
   for (const [file, content] of Object.entries(files)) {
     fs.mkdirSync(path.dirname(path.join(root, file)), { recursive: true });
     fs.writeFileSync(path.join(root, file), content);
   }
-  fs.cpSync(path.join(templateRoot, "packages/cli/src"), path.join(root, "packages/cli/src"), { recursive: true });
-  fs.symlinkSync(fs.realpathSync(path.join(templateRoot, "packages/cli/node_modules")), path.join(root, "packages/cli/node_modules"));
+  fs.cpSync(path.join(templateRoot, "apps/cli/src"), path.join(root, "apps/cli/src"), { recursive: true });
+  fs.symlinkSync(fs.realpathSync(path.join(templateRoot, "apps/cli/node_modules")), path.join(root, "apps/cli/node_modules"));
   fs.mkdirSync(path.join(root, "node_modules"));
   fs.symlinkSync(path.dirname(path.dirname(createRequire(path.join(templateRoot, "package.json")).resolve("turbo/bin/turbo"))), path.join(root, "node_modules/turbo"));
-  return { root, main: path.join(root, "packages/cli/src/main.ts") };
+  return { root, main: path.join(root, "apps/cli/src/main.ts") };
 }
 
 interface FakeDevices {
@@ -338,10 +299,10 @@ describe("project CLI", () => {
     expect(parsed.data.specs).toEqual(expect.arrayContaining([
       "spec/engine/index.md", "spec/engine/marketingPolicy.md", "spec/engine/marketingDevice.md",
     ]));
-    expect(parsed.data.packages.map((pkg) => pkg.name)).toEqual(["@autogtm/app", "@autogtm/cli", "@autogtm/design-system", "@autogtm/engine", "@autogtm/ui"]);
+    expect(parsed.data.packages.map((pkg) => pkg.name)).toEqual(["@autogtm/cli", "@autogtm/design-system", "@autogtm/engine", "@autogtm/ui"]);
 
     const filtered = createRecorder();
-    expect(await runCli({ argv: ["status", "-p", "@autogtm/app", "--json"], commands, rootDir: templateRoot, cwd: templateRoot, io: filtered.io })).toBe(0);
+    expect(await runCli({ argv: ["status", "-p", "@autogtm/cli", "--json"], commands, rootDir: templateRoot, cwd: templateRoot, io: filtered.io })).toBe(0);
     const filteredParsed = parseJson(filtered.out()) as {
       readonly ok: boolean;
       readonly command: string;
@@ -352,7 +313,7 @@ describe("project CLI", () => {
     expect(filteredParsed.ok).toBe(true);
     expect(filteredParsed.command).toBe("status");
     expect(filteredParsed.data.packages.map((pkg) => ({ name: pkg.name, path: pkg.path }))).toEqual([
-      { name: "@autogtm/app", path: "apps/app" },
+      { name: "@autogtm/cli", path: "apps/cli" },
     ]);
 
     const missing = createRecorder();
@@ -502,8 +463,9 @@ describe("project CLI", () => {
   });
 
   test.concurrent("the app's own dev server, as pnpm dev starts it, tells its folder only to a request from this computer that names it by an address or localhost and that no page sent", async () => {
-    const appDir = path.join(templateRoot, "apps/app");
-    const dev = await (await import("vite")).createServer({ root: appDir, configFile: path.join(appDir, "vite.config.ts"), logLevel: "silent", server: { host: "127.0.0.1", port: await freePort(), strictPort: true, allowedHosts: true } });
+    const { root } = scratchProject();
+    const appDir = path.join(root, "apps/app");
+    const dev = await (await import("vite")).createServer({ root: appDir, configFile: false, plugins: [...vibestackVite()], logLevel: "silent", server: { host: "127.0.0.1", port: await freePort(), strictPort: true, allowedHosts: true } });
     try {
       await dev.listen();
       const devPort = (dev.httpServer?.address() as AddressInfo).port;
@@ -515,31 +477,33 @@ describe("project CLI", () => {
       expect({ ...answered, rebound: told(answered.rebound), page: told(answered.page), fetched: told(answered.fetched) }).toEqual({ localhost: fs.realpathSync(appDir), address: fs.realpathSync(appDir), rebound: false, page: false, fetched: false });
     } finally {
       await dev.close();
+      fs.rmSync(root, { recursive: true, force: true });
     }
   }, 120_000);
 
   test.concurrent("device refuses a port another project's server of the same app name holds and serves over HTTPS", async () => {
-    const deviceArgs = (port: string) => [mainPath, "device", "--json", "--host", "127.0.0.1", "--port", port];
+    const { root, main } = scratchProject();
+    const deviceArgs = (port: string) => [main, "device", "--json", "--host", "127.0.0.1", "--port", port];
     const devices = fakeDevices();
     try {
       const other = http.createServer((_req, res) => { res.end(JSON.stringify({ name: "@autogtm/app" })); });
       await new Promise<void>((resolve) => { other.listen(0, "127.0.0.1", resolve); });
       try {
         const otherPort = String((other.address() as AddressInfo).port);
-        const refused = spawnSync(process.execPath, deviceArgs(otherPort), { cwd: templateRoot, encoding: "utf8", env: devices.env, timeout: 300_000 });
+        const refused = spawnSync(process.execPath, deviceArgs(otherPort), { cwd: root, encoding: "utf8", env: devices.env, timeout: 300_000 });
         expect({ status: refused.status, report: parseJson(refused.stdout), calls: devices.calls() }).toEqual({ status: 1, report: { ok: false, command: "device", error: `port ${otherPort} is in use by another server: pass a free --port.` }, calls: [] });
       } finally {
         await new Promise<void>((resolve) => { other.close(() => { resolve(); }); });
       }
-      const run = (extra: readonly string[], runArgs: readonly string[]) => spawnSync(process.execPath, [...runArgs, ...extra], { cwd: templateRoot, encoding: "utf8", env: devices.env, timeout: 300_000 });
+      const run = (extra: readonly string[], runArgs: readonly string[]) => spawnSync(process.execPath, [...runArgs, ...extra], { cwd: root, encoding: "utf8", env: devices.env, timeout: 300_000 });
       const refusal = (ran: ReturnType<typeof run>) => ({ status: ran.status, error: (parseJson(ran.stdout) as { readonly error: string }).error });
       const securePort = String(await freePort());
       const secureArgs = [...deviceArgs(securePort), "--https"];
-      const tlsDir = path.join(templateRoot, ".cache", "device-tls");
+      const tlsDir = path.join(root, ".cache", "device-tls");
       fs.mkdirSync(tlsDir, { recursive: true });
       fs.writeFileSync(path.join(tlsDir, "cert.pem"), "corrupt-cert");
       fs.writeFileSync(path.join(tlsDir, "key.pem"), "corrupt-key");
-      const secure = spawn(process.execPath, secureArgs, { cwd: templateRoot, env: devices.env, stdio: ["ignore", "pipe", "inherit"] });
+      const secure = spawn(process.execPath, secureArgs, { cwd: root, env: devices.env, stdio: ["ignore", "pipe", "inherit"] });
       try {
         const secured = { ok: true, data: { port: Number(securePort), urls: [`https://127.0.0.1:${securePort}/`] } };
         expect(await firstReport(secure)).toMatchObject({ ...secured, data: { ...secured.data, reused: false } });
@@ -554,11 +518,13 @@ describe("project CLI", () => {
       }
     } finally {
       devices.remove();
+      fs.rmSync(root, { recursive: true, force: true });
     }
   }, 300_000);
 
   test("device serves the app with its hot-reload socket, forwards it to each attached Android device until it stops, reuses that server without building or changing directory, and opens it in the iOS Simulator and an Android emulator it chooses", async () => {
-    const deviceArgs = (port: string) => [mainPath, "device", "--json", "--host", "127.0.0.1", "--port", port];
+    const { root, main } = scratchProject();
+    const deviceArgs = (port: string) => [main, "device", "--json", "--host", "127.0.0.1", "--port", port];
     const devices = fakeDevices();
     const port = String(await freePort());
     const args = deviceArgs(port);
@@ -567,7 +533,7 @@ describe("project CLI", () => {
     const phones = "PHONE-1\tdevice\nPHONE-2\tunauthorized\n";
     devices.answer("adb devices", `List of devices attached\n${phones}\n`);
     devices.answer("adb track-devices", `* daemon started successfully\n${[phones, "", phones].map(trackedListing).join("")}`);
-    const serving = (serveArgs: readonly string[]) => spawn(process.execPath, serveArgs, { cwd: templateRoot, env: devices.env, stdio: ["ignore", "pipe", "inherit"] });
+    const serving = (serveArgs: readonly string[]) => spawn(process.execPath, serveArgs, { cwd: root, env: devices.env, stdio: ["ignore", "pipe", "inherit"] });
     const first = serving(args);
     try {
       const started = await firstReport(first) as { readonly data: { readonly urls: readonly [string, ...string[]] } };
@@ -580,25 +546,25 @@ describe("project CLI", () => {
       socket.close();
       expect(parseJson(message.data)).toEqual({ type: "connected" });
 
-      const again = parseJson(execFileSync(process.execPath, args, { cwd: templateRoot, encoding: "utf8", env: devices.env, timeout: 300_000 }));
+      const again = parseJson(execFileSync(process.execPath, args, { cwd: root, encoding: "utf8", env: devices.env, timeout: 300_000 }));
       expect(again).toEqual({ ...started, data: { ...started.data, reused: true } });
 
       devices.answer("xcrun simctl list devices available --json", simulatorList(["AGENT-SIM", "NEW-PHONE"]));
       devices.answer("adb devices", "List of devices attached\n\n");
       devices.answer("emulator -list-avds", "INFO    | Storing crashdata in: /tmp/crash\nPixel_API_35\nOther_AVD\n");
-      const ambiguous = (platform: string) => spawnSync(process.execPath, [...args, `--${platform}`], { cwd: templateRoot, encoding: "utf8", env: devices.env, timeout: 60_000 });
+      const ambiguous = (platform: string) => spawnSync(process.execPath, [...args, `--${platform}`], { cwd: root, encoding: "utf8", env: devices.env, timeout: 60_000 });
       for (const [platform, listed] of [["ios", "Agent Deeplinks T3 (AGENT-SIM), iPhone 17 Pro (NEW-PHONE)"], ["android", "AVDs: Pixel_API_35, Other_AVD"]] as const) {
         const refused = ambiguous(platform);
         expect(refused.status).toBe(2);
         expect((parseJson(refused.stdout) as { readonly error: string }).error).toContain(listed);
       }
-      const fresh = spawnSync(process.execPath, [mainPath, "device", "--host", "127.0.0.1", "--port", String(await freePort()), "--android"], { cwd: templateRoot, encoding: "utf8", env: devices.env, timeout: 60_000 });
+      const fresh = spawnSync(process.execPath, [main, "device", "--host", "127.0.0.1", "--port", String(await freePort()), "--android"], { cwd: root, encoding: "utf8", env: devices.env, timeout: 60_000 });
       expect({ status: fresh.status, err: fresh.stderr }).toEqual({ status: 2, err: "error: Pass --target with the device to open (attached: none; AVDs: Pixel_API_35, Other_AVD).\n" });
 
       const earlier = devices.calls().length;
       devices.answer("xcrun simctl list devices available --json", simulatorList([]));
       devices.answer("emulator -list-avds", "Pixel_API_35\n");
-      const opened = parseJson(execFileSync(process.execPath, [...args, "--ios", "--android"], { cwd: templateRoot, encoding: "utf8", env: devices.env, timeout: 300_000 })) as { readonly data: { readonly opened: readonly [unknown, { readonly device: string }] } };
+      const opened = parseJson(execFileSync(process.execPath, [...args, "--ios", "--android"], { cwd: root, encoding: "utf8", env: devices.env, timeout: 300_000 })) as { readonly data: { readonly opened: readonly [unknown, { readonly device: string }] } };
       const serial = opened.data.opened[1].device;
       expect(opened).toMatchObject({
         ok: true,
@@ -632,15 +598,15 @@ describe("project CLI", () => {
       const booting = devices.calls().length;
       devices.answer("adb devices", "List of devices attached\nemulator-5560\toffline\n\n");
       devices.answer("adb -s emulator-5560 emu avd name", "Pixel_API_35\r\nOK\r\n");
-      const attached = parseJson(execFileSync(process.execPath, [...args, "--android", "--target", "Pixel_API_35"], { cwd: templateRoot, encoding: "utf8", env: devices.env, timeout: 300_000 }));
+      const attached = parseJson(execFileSync(process.execPath, [...args, "--android", "--target", "Pixel_API_35"], { cwd: root, encoding: "utf8", env: devices.env, timeout: 300_000 }));
       expect(attached).toMatchObject({ ok: true, data: { opened: [{ platform: "android", device: "emulator-5560", name: "Pixel_API_35", booted: false, url: local }] } });
       expect(devices.calls().slice(booting).filter((call) => call.startsWith("emulator") || call.includes(" reverse "))).toEqual(["emulator -list-avds", `adb -s emulator-5560 reverse tcp:${port} tcp:${port}`]);
 
-      const run = (extra: readonly string[], runArgs: readonly string[] = args) => spawnSync(process.execPath, [...runArgs, ...extra], { cwd: templateRoot, encoding: "utf8", env: devices.env, timeout: 300_000 });
+      const run = (extra: readonly string[], runArgs: readonly string[] = args) => spawnSync(process.execPath, [...runArgs, ...extra], { cwd: root, encoding: "utf8", env: devices.env, timeout: 300_000 });
       const refusal = (ran: ReturnType<typeof run>) => ({ status: ran.status, error: (parseJson(ran.stdout) as { readonly error: string }).error });
       const beforeRefusals = devices.calls().length;
       expect(refusal(run(["--ios", "--android", "--target", "Pixel_API_35"]))).toEqual({ status: 2, error: "--target names one device: pass it with --ios or with --android." });
-      expect(refusal(run(["--ios"], [mainPath, "device", "--json", "--host", "192.0.2.1", "--port", port]))).toEqual({ status: 2, error: "--ios and --android open the app at localhost, which a server on --host 192.0.2.1 does not answer: pass --host 127.0.0.1, or no --host." });
+      expect(refusal(run(["--ios"], [main, "device", "--json", "--host", "192.0.2.1", "--port", port]))).toEqual({ status: 2, error: "--ios and --android open the app at localhost, which a server on --host 192.0.2.1 does not answer: pass --host 127.0.0.1, or no --host." });
       expect(refusal(run(["--ios", "--https"]))).toEqual({ status: 2, error: "--ios and --android open localhost, which a browser already treats as secure: drop --https." });
       expect(devices.calls()).toHaveLength(beforeRefusals);
 
@@ -666,7 +632,7 @@ describe("project CLI", () => {
       const human = createRecorder();
       const cwd = process.cwd();
       for (const name of ["PATH", "ANDROID_HOME", "ANDROID_SDK_ROOT", "FAKE_DEVICES"]) vi.stubEnv(name, devices.env[name]);
-      expect(await runCli({ argv: ["device", "--app", "apps/app", "--host", "127.0.0.1", "--port", port], commands, rootDir: templateRoot, cwd: templateRoot, io: human.io })).toBe(0);
+      expect(await runCli({ argv: ["device", "--app", "apps/app", "--host", "127.0.0.1", "--port", port], commands, rootDir: root, cwd: root, io: human.io })).toBe(0);
       expect({ cwd: process.cwd(), built: human.err() }).toEqual({ cwd, built: "" });
       expect(human.out()).toContain(`Android emulator: pnpm cli device --android --app apps/app --port ${port} --host 127.0.0.1`);
       expect(human.out().includes(`iOS Simulator: pnpm cli device --ios --app apps/app --port ${port} --host 127.0.0.1`)).toBe(process.platform === "darwin");
@@ -678,6 +644,7 @@ describe("project CLI", () => {
       vi.unstubAllEnvs();
       first.kill();
       devices.remove();
+      fs.rmSync(root, { recursive: true, force: true });
     }
   }, 600_000);
 
@@ -747,83 +714,6 @@ describe("project CLI", () => {
       fs.rmSync(root, { recursive: true, force: true });
     }
   }, 600_000);
-
-  test.concurrent("a design token edit restyles the served app without a restart, a .vibe edit reaches the page as a hot update that its entry takes without running again, so the page does not reload and keeps what was typed and where focus was while the machine's state comes from the new layer, and a broken tokens.json shows as an error until it is fixed", async ({ expect }) => {
-    const { root, app, tokens } = scratchApp();
-    const { createServer } = await import("vite");
-    const server = await createServer({ root: app, configFile: path.join(app, "vite.config.ts"), logLevel: "silent", server: { port: await freePort(), strictPort: true, watch: { usePolling: true, interval: 50 } } });
-    try {
-      await server.listen();
-      const url = server.resolvedUrls?.local[0] ?? "";
-      const stylesheet = async () => (await fetch(new URL("src/main.css", url))).text();
-      const original = JSON.parse(fs.readFileSync(tokens, "utf8")) as { readonly color: { readonly light: Readonly<Record<string, string>> & { readonly primary: string }; readonly dark: Readonly<Record<string, string>> } };
-      expect(await stylesheet()).toContain(`--primary: ${original.color.light.primary};`);
-
-      const socket = await hmrSocket(url);
-      await once(socket, "open");
-      const primary = "oklch(0.45 0.2 277)";
-      const fastRestyled = nextHmrMessage(
-        socket,
-        (message) => message.type === "custom" && message.event === "vibestack:tokens" && (message.data?.css?.includes(`--primary: ${primary};`) ?? false),
-      );
-      fs.writeFileSync(tokens, `${JSON.stringify({ ...original, color: { ...original.color, light: { ...original.color.light, primary } } }, null, 2)}\n`);
-      await fastRestyled;
-      await expect.poll(stylesheet, { timeout: 10_000 }).toContain(`--primary: ${primary};`);
-
-      const structuralRestyled = nextHmrMessage(socket, (message) => message.updates?.some((update) => update.path === "/src/main.css") === true);
-      const structural = `${JSON.stringify({
-        ...original,
-        color: {
-          ...original.color,
-          light: { ...original.color.light, primary, brand: "oklch(0.55 0.2 30)" },
-          dark: { ...original.color.dark, brand: "oklch(0.75 0.18 30)" },
-        },
-      }, null, 2)}\n`;
-      fs.writeFileSync(tokens, structural);
-      await structuralRestyled;
-      expect(await stylesheet()).toContain("--brand: oklch(0.55 0.2 30);");
-      expect(fs.readFileSync(path.join(path.dirname(tokens), "generated/theme.css"), "utf8")).toContain("--color-brand");
-
-      const loaded = await Promise.all(["src/main.tsx", "src/App.tsx", "src/greeter.vibe"].map((module) => fetch(new URL(module, url))));
-      expect(loaded.map((response) => response.status)).toEqual([200, 200, 200]);
-      const browser = await chromium.launch();
-      try {
-        const page = await browser.newPage();
-        await page.goto(url);
-        const named = page.getByLabel("Name");
-        const greetings = () => page.getByLabel("Greetings").textContent();
-        await named.fill("Ada");
-        await page.getByRole("button", { name: "Greet" }).click();
-        await expect.poll(greetings, { timeout: 10_000 }).toBe("1");
-        await named.fill("Grace");
-        await page.evaluate(() => Object.assign(window, { typedInto: document.activeElement }));
-        const greeter = path.join(app, "src/greeter.vibe");
-        const rewired = nextHmrMessage(socket, (message) => message.type === "full-reload" || message.updates?.some((update) => update.path === "/src/main.tsx") === true);
-        fs.writeFileSync(greeter, fs.readFileSync(greeter, "utf8").replace('stored("greeter")', 'stored("greeted")'));
-        expect((await rewired).updates?.filter((update) => update.path.endsWith(".tsx")).map((update) => `${update.path} takes ${update.acceptedPath ?? ""}`).sort())
-          .toEqual(["/src/App.tsx takes /src/App.tsx", "/src/main.tsx takes /src/greeter.vibe"]);
-        await expect.poll(greetings, { timeout: 10_000 }).toBe("0");
-        expect(await page.evaluate(() => {
-          const field = document.querySelector<HTMLInputElement>("input[aria-label=Name]");
-          return { kept: "typedInto" in window && window.typedInto === field, typed: field?.value, focused: document.activeElement === field };
-        })).toEqual({ kept: true, typed: "Grace", focused: true });
-      } finally {
-        await browser.close();
-      }
-
-      const refused = nextHmrMessage(socket, (message) => message.type === "error");
-      fs.writeFileSync(tokens, "{");
-      await refused;
-      const restored = nextHmrMessage(socket, (message) => message.updates?.some((update) => update.path === "/src/main.css") === true);
-      fs.writeFileSync(tokens, structural);
-      await restored;
-      socket.close();
-      expect(await stylesheet()).toContain("--brand: oklch(0.55 0.2 30);");
-    } finally {
-      await server.close();
-      fs.rmSync(root, { recursive: true, force: true });
-    }
-  }, 120_000);
 
   test.concurrent("deploy validates conflicting flags and verifies explicit endpoints", async () => {
     for (const conflictArgv of [
