@@ -37,7 +37,7 @@ const help = [
   "  plays @target.json   qualify @details.json @target.json",
   "  examples   board JSON   qualify @examples/motions/job.json   jobs @examples/motions/lever.json   social-examples",
   "  creative JSON --out card.png   video-create @examples/video/launch.json --out launch.ecproj",
-  "  demo-motions --out .autogtm   demo-video --out .autogtm",
+  "  demo-launch --out .autogtm   demo-motions --out .autogtm   demo-video --out .autogtm",
   "  video-mix @examples/video/mix.json --out .autogtm/mix.mp4",
   "  video-montage @examples/video/montage.json --out reel.mp4",
   "  video-versions @examples/video/versions.json --out cuts",
@@ -49,6 +49,7 @@ const help = [
   "  agent-usage PRODUCT [JSON]",
   "  cycle PRODUCT JSON   prospect-import PRODUCT @examples/launch/prospect-import.json",
   "  company-scout PRODUCT @examples/launch/company-scout.json",
+  "  organization-routes PRODUCT @examples/launch/organization-routes.json",
   "  application PRODUCT @examples/motions/application.json [--out packet.json]",
   "  discovery PRODUCT @examples/launch/discovery.json   investor-map PRODUCT @examples/motions/investor-map.json",
   "  video-produce PRODUCT @examples/video/production.json --out NEW_DIR",
@@ -94,6 +95,12 @@ async function execute(args: string[]) {
   if (!command || values.help || command === "help") return help;
   requireThat(positionals.length <= 3, "Too many arguments. Pass one JSON object or @file.");
   switch (command) {
+    // spec/engine/index.md, "Story: Prepare a paced campaign from sourced agent work"
+    case "demo-launch": {
+      requireThat(!live && db === undefined && positionals.length === 1, "Sales examples are isolated rehearsals");
+      const { demoLaunch } = await import("./launch-demo.ts");
+      return demoLaunch(out ?? ".autogtm");
+    }
     case "demo-video": {
       requireThat(!live && !db && !first,"Video examples are isolated rehearsals");
       const { releaseDemo } = await import("./release-demo.ts");
@@ -190,6 +197,10 @@ async function workspaceCommand(command: string, first: string | undefined, seco
       case "ad-results": {
         const { adResults } = await import("./ad-results.ts");
         return adResults(w,key,value);
+      }
+      case "organization-routes": {
+        const { organizationRoutes } = await import("./organization-routes.ts");
+        return await organizationRoutes(w, key, value);
       }
       case "company-scout": {
         const { companyScout } = await import("./company-scout.ts");

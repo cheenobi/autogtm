@@ -53,6 +53,13 @@
   "evidence-gap": {"group":"agents","blocked":true,"summary":"Review task gaps and source provenance. Refresh missing evidence before another attempt."},
   "lease-expired": {"group":"agents","blocked":false,"summary":"The previous lease expired. Inspect the current task before assigning a replacement."},
   "available": {"group":"agents","blocked":false,"summary":"Inspect the available task and its prerequisites before assigning it to a worker."},
+  "job-watch": {"group":"pipeline","blocked":false,"summary":"Choose employers and role filters for one named watch. Inspect a current opening before preparing an application or recruiting mandate. A live scan needs public-read intent."},
+  "fund-research": {"group":"pipeline","blocked":false,"summary":"Choose a fund's own mandate and thesis pages. Use permitted local evidence in rehearsal. A public read needs an explicit selection and intent."},
+  "investor-map": {"group":"pipeline","blocked":false,"summary":"Compare the selected round with cited mandates. Check stage, geography and check size separately from permission for a warm introduction."},
+  "company-scout": {"group":"pipeline","blocked":false,"summary":"Inspect one permitted directory and select relevant businesses. Confirm each company on its own site before looking for professional contacts."},
+  "market-map": {"group":"pipeline","blocked":false,"summary":"Select observed company domains and check exact market signals, exclusions and evidence gaps. An organization match grants no outreach permission."},
+  "opportunity-needed": {"group":"pipeline","blocked":true,"summary":"Check this contact's role and the required evidence for the selected outcome. Record one matching opportunity and inspect its source gaps before outreach."},
+  "campaign-preview": {"group":"publishing","blocked":false,"summary":"Inspect the prepared task, account and segment privately. Check the campaign ID against the audience and permission scope. Choose a limit and any required subject, then run a fresh preview and inspect all holds."},
   "roster-empty": {"group":"setup","blocked":false,"summary":"Direct outreach has no contacts. Prepare a local roster preview with up to 100 sourced entries."},
   "account-missing": {"group":"setup","blocked":false,"summary":"The prepared channel lacks a registered account. Check ownership before configuration."}
 }

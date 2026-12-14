@@ -1,9 +1,9 @@
 // spec/engine/index.md, "Story: Prepare a paced campaign from sourced agent work"
 // spec/engine/index.md, "Story: Freeze operations and separate product accounts"
 import { Schema as S } from "effect";
-import { campaignRoom, initial, sameAccount } from "../gen/engine.ts";
+import { campaignMailFooter, campaignRoom, initial, sameAccount } from "../gen/engine.ts";
 import { effectiveGmailDailyCap, maxPlatformReportRisk } from "../gen/engine__marketingPolicy.ts";
-import { campaignDraftId, campaignTemplate, uncited } from "./agents.ts";
+import { campaignDraftId, campaignTemplate, priorCampaign, uncited } from "./agents.ts";
 import { active, identity } from "./authority.ts";
 import { validateAction } from "./browser-surfaces.ts";
 import { checkRecipient, day, isSuppressed, links, targetFor } from "./contacts.ts";
@@ -19,6 +19,7 @@ const request = S.Struct({
   role: S.optionalKey(role), company: S.optionalKey(label), industry: S.optionalKey(label),
   minScore: S.optionalKey(amount.check(S.isLessThanOrEqualTo(100))),
   subject: S.optionalKey(label), preview: S.optionalKey(id),
+  replace: S.optionalKey(S.Struct({ id, fingerprint: id })),
 });
 
 const placeholders = /\{\{(name|company|segment|product)\}\}/gu;
@@ -51,7 +52,8 @@ export function campaign(tables: Tables, productId: string, value: unknown, at: 
     "Templates may use only {{name}}, {{company}}, {{segment}} and {{product}}");
   requireThat(S.is(text)(source), "Reduce the number of citations on this template");
 
-  const matched = tables.contacts.list().filter(row => row.segment === input.segment &&
+  const previous = input.replace && priorCampaign(tables, productId, input.id, account.id, channel, input.replace, input.limit);
+  const matched = tables.contacts.list().filter(row => (!previous || previous.contactId === row.id) && row.segment === input.segment &&
     (!input.role || row.role === input.role) && (!input.company || row.company === input.company) &&
     (!input.industry || row.industry === input.industry) && row.score >= (input.minScore ?? 0))
     .sort((a,b) => b.score - a.score || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
@@ -81,7 +83,7 @@ export function campaign(tables: Tables, productId: string, value: unknown, at: 
     requireThat(mail || contact.basis === "consent", "Explicit channel consent required");
     requireThat(!conversations.has(contact.id), "Review the existing conversation");
     requireThat(!claimed.has(contact.id), "A draft or outstanding attempt already exists");
-    requireThat(!prior.has(contact.id), "Recipient already included in this campaign");
+    requireThat(previous || !prior.has(contact.id), "Recipient already included in this campaign");
     requireThat(usable && !account.takeover && account.risk <= maxPlatformReportRisk && account.warmupDay > 0,
       "Account paused, suspended or awaiting review");
     requireThat(!onAccount.some(reserved), "Reconcile the outstanding attempt first");
@@ -90,15 +92,20 @@ export function campaign(tables: Tables, productId: string, value: unknown, at: 
     const linked = opportunities.filter(row => row.contactId === contact.id);
     requireThat(linked.length <= 1, "Choose one opportunity in a direct draft");
     const target = targetFor(contact, channel);
+    requireThat(!previous || (previous.target === target && (!previous.opportunityId || previous.opportunityId === linked[0]?.id)),
+      "Keep the original campaign route and qualification");
     const subject = input.subject && render(input.subject, contact, product.brief.name);
     const copy = render(templateBody, contact, product.brief.name);
     const content = (subject ?? "") + "\n" + copy;
     requireThat(!/\brecord:/iu.test(content) && !uncited(content, provenance), "Private reference or unsupported link in copy");
     requireThat(!(account.linkFree || contact.basis === "business") || !links(content).length, "Link-free copy is required");
     requireThat(!mail || account.postalAddress, "Missing sender postal address");
-    const footer = mail ? account.sender + " · " + account.postalAddress : account.sender;
+    const scoped = campaignMailFooter(channel === "email", contact.basis === "consent",
+      contact.scope?.channel === channel && contact.scope.campaign === input.id);
+    const footer = scoped ? product.brief.name + "\n" + account.postalAddress :
+      mail ? account.sender + " · " + account.postalAddress : account.sender;
     const packet = parse(draft, {
-      id: campaignDraftId(productId, input.id, contact.id), accountId: account.id, channel, kind: "message",
+      id: campaignDraftId(productId, input.id, contact.id, previous?.replaces), accountId: account.id, channel, kind: "message",
       contactId: contact.id, source, campaign: input.id, body: copy + "\n\n" + footer + "\nReply STOP to opt out.",
       ...(subject ? { subject } : {}), ...(linked.length ? { opportunityId:linked[0].id } : {}),
     });
@@ -124,6 +131,7 @@ export function campaign(tables: Tables, productId: string, value: unknown, at: 
     requireThat(expected === preview, "Campaign changed. Review a fresh preview");
     requireThat(eligible.length, "No eligible recipients");
   }
-  const drafts = create ? eligible.map(({ packet }) => propose(tables, productId, packet, at, simulated)) : [];
-  return { preview, eligible, held, pacing, provenance, drafts };
+  const link = previous ? { replaces: previous.replaces } : {};
+  const drafts = create ? eligible.map(({ packet }) => propose(tables, productId, packet, at, simulated, undefined, link)) : [];
+  return { preview, eligible, held, pacing, provenance, drafts, ...link };
 }

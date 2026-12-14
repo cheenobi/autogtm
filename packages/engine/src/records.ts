@@ -88,7 +88,9 @@ export const draft = S.Struct({
   dueAt: opt(amount), asset: opt(id), parent: opt(id), tracking: opt(tracking),
 });
 export const communityBinding = S.Struct({ key:id, digest:id, fingerprint:id, transport:label });
-const packet = S.Struct({ ...draft.fields, community:opt(communityBinding), briefHash:opt(id), opportunityHash:opt(id), productId: id, sender: label, target: label, accountHash:id, assetHash:opt(id) });
+const replaces = S.Struct({ id, fingerprint: id, cancellationHash: id });
+const actionHistory = S.decodeUnknownSync(S.Array(S.Struct({ at: amount, reason: label, hash: id })));
+const packet = S.Struct({ ...draft.fields, replaces:opt(replaces), community:opt(communityBinding), briefHash:opt(id), opportunityHash:opt(id), productId: id, sender: label, target: label, accountHash:id, assetHash:opt(id) });
 const dispatch = S.Struct({ phase: S.Literals(["Draft", "Approved", "Reserved", "Uncertain", "Confirmed", "Cancelled"]), attempts: amount });
 export const metrics = S.Struct({ spentCents: amount, impressions: amount, clicks: amount });
 export const performance = S.Struct({ actionId:id, observed:amount, evidence:text, ...metrics.fields });
@@ -153,6 +155,9 @@ export function collections(store: Ledger, scope: string) {
       store.collection(brief.id, "account", account).list()),
     contacts: store.collection(scope, "contact", contact),
     actions: store.collection(scope, "action", action),
+    actionHistory: (key: string) => actionHistory(store.db.prepare(
+      "SELECT at,reason,hash FROM events WHERE scope=? AND collection='action' AND key=? ORDER BY seq"
+    ).all(scope, key)),
     mail: store.collection(scope, "mail", S.Struct({ actionId:id, fingerprint:id, messageId:text, digest:id, created:amount,
       threadId:opt(label), draftId:opt(label), draftMessageId:opt(label) })),
     replies: store.collection(scope, "reply", reply),

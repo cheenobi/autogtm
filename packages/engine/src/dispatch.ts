@@ -4,7 +4,7 @@ import { currentBrief, revisionHash } from "./revisions.ts";
 import { Schema as S } from "effect";
 import { apply, pinEligible, xVideoEligible, distinctSentProof, mayReconcile, decodeEvent, decodeState, initial, publishable, sameAccount } from "../gen/engine.store.ts";
 import { canSendOutreach } from "../gen/engine__marketingPolicy.ts";
-import { requireCampaignEvidence } from "./agents.ts";
+import { campaignDraftId, requireCampaignEvidence } from "./agents.ts";
 import { checkTracking } from "./analytics.ts";
 import { checkAsset, publishedAsset } from "./assets.ts";
 import { active, identity, invalidateDevice, useDevice } from "./authority.ts";
@@ -130,9 +130,16 @@ export function previewAction(tables: Tables, productId: string, value: unknown,
 }
 
 // spec/engine/index.md, "Story: Review one exact action before release"
-export function propose(tables: Tables, productId:string, value:unknown, at:number, simulated:boolean, community?:typeof communityBinding.Type) {
+// spec/engine/index.md, "Story: Prepare a paced campaign from sourced agent work"
+export function propose(tables: Tables, productId:string, value:unknown, at:number, simulated:boolean,
+  community?:typeof communityBinding.Type, prepared?: Pick<Action["packet"], "replaces">) {
   const row = previewAction(tables,productId,value,at,simulated,community);
-  return tables.actions.put(row.packet.id,row,at,"draft");
+  const packet = prepared?.replaces ? { ...row.packet, replaces: prepared.replaces } : row.packet;
+  const derived = packet.contactId && campaignDraftId(productId, packet.campaign, packet.contactId, prepared?.replaces);
+  requireThat(prepared ? packet.kind === "message" && packet.id === derived :
+    packet.id !== derived && !/^campaign-revision-[a-f0-9]{64}$/u.test(packet.id),
+  "Use the exact campaign preview for a generated message ID");
+  return tables.actions.put(packet.id, { ...row, packet, fingerprint: fingerprint(packet) }, at, "draft");
 }
 
 export function approve(tables: Tables, input: unknown, at: number) {

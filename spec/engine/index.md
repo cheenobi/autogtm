@@ -29,7 +29,18 @@ A brief can define independent audiences. Give each audience its own ID,
 campaign, hypothesis, eligible channels and success measure. Assign channel
 work to the intended audience. Keep the product, budgets, suppression and
 account controls shared. Never credit one campaign with another’s results.
-An existing single-audience brief continues to work.
+An existing single-audience brief continues to work. Introduce a new
+campaign separately from previous actions, opportunities, measurement
+sources and explicit contact permission scopes. A prior opt-in cannot be
+redirected by adding a new campaign audience.
+
+```quint
+pure def newCampaignUnused(activity: bool, permission: bool): bool =
+  not(activity or permission)
+
+pure def lawNoAudienceReassignment(activity: bool): bool =
+  not(newCampaignUnused(activity, true))
+```
 
 ```quint
 pure def audienceMatch(expected: str, campaign: str, channelAllowed: bool): bool =
@@ -288,6 +299,55 @@ pure def lawScoutBatchBound(selected: int, retained: int, exact: bool, research:
       (if (research) selected <= 10 else selected <= 20))
 ```
 
+### Review a single organization's public contact routes
+
+Choose one reviewed organization name, domain and direct first-party
+HTTPS page. Inspect a supplied document only in simulation, or request
+one anonymous page with explicit public-read intent. Check the brief,
+website exclusions, suppression and workspace before connection and at
+capture. Use the existing isolated static browser without following
+links, executing scripts, submitting forms or opening social sites.
+Reject redirects, restricted excerpts, challenges and conflicting base
+or canonical declarations. Limit inspection to 1,000,000 UTF-8 bytes,
+10,000 elements, 300 anchors, sixteen forms and 65,536 visible characters.
+
+Require a matching title or visible main heading. Keep only observed
+organization profiles with matching brand handles, same-origin contact
+sections, visible first-party inquiry forms and same-domain role inboxes.
+Withhold personal, conflicting, hidden, indirect or excluded routes and
+respect stated solicitation restrictions. Return at most 24 choices and
+four role inboxes. Mark document and page evidence separately with the
+reviewed URL, content digest, inspection time, observation date and
+location of the destination. A document without a supplied date uses
+the day of inspection for rehearsal.
+
+Each inspection replaces the choices for that page in this product.
+A failed refresh leaves prior choices unavailable. A person may select
+one exact current choice within thirty days. Recheck source and route
+suppression, exclusions, the active brief and latest research before
+recording the review. An identical repeat returns the same receipt.
+Persist only digests, timestamps and inspection identifiers. Selection
+creates no contact, outreach permission, draft, message or network request.
+
+```quint
+pure def organizationRoute(named: bool, firstParty: bool, restricted: bool, stopped: bool): bool =
+  named and firstParty and not(restricted or stopped)
+
+pure def lawOrganizationRequiresEvidence(named: bool, firstParty: bool, restricted: bool, stopped: bool): bool =
+  organizationRoute(named, firstParty, restricted, stopped) implies
+    (named and firstParty and not(restricted) and not(stopped))
+
+pure def organizationSelection(exact: bool, latest: bool, fresh: bool, active: bool, eligible: bool): bool =
+  exact and latest and fresh and active and eligible
+
+pure def lawOrganizationRejectsStaleSelection(exact: bool, active: bool, eligible: bool): bool =
+  not(organizationSelection(exact, false, true, active, eligible)) and
+    not(organizationSelection(exact, true, false, active, eligible))
+
+pure def lawOrganizationRefusesStop(named: bool, firstParty: bool, exact: bool, latest: bool, fresh: bool, active: bool): bool =
+  not(organizationSelection(exact, latest, fresh, active, organizationRoute(named, firstParty, false, true)))
+```
+
 ## Story: Rehearse channel actions in the browser
 
 > As an operator, I want to run the actual browser workflow against local
@@ -538,6 +598,42 @@ pure def lawOnlyFrozenRecovery(category: str): bool =
 
 pure def lawNoRestrictedFollowUp(authorized: bool, busy: bool, dated: bool): bool =
   agendaContact(true, authorized, busy, dated) == "restricted"
+```
+
+### Point an operator from discovery to a first campaign preview
+
+When a product has no contacts, actions or opportunities, suggest the
+relevant local preparation command. A role search starts with a watch.
+A fundraise needs first-party source evidence before comparing mandates.
+For other direct campaigns inspect a permitted directory, then evaluate
+selected companies against the brief. An inspection never fetches a page,
+uploads a list or infers permission.
+
+For a permitted, matching role in a motion that requires qualification,
+point to the missing opportunity before considering a preview. Respect
+existing opportunities, contact restrictions, campaign scope, replies and
+pending actions. Offer a campaign preview only when the current sourced
+template and account pass a read-only, one-recipient rehearsal through the
+same campaign checks. This checks an illustrative subject and campaign
+where the operator still has to supply them. A fresh exact preview remains
+mandatory. Return private report locations and field names only. Never
+include raw segments, names, routes, copy or approval material in a hint.
+
+```quint
+pure def agendaDiscovery(motion: str, observed: bool): str =
+  if (motion == "job" or motion == "recruit") "job-watch"
+  else if (motion == "fundraise") (if (observed) "investor-map" else "fund-research")
+  else if (observed) "market-map" else "company-scout"
+
+pure def agendaOpportunity(motion: str, role: str, adapterRole: bool, recorded: bool): bool =
+  not(recorded) and (if (motion == "product") false
+    else if (motion == "job") role == "recruiter" or role == "employer"
+    else if (motion == "recruit") role == "recruiter" or role == "employer" or role == "candidate"
+    else if (motion == "gpu") role == "buyer" or role == "customer" or role == "partner"
+    else if (motion == "fundraise") role == "investor" else adapterRole)
+
+pure def lawNeverDuplicateOpportunity(motion: str, role: str, adapterRole: bool): bool =
+  not(agendaOpportunity(motion, role, adapterRole, true))
 ```
 
 ### Execute one bounded campaign cycle
@@ -1135,7 +1231,10 @@ once. Record UTC occurrence times, positive USD cents for financial events
 and cumulative refunds within the original sale. Credit each recipient once across periods, excluding fully refunded sales.
 For public work, accept only a product-specific opaque digest of a stable
 first-party subject ID. Bind it to the product again locally. Never use an
-email, profile or device identifier. Where no first-party subject was
+email, profile or device identifier. A public retained or referral event
+may carry this subject only with explicit permission to measure returns.
+Record that assertion and its proof with the review. Such events do not
+grant outreach permission or add an acquisition. Where no first-party subject was
 observed, count a converting publication once. Show that fallback count
 separately and withhold cost per identified customer. Never add a fallback
 credit to an already identified acquisition. Report overall spend from
@@ -1145,6 +1244,19 @@ across imports and manual claims. Keep
 commitments separate from cash received. Treat attribution as descriptive.
 
 ```quint
+pure def subjectReturn(eventName: str): bool = eventName == "retained" or eventName == "referral"
+
+pure def outcomeSubject(eventName: str, direct: bool, consent: bool): bool =
+  not(direct) and (eventName == "signup" or eventName == "activation" or
+    eventName == "sale" or eventName == "hire" or eventName == "funded" or
+    (subjectReturn(eventName) and consent))
+
+pure def lawReturnSubjectConsent(eventName: str, direct: bool): bool =
+  subjectReturn(eventName) implies not(outcomeSubject(eventName, direct, false))
+
+pure def lawNoDuplicateDirectSubject(eventName: str, consent: bool): bool =
+  not(outcomeSubject(eventName, true, consent))
+
 pure def acquisitionBasis(direct: bool, identified: bool, anyKnown: bool): str =
   if (direct) "contact" else if (identified) "subject" else if (anyKnown) "unresolved" else "publication"
 
@@ -2081,7 +2193,19 @@ only. Approval and release recheck the source and prerequisite revisions.
 Keep superseded drafts cancellable. Every release still requires independent
 review of the exact content.
 
+For opt-in email scoped to the exact campaign, prepare the product name,
+postal address and opt-out instruction on separate lines so the reviewed
+body can travel unchanged to the verified mailbox. This format grants no
+release permission. Suppression, permission review, current sender checks
+and the separate release decision still apply.
+
 ```quint
+pure def campaignMailFooter(email: bool, consent: bool, matched: bool): bool =
+  email and consent and matched
+
+pure def lawCampaignFooterNeedsScope(email: bool, consent: bool): bool =
+  not(campaignMailFooter(email, consent, false))
+
 pure def observedOrigin(simulated: bool, origin: str): bool = simulated or origin == "page"
 
 pure def lawDocumentIsNotAPublicRead(simulated: bool): bool =
@@ -2100,6 +2224,75 @@ pure def campaignRoom(selected: int, requested: int, productUsed: int, productCa
 pure def lawNoOverCapDrafts(selected: int, requested: int, productUsed: int, productCap: int, accountUsed: int, accountCap: int): bool =
   campaignRoom(selected, requested, productUsed, productCap, accountUsed, accountCap)
     implies (selected < requested and selected + productUsed + 1 <= productCap and selected + accountUsed + 1 <= accountCap)
+```
+
+### Replace only an explicitly cancelled campaign draft that never entered delivery
+
+A superseded campaign message may be prepared again for exactly one
+recipient. Require the previous ID and exact fingerprint, a limit of one,
+the same product, campaign, sender account, channel and contact, and a
+current sourced template covering the selected audience. Never turn an
+ordinary campaign preview into a retry. All contact, account, qualification,
+pacing and approval checks still apply.
+
+Verify the entire predecessor chain. Each action is cancelled with zero
+attempts, no reservation, flight, mail handoff or provider receipt, and an
+intact packet. Its append-only history must show only a draft, optional
+approval, cancellation and completed cancellation with reviewer evidence.
+Any other action for this contact in this campaign blocks replacement.
+Keep the prior actions unchanged. Bind the new ID and fingerprint to the
+predecessor ID, its exact fingerprint and the cancellation event hash.
+Reject an ordinary draft that tries to claim this identity. Require a fresh
+preview and independent approval for each version. Approval and release
+verify the source and cancellation links again. The prior approval, if any,
+is never transferable.
+
+```quint
+pure def campaignPredecessor(cancelled: bool, attempts: int, untouched: bool, reviewed: bool,
+    scoped: bool, intact: bool): bool =
+  cancelled and attempts == 0 and untouched and reviewed and scoped and intact
+
+pure def campaignReplacement(single: bool, previous: int, linked: int, exact: bool): bool =
+  single and previous > 0 and previous == linked and exact
+
+pure def lawNoCampaignRetryAfterAttempt(attempts: int, untouched: bool, reviewed: bool,
+    scoped: bool, intact: bool): bool =
+  attempts > 0 implies not(campaignPredecessor(true, attempts, untouched, reviewed, scoped, intact))
+
+pure def lawReviewBeforeReplacement(untouched: bool, scoped: bool, intact: bool): bool =
+  not(campaignPredecessor(true, 0, untouched, false, scoped, intact))
+
+pure def lawNoCampaignFork(single: bool, previous: int, linked: int, exact: bool): bool =
+  previous > linked implies not(campaignReplacement(single, previous, linked, exact))
+```
+
+### Rehearse one sale through an opt-out
+
+A launch demonstration uses a new simulated ledger, supplied fictional
+directory and company documents, local providers and fixture work reports.
+A company without all required observations stays out of Apollo search.
+A verified work mailbox remains research-only until the operator reviews a
+separate request for exactly this address, channel and campaign. Only the
+operator can approve and release the draft prepared by the assistant.
+Confirming a Sent copy establishes one simulated submission. Recipient
+delivery is unknown. Count the positive response, meeting and paid sale
+once across repeated reads. Honor STOP on every linked route while
+preserving the closed sale. Report success only after reopening the same
+ledger and reconciling the campaign records. These figures demonstrate
+the workflow and cannot establish real demand, revenue or permission.
+
+```quint
+pure def launchDemonstrated(simulated: bool, verified: bool, reviewed: bool, drafts: int, attempts: int,
+    confirmed: bool, positives: int, meetings: int, sales: int, won: bool, stopped: bool): bool =
+  simulated and verified and reviewed and drafts == 1 and attempts == 1 and confirmed and
+    positives == 1 and meetings == 1 and sales == 1 and won and stopped
+
+pure def lawLaunchRequiresOneReviewedRehearsal(simulated: bool, reviewed: bool, attempts: int, stopped: bool): bool =
+  launchDemonstrated(simulated, true, reviewed, 1, attempts, true, 1, 1, 1, true, stopped)
+    implies (simulated and reviewed and attempts == 1 and stopped)
+
+pure def lawLaunchRequiresOnePaidOutcome(sales: int, won: bool): bool =
+  launchDemonstrated(true, true, true, 1, 1, true, 1, 1, sales, won, true) implies (sales == 1 and won)
 ```
 
 ## Story: Discover open roles on a public job board

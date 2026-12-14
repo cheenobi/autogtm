@@ -14,7 +14,7 @@ AutoGTM runs from the command line. Pick one goal per product brief, then give a
 | Goal | First rehearsal | Follow the result |
 | --- | --- | --- |
 | Find a job or recruit | `pnpm -s gtm demo-motions` | Use `job-watch` to choose an open role and track application or mandate evidence through interview and offer. |
-| Sell a product or GPU capacity | `pnpm -s gtm demo` and `demo-motions` | Qualify the buying problem and terms, prepare a sourced campaign, then record responses, milestones and refunds. |
+| Sell a product or GPU capacity | `pnpm -s gtm demo-launch` and `demo-motions` | Qualify the buying problem and terms, prepare a sourced campaign, then record responses, milestones and refunds. |
 | Fundraise | `pnpm -s gtm demo-motions` | Check investor fit, warm introductions, diligence, commitments and actual receipts separately. |
 | Produce a video and measure it | `pnpm -s gtm demo-video` | Open the editable project, final MP4, channel report and dashboard. The demo rehearses a TikTok inbox upload, an unlisted YouTube upload, an Instagram Reel, an original X video and a Facebook Page Reel. |
 | Track earned attention | `press-watch`, `visibility` and `experiment` | Check cited bylines, comparable query runs and pre-registered outcomes before increasing spend. |
@@ -35,6 +35,14 @@ pnpm -s gtm demo
 The demo creates a private rehearsal directory under `.autogtm/`. It runs Chromium, an Apollo match against a local service, one positive reply, a STOP, a social post, a paid placement, a video, an attributed sale and a signup. Open the returned `dashboard.html` offline. The MP4 and editable EffectCraft project sit beside the SQLite ledger. Every person, receipt and financial outcome in this example is fictional. `pnpm -s gtm demo --out /existing/directory` keeps the outputs elsewhere.
 
 Use `pnpm -s gtm --help` for commands. Input may be inline JSON, `@file.json` or `-` to read stdin. Use a private file or stdin for sensitive inputs. Specifying `--db` selects an existing ledger or creates one. Output paths must be new. The examples below use the default simulation ledger, separate from the demo. Use a new ledger for each independent rehearsal.
+
+### Rehearse a sale from a sourced company list
+
+Run `pnpm -s gtm demo-launch`. It creates a fresh simulation database and dashboard. Follow the [fictional Bench Notes brief](examples/launch/demo-launch.json) through a local Chromium review of two workshop pages. Orbit Tools meets both selection terms. Pine Labs stays on hold. The Apollo emulator returns a masked founder and verifies a business address. The contact stays research-only until the operator reviews separate consent for one campaign.
+
+The example supplies evidence to ten queued assignments. A local MCP session prepares one draft. The operator approves it, the Gmail emulator verifies the Sent copy and the inbox receives a positive reply. The workflow records a CRM meeting, a $450 payment and a STOP, then reopens SQLite to check that every known route is suppressed. The original sale remains in history.
+
+Use the returned database path with `pnpm -s gtm status bench-notes --db PATH` or `pnpm -s gtm outcomes bench-notes --db PATH`. All figures are synthetic, including one Apollo credit and one responder. A verified Sent copy alone cannot establish inbox delivery. The demo accepts only `--out` and needs no connected accounts.
 
 ### From a product brief to one delivery
 
@@ -152,6 +160,14 @@ pnpm -s gtm analytics alpha-phone '{"operation":"revoke","id":"REPLACE_WITH_RETU
 
 A pasted document is useful for rehearsal. Live workers may cite a verified public observation or a separate operator attestation. An imported document cannot override a failed public read. Correct the source and read it again before relying on it.
 
+### Move a prospect through review
+
+Use `agenda PRODUCT '{"group":"pipeline"}'` after setup to find the first research command and its required fields. Follow the private report references to review the contact and, for a qualified sale, application or introduction, the opportunity. Check `agenda PRODUCT '{"group":"publishing"}'` for a campaign preview after the preparation report is ready. The queue checks up to twelve combinations of templates, accounts and segments locally. Its trial subject and campaign ID are never saved. Provide your own inputs, preview the actual recipients, then approve drafts individually.
+
+For email with consent scoped to the exact campaign, the draft ends with separate product, postal address and opt-out lines. Check sender settings and permission independently before release.
+
+If source evidence changes before release, inspect the old packet with `action PRODUCT '{"id":"OLD"}'`. Verify it has never been reserved, handed off or attempted. Record its cancellation with a reviewer. To replace that one draft, add `"replace":{"id":"OLD","fingerprint":"OLD_PACKET_HASH"}` and `"limit":1` to the original campaign preview request. Check the latest source, account, segment, copy and `replaces` link, then pass that exact preview to `campaign-draft`. Approve the new packet separately. Previous versions and their cancellations remain in the audit. No uncertain or attempted send can be replaced.
+
 ### Run a reviewed cycle
 
 A cycle coordinates selected inbox checks, public research, an existing job watch, CLI agents, due posts and measurements. Use [the example plans](resources/cycles.json) to choose only the steps you need. Each step names its intent. Web pages and press feeds make **real** reads in both modes. A worker can share the brief and current evidence with its selected agent provider. A live publication must already be individually approved, scheduled, due and unpaid.
@@ -171,6 +187,8 @@ To let the assistant prepare local outreach, first run `campaign-preview`. Selec
 Run `discovery field-notes @examples/launch/discovery.json` to compare two offline revisions. For a real public read use `{"url":"https://your-product.example/","intent":"public-read","topics":["your topic"]}` with a URL on the active product origin. Review [the checks and sources](resources/discovery.json). Fix observed indexing restrictions, canonical or structured-data errors before editorial issues. Inspect headings, internal links and answer citations. Use `visibility` separately for real search or AI answer observations. An improved page does not establish that it ranked or was cited.
 
 ### Build a qualified list
+
+To review a public contact route at an organization, try `organization-routes field-notes @examples/launch/organization-routes.json`. Use the [route contract](resources/organization-routes.json) to select the exact public role inbox, form, phone or organization profile on a single reviewed first-party page. Refreshing invalidates the prior selection even when the refresh fails. A private operator report can contain public business addresses. Selecting a route creates no contact, permission or message. Saved HTML is for simulation only.
 
 Start with one public organization directory. Run `company-scout field-notes @examples/launch/company-scout.json` to extract and rank visible company cards and structured organization entries. Use a selected, permitted HTTPS source and `intent:"public-read"` instead of supplied HTML for one direct read. This remains a real request in simulation. Inspect the evidence and exclusions, then add `selectedUrls`. Send only your selected research batches to `research` and compare the resulting first-party evidence with `market-map`. The [directory guide](resources/company-scout.json) explains why a directory entry alone cannot verify a sales claim, identify a person or grant permission to contact them.
 
@@ -309,6 +327,8 @@ Start a preview with `experiment PRODUCT @examples/launch/experiment.json`. When
 See the [measurement rules](resources/experiment.json) for the aggregate export and assignment audit. A guardrail breach stops the experiment. Incomplete windows and unverified randomization stay on hold. An observational comparison is descriptive. No result authorizes spend. The dashboard counts decisions alongside current safety checks, receipt reviews and publishing tasks.
 
 ### Reconcile first-party outcomes
+
+When measuring a return or referral from a public placement, include an opaque, product-specific subject digest only where the customer has permitted this measurement. Set `measurementConsent:true` on each such `retained` or `referral` row. Keep the supporting proof in the original private export. Omit both fields when the return cannot be linked. A return never creates another acquisition or permission to send. Only a matched, resolved bounce removes a delivery from response and analytics denominators. A held bounce still stops new outreach.
 
 Run `outcomes PRODUCT` with `{"period":"week"}` or `{"period":"month"}` to inspect UTC trends. To import, adapt [the example event batch](examples/launch/outcomes.json) to your own ledger. Bind each event to its confirmed action and fingerprint. Use separate SHA-256 values for the stable event reference and proof. Keep source records private. Use Unix milliseconds and integer USD cents. Review the preview before submitting the same batch with the returned `preview` and a short lowercase `reviewer` ID. Conflicts hold the whole batch. Replaying the same events cannot double-count revenue. Track refunds against the original sale. Keep commitments and cash received separate.
 
