@@ -399,8 +399,26 @@ An absence is unknown until the operator verifies complete source coverage. For 
 
 The [offline lab](prototype/lab.html) runs a disposable campaign with synthetic identities, data and receipts. Use it before giving an agent access to a real account. The ordinary `work` and `research` commands above can spend model tokens or read the public internet even in a simulated workspace.
 
+### Install the shared simulations
+
+[The GTM subtree in vibestack-emulators](https://github.com/SlopDotCash/vibestack-emulators/tree/main/emulators/gtm) owns the provider implementations, website controls, recorded shapes, synthetic research responses, report bytes and worker doubles. AutoGTM owns the business rules, client calls and test assertions. The pinned `emulators/gtm.json.gz` is a generated export of that subtree. `pnpm install` checks its digest and every file against [the lock](emulators/gtm.lock.json), then installs it into ignored `emulators/.shared/gtm`. Use `pnpm qa:sync` after changing pins. No registry login or provider key is needed to unpack it.
+
+For the full set of shared websites, build the private, standalone website bundle once in a trusted sibling checkout. Copy the archive and checksum together. Treat this as executable code. The checksum guards against a mismatched download, so verify its source before copying.
+
+```sh
+(cd ../vibestack-emulators && pnpm install --frozen-lockfile && pnpm bundle)
+mkdir -p .cache/qa-twins
+cp ../vibestack-emulators/dist/vibestack-websites.tar.gz{,.sha256} .cache/qa-twins/
+pnpm qa:full
+```
+
+Only these two ignored files travel to a configured test box. The suite starts a temporary loopback website server, searches all 17 sites in Chromium and checks that Craigslist writes fail even through the API. Each run uses a fresh home. The archive stays out of the public repository. For manual use, follow [the interactive handoff](#rehearse-in-shared-websites) or open the AutoGTM lab with `pnpm qa:sites`.
+
+To update the core simulators, make changes in the shared repo and run `pnpm manifest`, `pnpm gtm:test` and `pnpm check --frozen`. Commit the source before running `pnpm gtm:export`, which reads the committed Git tree. Copy only `dist/gtm.json.gz` and `dist/gtm.lock.json` into AutoGTM’s `emulators/` and run `pnpm qa:sync`, `pnpm exec node emulators/register.mjs` and `pnpm exec node emulators/verify-boards.mjs`. The last command replays previously captured public response shapes without contacting providers. Run `pnpm qa:full` before sharing the update.
+
 | Command from the repository root | What it exercises |
 | --- | --- |
+| `pnpm qa:full` | Requires the trusted website archive and runs the engine and cross-repository browser tests with outbound networking blocked. |
 | `pnpm qa:offline` | Runs the engine suite with a fresh home, a restricted environment, one test worker and OS network isolation. Includes the browser, contract and agent journeys. |
 | `pnpm qa:offline examples/launch/qa.json` | Walks the real CLI through 20 [saved steps](examples/launch/qa.json) in isolation. It checks refusals, replay, usage, a synthetic email and persisted state between processes. |
 | `pnpm qa:offline examples/launch/qa-measurement.json` | Checks the sample activation experiment, empty ad and retention reports, two reviewed search exports, a stale approval and a comparison across ledger restarts. |
