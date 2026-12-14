@@ -2273,15 +2273,20 @@ Review one existing campaign at a time. Keep every decision read-only.
 Use its approved audience, supported ad channels and consistent acquisition
 goal. Only an identified first-party signup, activation or net sale backed
 by a reviewed event counts toward that goal. Attribute a subject once to
-its earliest acquisition channel and campaign in the product. Hold tied
-attribution across channels or campaigns. Exclude anonymous, manual,
-immature and fully refunded results. Use a fourteen-day maturity window
-for provider stops and for credited outcomes.
+its earliest independently reviewed acquisition channel and campaign in
+the product. Determine evidence validity before assigning credit or
+netting refunds. A disputed refund holds the affected buyer across
+channels. Hold tied attribution across channels or campaigns. A conversion
+cannot predate launch or fall in a reviewed interval with no impressions.
+Exclude anonymous, manual, immature and fully refunded results. Use a
+fourteen-day maturity window for provider stops and for credited outcomes.
 
 Require a complete reviewed ad statement, a verified stop and a matching
 final bill covering delivery. Exclude estimates. Keep unknown cost,
 delivery and dependent results unknown. Flag contradictory evidence,
 zero cost or delivery, changed accounts and changed product briefs.
+Check the same daily account capacity and pending reservations across
+all product campaigns as a fresh distribution preview.
 A registered experiment stop or unresolved sample on the same campaign
 and channel blocks that trial. Historical attribution does not establish
 incremental lift.
@@ -2307,6 +2312,19 @@ shortfall and rounding remainder unassigned. A proposal needs a new
 distribution review and conveys no spending authority.
 
 ```quint
+pure def allocationEvidence(independent: bool, occurred: int, launch: int, emptyThrough: int): bool =
+  independent and occurred >= launch and occurred > emptyThrough
+
+pure def lawTrialNeedsCredibleDelivery(independent: bool, occurred: int, launch: int, emptyThrough: int): bool =
+  (not(independent) or occurred < launch or occurred <= emptyThrough) implies
+    not(allocationEvidence(independent, occurred, launch, emptyThrough))
+
+pure def allocationSlot(outstanding: bool, inUse: int, dailyLimit: int): bool =
+  not(outstanding) and inUse >= 0 and inUse < dailyLimit
+
+pure def lawTrialHonorsAccountCapacity(outstanding: bool, inUse: int, dailyLimit: int): bool =
+  (outstanding or inUse >= dailyLimit) implies not(allocationSlot(outstanding, inUse, dailyLimit))
+
 pure def allocationMature(occurred: int, nowAt: int): bool =
   occurred > 0 and nowAt - occurred >= 1209600000
 

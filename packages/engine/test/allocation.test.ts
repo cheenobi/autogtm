@@ -18,7 +18,7 @@ const url = "https://routes.example/market";
 const limits = { sends: 20, turns: 30, armed: true, perTask: 5000, daily: 6007, monthly: 9000 };
 const iso = (at: number) => new Date(at).toISOString().slice(0, 10);
 
-function setup(options: { goal?: string; target?: string; spent?: number; impressions?: number } = {}) {
+function setup(options: { goal?: string; target?: string; spent?: number; impressions?: number; second?: boolean } = {}) {
   const w = new Workspace(":memory:");
   onTestFinished(() => w.close());
   const goal = options.goal ?? "signup";
@@ -27,7 +27,7 @@ function setup(options: { goal?: string; target?: string; spent?: number; impres
   w.create({ brief: { id: product, name: "Market walks", url, audience: "Visitors", description: "Local tours",
     channels, goals: ["Book a tour"], markets: ["Brooklyn"], evidence: [url], audiences: [
       { id: "visitors", campaign, audience: "Museum visitors", hypothesis: "Plan a walk", channels, successMetric: options.target ?? goal },
-      { id: "other", campaign: "parallel", audience: "Other visitors", hypothesis: "Visit", channels: ["meta-ads"], successMetric: "visit" },
+      { id: "other", campaign: "parallel", audience: "Other visitors", hypothesis: "Visit", channels: ["meta-ads", channel], successMetric: "visit" },
     ] }, limits });
   const run = (command: string, value: unknown) => w.run(product, command, value);
   const advance = (milliseconds: number) => run("advance", { milliseconds });
@@ -66,14 +66,22 @@ function setup(options: { goal?: string; target?: string; spent?: number; impres
     run("reconcile", { id, outcome, reviewer, evidence: "Private receipt " + id });
   };
   claim(actionId);
+  const otherId = "cross-channel";
+  if (options.second) {
+    run("draft", { id: otherId, channel: "meta-ads", accountId: "meta-ads", campaign: "parallel", kind: "ad",
+      source: url, review: reviewer, rights: "Owned", body: "Plan a tour", target: "Visitors", amountCents: 300 });
+    claim(otherId);
+  }
   advance(day + 5000);
   const key = { actionId, fingerprint: draft.action.fingerprint };
   const order = { ...key, channel, receipt: fingerprint("Private receipt " + actionId) };
   const report = () => allocation(w, product, { campaign });
-  const statement = () => {
+  const statement = (emptyThrough?: number) => {
     const rows = [{ ...order, currency: "USD", level: "ad", runRef: fingerprint("order"), adRef: fingerprint("ad"),
       proof: fingerprint("statement"), format: "responsive-search", clickKind: "clicks", from: at, through, observed: through + 1000,
-      lastDeliveryAt: through, mediaCents: spent, otherCents: 0, impressions: options.impressions ?? 100, clicks: 10 }];
+      otherCents: 0, ...(emptyThrough ? { through: emptyThrough, observed: emptyThrough + 1, mediaCents: 0,
+        impressions: 0, clicks: 0, proof: fingerprint("before-first-view") } :
+        { lastDeliveryAt: through, mediaCents: spent, impressions: options.impressions ?? 100, clicks: 10 }) }];
     const check = adResults(w, product, { rows });
     if (check.op !== "preview") throw new Error("Missing statement preview");
     expect(check.canCommit).toBe(true);
@@ -102,7 +110,8 @@ function setup(options: { goal?: string; target?: string; spent?: number; impres
     if (check.op !== "preview") throw new Error("Missing conversion preview");
     outcomes(w, product, { events, preview: check.preview, reviewer });
   };
-  return { w, run, report, advance, settle, statement, claim, close, credit, event, actionId, through };
+  const second = () => ({ ...event("second", "buyer"), actionId: otherId, fingerprint: tables.actions.get(otherId).fingerprint });
+  return { w, run, report, advance, settle, statement, claim, close, credit, event, second, actionId, through };
 }
 
 test("the bounded trial deducts product commitments once, rounds down, and never changes the ledger", () => {
@@ -245,4 +254,54 @@ test("buyer evidence must be independent from ad statements and match the audien
   mixed.advance(14 * day);
   expect(mixed.report().arms[0].issues).toContain("acquisition-goal-required");
   expect(mixed.report().proposedCents).toBe(0);
+});
+
+test("a rejected signup cannot capture a later sale from another acquisition channel", () => {
+  const { report, advance, settle, event, credit, second } = setup({ goal: "sale", spent: 700, second: true });
+  settle();
+  const sale = event("sale", "buyer");
+  credit([{ ref: fingerprint("bad-event"), actionId: sale.actionId, fingerprint: sale.fingerprint, subject: sale.subject,
+    occurredAt: sale.occurredAt, proof: fingerprint("statement"), event: "signup", source: "product" },
+  { ...second(), occurredAt: sale.occurredAt + 1 }, { ...sale, occurredAt: sale.occurredAt + 2 }]);
+  advance(14 * day);
+  expect(report().arms[0]).toMatchObject({ acquired: 0, trialCents: 0 });
+});
+
+test("manual refunds cannot resolve a tie or move acquisition credit", () => {
+  const { run, report, advance, settle, event, credit, second } = setup({ goal: "sale", spent: 700, second: true });
+  settle();
+  const other = second();
+  credit([event("sale", "buyer"), other]);
+  advance(14 * day);
+  expect(report().arms[0].issues).toContain("attribution-conflict");
+  run("attribute", { id: "unreviewed", actionId: other.actionId, event: "refund", valueCents: 1000,
+    originalId: other.ref, evidence: "Refund reported by the sales desk" });
+  const arm = report().arms[0];
+  expect(arm.issues).toContain("attribution-conflict");
+  expect(arm).toMatchObject({ acquired: 0, trialCents: 0 });
+});
+
+test.each([[0, 0], [1, 0], [-1, 700]])("dated zero delivery ending %i ms after signup limits trial cents to %i", (offset, expected) => {
+  const { report, advance, settle, statement, event, credit } = setup({ spent: 700 });
+  const signup = event("before-delivery", "buyer");
+  statement(signup.occurredAt + offset);
+  settle();
+  credit([signup]);
+  advance(14 * day);
+  const arm = report().arms[0];
+  expect(arm.trialCents).toBe(expected);
+  if (offset >= 0) expect(arm.issues).toContain("attribution-conflict");
+});
+
+test("an unresolved claim on the same account in a different campaign blocks a trial", () => {
+  const { run, report, advance, settle, claim, credit } = setup();
+  credit();
+  settle();
+  advance(14 * day);
+  run("draft", { channel, accountId: channel, campaign: "parallel", kind: "ad", id: "outstanding", amountCents: 300,
+    source: url, review: reviewer, rights: "Owned", body: "Plan a tour", target: "Visitors" });
+  claim("outstanding", "uncertain");
+  const arm = report().arms[0];
+  expect(arm.issues).toContain("outstanding-reservation");
+  expect(arm.trialCents).toBe(0);
 });
