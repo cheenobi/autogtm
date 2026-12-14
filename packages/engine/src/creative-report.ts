@@ -96,9 +96,11 @@ function observations(tables: Tables, at: number) {
       likes: sample.likes ?? null, comments: sample.comments ?? null, shares: sample.shares ?? null,
     })).map(point => ({ ...point, ...playback(point.views, point.completions, point.watchSeconds) }));
     const observed = measurement(row);
+    const metric = observed?.impressions !== undefined && observed.clicks !== undefined ?
+      { observed: verifiedAt, spentCents: observed.spentCents, impressions: observed.impressions, clicks: observed.clicks } : undefined;
     const metrics: Delivery[] = row.packet.kind === "ad" && placementPacket(row.packet)
-      ? observed ? (delivery.get(actionId) ?? []).filter(point => reviewedStatement(tables, row, point)) : []
-      : delivery.get(actionId) ?? (observed ? [{ observed: verifiedAt, ...observed }] : []);
+      ? metric ? (delivery.get(actionId) ?? []).filter(point => reviewedStatement(tables, row, point)) : []
+      : delivery.get(actionId) ?? (metric ? [metric] : []);
     const performanceHistory = series(metrics, verifiedAt, at, ({ impressions, clicks, spentCents }) =>
       ({ impressions, clicks, spentCents })).map(point => ({ ...point, clickThroughBps: bps(point.clicks, point.impressions) }));
     const latestPerformance = performanceHistory.at(-1) ?? null;
@@ -107,8 +109,8 @@ function observations(tables: Tables, at: number) {
     const acquired = new Set(acquisitionOwners(new Map([[actionId, row]]), events).values());
     return {
       history, latest: history.at(-1) ?? null, performanceHistory, latestPerformance,
-      authorizedCents: amountCents, measuredSpendCents: latestPerformance?.spentCents ?? null,
-      spendCents: latestPerformance?.spentCents ?? amountCents, spendBasis: latestPerformance ? "observed" : amountCents ? "authorized" : "unpaid",
+      authorizedCents: amountCents, measuredSpendCents: observed?.spentCents ?? null,
+      spendCents: observed?.spentCents ?? amountCents, spendBasis: observed ? "observed" : amountCents ? "authorized" : "unpaid",
       ...attributed, acquisitions: acquired.size,
     };
   };

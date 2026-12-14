@@ -11,6 +11,7 @@ import { active, identity, invalidateDevice, useDevice } from "./authority.ts";
 import { opportunityBinding } from "./opportunities.ts";
 import { distributionSource, requireDistributionEvidence } from "./distribution-check.ts";
 import { checkSpend, reserved } from "./spending.ts";
+import { paidWire } from "./measurements.ts";
 import { nonSubmission, reviewCancellation, type CancellationReview } from "./paid-guard.ts";
 import { validateAction } from "./browser-surfaces.ts";
 import { checkPermission, checkRecipient, counted, day, targetFor } from "./contacts.ts";
@@ -46,8 +47,8 @@ function transition(tables: Tables, row: Action, event: ReturnType<typeof dispat
   if (!next.ok) throw new Refusal("Refused " + event.type + " from " + row.state.phase);
   if (event.type === "cancel") reviewCancellation(tables, row, at, review,
     review?.nonSubmission ? identity(tables.accounts.get(row.packet.accountId)) : undefined);
-  if (event.type === "confirm" && row.packet.kind === "ad" && distributionSource(row.packet)) {
-    requireThat(receipt, "Reconcile the distribution ad with its confirmation receipt");
+  if (event.type === "confirm" && (row.packet.kind === "ad" || paidWire(row.packet)) && distributionSource(row.packet)) {
+    requireThat(receipt, "Reconcile the distribution ad or newswire with its confirmation receipt");
     tables.adReceipts.bind(row, receipt, at);
   }
   return tables.actions.put(row.packet.id, { ...row, state: next.value }, at, event.type).state;

@@ -105,13 +105,24 @@ export const adStatement = S.Struct({
   format: S.Literals(["instagram-feed", "instagram-reels", "facebook-feed", "promoted-post",
     "single-image", "responsive-search", "non-spark-vertical"]),
   level: S.Literal("ad"), currency: S.Literal("USD"), runRef: digest, adRef: digest, proof: digest,
-  from: amount, through: amount, observed: amount,
+  from: amount, through: amount, observed: amount, lastDeliveryAt: opt(amount.check(S.isGreaterThan(0))),
   clickKind: S.Literals(["link-clicks", "clicks", "destination-clicks", "landing-page-clicks"]),
   mediaCents: amount, otherCents: amount, impressions: amount, clicks: amount.check(S.isLessThanOrEqualTo(900_000_000_000)),
 });
+const paidReading = {
+  actionId: adStatement.fields.actionId, channel: S.Literals(["meta-ads", "x-ads", "linkedin-ads", "google-ads", "tiktok-ads", "newswire"]),
+  receipt: digest, fingerprint: digest, quote: S.NullOr(digest), proof: digest, observed: amount,
+};
+const invoice = S.Struct({ ...paidReading, kind: S.Literal("invoice"), currency: S.Literal("USD"), invoiceRef: digest,
+  through: amount, lastDeliveryAt: opt(amount.check(S.isGreaterThan(0))), totalCents: amount, final: flag });
+const stop = S.Struct({ ...paidReading, kind: S.Literal("stop"), providerStopped: S.Literal(true), stoppedAt: amount });
+export const paidObservation = S.Union([invoice, stop]);
+const paidReview = S.Struct({ record: paidObservation, reviewerHash: digest, at: amount });
+const stopReceipt = S.Struct({ ...stop.fields, impressions: amount, clicks: amount, totalCents: amount });
 export const confirmation = S.Literals(["provider", "operator", "emulator", "sent"]);
 const action = S.Struct({
-  confirmation: opt(confirmation),
+  confirmation: opt(confirmation), invoice: opt(invoice), stop: opt(stopReceipt),
+  lastDeliveryAt: opt(amount), overages: opt(S.Array(S.Struct({ at: amount, cents: amount }))),
   packet, fingerprint: id, state: dispatch, created: amount, reviewedBy: opt(label), reservedAt: opt(amount), providerSubmittedAt: opt(amount),
   flight: opt(S.Struct({ tokenHash: id, until: amount })), erased: opt(flag), receiptHash: opt(id),
   pendingReceipt: opt(text), receipt: opt(text), result: opt(text), metrics: opt(metrics), rehearsalEstimate: opt(metrics), verifiedAt: opt(amount),
@@ -237,6 +248,7 @@ export function collections(store: Ledger, scope: string) {
     adReports: store.collection(scope, "ad-report", adStatement),
     adReceipts: paidReceiptStore(store, scope),
     paidEvidence: paidEvidenceStore(store, scope),
+    paidReviews: store.collection(scope, "paid-review", paidReview),
     permissions: store.collection(scope, "permission", S.Struct({ contactId:id, reviewer:label, digest:id, at:amount })),
     attestations: store.collection(scope, "attestation", S.Struct({ url: text, observedOn: label, claim: text, reviewer: label, note: text, at: amount })),
     // spec/engine/index.md, "Story: Research markets and search visibility"

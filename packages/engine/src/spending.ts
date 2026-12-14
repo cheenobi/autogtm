@@ -6,7 +6,7 @@ import { queuePressurePaused } from "../gen/engine__marketingPolicy.ts";
 import { active } from "./authority.ts";
 import { day, restrictedLine } from "./contacts.ts";
 import { parse, requireThat } from "./ledger.ts";
-import { reportingMetrics } from "./measurements.ts";
+import { observedCharge, paidWire, reportingMetrics } from "./measurements.ts";
 import { campaignPolicy } from "./policy.ts";
 import { amount, id, type Action, type Tables } from "./records.ts";
 
@@ -27,8 +27,16 @@ export function summarizeCost(rows: Action[], at: number) {
       held = add(held, cents);
     } else if (row.state.phase === "Confirmed") {
       const date = new Date(row.reservedAt ?? row.created).toISOString().slice(0, 10);
-      const actual = row.metrics?.spentCents ?? cents;
-      const charge = capCharge(cents, actual);
+      const actual = row.invoice ? observedCharge(row) :
+        paidWire(row.packet) ? capCharge(cents, observedCharge(row)) : row.metrics?.spentCents ?? cents;
+      let charge = capCharge(cents, actual);
+      for (const overrun of row.overages ?? []) {
+        charge -= overrun.cents;
+        const posted = new Date(overrun.at).toISOString().slice(0, 10);
+        if (posted === today) daily = add(daily, overrun.cents);
+        if (posted.slice(0, 7) === today.slice(0, 7)) monthly = add(monthly, overrun.cents);
+      }
+      requireThat(charge >= cents, "Recorded excess exceeds the verified cost");
       total = add(total, actual);
       if (date === today) daily = add(daily, charge);
       if (date.slice(0, 7) === today.slice(0, 7)) monthly = add(monthly, charge);
@@ -94,7 +102,7 @@ export function campaignHealth(tables: Tables, campaign: string, all = tables.ac
     confirmed.set(packet.id, row);
     if (packet.amountCents) {
       const confirmedMetrics = measurements(row);
-      spentCents = add(spentCents, confirmedMetrics?.spentCents ?? capCharge(packet.amountCents, metrics?.spentCents ?? 0));
+      spentCents = add(spentCents, Math.max(metrics?.spentCents ?? 0, confirmedMetrics?.spentCents ?? packet.amountCents));
       impressions.set(packet.id, confirmedMetrics?.impressions ?? tables.video.find(packet.id)?.views ?? 0);
     }
   }

@@ -1,6 +1,11 @@
 // spec/engine/index.md, "Story: Measure acquisition and guard paid distribution"
 // spec/engine/index.md, "Story: Prepare a paced campaign from sourced agent work"
 // spec/engine/index.md, "Story: Review one exact action before release"
+import { paidClose } from "../src/paid-close.ts";
+import { agenda } from "../src/agenda.ts";
+import { execFile } from "node:child_process";
+import { fileURLToPath } from "node:url";
+import { promisify } from "node:util";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -336,3 +341,69 @@ test.each([false, true])("an uncertain wire keeps its quote until orders and bil
   expect(authorize(replacement).holds).toEqual([]);
   expect(draft(replacement).state.phase).toBe("Draft");
 });
+
+// spec/engine/index.md, "Reconcile a provider stop and the final bill for a paid placement"
+test("binds a paid wire to its quote, order and invoice without inventing impressions", async () => {
+  const directory = mkdtempSync(join(tmpdir(), "wire-receipt-"));
+  onTestFinished(() => rmSync(directory, { recursive: true, force: true }));
+  const db = join(directory, "review.sqlite");
+  const { workspace, run, tables, at, query, draft, authorize, approve, claim, advance, release } = setup("product", new Workspace(db));
+  const action = draft(release, authorize(release).preview);
+  const actionId = action.packet.id;
+  approve(action);
+  advance(1000);
+  claim(action);
+  const receipt = "Synthetic wire order confirmation";
+  run("reconcile", { id: actionId, outcome: "confirmed", reviewer: "Desk", evidence: receipt });
+  advance(20_000);
+  const close = (value?: unknown) => paidClose(workspace, productId, value);
+  const pending = close();
+  if (pending.op !== "report") throw new Error("Missing paid order");
+  const { binding } = pending.placements[0];
+  expect(binding).toMatchObject({ channel: "newswire", fingerprint: action.fingerprint, receipt: fingerprint(receipt),
+    quote: fingerprint([release.service, release.quote.number]) });
+  expect(JSON.stringify(pending)).not.toContain(receipt);
+  expect(agenda(workspace, productId).items.some(row => row.reason === "payment-invoice")).toBe(true);
+  const amount = release.amountCents;
+  const bill = { ...binding, kind: "invoice", currency: "USD", invoiceRef: fingerprint("wire-invoice-number"),
+    through: release.publishAt, observed: at + 11000, totalCents: amount, final: true, proof: fingerprint("billing evidence") };
+  const before = workspace.store.verify();
+  expect(() => run("performance", { actionId, evidence: bill.proof, impressions: 200, clicks: 25, observed: at + 5000, spentCents: 0 }))
+    .toThrow("paid-close");
+  for (const changes of [
+    { quote: null }, { quote: fingerprint("different quote") }, { receipt: fingerprint("unrelated") }, { proof: bill.receipt },
+    { totalCents: 0 }, { fingerprint: fingerprint("other approval") }, { observed: at + 25000 }, { through: at + 15000 },
+  ]) expect(close({ record: { ...bill, ...changes } })).toMatchObject({ op: "preview", canCommit: false });
+  expect(() => close({ record: { ...bill, paymentCard: "private" } })).toThrow();
+  expect(run("status", {})).toMatchObject({ totals: { measuredSpendCents: null, budgetExposureCents: amount } });
+  const cli = fileURLToPath(new URL("../src/main.ts", import.meta.url));
+  const inspect = async (input: object): Promise<unknown> => {
+    const result = await promisify(execFile)(process.execPath, [cli, "paid-close", productId, JSON.stringify(input), "--db", db]);
+    return JSON.parse(result.stdout);
+  };
+  const preview = close({ record: bill });
+  if (preview.op !== "preview") throw new Error("Missing invoice preview");
+  expect(await inspect({ record: bill })).toMatchObject({ canCommit: true, preview: preview.preview });
+  expect(workspace.store.verify()).toEqual(before);
+  const input = { record: bill, preview: preview.preview, reviewer: "payments" };
+  expect(() => close({ ...input, record: { ...bill, totalCents: amount + 1 } })).toThrow("fresh exact");
+  expect(await inspect(input)).toMatchObject({ op: "recorded", replay: false });
+  const saved = workspace.store.verify();
+  expect(await inspect(input)).toMatchObject({ op: "recorded", replay: true });
+  expect(workspace.store.verify()).toEqual(saved);
+  expect(tables.paidEvidence.claimed(bill.proof)).toBe(true);
+  expect(tables.performance.list()).toHaveLength(0);
+  expect(agenda(workspace, productId).items.some(row => row.reason === "payment-invoice")).toBe(false);
+  expect(run("status", {})).toMatchObject({ totals: { measuredSpendCents: amount, budgetExposureCents: amount } });
+  expect(query({})).toMatchObject({ actions: [{ measurementSource: "paid-close", invoiceFinal: true,
+    measuredSpendCents: amount, impressions: null, clicks: null }] });
+  advance(day * 35);
+  const late = { ...bill, observed: at + 16000, totalCents: amount + 100, proof: fingerprint("adjusted wire total") };
+  const check = close({ record: late });
+  if (check.op !== "preview") throw new Error("Missing adjustment preview");
+  expect(check).toMatchObject({ canCommit: true, overrun: true });
+  close({ record: late, reviewer: "payments", preview: check.preview });
+  expect(run("status", {})).toMatchObject({ totals: { measuredSpendCents: amount + 100, budgetExposureCents: amount + 100,
+    dailyExposureCents: 100, monthlyExposureCents: 100 } });
+  expect(agenda(workspace, productId).items.find(row => row.reason === "payment-overrun")).toMatchObject({ priority: 0 });
+}, 60_000);

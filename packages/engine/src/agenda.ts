@@ -8,6 +8,7 @@ import {
 import { maxPlatformReportRisk } from "../gen/engine__marketingPolicy.ts";
 import { openCharges } from "./agent-budget.ts";
 import { paidChecks } from "./ad-results.ts";
+import { closeoutChecks } from "./paid-close.ts";
 import { campaignDraftId, currentResearch, queue, usableRead } from "./agents.ts";
 import { checkTracking } from "./analytics.ts";
 import { checkAsset } from "./assets.ts";
@@ -38,7 +39,7 @@ const catalog = new Map(Object.entries(parse(S.Record(id, guidance), JSON.parse(
 const citation = S.decodeUnknownOption(S.fromJsonString(S.Struct({ taskId: id, revision: id })));
 type Group = typeof group.Type;
 type Account = ReturnType<Tables["accounts"]["get"]>;
-type Command = "status" | "schedule" | "contacts" | "opportunities" | "plan" | "credits" | "mail-review" | "agent-usage" | "ad-results" | "distribution";
+type Command = "status" | "schedule" | "contacts" | "opportunities" | "plan" | "credits" | "mail-review" | "agent-usage" | "ad-results" | "paid-close" | "distribution";
 type Detail = { command: "action" | "history" | "performance-history" | "opportunity-history" | "roster" | "contact-review" | "claim" |
   "job-watch" | "research" | "investor-map" | "company-scout" | "market-map" | "opportunity" | "campaign-preview"; fields: string[] };
 const locate = (command: Command, pointer: string, detail?: Detail) => ({ command, input: {}, pointer, ...(detail ? { detail } : {}) });
@@ -254,8 +255,12 @@ function snapshot(w: Workspace, productId: string, query: ReturnType<typeof inpu
     const context = at >= ends ? { channel, dueAt: ends, timing: agendaTiming(ends, at) } : { channel };
     if (recommendation.startsWith("stop-") || recommendation === "verify-stop") {
       add("ad-" + recommendation, id, next, context);
-    } else if (paused) add("ad-paused", id, next, context);
+    } else if (paused && recommendation !== "provider-stopped") add("ad-paused", id, next, context);
     if (gap !== "covered") add("ad-" + gap, id, next, context);
+  }
+  for (const check of closeoutChecks(tables, productId, actions)) {
+    monitored.add(check.id);
+    if (check.reason !== "none") add(check.reason, check.id, locate("paid-close", "/placements/" + check.index), { channel: check.channel });
   }
   const contacts = tables.contacts.list().sort((a,b) => b.score - a.score);
   const candidates = new Map<string, { row: Contact; index: number }>();

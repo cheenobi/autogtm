@@ -1,5 +1,6 @@
 // spec/engine/index.md, "Story: Measure acquisition and guard paid distribution"
 // spec/engine/index.md, "Story: Review one exact action before release"
+import { paidClose } from "../src/paid-close.ts";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -15,6 +16,7 @@ import { distributionPlan } from "../src/distribution-check.ts";
 import { Workspace } from "../src/engine.ts";
 import { fingerprint, parse } from "../src/ledger.ts";
 import { brief, limits } from "../src/records.ts";
+import { campaignHealth, checkSpend } from "../src/spending.ts";
 import { socialExamples } from "../src/social-input.ts";
 
 const file = (name: string): unknown => JSON.parse(readFileSync(new URL("../../../examples/launch/" + name + ".json", import.meta.url), "utf8"));
@@ -285,4 +287,197 @@ test("refuses foreign, unconfirmed, manually measured or frozen placements and r
   expect(preview([row]).selected[0].holds).toContain("Manual performance history needs reconciliation");
   const review = agenda(w, product.brief.id, { group: "receipts" }).items.find(item => item.reason === "ad-manual");
   expect(review).toMatchObject({ reason: "ad-manual", priority: 1, next: { command: "ad-results", pointer: "/placements/0" } });
+});
+
+// spec/engine/index.md, "Reconcile a provider stop and the final bill for a paid placement"
+test("checks the actual provider stop, keeps an independent bill and reopens on late delivery", () => {
+  const { w, productId, run, launch, query, submit, advance, at, tables } = setup();
+  const first = launch();
+  const second = launch("second");
+  advance(2 * day);
+  const through = at + day;
+  const record = { ...first, through, lastDeliveryAt: through, observed: through + 1000 };
+  submit([record]);
+  const report = () => paidClose(w, productId);
+  const paid = report();
+  if (paid.op !== "report") throw new Error("Expected a closeout report");
+  const index = paid.placements.findIndex(entry => entry.binding.actionId === first.actionId);
+  const order = paid.placements[index], other = paid.placements[1 - index];
+  expect(other.binding.actionId).toBe(second.actionId);
+  expect(order).toMatchObject({ binding: { actionId: first.actionId }, lastDeliveryAt: through });
+  const review = (record: unknown) => {
+    const result = paidClose(w, productId, { record });
+    if (result.op !== "preview") throw new Error("Expected a payment preview");
+    return result;
+  };
+  const commit = (record: unknown) => paidClose(w, productId, { record, preview: review(record).preview, reviewer });
+  const stop = { ...order.binding, kind: "stop", providerStopped: true, stoppedAt: through,
+    observed: through + 2000, proof: fingerprint("stopped at provider") };
+  expect(query()).toMatchObject({ placements: [{ recommendation: "verify-stop" }, { recommendation: "verify-stop" }] });
+  const before = w.store.verify();
+  for (const change of [
+    { fingerprint: second.fingerprint }, { stoppedAt: through - 1 }, { stoppedAt: stop.observed + 1 },
+    { observed: record.observed }, { observed: w.now() + 1 }, { proof: record.proof }, { receipt: second.receipt },
+  ]) expect(review({ ...stop, ...change }).canCommit, JSON.stringify(change)).toBe(false);
+  expect(() => review({ ...stop, providerStopped: false })).toThrow();
+  expect(() => review({ ...stop, rawAccount: "Private account" })).toThrow();
+  const preview = review(stop);
+  expect(preview.canCommit).toBe(true);
+  expect(w.store.verify()).toEqual(before);
+  run("pause", { reason: "Inspect stale stop proof" });
+  expect(review(stop).canCommit).toBe(false);
+  expect(() => commit(stop)).toThrow("Resolve holds");
+  run("resume", { reason: "Continue" });
+  expect(commit(stop)).toMatchObject({ replay: false });
+  const placements = () => {
+    const check = query();
+    if (check.op !== "report") throw new Error("Missing ad report");
+    return check.placements;
+  };
+  expect(placements()[index]).toMatchObject({ actionId: first.actionId, providerStop: "verified", recommendation: "provider-stopped", gap: "covered" });
+  expect(placements()[1 - index]).toMatchObject({ actionId: second.actionId, recommendation: "verify-stop" });
+  const checks = () => agenda(w, productId, { limit: 100 }).items;
+  expect(checks().filter(row => row.reason === "ad-verify-stop")).toHaveLength(1);
+  expect(checks().find(row => row.reason === "payment-invoice")).toMatchObject({
+    group: "receipts", next: { command: "paid-close", pointer: "/placements/" + index },
+  });
+  const bill = { ...order.binding, kind: "invoice", currency: "USD", invoiceRef: fingerprint("order invoice"),
+    totalCents: 657, final: true, through, observed: through + 3000, proof: fingerprint("provider invoice") };
+  const expected = review(bill).preview;
+  expect(commit(bill)).toMatchObject({ replay: false });
+  const saved = w.store.verify();
+  expect(paidClose(w, productId, { record: bill, preview: expected, reviewer })).toMatchObject({ replay: true });
+  expect(() => paidClose(w, productId, { record: bill, preview: expected, reviewer: "different" })).toThrow("different");
+  expect(review({ ...bill, ...other.binding, proof: fingerprint("new proof") }).canCommit).toBe(false);
+  expect(review({ ...bill, observed: through + 3100, proof: fingerprint("lower charge"), totalCents: 656 }).canCommit).toBe(false);
+  expect(checks().some(row => row.reason === "payment-invoice")).toBe(false);
+  expect(w.store.verify()).toEqual(saved);
+  const late = { ...bill, totalCents: 12501, through: through + 4000, lastDeliveryAt: through + 4000, observed: through + 5000, proof: fingerprint("provider overrun") };
+  expect(review(late)).toMatchObject({ canCommit: true, overrun: true });
+  commit(late);
+  expect(placements()[index]).toMatchObject({ actionId: first.actionId, providerStop: "reopened", recommendation: "stop-over-cap",
+    measuredCents: 657, invoiceCents: 12501 });
+  expect(placements()[1 - index]).toMatchObject({ actionId: second.actionId, measuredCents: null });
+  const reopened = report();
+  if (reopened.op !== "report") throw new Error("Missing provider report");
+  expect(reopened.placements[index]).toMatchObject({ lateDelivery: true, issue: "payment-reopened", binding: order.binding });
+  expect(reopened.placements[1 - index]).toMatchObject({ owner: true, binding: other.binding });
+  expect(checks().find(row => row.reason === "payment-reopened")).toMatchObject({ priority: 0 });
+  expect(run("status", {})).toMatchObject({ totals: { budgetExposureCents: 24501, measuredSpendCents: null } });
+  expect(review({ ...stop, observed: through + 6000, proof: fingerprint("uncovered") }).canCommit).toBe(false);
+  commit({ ...stop, stoppedAt: late.through, observed: through + 7000, proof: fingerprint("second stop") });
+  expect(checks().some(row => row.reason === "payment-overrun")).toBe(true);
+  expect(tables.performance.list()).toHaveLength(1);
+  expect(tables.paidReviews.list()).toHaveLength(4);
+});
+
+test("reopens an early stop when a reviewed provider statement contradicts the boundary", () => {
+  const { w, productId, launch, query, submit, advance, at } = setup();
+  const first = launch();
+  advance(10_000);
+  submit([first]);
+  const records = paidClose(w, productId);
+  if (records.op !== "report") throw new Error("Expected a confirmed order");
+  const record = { ...records.placements[0].binding, kind: "stop", providerStopped: true, stoppedAt: first.through,
+    observed: at + 2000, proof: fingerprint("cut campaign short") };
+  const preview = paidClose(w, productId, { record });
+  if (preview.op !== "preview") throw new Error("Missing review");
+  paidClose(w, productId, { record, reviewer, preview: preview.preview });
+  expect(query()).toMatchObject({ placements: [{ gap: "covered", providerStop: "verified" }] });
+  submit([{ ...first, through: at + 2500, observed: at + 3000, proof: fingerprint("late impressions"), impressions: 1401 }]);
+  expect(query()).toMatchObject({ placements: [{ providerStop: "reopened", recommendation: "verify-stop" }] });
+});
+
+// spec/engine/index.md, "Reconcile a provider stop and the final bill for a paid placement"
+function billingSession() {
+  const context = setup();
+  const { w, productId, launch } = context;
+  const first = launch();
+  const report = () => paidClose(w, productId);
+  const initial = report();
+  if (initial.op !== "report") throw new Error("Missing provider report");
+  const { binding } = initial.placements[0];
+  function commit(record: unknown) {
+    const result = paidClose(w, productId, { record });
+    if (result.op !== "preview") throw new Error("Missing provider review");
+    expect(result.holds).toEqual([]);
+    return paidClose(w, productId, { record, preview: result.preview, reviewer });
+  }
+  const stop = { ...binding, kind: "stop", providerStopped: true, proof: fingerprint("confirmed stop") };
+  const invoice = { ...binding, kind: "invoice", currency: "USD", invoiceRef: fingerprint("ad invoice"),
+    proof: fingerprint("ad cost"), final: true };
+  return { ...context, stop, invoice, commit, first, report };
+}
+
+test("separates delivery from a period close before and after the stop", () => {
+  const { first, query, preview, advance, at, submit, report, stop, invoice, commit } = billingSession();
+  advance(35 * day);
+  const stoppedAt = at + day / 2;
+  const statement = { ...first, through: at + day - 100, observed: at + day };
+  submit([statement]);
+  commit({ ...stop, stoppedAt, observed: at + day + 100 });
+  submit([{ ...statement, through: at + day, observed: at + day + 200, proof: fingerprint("no changes") }]);
+  commit({ ...invoice, totalCents: 657, through: at + 31 * day, observed: at + 32 * day });
+  expect(report()).toMatchObject({ placements: [{ stopped: "verified", lateDelivery: false, issue: "none" }] });
+  expect(query()).toMatchObject({ placements: [{ requiredThrough: stoppedAt, gap: "covered", providerStop: "verified" }] });
+  const revision = { ...statement, through: at + day, observed: at + 33 * day, proof: fingerprint("extra delivery"), impressions: 1600 };
+  expect(preview([{ ...revision, lastDeliveryAt: at - 1 }]).canCommit).toBe(false);
+  expect(preview([{ ...revision, lastDeliveryAt: at + day + 1 }]).canCommit).toBe(false);
+  submit([revision]);
+  expect(report()).toMatchObject({ placements: [{ stopped: "reopened" }] });
+});
+
+test("asks for statements through a provider stop even when it followed the planned end", () => {
+  const { w, productId, first, query, advance, at, submit, report, stop, commit } = billingSession();
+  advance(4 * day);
+  const stoppedAt = at + 3 * day;
+  submit([{ ...first, through: at + day, observed: at + day + 100 }]);
+  commit({ ...stop, stoppedAt, observed: stoppedAt + 100 });
+  expect(report()).toMatchObject({ placements: [{ lateDelivery: true, stopped: "verified" }] });
+  expect(query()).toMatchObject({ placements: [{ gap: "final-missing", requiredThrough: stoppedAt }] });
+  expect(agenda(w, productId).items.some(item => item.reason === "ad-final-missing")).toBe(true);
+  submit([{ ...first, through: stoppedAt, observed: stoppedAt + 200, proof: fingerprint("final late coverage") }]);
+  expect(query()).toMatchObject({ placements: [{ gap: "covered", providerStop: "verified" }] });
+  expect(agenda(w, productId).items.some(item => item.reason === "ad-final-missing")).toBe(false);
+});
+
+test.each(["statement", "invoice"])("books the excess of a late %s exactly once in the current budget", basis => {
+  const { w, tables, first, run, advance, at, submit, invoice, commit, preview } = billingSession();
+  advance(35 * day);
+  const through = at + day;
+  const totalCents = 12_500;
+  const reading = { ...first, through, mediaCents: 12_500, otherCents: 0, observed: through + 100 };
+  if (basis === "invoice") {
+    commit({ ...invoice, through, observed: through + 100, totalCents });
+    const status = S.decodeUnknownSync(S.Struct({ channels: S.Array(S.JsonObject) }))(run("status", {}));
+    expect(status.channels.find(row => row.channel === first.channel)).toMatchObject({ clicks: null, impressions: null });
+  } else {
+    expect(preview([reading])).toMatchObject({ budgetCents: { projected: { daily: 500, monthly: 500 } } });
+    submit([reading]);
+  }
+  const row = tables.actions.get(first.actionId);
+  const check = () => checkSpend(tables, row, tables.actions.list(), w.now());
+  const expectSpend = (cents: number, daily: number, monthly: number) => {
+    expect(run("status", {})).toMatchObject({ totals: {
+      measuredSpendCents: cents, budgetExposureCents: cents, dailyExposureCents: daily,
+      monthlyExposureCents: monthly, unmeasuredPlacements: 0,
+    } });
+    expect(campaignHealth(tables, row.packet.campaign).spentCents).toBe(cents);
+  };
+  expectSpend(totalCents, 500, 500);
+  const caps = { ...product.limits, perTask: 12000, daily: 12499, monthly: 12499, armed: true };
+  run("limits", caps);
+  expect(check).toThrow(/UTC daily/);
+  run("limits", { ...caps, daily: 13000 });
+  expect(check).toThrow(/UTC monthly/);
+  if (basis === "invoice") submit([{ ...reading, mediaCents: totalCents - 10, observed: through + 200 }]);
+  else commit({ ...invoice, totalCents: totalCents - 10, through, observed: through + 200, final: false });
+  expectSpend(totalCents, 500, 500);
+  const old = new Date(w.now());
+  advance(day);
+  const carried = old.getUTCMonth() === new Date(w.now()).getUTCMonth() ? 500 : 0;
+  commit({ ...invoice, proof: fingerprint("revision"), through, observed: through + 300, totalCents: 12_700 });
+  expectSpend(12700, 200, carried + 200);
+  submit([{ ...reading, proof: fingerprint("duplicate cost"), mediaCents: 12700, observed: through + 400 }]);
+  expectSpend(12700, 200, carried + 200);
 });

@@ -542,12 +542,17 @@
         "505975df6ddf"
       ],
       "Story: Measure acquisition and guard paid distribution / Keep browser estimates separate from paid statements": [
-        "9eaee21e9edb",
+        "6ede979f572c",
         "afe5f1d88fc6"
       ],
       "Story: Measure acquisition and guard paid distribution / Bind a distribution ad receipt across the workspace at confirmation": [
         "36a8f55dacc3",
         "459a98912a6b"
+      ],
+      "Story: Measure acquisition and guard paid distribution / Reconcile a provider stop and the final bill for a paid placement": [
+        "fbd13701b854",
+        "8382b2ee0206",
+        "5bb437cd01ca"
       ],
       "Story: Measure acquisition and guard paid distribution / Check the placement device before offering a handoff": [
         "b263e0d72cde",

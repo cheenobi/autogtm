@@ -8,7 +8,7 @@ import { isSuppressed } from "./contacts.ts";
 import { reserved, summarizeCost } from "./dispatch.ts";
 import { distributionSource } from "./distribution-check.ts";
 import { fingerprint, parse, requireThat } from "./ledger.ts";
-import { latestPerformance, reportingMetrics, reviewedStatement } from "./measurements.ts";
+import { bookCost, latestPerformance, observedCharge, paidWire, reportingMetrics, reviewedStatement, type Measured } from "./measurements.ts";
 import { acquisitions } from "./spending.ts";
 import { listOpportunities } from "./opportunities.ts";
 import { performance, resultInput, videoMetrics, type Action, type Tables } from "./records.ts";
@@ -65,6 +65,7 @@ export function observePerformance(tables: Tables, input: unknown, at: number) {
   const { actionId, observed, impressions, clicks, spentCents } = sample;
   const row = tables.actions.get(actionId);
   requireThat(!row.erased, "Cannot attach new evidence to an erased action");
+  requireThat(!paidWire(row.packet), "Use paid-close for reviewed newswire invoices");
   const old = latestPerformance(tables.performance.list()).get(actionId);
   if (old && fingerprint(old) === fingerprint(sample)) return old;
   if (row.packet.kind === "ad" && distributionSource(row.packet)) {
@@ -77,7 +78,7 @@ export function observePerformance(tables: Tables, input: unknown, at: number) {
     (spentCents === 0 || row.packet.amountCents) && spentCents >= (row.metrics?.spentCents ?? 0),
   "Expected a fresh cumulative delivery report on a confirmed action");
   const metrics = { spentCents, impressions, clicks };
-  tables.actions.put(actionId, { ...row, metrics }, at, "performance observed");
+  tables.actions.put(actionId, bookCost(row, { ...row, metrics }, at, tables.adReports.find(sample.evidence)?.lastDeliveryAt), at, "performance observed");
   return tables.performance.put(fingerprint([actionId,observed]),sample,at,"performance history");
 }
 
@@ -117,12 +118,12 @@ function audience(cohort: Action[], threads: Map<string, Reply[]>) {
 }
 
 // spec/engine/index.md, "Story: Measure acquisition and guard paid distribution"
-function spending(rows: Action[], cohort: Action[], at: number, observed: Map<string, Action["metrics"]>) {
+function spending(rows: Action[], cohort: Action[], at: number, observed: Map<string, Measured | undefined>) {
   const costs = summarizeCost(rows, at);
   let budgetExposureCents = costs.held;
   for (const row of rows) {
     if (row.state.phase === "Confirmed") {
-      budgetExposureCents += capCharge(row.packet.amountCents ?? 0, row.metrics?.spentCents ?? 0);
+      budgetExposureCents += capCharge(row.packet.amountCents ?? 0, observedCharge(row));
     }
   }
   requireThat(Number.isSafeInteger(budgetExposureCents), "Budget exposure exceeds safe precision");
@@ -234,7 +235,7 @@ export function snapshot(tables: Tables, productId: string, at: number, simulate
   return {
     product: brief.name, motion: brief.target?.name ?? brief.motion ?? "product", simulated, asOf: new Date(at).toISOString(),
     audiences, analytics,
-    metricNote: "Use measuredSpendCents, measuredResponseBps and measuredPositiveBps for reporting. Distribution ads require a reviewed statement. Channel impressions and clicks sum reported observations only. Check unmeasuredPlacements for missing paid reports. Inspect ad-results for statement coverage and unbound history. Legacy spendCents uses the authorization for missing costs. Legacy responseBps and positiveBps are raw ratios. Budget exposure includes holds and the higher of authorized and measured cost per confirmed placement. Use latestVideo for a single video observation per channel and impressions for reported delivery. Legacy channel views may include impressions.",
+    metricNote: "Use measuredSpendCents, measuredResponseBps and measuredPositiveBps for reporting. Paid costs use the higher of a reviewed invoice and eligible delivery costs. Ad impressions and clicks require a reviewed statement. Channel impressions and clicks sum reported observations only. Check unmeasuredPlacements for missing paid reports. Inspect ad-results for statement coverage and unbound history. Legacy spendCents uses the authorization for missing costs. Legacy responseBps and positiveBps are raw ratios. Budget exposure includes holds and the higher of authorized and measured cost per confirmed placement. Use latestVideo for a single video observation per channel and impressions for reported delivery. Legacy channel views may include impressions.",
     totals: {
       sent: outgoing.length, ...measures(all), stopped,
       revenueCents: value("sale") - value("refund"), committedCents: opportunities.filter(row => row.stage === "committed").reduce((sum,row) => sum + row.cents, 0),

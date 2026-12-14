@@ -11,7 +11,9 @@ const legacy = S.decodeUnknownSync(S.Struct({
   receipt: S.NullOr(S.String), receiptHash: S.NullOr(digest),
 }));
 const confirmed = `FROM documents WHERE collection='action' AND key GLOB 'distribution-*'
-  AND json_extract(data,'$.packet.kind')='ad' AND json_extract(data,'$.state.phase')='Confirmed'`;
+  AND (json_extract(data,'$.packet.kind')='ad' OR
+      (json_extract(data,'$.packet.kind')='submit' AND json_extract(data,'$.packet.channel')='newswire'))
+  AND json_extract(data,'$.state.phase')='Confirmed'`;
 
 export const adReceiptKey = (channel: string, receiptDigest: string) => fingerprint(["receipt", channel, receiptDigest]);
 const owner = (productId: string, actionId: string, packetDigest: string) => fingerprint([productId, actionId, packetDigest]);

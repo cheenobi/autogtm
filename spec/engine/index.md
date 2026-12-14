@@ -2090,9 +2090,9 @@ history. Label it unbound and refuse any overlapping dashboard import.
 Verify the statement, exact confirmation and measurement together before
 writing the performance record. An identical replay changes nothing.
 
-For a distribution ad, count impressions, clicks and cost toward measured
-results only when the latest cumulative reading matches an exact reviewed
-statement. Show the observation and its source in the individual placement
+For a distribution ad, count impressions, clicks and cost from a performance
+reading only when the latest cumulative reading matches an exact reviewed
+statement. Independently reviewed invoices can establish cost alone. Show the observation and its source in the individual placement
 history for reconciliation. Exclude unbound observations from reporting,
 creative comparisons and campaign decisions. Keep the higher of the
 authorization and any observed cost for risk assessment. Show the number
@@ -2150,6 +2150,113 @@ pure def lawNoForeignAdStatement(occupied: bool, billed: bool): bool =
 
 pure def lawNoReassignedAdBill(occupied: bool, sameOwner: bool): bool =
   not(adReceiptAllowed(false, occupied, sameOwner, true))
+```
+
+### Reconcile a provider stop and the final bill for a paid placement
+
+Use `paid-close` on confirmed distribution ads and PR Newswire purchases.
+Keep both the order receipt and the approval fingerprint bound to the
+original product, account and plan. For a wire also bind the exact quote.
+Show the provider receipt and quote only as digests. Reject conflicting
+ownership, erased actions and raw credentials. Confirming a wire binds
+its receipt across the workspace, including earlier confirmed orders.
+Keep ad dashboard statements separate from invoices.
+
+An observed ad stop records the provider's actual UTC stop time and a
+distinct receipt for that check. Require coverage through the latest
+known delivery. A planned end, a pause, an invoice or an issued stop
+request alone cannot prove delivery stopped. Reopen the check if newer
+evidence shows later delivery or increased spend, impressions or clicks.
+Use the verified stop for the final coverage check, early or late. A late
+stop extends the evidence needed, never the authorization to deliver.
+After a discrepancy require coverage through the latest known delivery,
+stop or scheduled end, whichever is later. A billing or reporting period
+alone proves no activity. Record an exact last delivery only when known.
+Hold a delivery time outside the covered period or before prior evidence.
+Continue to surface missing coverage and billing.
+
+Review cumulative all-in USD invoices in integer cents. Preserve a late
+bill or overrun even after the scheduled end or a previous final invoice.
+Use the end of billing coverage separately from actual delivery and the
+later time it was checked. Never infer a lower cumulative cost,
+reduce the approved exposure or release a reservation. An invoice ID can
+belong to only one order. Require a positive billed amount for a wire.
+Count wire costs toward measurement only from a reviewed invoice. Exclude
+unbound history and synthetic estimates. A wire invoice supplies no click
+or impression counts. For ads retain exactly the reviewed dashboard data
+for performance. A reviewed invoice also measures cost on its own. Use
+the greater of the reviewed invoice and bound statement once for measured
+spend. Flag discrepancies. Include unbound costs only for risk.
+
+Count the original authorization toward the UTC day and month of
+reservation. For each cumulative update book only a new excess above the
+authorization and all previous costs to the day and month when it enters
+the ledger. A late or backdated report cannot evade the current cap.
+Keep legacy exposure with its original reservation when the ledger lacks
+an exact booking date. Do not charge the same overrun twice.
+
+Bind each update to a fresh preview and a named reviewer in an active
+workspace. Claim each proof digest once across payments, cancellations
+and ad imports. Exact replay does no work. A freeze retains inspection
+and disables commits. These are local operator records. Only the provider
+can stop delivery or establish the actual bill.
+
+```quint
+pure def paidObservation(confirmedAt: int, covered: int, checked: int, previous: int, nowAt: int): bool =
+  confirmedAt > 0 and covered > 0 and checked >= confirmedAt and checked >= covered and
+    checked > previous and checked <= nowAt
+
+pure def invoiceProgress(wire: bool, cents: int, priorCost: int, priorThrough: int,
+    through: int, isFinal: bool, wasFinal: bool): bool =
+  cents >= priorCost and through >= priorThrough and (not(wire) or cents > 0) and
+    (not(wasFinal) or isFinal) and
+    (through > priorThrough or cents > priorCost or (isFinal and not(wasFinal)))
+
+pure def newlyExposed(authorized: int, beforeCost: int, afterCost: int): int =
+  capCharge(capCharge(authorized, beforeCost), afterCost) - capCharge(authorized, beforeCost)
+
+pure def requiredCoverage(finish: int, stopAt: int, deliveredAt: int, isStopped: bool): int =
+  if (isStopped) stopAt else capCharge(capCharge(finish, stopAt), deliveredAt)
+
+pure def validDelivery(launch: int, through: int, deliveredAt: int, lastKnown: int): bool =
+  deliveredAt == 0 or (deliveredAt >= launch and deliveredAt <= through and deliveredAt >= lastKnown)
+
+pure def lawNoRepeatCharge(authorized: int, beforeCost: int, afterCost: int): bool =
+  (afterCost <= beforeCost or afterCost <= authorized) implies newlyExposed(authorized, beforeCost, afterCost) == 0
+
+pure def lawExposureReconciles(authorized: int, beforeCost: int, afterCost: int): bool =
+  afterCost >= beforeCost implies capCharge(authorized, beforeCost) + newlyExposed(authorized, beforeCost, afterCost) == capCharge(authorized, afterCost)
+
+pure def lawStopCovered(finish: int, stopAt: int, deliveredAt: int, isStopped: bool): bool =
+  requiredCoverage(finish, stopAt, deliveredAt, isStopped) >= stopAt
+
+pure def lawNoInventedDelivery(launch: int, through: int, deliveredAt: int, lastKnown: int): bool =
+  validDelivery(launch, through, deliveredAt, lastKnown) and deliveredAt > 0 implies (deliveredAt <= through and deliveredAt >= lastKnown)
+
+pure def paidStopState(stoppedAt: int, through: int, higher: bool): str =
+  if (stoppedAt <= 0) "unverified"
+  else if (through > stoppedAt or higher) "reopened" else "verified"
+
+pure def paidReviewIssue(wire: bool, owner: bool, exceeded: bool, stopped: str,
+    discrepant: bool, hasBill: bool): str =
+  if (not(owner)) "payment-owner"
+  else if (stopped == "reopened") "payment-reopened"
+  else if (exceeded) "payment-overrun"
+  else if (discrepant) "payment-difference"
+  else if ((wire or stopped == "verified") and not(hasBill)) "payment-invoice"
+  else "none"
+
+pure def lawNoFuturePaidObservation(confirmedAt: int, covered: int, checked: int, previous: int, nowAt: int): bool =
+  paidObservation(confirmedAt, covered, checked, previous, nowAt) implies (confirmedAt <= checked and covered <= checked and checked <= nowAt)
+
+pure def lawWireRequiresAPositiveCharge(cents: int, priorCost: int, priorThrough: int, through: int, isFinal: bool, wasFinal: bool): bool =
+  invoiceProgress(true, cents, priorCost, priorThrough, through, isFinal, wasFinal) implies (cents > 0 and cents >= priorCost)
+
+pure def lawReopenAfterExtraDelivery(stoppedAt: int, through: int, higher: bool): bool =
+  paidStopState(stoppedAt, through, higher) == "verified" implies (stoppedAt > 0 and through <= stoppedAt and not(higher))
+
+pure def lawNoBillingWithoutOwner(wire: bool, exceeded: bool, stopped: str, discrepant: bool, hasBill: bool): bool =
+  paidReviewIssue(wire, false, exceeded, stopped, discrepant, hasBill) == "payment-owner"
 ```
 
 ### Check the placement device before offering a handoff

@@ -8,7 +8,7 @@ import { distributionPlan, distributionSource, placementCheck, reviewDistributio
 import type { Workspace } from "./engine.ts";
 import { parse, requireThat } from "./ledger.ts";
 import { id, type Action, type Tables } from "./records.ts";
-import { adMeasurement, latestPerformance } from "./measurements.ts";
+import { adMeasurement, billedCents, latestPerformance, providerStop } from "./measurements.ts";
 import { reserved } from "./spending.ts";
 import { chargeable } from "./paid-guard.ts";
 
@@ -46,14 +46,14 @@ export function distributionEntries(tables: Tables, rows: Action[], at: number, 
   return { entries, invalid };
 }
 
-function checklist(row: Action, plan: Extract<DistributionPlan, { begins: number }>, evidence?: string) {
+function checklist(row: Action, plan: Extract<DistributionPlan, { begins: number }>, stopped: string, evidence?: string) {
   return {
     approval: row.reviewedBy ? "recorded" : "missing", evidence: evidence ?? "historical",
     creative: { headline: row.packet.subject, copy: row.packet.body, asset: row.packet.asset ?? null, digest: row.packet.assetHash ?? null },
     audience: { market: plan.market, category: plan.category, automaticExpansion: false, audienceUploads: false },
     destination: plan.destination, goal: plan.goal,
     billing: { currency: plan.currency, maximumPayableCents: plan.amountCents, authorizedCents: plan.authorizedCents },
-    flight: { begins: plan.begins, ends: plan.ends, providerStop: "unverified" },
+    flight: { begins: plan.begins, ends: plan.ends, providerStop: stopped },
     operator: "Compare the account, ad preview, audience, conversion settings, USD total including fees and time zone. Verify the hard stop at the provider and retain independent billing evidence. Keep the placement paused on any mismatch.",
   };
 }
@@ -75,6 +75,8 @@ function report(tables: Tables, at: number, selected?: string) {
     const attributed = outcomes.filter(event => event.actionId === packet.id);
     const citations = attributed.filter(event => event.event === "citation").length;
     const measurement = adMeasurement(tables, row, latest.get(packet.id));
+    const billed = billedCents(row);
+    const statement = measurement.prior ? row.metrics?.spentCents : undefined;
     return {
       id: plan.id, actionId: packet.id, campaign: packet.campaign, channel: packet.channel, phase: state.phase,
       fingerprint: row.fingerprint, settings, holds,
@@ -83,10 +85,14 @@ function report(tables: Tables, at: number, selected?: string) {
         humanReplies: messages.filter(reply => reply.actionId === packet.id && reply.human && reply.matched !== false).length,
       } : {
         authorizedCents: plan.authorizedCents, amountCents: plan.amountCents, heldCents: reserved(row) ? plan.amountCents : 0,
-        measuredSpendCents: row.metrics?.spentCents ?? null, impressions: row.metrics?.impressions ?? null, clicks: row.metrics?.clicks ?? null,
-        ...(plan.channel === "newswire" ? { syndicatedCitations: citations } :
+        invoiceCents: row.invoice?.totalCents ?? null, invoiceFinal: row.invoice?.final ?? false,
+        measuredSpendCents: billed === undefined ? row.metrics?.spentCents ?? null : Math.max(billed, statement ?? 0),
+        impressions: plan.channel === "newswire" ? null : row.metrics?.impressions ?? null,
+        clicks: plan.channel === "newswire" ? null : row.metrics?.clicks ?? null,
+        ...(plan.channel === "newswire" ? { syndicatedCitations: citations,
+          measurementSource: row.invoice ? "paid-close" : row.metrics ? "unbound" : "unmeasured" } :
           { goal: plan.goal, outcomes: attributed.filter(event => event.event === plan.goal).length,
-            checklist: checklist(row, plan, check?.reason), measurementSource: measurement.measurementSource,
+            checklist: checklist(row, plan, providerStop(row, measurement.prior), check?.reason), measurementSource: billed !== undefined && (statement === undefined || billed > statement) ? "paid-close" : measurement.measurementSource,
             statementSpendCents: measurement.prior ? row.metrics?.spentCents ?? null : null,
             rehearsalEstimate: measurement.rehearsalEstimate }),
       }),
