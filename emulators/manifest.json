@@ -32,8 +32,8 @@
         "examples/motions/ashby.json"
       ],
       "status": "unverified",
-      "contractHash": "36cfe21e1d0db2eb75ad691cb008de2fbc14e7cdb076a72a9c678bd738e5a7e5",
-      "notes": "Use boards for anonymous job listings. See resources/boards/providers.json."
+      "contractHash": "2d7967eecb79577178fcf90374cf468b28e219c67ec068b7f6c93d8564d88886",
+      "notes": "One anonymous jobs GET only. Refer to emulators/board-evidence.json for the observed route and known gaps."
     },
     {
       "service": "boards",
@@ -50,7 +50,7 @@
         "examples/motions/ashby.json"
       ],
       "status": "unverified",
-      "contractHash": "36cfe21e1d0db2eb75ad691cb008de2fbc14e7cdb076a72a9c678bd738e5a7e5",
+      "contractHash": "2d7967eecb79577178fcf90374cf468b28e219c67ec068b7f6c93d8564d88886",
       "notes": "Public job board feeds for the example board. Use paged for multiple Lever pages. No submissions.",
       "startCommand": "node emulators/service.mjs boards",
       "port": 47836,
@@ -272,8 +272,8 @@
         "examples/motions/ashby.json"
       ],
       "status": "unverified",
-      "contractHash": "36cfe21e1d0db2eb75ad691cb008de2fbc14e7cdb076a72a9c678bd738e5a7e5",
-      "notes": "Use boards for anonymous job listings. See resources/boards/providers.json."
+      "contractHash": "2d7967eecb79577178fcf90374cf468b28e219c67ec068b7f6c93d8564d88886",
+      "notes": "One anonymous jobs GET only. Refer to emulators/board-evidence.json for the observed route and known gaps."
     },
     {
       "service": "hubspot",
@@ -350,8 +350,8 @@
         "examples/motions/ashby.json"
       ],
       "status": "unverified",
-      "contractHash": "36cfe21e1d0db2eb75ad691cb008de2fbc14e7cdb076a72a9c678bd738e5a7e5",
-      "notes": "Use boards for anonymous job listings. See resources/boards/providers.json."
+      "contractHash": "2d7967eecb79577178fcf90374cf468b28e219c67ec068b7f6c93d8564d88886",
+      "notes": "One anonymous jobs GET only. Refer to emulators/board-evidence.json for the observed route and known gaps."
     },
     {
       "service": "linkedin",

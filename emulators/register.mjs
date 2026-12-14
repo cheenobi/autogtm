@@ -49,7 +49,7 @@ const entries = [
     "Gmail profile, draft and thread rehearsal for studio@field-notes.example. In-memory drafts only. No send endpoint.", 47838),
 ];
 for (const provider of ["greenhouse", "lever", "ashbyhq"]) {
-  entries.push(entry(provider, "BOARDS_BASE_URL", boards, "Use boards for anonymous job listings. See resources/boards/providers.json."));
+  entries.push(entry(provider, "BOARDS_BASE_URL", boards, "One anonymous jobs GET only. Refer to emulators/board-evidence.json for the observed route and known gaps."));
 }
 if (social.includes(sources + "social-emulator.ts")) {
   entries.push(entry("social", "SOCIAL_BASE_URL", social,
