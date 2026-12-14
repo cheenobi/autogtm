@@ -98,8 +98,9 @@ async function practice(browser:Browser, run:string, site:Awaited<ReturnType<typ
       const target = new URL(request.url());
       const controlScript = target.href === origin+"/controls.js" && request.resourceType() === "script" &&
         ["craigslist","instagram","x","gmail","tiktok","youtube"].includes(id);
+      const wordmark = id === "x" && target.href === origin+"/marks/x.svg" && request.resourceType() === "image";
       const read = request.method() === "GET" && (target.href === url || !target.search &&
-        (controlScript || /^\/(?:styles\.css|favicon\.ico|previews\/[a-z]+\.svg|media\/sky\.webm)$/u.test(target.pathname)));
+        (controlScript || wordmark || /^\/(?:styles\.css|favicon\.ico|previews\/[a-z]+\.svg|media\/sky\.webm)$/u.test(target.pathname)));
       const form = request.method() === "POST" && target.href === url && !!permit &&
         request.headers()["content-type"]?.startsWith("application/x-www-form-urlencoded") &&
         signature(new URLSearchParams(request.postData() ?? "")) === permit;
@@ -183,6 +184,12 @@ async function practice(browser:Browser, run:string, site:Awaited<ReturnType<typ
     }
     expect(await step("verify","Approve",{approved:"true"})).toMatchObject({phase:"active",history:[]});
     expect(await complete()).toBe(false);
+    if (id === "x") {
+      const mark = page.getByRole("img",{name:"X",exact:true});
+      expect(await mark.isVisible()).toBe(true);
+      expect(await mark.getAttribute("src")).toBe("/marks/x.svg");
+      expect(await mark.evaluate(node => node instanceof HTMLImageElement && node.complete && node.naturalWidth > 0)).toBe(true);
+    }
     if (reset) {
       expect(await step("reset","Reset run")).toMatchObject(guest);
       return;
