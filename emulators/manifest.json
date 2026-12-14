@@ -31,8 +31,13 @@
         "examples/motions/lever.json",
         "examples/motions/ashby.json"
       ],
-      "status": "unverified",
+      "status": "verified",
       "contractHash": "fbd72fbe64900c1ae866a13eceedd0d4c0149a35c99341dfe32f4332aa079a06",
+      "verifiedAt": "2026-12-14T11:06:31.679Z",
+      "verifiedEndpoints": [
+        "GET /posting-api/job-board/example"
+      ],
+      "capturesDir": "emulators/captures/ashbyhq",
       "notes": "One anonymous jobs GET only. Refer to emulators/board-evidence.json for the observed route and known gaps."
     },
     {
@@ -304,8 +309,13 @@
         "examples/motions/lever.json",
         "examples/motions/ashby.json"
       ],
-      "status": "unverified",
+      "status": "verified",
       "contractHash": "fbd72fbe64900c1ae866a13eceedd0d4c0149a35c99341dfe32f4332aa079a06",
+      "verifiedAt": "2026-12-14T11:06:29.706Z",
+      "verifiedEndpoints": [
+        "GET /v1/boards/open/jobs"
+      ],
+      "capturesDir": "emulators/captures/greenhouse",
       "notes": "One anonymous jobs GET only. Refer to emulators/board-evidence.json for the observed route and known gaps."
     },
     {
@@ -491,8 +501,13 @@
         "examples/motions/lever.json",
         "examples/motions/ashby.json"
       ],
-      "status": "unverified",
+      "status": "verified",
       "contractHash": "fbd72fbe64900c1ae866a13eceedd0d4c0149a35c99341dfe32f4332aa079a06",
+      "verifiedAt": "2026-12-14T11:06:30.672Z",
+      "verifiedEndpoints": [
+        "GET /v0/postings/example"
+      ],
+      "capturesDir": "emulators/captures/lever",
       "notes": "One anonymous jobs GET only. Refer to emulators/board-evidence.json for the observed route and known gaps."
     },
     {
