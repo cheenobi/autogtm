@@ -1,11 +1,19 @@
 // spec/engine/index.md, "Story: Test the marketing plan without provider credits"
 import { createHash } from "node:crypto";
+import { writeFileSync } from "node:fs";
+import { homedir } from "node:os";
+import { join } from "node:path";
 import { chromium, type Browser, type Locator, type Page } from "playwright";
 import { afterAll, beforeAll, expect, test } from "vitest";
 import { startLab } from "../src/lab.ts";
 import { inspectHtml } from "../src/research.ts";
 import { channels } from "../src/strategy.ts";
 
+import { capturePages } from "./lab-archive.ts";
+
+const exporting = process.env.AUTOGTM_QA_PAGES === "1";
+const archive = capturePages();
+const archivePrototype = new URL("../../../prototype/pages.html", import.meta.url).href;
 const story = 'spec/engine/index.md, "Story: Test the marketing plan without provider credits"';
 const coveragePrototype = new URL("../../../prototype/coverage.html", import.meta.url).href;
 const prototype = new URL("../../../prototype/lab.html", import.meta.url).href;
@@ -13,10 +21,12 @@ let browser: Browser;
 let lab: Awaited<ReturnType<typeof startLab>>;
 beforeAll(async () => {
   lab = await startLab();
+  if (exporting) lab.observePages(archive.record);
   browser = await chromium.launch();
 }, 90000);
 afterAll(async () => {
   try { await browser?.close(); } finally { await lab?.close(); }
+  if (exporting) writeFileSync(join(homedir(), "browser-pages.html"), archive.render(true), { flag: "wx", mode: 0o600 });
 }, 30000);
 
 async function visit(run: (page: Page) => Promise<void>, javaScriptEnabled = false) {
@@ -26,7 +36,7 @@ async function visit(run: (page: Page) => Promise<void>, javaScriptEnabled = fal
   await context.routeWebSocket("**/*", socket => socket.close());
   await context.route("**/*", route => {
     const url = new URL(route.request().url());
-    if (url.origin === lab.origin || url.href === prototype || url.href === coveragePrototype) return route.continue();
+    if (url.origin === lab.origin || url.href === prototype || url.href === coveragePrototype || url.href === archivePrototype) return route.continue();
     unexpected.push(url.origin);
     return route.abort();
   });
@@ -69,6 +79,54 @@ async function enter(page: Page, id: string) {
   expect(await page.locator("h1").innerText()).toBe(label);
   expect(await page.getByRole("feed").getByRole("article").count()).toBeGreaterThan(0);
 }
+
+test("opens the offline archive and inspects tags and raw responses with no active forms", { timeout: 60000 }, async () => {
+  await visit(async page => {
+    const example = capturePages();
+    const stop = lab.observePages(example.record);
+    try { await enter(page, "instagram"); } finally { stop(); }
+    const body = example.render(false);
+    for (const preview of [true, false]) {
+      if (preview) await page.goto(archivePrototype);
+      else {
+        await page.goto("about:blank");
+        await page.setContent(body);
+      }
+      const site = page.getByRole("combobox", { name: "Workspace" });
+      const mode = page.getByRole("combobox", { name: "Inspect" });
+      const choices = page.getByRole("combobox", { name: "Captured page" });
+      for (const control of [site, mode, choices]) {
+        expect(await control.getAttribute("data-story")).toBe(story);
+        expect(await control.getAttribute("data-quint")).toBe("labCommit");
+      }
+      await site.selectOption("instagram");
+      expect(await choices.locator("option").count()).toBe(preview ? 2 : 4);
+      await choices.selectOption({ index: preview ? 1 : 3 });
+      const frame = page.frameLocator('iframe[title="Read only page"]');
+      await frame.locator(".ig-post").first().waitFor();
+      expect(await frame.locator("body").getAttribute("inert")).toBe("");
+      expect(await page.locator("iframe").getAttribute("sandbox")).toBe("");
+      const code = page.locator("pre");
+      await mode.selectOption("tags");
+      expect(await code.innerText()).toContain("article ×");
+      if (!preview) expect(await code.innerText()).toContain('name="robots"');
+      await mode.selectOption("source");
+      const raw = await code.textContent() ?? "";
+      expect(raw).toContain("ig-post");
+      expect(raw).not.toContain("autogtm-qa-");
+      if (!preview) expect(await page.locator("#hash").innerText()).toContain(createHash("sha256").update(raw).digest("hex"));
+      await mode.selectOption("text");
+      expect(await code.innerText()).toContain("Instagram");
+      await choices.selectOption({ index: 0 });
+      expect(await code.innerText()).toContain("Use fixture account");
+      await mode.selectOption("preview");
+      await frame.locator("h1").filter({ hasText: "Sign in to the lab" }).waitFor();
+      expect(await frame.locator("h1").innerText()).toBe("Sign in to the lab");
+      await page.setViewportSize({ width: 375, height: 812 });
+      expect(await page.locator("body").evaluate(el => el.scrollWidth <= window.innerWidth)).toBe(true);
+    }
+  }, true);
+});
 
 test("the standalone prototype previews account, review and checkout", async () => {
   await visit(async page => {
@@ -362,7 +420,7 @@ test.each(feeds)("retains the Grace %s feed selectors, reactions, bookmarks and 
     await visit(async page => {
       await enter(page, id);
       await follow(page, profile);
-      expect(await page.locator(frame).count()).toBe(1);
+      expect(await page.locator(frame).count()).toBe(id === "youtube" ? 2 : 1);
       expect(await page.locator(caption).first().isVisible()).toBe(true);
       const card = page.getByRole("article").first();
       const title = await card.getByRole("heading").innerText();
@@ -475,6 +533,8 @@ test("serves the reviewed MP4 and JPEG by digest, rejects substitutions and stop
     expect(image.headers()["content-type"]).toBe("image/jpeg");
     expect((await image.body()).readUInt16BE()).toBe(0xffd8);
     expect(poster).toBe("/instagram/media/" + createHash("sha256").update(await image.body()).digest("hex"));
+    archive.media("video/mp4", bytes);
+    archive.media("image/jpeg", await image.body());
     const peek = await page.request.get(source, { headers: { range: "bytes=0-23" } });
     expect(peek.status()).toBe(206);
     expect(peek.headers()["content-range"]).toBe("bytes 0-23/" + bytes.length);

@@ -30,7 +30,7 @@ try {
     for (const name of selectors) if (!text.includes(name)) throw new Error("Review the changed Grace view " + name);
     views[site] = { path: view, sha256: createHash("sha256").update(text).digest("hex"), selectors };
     const fixture = await import(pathToFileURL(join(temp, module)));
-    const posts = site === "youtube" ? fixture.INITIAL_VIDEOS.slice(0, 5) : fixture.createState().getState().posts;
+    const posts = site === "youtube" ? fixture.INITIAL_VIDEOS : fixture.createState().getState().posts;
     feeds[site] = posts.map(post => {
       const item = {
         id: post.id, slug: post.shortcode ?? post.id, author: post.authorName ?? post.channel,

@@ -1,5 +1,5 @@
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { networkInterfaces, tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -8,18 +8,21 @@ import { chromium } from "playwright";
 if (process.argv.length > 3) throw new Error("Usage: pnpm qa:offline [scenario.json]");
 const root = fileURLToPath(new URL("../", import.meta.url));
 const home = mkdtempSync(join(tmpdir(), "autogtm-offline-"));
-const program = process.argv[2] ? [process.execPath, join(root, "emulators/scenario.mjs"), resolve(process.argv[2])] :
-  [process.execPath, join(root, "node_modules/vitest/vitest.mjs"), "run", "--maxWorkers", "1", "--reporter", "verbose"];
+const archive = process.argv[2] === "--pages";
+const program = !archive && process.argv[2] ? [process.execPath, join(root, "emulators/scenario.mjs"), resolve(process.argv[2])] :
+  [process.execPath, join(root, "node_modules/vitest/vitest.mjs"), "run", ...(archive ? ["test/lab.test.ts"] : []), "--maxWorkers", "1", "--reporter", "verbose"];
 const browserCache = chromium.executablePath().split(/[/\\]chromium-\d+[/\\]/)[0];
 const env = {
+  ...(archive ? { AUTOGTM_QA_PAGES: "1" } : {}),
   HOME: home, TMPDIR: home, CI: "true", LANG: "C.UTF-8", TZ: "UTC",
   PATH: [dirname(process.execPath), join(root, "node_modules/.bin"), "/usr/local/bin", "/opt/homebrew/bin", "/usr/bin", "/bin"].join(":"),
   PLAYWRIGHT_BROWSERS_PATH: process.env.PLAYWRIGHT_BROWSERS_PATH || browserCache,
 };
 function run(args) {
-  const result = spawnSync(args[0], args.slice(1), { cwd: join(root, "packages/engine"), env, stdio: "inherit" });
+  const result = spawnSync(args[0], args.slice(1), { cwd: join(root, "packages/engine"), env, stdio: archive ? ["ignore", 2, 2] : "inherit" });
   if (result.error) throw result.error;
   process.exitCode = result.status ?? 1;
+  if (archive && result.status === 0) process.stdout.write(readFileSync(join(home, "browser-pages.html")));
 }
 
 try {

@@ -14,6 +14,7 @@
     "cli": "node packages/cli/src/main.ts",
     "gtm": "node packages/engine/src/main.ts",
     "qa:offline": "node emulators/offline.mjs",
+    "qa:pages": "node emulators/offline.mjs --pages",
     "qa:sites": "node emulators/lab.mjs",
     "qa:report": "node emulators/report.mjs",
     "qa:plan": "node emulators/coverage.mjs",

@@ -1,0 +1,128 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; media-src data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; frame-src 'self' about:; base-uri 'none'; form-action 'none'">
+<meta name="robots" content="noindex,nofollow">
+<title>Browser archive · AutoGTM QA</title>
+<style>
+*{box-sizing:border-box}body{margin:0;font:16px/1.5 system-ui,sans-serif;background:#f2f5f3;color:#142e30}
+header{background:#102e30;color:#fff}main,header div{max-width:92rem;padding:1rem clamp(1rem,4vw,3rem);margin:auto}
+header div,.line{display:flex;justify-content:space-between;align-items:center;gap:.7rem;flex-wrap:wrap}
+header span{color:#d6f4bd;font-weight:700;font-size:.9rem}
+h1{font-size:clamp(1.6rem,4vw,2.1rem);letter-spacing:-.05em;margin:.3rem 0}
+p{margin:.3rem 0 .8rem}small,.sub{color:#4b6565;font-size:.9rem;overflow-wrap:anywhere}
+form{display:grid;grid-template-columns:1fr 2fr 1fr;gap:1rem;margin:1rem 0}
+label{font-size:.86rem;letter-spacing:.02em;color:#36595a;font-weight:650;min-width:0}
+select{display:block;background:white;border:1px solid #b7caca;font:inherit;width:100%;border-radius:.6rem;padding:.7rem;margin-top:.25rem;color:#122d2f}
+:focus-visible{outline:3px solid #96613c;outline-offset:2px}
+section{background:white;border:1px solid #c4d6d3;border-radius:1rem;overflow:hidden}
+.line{padding:.7rem 1rem;border-bottom:1px solid #c4d6d3;font:14px/1.55 ui-monospace,monospace}
+#path{overflow-wrap:anywhere;min-width:0;flex:1}#size{color:#305b5a}
+iframe,pre{margin:0;width:100%;height:61vh;min-height:22rem;border:0;display:block}
+pre{padding:1.3rem;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;font:14px/1.6 ui-monospace,monospace;background:#142f31;color:#ecf8ef}
+[hidden]{display:none}footer{margin:.6rem 0 1rem;font:12px/1.7 ui-monospace,monospace;overflow-wrap:anywhere;color:#465e61}
+@media(max-width:760px){form{grid-template-columns:1fr 1fr;gap:.7rem}label:nth-child(2){grid-column:1/-1;grid-row:2}.line{font-size:.8rem}}
+</style>
+</head>
+<body>
+<header><div><b>AutoGTM · Browser archive</b><span>Offline · Read only · Fictional records</span></div></header>
+<main data-story='spec/engine/index.md, "Story: Test the marketing plan without provider credits"' data-quint="labCommit">
+<h1>Inspect the rehearsal</h1>
+<p id="counts" role="status">Opening the archive…</p>
+<p class="sub">These documents came from the local test server. Live website parity is unverified. Run <code>pnpm qa:sites</code> to interact with the fixtures.</p>
+<form>
+<label>Workspace<select id="site" data-story='spec/engine/index.md, "Story: Test the marketing plan without provider credits"' data-quint="labCommit"></select></label>
+<label>Captured page<select id="page" data-story='spec/engine/index.md, "Story: Test the marketing plan without provider credits"' data-quint="labCommit"></select></label>
+<label>Inspect<select id="view" data-story='spec/engine/index.md, "Story: Test the marketing plan without provider credits"' data-quint="labCommit">
+<option value="preview">Rendered page</option><option value="source">HTML response</option><option value="tags">Tags and controls</option><option value="text">Page text</option>
+</select></label>
+</form>
+<p class="sub" id="source"></p>
+<section aria-label="Captured response">
+<div class="line"><b id="path"></b><span id="size"></span></div>
+<iframe title="Read only page" sandbox="" referrerpolicy="no-referrer"></iframe>
+<pre hidden tabindex="0"></pre>
+</section>
+<footer id="hash"></footer>
+</main>
+<script type="application/octet-stream" id="payload"></script>
+<script>
+const $ = id => document.getElementById(id);
+const site = $("site"), page = $("page"), mode = $("view");
+const preview = document.querySelector("iframe"), code = document.querySelector("pre");
+async function unpack() {
+  const binary = $("payload").textContent;
+  if (!binary) return {
+    workspaces: { instagram: {label:"Instagram", source:"Preview only"} }, media:{},
+    pages:[
+      {site:"instagram", path:"/instagram/feed", status:200, html:'<html><body><h1>Sign in to the lab</h1><button>Use fixture account</button></body></html>'},
+      {site:"instagram", path:"/instagram/feed", status:200, html:'<html><body><h1>Instagram</h1><article class="ig-post">Fictional walk preview</article></body></html>'},
+    ]
+  };
+  const bytes = Uint8Array.from(atob(binary), value => value.charCodeAt(0));
+  const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream("gzip"));
+  return new Response(stream).json();
+}
+function parse(html) {
+  const container = document.createElement("template");
+  container.innerHTML = html;
+  return container.content;
+}
+function setup({ workspaces, pages, media }) {
+  const ids = Object.keys(workspaces).sort((a,b) => workspaces[a].label.localeCompare(workspaces[b].label));
+  $("counts").textContent = pages.length + " HTML responses across " + ids.length + " workspaces · " + Object.keys(media).length + " local media files";
+  if (pages.some(row => row.site === "directory")) {
+    ids.unshift("directory");
+    workspaces.directory = { label:"Lab directory", source:"AutoGTM navigation and coverage" };
+  }
+  for (const id of ids) site.add(new Option(workspaces[id].label + " (" + pages.filter(row => row.site === id).length + ")", id));
+  function change() {
+    const row = pages[Number(page.value)];
+    const dom = parse(row.html);
+    const nodes = [...dom.querySelectorAll("*")];
+    const tags = new Map();
+    for (const el of nodes) tags.set(el.localName, (tags.get(el.localName) || 0) + 1);
+    $("path").textContent = row.status + " · " + row.path;
+    $("hash").textContent = row.sha256 ? "SHA-256  " + row.sha256 : "Prototype";
+    $("size").textContent = new TextEncoder().encode(row.html).byteLength.toLocaleString() + " bytes · " + nodes.length + " elements";
+    $("source").textContent = workspaces[row.site].source + ". Preview links, forms and scripts are disabled. HTML shows the original lab response.";
+    preview.hidden = mode.value !== "preview";
+    code.hidden = !preview.hidden;
+    code.textContent = "";
+    if (!preview.hidden) {
+      const policy = '<meta http-equiv="Content-Security-Policy" content="default-src &apos;none&apos;; img-src data:; media-src data:; style-src &apos;unsafe-inline&apos;; form-action &apos;none&apos;; base-uri &apos;none&apos;">';
+      preview.srcdoc = row.html.replace(/<head>/i,"<head>" + policy).replace(/<body\b/i,"<body inert")
+        .replace(/(src|poster)="\/[a-z-]+\/media\/([a-f0-9]{64})"/g, (all,key,hash) => key + '="' + (media[hash] || "") + '"');
+    } else if (mode.value === "source") code.textContent = row.html;
+    else if (mode.value === "tags") {
+      const fields = [...dom.querySelectorAll("meta,link,form,button,input,select,textarea,a,summary,[role],[aria-label],[data-testid]")];
+      const list = fields.map(el => "<" + el.localName + [...el.attributes].map(a => " " + a.name + "=" + JSON.stringify(a.value)).join("") + ">");
+      code.textContent = [...tags].sort().map(([name,count]) => name + " × " + count).join("    ") + "\n\n" + list.join("\n");
+    } else {
+      for (const el of dom.querySelectorAll("style,script,title")) el.remove();
+      code.textContent = dom.textContent.trim().replace(/[ \t]+/g," ");
+    }
+  }
+  function select() {
+    page.replaceChildren();
+    pages.forEach((row,index) => {
+      if (row.site !== site.value) return;
+      const doc = parse(row.html);
+      const state = doc.querySelector("[data-phase] h1, [role=alert], article[data-state] [role=status], article h2, h1");
+      const title = state?.textContent.trim().slice(0,60) || "";
+      const path = row.path.replace(/\/[0-9a-f-]{36}$/, "");
+      page.add(new Option((page.length + 1) + " · " + title + " · " + path,index));
+    });
+    change();
+  }
+  page.addEventListener("change", change);
+  site.addEventListener("change", select);
+  mode.addEventListener("change", change);
+  select();
+}
+unpack().then(setup).catch(() => { $("counts").textContent = "Could not open this archive. Use a browser with gzip stream support."; });
+</script>
+</body>
+</html>

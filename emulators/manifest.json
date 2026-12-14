@@ -1,8 +1,5 @@
 {
   "version": 1,
-  "ignoreHosts": [
-    "schema.org"
-  ],
   "entries": [
     {
       "service": "apollo",
@@ -445,6 +442,9 @@
         "examples/motions/greenhouse.json",
         "examples/motions/lever.json",
         "examples/motions/ashby.json",
+        "examples/launch/demo-launch.json",
+        "packages/engine/src/launch-demo.ts",
+        "resources/strategy/metrics.json",
         "examples/video/launch.json",
         "examples/video/page-reel.json",
         "emulators/grace.json",
@@ -461,7 +461,7 @@
         "examples/launch/apollo.json"
       ],
       "status": "unverified",
-      "contractHash": "c5371c63b1556837e72fb8a294eebfbf6caa6eb03c81247b1d0850875434817e",
+      "contractHash": "d6eb17dcd56b623755177eb8e8ff862d12e853ca6cf2389d2fc6784a77b7e8e6",
       "notes": "Synthetic browser journeys and in-process local services. No provider credentials. Local fixtures cannot establish current upstream parity.",
       "startCommand": "node emulators/service.mjs lab",
       "port": 47850,
@@ -975,5 +975,8 @@
       "contractHash": "4bba6f80b44c3b75de04f1baf2775f192996a100594a226ec24b8f0716b5aac7",
       "notes": "Rehearse youtube via marketing at /action/{channel}/{kind}. Use social for API simulations. Use community for Instagram and YouTube comments."
     }
+  ],
+  "ignoreHosts": [
+    "schema.org"
   ]
 }

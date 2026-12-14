@@ -17,6 +17,9 @@ import { reportPage, reportScript } from "./lab-report.ts";
 import { startLabServices, type Entry, type LabServices, type Packet, type Result } from "./lab-services.ts";
 import { requireThat } from "./ledger.ts";
 
+export type LabDocument = { path: string; html: string; status: number };
+type Observer = (record: LabDocument) => void;
+type Respond = (html: string, status?: number, script?: string) => void;
 type Access = { phase: string; review?: Packet };
 type State = {
   sessions: Map<string, Access>; entries: Entry[]; busy: boolean; stopped: Set<string>;
@@ -270,34 +273,34 @@ async function view(site: Site, state: State, access: Access, route: string, que
   return feedPage(site, articles, entries, search, route !== site.home);
 }
 
-async function serve(req: IncomingMessage, res: ServerResponse, services: LabServices, states: Map<string, State>) {
+async function serve(req: IncomingMessage, res: ServerResponse, services: LabServices, states: Map<string, State>, respond: Respond) {
   const port = String(res.socket?.localPort);
   const origin = "http://" + req.headers.host;
   check(req.headersDistinct.host?.length === 1 && ["127.0.0.1:" + port, "localhost:" + port].includes(req.headers.host ?? "") &&
     !req.headers.authorization && req.url && req.url.length < 2048 && req.url.startsWith("/") && (!req.headers.origin || req.headers.origin === origin));
   const url = new URL(req.url, origin);
   check(url.origin === origin && url.pathname + url.search === req.url);
-  if (req.method === "GET" && req.url === "/") return send(res, directory());
-  if (req.method === "GET" && req.url === "/coverage") return send(res, reportPage(), 200, reportScript);
+  if (req.method === "GET" && req.url === "/") return respond(directory());
+  if (req.method === "GET" && req.url === "/coverage") return respond(reportPage(), 200, reportScript);
   if (req.method === "GET" && req.url === "/health") {
     res.writeHead(200, { "content-type": "application/json" });
     return res.end('{"service":"lab","synthetic":true}');
   }
   const [, id, ...parts] = url.pathname.split("/");
   const site = sites.get(id) ?? launchSites.get(id);
-  if (!site) return send(res, documentPage("Unknown", "<h1>Unknown workspace</h1>"), 404);
+  if (!site) return respond(documentPage("Unknown", "<h1>Unknown workspace</h1>"), 404);
   const route = parts.join("/");
   const state: State = states.get(id) ?? { sessions: new Map(), entries: [], busy: false, stopped: new Set<string>() };
   states.set(id, state);
   const { access, rotate } = fixtureSession(req, res, site, state);
   if (req.method === "GET") {
-    if (access.phase !== "ready") return send(res, accessPage(site, access.phase, route === "denied"));
+    if (access.phase !== "ready") return respond(accessPage(site, access.phase, route === "denied"));
     if (route.startsWith("media/")) {
       check(!url.search && ["youtube", "instagram", "tiktok", "x", "facebook", "pinterest"].includes(site.id));
       return services.media.serve(res, route.slice(6), req.headers.range);
     }
-    if (site.section === "Launch" && route === site.home) return send(res, landingPage(site, url.searchParams));
-    return send(res, workspacePage(site, state.entries, await view(site, state, access, route, url.searchParams, services)));
+    if (site.section === "Launch" && route === site.home) return respond(landingPage(site, url.searchParams));
+    return respond(workspacePage(site, state.entries, await view(site, state, access, route, url.searchParams, services)));
   }
   check(req.method === "POST" && req.headers.origin === origin && !url.search);
   const data = await readFields(req);
@@ -318,8 +321,8 @@ async function serve(req: IncomingMessage, res: ServerResponse, services: LabSer
       const kind = site.operations.find(name => route === "review/" + name && name !== "research");
       check(kind);
       const packet = readPacket(site, state, kind, data, await services.media.attachment(site.id, kind));
-      if (blocked(state, packet) && (kind === "like" || kind === "save" || kind === "rsvp")) return send(res, documentPage("Changed", '<h1 role="alert">Review the current reaction</h1>'), 409);
-      if (blocked(state, packet)) return send(res, documentPage("Stopped", '<h1 role="alert">Recipient unsubscribed</h1>'), 403);
+      if (blocked(state, packet) && (kind === "like" || kind === "save" || kind === "rsvp")) return respond(documentPage("Changed", '<h1 role="alert">Review the current reaction</h1>'), 409);
+      if (blocked(state, packet)) return respond(documentPage("Stopped", '<h1 role="alert">Recipient unsubscribed</h1>'), 403);
       access.review = packet;
       return redirect(res, site, "review");
     }
@@ -333,9 +336,23 @@ export async function startLab(port = 0) {
   check(port === 0 || (Number.isInteger(port) && port >= 1024 && port <= 65535));
   const services = await startLabServices();
   const states = new Map<string, State>();
+  const observers = new Set<Observer>();
+  const observePages = (listener: Observer) => {
+    observers.add(listener);
+    return () => observers.delete(listener);
+  };
   const server = createServer({ requestTimeout: 10000, headersTimeout: 5000 }, (req, res) => {
-    void serve(req, res, services, states).catch(() => {
-      if (!res.headersSent) send(res, documentPage("Refused", '<h1 role="alert">Invalid or stale fixture request</h1>'), 400);
+    const respond: Respond = (html, status = 200, script) => {
+      const path = req.url;
+      if (observers.size && path && req.headers["sec-fetch-dest"] === "document") {
+        res.once("finish", () => {
+          for (const observe of observers) observe({ path, html, status });
+        });
+      }
+      send(res, html, status, script);
+    };
+    void serve(req, res, services, states, respond).catch(() => {
+      if (!res.headersSent) respond(documentPage("Refused", '<h1 role="alert">Invalid or stale fixture request</h1>'), 400);
     });
   });
   try {
@@ -350,7 +367,7 @@ export async function startLab(port = 0) {
       await done;
       await services.close();
     };
-    return { origin: "http://127.0.0.1:" + address.port, close, endpoints: services.endpoints };
+    return { origin: "http://127.0.0.1:" + address.port, close, observePages, endpoints: services.endpoints };
   } catch (error) {
     await services.close();
     throw error;
