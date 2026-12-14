@@ -135,7 +135,7 @@ function stages(progress: Dashboard["progress"]) {
   const items = progress.stages.map(row => {
     const tone = ["won", "committed", "hired"].includes(row.stage) ? "ok" : row.stage === "lost" ? "bad" : "";
     const reach = row.eligible ? count(row.reached) + " of " + count(row.eligible) + " reached" : "No complete history";
-    return `<li><h3>${escape(label(row.stage))}</h3><strong>${count(row.current)}</strong><span title="${reach}">${bar(row.reached, row.eligible, tone)}</span></li>`;
+    return `<li><h3>${escape(label(row.stage))}</h3><strong>${count(row.reached)}</strong><span title="${reach}">${bar(row.reached, row.eligible, tone)}</span></li>`;
   });
   return `<ol class="stages" aria-label="Opportunity progress" data-story='spec/engine/index.md, "Story: Qualify a deal"' data-quint="pipelineHistory">${items.join("")}</ol>`;
 }
@@ -205,7 +205,7 @@ function overview({ motion, product, simulated, asOf, tasks, alerts, totals, ope
   const progress = tasks.length ? `${count(ready)} of ${count(tasks.length)} tasks ready` : "No tasks yet";
   return `<div class="intro">
 <div class="name"><h1>${escape(product)}</h1>${mode(simulated)}${asOfMark(asOf)}</div>
-<div class="motion"><strong>${motion === "gpu" ? "GPU" : escape(label(motion))} motion</strong><span title="${progress}">${bar(ready, tasks.length)}</span></div>
+<div class="motion" title="${progress}">${icon("tasks")}${bar(ready, tasks.length)}<b>${tasks.length ? count(ready) + "/" + count(tasks.length) : "—"}</b></div>
 </div>
 ${alerts.length ? `<section class="alert" aria-label="Alerts">${icon("warn")}
 <ul>${alerts.map(alert => `<li>${escape(alert)}</li>`).join("")}</ul></section>` : ""}
@@ -239,6 +239,7 @@ ${metrics([["Stop", count(data.stop), "bad"],
 export function renderDashboard(snapshot: Dashboard, home = ""): string {
   const { channels, videos, pipeline, tasks, accounts, actions, progress } = snapshot;
   const peak = channels.reduce((max, row) => Math.max(row.conversions, max), 0);
+  const agents = tasks.some(row => row.agent);
   return `<!doctype html>
 <html lang="en">
 <head>
@@ -270,8 +271,8 @@ ${panel("analytics", "Email and web analytics", ["Campaign", "Tracked recipients
 ${panel("channels", "Channel performance", ["Channel", "Confirmed", "Responders", "Impressions", "Engagement", "Clicks", "Conversions", "Measured spend"],
     channels.map(row => [channelLabel(row.channel), count(row.sent), count(row.replies), noted(row.impressions),
       engagement(row.channel, [row.likes, row.comments, row.shares]), noted(row.clicks),
-      `<div class="measure">${bar(row.conversions, peak)}<b>${count(row.conversions)}</b></div>`,
-      `<div class="measure" title="Budget exposure ${money(row.budgetExposureCents ?? 0)}">${bar(row.measuredSpendCents ?? 0, row.budgetExposureCents ?? 0)}<b>${reportedMoney(row.measuredSpendCents)}</b></div>`]),
+      `<div class="measure">${row.conversions ? bar(row.conversions, peak) : ""}<b>${count(row.conversions)}</b></div>`,
+      `<div class="measure" title="Budget exposure ${money(row.budgetExposureCents ?? 0)}">${typeof row.measuredSpendCents === "number" ? bar(row.measuredSpendCents, row.budgetExposureCents ?? 0) : ""}<b>${reportedMoney(row.measuredSpendCents)}</b></div>`]),
     { empty: "No channels selected." })}
 ${panel("video", "Video performance", ["Video", "Channel", "Views", "Completion", "Watch time"],
     videos.map(row => [`<b>${escape(row.label)}</b>`, channelName(row.channel), count(row.views),
@@ -283,8 +284,8 @@ ${panel("pipeline", "Pipeline", ["Company", "Segment", "Score", "Stage", "Next s
     { empty: "No opportunities yet.", lead: stages(progress), head: progress?.incompleteHistory
       ? `<i class="dot warn" role="img" aria-label="${plural(progress.incompleteHistory, "incomplete histories")}" title="${plural(progress.incompleteHistory, "incomplete histories")}"></i>` : "" })}
 <div class="work">
-${panel("tasks", "Motion tasks", ["Task", "Agent", "Status"],
-    tasks.map(row => [`<b>${escape(row.title)}</b>`, row.agent ? escape(row.agent) : "Unassigned", status(row.status)]),
+${panel("tasks", "Motion tasks", agents ? ["Task", "Agent", "Status"] : ["Task", "Status"],
+    tasks.map(row => [`<b>${escape(row.title)}</b>`, ...agents ? [row.agent ? escape(row.agent) : "Unassigned"] : [], status(row.status)]),
     { empty: "No tasks planned." })}
 ${panel("accounts", "Accounts", ["Account", "Channel", "Status"],
     accounts.map(row => [`<b>${escape(row.id)}</b>`, channelName(row.channel), status(row.status)]), { empty: "No accounts linked." })}

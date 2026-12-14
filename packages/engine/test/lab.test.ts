@@ -1035,7 +1035,7 @@ async function inspectReport(page: Page, preview: boolean) {
   expect(await jobs.getAttribute("data-quint")).toBeNull();
   const data = page.locator("#jobData");
   expect(await data.textContent()).toContain('"providerCalls": 0');
-  expect(await page.locator("#jobRows").getByRole("columnheader", { name: "providerCalls", exact: true }).count()).toBe(1);
+  expect(await page.locator("#jobRows").getByRole("columnheader", { name: "Provider calls", exact: true }).count()).toBe(1);
   for (const [id, steps] of [["delivery", 20], ["measurement", 13]] as const) {
     await jobs.selectOption(id);
     expect(await data.textContent()).toContain('"steps": ' + String(preview ? 1 : steps));

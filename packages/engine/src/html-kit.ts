@@ -30,10 +30,10 @@ header .wrap { display: flex; flex-wrap: wrap; align-items: center; gap: 0 clamp
 .brand { display: flex; align-items: center; gap: .5rem; color: inherit; font-size: 1.25rem; font-weight: 760; letter-spacing: -.055em; text-decoration: none; cursor: pointer }
 .brand svg { color: var(--primary) }
 header nav { display: flex; flex-wrap: wrap; gap: 0 clamp(.875rem, 2.1vw, 2rem) }
-header nav :is(a, button) { display: flex; align-items: center; gap: .4rem; min-height: 2.75rem; padding: 0; border: 0; border-radius: 0; background: none; color: var(--muted-foreground); font: inherit; font-size: .875rem; font-weight: 550; text-decoration: none; cursor: pointer }
+header nav :is(a, button) { display: flex; flex: none; align-items: center; gap: .4rem; min-height: 2.75rem; white-space: nowrap; overflow-wrap: normal; padding: 0; border: 0; border-radius: 0; background: none; color: var(--muted-foreground); font: inherit; font-size: .875rem; font-weight: 550; text-decoration: none; cursor: pointer }
 header nav :is(a:hover, [aria-current], [aria-pressed="true"]) { color: var(--primary) }
 header nav [aria-pressed="true"] { box-shadow: inset 0 -2px var(--primary) }
-@media (max-width: 48rem) { header nav { order: 1; width: 100%; justify-content: space-between } }
+@media (max-width: 48rem) { header nav { order: 1; width: 100%; flex-wrap: nowrap; justify-content: space-between; overflow-x: auto; scrollbar-width: none } }
 h1 { font-size: clamp(1.875rem, 3.5vw, 2.5rem); letter-spacing: -.05em; line-height: 1.15; font-weight: 710 }
 h2 { display: flex; align-items: center; gap: .625rem; font-size: 1.0625rem; font-weight: 660; letter-spacing: -.025em }
 h2 svg { width: 1.25rem; height: 1.25rem; color: var(--primary) }
@@ -44,7 +44,7 @@ section { scroll-margin-top: 1rem }
 .panel { background: var(--card); border: 1px solid var(--border); border-radius: var(--radius-panel); box-shadow: var(--shadow-sm) }
 .panel > h2, .panel > .head { padding: 1.25rem var(--gutter) }
 .head, .row { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem }
-.pill { display: inline-flex; align-items: center; gap: .35rem; width: fit-content; padding: .2rem .6rem; border-radius: 2rem; background: var(--accent); color: var(--primary); font-size: .78rem; font-weight: 600; letter-spacing: 0 }
+.pill { display: inline-flex; align-items: center; gap: .35rem; width: fit-content; padding: .2rem .6rem; white-space: nowrap; overflow-wrap: normal; border-radius: 2rem; background: var(--accent); color: var(--primary); font-size: .78rem; font-weight: 600; letter-spacing: 0 }
 .pill.ok { background: var(--ok-wash); color: var(--ok) }
 .pill.warn { background: var(--warn-wash); color: var(--warn) }
 .pill.bad { background: var(--destructive-wash); color: var(--destructive) }
@@ -53,6 +53,7 @@ section { scroll-margin-top: 1rem }
 .dot { display: inline-block; width: .6rem; height: .6rem; border-radius: 50%; background: currentColor }
 .dot.ok { color: var(--ok) } .dot.warn { color: var(--warn) } .dot.bad { color: var(--destructive) }
 .quiet { color: var(--muted-foreground); font-size: .8125rem }
+:is(td, dd, .measure b) > .quiet:only-child { display: inline; margin: 0; font-size: inherit; font-weight: 400 }
 .info { display: inline-flex; color: var(--muted-foreground) }
 .n { display: inline-flex; align-items: center; gap: .3rem; color: var(--muted-foreground); font-weight: 620 }
 .n.on { color: var(--primary) }
@@ -67,20 +68,22 @@ svg.tile-icon { width: 2rem; height: 2rem; padding: .375rem; border-radius: var(
 `,
   table: `
 table { width: 100%; border-collapse: separate; border-spacing: 0; font-size: .875rem; text-align: left }
-th, td { border-top: 1px solid var(--border); padding: .75rem .6rem }
+th, td { border-top: 1px solid var(--border); padding: .75rem .6rem; overflow-wrap: break-word }
 th { background: var(--background); color: var(--muted-foreground); font-size: .75rem; font-weight: 600 }
 .panel > table tr > :first-child { padding-left: var(--gutter) }
 .panel > table tr > :last-child { padding-right: var(--gutter) }
-.panel:has(table) { container-type: inline-size }
+.panel:has(table, .queue) { container-type: inline-size }
+:is(td, th) :is(code, .mono) { overflow-wrap: anywhere }
 td[data-label]::before { content: attr(data-label); display: none; margin-bottom: .15rem; color: var(--muted-foreground); font-size: .75rem; font-weight: 600; overflow-wrap: normal }
 .empty { border-top: 1px solid var(--border); padding: 1.25rem var(--gutter); color: var(--muted-foreground); font-size: .8125rem }
-.measure { display: flex; align-items: center; justify-content: flex-end; gap: .8rem }
+.head .empty { margin-left: auto; padding: 0; border: 0 }
+.measure { display: flex; align-items: center; gap: .8rem }
 .measure .bar { width: clamp(3rem, 8cqi, 6rem); background: var(--accent) }
 .measure b { min-width: 3ch }
 @container (max-width: 44rem) {
   .panel table:has(td[data-label]), .panel table:has(td[data-label]) > tbody { display: block }
   .panel table:has(td[data-label]) > thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%) }
-  .panel table:has(td[data-label]) > tbody > tr { display: grid; grid-template-columns: repeat(auto-fill, minmax(6rem, 1fr)); gap: .75rem 1rem; padding-block: .9rem; border-top: 1px solid var(--border) }
+  .panel table:has(td[data-label]) > tbody > tr { display: grid; grid-template-columns: repeat(auto-fill, minmax(5.25rem, 1fr)); gap: .6rem .75rem; padding-block: .9rem; border-top: 1px solid var(--border) }
   .panel > table:has(td[data-label]) > tbody > tr { padding-inline: var(--gutter) }
   .panel table:has(td[data-label]) > tbody > tr > :nth-child(n) { width: auto; padding: 0; border: 0; background: none; text-align: left }
   .panel table:has(td[data-label]) > tbody > tr > :first-child { grid-column: 1 / -1 }
@@ -92,8 +95,8 @@ td[data-label]::before { content: attr(data-label); display: none; margin-bottom
   stat: `
 .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(8rem, 100%), 1fr)); gap: var(--space) }
 .stat { display: grid; align-content: start; gap: .6rem; padding: var(--gutter) }
-.stat h2 { flex-wrap: wrap; gap: .375rem .5rem; padding: 0; overflow-wrap: normal; color: var(--muted-foreground); font-size: .875rem; font-weight: 600 }
-.stat strong { font-size: clamp(1.75rem, 4vw, 2.5rem); line-height: 1; font-weight: 710; letter-spacing: -.05em }
+.stat h2 { gap: .375rem .5rem; padding: 0; overflow-wrap: normal; color: var(--muted-foreground); font-size: .875rem; font-weight: 600 }
+.stat strong { font-size: clamp(1.75rem, 4vw, 2.5rem); line-height: 1; white-space: nowrap; font-weight: 710; letter-spacing: -.05em }
 .stat.bad strong { color: var(--destructive) }
 .stat.warn strong { color: var(--warn) }
 @media (max-width: 40rem) {
@@ -276,13 +279,14 @@ export function asOfMark(asOf: string) {
 export function panel(key: string, symbol: Icon, binding: string, title: string, columns: readonly string[],
   rows: readonly (readonly string[])[], { empty = "", head = "", lead = "" } = {}) {
   const heading = `<h2 id="${key}-title">${icon(symbol)}${title}</h2>`;
+  const compact = !rows.length && empty && !lead;
   const body = rows.length ? `<table aria-label="${title}">
 <thead><tr>${columns.map(name => `<th scope="col">${name}</th>`).join("")}</tr></thead>
 <tbody>${rows.map(row => `<tr>${row.map((cell, i) =>
     `<td${i && columns.length > 3 ? ` data-label="${columns[i]}"` : ""}>${cell}</td>`).join("")}</tr>`).join("\n")}</tbody>
-</table>` : empty ? `<p class="empty">${empty}</p>` : "";
+</table>` : empty && !compact ? `<p class="empty">${empty}</p>` : "";
   return `<section class="panel" id="${key}" aria-labelledby="${key}-title" ${binding}>
-${head ? `<div class="head">${heading}${head}</div>` : heading}
+${head || compact ? `<div class="head">${heading}${head}${compact ? `<p class="empty">${empty}</p>` : ""}</div>` : heading}
 ${lead}${body}
 </section>`;
 }

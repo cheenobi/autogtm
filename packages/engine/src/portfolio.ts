@@ -75,10 +75,10 @@ function queued(row: Row) {
     : `<i class="dot ok" role="img" aria-label="Active" title="Active" ${binding}></i>`;
   const [tone, symbol] = row.next ? groups[row.next.group] : ["ok", "check"] as const;
   const name = row.next ? label(row.next.group) : "Clear";
-  const ready = `${count(row.tasks.ready)}/${count(row.tasks.total)} tasks ready`;
+  const figure = `${count(row.tasks.ready)}/${count(row.tasks.total)}`;
   return `<li>${open(row)}${state}
 <div class="counts">${counter("tasks", row.pending, "pending")}${counter("shield", row.safety, "safety checks", "bad")}${counter("receipt", row.receipts, "receipts", "warn")}</div>
-<div class="meter" title="${ready}" data-story='spec/engine/index.md, "Story: Coordinate parallel agents"' data-quint="assignable">${bar(row.tasks.ready, row.tasks.total)}</div>
+<div class="meter" title="${figure} tasks ready" data-story='spec/engine/index.md, "Story: Coordinate parallel agents"' data-quint="assignable">${bar(row.tasks.ready, row.tasks.total)}<span>${figure}</span></div>
 <span class="check${tone ? " " + tone : ""}" role="img" aria-label="${name}" title="${escape(row.next?.summary ?? "No checks due")}">${icon(symbol)}</span></li>`;
 }
 

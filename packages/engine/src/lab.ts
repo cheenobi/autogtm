@@ -7,8 +7,8 @@ import type { Attachment } from "./lab-media.ts";
 import { scenarios } from "./browser-surfaces.ts";
 import { feeds, inboxFor, launchSites, ownBindings, sites, type Article, type Operation, type Site } from "./lab-catalog.ts";
 import {
-  accessPage, backLink, charged, composePage, directory, documentPage, feedPage, inboxPage,
-  landingPage, launchCompose, paid, resultPage, reviewPage, workspacePage,
+  accessPage, charged, composePage, directory, feedPage, inboxPage,
+  landingPage, launchCompose, noticePage, paid, resultPage, reviewPage, workspacePage,
 } from "./lab-pages.ts";
 import { booking, mailFolder } from "./lab-listings.ts";
 import { activeVersion, detailPath, reaction, selected } from "./lab-feed.ts";
@@ -309,7 +309,7 @@ async function serve(req: IncomingMessage, res: ServerResponse, services: LabSer
   }
   const [, id, ...parts] = url.pathname.split("/");
   const site = sites.get(id) ?? launchSites.get(id);
-  if (!site) return respond(documentPage("Unknown", "<h1>Unknown workspace</h1>" + backLink()), 404);
+  if (!site) return respond(noticePage("Unknown", "Unknown workspace", undefined, false), 404);
   const route = parts.join("/");
   const state: State = states.get(id) ?? { sessions: new Map(), entries: [], busy: false, stopped: new Set<string>() };
   states.set(id, state);
@@ -354,8 +354,8 @@ async function serve(req: IncomingMessage, res: ServerResponse, services: LabSer
       const kind = site.operations.find(name => review === "review/" + name && name !== "research");
       check(kind);
       const packet = readPacket(site, state, kind, conversation?.data ?? data, await services.media.attachment(site.id, kind));
-      if (blocked(state, packet) && (kind === "like" || kind === "save" || kind === "rsvp")) return respond(documentPage("Changed", '<h1 role="alert">Review the current reaction</h1>' + backLink(site)), 409);
-      if (blocked(state, packet)) return respond(documentPage("Stopped", '<h1 role="alert">Recipient unsubscribed</h1>' + backLink(site)), 403);
+      if (blocked(state, packet) && (kind === "like" || kind === "save" || kind === "rsvp")) return respond(noticePage("Changed", "Review the current reaction", site), 409);
+      if (blocked(state, packet)) return respond(noticePage("Stopped", "Recipient unsubscribed", site), 403);
       access.review = packet;
       return redirect(res, site, "review");
     }
@@ -386,7 +386,7 @@ export async function startLab(port = 0) {
       send(res, html, status, script);
     };
     void serve(req, res, services, states, respond).catch(() => {
-      if (!res.headersSent) respond(documentPage("Refused", '<h1 role="alert">Invalid or stale fixture request</h1>' + backLink()), 400);
+      if (!res.headersSent) respond(noticePage("Refused", "Invalid or stale fixture request"), 400);
     });
   });
   try {

@@ -26,13 +26,16 @@ export function directory() {
   const groups = new Map<string, string[]>();
   for (const site of [...launchSites.values(), ...sites.values()]) {
     const cards = groups.get(site.section) ?? [];
-    cards.push(`<a class="card" href="/${site.id}/${site.home}" title="${html(site.title)}" ${bind("labAccess")}><strong>${html(site.label)}</strong></a>`);
+    cards.push(`<a class="card" href="/${site.id}/${site.home}" title="${html(site.title)}" ${bind("labAccess")}>${icon(site.section)}<strong>${html(site.label)}</strong></a>`);
     groups.set(site.section, cards);
   }
-  return documentPage("Sites", `<h1>Choose a test workspace</h1>
-    <nav><a class="pill" href="/coverage" data-story="${html(labStory)}">Launch coverage</a></nav>
+  return documentPage("Sites", `<div class="row"><h1>Choose a test workspace</h1>
+    <a class="pill" href="/coverage" aria-label="Launch coverage" title="Launch coverage" data-story="${html(labStory)}">${glyph("chart", 16)}</a></div>
     ${[...groups].map(([name, cards]) => `<section id="${name}"><h2>${icon(name)}${name}</h2><div class="grid">${cards.join("")}</div></section>`).join("")}`);
 }
+
+export const noticePage = (title: string, text: string, site?: Site, alert = true) => documentPage(title, `<section class="lab narrow sheet access refused">
+    <h1${alert ? ' role="alert"' : ""}>${mark("alert")}${html(text)}</h1><div class="row">${backLink(site)}</div></section>`);
 
 export const backLink = (site?: Site) => site
   ? `<a class="pill" href="/${site.id}/${site.home}" ${bind("participate")}>${mark("home")}Return to workspace</a>` : link("/", "All sites");
@@ -138,7 +141,7 @@ export function labPrototype(document: string) {
     ["Result", "receipt", "labCommit", workspacePage(site, [entry], resultPage(site, entry, [entry]))],
   ] as const;
   const body = `<section class="lab">\n<h1>Campaign lab</h1>\n<div class="steps">\n${steps.map(([name, icon, action, page]) =>
-    `<details><summary ${bind(action)}>${glyph(icon)}${name}</summary>\n${main(page)}\n</details>`).join("\n")}\n</div>\n</section>\n`;
+    `<details><summary ${bind(action)}>${glyph(icon)}${name}</summary>\n${main(page).replace(/<(\/?)h1\b/g, "<$1h2")}\n</details>`).join("\n")}\n</div>\n</section>\n`;
   return document.replace(/(<\/style>\s*<style>[\s\S]*?<\/style>)(?:\s*<style>[\s\S]*?<\/style>)?/, (_, own: string) => own + "\n" + labStyle)
     .replace(/<section class="lab">[\s\S]*?<\/main>/, () => ownBindings(body) + "</main>");
 }

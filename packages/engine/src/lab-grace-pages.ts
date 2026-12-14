@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs";
 import { Schema as S } from "effect";
 import { inboxFor, labStory, type Article, type Site } from "./lab-catalog.ts";
 import { reaction, selected } from "./lab-feed.ts";
+import { icon as mark, tip } from "../../../emulators/.shared/gtm/web/lab-icons.ts";
 import { escape as html, icon, tokens } from "./html-kit.ts";
 import type { Attachment } from "./lab-media.ts";
 import type { Entry } from "./lab-services.ts";
@@ -44,18 +45,18 @@ export function graceDetails(id: string) {
 
 export function graceLink(site: Site) {
   if (!product(site.id)) return "";
-  return `<p><a class="pill" href="/${site.id}/views" ${bind}>Open Grace layout</a></p>`;
+  return `<a class="pill" href="/${site.id}/views" ${bind}>${icon("flask", 16)}Open Grace layout</a>`;
 }
 
 function controls(site: Site, key: string) {
   const root = "/" + site.id + "/";
   return `<nav id="grace-tools" aria-label="Grace fixture" ${bind}>
     <span role="img" aria-label="Fictional data" title="Fictional data">${icon("flask", 14)}</span>
-    <a href="${root}views"${key === "home" ? ' aria-current="page"' : ""} ${bind}>Feed</a>
-    <a href="${root}compose/post" ${bind}>Create post</a>
-    <a href="${root}${inboxFor(site)}" ${bind}>Inbox</a>
-    <a href="${root}saved" ${bind}>Saved</a>
-    <a href="${root}${site.home}" ${bind}>Return to workspace</a>
+    <a href="${root}views"${key === "home" ? ' aria-current="page"' : ""}${tip("Feed")} ${bind}>${mark("home")}</a>
+    <a href="${root}compose/post"${tip("Create post")} ${bind}>${mark("compose")}</a>
+    <a href="${root}${inboxFor(site)}"${tip("Inbox")} ${bind}>${mark("inbox")}</a>
+    <a href="${root}saved"${tip("Saved")} ${bind}>${mark("bookmark")}</a>
+    <a href="${root}${site.home}"${tip("Return to workspace")} ${bind}>${mark("back")}</a>
   </nav>`;
 }
 
@@ -74,7 +75,8 @@ export function gracePage(site: Site, articles: readonly Article[], entries: Ent
       z-index:20000;gap:.5rem 1rem;align-items:center;justify-content:center;flex-wrap:wrap;max-width:97vw;
       border-radius:16px;padding:9px 14px;background:var(--card);color:var(--foreground);font:13px/1.4 var(--font-sans);
       border:1px solid var(--border);box-shadow:var(--shadow-md)}
-    #grace-tools a{color:var(--muted-foreground);text-decoration:none;font-weight:650}
+    #grace-tools a{display:inline-flex;padding:4px;border-radius:8px;color:var(--muted-foreground);text-decoration:none}
+    #grace-tools a:hover{color:var(--primary);background:var(--accent)}
     #grace-tools a[aria-current]{color:var(--primary)}
     #grace-tools span{display:inline-flex;color:var(--primary)}
     [aria-disabled=true],button:disabled{cursor:not-allowed!important}
@@ -143,7 +145,7 @@ export function gracePage(site: Site, articles: readonly Article[], entries: Ent
     @media(max-width:700px){
       html{scroll-padding-bottom:120px}
       ytd-rich-grid-renderer{grid-template-columns:minmax(0,1fr)}
-      body{padding-bottom:115px!important}#grace-tools{gap:6px 12px;bottom:0;font-size:12px}}
+      body{padding-bottom:74px!important}#grace-tools{gap:6px 12px;bottom:0;font-size:12px}}
     </style>`;
   const shell = row.html.replaceAll('data-view-bind=""', () => bind)
     .replace("</head>", () => style + "</head>")
