@@ -554,6 +554,10 @@
         "8382b2ee0206",
         "5bb437cd01ca"
       ],
+      "Story: Measure acquisition and guard paid distribution / Review a bounded incremental campaign trial": [
+        "d15dc9b02cc6",
+        "5ed32c729dc1"
+      ],
       "Story: Measure acquisition and guard paid distribution / Check the placement device before offering a handoff": [
         "b263e0d72cde",
         "0d0a156e71f3",
@@ -734,7 +738,7 @@
         "ceed31978c91"
       ],
       "Story: Discover open roles on a public job board / Keep the same watched posting private across revisions": [
-        "23f9485ce15f",
+        "fcfdd9f1be39",
         "3f5f470b5ff0"
       ],
       "Story: Discover open roles on a public job board / Prepare a private application from a watched opening": [

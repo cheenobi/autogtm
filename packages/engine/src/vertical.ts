@@ -45,9 +45,17 @@ function day(value: string | undefined): value is string {
   return Number.isFinite(date.getTime()) && date.toISOString().startsWith(value);
 }
 
-function plain(value: string | null | undefined): string {
+function decodeText(value: string | null | undefined) {
   return (value ?? "").replaceAll("&amp;", "&").replaceAll("&lt;", "<").replaceAll("&gt;", ">")
     .replace(/&(?:nbsp|#160);/gi, " ").replace(/&(?:apos|#39);/gi, "'").replaceAll("&quot;", '"')
+    .replace(/&#(x[\da-f]{1,6}|\d{1,7});/giu, (_: string, code: string) => {
+      const point = Number.parseInt(code.replace(/^x/iu, ""), /^x/iu.test(code) ? 16 : 10);
+      return point <= 0x10ffff ? String.fromCodePoint(point) : "\0";
+    });
+}
+
+function plain(value: string | null | undefined): string {
+  return decodeText(value)
     .replace(/<(script|style)\b[^>]*>[\s\S]*?<\/\1\s*>/gi, " ")
     .replace(/<[^<>]*>/g, " ").replace(/[\s\p{Cc}]+/gu, " ").trim();
 }
@@ -116,15 +124,14 @@ const attributes = S.Struct({
 });
 
 // spec/engine/index.md, "Keep the same watched posting private across revisions"
-function screeningText(value: unknown) {
-  const row = S.decodeUnknownSync(posting)(value);
+function screeningText(row: typeof posting.Type) {
   const location = typeof row.location === "string" ? row.location : row.location?.name;
   return [row.title, row.text, row.content, row.descriptionPlain, row.descriptionHtml, row.description,
     row.department, row.team, row.categories?.department, row.categories?.team, location, row.categories?.location,
     ...(row.categories?.allLocations ?? []), ...(row.departments ?? []).map(item => item.name)].map(plain).join(" ");
 }
 
-export type JobScreen = (text: string) => { excluded: boolean; withheld: boolean };
+export type JobScreen = (text: string, description: string) => { excluded: boolean; excerpt: string };
 
 export function jobContext(value: unknown, screen?: JobScreen) {
   const decoded = S.decodeUnknownOption(attributes)(value);
@@ -133,8 +140,11 @@ export function jobContext(value: unknown, screen?: JobScreen) {
   const employment = plain(row.employmentType) || plain(row.categories?.commitment);
   const country = plain(row.country);
   if (!workplace && !employment && !country && !screen) return;
+  const source = screen && S.decodeUnknownSync(posting)(value);
+  const screening = screen && source && screen([screeningText(source), workplace, employment, country].join(" "),
+    decodeText(source.content || source.descriptionPlain || source.descriptionHtml || source.description));
   return { ...(workplace ? { workplace } : {}), ...(employment ? { employment } : {}), ...(country ? { country } : {}),
-    ...(screen ? { screening: screen([screeningText(value), workplace, employment, country].join(" ")) } : {}) };
+    ...(screening ? { screening } : {}) };
 }
 
 const evidence = S.Struct({ source: field, fact: field, observedOn: field });

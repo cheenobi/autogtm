@@ -35,8 +35,8 @@
         "packages/engine/src/vertical.ts"
       ],
       "status": "verified",
-      "contractHash": "e6ca8957f71ca0be17f6d1689684bc0c707cb244587fb0cf5524908feeb39a2f",
-      "verifiedAt": "2026-12-14T14:37:18.969Z",
+      "contractHash": "215ecce4c86c53efae5e92690e1eed9204d9401f52979a59eef25557de40bd56",
+      "verifiedAt": "2026-12-14T15:36:43.612Z",
       "verifiedEndpoints": [
         "GET /posting-api/job-board/example"
       ],
@@ -58,7 +58,7 @@
         "packages/engine/src/vertical.ts"
       ],
       "status": "unverified",
-      "contractHash": "e6ca8957f71ca0be17f6d1689684bc0c707cb244587fb0cf5524908feeb39a2f",
+      "contractHash": "215ecce4c86c53efae5e92690e1eed9204d9401f52979a59eef25557de40bd56",
       "notes": "Public job board feeds for the example board. Use paged for multiple Lever pages. No submissions.",
       "startCommand": "node emulators/service.mjs boards",
       "port": 47836,
@@ -343,8 +343,8 @@
         "packages/engine/src/vertical.ts"
       ],
       "status": "verified",
-      "contractHash": "e6ca8957f71ca0be17f6d1689684bc0c707cb244587fb0cf5524908feeb39a2f",
-      "verifiedAt": "2026-12-14T14:37:18.184Z",
+      "contractHash": "215ecce4c86c53efae5e92690e1eed9204d9401f52979a59eef25557de40bd56",
+      "verifiedAt": "2026-12-14T15:36:42.787Z",
       "verifiedEndpoints": [
         "GET /v1/boards/open/jobs"
       ],
@@ -522,7 +522,7 @@
         "examples/launch/apollo.json"
       ],
       "status": "unverified",
-      "contractHash": "72647ed581c0429d981badc4cc3ce063b223f53f065636418c7d80edf22c7aa5",
+      "contractHash": "88eb1784236432f32a136b8ac8b83a88245fd1730c6587dc137dcd9b899b68ce",
       "notes": "Synthetic browser journeys and in-process local services. No provider credentials. Local fixtures cannot establish current upstream parity.",
       "startCommand": "node emulators/service.mjs lab",
       "port": 47850,
@@ -543,8 +543,8 @@
         "packages/engine/src/vertical.ts"
       ],
       "status": "verified",
-      "contractHash": "e6ca8957f71ca0be17f6d1689684bc0c707cb244587fb0cf5524908feeb39a2f",
-      "verifiedAt": "2026-12-14T14:37:18.588Z",
+      "contractHash": "215ecce4c86c53efae5e92690e1eed9204d9401f52979a59eef25557de40bd56",
+      "verifiedAt": "2026-12-14T15:36:43.215Z",
       "verifiedEndpoints": [
         "GET /v0/postings/example"
       ],

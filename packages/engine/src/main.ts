@@ -48,7 +48,7 @@ const help = [
   "With a product ID",
   "  analytics PRODUCT [{\"operation\":\"report\"}]   analytics-serve PRODUCT @settings.json",
   '  audiences PRODUCT   plan PRODUCT {"audienceId":"contributors"}',
-  "  paid-close PRODUCT [@review.json]",
+  "  paid-close PRODUCT [@review.json]   allocation PRODUCT JSON",
   "  mail-send PRODUCT JSON    ad-results PRODUCT JSON    retention PRODUCT [JSON]",
   "  agent-usage PRODUCT [JSON]",
   "  cycle PRODUCT JSON   prospect-import PRODUCT @examples/launch/prospect-import.json",
@@ -254,6 +254,11 @@ async function workspaceCommand(command: string, first: string | undefined, seco
         requireThat(out === undefined, "Use paid-close on one ledger without --out");
         const { paidClose } = await import("./paid-close.ts");
         return paidClose(w, key, value);
+      }
+      case "allocation": {
+        requireThat(out === undefined, "Review one allocation without --out");
+        const { allocation } = await import("./allocation.ts");
+        return allocation(w, key, value);
       }
       case "ad-results": {
         const { adResults } = await import("./ad-results.ts");
