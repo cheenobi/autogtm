@@ -98,6 +98,12 @@ export function readMediaComments(
 
 const refusal = /\b(?:(?:do not|don'?t|never) (?:reply|respond|tag me|mention me)|stop (?:replying|responding|tagging|mentioning)|no (?:more )?(?:replies|responses))\b/i;
 
+export function classifyPublicComment(channel: string, text: string) {
+  const normalized = text.normalize("NFKC").replaceAll("’", "'").replace(/\p{Cf}/gu, "").replace(/\s+/g, " ");
+  const classified = classifyReply({ channel, text });
+  return !suppress(classified) && refusal.test(normalized) ? "stop" : classified;
+}
+
 function attribute(post: CommunityPost, rows: Incoming[]) {
   const comments = new Map<string, CommunityComment>();
   const threads = new Map<string, string>();
@@ -115,9 +121,7 @@ function attribute(post: CommunityPost, rows: Incoming[]) {
       requireThat(previous.canReply === row.canReply, "Ambiguous reply status.");
       continue;
     }
-    const normalized = text.normalize("NFKC").replaceAll("’", "'").replace(/\p{Cf}/gu, "").replace(/\s+/g, " ");
-    const classified = classifyReply({ channel: post.channel, text });
-    const kind = !suppress(classified) && refusal.test(normalized) ? "stop" : classified;
+    const kind = classifyPublicComment(post.channel, text);
     const suppressed = suppress(kind);
     if (suppressed) blocked.add(authorId);
     comments.set(key, { post, ...row, key, digest, kind, suppressed });

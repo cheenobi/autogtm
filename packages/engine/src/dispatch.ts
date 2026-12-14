@@ -1,4 +1,4 @@
-import { audienceMatch, pageReelEligible, videoReceiptRequired } from "../gen/engine.ts";
+import { audienceMatch, pageReelEligible, videoReceiptRequired, confirmationOrigin, serviceChannel } from "../gen/engine.ts";
 import { isPageReel, pageReelDisposition, requireDistinctPageReel } from "./page-reel-store.ts";
 import { currentBrief, revisionHash } from "./revisions.ts";
 import { Schema as S } from "effect";
@@ -14,7 +14,7 @@ import { checkSpend, reserved } from "./spending.ts";
 import { validateAction } from "./browser-surfaces.ts";
 import { checkPermission, checkRecipient, counted, day, targetFor } from "./contacts.ts";
 import { fingerprint, parse, requireThat } from "./ledger.ts";
-import { draft, id, label, text, type Action, type Tables, type communityBinding } from "./records.ts";
+import { confirmation, draft, id, label, text, type Action, type Tables, type communityBinding } from "./records.ts";
 
 export { reserved, summarizeCost } from "./spending.ts";
 
@@ -70,7 +70,7 @@ export function previewAction(tables: Tables, productId: string, value: unknown,
   requireThat(pin || (input.altText === undefined && input.link === undefined && (xVideo || pageReel || input.original === undefined)),
     "Pin metadata is restricted to Pinterest. Only X videos and Facebook Page Reels also accept original footage confirmation.");
   if (input.provider) {
-    requireThat(input.kind === "post" && account.providerId && ["x","instagram","facebook","bluesky","mastodon","youtube","tiktok","threads","linkedin","pinterest"].includes(input.channel),
+    requireThat(input.kind === "post" && account.providerId && serviceChannel(input.channel),
       "Automatic publishing requires an eligible provider and account");
     requireThat(simulated || input.channel !== "linkedin" || input.dueAt === undefined, "Member posts cannot be scheduled");
     if (pageReel && input.asset) {
@@ -252,6 +252,13 @@ export function settle(tables: Tables, input: unknown, at: number, token?: strin
   }
   if (confirmed) publishedAsset(tables, row.packet, at);
   const completed = { ...row };
+  if (confirmed) {
+    const native = !!row.packet.provider || !!row.packet.community;
+    const service = (native && (owned || verifiedSocial === answer.evidence)) ||
+      (isPageReel(row.packet) && answer.evidence.startsWith("page-reel:"));
+    const browser = !native && owned && tables.mode.get("clock").simulated;
+    completed.confirmation = parse(confirmation, confirmationOrigin(verifiedMail === answer.evidence, service, browser));
+  }
   delete completed.flight;
   if (reelPending) completed.pendingReceipt = reelPending;
   if ((completed.providerStage || isPageReel(row.packet)) && (confirmed || answer.outcome === "cancelled")) {

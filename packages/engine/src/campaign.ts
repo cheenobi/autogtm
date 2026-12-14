@@ -1,5 +1,6 @@
 // spec/engine/index.md, "Story: Prepare a paced campaign from sourced agent work"
 // spec/engine/index.md, "Story: Freeze operations and separate product accounts"
+import { execution } from "./execution.ts";
 import { Schema as S } from "effect";
 import { campaignMailFooter, campaignRoom, initial, sameAccount } from "../gen/engine.ts";
 import { effectiveGmailDailyCap, maxPlatformReportRisk } from "../gen/engine__marketingPolicy.ts";
@@ -113,9 +114,9 @@ export function campaign(tables: Tables, productId: string, value: unknown, at: 
     const candidate = { ...packet, productId, target, sender: account.sender, accountHash:identity(account) };
     const issue = validateAction(candidate);
     requireThat(!issue, issue ?? "Invalid message");
-    checkRecipient(tables, { packet: candidate, fingerprint: fingerprint(candidate), state: initial, created: at },
-      at, accountUsed + selected, account.dailyCap, simulated);
-    return { contactId: contact.id, name: contact.name, company: contact.company, role: contact.role, score: contact.score, target, packet, ...(opportunityHash ? { opportunityHash } : {}) };
+    const action = { packet: candidate, fingerprint: fingerprint(candidate), state: initial, created: at };
+    checkRecipient(tables, action, at, accountUsed + selected, account.dailyCap, simulated);
+    return { execution:execution(action, simulated), contactId: contact.id, name: contact.name, company: contact.company, role: contact.role, score: contact.score, target, packet, ...(opportunityHash ? { opportunityHash } : {}) };
   }
 
   const eligible: ReturnType<typeof prepare>[] = [];

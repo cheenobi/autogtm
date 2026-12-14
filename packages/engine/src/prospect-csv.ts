@@ -35,7 +35,7 @@ function read(path: string) {
   }
 }
 
-function split(csv: string) {
+function split(csv: string, limit: 100 | 1000) {
   const rows: string[][] = [];
   let row: string[] = [];
   let field = "";
@@ -56,7 +56,7 @@ function split(csv: string) {
       closed = false;
       if (c === ",") continue;
       if (c === "\r" && csv[i + 1] === "\n") i++;
-      requireThat(rows.length <= 100, "Review at most 100 CSV data records at once");
+      requireThat(rows.length <= limit, "Review at most " + limit + " CSV data records at once");
       rows.push(row);
       row = [];
     } else {
@@ -69,9 +69,14 @@ function split(csv: string) {
   return rows;
 }
 
-export function prospectCsv(path: string) {
+export function boundedCsv(path: string, limit: 100 | 1000) {
   const raw = read(path);
-  const [head, ...data] = split(raw);
+  const [head, ...data] = split(raw, limit);
+  return { raw, head, data };
+}
+
+export function prospectCsv(path: string) {
+  const { raw, head, data } = boundedCsv(path, 100);
   const seen = new Set<string>();
   const keys = head.map((name, index) => {
     const normalized = header(name);

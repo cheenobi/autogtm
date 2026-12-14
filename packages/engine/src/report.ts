@@ -1,4 +1,5 @@
 // spec/engine/index.md, "Story: Measure acquisition and guard paid distribution"
+import { execution } from "./execution.ts";
 import { adMeasurementAllowed, attributable, audienceMatch, capCharge, mayReconcile, responseBase, responseBps, videoHighlight, videoPublication, videoSample } from "../gen/engine.ts";
 import { measuredAsset } from "./assets.ts";
 import { queue } from "./agents.ts";
@@ -286,7 +287,12 @@ export function snapshot(tables: Tables, productId: string, at: number, simulate
       ...opportunities.map(row => ({ company: row.id, segment: row.motion, score: row.ready ? 100 : 0,
         stage: row.stage, nextStep: row.review.nextStep })),
     ],
-    actions: all.map(({ packet, state }) => ({ id: packet.id, channel: packet.channel, campaign: packet.campaign, kind: packet.kind, phase: state.phase })),
+    // spec/engine/index.md, "Identify the execution route and evidence for each action"
+    actions: all.map(row => {
+      const { packet, state } = row;
+      return { id: packet.id, channel: packet.channel, campaign: packet.campaign, kind: packet.kind, phase: state.phase,
+        execution: execution(row, simulated, packet.channel === "email" && !!tables.mail.find(packet.id)) };
+    }),
     engagement: metrics,
     videos: metrics.flatMap(row => {
       const { packet } = tables.actions.get(row.actionId);

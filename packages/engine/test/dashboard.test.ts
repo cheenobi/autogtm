@@ -37,7 +37,8 @@ const campaign: Dashboard = {
     clicks:9, filteredHits:45, pageViews:82, ctaClicks:14, conversionSignals:6 }] },
   tasks: [{ title: "Review fit", status: "ready", agent: "Research" }, { title: "Check ad placements", status: "waiting" }],
   pipeline: [{ company: "Fablewren", segment: "Seed", stage: "diligence", nextStep: "Review milestone", score: 90 }],
-  actions: [{ id: "boost-042", channel: "meta-ads", campaign: "seed", kind: "ad", phase: "Uncertain" }],
+  actions: [{ id: "boost-042", channel: "meta-ads", campaign: "seed", kind: "ad", phase: "Uncertain",
+    execution:{method:"Paid handoff", proof:"Check provider history"} }],
   videos: [
     { label: "Studio tour", channel: "meta-ads", views: 3100, completionBps: 7425, watchSeconds: 8452 },
     { label: "Teaser", channel: "meta-ads", views: 700, completionBps: null, watchSeconds: null },
@@ -394,6 +395,12 @@ test.each(["rendered", "prototype"])("%s dashboard stays readable and navigable 
         for (const label of [prototype ? "Simulation" : "Live mode", prototype ? "4 of 6 tasks ready" : "1 of 2 tasks ready", "18.75%"]) {
           expect(await main.getByText(label, { exact: true }).isVisible()).toBe(true);
         }
+        // spec/engine/index.md, "Identify the execution route and evidence for each action"
+        const receipts = main.getByRole("region", {name:/^Campaign actions/u}).and(
+          page.locator(`[data-story='spec/engine/index.md, "Story: Review one exact action before release"'][data-quint="evidenceLabel"]`));
+        expect(await receipts.locator("thead").getByText("Route and evidence", {exact:true}).count()).toBe(1);
+        expect(await receipts.getByText("Check provider history", {exact:true}).isVisible()).toBe(true);
+        expect(await receipts.getByText(prototype ? "Emulated receipt" : "Paid handoff", {exact:true}).isVisible()).toBe(true);
         const growth = main.getByRole("region", { name: "Growth", exact: true }).and(
           page.locator(`[data-story='spec/engine/index.md, "Story: Measure acquisition and guard paid distribution"'][data-quint="responseBase"]`));
         expect(await growth.getByText("18.75%", { exact: true }).isVisible()).toBe(true);

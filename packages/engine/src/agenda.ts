@@ -1,4 +1,5 @@
 // spec/engine/index.md, "Story: Coordinate parallel agents"
+import { execution } from "./execution.ts";
 import { readFileSync } from "node:fs";
 import { Schema as S } from "effect";
 import {
@@ -44,7 +45,7 @@ const action = (index: number) => locate("status", "/actions/" + index, { comman
 const date = (at: number) => new Date(at).toISOString().slice(0, 10);
 type Context = {
   channel?: string; dueAt?: number; nextOn?: string; timeZone?: string; timing?: string; taskId?: string; gaps?: number;
-  account?: ReturnType<typeof locate>; segment?: ReturnType<typeof locate>;
+  account?: ReturnType<typeof locate>; segment?: ReturnType<typeof locate>; execution?: ReturnType<typeof execution>;
 };
 type Item = Context & typeof guidance.Type & {
   reason: string; ref: string; priority: number; next: ReturnType<typeof locate>;
@@ -175,7 +176,7 @@ function recovery(w: Workspace, productId: string, tables: Tables, actions: Acti
     const reason = waiting ? "in-flight" : mail && row.providerSubmittedAt !== undefined ? "mail-direct" :
       flight ? "expired-flight" :
       row.pendingReceipt && packet.provider ? "provider-pending" : mail ? "mail-handoff" : manual ? "manual-handoff" : "receipt-missing";
-    add(reason, packet.id, action(index), { channel: packet.channel,
+    add(reason, packet.id, action(index), { channel: packet.channel, execution: execution(row, w.simulated, !!mail),
       ...(flight ? { dueAt: flight.until, timing: agendaTiming(flight.until, at) } : {}) });
   }
   for (const [index, row] of w.apollo(productId).usage().entries()) {
@@ -402,7 +403,7 @@ function snapshot(w: Workspace, productId: string, query: ReturnType<typeof inpu
     if (paused && (!packet.contactId || !restricted.has(packet.contactId))) continue;
     const job = jobs.get(id);
     const next = placements.get(id)?.next ?? (job ? locate("schedule", "/posts/" + job.index, { command: "action", fields: ["id"] }) : action(index));
-    add(readiness(row), id, next, { channel, ...(dueAt ? { dueAt, timing: agendaTiming(dueAt, at) } : {}) });
+    add(readiness(row), id, next, { channel, execution: execution(row,w.simulated), ...(dueAt ? { dueAt, timing: agendaTiming(dueAt, at) } : {}) });
   }
   const order = (item: Item) => item.dueAt ?? (item.nextOn ? Date.parse(item.nextOn) : 0);
   items.sort((a,b) => a.priority - b.priority || order(a) - order(b));
