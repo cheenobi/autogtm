@@ -227,7 +227,7 @@
         "packages/engine/src/inbound.ts"
       ],
       "status": "unverified",
-      "contractHash": "b81c5bcda41638ee6d63432c9d7bee14302c2132e8d6264195cb709800051915",
+      "contractHash": "73bd5fb98bca2917a7026f0297898ca277f1f9687422e1dd2bea0f443f491c06",
       "notes": "Rehearse facebook, meta-ads via marketing at /action/{channel}/{kind}. Use social for API simulations. Use community for Instagram and YouTube comments. Use page-reels for Page video uploads."
     },
     {
@@ -508,7 +508,7 @@
         "packages/engine/src/social-flight.ts"
       ],
       "status": "unverified",
-      "contractHash": "df77c120e65d2c4b71599aa3b7e2db97b8ef3f0689e26eb1fdde6ff4bb721f40",
+      "contractHash": "e4cdae0c45fefe17830ae015bd415811a41cac853319f257603236a973d3f7d4",
       "notes": "Original Facebook Page Reel approvals, upload phases, publication evidence and lifetime starts. Use Page 102.",
       "startCommand": "node emulators/service.mjs page-reels",
       "port": 47843,

@@ -6,7 +6,7 @@ import { agenda } from "./agenda.ts";
 import { active } from "./authority.ts";
 import { conversations } from "./conversations.ts";
 import { pollMail } from "./correspondence.ts";
-import type { Workspace } from "./engine.ts";
+import { validResearchUrl, type Workspace } from "./engine.ts";
 import { jobWatch } from "./job-watch.ts";
 import { fingerprint, parse, requireThat } from "./ledger.ts";
 import { pressWatch } from "./press-watch.ts";
@@ -114,6 +114,8 @@ async function perform(w:Workspace, input:Plan, step:Step, check:()=>void) {
       else held++;
     }
   } else if (step === "pages" && pages) {
+    // spec/engine/index.md, "Recheck every public request and retire redirected sources"
+    if (!pages.urls.every(validResearchUrl)) return {name:step,completed,held:pages.urls.length};
     const observed = await w.research(productId,pages);
     completed = observed.filter(row => row.usable).length;
     held = pages.urls.length - completed;

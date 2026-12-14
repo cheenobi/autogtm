@@ -4,7 +4,7 @@ import { revisionHash } from "./revisions.ts";
 // spec/engine/index.md, "Story: Review one exact action before release"
 import { isIP } from "node:net";
 import { Schema as S } from "effect";
-import { distributionPermitted, placementRequired, initial, sameAccount } from "../gen/engine.ts";
+import { distributionPermitted, placementReadiness, placementRequired, initial, sameAccount } from "../gen/engine.ts";
 import { maxPlatformReportRisk } from "../gen/engine__marketingPolicy.ts";
 import { evidence, uncited } from "./agents.ts";
 import { checkAsset } from "./assets.ts";
@@ -186,7 +186,8 @@ function release(plan: Wire, body: string) {
     + "\nMedia contact, " + plan.mediaContact.name + " " + plan.mediaContact.phone;
 }
 
-export function reviewDistribution(tables: Tables, productId: string, plan: DistributionPlan, at: number, checking?: string) {
+export function reviewDistribution(tables: Tables, productId: string, plan: DistributionPlan, at: number, checking?: string,
+  actions = tables.actions.list()) {
   const product = tables.products.get(productId);
   const { brief, limits } = product;
   const briefHash = revisionHash(brief,product.revision);
@@ -195,7 +196,7 @@ export function reviewDistribution(tables: Tables, productId: string, plan: Dist
   const media = "asset" in plan ? tables.media.find(plan.asset) : undefined;
   const creative = media && tables.creative.find(media.id);
   const actionId = identifier(productId, plan.id);
-  const others = tables.actions.list().filter(row => row.packet.id !== checking);
+  const others = actions.filter(row => row.packet.id !== checking);
   const pending = others.filter(row => row.state.phase === "Draft" || row.state.phase === "Approved");
   const cost = summarizeCost(others, at);
   const pendingCents = pending.reduce((sum, row) => sum + (row.packet.amountCents ?? 0), 0);
@@ -305,11 +306,24 @@ export function reviewDistribution(tables: Tables, productId: string, plan: Dist
   return { preview, actionId, settings, prepared, holds, required, sources, cost: { ...cost, pendingCents } };
 }
 
+// spec/engine/index.md, "Story: Coordinate parallel agents"
+// spec/engine/index.md, "Story: Measure acquisition and guard paid distribution"
+export function placementCheck(tables: Tables, packet: Packet, plan: DistributionPlan, at: number,
+  recorded?: string, actions?: Action[]) {
+  const { prepared, holds } = reviewDistribution(tables, packet.productId, plan, at, packet.id, actions);
+  const exact = !!prepared && prepared.fingerprint === fingerprint(packet) && (!recorded || recorded === prepared.fingerprint);
+  if (prepared && !exact) holds.push("Evidence or settings changed");
+  const deadline = plan.channel === "newswire" ? Math.min(plan.quote.expiresAt, plan.publishAt) :
+    "ends" in plan ? plan.ends : undefined;
+  const reason = placementReadiness(deadline !== undefined, deadline ?? 0, at, exact);
+  return { holds, reason };
+}
+
 export function requireDistributionEvidence(tables: Tables, packet: Packet, at: number) {
   const source = distributionSource(packet);
   requireThat(placementRequired(tables.mode.get("clock").simulated,!!packet.amountCents,!!source),
     "Prepare and verify the live placement through distribution");
   if (!source) return;
-  const check = reviewDistribution(tables, packet.productId, source.plan, at, packet.id);
-  requireThat(check.prepared?.fingerprint === fingerprint(packet), "Distribution evidence or conditions changed. " + check.holds.join(". "));
+  const check = placementCheck(tables, packet, source.plan, at);
+  requireThat(check.reason === "current", "Distribution evidence or conditions changed. " + check.holds.join(". "));
 }

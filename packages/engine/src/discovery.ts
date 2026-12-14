@@ -2,12 +2,12 @@
 import { readFileSync } from "node:fs";
 import { Schema as S } from "effect";
 import type { BrowserContext } from "playwright";
-import { discoveryAnswer, discoveryChange, discoveryPreview, mayInspect } from "../gen/engine.ts";
+import { discoveryAnswer, discoveryChange, discoveryPreview, researchPermitted } from "../gen/engine.ts";
 import { active } from "./authority.ts";
 import type { Workspace } from "./engine.ts";
 import { fingerprint, parse, requireThat } from "./ledger.ts";
 import { label } from "./records.ts";
-import { download, publicUrl, requirePublicPage, withResearchBrowser } from "./research.ts";
+import { download, publicUrl, requirePublicPage, ResearchStopped, withResearchBrowser } from "./research.ts";
 
 const topic = label.check(S.isBetweenLength(2, 96), S.isPattern(/^[\p{L}\p{N}][\p{L}\p{N} .,'’&()+#?-]*$/u));
 const scope = { url: label, topics: S.optionalKey(S.Array(topic).check(S.isBetweenLength(1, 8))) };
@@ -309,15 +309,22 @@ export async function discovery(w: Workspace, productId: string, value: unknown)
   const url = publicUrl(input.url);
   requireThat(url && !input.url.includes("#") && url.origin === publicUrl(brief.url)?.origin,
     "Use a public HTTPS page on the current product origin without credentials or a fragment");
-  requireThat(mayInspect(!("html" in input), "intent" in input, !active(tables, productId)), "Research paused or missing public-read intent");
+  const permitted = () => researchPermitted(!("html" in input), "intent" in input, active(tables, productId),
+    tables.products.get(productId).version === version);
+  requireThat(permitted(), "Research paused or missing public-read intent");
   const topics = (input.topics ?? []).map(fold);
   requireThat(new Set(topics).size === topics.length, "Select distinct topics");
   const prior = "html" in input ? input.previousHtml : undefined;
   return withResearchBrowser(async browser => {
     const source = "html" in input ? { url, html: input.html, robots: null }
-      : await download(url).catch(() => { throw new Error("Public page unavailable or outside allowed public reads"); });
+      : await download(url, permitted).catch((error: unknown) => {
+        if (error instanceof ResearchStopped) throw error;
+        requireThat(permitted(), "Research paused or product changed");
+        throw new Error("Public page unavailable or outside allowed public reads");
+      });
     requireThat([source.html, prior ?? ""].every(markup => Buffer.byteLength(markup) <= 2 * 1024 * 1024), "HTML exceeds 2 MiB");
     async function audit(markup: string) {
+      requireThat(permitted(), "Research paused or product changed");
       const page = await browser.withContext(context => inspect(context, markup));
       requireThat(page, "Use at most 20,000 elements, 1,000 links and 500 heading or question candidates of at most 4,096 characters each");
       requirePublicPage({ ...page, title: page.titles[0] ?? "", h1s: page.headings.filter(h => h.level === 1).map(h => h.text) });
@@ -326,7 +333,7 @@ export async function discovery(w: Workspace, productId: string, value: unknown)
     }
     const latest = await audit(source.html);
     const comparison = prior === undefined ? null : compare(await audit(prior), latest);
-    requireThat(active(tables, productId) && tables.products.get(productId).version === version, "Research paused or product changed");
+    requireThat(permitted(), "Research paused or product changed");
     const queue = guide.checks.filter(row => latest.flags[row.id]).map(row => ({ ...row, source: guide.sources[row.source] }));
     return {
       productId, briefVersion: version, origin: "html" in input ? "document" : "page",

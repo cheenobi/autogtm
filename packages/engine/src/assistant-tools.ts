@@ -6,6 +6,8 @@ import { readFileSync } from "node:fs";
 import type { Readable, Writable } from "node:stream";
 import { Schema as S } from "effect";
 import { assistantCampaigns, outreachTools } from "./assistant-outreach.ts";
+import { reviewId, reviewIdentity, type ReviewPin } from "./assistant-settings.ts";
+import { reviewTools } from "./chat-review-tools.ts";
 import { evidence, queue } from "./agents.ts";
 import { active } from "./authority.ts";
 import type { Workspace } from "./engine.ts";
@@ -58,7 +60,8 @@ const request = S.Struct({
 const versions = ["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"];
 
 // spec/engine/index.md, "Story: Plan a launch from product evidence"
-export function session(workspace: Workspace, productId: string) {
+export function session(workspace: Workspace, productId: string, pin?: ReviewPin) {
+  const review = pin === undefined ? undefined : reviewTools(workspace, productId, pin);
   const outreach = assistantCampaigns(workspace,productId);
   const tables = workspace.tables(productId);
   let phase: "new" | "starting" | "ready" = "new";
@@ -79,6 +82,7 @@ export function session(workspace: Workspace, productId: string) {
   }
 
   function availableTools() {
+    if (review) return review.list();
     const choices = tables.products.get(productId).brief.audiences ? [...visibleTasks().tasks.keys()] : undefined;
     const selected = choices ? tools.map(tool => tool.name !== "gtm_claim" ? tool : {
       ...tool, inputSchema: { ...tool.inputSchema, properties: { taskId: { type: "string", enum: choices } } },
@@ -87,6 +91,10 @@ export function session(workspace: Workspace, productId: string) {
   }
 
   function prepare(params: unknown) {
+    if (review) {
+      const execute = review.prepare(params);
+      return () => ({ lease, data: execute() });
+    }
     const { name, arguments: args = {} } = parse(call, params);
     if (name === "gtm_campaigns") {
       requireThat(!Object.keys(args).length, "Unexpected arguments");
@@ -174,7 +182,8 @@ export function session(workspace: Workspace, productId: string) {
         lease = next;
         return result({ content: [{ type: "text", text: JSON.stringify(data) }] });
       } catch {
-        return result({ isError: true, content: [{ type: "text", text: "Task, lease or report refused. Check status and evidence." }] });
+        const text = review ? "Review unavailable or feedback refused." : "Task, lease or report refused. Check status and evidence.";
+        return result({ isError: true, content: [{ type: "text", text }] });
       }
     } catch {
       return rpcId === null ? error(-32600, "Invalid Request") : error(-32602, "Invalid params");
@@ -183,8 +192,9 @@ export function session(workspace: Workspace, productId: string) {
 }
 
 export async function serveAssistant(workspace: Workspace, productId: string,
-  input: Readable = process.stdin, output: Writable = process.stdout): Promise<void> {
-  const handle = session(workspace, productId);
+  input: Readable = process.stdin, output: Writable = process.stdout, selectedReview?: string): Promise<void> {
+  const pin = selectedReview === undefined ? undefined : { reviewId: parse(reviewId, selectedReview), identity: reviewIdentity("stdio") };
+  const handle = session(workspace, productId, pin);
   const frame = Buffer.alloc(65536);
   const decoder = new TextDecoder("utf-8", { fatal: true });
   let length = 0;

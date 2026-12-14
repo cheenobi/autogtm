@@ -1,7 +1,7 @@
 // spec/engine/index.md, "Story: Produce and track marketing videos"
 import { readFileSync } from "node:fs";
 import { Schema as S } from "effect";
-import { insightBatch, insightObservation } from "../gen/engine.ts";
+import { insightBatch, insightObservation, pageReelInsightImport } from "../gen/engine.ts";
 import { checkAsset } from "./assets.ts";
 import { active, identity } from "./authority.ts";
 import { creativeReport } from "./creative-report.ts";
@@ -44,9 +44,7 @@ function publicationId(tables: Tables, action: Action, account: string, receipt:
       S.is(videoId)(receipt) && (!action.pendingReceipt || action.pendingReceipt === "upload:" + receipt) ? receipt : undefined;
     case "instagram": return packet.videoUrl && S.is(numberId)(receipt) ? receipt : undefined;
     case "tiktok": return S.is(numberId)(receipt) ? receipt : undefined;
-    case "facebook":
-      requirePageReelReceipt(tables.pageReels, action, receipt);
-      return receipt.slice("page-reel:".length);
+    case "facebook": return requirePageReelReceipt(tables.pageReels, action, receipt);
     case "x":
       if (!packet.original || !packet.assetHash || !receipt.startsWith("xvideo:")) return;
       return parseXReceipt(receipt, account, { assetHash: packet.assetHash, text: packet.body,
@@ -217,6 +215,13 @@ export function videoInsights(w: Workspace, productId: string, value: unknown = 
     const pending = rows.map(item => {
       const { values: cells, ...binding } = item;
       const candidate = candidates.get(item.actionId);
+      // spec/engine/index.md, "Require provider confirmation for Page Reel insight imports"
+      if (channel === "facebook") {
+        const attempt = tables.pageReels.attempts.find(item.actionId);
+        requireThat(pageReelInsightImport(candidate?.target.channel === "facebook", !!attempt?.localAttestation),
+          attempt?.localAttestation ? "Page Reel insights require a provider-confirmed publication. Local attestation cannot authorize an import." :
+            "Select the exact confirmed Page Reel, asset and campaign");
+      }
       requireThat(candidate && candidate.target.campaign === campaign && candidate.target.accountId === accountId &&
         candidate.target.channel === channel && fingerprint(candidate.binding) === fingerprint(binding) &&
         ![binding.receiptHash, binding.fingerprint, binding.digest].includes(proof), "Select the exact confirmed publication, asset and campaign");

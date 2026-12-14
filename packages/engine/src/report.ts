@@ -1,10 +1,11 @@
 // spec/engine/index.md, "Story: Measure acquisition and guard paid distribution"
-import { attributable, audienceMatch, capCharge, mayReconcile, responseBase, responseBps, videoHighlight, videoPublication, videoSample } from "../gen/engine.ts";
+import { adMeasurementAllowed, attributable, audienceMatch, capCharge, mayReconcile, responseBase, responseBps, videoHighlight, videoPublication, videoSample } from "../gen/engine.ts";
 import { measuredAsset } from "./assets.ts";
 import { queue } from "./agents.ts";
 import { analyticsReport } from "./analytics.ts";
 import { isSuppressed } from "./contacts.ts";
 import { reserved, summarizeCost } from "./dispatch.ts";
+import { distributionSource } from "./distribution-check.ts";
 import { fingerprint, parse, requireThat } from "./ledger.ts";
 import { acquisitions } from "./spending.ts";
 import { listOpportunities } from "./opportunities.ts";
@@ -57,13 +58,45 @@ export function measure(tables: Tables, input: unknown, at: number) {
   return tables.video.put(sample.actionId, sample, at, "measured");
 }
 
+// spec/engine/index.md, "Story: Measure acquisition and guard paid distribution"
+export function latestPerformance(history: readonly (typeof performance.Type)[]) {
+  const latest = new Map<string, typeof performance.Type>();
+  for (const entry of history) {
+    const prior = latest.get(entry.actionId);
+    if (!prior || entry.observed > prior.observed) latest.set(entry.actionId, entry);
+  }
+  return latest;
+}
+
+function reviewedStatement(tables: Tables, row: Action, sample: typeof performance.Type) {
+  const record = tables.adReports.find(sample.evidence);
+  if (record && record.proof === sample.evidence && record.actionId === row.packet.id && record.channel === row.packet.channel &&
+    row.receipt && record.receipt === fingerprint(row.receipt) && record.fingerprint === row.fingerprint &&
+    record.observed === sample.observed && record.impressions === sample.impressions && record.clicks === sample.clicks &&
+    record.mediaCents + record.otherCents === sample.spentCents) return record;
+}
+
+export function adMeasurement(tables: Tables, row: Action, latest?: typeof performance.Type) {
+  const prior = latest && row.metrics && row.metrics.spentCents === latest.spentCents &&
+    row.metrics.impressions === latest.impressions && row.metrics.clicks === latest.clicks
+    ? reviewedStatement(tables, row, latest) : undefined;
+  const manual = !prior && !!(latest || row.metrics);
+  return { prior, manual, measurementSource: prior ? "ad-results" : manual ? "unbound" : "unmeasured",
+    rehearsalEstimate: row.rehearsalEstimate ?? null };
+}
+
 export function observePerformance(tables: Tables, input: unknown, at: number) {
   const sample = parse(performance,input);
   const { actionId, observed, impressions, clicks, spentCents } = sample;
   const row = tables.actions.get(actionId);
   requireThat(!row.erased, "Cannot attach new evidence to an erased action");
-  const old = tables.performance.list().filter(entry => entry.actionId === actionId).sort((a,b) => b.observed - a.observed)[0];
+  const old = latestPerformance(tables.performance.list()).get(actionId);
   if (old && fingerprint(old) === fingerprint(sample)) return old;
+  if (row.packet.kind === "ad" && distributionSource(row.packet)) {
+    const reviewed = reviewedStatement(tables, row, sample);
+    requireThat(adMeasurementAllowed(tables.mode.get("clock").simulated, !!row.rehearsalEstimate,
+      !!(old && tables.adReports.find(old.evidence)), !!reviewed), "Use ad-results for reviewed placement statements");
+  }
   requireThat(row.state.phase === "Confirmed" && ["post", "ad", "submit"].includes(row.packet.kind) &&
     observed >= (row.verifiedAt ?? at) && observed <= at && observed > (old?.observed ?? 0) &&
     (spentCents === 0 || row.packet.amountCents) && spentCents >= (row.metrics?.spentCents ?? 0),
@@ -224,7 +257,7 @@ export function snapshot(tables: Tables, productId: string, at: number, simulate
   return {
     product: brief.name, motion: brief.target?.name ?? brief.motion ?? "product", simulated, asOf: new Date(at).toISOString(),
     audiences, analytics,
-    metricNote: "Use measuredSpendCents, measuredResponseBps and measuredPositiveBps for reporting. Legacy spendCents uses the authorization for missing costs. Legacy responseBps and positiveBps are raw ratios. Budget exposure includes holds and the higher of authorized and measured cost per confirmed placement. Use latestVideo for a single video observation per channel and impressions for reported delivery. Legacy channel views may include impressions.",
+    metricNote: "Use measuredSpendCents, measuredResponseBps and measuredPositiveBps for reporting. Browser estimates for distribution ads are separate from measured results. Inspect ad-results for statement coverage and unbound history. Legacy spendCents uses the authorization for missing costs. Legacy responseBps and positiveBps are raw ratios. Budget exposure includes holds and the higher of authorized and measured cost per confirmed placement. Use latestVideo for a single video observation per channel and impressions for reported delivery. Legacy channel views may include impressions.",
     totals: {
       sent: outgoing.length, ...measures(all), stopped,
       revenueCents: value("sale") - value("refund"), committedCents: opportunities.filter(row => row.stage === "committed").reduce((sum,row) => sum + row.cents, 0),

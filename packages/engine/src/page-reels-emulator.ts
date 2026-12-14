@@ -14,6 +14,8 @@ const scenarioSchema = S.Literals([
   "wrong-insights", "zero-insights", "late-insights", "revoked-insights", "generic-views", "negative-plays",
   "redirect-upload", "duplicate-finish", "foreign-upload-url", "conflicting-status",
   "owner-auth", "upload-auth", "read-auth", "retry-auth", "insights-auth", "refresh-auth",
+  "unfinished", "caption-later", "lost-finish-processing", "processing-wrong-caption", "missing-media", "double-caption",
+  "short-transfer", "alternate-count", "double-count", "changed-time", "stalled-upload", "stalled-insights",
 ]);
 export type PageReelsScenario = typeof scenarioSchema.Type;
 const strict = { onExcessProperty: "error" } as const;
@@ -47,7 +49,11 @@ function next(sequence: number) {
 
 function insightLimit(mode: PageReelsScenario, lookups: number) {
   if (mode === "pending" || mode === "failed" || mode === "unknown" || mode === "ready-only" || mode === "unpublished") return 0;
-  if (mode === "retry-auth") return Math.max(0, lookups - 2);
+  if (mode === "unfinished" || mode === "lost-finish-processing" || mode === "processing-wrong-caption" || mode === "stalled-upload") return 0;
+  if (mode === "retry-auth" || mode === "caption-later") return Math.max(0, lookups - 2);
+  if (mode === "missing-media" || mode === "double-caption" || mode === "short-transfer" || mode === "double-count") {
+    return Math.max(0, lookups - 1);
+  }
   return mode === "ready-later" || mode === "delayed" || mode === "read-auth" ? Math.max(0, lookups - 1) : lookups;
 }
 
@@ -63,9 +69,10 @@ function restore(sequence: number, seed: unknown, scenario: unknown) {
       valid(!!job.size === !!job.videoDigest && !!job.timestamp === !!job.captionDigest);
       valid(!job.videoDigest || (saved.mode !== "failed-upload" && saved.mode !== "upload-auth"));
       if (job.timestamp) {
-        valid(job.videoDigest && saved.mode !== "failed-finish" && new Date(job.timestamp).toISOString() === job.timestamp &&
+        valid(job.videoDigest && saved.mode !== "failed-finish" && saved.mode !== "unfinished" &&
+          new Date(job.timestamp).toISOString() === job.timestamp &&
           Date.parse(job.timestamp) <= Date.now() + 60_000);
-      } else valid(!job.lookups);
+      } else valid(!job.lookups || (saved.mode === "unfinished" && job.videoDigest));
       valid(job.insightReads <= insightLimit(saved.mode, job.lookups));
       jobs.set(job.id, { ...job });
       previous = Number(job.id);
@@ -121,20 +128,34 @@ async function readVideo(req: IncomingMessage) {
   return { size, videoDigest: hash.digest("hex") };
 }
 
-function status(mode: PageReelsScenario, reads: number) {
+// spec/engine/index.md, "Bound each Page Reel request and distinguish missing proof from conflicting identity"
+function status(mode: PageReelsScenario, reads: number, size: number) {
+  if (reads === 1 && (mode === "caption-later" || mode === "lost-finish-processing" || mode === "processing-wrong-caption")) {
+    return { video_status: "processing", processing_phase: { status: "in_progress" } };
+  }
   if (mode === "pending" || (mode === "ready-later" && reads === 1)) return { video_status: "processing" };
   if (mode === "failed") return { video_status: "error" };
   if (mode === "unknown") return { video_status: "unknown" };
   if (mode === "ready-only") return { video_status: "ready" };
   return {
     video_status: "ready",
+    ...(mode === "short-transfer" ? { uploading_phase: { status: "complete", bytes_transferred: reads === 1 ? size - 1 : size } } : {}),
+    ...(mode === "alternate-count" ? { uploading_phase: { status: "complete", bytes_transfered: size } } : {}),
+    ...(mode === "double-count" && reads === 1 ?
+      { uploading_phase: { status: "complete", bytes_transferred: size, bytes_transfered: size - 1 } } : {}),
     ...(mode === "conflicting-status" ? { processing_phase: { status: "error" } } : {}),
     publishing_phase: { status: "complete", publish_status: mode === "unpublished" ? "unpublished" : "published" },
   };
 }
 
 function lookup(res: ServerResponse, mode: PageReelsScenario, job: Job, text: string | undefined) {
-  if (!job.timestamp || !job.videoDigest) return send(res, {}, 404);
+  if (mode === "unfinished" && job.videoDigest && !job.timestamp) {
+    valid(job.lookups < maxSequence);
+    job.lookups++;
+    return send(res, { id: job.id, from: { id: owner }, status: { video_status: "processing" },
+      created_time: new Date().toISOString(), rehearsal_video_sha256: job.videoDigest });
+  }
+  if (!job.timestamp || !job.videoDigest || !job.size) return send(res, {}, 404);
   valid(job.lookups < maxSequence);
   job.lookups++;
   if ((mode === "delayed" || mode === "retry-auth") && job.lookups === 1) return send(res, {}, 404);
@@ -142,22 +163,33 @@ function lookup(res: ServerResponse, mode: PageReelsScenario, job: Job, text: st
     res.writeHead(401, { "content-type": "text/plain" });
     return res.end();
   }
-  const caption = mode === "wrong-caption" ? { description: "Changed " + (text ?? "") } :
+  const first = job.lookups === 1;
+  const absent = (mode === "caption-later" && job.lookups <= 2) || (mode === "lost-finish-processing" && first);
+  const wrong = mode === "wrong-caption" || (mode === "processing-wrong-caption" && first);
+  const caption = absent ? {} : wrong ? { description: "Changed " + (text ?? "") } :
     text === undefined ? { rehearsal_description_sha256: job.captionDigest } : { description: text };
   const other = (job.videoDigest.startsWith("0") ? "1" : "0") + job.videoDigest.slice(1);
   send(res, {
     id: mode === "wrong-id" ? job.id + "1" : job.id,
     from: { id: mode === "wrong-account" ? owner + "1" : owner },
-    status: status(mode, job.lookups), ...caption,
+    status: status(mode, job.lookups, job.size), ...caption,
+    ...(mode === "double-caption" && first ? { rehearsal_description_sha256: job.captionDigest } : {}),
     created_time: mode === "stale" ? "2000-01-01T00:00:00.000Z" :
-      mode === "future" ? "2999-01-01T00:00:00.000Z" : job.timestamp,
-    rehearsal_video_sha256: mode === "wrong-video" ? other : job.videoDigest,
+      mode === "future" ? "2999-01-01T00:00:00.000Z" :
+      mode === "changed-time" && !first ? new Date(Date.parse(job.timestamp) + 1000).toISOString() : job.timestamp,
+    ...(mode === "missing-media" && first ? {} : { rehearsal_video_sha256: mode === "wrong-video" ? other : job.videoDigest }),
   });
+}
+
+function stall(res: ServerResponse) {
+  res.writeHead(200, { "content-type": "application/json" });
+  res.write("{");
 }
 
 function insights(res: ServerResponse, mode: PageReelsScenario, job: Job) {
   valid(job.insightReads < insightLimit(mode, job.lookups));
   job.insightReads++;
+  if (mode === "stalled-insights" && job.insightReads === 1) return stall(res);
   if (mode === "insights-auth" && job.insightReads === 1) {
     return send(res, { error: { type: "OAuthException", code: 190 } }, 400);
   }
@@ -230,11 +262,11 @@ export async function startPageReelsEmulator(port = 0, sequence = 100000, seed?:
     counts.finishes++;
     const job = jobs.get(video_id);
     valid(job?.videoDigest && !job.timestamp);
-    if (mode === "failed-finish") return send(res, {}, 400);
+    if (mode === "failed-finish" || mode === "unfinished") return send(res, {}, 400);
     job.timestamp = new Date().toISOString();
     job.captionDigest = createHash("sha256").update(description).digest("hex");
     texts.set(video_id, description);
-    if (mode === "lost-finish") return res.destroy();
+    if (mode === "lost-finish" || mode === "lost-finish-processing") return res.destroy();
     if (mode === "duplicate-finish") {
       res.writeHead(200, { "content-type": "application/json" });
       return res.end('{"success":false,"success":true}');
@@ -271,6 +303,7 @@ export async function startPageReelsEmulator(port = 0, sequence = 100000, seed?:
       }
       Object.assign(job, video);
       if (mode === "lost-upload") return res.destroy();
+      if (mode === "stalled-upload") return stall(res);
       return send(res, { success: true });
     }
     valid(path === "/v27.0/me/video_reels");

@@ -5,7 +5,7 @@ import { readFileSync } from "node:fs";
 import { promisify } from "node:util";
 import { Schema as S } from "effect";
 import { chromium } from "playwright";
-import { handoffAvailable, sameAccount } from "../gen/engine.ts";
+import { handoffAvailable, handoffProceed, sameAccount } from "../gen/engine.ts";
 import { canSendOutreach } from "../gen/engine__marketingPolicy.ts";
 import { requireCampaignEvidence } from "./agents.ts";
 import { checkAsset } from "./assets.ts";
@@ -21,7 +21,7 @@ import { currentBrief } from "./revisions.ts";
 import { reserved } from "./spending.ts";
 
 const reviewUrl = "https://handoff.invalid/review";
-const templateHash = "3ba9e033667d80e780aa1d6d5dbc6c0cbc76e0fd20254d78e8ff2567ce13fce6";
+const templateHash = "b9d3705773a32e847e2925a56e81bee663159ad1028b158f35fa1dbbdeacf7c4";
 const request = S.Struct({ id, fingerprint:id });
 const client = promisify(execFile);
 const mail = "https://mail.google.com/mail/#drafts";
@@ -82,9 +82,13 @@ function review(workspace:Workspace, productId:string, input:unknown) {
     const account = safe("The original account is unavailable", () => tables.accounts.get(packet.accountId));
     const exact = packet.productId === productId && packet.id === key.id && row.fingerprint === key.fingerprint
       && row.fingerprint === fingerprint(packet) && !!row.reviewedBy && !row.erased;
+    if (exact && row.state.phase === "Confirmed") throw new Error("No pending handoff. Already confirmed. Do not submit again.");
+    if (exact && row.state.phase === "Cancelled") throw new Error("No pending handoff. This reservation was cancelled. Do not reuse it.");
+    if (exact && row.state.phase === "Uncertain") throw new Error("No pending handoff. Outcome uncertain. Reconcile with the provider before any further action.");
     const supervised = !packet.scenario && !packet.provider && !packet.community && !packet.amountCents && !packet.imageUrl
       && !packet.videoUrl && !packet.privacy && packet.madeForKids === undefined && packet.synthetic === undefined
-      && !("providerSubmittedAt" in row) && !row.flight && !row.pendingReceipt && !row.receipt && !row.receiptHash && !row.result && !tables.mail.find(packet.id)
+      && !("providerSubmittedAt" in row) && !row.providerStage && row.verifiedAt === undefined
+      && !row.flight && !row.pendingReceipt && !row.receipt && !row.receiptHash && !row.result && !tables.mail.find(packet.id)
       && row.reservedAt !== undefined && row.reservedAt <= at && !account.device
       && (tables.devices.find(account.id)?.expires ?? 0) <= row.reservedAt;
     const healthy = active(tables, productId) && !tables.mode.get("clock").simulated
@@ -92,7 +96,7 @@ function review(workspace:Workspace, productId:string, input:unknown) {
       && account.channel === packet.channel && account.sender === packet.sender && packet.accountHash === identity(account)
       && currentBrief(product, packet.briefHash) && !account.takeover && account.risk <= 24 && account.warmupDay > 0
       && (packet.dueAt ?? 0) <= at;
-    requireThat(handoffAvailable(row.state, exact, supervised, healthy) && row.reviewedBy,
+    requireThat(handoffAvailable(row.state, exact, supervised, healthy) && row.reviewedBy && row.reservedAt !== undefined,
       !exact ? "Check the original approval, product and fingerprint" :
         !healthy ? "Review unavailable while the product, account or campaign is changed, paused or unsafe" :
           "Select a single pending, unpaid handoff without a provider, device, mail draft or prior result");
@@ -115,6 +119,7 @@ function review(workspace:Workspace, productId:string, input:unknown) {
       checkAsset(tables, packet);
     });
     const fields = {
+      reserved:new Date(row.reservedAt).toISOString().slice(0, 19).replace("T", " ") + " UTC",
       source:service.label + " · " + packet.kind, route:product.brief.name + " · " + packet.campaign,
       sender:packet.sender, target:packet.target, account:packet.accountId, subject:packet.subject ?? "", body:packet.body,
       reviewer:row.reviewedBy, rights:packet.rights ?? "No separate rights statement", review:packet.review ?? "No separate review note",
@@ -158,6 +163,9 @@ async function show(workspace:Workspace, productId:string, input:unknown, intera
     let seen = false;
     let ended = false;
     let opening:Promise<boolean> | undefined;
+    let inspection = "";
+    let identityChecked = false;
+    let rightsChecked = false;
     await context.routeWebSocket("**/*", async socket => { await socket.close(); });
     await context.route("**/*", async route => {
       const req = route.request();
@@ -180,8 +188,23 @@ async function show(workspace:Workspace, productId:string, input:unknown, intera
           seen = true;
           return { challenge, interactive, fields:current.fields };
         }
-        if (operation === "check" || operation === "copy-body" || (operation === "copy-subject" && current.fields.subject)) return true;
-        if (operation !== "open" || opening) return false;
+        if (operation === "check") return true;
+        if (inspection === "match" || inspection === "unclear") return false;
+        if (operation === "absent" || operation === "match" || operation === "unclear") {
+          inspection = operation;
+          return true;
+        }
+        if (operation === "identity" || operation === "remove-identity") {
+          identityChecked = operation === "identity";
+          return true;
+        }
+        if (operation === "decision" || operation === "remove-decision") {
+          rightsChecked = operation === "decision";
+          return true;
+        }
+        if (!handoffProceed(inspection, identityChecked, rightsChecked, !!opening)) return false;
+        if (operation === "copy-body" || (operation === "copy-subject" && current.fields.subject)) return true;
+        if (operation !== "open") return false;
         if (interactive) {
           const executable = process.platform === "darwin" ? "/usr/bin/open" : process.platform === "linux" ? "/usr/bin/xdg-open" : undefined;
           requireThat(executable, "The operating system has no approved publisher launcher");

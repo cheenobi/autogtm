@@ -3,8 +3,9 @@
 import { randomUUID } from "node:crypto";
 import { request as http, type IncomingMessage } from "node:http";
 import { request as https } from "node:https";
+import { addAbortSignal } from "node:stream";
 import { Schema as S } from "effect";
-import { mayRecover, pageReelCanAttest, pageReelSample, pageReelWrite } from "../gen/engine.ts";
+import { mayRecover, pageReelCallMs, pageReelCanAttest, pageReelFlightMs, pageReelSample, pageReelWrite } from "../gen/engine.ts";
 import { measuredAsset } from "./assets.ts";
 import { identity, reading } from "./authority.ts";
 import { ownsSender } from "./contacts.ts";
@@ -151,8 +152,18 @@ async function response<T>(res:IncomingMessage, schema:S.Decoder<T>, path:string
   return parse(schema,value);
 }
 
+// spec/engine/index.md, "Bound each Page Reel request and distinguish missing proof from conflicting identity"
 function connection(token:string, local?:string) {
-  const signal = AbortSignal.timeout(local ? 5000 : 30000);
+  let remaining:((writing:boolean)=>number)|undefined;
+  function bindFlight(w:Workspace, claim:Action, startedAt:number) {
+    const until = claim.flight?.until;
+    requireThat(!remaining && until && claim.reservedAt,"Missing original Page Reel flight");
+    let deadline = startedAt + (until - claim.reservedAt);
+    remaining = writing => {
+      if (writing || w.store.db.isOpen) deadline = Math.min(deadline,performance.now() + (until - w.now()));
+      return Math.floor(deadline - performance.now());
+    };
+  }
   let instance:string|undefined;
   const address = (videoId:string) => (local ?? upload)+"/video-upload"+version+parse(numberId,videoId);
   async function request<T>(schema:S.Decoder<T>, path:string, write?:{flight:SocialFlight; body:string|Buffer}) {
@@ -170,15 +181,25 @@ function connection(token:string, local?:string) {
       }
     }
     const send = () => new Promise<IncomingMessage>((resolve,reject) => {
+      const budget = pageReelCallMs(!!local,write && binary ? write.body.length : 0);
+      requireThat(!write || remaining,"Missing Page Reel flight");
+      const ms = remaining ? pageReelFlightMs(budget,remaining(!!write)) : budget;
+      requireThat(ms > 0,"Page Reel flight is ending");
+      const signal = AbortSignal.timeout(ms);
       const options = {method:write ? "POST" : "GET",headers,agent:false,signal,rejectUnauthorized:true};
-      const req = local ? http(url,options,resolve) : https(url,options,resolve);
+      const receive = (res:IncomingMessage) => resolve(addAbortSignal(signal,res));
+      const req = local ? http(url,options,receive) : https(url,options,receive);
       req.once("error",reject);
       req.end(write?.body);
     });
     const res = await (write ? SocialFlight.write(local,write.flight,send) : send());
     if (local) {
       const value = res.headers["x-autogtm-instance"];
-      if (typeof value !== "string" || !/^[a-f0-9]{32}$/.test(value) || (instance && value !== instance)) {
+      if (typeof value !== "string" || !/^[a-f0-9]{32}$/.test(value)) {
+        res.destroy();
+        throw new Error("Missing rehearsal identity");
+      }
+      if (instance && value !== instance) {
         res.destroy();
         throw new PageReelConflict("Rehearsal instance changed");
       }
@@ -195,7 +216,7 @@ function connection(token:string, local?:string) {
     await request(S.Struct({service:S.Literal("page-reels")}),"/health");
     return fingerprint([local,instance]);
   }
-  return {address,request,owner,identify};
+  return {address,request,owner,identify,bindFlight};
 }
 
 async function service(w:Workspace, productId:string, key:string, local:PageReelTransport|undefined, saved?:Snapshot) {
@@ -265,7 +286,7 @@ function record(w:Workspace, productId:string, row:Action, original:Progress, re
       if (known) return {action:current,state:"confirmed",text:challenged ? challenge : "Prior confirmation retained. Fresh Reel plays unavailable.",
         metrics:pageReelMetrics(null)};
       const message = challenged ? challenge : point.hold ? manual : point.phase === "acknowledged" ? waiting :
-        point.createdAt ? observed : manual;
+        point.phase === "finishing" ? (point.createdAt ? observed : waiting) : manual;
       if (current.state.phase === "Reserved") {
         const pending = settle(tables,{id:key,outcome:"uncertain",evidence:point.pendingReceipt,reviewer:"Page Reel verification"},at,token);
         tables.actions.put(key,{...pending,result:message},at,"pending Page Reel");
@@ -297,10 +318,7 @@ async function audit(remote:Service, review:PageReelReview, attempt:Progress) {
     try {
       await client.owner(review.pageId);
       plays = await verifyPageReel(client.request,review,point.videoId,point.submittedAt,point.size,!!origin,
-        point.phase === "acknowledged",createdAt => {
-          if (point.createdAt && point.createdAt !== createdAt) throw new PageReelConflict("Publication timestamp changed");
-          point = {...point,createdAt};
-        });
+        point.phase === "acknowledged",createdAt => { point = {...point,createdAt}; },point.createdAt);
     } catch (error) {
       if (error instanceof SocialChallenge) return {point,plays:null,challenged:true};
       if (error instanceof PageReelConflict) point = {...point,hold:true};
@@ -328,6 +346,7 @@ export async function publishPageReel(w:Workspace, productId:string, input:unkno
     const flight = new SocialFlight(w,productId,args,token);
     SocialFlight.require(origin,flight);
     const {attempts} = pageReelStorage(w.store,productId);
+    const startedAt = performance.now();
     const submittedAt = Date.now();
     let point = pending(review,submittedAt,bytes.length,"reserved");
     const claimed = w.store.transaction(() => {
@@ -338,6 +357,7 @@ export async function publishPageReel(w:Workspace, productId:string, input:unkno
       remote.save(at);
       return row;
     });
+    client.bindFlight(w,claimed,startedAt);
     function save(phase:Progress["phase"], videoId = point.videoId) {
       point = w.store.transaction(() => {
         const at = w.now();
