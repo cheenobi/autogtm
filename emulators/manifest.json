@@ -36,7 +36,7 @@
       ],
       "status": "verified",
       "contractHash": "ad853d1ff03ee3fde0af1420f4915044d4bd85554bb98e35f9931e33c901ac5b",
-      "verifiedAt": "2026-12-14T20:35:41.816Z",
+      "verifiedAt": "2026-12-14T20:41:44.967Z",
       "verifiedEndpoints": [
         "GET /posting-api/job-board/example"
       ],
@@ -335,7 +335,7 @@
       ],
       "status": "verified",
       "contractHash": "ad853d1ff03ee3fde0af1420f4915044d4bd85554bb98e35f9931e33c901ac5b",
-      "verifiedAt": "2026-12-14T20:35:41.510Z",
+      "verifiedAt": "2026-12-14T20:41:44.660Z",
       "verifiedEndpoints": [
         "GET /v1/boards/open/jobs"
       ],
@@ -529,7 +529,7 @@
       ],
       "status": "verified",
       "contractHash": "ad853d1ff03ee3fde0af1420f4915044d4bd85554bb98e35f9931e33c901ac5b",
-      "verifiedAt": "2026-12-14T20:35:41.663Z",
+      "verifiedAt": "2026-12-14T20:41:44.815Z",
       "verifiedEndpoints": [
         "GET /v0/postings/example"
       ],
