@@ -105,6 +105,16 @@ test("an automatic confirmation owns its ad receipt before either of two product
   try {
     const result = await deliver(one, "west", { ...west.selection, intent: "rehearse" }, { browser });
     expect(result.action.state.phase).toBe("Confirmed");
+    const id = "declined-ad";
+    west.run("draft", { id, channel: west.account.channel, accountId: west.account.id, kind: "ad",
+      target: "Local visitors", source: url, rights: "Original", review: reviewer, campaign: "spring",
+      body: "Try a market walk", amountCents: 100, scenario: "reject" });
+    const selection = { id, fingerprint: west.tables.actions.get(id).fingerprint };
+    west.run("approve", { ...selection, reviewer });
+    const rejected = await deliver(one, "west", { ...selection, intent: "rehearse" }, { browser });
+    expect(rejected.action.state.phase).toBe("Cancelled");
+    expect(west.tables.paidEvidence.cancellations.find(id)).toBeUndefined();
+    expect(west.run("status")).toMatchObject({ totals: { reservedCents: 0 } });
   } finally { await browser.close(); }
   const receipt = west.read().receipt;
   if (!receipt) throw new Error("Missing browser receipt");
@@ -234,4 +244,87 @@ test("agenda distinguishes a missing, expired, occupied or depleted placement de
   expect(next()).toMatchObject([hold]);
   expect(claim(acquire(account.id)).state.phase).toBe("Reserved");
   expect(tables.devices.get(account.id).used).toBe(1);
+});
+
+test("paid cancellation binds two unused provider checks to the exact outstanding attempt across workspace connections", () => {
+  const { one, two } = ledger();
+  const west = offer(one, "west");
+  const east = offer(two, "east");
+  const prior = west.read();
+  const held = west.claim();
+  const peer = east.claim();
+  const evidence = "Private review note";
+  const cancel = { id: held.packet.id, outcome: "cancelled", reviewer, evidence };
+  const check = { fingerprint: held.fingerprint, accountId: held.packet.accountId, phase: held.state.phase,
+    reservedAt: held.reservedAt, checkedAt: one.now(), neverSubmitted: true, neverBilled: true,
+    submissionProof: fingerprint("West order history"), billingProof: fingerprint("West billing history") };
+  const before = one.store.verify();
+  expect(() => west.run("reconcile", cancel)).toThrow("nonSubmission");
+  expect(() => one.store.transaction(() => recordTransition(west.tables, held, { type: "cancel", verified: true }, one.now())))
+    .toThrow("nonSubmission");
+  expect(() => one.store.transaction(() => recordTransition(west.tables, prior, { type: "cancel", verified: true }, one.now())))
+    .toThrow("Refresh");
+  for (const patch of [{ neverSubmitted: false }, { neverBilled: false }, { phase: "Uncertain" },
+    { accountId: peer.packet.accountId }, { fingerprint: peer.fingerprint }, { reservedAt: one.now() - 1 },
+    { checkedAt: one.now() + 1 }, { checkedAt: one.now() - 1 }, { billingProof: check.submissionProof },
+    { billingProof: "No charge" }, { submissionProof: held.fingerprint }]) {
+    expect(() => west.run("reconcile", { ...cancel, nonSubmission: { ...check, ...patch } })).toThrow();
+  }
+  expect(() => west.run("reconcile", { ...cancel, outcome: "confirmed", nonSubmission: check })).toThrow("requires cancellation");
+  expect(() => one.store.transaction(() => {
+    settle(west.tables, { ...cancel, nonSubmission: check }, one.now());
+    throw new Error("Cancellation interrupted");
+  })).toThrow("Cancellation interrupted");
+  expect(one.store.verify()).toEqual(before);
+  expect(west.tables.paidEvidence.cancellations.find(cancel.id)).toBeUndefined();
+  expect(west.run("status")).toMatchObject({ totals: { reservedCents: 1000 } });
+  west.advance(1000);
+  west.run("reconcile", { ...cancel, outcome: "uncertain", evidence: "No independent receipt" });
+  const current = { ...check, phase: "Uncertain", checkedAt: one.now() };
+  expect(() => west.run("reconcile", cancel)).toThrow("nonSubmission");
+  expect(() => west.run("reconcile", { ...cancel, nonSubmission: { ...check, phase: "Uncertain" } })).toThrow("latest attempt");
+  expect(west.run("status")).toMatchObject({ totals: { reservedCents: 1000 } });
+  west.run("reconcile", { ...cancel, nonSubmission: current });
+  const reopened = two.tables("west");
+  expect(reopened.actions.get(cancel.id)).toMatchObject({ state: { phase: "Cancelled", attempts: 1 } });
+  expect(reopened.actions.get(cancel.id).result).not.toContain(evidence);
+  expect(reopened.paidEvidence.cancellations.get(cancel.id)).toMatchObject({ ...current, reviewerHash: fingerprint(reviewer),
+    noteHash: fingerprint(evidence), accountHash: held.packet.accountHash });
+  expect(west.run("status")).toMatchObject({ totals: { reservedCents: 0 } });
+  const other = { ...check, fingerprint: peer.fingerprint, accountId: peer.packet.accountId, reservedAt: peer.reservedAt,
+    checkedAt: two.now(), submissionProof: check.billingProof, billingProof: fingerprint("East billing history") };
+  expect(() => east.run("reconcile", { ...cancel, id: peer.packet.id, nonSubmission: other })).toThrow("unused paid evidence");
+  expect(east.tables.paidEvidence.claimed(other.billingProof)).toBe(false);
+  expect(east.read().state.phase).toBe("Reserved");
+  east.confirm("East receipt");
+  east.advance(1000);
+  const rows = [{ ...east.statement("East receipt"), proof: check.submissionProof }];
+  expect(adResults(two, "east", { rows })).toMatchObject({ held: 1, canCommit: false });
+  expect(east.submit("East receipt")).toMatchObject({ added: 1 });
+  expect(west.tables.paidEvidence.claimed(east.statement("East receipt").proof)).toBe(true);
+  expect(one.store.verify()).toEqual(two.store.verify());
+});
+
+test("payment conflicts and observations made during an unresolved execution keep the full reservation", () => {
+  const { one } = ledger();
+  const north = offer(one, "north");
+  const { id, fingerprint: exact } = north.selection;
+  const action = one.store.transaction(() => reserve(north.tables, "north", id, one.now(), exact, { token: "working" }));
+  const until = action.flight?.until;
+  if (!until) throw new Error("Missing execution lease");
+  const cancel = { id, outcome: "cancelled", reviewer, evidence: "Operator review", nonSubmission: {
+    accountId: action.packet.accountId, fingerprint: exact, phase: "Reserved", reservedAt: action.reservedAt, checkedAt: one.now(),
+    neverSubmitted: true, neverBilled: true, submissionProof: fingerprint("order audit"), billingProof: fingerprint("billing audit"),
+  } };
+  expect(() => north.run("reconcile", cancel)).toThrow("Active execution");
+  north.advance(until - one.now());
+  expect(() => north.run("reconcile", cancel)).toThrow("latest attempt");
+  const nonSubmission = { ...cancel.nonSubmission, checkedAt: one.now() };
+  for (const conflict of [{ pendingReceipt: "submitted order" }, { providerSubmittedAt: one.now() },
+    { metrics: { spentCents: 1, clicks: 0, impressions: 0 } }]) {
+    one.store.transaction(() => north.tables.actions.put(id, { ...action, ...conflict }, one.now(), "historical provider evidence"));
+    expect(() => north.run("reconcile", { ...cancel, nonSubmission })).toThrow("conflicts with cancellation");
+    expect(north.tables.paidEvidence.claimed(nonSubmission.billingProof)).toBe(false);
+    expect(north.run("status")).toMatchObject({ totals: { reservedCents: 1000 } });
+  }
 });

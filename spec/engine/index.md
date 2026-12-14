@@ -394,6 +394,61 @@ pure def lawMarketHoldsBlockSearch(named: bool, markets: int, required: int, mat
     (named and markets > 0 and required > 0 and matched == required and not(excluded or conflict or stale))
 ```
 
+### Compare dated first-party signals before proposing further research
+
+On an active product, review the saved observations for one to ten named
+company hosts and one to six literal buying, hiring or funding phrases.
+Use the operator's exact markets and goal from the brief, segment, titles
+and exclusions. Always apply the brief's exclusions. Ignore profiles,
+queries, links, hidden content and generated metadata. Withhold restricted,
+sensitive or apparently truncated fact sets. Require verified current page
+evidence in live mode. A document can support a rehearsal only.
+
+Keep at most ten scoped pages per company and compare up to 250 preceding
+captures per page within a rolling two to ninety days. Evidence age is
+bounded separately, from one day through that window. Compare only the
+same exact URL and origin in ledger order. Count a new positive phrase
+only against a complete earlier UTC date, with no earlier positive date
+in the window. A prior positive date makes a repeat recurring. Repeated
+reads on the same date cannot establish a trend. Missing baselines, gaps
+since the prior comparison or backwards dates leave a match uncertain.
+A later complete capture without the phrase withdraws the earlier support.
+An unavailable, redirected, stale or conflicting source blocks further
+research proposals for that signal. Treat a contrary statement in a
+matching fact as a reason for review.
+
+Quote only current, safe evidence with its date and capture digest. A
+change describes recorded wording, without establishing an event date,
+commercial intent, identity or eligibility. Only new and recurring signals
+may propose a single-company market map with the operator's filters.
+Never fetch, create a contact, grant permission, write or send anything.
+
+```quint
+pure def signalFinding(sources: int, held: bool, stale: bool, excluded: bool, positive: bool, contrary: bool, withdrawn: bool, comparable: bool, repeated: bool): str =
+  if (excluded) "excluded"
+  else if (sources <= 0) "missing"
+  else if (held) "held"
+  else if (stale) "stale"
+  else if (positive and (contrary or withdrawn)) "conflicting"
+  else if (withdrawn) "withdrawn"
+  else if (contrary) "negative"
+  else if (not(positive)) "quiet"
+  else if (not(comparable)) "uncertain"
+  else if (repeated) "recurring"
+  else "new"
+
+pure def signalResearch(finding: str): bool =
+  finding == "new" or finding == "recurring"
+
+pure def lawSignalNeedsFreshSupport(sources: int, held: bool, stale: bool, excluded: bool, positive: bool, contrary: bool, withdrawn: bool, comparable: bool, repeated: bool): bool =
+  signalResearch(signalFinding(sources, held, stale, excluded, positive, contrary, withdrawn, comparable, repeated)) implies
+    (sources > 0 and positive and comparable and not(held or stale or excluded or contrary or withdrawn))
+
+pure def lawNewSignalNeedsBaseline(comparable: bool, repeated: bool): bool =
+  (signalFinding(1, false, false, false, true, false, false, comparable, repeated) == "new") ==
+    (comparable and not(repeated))
+```
+
 ### Follow published bylines by topic
 
 Use a saved public RSS or Atom document and its exact publisher URL, or
@@ -1677,6 +1732,72 @@ pure def lawNoAcquisitionFromResearch(confirmed: bool): bool =
   not(attributable("research", confirmed))
 
 pure def lawLivePaidReview(paid: bool): bool = paid implies not(placementRequired(false, paid, false))
+```
+
+### Treat a live newswire as a paid placement
+
+The newswire account supports research or a priced submission. A live
+release requires a positive USD quote and the same verified distribution
+plan at approval and reservation, including handoff. Classify legacy
+newswire activity other than research as paid even when the amount was
+zero or missing. Hold unverified placements in the agenda. A local
+exercise cannot authorize a live submission.
+
+```quint
+pure def newswireBudget(simulated: bool, channel: str, kind: str, cents: int): bool =
+  simulated or channel != "newswire" or kind == "research" or (kind == "submit" and cents > 0)
+
+pure def paidPlacement(simulated: bool, channel: str, kind: str, cents: int): bool =
+  cents > 0 or kind == "ad" or (not(simulated) and channel == "newswire" and kind != "research")
+
+pure def lawNoFreeWire(cents: int): bool =
+  cents <= 0 implies not(newswireBudget(false, "newswire", "submit", cents))
+
+pure def lawNoUnreviewedWire(kind: str, cents: int): bool =
+  kind != "research" implies not(placementRequired(false, paidPlacement(false, "newswire", kind, cents), false))
+```
+
+### Keep paid reservations until submission and billing are checked
+
+A reviewer must check both provider order history and billing before
+cancelling a Reserved or Uncertain paid placement. Require two distinct
+unused SHA-256 digests of independent artifacts, a named reviewer and
+explicit evidence that the exact reservation was never submitted and
+never billed. Match the product, packet, sender account, phase and
+reservation time. The UTC check must cover the latest attempt, including
+any expired lease or intervening uncertainty. Reject conflicting receipt,
+submission or measurement evidence. Missing evidence keeps the account,
+quote and budget on hold.
+
+Claim the evidence once across products and paid statement imports in the
+same transaction as cancellation. Store digests of the reviewer and note
+alongside the reviewed facts. This is operator attestation. It does not
+prove a provider independently verified the absence. A locally simulated
+browser rejection from its own execution can end its own attempt without
+operator review. Drafts and approvals that never reserved remain discardable.
+
+```quint
+pure def heldPlacement(d: Dispatch, paid: bool): bool =
+  paid and (d.phase == Reserved or d.phase == Uncertain)
+
+pure def rehearsalRefusal(simulated: bool, owned: bool, supplied: bool): bool =
+  simulated and owned and not(supplied)
+
+pure def nonSubmissionCurrent(exact: bool, neverSubmitted: bool, neverBilled: bool, latest: int, checked: int, nowAt: int): bool =
+  exact and neverSubmitted and neverBilled and latest <= checked and checked <= nowAt
+
+pure def paidEvidenceAvailable(count: int, distinctCount: int, occupied: bool): bool =
+  count > 0 and distinctCount == count and not(occupied)
+
+pure def lawNoRehearsalReleaseInLive(owned: bool, supplied: bool): bool =
+  not(rehearsalRefusal(false, owned, supplied))
+
+pure def lawPaidHoldsUntilChecked(neverSubmitted: bool, neverBilled: bool, latest: int, checked: int, nowAt: int): bool =
+  nonSubmissionCurrent(true, neverSubmitted, neverBilled, latest, checked, nowAt)
+    implies (neverSubmitted and neverBilled and checked >= latest and checked <= nowAt)
+
+pure def lawNoPaidEvidenceReplay(count: int, distinctCount: int): bool =
+  not(paidEvidenceAvailable(count, distinctCount, true))
 ```
 
 ### Authorize a bounded placement against verified claims

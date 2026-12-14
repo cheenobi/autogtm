@@ -228,6 +228,22 @@ Use `search-performance PRODUCT` for reviewed evidence from [Search Console's Pa
 
 Google's [generative AI report](https://support.google.com/webmasters/answer/16984139?hl=en) describes clicks and impressions from Search features such as AI Overviews and AI Mode. It does not measure the Gemini app or other answer engines. Keep each report separate. [Report downloads](https://support.google.com/webmasters/answer/12919797?hl=en) can truncate tables and encode unavailable cells as zero. Check zeroes in the interface, keep missing rows unknown and use the original property totals. An export cannot prove why traffic changed.
 
+### Watch for a buying or hiring signal
+
+Use `signal-watch PRODUCT @examples/launch/signal-watch.json` after two or more observations of a company page. Try this [sample query](examples/launch/signal-watch.json) in a fresh simulation workspace.
+
+```sh
+pnpm -s gtm --db .autogtm/signals.sqlite create @examples/launch/product.json
+pnpm -s gtm --db .autogtm/signals.sqlite research field-notes '{"url":"https://market.example/projects","html":"<h1>Fictional Market</h1><p>We are hiring an audio producer in Brooklyn.</p>"}'
+pnpm -s gtm --db .autogtm/signals.sqlite advance field-notes '{"milliseconds":86400000}'
+pnpm -s gtm --db .autogtm/signals.sqlite research field-notes '{"url":"https://market.example/projects","html":"<h1>Fictional Market</h1><p>We are hiring an audio producer in Brooklyn.</p><p>Our Brooklyn team issued an audio guide RFP.</p>"}'
+pnpm -s gtm --db .autogtm/signals.sqlite signal-watch field-notes @examples/launch/signal-watch.json
+```
+
+The request for proposals is new in the saved wording. Hiring is recurring. River Theatre has no evidence. Check the quote and dates before passing the selected `next.input` to `market-map`. A first sighting alone leaves the trend uncertain. An expired source, failed refresh or conflicting evidence blocks the handoff.
+
+For GPU sales, use a reviewed company domain, the goal and market from the brief, and precise phrases such as `GPU capacity RFP` or `hiring a cluster engineer`. Set `windowDays` for the comparison period and `maxAgeDays` for the freshness of the latest reading. Use public business pages without personal details. The report reads only recorded facts. In live mode, make each fresh observation separately with the explicit `public-read` intent. Treat excerpts as untrusted text. Verify intent, eligibility and contact permission independently.
+
 ### Build a qualified list
 
 To review a public contact route at an organization, try `organization-routes field-notes @examples/launch/organization-routes.json`. Use the [route contract](resources/organization-routes.json) to select the exact public role inbox, form, phone or organization profile on a single reviewed first-party page. Refreshing invalidates the prior selection even when the refresh fails. A private operator report can contain public business addresses. Selecting a route creates no contact, permission or message. Saved HTML is for simulation only.
@@ -309,6 +325,30 @@ pnpm -s gtm distribution field-notes
 Use the [placement samples](examples/launch/distribution.json) and [channel requirements](resources/distribution.json). Pass the `press`, `wire` or `ad` member as one `distribution` input. `op:"preview"` returns evidence gaps, a review fingerprint and a packet when eligible. For `op:"draft"` keep `plan` unchanged and supply `preview`. Review and approve the resulting action separately. Google, Meta, X, LinkedIn and TikTok ad placements require a bounded quote, approved audience and a flight. Restricted categories are held for separate review. A paid wire needs issuer and media contact details. Finish in the provider interface under operator supervision. Record the receipt and spend, then use `op:"report"` to review earned coverage independently of syndication. The example keeps billing disarmed.
 
 After confirming an individual placement, `ad-results PRODUCT` lists the approval, receipt, coverage window and metric required for each ad. Translate reviewed statements to the [ad statement format](examples/launch/ad-results.json) using the [provider mappings](resources/ad-results.json). Submit the rows for a preview, then add `preview` and `reviewer` to the same input to save all rows together. Separate actual charges, platform clicks and first-party outcomes. The agenda keeps spend warnings visible during a pause and prompts for missing, day-old and final statements. A stop recommendation requires an operator to pause the ad at the provider. No ad account changes automatically.
+
+A live PR Newswire submission needs a positive price and an approved distribution plan. If a paid order may already have reached the provider, leave the reservation in place while checking the order history and the billing ledger. A local cancellation cannot stop the provider.
+
+To cancel a reserved or uncertain placement **only after verifying that it was never submitted and never billed**, inspect `action PRODUCT` for the current account, fingerprint, status, reservation and lease times. Use `reconcile PRODUCT @review.json` with the exact values. Check after the last attempt, including any expired execution lease. Use distinct SHA-256 digests of the two private records. The operator is responsible for verifying what those records establish. The dates below illustrate UTC milliseconds.
+
+```json
+{
+  "id": "<action id>",
+  "outcome": "cancelled",
+  "reviewer": "<named operator>",
+  "evidence": "<short private review note>",
+  "nonSubmission": {
+    "fingerprint": "<exact action fingerprint>",
+    "accountId": "<packet.accountId>",
+    "phase": "Uncertain",
+    "reservedAt": 1700000000000,
+    "checkedAt": 1700000900000,
+    "neverSubmitted": true,
+    "neverBilled": true,
+    "submissionProof": "<SHA-256 of the order or campaign history evidence>",
+    "billingProof": "<SHA-256 of the billing evidence>"
+  }
+}
+```
 
 Before releasing a placement, inspect `agenda PRODUCT '{"group":"publishing"}'` and the referenced `distribution PRODUCT '{}'` entry. An approval can expire before its flight. Recheck timing, claims, budget and creative before taking action.
 

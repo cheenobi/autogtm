@@ -28,7 +28,7 @@ const same = (a: string, b: string) => fold(a) === fold(b);
 const visible = (s: string) => !privateText.test(s.normalize("NFKC")) && !links(s).length && !/[\p{Cc}\p{Cf}<>]/u.test(s);
 const exclusionLabel = (value: string) => value.length <= 120 && visible(value) ? value : "withheld brief exclusion";
 
-function criteria(input: unknown, brief: Brief) {
+export function criteria(input: unknown, brief: Brief) {
   const parsed = S.decodeUnknownOption(query, { onExcessProperty: "error" })(input);
   requireThat(parsed._tag === "Some", "Specify a segment, brief goal, markets, job titles and 1–20 named company domains");
   const { segment, goal, markets, titles, matchTerms = [segment], maxAgeDays = 30, companies, exclusions = [] } = parsed.value;
