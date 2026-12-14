@@ -5,7 +5,7 @@ import { parseArgs } from "node:util";
 import { Schema as S } from "effect";
 import { discoverJobs } from "./boards.ts";
 import { startBoardsEmulator } from "./boards-emulator.ts";
-import { openRehearsal, renderCreative } from "./browser.ts";
+import { openRehearsal, renderCreative, websiteTwins } from "./browser.ts";
 import { registerAsset } from "./assets.ts";
 import { versions } from "./cutdown.ts";
 import { deliver, finishUpload, shareMemberPost, syncSocial } from "./delivery.ts";
@@ -37,6 +37,7 @@ const help = [
   "  plays @target.json   qualify @details.json @target.json",
   "  examples   board JSON   qualify @examples/motions/job.json   jobs @examples/motions/lever.json   social-examples",
   "  creative JSON --out card.png   video-create @examples/video/launch.json --out launch.ecproj",
+  '  twins [{"sites":["linkedin","gmail"],"run":"pilot","browse":true}]',
   "  demo-launch --out .autogtm   demo-motions --out .autogtm   demo-video --out .autogtm",
   "  video-mix @examples/video/mix.json --out .autogtm/mix.mp4",
   "  video-montage @examples/video/montage.json --out reel.mp4",
@@ -97,6 +98,12 @@ async function execute(args: string[]) {
   if (!command || values.help || command === "help") return help;
   requireThat(positionals.length <= 3, "Too many arguments. Pass one JSON object or @file.");
   switch (command) {
+    // spec/engine/index.md, "Story: Rehearse channel actions in the browser"
+    case "twins":
+      requireThat(!live && db === undefined && out === undefined && second === undefined, "Website twins are isolated rehearsals");
+      return websiteTwins(parse(S.Struct({
+        sites: S.optionalKey(S.Array(S.NonEmptyString)), run: S.optionalKey(S.NonEmptyString), browse: S.optionalKey(S.Boolean),
+      }), first === undefined ? {} : json(first)));
     // spec/engine/index.md, "Story: Prepare a paced campaign from sourced agent work"
     case "demo-launch": {
       requireThat(!live && db === undefined && positionals.length === 1, "Sales examples are isolated rehearsals");
