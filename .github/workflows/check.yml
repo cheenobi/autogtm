@@ -51,6 +51,8 @@ jobs:
   check:
     runs-on: ubuntu-latest
     timeout-minutes: 45
+    env:
+      VIBESTACK_QA_TIMEOUT_MS: "1200000"
     steps:
       - uses: actions/checkout@v7
       - uses: pnpm/action-setup@v6

@@ -3,8 +3,10 @@ import { createHash } from "node:crypto";
 import { writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
+import { pathToFileURL } from "node:url";
 import { chromium, type Browser, type Locator, type Page } from "playwright";
 import { afterAll, beforeAll, expect, test } from "vitest";
+import { publicElements } from "../src/lab-catalog.ts";
 import { startLab } from "../src/lab.ts";
 import { inspectHtml } from "../src/research.ts";
 import { channels } from "../src/strategy.ts";
@@ -13,6 +15,8 @@ import { capturePages } from "./lab-archive.ts";
 
 const exporting = process.env.AUTOGTM_QA_PAGES === "1";
 const archive = capturePages();
+const exportPath = join(homedir(), "browser-pages.html");
+const exportedPage = pathToFileURL(exportPath).href;
 const archivePrototype = new URL("../../../prototype/pages.html", import.meta.url).href;
 const story = 'spec/engine/index.md, "Story: Test the marketing plan without provider credits"';
 const coveragePrototype = new URL("../../../prototype/coverage.html", import.meta.url).href;
@@ -25,18 +29,39 @@ beforeAll(async () => {
   browser = await chromium.launch();
 }, 90000);
 afterAll(async () => {
-  try { await browser?.close(); } finally { await lab?.close(); }
-  if (exporting) writeFileSync(join(homedir(), "browser-pages.html"), archive.render(true), { flag: "wx", mode: 0o600 });
-}, 30000);
+  try {
+    if (exporting) {
+      writeFileSync(exportPath, archive.render(true), { flag: "wx", mode: 0o600 });
+      await visit(async page => {
+        await page.goto(exportedPage);
+        const site = page.getByRole("combobox", { name: "Workspace" });
+        await site.selectOption("_lab");
+        const ids = await site.locator("option").evaluateAll(rows => rows.map(el => el.getAttribute("value")));
+        expect(ids.sort()).toEqual(["_lab", ...workspaces, "alpha-phone", "the-network", "field-notes"].sort());
+        await site.selectOption("directory");
+        const path = page.locator("#path");
+        expect(await path.innerText()).toContain("/directory/");
+        await site.selectOption("youtube");
+        expect(await path.innerText()).toContain("/youtube/");
+        await page.getByRole("combobox", { name: "Inspect" }).selectOption("tags");
+        expect(await page.locator("pre").innerText()).toContain("html × 1");
+      }, true, true);
+    }
+  } finally {
+    try { await browser?.close(); } finally { await lab?.close(); }
+  }
+}, 90000);
 
-async function visit(run: (page: Page) => Promise<void>, javaScriptEnabled = false) {
+async function visit(run: (page: Page) => Promise<void>, javaScriptEnabled = false, standalone = false) {
   const context = await browser.newContext({ serviceWorkers: "block", acceptDownloads: false, javaScriptEnabled });
   context.setDefaultTimeout(15000);
   const unexpected: string[] = [];
   await context.routeWebSocket("**/*", socket => socket.close());
   await context.route("**/*", route => {
     const url = new URL(route.request().url());
-    if (url.origin === lab.origin || url.href === prototype || url.href === coveragePrototype || url.href === archivePrototype) return route.continue();
+    const allowed = standalone ? url.href === exportedPage :
+      url.origin === lab.origin || url.href === prototype || url.href === coveragePrototype || url.href === archivePrototype;
+    if (allowed) return route.continue();
     unexpected.push(url.origin);
     return route.abort();
   });
@@ -109,6 +134,8 @@ test("opens the offline archive and inspects tags and raw responses with no acti
       const code = page.locator("pre");
       await mode.selectOption("tags");
       expect(await code.innerText()).toContain("article ×");
+      expect(await code.innerText()).toContain("body × 1");
+      expect(await code.innerText()).toContain('class="ig-post');
       if (!preview) expect(await code.innerText()).toContain('name="robots"');
       await mode.selectOption("source");
       const raw = await code.textContent() ?? "";
@@ -144,6 +171,12 @@ test("the standalone prototype previews account, review and checkout", async () 
     await activate(page.getByText("Preview item management", { exact: true }), "labCommit");
     expect(await page.getByText(/A stale review/).isVisible()).toBe(true);
     expect(await page.getByText(/Archiving an ad/).isVisible()).toBe(true);
+    await activate(page.getByText("Preview search", { exact: true }), "labCommit");
+    expect(await page.getByRole("combobox", { name: "Search" }).inputValue()).toBe("rain");
+    expect(await page.locator("#sample-result").isVisible()).toBe(false);
+    await press(page, "Search");
+    expect(new URL(page.url()).hash).toBe("#sample-result");
+    expect(await page.locator("#sample-result").isVisible()).toBe(true);
   });
 });
 
@@ -176,7 +209,17 @@ test.each(workspaces)("walks the %s surface and checks stored effects after a re
       expect(await page.getByRole("feed").getByRole("img").getAttribute("src")).toMatch(/^data:image\/svg\+xml/);
       expect(await page.locator("blockquote").count()).toBeGreaterThan(0);
     }
-    await page.getByRole("searchbox").fill("no-match-9a33");
+    const reference = publicElements.sites.find(row => row.id === (id === "research" ? "google" : id));
+    for (const selector of reference?.elements ?? []) {
+      expect(await page.locator(selector).count(), selector + " on " + id).toBeGreaterThan(0);
+    }
+    if (id === "craigslist") expect(await page.locator('article[data-listing-id][data-site="craigslist"]').count()).toBe(1);
+    const search = page.getByRole(id === "youtube" || id === "research" ? "combobox" : "searchbox", {
+      name: id === "instagram" ? "Search input" : id === "facebook" ? "Search Facebook" : "Search", exact: true,
+    });
+    expect(await search.getAttribute("data-story")).toBe(story);
+    expect(await search.getAttribute("data-quint")).toBe("labCommit");
+    await search.fill("no-match-9a33");
     await press(page, "Search");
     expect(await page.getByRole("feed").innerText()).toContain("No matching records");
     await page.goto(home);
