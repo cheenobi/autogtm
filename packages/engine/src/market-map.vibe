@@ -146,7 +146,8 @@ function assess(target: Company, filter: Query, pages: Page[], owners: Map<strin
             if (negative) concerns.add("Review a withheld negative statement on the source page.");
             continue;
           }
-          const key = JSON.stringify([kind, value, negative]);
+          let key: string;
+          try { key = JSON.stringify([kind, value, negative]); } catch { continue; }
           if (!signals.has(key)) signals.set(key, { ...source, kind, phrase: value, negative, excerpt });
           if (negative) concerns.add("Review an explicit negative mention of " + exclusionLabel(value) + ".");
         }

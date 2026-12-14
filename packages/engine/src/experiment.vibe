@@ -36,7 +36,8 @@ export const experimentSample = S.Struct({
   correction: S.optionalKey(S.Struct({ replaces: hash, reason: S.Literals(["counting", "attribution", "cost", "assignment", "late-data"]) })),
 });
 const record = S.Struct({ plan: experimentPlan, skill: id, briefHash: hash, strategyHash: hash, preview: hash, reviewer: alias, at: amount });
-const source = S.Struct({ url: label, observedOn: date, claim: S.NonEmptyString });
+const struct = S.Struct;
+const source = struct({ url: label, observedOn: date, claim: S.NonEmptyString });
 const capture = S.Struct({ id: alias, sample: experimentSample, preview: hash, source, at: amount });
 const command = S.Union([
   S.Struct({ op: S.Literal("preview"), plan: experimentPlan }),
@@ -254,12 +255,13 @@ export function experiment(w: Workspace, productId: string, value: unknown = {})
     requireThat(product.brief.evidence?.includes(sample.url), "Reference an aggregate source in the product brief");
     const preview = fingerprint([registration.preview, sample]);
     const correction = sample.correction ? "Replaces " + sample.correction.replaces + " for " + sample.correction.reason + ". " : "";
+    const json = (v: unknown) => { try { return JSON.stringify(v); } catch { return ""; } };
     const source = {
       url: sample.url, observedOn: sample.observedOn,
       claim: correction + "Cumulative aggregate " + preview + " for " + productId + " experiment " + id + " through " +
         sample.through + " counts each eligible unit once under registration " + registration.preview + ". Control " +
-        JSON.stringify(sample.control) +
-        " and variant " + JSON.stringify(sample.variant) + ". " + (sample.assignmentAudit ?
+        json(sample.control) +
+        " and variant " + json(sample.variant) + ". " + (sample.assignmentAudit ?
           "Independent assignment, allocation balance and full inclusion verified in audit " + sample.assignmentAudit + "." :
           "Randomized attribution unverified."),
     };

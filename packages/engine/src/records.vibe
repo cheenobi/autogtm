@@ -4,7 +4,7 @@ import { paidEvidenceStore } from "./paid-guard.vibe";
 import { Schema as S } from "effect";
 import { browserAdEstimate, socialReceiptTrusted } from "../gen/engine.ts";
 import { actionDigest } from "./browser-surfaces.vibe";
-import { type Ledger } from "./ledger.vibe";
+import { decode, type Ledger } from "./ledger.vibe";
 
 export const id = S.String.check(S.isPattern(/^[a-zA-Z0-9][a-zA-Z0-9._-]{0,99}$/));
 export const text = S.NonEmptyString.check(S.isTrimmed(), S.isMaxLength(20000));
@@ -80,7 +80,8 @@ const analyticsSource = S.Struct({
   id, campaign: id, audience: S.NullOr(id), origin: label, actionId: opt(id), destination: opt(label),
   contactHash: opt(id), recipientHash: opt(id), evidenceHash: id, expiresAt: amount, revoked: flag,
 });
-const analyticsCounts = S.Struct({
+const struct = S.Struct;
+const analyticsCounts = struct({
   raw: amount, accepted: amount, duplicate: amount, network: amount, host: amount, agent: amount, preload: amount,
 });
 const kind = S.Literals(["research", "generate", "message", "post", "reply", "comment", "edit", "archive", "submit", "ad", "record"]);
@@ -93,11 +94,11 @@ export const draft = S.Struct({
   dueAt: opt(amount), asset: opt(id), parent: opt(id), tracking: opt(tracking),
 });
 export const communityBinding = S.Struct({ key:id, digest:id, fingerprint:id, transport:label });
-const replaces = S.Struct({ id, fingerprint: id, cancellationHash: id });
-const actionHistory = S.decodeUnknownSync(S.Array(S.Struct({ at: amount, reason: label, hash: id })));
+const replaces = struct({ id, fingerprint: id, cancellationHash: id });
+const actionHistorySchema = S.Array(S.Struct({ at: amount, reason: label, hash: id }));
 const packet = S.Struct({ ...draft.fields, fitHash:opt(id), replaces:opt(replaces), community:opt(communityBinding), briefHash:opt(id), opportunityHash:opt(id), productId: id, sender: label, target: label, accountHash:id, assetHash:opt(id) });
-const dispatch = S.Struct({ phase: S.Literals(["Draft", "Approved", "Reserved", "Uncertain", "Confirmed", "Cancelled"]), attempts: amount });
-const metrics = S.Struct({ spentCents: amount, impressions: amount, clicks: amount });
+const dispatch = struct({ phase: S.Literals(["Draft", "Approved", "Reserved", "Uncertain", "Confirmed", "Cancelled"]), attempts: amount });
+const metrics = struct({ spentCents: amount, impressions: amount, clicks: amount });
 export const performance = S.Struct({ actionId:id, observed:amount, evidence:text, ...metrics.fields });
 const digest = S.String.check(S.isPattern(/^[a-f0-9]{64}$/u));
 export const adStatement = S.Struct({
@@ -118,7 +119,7 @@ const invoice = S.Struct({ ...paidReading, kind: S.Literal("invoice"), currency:
   through: amount, lastDeliveryAt: opt(amount.check(S.isGreaterThan(0))), totalCents: amount, final: flag });
 const stop = S.Struct({ ...paidReading, kind: S.Literal("stop"), providerStopped: S.Literal(true), stoppedAt: amount });
 export const paidObservation = S.Union([invoice, stop]);
-const paidReview = S.Struct({ record: paidObservation, reviewerHash: digest, at: amount });
+const paidReview = struct({ record: paidObservation, reviewerHash: digest, at: amount });
 const stopReceipt = S.Struct({ ...stop.fields, impressions: amount, clicks: amount, totalCents: amount });
 export const confirmation = S.Literals(["provider", "operator", "emulator", "sent"]);
 const action = S.Struct({
@@ -137,7 +138,7 @@ export const replyInput = S.Struct({
 const reply = S.Struct({ id, actionId: id, review:opt(flag), matched:opt(flag), type: S.Literals(["positive", "objection", "decline", "stop", "bounce", "delay", "away", "minor", "report", "neutral"]), human: flag, at: amount, digest: id, nextStep: label });
 // spec/engine/index.md, "Story: Research markets"
 export const researchUrl = text.check(S.isMaxLength(2048), S.isPattern(/^[^\p{Cc}]+$/u));
-const checkpoint = S.decodeUnknownSync(S.Struct({ seq: S.Int }));
+const checkpointSchema = struct({ seq: S.Int });
 const observation = S.Struct({
   url: researchUrl, requestedUrl: opt(researchUrl), finalUrl: opt(S.NullOr(researchUrl)),
   redirectedFrom: opt(S.Array(researchUrl).check(S.isBetweenLength(1, 3))), supersededBy: opt(id), captureId: opt(id),
@@ -149,15 +150,15 @@ const work = S.Struct({
   id, version: id, inputs: opt(id), token: id, agent: label, expires: amount, assigned: amount,
   status: S.Literals(["leased", "ready", "blocked"]), report: opt(S.Json),
 });
-const block = S.Struct({ at: amount, reason: label });
-const usage = S.Struct({ turns: amount });
+const block = struct({ at: amount, reason: label });
+const usage = struct({ turns: amount });
 export const resultInput = S.Struct({
   id, actionId: id, event: S.Literals(events),
   valueCents: opt(amount), evidence: text, originalId: opt(id),
 });
 const result = S.Struct({ ...resultInput.fields, at: amount, subject: opt(S.String.check(S.isPattern(/^[a-f0-9]{64}$/u))) });
 
-const asset = S.Struct({ id, digest: id, format: label, description: text, created: amount });
+const asset = struct({ id, digest: id, format: label, description: text, created: amount });
 export const videoMetrics = S.Struct({
   actionId:id, views:S.NullOr(amount), completions:opt(amount), watchSeconds:opt(amount),
   impressions:opt(amount), averageViewedBps:opt(amount),
@@ -231,7 +232,7 @@ export function collections(store: Ledger, scope: string) {
       store.collection(brief.id, "account", account).list()),
     contacts: store.collection(scope, "contact", contact),
     actions: placementActions(store, scope),
-    actionHistory: (key: string) => actionHistory(store.db.prepare(
+    actionHistory: (key: string) => decode(actionHistorySchema, store.db.prepare(
       "SELECT at,reason,hash FROM events WHERE scope=? AND collection='action' AND key=? ORDER BY seq"
     ).all(scope, key)),
     mail: store.collection(scope, "mail", S.Struct({ actionId:id, fingerprint:id, messageId:text, digest:id, created:amount,
@@ -257,10 +258,10 @@ export function collections(store: Ledger, scope: string) {
     research: store.collection(scope, "research", observation),
     evidenceSequence(collection: "attestation" | "capture" | "permission", key: string) {
       const latest = store.db.prepare("SELECT coalesce(max(seq), 0) AS seq FROM events WHERE scope=? AND collection=? AND key=?");
-      return checkpoint(latest.get(scope, collection, key)).seq;
+      return decode(checkpointSchema, latest.get(scope, collection, key)).seq;
     },
     researchCheckpoint() {
-      const { seq } = checkpoint(store.db.prepare("SELECT coalesce(max(seq), 0) AS seq FROM events").get());
+      const { seq } = decode(checkpointSchema, store.db.prepare("SELECT coalesce(max(seq), 0) AS seq FROM events").get());
       const changed = store.db.prepare("SELECT 1 FROM events WHERE scope=? AND collection='research' AND key=? AND seq>? LIMIT 1");
       const revision = store.db.prepare("SELECT 1 FROM events WHERE seq>? AND scope='workspace' AND " +
         "((collection='product' AND key=?) OR (collection='control' AND key='lockdown')) LIMIT 1");

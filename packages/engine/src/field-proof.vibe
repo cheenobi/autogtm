@@ -47,7 +47,8 @@ const auditRequest = S.Struct({
   record, evidenceDigest: digest, reviewer: desk, preview: S.optionalKey(digest),
 });
 const decodeAudit = S.decodeUnknownOption(auditRequest, { onExcessProperty: "error" });
-const followup = S.Struct({
+const struct = S.Struct;
+const followup = struct({
   original: digest, commitment: digest, preview: digest, evidenceDigest: digest,
   observedAt: amount, reviewedAt: amount, finding, key: digest, sequence: amount,
 });

@@ -6,7 +6,7 @@ import type { Workspace } from "./engine.vibe";
 import { findingStatus, mention, roleDescription } from "./job-excerpts.vibe";
 import { publicJobLinks, safeJobText as safe } from "./job-privacy.vibe";
 import { jobWatch, watchAuthority, workplaceLabel } from "./job-watch.vibe";
-import { requireThat } from "./ledger.vibe";
+import { decode as decodeRecord, requireThat } from "./ledger.vibe";
 import { amount, id, label } from "./records.vibe";
 import { revisionHash } from "./revisions.vibe";
 import { beforeApplicationDeadline } from "./vertical.vibe";
@@ -19,7 +19,8 @@ const request = S.Struct({
   choose: S.optionalKey(S.String.check(S.isPattern(/^[a-f0-9]{64}$/u))),
 });
 const decode = S.decodeUnknownOption(request, { onExcessProperty: "error" });
-const saved = S.decodeUnknownSync(S.Struct({ revision: amount }));
+const struct = S.Struct;
+const savedSchema = struct({ revision: amount });
 type Request = typeof request.Type;
 type Report = Extract<Awaited<ReturnType<typeof jobWatch>>, { op: "report" }>;
 type Board = Report["employers"][number]["sources"][number];
@@ -133,7 +134,7 @@ export async function roleReview(w: Workspace, productId: string, value: unknown
     const latest = tables.products.get(productId);
     const watches = w.store.collection(productId, "job-watch", S.Json);
     requireThat(active(tables, productId) && revisionHash(latest.brief, latest.revision) === version &&
-      reports.every(report => saved(watches.get(report.id)).revision === report.revision), "Brief or watch changed. Refresh the review.");
+      reports.every(report => decodeRecord(savedSchema, watches.get(report.id)).revision === report.revision), "Brief or watch changed. Refresh the review.");
     return { productId, simulated: w.simulated, ...review(reports, input, watchAuthority(w, productId, w.now())) };
   };
   return w.store.db.isTransaction ? finish() : w.store.transaction(finish);

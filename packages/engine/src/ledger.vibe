@@ -23,6 +23,10 @@ module impl {
     return S.decodeUnknownSync(schema, { onExcessProperty: "error" })(input);
   }
 
+  export function decode<T>(schema: S.Decoder<T>, input: unknown): T {
+    return S.decodeUnknownSync(schema)(input);
+  }
+
   const event = S.Struct({
     seq: S.Int, scope: S.String, collection: S.String, key: S.String, at: S.Int,
     reason: S.String, data: S.String, previous: S.String, hash: S.String,
@@ -158,4 +162,4 @@ module impl {
   }
 }
 
-export { requireThat, fingerprint, parse, Ledger } from impl;
+export { requireThat, fingerprint, parse, decode, Ledger } from impl;

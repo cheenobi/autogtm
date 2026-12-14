@@ -2,14 +2,14 @@
 // spec/engine/index.md, "Story: Review an action before release"
 import { Schema as S } from "effect";
 import { adReceiptAllowed } from "../gen/engine.ts";
-import { fingerprint, requireThat, type Ledger } from "./ledger.vibe";
+import { decode, fingerprint, requireThat, type Ledger } from "./ledger.vibe";
 import type { Action } from "./records.vibe";
 
 const digest = S.String.check(S.isPattern(/^[a-f0-9]{64}$/u));
-const legacy = S.decodeUnknownSync(S.Struct({
+const legacySchema = S.Struct({
   productId: S.String, actionId: S.String, channel: S.String, fingerprint: digest,
   receipt: S.NullOr(S.String), receiptHash: S.NullOr(digest),
-}));
+});
 const confirmed = `FROM documents WHERE collection='action' AND key GLOB 'distribution-*'
   AND (json_extract(data,'$.packet.kind')='ad' OR
       (json_extract(data,'$.packet.kind')='submit' AND json_extract(data,'$.packet.channel')='newswire'))
@@ -24,7 +24,7 @@ function legacyOwners(store: Ledger) {
     json_extract(data,'$.packet.channel') AS channel, json_extract(data,'$.fingerprint') AS fingerprint,
     json_extract(data,'$.receipt') AS receipt, json_extract(data,'$.receiptHash') AS receiptHash ` + confirmed);
   for (const result of query.iterate()) {
-    const row = legacy(result);
+    const row = decode(legacySchema, result);
     const identity = owner(row.productId, row.actionId, row.fingerprint);
     for (const hash of [row.receipt && fingerprint(row.receipt), row.receiptHash]) {
       if (!hash) continue;

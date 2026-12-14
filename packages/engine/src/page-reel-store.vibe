@@ -20,7 +20,8 @@ const progress = S.Struct({
   createdAt:S.optionalKey(timestamp), verifiedReceipt:S.optionalKey(receipt), localAttestation:S.optionalKey(attestation),
 });
 export const pageReelPlays = S.Int.check(S.isBetween({minimum:0,maximum:Number.MAX_SAFE_INTEGER}));
-const observation = S.Struct({receipt,fingerprint:hash,observed:timestamp,plays:pageReelPlays});
+const struct = S.Struct;
+const observation = struct({receipt,fingerprint:hash,observed:timestamp,plays:pageReelPlays});
 export type PageReelProgress = typeof progress.Type;
 
 export function pageReelStorage(store:Ledger, scope:string) {

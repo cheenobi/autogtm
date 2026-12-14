@@ -64,7 +64,8 @@ const groups = {
 
 type Row = Portfolio["rows"][number];
 
-const open = (row: Row) => `<b title="${escape(row.motion)}"><a href="${encodeURIComponent(row.product)}.html">${escape(row.product)}</a></b>`;
+const encode = (v: string) => { try { return encodeURIComponent(v); } catch { return v; } };
+const open = (row: Row) => `<b title="${escape(row.motion)}"><a href="${encode(row.product)}.html">${escape(row.product)}</a></b>`;
 
 // spec/engine/index.md, "Story: Freeze and isolate products"
 // spec/engine/index.md, "Story: Coordinate parallel agents"

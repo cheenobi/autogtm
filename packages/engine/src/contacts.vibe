@@ -2,7 +2,7 @@ import { Schema as S } from "effect";
 import { aliasSuppressed, contactReview, eligiblePermission, freshObservation, eligibleLead, fitPoints, humanReply, mayOwn, permittedRoute, suppress, touchAllowed } from "../gen/engine.ts";
 import { craigslistOutboundAllowed, effectiveGmailDailyCap, canDispatchLocalGmail, shouldSuppressFromGmailPoll } from "../gen/engine__marketingPolicy.ts";
 import { classifyReply } from "./inbound.vibe";
-import { fingerprint, parse, requireThat } from "./ledger.vibe";
+import { decode, fingerprint, parse, requireThat } from "./ledger.vibe";
 import { id, label, permissionScope, prospect, replyInput, type Action, type Contact, type Tables } from "./records.vibe";
 
 export function links(value:string) {
@@ -55,9 +55,11 @@ export function senderKeys(channel: string, sender: string): string[] {
   const prior = priorKey(channel, sender);
   const slug = channel.toLowerCase() === "linkedin" && linkedinSlug(sender);
   if (!slug) return [prior];
-  const encoded = encodeURIComponent(slug);
-  return [...new Set(["linkedin:" + slug, prior, priorKey("linkedin", "urn:li:person:" + slug),
-    "linkedin:" + encoded, "linkedin:" + encoded.toLowerCase()])];
+  try {
+    const encoded = encodeURIComponent(slug);
+    return [...new Set(["linkedin:" + slug, prior, priorKey("linkedin", "urn:li:person:" + slug),
+      "linkedin:" + encoded, "linkedin:" + encoded.toLowerCase()])];
+  } catch { return [prior]; }
 }
 
 export function canonical(channel: string, raw: string): string {
@@ -212,7 +214,7 @@ export function reviewContact(tables: Tables, productId: string, input: unknown,
   }
   const pending = tables.actions.list().some(a => a.packet.contactId === key && !["Confirmed","Cancelled"].includes(a.state.phase));
   requireThat(!row.scope || review.scope, "Reconfirm the route and restrictions for this contact");
-  const original = { ...S.decodeUnknownSync(prospect)(row) };
+  const original = { ...decode(prospect, row) };
   delete original.introduction;
   delete original.scope;
   const { data, score } = validateContact(tables,productId,{

@@ -37,7 +37,8 @@ const reading = S.Struct({
 });
 const boardState = S.Struct({ last: reading, baseline: opt(S.Struct({ reading, entries: S.Array(entry) })) });
 export const record = S.Struct({ id, revision: amount, selection, brief: id, sources: S.Array(boardState) });
-const difference = S.Struct({ field: label, before: nullable, after: nullable });
+const struct = S.Struct;
+const difference = struct({ field: label, before: nullable, after: nullable });
 export const event = S.Struct({
   revision: amount, key: id, change: S.Literals(["new", "changed", "removed", "closed"]), source,
   title: text, url: text, observedAt: label, capture: id, priorMatch: S.Boolean, matched: S.Boolean, changes: S.Array(difference),

@@ -31,7 +31,8 @@ const decode = S.decodeUnknownOption(S.Struct({
   rows: opt(S.Array(supplied).check(S.isBetweenLength(1, 50))), preview: opt(hash),
   reviewer: opt(id.check(S.isPattern(/^[a-z][a-z0-9-]{1,63}$/u))),
 }), { onExcessProperty: "error" });
-const reviewed = S.Struct({ batch: hash, reviewerHash: hash, proofs: S.Array(hash), at: amount });
+const struct = S.Struct;
+const reviewed = struct({ batch: hash, reviewerHash: hash, proofs: S.Array(hash), at: amount });
 type Reading = typeof statement.Type;
 type Row = typeof supplied.Type;
 

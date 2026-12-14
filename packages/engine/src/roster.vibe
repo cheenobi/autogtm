@@ -11,7 +11,8 @@ const request = S.decodeUnknownOption(S.Struct({
   preview: S.optionalKey(id), reviewer: S.optionalKey(label),
 }), { onExcessProperty: "error" });
 const decode = S.decodeUnknownOption(prospect, { onExcessProperty: "error" });
-const review = S.Struct({ at: amount, reviewer: label, added: amount });
+const struct = S.Struct;
+const review = struct({ at: amount, reviewer: label, added: amount });
 
 type Row = {
   row: number;
@@ -63,7 +64,9 @@ export function rosterInTransaction(w: Workspace, productId: string, input: unkn
   requireThat(parsed._tag === "Some", "Supply 1 to 100 contacts and, to commit, the preview and reviewer");
   const { contacts, preview: expected, reviewer } = parsed.value;
   requireThat(!!expected === !!reviewer, "Commit requires both the exact preview and a reviewer");
-  requireThat(new TextEncoder().encode(JSON.stringify(contacts)).byteLength <= 2_000_000, "Roster exceeds 2 MB");
+  let serialized = "";
+  try { serialized = JSON.stringify(contacts); } catch { requireThat(false, "Invalid roster JSON"); }
+  requireThat(new TextEncoder().encode(serialized).byteLength <= 2_000_000, "Roster exceeds 2 MB");
   const tables = w.tables(productId);
   const product = tables.products.get(productId);
   const paused = !active(tables, productId);

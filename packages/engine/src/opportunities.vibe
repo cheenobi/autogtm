@@ -15,7 +15,8 @@ import { beforeApplicationDeadline, inspectOpportunity, motionExamples, opportun
 const opt = S.optionalKey;
 const refresh = S.Struct({ id, refresh: id, evidence: text });
 const qualification = S.Union([S.Struct({ id, contactId: opt(id), campaign: opt(id), details: S.Json, evidence: text }), refresh]);
-const proof = S.Struct({ url: text, observedOn: label, claim: text });
+const struct = S.Struct;
+const proof = struct({ url: text, observedOn: label, claim: text });
 const progress = S.Struct({
   id, stage: id, cents: opt(amount), details: opt(S.Json), evidence: text,
   source: opt(S.Struct({ ...proof.fields, claim: opt(text) })),

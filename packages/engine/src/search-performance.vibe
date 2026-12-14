@@ -22,7 +22,8 @@ const metadata = S.Struct({
   noOtherFilters: S.Literal(true), publicPagesOnly: S.Literal(true),
   proof: hash, final: S.Boolean, coverage: S.Literals(["complete", "partial"]),
 });
-const correction = S.Struct({ replaces: hash, reason: S.Literals(["source-revision", "zero-review", "coverage"]) });
+const struct = S.Struct;
+const correction = struct({ replaces: hash, reason: S.Literals(["source-revision", "zero-review", "coverage"]) });
 const snapshot = S.Struct({
   metadata, digest: hash, receipt: hash, briefHash: hash, reviewerHash: hash, correction: opt(correction),
   at: amount, pages: S.Array(page).check(S.isBetweenLength(1, 1000)),
@@ -39,7 +40,7 @@ const decode = S.decodeUnknownOption(S.Union([
 type Capture = typeof snapshot.Type;
 type Period = typeof metadata.Type;
 type Page = typeof page.Type;
-const reference = S.Struct({ period: hash, kind: S.Literals(["file", "proof"]) });
+const reference = struct({ period: hash, kind: S.Literals(["file", "proof"]) });
 
 function calendar(value: string) {
   const at = Date.parse(value);

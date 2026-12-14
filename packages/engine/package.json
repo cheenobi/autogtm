@@ -18,7 +18,7 @@
     "typescript": "catalog:",
     "vibelang": "catalog:",
     "vibelang-vite": "catalog:",
-    "vibestack": "https://github.com/lalalune/vibestack/releases/download/v0.4.8/vibestack-0.4.8.tgz",
+    "vibestack": "https://github.com/lalalune/vibestack/releases/download/v0.5.0/vibestack-0.5.0.tgz",
     "vitest": "catalog:"
   },
   "dependencies": {
