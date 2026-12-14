@@ -36,6 +36,18 @@ The demo creates a private rehearsal directory under `.autogtm/`. It runs Chromi
 
 Use `pnpm -s gtm --help` for commands. Input may be inline JSON, `@file.json` or `-` to read stdin. Use a private file or stdin for sensitive inputs. Specifying `--db` selects an existing ledger or creates one. Output paths must be new. The examples below use the default simulation ledger, separate from the demo. Use a new ledger for each independent rehearsal.
 
+### Rehearse in shared websites
+
+Install and start a trusted checkout of [vibestack-emulators](https://github.com/SlopDotCash/vibestack-emulators) with `pnpm install --frozen-lockfile` and `pnpm start`. Run these commands on the same machine as the server. Set `VIBESTACK_TWINS_URL` if its loopback address differs from `http://127.0.0.1:4319`.
+
+```sh
+export VIBESTACK_EMULATORS_DIR=/absolute/path/to/vibestack-emulators
+pnpm -s gtm twins
+pnpm -s gtm twins '{"sites":["linkedin","gmail","craigslist"],"run":"pilot","browse":true}'
+```
+
+Give a browser agent a returned `url` and a synthetic task. Use a distinct run name for each agent. Keep Craigslist read-only. With `browse`, AutoGTM opens Chromium on a separate run, searches each selected site by its visible controls, checks the result against that site's API and resets the check. The named run stays available. This command rejects live mode, ledger paths and file outputs. No campaign data, real credentials, provider calls or LLM are needed.
+
 ### From a product brief to one delivery
 
 ```sh

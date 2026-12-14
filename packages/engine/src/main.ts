@@ -5,7 +5,7 @@ import { parseArgs } from "node:util";
 import { Schema as S } from "effect";
 import { discoverJobs } from "./boards.ts";
 import { startBoardsEmulator } from "./boards-emulator.ts";
-import { openRehearsal, renderCreative } from "./browser.ts";
+import { openRehearsal, renderCreative, websiteTwins } from "./browser.ts";
 import { registerAsset } from "./assets.ts";
 import { versions } from "./cutdown.ts";
 import { deliver, finishUpload, shareMemberPost, syncSocial } from "./delivery.ts";
@@ -32,6 +32,7 @@ const help = [
   "Simulation is the default. Live data uses a separate ledger. Output paths must be new.",
   "Try pnpm gtm demo for a complete loopback launch and a dashboard.",
   "Without a product ID",
+  '  twins [{"sites":["linkedin","gmail"],"run":"pilot","browse":true}]',
   "  create @examples/launch/product.json   channels   plays motion   policy-examples   policy JSON",
   "  create @launch.json [@target.json]   target-test @examples/targets/contribution.json [@cases.json]",
   "  plays @target.json   qualify @details.json @target.json",
@@ -94,6 +95,12 @@ async function execute(args: string[]) {
   if (!command || values.help || command === "help") return help;
   requireThat(positionals.length <= 3, "Too many arguments. Pass one JSON object or @file.");
   switch (command) {
+    // spec/engine/index.md, "Story: Rehearse channel actions in the browser"
+    case "twins":
+      requireThat(!live && db === undefined && out === undefined && second === undefined, "Website twins are isolated rehearsals");
+      return websiteTwins(parse(S.Struct({
+        sites: S.optionalKey(S.Array(S.NonEmptyString)), run: S.optionalKey(S.NonEmptyString), browse: S.optionalKey(S.Boolean),
+      }), first === undefined ? {} : json(first)));
     case "demo-video": {
       requireThat(!live && !db && !first,"Video examples are isolated rehearsals");
       const { releaseDemo } = await import("./release-demo.ts");
