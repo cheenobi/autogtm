@@ -24,12 +24,14 @@ import { fingerprint } from "../packages/engine/src/ledger.ts";
 import { publication, youtubeRequest } from "../packages/engine/src/social-metrics.ts";
 import { publishSocial, reelExample, socialExamples, startSocialEmulator } from "../packages/engine/src/social.ts";
 
-if (!import.meta.main || process.argv.length > 3 || ![undefined, "--write"].includes(process.argv[2])) {
+if (!import.meta.main || process.argv.length > 3 || ![undefined, "--write", "--examples"].includes(process.argv[2])) {
   throw new Error("Usage: pnpm qa:contracts [--write]");
 }
 const reference = new URL("./traffic.json", import.meta.url);
 const sample = name => JSON.parse(readFileSync(new URL("../examples/launch/" + name + ".json", import.meta.url), "utf8"));
 const records = [];
+const examples = [];
+const exporting = process.argv[2] === "--examples";
 const cleanup = [];
 
 function shape(value) {
@@ -48,6 +50,27 @@ function payload(data, headers) {
   return "video/mp4";
 }
 const selected = ["content-type", "content-range", "x-upload-content-type", "x-upload-content-length", "x-local-site", "x-restli-protocol-version", "linkedin-version", "offset", "file_size"];
+function fixtureValue(text) {
+  return text.replace(/http:\/\/127\.0\.0\.1:\d+/g, "{service}")
+    .replace(/([?&]upload_(?:id|token)=)[^&\s"\\]+/g, "$1{fixture}");
+}
+
+function exampleBody(bytes, headers) {
+  if (!bytes.length) return null;
+  const type = headers["content-type"]?.split(";")[0];
+  if (type === "application/json") return { json: JSON.parse(fixtureValue(bytes.toString("utf8"))) };
+  if (type === "application/x-www-form-urlencoded") {
+    const form = new URLSearchParams(bytes.toString("utf8"));
+    return { form: [...form].map(([key, value]) => [key, fixtureValue(value)]) };
+  }
+  assert.ok(["video/mp4", "application/octet-stream"].includes(type));
+  return { base64: bytes.toString("base64"), bytes: bytes.length, sha256: createHash("sha256").update(bytes).digest("hex") };
+}
+
+function exampleHeaders(headers, names) {
+  return Object.fromEntries(names.filter(key => headers[key]).map(key => [key, fixtureValue(headers[key])]));
+}
+
 function describe(req, input, response, output) {
   const url = new URL(req.url, "http://127.0.0.1");
   const constants = new Set(["fields", "part", "metric", "tweet.fields", "mode", "format", "uploadType", "notifySubscribers", "content", "reveal_personal_emails", "reveal_phone_number", "run_waterfall_email", "run_waterfall_phone"]);
@@ -101,6 +124,13 @@ async function observe(service, create) {
       const [response] = await pending;
       const output = await read(response);
       records.push({ service, scenario, ...describe(req, input, response, output) });
+      if (exporting) examples.push({
+        service, scenario,
+        request: { method: req.method, path: fixtureValue(req.url), authenticated: Boolean(auth),
+          headers: exampleHeaders(req.headers, selected), body: exampleBody(input, req.headers) },
+        response: { status: response.statusCode,
+          headers: exampleHeaders(response.headers, ["content-type", "location", "x-restli-id"]), body: exampleBody(output, response.headers) },
+      });
       const rewrite = value => value.replaceAll(target.origin, origin);
       const headers = { "cache-control": "no-store" };
       for (const key of ["content-type", "x-autogtm-instance", "x-restli-id"]) {
@@ -317,7 +347,17 @@ try {
   for (const [index, row] of records.entries()) assert.deepEqual(row, expected.records[index]);
   assert.equal(records.length, expected.records.length);
   const counts = Object.fromEntries(Object.entries(Object.groupBy(records, row => row.service)).map(([key, rows]) => [key, rows.length]));
-  process.stdout.write(JSON.stringify({ synthetic: true, exchanges: records.length, counts }) + "\n");
+  const summary = { synthetic: true, exchanges: records.length, counts };
+  if (exporting) {
+    assert.equal(examples.length, records.length);
+    const json = JSON.stringify({
+      ...summary,
+      scope: "Local client examples. Fictional inputs and outputs. Only selected headers are included. Service origins and upload capabilities are placeholders.",
+      examples,
+    }, null, 2);
+    assert.doesNotMatch(json, /(?:Bearer |OAuth rehearsal-|127\.0\.0\.1:\d+|"(?:authorization|cookie|password|x-api-key|access_token|refresh_token)"\s*:)/i);
+    process.stdout.write(json + "\n");
+  } else process.stdout.write(JSON.stringify(summary) + "\n");
 } finally {
   for (const close of cleanup.reverse()) await close();
 }

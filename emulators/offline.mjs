@@ -9,7 +9,8 @@ if (process.argv.length > 3) throw new Error("Usage: pnpm qa:offline [scenario.j
 const root = fileURLToPath(new URL("../", import.meta.url));
 const home = mkdtempSync(join(tmpdir(), "autogtm-offline-"));
 const archive = process.argv[2] === "--pages";
-const program = !archive && process.argv[2] ? [process.execPath, join(root, "emulators/scenario.mjs"), resolve(process.argv[2])] :
+const program = process.argv[2] === "--examples" ? [process.execPath, join(root, "emulators/traffic.mjs"), "--examples"] :
+  !archive && process.argv[2] ? [process.execPath, join(root, "emulators/scenario.mjs"), resolve(process.argv[2])] :
   [process.execPath, join(root, "node_modules/vitest/vitest.mjs"), "run", ...(archive ? ["test/lab.test.ts"] : []), "--maxWorkers", "1", "--reporter", "verbose"];
 const browserCache = chromium.executablePath().split(/[/\\]chromium-\d+[/\\]/)[0];
 const env = {

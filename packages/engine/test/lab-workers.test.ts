@@ -56,6 +56,27 @@ test("matches the local HTTP request and response contracts with no provider cre
     synthetic: true, exchanges: 149,
     counts: { professional: 9, threads: 10, pinterest: 10, "page-reels": 15, social: 62, community: 15, boards: 9, apollo: 3, mail: 16 },
   });
+  const output = await execute(process.execPath, [runner, "--examples"], { env: {}, encoding: "utf8" });
+  const dump = S.decodeUnknownSync(S.Struct({ examples: S.Array(S.Struct({
+    service: S.String, scenario: S.String,
+    request: S.Struct({ method: S.String, path: S.String, authenticated: S.Boolean, body: S.Unknown }),
+    response: S.Struct({ status: S.Int, body: S.Unknown }),
+  })) }))(JSON.parse(output.stdout));
+  expect(dump.examples).toHaveLength(149);
+  const sent = dump.examples.find(row => row.request.path === "/gmail/v1/users/me/messages/send");
+  const message = S.decodeUnknownSync(S.Struct({ json: S.Struct({ raw: S.NonEmptyString }) }))(sent?.request.body);
+  expect(Buffer.from(message.json.raw, "base64url").toString("utf8")).toContain("@market.example");
+  expect(sent).toMatchObject({
+    request: { method: "POST", authenticated: true },
+    response: { status: 200, body: { json: { labelIds: ["SENT"] } } },
+  });
+  expect(dump.examples.find(row => row.request.path.startsWith("/video/?"))).toMatchObject({
+    request: { path: "/video/?upload_id={fixture}&upload_token={fixture}" },
+  });
+  expect(dump.examples.find(row => row.scenario === "match/invalid")).toMatchObject({
+    request: { body: { json: { id: "no-such-fixture" } } }, response: { status: 422 },
+  });
+  expect(output.stdout).not.toMatch(/Bearer |OAuth rehearsal-|127\.0\.0\.1:\d+|"(authorization|cookie|password|access_token)"\s*:/i);
 }, 60000);
 
 test("starts every registered HTTP service independently and checks its declared minimum contract", async () => {
