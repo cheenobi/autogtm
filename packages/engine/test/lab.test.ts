@@ -109,7 +109,12 @@ test("opens the offline archive and inspects tags and raw responses with no acti
   await visit(async page => {
     const example = capturePages();
     const stop = lab.observePages(example.record);
-    try { await enter(page, "instagram"); } finally { stop(); }
+    try {
+      await enter(page, "instagram");
+      await enter(page, "alpha-phone");
+      await follow(page, "Open page reference");
+      await follow(page, "Enterprise Edition");
+    } finally { stop(); }
     const body = example.render(false);
     for (const preview of [true, false]) {
       if (preview) await page.goto(archivePrototype);
@@ -120,7 +125,8 @@ test("opens the offline archive and inspects tags and raw responses with no acti
       const site = page.getByRole("combobox", { name: "Workspace" });
       const mode = page.getByRole("combobox", { name: "Inspect" });
       const choices = page.getByRole("combobox", { name: "Captured page" });
-      for (const control of [site, mode, choices]) {
+      const device = page.getByRole("combobox", { name: "Preview size" });
+      for (const control of [site, mode, choices, device]) {
         expect(await control.getAttribute("data-story")).toBe(story);
         expect(await control.getAttribute("data-quint")).toBe("labCommit");
       }
@@ -131,8 +137,14 @@ test("opens the offline archive and inspects tags and raw responses with no acti
       await frame.locator(".ig-post").first().waitFor();
       expect(await frame.locator("body").getAttribute("inert")).toBe("");
       expect(await page.locator("iframe").getAttribute("sandbox")).toBe("");
+      for (const [size, width, height] of [["mobile", 390, 844], ["desktop", 1344, 870]] as const) {
+        await device.selectOption(size);
+        expect(await frame.locator("body").evaluate(() => [window.innerWidth, window.innerHeight])).toEqual([width, height]);
+      }
+      await device.selectOption("auto");
       const code = page.locator("pre");
       await mode.selectOption("tags");
+      expect(await device.isDisabled()).toBe(true);
       expect(await code.innerText()).toContain("article ×");
       expect(await code.innerText()).toContain("body × 1");
       expect(await code.innerText()).toContain('class="ig-post');
@@ -149,6 +161,19 @@ test("opens the offline archive and inspects tags and raw responses with no acti
       await mode.selectOption("preview");
       await frame.locator("h1").filter({ hasText: "Sign in to the lab" }).waitFor();
       expect(await frame.locator("h1").innerText()).toBe("Sign in to the lab");
+      if (!preview) {
+        await site.selectOption("alpha-phone");
+        expect(await choices.locator("option").last().textContent()).toContain("Start the shift");
+        await choices.selectOption({ index: await choices.locator("option").count() - 1 });
+        await frame.locator("section.story.active h2").waitFor();
+        expect(await frame.locator("section.story.active h2").innerText()).toContain("Start the shift");
+        expect(await page.locator("#source").innerText()).toContain("public page");
+        await mode.selectOption("tags");
+        expect(await code.innerText()).toContain("script  2 → 0");
+        expect(await code.innerText()).toContain("Source SHA-256");
+        expect(await code.innerText()).toContain("canvas × 3");
+        expect(await code.innerText()).not.toContain("section  7 →");
+      }
       await page.setViewportSize({ width: 375, height: 812 });
       expect(await page.locator("body").evaluate(el => el.scrollWidth <= window.innerWidth)).toBe(true);
     }
@@ -864,6 +889,12 @@ test("walks the Alpha reference through each device, workflow and role, with loc
     expect(await dialog.getByLabel("Work email").isEditable()).toBe(false);
     expect(await dialog.locator("form").getAttribute("action")).toBeNull();
     expect(await dialog.locator("button:disabled").count()).toBeGreaterThan(0);
+    expect(await dialog.innerText()).toContain("No email will be sent.");
+    await page.setViewportSize({ width: 390, height: 844 });
+    expect(await dialog.getByRole("link", { name: "Review fictional inquiry" }).evaluate(el => {
+      const rect = el.getBoundingClientRect();
+      return rect.height > 0 && rect.bottom <= innerHeight && rect.top >= 0;
+    })).toBe(true);
     await follow(page, "Review fictional inquiry");
     expect(await page.getByRole("button", { name: "Review fixture" }).isVisible()).toBe(true);
     await page.goto(root);
