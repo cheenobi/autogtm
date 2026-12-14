@@ -407,6 +407,72 @@ An absence is unknown until the operator verifies complete source coverage. For 
 - A device-bound private YouTube or TikTok rehearsal requires `simulate-publish PRODUCT` with `id` and a fresh `reading` from the same valid lease. Include `token`, `worker`, `observed`, `online`, `battery` and `temperature` in the reading. Never share a lease token. Refresh the reading after a pause. An expired or challenged lease cannot authorize this step.
 - `--live` uses a separate ledger. The first live open creates a private operator key beside it, or reads an existing private 32-byte file from `AUTOGTM_OPERATOR_KEY_FILE`. Back it up separately. The local operating-system account is the trust boundary. Keep the ledger, key and exports outside shared volumes and source control. This is a single-operator tool. A reviewer label records intent, and the local hash chain detects inconsistent data. Neither supplies independent identity verification or protects against a malicious machine owner.
 
+### Run the launch plan without provider credits
+
+The [offline lab](prototype/lab.html) runs a disposable campaign with synthetic identities, data and receipts. Use it before giving an agent access to a real account. The ordinary `work` and `research` commands above can spend model tokens or read the public internet even in a simulated workspace.
+
+| Command from the repository root | What it exercises |
+| --- | --- |
+| `pnpm qa:offline` | Runs the engine suite with a fresh home, a restricted environment, one test worker and OS network isolation. Includes the browser, contract and agent journeys. |
+| `pnpm qa:offline examples/launch/qa.json` | Walks the real CLI through 20 [saved steps](examples/launch/qa.json) in isolation. It checks refusals, replay, usage, a synthetic email and persisted state between processes. |
+| `pnpm qa:offline examples/launch/qa-measurement.json` | Checks the sample activation experiment, empty ad and retention reports, two reviewed search exports, a stale approval and a comparison across ledger restarts. |
+| `pnpm --silent qa:pages > pages.html` | Runs the browser journeys in network isolation and exports a self-contained [page viewer](prototype/pages.html). Inspect each distinct HTML response, metadata, controls, text and local media. |
+| `pnpm qa:sites` | Opens the local site directory on port 47850 and prints the private service origins. Visit `/coverage` for the interactive plan. Stop the process to discard every lab account and receipt. |
+| `pnpm qa:plan` | Prints the assignment graph, outputs, metrics, limits, routes and evidence grades as JSON. Supply one launch JSON path to inspect a different plan. |
+| `pnpm --silent qa:report > coverage.html` | Exports the [coverage review](prototype/coverage.html) with all three plans as one self-contained, searchable HTML file. |
+| `pnpm qa:workers` | Runs the real task queue and report validation with local Codex and Claude command fixtures. It checks argument formats, input, citations, result files, stdout, invalid reports and unsupported claims. It sends no campaign actions. |
+| `pnpm --silent qa:examples > api.json` | Exports the synthetic request and response values in network isolation after checking every stored contract. |
+| `pnpm qa:contracts` | Compares the real clients' loopback HTTP traffic with the checked-in [structural examples](emulators/traffic.json). No provider key or access token is needed. |
+
+On an enabled Vibestack remote, run these commands normally. The setup phase needs package and tool downloads. The offline test phase on Linux starts a network namespace with only loopback, checks its interfaces, then runs the engine tests. If unprivileged namespaces are unavailable it uses noninteractive sudo for network setup and drops privileges before running the tests. The box needs Chromium, ffmpeg with drawtext and x264, DejaVu Sans and iproute2. The [provisioning step](emulators/provision.sh) installs the media and network tools on a Debian-based box. On macOS the launcher uses the system sandbox. An unsupported host fails closed. The interactive directory is separate from the network-isolated test process. Use the local address printed by the remote runner. The server checks the loopback host and port. Use the same free port locally and remotely.
+
+To try your own flow, copy [the scenario](examples/launch/qa.json) and run `pnpm qa:offline path/to/scenario.json`. Supply a product ID and up to 80 steps using the [allowed CLI commands](emulators/scenario.mjs). Each step has a unique `id`, a `command` and optional JSON `input`. Use `{"$fixture":"launch/product.json"}` for a checked-in example or `{"$from":"note.fingerprint"}` for a scalar from an earlier result. Set `expect` to a map of dotted paths and literal values, or use `refusal` to require a specific rejection. The runner starts with a new disposable ledger and prints only selected observations. Keep inputs fictional.
+
+The [measurement scenario](examples/launch/qa-measurement.json) accepts only the two fictional Search Console CSV files shipped with the project. For these imports, a `$fixture` can also take a `preview` from a prior step and a fictional `reviewer`. The two sample periods show 48 and 24 clicks at 1,200 impressions for the pilot page. Missing pages and unchecked zeros remain unknown. This partial page report gives no property-wide or causal result.
+
+The browser export records HTML and media from the test server only. It excludes cookies, request bodies and headers. Use a Chromium browser with gzip stream support. The preview disables interaction and replaces local media paths with the reviewed bytes. Switch to **HTML response** for the original markup and its SHA-256 digest. A URL can appear at several steps, such as before and after authorization. The export is limited to documents the browser actually reached during this run.
+
+The directory has three launch pages, 45 channel workspaces, Apollo and three public job board workspaces. Some briefs share a destination, including eight Gmail workflows. Use a fresh browser context. Choose **Use fixture account**, approve or refuse the second-device challenge and authorize the fictional app. Access and pending reviews belong to that browser and site. Authorized sessions for the same fictional account see its activity until the lab stops. Open Activity to revise or archive a confirmed browser post on GitHub, Reddit, Telegram or the newsletter workspace, or to update a CRM record. Only the current version can change. Archiving a test ad leaves its spend intact. A refund requires its own action. Test a decline, a missing acknowledgement followed by receipt lookup, a refund, an opt-out and a pending creator upload. No input needs a real password, verification code, card or payment token.
+
+#### Output review
+
+| Plan and audience | Channel assignment | Tasks | Output slots | Evidence to count |
+| --- | --- | ---: | ---: | --- |
+| Alpha Phone contributors | GitHub, Discord, email | 14 | 28 | First reproducible build, recorded as activation |
+| Alpha Phone enthusiasts | YouTube, X, email | 16 | 32 | Completed trial signup |
+| Alpha Phone enterprise | Sales, LinkedIn, email | 15 | 30 | Qualified evaluation meeting |
+| The Network gatherings | Email, events | 14 | 29 | Confirmed, requested invitation |
+| The Network introductions | Email, referral | 13 | 27 | Confirmed, requested invitation. Mutual agreement for an introduction is separate. |
+| Field Notes | 13 channels including research, outreach, video, search and paid distribution | 29 | 58 | The brief names a venue pilot and a paid walk. Meeting and sale are illustrative events pending a metric choice. |
+
+The three briefs use 18 distinct channels. Their 101 tasks require 204 deliverable slots, including repeated evidence, planning, review and measurement work per audience. A slot can be a storyboard, review or checklist. It does not imply a post, a send or a conversion. Across all 45 channel briefs there are 90 assigned outputs with 86 distinct names.
+
+The product-wide daily limits are 100, 50 and 100 worker turns respectively and ten direct sends per product. Actual account health, daily caps, permission and reservations can reduce capacity. All three products have paid spend disarmed. Alpha Phone and The Network have zero paid budgets. Field Notes has conditional caps of $15 per task, $30 per day and $50 per month. None of the three briefs specifies a model budget. The worker tests apply a disposable budget to fictional usage. Synthetic checkout amounts in the lab never arm a launch budget.
+
+[Bench Notes](examples/launch/demo-launch.json) is a separate end-to-end exercise. Run `pnpm qa:plan examples/launch/demo-launch.json` to inspect its ten tasks and twenty outputs. The isolated suite covers a directory search, one simulated Apollo credit, one reviewed email, a positive reply, opt-out, meeting and $450 pilot receipt. That receipt is fictional and excluded from the totals above.
+
+The [first-walk experiment](examples/launch/experiment.json) separately specifies 1,000 eligible accounts per arm, April 1–14, 2030 inclusive, an absolute activation lift of at least two percentage points, a 1% opt-out ceiling and a zero acquisition budget. Assuming one email per eligible account, this needs about 143 sends a day. The ten-send product cap permits at most 140 over fourteen days. The [pilot account](examples/launch/account.json) has an eight-send ceiling and allows five at warm-up day two, with links disabled. At product capacity alone the minimum is 200 days. For a two-week rehearsal, measure delivery and consent separately from lift. For a business experiment, redesign enrollment around eligible, consenting users or extend the window. The [illustrative counts](resources/experiment.json) show 10% and 15% activation with no assignment audit.
+
+The separate [retention example](examples/launch/retention.json) asks for 30% day-seven retention with at least 100 mature signups per monthly cohort. Missing activity is unknown without complete coverage. In the [distribution exercise](examples/launch/distribution.json) a $799 wire exceeds all three product caps. Its quote expires two hours before publication, so submission timing matters too. The $12 Meta placement targets visits and remains disarmed. The [ad statement](examples/launch/ad-results.json) shows $6.57 including fees, 1,346 impressions and 23 link clicks. It does not establish visits or sales. The [outcome example](examples/launch/outcomes.json) uses a separate $24 sale and $4 refund. Keep those figures, the $5 browser purchase and the $450 Bench Notes fixture separate.
+
+Before a pilot, set a denominator, target value, time window and stop condition per hypothesis. A useful contributor denominator is distinct developers who started the build. For enthusiasts use distinct eligible trial visitors. For enterprise use qualified teams contacted. For each invitation cohort use eligible adults with a current, specific request. For Field Notes separate pilot bookings per eligible venue from paid walks per trial participant and reconcile reversals. These are measurement recommendations. No target or spend limit was changed.
+
+#### What the evidence establishes
+
+Event pages use `https://schema.org` as the JSON-LD vocabulary for local event data. The lab makes no request to that host, so the service audit excludes that exact hostname.
+
+The [launch page data](emulators/launch-pages.json) records provenance and source hashes where available. The observed [Alpha homepage](https://alphaphone.dev/) led with Enterprise Edition and exposed an open source route and a project inquiry. The trial signup in the lab is a proposed test path. Count a first build and a booked meeting only with separate evidence. The Network page uses a sanitized local prerender with assistant and SMS links redirected to the lab. Invitation tests require fictional adult eligibility in NYC and current permission, then walk through requested, invited and confirmed. Field Notes is fictional.
+
+The [public element inventory](emulators/public-elements.json) selects evidence from the [shared emulators](emulators/LICENSE.vibestack-emulators) at `64902a6`. The browser tests check selected search or navigation elements for Google, YouTube, Craigslist, LinkedIn and TikTok. The references for Gmail, Instagram, Facebook and X contribute no selectors. The inventory contains no authenticated page data. A few matching elements do not establish layout or flow parity.
+
+The [Grace fixtures](emulators/grace.json) record the pinned source revision, selector references and fictional feed data for Instagram, Facebook and YouTube. The [importer](emulators/import-grace.mjs) reads that revision from a local Grace checkout. The [Grace MIT notice](emulators/LICENSE.grace) is retained. The mail and event markup also adapts fictional Gmail and event fixtures from The Network at `6ebc064c7baeeb648bf6e16cba290ab13761fc37` under its [MIT license](emulators/LICENSE.thenetwork). No external checkout, saved login, private inbox, third-party script or live browser session is required at runtime. Browser routes and controls are local adaptations. Exact provider DOM, layout, mobile variants, current authenticated behavior and future changes remain unverified.
+
+The 182 HTTP exchanges include 149 observations from nine provider fixture groups and 33 from the application itself. The assistant cases exercise discovery, authorization, research, feedback, duplicate submissions and a closed session against a real local MCP endpoint using a throwaway key. The analytics cases check opt-in, withdrawal, repeat views, CTA clicks, conversion signals, a GIF response and a redirect that the client never follows. An open before delivery and a hit after an opt-out cannot add to reported opens.
+
+The API export uses only fictional inputs, including the sample email and test upload bytes. It preserves JSON, form fields, binary content in base64, selected headers and status codes. Generated IDs and timestamps may change across runs. It replaces local service origins with `{service}` and upload capabilities with `{fixture}`. The assistant and analytics cases replace session, review and measurement identifiers with placeholders. Authorization and cookie headers are excluded. Keep the example files fictional.
+
+The HTTP examples record method, route, selected header shapes, request and response types, status and upload handoffs. They omit credentials, upload values, message bytes and identifiers where applicable. Use `pnpm qa:contracts --write` only when deliberately refreshing examples. Inspect the diff and rerun `pnpm qa:contracts`. Local agreement can catch drift between this repository's clients and fixtures. It cannot independently verify a vendor. Keep anonymous job-board evidence separate. Model output quality, consent on a real account, inbox placement, ranking, ad auctions, settlement and real-world conversion all require other evidence.
+
 ### Device inventory and human takeover
 
 For a physical device, set `device:true` and a stable local `deviceId`
@@ -439,6 +505,7 @@ supplied observations and cannot attest the physical identity of a device.
 | threads | THREADS_BASE_URL | 47841 |
 | pinterest | PINS_BASE_URL | 47842 |
 | page-reels | PAGE_REELS_BASE_URL | 47843 |
+| lab | LAB_BASE_URL | 47850 |
 
 Run `node emulators/contract-check.mjs` to exercise the [local service contracts](emulators/contracts.json) against isolated instances. A managed service keeps synthetic state in memory until stopped. The CLI can create disposable services for single calls. Local journeys prove behavior against these contracts. They cannot establish live API parity, actual inbox placement, ranking, auction results or customer demand. See the [emulator review](emulators/research.json).
 

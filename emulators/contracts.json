@@ -2,6 +2,11 @@
   "reviewed": "2026-12-14",
   "scope": "A pass covers the listed fields and local controls on fresh managed processes. Missing required fields fail the check. Additional provider fields remain outside that minimum. Only the three stored public GET shapes have independent observations. No provider traffic, OAuth, publication, email, ad spend or registry stamp.",
   "services": {
+    "lab": {
+      "minimum": "Public directory and report, isolated fixture identity and refused credential input.",
+      "localOnly": "Synthetic profiles, consent, messages, charges and launch results. No live access or parity claim.",
+      "sources": ["spec/engine/index.md", "emulators/launch-pages.json", "emulators/grace.json", "emulators/traffic.json"]
+    },
     "boards": {
       "minimum": "Greenhouse, Lever and Ashby public job lists, nonempty titles, stored JSON shapes, Lever pagination.",
       "localOnly": "Read-only route refusal. Rows and additional pages are fictional. Run board-parity.mjs separately for normalization and empty-array checks.",

@@ -54,7 +54,7 @@ async function managed(name, run) {
 }
 
 async function exchange(port, path, { as, headers, body, method, status = 200, format = "json" }) {
-  requireThat(/^\/[^/\\\s]/.test(path) && !/[\r\n#\\]/.test(path), "invalid local route");
+  requireThat((path === "/" || /^\/[^/\\\s]/.test(path)) && !/[\r\n#\\]/.test(path), "invalid local route");
   const form = body instanceof URLSearchParams;
   const binary = Buffer.isBuffer(body);
   const data = binary ? body : form ? body.toString() : JSON.stringify(body);
@@ -373,7 +373,19 @@ async function marketing(call) {
   requireThat(totals.deliveries === 2 && totals.spentCents === 125 && totals.replies === 1, "duplicate charge or ignored opt-out");
 }
 
-const probes = { boards, apollo, mail, community, social, professional, threads, pinterest, "page-reels": pageReels, marketing };
+// spec/engine/index.md, "Story: Test the marketing plan without provider credits"
+async function lab(call) {
+  const html = {format: "html"};
+  const directory = await call("/", html);
+  requireThat(directory.includes("Choose a test workspace") && directory.includes("/alpha-phone/home"), "missing site catalogue");
+  const page = await call("/instagram/feed", html);
+  requireThat(page.includes("Use fixture account") && !page.includes("<input"), "credential entry on the lab identity page");
+  const report = await call("/coverage", html);
+  requireThat(report.includes("Launch coverage") && report.includes("reel-storyboard"), "missing report");
+  await call("/instagram/access/allow", {...html, body: new URLSearchParams({unexpected: "fixture"}), status: 400});
+}
+
+const probes = { lab, boards, apollo, mail, community, social, professional, threads, pinterest, "page-reels": pageReels, marketing };
 
 async function check(name, probe, entry) {
   const report = {service: name, pass: false, calls: 0, omittedFields: []};

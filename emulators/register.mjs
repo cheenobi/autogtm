@@ -5,7 +5,7 @@ import { surfaces } from "../packages/engine/src/browser-surfaces.ts";
 
 const root = resolve(import.meta.dirname, "..");
 const manifest = loadManifest(root);
-const managed = new Set(["MARKETING_BASE_URL", "APOLLO_BASE_URL", "SOCIAL_BASE_URL", "BOARDS_BASE_URL", "COMMUNITY_BASE_URL", "MAIL_BASE_URL", "THREADS_BASE_URL", "PROFESSIONAL_BASE_URL", "PINS_BASE_URL", "PAGE_REELS_BASE_URL"]);
+const managed = new Set(["MARKETING_BASE_URL", "APOLLO_BASE_URL", "SOCIAL_BASE_URL", "BOARDS_BASE_URL", "COMMUNITY_BASE_URL", "MAIL_BASE_URL", "THREADS_BASE_URL", "PROFESSIONAL_BASE_URL", "PINS_BASE_URL", "PAGE_REELS_BASE_URL", "LAB_BASE_URL"]);
 const sources = "packages/engine/src/";
 const all = readdirSync(resolve(root, sources)).sort();
 const filesFor = prefix => all.filter(name => name.startsWith(prefix) && name.endsWith(".ts")).map(name => sources + name);
@@ -40,6 +40,11 @@ for (const [id, { url }] of surfaces) {
 }
 
 const entries = [
+  entry("lab", "LAB_BASE_URL", [...filesFor("lab"), ...filesFor("effectcraft"), ...pageReels, ...threads, ...professional, ...filesFor("pins"), ...browser, ...social, ...apollo, ...community, ...mail, ...boards,
+    ...["demo-launch", "experiment", "distribution", "retention"].map(name => "examples/launch/" + name + ".json"),
+    "resources/experiment.json", sources + "interfaces.ts", sources + "launch-demo.ts", "resources/strategy/metrics.json", "examples/video/launch.json", "examples/video/page-reel.json", "emulators/grace.json", "emulators/launch-pages.json", "emulators/public-elements.json", "emulators/traffic.json", "prototype/lab.html", "prototype/coverage.html", "resources/strategy/channels.json",
+    ...["alpha-phone", "the-network", "product", "prospect", "account", "apollo"].map(name => "examples/launch/" + name + ".json")],
+    "Synthetic browser journeys and in-process local services. No provider credentials. Local fixtures cannot establish current upstream parity.", 47850),
   entry("marketing", "MARKETING_BASE_URL", browser,
     "Shared browser workflows with isolated accounts and synthetic replies. Use fictional data. Live provider compatibility remains unverified.", 47833),
   entry("apollo", "APOLLO_BASE_URL", apollo,
