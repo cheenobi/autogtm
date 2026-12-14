@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { escapeHtml as html } from "vibestack/emulate";
 import { labCharge } from "../gen/engine.ts";
 import { actions, inboxFor, labStory, landings, launchSites, sites, type Article, type Operation, type Site } from "./lab-catalog.ts";
+import { eventCard, mailFolder } from "./lab-listings.ts";
 import { pinAlt } from "./lab-channels.ts";
 import type { Attachment } from "./lab-media.ts";
 import { detailPath, graceCard } from "./lab-feed.ts";
@@ -61,7 +62,8 @@ export function workspacePage(site: Site, entries: Entry[], content: string) {
     <h1>${html(site.label)}</h1><nav aria-label="Workspace">
     ${link(root + site.home, "Home")}${inbox}${link(root + "activity", "Activity")}
     ${site.operations.includes("save") ? link(root + "saved", "Saved") : ""}
-    ${site.section === "Mail" ? link(root + "drafts", "Drafts (" + drafts + ")") : ""}
+    ${site.section === "Mail" ? `<div class="toolbar"><form action="${root}compose/draft"><button id="compose-btn" gh="cm" ${bind("labCommit")}>Compose</button></form>
+      <div class="nav-pills">${link(root + "drafts", "Drafts (" + drafts + ")")} ${link(root + "sent", "Sent")}</div></div>` : ""}
     ${site.section === "Ads" || site.id === "newswire" || site.id === "field-notes" ? link(root + "billing", "Billing", "labCharge") : ""}
     ${form(site, "access/expire", "Sign out", "labAccess")}</nav>
     <div class="layout"><section>${content}</section>
@@ -82,17 +84,19 @@ function card(site: Site, item: Article, detail: boolean, entries: Entry[]) {
   const comments = entries.toReversed().filter(entry => entry.packet.kind === "comment" && entry.packet.target === item.id && entry.result.state === "confirmed")
     .map(entry => entry.packet.body);
   if (site.operations.includes("save")) return graceCard(site, item, detail, entries, comments);
+  const heading = `<h3><a id="title-${html(item.slug)}" href="${href}" ${bind("labCommit")}>${html(item.title)}</a></h3>`;
+  const thread = detail ? [...item.comments, ...comments].map(body => `<blockquote>${html(body)}</blockquote>`).join("") : "";
+  if (site.operations.includes("rsvp")) return eventCard(site, item, entries, detail, heading, thread + controls);
   return `<article data-post-id="${html(item.id)}" class="item">
     <p class="eyebrow">${html(item.author)}</p>${item.image ? `<img alt="${html(item.title)}" src="${html(item.image)}">` : ""}
-    <h3><a id="title-${html(item.slug)}" href="${href}" ${bind("labCommit")}>${html(item.title)}</a></h3>
-    <p class="copy">${html(item.body)}</p>${detail ? [...item.comments, ...comments].map(body => `<blockquote>${html(body)}</blockquote>`).join("") : ""}
+    ${heading}<p class="copy">${html(item.body)}</p>${thread}
     <div class="row">${controls}${site.id === "apollo" ? composeLink(site, "match", item.id) : ""}</div></article>`;
 }
 
 export function feedPage(site: Site, articles: readonly Article[], entries: Entry[], search: string, detail: boolean) {
   const searchLabel = site.id === "instagram" ? "Search input" : site.id === "facebook" ? "Search Facebook" : "Search";
   const matching = articles.filter(row => [row.author, row.title, row.body].join(" ").toLowerCase().includes(search.toLowerCase()));
-  const tools = site.operations.filter(name => !["research", "reply", "match", "comment", "like", "save"].includes(name));
+  const tools = site.operations.filter(name => !["research", "reply", "match", "comment", "like", "save", "rsvp"].includes(name));
   const cards = matching.map(item => card(site, item, detail, entries)).join("") || '<p role="status">No matching records</p>';
   const feed = site.id === "youtube" && !detail ? `<ytd-browse page-subtype="home"><ytd-rich-grid-renderer>${cards}</ytd-rich-grid-renderer></ytd-browse>` : cards;
   return `<form role="search" action="/${site.id}/${site.home}"><label>${searchLabel}
@@ -121,9 +125,11 @@ export function composePage(site: Site, kind: Operation, target: string, asset?:
   const options = kind === "message" ? ["positive", "stop", "negative", "bounce", "silent", "reject", "timeout"] :
     kind === "send" ? ["silent", "positive", "stop"] : ["silent", "timeout"];
   const field = kind === "match" ? "<p>One simulated credit. No personal email or phone enrichment.</p>" :
-    `<label>${html(heading)}<textarea name="body" id="${site.id === "youtube" && kind === "comment" ? "comment-input" : "copy"}" maxlength="5000" required>${html(copy)}</textarea></label>`;
-  const fields = `${hidden("target", target)}<p>Destination · ${html(target)}</p>
-    ${title ? `<label>${mail ? "Subject" : "Title"}<input name="subject" maxlength="100" value="Market workshop" required></label>` : ""}
+    `<label>${html(heading)}<textarea name="body" ${mail ? 'aria-label="Message Body" role="textbox"' : ""} id="${site.id === "youtube" && kind === "comment" ? "comment-input" : "copy"}" maxlength="5000" required>${html(copy)}</textarea></label>`;
+  const destination = mail ? `<label>To<input type="text" name="target" readonly value="${html(target)}" aria-label="To recipients"></label>`
+    : hidden("target", target) + `<p>Destination · ${html(target)}</p>`;
+  const fields = `${destination}
+    ${title ? `<label>${mail ? "Subject" : "Title"}<input name="${mail ? "subjectbox" : "subject"}" maxlength="100" value="Market workshop" required></label>` : ""}
     ${asset ? hidden("asset", asset.hash) + showAsset(site, asset) : ""}
     ${asset && site.id === "pinterest" ? `<p>Board 501 · Field Notes · ${pinAlt}</p>` : ""}
     ${asset && site.id === "tiktok" ? "<p>Only the video goes to the simulated creator inbox. Add the caption during creator review.</p>" : ""}
@@ -131,13 +137,13 @@ export function composePage(site: Site, kind: Operation, target: string, asset?:
     ${field}${paid(site, kind) ? '<label>Maximum USD cents<input name="amount" value="500" type="number" min="1" max="100000" required></label>' : ""}
     ${kind === "message" || kind === "send" || paid(site, kind) ? `<label>Test response<select name="scenario">
     ${options.map(name => "<option>" + name + "</option>").join("")}</select></label>` : ""}`;
-  return `<article><h2>${actions[kind]}</h2>${form(site, "review/" + kind, "Review fixture", "labCommit", fields)}</article>`;
+  return `<article ${mail ? 'role="dialog" aria-label="New Message" id="compose-host"' : ""}><h2>${actions[kind]}</h2>${form(site, "review/" + kind, "Review fixture", "labCommit", fields)}</article>`;
 }
 
 export function reviewPage(site: Site, packet: Packet) {
   const amount = packet.amountCents ?? 0;
   const key = hidden("id", packet.id);
-  const name = packet.kind === "like" || packet.kind === "save" ? packet.body : actions[packet.kind];
+  const name = packet.kind === "rsvp" || packet.kind === "like" || packet.kind === "save" ? packet.body : actions[packet.kind];
   return `<article><h2>Review · ${html(name)}</h2><p>${html(packet.target)} · ${html(packet.subject ?? "")}</p>
     ${showAsset(site, packet.asset)}<p class="copy">${html(packet.body)}</p>
     ${amount ? `<p class="warn">Fixture wallet · ${amount} USD cents · No money will move.</p>` : ""}
@@ -153,6 +159,7 @@ export function resultPage(site: Site, entry: Entry) {
     `<img src="${html(result.preview)}" alt="Generated fixture">` : `<video controls src="${html(result.preview)}"></video>`) : "";
   return `<article data-id="${html(packet.id)}" data-state="${result.state}"><h2>${actions[packet.kind]}</h2>
     <p role="status">${refunded ? "Refunded" : result.state} · ${html(result.text)}</p><p class="copy">${html(packet.body)}</p>
+    ${site.section === "Mail" ? `<p>${html(packet.subject ?? "")} · ${html(packet.target)}</p>${result.reply ? `<blockquote>${html(result.reply)}</blockquote>` : ""}` : ""}
     ${result.outcome ? outcomeTable(result.outcome) : ""}
     ${showAsset(site, packet.asset)}${preview}<output aria-label="Receipt">${html(result.receipt ?? "")}</output>
     ${result.metrics || result.spend || result.reel ? `<p>${html(JSON.stringify(result.metrics ?? result.spend ?? result.reel))}</p>` : ""}
@@ -174,6 +181,7 @@ export function inboxPage(site: Site, entries: Entry[]) {
     return messages;
   });
   return `<section class="chat" aria-label="Inbox"><h2>Inbox</h2>
+    ${site.section === "Mail" ? mailFolder(site, "inbox", entries) : ""}
     <article><p>Maya · Can you share the workshop time?</p>${composeLink(site, "reply", "", "Reply to Maya")}</article>${rows.join("")}</section>`;
 }
 

@@ -10,6 +10,7 @@ import {
   accessPage, charged, composePage, directory, documentPage, feedPage, inboxPage,
   landingPage, launchCompose, paid, resultPage, reviewPage, workspacePage,
 } from "./lab-pages.ts";
+import { booking, mailFolder } from "./lab-listings.ts";
 import { detailPath, reaction, selected } from "./lab-feed.ts";
 import { goalFor, launchCopy } from "./lab-launch.ts";
 import { reportPage, reportScript } from "./lab-report.ts";
@@ -90,7 +91,7 @@ function destination(site: Site, kind: Operation) {
 }
 
 function targetFor(site: Site, state: State, kind: Operation, target: string) {
-  if (kind === "match" || kind === "comment" || kind === "like" || kind === "save") {
+  if (kind === "match" || kind === "rsvp" || kind === "comment" || kind === "like" || kind === "save") {
     check(state.articles?.some(row => row.id === target));
     return;
   }
@@ -117,17 +118,19 @@ function readPacket(site: Site, state: State, kind: Operation, data: URLSearchPa
   const comment = targetFor(site, state, kind, target);
   const payment = paid(site, kind);
   const title = site.section === "Mail" || (["youtube", "pinterest"].includes(site.id) && kind === "post");
-  const fields = ["target", ...(kind === "match" ? [] : ["body"]), ...(title ? ["subject"] : []),
+  const subjectKey = site.section === "Mail" ? "subjectbox" : "subject";
+  const fields = ["target", ...(kind === "match" ? [] : ["body"]), ...(title ? [subjectKey] : []),
     ...(asset ? ["asset"] : []), ...(payment ? ["amount"] : []),
     ...(payment || kind === "message" || kind === "send" ? ["scenario"] : [])];
   check(!asset || data.get("asset") === asset.hash);
   check(fields.length === data.size && fields.every(name => data.has(name)));
   const body = kind === "match" ? "Match one fictional business profile" : data.get("body")?.replaceAll("\r\n", "\n").trim();
-  const subject = data.get("subject")?.trim();
+  const subject = data.get(subjectKey)?.trim();
   const amount = data.get("amount");
   const amountCents = Number(amount);
   const scenario = scenarios.find(name => name === (data.get("scenario") ?? "silent"));
   check(body && body.length <= 5000 && !body.includes("\0") && (!title || (subject && subject.length <= 100 && !/[\p{Cc}]/u.test(subject))));
+  if (kind === "rsvp") check(body === booking(state.entries, target));
   if (kind === "like" || kind === "save") check(body === reaction(state.entries, target, kind));
   check(!payment || (amount && /^[1-9]\d{0,5}$/.test(amount) && amountCents <= 100000));
   if (kind === "send") check(scenario === "silent" || scenario === "positive" || scenario === "stop");
@@ -137,6 +140,7 @@ function readPacket(site: Site, state: State, kind: Operation, data: URLSearchPa
 }
 
 function blocked(state: State, packet: Packet) {
+  if (packet.kind === "rsvp") return packet.body !== booking(state.entries, packet.target);
   if (packet.kind === "like" || packet.kind === "save") return packet.body !== reaction(state.entries, packet.target, packet.kind);
   return (["message", "reply", "draft", "send"].includes(packet.kind) && state.stopped.has(packet.target)) ||
     Boolean(packet.comment && (!packet.comment.canReply || packet.comment.suppressed));
@@ -150,7 +154,7 @@ async function commit(site: Site, state: State, access: Access, services: LabSer
   delete access.review;
   const entry: Entry = { packet, result: { state: "uncertain", text: "Awaiting acknowledgement" }, refunded: false };
   state.entries.unshift(entry);
-  if (packet.kind === "like" || packet.kind === "save") {
+  if (packet.kind === "rsvp" || packet.kind === "like" || packet.kind === "save") {
     entry.result = { state: "confirmed", text: packet.body + " · local feed only", receipt: "fixture-" + key };
     return;
   }
@@ -224,9 +228,13 @@ async function view(site: Site, state: State, access: Access, route: string, que
     check(row);
     return resultPage(site, row);
   }
-  if (route === "activity" || (route === "drafts" && site.section === "Mail") ||
+  if (site.section === "Mail" && (route === "sent" || route === "drafts")) {
+    check(!query.size);
+    return mailFolder(site, route, entries);
+  }
+  if (route === "activity" ||
     (route === "billing" && (site.section === "Ads" || site.id === "newswire" || site.id === "field-notes"))) {
-    const rows = entries.filter(row => route === "activity" || (route === "drafts" ? row.result.state === "draft" : row.packet.amountCents));
+    const rows = entries.filter(row => route === "activity" || row.packet.amountCents);
     return rows.map(row => resultPage(site, row)).join("") || "<p>No activity yet</p>";
   }
   if (site.section === "Launch") {
@@ -235,7 +243,7 @@ async function view(site: Site, state: State, access: Access, route: string, que
   }
   state.articles ??= await services.articles(site);
   if (route.startsWith("compose/")) {
-    const kind = site.operations.find(name => route === "compose/" + name && !["research", "like", "save"].includes(name));
+    const kind = site.operations.find(name => route === "compose/" + name && !["research", "like", "save", "rsvp"].includes(name));
     check(kind && (query.size === 0 || (query.size === 1 && query.has("target"))));
     const target = query.get("target") ?? destination(site, kind);
     targetFor(site, state, kind, target);
@@ -310,7 +318,7 @@ async function serve(req: IncomingMessage, res: ServerResponse, services: LabSer
       const kind = site.operations.find(name => route === "review/" + name && name !== "research");
       check(kind);
       const packet = readPacket(site, state, kind, data, await services.media.attachment(site.id, kind));
-      if (blocked(state, packet) && (kind === "like" || kind === "save")) return send(res, documentPage("Changed", '<h1 role="alert">Review the current reaction</h1>'), 409);
+      if (blocked(state, packet) && (kind === "like" || kind === "save" || kind === "rsvp")) return send(res, documentPage("Changed", '<h1 role="alert">Review the current reaction</h1>'), 409);
       if (blocked(state, packet)) return send(res, documentPage("Stopped", '<h1 role="alert">Recipient unsubscribed</h1>'), 403);
       access.review = packet;
       return redirect(res, site, "review");

@@ -8,7 +8,8 @@ import { startBrowserEmulator } from "./browser-emulator.ts";
 import { openRehearsal, type BrowserAction } from "./browser.ts";
 import { seedCommunityPost, startCommunityEmulator } from "./community-emulator.ts";
 import { pullCommunity, replyCommunity, type CommunityComment } from "./community.ts";
-import { fixtureArticles, type Article, type Operation, type Site } from "./lab-catalog.ts";
+import { workspaceExamples } from "./lab-listings.ts";
+import { grace, type Article, type Operation, type Site } from "./lab-catalog.ts";
 import { reviewedPost, reviewedMail } from "./lab-channels.ts";
 import { labMedia, type Attachment } from "./lab-media.ts";
 import { launchJourneys } from "./lab-launch.ts";
@@ -87,7 +88,7 @@ export async function startLabServices() {
         return rows.map(row => ({ id: row.id, slug: row.id, title: row.name, body: row.title,
           author: row.company, image: "", comments: [] }));
       }
-      return fixtureArticles(site);
+      return grace.get(site.id) ?? workspaceExamples(site);
     }
 
     async function published(channel: string, receipt: string): Promise<Result> {

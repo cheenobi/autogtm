@@ -77,6 +77,10 @@ test("the standalone prototype previews account, review and checkout", async () 
       await activate(page.getByText(name, { exact: true }), action);
     }
     expect(await page.getByRole("status").innerText()).toContain("500 cents");
+    await activate(page.getByText("Preview mailbox", { exact: true }), "labCommit");
+    expect(await page.locator("#mail-rows .zA .bog").innerText()).toBe("Saturday market pilot");
+    await activate(page.getByText("Preview registration", { exact: true }), "labCommit");
+    expect(await page.locator("[data-event-id=workshop]").innerText()).toContain("restores the original capacity");
     await activate(page.getByText("Preview outcome reporting", { exact: true }), "labCommit");
     expect(await page.getByText(/separate meeting receipt/).isVisible()).toBe(true);
   });
@@ -506,6 +510,63 @@ test("verifies a local Gmail Sent thread and enforces STOP across drafts and bro
       await follow(page, name);
       await press(page, "Review fixture");
       expect(await page.getByRole("alert").innerText()).toContain("unsubscribed");
+    }
+  });
+});
+
+test("opens a distinct Gmail draft, sees it after reload and keeps it outside Sent", { timeout: 60000 }, async () => {
+  await visit(async page => {
+    await enter(page, "press");
+    await follow(page, "Inbox");
+    const table = page.getByRole("table", { name: "inbox threads" });
+    expect(await table.locator('tr.zA[data-legacy-thread-id="workshop"] .yW span').getAttribute("email")).toBe("mira@market.example");
+    await follow(page, "Neighborhood stories this week");
+    expect(await page.getByRole("feed").innerText()).toContain("culture desk");
+    await press(page, "Compose");
+    const composer = page.getByRole("dialog", { name: "New Message" });
+    const recipients = composer.getByLabel("To recipients");
+    expect(await recipients.inputValue()).toBe("mira@market.example");
+    expect(await recipients.isEditable()).toBe(false);
+    await composer.locator("input[name=subjectbox]").fill("Arts column reporting sample");
+    await composer.getByRole("textbox", { name: "Message Body" }).fill(
+      "Here is the requested market preview.\n\nField Notes\n100 Example Plaza, Brooklyn NY 11201\nReply STOP to opt out.");
+    await press(page, "Review fixture");
+    expect(await page.getByRole("article").innerText()).toContain("Arts column reporting sample");
+    await press(page, "Save draft");
+    const id = await page.locator("article[data-state=draft]").getAttribute("data-id");
+    await activate(page.getByRole("link", { name: /^Drafts \(\d+\)$/ }), "labCommit");
+    await page.reload();
+    const saved = page.locator('tr[data-legacy-thread-id="' + id + '"]');
+    expect(await saved.locator(".bog").innerText()).toBe("Arts column reporting sample");
+    await follow(page, "Arts column reporting sample");
+    expect(await page.locator("[data-state=draft]").innerText()).toContain("Unsent Gmail draft");
+    await follow(page, "Sent");
+    expect(await saved.count()).toBe(0);
+  });
+});
+
+test.each(["community", "events"])("preserves event metadata and confirms and cancels one place in %s", { timeout: 60000 }, async id => {
+  await visit(async page => {
+    await enter(page, id);
+    const event = page.locator('article[data-event-id="workshop"]');
+    const title = await event.getByRole("heading").innerText();
+    const data = await event.locator('script[type="application/ld+json"]').textContent();
+    expect(JSON.parse(data ?? "")).toMatchObject({
+      "@type": "Event", name: title, startDate: "2027-01-16T15:00:00.000Z", isAccessibleForFree: true,
+      location: { "@type": "Place", address: { "@type": "PostalAddress" } },
+    });
+    expect(await event.getAttribute("data-audience")).toBe("adult");
+    await follow(page, title);
+    const detail = page.url();
+    expect(await event.innerText()).toContain("8 of 12");
+    for (const [label, count] of [["Reserve a place", "9 of 12"], ["Cancel my place", "8 of 12"]]) {
+      await press(page, label);
+      await press(page, label);
+      expect(await page.locator("article[data-state]").getAttribute("data-state")).toBe("confirmed");
+      await page.goto(detail);
+      await page.reload();
+      expect(await event.innerText()).toContain(count);
+      expect(await event.locator('script[type="application/ld+json"]').textContent()).toBe(data);
     }
   });
 });

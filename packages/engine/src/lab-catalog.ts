@@ -14,7 +14,7 @@ export const outcomeActions = {
 export type Goal = keyof typeof outcomeActions;
 export const actions = {
   ...outcomeActions,
-  like: "Like", save: "Save",
+  like: "Like", save: "Save", rsvp: "Reserve a place",
   post: "Publish post", clip: "Publish video", send: "Submit test email", reel: "Share Reel", comment: "Post comment", message: "Send message",
   reply: "Send reply", draft: "Save draft", submit: "Submit for review", ad: "Place test ad",
   record: "Save record", generate: "Generate preview", match: "Match person", research: "Search",
@@ -70,6 +70,7 @@ function add(section: string, id: string, home: string, prompt: string, ...opera
   ]).get(id);
   requireThat(label && !sites.has(id) && operations.length > 0, "Unexpected lab surface " + id);
   if (grace.has(id)) operations.push("like", "save");
+  if (id === "events" || id === "community") operations.push("rsvp");
   sites.set(id, { id, label, home, prompt, section, operations,
     title: brief?.title ?? prompt, deliverables: brief?.deliverables ?? [], metrics: brief?.metrics ?? [] });
 }
@@ -130,23 +131,4 @@ export function inboxFor(site: Site) {
     case "x": return "messages";
     default: return site.section === "Mail" ? "mail/u/0/inbox" : "inbox";
   }
-}
-
-export function fixtureArticles(site: Site): readonly Article[] {
-  const brief = site.title;
-  const topic = new Map([
-    ["hackernews", "Show HN · Read the submission guidelines before sharing a demo. No automated participation."],
-    ["craigslist", "Brooklyn · Three venue listings this week. Aggregate totals only."],
-    ["aeo", "Field Notes offers a Brooklyn market audio walk. Source [1] field-notes.example/pilot"],
-    ["seo", "field-notes.example/pilot · Excluded by noindex · 0 search impressions"],
-    ["research", "Field Notes venue pilot · Venues can host a recorded tour of the stalls in their market."],
-    ["crm", "Maya Ortiz · Venue coordinator · Requested a Saturday pilot · Next step is a call."],
-    ["github", "First Android build · Reproduce the emulator setup and report the build result."],
-    ["events", "Saturday market walk · Brooklyn · Four places available · Registration required."],
-  ]).get(site.id);
-  return grace.get(site.id) ?? [{
-    id: "workshop", slug: "workshop", author: "Maya Ortiz", title: brief,
-    body: topic ?? "Our market workshop opens on Saturday. Can you share a short example for a small team?",
-    image: "", comments: [],
-  }];
 }

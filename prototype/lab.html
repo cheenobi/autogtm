@@ -44,6 +44,12 @@ textarea{resize:vertical;min-height:9rem}output{font: .87rem/1.45 ui-monospace,m
 .network-page{background:#fff;--ink:#141414;color:#141414}.network-page header,.network-page header a,.network-page header a:visited{background:white;color:#151515}
 .network-page main{padding:0;margin:1.4rem 0}.network-page nav a,.network-page .mt-7 a{display:inline-flex;align-items:center;justify-content:center;min-height:2.75rem;border-radius:.625rem;border:1px solid #c8ccd1;padding:.55rem .75rem;text-decoration:none}
 .network-page footer,.network-page .mt-7{display:flex;gap:1rem;margin:1.3rem 0}.network-page mark{background:#fcf195}.network-page #policy{font-size:.88rem;color:#555}
+.toolbar,.nav-pills{display:flex;gap:.65rem;align-items:center;flex-wrap:wrap}.mail-card{background:white;border:1px solid var(--line);border-radius:1rem;padding:.7rem}
+#mail-rows{border-collapse:collapse;table-layout:fixed}#mail-rows .yW{width:23%;font-weight:680}#mail-rows .xW{width:4rem;text-align:right;font-size:.8rem}
+#mail-rows td{padding:.8rem .5rem;overflow-wrap:anywhere}#mail-rows .bog{font-weight:700}#mail-rows .y2{color:#536479}
+#compose-host{padding-top:0;overflow:hidden;box-shadow:0 1rem 2rem #12224410}#compose-host h2{background:#eaf1fa;padding:.85rem 1.5rem;margin:0 -1.5rem 1rem;color:#1c3756}
+#compose-host input[readonly]{background:#f3f5f9}#compose-host textarea{min-height:13rem}.meta{color:#45606c}
+[data-event-id]{border-top:.3rem solid #df8648}[data-event-id] time{display:inline-block;color:#834824;font-weight:650;margin-bottom:1rem}
 fieldset{border:1px solid var(--line);border-radius:.6rem}fieldset label{display:flex;align-items:center;gap:.7rem}input[type=checkbox]{width:1.3rem;height:1.3rem}
 table{width:100%;margin:.7rem 0}th,td{text-align:left;padding:.3rem;border-bottom:1px solid var(--line)}
 </style>
@@ -61,6 +67,13 @@ table{width:100%;margin:.7rem 0}th,td{text-align:left;padding:.3rem;border-botto
 <details><summary data-story='spec/engine/index.md, "Story: Test the marketing plan without provider credits"' data-quint="labCharge">Preview checkout</summary>
 <p role="status">Test balance · 500 cents available</p>
 </details></details></details>
+<details><summary data-story='spec/engine/index.md, "Story: Test the marketing plan without provider credits"' data-quint="labCommit">Preview mailbox</summary>
+<div class="mail-card"><table id="mail-rows" aria-label="inbox threads"><tbody><tr class="zA" role="row" data-legacy-thread-id="workshop">
+<td class="yW"><span email="mira@market.example">Mira Demo</span></td><td><span class="bog">Saturday market pilot</span></td><td class="xW">Now</td>
+</tr></tbody></table></div></details>
+<details><summary data-story='spec/engine/index.md, "Story: Test the marketing plan without provider credits"' data-quint="labCommit">Preview registration</summary>
+<article data-event-id="workshop" data-audience="adult" data-vetted-all-ages="false"><h2>Saturday market walk</h2>
+<p>Reserve a place for one fictional adult. Cancelling restores the original capacity.</p></article></details>
 <details><summary data-story='spec/engine/index.md, "Story: Test the marketing plan without provider credits"' data-quint="labCommit">Preview outcome reporting</summary>
 <p>Alpha Phone · Enterprise evaluation</p>
 <p>Delivering the pilot plan counts as zero meetings. A separate meeting receipt adds one enterprise outcome.</p>
