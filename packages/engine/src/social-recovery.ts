@@ -95,6 +95,11 @@ export async function readSocial(workspace:Workspace, productId:string, value:un
       distinctXPost(tables,input.id,input.postId);
       tables.actions.put(input.id,{...current,receipt:published,result:published},at,"verified legacy X post "+fingerprint(reviewer));
     }
+    const resolved = tables.actions.get(input.id);
+    if (!attested && !resolved.mediaAttestation && resolved.confirmation !== "provider") {
+      requireThat(resolved.state.phase === "Confirmed" && resolved.receipt === published, "Receipt changed during verification");
+      tables.actions.put(input.id, { ...resolved, confirmation:"provider" }, at, "independently verified social receipt");
+    }
     if (attested) {
       requireThat("assetHash" in input && input.assetHash && input.assetHash === packet.assetHash,"Original asset attestation required");
       const mediaAttestation = {at,reviewer,assetHash:input.assetHash};

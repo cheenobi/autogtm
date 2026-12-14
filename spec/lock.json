@@ -330,6 +330,10 @@
         "2135fe56fc6c",
         "2df9bae41945"
       ],
+      "Story: Research markets and search visibility / Review owned Search Console page exports": [
+        "2c9e71044206",
+        "f4af0477e1f2"
+      ],
       "Story: Research markets and search visibility / Shortlist companies from current first-party observations": [
         "73ed786a8a60",
         "87a2963fc156"
@@ -432,6 +436,10 @@
       "Story: Review one exact action before release / Claim a reviewed action once and reconcile uncertainty": [
         "9558773bc788",
         "851c8e6d8673"
+      ],
+      "Story: Review one exact action before release / Identify the execution route and evidence for each action": [
+        "50ae28a46c2f",
+        "008217f7586a"
       ],
       "Story: Review one exact action before release / Review a reserved packet in a private browser": [
         "0bf9d9364d9b",
@@ -622,6 +630,11 @@
       "Story: Publish reviewed social content and reconcile delivery / Respond once to a verified comment on a confirmed publication": [
         "47cc3dde6b23",
         "028fb0193e60"
+      ],
+      "Story: Publish reviewed social content and reconcile delivery / Triage owner exports without dispatching a response": [
+        "225a97b6337e",
+        "8670e6cb78aa",
+        "93336dd99efe"
       ],
       "Story: Publish reviewed social content and reconcile delivery / Verify a single original video on X": [
         "2ead6c613aa4",

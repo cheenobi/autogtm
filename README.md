@@ -21,6 +21,12 @@ AutoGTM runs from the command line. Pick one goal per product brief, then give a
 
 The demos use fictional contacts and simulated receipts. None requires a provider token. The live capability matrix, supported workflows, known gaps and external account requirements are below.
 
+### Choose an interface and verify a result
+
+Run `pnpm -s gtm interfaces` for the channel catalogue, or `pnpm -s gtm channels tiktok` for one channel. The catalogue describes the supported commands, human steps and local test services. It does not inspect your accounts. Use `channels` alone for the original strategy list.
+
+An explicit public read or CLI worker can still use the network in a simulation. Outgoing rehearsal messages and placements remain local. Inspect the action route in the preview, schedule, agenda and dashboard. A browser rehearsal, simulated provider response, human attestation, Gmail Sent copy and real provider receipt establish different things. Older records without source information are labelled accordingly. Check the provider's history before resolving an outstanding reservation.
+
 ## Run a launch
 
 Start with Node 26, pnpm 10.24, Chromium and FFmpeg with ffprobe, libx264, drawtext and a TrueType font. On a fresh checkout run the following from the repository root.
@@ -194,6 +200,12 @@ Connect a trusted client with `tools PRODUCT REVIEW_ID`. For HTTP, supply the pi
 
 Run `discovery field-notes @examples/launch/discovery.json` to compare two offline revisions. For a real public read use `{"url":"https://your-product.example/","intent":"public-read","topics":["your topic"]}` with a URL on the active product origin. Review [the checks and sources](resources/discovery.json). Fix observed indexing restrictions, canonical or structured-data errors before editorial issues. Inspect headings, internal links and answer citations. Use `visibility` separately for real search or AI answer observations. An improved page does not establish that it ranked or was cited.
 
+### Compare Google Search and generative AI performance
+
+Use `search-performance PRODUCT` for reviewed evidence from [Search Console's Pages exports](resources/search-performance.json). Try `search-performance field-notes @examples/launch/search-performance-before.json` and the [second period](examples/launch/search-performance-after.json). Inspect the property, filters, source proof, Pacific dates, coverage and unavailable fields, then add the exact preview digest and reviewer alias to each input. Use `{"op":"compare","previous":"OLDER_RECEIPT","current":"NEWER_RECEIPT"}` to prioritize page checks across equal, final periods.
+
+Google's [generative AI report](https://support.google.com/webmasters/answer/16984139?hl=en) describes clicks and impressions from Search features such as AI Overviews and AI Mode. It does not measure the Gemini app or other answer engines. Keep each report separate. [Report downloads](https://support.google.com/webmasters/answer/12919797?hl=en) can truncate tables and encode unavailable cells as zero. Check zeroes in the interface, keep missing rows unknown and use the original property totals. An export cannot prove why traffic changed.
+
 ### Build a qualified list
 
 To review a public contact route at an organization, try `organization-routes field-notes @examples/launch/organization-routes.json`. Use the [route contract](resources/organization-routes.json) to select the exact public role inbox, form, phone or organization profile on a single reviewed first-party page. Refreshing invalidates the prior selection even when the refresh fails. A private operator report can contain public business addresses. Selecting a route creates no contact, permission or message. Saved HTML is for simulation only.
@@ -331,6 +343,12 @@ In a private simulation the provider state follows the action in SQLite. Run `si
 Use `video-insights PRODUCT` to list eligible publications. Map one private creator export to the [review format](resources/video-insights.json), using the fictional [YouTube](examples/video/insights-youtube.json) or [Facebook](examples/video/insights-facebook.json) example. Preview with `video-insights PRODUCT @INPUT`. Check the source digest, corrected totals, observed time, account and media matches. Repeat with the exact preview and a reviewer alias to record all rows together. Impressions, plays, views, completions, watch time and average percentage viewed remain separate. Replays can take the average above 100%. The reviewer attests to the source export.
 
 Use `video-report PRODUCT` with optional `asset`, `channel` or `campaign` filters. Compare actual reviewed digests across publications. The report preserves signed changes, unknown metrics, corrected totals, costs and attributable revenue after refunds. It compares rates only for matching contexts with sufficient known denominators. A high observed rate alone cannot prove the edit caused an improvement.
+
+### Review a comment export
+
+Use `social-triage PRODUCT` for eligible confirmed posts. For [private owner exports](resources/social/triage.json) from X, TikTok, Facebook, Threads, LinkedIn, Mastodon, Bluesky or Pinterest, pass the exact selection in `social-triage PRODUCT @private.json`. Preview the batch and confirm the scope, counts and digest before committing. Review edits and refusals before replying on the original service. Record a reply or dismissal with its own evidence. Link an existing profile only after checking the author separately. This queue creates no outbound requests or contacts.
+
+Keep YouTube and Instagram on their native `community-pull` route. Local decisions on other networks remain separate from platform metrics and direct outreach responses. An operator confirmation alone cannot qualify a post for an owner export.
 
 ### Decide whether to expand an experiment
 

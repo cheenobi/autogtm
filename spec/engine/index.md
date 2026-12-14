@@ -218,6 +218,69 @@ pure def lawNoTrendAcrossMissingEvidence(sameQuery: bool, previousAvailable: boo
   not(visibilityComparable(sameQuery, previousAvailable, false, previousAt, currentAt))
 ```
 
+### Review owned Search Console page exports
+
+Import only the verified owner's reviewed public Pages table from
+Google Search Console, bound to the exact product, current brief,
+owned HTTPS prefix, report, type, country, device, inclusive Pacific
+dates, export date, completeness and finality. Keep private filters,
+query rows, credentials, personal paths and property charts out. Require
+an exact preview, distinct owner evidence and the stable local CSV
+digest. Reject replays. Preserve history when fresh evidence corrects
+the latest period with a material change. Never overwrite an observation.
+
+Keep ordinary Web Search and Google Search's Generative AI report
+separate. The second includes AI Overviews and AI Mode, without
+establishing a specific feature, query, rank, mention, citation or cause.
+Never add or subtract the two reports, or sum pages into a property
+total. One export contains up to 1,000 rows. Label capped exports
+and partial tables. A missing page or value is unknown. Treat exported
+zeroes as unknown unless the owner checked that page and measure.
+Calculate click-through only from known clicks and positive impressions.
+
+Compare only the same page under identical report conditions across
+two final, non-overlapping Pacific periods of equal day count. Display
+only changes with evidence at both ends. Prioritize observed click and
+impression losses for a human review of public pages. Never infer a
+ranking change, cause, business outcome or instruction to publish.
+
+```quint
+pure def consoleReview(active: bool, owner: bool, pages: bool, rows: int, closed: bool): bool =
+  active and owner and pages and rows > 0 and rows <= 1000 and closed
+
+pure def lawNoPropertyChart(owner: bool, rows: int): bool =
+  not(consoleReview(true, owner, false, rows, true))
+
+pure def consoleValue(reportedValue: int, verifiedZero: bool): bool =
+  reportedValue > 0 or (reportedValue == 0 and verifiedZero)
+
+pure def lawNoInferredZero(reportedValue: int): bool =
+  reportedValue <= 0 implies not(consoleValue(reportedValue, false))
+
+pure def consoleCorrection(prior: bool, supplied: bool, latest: bool, changed: bool, fresh: bool): bool =
+  fresh and (if (prior) supplied and latest and changed else not(supplied))
+
+pure def lawNoRecordedReplay(supplied: bool, latest: bool, changed: bool): bool =
+  not(consoleCorrection(true, supplied, latest, changed, false))
+
+pure def consoleComparable(sameScope: bool, finalized: bool, earlier: int, earlierEnd: int, later: int, laterEnd: int): bool =
+  sameScope and finalized and earlier <= earlierEnd and earlierEnd < later and
+    earlierEnd - earlier == laterEnd - later
+
+pure def lawNoMixedSearchReports(earlier: int, earlierEnd: int, later: int, laterEnd: int): bool =
+  not(consoleComparable(false, true, earlier, earlierEnd, later, laterEnd))
+
+pure def consolePriority(paired: bool, lostClicks: bool, lostViews: bool, lostRate: bool): str =
+  if (not(paired)) "unavailable"
+  else if (lostClicks) "review-clicks"
+  else if (lostViews) "review-impressions"
+  else if (lostRate) "review-ctr"
+  else "observe"
+
+pure def lawNoTaskOnMissingPage(lostClicks: bool, lostViews: bool, lostRate: bool): bool =
+  consolePriority(false, lostClicks, lostViews, lostRate) == "unavailable"
+```
+
 ### Shortlist companies from current first-party observations
 
 Use an explicit segment, a brief goal, selected brief markets, bounded job
@@ -1008,6 +1071,67 @@ pure def stepNoRetry(before: Dispatch, after: Dispatch): bool =
 pure def sometimesRecovered(d: Dispatch): bool = d.phase == Confirmed
 pure def sometimesAmbiguous(d: Dispatch): bool = d.phase == Uncertain
 pure val eval_witness_sometimesRecovered = (("approve", true), ("reserve", true), "loseReceipt", ("confirm", true))
+```
+
+### Identify the execution route and evidence for each action
+
+A plan describes a capability. It cannot prove account access, authority
+or a successful release. Report what can leave the workspace, what needs a
+person, where billing may occur and how to verify the result before acting.
+Show private browser handoffs separately from a linked service. A simulation
+uses local receipts even when the same workspace has read a public page or
+called an external agent. A scheduled action still needs fresh authority.
+
+At confirmation, mark the source of evidence inside the transition. A
+reviewer's statement cannot claim service verification. Recognize a provider
+only on a service-owned response, a checked Page Reel receipt, or an exact
+independent social readback. Human media attestations stay visible even
+when a post has a provider receipt. A verified Gmail Sent copy establishes
+the sender's copy, never inbox delivery. A missing receipt remains unknown.
+Do not infer service evidence from older records. No contact, message,
+secret, provider URL or account identifier belongs in these labels.
+
+```quint
+pure def serviceChannel(network: str): bool =
+  network == "x" or network == "instagram" or network == "facebook" or
+  network == "bluesky" or network == "mastodon" or network == "youtube" or
+  network == "tiktok" or network == "threads" or network == "linkedin" or
+  network == "pinterest"
+
+pure def confirmationOrigin(sentCopy: bool, service: bool, localBrowser: bool): str =
+  if (sentCopy) "sent"
+  else if (service) "provider"
+  else if (localBrowser) "emulator"
+  else "operator"
+
+pure def evidenceLabel(simulated: bool, phase: str, erased: bool, attestation: bool, signal: str): str =
+  if (erased) "Withheld"
+  else if (phase == "Cancelled") "Cancelled"
+  else if (phase == "Reserved" or phase == "Uncertain") "Check provider history"
+  else if (phase != "Confirmed") "Awaiting release"
+  else if (attestation) "Human attestation"
+  else if (signal == "sent") (if (simulated) "Simulated Sent copy" else "Gmail Sent copy")
+  else if (signal == "provider") (if (simulated) "Emulated receipt" else "Provider receipt")
+  else if (signal == "emulator" and simulated) "Browser rehearsal"
+  else if (signal == "operator") "Operator evidence"
+  else "Source unrecorded"
+
+pure def lawNoAutomaticReadOnlyPost(network: str): bool =
+  (network == "craigslist" or network == "hackernews") implies not(serviceChannel(network))
+
+pure def lawExplicitReceiptSource(sentCopy: bool, service: bool, localBrowser: bool): bool =
+  (confirmationOrigin(sentCopy, service, localBrowser) == "provider") implies service
+
+pure def lawSimulationStaysDistinct(phase: str, attestation: bool, signal: str): bool =
+  evidenceLabel(true, phase, false, attestation, signal) != "Provider receipt" and
+  evidenceLabel(true, phase, false, attestation, signal) != "Gmail Sent copy"
+
+pure def lawReceiptNeedsConfirmation(phase: str, simulated: bool, signal: str): bool =
+  (evidenceLabel(simulated, phase, false, false, signal) == "Provider receipt") implies
+    (phase == "Confirmed" and not(simulated) and signal == "provider")
+
+pure def lawRetainHumanMediaCredit(simulated: bool, signal: str): bool =
+  evidenceLabel(simulated, "Confirmed", false, true, signal) == "Human attestation"
 ```
 
 ### Review a reserved packet in a private browser
@@ -2284,6 +2408,77 @@ pure def communityEligible(confirmed: bool, complete: bool, freshComment: bool, 
 
 pure def lawCommunityNeverRetries(confirmed: bool, complete: bool, freshComment: bool, canReply: bool, suppressed: bool): bool =
   not(communityEligible(confirmed, complete, freshComment, canReply, suppressed, true))
+```
+
+### Triage owner exports without dispatching a response
+
+An operator may review up to 25 permitted public comments per export
+for one exact post on X, Facebook, TikTok, Threads, LinkedIn, Pinterest,
+Bluesky or Mastodon. Require the original product, channel, campaign,
+fingerprint, registered owner and confirmed provider receipt. Keep
+Instagram and YouTube on their native comment path. A manual assertion,
+pending upload or human media attestation cannot substitute for publication
+proof. Label simulated service receipts and operator evidence separately.
+
+Reduce public identifiers to digests before import. Classify incoming text
+in memory and retain only scoped references, classification, revision,
+dates and evidence. Use the native inbox refusal rules. Honor STOP and
+other refusals even on an older revision. Suppress the author and verified
+aliases and never infer contact permission from interest. A link requires
+independently reviewed evidence and an existing contact with that route.
+While paused or held allow refusals, suppression links and erasure.
+
+An exact replay cannot change the ledger twice. Quarantine conflicting
+identities and competing observations. Preserve earlier resolution evidence
+when a later edit arrives. A reviewer may dismiss a conflict, never report
+a new reply against it. Only a matching current item can receive a single
+reviewed response reference. Require a fresh preview for each write against
+the ledger and UTC review day, a reviewer and independent evidence. Erase
+all rows and links for a forgotten author, retain suppression and digest
+tombstones and withhold reimports. Show at most 25 items at a time. These
+observations cannot create a contact, grant consent, publish, initiate a
+message, establish provider delivery or change platform or campaign counts.
+
+```quint
+pure def triagePost(d: Dispatch, owned: bool, provider: bool, partial: bool): bool =
+  d.phase == Confirmed and d.attempts == 1 and owned and provider and not(partial)
+
+pure def triageRevision(existsBefore: bool, conflict: bool, identical: bool, priorEdit: int, incoming: int,
+    priorRead: int, observed: int): str =
+  if (not(existsBefore)) "new"
+  else if (conflict) "conflict"
+  else if (identical) "duplicate"
+  else if (incoming < priorEdit or observed < priorRead) "stale"
+  else if (incoming == priorEdit or observed == priorRead) "conflict"
+  else "edit"
+
+pure def triageStatus(resolution: str, conflict: bool, blocked: bool, held: bool, human: bool, unanswered: bool): str =
+  if (resolution != "") resolution
+  else if (blocked) "suppressed"
+  else if (conflict) "conflict"
+  else if (held) "held"
+  else if (not(human) or not(unanswered)) "unavailable"
+  else "pending"
+
+pure def triageResolution(status: str, held: bool, resolved: bool, observed: int, occurred: int, now: int, dismissal: bool): bool =
+  not(held) and not(resolved) and observed <= occurred and occurred <= now and
+    (status == "pending" or (status == "conflict" and dismissal))
+
+pure def lawConflictingCommentsCannotBeAnswered(observed: int, occurred: int, now: int): bool =
+  not(triageResolution("conflict", false, false, observed, occurred, now, false))
+
+pure def lawTriageRequiresPublication(d: Dispatch, owned: bool, provider: bool, partial: bool): bool =
+  triagePost(d, owned, provider, partial) implies (owned and provider and not(partial) and d.phase == Confirmed)
+
+pure def lawOlderCommentsNeverReplace(priorEdit: int, incoming: int, priorRead: int, observed: int): bool =
+  (incoming <= priorEdit or observed <= priorRead) implies
+    (triageRevision(true, false, false, priorEdit, incoming, priorRead, observed) != "edit")
+
+pure def lawBlockedCommentsCannotInviteAResponse(conflict: bool, held: bool, human: bool, unanswered: bool): bool =
+  triageStatus("", conflict, true, held, human, unanswered) != "pending"
+
+pure def lawAnsweredCommentsRemainClosed(conflict: bool, blocked: bool, held: bool): bool =
+  triageStatus("responded", conflict, blocked, held, true, true) == "responded"
 ```
 
 ### Verify a single original video on X

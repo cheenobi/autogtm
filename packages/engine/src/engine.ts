@@ -5,6 +5,7 @@ import { assistantCampaigns } from "./assistant-outreach.ts";
 import { attest, queue } from "./agents.ts";
 import { reviewBrief, revisionHash, verifyReferences } from "./revisions.ts";
 import { forgetCommunity } from "./conversations.ts";
+import { socialTriage, forgetSocialTriage } from "./social-triage.ts";
 import { forgetAnalytics } from "./analytics.ts";
 import { campaign } from "./campaign.ts";
 import { chatReview, purgeReviewSelections } from "./chat-review.ts";
@@ -253,6 +254,7 @@ export class Workspace {
           requireThat(!related.some(reserved), "Reconcile pending actions before erasing");
           block(tables, contact.profiles, at, "erased");
           forgetCommunity(this,productId,contactId,at);
+          forgetSocialTriage(this,productId,contactId,at);
           forgetAnalytics(tables,contactId,at);
           const targets = new Set(Object.values(contact.profiles).map(v => canonical("email",v)));
           for (const account of tables.accounts.list()) {
@@ -302,6 +304,9 @@ export class Workspace {
         case "action": return tables.actions.get(parse(key, value).id);
         case "approve": return approve(tables, value, at);
         case "reconcile": return settle(tables, value, at);
+        // spec/engine/index.md, "Story: Attribute responses and honor opt-outs"
+        // spec/engine/index.md, "Story: Publish reviewed social content and reconcile delivery"
+        case "social-triage": return socialTriage(this, productId, value);
         // spec/engine/index.md, "Story: Attribute responses and honor opt-outs"
         case "reply": case "stop": {
           const result = command === "reply" ? receive(tables, value, at) : stopContact(tables, value, at);

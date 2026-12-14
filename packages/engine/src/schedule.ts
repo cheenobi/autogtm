@@ -1,4 +1,5 @@
 // spec/engine/index.md, "Story: Publish reviewed social content and reconcile delivery"
+import { execution } from "./execution.ts";
 import { Schema as S } from "effect";
 import { selectedPost } from "../gen/engine.ts";
 import { active, reading } from "./authority.ts";
@@ -28,7 +29,7 @@ export function schedule(workspace:Workspace, productId:string) {
     const status = state.phase === "Draft" ? "review" : state.phase !== "Approved" ? "reconcile" :
       paused || account.suspended || account.takeover || account.risk > 24 || !account.warmupDay ? "blocked" :
       packet.dueAt > at ? "scheduled" : "due";
-    return [{ id:packet.id, fingerprint, intent:expectation(workspace.simulated,row), channel:packet.channel,
+    return [{ id:packet.id, fingerprint, execution:execution(row,workspace.simulated), intent:expectation(workspace.simulated,row), channel:packet.channel,
       campaign:packet.campaign, accountId:packet.accountId, dueAt:packet.dueAt, asset:packet.asset, status }];
   }).sort((a,b) => a.dueAt - b.dueAt || a.id.localeCompare(b.id));
   return { productId, simulated:workspace.simulated, paused, at, posts };

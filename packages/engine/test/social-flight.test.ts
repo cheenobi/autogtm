@@ -1,5 +1,6 @@
 // spec/engine/index.md, "Story: Freeze operations and separate product accounts"
 // spec/engine/index.md, "Story: Publish reviewed social content and reconcile delivery"
+import { creativeReport } from "../src/creative-report.ts";
 import { channel as diagnostic } from "node:diagnostics_channel";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { IncomingMessage } from "node:http";
@@ -489,6 +490,10 @@ test("a separately uploaded X original requires a digest attestation and remains
   expect(tables.actions.get(release.id)).toMatchObject({receipt:owner.receipt,
     mediaAttestation:{reviewer:input.reviewer,assetHash:xVideoExample.assetHash},state:{phase:"Confirmed",attempts:1}});
   await expect(syncSocial(primary,product,release,service)).resolves.toMatchObject({views:67,verification:"human-attested"});
+  expect(creativeReport(tables,primary.now(),{})).toMatchObject({
+    creatives:[{publications:[{actionId:release.id,verification:"human-attested"}]}],
+  });
+  expect(primary.run(product,"status",{})).toMatchObject({actions:[{execution:{proof:"Human attestation"}}]});
 });
 
 // spec/engine/index.md, "Story: Lease a healthy account and resolve takeover"

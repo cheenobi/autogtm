@@ -107,7 +107,9 @@ export const adStatement = S.Struct({
   clickKind: S.Literals(["link-clicks", "clicks", "destination-clicks", "landing-page-clicks"]),
   mediaCents: amount, otherCents: amount, impressions: amount, clicks: amount.check(S.isLessThanOrEqualTo(900_000_000_000)),
 });
+export const confirmation = S.Literals(["provider", "operator", "emulator", "sent"]);
 const action = S.Struct({
+  confirmation: opt(confirmation),
   packet, fingerprint: id, state: dispatch, created: amount, reviewedBy: opt(label), reservedAt: opt(amount), providerSubmittedAt: opt(amount),
   flight: opt(S.Struct({ tokenHash: id, until: amount })), erased: opt(flag), receiptHash: opt(id),
   pendingReceipt: opt(text), receipt: opt(text), result: opt(text), metrics: opt(metrics), rehearsalEstimate: opt(metrics), verifiedAt: opt(amount),
