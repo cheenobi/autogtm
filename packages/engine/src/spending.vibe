@@ -2,7 +2,7 @@
 
 module impl {
   import { Schema as S } from "effect";
-  import { acquisitionOwners } from "./acquisition.ts";
+  import { acquisitionOwners } from "./acquisition.vibe";
   import { adAllowed, capCharge, responseBase } from "../gen/engine.ts";
   import { queuePressurePaused } from "../gen/engine__marketingPolicy.ts";
   import { active } from "./authority.vibe";

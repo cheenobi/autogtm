@@ -5,8 +5,8 @@ module t {
   import { Schema as S } from "effect";
   import { expect, test } from "vitest";
   import { startAssistantHttp } from "../src/assistant-http.vibe";
-  import { Workspace } from "../src/engine.ts";
-  import { fingerprint } from "../src/ledger.ts";
+  import { Workspace } from "../src/engine.vibe";
+  import { fingerprint } from "../src/ledger.vibe";
   import { feedback, setupReview, signer } from "./chat-review-fixture.vibe";
 
   export function register() {

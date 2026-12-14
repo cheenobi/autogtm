@@ -2,18 +2,18 @@
 // spec/engine/index.md, "Story: Qualify a deal"
 import { Schema as S } from "effect";
 import { applicationEvidence, applicationExport, applicationReady, earlierPostingDeadline } from "../gen/engine.ts";
-import { evidence } from "./agents.ts";
-import { active } from "./authority.ts";
-import { day } from "./contacts.ts";
-import type { Workspace } from "./engine.ts";
-import { findingStatus, mention, roleDescription } from "./job-excerpts.ts";
-import { publicJobLinks, safeJobText as safe } from "./job-privacy.ts";
-import { jobWatch, watchAuthority, watchedRole } from "./job-watch.ts";
-import { fingerprint, requireThat } from "./ledger.ts";
+import { evidence } from "./agents.vibe";
+import { active } from "./authority.vibe";
+import { day } from "./contacts.vibe";
+import type { Workspace } from "./engine.vibe";
+import { findingStatus, mention, roleDescription } from "./job-excerpts.vibe";
+import { publicJobLinks, safeJobText as safe } from "./job-privacy.vibe";
+import { jobWatch, watchAuthority, watchedRole } from "./job-watch.vibe";
+import { fingerprint, requireThat } from "./ledger.vibe";
 import { reconcileWatchedRole, watchedId, watchedOpportunity } from "./opportunities.vibe";
-import { id, label, type Tables } from "./records.ts";
-import { revisionHash } from "./revisions.ts";
-import { beforeApplicationDeadline, opportunityDetails } from "./vertical.ts";
+import { id, label, type Tables } from "./records.vibe";
+import { revisionHash } from "./revisions.vibe";
+import { beforeApplicationDeadline, opportunityDetails } from "./vertical.vibe";
 
 const alias = id.check(S.isPattern(/^[a-z][a-z0-9-]{1,63}$/u));
 const requirement = label.check(S.isBetweenLength(4, 200));

@@ -2,7 +2,7 @@
 import { nativeProject, readVideo } from "./effectcraft-format.vibe";
 import { exportMovie } from "./effectcraft-render.vibe";
 import { type brief, compose, edit } from "./effectcraft-scene.vibe";
-import { parse, requireThat } from "./ledger.ts";
+import { parse, requireThat } from "./ledger.vibe";
 
 export type VideoBrief = typeof brief.Type;
 type VideoProject = ReturnType<typeof nativeProject>;

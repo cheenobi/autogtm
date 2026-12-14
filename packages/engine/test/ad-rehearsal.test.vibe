@@ -6,23 +6,25 @@ module t {
   import { mkdtempSync, rmSync } from "node:fs";
   import { tmpdir } from "node:os";
   import { join } from "node:path";
-  import { fileURLToPath } from "node:url";
+  import { createRequire } from "node:module";
+  import { fileURLToPath, pathToFileURL } from "node:url";
   import { promisify } from "node:util";
   import { Schema as S } from "effect";
   import { expect, onTestFinished, test } from "vitest";
   import { adResults } from "../src/ad-results.vibe";
-  import { agenda } from "../src/agenda.ts";
+  import { agenda } from "../src/agenda.vibe";
   import { actionDigest } from "../src/browser-surfaces.vibe";
-  import { day } from "../src/contacts.ts";
-  import { reserve } from "../src/dispatch.ts";
-  import { distribution } from "../src/distribution.ts";
-  import { Workspace } from "../src/engine.ts";
-  import { outcomes } from "../src/outcomes.ts";
-  import { fingerprint } from "../src/ledger.ts";
+  import { day } from "../src/contacts.vibe";
+  import { reserve } from "../src/dispatch.vibe";
+  import { distribution } from "../src/distribution.vibe";
+  import { Workspace } from "../src/engine.vibe";
+  import { outcomes } from "../src/outcomes.vibe";
+  import { fingerprint } from "../src/ledger.vibe";
 
   export function run(baseUrl: string) {
     const execute = promisify(execFile);
-    const cli = fileURLToPath(new URL("../src/main.ts", baseUrl));
+    const cli = fileURLToPath(new URL("../src/main.vibe", baseUrl));
+    const vibelangRegister = pathToFileURL(createRequire(baseUrl).resolve("vibelang/register")).href;
     const product = "sponsor";
     const channel = "google-ads";
     const reviewer = "placement-review";
@@ -39,7 +41,7 @@ module t {
         rmSync(folder, { recursive: true, force: true });
       });
       const command = async (name: string, value: unknown = {}): Promise<unknown> => {
-        const { stdout } = await execute(process.execPath, [cli, "--db", db, name, product, JSON.stringify(value)],
+        const { stdout } = await execute(process.execPath, ["--import", vibelangRegister, cli, "--db", db, name, product, JSON.stringify(value)],
           { env: { ...process.env, MARKETING_BASE_URL: "" } });
         return JSON.parse(stdout);
       };

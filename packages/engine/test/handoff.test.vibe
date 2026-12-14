@@ -8,11 +8,11 @@ module t {
   import { Schema as S } from "effect";
   import { chromium, type Page } from "playwright";
   import { expect, onTestFinished, test, vi } from "vitest";
-  import { agenda } from "../src/agenda.ts";
-  import { surfaces } from "../src/browser-surfaces.ts";
-  import { deliver } from "../src/delivery.ts";
-  import { Workspace } from "../src/engine.ts";
-  import { id } from "../src/records.ts";
+  import { agenda } from "../src/agenda.vibe";
+  import { surfaces } from "../src/browser-surfaces.vibe";
+  import { deliver } from "../src/delivery.vibe";
+  import { Workspace } from "../src/engine.vibe";
+  import { id } from "../src/records.vibe";
   import { previewHandoff, reviewHandoff } from "../src/handoff.vibe";
 
   let baseUrl = "";

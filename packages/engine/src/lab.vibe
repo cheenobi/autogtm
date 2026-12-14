@@ -5,7 +5,7 @@ module impl {
   import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
   import { labAccess, labCommit } from "../gen/engine.ts";
   import type { Attachment } from "./lab-media.vibe";
-  import { scenarios } from "./browser-surfaces.ts";
+  import { scenarios } from "./browser-surfaces.vibe";
   import { feeds, inboxFor, launchSites, ownBindings, sites, type Article, type Operation, type Site } from "./lab-catalog.vibe";
   import {
     accessPage, charged, composePage, directory, feedPage, inboxPage,
@@ -19,7 +19,7 @@ module impl {
   import { referencePage } from "./lab-reference.vibe";
   import { reportPage, reportScript } from "./lab-report.vibe";
   import { startLabServices, type Entry, type LabServices, type Packet, type Result } from "./lab-services.vibe";
-  import { requireThat } from "./ledger.ts";
+  import { requireThat } from "./ledger.vibe";
 
   export type LabDocument = { path: string; html: string; status: number };
   type Observer = (record: LabDocument) => void;

@@ -5,18 +5,18 @@ module impl {
   import { dirname, join, relative, resolve } from "node:path";
   import { Schema as S } from "effect";
   import { mixAllowed, productionAllowed } from "../gen/engine.ts";
-  import { queue } from "./agents.ts";
-  import { registerAsset } from "./assets.ts";
+  import { queue } from "./agents.vibe";
+  import { registerAsset } from "./assets.vibe";
   import { inspectSilent, mixRequest, mixVideo, readTrack } from "./audio.vibe";
-  import { active } from "./authority.ts";
+  import { active } from "./authority.vibe";
   import { versions } from "./cutdown.vibe";
   import { brief } from "./effectcraft-scene.vibe";
   import { renderVideo } from "./effectcraft.vibe";
-  import type { Workspace } from "./engine.ts";
-  import { fingerprint, parse, requireThat } from "./ledger.ts";
+  import type { Workspace } from "./engine.vibe";
+  import { fingerprint, parse, requireThat } from "./ledger.vibe";
   import { montage, montageRequest, previewMontage } from "./montage.vibe";
-  import { id, label } from "./records.ts";
-  import { revisionHash } from "./revisions.ts";
+  import { id, label } from "./records.vibe";
+  import { revisionHash } from "./revisions.vibe";
   import { videoBrief } from "./video-brief.vibe";
 
   const digest = id.check(S.isPattern(/^[a-f0-9]{64}$/u));

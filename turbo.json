@@ -89,7 +89,7 @@
       "cache": false
     },
     "//#lint:js": {
-      "dependsOn": ["@autogtm/design-system#build", "@autogtm/app#typecheck"],
+      "dependsOn": ["@autogtm/design-system#build", "@autogtm/app#typecheck", "@autogtm/engine#typecheck", "@autogtm/ui#typecheck"],
       "inputs": ["src/**", "test/**", "apps/**", "packages/**", "!**/{node_modules,dist,.vibe,.cache,.spec-cache,.turbo,.alchemy,.wrangler,generated,storybook-static}/**", "!**/.DS_Store", "!**/*.{md,dfy,qnt,jsonl,png,svg,ico,woff2}", "!**/spec/**", "!{apps,packages}/**/gen/**", "package.json", "pnpm-workspace.yaml", "tsconfig.json", "*.config.js", "*.config.ts"],
       "outputs": [".cache/eslint"]
     },
@@ -108,7 +108,7 @@
     },
     "@autogtm/ui#typecheck": {
       "dependsOn": ["^build"],
-      "outputs": [".cache/tsbuildinfo/**"]
+      "outputs": [".vibe/declarations/**", ".cache/tsbuildinfo/**"]
     },
     "@autogtm/design-system#build": {
       "dependsOn": ["^build"],

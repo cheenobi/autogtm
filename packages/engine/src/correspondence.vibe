@@ -5,11 +5,11 @@ module impl {
   import { randomUUID } from "node:crypto";
   import { Schema as S } from "effect";
   import { mayRecover, suppress } from "../gen/engine.ts";
-  import { active, reading } from "./authority.ts";
-  import { block, isSuppressed, receive, targetFor } from "./contacts.ts";
-  import { reserve, settle } from "./dispatch.ts";
-  import type { Workspace } from "./engine.ts";
-  import { fingerprint, parse, requireThat } from "./ledger.ts";
+  import { active, reading } from "./authority.vibe";
+  import { block, isSuppressed, receive, targetFor } from "./contacts.vibe";
+  import { reserve, settle } from "./dispatch.vibe";
+  import type { Workspace } from "./engine.vibe";
+  import { fingerprint, parse, requireThat } from "./ledger.vibe";
   import {
     checkMailCredential, createGmailDraft, MailError, readGmailReplies, saveMailDraft, startMailEmulator, verifyGmailSender,
     type MailThread, type MailTransport,
@@ -17,7 +17,7 @@ module impl {
   import { mailbox } from "./mail-mime.vibe";
   import { recordMailVerification } from "./mail-send.vibe";
   import { mailReview, type MailReview } from "./mail-replies.vibe";
-  import { id, label, type Tables } from "./records.ts";
+  import { id, label, type Tables } from "./records.vibe";
 
   function thread(tables:Tables, actionId:string): MailThread {
     const row = tables.mail.get(actionId);

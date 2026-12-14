@@ -10,12 +10,12 @@ module t {
   import { expect, onTestFinished, test } from "vitest";
   import { registerAsset } from "../src/assets.vibe";
   import { renderDashboard, type Dashboard } from "../src/dashboard.vibe";
-  import { dashboard } from "../src/demo.ts";
+  import { dashboard } from "../src/demo.vibe";
   import { reserve } from "../src/dispatch.vibe";
   import { Workspace } from "../src/engine.vibe";
   import { outcomes } from "../src/outcomes.vibe";
   import type { draft } from "../src/records.vibe";
-  import { socialExamples } from "../src/social-input.ts";
+  import { socialExamples } from "../src/social-input.vibe";
 
   export function register(baseUrl: string) {
     const prototypeHtml = readFileSync(new URL("../../../prototype/campaign.html", baseUrl), "utf8");

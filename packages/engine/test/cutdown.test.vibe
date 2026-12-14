@@ -6,8 +6,8 @@ module t {
   import { versions } from "../src/cutdown.vibe";
   import { readVideo } from "../src/effectcraft-format.vibe";
   import { editVideo, makeVideo } from "../src/effectcraft.vibe";
-  import { fingerprint, parse } from "../src/ledger.ts";
-  import { draft } from "../src/records.ts";
+  import { fingerprint, parse } from "../src/ledger.vibe";
+  import { draft } from "../src/records.vibe";
 
   export function run(moduleUrl: string) {
     const json = S.fromJsonString(S.Json);

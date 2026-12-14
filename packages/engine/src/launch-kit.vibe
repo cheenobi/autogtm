@@ -2,10 +2,10 @@
 // spec/engine/index.md, "A launch kit proposes one unarmed pilot campaign"
 import { Schema as S } from "effect";
 import { kitChannel, kitMetric, kitReady } from "../gen/engine.ts";
-import { fingerprint, parse, requireThat } from "./ledger.ts";
-import { brief, defaults, experiment, id, label, limits, motion } from "./records.ts";
-import { publicUrl } from "./research.ts";
-import { channels, outreachTemplate, planLaunch } from "./strategy.ts";
+import { fingerprint, parse, requireThat } from "./ledger.vibe";
+import { brief, defaults, experiment, id, label, limits, motion } from "./records.vibe";
+import { publicUrl } from "./research.vibe";
+import { channels, outreachTemplate, planLaunch } from "./strategy.vibe";
 
 const phrase = label.check(S.isPattern(/[\p{L}\p{N}]/u));
 const readKit = S.decodeUnknownOption(S.Struct({

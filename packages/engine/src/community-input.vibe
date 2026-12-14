@@ -3,9 +3,9 @@
 module impl {
   import { Schema as S } from "effect";
   import type { CommunityClaim, CommunityPost, CommunityReplyInput, CommunityReserve, CommunityTransport } from "./community-types.vibe";
-  import { fingerprint, parse, requireThat } from "./ledger.ts";
-  import { readMetrics, socialExamples } from "./social-input.ts";
-  import { connect, numberId, rehearsal, sameId, SocialFailure, videoId } from "./social-network.ts";
+  import { fingerprint, parse, requireThat } from "./ledger.vibe";
+  import { readMetrics, socialExamples } from "./social-input.vibe";
+  import { connect, numberId, rehearsal, sameId, SocialFailure, videoId } from "./social-network.vibe";
 
   import { seedPath } from "../../../emulators/.shared/gtm/api/community-emulator.ts";
 

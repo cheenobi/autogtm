@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs";
-import { coverage, launches, readLaunch } from "../packages/engine/src/lab-coverage.ts";
+import { coverage, launches, readLaunch } from "../packages/engine/src/lab-coverage.vibe";
 
 if (process.argv.length > 3) throw new Error("Usage: pnpm qa:plan [launch.json]");
 const input = process.argv[2];

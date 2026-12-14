@@ -2,18 +2,18 @@
 module impl {
   import { Schema as S } from "effect";
   import { researchPermitted, watchChange, watchMatch, watchScreen } from "../gen/engine.ts";
-  import { active } from "./authority.ts";
+  import { active } from "./authority.vibe";
   import { startBoardsEmulator } from "./boards-emulator.vibe";
   import { discoverJobs, type BoardSnapshot } from "./boards.vibe";
-  import type { Workspace } from "./engine.ts";
+  import type { Workspace } from "./engine.vibe";
   import { findingStatus, mention, roleDescription, roleExcerpt } from "./job-excerpts.vibe";
   import { boardIdentity, entry, event, type issue, openingDigest, record, selection, watchedRole, watchReadings,
     type Job, type Source, type State, type Watch } from "./job-history.vibe";
   import { publicJobLink, publicJobLinks, safeJobText } from "./job-privacy.vibe";
-  import { fingerprint, parse, requireThat } from "./ledger.ts";
-  import { watchedId, watchedOpportunity } from "./opportunities.ts";
-  import { id } from "./records.ts";
-  import { experimentFor } from "./targets.ts";
+  import { fingerprint, parse, requireThat } from "./ledger.vibe";
+  import { watchedId, watchedOpportunity } from "./opportunities.vibe";
+  import { id } from "./records.vibe";
+  import { experimentFor } from "./targets.vibe";
   import { beforeApplicationDeadline, inspectOpportunity } from "./vertical.vibe";
 
   const opt = S.optionalKey;

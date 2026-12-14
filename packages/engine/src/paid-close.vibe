@@ -2,12 +2,12 @@
 // spec/engine/index.md, "Reconcile a provider stop and the final bill for a paid placement"
 import { Schema as S } from "effect";
 import { deliveryProgress, invoiceDelivery, invoiceProgress, paidObservation as timely, paidReviewIssue, validDelivery } from "../gen/engine.ts";
-import { active } from "./authority.ts";
-import { distributionSource } from "./distribution-check.ts";
-import type { Workspace } from "./engine.ts";
-import { fingerprint, parse, requireThat } from "./ledger.ts";
-import { adMeasurement, bookCost, latestPerformance, observedCharge, paidWire, providerStop } from "./measurements.ts";
-import { adStatement, id, paidObservation, type Action, type Tables } from "./records.ts";
+import { active } from "./authority.vibe";
+import { distributionSource } from "./distribution-check.vibe";
+import type { Workspace } from "./engine.vibe";
+import { fingerprint, parse, requireThat } from "./ledger.vibe";
+import { adMeasurement, bookCost, latestPerformance, observedCharge, paidWire, providerStop } from "./measurements.vibe";
+import { adStatement, id, paidObservation, type Action, type Tables } from "./records.vibe";
 
 const digest = adStatement.fields.proof;
 const input = S.Struct({

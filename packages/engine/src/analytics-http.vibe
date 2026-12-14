@@ -7,11 +7,11 @@ module impl {
   import { BlockList, isIP } from "node:net";
   import { Schema as S } from "effect";
   import { countSignal } from "../gen/engine.ts";
-  import { active } from "./authority.ts";
-  import { measurementRecipient } from "./contacts.ts";
-  import type { Workspace } from "./engine.ts";
-  import { fingerprint, parse, requireThat } from "./ledger.ts";
-  import { label, type Tables } from "./records.ts";
+  import { active } from "./authority.vibe";
+  import { measurementRecipient } from "./contacts.vibe";
+  import type { Workspace } from "./engine.vibe";
+  import { fingerprint, parse, requireThat } from "./ledger.vibe";
+  import { label, type Tables } from "./records.vibe";
 
   const settings = S.Struct({
     port:S.optionalKey(S.Int), trustedProxy:S.optionalKey(S.Boolean),

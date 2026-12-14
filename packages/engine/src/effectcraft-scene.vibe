@@ -1,7 +1,7 @@
 // spec/engine/index.md, "Story: Produce videos"
 module impl {
   import { Schema as S } from "effect";
-  import { parse, requireThat } from "./ledger.ts";
+  import { parse, requireThat } from "./ledger.vibe";
 
   export const screens = { "9:16": [720, 1280], "16:9": [1280, 720], "1:1": [1080, 1080], "4:5": [864, 1080] } as const;
   export const ticks = 254_016_000_000;

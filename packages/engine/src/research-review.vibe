@@ -1,11 +1,11 @@
 // spec/engine/index.md, "Story: Research markets"
 import { Schema as S } from "effect";
 import { researchClaimChange, researchDraftAffected, researchReviewBlocked } from "../gen/engine.ts";
-import { campaignDraftId, currentResearch, queue, usableRead } from "./agents.ts";
-import { active } from "./authority.ts";
-import { links } from "./contacts.ts";
-import { fingerprint, requireThat } from "./ledger.ts";
-import { id, researchUrl, text, type Tables } from "./records.ts";
+import { campaignDraftId, currentResearch, queue, usableRead } from "./agents.vibe";
+import { active } from "./authority.vibe";
+import { links } from "./contacts.vibe";
+import { fingerprint, requireThat } from "./ledger.vibe";
+import { id, researchUrl, text, type Tables } from "./records.vibe";
 import { publicUrl } from "./research.vibe";
 
 type Capture = ReturnType<Tables["captures"]["get"]>;

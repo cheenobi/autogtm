@@ -6,19 +6,19 @@ module impl {
   import { Schema as S } from "effect";
   import { communityEligible, suppress, touchAllowed } from "../gen/engine.ts";
   import { canSendOutreach, contactSafetyEligible, maxPlatformReportRisk } from "../gen/engine__marketingPolicy.ts";
-  import { active, identity, invalidateDevice, reading } from "./authority.ts";
+  import { active, identity, invalidateDevice, reading } from "./authority.vibe";
   import { communityReplyFingerprint, pullCommunity, replyCommunity,
     type CommunityComment, type CommunityPage, type CommunityPost, type CommunityTransport } from "./community.vibe";
   import { seedCommunityPost } from "./community-emulator.vibe";
   import { incomingText, timestamp } from "./community-input.vibe";
-  import { block, counted, day, isSuppressed, linkAliases } from "./contacts.ts";
-  import { propose, reserve, reserved, settle } from "./dispatch.ts";
-  import type { Workspace } from "./engine.ts";
-  import { fingerprint, parse, requireThat } from "./ledger.ts";
-  import { amount, id, label, text } from "./records.ts";
-  import { rehearsal, SocialFailure } from "./social-network.ts";
-  import { SocialFlight } from "./social-flight.ts";
-  import type { SocialOutcome } from "./social-types.ts";
+  import { block, counted, day, isSuppressed, linkAliases } from "./contacts.vibe";
+  import { propose, reserve, reserved, settle } from "./dispatch.vibe";
+  import type { Workspace } from "./engine.vibe";
+  import { fingerprint, parse, requireThat } from "./ledger.vibe";
+  import { amount, id, label, text } from "./records.vibe";
+  import { rehearsal, SocialFailure } from "./social-network.vibe";
+  import { SocialFlight } from "./social-flight.vibe";
+  import type { SocialOutcome } from "./social-types.vibe";
 
   const postInput = S.Struct({ postId: id });
   const matchInput = S.Struct({ postId: id, key: id, contactId: id, reviewer: label, evidence: text });

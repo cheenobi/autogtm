@@ -1,9 +1,9 @@
-import { pageReelStorage } from "./page-reel-store.ts";
-import { paidReceiptStore } from "./ad-binding.ts";
-import { paidEvidenceStore } from "./paid-guard.ts";
+import { pageReelStorage } from "./page-reel-store.vibe";
+import { paidReceiptStore } from "./ad-binding.vibe";
+import { paidEvidenceStore } from "./paid-guard.vibe";
 import { Schema as S } from "effect";
 import { browserAdEstimate, socialReceiptTrusted } from "../gen/engine.ts";
-import { actionDigest } from "./browser-surfaces.ts";
+import { actionDigest } from "./browser-surfaces.vibe";
 import { type Ledger } from "./ledger.vibe";
 
 export const id = S.String.check(S.isPattern(/^[a-zA-Z0-9][a-zA-Z0-9._-]{0,99}$/));

@@ -6,7 +6,7 @@ import { escape as html, icon as glyph, money, prototype, type Icon } from "./ht
 import { actions, labStory, landings, launchSites, ownBindings, sites, type Site } from "./lab-catalog.vibe";
 import { pinAlt } from "./lab-channels.vibe";
 import { goalFor, launchCopy } from "./lab-launch.vibe";
-import { requireThat } from "./ledger.ts";
+import { requireThat } from "./ledger.vibe";
 import type { Entry } from "./lab-services.vibe";
 
 export const labStyle = "<style>" + labStyles.replaceAll("var(--quiet,", "var(--muted-foreground,").replaceAll("var(--bad-wash,", "var(--destructive-wash,") + "</style>";

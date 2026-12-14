@@ -4,24 +4,28 @@ const moduleUrl = import.meta.url;
 
 module t {
   import { execFile } from "node:child_process";
-  import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+  import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+  import { createRequire } from "node:module";
   import { tmpdir } from "node:os";
   import { join } from "node:path";
-  import { fileURLToPath } from "node:url";
+  import { fileURLToPath, pathToFileURL } from "node:url";
   import { promisify } from "node:util";
   import { Schema as S } from "effect";
   import { afterEach, aroundAll, beforeEach, expect, it, vi } from "vitest";
   import { marketSignals } from "../../../emulators/.shared/gtm/fixtures/provider-responses.ts";
-  import { day } from "../src/contacts.ts";
-  import { Workspace } from "../src/engine.ts";
-  import { fingerprint, parse } from "../src/ledger.ts";
+  import { day } from "../src/contacts.vibe";
+  import { Workspace } from "../src/engine.vibe";
+  import { fingerprint, parse } from "../src/ledger.vibe";
   import { marketMap } from "../src/market-map.vibe";
-  import { brief, limits } from "../src/records.ts";
+  import { brief, limits } from "../src/records.vibe";
   import type { ResearchBrowser } from "../src/research.vibe";
   import { signalWatch } from "../src/signal-watch.vibe";
 
-  let baseUrl = "";
-  export function setBaseUrl(url: string) { baseUrl = url; }
+  const baseUrl = pathToFileURL(existsSync(join(process.cwd(), "packages/engine/test"))
+    ? join(process.cwd(), "packages/engine/test/signal-watch.test.vibe")
+    : join(process.cwd(), "test/signal-watch.test.vibe")).href;
+  const vibelangRegister = pathToFileURL(createRequire(baseUrl).resolve("vibelang/register")).href;
+  export function setBaseUrl(_url: string) {}
 
   const network = await vi.hoisted(async () => {
     const { address, researchTransport } = await import("../../../emulators/.shared/gtm/fixtures/research.ts");
@@ -74,7 +78,7 @@ module t {
     const [current] = await read(rfp + "</p><p>" + hiring);
     const audit = w.store.verify();
     const run = (arg: string) => promisify(execFile)(process.execPath, [
-      fileURLToPath(new URL("../src/main.ts", baseUrl)), "--db", db, "signal-watch", product, arg,
+      "--import", vibelangRegister, fileURLToPath(new URL("../src/main.vibe", baseUrl)), "--db", db, "signal-watch", product, arg,
     ]);
     const { stdout } = await run("@" + file("signal-watch"));
     const result = report();

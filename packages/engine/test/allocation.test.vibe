@@ -4,16 +4,16 @@
 
 module t {
   import { expect, onTestFinished, test } from "vitest";
-  import { adResults } from "../src/ad-results.ts";
+  import { adResults } from "../src/ad-results.vibe";
   import { allocation } from "../src/allocation.vibe";
   import { day } from "../src/contacts.vibe";
   import { reserve } from "../src/dispatch.vibe";
-  import { distribution } from "../src/distribution.ts";
+  import { distribution } from "../src/distribution.vibe";
   import { Workspace } from "../src/engine.vibe";
-  import { experiment } from "../src/experiment.ts";
+  import { experiment } from "../src/experiment.vibe";
   import { fingerprint } from "../src/ledger.vibe";
   import { outcomes } from "../src/outcomes.vibe";
-  import { paidClose } from "../src/paid-close.ts";
+  import { paidClose } from "../src/paid-close.vibe";
 
   const product = "walks", campaign = "spring", channel = "google-ads", reviewer = "review-desk";
   const url = "https://routes.example/market";

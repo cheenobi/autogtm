@@ -7,8 +7,8 @@ module t {
   import { reserve } from "../src/dispatch.vibe";
   import { Workspace } from "../src/engine.vibe";
   import { brief, target } from "../src/records.vibe";
-  import { planLaunch } from "../src/strategy.ts";
-  import { testTarget } from "../src/vertical.ts";
+  import { planLaunch } from "../src/strategy.vibe";
+  import { testTarget } from "../src/vertical.vibe";
 
   export function register(baseUrl: string) {
     function example(file: string): unknown {

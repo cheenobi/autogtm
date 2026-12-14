@@ -4,7 +4,7 @@ module t {
   import { Schema as S } from "effect";
   import { expect, it } from "vitest";
   import { publishSocial, socialExamples, socialMetrics } from "../src/social.vibe";
-  import { validatePublication } from "../src/organic.ts";
+  import { validatePublication } from "../src/organic.vibe";
   import { pinsExample } from "../src/pins.vibe";
   import { linkedinExample } from "../src/professional.vibe";
   import { threadsExample } from "../src/threads.vibe";

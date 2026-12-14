@@ -9,11 +9,11 @@ module t {
   import { createEmulatorControlClient } from "vibestack/emulate";
   import { afterEach, beforeEach, expect, it } from "vitest";
   import { application } from "../src/application.vibe";
-  import { startBoardsEmulator } from "../src/boards-emulator.ts";
-  import { day } from "../src/contacts.ts";
-  import { Workspace } from "../src/engine.ts";
-  import { jobWatch } from "../src/job-watch.ts";
-  import { brief } from "../src/records.ts";
+  import { startBoardsEmulator } from "../src/boards-emulator.vibe";
+  import { day } from "../src/contacts.vibe";
+  import { Workspace } from "../src/engine.vibe";
+  import { jobWatch } from "../src/job-watch.vibe";
+  import { brief } from "../src/records.vibe";
   import { roleReview } from "../src/role-review.vibe";
 
   const __baseUrl = __pathToFileURL(__existsSync(__join(process.cwd(), "packages/engine/test")) ? __join(process.cwd(), "packages/engine/test/index.vibe") : __join(process.cwd(), "test/index.vibe")).href;

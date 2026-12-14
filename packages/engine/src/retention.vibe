@@ -1,14 +1,14 @@
 // spec/engine/index.md, "Story: Measure acquisition"
 import { Schema as S } from "effect";
 import { responseBps, retentionCovered, retentionDecision, retentionReview, retentionWindow } from "../gen/engine.ts";
-import { active } from "./authority.ts";
-import { day } from "./contacts.ts";
-import type { Workspace } from "./engine.ts";
-import { fingerprint, requireThat } from "./ledger.ts";
-import { amount, id } from "./records.ts";
+import { active } from "./authority.vibe";
+import { day } from "./contacts.vibe";
+import type { Workspace } from "./engine.vibe";
+import { fingerprint, requireThat } from "./ledger.vibe";
+import { amount, id } from "./records.vibe";
 import { retentionLedger, stream, sum, type Member } from "./retention-ledger.vibe";
-import { revisionHash } from "./revisions.ts";
-import { experimentFor } from "./targets.ts";
+import { revisionHash } from "./revisions.vibe";
+import { experimentFor } from "./targets.vibe";
 
 const opt = S.optionalKey;
 const hash = S.String.check(S.isPattern(/^[a-f0-9]{64}$/u));

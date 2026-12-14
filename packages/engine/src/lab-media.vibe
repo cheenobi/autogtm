@@ -8,8 +8,8 @@ module impl {
   import { tmpdir } from "node:os";
   import { join } from "node:path";
   import { promisify } from "node:util";
-  import { makeVideo, renderVideo } from "./effectcraft.ts";
-  import { requireThat } from "./ledger.ts";
+  import { makeVideo, renderVideo } from "./effectcraft.vibe";
+  import { requireThat } from "./ledger.vibe";
 
   const execute = promisify(execFile);
   const digest = (bytes: Buffer) => createHash("sha256").update(bytes).digest("hex");

@@ -1,20 +1,20 @@
 // spec/engine/index.md, "Story: Publish social posts"
 // spec/engine/index.md, "Story: Produce videos"
-import { pageReelReview, previewPageReel, readPageReel } from "./page-reel-input.ts";
-import { isPageReel } from "./page-reel-store.ts";
+import { pageReelReview, previewPageReel, readPageReel } from "./page-reel-input.vibe";
+import { isPageReel } from "./page-reel-store.vibe";
 import { Schema as S } from "effect";
 import { releaseReady } from "../gen/engine.ts";
-import { checkAsset } from "./assets.ts";
-import { active } from "./authority.ts";
-import { submission, syncSocial } from "./delivery.ts";
-import { previewAction, propose } from "./dispatch.ts";
-import type { Workspace } from "./engine.ts";
-import { fingerprint, parse, requireThat } from "./ledger.ts";
+import { checkAsset } from "./assets.vibe";
+import { active } from "./authority.vibe";
+import { submission, syncSocial } from "./delivery.vibe";
+import { previewAction, propose } from "./dispatch.vibe";
+import type { Workspace } from "./engine.vibe";
+import { fingerprint, parse, requireThat } from "./ledger.vibe";
 import { validatePublication } from "./organic.vibe";
-import { amount, id, label, text } from "./records.ts";
-import { pendingPublication } from "./social-recovery.ts";
-import { InstagramHold } from "./social-reels.ts";
-import { XVideoHold } from "./social-xvideo.ts";
+import { amount, id, label, text } from "./records.vibe";
+import { pendingPublication } from "./social-recovery.vibe";
+import { InstagramHold } from "./social-reels.vibe";
+import { XVideoHold } from "./social-xvideo.vibe";
 
 const destination = { id, accountId:id, body:text, dueAt:S.optionalKey(amount) };
 const post = S.Union([

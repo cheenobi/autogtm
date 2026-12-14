@@ -11,8 +11,8 @@ module t {
   import { publicElements } from "../src/lab-catalog.vibe";
   import { startLab } from "../src/lab.vibe";
   import { labPrototype } from "../src/lab-pages.vibe";
-  import { inspectHtml } from "../src/research.ts";
-  import { channels } from "../src/strategy.ts";
+  import { inspectHtml } from "../src/research.vibe";
+  import { channels } from "../src/strategy.vibe";
 
   import { capturePages } from "./lab-archive.vibe";
   import { inspection } from "./lab-inspection.vibe";

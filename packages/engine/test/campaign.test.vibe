@@ -6,11 +6,11 @@ module t {
   import { join } from "node:path";
   import { Schema as S } from "effect";
   import { expect, test } from "vitest";
-  import { session } from "../src/assistant-tools.ts";
-  import { deliver } from "../src/delivery.ts";
+  import { session } from "../src/assistant-tools.vibe";
+  import { deliver } from "../src/delivery.vibe";
   import { Workspace } from "../src/engine.vibe";
   import { fingerprint as researchKey } from "../src/ledger.vibe";
-  import { planLaunch, type TaskReport } from "../src/strategy.ts";
+  import { planLaunch, type TaskReport } from "../src/strategy.vibe";
 
   const brief = {
     id: "field", name: "Field Notes", url: "https://field.example/", description: "Audio walks through independent markets.",

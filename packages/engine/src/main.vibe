@@ -5,28 +5,28 @@ module impl {
   import { basename, dirname, join, resolve } from "node:path";
   import { parseArgs } from "node:util";
   import { Schema as S } from "effect";
-  import { discoverJobs } from "./boards.ts";
-  import { startBoardsEmulator } from "./boards-emulator.ts";
-  import { openRehearsal, renderCreative, websiteTwins } from "./browser.ts";
+  import { discoverJobs } from "./boards.vibe";
+  import { startBoardsEmulator } from "./boards-emulator.vibe";
+  import { openRehearsal, renderCreative, websiteTwins } from "./browser.vibe";
   import { registerAsset } from "./assets.vibe";
-  import { versions } from "./cutdown.ts";
-  import { deliver, finishUpload, shareMemberPost, syncSocial } from "./delivery.ts";
-  import { draftMail, mailReviews, pollMail, verifyMail } from "./correspondence.ts";
-  import { conversations } from "./conversations.ts";
-  import { dashboard, demo } from "./demo.ts";
-  import { editVideo, makeVideo, renderVideo } from "./effectcraft.ts";
+  import { versions } from "./cutdown.vibe";
+  import { deliver, finishUpload, shareMemberPost, syncSocial } from "./delivery.vibe";
+  import { draftMail, mailReviews, pollMail, verifyMail } from "./correspondence.vibe";
+  import { conversations } from "./conversations.vibe";
+  import { dashboard, demo } from "./demo.vibe";
+  import { editVideo, makeVideo, renderVideo } from "./effectcraft.vibe";
   import { Workspace } from "./engine.vibe";
   import { parse, requireThat } from "./ledger.vibe";
   import { playsFor } from "./plays.vibe";
   import { evaluatePolicy, policyExamples } from "./policy.vibe";
   import { id, motion, target, text } from "./records.vibe";
-  import { roster } from "./roster.ts";
+  import { roster } from "./roster.vibe";
   import { runDue, schedule } from "./schedule.vibe";
-  import { socialExamples } from "./social.ts";
-  import { channelBrief, channels } from "./strategy.ts";
+  import { socialExamples } from "./social.vibe";
+  import { channelBrief, channels } from "./strategy.vibe";
   import { validateTarget } from "./targets.vibe";
-  import { beforeApplicationDeadline, importJobs, inspectOpportunity, motionExamples, testTarget } from "./vertical.ts";
-  import { visibility } from "./visibility.ts";
+  import { beforeApplicationDeadline, importJobs, inspectOpportunity, motionExamples, testTarget } from "./vertical.vibe";
+  import { visibility } from "./visibility.vibe";
   import { work } from "./worker.vibe";
 
   const help = [
@@ -118,29 +118,29 @@ module impl {
       case "launch-kit": {
         requireThat(!live && db === undefined && out === undefined && positionals.length === 2,
           "Use launch-kit JSON, @file or stdin without --live, --db or --out");
-        const { launchKit } = await import("./launch-kit.ts");
+        const { launchKit } = await import("./launch-kit.vibe");
         return launchKit(json(first));
       }
       // spec/engine/index.md, "Story: Find open roles"
       case "demo-job": {
         requireThat(!live && db === undefined && positionals.length === 1, "Job examples are isolated rehearsals");
-        const { demoJob } = await import("./seek-demo.ts");
+        const { demoJob } = await import("./seek-demo.vibe");
         return demoJob(out ?? ".autogtm");
       }
       // spec/engine/index.md, "Story: Prepare campaign drafts"
       case "demo-launch": {
         requireThat(!live && db === undefined && positionals.length === 1, "Sales examples are isolated rehearsals");
-        const { demoLaunch } = await import("./launch-demo.ts");
+        const { demoLaunch } = await import("./launch-demo.vibe");
         return demoLaunch(out ?? ".autogtm");
       }
       case "demo-video": {
         requireThat(!live && !db && !first,"Video examples are isolated rehearsals");
-        const { releaseDemo } = await import("./release-demo.ts");
+        const { releaseDemo } = await import("./release-demo.vibe");
         return releaseDemo(out ?? ".autogtm");
       }
       case "demo-motions": {
         requireThat(!live && !db && !first,"Motion examples are isolated rehearsals");
-        const { demonstrateMotions } = await import("./motion-demo.ts");
+        const { demonstrateMotions } = await import("./motion-demo.vibe");
         return demonstrateMotions(out ?? ".autogtm");
       }
       case "demo":
@@ -174,9 +174,9 @@ module impl {
       case "policy-examples": return policyExamples;
       case "policy": return evaluatePolicy(json(first));
       case "social-examples": {
-        const {linkedinExample:linkedin} = await import("./professional.ts");
-        const {threadsExample:threads} = await import("./threads.ts");
-        const {pinsExample:pinterest} = await import("./pins.ts");
+        const {linkedinExample:linkedin} = await import("./professional.vibe");
+        const {threadsExample:threads} = await import("./threads.vibe");
+        const {pinsExample:pinterest} = await import("./pins.vibe");
         return {...socialExamples,linkedin,threads,pinterest};
       }
       case "creative": {
@@ -190,7 +190,7 @@ module impl {
         return save(output(out,".ecproj"), JSON.stringify(project));
       }
       case "video-montage": {
-        const { montage } = await import("./montage.ts");
+        const { montage } = await import("./montage.vibe");
         return montage(json(first), out ?? "");
       }
       case "video-versions": {
@@ -205,7 +205,7 @@ module impl {
         return { directory, manifest, count:batch.versions.length };
       }
       case "video-mix": {
-        const {mixVideo} = await import("./audio.ts");
+        const {mixVideo} = await import("./audio.vibe");
         return mixVideo(json(first),out ?? "");
       }
       case "video-render": return renderVideo(json(first), output(out,".mp4"));
@@ -215,7 +215,7 @@ module impl {
 
   // spec/engine/index.md, "An application needs one open posting, quoted examples and an exact approval"
   async function applicantCommand(w: Workspace, key: string, value: unknown, out?: string) {
-    const { application } = await import("./application.ts");
+    const { application } = await import("./application.vibe");
     requireThat(out === undefined || !value || typeof value !== "object" || !("reconcile" in value),
       "Reconcile a research posting without --out");
     const result = await application(w,key,value);
@@ -251,14 +251,14 @@ module impl {
       const key = parse(id, first);
       if (command === "tools") {
         requireThat(out === undefined, "Start the tool server with one product ID and an optional review ID");
-        const { serveAssistant } = await import("./assistant-tools.ts");
+        const { serveAssistant } = await import("./assistant-tools.vibe");
         await serveAssistant(w,key,process.stdin,process.stdout,second);
         return;
       }
       // spec/engine/index.md, "Story: Find open roles"
       if (command === "role-review") {
         requireThat(out === undefined && second?.startsWith("@"), "Use role-review PRODUCT @review.json without --out");
-        const { roleReview } = await import("./role-review.ts");
+        const { roleReview } = await import("./role-review.vibe");
         return await roleReview(w, key, json(second));
       }
       if (command === "social-triage" && second !== undefined) {
@@ -271,19 +271,19 @@ module impl {
       if (command === "field-proof") {
         requireThat(out === undefined && (second === undefined || second.startsWith("@") || second === "-"),
           "Use field-proof PRODUCT with an optional @packet.json or stdin, without --out");
-        const { fieldProof } = await import("./field-proof.ts");
+        const { fieldProof } = await import("./field-proof.vibe");
         return fieldProof(w, key, second === undefined ? {} : json(second));
       }
       const value = second === undefined ? {} : json(second);
       switch (command) {
         case "mail-send": {
-          const { sendMail } = await import("./mail.ts");
+          const { sendMail } = await import("./mail.vibe");
           return await sendMail(w,key,value);
         }
         // spec/engine/index.md, "Story: Measure acquisition"
         case "paid-close": {
           requireThat(out === undefined, "Use paid-close on one ledger without --out");
-          const { paidClose } = await import("./paid-close.ts");
+          const { paidClose } = await import("./paid-close.vibe");
           return paidClose(w, key, value);
         }
         case "allocation": {
@@ -292,37 +292,37 @@ module impl {
           return allocation(w, key, value);
         }
         case "ad-results": {
-          const { adResults } = await import("./ad-results.ts");
+          const { adResults } = await import("./ad-results.vibe");
           return adResults(w,key,value);
         }
         case "organization-routes": {
-          const { organizationRoutes } = await import("./organization-routes.ts");
+          const { organizationRoutes } = await import("./organization-routes.vibe");
           return await organizationRoutes(w, key, value);
         }
         case "company-scout": {
-          const { companyScout } = await import("./company-scout.ts");
+          const { companyScout } = await import("./company-scout.vibe");
           return await companyScout(w,key,value);
         }
         // spec/engine/index.md, "Story: Qualify a deal"
         case "pipeline": {
-          const { pipeline } = await import("./pipeline.ts");
+          const { pipeline } = await import("./pipeline.vibe");
           return pipeline(w, key, value);
         }
         case "application": return await applicantCommand(w, key, value, out);
         case "video-produce": {
-          const { produceVideo } = await import("./production.ts");
+          const { produceVideo } = await import("./production.vibe");
           return await produceVideo(w,key,value,out);
         }
         case "page-reel-attest": {
-          const { attestPageReel } = await import("./page-reels.ts");
+          const { attestPageReel } = await import("./page-reels.vibe");
           return attestPageReel(w,key,value);
         }
         case "video-insights": {
-          const { videoInsights } = await import("./video-insights.ts");
+          const { videoInsights } = await import("./video-insights.vibe");
           return videoInsights(w,key,value);
         }
         case "page-reel-status": {
-          const { pageReelEvidence } = await import("./page-reels.ts");
+          const { pageReelEvidence } = await import("./page-reels.vibe");
           return pageReelEvidence(w,key,parse(S.Struct({id}),value).id);
         }
         case "agent-usage": {
@@ -334,31 +334,31 @@ module impl {
           return await cycle(w,key,value);
         }
         case "discovery": {
-          const { discovery } = await import("./discovery.ts");
+          const { discovery } = await import("./discovery.vibe");
           return await discovery(w,key,value);
         }
         case "investor-map": {
-          const { investorMap } = await import("./investor-map.ts");
+          const { investorMap } = await import("./investor-map.vibe");
           return investorMap(w,key,value);
         }
         case "video-brief": {
-          const { videoBrief } = await import("./video-brief.ts");
+          const { videoBrief } = await import("./video-brief.vibe");
           return videoBrief(w,key,value,out);
         }
         case "prospect-import": {
-          const { prospectImport } = await import("./prospect-import.ts");
+          const { prospectImport } = await import("./prospect-import.vibe");
           return prospectImport(w,key,value);
         }
         case "release-plan": {
-          const { releasePlan } = await import("./release-plan.ts");
+          const { releasePlan } = await import("./release-plan.vibe");
           return releasePlan(w,key,value);
         }
         case "track-posts": {
-          const { trackPosts } = await import("./release-plan.ts");
+          const { trackPosts } = await import("./release-plan.vibe");
           return await trackPosts(w,key,value);
         }
         case "job-watch": {
-          const { jobWatch } = await import("./job-watch.ts");
+          const { jobWatch } = await import("./job-watch.vibe");
           return await jobWatch(w,key,value);
         }
         case "agenda": {
@@ -367,7 +367,7 @@ module impl {
         }
         // spec/engine/index.md, "Story: Measure acquisition"
         case "retention": {
-          const { retention } = await import("./retention.ts");
+          const { retention } = await import("./retention.vibe");
           return retention(w, key, value);
         }
         case "outcomes": {
@@ -375,35 +375,35 @@ module impl {
           return outcomes(w,key,value);
         }
         case "experiment": {
-          const { experiment } = await import("./experiment.ts");
+          const { experiment } = await import("./experiment.vibe");
           return experiment(w,key,value);
         }
         case "review-handoff": {
           requireThat(process.stdin.isTTY && process.stderr.isTTY, "Open supervised review from a local terminal");
-          const { reviewHandoff } = await import("./handoff.ts");
+          const { reviewHandoff } = await import("./handoff.vibe");
           return await reviewHandoff(w,key,value);
         }
         case "video-report": {
-          const {creativeReport} = await import("./creative-report.ts");
+          const {creativeReport} = await import("./creative-report.vibe");
           return w.store.transaction(() => creativeReport(w.tables(key),w.now(),value));
         }
         // spec/engine/index.md, "Story: Research markets"
         case "signal-watch": {
           requireThat(out === undefined, "Signal review prints a local report without --out");
-          const { signalWatch } = await import("./signal-watch.ts");
+          const { signalWatch } = await import("./signal-watch.vibe");
           return signalWatch(w, key, value);
         }
         case "market-map": {
-          const {marketMap} = await import("./market-map.ts");
+          const {marketMap} = await import("./market-map.vibe");
           return marketMap(w,key,value);
         }
         case "press-watch": {
-          const {pressWatch} = await import("./press-watch.ts");
+          const {pressWatch} = await import("./press-watch.vibe");
           return await pressWatch(w,key,value);
         }
         // spec/engine/index.md, "Story: Measure acquisition"
         case "analytics": {
-          const { analyticsCommand } = await import("./analytics.ts");
+          const { analyticsCommand } = await import("./analytics.vibe");
           const result = analyticsCommand(w,key,second === undefined ? { operation:"report" } : value);
           return out ? save(output(out,".json"),JSON.stringify(result,null,2)) : result;
         }
@@ -412,8 +412,8 @@ module impl {
           requireThat(!out,"Provide one settings document");
           const analytics = command === "analytics-serve";
           const server = analytics
-            ? await (await import("./analytics.ts")).startCollector(w,key,value)
-            : await (await import("./assistant-http.ts")).startAssistantHttp(w,key,value);
+            ? await (await import("./analytics.vibe")).startCollector(w,key,value)
+            : await (await import("./assistant-http.vibe")).startAssistantHttp(w,key,value);
           process.stderr.write((analytics ? "Local analytics collector " : "Local MCP transport ") + server.endpoint + "\n");
           await new Promise<void>(resolve => {
             const close = () => { void server.close().finally(resolve); };
@@ -423,7 +423,7 @@ module impl {
           return;
         }
         case "distribution": {
-          const { distribution } = await import("./distribution.ts");
+          const { distribution } = await import("./distribution.vibe");
           return distribution(w,key,value);
         }
         case "schedule": return schedule(w,key);
@@ -431,7 +431,7 @@ module impl {
         case "roster": return roster(w,key,value);
         // spec/engine/index.md, "Story: Research markets"
         case "search-performance": {
-          const { searchPerformance } = await import("./search-performance.ts");
+          const { searchPerformance } = await import("./search-performance.vibe");
           return searchPerformance(w, key, value);
         }
         case "visibility": {

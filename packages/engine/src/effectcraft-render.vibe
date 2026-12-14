@@ -10,7 +10,7 @@ module impl {
   import { Schema as S } from "effect";
   import type { readVideo } from "./effectcraft-format.vibe";
   import type { Frame, Scene } from "./effectcraft-scene.vibe";
-  import { requireThat } from "./ledger.ts";
+  import { requireThat } from "./ledger.vibe";
 
   type Video = ReturnType<typeof readVideo>;
   const run = promisify(execFile);

@@ -1,12 +1,12 @@
 // spec/engine/index.md, "Story: Research markets"
 import { Schema as S } from "effect";
 import { freshObservation, marketEvidence, marketFit } from "../gen/engine.ts";
-import { currentResearch, usableRead } from "./agents.ts";
-import { active } from "./authority.ts";
-import { canonical, day, isSuppressed, links } from "./contacts.ts";
-import type { Workspace } from "./engine.ts";
-import { fingerprint, requireThat } from "./ledger.ts";
-import { label, type Contact, type Tables } from "./records.ts";
+import { currentResearch, usableRead } from "./agents.vibe";
+import { active } from "./authority.vibe";
+import { canonical, day, isSuppressed, links } from "./contacts.vibe";
+import type { Workspace } from "./engine.vibe";
+import { fingerprint, requireThat } from "./ledger.vibe";
+import { label, type Contact, type Tables } from "./records.vibe";
 
 const phrase = label.check(S.isBetweenLength(2, 120), S.isPattern(/^[\p{L}\p{N}][\p{L}\p{N} .,'’&()+#-]*$/u));
 const domain = S.String.check(S.isMaxLength(253), S.isPattern(/^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/i));

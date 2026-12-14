@@ -6,15 +6,15 @@ module impl {
   import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
   import { join, resolve } from "node:path";
   import { Schema as S } from "effect";
-  import { openRehearsal } from "./browser.ts";
-  import { day } from "./contacts.ts";
-  import { deliver } from "./delivery.ts";
+  import { openRehearsal } from "./browser.vibe";
+  import { day } from "./contacts.vibe";
+  import { deliver } from "./delivery.vibe";
   import { dashboard } from "./demo.vibe";
-  import { Workspace } from "./engine.ts";
-  import { fingerprint, parse, requireThat } from "./ledger.ts";
-  import { listOpportunities } from "./opportunities.ts";
-  import { amount, id, label, role, text } from "./records.ts";
-  import { inspectOpportunity, motionExamples, opportunityDetails } from "./vertical.ts";
+  import { Workspace } from "./engine.vibe";
+  import { fingerprint, parse, requireThat } from "./ledger.vibe";
+  import { listOpportunities } from "./opportunities.vibe";
+  import { amount, id, label, role, text } from "./records.vibe";
+  import { inspectOpportunity, motionExamples, opportunityDetails } from "./vertical.vibe";
 
   export function init(moduleUrl: string) {
     const motions = ["job", "recruit", "gpu", "product", "fundraise"] as const;

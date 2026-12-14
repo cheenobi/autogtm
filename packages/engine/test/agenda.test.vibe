@@ -6,17 +6,17 @@ module t {
   import { join } from "node:path";
   import { Schema as S } from "effect";
   import { expect, onTestFinished, test } from "vitest";
-  import { adResults } from "../src/ad-results.ts";
+  import { adResults } from "../src/ad-results.vibe";
   import { agenda } from "../src/agenda.vibe";
-  import { analyticsCommand } from "../src/analytics.ts";
+  import { analyticsCommand } from "../src/analytics.vibe";
   import { registerAsset } from "../src/assets.vibe";
   import { day } from "../src/contacts.vibe";
   import { reserve } from "../src/dispatch.vibe";
-  import { distribution } from "../src/distribution.ts";
+  import { distribution } from "../src/distribution.vibe";
   import { Workspace } from "../src/engine.vibe";
   import { fingerprint } from "../src/ledger.vibe";
-  import { socialExamples } from "../src/social-input.ts";
-  import { motionExamples } from "../src/vertical.ts";
+  import { socialExamples } from "../src/social-input.vibe";
+  import { motionExamples } from "../src/vertical.vibe";
 
   const product = "private-product";
   const reviewer = "private-reviewer";

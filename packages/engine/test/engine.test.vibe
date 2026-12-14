@@ -6,18 +6,18 @@ module t {
   import { Schema as S } from "effect";
   import { expect, onTestFinished, test } from "vitest";
   import { registerAsset } from "../src/assets.vibe";
-  import { openRehearsal } from "../src/browser.ts";
-  import { deliver, finishUpload, syncSocial } from "../src/delivery.ts";
+  import { openRehearsal } from "../src/browser.vibe";
+  import { deliver, finishUpload, syncSocial } from "../src/delivery.vibe";
   import { reserve, settle } from "../src/dispatch.vibe";
   import { Workspace } from "../src/engine.vibe";
   import { parse } from "../src/ledger.vibe";
   import { accountInput, brief, draft, limits, prospect } from "../src/records.vibe";
   import { runDue, schedule } from "../src/schedule.vibe";
-  import { pinsExample } from "../src/pins.ts";
-  import { linkedinExample } from "../src/professional.ts";
-  import { threadsExample } from "../src/threads.ts";
-  import { publishSocial, reelExample, socialExamples, startSocialEmulator } from "../src/social.ts";
-  import { motionExamples } from "../src/vertical.ts";
+  import { pinsExample } from "../src/pins.vibe";
+  import { linkedinExample } from "../src/professional.vibe";
+  import { threadsExample } from "../src/threads.vibe";
+  import { publishSocial, reelExample, socialExamples, startSocialEmulator } from "../src/social.vibe";
+  import { motionExamples } from "../src/vertical.vibe";
 
   export function register(baseUrl: string) {
     const load = (name:string):unknown => JSON.parse(readFileSync(new URL("../../../examples/launch/" + name + ".json", baseUrl),"utf8"));

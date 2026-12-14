@@ -2,15 +2,15 @@
 // spec/engine/index.md, "Story: Qualify companies and introductions"
 import { Schema as S } from "effect";
 import { currentEvidence, hiringProcessRecorded, motionStage, postingReconciliation, qualifiedOutreach, recruitingRefresh } from "../gen/engine.ts";
-import { evidence } from "./agents.ts";
-import { active } from "./authority.ts";
-import { day, isSuppressed } from "./contacts.ts";
-import { boundPosting, earlierDeadline, exactOpening, postingId, sameOpening, site, watchBinding, watchGate, watchReadings, type Opening } from "./job-history.ts";
-import { fingerprint, parse, requireThat } from "./ledger.ts";
-import { amount, id, label, motion as builtin, text, type Contact, type Opportunity, type Tables, type Target } from "./records.ts";
+import { evidence } from "./agents.vibe";
+import { active } from "./authority.vibe";
+import { day, isSuppressed } from "./contacts.vibe";
+import { boundPosting, earlierDeadline, exactOpening, postingId, sameOpening, site, watchBinding, watchGate, watchReadings, type Opening } from "./job-history.vibe";
+import { fingerprint, parse, requireThat } from "./ledger.vibe";
+import { amount, id, label, motion as builtin, text, type Contact, type Opportunity, type Tables, type Target } from "./records.vibe";
 import { parseSource, type TaskReport } from "./strategy.vibe";
-import { experimentFor, targetStep, terminal } from "./targets.ts";
-import { beforeApplicationDeadline, inspectOpportunity, motionExamples, opportunityDetails } from "./vertical.ts";
+import { experimentFor, targetStep, terminal } from "./targets.vibe";
+import { beforeApplicationDeadline, inspectOpportunity, motionExamples, opportunityDetails } from "./vertical.vibe";
 
 const opt = S.optionalKey;
 const refresh = S.Struct({ id, refresh: id, evidence: text });

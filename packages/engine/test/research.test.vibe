@@ -5,16 +5,16 @@ module t {
   import { join } from "node:path";
   import { Schema as S } from "effect";
   import { afterEach, aroundAll, beforeEach, expect, it, vi } from "vitest";
-  import { session } from "../src/assistant-tools.ts";
+  import { session } from "../src/assistant-tools.vibe";
   import { discovery } from "../src/discovery.vibe";
-  import { Workspace } from "../src/engine.ts";
-  import { fingerprint } from "../src/ledger.ts";
+  import { Workspace } from "../src/engine.vibe";
+  import { fingerprint } from "../src/ledger.vibe";
   import { marketMap } from "../src/market-map.vibe";
   import { pressWatch, withFeedBrowser } from "../src/press-watch.vibe";
   import { inspectHtml, inspectPages, type ResearchBrowser, verifyPublicMedia } from "../src/research.vibe";
   import { planLaunch } from "../src/strategy.vibe";
   import { visibility } from "../src/visibility.vibe";
-  import { setupReview } from "./chat-review-fixture.ts";
+  import { setupReview } from "./chat-review-fixture.vibe";
 
   const network = await vi.hoisted(async () => {
     const fixtures = await import("../../../emulators/.shared/gtm/fixtures/research.ts");

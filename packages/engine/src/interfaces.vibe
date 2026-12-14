@@ -2,10 +2,10 @@
 // spec/engine/index.md, "Story: Publish social posts"
 // spec/engine/index.md, "Story: Rehearse a channel in the browser"
 import { serviceChannel } from "../gen/engine.ts";
-import { surfaces } from "./browser-surfaces.ts";
-import { handoffKinds } from "./handoff.ts";
+import { surfaces } from "./browser-surfaces.vibe";
+import { handoffKinds } from "./handoff.vibe";
 import { requireThat } from "./ledger.vibe";
-import { channelBrief, channels } from "./strategy.ts";
+import { channelBrief, channels } from "./strategy.vibe";
 
 const publication = new Map([
   ["instagram", "Publish reviewed images and Reels. Verify public media and ownership before release."],

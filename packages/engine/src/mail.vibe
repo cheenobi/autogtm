@@ -5,15 +5,15 @@ module impl {
   import { request as http, type IncomingMessage } from "node:http";
   import { request as https } from "node:https";
   import { Schema as S } from "effect";
-  import { invalidateDevice } from "./authority.ts";
-  import { settle } from "./dispatch.ts";
-  import type { Workspace } from "./engine.ts";
-  import { fingerprint, requireThat } from "./ledger.ts";
+  import { invalidateDevice } from "./authority.vibe";
+  import { settle } from "./dispatch.vibe";
+  import type { Workspace } from "./engine.vibe";
+  import { fingerprint, requireThat } from "./ledger.vibe";
   import { emulatorConnection, startMailEmulator } from "./mail-emulator.vibe";
   import { checkedDraft, mailbox, providerId, reviewed, threadSchema, type MailDraft, type MailThread } from "./mail-mime.vibe";
   import { acknowledgeMail, acknowledgement, claimMail, pendingMail, releaseSender, sendRequest, verifySent } from "./mail-send.vibe";
   import { fullMessage, inboxThread, readThread, type MailReview } from "./mail-replies.vibe";
-  import type { Action } from "./records.ts";
+  import type { Action } from "./records.vibe";
 
   export { startMailEmulator };
   export { saveMailDraft } from "./mail-mime.vibe";

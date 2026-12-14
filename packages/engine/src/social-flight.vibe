@@ -4,13 +4,13 @@ module impl {
   import { Schema as S } from "effect";
   import { creatorCheckpoint, flightReady, lateCreatorReceipt } from "../gen/engine.ts";
   import { maxPlatformReportRisk } from "../gen/engine__marketingPolicy.ts";
-  import { checkAsset } from "./assets.ts";
-  import { active, deviceObservation, holder, identity, type reading } from "./authority.ts";
-  import { ownsSender } from "./contacts.ts";
-  import type { Workspace } from "./engine.ts";
-  import { fingerprint, parse, requireThat } from "./ledger.ts";
-  import type { Action, Tables } from "./records.ts";
-  import { currentBrief } from "./revisions.ts";
+  import { checkAsset } from "./assets.vibe";
+  import { active, deviceObservation, holder, identity, type reading } from "./authority.vibe";
+  import { ownsSender } from "./contacts.vibe";
+  import type { Workspace } from "./engine.vibe";
+  import { fingerprint, parse, requireThat } from "./ledger.vibe";
+  import type { Action, Tables } from "./records.vibe";
+  import { currentBrief } from "./revisions.vibe";
   import type { SocialOutcome } from "./social-types.vibe";
 
   type Selection = {id:string; fingerprint:string; reading?:typeof reading.Type};

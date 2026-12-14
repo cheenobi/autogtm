@@ -7,7 +7,7 @@ module t {
   import { expect, onTestFinished, test } from "vitest";
   import { agenda } from "../src/agenda.vibe";
   import { Workspace } from "../src/engine.vibe";
-  import { planLaunch } from "../src/strategy.ts";
+  import { planLaunch } from "../src/strategy.vibe";
 
   const productId = "studio";
   const segment = "private-operators";

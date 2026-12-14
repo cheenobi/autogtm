@@ -6,15 +6,15 @@ import { Schema as S } from "effect";
 import {
   pipelineCredit, pipelineDate, pipelineHistory, pipelineMovement, pipelineStart, pipelineValue, pipelineWindow, responseBps,
 } from "../gen/engine.ts";
-import { day } from "./contacts.ts";
-import type { Workspace } from "./engine.ts";
-import { fingerprint, requireThat } from "./ledger.ts";
+import { day } from "./contacts.vibe";
+import type { Workspace } from "./engine.vibe";
+import { fingerprint, requireThat } from "./ledger.vibe";
 import { listOpportunities } from "./opportunities.vibe";
-import { outcomeReview } from "./outcomes.ts";
-import { id, type Opportunity, type Tables } from "./records.ts";
+import { outcomeReview } from "./outcomes.vibe";
+import { id, type Opportunity, type Tables } from "./records.vibe";
 import { sum } from "./retention-ledger.vibe";
-import { terminal } from "./targets.ts";
-import { opportunityDetails } from "./vertical.ts";
+import { terminal } from "./targets.vibe";
+import { opportunityDetails } from "./vertical.vibe";
 
 const date = S.String.check(S.isPattern(/^\d{4}-\d{2}-\d{2}$/u));
 const selection = S.Struct({ campaign: S.optionalKey(S.NullOr(id)), from: S.optionalKey(date), through: S.optionalKey(date) });

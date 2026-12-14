@@ -1,7 +1,7 @@
 // spec/engine/index.md, "Story: Measure acquisition"
 import { acquisitionBasis, attributable } from "../gen/engine.ts";
-import { requireThat } from "./ledger.ts";
-import type { Action, Tables } from "./records.ts";
+import { requireThat } from "./ledger.vibe";
+import type { Action, Tables } from "./records.vibe";
 
 type Result = ReturnType<Tables["results"]["get"]>;
 const conversions = new Set(["signup", "activation", "sale", "hire", "funded"]);

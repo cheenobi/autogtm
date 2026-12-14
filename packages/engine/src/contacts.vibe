@@ -1,7 +1,7 @@
 import { Schema as S } from "effect";
 import { aliasSuppressed, contactReview, eligiblePermission, freshObservation, eligibleLead, fitPoints, humanReply, mayOwn, permittedRoute, suppress, touchAllowed } from "../gen/engine.ts";
 import { craigslistOutboundAllowed, effectiveGmailDailyCap, canDispatchLocalGmail, shouldSuppressFromGmailPoll } from "../gen/engine__marketingPolicy.ts";
-import { classifyReply } from "./inbound.ts";
+import { classifyReply } from "./inbound.vibe";
 import { fingerprint, parse, requireThat } from "./ledger.vibe";
 import { id, label, permissionScope, prospect, replyInput, type Action, type Contact, type Tables } from "./records.vibe";
 

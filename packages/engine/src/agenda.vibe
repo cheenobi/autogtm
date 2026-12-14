@@ -10,27 +10,27 @@ module impl {
   } from "../gen/engine.ts";
   import { maxPlatformReportRisk } from "../gen/engine__marketingPolicy.ts";
   import { openCharges } from "./agent-budget.vibe";
-  import { paidChecks } from "./ad-results.ts";
-  import { fieldProof } from "./field-proof.ts";
-  import { closeoutChecks } from "./paid-close.ts";
+  import { paidChecks } from "./ad-results.vibe";
+  import { fieldProof } from "./field-proof.vibe";
+  import { closeoutChecks } from "./paid-close.vibe";
   import { campaignDraftId, currentResearch, queue, usableRead } from "./agents.vibe";
-  import { checkTracking } from "./analytics.ts";
+  import { checkTracking } from "./analytics.vibe";
   import { checkAsset } from "./assets.vibe";
   import { devicePreflight, identity } from "./authority.vibe";
   import { campaign } from "./campaign.vibe";
   import { checkPermission, counted, day, excluded, isSuppressed, targetFor } from "./contacts.vibe";
-  import { mailReviews } from "./correspondence.ts";
-  import { distributionEntries } from "./distribution.ts";
+  import { mailReviews } from "./correspondence.vibe";
+  import { distributionEntries } from "./distribution.vibe";
   import type { Workspace } from "./engine.vibe";
   import { fingerprint, parse, requireThat } from "./ledger.vibe";
-  import { listOpportunities } from "./opportunities.ts";
+  import { listOpportunities } from "./opportunities.vibe";
   import { amount, id, label, type Action, type Contact, type Tables } from "./records.vibe";
   import { currentBrief } from "./revisions.vibe";
   import { schedule } from "./schedule.vibe";
   import { checkSpend, reserved } from "./spending.vibe";
-  import { outreachTemplate } from "./strategy.ts";
+  import { outreachTemplate } from "./strategy.vibe";
   import { targetStep } from "./targets.vibe";
-  import { opportunityDetails } from "./vertical.ts";
+  import { opportunityDetails } from "./vertical.vibe";
 
   const group = S.Literals(["safety", "receipts", "contacts", "publishing", "measurement", "pipeline", "agents", "setup"]);
   const input = S.decodeUnknownOption(S.Struct({

@@ -3,15 +3,15 @@
 module impl {
   import { Schema as S } from "effect";
   import { directMail, freshObservation, mayReconcile, mayRecover, sentMail } from "../gen/engine.ts";
-  import { active, identity, reading } from "./authority.ts";
-  import { canonical, checkPermission, day, isSuppressed } from "./contacts.ts";
-  import { reserve, settle } from "./dispatch.ts";
-  import type { Workspace } from "./engine.ts";
-  import { fingerprint, requireThat } from "./ledger.ts";
+  import { active, identity, reading } from "./authority.vibe";
+  import { canonical, checkPermission, day, isSuppressed } from "./contacts.vibe";
+  import { reserve, settle } from "./dispatch.vibe";
+  import type { Workspace } from "./engine.vibe";
+  import { fingerprint, requireThat } from "./ledger.vibe";
   import { mailbox, mailContent, mailContentDigest, providerId, reviewed, submission } from "./mail-mime.vibe";
   import { fullMessage, inboxThread, metadata, sentIdentity } from "./mail-replies.vibe";
-  import { id, label, type Tables } from "./records.ts";
-  import { currentBrief } from "./revisions.ts";
+  import { id, label, type Tables } from "./records.vibe";
+  import { currentBrief } from "./revisions.vibe";
 
   const common = { id, fingerprint: id, reviewer: label };
   const preflight = S.Struct({ id, fingerprint: id, intent: S.Literal("check") });

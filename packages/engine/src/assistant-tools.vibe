@@ -9,11 +9,11 @@ module impl {
   import { assistantCampaigns, outreachTools } from "./assistant-outreach.vibe";
   import { reviewId, reviewIdentity, type ReviewPin } from "./assistant-settings.vibe";
   import { reviewTools } from "./chat-review-tools.vibe";
-  import { evidence, queue } from "./agents.ts";
-  import { active } from "./authority.ts";
-  import type { Workspace } from "./engine.ts";
-  import { fingerprint, parse, requireThat } from "./ledger.ts";
-  import { id, type Tables } from "./records.ts";
+  import { evidence, queue } from "./agents.vibe";
+  import { active } from "./authority.vibe";
+  import type { Workspace } from "./engine.vibe";
+  import { fingerprint, parse, requireThat } from "./ledger.vibe";
+  import { id, type Tables } from "./records.vibe";
 
   export function init(baseUrl: string) {
     const names = S.Literals(["gtm_status", "gtm_claim", "gtm_report"]);

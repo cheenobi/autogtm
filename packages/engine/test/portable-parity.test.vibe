@@ -5,7 +5,7 @@ module t {
   import { Workspace } from "../src/engine.vibe";
   import { fingerprint } from "../src/ledger.vibe";
   import type { draft } from "../src/records.vibe";
-  import { SocialFlight } from "../src/social-flight.ts";
+  import { SocialFlight } from "../src/social-flight.vibe";
 
   const product = "pilot";
   const source = "https://venue.example/workshop";

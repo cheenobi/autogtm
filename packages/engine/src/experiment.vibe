@@ -1,14 +1,14 @@
 // spec/engine/index.md, "Story: Measure acquisition"
 import { Schema as S } from "effect";
 import { experimentComparison, experimentDecision, experimentHarm, experimentRegistration } from "../gen/engine.ts";
-import { evidence, queue } from "./agents.ts";
-import { active } from "./authority.ts";
-import { day } from "./contacts.ts";
-import type { Workspace } from "./engine.ts";
-import { fingerprint, parse, requireThat } from "./ledger.ts";
-import { amount, id, label } from "./records.ts";
-import { revisionHash } from "./revisions.ts";
-import { audienceTask, experimentFor } from "./targets.ts";
+import { evidence, queue } from "./agents.vibe";
+import { active } from "./authority.vibe";
+import { day } from "./contacts.vibe";
+import type { Workspace } from "./engine.vibe";
+import { fingerprint, parse, requireThat } from "./ledger.vibe";
+import { amount, id, label } from "./records.vibe";
+import { revisionHash } from "./revisions.vibe";
+import { audienceTask, experimentFor } from "./targets.vibe";
 
 const alias = id.check(S.isPattern(/^[a-z][a-z0-9-]{0,63}$/u));
 const phrase = label.check(S.isPattern(/^(?!.*(?:\d[ .()-]*){7})[\p{L}\p{M}\p{N} ,.'’%()+-]+$/u));

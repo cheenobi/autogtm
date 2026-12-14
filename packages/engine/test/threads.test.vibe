@@ -4,8 +4,8 @@ module t {
   import { createServer } from "node:http";
   import { Schema as S } from "effect";
   import { expect, it, onTestFinished } from "vitest";
-  import { reserve } from "../src/dispatch.ts";
-  import { Workspace } from "../src/engine.ts";
+  import { reserve } from "../src/dispatch.vibe";
+  import { Workspace } from "../src/engine.vibe";
   import { startThreadsEmulator } from "../src/threads-emulator.vibe";
   import { publishThreads, readThreads, threadsExample, threadsPublication } from "../src/threads.vibe";
 

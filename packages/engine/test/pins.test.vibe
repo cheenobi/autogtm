@@ -5,9 +5,9 @@ module t {
   import { tmpdir } from "node:os";
   import { join } from "node:path";
   import { expect, it, onTestFinished } from "vitest";
-  import { registerAsset } from "../src/assets.ts";
-  import { deliver, syncSocial } from "../src/delivery.ts";
-  import { Workspace } from "../src/engine.ts";
+  import { registerAsset } from "../src/assets.vibe";
+  import { deliver, syncSocial } from "../src/delivery.vibe";
+  import { Workspace } from "../src/engine.vibe";
   import { startPinsEmulator, type PinsFault } from "../src/pins-emulator.vibe";
   import { pinPublication, pinsExample, publishPin, readPin } from "../src/pins.vibe";
   import { rehearsalIdentity } from "../src/social-network.vibe";

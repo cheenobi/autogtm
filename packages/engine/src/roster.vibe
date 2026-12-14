@@ -1,10 +1,10 @@
 // spec/engine/index.md, "Story: Qualify companies and introductions"
 import { Schema as S } from "effect";
-import { active } from "./authority.ts";
-import { addContact, isSuppressed, matchingContact, routes } from "./contacts.ts";
-import type { Workspace } from "./engine.ts";
-import { fingerprint, Ledger, requireThat } from "./ledger.ts";
-import { amount, collections, id, label, prospect, type Tables } from "./records.ts";
+import { active } from "./authority.vibe";
+import { addContact, isSuppressed, matchingContact, routes } from "./contacts.vibe";
+import type { Workspace } from "./engine.vibe";
+import { fingerprint, Ledger, requireThat } from "./ledger.vibe";
+import { amount, collections, id, label, prospect, type Tables } from "./records.vibe";
 
 const request = S.decodeUnknownOption(S.Struct({
   contacts: S.Array(S.Json).check(S.isMinLength(1), S.isMaxLength(100)),

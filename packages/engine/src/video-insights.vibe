@@ -3,16 +3,16 @@ module impl {
   import { readFileSync } from "node:fs";
   import { Schema as S } from "effect";
   import { insightBatch, insightObservation, pageReelInsightImport } from "../gen/engine.ts";
-  import { checkAsset } from "./assets.ts";
-  import { active, identity } from "./authority.ts";
+  import { checkAsset } from "./assets.vibe";
+  import { active, identity } from "./authority.vibe";
   import { creativeReport } from "./creative-report.vibe";
-  import type { Workspace } from "./engine.ts";
-  import { fingerprint, parse, requireThat } from "./ledger.ts";
+  import type { Workspace } from "./engine.vibe";
+  import { fingerprint, parse, requireThat } from "./ledger.vibe";
   import { requirePageReelReceipt } from "./page-reel-store.vibe";
-  import { amount, id, label, type Action, type Tables } from "./records.ts";
-  import { measure } from "./report.ts";
-  import { numberId, videoId } from "./social-network.ts";
-  import { parseXReceipt } from "./social-x-proof.ts";
+  import { amount, id, label, type Action, type Tables } from "./records.vibe";
+  import { measure } from "./report.vibe";
+  import { numberId, videoId } from "./social-network.vibe";
+  import { parseXReceipt } from "./social-x-proof.vibe";
 
   export function init(moduleUrl: string) {
     const opt = S.optionalKey;

@@ -6,7 +6,7 @@ module impl {
   import { createHash } from "node:crypto";
   import { readFileSync } from "node:fs";
   import { Schema as S } from "effect";
-  import { requireThat } from "./ledger.ts";
+  import { requireThat } from "./ledger.vibe";
 
   export const prototypes = {
     campaign: ["core", "table", "bar"],

@@ -5,7 +5,8 @@
     "rewriteRelativeImportExtensions": true,
     "rootDirs": [
       ".",
-      ".vibe/declarations"
+      ".vibe/declarations",
+      ".vibe/declarations/packages/engine"
     ],
     "erasableSyntaxOnly": true,
     "verbatimModuleSyntax": true,

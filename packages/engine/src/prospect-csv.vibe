@@ -4,7 +4,7 @@ const moduleUrl = import.meta.url;
 module impl {
   import { closeSync, constants, fstatSync, openSync, readFileSync, readSync } from "node:fs";
   import { Schema as S } from "effect";
-  import { fingerprint, requireThat } from "./ledger.ts";
+  import { fingerprint, requireThat } from "./ledger.vibe";
 
   const names = S.NonEmptyArray(S.NonEmptyString);
   const guide = S.Struct({ columns: S.Record(S.String, names), restrictions: names, privateRoutes: names, ignored: names });

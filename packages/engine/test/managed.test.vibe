@@ -5,7 +5,7 @@ module t {
   import { pullCommunity, replyCommunity, type CommunityPost } from "../src/community.vibe";
   import { demoSender, startMailEmulator } from "../src/mail-emulator.vibe";
   import { verifyGmailSender } from "../src/mail.vibe";
-  import { socialExamples } from "../src/social-input.ts";
+  import { socialExamples } from "../src/social-input.vibe";
 
   export function register() {
     function example(channel: CommunityPost["channel"]): CommunityPost {

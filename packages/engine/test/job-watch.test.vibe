@@ -11,8 +11,8 @@ module t {
   import { greenhouseRevisions } from "../../../emulators/.shared/gtm/fixtures/provider-responses.ts";
   import { startBoardsEmulator } from "../src/boards-emulator.vibe";
   import { discoverJobs } from "../src/boards.vibe";
-  import { day } from "../src/contacts.ts";
-  import { Workspace } from "../src/engine.ts";
+  import { day } from "../src/contacts.vibe";
+  import { Workspace } from "../src/engine.vibe";
   import { jobWatch } from "../src/job-watch.vibe";
   import { inspectOpportunity, motionExamples } from "../src/vertical.vibe";
 

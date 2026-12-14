@@ -2,12 +2,12 @@
 module impl {
   import { readFileSync } from "node:fs";
   import { Schema as S } from "effect";
-  import type { openRehearsal } from "./browser.ts";
-  import { deliver } from "./delivery.ts";
-  import { Workspace } from "./engine.ts";
+  import type { openRehearsal } from "./browser.vibe";
+  import { deliver } from "./delivery.vibe";
+  import { Workspace } from "./engine.vibe";
   import { launchSites, outcomeActions, type Goal } from "./lab-catalog.vibe";
   import type { Packet, Result } from "./lab-services.vibe";
-  import { requireThat } from "./ledger.ts";
+  import { requireThat } from "./ledger.vibe";
 
   const sourceRecord = S.Struct({ url: S.String, observedOn: S.String, claim: S.String });
   const source = S.decodeUnknownSync(sourceRecord);
@@ -141,7 +141,7 @@ module impl {
 }
 
 export { goalFor, launchCopy } from impl;
-import type { openRehearsal } from "./browser.ts";
+import type { openRehearsal } from "./browser.vibe";
 import { createLaunchJourneys } from impl;
 
 export const launchJourneys = (browser: () => ReturnType<typeof openRehearsal>) => createLaunchJourneys(import.meta.url, browser);

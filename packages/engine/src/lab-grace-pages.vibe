@@ -9,7 +9,7 @@ module impl {
   import { escape as html, icon, tokens } from "./html-kit.vibe";
   import type { Attachment } from "./lab-media.vibe";
   import type { Entry } from "./lab-services.vibe";
-  import { requireThat } from "./ledger.ts";
+  import { requireThat } from "./ledger.vibe";
 
   const text = S.NonEmptyString;
   const sha = S.String.check(S.isPattern(/^[a-f0-9]{64}$/));

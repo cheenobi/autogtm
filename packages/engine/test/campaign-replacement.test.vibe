@@ -7,7 +7,7 @@ module t {
   import { agenda } from "../src/agenda.vibe";
   import { reserve } from "../src/dispatch.vibe";
   import { Workspace } from "../src/engine.vibe";
-  import { planLaunch } from "../src/strategy.ts";
+  import { planLaunch } from "../src/strategy.vibe";
 
   const product = "pilot";
   const segment = "guides";

@@ -4,9 +4,9 @@ module impl {
   import { closeSync, constants, fstatSync, fsyncSync, openSync, readSync, writeFileSync } from "node:fs";
   import { resolve } from "node:path";
   import { Schema as S } from "effect";
-  import { canonical } from "./contacts.ts";
-  import { fingerprint, requireThat } from "./ledger.ts";
-  import { amount, id, label, text, tracking, type Action } from "./records.ts";
+  import { canonical } from "./contacts.vibe";
+  import { fingerprint, requireThat } from "./ledger.vibe";
+  import { amount, id, label, text, tracking, type Action } from "./records.vibe";
 
   import { mailbox, messageId } from "../../../emulators/.shared/gtm/api/mail-address.ts";
   export { mailbox, messageId };

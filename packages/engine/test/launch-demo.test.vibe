@@ -14,25 +14,27 @@ module t {
   import { mkdtempSync, readFileSync, readdirSync, rmSync, statSync } from "node:fs";
   import { tmpdir } from "node:os";
   import { dirname, join } from "node:path";
-  import { fileURLToPath } from "node:url";
+  import { createRequire } from "node:module";
+  import { fileURLToPath, pathToFileURL } from "node:url";
   import { promisify } from "node:util";
   import { Schema as S } from "effect";
   import { expect, test } from "vitest";
-  import { Workspace } from "../src/engine.ts";
-  import { sendMail } from "../src/mail.ts";
-  import { outcomes } from "../src/outcomes.ts";
-  import { amount, id } from "../src/records.ts";
+  import { Workspace } from "../src/engine.vibe";
+  import { sendMail } from "../src/mail.vibe";
+  import { outcomes } from "../src/outcomes.vibe";
+  import { amount, id } from "../src/records.vibe";
 
   export function run(moduleUrl: string) {
     const execute = promisify(execFile);
-    const cli = fileURLToPath(new URL("../src/main.ts", moduleUrl));
+    const cli = fileURLToPath(new URL("../src/main.vibe", moduleUrl));
+    const vibelangRegister = pathToFileURL(createRequire(moduleUrl).resolve("vibelang/register")).href;
     const location = S.decodeUnknownSync(S.Struct({
       db: S.String, dashboard: S.String, actionId: id, product: id, audit: S.Struct({ events: amount }),
     }));
 
     test("launches a single reviewed pilot, reopens the sale and refuses outreach after STOP", async () => {
       const folder = mkdtempSync(join(tmpdir(), "launch-test-"));
-      const launch = (...args: string[]) => execute(process.execPath, [cli, "demo-launch", "--out", folder, ...args], {
+      const launch = (...args: string[]) => execute(process.execPath, ["--import", vibelangRegister, cli, "demo-launch", "--out", folder, ...args], {
         env: { ...process.env, APOLLO_BASE_URL: "", MAIL_BASE_URL: "" },
       });
       try {
@@ -102,7 +104,7 @@ module t {
     // spec/engine/index.md, "Story: Rehearse a channel in the browser"
     test("explains each available interface and its evidence without opening a workspace", async () => {
       const read = async (...args:string[]) => {
-        const {stdout} = await execute(process.execPath, [cli, ...args]);
+        const {stdout} = await execute(process.execPath, ["--import", vibelangRegister, cli, ...args]);
         const data:unknown = JSON.parse(stdout);
         return data;
       };

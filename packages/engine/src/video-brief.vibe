@@ -4,16 +4,16 @@ module impl {
   import { dirname, join, resolve } from "node:path";
   import { Schema as S } from "effect";
   import { freshObservation, videoBriefAllowed } from "../gen/engine.ts";
-  import { queue } from "./agents.ts";
-  import { active } from "./authority.ts";
-  import { day, links } from "./contacts.ts";
+  import { queue } from "./agents.vibe";
+  import { active } from "./authority.vibe";
+  import { day, links } from "./contacts.vibe";
   import { versions } from "./cutdown.vibe";
   import { brief } from "./effectcraft-scene.vibe";
-  import type { Workspace } from "./engine.ts";
-  import { fingerprint, parse, requireThat } from "./ledger.ts";
-  import { id, label, text, type Tables } from "./records.ts";
-  import { revisionHash } from "./revisions.ts";
-  import { experimentFor } from "./targets.ts";
+  import type { Workspace } from "./engine.vibe";
+  import { fingerprint, parse, requireThat } from "./ledger.vibe";
+  import { id, label, text, type Tables } from "./records.vibe";
+  import { revisionHash } from "./revisions.vibe";
+  import { experimentFor } from "./targets.vibe";
 
   export function init(moduleUrl: string) {
     const { title, copy, cta, aspect, duration, colors, fps } = brief.fields;

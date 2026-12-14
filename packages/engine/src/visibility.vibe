@@ -3,12 +3,12 @@ module impl {
   import { isIP } from "node:net";
   import { Schema as S } from "effect";
   import { visibilityComparable } from "../gen/engine.ts";
-  import { currentResearch, usableRead } from "./agents.ts";
-  import { active } from "./authority.ts";
-  import { sourceUrl } from "./contacts.ts";
-  import type { Workspace } from "./engine.ts";
-  import { fingerprint, parse, requireThat } from "./ledger.ts";
-  import { amount, id, label, type Tables } from "./records.ts";
+  import { currentResearch, usableRead } from "./agents.vibe";
+  import { active } from "./authority.vibe";
+  import { sourceUrl } from "./contacts.vibe";
+  import type { Workspace } from "./engine.vibe";
+  import { fingerprint, parse, requireThat } from "./ledger.vibe";
+  import { amount, id, label, type Tables } from "./records.vibe";
 
   const link = S.NonEmptyString.check(S.isTrimmed(), S.isMaxLength(2048), S.isPattern(/^https:\/\/(?!\/)[^\s\\\p{Cc}]+$/iu));
   const query = S.Struct({

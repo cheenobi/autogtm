@@ -1,7 +1,8 @@
 // spec/engine/index.md, "Story: Find open roles"
 module t {
   import { execFile } from "node:child_process";
-  import { fileURLToPath } from "node:url";
+  import { createRequire } from "node:module";
+  import { fileURLToPath, pathToFileURL } from "node:url";
   import { promisify } from "node:util";
   import { expect, test } from "vitest";
 
@@ -9,9 +10,10 @@ module t {
 
   export function register(metaUrl: string) {
     const runner = fileURLToPath(new URL("../../../emulators/board-parity.mjs", metaUrl));
+    const vibelangRegister = pathToFileURL(createRequire(metaUrl).resolve("vibelang/register")).href;
 
     test("replays public job response contracts against a fresh loopback server without refreshing or stamping the registry", async () => {
-      const { stdout } = await execute(process.execPath, [runner], { env: {}, encoding: "utf8" });
+      const { stdout } = await execute(process.execPath, ["--import", vibelangRegister, runner], { env: {}, encoding: "utf8" });
       const report: unknown = JSON.parse(stdout);
       expect(report).toMatchObject({
         credentialed: false, registryUpdated: false,
@@ -19,7 +21,7 @@ module t {
           service, evidence: "offline-shape-replay", match: true, issues: [],
         })),
       });
-      await expect(execute(process.execPath, [runner, "--capture-public", "unsupported"], { env: {} }))
+      await expect(execute(process.execPath, ["--import", vibelangRegister, runner, "--capture-public", "unsupported"], { env: {} }))
         .rejects.toThrow("Usage: node emulators/board-parity.mjs");
     }, 30000);
   }

@@ -7,8 +7,8 @@ module t {
   import { pageLimit, readPull, readReceipt, readReply, reserveReply } from "../src/community-input.vibe";
   import { mediaPage, readMediaComments, readThreads, threadPage } from "../src/community-read.vibe";
   import { communityReplyFingerprint, pullCommunity, replyCommunity, type CommunityPost } from "../src/community.vibe";
-  import { socialExamples } from "../src/social-input.ts";
-  import { decodeSocialResponse } from "../src/social-network.ts";
+  import { socialExamples } from "../src/social-input.vibe";
+  import { decodeSocialResponse } from "../src/social-network.vibe";
 
   export function register(baseUrl: string) {
     const service = { origin: "http://127.0.0.1:8200" };

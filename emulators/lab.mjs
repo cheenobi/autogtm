@@ -1,4 +1,4 @@
-import { startLab } from "../packages/engine/src/lab.ts";
+import { startLab } from "../packages/engine/src/lab.vibe";
 
 const port = process.argv[2] ?? process.env.PORT ?? "47850";
 if (process.argv.length > 3 || !/^\d{1,5}$/.test(port) || Number(port) > 65535) {

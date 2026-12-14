@@ -1,5 +1,5 @@
 module impl {
-  import { revisionHash } from "./revisions.ts";
+  import { revisionHash } from "./revisions.vibe";
   // spec/engine/index.md, "Story: Measure acquisition"
   // spec/engine/index.md, "Story: Prepare campaign drafts"
   // spec/engine/index.md, "Story: Review an action before release"
@@ -7,17 +7,17 @@ module impl {
   import { Schema as S } from "effect";
   import { trialSlot, distributionPermitted, placementReadiness, placementRequired, initial, sameAccount } from "../gen/engine.ts";
   import { maxPlatformReportRisk } from "../gen/engine__marketingPolicy.ts";
-  import { evidence, uncited } from "./agents.ts";
-  import { checkAsset } from "./assets.ts";
-  import { active, identity } from "./authority.ts";
-  import { validateAction } from "./browser-surfaces.ts";
-  import { checkRecipient, counted, day, isSuppressed, links, sourceUrl, targetFor } from "./contacts.ts";
-  import { fingerprint, parse, requireThat } from "./ledger.ts";
-  import { placementPacket } from "./measurements.ts";
-  import { chargeable } from "./paid-guard.ts";
+  import { evidence, uncited } from "./agents.vibe";
+  import { checkAsset } from "./assets.vibe";
+  import { active, identity } from "./authority.vibe";
+  import { validateAction } from "./browser-surfaces.vibe";
+  import { checkRecipient, counted, day, isSuppressed, links, sourceUrl, targetFor } from "./contacts.vibe";
+  import { fingerprint, parse, requireThat } from "./ledger.vibe";
+  import { placementPacket } from "./measurements.vibe";
+  import { chargeable } from "./paid-guard.vibe";
   import { opportunityBinding } from "./opportunities.vibe";
-  import { amount, draft, id, label, text, type Action, type Tables } from "./records.ts";
-  import { checkSpend, reserved, summarizeCost } from "./spending.ts";
+  import { amount, draft, id, label, text, type Action, type Tables } from "./records.vibe";
+  import { checkSpend, reserved, summarizeCost } from "./spending.vibe";
   import { parseSource } from "./strategy.vibe";
 
   const reference = S.Struct({ url: label, observedOn: label });

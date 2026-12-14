@@ -8,15 +8,15 @@ module loader {
 import { readJson } from loader;
 import { Schema as S } from "effect";
 import { adClickBps, adCoverageGap, adReportStop, adReportTotals, adReportWindow, deliveryProgress, validDelivery } from "../gen/engine.ts";
-import { active } from "./authority.ts";
+import { active } from "./authority.vibe";
 import { adReceiptKey } from "./ad-binding.vibe";
-import { distributionSource } from "./distribution-check.ts";
-import type { Workspace } from "./engine.ts";
-import { fingerprint, parse, requireThat } from "./ledger.ts";
-import { adStatement as statement, amount, id, type Action } from "./records.ts";
-import { adMeasurement, bookCost, coverageEnd, latestPerformance, observedCharge, providerStop } from "./measurements.ts";
-import { observePerformance } from "./report.ts";
-import { summarizeCost } from "./spending.ts";
+import { distributionSource } from "./distribution-check.vibe";
+import type { Workspace } from "./engine.vibe";
+import { fingerprint, parse, requireThat } from "./ledger.vibe";
+import { adStatement as statement, amount, id, type Action } from "./records.vibe";
+import { adMeasurement, bookCost, coverageEnd, latestPerformance, observedCharge, providerStop } from "./measurements.vibe";
+import { observePerformance } from "./report.vibe";
+import { summarizeCost } from "./spending.vibe";
 
 const opt = S.optionalKey;
 const { channel, format, clickKind, proof: hash, clicks } = statement.fields;

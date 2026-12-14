@@ -1,18 +1,18 @@
 // spec/engine/index.md, "Story: Publish social posts"
-import { pinPublication, publishPin, readPin } from "./pins.ts";
-import { startPinsEmulator } from "./pins-emulator.ts";
-import { professionalPublication, publishProfessional, readProfessional } from "./professional.ts";
-import { startProfessionalEmulator } from "./professional-emulator.ts";
-import { threadsPublication, publishThreads, readThreads } from "./threads.ts";
-import { startThreadsEmulator } from "./threads-emulator.ts";
-import { xVideoPublication } from "./social-xvideo.ts";
-import { publication, youtubeRequest } from "./social-metrics.ts";
-import { fingerprint, requireThat } from "./ledger.ts";
-import { readPublish } from "./social-input.ts";
-import { publishSocial, startSocialEmulator, type SocialOutcome } from "./social.ts";
-import type { SocialFlight } from "./social-flight.ts";
-import type { SocialTransport } from "./social-types.ts";
-import type { Action } from "./records.ts";
+import { pinPublication, publishPin, readPin } from "./pins.vibe";
+import { startPinsEmulator } from "./pins-emulator.vibe";
+import { professionalPublication, publishProfessional, readProfessional } from "./professional.vibe";
+import { startProfessionalEmulator } from "./professional-emulator.vibe";
+import { threadsPublication, publishThreads, readThreads } from "./threads.vibe";
+import { startThreadsEmulator } from "./threads-emulator.vibe";
+import { xVideoPublication } from "./social-xvideo.vibe";
+import { publication, youtubeRequest } from "./social-metrics.vibe";
+import { fingerprint, requireThat } from "./ledger.vibe";
+import { readPublish } from "./social-input.vibe";
+import { publishSocial, startSocialEmulator, type SocialOutcome } from "./social.vibe";
+import type { SocialFlight } from "./social-flight.vibe";
+import type { SocialTransport } from "./social-types.vibe";
+import type { Action } from "./records.vibe";
 
 module impl {
   export function socialService(channel:string) {

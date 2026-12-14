@@ -1,7 +1,8 @@
 // spec/engine/index.md, "Story: Rehearse the plan offline"
 module impl {
   import { execFile } from "node:child_process";
-  import { fileURLToPath } from "node:url";
+  import { createRequire } from "node:module";
+  import { fileURLToPath, pathToFileURL } from "node:url";
   import { promisify } from "node:util";
   import { gzipSync } from "node:zlib";
   import { Schema as S } from "effect";
@@ -15,10 +16,11 @@ module impl {
   export async function runInspection(metaUrl: string, pages: string) {
     const root = new URL("../../../", metaUrl);
     const file = (name: string) => fileURLToPath(new URL(name, root));
+    const vibelangRegister = pathToFileURL(createRequire(metaUrl).resolve("vibelang/register")).href;
 
     async function run(script: string, args: string[] = []) {
       const PLAYWRIGHT_BROWSERS_PATH = chromium.executablePath().split(/[/\\]chromium-\d+[/\\]/)[0];
-      const { stdout } = await execute(process.execPath, [file("emulators/" + script + ".mjs"), ...args], {
+      const { stdout } = await execute(process.execPath, ["--import", vibelangRegister, file("emulators/" + script + ".mjs"), ...args], {
         env: { PLAYWRIGHT_BROWSERS_PATH }, maxBuffer: 4_000_000, encoding: "utf8",
       });
       const result = decode(JSON.parse(stdout));

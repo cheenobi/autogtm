@@ -5,12 +5,12 @@ module impl {
   import { Schema as S } from "effect";
   import { humanReply, suppress, triagePost, triageResolution, triageRevision, triageStatus } from "../gen/engine.ts";
   import { maxPlatformReportRisk } from "../gen/engine__marketingPolicy.ts";
-  import { active, identity } from "./authority.ts";
-  import { classifyPublicComment } from "./community-read.ts";
-  import { block, day, isSuppressed, linkAliases, ownsSender } from "./contacts.ts";
-  import type { Workspace } from "./engine.ts";
-  import { fingerprint, requireThat } from "./ledger.ts";
-  import { amount, id, text, type Tables } from "./records.ts";
+  import { active, identity } from "./authority.vibe";
+  import { classifyPublicComment } from "./community-read.vibe";
+  import { block, day, isSuppressed, linkAliases, ownsSender } from "./contacts.vibe";
+  import type { Workspace } from "./engine.vibe";
+  import { fingerprint, requireThat } from "./ledger.vibe";
+  import { amount, id, text, type Tables } from "./records.vibe";
 
   const hash = S.String.check(S.isPattern(/^[a-f0-9]{64}$/u));
   const opt = S.optionalKey;

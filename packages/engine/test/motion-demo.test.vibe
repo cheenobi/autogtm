@@ -11,9 +11,9 @@ module t {
   import { join } from "node:path";
   import { Schema as S } from "effect";
   import { expect, test } from "vitest";
-  import { day } from "../src/contacts.ts";
-  import { Workspace } from "../src/engine.ts";
-  import { fingerprint } from "../src/ledger.ts";
+  import { day } from "../src/contacts.vibe";
+  import { Workspace } from "../src/engine.vibe";
+  import { fingerprint } from "../src/ledger.vibe";
   import { demonstrateMotions } from "../src/motion-demo.vibe";
 
   export function run() {

@@ -1,7 +1,7 @@
 // spec/engine/index.md, "Story: Publish social posts"
 // spec/engine/index.md, "Story: Attribute replies and honor opt-outs"
 import type { classifyReply } from "./inbound.vibe";
-import type { SocialTransport } from "./social-types.ts";
+import type { SocialTransport } from "./social-types.vibe";
 
 export type CommunityTransport = "live" | SocialTransport;
 

@@ -10,7 +10,7 @@ module t {
   import { reserve } from "../src/dispatch.vibe";
   import { Workspace } from "../src/engine.vibe";
   import type { Action } from "../src/records.vibe";
-  import { socialExamples } from "../src/social-input.ts";
+  import { socialExamples } from "../src/social-input.vibe";
 
   const slop = "slop.date";
   const peon = "peon.biz";

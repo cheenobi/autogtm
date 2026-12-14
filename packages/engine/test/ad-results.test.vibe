@@ -8,16 +8,16 @@ module t {
   import { Schema as S } from "effect";
   import { expect, onTestFinished, test } from "vitest";
   import { adResults } from "../src/ad-results.vibe";
-  import { agenda } from "../src/agenda.ts";
-  import { registerAsset } from "../src/assets.ts";
-  import { day } from "../src/contacts.ts";
-  import { reserve } from "../src/dispatch.ts";
-  import { distribution } from "../src/distribution.ts";
-  import { distributionPlan } from "../src/distribution-check.ts";
-  import { Workspace } from "../src/engine.ts";
-  import { fingerprint, parse } from "../src/ledger.ts";
-  import { brief, limits } from "../src/records.ts";
-  import { campaignHealth, checkSpend } from "../src/spending.ts";
+  import { agenda } from "../src/agenda.vibe";
+  import { registerAsset } from "../src/assets.vibe";
+  import { day } from "../src/contacts.vibe";
+  import { reserve } from "../src/dispatch.vibe";
+  import { distribution } from "../src/distribution.vibe";
+  import { distributionPlan } from "../src/distribution-check.vibe";
+  import { Workspace } from "../src/engine.vibe";
+  import { fingerprint, parse } from "../src/ledger.vibe";
+  import { brief, limits } from "../src/records.vibe";
+  import { campaignHealth, checkSpend } from "../src/spending.vibe";
   import { socialExamples } from "../src/social-input.vibe";
 
   export function run(baseUrl: string) {

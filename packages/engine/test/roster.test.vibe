@@ -5,8 +5,8 @@ module t {
   import { readFileSync } from "node:fs";
   import { Schema as S } from "effect";
   import { expect, onTestFinished, test } from "vitest";
-  import { Workspace } from "../src/engine.ts";
-  import { prospect } from "../src/records.ts";
+  import { Workspace } from "../src/engine.vibe";
+  import { prospect } from "../src/records.vibe";
   import { roster } from "../src/roster.vibe";
 
   export function run(baseUrl: string) {

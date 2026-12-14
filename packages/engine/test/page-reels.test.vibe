@@ -2,12 +2,12 @@
 // spec/engine/index.md, "Story: Freeze and isolate products"
 // spec/engine/index.md, "Story: Review an action before release"
 module t {
-  import { agenda } from "../src/agenda.ts";
-  import { deliver, syncSocial } from "../src/delivery.ts";
-  import { reserve } from "../src/dispatch.ts";
+  import { agenda } from "../src/agenda.vibe";
+  import { deliver, syncSocial } from "../src/delivery.vibe";
+  import { reserve } from "../src/dispatch.vibe";
   import { creativeReport } from "../src/creative-report.vibe";
-  import { releasePlan, trackPosts } from "../src/release-plan.ts";
-  import { runDue } from "../src/schedule.ts";
+  import { releasePlan, trackPosts } from "../src/release-plan.vibe";
+  import { runDue } from "../src/schedule.vibe";
   import { createHash } from "node:crypto";
   import { channel } from "node:diagnostics_channel";
   import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -16,14 +16,14 @@ module t {
   import { join } from "node:path";
   import { Schema as S } from "effect";
   import { expect, it, onTestFinished } from "vitest";
-  import { registerAsset } from "../src/assets.ts";
-  import { Workspace } from "../src/engine.ts";
+  import { registerAsset } from "../src/assets.vibe";
+  import { Workspace } from "../src/engine.vibe";
   import { draftPageReel } from "../src/page-reel-input.vibe";
   import { pageReelStorage, requirePageReelReceipt } from "../src/page-reel-store.vibe";
   import { attestPageReel, pageReelEvidence, pageReelPublication, publishPageReel, type PageReelTransport } from "../src/page-reels.vibe";
   import { startPageReelsEmulator, type PageReelsScenario } from "../src/page-reels-emulator.vibe";
-  import { draft } from "../src/records.ts";
-  import { socialExamples } from "../src/social-input.ts";
+  import { draft } from "../src/records.vibe";
+  import { socialExamples } from "../src/social-input.vibe";
 
   export function run(moduleUrl: string) {
     const product = "notes";

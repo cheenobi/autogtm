@@ -5,9 +5,10 @@ module t {
   import { existsSync as __existsSync } from "node:fs";
   import { join as __join } from "node:path";
   import { pathToFileURL as __pathToFileURL } from "node:url";
-  import { paidClose } from "../src/paid-close.ts";
-  import { agenda } from "../src/agenda.ts";
+  import { paidClose } from "../src/paid-close.vibe";
+  import { agenda } from "../src/agenda.vibe";
   import { execFile } from "node:child_process";
+  import { createRequire } from "node:module";
   import { fileURLToPath } from "node:url";
   import { promisify } from "node:util";
   import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -15,15 +16,15 @@ module t {
   import { join } from "node:path";
   import { Schema as S } from "effect";
   import { expect, onTestFinished, test } from "vitest";
-  import { registerAsset } from "../src/assets.ts";
-  import { day } from "../src/contacts.ts";
-  import { reserve } from "../src/dispatch.ts";
+  import { registerAsset } from "../src/assets.vibe";
+  import { day } from "../src/contacts.vibe";
+  import { reserve } from "../src/dispatch.vibe";
   import { distribution } from "../src/distribution.vibe";
   import { distributionPlan } from "../src/distribution-check.vibe";
-  import { Workspace } from "../src/engine.ts";
-  import { fingerprint, parse } from "../src/ledger.ts";
-  import { brief, limits, type Action } from "../src/records.ts";
-  import { socialExamples } from "../src/social-input.ts";
+  import { Workspace } from "../src/engine.vibe";
+  import { fingerprint, parse } from "../src/ledger.vibe";
+  import { brief, limits, type Action } from "../src/records.vibe";
+  import { socialExamples } from "../src/social-input.vibe";
 
   const __baseUrl = __pathToFileURL(__existsSync(__join(process.cwd(), "packages/engine/test")) ? __join(process.cwd(), "packages/engine/test/index.vibe") : __join(process.cwd(), "test/index.vibe")).href;
 
@@ -382,9 +383,10 @@ module t {
     ]) expect(close({ record: { ...bill, ...changes } })).toMatchObject({ op: "preview", canCommit: false });
     expect(() => close({ record: { ...bill, paymentCard: "private" } })).toThrow();
     expect(run("status", {})).toMatchObject({ totals: { measuredSpendCents: null, budgetExposureCents: amount } });
-    const cli = fileURLToPath(new URL("../src/main.ts", __baseUrl));
+    const cli = fileURLToPath(new URL("../src/main.vibe", __baseUrl));
+    const vibelangRegister = __pathToFileURL(createRequire(__baseUrl).resolve("vibelang/register")).href;
     const inspect = async (input: object): Promise<unknown> => {
-      const result = await promisify(execFile)(process.execPath, [cli, "paid-close", productId, JSON.stringify(input), "--db", db]);
+      const result = await promisify(execFile)(process.execPath, ["--import", vibelangRegister, cli, "paid-close", productId, JSON.stringify(input), "--db", db]);
       return JSON.parse(result.stdout);
     };
     const preview = close({ record: bill });

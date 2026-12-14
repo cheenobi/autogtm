@@ -7,10 +7,10 @@ module impl {
   import type {
     CommunityPage, CommunityPullInput, CommunityReplyInput, CommunityReserve, CommunityTransport,
   } from "./community-types.vibe";
-  import { fingerprint, requireThat } from "./ledger.ts";
-  import { connect, graph, SocialFailure } from "./social-network.ts";
-  import { SocialFlight } from "./social-flight.ts";
-  import type { SocialOutcome } from "./social-types.ts";
+  import { fingerprint, requireThat } from "./ledger.vibe";
+  import { connect, graph, SocialFailure } from "./social-network.vibe";
+  import { SocialFlight } from "./social-flight.vibe";
+  import type { SocialOutcome } from "./social-types.vibe";
 
   export { startCommunityEmulator, type CommunitySeed } from "./community-emulator.vibe";
   export { communityReplyFingerprint } from "./community-input.vibe";

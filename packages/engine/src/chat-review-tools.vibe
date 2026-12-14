@@ -4,8 +4,8 @@ import { Schema as S } from "effect";
 import { reviewId, type ReviewPin } from "./assistant-settings.vibe";
 import { reviewFeedback } from "./chat-review-content.vibe";
 import { reviewChannel } from "./chat-review.vibe";
-import type { Workspace } from "./engine.ts";
-import { parse, requireThat } from "./ledger.ts";
+import type { Workspace } from "./engine.vibe";
+import { parse, requireThat } from "./ledger.vibe";
 
 const object = S.Record(S.String, S.Unknown);
 const call = S.Struct({

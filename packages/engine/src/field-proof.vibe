@@ -3,16 +3,16 @@
 import { Schema as S } from "effect";
 import { fieldAuditReady, fieldAuditStatus, fieldConsent, fieldCreator, fieldDeadline, fieldDecision, fieldOffer, fieldOpen, fieldStatus, fieldWindow } from "../gen/engine.ts";
 import { adultParticipantAge, bdDealWithinBounds, canApproveCreatorProof, canShipBdKitOrGoLive } from "../gen/engine__marketingPolicy.ts";
-import { active } from "./authority.ts";
-import { checkPermission, day, isSuppressed } from "./contacts.ts";
-import type { Workspace } from "./engine.ts";
-import { fingerprint, requireThat } from "./ledger.ts";
-import { amount, id, label, type Contact, type Tables } from "./records.ts";
+import { active } from "./authority.vibe";
+import { checkPermission, day, isSuppressed } from "./contacts.vibe";
+import type { Workspace } from "./engine.vibe";
+import { fingerprint, requireThat } from "./ledger.vibe";
+import { amount, id, label, type Contact, type Tables } from "./records.vibe";
 import { publicUrl } from "./research.vibe";
 import { sum } from "./retention-ledger.vibe";
-import { revisionHash } from "./revisions.ts";
-import { campaignHealth, summarizeCost } from "./spending.ts";
-import { experimentFor } from "./targets.ts";
+import { revisionHash } from "./revisions.vibe";
+import { campaignHealth, summarizeCost } from "./spending.vibe";
+import { experimentFor } from "./targets.vibe";
 
 const digest = S.String.check(S.isPattern(/^[a-f0-9]{64}$/u));
 const assignment = id.check(S.isPattern(/^field-[a-z0-9-]{3,56}$/u));

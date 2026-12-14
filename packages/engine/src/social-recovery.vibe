@@ -3,13 +3,13 @@
 module impl {
   import { Schema as S } from "effect";
   import { candidateMatches, mayRecover, recoverSocial, socialRecoveryProof } from "../gen/engine.ts";
-  import { identity } from "./authority.ts";
-  import { distinctXPost, settle } from "./dispatch.ts";
-  import type { Workspace } from "./engine.ts";
-  import { fingerprint, parse, requireThat } from "./ledger.ts";
-  import { publicationStats } from "./organic.ts";
-  import { id, label, type Action } from "./records.ts";
-  import { measure } from "./report.ts";
+  import { identity } from "./authority.vibe";
+  import { distinctXPost, settle } from "./dispatch.vibe";
+  import type { Workspace } from "./engine.vibe";
+  import { fingerprint, parse, requireThat } from "./ledger.vibe";
+  import { publicationStats } from "./organic.vibe";
+  import { id, label, type Action } from "./records.vibe";
+  import { measure } from "./report.vibe";
   import { requireUploadCheckpoint } from "./social-flight.vibe";
   import { numberId, rehearsalIdentity, SocialChallenge } from "./social-network.vibe";
   import { InstagramHold } from "./social-reels.vibe";

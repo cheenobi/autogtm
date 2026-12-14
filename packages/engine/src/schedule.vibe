@@ -3,7 +3,7 @@ import { execution } from "./execution.vibe";
 import { Schema as S } from "effect";
 import { selectedPost } from "../gen/engine.ts";
 import { active, reading } from "./authority.vibe";
-import { deliver, type Services } from "./delivery.ts";
+import { deliver, type Services } from "./delivery.vibe";
 import type { Workspace } from "./engine.vibe";
 import { parse, requireThat } from "./ledger.vibe";
 import { id, label, type Action } from "./records.vibe";

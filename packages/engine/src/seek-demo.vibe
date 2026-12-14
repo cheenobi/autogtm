@@ -7,14 +7,14 @@ module impl {
   import { join, resolve } from "node:path";
   import { Schema as S } from "effect";
   import { jobRehearsal } from "../gen/engine.ts";
-  import { application } from "./application.ts";
+  import { application } from "./application.vibe";
   import { dashboard } from "./demo.vibe";
-  import { Workspace } from "./engine.ts";
-  import { jobWatch } from "./job-watch.ts";
-  import { parse, requireThat } from "./ledger.ts";
-  import { brief, id } from "./records.ts";
-  import { roleReview } from "./role-review.ts";
-  import { opportunityDetails } from "./vertical.ts";
+  import { Workspace } from "./engine.vibe";
+  import { jobWatch } from "./job-watch.vibe";
+  import { parse, requireThat } from "./ledger.vibe";
+  import { brief, id } from "./records.vibe";
+  import { roleReview } from "./role-review.vibe";
+  import { opportunityDetails } from "./vertical.vibe";
 
   export function init(moduleUrl: string) {
     const fixture = S.decodeUnknownSync(S.Struct({

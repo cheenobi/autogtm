@@ -2,12 +2,12 @@
 module impl {
   import { Schema as S } from "effect";
   import { freshObservation, prospectBatch } from "../gen/engine.ts";
-  import { active } from "./authority.ts";
-  import { day, excluded, routes } from "./contacts.ts";
-  import type { Workspace } from "./engine.ts";
-  import { fingerprint, requireThat } from "./ledger.ts";
+  import { active } from "./authority.vibe";
+  import { day, excluded, routes } from "./contacts.vibe";
+  import type { Workspace } from "./engine.vibe";
+  import { fingerprint, requireThat } from "./ledger.vibe";
   import { prospectCsv } from "./prospect-csv.vibe";
-  import { amount, id, label, role, type prospect, type Tables } from "./records.ts";
+  import { amount, id, label, role, type prospect, type Tables } from "./records.vibe";
   import { rosterInTransaction } from "./roster.vibe";
 
   const terms = S.Array(label).check(S.isBetweenLength(1, 100));

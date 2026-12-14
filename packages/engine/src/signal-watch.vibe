@@ -2,13 +2,13 @@
 // spec/engine/index.md, "Classify company signals before proposing research"
 import { Schema as S } from "effect";
 import { freshObservation, marketEvidence, signalFinding, signalResearch } from "../gen/engine.ts";
-import { currentResearch, usableRead } from "./agents.ts";
-import { active } from "./authority.ts";
-import { day, links } from "./contacts.ts";
-import type { Workspace } from "./engine.ts";
-import { fingerprint, requireThat } from "./ledger.ts";
+import { currentResearch, usableRead } from "./agents.vibe";
+import { active } from "./authority.vibe";
+import { day, links } from "./contacts.vibe";
+import type { Workspace } from "./engine.vibe";
+import { fingerprint, requireThat } from "./ledger.vibe";
 import { criteria as marketCriteria } from "./market-map.vibe";
-import { label, type Tables } from "./records.ts";
+import { label, type Tables } from "./records.vibe";
 import { publicUrl, restrictedResearchHost } from "./research.vibe";
 
 const terms = S.Array(label);

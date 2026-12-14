@@ -5,14 +5,14 @@ module t {
   import { join } from "node:path";
   import { Schema as S } from "effect";
   import { expect, it, onTestFinished } from "vitest";
-  import { day } from "../src/contacts.ts";
+  import { day } from "../src/contacts.vibe";
   import { versions } from "../src/cutdown.vibe";
   import { readVideo } from "../src/effectcraft-format.vibe";
   import { editVideo } from "../src/effectcraft.vibe";
-  import { Workspace } from "../src/engine.ts";
-  import { fingerprint, parse } from "../src/ledger.ts";
-  import { brief, type Experiment } from "../src/records.ts";
-  import { planLaunch, type TaskReport } from "../src/strategy.ts";
+  import { Workspace } from "../src/engine.vibe";
+  import { fingerprint, parse } from "../src/ledger.vibe";
+  import { brief, type Experiment } from "../src/records.vibe";
+  import { planLaunch, type TaskReport } from "../src/strategy.vibe";
   import { videoBrief } from "../src/video-brief.vibe";
 
   export function run(moduleUrl: string) {

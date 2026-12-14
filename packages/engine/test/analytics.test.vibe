@@ -9,7 +9,7 @@ module t {
   import { analyticsCommand, analyticsReport, startCollector } from "../src/analytics.vibe";
   import { draftMail } from "../src/correspondence.vibe";
   import { deliver } from "../src/delivery.vibe";
-  import { Workspace } from "../src/engine.ts";
+  import { Workspace } from "../src/engine.vibe";
 
   export function register() {
     const origin = "https://studio.example";

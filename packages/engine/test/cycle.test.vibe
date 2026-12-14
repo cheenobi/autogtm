@@ -8,8 +8,8 @@ module t {
   import { expect, onTestFinished, test } from "vitest";
   import { cycle } from "../src/cycle.vibe";
   import { Workspace } from "../src/engine.vibe";
-  import { jobWatch } from "../src/job-watch.ts";
-  import { socialExamples } from "../src/social.ts";
+  import { jobWatch } from "../src/job-watch.vibe";
+  import { socialExamples } from "../src/social.vibe";
 
   export function register(baseUrl: string) {
     const productId = "field-notes";

@@ -6,7 +6,7 @@ module t {
     communityReplyFingerprint, pullCommunity, replyCommunity, startCommunityEmulator,
     type CommunityClaim, type CommunityPost, type CommunityReserve, type CommunitySeed,
   } from "../src/community.vibe";
-  import { socialExamples } from "../src/social-input.ts";
+  import { socialExamples } from "../src/social-input.vibe";
 
   export function register() {
     const channels = ["youtube", "instagram"] as const;

@@ -7,7 +7,7 @@ module t {
   import { expect, test } from "vitest";
   import { startAssistantHttp } from "../src/assistant-http.vibe";
   import { assistantTools } from "../src/assistant-tools.vibe";
-  import { Workspace } from "../src/engine.ts";
+  import { Workspace } from "../src/engine.vibe";
 
   export function register() {
     const brief = {

@@ -3,8 +3,8 @@
 module impl {
   import { generateKeyPairSync, randomUUID, sign } from "node:crypto";
   import { Schema as S } from "effect";
-  import type { Workspace } from "../src/engine.ts";
-  import { planLaunch } from "../src/strategy.ts";
+  import type { Workspace } from "../src/engine.vibe";
+  import { planLaunch } from "../src/strategy.vibe";
 
   const encode = (value: object) => Buffer.from(JSON.stringify(value)).toString("base64url");
 

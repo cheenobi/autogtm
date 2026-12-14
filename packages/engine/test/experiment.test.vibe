@@ -7,10 +7,10 @@ module t {
   import { join } from "node:path";
   import { Schema as S } from "effect";
   import { expect, onTestFinished, test } from "vitest";
-  import { day } from "../src/contacts.ts";
-  import { Workspace } from "../src/engine.ts";
+  import { day } from "../src/contacts.vibe";
+  import { Workspace } from "../src/engine.vibe";
   import { experiment, experimentPlan, experimentSample, experimentSummary } from "../src/experiment.vibe";
-  import { fingerprint, parse } from "../src/ledger.ts";
+  import { fingerprint, parse } from "../src/ledger.vibe";
 
   export function run(baseUrl: string) {
     const file = (path: string): unknown => JSON.parse(readFileSync(new URL("../../../" + path, baseUrl), "utf8"));

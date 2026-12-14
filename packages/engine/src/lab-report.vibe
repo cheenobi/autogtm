@@ -4,7 +4,7 @@ module impl {
   import { bar, brand, count, counter, escape as html, icon, money, pill, plural, prototype, split, stat, type Icon } from "./html-kit.vibe";
   import { actions, labStory } from "./lab-catalog.vibe";
   import { coverage, traces } from "./lab-coverage.vibe";
-  import { requireThat } from "./ledger.ts";
+  import { requireThat } from "./ledger.vibe";
 
   const template = prototype("coverage").html;
   const script = template.match(/<script>([\s\S]*?)<\/script>/)?.[1];

@@ -1,23 +1,23 @@
 import { readdirSync } from "node:fs";
 import { resolve } from "node:path";
 import { computeContractHash, loadManifest, saveManifest } from "vibestack/emulate";
-import { surfaces } from "../packages/engine/src/browser-surfaces.ts";
+import { surfaces } from "../packages/engine/src/browser-surfaces.vibe";
 
 const root = resolve(import.meta.dirname, "..");
 const manifest = loadManifest(root);
 const managed = new Set(["MARKETING_BASE_URL", "APOLLO_BASE_URL", "SOCIAL_BASE_URL", "BOARDS_BASE_URL", "COMMUNITY_BASE_URL", "MAIL_BASE_URL", "THREADS_BASE_URL", "PROFESSIONAL_BASE_URL", "PINS_BASE_URL", "PAGE_REELS_BASE_URL", "LAB_BASE_URL"]);
 const sources = "packages/engine/src/";
 const all = readdirSync(resolve(root, sources)).sort();
-const filesFor = prefix => all.filter(name => name.startsWith(prefix) && name.endsWith(".ts")).map(name => sources + name);
+const filesFor = prefix => all.filter(name => name.startsWith(prefix) && name.endsWith(".vibe")).map(name => sources + name);
 const browser = filesFor("browser");
 const social = filesFor("social");
-const pageReels = [...filesFor("page-reel"),sources+"social-network.ts",sources+"social-flight.ts"];
-const professional = [...filesFor("professional"),sources+"social-network.ts"];
-const threads = [...filesFor("threads"),sources+"social-network.ts"];
+const pageReels = [...filesFor("page-reel"),sources+"social-network.vibe",sources+"social-flight.vibe"];
+const professional = [...filesFor("professional"),sources+"social-network.vibe"];
+const threads = [...filesFor("threads"),sources+"social-network.vibe"];
 const apollo = filesFor("apollo");
-const community = [...filesFor("community"), sources + "social-network.ts", sources + "social-input.ts", sources + "inbound.ts"];
-const mail = [...filesFor("mail"), sources + "inbound.ts"];
-const boards = [...filesFor("boards"), sources + "vertical.ts"];
+const community = [...filesFor("community"), sources + "social-network.vibe", sources + "social-input.vibe", sources + "inbound.vibe"];
+const mail = [...filesFor("mail"), sources + "inbound.vibe"];
+const boards = [...filesFor("boards"), sources + "vertical.vibe"];
 const groups = new Map();
 
 function entry(service, baseUrlEnv, contract, notes, port) {

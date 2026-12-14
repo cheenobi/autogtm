@@ -7,17 +7,19 @@ module t {
   import { mkdtempSync, readFileSync, readdirSync, rmSync, statSync } from "node:fs";
   import { tmpdir } from "node:os";
   import { dirname, join } from "node:path";
-  import { fileURLToPath } from "node:url";
+  import { createRequire } from "node:module";
+  import { fileURLToPath, pathToFileURL } from "node:url";
   import { promisify } from "node:util";
   import { Schema as S } from "effect";
   import { expect, test } from "vitest";
-  import { application } from "../src/application.ts";
-  import { Workspace } from "../src/engine.ts";
-  import { jobWatch } from "../src/job-watch.ts";
+  import { application } from "../src/application.vibe";
+  import { Workspace } from "../src/engine.vibe";
+  import { jobWatch } from "../src/job-watch.vibe";
 
   export function run(moduleUrl: string) {
     const execute = promisify(execFile);
-    const cli = fileURLToPath(new URL("../src/main.ts", moduleUrl));
+    const cli = fileURLToPath(new URL("../src/main.vibe", moduleUrl));
+    const vibelangRegister = pathToFileURL(createRequire(moduleUrl).resolve("vibelang/register")).href;
     const read = (path: string): unknown => JSON.parse(readFileSync(path, "utf8"));
     const containing = (part: string): unknown => expect.stringContaining(part);
     const locate = S.decodeUnknownSync(S.Struct({
@@ -29,7 +31,7 @@ module t {
 
     test("compares a transferable workshop example with a gap and leaves only a private research entry", async () => {
       const root = mkdtempSync(join(tmpdir(), "job exercise-"));
-      const run = (args: readonly string[], boards = "") => execute(process.execPath, [cli, ...args], {
+      const run = (args: readonly string[], boards = "") => execute(process.execPath, ["--import", vibelangRegister, cli, ...args], {
         env: { ...process.env, BOARDS_BASE_URL: boards },
       });
       const demo = ["demo-job", "--out", root];

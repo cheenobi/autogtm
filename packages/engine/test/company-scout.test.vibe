@@ -9,11 +9,11 @@ module t {
   import { Schema as S } from "effect";
   import { afterEach, aroundAll, beforeEach, expect, it, vi } from "vitest";
   import { companyScout } from "../src/company-scout.vibe";
-  import { Workspace } from "../src/engine.ts";
+  import { Workspace } from "../src/engine.vibe";
   import type { ResearchBrowser } from "../src/research.vibe";
-  import { parse } from "../src/ledger.ts";
+  import { parse } from "../src/ledger.vibe";
   import { marketMap } from "../src/market-map.vibe";
-  import { brief, limits, prospect } from "../src/records.ts";
+  import { brief, limits, prospect } from "../src/records.vibe";
 
   const __baseUrl = __pathToFileURL(__existsSync(__join(process.cwd(), "packages/engine/test")) ? __join(process.cwd(), "packages/engine/test/index.vibe") : __join(process.cwd(), "test/index.vibe")).href;
 

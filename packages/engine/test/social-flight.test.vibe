@@ -1,7 +1,7 @@
 // spec/engine/index.md, "Story: Freeze and isolate products"
 // spec/engine/index.md, "Story: Publish social posts"
 module t {
-  import { creativeReport } from "../src/creative-report.ts";
+  import { creativeReport } from "../src/creative-report.vibe";
   import { channel as diagnostic } from "node:diagnostics_channel";
   import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
   import { IncomingMessage } from "node:http";
@@ -9,12 +9,12 @@ module t {
   import { join } from "node:path";
   import { Schema as S } from "effect";
   import { expect, onTestFinished, test } from "vitest";
-  import { registerAsset } from "../src/assets.ts";
-  import { startCommunityEmulator } from "../src/community.ts";
-  import { conversations } from "../src/conversations.ts";
-  import { deliver, finishUpload, syncSocial } from "../src/delivery.ts";
-  import { Workspace } from "../src/engine.ts";
-  import { startOrganic } from "../src/organic.ts";
+  import { registerAsset } from "../src/assets.vibe";
+  import { startCommunityEmulator } from "../src/community.vibe";
+  import { conversations } from "../src/conversations.vibe";
+  import { deliver, finishUpload, syncSocial } from "../src/delivery.vibe";
+  import { Workspace } from "../src/engine.vibe";
+  import { startOrganic } from "../src/organic.vibe";
   import { pinsExample } from "../src/pins.vibe";
   import { linkedinExample } from "../src/professional.vibe";
   import { publishSocial, socialExamples, startSocialEmulator, xVideoExample } from "../src/social.vibe";

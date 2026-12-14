@@ -30,7 +30,7 @@ async function start() {
 
 async function managed(name, run) {
   const child = fork(import.meta.filename, [name], {
-    env: {}, execArgv: [], stdio: ["ignore", "ignore", "ignore", "ipc"],
+    env: {}, execArgv: ["--import", import.meta.resolve("vibelang/register")], stdio: ["ignore", "ignore", "ignore", "ipc"],
   });
   const closed = once(child, "exit");
   try {

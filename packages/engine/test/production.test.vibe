@@ -11,13 +11,13 @@ module t {
   import { Schema as S } from "effect";
   import { expect, it, onTestFinished } from "vitest";
   import { mixVideo } from "../src/audio.vibe";
-  import { day } from "../src/contacts.ts";
+  import { day } from "../src/contacts.vibe";
   import { readVideo } from "../src/effectcraft-format.vibe";
   import { editVideo, renderVideo } from "../src/effectcraft.vibe";
-  import { Workspace } from "../src/engine.ts";
-  import { fingerprint, parse } from "../src/ledger.ts";
+  import { Workspace } from "../src/engine.vibe";
+  import { fingerprint, parse } from "../src/ledger.vibe";
   import { produceVideo } from "../src/production.vibe";
-  import { planLaunch } from "../src/strategy.ts";
+  import { planLaunch } from "../src/strategy.vibe";
 
   export function run(moduleDir: string) {
     const run = promisify(execFile);

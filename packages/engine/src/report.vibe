@@ -3,14 +3,14 @@ import { execution } from "./execution.vibe";
 import { adMeasurementAllowed, attributable, audienceMatch, capCharge, mayReconcile, responseBase, responseBps, videoHighlight, videoPublication, videoSample } from "../gen/engine.ts";
 import { measuredAsset } from "./assets.vibe";
 import { queue } from "./agents.vibe";
-import { analyticsReport } from "./analytics.ts";
+import { analyticsReport } from "./analytics.vibe";
 import { isSuppressed } from "./contacts.vibe";
 import { reserved, summarizeCost } from "./dispatch.vibe";
-import { distributionSource } from "./distribution-check.ts";
+import { distributionSource } from "./distribution-check.vibe";
 import { fingerprint, parse, requireThat } from "./ledger.vibe";
 import { bookCost, latestPerformance, observedCharge, paidWire, reportingMetrics, reviewedStatement, type Measured } from "./measurements.vibe";
 import { acquisitions } from "./spending.vibe";
-import { listOpportunities } from "./opportunities.ts";
+import { listOpportunities } from "./opportunities.vibe";
 import { performance, resultInput, videoMetrics, type Action, type Tables } from "./records.vibe";
 
 export function attribute(tables: Tables, input: unknown, at: number, subject?: string) {

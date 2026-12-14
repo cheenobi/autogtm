@@ -7,11 +7,11 @@ module impl {
   import { Schema as S } from "effect";
   import { chromium, type Browser } from "playwright";
   import { mayInspect, pressBeat, pressSource } from "../gen/engine.ts";
-  import { active } from "./authority.ts";
-  import { sourceUrl } from "./contacts.ts";
-  import type { Workspace } from "./engine.ts";
-  import { fingerprint, requireThat } from "./ledger.ts";
-  import { amount, id, label } from "./records.ts";
+  import { active } from "./authority.vibe";
+  import { sourceUrl } from "./contacts.vibe";
+  import type { Workspace } from "./engine.vibe";
+  import { fingerprint, requireThat } from "./ledger.vibe";
+  import { amount, id, label } from "./records.vibe";
   import { readPublicFeed } from "./research.vibe";
 
   const guide = S.Struct({namespaces:S.Struct({atom:label,dc:label,content:label,xmlns:label}),topics:S.NonEmptyArray(label)});

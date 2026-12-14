@@ -5,6 +5,7 @@ module t {
   import { join as __join } from "node:path";
   import { pathToFileURL as __pathToFileURL } from "node:url";
   import { execFile } from "node:child_process";
+  import { createRequire } from "node:module";
   import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
   import { tmpdir } from "node:os";
   import { join } from "node:path";
@@ -12,13 +13,13 @@ module t {
   import { promisify } from "node:util";
   import { Schema as S } from "effect";
   import { expect, onTestFinished, test } from "vitest";
-  import { registerAsset } from "../src/assets.ts";
-  import { agenda } from "../src/agenda.ts";
-  import { Workspace } from "../src/engine.ts";
+  import { registerAsset } from "../src/assets.vibe";
+  import { agenda } from "../src/agenda.vibe";
+  import { Workspace } from "../src/engine.vibe";
   import { fieldProof } from "../src/field-proof.vibe";
-  import { fingerprint } from "../src/ledger.ts";
-  import { brief, defaults, id } from "../src/records.ts";
-  import { socialExamples } from "../src/social-input.ts";
+  import { fingerprint } from "../src/ledger.vibe";
+  import { brief, defaults, id } from "../src/records.vibe";
+  import { socialExamples } from "../src/social-input.vibe";
 
   const __baseUrl = __pathToFileURL(__existsSync(__join(process.cwd(), "packages/engine/test")) ? __join(process.cwd(), "packages/engine/test/index.vibe") : __join(process.cwd(), "test/index.vibe")).href;
 
@@ -29,7 +30,8 @@ module t {
   }))(JSON.parse(readFileSync(new URL("../../../resources/field-proof.json", __baseUrl), "utf8")));
   const product = sample.create.brief.id;
   const day = 86_400_000;
-  const command = fileURLToPath(new URL("../src/main.ts", __baseUrl));
+  const command = fileURLToPath(new URL("../src/main.vibe", __baseUrl));
+  const vibelangRegister = __pathToFileURL(createRequire(__baseUrl).resolve("vibelang/register")).href;
   const execute = promisify(execFile);
   const previewHash = S.decodeUnknownSync(S.Struct({ preview: id }));
   const desk = { reviewer: "compliance", reason: "Pause to review original evidence" };
@@ -98,7 +100,7 @@ module t {
     const approved = { ...venue, preview: previewHash(inspect(venue)).preview };
     const path = join(dir, "packet.json");
     writeFileSync(path, JSON.stringify(approved), { mode: 0o600 });
-    const cli = (...args: string[]) => execute(process.execPath, [command, "--db", db, "field-proof", product, ...args], { cwd: dir });
+    const cli = (...args: string[]) => execute(process.execPath, ["--import", vibelangRegister, command, "--db", db, "field-proof", product, ...args], { cwd: dir });
     await expect(cli(JSON.stringify(approved))).rejects.toMatchObject({ code: 1 });
     const baseline = health();
     const reviewed: unknown = JSON.parse((await cli("@" + path)).stdout);

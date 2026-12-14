@@ -5,8 +5,8 @@ module impl {
   import { readFileSync } from "node:fs";
   import { Schema as S } from "effect";
   import { launchReady } from "../gen/engine.ts";
-  import type { Experiment, Target } from "./records.ts";
-  import { audienceTask, validateExperiments, validateTarget } from "./targets.ts";
+  import type { Experiment, Target } from "./records.vibe";
+  import { audienceTask, validateExperiments, validateTarget } from "./targets.vibe";
 
   export interface ProductBrief {
     id: string;

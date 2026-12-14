@@ -9,9 +9,9 @@ module impl {
   import { assistantAllowed } from "../gen/engine.ts";
   import { httpText as text, reviewIdentity, reviewScope, serverSettings } from "./assistant-settings.vibe";
   import { session } from "./assistant-tools.vibe";
-  import type { Workspace } from "./engine.ts";
-  import { parse, requireThat } from "./ledger.ts";
-  import { id } from "./records.ts";
+  import type { Workspace } from "./engine.vibe";
+  import { parse, requireThat } from "./ledger.vibe";
+  import { id } from "./records.vibe";
 
   const revisions = ["2025-11-25", "2025-06-18", "2025-03-26"];
   const metadata = "/.well-known/oauth-protected-resource";

@@ -3,9 +3,9 @@ module impl {
   import { createHash } from "node:crypto";
   import { Schema as S } from "effect";
   import { consoleValue } from "../gen/engine.ts";
-  import { requireThat } from "./ledger.ts";
+  import { requireThat } from "./ledger.vibe";
   import { boundedCsv } from "./prospect-csv.vibe";
-  import { amount } from "./records.ts";
+  import { amount } from "./records.vibe";
   import { publicUrl } from "./research.vibe";
 
   const link = S.NonEmptyString.check(S.isMaxLength(2048));

@@ -1,20 +1,20 @@
 module impl {
   import { answerCurrent, suppress, newswireBudget, audienceMatch, pageReelEligible, videoReceiptRequired, confirmationOrigin, serviceChannel } from "../gen/engine.ts";
-  import { isPageReel, pageReelDisposition, requireDistinctPageReel } from "./page-reel-store.ts";
+  import { isPageReel, pageReelDisposition, requireDistinctPageReel } from "./page-reel-store.vibe";
   import { currentBrief, revisionHash } from "./revisions.vibe";
   import { Schema as S } from "effect";
   import { apply, pinEligible, xVideoEligible, distinctSentProof, mayReconcile, decodeEvent, decodeState, initial, publishable, sameAccount } from "../gen/engine.store.ts";
   import { canSendOutreach, contactSafetyEligible } from "../gen/engine__marketingPolicy.ts";
   import { campaignDraftId, requireCampaignEvidence } from "./agents.vibe";
-  import { checkTracking } from "./analytics.ts";
+  import { checkTracking } from "./analytics.vibe";
   import { checkAsset, publishedAsset } from "./assets.vibe";
   import { active, identity, invalidateDevice, useDevice } from "./authority.vibe";
-  import { opportunityBinding } from "./opportunities.ts";
-  import { distributionSource, requireDistributionEvidence } from "./distribution-check.ts";
+  import { opportunityBinding } from "./opportunities.vibe";
+  import { distributionSource, requireDistributionEvidence } from "./distribution-check.vibe";
   import { checkSpend, reserved } from "./spending.vibe";
   import { paidWire } from "./measurements.vibe";
-  import { nonSubmission, reviewCancellation, type CancellationReview } from "./paid-guard.ts";
-  import { validateAction } from "./browser-surfaces.ts";
+  import { nonSubmission, reviewCancellation, type CancellationReview } from "./paid-guard.vibe";
+  import { validateAction } from "./browser-surfaces.vibe";
   import { checkPermission, checkRecipient, counted, day, targetFor } from "./contacts.vibe";
   import { fingerprint, parse, requireThat } from "./ledger.vibe";
   import { confirmation, draft, id, label, text, type Action, type Tables, type communityBinding } from "./records.vibe";

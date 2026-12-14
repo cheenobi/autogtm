@@ -1,6 +1,6 @@
 // spec/engine/index.md, "Story: Measure acquisition"
 import { asOfMark, bar, brand, count, duration, escape as escapeHtml, icon, label, mode, money, panel as table, percent, plural, prototype,
-  reportedMoney, stamp, type Icon } from "./html-kit.ts";
+  reportedMoney, stamp, type Icon } from "./html-kit.vibe";
 
 type Measures = {
   sent: number;

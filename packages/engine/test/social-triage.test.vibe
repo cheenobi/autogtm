@@ -9,13 +9,13 @@ module t {
   import { join } from "node:path";
   import { Schema as S } from "effect";
   import { expect, onTestFinished, test, vi } from "vitest";
-  import { registerAsset } from "../src/assets.ts";
-  import { deliver, finishUpload, syncSocial } from "../src/delivery.ts";
-  import { reserve } from "../src/dispatch.ts";
-  import { Workspace } from "../src/engine.ts";
+  import { registerAsset } from "../src/assets.vibe";
+  import { deliver, finishUpload, syncSocial } from "../src/delivery.vibe";
+  import { reserve } from "../src/dispatch.vibe";
+  import { Workspace } from "../src/engine.vibe";
   import { pinsExample } from "../src/pins.vibe";
   import { linkedinExample } from "../src/professional.vibe";
-  import { amount, id } from "../src/records.ts";
+  import { amount, id } from "../src/records.vibe";
   import { publishSocial, socialExamples, startSocialEmulator } from "../src/social.vibe";
   import { threadsExample } from "../src/threads.vibe";
 

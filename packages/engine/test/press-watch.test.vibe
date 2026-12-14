@@ -7,8 +7,8 @@ module t {
   import { join } from "node:path";
   import { Schema as S } from "effect";
   import { afterEach, beforeEach, expect, it } from "vitest";
-  import { Workspace } from "../src/engine.ts";
-  import { parse } from "../src/ledger.ts";
+  import { Workspace } from "../src/engine.vibe";
+  import { parse } from "../src/ledger.vibe";
   import { pressWatch, withFeedBrowser } from "../src/press-watch.vibe";
 
   export function run(baseUrl: string) {

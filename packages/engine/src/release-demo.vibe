@@ -4,17 +4,17 @@ module impl {
   import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
   import { join, resolve } from "node:path";
   import { Schema as S } from "effect";
-  import { registerAsset } from "./assets.ts";
+  import { registerAsset } from "./assets.vibe";
   import { mixVideo } from "./audio.vibe";
   import { creativeReport } from "./creative-report.vibe";
-  import { finishUpload } from "./delivery.ts";
+  import { finishUpload } from "./delivery.vibe";
   import { dashboard } from "./demo.vibe";
   import { editVideo, makeVideo, renderVideo } from "./effectcraft.vibe";
-  import { Workspace } from "./engine.ts";
-  import { parse, requireThat } from "./ledger.ts";
-  import { releasePlan, trackPosts } from "./release-plan.ts";
-  import { runDue } from "./schedule.ts";
-  import { socialExamples } from "./social.ts";
+  import { Workspace } from "./engine.vibe";
+  import { parse, requireThat } from "./ledger.vibe";
+  import { releasePlan, trackPosts } from "./release-plan.vibe";
+  import { runDue } from "./schedule.vibe";
+  import { socialExamples } from "./social.vibe";
 
   export function init(moduleUrl: string) {
     function fixture(path:string) {

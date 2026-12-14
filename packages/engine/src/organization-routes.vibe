@@ -3,13 +3,13 @@ module impl {
   import { randomUUID } from "node:crypto";
   import { Schema as S } from "effect";
   import { freshObservation, marketEvidence, organizationRoute, organizationSelection, scoutSource } from "../gen/engine.ts";
-  import { active } from "./authority.ts";
-  import { canonical, day, excluded, isSuppressed, links } from "./contacts.ts";
-  import type { Workspace } from "./engine.ts";
-  import { fingerprint, requireThat } from "./ledger.ts";
-  import { amount, id, label, type Tables } from "./records.ts";
+  import { active } from "./authority.vibe";
+  import { canonical, day, excluded, isSuppressed, links } from "./contacts.vibe";
+  import type { Workspace } from "./engine.vibe";
+  import { fingerprint, requireThat } from "./ledger.vibe";
+  import { amount, id, label, type Tables } from "./records.vibe";
   import * as research from "./research.vibe";
-  import { revisionHash } from "./revisions.ts";
+  import { revisionHash } from "./revisions.vibe";
 
   const organization = S.Struct({
     name: label.check(S.isBetweenLength(2, 120), S.isPattern(/^[\p{L}\p{N}][\p{L}\p{N} .,'’&()+#-]*$/u)),

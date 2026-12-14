@@ -2,6 +2,7 @@
 module t {
   import { execFile, spawnSync } from "node:child_process";
   import { randomUUID } from "node:crypto";
+  import { createRequire } from "node:module";
   import { isAbsolute, join } from "node:path";
   import { fileURLToPath, pathToFileURL } from "node:url";
   import { promisify } from "node:util";
@@ -12,7 +13,7 @@ module t {
   import { createEmulatorControlClient } from "vibestack/emulate";
   import { expect, onTestFinished, test } from "vitest";
   import { handoff, openRehearsal, type BrowserAction, type Creative } from "../src/browser.vibe";
-  import { channels } from "../src/strategy.ts";
+  import { channels } from "../src/strategy.vibe";
 
   export function run(baseUrl: string) {
     const message: BrowserAction = {
@@ -225,8 +226,9 @@ module t {
     });
 
     async function runTwins(origin: string, options: { run: string; sites?: string[]; browse?: boolean }) {
-      const main = fileURLToPath(new URL("../src/main.ts", baseUrl));
-      return promisify(execFile)(process.execPath, [main, "twins", JSON.stringify(options)], {
+      const main = fileURLToPath(new URL("../src/main.vibe", baseUrl));
+      const vibelangRegister = pathToFileURL(createRequire(baseUrl).resolve("vibelang/register")).href;
+      return promisify(execFile)(process.execPath, ["--import", vibelangRegister, main, "twins", JSON.stringify(options)], {
         env: { ...process.env, VIBESTACK_TWINS_URL: origin }, encoding: "utf8", timeout: 150_000,
       });
     }
@@ -311,8 +313,9 @@ module t {
     });
 
     test("refuses off-origin endpoints and redirects before submitting any copy", { timeout: 60_000 }, async () => {
-      const main = fileURLToPath(new URL("../src/main.ts", baseUrl));
-      const twins = (args: string[], origin: string) => spawnSync(process.execPath, [main, "twins", ...args], {
+      const main = fileURLToPath(new URL("../src/main.vibe", baseUrl));
+      const vibelangRegister = pathToFileURL(createRequire(baseUrl).resolve("vibelang/register")).href;
+      const twins = (args: string[], origin: string) => spawnSync(process.execPath, ["--import", vibelangRegister, main, "twins", ...args], {
         env: { ...process.env, VIBESTACK_EMULATORS_DIR: ".", VIBESTACK_TWINS_URL: origin }, encoding: "utf8",
       });
       expect(twins(["--live"], "http://127.0.0.1:4319").stderr).toContain("isolated rehearsals");
@@ -320,7 +323,7 @@ module t {
       expect(twins([], "http://127.0.0.1:4319").stderr).toContain("absolute path");
       const withoutTwins = { ...process.env };
       delete withoutTwins.VIBESTACK_EMULATORS_DIR;
-      expect(spawnSync(process.execPath, [main, "twins"], {
+      expect(spawnSync(process.execPath, ["--import", vibelangRegister, main, "twins"], {
         env: { ...withoutTwins, VIBESTACK_TWINS_URL: "http://127.0.0.1:4319" }, encoding: "utf8",
       }).stderr).toContain("VIBESTACK_EMULATORS_DIR");
       for (const origin of ["https://example.test", "http://127.0.0.1:47833@elsewhere.test",

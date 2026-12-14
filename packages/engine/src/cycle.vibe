@@ -6,14 +6,14 @@ module impl {
   import { checkAgentBudget, workerAssignment } from "./agent-budget.vibe";
   import { agenda } from "./agenda.vibe";
   import { active } from "./authority.vibe";
-  import { conversations } from "./conversations.ts";
-  import { pollMail } from "./correspondence.ts";
+  import { conversations } from "./conversations.vibe";
+  import { pollMail } from "./correspondence.vibe";
   import { validResearchUrl, type Workspace } from "./engine.vibe";
-  import { jobWatch } from "./job-watch.ts";
+  import { jobWatch } from "./job-watch.vibe";
   import { fingerprint, parse, requireThat } from "./ledger.vibe";
-  import { pressWatch } from "./press-watch.ts";
+  import { pressWatch } from "./press-watch.vibe";
   import { amount, id, label, type Tables } from "./records.vibe";
-  import { trackPosts } from "./release-plan.ts";
+  import { trackPosts } from "./release-plan.vibe";
   import { runDue } from "./schedule.vibe";
   import { work } from "./worker.vibe";
 

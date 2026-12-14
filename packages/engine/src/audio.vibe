@@ -8,7 +8,7 @@ module impl {
   import { promisify } from "node:util";
   import { Schema as S } from "effect";
   import { mixAllowed } from "../gen/engine.ts";
-  import { parse, requireThat } from "./ledger.ts";
+  import { parse, requireThat } from "./ledger.vibe";
 
   const integer = (minimum: number, maximum: number) => S.Int.check(S.isBetween({ minimum, maximum }));
   const path = S.NonEmptyString.check(S.isMaxLength(240), S.isPattern(/^(?:\.autogtm\/)?(?:\w[\w -]*\/)*\w[\w .-]*\.(?:wav|mp4)$/i));

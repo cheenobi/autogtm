@@ -4,7 +4,7 @@ module impl {
   import { createHash } from "node:crypto";
   import { Schema as S } from "effect";
   import { outcomeSubject, subjectReturn, attributable, outcomeEligible, outcomeRefund, outcomeSource, outcomeValue, responseBase, responseBps } from "../gen/engine.ts";
-  import { acquisitionOwners } from "./acquisition.ts";
+  import { acquisitionOwners } from "./acquisition.vibe";
   import { active } from "./authority.vibe";
   import { day } from "./contacts.vibe";
   import type { Workspace } from "./engine.vibe";

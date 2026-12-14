@@ -1,15 +1,15 @@
 // spec/engine/index.md, "Story: Find open roles"
 import { Schema as S } from "effect";
 import { roleReviewAllowed, roleReviewChoice, roleReviewFinding, roleReviewResult } from "../gen/engine.ts";
-import { active } from "./authority.ts";
-import type { Workspace } from "./engine.ts";
-import { findingStatus, mention, roleDescription } from "./job-excerpts.ts";
-import { publicJobLinks, safeJobText as safe } from "./job-privacy.ts";
-import { jobWatch, watchAuthority, workplaceLabel } from "./job-watch.ts";
-import { requireThat } from "./ledger.ts";
-import { amount, id, label } from "./records.ts";
-import { revisionHash } from "./revisions.ts";
-import { beforeApplicationDeadline } from "./vertical.ts";
+import { active } from "./authority.vibe";
+import type { Workspace } from "./engine.vibe";
+import { findingStatus, mention, roleDescription } from "./job-excerpts.vibe";
+import { publicJobLinks, safeJobText as safe } from "./job-privacy.vibe";
+import { jobWatch, watchAuthority, workplaceLabel } from "./job-watch.vibe";
+import { requireThat } from "./ledger.vibe";
+import { amount, id, label } from "./records.vibe";
+import { revisionHash } from "./revisions.vibe";
+import { beforeApplicationDeadline } from "./vertical.vibe";
 
 const term = label.check(S.isBetweenLength(2, 96), S.isPattern(/^[\p{L}\p{N}][\p{L}\p{N} .,'’&()+#/-]*$/u));
 const terms = S.Array(term).check(S.isBetweenLength(1, 12));

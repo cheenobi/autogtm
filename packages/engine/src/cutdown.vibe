@@ -3,8 +3,8 @@ import { Schema as S } from "effect";
 import { readVideo } from "./effectcraft-format.vibe";
 import { brief, edit, type Scene } from "./effectcraft-scene.vibe";
 import { editVideo, makeVideo, type VideoBrief } from "./effectcraft.vibe";
-import { fingerprint, parse, requireThat } from "./ledger.ts";
-import { id } from "./records.ts";
+import { fingerprint, parse, requireThat } from "./ledger.vibe";
+import { id } from "./records.vibe";
 
 const { title, ...overrides } = edit.fields.changes.fields;
 const variant = S.Struct({

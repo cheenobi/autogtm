@@ -7,7 +7,8 @@ module t {
   import { tmpdir } from "node:os";
   import { join } from "node:path";
   import { execFile } from "node:child_process";
-  import { fileURLToPath } from "node:url";
+  import { createRequire } from "node:module";
+  import { fileURLToPath, pathToFileURL } from "node:url";
   import { promisify } from "node:util";
   import { Schema as S } from "effect";
   import { chromium } from "playwright";
@@ -16,11 +17,13 @@ module t {
   const execute = promisify(execFile);
 
   export function register(metaUrl: string) {
+    const vibelangRegister = pathToFileURL(createRequire(metaUrl).resolve("vibelang/register")).href;
+    const runNode = (args: string[], env: NodeJS.ProcessEnv = {}) =>
+      execute(process.execPath, ["--import", vibelangRegister, ...args], { env, encoding: "utf8" });
+
     test("checks all launch deliverables through both local CLI protocols, including invalid reports", async () => {
       const runner = fileURLToPath(new URL("../../../emulators/workers.mjs", metaUrl));
-      const { stdout } = await execute(process.execPath, [runner], {
-        env: { AUTOGTM_CODEX: "/unavailable", PATH: "/unavailable" }, encoding: "utf8",
-      });
+      const { stdout } = await runNode([runner], { AUTOGTM_CODEX: "/unavailable", PATH: "/unavailable" });
       const result: unknown = JSON.parse(stdout);
       expect(result).toMatchObject({
         synthetic: true, agents: ["codex", "claude"], refused: 6, simulatedMeteredReceipts: 2,
@@ -36,14 +39,14 @@ module t {
     test("keeps the paid pilot fixture separate from the three launch plans", async () => {
       const runner = fileURLToPath(new URL("../../../emulators/coverage.mjs", metaUrl));
       const demo = fileURLToPath(new URL("../../../examples/launch/demo-launch.json", metaUrl));
-      const { stdout } = await execute(process.execPath, [runner, demo], { env: {}, encoding: "utf8" });
+      const { stdout } = await runNode([runner, demo]);
       const one: unknown = JSON.parse(stdout);
       expect(one).toMatchObject({
         summary: { tasks: 10, outputs: 20, assignedChannels: 1 },
         plans: [{ product: "bench-notes", audiences: [{ successMetric: "sale" }] }],
       });
       expect(one).not.toHaveProperty("separateDemo");
-      const plans: unknown = JSON.parse((await execute(process.execPath, [runner], { env: {}, encoding: "utf8" })).stdout);
+      const plans: unknown = JSON.parse((await runNode([runner])).stdout);
       expect(plans).toMatchObject({
         summary: { tasks: 101, outputs: 204, assignedChannels: 18, missingSuccessMetrics: ["field-notes"],
           publicReferenceSites: 9, sitesWithPublicElements: 5, renderedPageStates: 19, graceViews: 32,
@@ -60,13 +63,13 @@ module t {
 
     test("matches the local HTTP request and response contracts with no provider credentials", async () => {
       const runner = fileURLToPath(new URL("../../../emulators/traffic.mjs", metaUrl));
-      const { stdout } = await execute(process.execPath, [runner], { env: {}, encoding: "utf8" });
+      const { stdout } = await runNode([runner]);
       const result: unknown = JSON.parse(stdout);
       expect(result).toEqual({
         synthetic: true, exchanges: 250,
         counts: { professional: 22, threads: 19, pinterest: 21, "page-reels": 30, social: 82, community: 15, boards: 9, apollo: 3, mail: 16, assistant: 22, analytics: 11 },
       });
-      const output = await execute(process.execPath, [runner, "--examples"], { env: {}, encoding: "utf8" });
+      const output = await runNode([runner, "--examples"]);
       const dump = S.decodeUnknownSync(S.Struct({
         sources: S.Struct({ client: S.Int, probe: S.Int, application: S.Int }),
         examples: S.Array(S.Struct({
@@ -114,7 +117,7 @@ module t {
 
     test("starts every registered HTTP service independently and checks its declared minimum contract", async () => {
       const runner = fileURLToPath(new URL("../../../emulators/contract-check.mjs", metaUrl));
-      const { stdout } = await execute(process.execPath, [runner], { env: {}, encoding: "utf8" });
+      const { stdout } = await runNode([runner]);
       const result: unknown = JSON.parse(stdout);
       const services = ["lab", "boards", "apollo", "mail", "community", "social", "professional", "threads", "pinterest", "page-reels", "marketing"];
       expect(result).toMatchObject({
@@ -130,9 +133,7 @@ module t {
     test("checks the saved CLI scenario across ledger restarts and denies unlisted commands", async () => {
       const runner = fileURLToPath(new URL("../../../emulators/scenario.mjs", metaUrl));
       const fixture = fileURLToPath(new URL("../../../examples/launch/qa.json", metaUrl));
-      const { stdout } = await execute(process.execPath, [runner, fixture], {
-        env: { PLAYWRIGHT_BROWSERS_PATH: chromium.executablePath().split(/[/\\]chromium-\d+[/\\]/)[0] }, encoding: "utf8",
-      });
+      const { stdout } = await runNode([runner, fixture], { PLAYWRIGHT_BROWSERS_PATH: chromium.executablePath().split(/[/\\]chromium-\d+[/\\]/)[0] });
       const result: unknown = JSON.parse(stdout);
       expect(result).toMatchObject({
         synthetic: true, product: "field-notes", steps: 20,
@@ -145,7 +146,7 @@ module t {
         simulated: true, "settings.limits.armed": false, "totals.sent": 1, "totals.revenueCents": 0,
       });
       const measurement = fileURLToPath(new URL("../../../examples/launch/qa-measurement.json", metaUrl));
-      const output = await execute(process.execPath, [runner, measurement], { env: {}, encoding: "utf8" });
+      const output = await runNode([runner, measurement]);
       const evidence = S.decodeUnknownSync(S.Struct({ results: S.Array(S.JsonObject) }))(JSON.parse(output.stdout));
       expect(evidence.results.length).toBe(13);
       expect(evidence.results.find(row => row.id === "stale")?.state).toBe("refused");
@@ -153,7 +154,7 @@ module t {
         "priorities.0.changes.clicks": -24, "pages.1.current.clicks": 0, "pages.3.current.clicks": null,
       });
       const field = fileURLToPath(new URL("../../../examples/launch/qa-field.json", metaUrl));
-      const audited = await execute(process.execPath, [runner, field], { env: {}, encoding: "utf8" });
+      const audited = await runNode([runner, field]);
       const review = S.decodeUnknownSync(S.Struct({ synthetic: S.Boolean, results: S.Array(S.JsonObject) }))(JSON.parse(audited.stdout));
       expect(review.synthetic).toBe(true);
       expect(review.results).toHaveLength(22);
@@ -168,7 +169,7 @@ module t {
           { command: "search-performance", input: { op: "import", csvFile: "../private.csv" } },
           { command: "deliver", input: { intent: "publish" } }, { command: "press-watch", input: { op: "public-read" } }]) {
           await writeFile(invalid, JSON.stringify({ product: "test", steps: [{ id: "check", ...pair }] }));
-          await expect(execute(process.execPath, [runner, invalid], { env: {} })).rejects.toMatchObject({ code: 1 });
+          await expect(runNode([runner, invalid])).rejects.toMatchObject({ code: 1 });
         }
       } finally {
         await rm(dir, { recursive: true, force: true });

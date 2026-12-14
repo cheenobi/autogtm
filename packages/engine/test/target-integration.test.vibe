@@ -5,18 +5,18 @@ module t {
   import { Schema as S } from "effect";
   import { expect, onTestFinished, test } from "vitest";
   import { agenda } from "../src/agenda.vibe";
-  import { analyticsCommand, analyticsReport, startCollector } from "../src/analytics.ts";
-  import { session } from "../src/assistant-tools.ts";
-  import { draftMail, verifyMail } from "../src/correspondence.ts";
-  import { deliver } from "../src/delivery.ts";
-  import { dashboard } from "../src/demo.ts";
+  import { analyticsCommand, analyticsReport, startCollector } from "../src/analytics.vibe";
+  import { session } from "../src/assistant-tools.vibe";
+  import { draftMail, verifyMail } from "../src/correspondence.vibe";
+  import { deliver } from "../src/delivery.vibe";
+  import { dashboard } from "../src/demo.vibe";
   import { reserve } from "../src/dispatch.vibe";
   import { Workspace } from "../src/engine.vibe";
   import { fingerprint } from "../src/ledger.vibe";
-  import { sendMail, startMailEmulator } from "../src/mail.ts";
+  import { sendMail, startMailEmulator } from "../src/mail.vibe";
   import { outcomes } from "../src/outcomes.vibe";
-  import { planLaunch } from "../src/strategy.ts";
-  import { videoBrief } from "../src/video-brief.ts";
+  import { planLaunch } from "../src/strategy.vibe";
+  import { videoBrief } from "../src/video-brief.vibe";
 
   const product = "tour";
   const site = "https://studio.example";

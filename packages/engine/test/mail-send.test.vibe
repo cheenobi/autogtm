@@ -7,8 +7,8 @@ module t {
   import { Schema as S } from "effect";
   import { expect, onTestFinished, test } from "vitest";
   import { draftMail, pollMail, verifyMail } from "../src/correspondence.vibe";
-  import { reserve } from "../src/dispatch.ts";
-  import { Workspace } from "../src/engine.ts";
+  import { reserve } from "../src/dispatch.vibe";
+  import { Workspace } from "../src/engine.vibe";
   import { sendMail, startMailEmulator } from "../src/mail.vibe";
 
   export function register() {

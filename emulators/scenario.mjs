@@ -8,7 +8,7 @@ import { join, delimiter } from "node:path";
 import { fileURLToPath } from "node:url";
 import { chromium } from "playwright";
 import { Schema as S } from "effect";
-import { startLabServices } from "../packages/engine/src/lab-services.ts";
+import { startLabServices } from "../packages/engine/src/lab-services.vibe";
 import { fixtureAgents } from "./binaries.mjs";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
@@ -80,9 +80,10 @@ function expand(input, prior) {
 }
 
 async function invoke(product, command, input, home, env) {
-  const program = join(root, "packages/engine/src/main.ts");
+  const program = join(root, "packages/engine/src/main.vibe");
+  const register = import.meta.resolve("vibelang/register");
   const standalone = command === "create" || command === "board";
-  const args = [program, "--db", join(home, "rehearsal.sqlite"), command, ...(standalone ? [] : [product]), "-"];
+  const args = ["--import", register, program, "--db", join(home, "rehearsal.sqlite"), command, ...(standalone ? [] : [product]), "-"];
   if (command === "create") assert.equal(input?.brief?.id, product);
   if (command === "press-watch") assert.ok(input?.op === "refresh" && Array.isArray(input.feeds), "Use inline RSS or Atom");
   if (command === "deliver") assert.equal(input?.intent, "rehearse");

@@ -3,12 +3,12 @@ module impl {
   import { once } from "node:events";
   import { Schema as S } from "effect";
   import { freshObservation, marketEvidence, scoutBatch, scoutHold, scoutScore, scoutSource } from "../gen/engine.ts";
-  import { currentResearch, usableRead } from "./agents.ts";
-  import { active } from "./authority.ts";
-  import { day, excluded, isSuppressed, links } from "./contacts.ts";
-  import type { Workspace } from "./engine.ts";
-  import { fingerprint, requireThat } from "./ledger.ts";
-  import { label, type Tables } from "./records.ts";
+  import { currentResearch, usableRead } from "./agents.vibe";
+  import { active } from "./authority.vibe";
+  import { day, excluded, isSuppressed, links } from "./contacts.vibe";
+  import type { Workspace } from "./engine.vibe";
+  import { fingerprint, requireThat } from "./ledger.vibe";
+  import { label, type Tables } from "./records.vibe";
   import * as research from "./research.vibe";
 
   const phrase = label.check(S.isBetweenLength(2, 120), S.isPattern(/^[\p{L}\p{N}][\p{L}\p{N} .,'’&()+#-]*$/u));

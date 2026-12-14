@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { readFileSync, writeFileSync } from "node:fs";
-import { paths, prototypes, scriptHash, sharedStyle, styleHash } from "../packages/engine/src/html-kit.ts";
+import { paths, prototypes, scriptHash, sharedStyle, styleHash } from "../packages/engine/src/html-kit.vibe";
 
 if (process.argv.length !== 2) throw new Error("Usage: pnpm prototypes");
 for (const name of Object.keys(prototypes)) {
@@ -16,12 +16,12 @@ for (const name of Object.keys(prototypes)) {
   if (html !== before) writeFileSync(path, html);
 }
 const lab = new URL("../prototype/lab.html", import.meta.url);
-const { labPrototype } = await import("../packages/engine/src/lab-pages.ts");
+const { labPrototype } = await import("../packages/engine/src/lab-pages.vibe");
 const before = readFileSync(lab, "utf8");
 const generated = labPrototype(before);
 if (generated !== before) writeFileSync(lab, generated);
 const report = new URL("../prototype/coverage.html", import.meta.url);
-const { coveragePrototype } = await import("../packages/engine/src/lab-report.ts");
+const { coveragePrototype } = await import("../packages/engine/src/lab-report.vibe");
 const page = readFileSync(report, "utf8");
 const coverage = coveragePrototype(page);
 if (coverage !== page) writeFileSync(report, coverage);

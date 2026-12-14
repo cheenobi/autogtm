@@ -5,13 +5,13 @@
 module t {
   import { Schema as S } from "effect";
   import { expect, onTestFinished, test } from "vitest";
-  import { day } from "../src/contacts.ts";
-  import { reserve } from "../src/dispatch.ts";
-  import { Workspace } from "../src/engine.ts";
-  import { fingerprint } from "../src/ledger.ts";
-  import { outcomes } from "../src/outcomes.ts";
+  import { day } from "../src/contacts.vibe";
+  import { reserve } from "../src/dispatch.vibe";
+  import { Workspace } from "../src/engine.vibe";
+  import { fingerprint } from "../src/ledger.vibe";
+  import { outcomes } from "../src/outcomes.vibe";
   import { pipeline } from "../src/pipeline.vibe";
-  import { motionExamples } from "../src/vertical.ts";
+  import { motionExamples } from "../src/vertical.vibe";
 
   const product = "private-product", campaign = "private-pilot", reviewer = "private-editor";
   const url = "https://private.example/notes";

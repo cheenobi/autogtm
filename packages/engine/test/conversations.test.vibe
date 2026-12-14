@@ -7,13 +7,13 @@ module t {
   import { Schema as S } from "effect";
   import { chromium } from "playwright";
   import { beforeAll, expect, test } from "vitest";
-  import { registerAsset } from "../src/assets.ts";
+  import { registerAsset } from "../src/assets.vibe";
   import { startCommunityEmulator, type CommunityPost } from "../src/community.vibe";
   import { conversations } from "../src/conversations.vibe";
   import { deliver, syncSocial } from "../src/delivery.vibe";
-  import { Workspace } from "../src/engine.ts";
-  import { fingerprint as ledgerFingerprint } from "../src/ledger.ts";
-  import { socialExamples, startSocialEmulator } from "../src/social.ts";
+  import { Workspace } from "../src/engine.vibe";
+  import { fingerprint as ledgerFingerprint } from "../src/ledger.vibe";
+  import { socialExamples, startSocialEmulator } from "../src/social.vibe";
 
   export function register() {
     const brief = {

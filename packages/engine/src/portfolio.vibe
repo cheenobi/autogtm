@@ -4,10 +4,10 @@ import { Schema as S } from "effect";
 import { portfolioPriority, portfolioSelection } from "../gen/engine.ts";
 import { agenda, type Group } from "./agenda.vibe";
 import { asOfMark, bar, brand, count, counter, escape, icon, label, mode, panel, percent, plural, prototype, reportedMoney, split, stat,
-  unknown, type Icon } from "./html-kit.ts";
+  unknown, type Icon } from "./html-kit.vibe";
 import type { Workspace } from "./engine.vibe";
 import { parse, requireThat } from "./ledger.vibe";
-import { pipeline } from "./pipeline.ts";
+import { pipeline } from "./pipeline.vibe";
 import { id, product } from "./records.vibe";
 import { snapshot } from "./report.vibe";
 

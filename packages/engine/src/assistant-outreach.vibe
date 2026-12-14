@@ -4,11 +4,11 @@ module impl {
   import { randomUUID } from "node:crypto";
   import { Schema as S } from "effect";
   import { assistantMayPrepare } from "../gen/engine.ts";
-  import { active } from "./authority.ts";
-  import { campaign } from "./campaign.ts";
-  import type { Workspace } from "./engine.ts";
-  import { parse, requireThat } from "./ledger.ts";
-  import { amount, id, label } from "./records.ts";
+  import { active } from "./authority.vibe";
+  import { campaign } from "./campaign.vibe";
+  import type { Workspace } from "./engine.vibe";
+  import { parse, requireThat } from "./ledger.vibe";
+  import { amount, id, label } from "./records.vibe";
 
   const offer = S.Struct({
     offerId:id, preview:id, channel:id, at:amount, expires:amount, count:amount,

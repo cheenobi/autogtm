@@ -6,13 +6,13 @@ import { campaignMailFooter, campaignRoom, initial, sameAccount } from "../gen/e
 import { effectiveGmailDailyCap, maxPlatformReportRisk } from "../gen/engine__marketingPolicy.ts";
 import { campaignDraftId, campaignTemplate, priorCampaign, uncited } from "./agents.vibe";
 import { active, identity } from "./authority.vibe";
-import { validateAction } from "./browser-surfaces.ts";
+import { validateAction } from "./browser-surfaces.vibe";
 import { checkRecipient, day, isSuppressed, links, targetFor } from "./contacts.vibe";
 import { propose, reserved } from "./dispatch.vibe";
-import { opportunityBinding } from "./opportunities.ts";
+import { opportunityBinding } from "./opportunities.vibe";
 import { fingerprint, parse, requireThat } from "./ledger.vibe";
 import { amount, draft, id, label, role, text, type Contact, type Tables } from "./records.vibe";
-import { outreachTemplate } from "./strategy.ts";
+import { outreachTemplate } from "./strategy.vibe";
 import { audienceTask, experimentFor, terminal } from "./targets.vibe";
 
 const request = S.Struct({

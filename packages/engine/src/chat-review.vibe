@@ -7,15 +7,15 @@ module impl {
   import {
     chatReviewAccess, chatReviewClaim, proposalEvidence, chatReviewProposal, chatReviewRetire, chatReviewShare, chatReviewStatus, chatReviewWindow,
   } from "../gen/engine.ts";
-  import { campaignTemplate } from "./agents.ts";
+  import { campaignTemplate } from "./agents.vibe";
   import { assistantSettings, reviewId, reviewIdentity, reviewScope, type ReviewPin } from "./assistant-settings.vibe";
-  import { active, identity } from "./authority.ts";
-  import { campaign } from "./campaign.ts";
+  import { active, identity } from "./authority.vibe";
+  import { campaign } from "./campaign.vibe";
   import { exactExcerpts, privateContent, privateFeedback, projection, reviewFeedback, reviewPacket, usefulFeedback } from "./chat-review-content.vibe";
-  import { day } from "./contacts.ts";
-  import type { Workspace } from "./engine.ts";
-  import { fingerprint, parse, requireThat } from "./ledger.ts";
-  import { amount, id } from "./records.ts";
+  import { day } from "./contacts.vibe";
+  import type { Workspace } from "./engine.vibe";
+  import { fingerprint, parse, requireThat } from "./ledger.vibe";
+  import { amount, id } from "./records.vibe";
 
   const hash = S.String.check(S.isPattern(/^[a-f0-9]{64}$/u));
   const selection = S.Struct({ input: S.JsonObject, claimIds: S.Array(id).check(S.isBetweenLength(1, 6)) });

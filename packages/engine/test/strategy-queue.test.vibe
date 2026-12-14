@@ -5,7 +5,7 @@ module t {
   import { join } from "node:path";
   import { Schema as S } from "effect";
   import { expect, test } from "vitest";
-  import { Workspace } from "../src/engine.ts";
+  import { Workspace } from "../src/engine.vibe";
   import { channels, type TaskReport } from "../src/strategy.vibe";
 
   const planStatus = S.decodeUnknownSync(S.Array(S.Struct({ id: S.String, status: S.String })));

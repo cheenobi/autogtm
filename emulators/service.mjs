@@ -4,7 +4,7 @@ if (!Number.isSafeInteger(port) || port < 1024 || port > 65535) throw new Error(
 
 async function launch() {
   if (name === "lab") {
-    const { startLab } = await import("../packages/engine/src/lab.ts");
+    const { startLab } = await import("../packages/engine/src/lab.vibe");
     return startLab(port);
   }
   const { startGtmService } = await import("./.shared/gtm/service.ts");

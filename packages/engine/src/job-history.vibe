@@ -2,10 +2,10 @@
 // spec/engine/index.md, "A hiring step needs current watch evidence and never authorizes outreach"
 import { Schema as S } from "effect";
 import { freshObservation, hiringWatchReady, roleReviewBoard, watchSameOpening } from "../gen/engine.ts";
-import { day } from "./contacts.ts";
+import { day } from "./contacts.vibe";
 import { publicJobLinks } from "./job-privacy.vibe";
-import { fingerprint } from "./ledger.ts";
-import { amount, id, label, text, type Tables } from "./records.ts";
+import { fingerprint } from "./ledger.vibe";
+import { amount, id, label, text, type Tables } from "./records.vibe";
 import { beforeApplicationDeadline, type opportunityDetails } from "./vertical.vibe";
 
 const opt = S.optionalKey;

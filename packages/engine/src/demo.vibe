@@ -3,19 +3,19 @@ module impl {
   import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
   import { join, resolve } from "node:path";
   import { Schema as S } from "effect";
-  import { agenda } from "./agenda.ts";
-  import { experimentSummary } from "./experiment.ts";
-  import { registerAsset } from "./assets.ts";
+  import { agenda } from "./agenda.vibe";
+  import { experimentSummary } from "./experiment.vibe";
+  import { registerAsset } from "./assets.vibe";
   import { makeVideo, renderVideo } from "./effectcraft.vibe";
-  import { openRehearsal } from "./browser.ts";
-  import { renderDashboard } from "./dashboard.ts";
-  import { deliver } from "./delivery.ts";
-  import { Workspace } from "./engine.ts";
-  import { parse, requireThat } from "./ledger.ts";
-  import { accountInput, brief, draft, limits, prospect } from "./records.ts";
-  import { pipeline } from "./pipeline.ts";
-  import { snapshot } from "./report.ts";
-  import { socialExamples } from "./social.ts";
+  import { openRehearsal } from "./browser.vibe";
+  import { renderDashboard } from "./dashboard.vibe";
+  import { deliver } from "./delivery.vibe";
+  import { Workspace } from "./engine.vibe";
+  import { parse, requireThat } from "./ledger.vibe";
+  import { accountInput, brief, draft, limits, prospect } from "./records.vibe";
+  import { pipeline } from "./pipeline.vibe";
+  import { snapshot } from "./report.vibe";
+  import { socialExamples } from "./social.vibe";
 
   export function init(moduleUrl: string) {
     function example(name: string): unknown {

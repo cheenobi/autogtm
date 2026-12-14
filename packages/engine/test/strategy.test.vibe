@@ -5,7 +5,7 @@ module t {
   import { readFileSync } from "node:fs";
   import { Schema as S } from "effect";
   import { describe, expect, test } from "vitest";
-  import { Workspace } from "../src/engine.ts";
+  import { Workspace } from "../src/engine.vibe";
   import {
     assignment, channelBrief, channels, parseTaskReport, planLaunch,
     type AgentTask, type ProductBrief, type TaskReport,

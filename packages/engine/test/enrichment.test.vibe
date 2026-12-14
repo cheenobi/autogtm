@@ -7,9 +7,9 @@ module t {
   import { createEmulatorControlClient } from "vibestack/emulate";
   import { expect, onTestFinished, test, vi } from "vitest";
   import { startApolloEmulator } from "../src/apollo.vibe";
-  import { day } from "../src/contacts.ts";
-  import { Workspace } from "../src/engine.ts";
-  import { fingerprint } from "../src/ledger.ts";
+  import { day } from "../src/contacts.vibe";
+  import { Workspace } from "../src/engine.vibe";
+  import { fingerprint } from "../src/ledger.vibe";
 
   const product = "walk";
   const reviewer = "Research desk";

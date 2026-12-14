@@ -6,7 +6,7 @@ import { sourceUrl } from "./contacts.vibe";
 import { fingerprint, parse, requireThat } from "./ledger.vibe";
 import { brief, id, label, text, type Tables } from "./records.vibe";
 import { reserved } from "./spending.vibe";
-import { parseSource, planLaunch } from "./strategy.ts";
+import { parseSource, planLaunch } from "./strategy.vibe";
 
 export function revisionHash(value:unknown, revision?:number) {
   return fingerprint(revision ? { revision, value } : value);

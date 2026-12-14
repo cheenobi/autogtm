@@ -8,12 +8,12 @@ module t {
   import { join } from "node:path";
   import { Schema as S } from "effect";
   import { expect, onTestFinished, test } from "vitest";
-  import { registerAsset } from "../src/assets.ts";
-  import { finishUpload, syncSocial } from "../src/delivery.ts";
-  import { Workspace } from "../src/engine.ts";
+  import { registerAsset } from "../src/assets.vibe";
+  import { finishUpload, syncSocial } from "../src/delivery.vibe";
+  import { Workspace } from "../src/engine.vibe";
   import { releasePlan, trackPosts } from "../src/release-plan.vibe";
-  import { runDue } from "../src/schedule.ts";
-  import { socialExamples, startSocialEmulator } from "../src/social.ts";
+  import { runDue } from "../src/schedule.vibe";
+  import { socialExamples, startSocialEmulator } from "../src/social.vibe";
 
   let baseUrl = "";
   export function setBaseUrl(url: string) { baseUrl = url; }

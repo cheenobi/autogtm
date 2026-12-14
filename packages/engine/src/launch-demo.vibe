@@ -4,20 +4,20 @@ module impl {
   import { join, resolve } from "node:path";
   import { Schema as S } from "effect";
   import { launchDemonstrated } from "../gen/engine.ts";
-  import { session } from "./assistant-tools.ts";
-  import { companyScout } from "./company-scout.ts";
-  import { day, isSuppressed } from "./contacts.ts";
-  import { pollMail, verifyMail } from "./correspondence.ts";
+  import { session } from "./assistant-tools.vibe";
+  import { companyScout } from "./company-scout.vibe";
+  import { day, isSuppressed } from "./contacts.vibe";
+  import { pollMail, verifyMail } from "./correspondence.vibe";
   import { dashboard } from "./demo.vibe";
-  import { Workspace } from "./engine.ts";
-  import { fingerprint, parse, requireThat } from "./ledger.ts";
-  import { sendMail, startMailEmulator } from "./mail.ts";
-  import { marketMap } from "./market-map.ts";
-  import { listOpportunities } from "./opportunities.ts";
-  import { outcomes } from "./outcomes.ts";
-  import { accountInput, amount, brief, id, label, limits, text } from "./records.ts";
-  import { campaignHealth } from "./spending.ts";
-  import { planLaunch } from "./strategy.ts";
+  import { Workspace } from "./engine.vibe";
+  import { fingerprint, parse, requireThat } from "./ledger.vibe";
+  import { sendMail, startMailEmulator } from "./mail.vibe";
+  import { marketMap } from "./market-map.vibe";
+  import { listOpportunities } from "./opportunities.vibe";
+  import { outcomes } from "./outcomes.vibe";
+  import { accountInput, amount, brief, id, label, limits, text } from "./records.vibe";
+  import { campaignHealth } from "./spending.vibe";
+  import { planLaunch } from "./strategy.vibe";
 
   export const launchFixture = S.Struct({
     brief, limits, account: accountInput,

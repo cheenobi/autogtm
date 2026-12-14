@@ -9,20 +9,20 @@ module impl {
     outcomeEligible, outcomeSource, outcomeValue,
   } from "../gen/engine.ts";
   import { banditMaxStepDeltaBps, banditStepDeltaAllowed, maxPlatformReportRisk, queuePressurePaused } from "../gen/engine__marketingPolicy.ts";
-  import { acquisitionOwners } from "./acquisition.ts";
-  import { paidChecks } from "./ad-results.ts";
+  import { acquisitionOwners } from "./acquisition.vibe";
+  import { paidChecks } from "./ad-results.vibe";
   import { active, identity } from "./authority.vibe";
   import { day, restrictedLine } from "./contacts.vibe";
-  import { distributionCapacity, distributionSource, distributionUsage } from "./distribution-check.ts";
+  import { distributionCapacity, distributionSource, distributionUsage } from "./distribution-check.vibe";
   import type { Workspace } from "./engine.vibe";
-  import { experimentSummary } from "./experiment.ts";
+  import { experimentSummary } from "./experiment.vibe";
   import { fingerprint, parse, requireThat } from "./ledger.vibe";
   import { adMeasurement, billedCents, latestPerformance, providerStop } from "./measurements.vibe";
   import { outcomeReview } from "./outcomes.vibe";
-  import { closeoutChecks } from "./paid-close.ts";
-  import { chargeable } from "./paid-guard.ts";
+  import { closeoutChecks } from "./paid-close.vibe";
+  import { chargeable } from "./paid-guard.vibe";
   import { adStatement, id, type Action, type Tables } from "./records.vibe";
-  import { sum } from "./retention-ledger.ts";
+  import { sum } from "./retention-ledger.vibe";
   import { currentBrief } from "./revisions.vibe";
   import { campaignHealth, reserved, summarizeCost } from "./spending.vibe";
   import { experimentFor } from "./targets.vibe";

@@ -6,10 +6,10 @@ module t {
   import { Schema as S } from "effect";
   import { afterEach, aroundAll, beforeEach, expect, it } from "vitest";
   import { discovery } from "../src/discovery.vibe";
-  import { Workspace } from "../src/engine.ts";
+  import { Workspace } from "../src/engine.vibe";
   import type { ResearchBrowser } from "../src/research.vibe";
-  import { parse } from "../src/ledger.ts";
-  import { brief, limits } from "../src/records.ts";
+  import { parse } from "../src/ledger.vibe";
+  import { brief, limits } from "../src/records.vibe";
 
   export function run(baseUrl: string) {
     const file = (name: string): unknown => JSON.parse(readFileSync(new URL("../../../examples/launch/" + name + ".json", baseUrl), "utf8"));

@@ -2,14 +2,14 @@
 module impl {
   import { Schema as S } from "effect";
   import { pageReelEligible } from "../gen/engine.ts";
-  import { checkAsset, media } from "./assets.ts";
-  import { active, identity } from "./authority.ts";
-  import { previewAction } from "./dispatch.ts";
-  import type { Workspace } from "./engine.ts";
-  import { fingerprint, parse, requireThat } from "./ledger.ts";
-  import { amount, id, label, text, type Action, type Tables } from "./records.ts";
-  import { socialExamples } from "./social-input.ts";
-  import { numberId } from "./social-network.ts";
+  import { checkAsset, media } from "./assets.vibe";
+  import { active, identity } from "./authority.vibe";
+  import { previewAction } from "./dispatch.vibe";
+  import type { Workspace } from "./engine.vibe";
+  import { fingerprint, parse, requireThat } from "./ledger.vibe";
+  import { amount, id, label, text, type Action, type Tables } from "./records.vibe";
+  import { socialExamples } from "./social-input.vibe";
+  import { numberId } from "./social-network.vibe";
 
   const hash = S.String.check(S.isPattern(/^[a-f0-9]{64}$/));
   const caption = text.check(S.isMaxLength(5000), S.makeFilter(value => {

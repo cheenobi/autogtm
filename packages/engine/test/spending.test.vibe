@@ -7,9 +7,9 @@ module t {
   import { Schema as S } from "effect";
   import { expect, onTestFinished, test } from "vitest";
   import { agenda } from "../src/agenda.vibe";
-  import { deliver } from "../src/delivery.ts";
+  import { deliver } from "../src/delivery.vibe";
   import { recordTransition, reserve } from "../src/dispatch.vibe";
-  import { distribution } from "../src/distribution.ts";
+  import { distribution } from "../src/distribution.vibe";
   import { fingerprint as digest } from "../src/ledger.vibe";
   import { Workspace } from "../src/engine.vibe";
   import type { Action, draft } from "../src/records.vibe";

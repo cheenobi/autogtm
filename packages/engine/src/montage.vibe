@@ -11,7 +11,7 @@ module impl {
   import { Schema as S } from "effect";
   import { montageAllowed, montageWindow } from "../gen/engine.ts";
   import { brief, screens } from "./effectcraft-scene.vibe";
-  import { parse, requireThat } from "./ledger.ts";
+  import { parse, requireThat } from "./ledger.vibe";
 
   const fps = 30;
   const movie = "hero.mp4";

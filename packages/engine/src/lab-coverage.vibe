@@ -3,18 +3,18 @@ module impl {
   import { readFileSync } from "node:fs";
   import { Schema as S } from "effect";
   import { effectiveGmailDailyCap } from "../gen/engine__marketingPolicy.ts";
-  import { day } from "./contacts.ts";
-  import { distributionPlan } from "./distribution-check.ts";
-  import { experimentPlan, experimentSample } from "./experiment.ts";
-  import { interfaces } from "./interfaces.ts";
+  import { day } from "./contacts.vibe";
+  import { distributionPlan } from "./distribution-check.vibe";
+  import { experimentPlan, experimentSample } from "./experiment.vibe";
+  import { interfaces } from "./interfaces.vibe";
   import { sites, feeds, landings, launchSites, publicElements, referenceFor, type Site } from "./lab-catalog.vibe";
   import { conversationRoutes } from "../../../emulators/.shared/gtm/web/lab-conversations.ts";
   import { graceDetails } from "./lab-grace-pages.vibe";
   import { sourceDetails } from "./lab-reference.vibe";
-  import { launchFixture } from "./launch-demo.ts";
-  import { requireThat } from "./ledger.ts";
-  import { accountInput, amount, brief, limits, defaults } from "./records.ts";
-  import { channels, planLaunch } from "./strategy.ts";
+  import { launchFixture } from "./launch-demo.vibe";
+  import { requireThat } from "./ledger.vibe";
+  import { accountInput, amount, brief, limits, defaults } from "./records.vibe";
+  import { channels, planLaunch } from "./strategy.vibe";
 
   const input = S.Struct({ brief, limits: S.optionalKey(limits) });
   export const readLaunch = S.decodeUnknownSync(S.Union([input, launchFixture]), { onExcessProperty: "error" });

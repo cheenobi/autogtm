@@ -11,7 +11,7 @@ module impl {
   import { fingerprint, parse, requireThat } from "./ledger.vibe";
   import { playsFor } from "./plays.vibe";
   import { id, label, text, type Action, type Tables } from "./records.vibe";
-  import { asData, assignment, outreachTemplate, parseSource, parseTaskReport, planLaunch, type AgentTask, type TaskReport } from "./strategy.ts";
+  import { asData, assignment, outreachTemplate, parseSource, parseTaskReport, planLaunch, type AgentTask, type TaskReport } from "./strategy.vibe";
 
   type Source = TaskReport["sources"][number];
   const date = (time: number) => new Date(time).toISOString().slice(0, 10);

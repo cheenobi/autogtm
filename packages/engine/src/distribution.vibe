@@ -3,14 +3,14 @@
 // spec/engine/index.md, "Story: Review an action before release"
 import { Schema as S } from "effect";
 import { placementRequired } from "../gen/engine.ts";
-import { propose } from "./dispatch.ts";
+import { propose } from "./dispatch.vibe";
 import { distributionPlan, distributionSource, placementCheck, reviewDistribution, type DistributionPlan } from "./distribution-check.vibe";
-import type { Workspace } from "./engine.ts";
-import { parse, requireThat } from "./ledger.ts";
-import { id, type Action, type Tables } from "./records.ts";
-import { adMeasurement, billedCents, latestPerformance, providerStop } from "./measurements.ts";
-import { reserved } from "./spending.ts";
-import { chargeable } from "./paid-guard.ts";
+import type { Workspace } from "./engine.vibe";
+import { parse, requireThat } from "./ledger.vibe";
+import { id, type Action, type Tables } from "./records.vibe";
+import { adMeasurement, billedCents, latestPerformance, providerStop } from "./measurements.vibe";
+import { reserved } from "./spending.vibe";
+import { chargeable } from "./paid-guard.vibe";
 
 const command = S.Union([
   S.Struct({ op: S.Literal("preview"), plan: distributionPlan }),

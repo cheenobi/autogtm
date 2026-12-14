@@ -1,11 +1,11 @@
 // spec/engine/index.md, "Story: Research markets"
 import { Schema as S } from "effect";
 import { consoleComparable, consoleCorrection, consolePriority, consoleReview, responseBps } from "../gen/engine.ts";
-import { active } from "./authority.ts";
-import type { Workspace } from "./engine.ts";
-import { fingerprint, requireThat } from "./ledger.ts";
-import { amount, id } from "./records.ts";
-import { revisionHash } from "./revisions.ts";
+import { active } from "./authority.vibe";
+import type { Workspace } from "./engine.vibe";
+import { fingerprint, requireThat } from "./ledger.vibe";
+import { amount, id } from "./records.vibe";
+import { revisionHash } from "./revisions.vibe";
 import { knownZeros, ownedPrefix, page, searchPages } from "./search-pages.vibe";
 
 const opt = S.optionalKey;

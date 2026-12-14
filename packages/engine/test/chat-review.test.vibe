@@ -10,7 +10,7 @@ module t {
   import { Schema as S } from "effect";
   import { expect, onTestFinished, test } from "vitest";
   import { serveAssistant } from "../src/assistant-tools.vibe";
-  import { Workspace } from "../src/engine.ts";
+  import { Workspace } from "../src/engine.vibe";
   import { feedback, setupReview } from "./chat-review-fixture.vibe";
 
   export function register() {

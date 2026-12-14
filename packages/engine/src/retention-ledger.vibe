@@ -1,11 +1,11 @@
 // spec/engine/index.md, "Story: Measure acquisition"
 import { Schema as S } from "effect";
 import { attributable, audienceMatch, outcomeEligible, outcomeRefund, outcomeSource, outcomeValue, retentionSignal } from "../gen/engine.ts";
-import { checkTracking } from "./analytics.ts";
-import type { Workspace } from "./engine.ts";
-import { fingerprint, requireThat } from "./ledger.ts";
-import { outcomeReview } from "./outcomes.ts";
-import type { Action, Tables } from "./records.ts";
+import { checkTracking } from "./analytics.vibe";
+import type { Workspace } from "./engine.vibe";
+import { fingerprint, requireThat } from "./ledger.vibe";
+import { outcomeReview } from "./outcomes.vibe";
+import type { Action, Tables } from "./records.vibe";
 
 export const stream = S.Literals(["product", "billing"]);
 type Stream = typeof stream.Type;

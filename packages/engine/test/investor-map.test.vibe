@@ -10,12 +10,12 @@ module t {
   import { join } from "node:path";
   import { Schema as S } from "effect";
   import { afterEach, aroundAll, beforeEach, expect, it } from "vitest";
-  import { agenda } from "../src/agenda.ts";
-  import { day } from "../src/contacts.ts";
-  import { Workspace } from "../src/engine.ts";
+  import { agenda } from "../src/agenda.vibe";
+  import { day } from "../src/contacts.vibe";
+  import { Workspace } from "../src/engine.vibe";
   import type { ResearchBrowser } from "../src/research.vibe";
   import { investorMap } from "../src/investor-map.vibe";
-  import { brief } from "../src/records.ts";
+  import { brief } from "../src/records.vibe";
 
   const __baseUrl = __pathToFileURL(__existsSync(__join(process.cwd(), "packages/engine/test")) ? __join(process.cwd(), "packages/engine/test/index.vibe") : __join(process.cwd(), "test/index.vibe")).href;
 

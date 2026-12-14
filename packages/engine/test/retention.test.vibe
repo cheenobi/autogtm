@@ -5,11 +5,11 @@ module t {
   import { createHash } from "node:crypto";
   import { readFileSync } from "node:fs";
   import { expect, onTestFinished, test } from "vitest";
-  import { analyticsCommand } from "../src/analytics.ts";
-  import { day } from "../src/contacts.ts";
-  import { reserve } from "../src/dispatch.ts";
-  import { Workspace } from "../src/engine.ts";
-  import { outcomes } from "../src/outcomes.ts";
+  import { analyticsCommand } from "../src/analytics.vibe";
+  import { day } from "../src/contacts.vibe";
+  import { reserve } from "../src/dispatch.vibe";
+  import { Workspace } from "../src/engine.vibe";
+  import { outcomes } from "../src/outcomes.vibe";
   import { retention } from "../src/retention.vibe";
 
   export function run(baseUrl: string) {

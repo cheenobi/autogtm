@@ -5,17 +5,19 @@ module t {
   import { mkdtempSync, readFileSync, readdirSync, rmSync } from "node:fs";
   import { tmpdir } from "node:os";
   import { join } from "node:path";
-  import { fileURLToPath } from "node:url";
+  import { createRequire } from "node:module";
+  import { fileURLToPath, pathToFileURL } from "node:url";
   import { promisify } from "node:util";
   import { Schema as S } from "effect";
   import { expect, test } from "vitest";
-  import { Workspace } from "../src/engine.ts";
+  import { Workspace } from "../src/engine.vibe";
   import { launchKit } from "../src/launch-kit.vibe";
-  import { brief, id, limits } from "../src/records.ts";
+  import { brief, id, limits } from "../src/records.vibe";
 
   export function run(moduleUrl: string) {
     const execute = promisify(execFile);
-    const cli = fileURLToPath(new URL("../src/main.ts", moduleUrl));
+    const cli = fileURLToPath(new URL("../src/main.vibe", moduleUrl));
+    const vibelangRegister = pathToFileURL(createRequire(moduleUrl).resolve("vibelang/register")).href;
     const file = fileURLToPath(new URL("../../../examples/launch/kit.json", moduleUrl));
     const sample = S.decodeUnknownSync(S.JsonObject)(JSON.parse(readFileSync(file, "utf8")));
     const preview = S.decodeUnknownSync(S.Struct({
@@ -28,7 +30,7 @@ module t {
     test("previews without a workspace, then creates the reviewed pilot and claims its real first task", async () => {
       const root = mkdtempSync(join(tmpdir(), "launch kit-"));
       const db = join(root, "pilot.sqlite");
-      const run = (...args: string[]) => execute(process.execPath, [cli, ...args], { cwd: root });
+      const run = (...args: string[]) => execute(process.execPath, ["--import", vibelangRegister, cli, ...args], { cwd: root });
       const kit = ["launch-kit", "@" + file];
       try {
         for (const args of [["--db", db], ["--out", join(root, "kit.json")], ["--live"], ["@more.json"]]) {

@@ -3,16 +3,16 @@
 // spec/engine/index.md, "Story: Research markets"
 import { Schema as S } from "effect";
 import { agendaContact, eligiblePermission, fitPoints, freshObservation, marketEvidence, marketFit, motionStage } from "../gen/engine.ts";
-import { currentResearch, usableRead } from "./agents.ts";
-import { active } from "./authority.ts";
-import { day, excluded, isSuppressed, links } from "./contacts.ts";
-import type { Workspace } from "./engine.ts";
-import { fingerprint, requireThat } from "./ledger.ts";
+import { currentResearch, usableRead } from "./agents.vibe";
+import { active } from "./authority.vibe";
+import { day, excluded, isSuppressed, links } from "./contacts.vibe";
+import type { Workspace } from "./engine.vibe";
+import { fingerprint, requireThat } from "./ledger.vibe";
 import { listOpportunities } from "./opportunities.vibe";
-import { amount, id, label, type Tables } from "./records.ts";
-import { revisionHash } from "./revisions.ts";
+import { amount, id, label, type Tables } from "./records.vibe";
+import { revisionHash } from "./revisions.vibe";
 import { planLaunch } from "./strategy.vibe";
-import { inspectOpportunity } from "./vertical.ts";
+import { inspectOpportunity } from "./vertical.vibe";
 
 const opt = S.optionalKey;
 const usd = S.Int.check(S.isBetween({ minimum: 1, maximum: 100_000_000_000 }));

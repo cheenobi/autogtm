@@ -1,14 +1,14 @@
 module t {
-  import { agenda } from "../src/agenda.ts";
+  import { agenda } from "../src/agenda.vibe";
   import { createHash } from "node:crypto";
   import { mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
   import { tmpdir } from "node:os";
   import { join } from "node:path";
   import { expect, onTestFinished, test, vi } from "vitest";
   import { draftMail, mailReviews, pollMail, verifyMail } from "../src/correspondence.vibe";
-  import { reserve } from "../src/dispatch.ts";
-  import { Workspace } from "../src/engine.ts";
-  import { fingerprint } from "../src/ledger.ts";
+  import { reserve } from "../src/dispatch.vibe";
+  import { Workspace } from "../src/engine.vibe";
+  import { fingerprint } from "../src/ledger.vibe";
   import {
     createGmailDraft, readGmailReplies, saveMailDraft, startMailEmulator, verifyGmailSender, type MailThread,
   } from "../src/mail.vibe";

@@ -2,27 +2,27 @@
 module impl {
   import { readFileSync } from "node:fs";
   import { Schema as S } from "effect";
-  import { apolloEnrich, apolloSearch, startApolloEmulator } from "./apollo.ts";
+  import { apolloEnrich, apolloSearch, startApolloEmulator } from "./apollo.vibe";
   import { startBoardsEmulator } from "./boards-emulator.vibe";
   import { discoverJobs } from "./boards.vibe";
-  import { startBrowserEmulator } from "./browser-emulator.ts";
-  import { openRehearsal, type BrowserAction } from "./browser.ts";
-  import { seedCommunityPost, startCommunityEmulator } from "./community-emulator.ts";
-  import { pullCommunity, replyCommunity, type CommunityComment } from "./community.ts";
+  import { startBrowserEmulator } from "./browser-emulator.vibe";
+  import { openRehearsal, type BrowserAction } from "./browser.vibe";
+  import { seedCommunityPost, startCommunityEmulator } from "./community-emulator.vibe";
+  import { pullCommunity, replyCommunity, type CommunityComment } from "./community.vibe";
   import { workspaceExamples } from "./lab-listings.vibe";
   import { feeds, type Article, type Operation, type Site } from "./lab-catalog.vibe";
   import { reviewedPost, reviewedMail } from "./lab-channels.vibe";
   import { labMedia, type Attachment } from "./lab-media.vibe";
   import { launchJourneys } from "./lab-launch.vibe";
-  import { fingerprint, requireThat } from "./ledger.ts";
-  import { startMailEmulator } from "./mail-emulator.ts";
-  import { startPageReelsEmulator } from "./page-reels-emulator.ts";
-  import type { PageReelMetrics } from "./page-reel-proof.ts";
-  import { startPinsEmulator } from "./pins-emulator.ts";
-  import { startProfessionalEmulator } from "./professional-emulator.ts";
-  import { startThreadsEmulator } from "./threads-emulator.ts";
-  import { publication, youtubeRequest } from "./social-metrics.ts";
-  import { publishSocial, reelExample, socialExamples, startSocialEmulator, type SocialMetrics } from "./social.ts";
+  import { fingerprint, requireThat } from "./ledger.vibe";
+  import { startMailEmulator } from "./mail-emulator.vibe";
+  import { startPageReelsEmulator } from "./page-reels-emulator.vibe";
+  import type { PageReelMetrics } from "./page-reel-proof.vibe";
+  import { startPinsEmulator } from "./pins-emulator.vibe";
+  import { startProfessionalEmulator } from "./professional-emulator.vibe";
+  import { startThreadsEmulator } from "./threads-emulator.vibe";
+  import { publication, youtubeRequest } from "./social-metrics.vibe";
+  import { publishSocial, reelExample, socialExamples, startSocialEmulator, type SocialMetrics } from "./social.vibe";
 
   export type Packet = BrowserAction & { kind: Operation; version?: string; asset?: Attachment; comment?: CommunityComment };
   export type Result = {

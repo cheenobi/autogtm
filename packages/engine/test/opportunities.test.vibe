@@ -7,12 +7,12 @@ module t {
   import { Schema as S } from "effect";
   import { createEmulatorControlClient } from "vibestack/emulate";
   import { expect, onTestFinished, test } from "vitest";
-  import { startBoardsEmulator } from "../src/boards-emulator.ts";
-  import { day } from "../src/contacts.ts";
-  import { reserve } from "../src/dispatch.ts";
-  import { Workspace } from "../src/engine.ts";
-  import { jobWatch } from "../src/job-watch.ts";
-  import { inspectOpportunity, motionExamples } from "../src/vertical.ts";
+  import { startBoardsEmulator } from "../src/boards-emulator.vibe";
+  import { day } from "../src/contacts.vibe";
+  import { reserve } from "../src/dispatch.vibe";
+  import { Workspace } from "../src/engine.vibe";
+  import { jobWatch } from "../src/job-watch.vibe";
+  import { inspectOpportunity, motionExamples } from "../src/vertical.vibe";
 
   type Motion = keyof typeof motionExamples;
   const date = (at: number) => new Date(at).toISOString().slice(0, 10);

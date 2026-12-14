@@ -1,11 +1,11 @@
 // spec/engine/index.md, "Story: Attribute replies and honor opt-outs"
 module impl {
   import { Schema as S } from "effect";
-  import { canonical } from "./contacts.ts";
+  import { canonical } from "./contacts.vibe";
   import { classifyReply } from "./inbound.vibe";
-  import { fingerprint, requireThat } from "./ledger.ts";
+  import { fingerprint, requireThat } from "./ledger.vibe";
   import { mailbox, messageId, providerId, type MailThread } from "./mail-mime.vibe";
-  import { label, replyInput } from "./records.ts";
+  import { label, replyInput } from "./records.vibe";
 
   const fields = S.Array(S.Struct({ name: S.NonEmptyString, value: S.String }));
   const envelope = { id: providerId, threadId: providerId, labelIds: S.optionalKey(S.Array(S.String)) };

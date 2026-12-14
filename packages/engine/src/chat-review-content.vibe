@@ -2,7 +2,7 @@
 // spec/engine/index.md, "Story: Prepare campaign drafts"
 import { Schema as S } from "effect";
 import { chatReviewFeedback } from "../gen/engine.ts";
-import { id, type Tables } from "./records.ts";
+import { id, type Tables } from "./records.vibe";
 
 const credential = /(?:sk[-_]|gh[pousr]_|github_pat_|AKIA[A-Z0-9]{16}|xox[baprs]-|bearer|api[ _-]?key|password|passcode|passphrase|credential|secret|token|private key|authorization|session id|BEGIN RSA)/iu;
 const unsafe = /\.(?! |$)|(?:\p{N}[ ().–—-]*){7}|[\p{L}\p{N}-]{32}|%[0-9a-f]{2}|\b(?:https?|www|mailto|record|ignore (?:all |previous |prior )*instructions)\b/iu;

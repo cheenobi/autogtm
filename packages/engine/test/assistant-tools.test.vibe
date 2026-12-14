@@ -6,7 +6,7 @@ module t {
   import { Schema as S } from "effect";
   import { expect, test } from "vitest";
   import { assistantTools, serveAssistant } from "../src/assistant-tools.vibe";
-  import { Workspace } from "../src/engine.ts";
+  import { Workspace } from "../src/engine.vibe";
 
   export function register() {
     const brief = {

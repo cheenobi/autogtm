@@ -11,9 +11,10 @@ const root = fileURLToPath(new URL("../", import.meta.url));
 const home = mkdtempSync(join(tmpdir(), "autogtm-offline-"));
 const full = process.argv[2] === "--full";
 const pack = process.argv[2] === "--pack";
-const program = process.argv[2] === "--examples" ? [process.execPath, join(root, "emulators/traffic.mjs"), "--examples"] :
-  !pack && !full && process.argv[2] ? [process.execPath, join(root, "emulators/scenario.mjs"), resolve(process.argv[2])] :
-  [process.execPath, join(root, "node_modules/vitest/vitest.mjs"), "run", ...(pack ? ["test/lab.test.ts"] : []), "--maxWorkers", "1", "--reporter", "verbose"];
+const register = import.meta.resolve("vibelang/register");
+const program = process.argv[2] === "--examples" ? [process.execPath, "--import", register, join(root, "emulators/traffic.mjs"), "--examples"] :
+  !pack && !full && process.argv[2] ? [process.execPath, "--import", register, join(root, "emulators/scenario.mjs"), resolve(process.argv[2])] :
+  [process.execPath, join(root, "node_modules/vitest/vitest.mjs"), "run", ...(pack ? ["test/lab.test.vibe"] : []), "--maxWorkers", "1", "--reporter", "verbose"];
 const browserCache = chromium.executablePath().split(/[/\\]chromium-\d+[/\\]/)[0];
 const env = {
   ...(pack ? { AUTOGTM_QA_PACK: "1" } : {}),

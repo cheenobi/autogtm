@@ -7,19 +7,19 @@ module impl {
   import { addAbortSignal } from "node:stream";
   import { Schema as S } from "effect";
   import { mayRecover, pageReelCallMs, pageReelCanAttest, pageReelFlightMs, pageReelSample, pageReelWrite } from "../gen/engine.ts";
-  import { measuredAsset } from "./assets.ts";
-  import { identity, reading } from "./authority.ts";
-  import { ownsSender } from "./contacts.ts";
-  import { reserve, settle } from "./dispatch.ts";
-  import type { Workspace } from "./engine.ts";
-  import { fingerprint, parse, requireThat } from "./ledger.ts";
+  import { measuredAsset } from "./assets.vibe";
+  import { identity, reading } from "./authority.vibe";
+  import { ownsSender } from "./contacts.vibe";
+  import { reserve, settle } from "./dispatch.vibe";
+  import type { Workspace } from "./engine.vibe";
+  import { fingerprint, parse, requireThat } from "./ledger.vibe";
   import { pageReelReview, readPageReel, type PageReelReview } from "./page-reel-input.vibe";
   import { pageReelAccessChallenge, PageReelConflict, pageReelMetrics, verifyPageReel, type PageReelMetrics } from "./page-reel-proof.vibe";
   import { pageReelStorage, requireDistinctVideo, requirePageReelReceipt, type PageReelProgress as Progress } from "./page-reel-store.vibe";
   import { startPageReelsEmulator, type PageReelsScenario } from "./page-reels-emulator.vibe";
-  import { amount, id, label, type Action, type Tables } from "./records.ts";
-  import { SocialFlight, SocialWriteStopped } from "./social-flight.ts";
-  import { numberId, rehearsal, SocialChallenge } from "./social-network.ts";
+  import { amount, id, label, type Action, type Tables } from "./records.vibe";
+  import { SocialFlight, SocialWriteStopped } from "./social-flight.vibe";
+  import { numberId, rehearsal, SocialChallenge } from "./social-network.vibe";
 
   const selection = S.Struct({id,fingerprint:id});
   const attestation = S.Struct({

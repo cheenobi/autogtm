@@ -8,7 +8,7 @@ module t {
   import { join } from "node:path";
   import { Schema as S } from "effect";
   import { expect, onTestFinished, test } from "vitest";
-  import { Workspace } from "../src/engine.ts";
+  import { Workspace } from "../src/engine.vibe";
   import { searchExport, searchPerformance } from "../src/search-performance.vibe";
 
   export function run(baseUrl: string) {

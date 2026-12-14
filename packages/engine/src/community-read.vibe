@@ -5,10 +5,10 @@ import { humanReply, suppress } from "../gen/engine.ts";
 import { incomingText, timestamp, youtubeAuthor, youtubeId } from "./community-input.vibe";
 import type { CommunityComment, CommunityPage, CommunityPost } from "./community-types.vibe";
 import { classifyReply } from "./inbound.vibe";
-import { fingerprint, requireThat } from "./ledger.ts";
+import { fingerprint, requireThat } from "./ledger.vibe";
 import {
   graph, nodeId, numberId, sameId, single, type SocialClient, verifyAccount, videoId, youtubeVideo,
-} from "./social-network.ts";
+} from "./social-network.vibe";
 
 export const threadPage = S.Struct({
   nextPageToken: S.optionalKey(S.NonEmptyString),

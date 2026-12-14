@@ -4,9 +4,9 @@ module impl {
   import { isIP } from "node:net";
   import { Schema as S } from "effect";
   import { vacancyOpen } from "../gen/engine.ts";
-  import { parse, requireThat } from "./ledger.ts";
-  import { id, target, type Target } from "./records.ts";
-  import { targetStep, validateTarget } from "./targets.ts";
+  import { parse, requireThat } from "./ledger.vibe";
+  import { id, target, type Target } from "./records.vibe";
+  import { targetStep, validateTarget } from "./targets.vibe";
   import { decodeFeed, posting } from "../../../emulators/.shared/gtm/api/boards-feed.ts";
 
   const opt = S.optionalKey;
