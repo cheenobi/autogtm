@@ -144,6 +144,63 @@ it("keeps an incomplete board on hold and records each changed fact, closure and
   await expect(jobWatch(w, "job", reopened.employers[0].sources[0].openings[0].select)).rejects.toThrow(/current exact/);
 }, 60_000);
 
+// spec/engine/index.md, "Keep the same watched posting private across revisions"
+it("screens full descriptions before redaction, withholds prior selections and records no private content", async () => {
+  const control = createEmulatorControlClient(server.origin);
+  const feed = (jobs: object[]) => control.armFault({ path: "/v1/boards/example/jobs", status: 200,
+    body: { jobs, meta: { total: jobs.length } } });
+  const listing = { id: 301, title: "Documentation Engineer", absolute_url: "https://careers.example/jobs/301" };
+  const prior = await view({ ...initial, exclude: ["contract"] });
+  const old = prior.employers[0].sources[0].openings[0];
+  const postings = [
+    { ...listing, content: "Contract only. Contact jobs@example.test." },
+    { ...listing, id: 302, absolute_url: "https://careers.example/jobs/302",
+      content: "Private excerpt. ".repeat(43) + "Contract only. Call 6123 4567." },
+    { ...listing, id: 303, absolute_url: "https://careers.example/jobs/303",
+      descriptionPlain: "Other wording.", descriptionHtml: "<p>Contract only.</p>" },
+  ];
+  await feed(postings);
+  const changed = await view(scan);
+  expect(changed.summary).toMatchObject({ current: 1, openings: 0, new: 0, changed: 2, removed: 0 });
+  expect(changed.changes.every(row => row.priorMatch && !row.matched)).toBe(true);
+  await expect(jobWatch(w, "job", old.select)).rejects.toThrow(/current exact/);
+  await feed(postings);
+  expect(await view(scan)).toMatchObject({ changes: [], summary: { openings: 0 } });
+  w.create({ brief: { ...product("job").brief, id: "brief-exclusion", exclusions: ["Contract"] } });
+  await feed(postings);
+  expect(await view(initial, "brief-exclusion")).toMatchObject({ eventCount: 0, summary: { current: 1, openings: 0 } });
+  w.close();
+  w = new Workspace(join(dir, "simulation.sqlite"));
+  const saved = await view(request);
+  expect(saved.summary.openings).toBe(0);
+  const stored = w.store.db.prepare("SELECT data FROM documents").all();
+  expect(JSON.stringify([changed, saved, stored])).not.toMatch(/jobs@|6123|Private excerpt|Other wording|Contract only/u);
+  await feed([{ ...listing, content: "Build tutorials and test code samples." }]);
+  const eligible = await view(scan);
+  expect(eligible.summary).toMatchObject({ current: 1, openings: 1, changed: 1 });
+  expect(eligible.employers[0].sources[0].openings[0].fact).toContain("Build tutorials");
+}, 60_000);
+
+// spec/engine/index.md, "Keep the same watched posting private across revisions"
+it("keeps separate regional Lever postings distinct even when they share a board and posting ID", async () => {
+  const source = { provider: "lever", board: "example", employer: "Sample Lab" };
+  const list = await view({ ...initial, boards: [source, { ...source, region: "eu" }] });
+  const [global, eu] = list.employers[0].sources.map(board => board.openings[0]);
+  expect(global.id).toBe(eu.id);
+  const saved = await jobWatch(w, "job", global.select);
+  if (saved.op !== "select" || !saved.opportunity) throw new Error("Expected the global proposal");
+  const proposal = saved.opportunity;
+  w.run("job", "opportunity", proposal);
+  const regional = await jobWatch(w, "job", eu.select);
+  if (regional.op !== "select" || !regional.opportunity) throw new Error("Expected the EU proposal");
+  expect(regional.opportunity.id).not.toBe(saved.opportunity.id);
+  expect(regional.opportunity.details.role).toMatchObject({ provider: "lever", board: "example", region: "eu", id: eu.id });
+  w.run("job", "opportunity", regional.opportunity);
+  expect(w.tables("job").opportunities.list()).toHaveLength(2);
+  expect(() => w.run("job", "opportunity", { ...proposal, details: { ...proposal.details,
+    role: { ...proposal.details.role, region: "eu" } } })).toThrow(/another role/);
+}, 60_000);
+
 // spec/engine/index.md, "Story: Freeze operations and separate product accounts"
 it("stops between boards, Lever offsets and the final commit even when another operator resumes immediately", async () => {
   const job = { ...initial, boards: [greenhouse, { ...greenhouse, provider: "lever", board: "paged" },

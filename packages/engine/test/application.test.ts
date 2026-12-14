@@ -82,6 +82,50 @@ it("prepares an editable private packet from the watched example, then hands off
   w.run(product, "opportunity", { ...proposal, details: { ...proposal.details,
     application: { source: "record:application-receipt", on: proposal.details.observedOn } } });
   await expect(application(w, product, input)).rejects.toThrow(/application history/);
+  w.run(product, "opportunity", proposal);
+  await expect(application(w, product, input)).rejects.toThrow(/application history/);
+}, 60_000);
+
+// spec/engine/index.md, "Keep the same watched posting private across revisions"
+// spec/engine/index.md, "Story: Plan a launch from product evidence"
+it.each(["scoped", "legacy"])("retains the %s application when a Greenhouse posting moves to a new site", async kind => {
+  const key = "seeker";
+  const audiences = ["one", "two"].map(id => ({
+    id, campaign: "pilot-" + id, audience: id, hypothesis: "Check writing roles", channels: ["research"], successMetric: "outcome",
+  }));
+  w.create({ brief: { ...rehearsal.create.brief, id: key, audiences } });
+  for (const item of rehearsal.attest) w.run(key, "attest", item);
+  await jobWatch(w, key, file(rehearsal.watch));
+  const campaign = "pilot-one";
+  const initial = await application(w, key, { ...input, campaign });
+  const proposal = initial.opportunity;
+  if (!proposal) throw new Error("Missing watched role");
+  const { role, observedOn } = proposal.details;
+  expect(role).toMatchObject({ provider: "greenhouse", id: "301", board: "example", region: "global" });
+  const saved = kind === "legacy"
+    ? Object.fromEntries(Object.entries(role).filter(([name]) => name !== "board" && name !== "region"))
+    : { ...role, board: "EXAMPLE" };
+  w.run(key, "opportunity", { ...proposal, id: "original", details: { ...proposal.details, role: saved,
+    application: { source: "record:application-receipt", on: observedOn } } });
+  const posting = "https://new.example/openings?gh_jid=301";
+  const control = createEmulatorControlClient(server.origin);
+  await control.armFault({ path: "/v1/boards/example/jobs", status: 200, body: {
+    jobs: [{ id: 301, title: role.title, absolute_url: posting, location: { name: "Remote" },
+      content: "Build tutorials & maintain code samples." }], meta: { total: 1 },
+  } });
+  const current = await jobWatch(w, key, scan);
+  if (current.op !== "scan") throw new Error("Missing refreshed watch");
+  const opening = current.employers[0].sources[0].openings[0];
+  expect(opening).toMatchObject({ url: posting, applyUrl: posting, change: "changed" });
+  const audit = w.store.verify();
+  const reads = await control.state();
+  expect(await jobWatch(w, key, { ...opening.select, campaign })).toMatchObject({ existingId: "original", opportunity: null });
+  await expect(application(w, key, { ...input, posting, campaign })).rejects.toThrow(/application history/);
+  await expect(application(w, key, { ...input, posting, campaign: "pilot-two" })).rejects.toThrow(/another campaign/);
+  expect(() => w.run(key, "opportunity", { ...proposal, campaign: "pilot-two", details: { ...proposal.details,
+    role: { ...role, url: posting, applyUrl: posting, evidence: { ...role.evidence, source: posting } } } })).toThrow(/another campaign/);
+  expect(w.store.verify()).toEqual(audit);
+  expect(await control.state()).toEqual(reads);
 }, 60_000);
 
 // spec/engine/index.md, "Story: Plan a launch from product evidence"
@@ -120,10 +164,15 @@ it("keeps a gap explicit and declines unsourced, mismatched, protected or person
     { matrix: [{ ...first, experience: { ...first.experience, source: "https://portfolio.example/work" } }] },
     { applicant: "another-person" }, { send: true }, { reviewer: input.applicant }, { posting: "https://other.example/jobs/301" },
   ]) await expect(application(w, product, { ...input, ...change })).rejects.toThrow();
-  for (const fact of ["I wrote tutorials when I was 35 years old.", "I publish tutorials at private@example.test."]) {
+  for (const fact of ["I wrote tutorials when I was 35 years old.", "I publish tutorials at private@example.test.",
+    "I wrote tutorials. Call me on 6123 4567.", "I wrote tutorials. Call me on ６１２３-４５６７.",
+    "I wrote tutorials. My family status is private.", "I wrote tutorials about my national origin.",
+    "I wrote tutorials. See record:private-source.", "I wrote tutorials. Reach me (at) work."]) {
     w.run(product, "attest", { ...rehearsal.attest[0], claim: fact });
+    const audit = w.store.verify();
     await expect(application(w, product, { ...input, matrix: [{ ...first, experience: { ...first.experience, fact } }] }))
       .rejects.toThrow(/personal attributes/);
+    expect(w.store.verify()).toEqual(audit);
   }
   w.run(product, "attest", { ...rehearsal.attest[0], reviewer: "someone-else" });
   await expect(application(w, product, input)).rejects.toThrow(/attestation/);

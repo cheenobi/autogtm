@@ -417,6 +417,14 @@ An unavailable, redirected, stale or conflicting source blocks further
 research proposals for that signal. Treat a contrary statement in a
 matching fact as a reason for review.
 
+Treat explicit holds, hiring freezes, halts, deferrals, rescissions,
+passed deadlines and completed procurement awards in matching facts
+as contrary evidence. Apply the same check to prior captures. A hold
+alone cannot support a proposal or count as a previous opening. If
+the only earlier mention was a hold, a later opening may be new.
+Preserve the exact quote and distinguish ordinary uses such as holding
+events or awarding grants.
+
 Quote only current, safe evidence with its date and capture digest. A
 change describes recorded wording, without establishing an event date,
 commercial intent, identity or eligibility. Only new and recurring signals
@@ -3723,6 +3731,43 @@ pure def lawRoleReviewSeparatesGaps(gaps: int): bool =
 
 pure def lawRoleReviewNeedsChoice(matches: int, described: bool): bool =
   roleReviewChoice(matches, described) implies (matches == 1 and described)
+```
+
+### Keep the same watched posting private across revisions
+
+Check the product and watch exclusions against the full normalized job
+description and role fields before shortening or redacting them. Only
+the decision from this check survives. Never retain a raw body or quote
+a withheld description in watch state, changes or proposals. A prior
+reading without this check needs a refresh when exclusions apply.
+Redaction cannot turn an exclusion into a match.
+
+Within one product, retain the provider, case-insensitive board, region
+(default global) and provider posting ID on a watched opportunity. A new
+posting URL, application URL, title or employer label cannot create a new
+opportunity for that identity or move it between campaigns. For Ashby
+without an explicit ID use the verified posting path's identifier. Check
+existing URLs as well. Respect old opportunities without board metadata.
+If matching provider and ID cannot be disambiguated, require review.
+
+Use the role review privacy checks for applicant examples, quoted text,
+topics and the opaque part of each record reference. A self-attestation
+cannot make private numbers, protected traits or secrets suitable for a
+draft, interview prompt or example. Keep prior application and interview
+history even when checking a later research revision.
+
+```quint
+pure def watchScreen(required: bool, checked: bool, excluded: bool): bool =
+  (not(required) or checked) and not(excluded)
+
+pure def watchSameOpening(linked: bool, sameId: bool, sameBoard: bool, unknownBoard: bool): bool =
+  linked or (sameId and (sameBoard or unknownBoard))
+
+pure def lawWatchExclusionSurvivesRedaction(required: bool, checked: bool): bool =
+  not(watchScreen(required, checked, true))
+
+pure def lawWatchPostingSurvivesMove(linked: bool): bool =
+  watchSameOpening(linked, true, true, false)
 ```
 
 ### Prepare a private application from a watched opening

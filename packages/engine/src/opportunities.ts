@@ -1,7 +1,7 @@
 // spec/engine/index.md, "Story: Qualify a job, recruiting mandate or compute deal"
 // spec/engine/index.md, "Story: Qualify companies and manage introductions"
 import { Schema as S } from "effect";
-import { currentEvidence, motionStage, qualifiedOutreach } from "../gen/engine.ts";
+import { currentEvidence, motionStage, qualifiedOutreach, watchSameOpening } from "../gen/engine.ts";
 import { evidence } from "./agents.ts";
 import { day, isSuppressed } from "./contacts.ts";
 import { fingerprint, parse, requireThat } from "./ledger.ts";
@@ -38,7 +38,51 @@ function fixture(tables: Tables, row: Opportunity) {
 function roleKey(details: Details) {
   if (details.motion !== "job" && details.motion !== "recruit") return;
   const role = details.role;
-  return role?.url && role.title ? fingerprint([role.url, role.title, role.provider, role.id]) : undefined;
+  return role?.url && role.title ? fingerprint([role.url, role.title, role.provider, role.id, role.board?.toLowerCase(), role.region ?? "global"]) : undefined;
+}
+
+// spec/engine/index.md, "Story: Discover open roles on a public job board"
+// spec/engine/index.md, "Keep the same watched posting private across revisions"
+type Opening = NonNullable<Extract<Details, { motion: "job" }>["role"]>;
+
+function postingId(role: Opening) {
+  return role.provider === "ashby" && role.id && role.id === role.url
+    ? URL.parse(role.id)?.pathname.split("/").filter(Boolean).at(-1) : role.id;
+}
+
+function site(role: Opening) {
+  if (role.board) return role.board.toLowerCase() + ":" + (role.region ?? "global");
+  const url = role.url && URL.parse(role.url);
+  if (!url) return;
+  const host = url.hostname;
+  const name = url.pathname.split("/").filter(Boolean)[0]?.toLowerCase();
+  if (name && ((role.provider === "lever" && ["jobs.lever.co", "jobs.eu.lever.co"].includes(host)) ||
+    (role.provider === "ashby" && host === "jobs.ashbyhq.com") ||
+    (role.provider === "greenhouse" && host.endsWith(".greenhouse.io")))) {
+    return name + (host === "jobs.eu.lever.co" ? ":eu" : ":global");
+  }
+}
+
+export function watchedId(product: string, role: Opening) {
+  return "watch-" + fingerprint([product, role.provider, site(role), postingId(role)]);
+}
+
+export function watchedOpportunity(tables: Tables, motion: string, role: Opening, campaign?: string) {
+  const board = site(role);
+  const code = postingId(role);
+  const found = tables.opportunities.list().filter(row => {
+    if (row.motion !== motion) return false;
+    const info = opportunityDetails(row.details);
+    if ((info.motion !== "job" && info.motion !== "recruit") || !info.role) return false;
+    const prior = info.role;
+    const oldBoard = site(prior);
+    const linked = [role.url, role.applyUrl].some(url => !!url && (url === prior.url || url === prior.applyUrl));
+    const sameId = !!code && role.provider === prior.provider && postingId(prior) === code;
+    return watchSameOpening(linked, sameId, board === oldBoard, !oldBoard);
+  });
+  requireThat(!campaign || found.every(row => row.campaign === campaign), "This opening already belongs to another campaign");
+  requireThat(found.length <= 1, "Review duplicate opportunities before preparing an application");
+  return found.at(0);
 }
 
 function matches(contact: Contact, details: Details, adapter?: Target) {
@@ -238,6 +282,9 @@ function save(tables: Tables, row: Opportunity, prior: Opportunity | undefined, 
 function prepare(tables: Tables, row: Opportunity, old?: Opportunity, adapter?: Target) {
   requireThat(!old || !terminal(old.stage, adapter), "Terminal opportunity cannot be changed");
   const details = opportunityDetails(row.details);
+  if (!old && (details.motion === "job" || details.motion === "recruit") && details.role?.board) {
+    requireThat(!watchedOpportunity(tables, row.motion, details.role, row.campaign), "Review the existing watched opportunity");
+  }
   if (old) {
     const prior = opportunityDetails(old.details);
     requireThat(!roleKey(prior) || roleKey(prior) === roleKey(details), "Use a separate opportunity for another role");

@@ -6,8 +6,10 @@ import { evidence } from "./agents.ts";
 import { active } from "./authority.ts";
 import { day } from "./contacts.ts";
 import type { Workspace } from "./engine.ts";
+import { safeJobText as safe } from "./job-privacy.ts";
 import { jobWatch, watchAuthority } from "./job-watch.ts";
 import { fingerprint, requireThat } from "./ledger.ts";
+import { watchedOpportunity } from "./opportunities.ts";
 import { id, label, type Tables } from "./records.ts";
 import { revisionHash } from "./revisions.ts";
 import { opportunityDetails } from "./vertical.ts";
@@ -31,10 +33,7 @@ const command = S.Struct({
 });
 type Request = typeof command.Type;
 const decode = S.decodeUnknownOption(command, { onExcessProperty: "error" });
-const privateText = /@|%40|https?:|www\.|(?:\d[\s().+-]*){9}|[\p{Cc}\p{Cf}<>]|\b(?:password|passcode|api[ _-]?key|token|secret|social security|passport|birth(?:day)?|dob)\b/iu;
-const traits = /\b(?:aged?|years? old|gender|sex|sexual orientation|male|female|woman|man|women|men|nonbinary|transgender|ethnicity|ethnic|race|racial|religio\w*|pregnan\w*|disabilit\w*|disabled|veterans?|nationality|citizenship|marital status)\b/iu;
 const fold = (value: string) => value.normalize("NFKC").toLowerCase().replace(/[^\p{L}\p{N}+#]+/gu, " ").trim();
-const safe = (value: string) => !privateText.test(value.normalize("NFKC")) && !traits.test(fold(value));
 const contains = (value: string, topic: string) => (" " + fold(value) + " ").includes(" " + fold(topic) + " ");
 
 function matrix(tables: Tables, productId: string, input: Request, description: string, now: number) {
@@ -51,7 +50,7 @@ function matrix(tables: Tables, productId: string, input: Request, description: 
       return { kind: item.kind, requirement: quote, experience: null, topic: null };
     }
     const { source, observedOn, fact } = item.experience;
-    requireThat(product.brief.evidence?.includes(source) && [source, item.topic, fact].every(safe),
+    requireThat(product.brief.evidence?.includes(source) && [source.slice("record:".length), item.topic, fact].every(safe),
       "Use a private brief record and omit contact details, personal attributes and secrets");
     const approval = assess({ id: "experience", url: source, observedOn, claim: fact });
     const attested = approval.supported && approval.origin === "attested" && "reviewer" in approval && approval.reviewer === input.applicant &&
@@ -90,21 +89,22 @@ function interview(items: ReturnType<typeof matrix>) {
   }));
 }
 
-function tracked(tables: Tables, url: string, applyUrl: string, title: string, today: string, campaign?: string) {
-  const candidates = tables.opportunities.list().flatMap(row => {
-    if (row.motion !== "job") return [];
-    const details = opportunityDetails(row.details);
-    if (details.motion !== "job" || !details.role || (details.role.url !== url && details.role.applyUrl !== applyUrl)) return [];
-    requireThat(!campaign || row.campaign === campaign, "This opening already belongs to another campaign");
-    const role = details.role;
-    requireThat(row.stage === "research" && !details.application && !details.interview && role.open && role.title === title &&
-      role.url === url && (!role.applyUrl || role.applyUrl === applyUrl) && (!role.through || role.through >= today),
-    "Review the existing opportunity, changed role or application history before preparing another packet");
-    return [row];
-  });
-  requireThat(candidates.length <= 1, "Review duplicate opportunities before preparing an application");
-  const prior = candidates.at(0);
+// spec/engine/index.md, "Keep the same watched posting private across revisions"
+function tracked(tables: Tables, opening: Parameters<typeof watchedOpportunity>[2], today: string, campaign?: string) {
+  const prior = watchedOpportunity(tables, "job", opening, campaign);
   if (prior) {
+    const details = opportunityDetails(prior.details);
+    const role = details.motion === "job" && details.role;
+    requireThat(details.motion === "job" && prior.stage === "research" && !details.application && !details.interview &&
+      role && role.open && role.title === opening.title && role.url === opening.url &&
+      (!role.applyUrl || role.applyUrl === opening.applyUrl) && (!role.through || role.through >= today),
+    "Review the existing opportunity, changed role or application history before preparing another packet");
+    const pursued = (prior.revision ?? 0) > 1 && tables.qualifications.list().some(row => {
+      if (row.id !== prior.id) return false;
+      const old = opportunityDetails(row.details);
+      return row.stage !== "research" || (old.motion === "job" && (!!old.application || !!old.interview));
+    });
+    requireThat(!pursued, "Review the application history for this opportunity");
     const actions = new Set(tables.actions.list().filter(row => row.packet.opportunityId === prior.id).map(row => row.packet.id));
     requireThat(!tables.results.list().some(row => actions.has(row.actionId) &&
       ["application", "interview", "offer", "hire"].includes(row.event)), "Review the application history for this opportunity");
@@ -146,14 +146,15 @@ export async function application(w: Workspace, productId: string, value: unknow
       "Use a posting with a public role description free of sensitive details");
     const items = matrix(tables, productId, input, job.fact.slice(heading.length), now);
     const facts = items.flatMap(item => item.experience ? [item.experience] : []);
-    const prior = tracked(tables, job.url, job.applyUrl, job.title, today, selected.campaign);
+    const prior = tracked(tables, { provider: board.provider, board: board.board, region: board.region,
+      id: job.id, url: job.url, applyUrl: job.applyUrl, title: job.title }, today, selected.campaign);
     const current = watchAuthority(w, productId, now)(board, board.last);
     const ready = applicationReady(latest.brief.motion === "job", active(tables, productId), openings.length,
       current.status === "current" && board.status === "current" && board.last.complete && selected.digest === job.digest, facts.length);
     requireThat(ready, "Review an active opening and supply at least one approved example");
     const materials = items.find(item => item.kind === "direct")?.experience ?? facts[0];
     const proposed = selected.opportunity;
-    requireThat(!selected.existingId || prior?.id === selected.existingId, "Verify the existing opportunity before proceeding");
+    requireThat((prior?.id ?? null) === selected.existingId, "Verify the existing opportunity before proceeding");
     const opportunity = !prior && proposed ? { ...proposed, details: { ...proposed.details, materials } } : null;
     const existingId = prior?.id ?? null;
     const packet = {

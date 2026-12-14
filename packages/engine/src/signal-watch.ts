@@ -23,6 +23,9 @@ const privateText = /[@<>\\\p{Cc}\p{Cf}]|%[a-f0-9]{2}|\?\S|(?:\d[\s().+-]*){8}|p
 const shared = /(?:^|\.)(?:craigslist\.[a-z.]+|google\.com|forms\.gle|medium\.com|linktr\.ee|bit\.ly|tinyurl\.com|notion\.site|github\.io|vercel\.app)$/iu;
 const personal = /\/(?:people|team|profiles?|staff|members?|employees?|users?|authors?|bio|in|u)(?:\/|$)/iu;
 const negative = /\b(?:no|never|not|neither|without|\w+n['’]t|cannot|formerly|stopped|expired|withdrawn|cancelled|canceled|closed|ended|paused|discontinued|filled|unavailable|postponed|suspended)\b/iu;
+const pause = /\b(?:on (?:(?:an? )?(?:temporary|indefinite|administrative) )?(?:hold|pause|hiatus|ice)|moratorium|frozen|halt(?:ed|ing)?|deferred|rescinded|shelved|withdrawing|cancell?ation)\b/iu;
+const freeze = /\b(?:(?:hiring|recruiting|recruitment|funding|procurement|spending|budget) (?:freeze|pause|ban|suspension)|(?:freeze|freezing|suspension|pause)(?: (?:on|in|of|new|all|our|external)){0,4} hiring)\b/iu;
+const concluded = /\b(?:(?:deadline|application period|submission window|bidding period) (?:has |had |is )?(?:already )?(?:passed|elapsed|over)|(?:rfp|rfq|tender|contract) (?:has been |is |was )?(?:already )?awarded)\b/iu;
 const folded = (s: string) => s.normalize("NFKC").toLowerCase().replace(/\s+/gu, " ").trim();
 
 function literal(value: string, exclusion = false) {
@@ -75,9 +78,14 @@ function source(row: Capture, history: Capture[], verified: boolean, simulated: 
 type Source = ReturnType<typeof source>;
 
 function mention(read: Reading, term: ReturnType<typeof literal>) {
-  const facts = read.facts.filter(term);
-  const supports = facts.find(fact => !negative.test(fact));
-  const denies = facts.find(fact => negative.test(fact));
+  let supports: string | undefined;
+  let denies: string | undefined;
+  for (const fact of read.facts) {
+    if (!term(fact)) continue;
+    const line = folded(fact).replace(/[\p{Pd}\s]+/gu, " ");
+    if (negative.test(line) || pause.test(line) || freeze.test(line) || concluded.test(line)) denies ??= fact;
+    else supports ??= fact;
+  }
   return { supports, denies };
 }
 

@@ -6,7 +6,7 @@ import { parse, requireThat } from "./ledger.ts";
 import { id, target, type Target } from "./records.ts";
 import { targetStep, validateTarget } from "./targets.ts";
 
-import { decodeFeed, type posting } from "../../../emulators/.shared/gtm/api/boards-feed.ts";
+import { decodeFeed, posting } from "../../../emulators/.shared/gtm/api/boards-feed.ts";
 export { jobFeedExamples } from "../../../emulators/.shared/gtm/api/boards-feed.ts";
 
 const opt = S.optionalKey;
@@ -115,15 +115,26 @@ const attributes = S.Struct({
   categories: opt(S.NullOr(S.Struct({ commitment: nullable }))),
 });
 
-export function jobContext(value: unknown) {
+// spec/engine/index.md, "Keep the same watched posting private across revisions"
+function screeningText(value: unknown) {
+  const row = S.decodeUnknownSync(posting)(value);
+  const location = typeof row.location === "string" ? row.location : row.location?.name;
+  return [row.title, row.text, row.content, row.descriptionPlain, row.descriptionHtml, row.description,
+    row.department, row.team, row.categories?.department, row.categories?.team, location, row.categories?.location,
+    ...(row.categories?.allLocations ?? []), ...(row.departments ?? []).map(item => item.name)].map(plain).join(" ");
+}
+
+export type JobScreen = (text: string) => { excluded: boolean; withheld: boolean };
+
+export function jobContext(value: unknown, screen?: JobScreen) {
   const decoded = S.decodeUnknownOption(attributes)(value);
-  if (decoded._tag === "None") return;
-  const row = decoded.value;
+  const row: typeof attributes.Type = decoded._tag === "Some" ? decoded.value : {};
   const workplace = plain(row.workplaceType) || (row.isRemote ? "Remote" : "");
   const employment = plain(row.employmentType) || plain(row.categories?.commitment);
   const country = plain(row.country);
-  if (!workplace && !employment && !country) return;
-  return { ...(workplace ? { workplace } : {}), ...(employment ? { employment } : {}), ...(country ? { country } : {}) };
+  if (!workplace && !employment && !country && !screen) return;
+  return { ...(workplace ? { workplace } : {}), ...(employment ? { employment } : {}), ...(country ? { country } : {}),
+    ...(screen ? { screening: screen([screeningText(value), workplace, employment, country].join(" ")) } : {}) };
 }
 
 const evidence = S.Struct({ source: field, fact: field, observedOn: field });
@@ -131,6 +142,7 @@ const finding = S.Struct({ ...evidence.fields, confirmed: flag });
 const event = S.Struct({ ...evidence.fields, on: field });
 const role = S.Struct({
   title: field, url: field, open: flag, provider: opt(provider), id: field, applyUrl: field,
+  board: opt(S.String.check(S.isPattern(/^[A-Za-z0-9][A-Za-z0-9_-]{0,99}$/u))), region: opt(S.Literals(["global", "eu"])),
   department: nullable, location: nullable, postedAt: nullable, updatedAt: nullable,
   observedOn: field, through: field,
   evidence: opt(S.Struct({ source: line, fact: S.String.check(S.isMaxLength(8192)), observedOn: field })),
@@ -264,6 +276,11 @@ function computeReview(input: typeof compute.Type, list: ReturnType<typeof check
 export function opportunityDetails(value: unknown) {
   const result = decodeIntake(value);
   if (result._tag === "None") throw new Error("Invalid opportunity. Use one motion's documented fields only.");
+  if (result.value.motion === "job" || result.value.motion === "recruit") {
+    const role = result.value.role;
+    if (role && (role.board || role.region)) requireThat(role.board && role.id && role.provider &&
+      (role.region !== "eu" || role.provider === "lever"), "Supply a provider, board and posting ID for a watched role");
+  }
   return result.value;
 }
 

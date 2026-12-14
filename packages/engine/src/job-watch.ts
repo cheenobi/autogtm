@@ -1,15 +1,17 @@
 // spec/engine/index.md, "Story: Discover open roles on a public job board"
 import { Schema as S } from "effect";
-import { freshObservation, researchPermitted, roleReviewBoard, watchChange, watchMatch } from "../gen/engine.ts";
+import { freshObservation, researchPermitted, roleReviewBoard, watchChange, watchMatch, watchScreen } from "../gen/engine.ts";
 import { active } from "./authority.ts";
 import { startBoardsEmulator } from "./boards-emulator.ts";
 import { discoverJobs, type BoardSnapshot } from "./boards.ts";
 import { day } from "./contacts.ts";
 import type { Workspace } from "./engine.ts";
+import { safeJobText } from "./job-privacy.ts";
 import { fingerprint, parse, requireThat } from "./ledger.ts";
+import { watchedId, watchedOpportunity } from "./opportunities.ts";
 import { amount, id, label, text } from "./records.ts";
 import { experimentFor } from "./targets.ts";
-import { inspectOpportunity, opportunityDetails } from "./vertical.ts";
+import { inspectOpportunity } from "./vertical.ts";
 
 const opt = S.optionalKey;
 const integer = (max: number) => S.Int.check(S.isBetween({ minimum: 1, maximum: max }));
@@ -35,7 +37,8 @@ const posting = S.Struct({
   id: text, title: text, url: text, applyUrl: text, location: nullable, department: nullable, postedAt: nullable, updatedAt: nullable,
   workplace: nullable, employment: nullable, country: nullable, fact: text,
 });
-const entry = S.Struct({ key: id, job: posting, matched: S.Boolean, firstSeenAt: label, change: S.Literals(["new", "changed", "seen"]) });
+const entry = S.Struct({ key: id, job: posting, matched: S.Boolean, excluded: opt(S.Boolean),
+  firstSeenAt: label, change: S.Literals(["new", "changed", "seen"]) });
 const issue = S.Struct({ page: opt(amount), row: opt(amount), field: label, status: opt(amount) });
 const reading = S.Struct({
   complete: S.Boolean, observedAt: label, receivedAt: amount, digest: id, count: amount,
@@ -58,9 +61,7 @@ type Event = typeof event.Type;
 
 const folded = (s: string) => s.normalize("NFKC").toLowerCase().replace(/[^\p{L}\p{N}+#]+/gu, " ").trim();
 const contains = (s: string, term: string) => (" " + folded(s) + " ").includes(" " + folded(term) + " ");
-const privateText = /@|%40|(?:\d[\s().+-]*){9}|(?:password|token|authorization|api[ _-]?key|secret)\s*[:=]|[\p{Cc}\p{Cf}]/iu;
-const sensitive = /\b(?:gender|sex|sexual orientation|male|female|women|men|age|ethnicity|ethnic|race|religion|pregnancy|disability|disabled|veteran|nationality|citizenship|marital status|date of birth)\b/iu;
-const restricted = (value: string) => privateText.test(value) || sensitive.test(folded(value));
+const restricted = (value: string) => !safeJobText(value) || /(?:password|token|authorization|api[ _-]?key|secret)\s*[:=]/iu.test(value);
 
 const boardIdentity = (board: Source) => fingerprint([board.provider, board.board.toLowerCase(), board.region ?? "global"]);
 
@@ -69,7 +70,7 @@ function plan(input: Plan) {
   const keys = new Set<string>();
   for (const board of value.boards) {
     const key = boardIdentity(board);
-    requireThat(!keys.has(key) && (!board.region || board.region === "global" || board.provider === "lever"),
+    requireThat(!keys.has(key) && !restricted(board.employer) && (!board.region || board.region === "global" || board.provider === "lever"),
       "Select each provider, board and region once. Only Lever supports EU.");
     keys.add(key);
   }
@@ -82,21 +83,34 @@ function plan(input: Plan) {
   return value;
 }
 
+// spec/engine/index.md, "Keep the same watched posting private across revisions"
+function screening(board: Source, query: Plan, exclusions: string[]) {
+  const terms = [...exclusions, ...(query.exclude ?? [])].map(folded).filter(Boolean);
+  return (value: string) => {
+    const raw = folded(board.employer + " " + value);
+    const aliases = raw.replace(/\bon site\b/gu, "onsite").replace(/\b(full|part)time\b/gu, "$1 time").replace(/\bintern\b/gu, "internship");
+    const excluded = terms.some(term => (" " + raw + " ").includes(" " + term + " ") ||
+      (" " + aliases + " ").includes(" " + term + " "));
+    return { excluded, withheld: restricted(value) };
+  };
+}
+
 function clean(job: BoardSnapshot["jobs"][number], context?: NonNullable<BoardSnapshot["context"]>[number]): Job | undefined {
   const field = (s?: string | null) => s?.trim() && !restricted(s) ? s.trim() : null;
   const title = job.title;
-  if (privateText.test(title) || ![job.url, job.applyUrl].every(raw => {
+  if (restricted(title) || ![job.url, job.applyUrl].every(raw => {
     const url = new URL(raw);
     return !url.hash && !/@|%40/iu.test(raw) && [...url.searchParams.keys()].every(name => !/pass|auth|token|secret|email|candidate|session/iu.test(name));
   })) return;
   const department = field(job.department);
   const location = field(job.location);
-  const fact = field(job.evidence.fact) ?? [title, department, location].filter(Boolean).join(" · ");
+  const excerpt = context?.screening?.withheld || context?.screening?.excluded ? null : field(job.evidence.fact);
+  const fact = excerpt ?? [title, department, location].filter(Boolean).join(" · ");
   return { id: job.id, title, url: job.url, applyUrl: job.applyUrl, postedAt: job.postedAt, updatedAt: job.updatedAt,
     department, location, workplace: field(context?.workplace), employment: field(context?.employment), country: field(context?.country), fact };
 }
 
-function signals(job: Job, query: Plan, employer: string, exclusions: string[], observedAt: string) {
+function signals(job: Job, query: Plan, observedAt: string, excluded: boolean) {
   const match = (terms: readonly string[] | undefined, s: string) => terms?.filter(term => contains(s, term)) ?? [];
   const location = [job.location, job.country].filter(Boolean).join(" ");
   const place = folded(job.workplace ?? location).replace(/\bon site\b/gu, "onsite");
@@ -106,16 +120,13 @@ function signals(job: Job, query: Plan, employer: string, exclusions: string[], 
   const locations = match(query.locations, location);
   const employment = match(query.employment, contract);
   const skills = match(query.skills, job.fact);
-  const facts = [employer, job.fact, place, location, contract].join(" ");
-  const excluded = [...exclusions, ...(query.exclude ?? [])].some(value => !restricted(value) && contains(facts, value));
   const current = [job.postedAt, job.updatedAt].every(date => !date || Date.parse(date) <= Date.parse(observedAt));
   const matched = watchMatch(current, !!roles.length, !query.workplaces || !!workplaces.length, !query.locations || !!locations.length,
     !query.employment || !!employment.length, skills.length === (query.skills?.length ?? 0), excluded);
   return { matched, roles, workplaces, locations, employment, skills };
 }
 
-function compare(snapshot: BoardSnapshot, prior: State | undefined, board: Source, query: Plan,
-  exclusions: string[], revision: number, receivedAt: number) {
+function compare(snapshot: BoardSnapshot, prior: State | undefined, board: Source, query: Plan, revision: number, receivedAt: number) {
   const observedAt = snapshot.fetchedAt;
   const capture = fingerprint([snapshot.mode, board, snapshot.pages.map(page => page.sha256)]);
   const errors: (typeof issue.Type)[] = snapshot.errors.map(({ page, row, field, status }) => ({
@@ -139,19 +150,22 @@ function compare(snapshot: BoardSnapshot, prior: State | undefined, board: Sourc
   const entries = jobs.map(job => {
     const old = previous.get(job.id);
     previous.delete(job.id);
-    const key = fingerprint([board.provider, board.board, board.region ?? "global", job.id]);
+    const key = fingerprint([board.provider, board.board.toLowerCase(), board.region ?? "global", job.id]);
     const previousFacts = old && new Map(Object.entries(old.job));
     const changes = old ? Object.entries(job).flatMap(([field, after]) => {
       const before = previousFacts?.get(field) ?? null;
       return after === before ? [] : [{ field, before, after }];
     }) : [];
-    const matched = signals(job, query, board.employer, exclusions, observedAt).matched;
+    const checked = metadata.get(job.id)?.screening;
+    requireThat(checked, "Missing job exclusion check");
+    const { excluded } = checked;
+    const matched = signals(job, query, observedAt, excluded).matched;
     const change = watchChange(complete, !!old, true, false, !changes.length && matched === old?.matched);
     if ((matched || old?.matched) && (change === "new" || change === "changed")) {
       events.push({ revision, key, change, source: board, title: job.title, url: job.url, observedAt, capture,
         priorMatch: !!old?.matched, matched, changes });
     }
-    return parse(entry, { key, job, firstSeenAt: old?.firstSeenAt ?? observedAt, matched, change });
+    return parse(entry, { key, job, firstSeenAt: old?.firstSeenAt ?? observedAt, matched, excluded, change });
   });
   for (const old of previous.values()) {
     const change = watchChange(complete, true, false, snapshot.closed.includes(old.job.id), false);
@@ -191,17 +205,20 @@ export function watchAuthority(w: Workspace, productId: string, now: number) {
 
 function report(watch: Watch, motion: string, exclusions: string[], history: Event[], authority: ReturnType<typeof watchAuthority>, simulated: boolean) {
   const { id, revision, selection } = watch;
+  const required = !!(selection.exclude?.length || exclusions.length);
   const boards = selection.boards.map((board, i) => {
     const { last, baseline } = watch.sources[i];
     const { status } = authority(board, last);
     const matches = baseline?.entries.filter(item => item.matched) ?? [];
-    const openings = status === "current" ? matches.map(({ key, job, firstSeenAt, change }) => {
+    const screened = matches.filter(row => watchScreen(required, row.excluded !== undefined, row.excluded === true));
+    const openings = status === "current" ? screened.map(({ key, job, firstSeenAt, change }) => {
       const digest = fingerprint([id, revision, key, job, last.digest]);
       return { key, digest, change, firstSeenAt, observedAt: last.observedAt, ...job,
-        signals: signals(job, selection, board.employer, exclusions, last.observedAt),
+        signals: signals(job, selection, last.observedAt, false),
         select: { op: "select" as const, id, key, digest } };
     }) : [];
-    return { ...board, status, last, lastCompleteAt: baseline?.reading.observedAt ?? null, lastMatched: matches.length, openings };
+    return { ...board, status, last, lastCompleteAt: baseline?.reading.observedAt ?? null, lastMatched: matches.length, openings,
+      ...(matches.length !== screened.length ? { refresh: "Rescan to check exclusions before redaction." } : {}) };
   });
   const employers = [...new Set(boards.map(row => row.employer))].map(employer => ({
     employer, sources: boards.filter(row => row.employer === employer),
@@ -212,7 +229,7 @@ function report(watch: Watch, motion: string, exclusions: string[], history: Eve
   return {
     id, revision, simulated, motion, selection, employers, changes, eventCount: history.length, recent: history.slice(-100),
     summary: { boards: boards.length, current: boards.filter(row => row.status === "current").length,
-      openings: openings.length, held: boards.filter(row => row.status !== "current").reduce((sum, row) => sum + row.lastMatched, 0),
+      openings: openings.length, held: boards.reduce((sum, row) => sum + row.lastMatched - row.openings.length, 0),
       seen: openings.filter(item => item.change === "seen").length, new: count("new"), changed: count("changed"),
       closed: count("closed"), removed: count("removed") },
     review: "Employer labels come from your selection. Verify each current posting and its application link manually. A missing listing gives no hiring outcome.",
@@ -227,25 +244,18 @@ function propose(w: Workspace, productId: string, view: ReturnType<typeof report
       const { id, title, url, applyUrl, department, location, postedAt, updatedAt } = job;
       const observedOn = job.observedAt.slice(0, 10);
       const details = { motion: view.motion, observedOn, role: {
-        id, provider: board.provider, title, url, applyUrl, department, location, postedAt, updatedAt, observedOn, open: true,
+        id, provider: board.provider, board: board.board.toLowerCase(), region: board.region ?? "global",
+        title, url, applyUrl, department, location, postedAt, updatedAt, observedOn, open: true,
         evidence: { source: url, fact: job.fact, observedOn },
       } };
-      const opportunityId = "watch-" + fingerprint([productId, key, url, title]);
-      const opportunities = w.tables(productId).opportunities;
-      const exists = opportunities.find(opportunityId);
-      if (campaign) {
-        for (const row of opportunities.list()) {
-          if (row.campaign === campaign || row.motion !== view.motion) continue;
-          const other = opportunityDetails(row.details);
-          if (other.motion !== "job" && other.motion !== "recruit") continue;
-          requireThat(row.id !== opportunityId && other.role?.url !== url && other.role?.applyUrl !== applyUrl,
-            "This opening already belongs to another campaign");
-        }
-      }
+      const opportunityId = watchedId(productId, details.role);
+      const tables = w.tables(productId);
+      const exists = watchedOpportunity(tables, view.motion, details.role, campaign);
+      requireThat(!tables.opportunities.find(opportunityId) || exists?.id === opportunityId, "Review the existing opportunity identity");
       const scope = campaign ? { campaign } : {};
       const evidence = "Observed " + board.provider + " posting on " + job.observedAt + ". Board capture " + board.last.digest;
       return { op: "select" as const, ...scope, simulated: view.simulated, key, digest, employer: employer.employer, applyUrl,
-        opportunity: exists ? null : { id: opportunityId, ...scope, details, evidence }, existingId: exists ? opportunityId : null,
+        opportunity: exists ? null : { id: opportunityId, ...scope, details, evidence }, existingId: exists?.id ?? null,
         review: inspectOpportunity(details, observedOn),
         nextStep: exists ? "Review the existing opportunity before changing its evidence." :
           "Verify the source and missing evidence before recording this opportunity. Only a person may submit an application or make an introduction." };
@@ -281,6 +291,7 @@ export async function jobWatch(w: Workspace, productId: string, value: unknown) 
   }
   const criteria = "boards" in input ? plan(input) : prior?.selection;
   requireThat(criteria && (!prior || fingerprint(criteria) === fingerprint(prior.selection)), "Specify boards and roles for a new watch ID");
+  requireThat(exclusions.every(safeJobText), "Use exclusions without personal attributes");
   // spec/engine/index.md, "Story: Freeze operations and separate product accounts"
   const verify = () => {
     requireThat(researchPermitted(!w.simulated, input.intent === "public-read", active(tables, productId), uninterrupted()),
@@ -303,8 +314,9 @@ export async function jobWatch(w: Workspace, productId: string, value: unknown) 
       const request = { provider, board: slug, ...(region ? { region } : {}) };
       const previous = base?.baseline ? { ...request, mode: w.simulated ? "emulated" : "live",
         jobs: base.baseline.entries.map(row => ({ id: row.job.id })) } : undefined;
-      const snapshot = await discoverJobs({ ...request, limit: input.limit ?? 1000, ...(previous ? { previous } : {}) }, transport, verify);
-      const update = compare(snapshot, base, board, criteria, exclusions, revision, w.now());
+      const snapshot = await discoverJobs({ ...request, limit: input.limit ?? 1000, ...(previous ? { previous } : {}) },
+        transport, verify, screening(board, criteria, exclusions));
+      const update = compare(snapshot, base, board, criteria, revision, w.now());
       sources.push(update.state);
       events.push(...update.events);
     }

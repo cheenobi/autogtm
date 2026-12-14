@@ -94,6 +94,44 @@ it("reads saved captures through the CLI, separates dates and passes one reviewe
   expect(network.lookup).not.toHaveBeenCalled();
 }, 90_000);
 
+it("keeps an on-hold notice out of both current hiring proposals and the history of prior openings", async () => {
+  const scope = { ...input, triggers: [{ kind: "hiring", phrase: "hiring" }] };
+  const watch = () => signalWatch(w, product, scope).accounts[0].signals[0];
+  await read("Our team is based in Brooklyn.");
+  expect(watch()).toMatchObject({ status: "quiet", next: null });
+  advance();
+  const [hold] = await read("Hiring is on hold.");
+  expect(watch()).toMatchObject({ status: "negative", next: null,
+    evidence: [{ quote: null, contrary: "Hiring is on hold.", capture: fingerprint(hold) }] });
+  advance();
+  await read("We are hiring.");
+  expect(watch()).toMatchObject({ status: "new", next: { command: "market-map", input: { matchTerms: ["hiring"] } },
+    evidence: [{ quote: "We are hiring.", previous: { matched: false, capture: fingerprint(hold) } }] });
+}, 90_000);
+
+it("blocks freezes, lapsed RFPs and deferred grants while distinguishing ordinary holds and grant awards", async () => {
+  const scope = { ...input, triggers: [{ kind: "hiring", phrase: "hiring" },
+    { kind: "buying", phrase: "audio guide RFP" }, { kind: "funding", phrase: "innovation grants" }] };
+  const watch = () => signalWatch(w, product, scope).accounts[0].signals;
+  await read("Public notices for Brooklyn.");
+  for (const statements of [
+    ["We have a hiring freeze.", "The audio guide RFP deadline has passed.", "Innovation grants are on temporary hold."],
+    ["Hiring has been halted.", "The audio guide RFP was awarded.", "Innovation grants have been deferred."],
+    ["We are freezing all hiring.", "The audio guide RFP was rescinded.", "Innovation grants are on-hold."],
+  ]) {
+    advance();
+    await read(statements.join("</p><p>"));
+    expect(watch()).toMatchObject(statements.map(contrary => ({ status: "negative", next: null,
+      evidence: [{ quote: null, contrary }] })));
+  }
+  advance();
+  await read("We hold weekly hiring events.</p><p>" + rfp + "</p><p>We awarded innovation grants to local venues.");
+  expect(watch().map(item => item.status)).toEqual(["new", "new", "new"]);
+  await read("We hold weekly hiring events.</p><p>Hiring is frozen.");
+  expect(watch()[0]).toMatchObject({ status: "conflicting", next: null,
+    evidence: [{ quote: "We hold weekly hiring events.", contrary: "Hiring is frozen." }] });
+}, 90_000);
+
 it("withholds private or superseded statements, detects conflicting evidence and never revives an older capture", async () => {
   await read(rfp, "https://market.example/news?draft=private_code");
   await read(rfp, "https://market.example/people/private_profile");

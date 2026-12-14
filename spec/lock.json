@@ -343,7 +343,7 @@
         "87a2963fc156"
       ],
       "Story: Research markets and search visibility / Compare dated first-party signals before proposing further research": [
-        "c5406b183129",
+        "063dbb1ae896",
         "83adae097346"
       ],
       "Story: Research markets and search visibility / Follow published bylines by topic": [
@@ -732,6 +732,10 @@
       "Story: Discover open roles on a public job board / Compare watched openings against a job seeker's preferences": [
         "3858d41b808c",
         "ceed31978c91"
+      ],
+      "Story: Discover open roles on a public job board / Keep the same watched posting private across revisions": [
+        "23f9485ce15f",
+        "3f5f470b5ff0"
       ],
       "Story: Discover open roles on a public job board / Prepare a private application from a watched opening": [
         "db0de6d49dbf",
