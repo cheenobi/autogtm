@@ -359,6 +359,7 @@ import {
   createPlaywrightGmailDriver,
   GmailComposeNotStarted,
   GmailLocalAdapter,
+  LoopbackGmailBrowser,
   type GmailLocalStatus,
   isBareNoReply,
   isGmailMailbox,
@@ -1194,6 +1195,9 @@ export async function createMarketingServer(opts: MarketingServerOptions): Promi
             env,
           }));
   const deviceBridge = opts.deviceBridge ?? new DeviceBridge({ clock, env });
+  const serverDeployedEnv = isDeployedEnvironment(env);
+  const loopbackBrowser = activeMockBase && !serverDeployedEnv ? new LoopbackGmailBrowser() : undefined;
+  if (loopbackBrowser) cleanupSteps.push(() => loopbackBrowser.close());
   const gmailAdapter =
     opts.gmailAdapter ??
     new GmailLocalAdapter({
@@ -1203,6 +1207,7 @@ export async function createMarketingServer(opts: MarketingServerOptions): Promi
       runtimeState: opts.store,
       compliance,
       bridge,
+      loopbackBrowser,
       attachmentRoot: env.MARKETING_GMAIL_ATTACHMENTS_ROOT,
       requireAttachmentRoot: true,
     });
@@ -1213,7 +1218,6 @@ export async function createMarketingServer(opts: MarketingServerOptions): Promi
     openGmailAccount: () => openLocalChromePage("account"),
   };
   let gmailCheck: Promise<GmailLocalStatus> | undefined;
-  const serverDeployedEnv = isDeployedEnvironment(env);
   const dtmfSecret =
     env.MARKETING_DTMF_SECRET?.trim() ||
     env.PLATFORM_HASH_KEY?.trim() ||
@@ -1435,6 +1439,7 @@ export async function createMarketingServer(opts: MarketingServerOptions): Promi
     !opts.openGmailDraft && env.MARKETING_GMAIL_DRIVER?.trim().toLowerCase() === "playwright_cdp"
       ? createPlaywrightGmailDriver({
           env,
+          loopbackBrowser,
           cdpUrl: env.MARKETING_GMAIL_CDP_URL?.trim() || undefined,
         })
       : undefined;
@@ -11223,6 +11228,7 @@ export async function createMarketingServer(opts: MarketingServerOptions): Promi
       await analytics.shutdown();
       eventHub.closeAll();
       await server.stop(true);
+      await loopbackBrowser?.close();
       if (restoreTwinFetch) {
         const restore = restoreTwinFetch;
         restoreTwinFetch = null;

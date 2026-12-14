@@ -283,6 +283,7 @@ export interface GmailLocalAdapterOptions {
   readonly store?: MarketingStore;
   readonly leakGuard?: LeakGuard;
   readonly driver?: GmailLocalDriver;
+  readonly loopbackBrowser?: LoopbackGmailBrowser;
   readonly account?: string;
   readonly accountIndex?: number;
   readonly baseUrl?: string;
@@ -760,6 +761,7 @@ interface PlaywrightBrowserLike {
 }
 
 interface PlaywrightContextLike {
+  browser(): PlaywrightBrowserLike | null;
   newPage(): Promise<PlaywrightPageLike>;
   close(): Promise<void>;
 }
@@ -814,11 +816,33 @@ export function isPlaywrightAvailable(): boolean {
   return findPlaywrightEntryPath() !== null;
 }
 
+// spec/marketingPolicy.md, "Story: Send and review local-device Gmail outreach safely"
+export class LoopbackGmailBrowser {
+  private browser?: Promise<PlaywrightBrowserLike>;
+
+  async newContext(pw: PlaywrightModuleLike): Promise<PlaywrightContextLike> {
+    const pending = this.browser ??= pw.chromium.launch({ headless: true });
+    try {
+      return await (await pending).newContext();
+    } catch (error) {
+      if (this.browser === pending) await this.close();
+      throw error;
+    }
+  }
+
+  async close(): Promise<void> {
+    const pending = this.browser;
+    this.browser = undefined;
+    await pending?.then(browser => browser.close()).catch(() => undefined);
+  }
+}
+
 export function createPlaywrightGmailDriver(opts: {
   readonly cdpUrl?: string;
   readonly env?: Record<string, string | undefined>;
   readonly headless?: boolean;
   readonly stepTimeoutMs?: number;
+  readonly loopbackBrowser?: LoopbackGmailBrowser;
 } = {}): GmailLocalDriver {
   const driverEnv = opts.env ?? process.env;
   const resolveExplicitOrDetectedEndpoint = async (): Promise<string | null> => {
@@ -841,6 +865,7 @@ export function createPlaywrightGmailDriver(opts: {
       const explicitCdp = opts.cdpUrl?.trim() || driverEnv["MARKETING_GMAIL_CDP_URL"]?.trim();
       let browser: PlaywrightBrowserLike | null = null;
       let launchedOwnBrowser = false;
+      let isolatedContext: PlaywrightContextLike | undefined;
       let page: PlaywrightPageLike | null = null;
       const stepTimeout = opts.stepTimeoutMs ?? 8_000;
 
@@ -862,6 +887,9 @@ export function createPlaywrightGmailDriver(opts: {
           browser = await pw.chromium.connectOverCDP(wsEndpoint, { timeout: connectTimeout });
           const ctx = browser.contexts()[0] ?? (await browser.newContext());
           page = await ctx.newPage();
+        } else if (opts.loopbackBrowser && opts.headless !== false) {
+          isolatedContext = await opts.loopbackBrowser.newContext(pw);
+          page = await isolatedContext.newPage();
         } else {
           browser = await pw.chromium.launch({ headless: opts.headless !== false });
           launchedOwnBrowser = true;
@@ -1556,7 +1584,9 @@ export function createPlaywrightGmailDriver(opts: {
           reason: message,
         };
       } finally {
-        if (page && request.action !== "draft" && request.mode !== "draft") {
+        if (isolatedContext) {
+          await isolatedContext.close().catch(() => {});
+        } else if (page && request.action !== "draft" && request.mode !== "draft") {
           await page.close().catch(() => {});
         }
         if (browser && launchedOwnBrowser) {
@@ -1781,7 +1811,7 @@ export class GmailLocalAdapter {
       this.env["MARKETING_GMAIL_DRIVER"] === "playwright_cdp" ||
       (isLoopbackHttpUrl(this.baseUrl) && this.env["MARKETING_GMAIL_DRIVER"] !== "browser_use")
     ) {
-      this.driver = createPlaywrightGmailDriver({ cdpUrl, env: this.env });
+      this.driver = createPlaywrightGmailDriver({ cdpUrl, env: this.env, loopbackBrowser: opts.loopbackBrowser });
     } else {
       this.driver = createBrowserUseGmailDriver({ env: this.env, cdpUrl });
     }

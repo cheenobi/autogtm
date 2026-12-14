@@ -47,9 +47,17 @@
     "docs/results/2026-12-04-emulate-observatory-marketing-qa.md": "b274b02e9a72022eaeaf176314cef64f671163ad"
   },
   "adapted": {
+    "apps/marketing/src/adapters/gmail-draft.ts": {
+      "reason": "Reuse a managed headless Chromium process only on the emulated loopback route. Allocate and close a new browser context for every action. External CDP sessions and account checks are unchanged.",
+      "sha256": "49e469811258fe3d0ef11c1d1cfa63c717277ba4f7efde705e7a97afce1a85ea"
+    },
+    "apps/marketing/src/server.ts": {
+      "reason": "Scope the emulated Gmail browser to a single non-deployed mock server. Close it on shutdown and failed startup.",
+      "sha256": "3cf5f93eaf5086f326b42deaa9b0d3c3c947df4a184403f847dd13dc46c01b00"
+    },
     "apps/marketing/test/gmail-draft.integration.test.ts": {
-      "reason": "Replace the upstream sample sender consistently in test inputs and suppression lookup with the same reserved example.test fixture. All assertions and expected results are preserved.",
-      "sha256": "2acbd7474dd781463859d29e0c6f1d463a3bd0c5ea6957647bbc5f6c4352b2f2"
+      "reason": "Use a reserved example.test fixture for the sample sender and suppression lookup. Scope one Chromium process to the loopback suite, retaining fresh browser contexts and all original assertions and deadlines.",
+      "sha256": "7541153f5d0fcd5e0fc5f03d97796dbb628de1f1c80ddaf82a690a0431efce9b"
     },
     "apps/marketing/test/marketing.integration.test.ts": {
       "reason": "Use authenticated throwaway PostgreSQL. Relay the password to the child CLI and give the temporary Apollo service role a random password. All assertions and restricted permissions are unchanged.",

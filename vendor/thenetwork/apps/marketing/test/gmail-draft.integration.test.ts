@@ -18,6 +18,7 @@ import {
   classifyPolledGmailMessage,
   createPlaywrightGmailDriver,
   GmailLocalAdapter,
+  LoopbackGmailBrowser,
   gmailWarmupDailyCap,
   isPlaywrightAvailable,
   stripQuotedEmailText,
@@ -127,6 +128,7 @@ process.stdout.write("NTWRK_GMAIL_DRAFT open_for_review\\n");
 });
 
 describe.skipIf(!isPlaywrightAvailable())("Local-Device Gmail (gmail_local) real Playwright Mock Gmail E2E", () => {
+  const loopbackBrowser = new LoopbackGmailBrowser();
   let mockServices: MockServicesServer;
   let mock: MockGmailClient;
   let tmpDir: string;
@@ -147,6 +149,7 @@ describe.skipIf(!isPlaywrightAvailable())("Local-Device Gmail (gmail_local) real
   });
 
   afterAll(async () => {
+    await loopbackBrowser.close();
     await mockServices.stop(true);
     await rm(tmpDir, { recursive: true, force: true });
   });
@@ -169,7 +172,7 @@ describe.skipIf(!isPlaywrightAvailable())("Local-Device Gmail (gmail_local) real
         },
       });
       try {
-        const driver = createPlaywrightGmailDriver({ headless: true, env: {} });
+        const driver = createPlaywrightGmailDriver({ headless: true, env: {}, loopbackBrowser });
         const result = await driver.run({
           action: "send",
           account: "operator@example.test",
@@ -218,7 +221,7 @@ describe.skipIf(!isPlaywrightAvailable())("Local-Device Gmail (gmail_local) real
       store,
       compliance,
       accountIndex: 1,
-      driver: createPlaywrightGmailDriver({ headless: true, env }),
+      driver: createPlaywrightGmailDriver({ headless: true, env, loopbackBrowser }),
     });
 
     const status = await adapter.getStatus({ probeBrowser: true });
@@ -365,7 +368,7 @@ describe.skipIf(!isPlaywrightAvailable())("Local-Device Gmail (gmail_local) real
       store,
       compliance,
       accountIndex: 1,
-      driver: createPlaywrightGmailDriver({ headless: true, env }),
+      driver: createPlaywrightGmailDriver({ headless: true, env, loopbackBrowser }),
     });
 
     const poll = await adapter.pollInbox({ limit: 20 });
@@ -436,6 +439,28 @@ describe.skipIf(!isPlaywrightAvailable())("Local-Device Gmail (gmail_local) real
     adapter.resolveTakeover();
     expect((await adapter.getStatus({ probeBrowser: true })).ok).toBe(true);
   }, 60_000);
+
+  // spec/marketingPolicy.md, "Story: Send and review local-device Gmail outreach safely"
+  test("reuses only the loopback browser process and isolates each Gmail action", async () => {
+    const pw = await import("playwright");
+    const first = await loopbackBrowser.newContext(pw);
+    const second = await loopbackBrowser.newContext(pw);
+    const process = first.browser();
+    try {
+      expect(process).not.toBeNull();
+      expect(second.browser() === process).toBe(true);
+      expect(process?.contexts()).toHaveLength(2);
+      const a = await first.newPage();
+      const b = await second.newPage();
+      await Promise.all([a.goto(mock.baseUrl + "/mail/u/1/"), b.goto(mock.baseUrl + "/mail/u/1/")]);
+      await a.evaluate(() => localStorage.setItem("draft", "private"));
+      expect(await a.evaluate(() => localStorage.getItem("draft"))).toBe("private");
+      expect(await b.evaluate(() => localStorage.getItem("draft"))).toBeNull();
+    } finally {
+      await Promise.all([first.close(), second.close()]);
+    }
+    expect(process?.contexts()).toHaveLength(0);
+  }, 30_000);
 });
 
 describe("PaidAdapter mock URL routing & Apollo draft validation fixes", () => {
