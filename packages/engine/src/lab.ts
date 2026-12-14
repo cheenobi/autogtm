@@ -12,13 +12,37 @@ import {
 import { startLabServices, type Entry, type LabServices, type Packet, type Result } from "./lab-services.ts";
 import { requireThat } from "./ledger.ts";
 
+type Access = { phase: string; review?: Packet };
 type State = {
-  phase: string; review?: Packet; entries: Entry[]; busy: boolean; stopped: Set<string>;
+  sessions: Map<string, Access>; entries: Entry[]; busy: boolean; stopped: Set<string>;
   articles?: readonly Article[];
 };
 
 function check(value: unknown): asserts value {
   requireThat(value, "Invalid fixture request");
+}
+
+function fixtureSession(req: IncomingMessage, res: ServerResponse, site: Site, state: State) {
+  const cookie = req.headers.cookie;
+  const prefix = "autogtm-qa-" + String(res.socket?.localPort) + "=";
+  const key = cookie?.slice(prefix.length) ?? "";
+  check(cookie === undefined || (req.headersDistinct.cookie?.length === 1 && cookie.startsWith(prefix) &&
+    /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(key)));
+  const prior = state.sessions.get(key);
+  check(prior || req.method === "GET");
+  const access: Access = prior ?? { phase: "out" };
+  const rotate = () => {
+    state.sessions.delete(key);
+    const next = randomUUID();
+    if (state.sessions.size >= 64) {
+      const oldest = state.sessions.keys().next().value;
+      if (oldest) state.sessions.delete(oldest);
+    }
+    state.sessions.set(next, access);
+    res.setHeader("set-cookie", prefix + next + "; Path=/" + site.id + "/; HttpOnly; SameSite=Strict");
+  };
+  if (!prior) rotate();
+  return { access, rotate };
 }
 
 function send(res: ServerResponse, body: string, status = 200) {
@@ -95,15 +119,16 @@ function readPacket(site: Site, state: State, kind: Operation, data: URLSearchPa
 }
 
 function blocked(state: State, packet: Packet) {
-  return ["message", "reply", "draft"].includes(packet.kind) && state.stopped.has(packet.target);
+  return (["message", "reply", "draft"].includes(packet.kind) && state.stopped.has(packet.target)) ||
+    Boolean(packet.comment && (!packet.comment.canReply || packet.comment.suppressed));
 }
 
-async function commit(site: Site, state: State, services: LabServices, key: string, declined: boolean) {
-  const packet = state.review;
+async function commit(site: Site, state: State, access: Access, services: LabServices, key: string, declined: boolean) {
+  const packet = access.review;
   check(packet && state.entries.length < 100 && (!declined || paid(site, packet.kind)));
-  check(labCommit(state.phase, packet.id === key, site.operations.includes(packet.kind), blocked(state, packet),
+  check(labCommit(access.phase, packet.id === key, site.operations.includes(packet.kind), blocked(state, packet),
     state.entries.some(entry => entry.packet.id === key)));
-  delete state.review;
+  delete access.review;
   const entry: Entry = { packet, result: { state: "uncertain", text: "Awaiting acknowledgement" }, refunded: false };
   state.entries.unshift(entry);
   if (declined) {
@@ -130,16 +155,16 @@ function publishToFeed(state: State, entry: Entry) {
   state.articles = [article, ...(state.articles ?? [])];
 }
 
-async function change(site: Site, state: State, services: LabServices, route: string, data: URLSearchParams) {
+async function change(site: Site, state: State, access: Access, services: LabServices, route: string, data: URLSearchParams) {
   const id = data.get("id");
   check(id && data.size === 1);
   if (route === "cancel") {
-    check(state.review?.id === id);
-    delete state.review;
+    check(access.review?.id === id);
+    delete access.review;
     return site.home;
   }
   if (route === "commit" || route === "decline") {
-    await commit(site, state, services, id, route === "decline");
+    await commit(site, state, access, services, id, route === "decline");
   } else {
     const entry = state.entries.find(item => item.packet.id === id);
     check(entry);
@@ -160,11 +185,11 @@ async function change(site: Site, state: State, services: LabServices, route: st
   return "activity/" + id;
 }
 
-async function view(site: Site, state: State, route: string, query: URLSearchParams, services: LabServices) {
+async function view(site: Site, state: State, access: Access, route: string, query: URLSearchParams, services: LabServices) {
   const { entries } = state;
   if (route === "review") {
-    check(state.review);
-    return reviewPage(site, state.review);
+    check(access.review);
+    return reviewPage(site, access.review);
   }
   if (route === inboxFor(site) && site.operations.includes("reply")) return inboxPage(site, entries);
   if (route.startsWith("activity/")) {
@@ -194,9 +219,10 @@ async function view(site: Site, state: State, route: string, query: URLSearchPar
 }
 
 async function serve(req: IncomingMessage, res: ServerResponse, services: LabServices, states: Map<string, State>) {
-  const origin = "http://127.0.0.1:" + String(res.socket?.localPort);
-  check(req.headersDistinct.host?.length === 1 && "http://" + req.headers.host === origin && !req.headers.authorization &&
-    !req.headers.cookie && req.url && req.url.length < 2048 && req.url.startsWith("/") && (!req.headers.origin || req.headers.origin === origin));
+  const port = String(res.socket?.localPort);
+  const origin = "http://" + req.headers.host;
+  check(req.headersDistinct.host?.length === 1 && ["127.0.0.1:" + port, "localhost:" + port].includes(req.headers.host ?? "") &&
+    !req.headers.authorization && req.url && req.url.length < 2048 && req.url.startsWith("/") && (!req.headers.origin || req.headers.origin === origin));
   const url = new URL(req.url, origin);
   check(url.origin === origin && url.pathname + url.search === req.url);
   if (req.method === "GET" && req.url === "/") return send(res, directory());
@@ -208,11 +234,12 @@ async function serve(req: IncomingMessage, res: ServerResponse, services: LabSer
   const site = sites.get(id);
   if (!site) return send(res, documentPage("Unknown", "<h1>Unknown workspace</h1>"), 404);
   const route = parts.join("/");
-  const state: State = states.get(id) ?? { phase: "out", entries: [], busy: false, stopped: new Set<string>() };
+  const state: State = states.get(id) ?? { sessions: new Map(), entries: [], busy: false, stopped: new Set<string>() };
   states.set(id, state);
+  const { access, rotate } = fixtureSession(req, res, site, state);
   if (req.method === "GET") {
-    if (state.phase !== "ready") return send(res, accessPage(site, state.phase, route === "denied"));
-    return send(res, workspacePage(site, state.entries, await view(site, state, route, url.searchParams, services)));
+    if (access.phase !== "ready") return send(res, accessPage(site, access.phase, route === "denied"));
+    return send(res, workspacePage(site, state.entries, await view(site, state, access, route, url.searchParams, services)));
   }
   check(req.method === "POST" && req.headers.origin === origin && !url.search);
   const data = await readFields(req);
@@ -221,22 +248,23 @@ async function serve(req: IncomingMessage, res: ServerResponse, services: LabSer
   try {
     if (route.startsWith("access/")) {
       const step = route.slice(7);
-      const next = labAccess(state.phase, step);
-      check(data.size === 0 && next !== state.phase);
-      state.phase = next;
-      delete state.review;
+      const next = labAccess(access.phase, step);
+      check(data.size === 0 && next !== access.phase);
+      access.phase = next;
+      delete access.review;
+      if (next === "ready" || next === "out") rotate();
       return redirect(res, site, next === "out" ? "denied" : site.home);
     }
-    check(state.phase === "ready");
+    check(access.phase === "ready");
     if (route.startsWith("review/")) {
       const kind = site.operations.find(name => route === "review/" + name && name !== "research");
       check(kind);
       const packet = readPacket(site, state, kind, data);
       if (blocked(state, packet)) return send(res, documentPage("Stopped", '<h1 role="alert">Recipient unsubscribed</h1>'), 403);
-      state.review = packet;
+      access.review = packet;
       return redirect(res, site, "review");
     }
-    return redirect(res, site, await change(site, state, services, route, data));
+    return redirect(res, site, await change(site, state, access, services, route, data));
   } finally {
     state.busy = false;
   }

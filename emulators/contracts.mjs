@@ -1,0 +1,251 @@
+import assert from "node:assert/strict";
+import { once } from "node:events";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { createServer, request } from "node:http";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { apolloEnrich, apolloSearch, startApolloEmulator } from "../packages/engine/src/apollo.ts";
+import { startBoardsEmulator } from "../packages/engine/src/boards-emulator.ts";
+import { discoverJobs } from "../packages/engine/src/boards.ts";
+import { seedCommunityPost, startCommunityEmulator } from "../packages/engine/src/community-emulator.ts";
+import { pullCommunity, replyCommunity } from "../packages/engine/src/community.ts";
+import { draftMail, pollMail, verifyMail } from "../packages/engine/src/correspondence.ts";
+import { Workspace } from "../packages/engine/src/engine.ts";
+import { demoSender, startMailEmulator } from "../packages/engine/src/mail-emulator.ts";
+import { publication } from "../packages/engine/src/social-metrics.ts";
+import { publishSocial, reelExample, socialExamples, startSocialEmulator } from "../packages/engine/src/social.ts";
+
+if (!import.meta.main || process.argv.length > 3 || ![undefined, "--write"].includes(process.argv[2])) {
+  throw new Error("Usage: pnpm qa:contracts [--write]");
+}
+const reference = new URL("./contracts.json", import.meta.url);
+const sample = name => JSON.parse(readFileSync(new URL("../examples/launch/" + name + ".json", import.meta.url), "utf8"));
+const records = [];
+const cleanup = [];
+
+function shape(value) {
+  if (value === null) return "null";
+  if (Array.isArray(value)) return "[" + [...new Set(value.map(shape))].sort().join(" | ") + "]";
+  if (typeof value !== "object") return typeof value;
+  return "{" + Object.keys(value).sort().map(key => JSON.stringify(key) + ":" + shape(value[key])).join(",") + "}";
+}
+function payload(data, headers) {
+  const type = headers["content-type"]?.split(";")[0];
+  if (!data.length) return null;
+  if (type === "application/json") return shape(JSON.parse(data.toString("utf-8")));
+  assert.equal(type, "video/mp4");
+  assert.equal(data.subarray(4, 8).toString(), "ftyp");
+  return "video/mp4";
+}
+const selected = ["content-type", "content-range", "x-upload-content-type", "x-upload-content-length", "x-local-site"];
+function describe(req, input, response, output) {
+  const url = new URL(req.url, "http://127.0.0.1");
+  const constants = new Set(["fields", "part", "metric", "tweet.fields", "mode", "format", "uploadType", "notifySubscribers", "content"]);
+  const query = [...url.searchParams].map(([key, value]) => key + "=" + (constants.has(key) ? value : "<value>")).sort();
+  const path = url.pathname.replace(/\/(?:\d{3,}(?:_\d+)?|[0-9a-f]{16})(?=\/|$)/g, "/{id}");
+  const headers = selected.filter(key => req.headers[key]).map(key => key + "=" +
+    (["content-range", "x-upload-content-length"].includes(key) ? "<value>" : req.headers[key]));
+  return {
+    method: req.method, path: path + (query.length ? "?" + query.join("&") : ""),
+    auth: Boolean(req.headers.authorization), headers, request: payload(input, req.headers),
+    status: response.statusCode, location: Boolean(response.headers.location), response: payload(output, response.headers),
+  };
+}
+async function read(stream) {
+  const parts = [];
+  let length = 0;
+  for await (const part of stream) {
+    length += part.length;
+    assert.ok(length <= 1048576);
+    parts.push(part);
+  }
+  assert.ok(stream.complete);
+  return Buffer.concat(parts);
+}
+
+async function observe(service, create) {
+  const target = await create();
+  cleanup.push(target.close);
+  const url = new URL(target.origin);
+  assert.equal(url.hostname, "127.0.0.1");
+  assert.equal(url.protocol, "http:");
+  assert.ok(Number(url.port) >= 1024);
+  let scenario;
+  const failures = [];
+  const server = createServer((req, res) => {
+    async function relay() {
+      const auth = req.headers.authorization;
+      assert.equal("http://" + req.headers.host, origin);
+      assert.ok(!req.headers.origin && !req.headers.cookie && !req.headers["x-api-key"]);
+      assert.ok(!auth || /^Bearer rehearsal-(gmail|youtube|tiktok|x|bluesky|facebook|instagram|mastodon)$/.test(auth));
+      assert.ok(/^\/[^/]/.test(req.url) && new URL(req.url, origin).origin === origin);
+      assert.ok(scenario);
+      const input = await read(req);
+      const upstream = request({
+        hostname: url.hostname, port: url.port, method: req.method, path: req.url, agent: false,
+        headers: { ...req.headers, host: url.host }, signal: AbortSignal.timeout(5000),
+      });
+      const pending = once(upstream, "response");
+      upstream.end(input);
+      const [response] = await pending;
+      const output = await read(response);
+      records.push({ service, scenario, ...describe(req, input, response, output) });
+      const rewrite = value => value.replaceAll(target.origin, origin);
+      const headers = { "cache-control": "no-store" };
+      if (response.headers["content-type"]) headers["content-type"] = response.headers["content-type"];
+      if (response.headers.location) {
+        assert.equal(new URL(response.headers.location).origin, target.origin);
+        headers.location = rewrite(response.headers.location);
+      }
+      res.writeHead(response.statusCode, headers);
+      res.end(rewrite(output.toString("utf-8")));
+    }
+    relay().catch(error => {
+      failures.push(error);
+      res.destroy();
+    });
+  });
+  server.listen(0, "127.0.0.1");
+  await once(server, "listening");
+  const origin = "http://127.0.0.1:" + server.address().port;
+  cleanup.push(() => new Promise(resolve => server.close(resolve)));
+  return {
+    target, run: async (label, fn) => {
+      const before = records.length;
+      scenario = label;
+      try {
+        const result = await fn({ origin });
+        assert.ok(records.length > before, "No requests for " + label);
+        return result;
+      } finally {
+        scenario = undefined;
+        if (failures.length) throw new AggregateError(failures, "Invalid " + service + " traffic");
+      }
+    },
+  };
+}
+
+async function publish() {
+  const social = await observe("social", startSocialEmulator);
+  const community = await observe("community", startCommunityEmulator);
+  for (const example of [...Object.values(socialExamples), reelExample]) {
+    const { channel, accountId } = example;
+    const input = channel === "youtube" ? { ...example, privacyStatus: "public" } : example;
+    const scenario = example === reelExample ? "instagram-reel" : channel;
+    const upload = await social.run(scenario, transport => publishSocial(input, transport));
+    const pending = ["youtube", "tiktok"].includes(channel);
+    assert.equal(upload.state, pending ? "takeover" : "confirmed", upload.text);
+    assert.ok(upload.receipt);
+    let receipt = upload.receipt;
+    if (pending) {
+      const response = await fetch(social.target.origin + "/_rehearsal/publish", {
+        method: "POST", redirect: "error", signal: AbortSignal.timeout(5000),
+        headers: { authorization: "Bearer rehearsal-" + channel, "content-type": "application/json" },
+        body: JSON.stringify({ receipt }),
+      });
+      assert.equal(response.status, 200);
+      if (channel === "youtube") receipt = (await response.json()).id;
+      else await response.arrayBuffer();
+    }
+    const metrics = await social.run(scenario + "/metrics", transport => publication({ channel, accountId, receipt }, transport));
+    assert.ok(Object.values(metrics.result).some(Number.isSafeInteger));
+    if (!["instagram", "youtube"].includes(channel) || scenario !== channel) continue;
+    const post = { channel, accountId, receipt: metrics.receipt, state: "confirmed" };
+    await seedCommunityPost(post, community.target);
+    const { comments } = await community.run(channel + "/read", transport => pullCommunity({ post }, transport));
+    assert.ok(comments.some(row => row.suppressed));
+    const comment = comments.find(row => row.canReply && !row.suppressed);
+    assert.ok(comment);
+    const reply = await community.run(channel + "/reply", transport =>
+      replyCommunity({ comment, text: "The workshop starts at noon." }, claim => ({
+        state: "reserved", suppressed: false, reviewedBy: "Fixture editor", fingerprint: claim.fingerprint,
+      }), transport));
+    assert.equal(reply.state, "confirmed", reply.text);
+  }
+}
+
+async function research() {
+  const boards = await observe("boards", startBoardsEmulator);
+  for (const provider of ["greenhouse", "lever", "ashby"]) {
+    const result = await boards.run(provider, transport => discoverJobs({ provider, board: "example" }, transport));
+    assert.ok(result.complete && result.mode === "emulated" && result.jobs.length);
+  }
+  const paged = await boards.run("lever/eu", transport => discoverJobs({
+    provider: "lever", board: "paged", region: "eu", limit: 100,
+  }, transport));
+  assert.equal(paged.jobs.length, 53);
+  assert.ok(paged.complete);
+  const apollo = await observe("apollo", startApolloEmulator);
+  const [person] = await apollo.run("search", transport => apolloSearch(sample("apollo"), transport));
+  assert.ok(person && !person.email);
+  const match = await apollo.run("match", transport => apolloEnrich(person.id, transport));
+  assert.ok(match.email && match.id === person.id);
+}
+
+async function mail() {
+  const service = await observe("mail", startMailEmulator);
+  const workspace = new Workspace(":memory:");
+  const directory = mkdtempSync(join(tmpdir(), "contract-mail-"));
+  try {
+    const id = "field-notes";
+    const { id: key, subject } = sample("message");
+    const target = sample("prospect").profiles.email;
+    workspace.create(sample("product"));
+    const run = (action, args) => workspace.run(id, action, args);
+    run("account", sample("account"));
+    run("contact", sample("prospect"));
+    await service.run("verify", transport => verifyMail(workspace, id, { id: "pilot", allowlist: [target] }, transport));
+    run("draft", sample("message"));
+    const selection = { id: key, fingerprint: workspace.tables(id).actions.get(key).fingerprint };
+    run("approve", { ...selection, reviewer: "Fixture editor" });
+    const saved = await service.run("draft", transport => draftMail(workspace, id, {
+      ...selection, destination: "rehearse", path: join(directory, "review.eml"),
+    }, transport));
+    assert.equal(saved.sent, false);
+    const { threadId, messageId } = saved;
+    assert.ok(threadId);
+    const headers = fields => Object.entries(fields).map(([name, value]) => ({ name, value }));
+    service.target.messages.push(
+      { id: "sent1", threadId, labelIds: ["SENT"], payload: {
+        mimeType: "text/plain", headers: headers({ From: demoSender, To: target, Subject: subject, "Message-ID": messageId }),
+      } },
+      { id: "reply1", threadId, labelIds: ["INBOX"], payload: {
+        mimeType: "text/plain", headers: headers({
+          From: target, To: demoSender, Subject: "Re: " + subject, "In-Reply-To": messageId, "Message-ID": "<reply1@market.example>",
+        }), body: { data: Buffer.from("Yes, let's meet.").toString("base64url") },
+      } },
+    );
+    run("reconcile", { id: key, outcome: "confirmed", evidence: "sent1", reviewer: "Fixture editor" });
+    const poll = await service.run("thread", transport => pollMail(workspace, id, { id: key }, transport));
+    assert.equal(poll.replies.length, 1);
+    assert.deepEqual(poll.review, []);
+    await service.run("denied", async ({ origin }) => {
+      const denied = await fetch(origin + "/gmail/v1/users/me/profile", { redirect: "error", signal: AbortSignal.timeout(5000) });
+      assert.equal(denied.status, 401);
+      await denied.arrayBuffer();
+    });
+  } finally {
+    workspace.close();
+    rmSync(directory, { force: true, recursive: true });
+  }
+}
+
+try {
+  await publish();
+  await research();
+  await mail();
+  const document = {
+    scope: "Synthetic loopback traces of AutoGTM clients. No provider compatibility claim. Values and credentials omitted.",
+    records,
+  };
+  if (process.argv[2] === "--write") {
+    writeFileSync(reference, JSON.stringify(document, null, 2) + "\n");
+  }
+  const expected = JSON.parse(readFileSync(reference, "utf8"));
+  for (const [index, row] of records.entries()) assert.deepEqual(row, expected.records[index]);
+  assert.equal(records.length, expected.records.length);
+  const counts = Object.fromEntries(Object.entries(Object.groupBy(records, row => row.service)).map(([key, rows]) => [key, rows.length]));
+  process.stdout.write(JSON.stringify({ synthetic: true, exchanges: records.length, counts }) + "\n");
+} finally {
+  for (const close of cleanup.reverse()) await close();
+}

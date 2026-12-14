@@ -5,6 +5,7 @@ import { startLab } from "../src/lab.ts";
 import { channels } from "../src/strategy.ts";
 
 const story = 'spec/engine/index.md, "Story: Test the marketing plan without provider credits"';
+const prototype = new URL("../../../prototype/lab.html", import.meta.url).href;
 let browser: Browser;
 let lab: Awaited<ReturnType<typeof startLab>>;
 beforeAll(async () => {
@@ -22,7 +23,7 @@ async function visit(run: (page: Page) => Promise<void>) {
   await context.routeWebSocket("**/*", socket => socket.close());
   await context.route("**/*", route => {
     const url = new URL(route.request().url());
-    if (url.origin === lab.origin || url.protocol === "file:") return route.continue();
+    if (url.origin === lab.origin || url.href === prototype) return route.continue();
     unexpected.push(url.origin);
     return route.abort();
   });
@@ -67,7 +68,7 @@ async function enter(page: Page, id: string) {
 
 test("the standalone prototype previews account, review and checkout", async () => {
   await visit(async page => {
-    await page.goto(new URL("../../../prototype/lab.html", import.meta.url).href);
+    await page.goto(prototype);
     for (const [name, action] of [["Use fixture account", "labAccess"], ["Review fixture", "labCommit"], ["Preview checkout", "labCharge"]]) {
       await activate(page.getByText(name, { exact: true }), action);
     }
@@ -171,19 +172,21 @@ test.each(workspaces)("walks the %s surface and checks stored effects after a re
 test("refuses invalid transitions, foreign forms, stale reviews, double spending and false receipts", { timeout: 90000 }, async () => {
   const origin = lab.origin;
   const path = origin + "/meta-ads/";
-  async function submit(route: string, values: Record<string, string>, from = origin) {
-    const response = await fetch(path + route, { method: "POST", redirect: "manual",
-      headers: { origin: from, "content-type": "application/x-www-form-urlencoded" }, body: new URLSearchParams(values) });
-    await response.body?.cancel();
-    return response.status;
-  }
-  expect(await submit("access/allow", {})).toBe(400);
-  expect(await submit("access/login", {}, "https://unrelated.example")).toBe(400);
-  expect(await submit("access/login", { unexpected: "value" })).toBe(400);
-  expect(await submit("access/login", {})).toBe(303);
-  expect(await submit("access/allow", {})).toBe(400);
-  expect(await submit("access/deny", {})).toBe(303);
   await visit(async page => {
+    async function submit(route: string, form: Record<string, string>, from = origin) {
+      const response = await page.request.post(path + route, { form, maxRedirects: 0, headers: { origin: from } });
+      const status = response.status();
+      await response.dispose();
+      return status;
+    }
+    expect(await submit("access/login", {})).toBe(400);
+    await page.goto(path + "activity");
+    expect(await submit("access/allow", {})).toBe(400);
+    expect(await submit("access/login", {}, "https://unrelated.example")).toBe(400);
+    expect(await submit("access/login", { unexpected: "value" })).toBe(400);
+    expect(await submit("access/login", {})).toBe(303);
+    expect(await submit("access/allow", {})).toBe(400);
+    expect(await submit("access/deny", {})).toBe(303);
     await enter(page, "meta-ads");
     const spend = page.getByLabel("Net test spend");
     const home = page.url();
@@ -191,6 +194,15 @@ test("refuses invalid transitions, foreign forms, stale reviews, double spending
     await follow(page, "Place test ad");
     await press(page, "Review fixture");
     const stale = await page.locator('form[action$="/commit"] input[name="id"]').inputValue();
+    await visit(async second => {
+      await second.goto(home);
+      expect(await second.getByRole("heading", { level: 1 }).innerText()).toBe("Sign in to the lab");
+      await enter(second, "meta-ads");
+      const result = await second.request.post(path + "commit", { form: { id: stale }, maxRedirects: 0, headers: { origin } });
+      expect(result.status()).toBe(400);
+      await result.dispose();
+      expect((await second.goto(path + "review"))?.status()).toBe(400);
+    });
     await press(page, "Simulate decline", "labCharge");
     expect(await spend.innerText()).toBe(previous + " cents");
     expect(await submit("commit", { id: stale })).toBe(400);

@@ -24,3 +24,13 @@ test("checks all launch deliverables through both local CLI protocols, including
     summary: { channels: 45, websiteWorkspaces: 49, channelOutputs: 90, tasks: 101, outputs: 204, officialSocialAdapters: 7 },
   });
 }, 120000);
+
+test("matches the local HTTP request and response contracts with no provider credentials", async () => {
+  const runner = fileURLToPath(new URL("../../../emulators/contracts.mjs", import.meta.url));
+  const { stdout } = await execute(process.execPath, [runner], { env: {}, encoding: "utf8" });
+  const result: unknown = JSON.parse(stdout);
+  expect(result).toEqual({
+    synthetic: true, exchanges: 72,
+    counts: { social: 42, community: 14, boards: 7, apollo: 2, mail: 7 },
+  });
+}, 60000);
