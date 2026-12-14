@@ -123,7 +123,7 @@ export function campaignHealth(tables: Tables, campaign: string, all = tables.ac
 }
 
 // spec/engine/index.md, "Story: Review an action before release"
-// spec/engine/marketingPolicy.md, "Story: Budget model use and contacts"
+// spec/engine/marketingPolicy.md, "Story: Budget agents, models and contacts"
 export function checkSpend(tables: Tables, row: Action, all: Action[], at: number): void {
   const { packet } = row;
   const { limits } = tables.products.get(packet.productId);

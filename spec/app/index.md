@@ -11,7 +11,7 @@ it says is in [Words](./words.md), its count is a [Tally](./tally.md), and
 ### A greeter holds the last name it greeted and how many greetings it gave
 
 It starts with no name and no greetings. A name is typed or comes in the
-link; the program knows which from where it read it, never from the event.
+link.
 
 ```quint
 import tally as T from "./tally"
@@ -45,9 +45,6 @@ pure def alwaysGreetedHasName(g: Greeter): bool = g.count > 0 implies g.name != 
 
 ### The number of greetings is never negative
 
-Found by proof: the count starts at zero and only grows, so a saved negative
-count is no history of this greeter.
-
 ```quint
 pure def alwaysCountIsNonnegative(g: Greeter): bool = g.count >= 0
 ```
@@ -66,15 +63,11 @@ pure def stepSaysHello(before: Greeter, after: Greeter, out: List[Said]): bool =
 
 ### A greeting is for the name it was given
 
-This holds whoever was greeted before and however the name came.
-
 ```quint
 pure def lawGreetsTheNameGiven(g: Greeter, name: str, by: Via): bool = greet(g, name, by).state.name == name
 ```
 
 ### The greeter can give a second greeting
-
-It may be to the same name or a different one.
 
 ```quint
 pure def sometimesGreetedTwice(g: Greeter): bool = g.count >= 2

@@ -92,7 +92,8 @@ function interview(items: ReturnType<typeof matrix>) {
   }));
 }
 
-// spec/engine/index.md, "Keep the same watched posting private across revisions"
+// spec/engine/index.md, "An excluded posting stays excluded and keeps its opening across revisions"
+// spec/engine/index.md, "A posting change is recorded on the same opening only after the applicant's review"
 function tracked(tables: Tables, product: string, opening: ReturnType<typeof watchedRole>, input: Request, at: number, campaign?: string) {
   const prior = watchedOpportunity(tables, "job", opening, campaign);
   if (prior) {

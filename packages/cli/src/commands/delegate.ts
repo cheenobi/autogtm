@@ -1,11 +1,11 @@
 import type { CliContext, CommandResult } from "../runner.ts";
 
-export interface DelegatedIo {
+interface DelegatedIo {
   readonly stdout: (chunk: string) => void;
   readonly stderr: (chunk: string) => void;
 }
 
-export interface DelegatedArgsSpec {
+interface DelegatedArgsSpec {
   readonly positionals: readonly string[];
   readonly strings?: readonly (readonly [string, string | undefined])[];
   readonly multiStrings?: readonly (readonly [string, readonly string[]])[];

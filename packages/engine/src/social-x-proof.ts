@@ -30,7 +30,7 @@ const post = S.Struct({
     public_metrics:S.optionalKey(S.Struct({view_count:count})),
   }))}),
 });
-export const xDigest = (text:string) => createHash("sha256").update(text).digest("hex");
+const xDigest = (text:string) => createHash("sha256").update(text).digest("hex");
 
 export function xReceipt(stage:Stage, account:string, review:Review, key:string, postId?:string, after = 0) {
   const head = stage === "verified" ? "xvideo:" + postId : "upload:x:" + stage + ":" + (postId ?? String(after));

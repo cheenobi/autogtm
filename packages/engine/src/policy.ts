@@ -19,7 +19,7 @@ import {
   bdDealWithinBounds,
   brandsCompatibleForCampaign,
   canApproveCreatorProof,
-  canAuthorizeApolloCredits,
+  canAuthorizeMatchCredits,
   canAuthorizeTaskSpend,
   canDispatchAgentTurn,
   canDispatchLocalGmail,
@@ -273,7 +273,7 @@ export function campaignPolicy(observed: {
   };
 }
 
-// spec/engine/marketingPolicy.md, "Story: Budget model use and contacts"
+// spec/engine/marketingPolicy.md, "Story: Budget agents, models and contacts"
 const queue = {
   lineRestricted: false, reviewOverdue: 0, reviewOpen: 6, reviewBacklogLimit: 20,
   outboundWaiting: 24, outboundBacklogLimit: 200,
@@ -393,7 +393,7 @@ const enquiries = {
   })),
   bandit: enquiry(arm, bandit),
 
-  // spec/engine/marketingPolicy.md, "Story: Stop agents and outreach on STOP"
+  // spec/engine/marketingPolicy.md, "Story: Budget agents, models and contacts"
   agent: enquiry({
     ...contact, agentPaused: false, rateLimited: false, sessionHealthy: true, turnsToday: 21, dailyTurnCap: 60,
   }, p => ({
@@ -402,15 +402,12 @@ const enquiries = {
       p.agentPaused, p.rateLimited, p.sessionHealthy, p.turnsToday, p.dailyTurnCap, p.targetStopped, p.lockdown,
     ),
   })),
-  // spec/engine/marketingPolicy.md, "Story: Stop agents and outreach on STOP"
-  // spec/engine/marketingPolicy.md, "Story: Budget model use and contacts"
+  // spec/engine/marketingPolicy.md, "Story: Budget agents, models and contacts"
   outreach: enquiry({ ...touch, sentToday: 11, dailyOutreachCap: 50, isCraigslistChannel: false }, p => ({
     "Contact is blocked": contactSafe(p),
     "Contact cooldown or quiet hours block outreach": cooldown(p),
     "Craigslist is read-only": craigslistOutboundAllowed(p.isCraigslistChannel, true),
-    "Outreach is suppressed or over quota": canSendOutreach(
-      p.targetStopped, p.targetBanned, p.lockdown, p.sentToday, p.dailyOutreachCap,
-    ),
+    "Outreach is suppressed or over quota": canSendOutreach(contactSafe(p), p.sentToday, p.dailyOutreachCap),
   })),
   llm: enquiry({
     tokensUsedToday: 8000, estimatedTokens: 2000, dailyTokenCap: 10000,
@@ -428,7 +425,7 @@ const enquiries = {
     ...contact, creditsUsedToday: 48, requestedCredits: 2, dailyCreditCap: 50,
     creditsUsedMonth: 998, monthlyCreditCap: 1000, billingArmed: true, isSuppressed: false,
   }, p => ({
-    "Apollo contact safety, billing or credit limit failed": canAuthorizeApolloCredits(
+    "Apollo contact safety, billing or credit limit failed": canAuthorizeMatchCredits(
       p.creditsUsedToday, p.requestedCredits, p.dailyCreditCap, p.creditsUsedMonth, p.monthlyCreditCap,
       p.billingArmed, p.lockdown, p.isSuppressed || !contactSafe(p), p.isKnownMinor,
     ),
@@ -487,6 +484,7 @@ const enquiries = {
       p.fromStage, p.toStage, p.safetyLintPass, p.qaApproved,
     ),
   })),
+  // spec/engine/marketingPolicy.md, "Story: Cap payouts and deals"
   bdKit: enquiry({ ...contact, ...deal }, p => ({
     "Venue kit or activation fails callback, contract, budget or contact safety": canShipBdKitOrGoLive(
       p.offeredCents, p.maxVenueCents, verifiedCallback(p), p.contractSigned, contactSafe(p),
@@ -501,6 +499,7 @@ const enquiries = {
     "Invalid campaign day or no-show rate": p.dayOfCampaign >= 1 && p.directNoShowBps >= 0 && p.directNoShowBps <= 10000,
     "Agency reserve is locked": !shouldLockAgencyReserve(p.dayOfCampaign, p.directNoShowBps, p.agencyArmAlive),
   })),
+  // spec/engine/marketingPolicy.md, "Story: Keep brands, videos and reports safe"
   report: enquiry({ adultCount: 5, includesMinor: false }, p => ({
     "Cell is too small or includes a minor": supplyDemandCellReportable(p.adultCount, p.includesMinor),
   })),

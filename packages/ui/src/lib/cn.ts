@@ -37,8 +37,8 @@ export const cnFor = (groups: Record<string, unknown>) => {
 export const cn = cnFor(tokens);
 
 /** The ring every control shows under keyboard focus. */
-export const focusRing = "outline-none focus-visible:ring-2 focus-visible:ring-ring";
+export const focusRing = "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring";
 
-export const invalidRing = "aria-invalid:border-destructive aria-invalid:focus-visible:ring-destructive";
+export const invalidRing = "aria-invalid:border-destructive aria-invalid:focus-visible:outline-destructive";
 
-export const field = [focusRing, invalidRing, "w-full rounded-md border border-input bg-background px-3 text-sm text-foreground placeholder:text-muted-foreground disabled:cursor-not-allowed disabled:opacity-50"];
+export const field = [focusRing, invalidRing, "w-full rounded-lg border border-input bg-background px-3 text-sm text-foreground placeholder:text-muted-foreground disabled:cursor-not-allowed disabled:opacity-50"];

@@ -43,7 +43,7 @@ test("turns public listings into job and recruiting evidence without submitting 
   expect((await fetch(server.origin + path, { method: "POST" })).status).toBe(405);
 });
 
-// spec/engine/index.md, "Compare a named board watch only against its last complete reading"
+// spec/engine/index.md, "A board watch compares only complete readings"
 test("a date-only application deadline closes exactly at midnight UTC", async () => {
   const { server, control } = await rehearsal();
   const cutoff = "2027-03-02";

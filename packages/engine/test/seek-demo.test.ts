@@ -1,6 +1,7 @@
 // spec/engine/index.md, "Story: Find open roles"
 // spec/engine/index.md, "Story: Qualify a deal"
-// spec/engine/index.md, "Rehearse one job search without applying"
+// spec/engine/index.md, "Story: Rehearse the plan offline"
+// spec/engine/index.md, "A job search rehearsal previews one match without activity"
 import { execFile } from "node:child_process";
 import { mkdtempSync, readFileSync, readdirSync, rmSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";

@@ -108,7 +108,7 @@ test("anti-fraud checks the vesting floor, line type and cumulative bonus and W-
 });
 
 // spec/engine/marketingPolicy.md, "Story: Cap payouts and deals"
-// spec/engine/marketingPolicy.md, "Story: Keep brands, videos and reports safe"
+// spec/engine/marketingPolicy.md, "Story: Cap payouts and deals"
 test("deal approval and venue activation require matching six-digit callback evidence and a signed contract", () => {
   for (const kind of ["bdDeal", "bdKit"]) {
     accepted(kind, { offeredCents: 20000, callbackPin: "012345", expectedPin: "012345" });
@@ -149,7 +149,7 @@ test("CPA ceilings follow the phase or the target multiplier rounded to cents", 
   expect(() => evaluatePolicy(input("bandit", { cpaPhase: "unlimited" }))).toThrow(TypeError);
 });
 
-// spec/engine/marketingPolicy.md, "Story: Stop agents and outreach on STOP"
+// spec/engine/marketingPolicy.md, "Story: Budget agents, models and contacts"
 test("STOP, bans, session health, subscription limits and lockdown fence agent turns and direct sends", () => {
   accepted("agent", { turnsToday: 59 });
   accepted("outreach", { sentToday: 49 });
@@ -161,7 +161,7 @@ test("STOP, bans, session health, subscription limits and lockdown fence agent t
   refused("outreach", { sentToday: 50 }, { sentToday: -1 }, { isCraigslistChannel: true });
 });
 
-// spec/engine/marketingPolicy.md, "Story: Budget model use and contacts"
+// spec/engine/marketingPolicy.md, "Story: Budget agents, models and contacts"
 test("LLM limits are inclusive, and queue limits pause new paid work as soon as they are reached", () => {
   accepted("llm");
   refused("llm", { estimatedTokens: 2001 }, { tokensUsedToday: -1 }, { estimatedTokens: -1 },
@@ -171,7 +171,7 @@ test("LLM limits are inclusive, and queue limits pause new paid work as soon as 
     { reviewOpen: 20 }, { outboundWaiting: 200 }, { outboundWaiting: -1 });
 });
 
-// spec/engine/marketingPolicy.md, "Story: Budget model use and contacts"
+// spec/engine/marketingPolicy.md, "Story: Budget agents, models and contacts"
 test("cold contacts and operational follow-ups obey distinct limits across surfaces", () => {
   for (const kind of ["outreach", "platform", "gmailSend"]) {
     accepted(kind, { isCold: true, daysSinceCold: 14 });
@@ -280,7 +280,7 @@ test("brand isolation applies to campaigns and video, including QA-approved mate
   expect(() => evaluatePolicy(input("video", { toStage: "published" }))).toThrow(TypeError);
 });
 
-// spec/engine/marketingPolicy.md, "Story: Keep brands, videos and reports safe"
+// spec/engine/marketingPolicy.md, "Story: Cap payouts and deals"
 test("bandit shifts are bounded in both directions and a live agency reserve unlocks at day 15 with low no-shows", () => {
   accepted("banditStep", { nextWeightBps: 2000 });
   accepted("banditStep", { nextWeightBps: 6000 });

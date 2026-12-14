@@ -23,7 +23,7 @@ function example(name: string): unknown {
 // spec/engine/index.md, "Story: Coordinate parallel agents"
 // spec/engine/index.md, "Story: Measure acquisition"
 // spec/engine/index.md, "Story: Qualify a deal"
-export function dashboard(workspace: Workspace, productId: string, output: string) {
+export function dashboard(workspace: Workspace, productId: string, output: string, home = "") {
   requireThat(output.endsWith(".html"), "Use a new .html path");
   const view = workspace.store.transaction(() => {
     const report = snapshot(workspace.tables(productId), productId, workspace.now(), workspace.simulated);
@@ -34,7 +34,7 @@ export function dashboard(workspace: Workspace, productId: string, output: strin
       stop,hold,review,descriptive,
     } };
   });
-  writeFileSync(output, renderDashboard(view), { flag: "wx", mode: 0o600 });
+  writeFileSync(output, renderDashboard(view, home), { flag: "wx", mode: 0o600 });
   return { output: resolve(output), simulated: workspace.simulated, totals: view.totals };
 }
 

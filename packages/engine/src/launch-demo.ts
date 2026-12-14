@@ -260,6 +260,8 @@ async function rehearse(w: Workspace, example: Example) {
   }
 }
 
+// spec/engine/index.md, "Story: Rehearse the plan offline"
+// spec/engine/index.md, "A sale rehearsal sends once, wins once and honors STOP"
 export async function demoLaunch(folder: string) {
   const file = new URL("../../../examples/launch/demo-launch.json", import.meta.url);
   const example = parse(launchFixture, JSON.parse(readFileSync(file, "utf8")));

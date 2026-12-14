@@ -161,11 +161,10 @@ export function coverage(products: readonly (typeof input.Type)[] = launches) {
       },
       local: "/" + site.id + "/" + site.home, operations: site.operations, assignments,
       assignment: site.title, deliverables: site.deliverables, metrics: site.metrics,
-      role: output[site.id]?.role, work: output[site.id]?.work, hold: output[site.id]?.hold, api,
+      role: output[site.id]?.role, hold: output[site.id]?.hold, api,
       publicReference: referenceFor(site), conversation: conversationRoutes(site),
       graceArticles: feeds.get(site.id)?.length ?? 0, graceLayout: graceDetails(site.id), exchanges: exchanges.length,
       responseEvidence: api.includes("boards") ? "anonymous GET shape" : "synthetic",
-      liveWebsiteVerified: false,
     };
   });
   const outputs = [...sites.values()].flatMap(row => row.deliverables);
@@ -192,7 +191,6 @@ export function coverage(products: readonly (typeof input.Type)[] = launches) {
       sitesWithSavedResponseShapes: contracts.filter(row => row.api.includes("boards")).length,
       publicReferenceSites: publicElements.sites.length,
       sitesWithPublicElements: publicElements.sites.filter(row => row.elements.length).length,
-      websitesVerified: contracts.filter(row => row.liveWebsiteVerified).length,
     },
     exampleTargets: products === launches ? exampleTargets() : undefined,
     separateDemo: products === launches ? exampleSummary() : undefined,

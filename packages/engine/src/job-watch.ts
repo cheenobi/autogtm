@@ -48,7 +48,7 @@ function plan(input: Plan) {
   return value;
 }
 
-// spec/engine/index.md, "Keep the same watched posting private across revisions"
+// spec/engine/index.md, "An excluded posting stays excluded and keeps its opening across revisions"
 function screening(board: Source, query: Plan, exclusions: string[]) {
   const terms = [...exclusions, ...(query.exclude ?? [])].map(folded).filter(Boolean);
   return (value: string, description: string) => {

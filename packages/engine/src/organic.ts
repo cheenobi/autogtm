@@ -51,7 +51,7 @@ export function publicationStats(
   const { packet } = row;
   const lookup = { channel:packet.channel, accountId, receipt };
   const review = { text:packet.body, submittedAt:row.providerSubmittedAt ?? row.reservedAt ?? row.created };
-  // spec/engine/index.md, "Verify YouTube uploads and TikTok creator inbox publications"
+  // spec/engine/index.md, "YouTube and TikTok publications are confirmed by exact provider status"
   if (packet.channel === "youtube" || packet.channel === "tiktok") {
     requireThat(packet.assetHash && row.reservedAt,"Missing reviewed upload");
     const upload = {assetHash:packet.assetHash, submittedAt:row.providerSubmittedAt ?? row.reservedAt};

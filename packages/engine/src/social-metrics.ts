@@ -86,7 +86,7 @@ async function publishedTikTokId({ request }: SocialClient, id: string) {
   return S.decodeUnknownSync(numberId)(String(single(ids)));
 }
 
-// spec/engine/index.md, "Verify YouTube uploads and TikTok creator inbox publications"
+// spec/engine/index.md, "YouTube and TikTok publications are confirmed by exact provider status"
 type UploadReview = {submittedAt:number; assetHash:string; requestHash?:string};
 
 export function youtubeRequest(title:string, description:string, privacyStatus:string, selfDeclaredMadeForKids:boolean, containsSyntheticMedia:boolean) {

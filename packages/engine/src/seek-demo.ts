@@ -1,6 +1,7 @@
 // spec/engine/index.md, "Story: Find open roles"
 // spec/engine/index.md, "Story: Qualify a deal"
-// spec/engine/index.md, "Rehearse one job search without applying"
+// spec/engine/index.md, "Story: Rehearse the plan offline"
+// spec/engine/index.md, "A job search rehearsal previews one match without activity"
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { Schema as S } from "effect";

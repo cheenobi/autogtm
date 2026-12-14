@@ -1,5 +1,5 @@
 // spec/engine/index.md, "Story: Find open roles"
-// spec/engine/index.md, "Keep the same watched posting private across revisions"
+// spec/engine/index.md, "An excluded posting stays excluded and keeps its opening across revisions"
 import { roleReviewFinding } from "../gen/engine.ts";
 import { safeJobText } from "./job-privacy.ts";
 

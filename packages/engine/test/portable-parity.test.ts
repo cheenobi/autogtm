@@ -36,7 +36,7 @@ function setup() {
   return { w, tables, run, approve, claim };
 }
 
-// spec/engine/marketingPolicy.md, "Story: Budget model use and contacts"
+// spec/engine/marketingPolicy.md, "Story: Budget agents, models and contacts"
 // spec/engine/index.md, "Story: Measure acquisition"
 // spec/engine/index.md, "Story: Review an action before release"
 // spec/engine/index.md, "Story: Lease a healthy account"

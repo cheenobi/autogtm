@@ -12,15 +12,14 @@ import { emulatorConnection, startMailEmulator } from "./mail-emulator.ts";
 import { checkedDraft, mailbox, providerId, reviewed, threadSchema, type MailDraft, type MailThread } from "./mail-mime.ts";
 import { acknowledgeMail, acknowledgement, claimMail, pendingMail, releaseSender, sendRequest, verifySent } from "./mail-send.ts";
 import { fullMessage, inboxThread, readThread, type MailReview } from "./mail-replies.ts";
-import type { Action, replyInput } from "./records.ts";
+import type { Action } from "./records.ts";
 
 export { startMailEmulator };
 export { saveMailDraft } from "./mail-mime.ts";
 export type { MailDraft, MailThread } from "./mail-mime.ts";
 
 export type MailTransport = "gmail" | { origin: string };
-export type GmailDraft = MailThread & { draftId: string; draftMessageId: string };
-export type MailReply = typeof replyInput.Type;
+type GmailDraft = MailThread & { draftId: string; draftMessageId: string };
 
 export class MailError extends Error {
   readonly state: "takeover" | "rejected" | "uncertain";

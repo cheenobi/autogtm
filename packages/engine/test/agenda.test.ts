@@ -1,4 +1,4 @@
-// spec/engine/index.md, "Story: Coordinate parallel agents"
+// spec/engine/index.md, "Story: Work the operator agenda"
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";

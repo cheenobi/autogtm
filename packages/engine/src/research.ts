@@ -277,15 +277,6 @@ async function isolatedContext(browser: Browser) {
   }
 }
 
-export async function offlineContext() {
-  const browser = await launchResearchBrowser();
-  try { return { context: await isolatedContext(browser), browser }; }
-  catch (error) {
-    await browser.close();
-    throw error;
-  }
-}
-
 class OfflineBatch {
   #browser?: Browser;
   #launch?: Promise<Browser>;

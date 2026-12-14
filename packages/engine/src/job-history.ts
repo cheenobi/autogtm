@@ -1,5 +1,5 @@
 // spec/engine/index.md, "Story: Find open roles"
-// spec/engine/index.md, "Review the current qualification before contacting a candidate or customer"
+// spec/engine/index.md, "A hiring step needs current watch evidence and never authorizes outreach"
 import { Schema as S } from "effect";
 import { freshObservation, hiringWatchReady, roleReviewBoard, watchSameOpening } from "../gen/engine.ts";
 import { day } from "./contacts.ts";
@@ -113,7 +113,7 @@ export function watchReadings(tables: Tables, product: string, now: number) {
   return { peers, latest, authority, formerLink };
 }
 
-// spec/engine/index.md, "Keep the same watched posting private across revisions"
+// spec/engine/index.md, "An excluded posting stays excluded and keeps its opening across revisions"
 export type Opening = NonNullable<Extract<ReturnType<typeof opportunityDetails>, { motion: "job" }>["role"]>;
 
 export function postingId(role: Opening) {

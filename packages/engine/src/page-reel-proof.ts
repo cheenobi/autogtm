@@ -54,7 +54,7 @@ function compare(value:string|undefined, expected:string) {
   return value === undefined ? "missing" : value === expected ? "same" : "different";
 }
 
-// spec/engine/index.md, "Bound each Page Reel request and distinguish missing proof from conflicting identity"
+// spec/engine/index.md, "A Page Reel request fits its time budget, and only a different identity conflicts"
 export async function verifyPageReel(
   read:Read, review:PageReelReview, videoId:string, submittedAt:number, size:number, local:boolean,
   acknowledged:boolean, matched:(createdAt:number)=>void, priorCreated?:number,

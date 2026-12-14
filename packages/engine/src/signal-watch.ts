@@ -1,5 +1,5 @@
 // spec/engine/index.md, "Story: Research markets"
-// spec/engine/index.md, "Compare dated first-party signals before proposing further research"
+// spec/engine/index.md, "Classify company signals before proposing research"
 import { Schema as S } from "effect";
 import { freshObservation, marketEvidence, signalFinding, signalResearch } from "../gen/engine.ts";
 import { currentResearch, usableRead } from "./agents.ts";

@@ -9,7 +9,7 @@ import type { SocialMetrics, SocialOutcome, SocialTransport } from "./social-typ
 
 import { pinsExample } from "../../../emulators/.shared/gtm/api/social-fixtures.ts";
 import { account, type content, hash, image, packet, PinContentError, pinDigest, publicLink, reviewed, type Review } from "../../../emulators/.shared/gtm/api/pins-content.ts";
-export { pinsExample, pinDigest };
+export { pinsExample };
 
 const sha = (value:Uint8Array | string) => createHash("sha256").update(value).digest("hex");
 const lookup = S.Struct({ ...account, receipt:S.NonEmptyString.check(S.isMaxLength(68)) });

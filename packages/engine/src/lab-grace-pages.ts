@@ -2,9 +2,9 @@
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { Schema as S } from "effect";
-import { escapeHtml as html } from "vibestack/emulate";
 import { inboxFor, labStory, type Article, type Site } from "./lab-catalog.ts";
 import { reaction, selected } from "./lab-feed.ts";
+import { escape as html, icon, tokens } from "./html-kit.ts";
 import type { Attachment } from "./lab-media.ts";
 import type { Entry } from "./lab-services.ts";
 import { requireThat } from "./ledger.ts";
@@ -50,14 +50,12 @@ export function graceLink(site: Site) {
 function controls(site: Site, key: string) {
   const root = "/" + site.id + "/";
   return `<nav id="grace-tools" aria-label="Grace fixture" ${bind}>
-    <strong>Grace</strong>
-    <span role="img" aria-label="Fictional data" title="Fictional data"><svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 3h6 M10 3v7L4 19q-1 2 1.5 2h13q2.5 0 1.5-2l-6-9V3 M7 15h10"/></svg></span>
-    <a href="${root}views" ${bind}>Feed</a>
+    <span role="img" aria-label="Fictional data" title="Fictional data">${icon("flask", 14)}</span>
+    <a href="${root}views"${key === "home" ? ' aria-current="page"' : ""} ${bind}>Feed</a>
     <a href="${root}compose/post" ${bind}>Create post</a>
     <a href="${root}${inboxFor(site)}" ${bind}>Inbox</a>
     <a href="${root}saved" ${bind}>Saved</a>
     <a href="${root}${site.home}" ${bind}>Return to workspace</a>
-    <span title="View">${html(key)}</span>
   </nav>`;
 }
 
@@ -70,14 +68,15 @@ export function gracePage(site: Site, articles: readonly Article[], entries: Ent
   requireThat(!/<(?:script|iframe|object|embed|base|style|link)\b|\s(?:srcset|formaction|on\w+)=|\bsrc="(?!__view_svg_)|\s(?:href|action)="(?!\/(?!\/)|#)/i.test(row.html),
     "Keep Grace navigation local");
   const style = `<meta name="robots" content="noindex,nofollow">
-    <style>${catalog.style}
+    <style>${tokens.replaceAll(":root", "#grace-tools")}${catalog.style}
     body{padding-bottom:74px!important}
     #grace-tools{display:flex;position:fixed;left:50%;bottom:6px;transform:translateX(-50%);width:max-content;
       z-index:20000;gap:.5rem 1rem;align-items:center;justify-content:center;flex-wrap:wrap;max-width:97vw;
-      border-radius:16px;padding:9px 14px;background:oklch(1 0 0);color:oklch(0.21 0.006 285.9);font:13px/1.4 ui-sans-serif,-apple-system,BlinkMacSystemFont,"Segoe UI",Inter,sans-serif;
-      border:1px solid oklch(0.92 0.004 286.3);box-shadow:0 4px 12px oklch(0 0 0 / 0.12)}
-    #grace-tools a{color:oklch(0.511 0.23 277);text-decoration:none;font-weight:650}
-    #grace-tools span{display:inline-flex;color:oklch(0.511 0.23 277);background:oklch(0.958 0.02 279.9);border-radius:2rem;padding:2px 8px;font-size:12px}
+      border-radius:16px;padding:9px 14px;background:var(--card);color:var(--foreground);font:13px/1.4 var(--font-sans);
+      border:1px solid var(--border);box-shadow:var(--shadow-md)}
+    #grace-tools a{color:var(--muted-foreground);text-decoration:none;font-weight:650}
+    #grace-tools a[aria-current]{color:var(--primary)}
+    #grace-tools span{display:inline-flex;color:var(--primary)}
     [aria-disabled=true],button:disabled{cursor:not-allowed!important}
     button[aria-pressed=true][data-post-id]{color:oklch(0.527 0.137 150.1)!important;background:oklch(0.96 0.02 159.8)!important;border-radius:8px}
     button.ig-icon-btn,.fb-action-btn{background:none;border:0}
@@ -144,8 +143,7 @@ export function gracePage(site: Site, articles: readonly Article[], entries: Ent
     @media(max-width:700px){
       html{scroll-padding-bottom:120px}
       ytd-rich-grid-renderer{grid-template-columns:minmax(0,1fr)}
-      body{padding-bottom:115px!important}#grace-tools{gap:6px 12px;bottom:0;font-size:12px}
-      #grace-tools strong{width:100%;text-align:center}#grace-tools span{font-size:11px}}
+      body{padding-bottom:115px!important}#grace-tools{gap:6px 12px;bottom:0;font-size:12px}}
     </style>`;
   const shell = row.html.replaceAll('data-view-bind=""', () => bind)
     .replace("</head>", () => style + "</head>")

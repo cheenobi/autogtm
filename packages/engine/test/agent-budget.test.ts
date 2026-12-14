@@ -1,5 +1,5 @@
 // spec/engine/index.md, "Story: Coordinate parallel agents"
-// spec/engine/marketingPolicy.md, "Story: Budget model use and contacts"
+// spec/engine/marketingPolicy.md, "Story: Budget agents, models and contacts"
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";

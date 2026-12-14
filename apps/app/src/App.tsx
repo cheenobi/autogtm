@@ -83,7 +83,7 @@ export function App({ runtime, greeted }: AppProps) {
   return (
     <>
     <header className="border-b border-border bg-card">
-      <div className="mx-auto flex min-h-18 w-[min(73rem,92%)] items-center gap-2 text-xl font-bold tracking-tight">
+      <div className="mx-auto flex min-h-18 w-[min(73rem,92%)] items-center gap-2 text-xl font-[760] tracking-[-.055em]">
         <svg aria-hidden viewBox="0 0 36 32" width="36" height="32" fill="currentColor" className="text-primary">
           <path d="M0 29 15 3h7L7 29zm11 0 13-22 4 7-9 15zm12 0 7-12 6 12z" />
         </svg>

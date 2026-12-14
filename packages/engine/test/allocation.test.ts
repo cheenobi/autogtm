@@ -1,6 +1,6 @@
 // spec/engine/index.md, "Story: Measure acquisition"
+// spec/engine/index.md, "Size a trial budget from mature, independent results"
 // spec/engine/marketingPolicy.md, "Story: Cap payouts and deals"
-// spec/engine/marketingPolicy.md, "Story: Keep brands, videos and reports safe"
 import { expect, onTestFinished, test } from "vitest";
 import { adResults } from "../src/ad-results.ts";
 import { allocation } from "../src/allocation.ts";

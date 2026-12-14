@@ -124,7 +124,7 @@ const attributes = S.Struct({
   categories: opt(S.NullOr(S.Struct({ commitment: nullable }))),
 });
 
-// spec/engine/index.md, "Keep the same watched posting private across revisions"
+// spec/engine/index.md, "An excluded posting stays excluded and keeps its opening across revisions"
 function screeningText(row: typeof posting.Type) {
   const location = typeof row.location === "string" ? row.location : row.location?.name;
   return [row.title, row.text, row.content, row.descriptionPlain, row.descriptionHtml, row.description,
@@ -151,7 +151,7 @@ export function jobContext(value: unknown, screen?: JobScreen) {
 const evidence = S.Struct({ source: field, fact: field, observedOn: field });
 const finding = S.Struct({ ...evidence.fields, confirmed: flag });
 const event = S.Struct({ ...evidence.fields, on: field });
-// spec/engine/index.md, "Compare a named board watch only against its last complete reading"
+// spec/engine/index.md, "A board watch compares only complete readings"
 export function beforeApplicationDeadline(value: string | null | undefined, at: number) {
   const deadline = typeof value === "string" ? Date.parse(value) : 0;
   return Number.isFinite(deadline) && vacancyOpen(value !== undefined, typeof value === "string", deadline, at);

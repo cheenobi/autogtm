@@ -51,7 +51,7 @@ function initiate<T>(workspace:Workspace, verify:()=>void, send:()=>Promise<T>) 
 type Stage = NonNullable<Action["providerStage"]>;
 type Rehearsal = {originHash?:string; snapshot?:()=>unknown};
 
-// spec/engine/index.md, "Verify YouTube uploads and TikTok creator inbox publications"
+// spec/engine/index.md, "YouTube and TikTok publications are confirmed by exact provider status"
 const commitment = S.String.check(S.isPattern(/^[a-f0-9]{64}$/));
 
 function uploadCommitment(workspace:Workspace, row:Action) {

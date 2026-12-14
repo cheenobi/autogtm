@@ -1,6 +1,6 @@
 // spec/engine/index.md, "Story: Enrich a contact"
 import { Schema as S } from "effect";
-import { apolloEmployer, freshObservation, matchAllowed } from "../gen/engine.ts";
+import { freshObservation, matchAllowed, matchEmployer } from "../gen/engine.ts";
 import { apolloEnrich, apolloFilters, apolloSearch, startApolloEmulator, validApolloId, type ApolloCandidate } from "./apollo.ts";
 import { canonical, day, excluded, isSuppressed, linkAliases } from "./contacts.ts";
 import { fingerprint, type Ledger, parse, requireThat } from "./ledger.ts";
@@ -28,7 +28,7 @@ function profiles(person: ApolloCandidate) {
 function agrees(prior: typeof selection.Type, person: ApolloCandidate) {
   const identity = !prior.row.linkedin || !person.linkedin || canonical("linkedin", prior.row.linkedin) === canonical("linkedin", person.linkedin);
   const filtered = !prior.domains?.length || prior.domains.includes(person.domain);
-  return apolloEmployer(company(prior.row.company), company(person.company), prior.row.domain, person.domain,
+  return matchEmployer(company(prior.row.company), company(person.company), prior.row.domain, person.domain,
     identity && filtered && prior.row.id === person.id);
 }
 

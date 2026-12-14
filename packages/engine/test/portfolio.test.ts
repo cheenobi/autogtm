@@ -1,11 +1,11 @@
-// spec/engine/index.md, "Story: Coordinate parallel agents"
+// spec/engine/index.md, "Story: Work the operator agenda"
 // spec/engine/index.md, "See which products need attention in a workspace"
 // spec/engine/index.md, "Story: Freeze and isolate products"
 // spec/engine/index.md, "Story: Qualify a deal"
 // spec/engine/index.md, "Story: Attribute replies and honor opt-outs"
 // spec/engine/index.md, "Story: Measure acquisition"
 import { execFile } from "node:child_process";
-import { existsSync, mkdtempSync, readFileSync, rmSync, statSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -14,7 +14,7 @@ import { chromium } from "playwright";
 import { expect, onTestFinished, test } from "vitest";
 import { reserve } from "../src/dispatch.ts";
 import { Workspace } from "../src/engine.ts";
-import { portfolio } from "../src/portfolio.ts";
+import { portfolio, renderPortfolio } from "../src/portfolio.ts";
 
 const brief = {
   name: "Private Studio", url: "https://studio.example/", description: "Private working description",
@@ -74,7 +74,14 @@ test("prioritizes frozen products and receipts while protecting the rest of the 
     expect(value).not.toMatch(/private[- ](studio|reviewer|account|sender|campaign|flight|post|working|message|research|reason)|studio\.example/iu);
     expect(value).not.toContain(fingerprint);
   }
-  const scoped = join(dir, "selected.html");
+  for (const product of ["alpha", "beta", "zeta"]) {
+    const dashboard = readFileSync(join(dir, product + ".html"), "utf8");
+    expect(html).toContain(`<a href="${product}.html">${product}</a>`);
+    expect(dashboard).toContain('<a class="brand" href="summary.html"');
+  }
+  expect(JSON.parse(stdout)).toMatchObject({ dashboards: ["zeta", "beta", "alpha"].map(product => join(dir, product + ".html")) });
+  const scoped = join(dir, "selected", "selected.html");
+  mkdirSync(join(dir, "selected"));
   const selected = await run('{"products":["alpha"]}', "--out", scoped);
   expect(JSON.parse(selected.stdout)).toMatchObject({ selection: "selected", counts: { products: 1, receipts: 0, safety: 0 } });
   expect(selected.stdout).not.toMatch(/beta|zeta/u);
@@ -90,6 +97,19 @@ test("prioritizes frozen products and receipts while protecting the rest of the 
     expect(locked.rows.map(row => row.product)).toEqual(["alpha", "beta", "zeta"]);
     expect(locked.rows.every(row => row.locked && row.paused && row.next?.group === "safety")).toBe(true);
     expect(locked.counts).toEqual({ products: 3, paused: 3, safety: 3, receipts: 1 });
+    const browser = await chromium.launch({ headless: true });
+    try {
+      const page = await browser.newPage({ offline: true });
+      await page.setContent(renderPortfolio(locked));
+      const rows = page.getByRole("list", { name: "Review queue" }).locator(":scope > li");
+      expect(await rows.count()).toBe(3);
+      for (const row of await rows.all()) {
+        const state = row.getByText("Locked", { exact: true });
+        expect(await state.isVisible()).toBe(true);
+        expect(await state.getAttribute("data-quint")).toBe("operational");
+        expect(await row.getByRole("img", { name: "Safety", exact: true }).getAttribute("title")).toContain("Workspace locked");
+      }
+    } finally { await browser.close(); }
   } finally { replay.close(); }
 }, 60_000);
 
@@ -112,27 +132,36 @@ test.each(["running CLI", "prototype"])("%s workspace overview reads offline at 
       page.on("console", message => { if (message.type() === "error") errors.push(message.text()); });
       await page.goto(url);
       const main = page.getByRole("main", { name: "Workspace overview", exact: true }).and(page.locator(
-        `[data-story='spec/engine/index.md, "Story: Coordinate parallel agents"'][data-quint="portfolioPriority"]`));
+        `[data-story='spec/engine/index.md, "Story: Work the operator agenda"'][data-quint="portfolioPriority"]`));
       expect(await main.isVisible()).toBe(true);
       expect(await main.getByRole("img", { name: "Simulation", exact: true }).isVisible()).toBe(true);
       const queue = main.getByRole("list", { name: "Review queue" }).locator(":scope > li");
       expect(await queue.count()).toBe(proto ? 5 : 3);
       const first = queue.first();
       expect(await first.innerText()).toContain(proto ? "summit-compute" : "zeta");
-      const state = first.getByText("Paused", { exact: true });
+      expect(await first.getByRole("link", { name: proto ? "summit-compute" : "zeta", exact: true }).getAttribute("href")).toBe(proto ? "campaign.html" : "zeta.html");
+      const state = first.getByText(proto ? "Locked" : "Paused", { exact: true });
       expect(await state.isVisible()).toBe(true);
       expect(await state.getAttribute("data-story")).toBe('spec/engine/index.md, "Story: Freeze and isolate products"');
       expect(await state.getAttribute("data-quint")).toBe("operational");
-      for (const [table, story, action] of [["Progress", "Qualify a deal", "pipelineHistory"],
-        ["Outreach", "Attribute replies and honor opt-outs", "humanReply"], ["Money in USD", "Measure acquisition", "capCharge"]]) {
+      for (const [table, story, action] of [["Pipeline", "Qualify a deal", "pipelineHistory"],
+        ["Outreach", "Attribute replies and honor opt-outs", "humanReply"], ["Spend & revenue", "Measure acquisition", "capCharge"]]) {
         const section = main.locator("section").filter({ has: page.getByRole("table", { name: table, exact: true }) });
         expect(await section.getAttribute("data-story")).toBe(`spec/engine/index.md, "Story: ${story}"`);
         expect(await section.getAttribute("data-quint")).toBe(action);
       }
       expect(await first.getByRole("img", { name: "1 safety check", exact: true }).isVisible()).toBe(true);
-      expect(await first.getByTitle("Product paused. Review the pause before assigning or releasing work.", { exact: true }).innerText()).toBe("Safety");
+      expect(await first.getByRole("img", { name: "Safety", exact: true }).getAttribute("title")).toBe(proto
+        ? "Workspace locked. Check the operator's freeze and keep all outbound work paused."
+        : "Product paused. Review the pause before assigning or releasing work.");
+      const receipts = queue.nth(1);
+      expect(await receipts.innerText()).toContain(proto ? "fieldwork-seed" : "beta");
+      expect(await receipts.getByRole("img", { name: "1 receipt", exact: true }).isVisible()).toBe(true);
+      expect(await receipts.getByRole("img", { name: "Receipts", exact: true }).getAttribute("title")).toMatch(/receipt/iu);
+      expect(await receipts.getByRole("img", { name: "Active", exact: true }).getAttribute("data-quint")).toBe("operational");
+      expect(await main.getByRole("region", { name: "Receipts", exact: true }).getByText("1", { exact: true }).isVisible()).toBe(true);
       expect(await main.getByRole("table", { name: "Outreach" }).innerText()).toContain("Unknown");
-      if (proto) expect(await main.getByRole("table", { name: "Money in USD" }).innerText()).toContain("$450.00");
+      if (proto) expect(await main.getByRole("table", { name: "Spend & revenue" }).innerText()).toContain("$450.00");
       expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
       expect(errors).toEqual([]);
       await page.close();

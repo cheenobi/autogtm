@@ -87,7 +87,7 @@ it("prepares an editable private packet from the watched example, then hands off
   await expect(application(w, product, input)).rejects.toThrow(/application history/);
 }, 60_000);
 
-// spec/engine/index.md, "Keep the same watched posting private across revisions"
+// spec/engine/index.md, "An excluded posting stays excluded and keeps its opening across revisions"
 // spec/engine/index.md, "Story: Plan a launch"
 it.each(["scoped", "legacy"])("retains the %s application when a Greenhouse posting moves to a new site", async kind => {
   const key = "seeker";
@@ -145,7 +145,7 @@ async function rescanPosting(posting: string, title: string, deadline?: string) 
   return opening;
 }
 
-// spec/engine/index.md, "Prepare a private application from a watched opening"
+// spec/engine/index.md, "A posting change is recorded on the same opening only after the applicant's review"
 it("reconciles a moved research posting once after exact applicant review and preserves the saved evidence and history", async () => {
   const initial = (await application(w, product, input)).opportunity;
   if (!initial) throw new Error("Expected a research proposal");
@@ -210,7 +210,7 @@ it("reconciles a moved research posting once after exact applicant review and pr
   expect(await control.state()).toEqual(reads);
 }, 60_000);
 
-// spec/engine/index.md, "Keep the same watched posting private across revisions"
+// spec/engine/index.md, "An excluded posting stays excluded and keeps its opening across revisions"
 it("refuses an unbound legacy board, a URL from another board and a different applicant's replacement approval", async () => {
   const initial = (await application(w, product, input)).opportunity;
   if (!initial) throw new Error("Expected a research proposal");
@@ -237,7 +237,7 @@ it("refuses an unbound legacy board, a URL from another board and a different ap
   }
 }, 60_000);
 
-// spec/engine/index.md, "Compare a named board watch only against its last complete reading"
+// spec/engine/index.md, "A board watch compares only complete readings"
 it("rechecks deadline equality after selection and before applicant acknowledgement, even on the same day", async () => {
   w.run(product, "advance", { milliseconds: 1 });
   w.run(product, "advance", { milliseconds: day - w.now() % day + 9 * 3_600_000 });
@@ -269,7 +269,7 @@ it("rechecks deadline equality after selection and before applicant acknowledgem
   expect(w.store.verify()).toEqual(before);
 }, 60_000);
 
-// spec/engine/index.md, "Prepare a private application from a watched opening"
+// spec/engine/index.md, "A posting change is recorded on the same opening only after the applicant's review"
 it("requires review when only a deadline changes and keeps the tighter cutoff after a later extension", async () => {
   w.run(product, "advance", { milliseconds: day - w.now() % day + 8 * 3_600_000 });
   await jobWatch(w, product, scan);
@@ -299,7 +299,7 @@ it("requires review when only a deadline changes and keeps the tighter cutoff af
   expect(w.tables(product).qualifications.list()).toHaveLength(3);
 }, 60_000);
 
-// spec/engine/index.md, "Prepare a private application from a watched opening"
+// spec/engine/index.md, "A posting change is recorded on the same opening only after the applicant's review"
 it("keeps a reconciled posting unqualified until a separate review even when new attestations arrive during preview", async () => {
   const proposal = (await application(w, product, input)).opportunity;
   if (!proposal) throw new Error("Expected a proposal");
@@ -319,7 +319,7 @@ it("keeps a reconciled posting unqualified until a separate review even when new
   expect(w.run(product, "opportunity", { ...proposal, details: saved.details })).toMatchObject({ row: { ready: true, revision: 3 } });
 }, 60_000);
 
-// spec/engine/index.md, "Prepare a private application from a watched opening"
+// spec/engine/index.md, "A posting change is recorded on the same opening only after the applicant's review"
 it("never erases a saved deadline when the employer moves a role without restating its cutoff", async () => {
   w.run(product, "advance", { milliseconds: 1 });
   w.run(product, "advance", { milliseconds: day - w.now() % day + 9 * 3_600_000 });
@@ -391,7 +391,7 @@ it("keeps a gap explicit and declines unsourced, mismatched, protected or person
   await expect(application(w, product, input)).rejects.toThrow(/attestation/);
 }, 60_000);
 
-// spec/engine/index.md, "Keep the same watched posting private across revisions"
+// spec/engine/index.md, "An excluded posting stays excluded and keeps its opening across revisions"
 it("accepts provider identifiers and gh_jid but withholds private posting and application URLs before selection", async () => {
   const control = createEmulatorControlClient(server.origin);
   const uuid = "12345678-b3b5-4889-a8f9-123456789012";

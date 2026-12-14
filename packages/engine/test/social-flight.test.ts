@@ -243,7 +243,7 @@ test.each([
   verify();
 });
 
-// spec/engine/index.md, "Verify YouTube uploads and TikTok creator inbox publications"
+// spec/engine/index.md, "YouTube and TikTok publications are confirmed by exact provider status"
 async function creatorPublish(origin:string, channel:"youtube"|"tiktok", receipt:string) {
   const response = await fetch(origin+"/_rehearsal/publish",{method:"POST",redirect:"error",
     headers:{"content-type":"application/json",authorization:"Bearer rehearsal-"+channel},body:JSON.stringify({receipt})});
@@ -253,7 +253,7 @@ async function creatorPublish(origin:string, channel:"youtube"|"tiktok", receipt
 }
 
 // spec/engine/index.md, "Story: Publish social posts"
-// spec/engine/index.md, "Verify YouTube uploads and TikTok creator inbox publications"
+// spec/engine/index.md, "YouTube and TikTok publications are confirmed by exact provider status"
 test.each([
   ["youtube",false],["youtube",true],["tiktok",false],["tiktok",true],
 ] as const)("reopens an interrupted %s upload after expiry with manual uncertainty %s and reads the same publication once",async (channel,manual) => {
@@ -320,7 +320,7 @@ test.each([
     ["POST /v2/post/publish/inbox/video/init/","PUT /video/","POST /_rehearsal/publish"]);
 });
 
-// spec/engine/index.md, "Verify YouTube uploads and TikTok creator inbox publications"
+// spec/engine/index.md, "YouTube and TikTok publications are confirmed by exact provider status"
 test.each(["uploaded-published","processed-published","processed-pending","wrong-owner","wrong-video",
   "wrong-visibility","wrong-request","wrong-bytes","stale","read-auth"])(
   "uses the independent YouTube read for an immediate %s response",async scenario => {
@@ -351,7 +351,7 @@ test.each(["uploaded-published","processed-published","processed-pending","wrong
   },
 );
 
-// spec/engine/index.md, "Verify YouTube uploads and TikTok creator inbox publications"
+// spec/engine/index.md, "YouTube and TikTok publications are confirmed by exact provider status"
 test("retains only the TikTok inbox ID when initialization omits the upload address",async () => {
   const {primary,service,send,tables} = await setup("tiktok",{upload:"missing-address"});
   const requests:string[] = [];
@@ -366,7 +366,7 @@ test("retains only the TikTok inbox ID when initialization omits the upload addr
   expect(tables.samples.list()).toHaveLength(0);
 });
 
-// spec/engine/index.md, "Verify YouTube uploads and TikTok creator inbox publications"
+// spec/engine/index.md, "YouTube and TikTok publications are confirmed by exact provider status"
 test.each(["wrong-request","wrong-bytes","stale","ambiguous"])("refuses a %s TikTok post after inbox completion",async scenario => {
   const {primary,service,send,tables} = await setup("tiktok",{upload:scenario});
   const {action} = await send();
@@ -377,7 +377,7 @@ test.each(["wrong-request","wrong-bytes","stale","ambiguous"])("refuses a %s Tik
   expect(tables.samples.list()).toHaveLength(0);
 });
 
-// spec/engine/index.md, "Verify YouTube uploads and TikTok creator inbox publications"
+// spec/engine/index.md, "YouTube and TikTok publications are confirmed by exact provider status"
 test.each(["youtube","tiktok"] as const)("records a late %s acknowledgement without reclaiming an expired uncertain action",async channel => {
   const {primary,send,change,tables,service} = await setup(channel);
   const youtube = channel === "youtube";
@@ -456,7 +456,7 @@ test("distinguishes a failed Instagram status read from a published Reel missing
   }
 });
 
-// spec/engine/index.md, "Triage owner exports without dispatching a response"
+// spec/engine/index.md, "Triage covers only a confirmed, receipted post from a complete export"
 test("a lost X create acknowledgement can only bind the reviewed post with the original video key",async () => {
   const {primary,send,service,run,args,tables} = await setup("x",{x:"lost-post"});
   const {action} = await send();
@@ -479,7 +479,7 @@ test("a lost X create acknowledgement can only bind the reviewed post with the o
   verify();
 });
 
-// spec/engine/index.md, "Triage owner exports without dispatching a response"
+// spec/engine/index.md, "Triage covers only a confirmed, receipted post from a complete export"
 test("a separately uploaded X original requires a digest attestation and remains trackable under its observed key",async () => {
   const {primary,change,service,send,args,tables} = await setup("x");
   const held = interrupt(service.origin,"GET /2/media/upload",() => change("pause",reason));

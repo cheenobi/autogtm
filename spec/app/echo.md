@@ -1,9 +1,6 @@
 # Echo
 
-After a greeting, the visitor can ask for a reply. The page requests
-`/echo/0.json` without credentials or a referrer, retries a lost answer once,
-then offers **Try again**. The network may also repeat and reorder copies
-(`std/net`).
+After a greeting, the visitor can ask for a reply without sending the name.
 
 ## Story: Hear back
 
@@ -51,9 +48,6 @@ pure def lawTheServerSaysSomething(id: int): bool = reply(id) != ""
 ```
 
 ### The network loses or repeats a copy, or delivers it and the page hears the server's answer
-
-The simulator loses a copy three times as often as anything else, so hellos
-are often sent again.
 
 ```quint
 pure def canLose(e: Echo, i: int): bool = N::has(e.net, i)

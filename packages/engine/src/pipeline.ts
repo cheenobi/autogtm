@@ -1,5 +1,7 @@
 // spec/engine/index.md, "Story: Qualify a deal"
-// spec/engine/index.md, "Inspect pipeline progress from stored opportunities"
+// spec/engine/index.md, "A pipeline history starts at research and keeps every revision in order"
+// spec/engine/index.md, "Pipeline movement and dates come from the stored stage"
+// spec/engine/index.md, "Only confirmed, receipted outcomes carry pipeline value"
 import { Schema as S } from "effect";
 import {
   pipelineCredit, pipelineDate, pipelineHistory, pipelineMovement, pipelineStart, pipelineValue, pipelineWindow, responseBps,

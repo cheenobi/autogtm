@@ -10,8 +10,5 @@ export function handoff(action: BrowserAction): { url: string; instructions: str
   const error = validateAction(action);
   const destination = surfaces.get(action.channel);
   if (error || !destination) throw new Error(error ?? "Unknown channel");
-  const instructions = action.channel === "hackernews" || action.channel === "craigslist"
-    ? destination.instructions
-    : `${destination.instructions} Verify the signed-in account. Stop at any challenge. Record the provider receipt only after you complete the action yourself.`;
-  return { url: destination.url, instructions };
+  return { url: destination.url, instructions: destination.instructions };
 }

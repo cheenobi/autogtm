@@ -628,6 +628,7 @@ it("rechecks permission for discovery hops and rejects a superseded research bat
 // spec/engine/index.md, "Story: Prepare campaign drafts"
 // spec/engine/index.md, "Story: Coordinate parallel agents"
 // spec/engine/index.md, "Story: Review an action before release"
+// spec/engine/index.md, "Retire redirected sources and missing claims"
 it("retires each redirected source, keeps dated captures intact and holds the original campaign across reopen", async () => {
   const dir = mkdtempSync(join(tmpdir(), "research-campaign-"));
   const file = join(dir, "workspace.sqlite");

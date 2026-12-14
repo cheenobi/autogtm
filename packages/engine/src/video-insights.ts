@@ -215,7 +215,7 @@ export function videoInsights(w: Workspace, productId: string, value: unknown = 
     const pending = rows.map(item => {
       const { values: cells, ...binding } = item;
       const candidate = candidates.get(item.actionId);
-      // spec/engine/index.md, "Require provider confirmation for Page Reel insight imports"
+      // spec/engine/index.md, "Only a provider-confirmed Page Reel imports insights"
       if (channel === "facebook") {
         const attempt = tables.pageReels.attempts.find(item.actionId);
         requireThat(pageReelInsightImport(candidate?.target.channel === "facebook", !!attempt?.localAttestation),

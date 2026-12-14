@@ -139,7 +139,8 @@ function deviceAccess(tables: Tables, account: Account, deviceId: string | undef
   return { free: handsetFree(held, busy, blocked), used, self, utc, level };
 }
 
-// spec/engine/index.md, "Story: Coordinate parallel agents"
+// spec/engine/index.md, "Story: Lease a healthy account"
+// spec/engine/index.md, "Check the placement device before offering a handoff"
 export function devicePreflight(tables: Tables, account: Account, at: number, pending: ReadonlySet<string>) {
   const leased = !!holder(tables, account.id, at);
   if (!account.device && !leased) return;
@@ -149,6 +150,8 @@ export function devicePreflight(tables: Tables, account: Account, at: number, pe
   } catch { return "device-held"; }
 }
 
+// spec/engine/index.md, "Story: Lease a healthy account"
+// spec/engine/index.md, "A leased device is rechecked at execution"
 export function deviceObservation(tables: Tables, account: Account, data: typeof reading.Type, at: number, claimed: boolean) {
   const current = holder(tables, account.id, at);
   requireThat(current, "Device execution requires a current lease and reading");

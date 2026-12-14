@@ -30,7 +30,7 @@ const release = S.Struct({
 });
 type Snapshot = ReturnType<Tables["simulation"]["find"]>;
 export type PageReelTransport = {origin:string} | {scenario:PageReelsScenario};
-export type PageReelResult = {
+type PageReelResult = {
   action:Action; state:"confirmed"|"uncertain"; text:string; metrics:PageReelMetrics;
 };
 
@@ -152,7 +152,7 @@ async function response<T>(res:IncomingMessage, schema:S.Decoder<T>, path:string
   return parse(schema,value);
 }
 
-// spec/engine/index.md, "Bound each Page Reel request and distinguish missing proof from conflicting identity"
+// spec/engine/index.md, "A Page Reel request fits its time budget, and only a different identity conflicts"
 function connection(token:string, local?:string) {
   let remaining:((writing:boolean)=>number)|undefined;
   function bindFlight(w:Workspace, claim:Action, startedAt:number) {

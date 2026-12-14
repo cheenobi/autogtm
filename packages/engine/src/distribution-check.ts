@@ -4,7 +4,7 @@ import { revisionHash } from "./revisions.ts";
 // spec/engine/index.md, "Story: Review an action before release"
 import { isIP } from "node:net";
 import { Schema as S } from "effect";
-import { allocationSlot, distributionPermitted, placementReadiness, placementRequired, initial, sameAccount } from "../gen/engine.ts";
+import { trialSlot, distributionPermitted, placementReadiness, placementRequired, initial, sameAccount } from "../gen/engine.ts";
 import { maxPlatformReportRisk } from "../gen/engine__marketingPolicy.ts";
 import { evidence, uncited } from "./agents.ts";
 import { checkAsset } from "./assets.ts";
@@ -73,7 +73,7 @@ export function distributionUsage(others: Action[], at: number) {
 export function distributionCapacity(used: Action[], account: { id: string; dailyCap: number }) {
   const rows = used.filter(row => row.packet.accountId === account.id);
   const outstanding = rows.some(reserved);
-  return { count: rows.length, outstanding, open: allocationSlot(outstanding, rows.length, account.dailyCap) };
+  return { count: rows.length, outstanding, open: trialSlot(outstanding, rows.length, account.dailyCap) };
 }
 
 export function distributionSource(packet: Packet) {
@@ -318,8 +318,8 @@ export function reviewDistribution(tables: Tables, productId: string, plan: Dist
   return { preview, actionId, settings, prepared, holds, required, sources, cost: { ...cost, pendingCents } };
 }
 
-// spec/engine/index.md, "Story: Coordinate parallel agents"
-// spec/engine/index.md, "Story: Measure acquisition"
+// spec/engine/index.md, "Story: Review an action before release"
+// spec/engine/index.md, "Check the current placement before suggesting release"
 export function placementCheck(tables: Tables, packet: Packet, plan: DistributionPlan, at: number,
   recorded?: string, actions?: Action[]) {
   const { prepared, holds } = reviewDistribution(tables, packet.productId, plan, at, packet.id, actions);

@@ -1,6 +1,6 @@
 // spec/engine/index.md, "Story: Rehearse the plan offline"
 // spec/engine/index.md, "Story: Coordinate parallel agents"
-// spec/engine/marketingPolicy.md, "Story: Budget model use and contacts"
+// spec/engine/marketingPolicy.md, "Story: Budget agents, models and contacts"
 // spec/engine/index.md, "Story: Plan a launch"
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -44,7 +44,7 @@ test("keeps the paid pilot fixture separate from the three launch plans", async 
   const plans: unknown = JSON.parse((await execute(process.execPath, [runner], { env: {}, encoding: "utf8" })).stdout);
   expect(plans).toMatchObject({
     summary: { tasks: 101, outputs: 204, assignedChannels: 18, missingSuccessMetrics: ["field-notes"],
-      publicReferenceSites: 9, sitesWithPublicElements: 5, renderedPageStates: 19, graceViews: 32, websitesVerified: 0,
+      publicReferenceSites: 9, sitesWithPublicElements: 5, renderedPageStates: 19, graceViews: 32,
       clientExchanges: 206, directProbes: 11, applicationExchanges: 33, failureScenarios: 19 },
     exampleTargets: {
       synthetic: true, capacity: { days: 14, minimumTotal: 2000, requiredDaily: 143, maximumEmails: 140, minimumDays: 200, atCurrentWarmup: 5, accountCeiling: 112 },

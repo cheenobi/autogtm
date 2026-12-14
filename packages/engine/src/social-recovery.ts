@@ -87,7 +87,7 @@ export async function readSocial(workspace:Workspace, productId:string, value:un
     const reviewer = "reviewer" in input ? input.reviewer : "provider verification";
     if (pending) {
       requireThat(pendingPublication(current,at),"Another execution holds this action");
-      // spec/engine/index.md, "Recover a publication with independent evidence"
+      // spec/engine/index.md, "A publication recovers only on an exact provider readback"
       const photo = !!packet.imageUrl && current.providerStage === "candidate" && receipt.endsWith(":media:"+published);
       requireThat(socialRecoveryProof(packet.channel,!!packet.assetHash && !!packet.original,
         !!packet.videoUrl && !!packet.assetHash && current.providerStage !== "upload",photo),

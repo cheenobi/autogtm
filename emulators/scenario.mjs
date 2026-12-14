@@ -125,7 +125,7 @@ async function invoke(product, command, input, home, env) {
   return { output: JSON.parse(out) };
 }
 
-export async function runScenario(path) {
+async function runScenario(path) {
   const { product, steps } = read(parse(path));
   const home = mkdtempSync(join(tmpdir(), "autogtm-scenario-"));
   let services;

@@ -337,7 +337,7 @@ test("reconciles a pending upload only after the provider confirms publication a
   expect(action.state.phase).toBe("Uncertain");
   expect(tables.accounts.get("social").takeover).toBe(false);
   expect(action.pendingReceipt).toMatch(/^upload:/);
-  // spec/engine/index.md, "Verify YouTube uploads and TikTok creator inbox publications"
+  // spec/engine/index.md, "YouTube and TikTok publications are confirmed by exact provider status"
   for (const evidence of [action.pendingReceipt?.slice(7),"Reviewed in Studio"]) {
     expect(() => run("reconcile",{id:post.id,reviewer,outcome:"confirmed",evidence})).toThrow();
   }
@@ -488,7 +488,7 @@ test.each([
   expect(result.action.state.phase).toBe("Uncertain");
   const next = new Workspace(file);
   try {
-    // spec/engine/index.md, "Verify YouTube uploads and TikTok creator inbox publications"
+    // spec/engine/index.md, "YouTube and TikTok publications are confirmed by exact provider status"
     const tables = next.tables(id);
     const pending = tables.actions.get(item.id);
     expect(pending.pendingReceipt).toMatch(channel === "youtube" ? /^upload:[A-Za-z0-9_-]{11}$/ : /^inbox:v_inbox_file~/);

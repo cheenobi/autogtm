@@ -1,5 +1,5 @@
 // spec/engine/index.md, "Story: Plan a launch"
-// spec/engine/index.md, "Preview a first campaign from a short offer"
+// spec/engine/index.md, "A launch kit proposes one unarmed pilot campaign"
 import { execFile } from "node:child_process";
 import { mkdtempSync, readFileSync, readdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";

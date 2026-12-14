@@ -5,9 +5,8 @@ import { type brief, compose, edit } from "./effectcraft-scene.ts";
 import { parse, requireThat } from "./ledger.ts";
 
 export type VideoBrief = typeof brief.Type;
-export type VideoEdit = { project: VideoProject; changes: typeof edit.Type["changes"] };
-export type VideoProject = ReturnType<typeof nativeProject>;
-export type VideoRender = Awaited<ReturnType<typeof exportMovie>>;
+type VideoProject = ReturnType<typeof nativeProject>;
+type VideoRender = Awaited<ReturnType<typeof exportMovie>>;
 
 export function makeVideo(value: unknown): VideoProject {
   return nativeProject(compose(value));

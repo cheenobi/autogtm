@@ -233,8 +233,8 @@ test("keeps manually reconciled provider text out of the export selector", async
   expect(triage()).toMatchObject({total:1,items:[{selection:{postId:"weekend"}}]});
 });
 
-// spec/engine/index.md, "Identify the execution route and evidence for each action"
-// spec/engine/index.md, "Triage owner exports without dispatching a response"
+// spec/engine/index.md, "Label each action's evidence"
+// spec/engine/index.md, "Triage covers only a confirmed, receipted post from a complete export"
 test("a successful X lookup of different copy by the same account never certifies operator evidence", async () => {
   const {w,file,run,tables,triage,post} = await setup();
   const service = await startSocialEmulator();
@@ -283,8 +283,8 @@ test("a successful X lookup of different copy by the same account never certifie
   } finally { next.close(); }
 });
 
-// spec/engine/index.md, "Identify the execution route and evidence for each action"
-// spec/engine/index.md, "Triage owner exports without dispatching a response"
+// spec/engine/index.md, "Label each action's evidence"
+// spec/engine/index.md, "Triage covers only a confirmed, receipted post from a complete export"
 test("older metrics promotions remain unrecorded through later observations, reopen and erasure", async () => {
   const {w,file,run,tables,triage,selection} = await setup();
   const key = {id:"weekend"};
@@ -326,7 +326,7 @@ test("older metrics promotions remain unrecorded through later observations, reo
   } finally { next.close(); }
 });
 
-// spec/engine/index.md, "Recover a publication with independent evidence"
+// spec/engine/index.md, "A publication recovers only on an exact provider readback"
 test("a legacy unresolved X text ID cannot settle a post from counts and author alone", async () => {
   const {w,tables,run,triage} = await setup();
   const key = {id:"weekend"};

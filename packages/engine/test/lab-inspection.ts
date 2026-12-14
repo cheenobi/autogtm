@@ -1,11 +1,11 @@
 // spec/engine/index.md, "Story: Rehearse the plan offline"
 import { execFile } from "node:child_process";
-import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import { gzipSync } from "node:zlib";
 import { Schema as S } from "effect";
 import { chromium } from "playwright";
+import { prototype } from "../src/html-kit.ts";
 import { reportPage } from "../src/lab-report.ts";
 
 const execute = promisify(execFile);
@@ -28,8 +28,8 @@ export async function inspection(pages: string) {
   const agents = await run("workers");
   const delivery = await run("scenario", [file("examples/launch/qa.json")]);
   const measurement = await run("scenario", [file("examples/launch/qa-measurement.json")]);
-  const data = { plan: reportPage(), pages, api, agents, delivery, measurement };
+  const data = { plan: reportPage().replace(/<section id="http"[\s\S]*?<\/section>/, ""), pages, api, agents, delivery, measurement };
   const payload = gzipSync(JSON.stringify(data)).toString("base64");
-  const template = readFileSync(new URL("prototype/inspection.html", root), "utf8");
+  const template = prototype("inspection").html;
   return template.replace('id="payload"></script>', 'id="payload">' + payload + "</script>");
 }

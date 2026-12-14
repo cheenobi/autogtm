@@ -108,7 +108,7 @@ function largeClip() {
   return Buffer.concat([fixture,box("moov",box("trak",box("mdia",handler))),box("mdat",Buffer.alloc(1048576,42))]);
 }
 
-// spec/engine/index.md, "Bound each Page Reel request and distinguish missing proof from conflicting identity"
+// spec/engine/index.md, "A Page Reel request fits its time budget, and only a different identity conflicts"
 it.each([false,true])("gives every real request a fresh deadline and scales only the binary upload (large clip %s)",async large => {
   const service = await provider("success");
   const {job,advance} = studio(large ? largeClip() : fixture);
@@ -182,7 +182,7 @@ it("sends no bytes when only the settlement margin remains and never resumes the
   expect(service.requests()).toMatchObject({starts:1,uploads:0,finishes:0,lookups:0,insights:0});
 });
 
-// spec/engine/index.md, "Resolve a missing Page Reel acknowledgement without replay"
+// spec/engine/index.md, "A missing Page Reel acknowledgement never replays the Reel"
 it("keeps a pre-finish checkpoint readable when the provider has the upload but no description",async () => {
   const service = await provider("unfinished");
   const {job,advance,restart,run} = studio();
@@ -220,7 +220,7 @@ it("retains an acknowledged finish if the flight expires before the first audit 
   expect(service.requests()).toEqual({...once,accounts:4,lookups:1,insights:1});
 });
 
-// spec/engine/index.md, "Bound each Page Reel request and distinguish missing proof from conflicting identity"
+// spec/engine/index.md, "A Page Reel request fits its time budget, and only a different identity conflicts"
 it("waits through processing and a published read with no caption, then confirms only a complete private read",async () => {
   const {job,tables,restart,approve} = studio();
   const sent = await job.send({scenario:"caption-later"});
@@ -333,7 +333,7 @@ it("keeps the original receipt, time and sample when the published identity chan
 });
 
 // spec/engine/index.md, "Story: Produce videos"
-// spec/engine/index.md, "Require provider confirmation for Page Reel insight imports"
+// spec/engine/index.md, "Only a provider-confirmed Page Reel imports insights"
 it("refuses the whole export for an attested lost finish and accepts only the separate provider-confirmed video",async () => {
   const service = await provider("lost-finish-processing");
   const {job,operator,tables,restart,advance,approve,run} = studio();

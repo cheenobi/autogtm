@@ -1,4 +1,4 @@
-// spec/engine/index.md, "Story: Coordinate parallel agents"
+// spec/engine/index.md, "Story: Work the operator agenda"
 import { Schema as S } from "effect";
 import { cycleAdmission, cycleCanContinue, selectedPost } from "../gen/engine.ts";
 import { checkAgentBudget, workerAssignment } from "./agent-budget.ts";
@@ -114,7 +114,7 @@ async function perform(w:Workspace, input:Plan, step:Step, check:()=>void) {
       else held++;
     }
   } else if (step === "pages" && pages) {
-    // spec/engine/index.md, "Recheck every public request and retire redirected sources"
+    // spec/engine/index.md, "Recheck every public read"
     if (!pages.urls.every(validResearchUrl)) return {name:step,completed,held:pages.urls.length};
     const observed = await w.research(productId,pages);
     completed = observed.filter(row => row.usable).length;

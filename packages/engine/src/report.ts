@@ -264,7 +264,7 @@ export function snapshot(tables: Tables, productId: string, at: number, simulate
       ...opportunities.map(row => ({ company: row.id, segment: row.motion, score: row.ready ? 100 : 0,
         stage: row.stage, nextStep: row.review.nextStep })),
     ],
-    // spec/engine/index.md, "Identify the execution route and evidence for each action"
+    // spec/engine/index.md, "Label each action's evidence"
     actions: all.map(row => {
       const { packet, state } = row;
       return { id: packet.id, channel: packet.channel, campaign: packet.campaign, kind: packet.kind, phase: state.phase,

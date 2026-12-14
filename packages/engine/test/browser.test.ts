@@ -6,6 +6,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { promisify } from "node:util";
 import { createServer } from "node:http";
 import { once } from "node:events";
+import { Schema as S } from "effect";
 import { chromium } from "playwright";
 import { createEmulatorControlClient } from "vibestack/emulate";
 import { expect, onTestFinished, test } from "vitest";
@@ -215,6 +216,12 @@ async function twinOrigin() {
   return server.origin;
 }
 
+const twinItem = { id: S.String, url: S.String, prompt: S.String };
+const twinReport = S.Struct({
+  readOnly: S.Array(S.Struct(twinItem)),
+  tasks: S.Array(S.Struct({ ...twinItem, instruction: S.String, completed: S.Boolean, requiresConfirmation: S.Boolean })),
+});
+
 async function runTwins(origin: string, options: { run: string; sites?: string[]; browse?: boolean }) {
   const main = fileURLToPath(new URL("../src/main.ts", import.meta.url));
   return promisify(execFile)(process.execPath, [main, "twins", JSON.stringify(options)], {
@@ -271,7 +278,22 @@ test.runIf(process.env.VIBESTACK_EMULATORS_DIR)("checks all seventeen websites i
     "instacart", "uber", "taskrabbit", "wikipedia", "google", "cloudflare", "gmail", "gcal"];
   const { stdout } = await runTwins(origin, { run, sites, browse: true });
   const report: unknown = JSON.parse(stdout);
-  expect(report).toMatchObject({ run, verified: sites, readOnly: [{ id: "craigslist" }] });
+  expect(report).toMatchObject({ run, origin, verified: sites, readOnly: [{ id: "craigslist" }] });
+  const { tasks, readOnly } = S.decodeUnknownSync(twinReport)(report);
+  const local = new Map([
+    ["tiktok", "Play Night sky in 15 seconds, then pause it."],
+    ["spotify", "Add Moonlit Avenue to a playlist named Late night."],
+    ["google", "Open the Lantern Observatory visitor information result."],
+  ]);
+  expect(readOnly[0]?.prompt).toContain("read-only research");
+  expect(tasks.map(task => task.id)).toEqual(sites.filter(site => site !== "craigslist"));
+  for (const item of [...tasks, ...readOnly]) expect(new URL(item.url).origin).toBe(origin);
+  for (const task of tasks) {
+    const localOnly = local.get(task.id) === task.instruction;
+    expect(task.completed).toBe(false);
+    expect(task.requiresConfirmation, task.id).toBe(!localOnly);
+    expect(task.prompt.includes("Ask the user for approval before the final action."), task.id).toBe(!localOnly);
+  }
   for (const site of sites) {
     const url = new URL("/api/" + site + "/state?run=" + run, origin);
     const response = await fetch(url, { redirect: "error" });

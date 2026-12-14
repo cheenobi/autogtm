@@ -1,9 +1,9 @@
 // spec/engine/index.md, "Story: Measure acquisition"
+// spec/engine/index.md, "Size a trial budget from mature, independent results"
 // spec/engine/marketingPolicy.md, "Story: Cap payouts and deals"
-// spec/engine/marketingPolicy.md, "Story: Keep brands, videos and reports safe"
 import { Schema as S } from "effect";
 import {
-  allocationAssessment, allocationEvidence, allocationFloor, allocationGoal, allocationMature, allocationShare, allocationStopReady, allocationTrial,
+  trialAssessment, trialBudget, trialEvidence, trialFloor, trialGoal, trialMature, trialShare, trialStopReady,
   outcomeEligible, outcomeSource, outcomeValue,
 } from "../gen/engine.ts";
 import { banditMaxStepDeltaBps, banditStepDeltaAllowed, maxPlatformReportRisk, queuePressurePaused } from "../gen/engine__marketingPolicy.ts";
@@ -58,7 +58,7 @@ function firstParty(w: Workspace, productId: string, tables: Tables, actions: Ac
         !!action.reviewedBy && !!action.receipt, !!action.erased, action.verifiedAt ?? 0, row.at, now);
     const plan = packet.kind === "ad" ? distributionSource(packet)?.plan : undefined;
     const launch = plan && "begins" in plan ? plan.begins : 0;
-    if (allocationEvidence(!!valid, row.at, launch, emptyThrough.get(row.actionId) ?? 0)) verified.add(row.id);
+    if (trialEvidence(!!valid, row.at, launch, emptyThrough.get(row.actionId) ?? 0)) verified.add(row.id);
     else if (row.originalId) {
       const subject = tables.results.find(row.originalId)?.subject;
       if (subject) disputed.add(subject);
@@ -84,7 +84,7 @@ function firstParty(w: Workspace, productId: string, tables: Tables, actions: Ac
       const prior = first.get(item.subject);
       if (!item.valid || prior?.conflict) holds.add("attribution-conflict");
       if (!prior || !item.valid || prior.conflict || prior.campaign !== campaign || prior.channel !== channel) continue;
-      if (allocationMature(item.at, now)) acquired.add(item.subject);
+      if (trialMature(item.at, now)) acquired.add(item.subject);
       else pending.add(item.subject);
     }
     for (const key of acquired) pending.delete(key);
@@ -118,7 +118,7 @@ export function allocation(w: Workspace, productId: string, value: unknown) {
     if (!headroomCents || !limits.perTask) holds.add("budget-exhausted");
     if (!channels.length) holds.add("no-paid-ad-channels");
     if (!health.allowed) holds.add("campaign-policy");
-    if (!allocationStopReady(health.contactedCount, health.stoppedCount)) holds.add("stop-risk");
+    if (!trialStopReady(health.contactedCount, health.stoppedCount)) holds.add("stop-risk");
     if ((health.attestedCpaCents ?? 0) > health.targetCpaCents) holds.add("reported-cpa-above-target");
     if (queuePressurePaused(restrictedLine(tables), drafts.filter(row => row.created < now - day).length,
       drafts.length, 100, actions.filter(reserved).length, 20)) holds.add("queue-pressure");
@@ -132,7 +132,7 @@ export function allocation(w: Workspace, productId: string, value: unknown) {
     const experiments = experimentSummary(w, productId).experiments;
     const credit = firstParty(w, productId, tables, actions, now, brief.target?.id ?? brief.motion ?? "product");
     const goals = new Set<string>();
-    const shareCeilingBps = allocationShare(channels.length, banditMaxStepDeltaBps);
+    const shareCeilingBps = trialShare(channels.length, banditMaxStepDeltaBps);
     const sliceCents = Number(BigInt(headroomCents) * BigInt(shareCeilingBps) / 10000n);
     if (channels.length && headroomCents && !sliceCents) holds.add("sub-cent-trial");
     const arms = channels.map(channel => {
@@ -181,11 +181,11 @@ export function allocation(w: Workspace, productId: string, value: unknown) {
           return [];
         }
         if (!invoice.totalCents || !prior.impressions) issues.add("zero-cost-or-delivery");
-        if (!allocationMature(stop.stoppedAt, now)) issues.add("immature-placement");
+        if (!trialMature(stop.stoppedAt, now)) issues.add("immature-placement");
         return [{ cents: invoice.totalCents, impressions: prior.impressions }];
       });
       const goal = objectives.size === 1 ? [...objectives][0] : "";
-      if (confirmed.length && !allocationGoal(goal, audience?.successMetric ?? "")) issues.add("acquisition-goal-required");
+      if (confirmed.length && !trialGoal(goal, audience?.successMetric ?? "")) issues.add("acquisition-goal-required");
       const evidence = confirmed.length > 0 && settled.length === confirmed.length;
       const subjects = credit(campaign, channel, new Set(confirmed.map(row => row.packet.id)), goal, issues);
       const spentCents = evidence ? sum(settled.map(row => row.cents)) : null;
@@ -193,7 +193,7 @@ export function allocation(w: Workspace, productId: string, value: unknown) {
       const acquired = evidence ? subjects.acquired : null;
       const cpaCents = spentCents && acquired ? up(spentCents, acquired) : null;
       if (evidence) {
-        const cause = allocationAssessment(impressions ?? 0, health.minCpaExposures, spentCents ?? 0,
+        const cause = trialAssessment(impressions ?? 0, health.minCpaExposures, spentCents ?? 0,
           subjects.acquired, cpaCents ?? 0, health.targetCpaCents, health.maxCpaCents);
         if (cause !== "review") issues.add(cause);
       }
@@ -203,8 +203,8 @@ export function allocation(w: Workspace, productId: string, value: unknown) {
     });
     if (goals.size > 1) holds.add("mixed-objectives");
     const proposals = arms.map(({ largest, ...arm }) => {
-      const bound = allocationTrial(!holds.size && !arm.issues.length, sliceCents, limits.perTask, largest);
-      const trialCents = allocationFloor(arm.channel, bound) ? bound : 0;
+      const bound = trialBudget(!holds.size && !arm.issues.length, sliceCents, limits.perTask, largest);
+      const trialCents = trialFloor(arm.channel, bound) ? bound : 0;
       if (bound && !trialCents) arm.issues.push("below-placement-minimum");
       const trialBps = trialCents ? up(trialCents, headroomCents, 10000) : 0;
       requireThat(banditStepDeltaAllowed(0, trialBps, banditMaxStepDeltaBps), "Review the incremental step bound");

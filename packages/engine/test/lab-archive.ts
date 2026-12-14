@@ -1,14 +1,14 @@
 // spec/engine/index.md, "Story: Rehearse the plan offline"
 import { createHash } from "node:crypto";
-import { readFileSync } from "node:fs";
 import { gzipSync } from "node:zlib";
 import type { APIRequestContext } from "playwright";
+import { prototype } from "../src/html-kit.ts";
 import type { LabDocument } from "../src/lab.ts";
 import { feeds, landings, launchSites, sites } from "../src/lab-catalog.ts";
 import { graceDetails } from "../src/lab-grace-pages.ts";
 import { sourceDetails } from "../src/lab-reference.ts";
 
-const template = readFileSync(new URL("../../../prototype/pages.html", import.meta.url), "utf8");
+const template = prototype("pages").html;
 const digest = (bytes: string | Buffer) => createHash("sha256").update(bytes).digest("hex");
 const scope = new Map([...launchSites, ...sites]);
 type Snapshot = LabDocument & { site: string; sha256: string };

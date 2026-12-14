@@ -1,4 +1,4 @@
-// spec/engine/index.md, "Story: Coordinate parallel agents"
+// spec/engine/index.md, "Story: Work the operator agenda"
 // spec/engine/index.md, "Story: Publish social posts"
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -91,7 +91,7 @@ test("rejects altered or unapproved actions, implicit external sharing, other pr
   expect(tables.actions.get(item.id).state.attempts).toBe(0);
 });
 
-// spec/engine/index.md, "Recheck every public request and retire redirected sources"
+// spec/engine/index.md, "Recheck every public read"
 test("stops a run at an unavailable public source and never tries the later publication", async () => {
   const {run,tables,invoke,select,preview} = setup();
   const item = select("later");

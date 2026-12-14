@@ -135,7 +135,7 @@
   }
 }
 
-:root { --gutter: clamp(1rem, 2.2vw, 1.75rem); --space: clamp(1rem, 1.7vw, 1.375rem); --radius-panel: calc(var(--radius) * 2) }
+:root { --gutter: clamp(1rem, 2.2vw, 1.75rem); --space: clamp(1rem, 1.7vw, 1.375rem); --radius-panel: 1rem }
 * { box-sizing: border-box; min-width: 0 }
 body { margin: 0; background: var(--background); color: var(--foreground); font: .9rem/1.5 var(--font-sans); font-variant-numeric: tabular-nums; overflow-wrap: anywhere }
 h1, h2, h3, p, ul, ol, dl, dd { margin: 0 }
@@ -143,8 +143,9 @@ svg { flex: none; display: block }
 code, pre, kbd, samp, .mono { font-family: var(--font-mono) }
 code, pre { font-size: .8rem }
 [hidden] { display: none !important }
-:focus-visible { outline: 3px solid var(--ring); outline-offset: 2px }
-[title] { cursor: help }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap }
+:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px }
+[title]:not(a, button, summary, label, select, input) { cursor: help }
 .wrap { width: min(73rem, 92%); margin-inline: auto }
 header { background: var(--card); border-bottom: 1px solid var(--border) }
 header .wrap { display: flex; flex-wrap: wrap; align-items: center; gap: 0 clamp(1.25rem, 4vw, 4rem); min-height: 4.5rem }
@@ -154,9 +155,12 @@ header nav { display: flex; flex-wrap: wrap; gap: 0 clamp(.875rem, 2.1vw, 2rem) 
 header nav :is(a, button) { display: flex; align-items: center; gap: .4rem; min-height: 2.75rem; padding: 0; border: 0; border-radius: 0; background: none; color: var(--muted-foreground); font: inherit; font-size: .875rem; font-weight: 550; text-decoration: none; cursor: pointer }
 header nav :is(a:hover, [aria-current], [aria-pressed="true"]) { color: var(--primary) }
 header nav [aria-pressed="true"] { box-shadow: inset 0 -2px var(--primary) }
+@media (max-width: 48rem) { header nav { order: 1; width: 100%; justify-content: space-between } }
 h1 { font-size: clamp(1.875rem, 3.5vw, 2.5rem); letter-spacing: -.05em; line-height: 1.15; font-weight: 710 }
 h2 { display: flex; align-items: center; gap: .625rem; font-size: 1.0625rem; font-weight: 660; letter-spacing: -.025em }
 h2 svg { width: 1.25rem; height: 1.25rem; color: var(--primary) }
+h3 { font-size: .9375rem; font-weight: 620; letter-spacing: -.02em }
+dt { color: var(--muted-foreground); font-size: .8125rem; font-weight: 500 }
 main { display: grid; gap: var(--space); padding-block: var(--space) }
 section { scroll-margin-top: 1rem }
 .panel { background: var(--card); border: 1px solid var(--border); border-radius: var(--radius-panel); box-shadow: var(--shadow-sm) }
@@ -169,6 +173,7 @@ section { scroll-margin-top: 1rem }
 .pill.muted { background: var(--muted); color: var(--muted-foreground) }
 :is(.pill, .info, .n) svg { width: 1rem; height: 1rem }
 .dot { display: inline-block; width: .6rem; height: .6rem; border-radius: 50%; background: currentColor }
+.dot.ok { color: var(--ok) } .dot.warn { color: var(--warn) } .dot.bad { color: var(--destructive) }
 .quiet { color: var(--muted-foreground); font-size: .8125rem }
 .info { display: inline-flex; color: var(--muted-foreground) }
 .n { display: inline-flex; align-items: center; gap: .3rem; color: var(--muted-foreground); font-weight: 620 }
@@ -198,27 +203,27 @@ iframe { margin: auto; background: var(--card) }
 iframe[data-size=mobile] { width: 390px; height: 844px } iframe[data-size=desktop] { width: 1344px; height: 870px }
 pre { padding: 1.25rem; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.6; background: var(--background) }
 #hash { font-size: .75rem }
-@media (max-width: 760px) { form { grid-template-columns: 1fr 1fr } form select:nth-child(-n+2) { grid-column: 1 / -1 } }
+@media (max-width: 48rem) { form { grid-template-columns: 1fr 1fr } form select:nth-child(-n+2) { grid-column: 1 / -1 } }
 </style>
 </head>
 <body>
 <header><div class="wrap">
 <div class="brand"><svg aria-hidden="true" viewBox="0 0 36 32" width="36" height="32" fill="currentColor"><path d="M0 29 15 3h7L7 29zm11 0 13-22 4 7-9 15zm12 0 7-12 6 12z"/></svg>AutoGTM</div>
 </div></header>
-<main class="wrap" data-story='spec/engine/index.md, "Story: Rehearse the plan offline"' data-quint="labCommit">
+<main class="wrap" data-story='spec/engine/index.md, "Story: Rehearse the plan offline"'>
 <div class="heading"><h1>Browser archive</h1><span id="counts" role="status" class="quiet">Opening…</span></div>
 <form>
-<select id="site" aria-label="Workspace" title="Workspace" data-story='spec/engine/index.md, "Story: Rehearse the plan offline"' data-quint="labCommit"></select>
-<select id="page" aria-label="Captured page" title="Captured page" data-story='spec/engine/index.md, "Story: Rehearse the plan offline"' data-quint="labCommit"></select>
-<select id="view" aria-label="Inspect" title="Inspect" data-story='spec/engine/index.md, "Story: Rehearse the plan offline"' data-quint="labCommit">
+<select id="site" aria-label="Workspace" title="Workspace" data-story='spec/engine/index.md, "Story: Rehearse the plan offline"'></select>
+<select id="page" aria-label="Captured page" title="Captured page" data-story='spec/engine/index.md, "Story: Rehearse the plan offline"'></select>
+<select id="view" aria-label="Inspect" title="Inspect" data-story='spec/engine/index.md, "Story: Rehearse the plan offline"'>
 <option value="preview">Rendered page</option><option value="source">HTML response</option><option value="tags">Tags and controls</option><option value="text">Page text</option>
 </select>
-<select id="device" aria-label="Preview size" title="Preview size" data-story='spec/engine/index.md, "Story: Rehearse the plan offline"' data-quint="labCommit">
+<select id="device" aria-label="Preview size" title="Preview size" data-story='spec/engine/index.md, "Story: Rehearse the plan offline"'>
 <option value="auto">Fit to window</option><option value="mobile">390 × 844</option><option value="desktop">1344 × 870</option>
 </select>
 </form>
 <section class="panel" aria-label="Captured response">
-<div class="line"><span class="pill" id="code"></span><b id="path" class="mono"></b><span class="pill" id="source"></span><span class="quiet" id="size"></span></div>
+<div class="line"><span class="pill" id="code"></span><b id="path" class="mono"></b><span class="info" id="source" role="img" aria-label="Source" title=""><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z M12 16v-4 M12 8h.01"/></svg></span><span class="quiet" id="size"></span></div>
 <div id="viewport"><iframe title="Read only page" sandbox="" referrerpolicy="no-referrer"></iframe></div>
 <pre hidden tabindex="0"></pre>
 </section>
@@ -276,7 +281,7 @@ function setup({ workspaces, pages, media }) {
     const reference = workspace.reference;
     const pageHash = dom.querySelector("[data-reference]")?.getAttribute("data-reference");
     const capture = reference?.pages.find(view => view.sha256 === pageHash);
-    $("source").textContent = capture ? reference.evidence + " · " + reference.date : workspace.source;
+    $("source").title = capture ? reference.evidence + " · " + reference.date : workspace.source;
     $("device").disabled = mode.value !== "preview";
     preview.hidden = mode.value !== "preview";
     code.hidden = !preview.hidden;

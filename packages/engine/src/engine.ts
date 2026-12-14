@@ -146,6 +146,7 @@ export class Workspace {
       }
     };
     const key = this.researchKey(row.url, origin);
+    // spec/engine/index.md, "Retire redirected sources and missing claims"
     const retired = [...new Set(row.redirectedFrom)].filter(url => researchSuperseded(origin === "page", url, row.url));
     archive(key);
     for (const url of retired) archive(fingerprint(url));

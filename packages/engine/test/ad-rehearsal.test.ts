@@ -160,6 +160,7 @@ test("a CLI ad rehearsal keeps estimates out of booked spend and accepts reviewe
   expect(tables.results.list()).toEqual([]);
 }, 90_000);
 
+// spec/engine/index.md, "Check the current placement before suggesting release"
 test("the private checklist and agenda surface the same launch, budget, evidence and expiry gates as reservation", () => {
   const { w, run, select, approve, reserveNow, advance, report, pending, begins, ends, attest, authority, tables } = setup();
   const location = { command: "distribution", input: {}, pointer: "/actions/0" };

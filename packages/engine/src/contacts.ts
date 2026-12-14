@@ -16,7 +16,7 @@ const messaging = new Set([...postal, ...noSolicitation, "facebook", "threads", 
   "pinterest", "mastodon", "github", "newsletter", "community", "producthunt", "tiktok"]);
 const address = /^[^\s@,;<>]+@[a-z0-9.-]+\.[a-z]{2,}$/i;
 
-// spec/engine/marketingPolicy.md, "Story: Budget model use and contacts"
+// spec/engine/marketingPolicy.md, "Story: Budget agents, models and contacts"
 export function restrictedLine(tables: Tables) {
   return tables.accounts.list().some(account => messaging.has(account.channel) && (account.suspended || account.takeover));
 }

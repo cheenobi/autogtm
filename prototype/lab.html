@@ -134,7 +134,7 @@
   }
 }
 
-:root { --gutter: clamp(1rem, 2.2vw, 1.75rem); --space: clamp(1rem, 1.7vw, 1.375rem); --radius-panel: calc(var(--radius) * 2) }
+:root { --gutter: clamp(1rem, 2.2vw, 1.75rem); --space: clamp(1rem, 1.7vw, 1.375rem); --radius-panel: 1rem }
 * { box-sizing: border-box; min-width: 0 }
 body { margin: 0; background: var(--background); color: var(--foreground); font: .9rem/1.5 var(--font-sans); font-variant-numeric: tabular-nums; overflow-wrap: anywhere }
 h1, h2, h3, p, ul, ol, dl, dd { margin: 0 }
@@ -142,8 +142,9 @@ svg { flex: none; display: block }
 code, pre, kbd, samp, .mono { font-family: var(--font-mono) }
 code, pre { font-size: .8rem }
 [hidden] { display: none !important }
-:focus-visible { outline: 3px solid var(--ring); outline-offset: 2px }
-[title] { cursor: help }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap }
+:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px }
+[title]:not(a, button, summary, label, select, input) { cursor: help }
 .wrap { width: min(73rem, 92%); margin-inline: auto }
 header { background: var(--card); border-bottom: 1px solid var(--border) }
 header .wrap { display: flex; flex-wrap: wrap; align-items: center; gap: 0 clamp(1.25rem, 4vw, 4rem); min-height: 4.5rem }
@@ -153,9 +154,12 @@ header nav { display: flex; flex-wrap: wrap; gap: 0 clamp(.875rem, 2.1vw, 2rem) 
 header nav :is(a, button) { display: flex; align-items: center; gap: .4rem; min-height: 2.75rem; padding: 0; border: 0; border-radius: 0; background: none; color: var(--muted-foreground); font: inherit; font-size: .875rem; font-weight: 550; text-decoration: none; cursor: pointer }
 header nav :is(a:hover, [aria-current], [aria-pressed="true"]) { color: var(--primary) }
 header nav [aria-pressed="true"] { box-shadow: inset 0 -2px var(--primary) }
+@media (max-width: 48rem) { header nav { order: 1; width: 100%; justify-content: space-between } }
 h1 { font-size: clamp(1.875rem, 3.5vw, 2.5rem); letter-spacing: -.05em; line-height: 1.15; font-weight: 710 }
 h2 { display: flex; align-items: center; gap: .625rem; font-size: 1.0625rem; font-weight: 660; letter-spacing: -.025em }
 h2 svg { width: 1.25rem; height: 1.25rem; color: var(--primary) }
+h3 { font-size: .9375rem; font-weight: 620; letter-spacing: -.02em }
+dt { color: var(--muted-foreground); font-size: .8125rem; font-weight: 500 }
 main { display: grid; gap: var(--space); padding-block: var(--space) }
 section { scroll-margin-top: 1rem }
 .panel { background: var(--card); border: 1px solid var(--border); border-radius: var(--radius-panel); box-shadow: var(--shadow-sm) }
@@ -168,6 +172,7 @@ section { scroll-margin-top: 1rem }
 .pill.muted { background: var(--muted); color: var(--muted-foreground) }
 :is(.pill, .info, .n) svg { width: 1rem; height: 1rem }
 .dot { display: inline-block; width: .6rem; height: .6rem; border-radius: 50%; background: currentColor }
+.dot.ok { color: var(--ok) } .dot.warn { color: var(--warn) } .dot.bad { color: var(--destructive) }
 .quiet { color: var(--muted-foreground); font-size: .8125rem }
 .info { display: inline-flex; color: var(--muted-foreground) }
 .n { display: inline-flex; align-items: center; gap: .3rem; color: var(--muted-foreground); font-weight: 620 }
@@ -186,6 +191,23 @@ th, td { border-top: 1px solid var(--border); padding: .75rem .6rem }
 th { background: var(--background); color: var(--muted-foreground); font-size: .75rem; font-weight: 600 }
 .panel > table tr > :first-child { padding-left: var(--gutter) }
 .panel > table tr > :last-child { padding-right: var(--gutter) }
+.panel:has(table) { container-type: inline-size }
+td[data-label]::before { content: attr(data-label); display: none; margin-bottom: .15rem; color: var(--muted-foreground); font-size: .75rem; font-weight: 600; overflow-wrap: normal }
+.empty { border-top: 1px solid var(--border); padding: 1.25rem var(--gutter); color: var(--muted-foreground); font-size: .8125rem }
+.measure { display: flex; align-items: center; justify-content: flex-end; gap: .8rem }
+.measure .bar { width: clamp(3rem, 8cqi, 6rem); background: var(--accent) }
+.measure b { min-width: 3ch }
+@container (max-width: 44rem) {
+  .panel table:has(td[data-label]), .panel table:has(td[data-label]) > tbody { display: block }
+  .panel table:has(td[data-label]) > thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%) }
+  .panel table:has(td[data-label]) > tbody > tr { display: grid; grid-template-columns: repeat(auto-fill, minmax(6rem, 1fr)); gap: .75rem 1rem; padding-block: .9rem; border-top: 1px solid var(--border) }
+  .panel > table:has(td[data-label]) > tbody > tr { padding-inline: var(--gutter) }
+  .panel table:has(td[data-label]) > tbody > tr > :nth-child(n) { width: auto; padding: 0; border: 0; background: none; text-align: left }
+  .panel table:has(td[data-label]) > tbody > tr > :first-child { grid-column: 1 / -1 }
+  td[data-label]::before { display: block }
+  .panel > table .measure { display: grid; justify-content: start; gap: .35rem }
+  .panel > table .measure .bar { order: 1; width: 100%; max-width: 5rem }
+}
 
 button, .button { display: inline-flex; align-items: center; justify-content: center; gap: .4rem; padding: .45rem .9rem; border: 1px solid var(--input); border-radius: var(--radius); background: var(--card); color: var(--foreground); font: inherit; font-weight: 600; text-decoration: none; cursor: pointer }
 :is(button, .button).primary { border-color: var(--primary); background: var(--primary); color: var(--primary-foreground) }
@@ -201,14 +223,13 @@ main a { color: var(--primary); text-underline-offset: 3px }
 a.pill, .card, .button { text-decoration: none }
 main :is(h1, h2, h3, p) { margin-block: .3rem .7rem }
 h2:not(:has(> svg)) { display: block }
-h3 { font-size: 1rem }
 nav, .row { display: flex; align-items: center; gap: .6rem; flex-wrap: wrap }
 small { color: var(--muted-foreground); font-size: .8125rem }
 :is(aside, article, .sheet, details, fieldset) { background: var(--card); border: 1px solid var(--border); border-radius: var(--radius-panel); padding: var(--space); margin-block: .5rem }
 summary { cursor: pointer; font-weight: 600 }
 summary + * { margin-top: .75rem }
 button[type=submit] { border-color: var(--primary); background: var(--primary); color: var(--primary-foreground) }
-:is(nav, .row form:not(:first-child)) button[type=submit] { background: var(--card); color: var(--foreground); border-color: var(--border) }
+nav button[type=submit], button.secondary { background: var(--card); color: var(--foreground); border-color: var(--border) }
 a.pill:hover, .card:hover { box-shadow: inset 0 0 0 1px var(--primary) }
 label { display: grid; gap: .35rem; margin-block: .75rem; font-weight: 600 }
 input, textarea, select { font-weight: 400 }
@@ -219,11 +240,9 @@ output { font-family: var(--font-mono); font-size: .87rem; line-height: 1.45 }
 img, video { width: 100%; height: auto; border-radius: var(--radius) }
 .copy { white-space: pre-wrap }
 .narrow { width: 100%; max-width: 40rem; justify-self: center }
-[role=status] { border-left: 4px solid var(--primary); padding-left: 1rem }
 main header { background: none; border: 0 }
 .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 15rem), 1fr)); gap: .75rem; margin-block: .75rem 1.5rem }
-.card { cursor: pointer; display: grid; grid-template-columns: auto 1fr; align-items: center; gap: .15rem .75rem; background: var(--card); border: 1px solid var(--border); border-radius: var(--radius-panel); padding: 1rem; color: inherit }
-.card svg { grid-row: span 2; width: 1.75rem; height: 1.75rem; color: var(--primary) }
+.card { cursor: pointer; display: block; background: var(--card); border: 1px solid var(--border); border-radius: var(--radius-panel); padding: 1rem; color: inherit }
 :is(.steps summary, .layout aside) svg { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round }
 .steps { display: grid; grid-template-columns: repeat(auto-fill, minmax(8rem, 1fr)); gap: .6rem }
 .steps details { padding: 0; margin: 0 }
@@ -231,14 +250,14 @@ main header { background: none; border: 0 }
 .steps summary { list-style: none; display: grid; justify-items: center; gap: .4rem; padding: .9rem .5rem; text-align: center; font-size: .8125rem; border-radius: var(--radius-panel) }
 .steps summary::-webkit-details-marker { display: none }
 .steps summary svg { width: 1.6rem; height: 1.6rem; color: var(--primary) }
-.steps details[open] > summary { display: flex; justify-content: flex-start; background: var(--accent); color: var(--primary); border-radius: var(--radius-panel) var(--radius-panel) 0 0 }
+.steps details[open] > summary { display: flex; justify-content: flex-start; background: color-mix(in oklch, var(--primary) 12%, var(--card)); color: var(--primary); border-radius: var(--radius-panel) var(--radius-panel) 0 0 }
 .steps details > :not(summary) { margin: .75rem var(--space) var(--space) }
 .alpha-page, .network-page, .walk-page { background: var(--card); border: 1px solid var(--border); border-radius: var(--radius-panel); padding: clamp(1rem, 4vw, 3rem) }
 .alpha-page .story { padding-block: 2rem; border-top: 1px solid var(--border); scroll-margin: 2rem }
 .alpha-page h1, .network-page h1, .walk-page h1 { font-size: clamp(2.2rem, 6vw, 4rem); line-height: 1.05 }
 .alpha-page h2 { font-size: clamp(1.6rem, 4vw, 2.75rem); line-height: 1.1 }
 .alpha-page em { color: var(--primary) }
-.alpha-page .kicker { font-weight: 650; color: var(--primary) }
+.alpha-page [aria-pressed=true] { background: var(--primary); color: var(--primary-foreground); border-color: var(--primary) }
 .alpha-page .story p { max-width: 36rem; font-size: 1.05rem }
 .alpha-page [aria-pressed=false] { background: var(--card); color: var(--foreground); border: 1px solid var(--border) }
 .network-page nav a, .network-page .mt-7 a { display: inline-flex; align-items: center; justify-content: center; min-height: 2.75rem; border-radius: var(--radius); border: 1px solid var(--border); padding: .55rem .75rem; text-decoration: none }
@@ -252,82 +271,135 @@ main header { background: none; border: 0 }
 #mail-rows .bog { font-weight: 700 }
 #mail-rows .y2 { color: var(--muted-foreground) }
 [data-event-id] { border-top: .3rem solid var(--warn) }
-.thread-view[data-channel=x] { --primary: #142435 }
-.thread-view[data-channel=github] { --primary: #1f663c }
-.thread-view[data-channel=discord] { --primary: #4940a8 }
 .thread-view > nav { padding: .6rem; background: var(--background); border-radius: var(--radius-panel); margin-bottom: 1rem }
 .thread-view form { margin-block: 1rem; padding: 1rem; background: var(--card); border: 1px solid var(--border); border-radius: var(--radius-panel) }
 .thread-search { display: flex; gap: .65rem; align-items: flex-end; flex-wrap: wrap }
 .thread-search label { flex: 1 1 9rem; margin: 0 }
 .thread-view textarea { min-height: 5rem }
-.thread-view [data-dm-id] blockquote { margin: 1rem 0 0 12%; background: var(--accent); border-radius: var(--radius-panel); padding: .8rem }
+.thread-view [data-dm-id] blockquote { margin: 1rem 0 0 12%; background: color-mix(in oklch, var(--primary) 12%, var(--card)); border-radius: var(--radius-panel); padding: .8rem }
 .thread-view ol { list-style: none; padding: 1rem 1.2rem; border-radius: var(--radius-panel); background: var(--foreground); color: var(--background) }
-.thread-view ol strong { color: var(--accent) }
+.thread-view ol strong { color: color-mix(in oklch, var(--primary) 12%, var(--card)) }
 .thread-view ol li { padding-block: .5rem }
-#sample-result:not(:target), #preview-review:not(:target) { display: none }
+</style>
+<style>:where(.lab){--font:system-ui,-apple-system,"Segoe UI",sans-serif;--mono:ui-monospace,Menlo,monospace;
+  --ink:var(--foreground,#1d2833);--muted:var(--muted-foreground,#5b6876);--line:var(--border,#dde2e8);--line-strong:#c8cfd7;--surface:var(--card,#fff);--canvas:var(--background,#f5f6f8);--sunken:#eef1f5;
+  --accent:var(--primary,#3357bb);--on-accent:#fff;
+  --success:#13804a;--success-soft:var(--ok-wash,#e2f5ea);--danger:#b3261e;--danger-soft:var(--destructive-wash,#fdecea);--warning:var(--warn,#9a5b00);--warning-soft:var(--warn-wash,#fff3d6);
+  --chrome:#142537;--on-chrome:#fff;--chrome-accent:#ade3ca;--focus:#d78313;
+  --cat-marketplace:#7c3aed;--cat-social:#2563eb;--cat-media:#dc2626;--cat-services:#0f766e;--cat-knowledge:#b45309;--cat-productivity:#0891b2;
+  --radius-sm:.4rem;--radius:.6rem;--radius-lg:1rem;--radius-pill:999px;
+  --space-1:.25rem;--space-2:.5rem;--space-3:.75rem;--space-4:1rem;--space-5:1.5rem;--space-6:2rem;--space-7:3rem;
+  --shadow-sm:0 1px 2px #1d283314;--shadow:0 4px 14px #1d28331f;--shadow-lg:0 14px 36px #1d283333;
+  --text-xs:.75rem;--text-sm:.875rem;--text-md:1rem;--text-lg:1.25rem;--text-xl:1.7rem;--text-2xl:clamp(2rem,4vw,2.75rem);--icon:1.125rem;--hit:2.5rem}
+.lab .icon{width:var(--icon);height:var(--icon);flex:none;vertical-align:-.2em}
+.lab :where(button,a,[role=button],h1,h2,h3,p,li,span,output,small,summary)>.icon:first-child{margin-inline-end:.45em}
+.lab :is(.icon-btn,.glyph,.stat,.state,[role=alert],.empty)>.icon{margin:0}
+.lab .icon-btn{display:inline-grid;place-items:center;width:var(--hit);height:var(--hit);padding:0;border:0;border-radius:var(--radius-pill);background:none;color:var(--muted);text-decoration:none;cursor:pointer}
+.lab .icon-btn:hover,.lab .icon-btn[aria-current]{color:var(--accent);background:color-mix(in srgb,var(--accent) 12%,transparent)}
+.lab .glyph{display:inline-grid;place-items:center;color:var(--muted);vertical-align:middle}
+.lab .sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+.lab .stat{display:inline-flex;align-items:center;gap:var(--space-1);margin:0;padding:var(--space-1) var(--space-3);border-radius:var(--radius-pill);background:var(--sunken);color:var(--ink);font-size:var(--text-sm);font-weight:650}
+.lab .stat.ok,.lab .state.confirmed{background:var(--success-soft);color:var(--success)}
+.lab .stat.warn,.lab .state:is(.pending,.draft,.uncertain){background:var(--warning-soft);color:var(--warning)}
+.lab .stat.bad,.lab .state:is(.rejected,.takeover),.lab [role=alert]{background:var(--danger-soft);color:var(--danger)}
+.lab :is(.state,[role=alert]){display:flex;align-items:center;gap:var(--space-2);padding:var(--space-2) var(--space-3);border-radius:var(--radius);font-weight:600}
+.lab .empty{display:flex;align-items:center;gap:var(--space-2);color:var(--muted)}
+.lab .row{display:flex;flex-wrap:wrap;gap:var(--space-2);align-items:center}
+.lab :is(.row,nav[aria-label=Workspace])>form{display:contents}
+.lab .pill{display:inline-flex;align-items:center;padding:var(--space-1) var(--space-3);border-radius:var(--radius-pill);background:color-mix(in srgb,var(--accent) 12%,transparent);color:var(--accent);font-weight:600;text-decoration:none}
+.lab nav[aria-label=Workspace]{display:flex;flex-wrap:wrap;gap:var(--space-1);align-items:center}
+.lab.access{display:grid;gap:var(--space-4);justify-items:center;text-align:center;max-width:24rem;margin:var(--space-6) auto;padding:var(--space-6);border:1px solid var(--line);border-radius:var(--radius-lg);background:var(--surface);box-shadow:var(--shadow)}
+.lab.access h1{display:grid;justify-items:center;gap:var(--space-3);margin:0;font-size:var(--text-xl)}
+.lab.access h1 .icon{width:3rem;height:3rem;margin:0;padding:var(--space-3);border-radius:var(--radius-pill);color:var(--accent);background:color-mix(in srgb,var(--accent) 12%,transparent);box-sizing:content-box}
+.lab.access .site{margin:0;color:var(--muted);font-weight:650}.lab.access .row{justify-content:center}.lab.access .scopes{display:flex;gap:var(--space-2);margin:0}
+.lab.access .scopes .glyph{width:var(--hit);height:var(--hit);border-radius:var(--radius-pill);background:var(--sunken)}
+.lab .secondary{background:var(--surface);color:var(--ink);box-shadow:inset 0 0 0 1px var(--line-strong)}
+.lab .brief h2{display:flex;align-items:center;font-size:var(--text-lg)}.lab .brief h2 .icon{color:var(--accent)}
+.lab .brief ul{margin:0 0 var(--space-4);padding:0;list-style:none;display:grid;gap:var(--space-2)}
+.lab .brief li{display:flex;align-items:baseline;gap:var(--space-2)}.lab .brief li::before{content:"";flex:none;width:.45rem;height:.45rem;border-radius:var(--radius-pill);background:var(--accent)}
+.lab .brief .metrics li::before{display:none}.lab .brief li>.icon{margin:0}.lab .brief .metrics .icon{color:var(--warning)}
+.lab .metric{display:grid;grid-template-columns:repeat(auto-fit,minmax(6rem,1fr));gap:var(--space-2);margin:var(--space-3) 0}
+.lab .metric div{padding:var(--space-2) var(--space-3);border-radius:var(--radius);background:var(--sunken)}.lab .metric dt{color:var(--muted);font-size:var(--text-xs)}.lab .metric dd{margin:0;font-size:var(--text-lg);font-weight:700}
+.lab meter{width:6rem;vertical-align:middle}
+.lab .layout{display:grid;grid-template-columns:minmax(0,1fr) 18rem;gap:var(--space-5);align-items:start}
+.lab .attachment{margin:var(--space-4) 0;overflow-wrap:anywhere}.lab .attachment :is(img,video){display:block;object-fit:contain;width:auto;max-height:23rem;margin:0 auto}.lab .attachment figcaption{display:flex;justify-content:center;gap:var(--space-2);margin:var(--space-2) auto;color:var(--muted);font-size:var(--text-sm)}
+.lab .attachment code{font:var(--text-xs)/1.4 var(--mono)}
+.instagram{--primary:#7e3254}.facebook{--primary:#1350a3}.youtube{--primary:#942727}
+.instagram article,.facebook .fb-card{max-width:34rem;margin:1rem auto}.facebook .fb-card{border:1px solid var(--line);border-radius:.8rem;background:var(--surface);padding:clamp(.85rem,2vw,1.25rem)}
+.ig-post-header{background:var(--surface);color:var(--ink)}.ig-post-header div{padding:0;display:block}.ig-handle-row a,.ig-handle-row a:visited,.fb-post-author-name a{color:var(--ink);font-weight:750;text-decoration:none}
+.ig-post-location,.fb-post-submeta,.yt-card-sub{color:var(--muted);font-size:.85rem}.ig-media-frame,.fb-post-media,.fb-post-body,.ig-likes-line,.ig-caption,.fb-action-bar,.ig-action-bar{margin:.8rem 0;overflow-wrap:anywhere}
+.ig-action-bar,.fb-reactions-row{display:flex;flex-wrap:wrap;justify-content:space-between;gap:.6rem}.ig-likes-line{font-weight:700}.fb-reactions-row{border-bottom:1px solid var(--line);padding-bottom:.6rem;color:var(--muted)}
+.fb-card textarea,.ig-comment-form textarea{min-height:3rem;border-radius:1.3rem}.lab blockquote{margin:1rem 0;border-left:2px solid var(--line);padding-left:1rem;overflow-wrap:anywhere}
+.youtube ytd-rich-item-renderer,.youtube ytd-comments,.youtube ytd-watch-flexy,.youtube ytd-watch-metadata{display:block}.youtube img{aspect-ratio:16/9}.yt-thumb-wrap{display:block;position:relative}.yt-duration-badge{display:inline-block;background:var(--ink);color:var(--surface);font-size:.8rem;padding:.2rem .4rem;border-radius:.3rem}
+.yt-thumb-wrap img+.yt-duration-badge{position:absolute;right:.5rem;bottom:1rem}.yt-card-meta{margin:1rem 0}.yt-card-sub{margin-bottom:.45rem}
+.lab [role=feed] button[aria-pressed]{display:inline-flex;align-items:center}.lab [role=feed] button[aria-pressed=false]{background:var(--surface);color:var(--accent);border-color:var(--line)}.lab [role=feed] button[aria-pressed=true] .icon{fill:currentColor}
+.fb-card h3,.ig-post h3{font-size:.9rem;font-weight:500}
+.lab .chat article{border-radius:var(--radius-lg) var(--radius-lg) var(--radius-lg) 0;background:var(--surface)}.lab .chat .outgoing{background:var(--success-soft);margin-left:var(--space-6)}
+.lab :is(.toolbar,.nav-pills){display:flex;gap:var(--space-2);align-items:center;flex-wrap:wrap}
+.lab #compose-host{padding-top:0;overflow:hidden}.lab #compose-host h2{background:color-mix(in srgb,var(--accent) 12%,transparent);padding:var(--space-3) var(--space-5);margin:0 calc(-1 * var(--space-5)) var(--space-4);color:var(--ink)}
+.lab #compose-host input[readonly]{background:var(--canvas)}.lab #compose-host textarea{min-height:13rem}.lab .meta{display:flex;flex-wrap:wrap;align-items:center;gap:var(--space-2);color:var(--muted)}
+.lab [data-event-id] time{display:inline-flex;align-items:center;color:var(--warning);font-weight:650;margin-bottom:1rem}
+yt-searchbox,yt-searchbox form{display:block}textarea[role=combobox]{min-height:3rem;resize:vertical}
+@media(max-width:760px){.lab .layout{display:block}}
 </style>
 </head>
 <body>
 <header><div class="wrap"><a class="brand" href="/" data-story='spec/engine/index.md, "Story: Rehearse the plan offline"' data-quint="labAccess"><svg aria-hidden="true" viewBox="0 0 36 32" width="36" height="32" fill="currentColor"><path d="M0 29 15 3h7L7 29zm11 0 13-22 4 7-9 15zm12 0 7-12 6 12z"/></svg>AutoGTM</a></div></header>
 <main class="wrap" data-story='spec/engine/index.md, "Story: Rehearse the plan offline"' data-quint="labAccess">
 <section class="lab">
-<h1>Meta Ads</h1>
+<h1>Campaign lab</h1>
 <div class="steps">
-<details><summary data-story='spec/engine/index.md, "Story: Rehearse the plan offline"' data-quint="labAccess"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8z M5 21a7 7 0 0 1 14 0"/></svg>Use fixture account</summary>
-<div class="steps"><details><summary data-story='spec/engine/index.md, "Story: Rehearse the plan offline"' data-quint="labCommit"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z"/></svg>Review fixture</summary>
-<p class="row"><span class="pill" title="Event">Saturday workshop</span><span class="pill" title="Audience">Brooklyn</span></p>
-<div class="steps"><details><summary data-story='spec/engine/index.md, "Story: Rehearse the plan offline"' data-quint="labCharge"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M20 8H5a2 2 0 0 1 0-4h12v4 M3 6v12a2 2 0 0 0 2 2h15V8 M21 12h-5a2 2 0 0 0 0 4h5z"/></svg>Preview checkout</summary>
-<p role="status" title="Test balance">500 cents</p>
-</details></div></details></div></details>
-<details><summary data-story='spec/engine/index.md, "Story: Rehearse the plan offline"' data-quint="labCommit"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 5h18v14H3z M3 6l9 7 9-7"/></svg>Preview mailbox</summary>
-<div class="mail-card"><table id="mail-rows" aria-label="inbox threads"><tbody><tr class="zA" role="row" data-legacy-thread-id="workshop">
-<td class="yW"><span email="mira@market.example">Mira Demo</span></td><td><span class="bog">Saturday market pilot</span></td><td class="xW">Now</td>
-</tr></tbody></table></div></details>
-<details><summary data-story='spec/engine/index.md, "Story: Rehearse the plan offline"' data-quint="labCommit"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 5h16v16H4z M4 10h16 M8 3v4 M16 3v4"/></svg>Preview registration</summary>
-<article data-event-id="workshop" data-audience="adult" data-vetted-all-ages="false"><h2>Saturday market walk</h2>
-<p class="row"><span class="pill" title="Seats">1 adult</span><span class="pill ok" title="Cancel">Cancel restores capacity</span></p></article></details>
-<details><summary data-story='spec/engine/index.md, "Story: Rehearse the plan offline"' data-quint="labCommit"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 20v-6h3v6z M11 20V4h3v16z M18 20V9h3v11z"/></svg>Preview outcome reporting</summary>
-<table aria-label="Alpha Phone enterprise evaluation"><tbody>
-<tr><th scope="row">Pilot plan delivered</th><td>0 meetings</td></tr>
-<tr><th scope="row">Meeting receipt</th><td>1 meeting</td></tr>
-</tbody></table></details>
-<details><summary data-story='spec/engine/index.md, "Story: Rehearse the plan offline"' data-quint="labCommit"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16z M13 7l4 4"/></svg>Preview item management</summary>
-<table aria-label="Item changes"><tbody>
-<tr><th scope="row">Edit item</th><td><span class="pill bad">Stale review blocked</span></td></tr>
-<tr><th scope="row">Archive item</th><td><span class="pill">Receipt kept</span> <span class="pill warn">No refund</span></td></tr>
-</tbody></table></details>
-<details><summary data-story='spec/engine/index.md, "Story: Rehearse the plan offline"' data-quint="labCommit"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M6 3h9l4 4v14H6z M14 3v5h5"/></svg>Open page reference</summary>
-<div role="region" aria-label="Offline reference" class="row">
-<strong>Alpha Phone · Enterprise Edition</strong>
-<a href="#workspace-preview" class="pill" data-story='spec/engine/index.md, "Story: Rehearse the plan offline"' data-quint="labCommit">Return to workspace</a>
-</div></details>
-<details id="conversation-preview"><summary data-story='spec/engine/index.md, "Story: Rehearse the plan offline"' data-quint="labCommit"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 5h16v11H9l-5 4z"/></svg>Preview conversations</summary>
-<section class="thread-view" data-channel="linkedin" data-story='spec/engine/index.md, "Story: Rehearse the plan offline"' data-quint="labCommit">
-<nav aria-label="Channel views" data-story='spec/engine/index.md, "Story: Rehearse the plan offline"' data-quint="labCommit">
-<a href="#preview-people" class="pill" data-story='spec/engine/index.md, "Story: Rehearse the plan offline"' data-quint="labCommit">People</a>
-<a href="#preview-message" class="pill" data-story='spec/engine/index.md, "Story: Rehearse the plan offline"' data-quint="labCommit">Messaging</a></nav>
-<article id="preview-people" data-citizen-id="maya_ortiz" data-linkedin-handle="maya_ortiz">
-<h3><a href="#preview-message" data-story='spec/engine/index.md, "Story: Rehearse the plan offline"' data-quint="labCommit">Maya Ortiz</a></h3></article>
-<form id="preview-message" aria-label="Compose message" action="#preview-review" data-story='spec/engine/index.md, "Story: Rehearse the plan offline"' data-quint="labCommit">
-<label>Recipient handle<input name="toHandle" value="maya_ortiz" readonly data-story='spec/engine/index.md, "Story: Rehearse the plan offline"' data-quint="labCommit"></label>
-<label>Message<textarea name="text" readonly data-story='spec/engine/index.md, "Story: Rehearse the plan offline"' data-quint="labCommit">The workshop starts at ten.</textarea></label>
-<a href="#preview-review" role="button" class="button primary" data-story='spec/engine/index.md, "Story: Rehearse the plan offline"' data-quint="labCommit">Send Message</a></form>
-<p id="preview-review" class="alert">Review message for Maya</p>
-</section></details>
-<details id="grace-preview"><summary data-story='spec/engine/index.md, "Story: Rehearse the plan offline"' data-quint="labCommit"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 4h7v7H4z M13 4h7v7h-7z M4 13h7v7H4z M13 13h7v7h-7z"/></svg>Open Grace layout</summary>
-<nav aria-label="Grace fixture" data-story='spec/engine/index.md, "Story: Rehearse the plan offline"' data-quint="labCommit"><strong>Grace</strong>
-<a href="#grace-preview" class="pill" data-story='spec/engine/index.md, "Story: Rehearse the plan offline"' data-quint="labCommit">Feed</a>
-<a href="#workspace-preview" class="pill" data-story='spec/engine/index.md, "Story: Rehearse the plan offline"' data-quint="labCommit">Return to workspace</a></nav>
-<article class="ig-post"><div class="ig-caption">Warm golden apple galette resting on a wooden kitchen board</div></article>
-<details class="qa-clip"><summary data-story='spec/engine/index.md, "Story: Rehearse the plan offline"' data-quint="labCommit">Open local video</summary>
-<p>Field Notes campaign clip</p></details>
+<details><summary data-story="spec/engine/index.md, &quot;Story: Rehearse the plan offline&quot;" data-quint="labAccess"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4h16v4H4z M4 10h16v4H4z M4 16h16v4H4z"/></svg>Sites</summary>
+<h1>Choose a test workspace</h1>
+    <nav><a class="pill" href="/coverage" data-story="spec/engine/index.md, &quot;Story: Rehearse the plan offline&quot;">Launch coverage</a></nav>
+    <section id="Launch"><h2><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M13 2 3 14h8l-1 8 11-13h-9z"/></svg>Launch</h2><div class="grid"><a class="card" href="/alpha-phone/home" title="Alpha — Enterprise Edition" data-story="spec/engine/index.md, &quot;Story: Rehearse the plan offline&quot;" data-quint="labAccess"><strong>Alpha Phone</strong></a><a class="card" href="/the-network/home" title="The Network" data-story="spec/engine/index.md, &quot;Story: Rehearse the plan offline&quot;" data-quint="labAccess"><strong>The Network</strong></a><a class="card" href="/field-notes/home" title="Field Notes · Market walks" data-story="spec/engine/index.md, &quot;Story: Rehearse the plan offline&quot;" data-quint="labAccess"><strong>Field Notes</strong></a></div></section><section id="Mail"><h2><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 5h18v14H3z M3 6l9 7 9-7"/></svg>Mail</h2><div class="grid"><a class="card" href="/email/mail/u/0" title="Prepare one expected email" data-story="spec/engine/index.md, &quot;Story: Rehearse the plan offline&quot;" data-quint="labAccess"><strong>Gmail</strong></a><a class="card" href="/press/mail/u/0" title="Prepare targeted earned media pitches" data-story="spec/engine/index.md, &quot;Story: Rehearse the plan offline&quot;" data-quint="labAccess"><strong>Press pitch</strong></a><a class="card" href="/podcast/mail/u/0" title="Pitch a useful podcast episode" data-story="spec/engine/index.md, &quot;Story: Rehearse the plan offline&quot;" data-quint="labAccess"><strong>Podcast pitch</strong></a><a class="card" href="/partners/mail/u/0" title="Develop a co-marketing experiment" data-story="spec/engine/index.md, &quot;Story: Rehearse the plan offline&quot;" data-quint="labAccess"><strong>Partnership</strong></a><a class="card" href="/referral/mail/u/0" title="Test voluntary referrals" data-story="spec/engine/index.md, &quot;Story: Rehearse the plan offline&quot;" data-quint="labAccess"><strong>Referral</strong></a><a class="card" href="/creators/mail/u/0" title="Plan a creator collaboration" data-story="spec/engine/index.md, &quot;Story: Rehearse the plan offline&quot;" data-quint="labAccess"><strong>Creator brief</strong></a><a class="card" href="/vc/mail/u/0" title="Prepare a founder-owned investor pipeline" data-story="spec/engine/index.md, &quot;Story: Rehearse the plan offline&quot;" data-quint="labAccess"><strong>Investor introduction</strong></a><a class="card" href="/sales/mail/u/0" title="Prepare a consultative sales pilot" data-story="spec/engine/index.md, &quot;Story: Rehearse the plan offline&quot;" data-quint="labAccess"><strong>Sales</strong></a></div></section><section id="Social"><h2><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h16v11H9l-5 4z"/></svg>Social</h2><div class="grid"><a class="card" href="/linkedin/feed" title="Plan a LinkedIn conversation" data-story="spec/engine/index.md, &quot;Story: Rehearse the plan offline&quot;" data-quint="labAccess"><strong>LinkedIn</strong></a><a class="card" href="/x/home" title="Prepare a concise X update" data-story="spec/engine/index.md, &quot;Story: Rehearse the plan offline&quot;" data-quint="labAccess"><strong>X</strong></a><a class="card" href="/instagram/feed" title="Storyboard an Instagram Reel and carousel" data-story="spec/engine/index.md, &quot;Story: Rehearse the plan offline&quot;" data-quint="labAccess"><strong>Instagram</strong></a><a class="card" href="/facebook/home" title="Plan a Facebook Page update" data-story="spec/engine/index.md, &quot;Story: Rehearse the plan offline&quot;" data-quint="labAccess"><strong>Facebook</strong></a><a class="card" href="/threads/following" title="Build a Threads discussion" data-story="spec/engine/index.md, &quot;Story: Rehearse the plan offline&quot;" data-quint="labAccess"><strong>Threads</strong></a><a class="card" href="/bluesky/home" title="Find a relevant Bluesky discussion" data-story="spec/engine/index.md, &quot;Story: Rehearse the plan offline&quot;" data-quint="labAccess"><strong>Bluesky</strong></a><a class="card" href="/tiktok/studio" title="Storyboard a TikTok demonstration" data-story="spec/engine/index.md, &quot;Story: Rehearse the plan offline&quot;" data-quint="labAccess"><strong>TikTok</strong></a><a class="card" href="/youtube/channel/studio" title="Design a searchable YouTube tutorial" data-story="spec/engine/index.md, &quot;Story: Rehearse the plan offline&quot;" data-quint="labAccess"><strong>YouTube Studio</strong></a><a class="card" href="/pinterest/pin-creation-tool" title="Plan Pinterest discovery" data-story="spec/engine/index.md, &quot;Story: Rehearse the plan offline&quot;" data-quint="labAccess"><strong>Pinterest</strong></a><a class="card" href="/mastodon/home" title="Prepare an instance-aware Mastodon update" data-story="spec/engine/index.md, &quot;Story: Rehearse the plan offline&quot;" data-quint="labAccess"><strong>Mastodon</strong></a></div></section><section id="Groups"><h2><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 18v-1a5 5 0 0 1 10 0v1 M5 7a3 3 0 1 0 6 0 3 3 0 1 0-6 0 M15 5a3 3 0 0 1 0 6 M16 13q5 0 5 5"/></svg>Groups</h2><div class="grid"><a class="card" href="/reddit/r/fieldnotes" title="Assess Reddit community fit" data-story="spec/engine/index.md, &quot;Story: Rehearse the plan offline&quot;" data-quint="labAccess"><strong>Reddit</strong></a><a class="card" href="/discord/channels/studio/workshops" title="Plan an invited Discord office hour" data-story="spec/engine/index.md, &quot;Story: Rehearse the plan offline&quot;" data-quint="labAccess"><strong>Discord</strong></a><a class="card" href="/slack/client/studio/community" title="Plan a Slack community contribution" data-story="spec/engine/index.md, &quot;Story: Rehearse the plan offline&quot;" data-quint="labAccess"><strong>Slack</strong></a><a class="card" href="/whatsapp/chats" title="Prepare an opted-in WhatsApp update" data-story="spec/engine/index.md, &quot;Story: Rehearse the plan offline&quot;" data-quint="labAccess"><strong>WhatsApp</strong></a><a class="card" href="/telegram/a" title="Prepare a Telegram channel notice" data-story="spec/engine/index.md, &quot;Story: Rehearse the plan offline&quot;" data-quint="labAccess"><strong>Telegram</strong></a><a class="card" href="/sms/web/conversations" title="Check an opt-in SMS notification" data-story="spec/engine/index.md, &quot;Story: Rehearse the plan offline&quot;" data-quint="labAccess"><strong>Google Messages</strong></a><a class="card" href="/github/studio/field-notes/discussions" title="Turn a verified change into developer support" data-story="spec/engine/index.md, &quot;Story: Rehearse the plan offline&quot;" data-quint="labAccess"><strong>GitHub</strong></a></div></section><section id="Publishing"><h2><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3h9l4 4v14H6z M14 3v5h5 M9 13h6 M9 17h6"/></svg>Publishing</h2><div class="grid"><a class="card" href="/producthunt/posts/new" title="Plan a Product Hunt release" data-story="spec/engine/index.md, &quot;Story: Rehearse the plan offline&quot;" data-quint="labAccess"><strong>Product Hunt</strong></a><a class="card" href="/newsletter/publish/posts" title="Prepare an opt-in newsletter issue" data-story="spec/engine/index.md, &quot;Story: Rehearse the plan offline&quot;" data-quint="labAccess"><strong>Newsletter</strong></a><a class="card" href="/newswire/releases" title="Prepare a newswire proof and quote" data-story="spec/engine/index.md, &quot;Story: Rehearse the plan offline&quot;" data-quint="labAccess"><strong>PR Newswire</strong></a><a class="card" href="/directory/listings" title="Prioritize high-fit listings" data-story="spec/engine/index.md, &quot;Story: Rehearse the plan offline&quot;" data-quint="labAccess"><strong>Directory</strong></a><a class="card" href="/community/workshops/events" title="Design a useful community contribution" data-story="spec/engine/index.md, &quot;Story: Rehearse the plan offline&quot;" data-quint="labAccess"><strong>Community</strong></a><a class="card" href="/events/manage/events" title="Plan a field event or webinar" data-story="spec/engine/index.md, &quot;Story: Rehearse the plan offline&quot;" data-quint="labAccess"><strong>Events</strong></a></div></section><section id="Research"><h2><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M10.5 17a6.5 6.5 0 1 0 0-13 6.5 6.5 0 0 0 0 13z M15.5 15.5 21 21"/></svg>Research</h2><div class="grid"><a class="card" href="/hackernews/newsguidelines.html" title="Check readiness for a human Show HN submission" data-story="spec/engine/index.md, &quot;Story: Rehearse the plan offline&quot;" data-quint="labAccess"><strong>Hacker News</strong></a><a class="card" href="/craigslist/search" title="Record aggregate local demand" data-story="spec/engine/index.md, &quot;Story: Rehearse the plan offline&quot;" data-quint="labAccess"><strong>Craigslist</strong></a><a class="card" href="/research/search" title="Design a reproducible demand study" data-story="spec/engine/index.md, &quot;Story: Rehearse the plan offline&quot;" data-quint="labAccess"><strong>Search</strong></a><a class="card" href="/seo/search-console" title="Plan discoverable pages with real value" data-story="spec/engine/index.md, &quot;Story: Rehearse the plan offline&quot;" data-quint="labAccess"><strong>Search Console</strong></a><a class="card" href="/aeo/answers" title="Measure visibility in answer engines" data-story="spec/engine/index.md, &quot;Story: Rehearse the plan offline&quot;" data-quint="labAccess"><strong>Answer visibility</strong></a><a class="card" href="/apollo/people" title="Search people" data-story="spec/engine/index.md, &quot;Story: Rehearse the plan offline&quot;" data-quint="labAccess"><strong>Apollo</strong></a><a class="card" href="/greenhouse/example/jobs" title="Search open roles" data-story="spec/engine/index.md, &quot;Story: Rehearse the plan offline&quot;" data-quint="labAccess"><strong>Greenhouse</strong></a><a class="card" href="/lever/example/jobs" title="Search open roles" data-story="spec/engine/index.md, &quot;Story: Rehearse the plan offline&quot;" data-quint="labAccess"><strong>Lever</strong></a><a class="card" href="/ashby/example/jobs" title="Search open roles" data-story="spec/engine/index.md, &quot;Story: Rehearse the plan offline&quot;" data-quint="labAccess"><strong>Ashby</strong></a></div></section><section id="Creative"><h2><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 4h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z M10 9l5 3-5 3z"/></svg>Creative</h2><div class="grid"><a class="card" href="/chatgpt/chat" title="Prepare a ChatGPT review packet" data-story="spec/engine/index.md, &quot;Story: Rehearse the plan offline&quot;" data-quint="labAccess"><strong>ChatGPT</strong></a><a class="card" href="/image/images" title="Brief original and accessible visuals" data-story="spec/engine/index.md, &quot;Story: Rehearse the plan offline&quot;" data-quint="labAccess"><strong>Image studio</strong></a><a class="card" href="/video/videos" title="Prepare a reusable video package" data-story="spec/engine/index.md, &quot;Story: Rehearse the plan offline&quot;" data-quint="labAccess"><strong>Video studio</strong></a></div></section><section id="Records"><h2><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4h16v4H4z M4 10h16v4H4z M4 16h16v4H4z"/></svg>Records</h2><div class="grid"><a class="card" href="/crm/contacts" title="Reconcile CRM and inbox history" data-story="spec/engine/index.md, &quot;Story: Rehearse the plan offline&quot;" data-quint="labAccess"><strong>CRM</strong></a></div></section><section id="Ads"><h2><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 9h5l12-5v16L8 15H3z M8 9v6l2 6H6l-2-6"/></svg>Ads</h2><div class="grid"><a class="card" href="/google-ads/aw/campaigns" title="Prepare a bounded Google Ads test" data-story="spec/engine/index.md, &quot;Story: Rehearse the plan offline&quot;" data-quint="labAccess"><strong>Google Ads</strong></a><a class="card" href="/meta-ads/adsmanager/manage/campaigns" title="Compare Meta creative concepts" data-story="spec/engine/index.md, &quot;Story: Rehearse the plan offline&quot;" data-quint="labAccess"><strong>Meta Ads</strong></a><a class="card" href="/linkedin-ads/campaignmanager" title="Design a LinkedIn Ads pilot" data-story="spec/engine/index.md, &quot;Story: Rehearse the plan offline&quot;" data-quint="labAccess"><strong>LinkedIn Campaign Manager</strong></a><a class="card" href="/tiktok-ads/i18n/campaign" title="Propose a TikTok Ads test" data-story="spec/engine/index.md, &quot;Story: Rehearse the plan offline&quot;" data-quint="labAccess"><strong>TikTok Ads</strong></a><a class="card" href="/x-ads/campaigns" title="Plan an X Ads experiment" data-story="spec/engine/index.md, &quot;Story: Rehearse the plan offline&quot;" data-quint="labAccess"><strong>X Ads</strong></a></div></section>
 </details>
-<details id="workspace-preview"><summary data-story='spec/engine/index.md, "Story: Rehearse the plan offline"' data-quint="labCommit"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M10.5 17a6.5 6.5 0 1 0 0-13 6.5 6.5 0 0 0 0 13z M15.5 15.5 21 21"/></svg>Preview search</summary>
-<ytd-masthead role="banner"><yt-searchbox role="search" class="row">
-<label>Search<input type="text" role="combobox" aria-expanded="false" value="rain" readonly data-story='spec/engine/index.md, "Story: Rehearse the plan offline"' data-quint="labCommit"></label>
-<a role="button" class="button primary" href="#sample-result" data-story='spec/engine/index.md, "Story: Rehearse the plan offline"' data-quint="labCommit">Search</a>
-</yt-searchbox></ytd-masthead>
-<p id="sample-result">Quiet Hearth Music</p></details>
+<details><summary data-story="spec/engine/index.md, &quot;Story: Rehearse the plan offline&quot;" data-quint="labAccess"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 10h14v11H5z M8 10V7a4 4 0 0 1 8 0v3"/></svg>Sign in</summary>
+<section class="lab narrow sheet access" data-phase="out">
+      <h1><svg class="icon" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3h6v18h-6M3 12h12m-5-5 5 5-5 5"/></svg>Sign in to the lab</h1><p class="site">Meta Ads</p>
+      <div class="row"><form method="post" action="/meta-ads/access/login"><button type="submit" data-story="spec/engine/index.md, &quot;Story: Rehearse the plan offline&quot;" data-quint="labAccess"><svg class="icon" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3h6v18h-6M3 12h12m-5-5 5 5-5 5"/></svg>Use fixture account</button></form><a class="pill" href="/"><svg class="icon" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12H4m6-6-6 6 6 6"/></svg>All sites</a></div></section>
+</details>
+<details><summary data-story="spec/engine/index.md, &quot;Story: Rehearse the plan offline&quot;" data-quint="labCharge"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 8H5a2 2 0 0 1 0-4h12v4 M3 6v12a2 2 0 0 0 2 2h15V8 M21 12h-5a2 2 0 0 0 0 4h5z"/></svg>Checkout</summary>
+<div class="lab meta-ads"><h1>Meta Ads</h1><nav aria-label="Workspace">
+      <a class="icon-btn" href="/meta-ads/adsmanager/manage/campaigns" aria-label="Home" title="Home" data-story="spec/engine/index.md, &quot;Story: Rehearse the plan offline&quot;" data-quint="labCommit"><svg class="icon" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10 12 3l9 7v11h-6v-7H9v7H3Z"/></svg></a><a class="icon-btn" href="/meta-ads/activity" aria-label="Activity" title="Activity" data-story="spec/engine/index.md, &quot;Story: Rehearse the plan offline&quot;" data-quint="labCommit"><svg class="icon" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6h12M9 12h12M9 18h12M4 6v.01M4 12v.01M4 18v.01"/></svg></a>
+      
+      
+      <a class="icon-btn" href="/meta-ads/billing" aria-label="Billing" title="Billing" data-story="spec/engine/index.md, &quot;Story: Rehearse the plan offline&quot;" data-quint="labCharge"><svg class="icon" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18v12H3ZM3 10h18M7 15h3"/></svg></a>
+      <form method="post" action="/meta-ads/access/expire"><button type="submit" class="icon-btn" aria-label="Sign out" title="Sign out" data-story="spec/engine/index.md, &quot;Story: Rehearse the plan offline&quot;" data-quint="labAccess"><svg class="icon" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M10 3H4v18h6M9 12h12m-5-5 5 5-5 5"/></svg></button></form></nav>
+      <div class="layout"><section><article><h2><svg class="icon" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12Zm13 0a3 3 0 1 1-6 0 3 3 0 1 1 6 0Z"/></svg>Review · Place test ad</h2>
+      <p class="row"><span class="stat" title="Destination"><svg class="icon" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 11 21 3l-8 18-2-8Z"/></svg>Brooklyn · Adult workshop audience</span></p>
+      <p class="copy">The workshop starts at 10 on Saturday.</p>
+      <p class="stat warn" title="Test balance"><svg class="icon" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18v12H3ZM3 10h18M7 15h3"/></svg>500 USD cents</p>
+      <div class="row"><form method="post" action="/meta-ads/cancel"><input type="hidden" name="id" value="example"><button type="submit" class="secondary" data-story="spec/engine/index.md, &quot;Story: Rehearse the plan offline&quot;" data-quint="labCommit"><svg class="icon" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 6l12 12M6 18 18 6"/></svg>Cancel</button></form>
+      <form method="post" action="/meta-ads/decline"><input type="hidden" name="id" value="example"><button type="submit" class="secondary" data-story="spec/engine/index.md, &quot;Story: Rehearse the plan offline&quot;" data-quint="labCharge"><svg class="icon" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 2 20h20ZM12 10v4M12 17v.01"/></svg>Simulate decline</button></form>
+      <form method="post" action="/meta-ads/commit"><input type="hidden" name="id" value="example"><button type="submit" data-story="spec/engine/index.md, &quot;Story: Rehearse the plan offline&quot;" data-quint="labCharge"><svg class="icon" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18v12H3ZM3 10h18M7 15h3"/></svg>Pay with test balance</button></form></div></article></section>
+      <aside class="brief"><h2><svg class="icon" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0ZM17 12a5 5 0 1 1-10 0 5 5 0 1 1 10 0ZM13 12a1 1 0 1 1-2 0 1 1 0 1 1 2 0Z"/></svg>Compare Meta creative concepts</h2><ul><li>audience-and-placements</li><li>creative-test</li></ul><ul class="metrics" aria-label="Measures"><li><svg class="icon" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m12 3 2.9 6 6.6.9-4.8 4.6 1.2 6.5-5.9-3.1L6.1 21l1.2-6.5-4.8-4.6L9.1 9Z"/></svg>verified-spend</li><li><svg class="icon" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m12 3 2.9 6 6.6.9-4.8 4.6 1.2 6.5-5.9-3.1L6.1 21l1.2-6.5-4.8-4.6L9.1 9Z"/></svg>cost-per-activation</li><li><svg class="icon" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m12 3 2.9 6 6.6.9-4.8 4.6 1.2 6.5-5.9-3.1L6.1 21l1.2-6.5-4.8-4.6L9.1 9Z"/></svg>incremental-activations</li></ul>
+      <p class="row"><span class="stat" title="Recorded attempts"><svg class="icon" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6h12M9 12h12M9 18h12M4 6v.01M4 12v.01M4 18v.01"/></svg>0<span class="sr-only"> attempts</span></span>
+      <output class="stat" aria-label="Net test spend" title="Net test spend"><svg class="icon" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18v12H3ZM3 10h18M7 15h3"/></svg>0 cents</output></p></aside></div></div>
+</details>
+<details><summary data-story="spec/engine/index.md, &quot;Story: Rehearse the plan offline&quot;" data-quint="labCommit"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3h12v18l-3-2-3 2-3-2-3 2z M9 8h6 M9 12h6"/></svg>Result</summary>
+<div class="lab meta-ads"><h1>Meta Ads</h1><nav aria-label="Workspace">
+      <a class="icon-btn" href="/meta-ads/adsmanager/manage/campaigns" aria-label="Home" title="Home" data-story="spec/engine/index.md, &quot;Story: Rehearse the plan offline&quot;" data-quint="labCommit"><svg class="icon" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10 12 3l9 7v11h-6v-7H9v7H3Z"/></svg></a><a class="icon-btn" href="/meta-ads/activity" aria-label="Activity" title="Activity" data-story="spec/engine/index.md, &quot;Story: Rehearse the plan offline&quot;" data-quint="labCommit"><svg class="icon" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6h12M9 12h12M9 18h12M4 6v.01M4 12v.01M4 18v.01"/></svg></a>
+      
+      
+      <a class="icon-btn" href="/meta-ads/billing" aria-label="Billing" title="Billing" data-story="spec/engine/index.md, &quot;Story: Rehearse the plan offline&quot;" data-quint="labCharge"><svg class="icon" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18v12H3ZM3 10h18M7 15h3"/></svg></a>
+      <form method="post" action="/meta-ads/access/expire"><button type="submit" class="icon-btn" aria-label="Sign out" title="Sign out" data-story="spec/engine/index.md, &quot;Story: Rehearse the plan offline&quot;" data-quint="labAccess"><svg class="icon" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M10 3H4v18h6M9 12h12m-5-5 5 5-5 5"/></svg></button></form></nav>
+      <div class="layout"><section><article data-id="example" data-state="confirmed"><h2><svg class="icon" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3h8l10 10-8 8L3 11ZM8 8v.01"/></svg>Place test ad</h2>
+      <p role="status" class="state confirmed"><svg class="icon" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12.5 9 17.5 20 6.5"/></svg>confirmed · Test ad delivered to a synthetic audience</p><p class="copy">The workshop starts at 10 on Saturday.</p>
+      
+      
+      <output aria-label="Receipt" title="Receipt">sim-meta-ads-example</output>
+      <dl class="metric" data-metrics="{&quot;spentCents&quot;:500,&quot;clicks&quot;:6,&quot;impressions&quot;:434}"><div><dt>spentCents</dt><dd>500</dd></div><div><dt>clicks</dt><dd>6</dd></div><div><dt>impressions</dt><dd>434</dd></div></dl>
+      
+      
+      <nav aria-label="Manage item">
+      
+      <a class="pill" href="/meta-ads/compose/archive?target=example" data-story="spec/engine/index.md, &quot;Story: Rehearse the plan offline&quot;" data-quint="labCommit"><svg class="icon" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 4h18v4H3Zm1 4v12h16V8m-11 4h6"/></svg>Archive item</a></nav>
+      <form method="post" action="/meta-ads/refund"><input type="hidden" name="id" value="example"><button type="submit" data-story="spec/engine/index.md, &quot;Story: Rehearse the plan offline&quot;" data-quint="labCharge"><svg class="icon" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 4v6h6M3 10a9 9 0 1 1 1 7"/></svg>Refund test purchase</button></form></article></section>
+      <aside class="brief"><h2><svg class="icon" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0ZM17 12a5 5 0 1 1-10 0 5 5 0 1 1 10 0ZM13 12a1 1 0 1 1-2 0 1 1 0 1 1 2 0Z"/></svg>Compare Meta creative concepts</h2><ul><li>audience-and-placements</li><li>creative-test</li></ul><ul class="metrics" aria-label="Measures"><li><svg class="icon" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m12 3 2.9 6 6.6.9-4.8 4.6 1.2 6.5-5.9-3.1L6.1 21l1.2-6.5-4.8-4.6L9.1 9Z"/></svg>verified-spend</li><li><svg class="icon" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m12 3 2.9 6 6.6.9-4.8 4.6 1.2 6.5-5.9-3.1L6.1 21l1.2-6.5-4.8-4.6L9.1 9Z"/></svg>cost-per-activation</li><li><svg class="icon" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m12 3 2.9 6 6.6.9-4.8 4.6 1.2 6.5-5.9-3.1L6.1 21l1.2-6.5-4.8-4.6L9.1 9Z"/></svg>incremental-activations</li></ul>
+      <p class="row"><span class="stat" title="Recorded attempts"><svg class="icon" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6h12M9 12h12M9 18h12M4 6v.01M4 12v.01M4 18v.01"/></svg>1<span class="sr-only"> attempts</span></span>
+      <output class="stat warn" aria-label="Net test spend" title="Net test spend"><svg class="icon" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18v12H3ZM3 10h18M7 15h3"/></svg>500 cents</output></p></aside></div></div>
+</details>
 </div>
 </section>
 </main>

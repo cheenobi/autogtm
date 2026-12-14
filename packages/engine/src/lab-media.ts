@@ -15,7 +15,7 @@ const digest = (bytes: Buffer) => createHash("sha256").update(bytes).digest("hex
 export type Attachment = {
   hash: string; type: "video/mp4" | "image/jpeg"; bytes: number; name: string; poster: string;
 };
-export function mediaType(channel: string, kind: string) {
+function mediaType(channel: string, kind: string) {
   if (kind === "reel" || kind === "clip" || (kind === "post" && ["youtube", "tiktok"].includes(channel))) return "video/mp4";
   if (kind === "post" && ["instagram", "pinterest"].includes(channel)) return "image/jpeg";
 }

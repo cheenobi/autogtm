@@ -1,21 +1,22 @@
 // spec/engine/index.md, "Story: Rehearse the plan offline"
 import { createHash } from "node:crypto";
-import { writeFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import { pathToFileURL } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { chromium, type Browser, type Locator, type Page } from "playwright";
 import { createEmulatorControlClient } from "vibestack/emulate";
 import { afterAll, beforeAll, expect, test } from "vitest";
 import { publicElements } from "../src/lab-catalog.ts";
 import { startLab } from "../src/lab.ts";
+import { labPrototype } from "../src/lab-pages.ts";
 import { inspectHtml } from "../src/research.ts";
 import { channels } from "../src/strategy.ts";
 
 import { capturePages } from "./lab-archive.ts";
 import { inspection } from "./lab-inspection.ts";
 
-const exporting = process.env.AUTOGTM_QA_PAGES === "1";
+const exporting = process.env.AUTOGTM_QA_PACK === "1";
 const archive = capturePages();
 const exportPath = join(homedir(), "browser-pages.html");
 const exportedPage = pathToFileURL(exportPath).href;
@@ -55,17 +56,15 @@ afterAll(async () => {
         const view = await menu.locator("option").filter({ hasText: "watch-8" }).first().getAttribute("value");
         expect(view).toBeTruthy();
         await menu.selectOption(view);
-        expect(await page.locator("#source").innerText()).toContain("Grace fixture");
+        expect(await page.locator("#source").getAttribute("title")).toContain("Grace fixture");
         expect(await page.locator("pre").innerText()).toContain("Source → lab tag counts for watch-8");
         expect(await page.locator("pre").innerText()).toContain("video × 1");
       }, true, true);
-      if (process.env.AUTOGTM_QA_PACK === "1") {
-        writeFileSync(inspectionPath, await inspection(pages), { flag: "wx", mode: 0o600 });
-        await visit(async page => {
-          await page.goto(exportedInspection);
-          await inspectReport(page, false);
-        }, true, true);
-      }
+      writeFileSync(inspectionPath, await inspection(pages), { flag: "wx", mode: 0o600 });
+      await visit(async page => {
+        await page.goto(exportedInspection);
+        await inspectReport(page, false);
+      }, true, true);
     }
   } finally {
     try { await browser?.close(); } finally { await lab?.close(); }
@@ -98,6 +97,12 @@ async function activate(control: Locator, action: string, timeout?: number) {
   expect(await control.getAttribute("data-story")).toBe(story);
   expect(await control.getAttribute("data-quint")).toBe(action);
   await control.click(timeout === undefined ? {} : { timeout });
+}
+
+async function browse(control: Locator) {
+  expect(await control.getAttribute("data-story")).toBe(story);
+  expect(await control.getAttribute("data-quint")).toBeNull();
+  await control.click();
 }
 
 function press(page: Page, name: string, action = "labCommit", timeout?: number) {
@@ -149,7 +154,7 @@ test("opens the offline archive and inspects tags and raw responses with no acti
       const device = page.getByRole("combobox", { name: "Preview size" });
       for (const control of [site, mode, choices, device]) {
         expect(await control.getAttribute("data-story")).toBe(story);
-        expect(await control.getAttribute("data-quint")).toBe("labCommit");
+        expect(await control.getAttribute("data-quint")).toBeNull();
       }
       await site.selectOption("instagram");
       expect(await choices.locator("option").count()).toBe(preview ? 2 : 4);
@@ -188,7 +193,7 @@ test("opens the offline archive and inspects tags and raw responses with no acti
         await choices.selectOption({ index: await choices.locator("option").count() - 1 });
         await frame.locator("section.story.active h2").waitFor();
         expect(await frame.locator("section.story.active h2").innerText()).toContain("Start the shift");
-        expect(await page.locator("#source").innerText()).toContain("public page");
+        expect(await page.locator("#source").getAttribute("title")).toContain("public page");
         await mode.selectOption("tags");
         expect(await code.innerText()).toContain("script  2 → 0");
         expect(await code.innerText()).toContain("Source SHA-256");
@@ -201,52 +206,28 @@ test("opens the offline archive and inspects tags and raw responses with no acti
   }, true);
 });
 
-test("the standalone prototype previews account, review and checkout", async () => {
+test("the standalone prototype is the directory, sign-in, checkout and result the lab renders", async () => {
+  const file = readFileSync(fileURLToPath(prototype), "utf8");
+  expect(labPrototype(file)).toBe(file);
   await visit(async page => {
     await page.goto(prototype);
-    for (const [name, action] of [["Use fixture account", "labAccess"], ["Review fixture", "labCommit"], ["Preview checkout", "labCharge"]]) {
-      await activate(page.getByText(name, { exact: true }), action);
-    }
-    expect(await page.getByRole("status").innerText()).toContain("500 cents");
-    await activate(page.getByText("Preview mailbox", { exact: true }), "labCommit");
-    expect(await page.locator("#mail-rows .zA .bog").innerText()).toBe("Saturday market pilot");
-    await activate(page.getByText("Preview registration", { exact: true }), "labCommit");
-    expect(await page.locator("[data-event-id=workshop]").innerText()).toContain("Cancel restores capacity");
-    await activate(page.getByText("Preview outcome reporting", { exact: true }), "labCommit");
-    const outcomes = page.getByRole("table", { name: "Alpha Phone enterprise evaluation" });
-    expect(await outcomes.getByRole("row", { name: "Pilot plan delivered 0 meetings" }).isVisible()).toBe(true);
-    expect(await outcomes.getByRole("row", { name: "Meeting receipt 1 meeting" }).isVisible()).toBe(true);
-    await activate(page.getByText("Preview item management", { exact: true }), "labCommit");
-    expect(await page.getByText("Stale review blocked", { exact: true }).isVisible()).toBe(true);
-    expect(await page.getByText("No refund", { exact: true }).isVisible()).toBe(true);
-    await activate(page.getByText("Open page reference", { exact: true }), "labCommit");
-    expect(await page.getByRole("region", { name: "Offline reference" }).innerText()).toContain("Enterprise Edition");
-    await follow(page, "Return to workspace");
-    expect(new URL(page.url()).hash).toBe("#workspace-preview");
-    await activate(page.getByText("Preview conversations", { exact: true }), "labCommit");
-    const conversations = page.locator("#conversation-preview");
-    for (const [name, target] of [["People", "#preview-people"], ["Maya Ortiz", "#preview-message"], ["Messaging", "#preview-message"]]) {
-      await activate(conversations.getByRole("link", { name, exact: true }), "labCommit");
-      expect(new URL(page.url()).hash).toBe(target);
-    }
-    await activate(conversations.getByRole("button", { name: "Send Message" }), "labCommit");
-    expect(await page.locator("#preview-review").isVisible()).toBe(true);
-    expect(await page.locator("#preview-review").innerText()).toBe("Review message for Maya");
-    await activate(page.getByText("Open Grace layout", { exact: true }), "labCommit");
-    const toolbar = page.getByRole("navigation", { name: "Grace fixture" });
-    await activate(toolbar.getByRole("link", { name: "Feed" }), "labCommit");
-    expect(new URL(page.url()).hash).toBe("#grace-preview");
-    expect(await page.locator("#grace-preview .ig-caption").innerText()).toContain("apple galette");
-    await activate(page.getByText("Open local video", { exact: true }), "labCommit");
-    expect(await page.locator(".qa-clip[open] p").innerText()).toContain("campaign clip");
-    await activate(toolbar.getByRole("link", { name: "Return to workspace" }), "labCommit");
-    expect(new URL(page.url()).hash).toBe("#workspace-preview");
-    await activate(page.getByText("Preview search", { exact: true }), "labCommit");
-    expect(await page.getByRole("combobox", { name: "Search" }).inputValue()).toBe("rain");
-    expect(await page.locator("#sample-result").isVisible()).toBe(false);
-    await press(page, "Search");
-    expect(new URL(page.url()).hash).toBe("#sample-result");
-    expect(await page.locator("#sample-result").isVisible()).toBe(true);
+    expect(await page.locator("h1").first().innerText()).toBe("Campaign lab");
+    await activate(page.getByText("Sites", { exact: true }), "labAccess");
+    expect(await page.locator('a.card[href^="/meta-ads/"]').getAttribute("data-quint")).toBe("labAccess");
+    await activate(page.getByText("Sign in", { exact: true }), "labAccess");
+    expect(await page.getByRole("button", { name: "Use fixture account" }).getAttribute("data-quint")).toBe("labAccess");
+    await activate(page.getByText("Checkout", { exact: true }), "labCharge");
+    const pay = page.getByRole("button", { name: "Pay with test balance" });
+    const cancel = page.getByRole("button", { name: "Cancel" });
+    expect(await pay.getAttribute("data-quint")).toBe("labCharge");
+    expect(await page.getByRole("button", { name: "Simulate decline" }).getAttribute("data-quint")).toBe("labCharge");
+    const fill = (control: Locator) => control.evaluate(el => getComputedStyle(el).backgroundColor);
+    expect(await fill(pay)).not.toBe(await fill(cancel));
+    expect(await fill(cancel)).toBe(await fill(page.getByRole("button", { name: "Simulate decline" })));
+    await activate(page.getByText("Result", { exact: true }), "labCommit");
+    expect(await page.locator("article[data-state=confirmed] p[role=status]").innerText()).toContain("confirmed");
+    expect(await page.getByRole("button", { name: "Refund test purchase" }).getAttribute("data-quint")).toBe("labCharge");
+    expect(await fill(page.getByRole("button", { name: "Refund test purchase" }))).toBe(await fill(pay));
   });
 });
 
@@ -520,7 +501,7 @@ test("honors an unsubscribe and refuses a composition path on a read-only site",
 
 const journeys = [
   ["alpha-phone", "Open Source", "Record a first build", "contributors", "activation"],
-  ["alpha-phone", "Simulate trial signup", "Record trial signup", "enthusiasts", "signup"],
+  ["alpha-phone", "Record trial signup", "Record trial signup", "enthusiasts", "signup"],
   ["alpha-phone", "Contact us", "Record evaluation meeting", "enterprise", "meeting"],
   ["the-network", "Open in ChatGPT", "Confirm gathering invitation", "gatherings", "requested → invited → confirmed"],
   ["the-network", "Use in iMessage", "Confirm introduction invitation", "introductions", "requested → invited → confirmed"],
@@ -575,7 +556,7 @@ test.each(journeys)("follows the %s page from %s through a synthetic receipt", {
       if (product === "field-notes") {
         expect(await activity.innerText()).toContain("No audience success metric");
         if (audience === "walk") {
-          expect(await page.getByLabel("Net test revenue").innerText()).toBe("500 cents");
+          expect(await page.getByLabel("Net test revenue").innerText()).toBe("$5.00");
           const id = await activity.getAttribute("data-id");
           if (!id) throw new Error("Missing test purchase ID");
           await press(page, "Refund test purchase", "labCharge");
@@ -589,7 +570,7 @@ test.each(journeys)("follows the %s page from %s through a synthetic receipt", {
           await page.reload();
           expect(await activity.getAttribute("data-id")).toBe(id);
           expect(await activity.innerText()).toContain("Refunded");
-          expect(await page.getByLabel("Net test revenue").innerText()).toBe("0 cents");
+          expect(await page.getByLabel("Net test revenue").innerText()).toBe("$0.00");
           expect(await page.getByLabel("Net test spend").innerText()).toBe("0 cents");
         }
       } else {
@@ -668,7 +649,7 @@ test("the plan review links audience outputs and API examples and filters its st
       if (preview) await page.goto(coveragePrototype);
       else {
         await page.goto(lab.origin);
-        await follow(page, "Launch coverage");
+        await browse(page.getByRole("link", { name: "Launch coverage", exact: true }));
       }
       const total = preview ? 2 : 49;
       const rows = page.locator(".workspace:visible");
@@ -676,16 +657,16 @@ test("the plan review links audience outputs and API examples and filters its st
       const scope = page.getByRole("combobox", { name: "Show workspaces" });
       for (const element of [search, scope]) {
         expect(await element.getAttribute("data-story")).toBe(story);
-        expect(await element.getAttribute("data-quint")).toBe("labCommit");
+        expect(await element.getAttribute("data-quint")).toBeNull();
       }
-      await follow(page, "Sites");
+      await browse(page.getByRole("link", { name: "Sites", exact: true }));
       expect(await rows.count()).toBe(total);
       await scope.selectOption("grace");
       expect(await rows.count()).toBe(preview ? 1 : 3);
       await search.fill("Instagram");
       expect(await rows.count()).toBe(1);
-      await activate(rows.locator("summary").filter({ hasText: "Instagram" }), "labCommit");
-      expect(await rows.innerText()).toContain(preview ? "Photo" : "reel-storyboard");
+      await browse(rows.locator("summary").filter({ hasText: "Instagram" }));
+      expect(await rows.innerText()).toContain("reel-storyboard");
       const local = rows.getByRole("link", { name: /^\/instagram\// });
       expect(await local.getAttribute("data-story")).toBe(story);
       expect(await page.locator("a.brand").getAttribute("href")).toBe("/");
@@ -704,29 +685,29 @@ test("the plan review links audience outputs and API examples and filters its st
       expect(api).toBe(23);
       await scope.selectOption("browser");
       expect(await rows.count()).toBe(total - api);
-      await follow(page, "Audiences");
+      await browse(page.getByRole("link", { name: "Audiences", exact: true }));
       expect(await page.locator(".audience").count()).toBe(6);
       const review = await page.locator("#targets").innerText();
-      expect(review).toContain("2,000 eligible accounts");
+      expect(review).toContain("2,000 needed");
       expect(review).toContain("At most 140 sends");
-      expect(review).toContain("$799 wire quote > $15 task cap");
+      expect(review).toContain("$799.00 wire quote > $15.00 task cap");
       expect(review).toContain("30% retention on day 7");
       const demo = page.getByRole("complementary", { name: "Separate demo" });
       expect(await demo.innerText()).toContain("Bench Notes");
-      for (const name of ["10 tasks", "20 outputs", "$450 test pilot"]) expect(await demo.getByRole("img", { name, exact: true }).count()).toBe(1);
+      for (const name of ["10 tasks", "20 outputs", "$450.00 test pilot"]) expect(await demo.getByRole("img", { name, exact: true }).count()).toBe(1);
       expect(await page.getByRole("img", { name: "No agent budget", exact: true }).count()).toBe(3);
-      expect(await page.getByRole("region", { name: "Fixture reach" }).getByRole("region", { name: "Workspaces" }).innerText()).toContain(String(total));
+      expect(await page.locator("#plan > .stats").getByRole("region", { name: "Workspaces" }).innerText()).toContain(String(total));
       expect(await page.locator(".audience tbody tr").count()).toBe(101);
-      await activate(page.locator(".audience summary").filter({ hasText: "contributors" }), "labCommit");
+      await browse(page.locator(".audience summary").filter({ hasText: "contributors" }));
       expect(await page.getByText("reproduction-guide · release-note", { exact: true }).count()).toBe(1);
-      await follow(page, "API contracts");
-      await activate(page.locator(".exchange summary").filter({ hasText: "mail" }), "labCommit");
+      await browse(page.getByRole("link", { name: "API contracts", exact: true }));
+      await browse(page.locator(".exchange summary").filter({ hasText: "mail" }));
       expect(await page.locator(".exchange tbody tr").count()).toBe(250);
       for (const [name, expected] of [["assistant", "gtm_submit_review"], ["analytics", "/gtm/{source}/conversion/{id}"]]) {
         const group = page.locator(".exchange").filter({ has: page.getByText(name, { exact: true }) });
-        await activate(group.locator("summary"), "labCommit");
+        await browse(group.locator("summary"));
         expect(await group.innerText()).toContain(expected);
-        await activate(group.locator("summary"), "labCommit");
+        await browse(group.locator("summary"));
       }
       expect(await page.locator(".exchange[open]").innerText()).toContain("/gmail/v1/users/me/messages/send");
       expect(await page.locator(".exchange[open]").innerText()).toContain("/gmail/v1/users/me/drafts");
@@ -977,7 +958,7 @@ test("keeps all nine Network reference handoffs in the fictional invitation flow
       const route = label.toLowerCase();
       await follow(page, label === "iMessage" ? "Use in iMessage" : "Open in " + label);
       expect(new URL(page.url()).pathname).toBe("/the-network/participate/" + route);
-      expect(await page.getByRole("article").locator("p.pill").innerText()).toBe(route);
+      expect(await page.getByRole("article").locator("h2").innerText()).toBe("Requested invitation · " + label);
       expect(await page.locator("article a[href^=http], article a[href^=sms], article a[href^=tel]").count()).toBe(0);
       expect(await page.content()).not.toMatch(/sms:|hermes:|openclaw:|mailto:/i);
       await page.goto(reference);
@@ -997,7 +978,7 @@ async function inspectReport(page: Page, preview: boolean) {
   const plan = page.frameLocator('iframe[title="Launch coverage"]');
   await plan.locator("h1").first().waitFor();
   if (!preview) expect(await plan.locator(".audience tbody tr").count()).toBe(101);
-  await activate(tab("Browser archive"), "labCommit");
+  await browse(tab("Browser archive"));
   const archive = page.frameLocator('iframe[title="Browser archive"]');
   await archive.locator("h1").first().waitFor();
   if (!preview) {
@@ -1006,19 +987,19 @@ async function inspectReport(page: Page, preview: boolean) {
     await archive.getByRole("combobox", { name: "Inspect" }).selectOption("tags");
     expect(await archive.locator("pre").innerText()).toContain("html × 1");
   }
-  await activate(tab("API contracts"), "labCommit");
+  await browse(tab("API contracts"));
   const search = page.getByRole("searchbox", { name: "Route or scenario" });
   for (const control of [select("Service"), select("Source"), select("Response"), search, select("Exchange")]) {
     expect(await control.getAttribute("data-story")).toBe(story);
-    expect(await control.getAttribute("data-quint")).toBe("labCommit");
+    expect(await control.getAttribute("data-quint")).toBeNull();
   }
   const list = select("Exchange");
   expect(await list.locator("option").count()).toBe(preview ? 3 : 250);
   expect(await tab("Previous").isDisabled()).toBe(true);
   const first = await page.locator("#route").innerText();
-  await activate(tab("Next"), "labCommit");
+  await browse(tab("Next"));
   expect(await page.locator("#route").innerText()).not.toBe("");
-  await activate(tab("Previous"), "labCommit");
+  await browse(tab("Previous"));
   expect(await page.locator("#route").innerText()).toBe(first);
   await select("Service").selectOption("mail");
   await select("Source").selectOption("probe");
@@ -1030,7 +1011,7 @@ async function inspectReport(page: Page, preview: boolean) {
   expect(await list.isDisabled()).toBe(true);
   expect(await page.locator("#request").textContent()).toBe("");
   expect(await page.locator("#empty").isVisible()).toBe(true);
-  await activate(tab("Reset filters"), "labCommit");
+  await browse(tab("Reset filters"));
   await select("Response").selectOption("fault");
   await search.fill("linkedin/rate-limit");
   await list.selectOption({ index: await list.locator("option").count() - 1 });
@@ -1038,7 +1019,7 @@ async function inspectReport(page: Page, preview: boolean) {
   expect(await page.locator("#output").innerText()).toContain('"status": 429');
   expect(await page.locator("#outcome").innerText()).toContain("rejected");
   expect(await tab("Next").isDisabled()).toBe(true);
-  await activate(tab("Reset filters"), "labCommit");
+  await browse(tab("Reset filters"));
   if (!preview) {
     await select("Source").selectOption("application");
     expect(await list.locator("option").count()).toBe(33);
@@ -1046,21 +1027,22 @@ async function inspectReport(page: Page, preview: boolean) {
     expect(await list.locator("option").count()).toBeGreaterThan(0);
   }
   await page.setViewportSize({ width: 375, height: 812 });
-  await activate(tab("Reset filters"), "labCommit");
+  await browse(tab("Reset filters"));
   expect(await page.locator("body").evaluate(el => el.scrollWidth <= innerWidth)).toBe(true);
-  await activate(tab("Workers"), "labCommit");
+  await browse(tab("Workers"));
   const jobs = select("Run");
   expect(await jobs.getAttribute("data-story")).toBe(story);
-  expect(await jobs.getAttribute("data-quint")).toBe("labCommit");
+  expect(await jobs.getAttribute("data-quint")).toBeNull();
   const data = page.locator("#jobData");
-  expect(await data.innerText()).toContain('"providerCalls": 0');
+  expect(await data.textContent()).toContain('"providerCalls": 0');
+  expect(await page.locator("#jobRows").getByRole("columnheader", { name: "providerCalls", exact: true }).count()).toBe(1);
   for (const [id, steps] of [["delivery", 20], ["measurement", 13]] as const) {
     await jobs.selectOption(id);
-    expect(await data.innerText()).toContain('"steps": ' + String(preview ? 1 : steps));
-    if (!preview) expect(await data.innerText()).toContain('"state": "refused"');
+    expect(await data.textContent()).toContain('"steps": ' + String(preview ? 1 : steps));
+    if (!preview) expect(await page.locator("#jobRows").getByRole("cell", { name: "refused", exact: true }).count()).toBeGreaterThan(0);
   }
   expect(await page.locator("body").evaluate(el => el.scrollWidth <= innerWidth)).toBe(true);
-  await activate(tab("Launch coverage"), "labCommit");
+  await browse(tab("Launch coverage"));
   expect(await page.locator("#plan").isVisible()).toBe(true);
 }
 
@@ -1092,7 +1074,7 @@ test.each(feeds)("uses signed-in Grace %s layouts and shares approved changes wi
       expect(page.url()).toBe(root);
       const tools = page.getByRole("navigation", { name: "Grace fixture" });
       expect(await tools.getByRole("img", { name: "Fictional data", exact: true }).isVisible()).toBe(true);
-      expect(await tools.getByTitle("View", { exact: true }).innerText()).toBe("home");
+      expect(await tools.getByRole("link", { name: "Feed" }).getAttribute("aria-current")).toBe("page");
       const verify = async (view: string) => {
         await page.locator('body[data-qa-view="' + view + '"]').waitFor({ state: "attached" });
         expect(await page.locator("body").getAttribute("data-reference")).toMatch(/^[a-f0-9]{64}$/);

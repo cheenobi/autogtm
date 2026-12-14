@@ -146,7 +146,7 @@ it("keeps an incomplete board on hold and records each changed fact, closure and
   await expect(jobWatch(w, "job", reopened.employers[0].sources[0].openings[0].select)).rejects.toThrow(/current exact/);
 }, 60_000);
 
-// spec/engine/index.md, "Keep the same watched posting private across revisions"
+// spec/engine/index.md, "An excluded posting stays excluded and keeps its opening across revisions"
 it("screens full descriptions before redaction, withholds prior selections and records no private content", async () => {
   const control = createEmulatorControlClient(server.origin);
   const feed = (jobs: object[]) => control.armFault({ path: "/v1/boards/example/jobs", status: 200,
@@ -176,7 +176,7 @@ it("screens full descriptions before redaction, withholds prior selections and r
   expect(eligible.employers[0].sources[0].openings[0].fact).toContain("Build tutorials");
 }, 60_000);
 
-// spec/engine/index.md, "Keep the same watched posting private across revisions"
+// spec/engine/index.md, "An excluded posting stays excluded and keeps its opening across revisions"
 it("keeps separate regional Lever postings distinct even when they share a board and posting ID", async () => {
   const source = { provider: "lever", board: "example", employer: "Sample Lab" };
   const list = await view({ ...initial, boards: [source, { ...source, region: "eu" }] });
@@ -299,7 +299,7 @@ it("requires explicit workplace and employment labels instead of matching title 
     signals: { employment: ["full-time"], workplaces: ["onsite"] } }]);
 }, 60_000);
 
-// spec/engine/index.md, "Compare a named board watch only against its last complete reading"
+// spec/engine/index.md, "A board watch compares only complete readings"
 it("retains a normalized deadline after reopening, withholding only the expired role without inventing a closure", async () => {
   const control = createEmulatorControlClient(server.origin);
   w.run("job", "advance", { milliseconds: 1 });
@@ -339,7 +339,7 @@ it("retains a normalized deadline after reopening, withholding only the expired 
   expect(await view(scan)).toMatchObject({ eventCount: first.eventCount + 1, changes: [] });
 }, 60_000);
 
-// spec/engine/index.md, "Compare a named board watch only against its last complete reading"
+// spec/engine/index.md, "A board watch compares only complete readings"
 it("requires a fresh deadline check when older watches lack the field", async () => {
   const first = await view(initial);
   const saved = w.store.collection("job", "job-watch", S.Json);
@@ -353,7 +353,7 @@ it("requires a fresh deadline check when older watches lack the field", async ()
   expect(await view(scan)).toMatchObject({ changes: [], summary: { openings: 2, seen: 2 } });
 }, 60_000);
 
-// spec/engine/index.md, "Keep the same watched posting private across revisions"
+// spec/engine/index.md, "An excluded posting stays excluded and keeps its opening across revisions"
 it("requires a new reading when a saved excerpt predates the context checks", async () => {
   const first = await view(initial);
   const opening = first.employers[0].sources[0].openings[0];

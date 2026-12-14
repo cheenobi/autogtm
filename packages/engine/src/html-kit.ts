@@ -4,13 +4,16 @@
 // spec/engine/index.md, "Story: Review an action before release"
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
+import { Schema as S } from "effect";
 import { requireThat } from "./ledger.ts";
 
-const tokens = readFileSync(new URL("../../design-system/generated/tokens.css", import.meta.url), "utf8");
+export const tokens = readFileSync(new URL("../../design-system/generated/tokens.css", import.meta.url), "utf8");
+const rounded = S.decodeUnknownSync(S.fromJsonString(S.Struct({ rounded: S.Struct({ panel: S.String }) })))(
+  readFileSync(new URL("../../design-system/tokens.json", import.meta.url), "utf8")).rounded;
 
 const groups = {
   core: `
-:root { --gutter: clamp(1rem, 2.2vw, 1.75rem); --space: clamp(1rem, 1.7vw, 1.375rem); --radius-panel: calc(var(--radius) * 2) }
+:root { --gutter: clamp(1rem, 2.2vw, 1.75rem); --space: clamp(1rem, 1.7vw, 1.375rem); --radius-panel: ${rounded.panel} }
 * { box-sizing: border-box; min-width: 0 }
 body { margin: 0; background: var(--background); color: var(--foreground); font: .9rem/1.5 var(--font-sans); font-variant-numeric: tabular-nums; overflow-wrap: anywhere }
 h1, h2, h3, p, ul, ol, dl, dd { margin: 0 }
@@ -18,8 +21,9 @@ svg { flex: none; display: block }
 code, pre, kbd, samp, .mono { font-family: var(--font-mono) }
 code, pre { font-size: .8rem }
 [hidden] { display: none !important }
-:focus-visible { outline: 3px solid var(--ring); outline-offset: 2px }
-[title] { cursor: help }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap }
+:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px }
+[title]:not(a, button, summary, label, select, input) { cursor: help }
 .wrap { width: min(73rem, 92%); margin-inline: auto }
 header { background: var(--card); border-bottom: 1px solid var(--border) }
 header .wrap { display: flex; flex-wrap: wrap; align-items: center; gap: 0 clamp(1.25rem, 4vw, 4rem); min-height: 4.5rem }
@@ -29,9 +33,12 @@ header nav { display: flex; flex-wrap: wrap; gap: 0 clamp(.875rem, 2.1vw, 2rem) 
 header nav :is(a, button) { display: flex; align-items: center; gap: .4rem; min-height: 2.75rem; padding: 0; border: 0; border-radius: 0; background: none; color: var(--muted-foreground); font: inherit; font-size: .875rem; font-weight: 550; text-decoration: none; cursor: pointer }
 header nav :is(a:hover, [aria-current], [aria-pressed="true"]) { color: var(--primary) }
 header nav [aria-pressed="true"] { box-shadow: inset 0 -2px var(--primary) }
+@media (max-width: 48rem) { header nav { order: 1; width: 100%; justify-content: space-between } }
 h1 { font-size: clamp(1.875rem, 3.5vw, 2.5rem); letter-spacing: -.05em; line-height: 1.15; font-weight: 710 }
 h2 { display: flex; align-items: center; gap: .625rem; font-size: 1.0625rem; font-weight: 660; letter-spacing: -.025em }
 h2 svg { width: 1.25rem; height: 1.25rem; color: var(--primary) }
+h3 { font-size: .9375rem; font-weight: 620; letter-spacing: -.02em }
+dt { color: var(--muted-foreground); font-size: .8125rem; font-weight: 500 }
 main { display: grid; gap: var(--space); padding-block: var(--space) }
 section { scroll-margin-top: 1rem }
 .panel { background: var(--card); border: 1px solid var(--border); border-radius: var(--radius-panel); box-shadow: var(--shadow-sm) }
@@ -44,6 +51,7 @@ section { scroll-margin-top: 1rem }
 .pill.muted { background: var(--muted); color: var(--muted-foreground) }
 :is(.pill, .info, .n) svg { width: 1rem; height: 1rem }
 .dot { display: inline-block; width: .6rem; height: .6rem; border-radius: 50%; background: currentColor }
+.dot.ok { color: var(--ok) } .dot.warn { color: var(--warn) } .dot.bad { color: var(--destructive) }
 .quiet { color: var(--muted-foreground); font-size: .8125rem }
 .info { display: inline-flex; color: var(--muted-foreground) }
 .n { display: inline-flex; align-items: center; gap: .3rem; color: var(--muted-foreground); font-weight: 620 }
@@ -63,6 +71,23 @@ th, td { border-top: 1px solid var(--border); padding: .75rem .6rem }
 th { background: var(--background); color: var(--muted-foreground); font-size: .75rem; font-weight: 600 }
 .panel > table tr > :first-child { padding-left: var(--gutter) }
 .panel > table tr > :last-child { padding-right: var(--gutter) }
+.panel:has(table) { container-type: inline-size }
+td[data-label]::before { content: attr(data-label); display: none; margin-bottom: .15rem; color: var(--muted-foreground); font-size: .75rem; font-weight: 600; overflow-wrap: normal }
+.empty { border-top: 1px solid var(--border); padding: 1.25rem var(--gutter); color: var(--muted-foreground); font-size: .8125rem }
+.measure { display: flex; align-items: center; justify-content: flex-end; gap: .8rem }
+.measure .bar { width: clamp(3rem, 8cqi, 6rem); background: var(--accent) }
+.measure b { min-width: 3ch }
+@container (max-width: 44rem) {
+  .panel table:has(td[data-label]), .panel table:has(td[data-label]) > tbody { display: block }
+  .panel table:has(td[data-label]) > thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%) }
+  .panel table:has(td[data-label]) > tbody > tr { display: grid; grid-template-columns: repeat(auto-fill, minmax(6rem, 1fr)); gap: .75rem 1rem; padding-block: .9rem; border-top: 1px solid var(--border) }
+  .panel > table:has(td[data-label]) > tbody > tr { padding-inline: var(--gutter) }
+  .panel table:has(td[data-label]) > tbody > tr > :nth-child(n) { width: auto; padding: 0; border: 0; background: none; text-align: left }
+  .panel table:has(td[data-label]) > tbody > tr > :first-child { grid-column: 1 / -1 }
+  td[data-label]::before { display: block }
+  .panel > table .measure { display: grid; justify-content: start; gap: .35rem }
+  .panel > table .measure .bar { order: 1; width: 100%; max-width: 5rem }
+}
 `,
   stat: `
 .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(8rem, 100%), 1fr)); gap: var(--space) }
@@ -71,6 +96,11 @@ th { background: var(--background); color: var(--muted-foreground); font-size: .
 .stat strong { font-size: clamp(1.75rem, 4vw, 2.5rem); line-height: 1; font-weight: 710; letter-spacing: -.05em }
 .stat.bad strong { color: var(--destructive) }
 .stat.warn strong { color: var(--warn) }
+@media (max-width: 40rem) {
+  .stat { padding: .875rem }
+  .stat h2 { flex-direction: column; align-items: flex-start; gap: .35rem; font-size: .8rem }
+  .stat h2 svg { width: 1rem; height: 1rem }
+}
 `,
   bar: `
 svg.bar { display: block; width: 100%; height: .4rem; border-radius: 1rem; background: var(--border); color: var(--primary); overflow: hidden }
@@ -97,25 +127,30 @@ export const prototypes = {
   portfolio: ["core", "table", "stat", "bar"],
   coverage: ["core", "table", "stat", "bar", "fields"],
   handoff: ["core", "buttons", "fields"],
-  inspection: ["core", "stat", "buttons", "fields"],
+  inspection: ["core", "table", "stat", "bar", "buttons", "fields"],
   pages: ["core", "fields"],
   lab: ["core", "table", "buttons", "fields"],
-  index: [],
+  index: ["core", "buttons", "fields"],
 } as const satisfies Record<string, (keyof typeof groups)[]>;
 
-export type Prototype = keyof typeof prototypes;
+type Prototype = keyof typeof prototypes;
 
 export function sharedStyle(name: Prototype) {
   return tokens + prototypes[name].map(group => groups[group]).join("");
 }
 
 export const styleHash = (css: string) => "'sha256-" + createHash("sha256").update(css).digest("base64") + "'";
+export const scriptHash = styleHash;
 
 export function prototype(name: Prototype) {
   const html = readFileSync(new URL("../../../prototype/" + name + ".html", import.meta.url), "utf8");
   const styles = [...html.matchAll(/<style>([\s\S]*?)<\/style>/gu)].map(match => match[1]);
   requireThat(styles[0] === sharedStyle(name), "prototype/" + name + ".html has a stale shared style. Run pnpm prototypes");
-  return { html, styles: styles.map(css => "<style>" + css + "</style>").join("\n"), policy: styles.map(styleHash).join(" ") };
+  const policy = styles.map(styleHash).join(" ");
+  const scripts = [...html.matchAll(/<script>([\s\S]*?)<\/script>/gu)].map(match => scriptHash(match[1])).join(" ");
+  requireThat(!/style-src 'sha256-/u.test(html) || html.includes("style-src " + policy + ";"), "prototype/" + name + ".html has a stale style policy. Run pnpm prototypes");
+  requireThat(!/script-src 'sha256-/u.test(html) || html.includes("script-src " + scripts + ";"), "prototype/" + name + ".html has a stale script policy. Run pnpm prototypes");
+  return { html, styles: styles.map(css => "<style>" + css + "</style>").join("\n"), policy, scripts };
 }
 
 export const escape = (value: string) => value.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;")
@@ -130,13 +165,13 @@ const share = (value: number, max: number) => max > 0 ? Math.min(100, Math.max(0
 export const bar = (value: number, max: number, tone = "") =>
   `<svg class="bar${tone ? " " + tone : ""}" aria-hidden="true" width="100%" height="6"><rect width="${share(value, max)}%" height="6" rx="3" fill="currentColor"/></svg>`;
 
-export function split(label: string, parts: readonly { value: number; title: string }[]) {
+export function split(label: string, parts: readonly { value: number; title: string; tone?: string }[]) {
   const total = parts.reduce((sum, part) => sum + part.value, 0);
   let offset = 0;
   const rects = parts.map((part, index) => {
     const x = offset;
     offset += share(part.value, total);
-    return `<rect x="${x}%" width="${share(part.value, total)}%" height="100%" class="${["", "ok", "warn", "bad", "muted"][index % 5]}" fill="currentColor"><title>${escape(part.title)}</title></rect>`;
+    return `<rect x="${x}%" width="${share(part.value, total)}%" height="100%" class="${part.tone ?? ["", "ok", "warn", "bad", "muted"][index % 5]}" fill="currentColor"><title>${escape(part.title)}</title></rect>`;
   });
   return `<svg class="bar split" role="img" aria-label="${escape(label)}" width="100%" height="10">${rects.join("")}</svg>`;
 }
@@ -185,6 +220,11 @@ export const paths = {
   outgoing: "M7 17 17 7 M8 7h9v9",
   incoming: "M17 7 7 17 M16 17H7V8",
   up: "M12 20V4 M5 11l7-7 7 7",
+  clipboard: "M9 3h6v4H9z M16 5h2a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1h2",
+  image: "M5 4h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z M9 8a2 2 0 1 0 0 4 2 2 0 0 0 0-4z M21 17l-5-5-9 8",
+  tag: "M3 12V4h8l10 10-8 8z M7.5 7.5h.01",
+  hash: "M5 9h14 M5 15h14 M10 3 8 21 M16 3l-2 18",
+  heart: "M12 20s-7-4.5-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.5-7 10-7 10z",
 };
 
 export type Icon = keyof typeof paths;
@@ -192,7 +232,57 @@ export type Icon = keyof typeof paths;
 export const icon = (key: Icon, size = 20, className = "") =>
   `<svg${className ? ` class="${className}"` : ""} aria-hidden="true" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="${paths[key]}"/></svg>`;
 
-export const brandMark = `<svg aria-hidden="true" viewBox="0 0 36 32" width="36" height="32" fill="currentColor"><path d="M0 29 15 3h7L7 29zm11 0 13-22 4 7-9 15zm12 0 7-12 6 12z"/></svg>`;
+const brandMark = `<svg aria-hidden="true" viewBox="0 0 36 32" width="36" height="32" fill="currentColor"><path d="M0 29 15 3h7L7 29zm11 0 13-22 4 7-9 15zm12 0 7-12 6 12z"/></svg>`;
 
 export const brand = (href = "", attributes = "") =>
   href ? `<a class="brand" href="${href}"${attributes}>${brandMark}AutoGTM</a>` : `<div class="brand">${brandMark}AutoGTM</div>`;
+
+export const label = (value: string) => {
+  const text = value.replaceAll("-", " ");
+  return text.charAt(0).toUpperCase() + text.slice(1);
+};
+export const plural = (value: number, noun: string) => count(value) + " " + (value === 1 ? noun.replace(/ies$/u, "y").replace(/s$/u, "") : noun);
+export const percent = (bps: number) => count(bps / 100) + "%";
+export const unknown = `<span class="quiet">Unknown</span>`;
+export const reportedMoney = (cents: number | null | undefined) => typeof cents === "number" ? money(cents) : unknown;
+export function duration(seconds: number) {
+  const hours = Math.floor(seconds / 3600), minutes = Math.floor(seconds % 3600 / 60), rest = Math.round(seconds % 60);
+  return hours ? `${count(hours)}h ${minutes}m` : minutes ? `${minutes}m ${rest}s` : `${rest}s`;
+}
+
+export const pill = (text: string, tone = "", title = "") =>
+  `<span class="pill${tone ? " " + tone : ""}"${title ? ` title="${escape(title)}"` : ""}>${escape(text)}</span>`;
+
+export function counter(symbol: Icon, value: number, noun: string, tone = "", detail = "") {
+  const name = plural(value, noun);
+  return `<span class="n${value ? " on" + (tone ? " " + tone : "") : " zero"}" role="img" aria-label="${escape(name)}" title="${escape(detail ? name + " " + detail : name)}">${icon(symbol)}${count(value)}</span>`;
+}
+
+export const stat = (symbol: Icon, name: string, value: number | string, tone = "", extra = "", title = "") =>
+  `<section class="panel stat${tone ? " " + tone : ""}" aria-label="${escape(name)}"${title ? ` title="${escape(title)}"` : ""}><h2>${icon(symbol)}${escape(name)}</h2><strong>${typeof value === "number" ? count(value) : escape(value)}</strong>${extra}</section>`;
+
+export function mode(simulated: boolean) {
+  const name = simulated ? "Simulation" : "Live";
+  return `<span class="pill${simulated ? "" : " ok"}" role="img" aria-label="${name}" title="${name}">${icon(simulated ? "flask" : "live")}</span>`;
+}
+
+export function asOfMark(asOf: string) {
+  const date = new Date(asOf);
+  const valid = Number.isFinite(date.getTime());
+  const name = "As of " + (valid ? stamp.format(date) : escape(asOf));
+  return `<time${valid ? ` datetime="${date.toISOString()}"` : ""} title="${name}" aria-label="${name}">${icon("clock")}</time>`;
+}
+
+export function panel(key: string, symbol: Icon, binding: string, title: string, columns: readonly string[],
+  rows: readonly (readonly string[])[], { empty = "", head = "", lead = "" } = {}) {
+  const heading = `<h2 id="${key}-title">${icon(symbol)}${title}</h2>`;
+  const body = rows.length ? `<table aria-label="${title}">
+<thead><tr>${columns.map(name => `<th scope="col">${name}</th>`).join("")}</tr></thead>
+<tbody>${rows.map(row => `<tr>${row.map((cell, i) =>
+    `<td${i && columns.length > 3 ? ` data-label="${columns[i]}"` : ""}>${cell}</td>`).join("")}</tr>`).join("\n")}</tbody>
+</table>` : empty ? `<p class="empty">${empty}</p>` : "";
+  return `<section class="panel" id="${key}" aria-labelledby="${key}-title" ${binding}>
+${head ? `<div class="head">${heading}${head}</div>` : heading}
+${lead}${body}
+</section>`;
+}

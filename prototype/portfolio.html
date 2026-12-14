@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'none'; style-src 'sha256-tYelutDqRtFU6b8tnoTJnj4Y56OZjXKV7583SSrpBRg=' 'sha256-DlHyfPUbjI1mrQQQ6Fe1uinkhXM1qBhYtNMcwopbY2g='; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'none'; style-src 'sha256-hM14IrbPEEdOfAuJDCXdDSLKAU2MI1p9shwYYRTKoMU=' 'sha256-shShajBNYzt1s4V++XQVpxX3apGDVwqdbTCGl4N5HTw='; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="format-detection" content="telephone=no,email=no,address=no">
 <meta name="viewport" content="width=device-width,initial-scale=1">
@@ -136,7 +136,7 @@
   }
 }
 
-:root { --gutter: clamp(1rem, 2.2vw, 1.75rem); --space: clamp(1rem, 1.7vw, 1.375rem); --radius-panel: calc(var(--radius) * 2) }
+:root { --gutter: clamp(1rem, 2.2vw, 1.75rem); --space: clamp(1rem, 1.7vw, 1.375rem); --radius-panel: 1rem }
 * { box-sizing: border-box; min-width: 0 }
 body { margin: 0; background: var(--background); color: var(--foreground); font: .9rem/1.5 var(--font-sans); font-variant-numeric: tabular-nums; overflow-wrap: anywhere }
 h1, h2, h3, p, ul, ol, dl, dd { margin: 0 }
@@ -144,8 +144,9 @@ svg { flex: none; display: block }
 code, pre, kbd, samp, .mono { font-family: var(--font-mono) }
 code, pre { font-size: .8rem }
 [hidden] { display: none !important }
-:focus-visible { outline: 3px solid var(--ring); outline-offset: 2px }
-[title] { cursor: help }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap }
+:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px }
+[title]:not(a, button, summary, label, select, input) { cursor: help }
 .wrap { width: min(73rem, 92%); margin-inline: auto }
 header { background: var(--card); border-bottom: 1px solid var(--border) }
 header .wrap { display: flex; flex-wrap: wrap; align-items: center; gap: 0 clamp(1.25rem, 4vw, 4rem); min-height: 4.5rem }
@@ -155,9 +156,12 @@ header nav { display: flex; flex-wrap: wrap; gap: 0 clamp(.875rem, 2.1vw, 2rem) 
 header nav :is(a, button) { display: flex; align-items: center; gap: .4rem; min-height: 2.75rem; padding: 0; border: 0; border-radius: 0; background: none; color: var(--muted-foreground); font: inherit; font-size: .875rem; font-weight: 550; text-decoration: none; cursor: pointer }
 header nav :is(a:hover, [aria-current], [aria-pressed="true"]) { color: var(--primary) }
 header nav [aria-pressed="true"] { box-shadow: inset 0 -2px var(--primary) }
+@media (max-width: 48rem) { header nav { order: 1; width: 100%; justify-content: space-between } }
 h1 { font-size: clamp(1.875rem, 3.5vw, 2.5rem); letter-spacing: -.05em; line-height: 1.15; font-weight: 710 }
 h2 { display: flex; align-items: center; gap: .625rem; font-size: 1.0625rem; font-weight: 660; letter-spacing: -.025em }
 h2 svg { width: 1.25rem; height: 1.25rem; color: var(--primary) }
+h3 { font-size: .9375rem; font-weight: 620; letter-spacing: -.02em }
+dt { color: var(--muted-foreground); font-size: .8125rem; font-weight: 500 }
 main { display: grid; gap: var(--space); padding-block: var(--space) }
 section { scroll-margin-top: 1rem }
 .panel { background: var(--card); border: 1px solid var(--border); border-radius: var(--radius-panel); box-shadow: var(--shadow-sm) }
@@ -170,6 +174,7 @@ section { scroll-margin-top: 1rem }
 .pill.muted { background: var(--muted); color: var(--muted-foreground) }
 :is(.pill, .info, .n) svg { width: 1rem; height: 1rem }
 .dot { display: inline-block; width: .6rem; height: .6rem; border-radius: 50%; background: currentColor }
+.dot.ok { color: var(--ok) } .dot.warn { color: var(--warn) } .dot.bad { color: var(--destructive) }
 .quiet { color: var(--muted-foreground); font-size: .8125rem }
 .info { display: inline-flex; color: var(--muted-foreground) }
 .n { display: inline-flex; align-items: center; gap: .3rem; color: var(--muted-foreground); font-weight: 620 }
@@ -188,6 +193,23 @@ th, td { border-top: 1px solid var(--border); padding: .75rem .6rem }
 th { background: var(--background); color: var(--muted-foreground); font-size: .75rem; font-weight: 600 }
 .panel > table tr > :first-child { padding-left: var(--gutter) }
 .panel > table tr > :last-child { padding-right: var(--gutter) }
+.panel:has(table) { container-type: inline-size }
+td[data-label]::before { content: attr(data-label); display: none; margin-bottom: .15rem; color: var(--muted-foreground); font-size: .75rem; font-weight: 600; overflow-wrap: normal }
+.empty { border-top: 1px solid var(--border); padding: 1.25rem var(--gutter); color: var(--muted-foreground); font-size: .8125rem }
+.measure { display: flex; align-items: center; justify-content: flex-end; gap: .8rem }
+.measure .bar { width: clamp(3rem, 8cqi, 6rem); background: var(--accent) }
+.measure b { min-width: 3ch }
+@container (max-width: 44rem) {
+  .panel table:has(td[data-label]), .panel table:has(td[data-label]) > tbody { display: block }
+  .panel table:has(td[data-label]) > thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%) }
+  .panel table:has(td[data-label]) > tbody > tr { display: grid; grid-template-columns: repeat(auto-fill, minmax(6rem, 1fr)); gap: .75rem 1rem; padding-block: .9rem; border-top: 1px solid var(--border) }
+  .panel > table:has(td[data-label]) > tbody > tr { padding-inline: var(--gutter) }
+  .panel table:has(td[data-label]) > tbody > tr > :nth-child(n) { width: auto; padding: 0; border: 0; background: none; text-align: left }
+  .panel table:has(td[data-label]) > tbody > tr > :first-child { grid-column: 1 / -1 }
+  td[data-label]::before { display: block }
+  .panel > table .measure { display: grid; justify-content: start; gap: .35rem }
+  .panel > table .measure .bar { order: 1; width: 100%; max-width: 5rem }
+}
 
 .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(8rem, 100%), 1fr)); gap: var(--space) }
 .stat { display: grid; align-content: start; gap: .6rem; padding: var(--gutter) }
@@ -195,6 +217,11 @@ th { background: var(--background); color: var(--muted-foreground); font-size: .
 .stat strong { font-size: clamp(1.75rem, 4vw, 2.5rem); line-height: 1; font-weight: 710; letter-spacing: -.05em }
 .stat.bad strong { color: var(--destructive) }
 .stat.warn strong { color: var(--warn) }
+@media (max-width: 40rem) {
+  .stat { padding: .875rem }
+  .stat h2 { flex-direction: column; align-items: flex-start; gap: .35rem; font-size: .8rem }
+  .stat h2 svg { width: 1rem; height: 1rem }
+}
 
 svg.bar { display: block; width: 100%; height: .4rem; border-radius: 1rem; background: var(--border); color: var(--primary); overflow: hidden }
 .bar :is(.ok), .bar.ok { color: var(--ok) }
@@ -206,103 +233,92 @@ svg.bar { display: block; width: 100%; height: .4rem; border-radius: 1rem; backg
 .top { display: flex; align-items: center; flex-wrap: wrap; gap: .5rem .75rem; margin-top: .75rem }
 .top time { color: var(--muted-foreground) }
 .top svg { width: 1.125rem; height: 1.125rem }
-.panel { container-type: inline-size; overflow: hidden }
+.stats { grid-template-columns: repeat(3, minmax(0, 1fr)) }
+.panel { overflow: hidden }
 .queue { list-style: none; padding: 0 }
-.queue li { display: grid; grid-template-columns: minmax(9rem, 1fr) 5.5rem 11rem minmax(8rem, 1fr); align-items: center; gap: .6rem 1rem; padding: .85rem var(--gutter); border-top: 1px solid var(--border) }
-.queue b { font-weight: 620; display: block }
-.counts { display: flex; gap: 1rem }
-.queue .pill { justify-self: start }
-.check { display: inline-flex; align-items: center; gap: .35rem; font-weight: 600; color: var(--primary) }
+.queue li { display: grid; grid-template-columns: minmax(9rem, 1fr) 4.5rem 11rem minmax(4rem, 7rem) 1.25rem; grid-template-areas: "name state counts meter check"; align-items: center; gap: .6rem 1rem; padding: .85rem var(--gutter); border-top: 1px solid var(--border) }
+.queue li > b { grid-area: name }
+.queue li > :is(.pill, .dot) { grid-area: state; justify-self: start }
+.counts { grid-area: counts; display: flex; gap: 1rem }
+.meter { grid-area: meter }
+.check { grid-area: check; display: inline-flex; color: var(--primary) }
 .check svg { width: 1.05rem; height: 1.05rem }
 .check.bad { color: var(--destructive) }
 .check.warn { color: var(--warn) }
 .check.ok { color: var(--ok) }
+b { font-weight: 620 }
+b a { color: inherit; text-decoration-color: var(--border); text-underline-offset: .2em }
+b a:hover { color: var(--primary) }
 th { white-space: nowrap }
-td::before { content: attr(data-label); display: none; font-size: .75rem; font-weight: 600; color: var(--muted-foreground); overflow-wrap: normal }
-.meter { display: flex; align-items: center; gap: .6rem }
-.meter svg { flex: 1 1 0; min-width: 1.5rem; max-width: 6rem }
-.meter span { flex: none }
 @container (max-width: 40rem) {
-  .queue li { grid-template-columns: 1fr auto; row-gap: .5rem }
-}
-@container (max-width: 46rem) {
-  table, tbody { display: block }
-  thead { position: absolute; clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden }
-  tbody tr { display: grid; grid-template-columns: repeat(auto-fill, minmax(6rem, 1fr)); gap: .75rem 1rem; padding: .9rem var(--gutter); border-top: 1px solid var(--border) }
-  .panel > table tbody td:nth-child(n) { padding: 0; border: 0 }
-  tbody td:first-child { grid-column: 1 / -1 }
-  td:not(:first-child)::before { display: block }
-}
-@media (max-width: 30rem) {
-  .stat { padding: .875rem }
-  .stat h2 { flex-direction: column; align-items: flex-start; gap: .35rem; font-size: .8rem; overflow-wrap: normal }
-  .stat h2 svg { width: 1rem; height: 1rem }
+  .queue li { grid-template-columns: 1fr auto 1.25rem; grid-template-areas: "name state check" "counts meter meter"; row-gap: .5rem }
+  .meter { width: 5rem; justify-self: end }
 }
 </style>
 </head>
 <body>
 <header><div class="wrap"><div class="brand"><svg aria-hidden="true" viewBox="0 0 36 32" width="36" height="32" fill="currentColor"><path d="M0 29 15 3h7L7 29zm11 0 13-22 4 7-9 15zm12 0 7-12 6 12z"/></svg>AutoGTM</div></div></header>
-<main aria-label="Workspace overview" class="wrap" data-story='spec/engine/index.md, "Story: Coordinate parallel agents"' data-quint="portfolioPriority">
-<div class="top"><h1>Workspace overview</h1><span class="pill " role="img" aria-label="Simulation" title="Simulation"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 3h6 M10 3v7L4 19q-1 2 1.5 2h13q2.5 0 1.5-2l-6-9V3 M7 15h10"/></svg></span><span class="pill" role="img" aria-label="Selected products" title="Selected products"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 4h18l-7 9v6l-4 2v-8z"/></svg></span><time datetime="2026-12-15T18:14:00.000Z" title="Dec 15, 2026, 18:14:00 UTC" aria-label="Dec 15, 2026, 18:14:00 UTC"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z M12 7v5l3 2"/></svg></time></div>
+<main aria-label="Workspace overview" class="wrap" data-story='spec/engine/index.md, "Story: Work the operator agenda"' data-quint="portfolioPriority">
+<div class="top"><h1>Workspace overview</h1><span class="pill" role="img" aria-label="Simulation" title="Simulation"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 3h6 M10 3v7L4 19q-1 2 1.5 2h13q2.5 0 1.5-2l-6-9V3 M7 15h10"/></svg></span><time datetime="2026-12-15T18:14:00.000Z" title="As of Dec 15, 2026, 18:14:00 UTC" aria-label="As of Dec 15, 2026, 18:14:00 UTC"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z M12 7v5l3 2"/></svg></time></div>
 <div class="stats">
-<section class="panel stat" aria-label="Products"><h2><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7l9-4 9 4-9 4z M3 12l9 4 9-4 M3 17l9 4 9-4"/></svg>Products</h2><strong title="Products">5</strong><span title="4 active · 1 paused"><svg class="bar" aria-hidden="true" width="100%" height="6"><rect width="80%" height="6" rx="3" fill="currentColor"/></svg></span></section>
-<section class="panel stat bad" aria-label="Safety"><h2><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/></svg>Safety</h2><strong title="Products with safety checks">1</strong></section>
-<section class="panel stat" aria-label="Receipts"><h2><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3h12v18l-3-2-3 2-3-2-3 2z M9 8h6 M9 12h6"/></svg>Receipts</h2><strong title="Products with pending receipts">0</strong></section>
+<section class="panel stat" aria-label="Products"><h2><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7l9-4 9 4-9 4z M3 12l9 4 9-4 M3 17l9 4 9-4"/></svg>Products</h2><strong>5</strong><svg class="bar split" role="img" aria-label="4 active · 1 paused" width="100%" height="10"><rect x="0%" width="80%" height="100%" class="ok" fill="currentColor"><title>Active</title></rect><rect x="80%" width="20%" height="100%" class="warn" fill="currentColor"><title>Paused</title></rect></svg></section>
+<section class="panel stat bad" aria-label="Safety" title="Products with safety checks"><h2><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/></svg>Safety</h2><strong>1</strong></section>
+<section class="panel stat warn" aria-label="Receipts" title="Products with pending receipts"><h2><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3h12v18l-3-2-3 2-3-2-3 2z M9 8h6 M9 12h6"/></svg>Receipts</h2><strong>1</strong></section>
 </div>
 <section class="panel" aria-labelledby="queue-title">
 <h2 id="queue-title"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2 6l2 2 4-5 M11 6h10 M2 16l2 2 4-5 M11 16h10"/></svg>Review queue</h2>
-<ul class="queue" aria-label="Review queue"><li><div><b>summit-compute</b><span class="quiet">gpu</span></div>
-<span class="pill warn" data-story='spec/engine/index.md, "Story: Freeze and isolate products"' data-quint="operational"><i class="dot"></i>Paused</span>
+<ul class="queue" aria-label="Review queue"><li><b title="gpu"><a href="campaign.html">summit-compute</a></b><span class="pill bad" data-story='spec/engine/index.md, "Story: Freeze and isolate products"' data-quint="operational"><i class="dot"></i>Locked</span>
 <div class="counts"><span class="n on" role="img" aria-label="1 pending" title="1 pending"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2 6l2 2 4-5 M11 6h10 M2 16l2 2 4-5 M11 16h10"/></svg>1</span><span class="n on bad" role="img" aria-label="1 safety check" title="1 safety check"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/></svg>1</span><span class="n zero" role="img" aria-label="0 receipts" title="0 receipts"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3h12v18l-3-2-3 2-3-2-3 2z M9 8h6 M9 12h6"/></svg>0</span></div>
-<span class="check bad" title="Product paused. Review the pause before assigning or releasing work."><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/></svg>Safety</span></li>
-<li><div><b>civic-lab</b><span class="quiet">recruit</span></div>
-<span class="pill ok" data-story='spec/engine/index.md, "Story: Freeze and isolate products"' data-quint="operational"><i class="dot"></i>Active</span>
+<div class="meter" title="0/11 tasks ready" data-story='spec/engine/index.md, "Story: Coordinate parallel agents"' data-quint="assignable"><svg class="bar" aria-hidden="true" width="100%" height="6"><rect width="0%" height="6" rx="3" fill="currentColor"/></svg></div>
+<span class="check bad" role="img" aria-label="Safety" title="Workspace locked. Check the operator&#39;s freeze and keep all outbound work paused."><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/></svg></span></li>
+<li><b title="fundraise"><a href="campaign.html">fieldwork-seed</a></b><i class="dot ok" role="img" aria-label="Active" title="Active" data-story='spec/engine/index.md, "Story: Freeze and isolate products"' data-quint="operational"></i>
+<div class="counts"><span class="n on" role="img" aria-label="3 pending" title="3 pending"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2 6l2 2 4-5 M11 6h10 M2 16l2 2 4-5 M11 16h10"/></svg>3</span><span class="n zero" role="img" aria-label="0 safety checks" title="0 safety checks"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/></svg>0</span><span class="n on warn" role="img" aria-label="1 receipt" title="1 receipt"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3h12v18l-3-2-3 2-3-2-3 2z M9 8h6 M9 12h6"/></svg>1</span></div>
+<div class="meter" title="0/9 tasks ready" data-story='spec/engine/index.md, "Story: Coordinate parallel agents"' data-quint="assignable"><svg class="bar" aria-hidden="true" width="100%" height="6"><rect width="0%" height="6" rx="3" fill="currentColor"/></svg></div>
+<span class="check warn" role="img" aria-label="Receipts" title="Manual handoff reserved. No receipt recorded. Check the provider before continuing. Review pending and scheduled items. Never repeat a submission."><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3h12v18l-3-2-3 2-3-2-3 2z M9 8h6 M9 12h6"/></svg></span></li>
+<li><b title="recruit"><a href="campaign.html">civic-lab</a></b><i class="dot ok" role="img" aria-label="Active" title="Active" data-story='spec/engine/index.md, "Story: Freeze and isolate products"' data-quint="operational"></i>
 <div class="counts"><span class="n on" role="img" aria-label="3 pending" title="3 pending"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2 6l2 2 4-5 M11 6h10 M2 16l2 2 4-5 M11 16h10"/></svg>3</span><span class="n zero" role="img" aria-label="0 safety checks" title="0 safety checks"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/></svg>0</span><span class="n zero" role="img" aria-label="0 receipts" title="0 receipts"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3h12v18l-3-2-3 2-3-2-3 2z M9 8h6 M9 12h6"/></svg>0</span></div>
-<span class="check " title="Inspect the available task and its prerequisites before assigning it to a worker."><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M8 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8z M2 20a6 6 0 0 1 12 0 M15 4a4 4 0 0 1 0 8 M17 15q5 1 5 5"/></svg>Agents</span></li>
-<li><div><b>fieldwork-seed</b><span class="quiet">fundraise</span></div>
-<span class="pill ok" data-story='spec/engine/index.md, "Story: Freeze and isolate products"' data-quint="operational"><i class="dot"></i>Active</span>
+<div class="meter" title="0/12 tasks ready" data-story='spec/engine/index.md, "Story: Coordinate parallel agents"' data-quint="assignable"><svg class="bar" aria-hidden="true" width="100%" height="6"><rect width="0%" height="6" rx="3" fill="currentColor"/></svg></div>
+<span class="check" role="img" aria-label="Agents" title="Inspect the available task and its prerequisites before assigning it to a worker."><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M8 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8z M2 20a6 6 0 0 1 12 0 M15 4a4 4 0 0 1 0 8 M17 15q5 1 5 5"/></svg></span></li>
+<li><b title="job"><a href="campaign.html">paper-trail</a></b><i class="dot ok" role="img" aria-label="Active" title="Active" data-story='spec/engine/index.md, "Story: Freeze and isolate products"' data-quint="operational"></i>
 <div class="counts"><span class="n on" role="img" aria-label="3 pending" title="3 pending"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2 6l2 2 4-5 M11 6h10 M2 16l2 2 4-5 M11 16h10"/></svg>3</span><span class="n zero" role="img" aria-label="0 safety checks" title="0 safety checks"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/></svg>0</span><span class="n zero" role="img" aria-label="0 receipts" title="0 receipts"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3h12v18l-3-2-3 2-3-2-3 2z M9 8h6 M9 12h6"/></svg>0</span></div>
-<span class="check " title="Inspect the available task and its prerequisites before assigning it to a worker."><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M8 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8z M2 20a6 6 0 0 1 12 0 M15 4a4 4 0 0 1 0 8 M17 15q5 1 5 5"/></svg>Agents</span></li>
-<li><div><b>paper-trail</b><span class="quiet">job</span></div>
-<span class="pill ok" data-story='spec/engine/index.md, "Story: Freeze and isolate products"' data-quint="operational"><i class="dot"></i>Active</span>
-<div class="counts"><span class="n on" role="img" aria-label="3 pending" title="3 pending"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2 6l2 2 4-5 M11 6h10 M2 16l2 2 4-5 M11 16h10"/></svg>3</span><span class="n zero" role="img" aria-label="0 safety checks" title="0 safety checks"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/></svg>0</span><span class="n zero" role="img" aria-label="0 receipts" title="0 receipts"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3h12v18l-3-2-3 2-3-2-3 2z M9 8h6 M9 12h6"/></svg>0</span></div>
-<span class="check " title="Inspect the available task and its prerequisites before assigning it to a worker."><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M8 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8z M2 20a6 6 0 0 1 12 0 M15 4a4 4 0 0 1 0 8 M17 15q5 1 5 5"/></svg>Agents</span></li>
-<li><div><b>bench-notes</b><span class="quiet">product</span></div>
-<span class="pill ok" data-story='spec/engine/index.md, "Story: Freeze and isolate products"' data-quint="operational"><i class="dot"></i>Active</span>
+<div class="meter" title="0/8 tasks ready" data-story='spec/engine/index.md, "Story: Coordinate parallel agents"' data-quint="assignable"><svg class="bar" aria-hidden="true" width="100%" height="6"><rect width="0%" height="6" rx="3" fill="currentColor"/></svg></div>
+<span class="check" role="img" aria-label="Agents" title="Inspect the available task and its prerequisites before assigning it to a worker."><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M8 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8z M2 20a6 6 0 0 1 12 0 M15 4a4 4 0 0 1 0 8 M17 15q5 1 5 5"/></svg></span></li>
+<li><b title="product"><a href="campaign.html">bench-notes</a></b><i class="dot ok" role="img" aria-label="Active" title="Active" data-story='spec/engine/index.md, "Story: Freeze and isolate products"' data-quint="operational"></i>
 <div class="counts"><span class="n zero" role="img" aria-label="0 pending" title="0 pending"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2 6l2 2 4-5 M11 6h10 M2 16l2 2 4-5 M11 16h10"/></svg>0</span><span class="n zero" role="img" aria-label="0 safety checks" title="0 safety checks"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/></svg>0</span><span class="n zero" role="img" aria-label="0 receipts" title="0 receipts"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3h12v18l-3-2-3 2-3-2-3 2z M9 8h6 M9 12h6"/></svg>0</span></div>
-<span class="check ok" title="No checks due"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z M8 12l3 3 5-6"/></svg>Clear</span></li></ul>
+<div class="meter" title="10/10 tasks ready" data-story='spec/engine/index.md, "Story: Coordinate parallel agents"' data-quint="assignable"><svg class="bar" aria-hidden="true" width="100%" height="6"><rect width="100%" height="6" rx="3" fill="currentColor"/></svg></div>
+<span class="check ok" role="img" aria-label="Clear" title="No checks due"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z M8 12l3 3 5-6"/></svg></span></li></ul>
 </section>
-<section class="panel" aria-labelledby="progress-title" data-story='spec/engine/index.md, "Story: Qualify a deal"' data-quint="pipelineHistory">
-<h2 id="progress-title"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 4h18v3H3z M6 11h12v3H6z M10 18h4v2h-4z"/></svg>Progress</h2>
-<table aria-label="Progress">
-<thead><tr><th scope="col">Product</th><th scope="col">Tasks ready</th><th scope="col">Open</th><th scope="col">Achieved</th><th scope="col">Lost</th><th scope="col">Incomplete</th></tr></thead>
-<tbody><tr><td><b>summit-compute</b></td><td data-label="Tasks ready"><div class="meter"><svg class="bar" aria-hidden="true" width="100%" height="6"><rect width="0%" height="6" rx="3" fill="currentColor"/></svg><span>0/11</span></div></td><td data-label="Open">0</td><td data-label="Achieved">0</td><td data-label="Lost">0</td><td data-label="Incomplete">0</td></tr>
-<tr><td><b>civic-lab</b></td><td data-label="Tasks ready"><div class="meter"><svg class="bar" aria-hidden="true" width="100%" height="6"><rect width="0%" height="6" rx="3" fill="currentColor"/></svg><span>0/12</span></div></td><td data-label="Open">0</td><td data-label="Achieved">0</td><td data-label="Lost">0</td><td data-label="Incomplete">0</td></tr>
-<tr><td><b>fieldwork-seed</b></td><td data-label="Tasks ready"><div class="meter"><svg class="bar" aria-hidden="true" width="100%" height="6"><rect width="0%" height="6" rx="3" fill="currentColor"/></svg><span>0/9</span></div></td><td data-label="Open">0</td><td data-label="Achieved">0</td><td data-label="Lost">0</td><td data-label="Incomplete">0</td></tr>
-<tr><td><b>paper-trail</b></td><td data-label="Tasks ready"><div class="meter"><svg class="bar" aria-hidden="true" width="100%" height="6"><rect width="0%" height="6" rx="3" fill="currentColor"/></svg><span>0/8</span></div></td><td data-label="Open">0</td><td data-label="Achieved">0</td><td data-label="Lost">0</td><td data-label="Incomplete">0</td></tr>
-<tr><td><b>bench-notes</b></td><td data-label="Tasks ready"><div class="meter"><svg class="bar" aria-hidden="true" width="100%" height="6"><rect width="100%" height="6" rx="3" fill="currentColor"/></svg><span>10/10</span></div></td><td data-label="Open">0</td><td data-label="Achieved">1</td><td data-label="Lost">0</td><td data-label="Incomplete">0</td></tr></tbody>
+<section class="panel" id="pipeline" aria-labelledby="pipeline-title" data-story='spec/engine/index.md, "Story: Qualify a deal"' data-quint="pipelineHistory">
+<h2 id="pipeline-title"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 4h18v3H3z M6 11h12v3H6z M10 18h4v2h-4z"/></svg>Pipeline</h2>
+<table aria-label="Pipeline">
+<thead><tr><th scope="col">Product</th><th scope="col">Open</th><th scope="col">Achieved</th><th scope="col">Lost</th></tr></thead>
+<tbody><tr><td><b title="gpu"><a href="campaign.html">summit-compute</a></b></td><td data-label="Open">0</td><td data-label="Achieved">0</td><td data-label="Lost">0</td></tr>
+<tr><td><b title="fundraise"><a href="campaign.html">fieldwork-seed</a></b></td><td data-label="Open">0</td><td data-label="Achieved">0</td><td data-label="Lost">0</td></tr>
+<tr><td><b title="recruit"><a href="campaign.html">civic-lab</a></b></td><td data-label="Open">0</td><td data-label="Achieved">0</td><td data-label="Lost">0</td></tr>
+<tr><td><b title="job"><a href="campaign.html">paper-trail</a></b></td><td data-label="Open">0</td><td data-label="Achieved">0</td><td data-label="Lost">0</td></tr>
+<tr><td><b title="product"><a href="campaign.html">bench-notes</a></b></td><td data-label="Open">0</td><td data-label="Achieved">1</td><td data-label="Lost">0</td></tr></tbody>
 </table>
 </section>
-<section class="panel" aria-labelledby="outreach-title" data-story='spec/engine/index.md, "Story: Attribute replies and honor opt-outs"' data-quint="humanReply">
+<section class="panel" id="outreach" aria-labelledby="outreach-title" data-story='spec/engine/index.md, "Story: Attribute replies and honor opt-outs"' data-quint="humanReply">
 <h2 id="outreach-title"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 5h18v14H3z M3 6l9 7 9-7"/></svg>Outreach</h2>
 <table aria-label="Outreach">
-<thead><tr><th scope="col">Product</th><th scope="col">Recipients</th><th scope="col">Responders</th><th scope="col">Positive</th><th scope="col">In review</th><th scope="col">Response rate</th></tr></thead>
-<tbody><tr><td><b>summit-compute</b></td><td data-label="Recipients">0</td><td data-label="Responders">0</td><td data-label="Positive">0</td><td data-label="In review">0</td><td data-label="Response rate"><span class="quiet">Unknown</span></td></tr>
-<tr><td><b>civic-lab</b></td><td data-label="Recipients">0</td><td data-label="Responders">0</td><td data-label="Positive">0</td><td data-label="In review">0</td><td data-label="Response rate"><span class="quiet">Unknown</span></td></tr>
-<tr><td><b>fieldwork-seed</b></td><td data-label="Recipients">0</td><td data-label="Responders">0</td><td data-label="Positive">0</td><td data-label="In review">0</td><td data-label="Response rate"><span class="quiet">Unknown</span></td></tr>
-<tr><td><b>paper-trail</b></td><td data-label="Recipients">0</td><td data-label="Responders">0</td><td data-label="Positive">0</td><td data-label="In review">0</td><td data-label="Response rate"><span class="quiet">Unknown</span></td></tr>
-<tr><td><b>bench-notes</b></td><td data-label="Recipients">1</td><td data-label="Responders">1</td><td data-label="Positive">1</td><td data-label="In review">0</td><td data-label="Response rate"><div class="meter"><svg class="bar" aria-hidden="true" width="100%" height="6"><rect width="100%" height="6" rx="3" fill="currentColor"/></svg><span>100%</span></div></td></tr></tbody>
+<thead><tr><th scope="col">Product</th><th scope="col">Recipients</th><th scope="col">Responders</th><th scope="col">Positive</th><th scope="col">Replies in review</th><th scope="col">Response rate</th></tr></thead>
+<tbody><tr><td><b title="gpu"><a href="campaign.html">summit-compute</a></b></td><td data-label="Recipients">0</td><td data-label="Responders">0</td><td data-label="Positive">0</td><td data-label="Replies in review">0</td><td data-label="Response rate"><span class="quiet">Unknown</span></td></tr>
+<tr><td><b title="fundraise"><a href="campaign.html">fieldwork-seed</a></b></td><td data-label="Recipients">0</td><td data-label="Responders">0</td><td data-label="Positive">0</td><td data-label="Replies in review">0</td><td data-label="Response rate"><span class="quiet">Unknown</span></td></tr>
+<tr><td><b title="recruit"><a href="campaign.html">civic-lab</a></b></td><td data-label="Recipients">0</td><td data-label="Responders">0</td><td data-label="Positive">0</td><td data-label="Replies in review">0</td><td data-label="Response rate"><span class="quiet">Unknown</span></td></tr>
+<tr><td><b title="job"><a href="campaign.html">paper-trail</a></b></td><td data-label="Recipients">0</td><td data-label="Responders">0</td><td data-label="Positive">0</td><td data-label="Replies in review">0</td><td data-label="Response rate"><span class="quiet">Unknown</span></td></tr>
+<tr><td><b title="product"><a href="campaign.html">bench-notes</a></b></td><td data-label="Recipients">1</td><td data-label="Responders">1</td><td data-label="Positive">1</td><td data-label="Replies in review">0</td><td data-label="Response rate"><div class="measure"><svg class="bar" aria-hidden="true" width="100%" height="6"><rect width="100%" height="6" rx="3" fill="currentColor"/></svg><b>100%</b></div></td></tr></tbody>
 </table>
 </section>
-<section class="panel" aria-labelledby="money-title" data-story='spec/engine/index.md, "Story: Measure acquisition"' data-quint="capCharge">
-<h2 id="money-title"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 8H5a2 2 0 0 1 0-4h12v4 M3 6v12a2 2 0 0 0 2 2h15V8 M21 12h-5a2 2 0 0 0 0 4h5z"/></svg>Money in USD</h2>
-<table aria-label="Money in USD">
-<thead><tr><th scope="col">Product</th><th scope="col">Measured spend</th><th scope="col">Reserved</th><th scope="col">Exposure</th><th scope="col">Net sales</th><th scope="col">Committed</th><th scope="col">Funded</th></tr></thead>
-<tbody><tr><td><b>summit-compute</b></td><td data-label="Measured spend">Unknown</td><td data-label="Reserved">$0.00</td><td data-label="Exposure">$0.00</td><td data-label="Net sales">$0.00</td><td data-label="Committed">$0.00</td><td data-label="Funded">$0.00</td></tr>
-<tr><td><b>civic-lab</b></td><td data-label="Measured spend">Unknown</td><td data-label="Reserved">$0.00</td><td data-label="Exposure">$0.00</td><td data-label="Net sales">$0.00</td><td data-label="Committed">$0.00</td><td data-label="Funded">$0.00</td></tr>
-<tr><td><b>fieldwork-seed</b></td><td data-label="Measured spend">Unknown</td><td data-label="Reserved">$0.00</td><td data-label="Exposure">$0.00</td><td data-label="Net sales">$0.00</td><td data-label="Committed">$0.00</td><td data-label="Funded">$0.00</td></tr>
-<tr><td><b>paper-trail</b></td><td data-label="Measured spend">Unknown</td><td data-label="Reserved">$0.00</td><td data-label="Exposure">$0.00</td><td data-label="Net sales">$0.00</td><td data-label="Committed">$0.00</td><td data-label="Funded">$0.00</td></tr>
-<tr><td><b>bench-notes</b></td><td data-label="Measured spend">Unknown</td><td data-label="Reserved">$0.00</td><td data-label="Exposure">$0.00</td><td data-label="Net sales">$450.00</td><td data-label="Committed">$0.00</td><td data-label="Funded">$0.00</td></tr></tbody>
+<section class="panel" id="money" aria-labelledby="money-title" data-story='spec/engine/index.md, "Story: Measure acquisition"' data-quint="capCharge">
+<h2 id="money-title"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 8H5a2 2 0 0 1 0-4h12v4 M3 6v12a2 2 0 0 0 2 2h15V8 M21 12h-5a2 2 0 0 0 0 4h5z"/></svg>Spend & revenue</h2>
+<table aria-label="Spend & revenue">
+<thead><tr><th scope="col">Product</th><th scope="col">Measured spend</th><th scope="col">Budget exposure</th><th scope="col">Revenue</th><th scope="col">Committed</th><th scope="col">Funded</th></tr></thead>
+<tbody><tr><td><b title="gpu"><a href="campaign.html">summit-compute</a></b></td><td data-label="Measured spend"><span class="quiet">Unknown</span></td><td data-label="Budget exposure">$0.00</td><td data-label="Revenue">$0.00</td><td data-label="Committed">$0.00</td><td data-label="Funded">$0.00</td></tr>
+<tr><td><b title="fundraise"><a href="campaign.html">fieldwork-seed</a></b></td><td data-label="Measured spend"><span class="quiet">Unknown</span></td><td data-label="Budget exposure">$0.00</td><td data-label="Revenue">$0.00</td><td data-label="Committed">$0.00</td><td data-label="Funded">$0.00</td></tr>
+<tr><td><b title="recruit"><a href="campaign.html">civic-lab</a></b></td><td data-label="Measured spend"><span class="quiet">Unknown</span></td><td data-label="Budget exposure">$0.00</td><td data-label="Revenue">$0.00</td><td data-label="Committed">$0.00</td><td data-label="Funded">$0.00</td></tr>
+<tr><td><b title="job"><a href="campaign.html">paper-trail</a></b></td><td data-label="Measured spend"><span class="quiet">Unknown</span></td><td data-label="Budget exposure">$0.00</td><td data-label="Revenue">$0.00</td><td data-label="Committed">$0.00</td><td data-label="Funded">$0.00</td></tr>
+<tr><td><b title="product"><a href="campaign.html">bench-notes</a></b></td><td data-label="Measured spend"><span class="quiet">Unknown</span></td><td data-label="Budget exposure">$0.00</td><td data-label="Revenue">$450.00</td><td data-label="Committed">$0.00</td><td data-label="Funded">$0.00</td></tr></tbody>
 </table>
 </section>
 </main>

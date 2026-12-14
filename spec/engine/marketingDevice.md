@@ -1,7 +1,6 @@
 # Device safety
 
-Rules for phones attached to the local host. Callers read live telemetry with
-`adb`, `pymobiledevice3` or `devicectl` and pass it in before every action.
+Rules for phones attached to the local host.
 
 ## Story: Protect attached phones
 
@@ -42,30 +41,9 @@ pure def lawWarmupCapMonotone(dayA: int, dayB: int): bool =
   (dayA <= dayB) implies (warmupDailyCap(dayA) <= warmupDailyCap(dayB))
 ```
 
-### A phone acts only online, unleased by others, in its safe range and under its warm-up cap
-
-Lockdown or a STOPped target blocks it. A step is also refused while a
-CAPTCHA, login or 2FA needs a person.
+### A phone step needs the device online, unleased, safe, under its warm-up cap and free of takeover, lockdown and STOP
 
 ```quint
-pure def canExecuteDeviceAction(
-  deviceOnline: bool,
-  leasedByOther: bool,
-  batteryPct: int,
-  tempC: int,
-  actionsToday: int,
-  warmupDay: int,
-  lockdown: bool,
-  targetStopped: bool
-): bool =
-  deviceOnline
-    and not(leasedByOther)
-    and deviceBatterySafe(batteryPct, tempC)
-    and actionsToday >= 0
-    and actionsToday < warmupDailyCap(warmupDay)
-    and not(lockdown)
-    and not(targetStopped)
-
 pure def canDispatchDeviceStep(
   deviceOnline: bool,
   leasedByOther: bool,
@@ -77,14 +55,19 @@ pure def canDispatchDeviceStep(
   lockdown: bool,
   targetStopped: bool
 ): bool =
-  not(needsTakeover)
-    and canExecuteDeviceAction(
-      deviceOnline, leasedByOther, batteryPct, tempC, actionsToday, warmupDay, lockdown, targetStopped
-    )
+  deviceOnline
+    and not(leasedByOther)
+    and not(needsTakeover)
+    and deviceBatterySafe(batteryPct, tempC)
+    and actionsToday >= 0
+    and actionsToday < warmupDailyCap(warmupDay)
+    and not(lockdown)
+    and not(targetStopped)
 
 pure def lawHotOrLowBatteryBlocked(
   deviceOnline: bool,
   leasedByOther: bool,
+  needsTakeover: bool,
   batteryPct: int,
   tempC: int,
   actionsToday: int,
@@ -93,11 +76,12 @@ pure def lawHotOrLowBatteryBlocked(
   targetStopped: bool
 ): bool =
   (batteryPct < deviceBatteryMin or batteryPct > deviceBatteryMax or tempC < deviceTempMinC or tempC > deviceTempMaxC) implies
-    not(canExecuteDeviceAction(deviceOnline, leasedByOther, batteryPct, tempC, actionsToday, warmupDay, lockdown, targetStopped))
+    not(canDispatchDeviceStep(deviceOnline, leasedByOther, needsTakeover, batteryPct, tempC, actionsToday, warmupDay, lockdown, targetStopped))
 
 pure def lawLeasedOrStoppedDeviceBlocked(
   deviceOnline: bool,
   leasedByOther: bool,
+  needsTakeover: bool,
   batteryPct: int,
   tempC: int,
   actionsToday: int,
@@ -106,7 +90,7 @@ pure def lawLeasedOrStoppedDeviceBlocked(
   targetStopped: bool
 ): bool =
   (not(deviceOnline) or leasedByOther or lockdown or targetStopped) implies
-    not(canExecuteDeviceAction(deviceOnline, leasedByOther, batteryPct, tempC, actionsToday, warmupDay, lockdown, targetStopped))
+    not(canDispatchDeviceStep(deviceOnline, leasedByOther, needsTakeover, batteryPct, tempC, actionsToday, warmupDay, lockdown, targetStopped))
 
 pure def lawTakeoverBlocksDeviceStep(
   deviceOnline: bool,

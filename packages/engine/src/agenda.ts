@@ -1,4 +1,4 @@
-// spec/engine/index.md, "Story: Coordinate parallel agents"
+// spec/engine/index.md, "Story: Work the operator agenda"
 import { replyIsCurrent } from "./dispatch.ts";
 import { execution } from "./execution.ts";
 import { readFileSync } from "node:fs";
@@ -39,7 +39,7 @@ const guidance = S.Struct({ group, summary: label, blocked: S.Boolean });
 const resource = new URL("../../../resources/agenda.json", import.meta.url);
 const catalog = new Map(Object.entries(parse(S.Record(id, guidance), JSON.parse(readFileSync(resource, "utf8")))));
 const citation = S.decodeUnknownOption(S.fromJsonString(S.Struct({ taskId: id, revision: id })));
-type Group = typeof group.Type;
+export type Group = typeof group.Type;
 type Account = ReturnType<Tables["accounts"]["get"]>;
 type Command = "status" | "schedule" | "contacts" | "opportunities" | "plan" | "credits" | "mail-review" | "agent-usage" | "ad-results" | "paid-close" | "field-proof" | "distribution";
 type Detail = { command: "action" | "history" | "performance-history" | "opportunity-history" | "roster" | "contact-review" | "claim" |

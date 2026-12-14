@@ -102,7 +102,7 @@ async function submit(client: SocialClient, data: Submission, pending: { receipt
       });
       return confirmed(postUri(post.uri, accountId));
     }
-    // spec/engine/index.md, "Verify YouTube uploads and TikTok creator inbox publications"
+    // spec/engine/index.md, "YouTube and TikTok publications are confirmed by exact provider status"
     case "tiktok": {
       const size = data.bytes.length;
       const init = await request(inbox, "/v2/post/publish/inbox/video/init/", {

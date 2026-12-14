@@ -687,7 +687,7 @@ test("a workspace stop blocks outgoing mail while preserving read-only receipt a
   expect(service.drafts).toHaveLength(1);
 });
 
-// spec/engine/index.md, "Identify the execution route and evidence for each action"
+// spec/engine/index.md, "Label each action's evidence"
 // spec/engine/index.md, "Story: Review an action before release"
 test.each(["email","sales","vc","press","partners","creators","podcast","referral"])(
   "reports an unsent local MIME file on the %s route", async channel => {

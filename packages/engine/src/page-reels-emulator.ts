@@ -1,3 +1,3 @@
 // spec/engine/index.md, "Story: Publish social posts"
-// spec/engine/index.md, "Bound each Page Reel request and distinguish missing proof from conflicting identity"
+// spec/engine/index.md, "A Page Reel request fits its time budget, and only a different identity conflicts"
 export { startPageReelsEmulator, type PageReelsScenario } from "../../../emulators/.shared/gtm/api/page-reels-emulator.ts";

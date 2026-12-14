@@ -71,7 +71,7 @@ const contact = S.Struct({
 });
 export type Contact = typeof contact.Type;
 
-export const scenario = S.Literals(["positive", "negative", "stop", "bounce", "silent", "timeout", "takeover", "reject"]);
+const scenario = S.Literals(["positive", "negative", "stop", "bounce", "silent", "timeout", "takeover", "reject"]);
 // spec/engine/index.md, "Story: Measure acquisition"
 export const tracking = S.Struct({
   token: S.String.check(S.isPattern(/^[a-zA-Z0-9_-]{43}$/)), origin: label, destination: opt(label),
@@ -83,7 +83,7 @@ const analyticsSource = S.Struct({
 const analyticsCounts = S.Struct({
   raw: amount, accepted: amount, duplicate: amount, network: amount, host: amount, agent: amount, preload: amount,
 });
-export const kind = S.Literals(["research", "generate", "message", "post", "reply", "comment", "edit", "archive", "submit", "ad", "record"]);
+const kind = S.Literals(["research", "generate", "message", "post", "reply", "comment", "edit", "archive", "submit", "ad", "record"]);
 export const draft = S.Struct({
   id, accountId: id, channel: id, kind, body: text, subject: opt(label),
   target: opt(label), contactId: opt(id), opportunityId:opt(id), source: text, campaign: id,
@@ -97,7 +97,7 @@ const replaces = S.Struct({ id, fingerprint: id, cancellationHash: id });
 const actionHistory = S.decodeUnknownSync(S.Array(S.Struct({ at: amount, reason: label, hash: id })));
 const packet = S.Struct({ ...draft.fields, fitHash:opt(id), replaces:opt(replaces), community:opt(communityBinding), briefHash:opt(id), opportunityHash:opt(id), productId: id, sender: label, target: label, accountHash:id, assetHash:opt(id) });
 const dispatch = S.Struct({ phase: S.Literals(["Draft", "Approved", "Reserved", "Uncertain", "Confirmed", "Cancelled"]), attempts: amount });
-export const metrics = S.Struct({ spentCents: amount, impressions: amount, clicks: amount });
+const metrics = S.Struct({ spentCents: amount, impressions: amount, clicks: amount });
 export const performance = S.Struct({ actionId:id, observed:amount, evidence:text, ...metrics.fields });
 const digest = S.String.check(S.isPattern(/^[a-f0-9]{64}$/u));
 export const adStatement = S.Struct({
@@ -176,7 +176,7 @@ function placementActions(store: Ledger, scope: string) {
   );
   function read(row: Action): Action {
     const { packet, receipt } = row;
-    // spec/engine/index.md, "Identify the execution route and evidence for each action"
+    // spec/engine/index.md, "Label each action's evidence"
     if (packet.kind === "post" && row.confirmation === "provider") {
       const upgraded = !row.erased && !!promoted.get(scope, packet.id, promotion, "* " + promotion);
       if (!socialReceiptTrusted(row.state.phase, !!receipt, !!row.erased, upgraded)) {

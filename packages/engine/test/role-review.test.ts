@@ -85,7 +85,7 @@ it("quotes the saved description, waits for a choice and passes only its identif
   expect(w.tables(product).actions.list()).toEqual([]);
 }, 60_000);
 
-// spec/engine/index.md, "Keep the same watched posting private across revisions"
+// spec/engine/index.md, "An excluded posting stays excluded and keeps its opening across revisions"
 // spec/engine/index.md, "Story: Qualify a deal"
 it("retains a late Ashby duty across private paragraphs for review and an unsubmitted application", async () => {
   const control = createEmulatorControlClient(server.origin);
@@ -128,7 +128,7 @@ it("retains a late Ashby duty across private paragraphs for review and an unsubm
   expect(w.tables(product).opportunities.list()).toEqual([]);
 }, 60_000);
 
-// spec/engine/index.md, "Keep the same watched posting private across revisions"
+// spec/engine/index.md, "An excluded posting stays excluded and keeps its opening across revisions"
 it("keeps only literal HTML duties and refuses negated, heading-only or cross-sentence claims", async () => {
   const control = createEmulatorControlClient(server.origin);
   for (const item of rehearsal.attest) w.run(product, "attest", item);
@@ -164,7 +164,7 @@ it("keeps only literal HTML duties and refuses negated, heading-only or cross-se
   expect(JSON.stringify(stored)).not.toMatch(/malicious|private letters|embedded|credential|mailto|<strong>|<script>/u);
 }, 60_000);
 
-// spec/engine/index.md, "Keep the same watched posting private across revisions"
+// spec/engine/index.md, "An excluded posting stays excluded and keeps its opening across revisions"
 it("keeps contractions, examples and alternatives with their context through review and application", async () => {
   const control = createEmulatorControlClient(server.origin);
   for (const item of rehearsal.attest) w.run(product, "attest", item);
@@ -192,7 +192,7 @@ it("keeps contractions, examples and alternatives with their context through rev
   }
 }, 60_000);
 
-// spec/engine/index.md, "Keep the same watched posting private across revisions"
+// spec/engine/index.md, "An excluded posting stays excluded and keeps its opening across revisions"
 it("keeps optional lists out of watched skills and resumes at explicit requirements", async () => {
   const control = createEmulatorControlClient(server.origin);
   const headings = ["Optional skills", "Not required but helpful", "Nice to haves:", "Nice-to-have:",

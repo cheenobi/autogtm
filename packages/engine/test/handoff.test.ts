@@ -66,14 +66,10 @@ async function checklist(page:Page) {
   const banner = page.getByRole("banner", { name:"Private handoff", exact:true });
   expect(await banner.isVisible()).toBe(true);
   expect(await notice.isVisible()).toBe(true);
-  expect(await notice.innerText()).toContain("Attempt 1 of 1");
-  expect(await main.getByTitle("A submission may already exist", { exact:true }).isVisible()).toBe(true);
-  expect(await main.getByTitle("Manual handoff", { exact:true }).innerText()).toBe("Reserved");
   expect(await main.innerText()).not.toContain("Nothing has been sent.");
   const instructions = main.getByRole("region", { name:"Reconcile", exact:true });
-  expect(await instructions.innerText()).toContain("Verified non-delivery");
-  expect(await instructions.innerText()).toContain("Unique matching receipt");
-  expect(await instructions.innerText()).toContain("Do not retry.");
+  for (const [outcome, title] of [["confirmed", "Unique matching receipt"], ["cancelled", "Verified non-delivery, nothing pending"],
+    ["uncertain", "Hold. Do not retry."]]) expect(await instructions.getByTitle(title, { exact:true }).innerText()).toBe(outcome);
   for (const item of [banner, main, notice]) {
     expect(await item.getAttribute("data-story")).toBe(story);
     expect(await item.getAttribute("data-quint")).toBe("handoffAvailable");
@@ -157,9 +153,13 @@ test("the live reservation renders once as inert text and only an independent re
     expect(await page.getByRole("img", { name:"Simulation", exact:true }).count()).toBe(0);
     expect(await main.locator("form, a, iframe, img, script, video, audio").count()).toBe(0);
     for (const [field, text] of Object.entries({ sender:account.sender, target:post.target, reviewer,
-      subject:post.subject, body:post.body, rights:post.rights, review:post.review, fingerprint:key.fingerprint, publisher:"https://x.com/home" })) {
+      subject:post.subject, body:post.body, rights:post.rights, review:post.review, fingerprint:key.fingerprint, source:"X · Post" })) {
       expect(await main.locator("#" + field).textContent()).toBe(text);
     }
+    expect(await main.locator("#fingerprint").getAttribute("title")).toBe(key.fingerprint);
+    expect(await open.getAttribute("title")).toBe("https://x.com/home");
+    expect(await main.locator("#guide").getAttribute("title")).toBe(surfaces.get("x")?.instructions);
+    expect(await main.locator("#media").isHidden()).toBe(true);
     await page.setViewportSize({ width:375, height:830 });
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(375);
     await open.evaluate(element => (element as HTMLButtonElement).click());
@@ -207,7 +207,7 @@ test("a later opt-out revokes a reserved email and clears private information be
   try {
     const { copy } = await controls(page);
     expect(await page.locator("#target").textContent()).toBe(address);
-    expect(await page.locator("#publisher").textContent()).toBe("https://mail.google.com/mail/#drafts");
+    expect(await page.locator("#open").getAttribute("title")).toBe("https://mail.google.com/mail/#drafts");
     run("stop", { contactId:"mira", reason:"Requested no further messages" });
     await copy.click();
     await page.getByRole("alert").waitFor();

@@ -1,6 +1,6 @@
 // spec/engine/index.md, "Story: Plan a launch"
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { join, resolve } from "node:path";
+import { basename, dirname, join, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { Schema as S } from "effect";
 import { discoverJobs } from "./boards.ts";
@@ -211,7 +211,7 @@ async function execute(args: string[]) {
   return workspaceCommand(command, first, second, db, out, !!live);
 }
 
-// spec/engine/index.md, "Prepare a private application from a watched opening"
+// spec/engine/index.md, "An application needs one open posting, quoted examples and an exact approval"
 async function applicantCommand(w: Workspace, key: string, value: unknown, out?: string) {
   const { application } = await import("./application.ts");
   requireThat(out === undefined || !value || typeof value !== "object" || !("reconcile" in value),
@@ -238,7 +238,12 @@ async function workspaceCommand(command: string, first: string | undefined, seco
       const { portfolio, renderPortfolio } = await import("./portfolio.ts");
       const data = portfolio(w, first === undefined ? {} : json(first));
       if (out === undefined) return data;
-      return { ...data, ...save(output(out, ".html"), renderPortfolio(data)) };
+      const overview = output(out, ".html");
+      const dashboards = data.rows.map(row => join(dirname(overview), row.product + ".html"));
+      requireThat(dashboards.every(path => path !== overview && !existsSync(path)), "Use a folder without these product dashboards");
+      const saved = save(overview, renderPortfolio(data));
+      data.rows.forEach((row, index) => dashboard(w, row.product, dashboards[index], encodeURIComponent(basename(overview))));
+      return { ...data, ...saved, dashboards };
     }
     if (command === "create") return w.create(json(first), second === undefined ? undefined : json(second));
     const key = parse(id, first);

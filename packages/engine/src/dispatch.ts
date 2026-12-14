@@ -3,7 +3,7 @@ import { isPageReel, pageReelDisposition, requireDistinctPageReel } from "./page
 import { currentBrief, revisionHash } from "./revisions.ts";
 import { Schema as S } from "effect";
 import { apply, pinEligible, xVideoEligible, distinctSentProof, mayReconcile, decodeEvent, decodeState, initial, publishable, sameAccount } from "../gen/engine.store.ts";
-import { canSendOutreach } from "../gen/engine__marketingPolicy.ts";
+import { canSendOutreach, contactSafetyEligible } from "../gen/engine__marketingPolicy.ts";
 import { campaignDraftId, requireCampaignEvidence } from "./agents.ts";
 import { checkTracking } from "./analytics.ts";
 import { checkAsset, publishedAsset } from "./assets.ts";
@@ -224,7 +224,7 @@ export function reserve(tables: Tables, productId: string, actionId: string, at:
     "Unapproved, pending schedule or unhealthy account");
   requireThat(onAccount.length < account.dailyCap, "Daily account cap reached");
   if (packet.contactId || packet.community) {
-    requireThat(canSendOutreach(false, false, product.paused, used.filter(item => item.packet.contactId || item.packet.community).length, product.limits.sends),
+    requireThat(canSendOutreach(contactSafetyEligible(false, false, false, product.paused), used.filter(item => item.packet.contactId || item.packet.community).length, product.limits.sends),
       "Daily outreach cap reached");
     if (packet.contactId) checkRecipient(tables, row, at, onAccount.length, account.dailyCap, tables.mode.get("clock").simulated);
   }

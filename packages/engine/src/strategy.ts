@@ -21,16 +21,6 @@ export interface ProductBrief {
   exclusions?: string[];
 }
 
-export interface Prospect {
-  id: string;
-  name: string;
-  company: string;
-  segment: string;
-  role: string;
-  profiles: Record<string, string>;
-  sources: string[];
-}
-
 export interface AgentTask {
   id: string;
   audienceId?: string;

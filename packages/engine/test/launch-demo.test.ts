@@ -1,4 +1,6 @@
 // spec/engine/index.md, "Story: Prepare campaign drafts"
+// spec/engine/index.md, "Story: Rehearse the plan offline"
+// spec/engine/index.md, "A sale rehearsal sends once, wins once and honors STOP"
 // spec/engine/index.md, "Story: Research markets"
 // spec/engine/index.md, "Story: Enrich a contact"
 // spec/engine/index.md, "Story: Qualify companies and introductions"
@@ -94,7 +96,7 @@ test("launches a single reviewed pilot, reopens the sale and refuses outreach af
   }
 }, 90_000);
 
-// spec/engine/index.md, "Identify the execution route and evidence for each action"
+// spec/engine/index.md, "Label each action's evidence"
 // spec/engine/index.md, "Story: Rehearse a channel in the browser"
 test("explains each available interface and its evidence without opening a workspace", async () => {
   const read = async (...args:string[]) => {

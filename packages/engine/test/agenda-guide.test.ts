@@ -1,4 +1,4 @@
-// spec/engine/index.md, "Story: Coordinate parallel agents"
+// spec/engine/index.md, "Story: Work the operator agenda"
 // spec/engine/index.md, "Story: Qualify a deal"
 // spec/engine/index.md, "Story: Prepare campaign drafts"
 import { Schema as S } from "effect";

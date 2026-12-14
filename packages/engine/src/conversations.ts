@@ -4,7 +4,7 @@
 import { randomUUID } from "node:crypto";
 import { Schema as S } from "effect";
 import { communityEligible, suppress, touchAllowed } from "../gen/engine.ts";
-import { canSendOutreach, maxPlatformReportRisk } from "../gen/engine__marketingPolicy.ts";
+import { canSendOutreach, contactSafetyEligible, maxPlatformReportRisk } from "../gen/engine__marketingPolicy.ts";
 import { active, identity, invalidateDevice, reading } from "./authority.ts";
 import { communityReplyFingerprint, pullCommunity, replyCommunity,
   type CommunityComment, type CommunityPage, type CommunityPost, type CommunityTransport } from "./community.ts";
@@ -277,7 +277,7 @@ export function conversations(workspace: Workspace, productId: string, transport
     const sent = used.filter(row => row.packet.contactId || row.packet.community).length;
     const onAccount = used.filter(row => row.packet.accountId === linked.account.id);
     const touches = claims.list().filter(row => row.author === author(linked.comment) && at - row.at < day).length;
-    requireThat(!onAccount.some(reserved) && canSendOutreach(false, false, !active(tables, productId), sent,
+    requireThat(!onAccount.some(reserved) && canSendOutreach(contactSafetyEligible(false, false, false, !active(tables, productId)), sent,
       tables.products.get(productId).limits.sends) && touchAllowed(false, false, false, false, false, 0, 0, 0, 0,
       touches, onAccount.length, linked.account.dailyCap, linked.account.risk, false, linked.account.suspended),
     "Community activity or quota holds this reply");

@@ -46,7 +46,7 @@ function roleKey(details: Details) {
 }
 
 // spec/engine/index.md, "Story: Find open roles"
-// spec/engine/index.md, "Keep the same watched posting private across revisions"
+// spec/engine/index.md, "An excluded posting stays excluded and keeps its opening across revisions"
 export function watchedId(product: string, role: Opening) {
   return "watch-" + fingerprint([product, role.provider, site(role), postingId(role)]);
 }
@@ -107,7 +107,7 @@ export function stageSource(tables: Tables, product: string, value: unknown, at:
   return stageProof(tables, product, tables.opportunities.get(input.id), input, at);
 }
 
-// spec/engine/index.md, "Review the current qualification before contacting a candidate or customer"
+// spec/engine/index.md, "A hiring step needs current watch evidence and never authorizes outreach"
 type Hiring = Extract<Details, { motion: "job" | "recruit" }>;
 
 function recordedProcess(tables: Tables, row: Opportunity, details: Hiring, at: number,
@@ -294,7 +294,7 @@ function save(tables: Tables, row: Opportunity, prior: Opportunity | undefined, 
   return tables.opportunities.put(row.id, row, row.updated, why);
 }
 
-// spec/engine/index.md, "Prepare a private application from a watched opening"
+// spec/engine/index.md, "A posting change is recorded on the same opening only after the applicant's review"
 const approvalHistory = S.decodeUnknownOption(S.Struct({ sources: S.Array(S.Struct({ id, digest: id })) }));
 
 export function reconcileWatchedRole(tables: Tables, product: string, prior: Opportunity, role: Opening,
@@ -354,7 +354,7 @@ function prepare(tables: Tables, row: Opportunity, old?: Opportunity, adapter?: 
 }
 
 // spec/engine/index.md, "Story: Find open roles"
-// spec/engine/index.md, "Review the current qualification before contacting a candidate or customer"
+// spec/engine/index.md, "A hiring step needs current watch evidence and never authorizes outreach"
 function refreshSearch(tables: Tables, product: string, input: typeof refresh.Type, at: number) {
   const old = tables.opportunities.get(input.id);
   const prior = opportunityDetails(old.details);
@@ -452,6 +452,7 @@ export function listOpportunities(tables: Tables, product: string, at: number) {
   });
 }
 
+// spec/engine/index.md, "Outreach needs current evidence and a ready, matched, open opportunity"
 export function opportunityBinding(tables: Tables, product: string, input: Intent, at: number) {
   const { brief } = tables.products.get(product);
   const motion = brief.target?.id ?? brief.motion ?? "product";

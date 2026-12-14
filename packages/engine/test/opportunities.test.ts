@@ -203,7 +203,7 @@ async function hiringBoard(motion: "job" | "recruit") {
   return { ...context, opening, details };
 }
 
-// spec/engine/index.md, "Review the current qualification before contacting a candidate or customer"
+// spec/engine/index.md, "A hiring step needs current watch evidence and never authorizes outreach"
 // spec/engine/index.md, "Story: Find open roles"
 test.each(["job", "recruit"] as const)("continues a timely %s process after the posting closes without reviving outreach", async motion => {
   const { workspace, tables, run, submit, support, approve, milestone, listing, details, today, observe } = await hiringBoard(motion);
@@ -238,7 +238,7 @@ test.each(["job", "recruit"] as const)("continues a timely %s process after the 
   expect(tables.actions.get(linked.id).state).toMatchObject({ phase: "Approved", attempts: 0 });
 }, 60_000);
 
-// spec/engine/index.md, "Review the current qualification before contacting a candidate or customer"
+// spec/engine/index.md, "A hiring step needs current watch evidence and never authorizes outreach"
 test.each(["job", "recruit"] as const)("rejects an initial %s milestone at the deadline despite an earlier date on its receipt", async motion => {
   const { workspace, tables, run, support, milestone, listing, details, today } = await hiringBoard(motion);
   const receipt = motion === "job" ? { application: { source: "record:application-receipt", on: today } } :
@@ -254,7 +254,8 @@ test.each(["job", "recruit"] as const)("rejects an initial %s milestone at the d
   expect(workspace.store.verify()).toEqual(before);
 }, 60_000);
 
-// spec/engine/index.md, "Review the current qualification before contacting a candidate or customer"
+// spec/engine/index.md, "Outreach needs current evidence and a ready, matched, open opportunity"
+// spec/engine/index.md, "A hiring step needs current watch evidence and never authorizes outreach"
 // spec/engine/index.md, "Story: Find open roles"
 test.each(["shortened", "moved"])("invalidates a recruiter's approval for a %s posting across filters and requires a fresh qualification", async change => {
   const { workspace, tables, run, support, approve, observe, opening, listing, details, control } = await hiringBoard("recruit");
@@ -302,7 +303,7 @@ test.each(["shortened", "moved"])("invalidates a recruiter's approval for a %s p
   expect(await control.state()).toEqual(reads);
 }, 60_000);
 
-// spec/engine/index.md, "Keep the same watched posting private across revisions"
+// spec/engine/index.md, "An excluded posting stays excluded and keeps its opening across revisions"
 test("holds a recruiting URL alias on conflicting, incomplete or removed observations without losing its prior record", async () => {
   const { tables, run, observe, listing, support, approve, submit } = await hiringBoard("recruit");
   const alias = { ...motionExamples.recruit, role: { title: listing.title, url: listing.absolute_url, open: true } };
@@ -325,7 +326,8 @@ test("holds a recruiting URL alias on conflicting, incomplete or removed observa
   expect(tables.qualifications.list()).toContainEqual(approved);
 }, 60_000);
 
-// spec/engine/index.md, "Review the current qualification before contacting a candidate or customer"
+// spec/engine/index.md, "Outreach needs current evidence and a ready, matched, open opportunity"
+// spec/engine/index.md, "A hiring step needs current watch evidence and never authorizes outreach"
 test("a former watch URL holds a pre-existing manual role and cannot authorize an old draft", async () => {
   const { tables, run, observe, listing, support, approve, submit } = await boardFixtures(setup("recruit"));
   const alias = { ...motionExamples.recruit, role: { title: listing.title, url: listing.absolute_url, open: true } };

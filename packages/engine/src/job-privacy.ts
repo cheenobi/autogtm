@@ -1,5 +1,5 @@
 // spec/engine/index.md, "Story: Find open roles"
-// spec/engine/index.md, "Keep the same watched posting private across revisions"
+// spec/engine/index.md, "An excluded posting stays excluded and keeps its opening across revisions"
 import { publicUrl } from "./research.ts";
 
 const personal = /@|%40|&(?:#0*64|#x0*40|commat);|https?:|www\.|record:|\(at\)|(?:\p{N}[\s().+-]*){8}|[\p{Cc}\p{Cf}<>]|\b(?:password|passcode|api[ _-]?key|bearer|token|secret|social security|passport|birth(?:day)?|dob)\b/iu;

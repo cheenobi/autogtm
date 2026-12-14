@@ -1,12 +1,11 @@
 // spec/engine/index.md, "Story: Review an action before release"
 import { execFile } from "node:child_process";
 import { createHash, randomUUID } from "node:crypto";
-import { readFileSync } from "node:fs";
 import { promisify } from "node:util";
 import { Schema as S } from "effect";
 import { chromium } from "playwright";
 import { handoffAvailable, handoffProceed, sameAccount } from "../gen/engine.ts";
-import { canSendOutreach } from "../gen/engine__marketingPolicy.ts";
+import { canSendOutreach, contactSafetyEligible } from "../gen/engine__marketingPolicy.ts";
 import { requireCampaignEvidence } from "./agents.ts";
 import { checkAsset } from "./assets.ts";
 import { active, identity } from "./authority.ts";
@@ -14,6 +13,7 @@ import { handoff, surfaces } from "./browser-surfaces.ts";
 import { checkRecipient, counted, day } from "./contacts.ts";
 import { requireDistributionEvidence } from "./distribution-check.ts";
 import type { Workspace } from "./engine.ts";
+import { label, prototype } from "./html-kit.ts";
 import { fingerprint, parse, requireThat } from "./ledger.ts";
 import { opportunityBinding } from "./opportunities.ts";
 import { id, type Action } from "./records.ts";
@@ -21,7 +21,7 @@ import { currentBrief } from "./revisions.ts";
 import { reserved } from "./spending.ts";
 
 const reviewUrl = "https://handoff.invalid/review";
-const templateHash = "38e973896016b6a0fc46b14429ecda4716d7349528a6dd87d4c327071f90c274";
+const templateHash = "1522c43d42f1d7ab346b24e37281bb7fedf65397dc0a9fc4babd9938b3dae885";
 const request = S.Struct({ id, fingerprint:id });
 const client = promisify(execFile);
 const mail = "https://mail.google.com/mail/#drafts";
@@ -111,7 +111,7 @@ function review(workspace:Workspace, productId:string, input:unknown) {
     requireThat(!onAccount.some(reserved) && onAccount.length < account.dailyCap, "Another claim or a revised account cap blocks review");
     if (packet.contactId) {
       requireThat(tables.permissions.find(packet.contactId), "Require a current operator permission review");
-      requireThat(canSendOutreach(false, false, product.paused, used.filter(other => other.packet.contactId || other.packet.community).length,
+      requireThat(canSendOutreach(contactSafetyEligible(false, false, false, product.paused), used.filter(other => other.packet.contactId || other.packet.community).length,
         product.limits.sends), "Outreach capacity has changed");
       safe("Check current contact permission, suppression, local time and sender safety",
         () => checkRecipient(tables, row, at, onAccount.length, account.dailyCap));
@@ -124,10 +124,10 @@ function review(workspace:Workspace, productId:string, input:unknown) {
     });
     const fields = {
       reserved:new Date(row.reservedAt).toISOString().slice(0, 19).replace("T", " ") + " UTC",
-      source:service.label + " · " + packet.kind, route:product.brief.name + " · " + packet.campaign,
+      source:service.label + " · " + label(packet.kind), route:product.brief.name + " · " + packet.campaign,
       sender:packet.sender, target:packet.target, account:packet.accountId, subject:packet.subject ?? "", body:packet.body,
-      reviewer:row.reviewedBy, rights:packet.rights ?? "No separate rights statement", review:packet.review ?? "No separate review note",
-      media:packet.asset && packet.assetHash ? packet.asset + " · SHA-256 " + packet.assetHash : "No attachment",
+      reviewer:row.reviewedBy, rights:packet.rights ?? "", review:packet.review ?? "",
+      media:packet.asset && packet.assetHash ? packet.asset + " · SHA-256 " + packet.assetHash : "",
       guide:service.instructions, publisher:service.url, action:packet.id, fingerprint:row.fingerprint,
     };
     requireThat(Object.values(fields).every(text => !privateFields.test(text)
@@ -151,7 +151,7 @@ function desktop() {
 async function show(workspace:Workspace, productId:string, input:unknown, interactive:boolean) {
   const verify = review(workspace, productId, input);
   const initial = verify();
-  const html = safe("Private review template unavailable", () => readFileSync(new URL("../../../prototype/handoff.html", import.meta.url), "utf8"));
+  const html = safe("Private review template unavailable", () => prototype("handoff").html);
   requireThat(createHash("sha256").update(html).digest("hex") === templateHash, "Private review template needs verification");
   requireThat(!process.env.PWDEBUG && !process.env.DEBUG && !process.env.PW_TEST_CONNECT_WS_ENDPOINT,
     "Close debugging and remote browser connections before private review");

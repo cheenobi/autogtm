@@ -191,8 +191,10 @@ test("pre-upgrade confirmations block reuse and ambiguous older data cannot be c
   expect(one.store.verify()).toEqual(before);
 });
 
-// spec/engine/index.md, "Story: Coordinate parallel agents"
+// spec/engine/index.md, "Story: Work the operator agenda"
 // spec/engine/index.md, "Story: Lease a healthy account"
+// spec/engine/index.md, "Check the placement device before offering a handoff"
+// spec/engine/index.md, "A leased device is rechecked at execution"
 test("agenda distinguishes a missing, expired, occupied or depleted placement device without reading a token or using quota", () => {
   const { one, two } = ledger();
   const product = "north";

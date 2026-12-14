@@ -86,9 +86,9 @@ test("separates pending exposure, measured spend and historical first-party outc
     { id: east.id, reservedCents: 400, budgetExposureCents: 400, measuredSpendCents: null, unmeasuredPlacements: 0 },
   ] });
   const pending = html("pending").split('id="audiences"')[1].split("</section>")[0];
-  expect(pending).toContain("Measured spend</span>Unknown</td>");
-  expect(pending).toContain("Budget exposure</span>$4.00</td>");
-  expect(pending).not.toContain("Measured spend</span>$5.00</td>");
+  expect(pending).toContain('data-label="Measured spend"><span class="quiet">Unknown</span></td>');
+  expect(pending).toContain('data-label="Budget exposure">$4.00</td>');
+  expect(pending).not.toContain('data-label="Measured spend">$5.00</td>');
   confirm(second.actionId);
   run("advance", { milliseconds: 10 });
   for (const [actionId, spentCents] of [[first.actionId, 280], [second.actionId, 0]]) {
@@ -118,10 +118,10 @@ test("separates pending exposure, measured spend and historical first-party outc
   const before = w.store.verify();
   const report = html("results");
   const rows = report.split('id="audiences"')[1].split("</section>")[0].split("<tbody>")[1].split("</tr>");
-  expect(rows[0]).toContain("Measured spend</span>$0.00</td>");
-  expect(rows[1]).toContain("Measured spend</span>Unknown</td>");
-  expect(rows[2]).toContain("Measured spend</span>$2.80</td>");
-  expect(rows[2]).toContain("Results</span>1</td>");
+  expect(rows[0]).toContain('data-label="Measured spend">$0.00</td>');
+  expect(rows[1]).toContain('data-label="Measured spend"><span class="quiet">Unknown</span></td>');
+  expect(rows[2]).toContain('data-label="Measured spend">$2.80</td>');
+  expect(rows[2]).toContain('data-label="Results">1</td>');
   for (const value of [event.proof, event.ref, event.fingerprint, address]) expect(report).not.toContain(value);
   expect(w.store.verify()).toEqual(before);
 });

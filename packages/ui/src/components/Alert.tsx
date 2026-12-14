@@ -2,15 +2,14 @@ import type { ComponentProps } from "react";
 import { cva, type VariantProps } from "class-variance-authority";
 import { cn } from "../lib/cn.ts";
 
-const alertVariants = cva("rounded-md border-l-4 bg-muted px-4 py-3 text-sm text-foreground", {
-  variants: { variant: { info: "border-info", ok: "border-ok", warn: "border-warn", destructive: "border-destructive" } },
-  defaultVariants: { variant: "info" },
+const alertVariants = cva("flex flex-wrap items-center gap-2.5 rounded-panel px-5 py-3 font-semibold", {
+  variants: { variant: { ok: "bg-ok-wash text-ok", warn: "bg-warn-wash text-warn", destructive: "bg-destructive-wash text-destructive" } },
+  defaultVariants: { variant: "warn" },
 });
 
 export type AlertProps = ComponentProps<"div"> & VariantProps<typeof alertVariants>;
 
-/** A message about what just happened. `warn` and `destructive` interrupt a screen reader; the others wait their turn. */
-export function Alert({ variant, className, ...props }: AlertProps) {
-  const urgent = variant === "warn" || variant === "destructive";
-  return <div role={urgent ? "alert" : "status"} className={cn(alertVariants({ variant }), className)} {...props} />;
+/** A message about what just happened. `warn` and `destructive` interrupt a screen reader; `ok` waits its turn. */
+export function Alert({ variant = "warn", className, ...props }: AlertProps) {
+  return <div role={variant === "ok" ? "status" : "alert"} className={cn(alertVariants({ variant }), className)} {...props} />;
 }
