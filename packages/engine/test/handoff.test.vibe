@@ -1,6 +1,4 @@
 // spec/engine/index.md, "Story: Review an action before release"
-const moduleUrl = import.meta.url;
-
 module t {
   import { mkdtempSync, rmSync } from "node:fs";
   import { tmpdir } from "node:os";
@@ -332,4 +330,4 @@ module t {
 }
 
 import { setBaseUrl } from t;
-setBaseUrl(moduleUrl);
+setBaseUrl(import.meta.url);

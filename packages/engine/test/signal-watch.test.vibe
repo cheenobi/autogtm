@@ -1,7 +1,5 @@
 // spec/engine/index.md, "Story: Research markets"
 // spec/engine/index.md, "Classify company signals before proposing research"
-const moduleUrl = import.meta.url;
-
 module t {
   import { execFile } from "node:child_process";
   import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
@@ -239,4 +237,4 @@ module t {
 }
 
 import { setBaseUrl } from t;
-setBaseUrl(moduleUrl);
+setBaseUrl(import.meta.url);

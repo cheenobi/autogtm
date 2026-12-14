@@ -11,7 +11,7 @@
     "start": "turbo run dev --continue=always",
     "dev:cf": "ALCHEMY_FAST_DISTILLED=1 alchemy dev",
     "studio": "spec studio --open",
-    "cli": "node packages/cli/src/main.ts",
+    "cli": "node apps/cli/src/main.ts",
     "gtm": "node --import vibelang/register packages/engine/src/main.vibe",
     "qa:sync": "node emulators/shared.mjs",
     "qa:full": "spec gen && node emulators/offline.mjs --full",

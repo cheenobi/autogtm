@@ -1,7 +1,5 @@
 // spec/engine/index.md, "Story: Publish social posts"
 // spec/engine/index.md, "Story: Produce videos"
-const moduleUrl = import.meta.url;
-
 module t {
   import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
   import { tmpdir } from "node:os";
@@ -176,4 +174,4 @@ module t {
 }
 
 import { setBaseUrl } from t;
-setBaseUrl(moduleUrl);
+setBaseUrl(import.meta.url);

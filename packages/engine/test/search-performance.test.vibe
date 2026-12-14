@@ -1,6 +1,4 @@
 // spec/engine/index.md, "Story: Research markets"
-const moduleUrl = import.meta.url;
-
 module t {
   import { createHash } from "node:crypto";
   import { mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
@@ -212,4 +210,4 @@ module t {
 }
 
 import { run } from t;
-run(moduleUrl);
+run(import.meta.url);

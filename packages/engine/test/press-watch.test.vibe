@@ -1,6 +1,4 @@
 // spec/engine/index.md, "Story: Research markets"
-const moduleUrl = import.meta.url;
-
 module t {
   import { mkdtempSync, readFileSync, rmSync } from "node:fs";
   import { tmpdir } from "node:os";
@@ -245,4 +243,4 @@ module t {
 }
 
 import { run } from t;
-run(moduleUrl);
+run(import.meta.url);

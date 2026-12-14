@@ -43,7 +43,7 @@ for (const [id, { url }] of surfaces) {
 const entries = [
   entry("lab", "LAB_BASE_URL", [...filesFor("lab"), ...filesFor("effectcraft"), ...pageReels, ...threads, ...professional, ...filesFor("pins"), ...browser, ...social, ...apollo, ...community, ...mail, ...boards,
     ...["demo-launch", "experiment", "distribution", "retention"].map(name => "examples/launch/" + name + ".json"),
-    "resources/experiment.json", sources + "interfaces.ts", sources + "launch-demo.ts", "resources/strategy/metrics.json", "examples/video/launch.json", "examples/video/page-reel.json", "prototype/lab.html", "prototype/coverage.html", "resources/strategy/channels.json",
+    "resources/experiment.json", sources + "interfaces.vibe", sources + "launch-demo.vibe", "resources/strategy/metrics.json", "examples/video/launch.json", "examples/video/page-reel.json", "prototype/lab.html", "prototype/coverage.html", "resources/strategy/channels.json",
     ...["alpha-phone", "the-network", "product", "prospect", "account", "apollo"].map(name => "examples/launch/" + name + ".json")],
     "Synthetic browser journeys and in-process local services. No provider credentials. Local fixtures cannot establish current upstream parity.", 47850),
   entry("marketing", "MARKETING_BASE_URL", browser,
@@ -54,7 +54,7 @@ const entries = [
     "Public job board feeds for the example board. Use paged for multiple Lever pages. No submissions.", 47836),
   entry("professional", "PROFESSIONAL_BASE_URL", professional,
     "Text review, immediate member sharing and confirmation against synthetic fixture data.", 47840),
-  entry("pinterest", "PINS_BASE_URL", [...filesFor("pins"),sources+"social-network.ts",...browser],
+  entry("pinterest", "PINS_BASE_URL", [...filesFor("pins"),sources+"social-network.vibe",...browser],
     "Original image Pin to a public owned board or a supervised browser rehearsal.", 47842),
   entry("threads", "THREADS_BASE_URL", [...threads,...browser],
     "Use threads for text publishing and receipts or marketing for a supervised browser rehearsal.", 47841),
@@ -68,7 +68,7 @@ const entries = [
 for (const provider of ["greenhouse", "lever", "ashbyhq"]) {
   entries.push(entry(provider, "BOARDS_BASE_URL", boards, "One anonymous jobs GET only. Refer to emulators/.shared/gtm/fixtures/board-evidence.json for the observed route and known gaps."));
 }
-if (social.includes(sources + "social-emulator.ts")) {
+if (social.includes(sources + "social-emulator.vibe")) {
   entries.push(entry("social", "SOCIAL_BASE_URL", social,
     "Provider-specific account checks, posts, uploads and metrics against local API simulations.", 47835));
   for (const host of ["x", "t", "facebook", "instagram", "google", "youtube", "tiktok", "tiktokapis", "bsky", "mastodon"]) {

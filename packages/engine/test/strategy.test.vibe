@@ -1,6 +1,4 @@
 // spec/engine/index.md, "Story: Plan a launch"
-const moduleUrl = import.meta.url;
-
 module t {
   import { readFileSync } from "node:fs";
   import { Schema as S } from "effect";
@@ -257,4 +255,4 @@ module t {
 }
 
 import { setBaseUrl } from t;
-setBaseUrl(moduleUrl);
+setBaseUrl(import.meta.url);

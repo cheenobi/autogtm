@@ -1,6 +1,4 @@
 // spec/engine/index.md, "Story: Research markets"
-const moduleUrl = import.meta.url;
-
 module t {
   import { readFileSync } from "node:fs";
   import { Schema as S } from "effect";
@@ -136,4 +134,4 @@ module t {
 }
 
 import { run } from t;
-run(moduleUrl);
+run(import.meta.url);
