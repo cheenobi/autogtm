@@ -3,10 +3,10 @@
 import { Schema as S } from "effect";
 import { freshObservation, hiringWatchReady, roleReviewBoard, watchSameOpening } from "../gen/engine.ts";
 import { day } from "./contacts.ts";
-import { publicJobLinks } from "./job-privacy.ts";
+import { publicJobLinks } from "./job-privacy.vibe";
 import { fingerprint } from "./ledger.ts";
 import { amount, id, label, text, type Tables } from "./records.ts";
-import { beforeApplicationDeadline, type opportunityDetails } from "./vertical.ts";
+import { beforeApplicationDeadline, type opportunityDetails } from "./vertical.vibe";
 
 const opt = S.optionalKey;
 const term = label.check(S.isBetweenLength(2, 96), S.isPattern(/^[\p{L}\p{N}][\p{L}\p{N} .,'’&()+#/-]*$/u));

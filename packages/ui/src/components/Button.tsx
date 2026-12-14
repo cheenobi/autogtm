@@ -1,7 +1,7 @@
 import type { ComponentProps, KeyboardEvent, MouseEvent } from "react";
 import { Slot, Slottable } from "@radix-ui/react-slot";
 import { cva, type VariantProps } from "class-variance-authority";
-import { cn, focusRing } from "../lib/cn.ts";
+import { cn, focusRing } from "../lib/cn.vibe";
 import { Spinner } from "./Spinner.tsx";
 
 const buttonVariants = cva(

@@ -1,6 +1,6 @@
 import type { ComponentProps } from "react";
 import { Slot } from "@radix-ui/react-slot";
-import { cn } from "../lib/cn.ts";
+import { cn } from "../lib/cn.vibe";
 
 export type CardProps = ComponentProps<"div"> & {
   /** Renders the single child element with the card's styles, for a card that is a link as a whole. */

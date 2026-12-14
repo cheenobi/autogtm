@@ -1,6 +1,6 @@
 import type { ComponentProps } from "react";
 import * as CheckboxPrimitive from "@radix-ui/react-checkbox";
-import { cn, focusRing, invalidRing } from "../lib/cn.ts";
+import { cn, focusRing, invalidRing } from "../lib/cn.vibe";
 
 export type CheckboxProps = Omit<ComponentProps<typeof CheckboxPrimitive.Root>, "children"> & {
   /** Marks the choice as refused, visibly and through `aria-invalid`. */

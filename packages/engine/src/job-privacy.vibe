@@ -14,7 +14,13 @@ export function publicJobLink(provider: string, raw: string) {
   const url = publicUrl(raw);
   if (!url || raw.includes("#") || /@|%40/iu.test(raw) ||
     (raw.includes("?") && !(provider === "greenhouse" && /^\?gh_jid=\d+$/u.test(url.search)))) return false;
-  const path = decodeURIComponent(url.pathname).replace(/\/[a-f0-9-]{8,}(?:\/(?:application|apply))?\/?$/iu, "");
+  let decoded: string;
+  try {
+    decoded = decodeURIComponent(url.pathname);
+  } catch {
+    return false;
+  }
+  const path = decoded.replace(/\/[a-f0-9-]{8,}(?:\/(?:application|apply))?\/?$/iu, "");
   return !/[?#]/u.test(path) && safeJobText(path.replaceAll("_", " "));
 }
 

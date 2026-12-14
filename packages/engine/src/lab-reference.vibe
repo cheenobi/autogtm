@@ -1,0 +1,14 @@
+// spec/engine/index.md, "Story: Rehearse the plan offline"
+module impl {
+  import { readFileSync } from "node:fs";
+  import { referenceCapture } from "../../../emulators/.shared/gtm/web/lab-reference.ts";
+
+  export function init(metaUrl: string) {
+    const root = new URL("../../../resources/lab/", metaUrl);
+    return referenceCapture(JSON.parse(readFileSync(new URL("reference-pages.json", root), "utf8")), new URL("reference-scenes/", root));
+  }
+}
+
+import { init } from impl;
+
+export const { referencePage, sourceDetails } = init(import.meta.url);

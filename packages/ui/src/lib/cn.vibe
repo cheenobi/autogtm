@@ -33,10 +33,8 @@ export const cnFor = (groups: Record<string, unknown>) => {
   return (...inputs: ClassValue[]) => merge(clsx(inputs));
 };
 
-/** Joins class names; a later Tailwind utility replaces an earlier one it conflicts with. */
 export const cn = cnFor(tokens);
 
-/** The ring every control shows under keyboard focus. */
 export const focusRing = "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring";
 
 export const invalidRing = "aria-invalid:border-destructive aria-invalid:focus-visible:outline-destructive";
