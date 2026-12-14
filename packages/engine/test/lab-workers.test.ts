@@ -31,6 +31,23 @@ test("checks all launch deliverables through both local CLI protocols, including
   });
 }, 120000);
 
+test("keeps the paid pilot fixture separate from the three launch plans", async () => {
+  const runner = fileURLToPath(new URL("../../../emulators/coverage.mjs", import.meta.url));
+  const demo = fileURLToPath(new URL("../../../examples/launch/demo-launch.json", import.meta.url));
+  const { stdout } = await execute(process.execPath, [runner, demo], { env: {}, encoding: "utf8" });
+  const one: unknown = JSON.parse(stdout);
+  expect(one).toMatchObject({
+    summary: { tasks: 10, outputs: 20, assignedChannels: 1 },
+    plans: [{ product: "bench-notes", audiences: [{ successMetric: "sale" }] }],
+  });
+  expect(one).not.toHaveProperty("separateDemo");
+  const plans: unknown = JSON.parse((await execute(process.execPath, [runner], { env: {}, encoding: "utf8" })).stdout);
+  expect(plans).toMatchObject({
+    summary: { tasks: 101, outputs: 204, assignedChannels: 18, missingSuccessMetrics: ["field-notes"] },
+    separateDemo: { synthetic: true, product: "bench-notes", tasks: 10, outputs: 20, pilotCents: 45000, dailyCredits: 1, sends: 1 },
+  });
+}, 30000);
+
 test("matches the local HTTP request and response contracts with no provider credentials", async () => {
   const runner = fileURLToPath(new URL("../../../emulators/traffic.mjs", import.meta.url));
   const { stdout } = await execute(process.execPath, [runner], { env: {}, encoding: "utf8" });

@@ -436,6 +436,11 @@ test("the plan review links audience outputs and API examples and filters its st
       expect(await rows.count()).toBe(total - api);
       await follow(page, "Plan");
       expect(await page.locator(".audience").count()).toBe(6);
+      const demo = page.getByRole("complementary", { name: "Separate demo" });
+      expect(await demo.innerText()).toContain("Bench Notes");
+      expect(await demo.innerText()).toContain("10 tasks and 20 outputs");
+      expect(await demo.innerText()).toContain("$450 pilot is a test receipt");
+      expect(await page.getByText("No agent budget in this brief", { exact: false }).count()).toBe(3);
       expect(await page.locator(".audience tbody tr").count()).toBe(101);
       await activate(page.locator(".audience summary").filter({ hasText: "contributors" }), "labCommit");
       expect(await page.getByText("reproduction-guide · release-note", { exact: true }).count()).toBe(1);

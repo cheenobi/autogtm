@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { Schema as S } from "effect";
 import { surfaces } from "./browser-surfaces.ts";
 import { sites, grace, landings, launchSites, type Site } from "./lab-catalog.ts";
+import { launchFixture } from "./launch-demo.ts";
 import { requireThat } from "./ledger.ts";
 import { brief, limits, defaults } from "./records.ts";
 import { socialExamples } from "./social-input.ts";
@@ -12,7 +13,7 @@ function read<T>(path: string, schema: S.Decoder<T>) {
   return S.decodeUnknownSync(schema)(JSON.parse(readFileSync(new URL("../../../" + path + ".json", import.meta.url), "utf8")));
 }
 const input = S.Struct({ brief, limits: S.optionalKey(limits) });
-export const readLaunch = S.decodeUnknownSync(input, { onExcessProperty: "error" });
+export const readLaunch = S.decodeUnknownSync(S.Union([input, launchFixture]), { onExcessProperty: "error" });
 export const launches = ["alpha-phone", "the-network", "product"].map(name => read("examples/launch/" + name, input));
 const registry = read("emulators/manifest", S.Struct({ entries: S.Array(S.Struct({
   status: S.NonEmptyString, service: S.NonEmptyString, port: S.optionalKey(S.Int),
@@ -50,6 +51,17 @@ function plan(launch: typeof input.Type) {
         work: scoped.map(({ id, channel, deliverables, metrics, dependsOn, title, role }) => ({ id, title, role, channel, deliverables, metrics, dependsOn })),
       };
     }),
+  };
+}
+
+function exampleSummary() {
+  const example = read("examples/launch/demo-launch", launchFixture);
+  const demo = plan(example);
+  const deliverables = demo.audiences.flatMap(group => group.work.flatMap(task => task.deliverables));
+  requireThat(deliverables.every(name => Object.hasOwn(example.work, name)), "Incomplete demo assignments");
+  return {
+    synthetic: true, name: demo.name, product: demo.product, tasks: demo.tasks, outputs: deliverables.length,
+    pilotCents: example.pilot.cents, sends: example.limits.sends, dailyCredits: example.limits.apolloDaily,
   };
 }
 
@@ -103,6 +115,7 @@ export function coverage(products: readonly (typeof input.Type)[] = launches) {
       sitesWithSavedResponseShapes: contracts.filter(row => row.api.includes("boards")).length,
       websitesVerified: contracts.filter(row => row.liveWebsiteVerified).length,
     },
+    separateDemo: products === launches ? exampleSummary() : undefined,
     plans, contracts, metrics, services: registry.filter(row => row.port),
     interpretation: "Tasks and deliverables are planned work. Spend, sends and turns are limits. A fixture result never proves a real business outcome or a current website match.",
   };

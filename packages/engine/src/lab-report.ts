@@ -43,13 +43,14 @@ function productTable(row: Plan) {
     <p>${html(row.goals.join(" · "))}</p>
     <div class="rail" aria-hidden="true">${row.audiences.map(audience => `<span style="flex:${audience.outputs}"></span>`).join("")}</div>
     <div class="cols"><div><b>Limits for the product</b><p>${limits.turns} worker turns and ${limits.sends} direct sends per day<br>
-    ${spend} · ${limits.armed ? "Spend enabled" : "Spend disarmed"}</p></div>
+    ${spend} · ${limits.armed ? "Spend enabled" : "Spend disarmed"}<br>
+    ${limits.agentBudget ? "Agent budget configured" : "No agent budget in this brief"}</p></div>
     <div><b>Exclusions</b><p>${html(row.exclusions?.join(" · ") || "None supplied")}</p></div></div>
     ${row.page ? `<p class="sub">${html(row.page.provenance)} · <code>${html(row.page.path)}</code></p>` : ""}
     ${row.audiences.map(audienceTable).join("")}</article>`;
 }
 
-function planSummary({ summary, plans }: Coverage) {
+function planSummary({ summary, plans, separateDemo }: Coverage) {
   return `<div id="plan"><p class="sub">These are work assignments and test paths. No real sends, charges or business results appear here.</p>
     <div class="numbers">
       <div><strong>${summary.outputs}</strong><span>Deliverable slots</span></div>
@@ -62,6 +63,8 @@ function planSummary({ summary, plans }: Coverage) {
     <section><p class="eyebrow">Audience hypotheses</p><h2>What counts as a win</h2>
     <p class="sub">Open each audience for its tasks, dependencies and outputs. Colors show how outputs are split across audiences in the order listed.</p>
     ${plans.map(productTable).join("")}</section>
+    ${separateDemo ? `<aside class="note" aria-label="Separate demo"><b>${html(separateDemo.name)} · separate fictional exercise</b>
+      <p>${separateDemo.tasks} tasks and ${separateDemo.outputs} outputs are excluded from the launch totals. The example allows ${separateDemo.dailyCredits} simulated Apollo credit and ${separateDemo.sends} reviewed email. The ${dollars(separateDemo.pilotCents)} pilot is a test receipt.</p></aside>` : ""}
     <section><p class="eyebrow">Evidence quality</p><h2>How far the fixtures reach</h2>
     <div class="cols"><div><h3>${summary.websiteWorkspaces} test workspaces</h3>
     <p>${summary.channels} channel briefs lead to ${summary.destinations} distinct handoff URLs. The lab also includes Apollo and three job boards. Several pitches use the same Gmail destination.</p>

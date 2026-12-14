@@ -18,7 +18,7 @@ import { accountInput, amount, brief, id, label, limits, text } from "./records.
 import { campaignHealth } from "./spending.ts";
 import { planLaunch } from "./strategy.ts";
 
-const fixture = S.Struct({
+export const launchFixture = S.Struct({
   brief, limits, account: accountInput,
   directory: S.Struct({ url: label, html: text, matchTerms: S.Array(label), titles: S.Array(label) }),
   documents: S.NonEmptyArray(S.Struct({ id, url: label, html: text, claim: label })),
@@ -26,7 +26,7 @@ const fixture = S.Struct({
   pilot: S.Struct({ buyer: label, need: label, timeline: label, fit: label, payment: id, cents: amount }),
   work: S.Record(id, text),
 });
-type Example = typeof fixture.Type;
+type Example = typeof launchFixture.Type;
 const reviewer = "launch-owner";
 const contactId = "orbit-founder";
 const opportunityId = "orbit-pilot";
@@ -262,7 +262,7 @@ async function rehearse(w: Workspace, example: Example) {
 
 export async function demoLaunch(folder: string) {
   const file = new URL("../../../examples/launch/demo-launch.json", import.meta.url);
-  const example = parse(fixture, JSON.parse(readFileSync(file, "utf8")));
+  const example = parse(launchFixture, JSON.parse(readFileSync(file, "utf8")));
   mkdirSync(folder, { recursive: true, mode: 0o700 });
   const dir = mkdtempSync(join(resolve(folder), "launch-"));
   const db = join(dir, "simulation.sqlite");
