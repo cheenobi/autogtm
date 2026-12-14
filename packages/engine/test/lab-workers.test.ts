@@ -8,6 +8,7 @@ import { join } from "node:path";
 import { execFile } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
+import { chromium } from "playwright";
 import { expect, test } from "vitest";
 
 const execute = promisify(execFile);
@@ -34,8 +35,8 @@ test("matches the local HTTP request and response contracts with no provider cre
   const { stdout } = await execute(process.execPath, [runner], { env: {}, encoding: "utf8" });
   const result: unknown = JSON.parse(stdout);
   expect(result).toEqual({
-    synthetic: true, exchanges: 141,
-    counts: { professional: 9, threads: 10, pinterest: 10, "page-reels": 15, social: 54, community: 15, boards: 9, apollo: 3, mail: 16 },
+    synthetic: true, exchanges: 149,
+    counts: { professional: 9, threads: 10, pinterest: 10, "page-reels": 15, social: 62, community: 15, boards: 9, apollo: 3, mail: 16 },
   });
 }, 60000);
 
@@ -54,7 +55,7 @@ test("checks the saved CLI scenario across ledger restarts and denies unlisted c
   const runner = fileURLToPath(new URL("../../../emulators/scenario.mjs", import.meta.url));
   const fixture = fileURLToPath(new URL("../../../examples/launch/qa.json", import.meta.url));
   const { stdout } = await execute(process.execPath, [runner, fixture], {
-    env: { PLAYWRIGHT_BROWSERS_PATH: process.env.PLAYWRIGHT_BROWSERS_PATH }, encoding: "utf8",
+    env: { PLAYWRIGHT_BROWSERS_PATH: chromium.executablePath().split(/[/\\]chromium-\d+[/\\]/)[0] }, encoding: "utf8",
   });
   const result: unknown = JSON.parse(stdout);
   expect(result).toMatchObject({

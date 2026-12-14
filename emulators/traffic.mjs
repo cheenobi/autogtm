@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import { once } from "node:events";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer, request } from "node:http";
@@ -19,7 +20,8 @@ import { startThreadsEmulator } from "../packages/engine/src/threads-emulator.ts
 import { xVideoExample } from "../packages/engine/src/social.ts";
 import { Workspace } from "../packages/engine/src/engine.ts";
 import { demoSender, startMailEmulator } from "../packages/engine/src/mail-emulator.ts";
-import { publication } from "../packages/engine/src/social-metrics.ts";
+import { fingerprint } from "../packages/engine/src/ledger.ts";
+import { publication, youtubeRequest } from "../packages/engine/src/social-metrics.ts";
 import { publishSocial, reelExample, socialExamples, startSocialEmulator } from "../packages/engine/src/social.ts";
 
 if (!import.meta.main || process.argv.length > 3 || ![undefined, "--write"].includes(process.argv[2])) {
@@ -48,7 +50,7 @@ function payload(data, headers) {
 const selected = ["content-type", "content-range", "x-upload-content-type", "x-upload-content-length", "x-local-site", "x-restli-protocol-version", "linkedin-version", "offset", "file_size"];
 function describe(req, input, response, output) {
   const url = new URL(req.url, "http://127.0.0.1");
-  const constants = new Set(["fields", "part", "metric", "tweet.fields", "mode", "format", "uploadType", "notifySubscribers", "content"]);
+  const constants = new Set(["fields", "part", "metric", "tweet.fields", "mode", "format", "uploadType", "notifySubscribers", "content", "reveal_personal_emails", "reveal_phone_number", "run_waterfall_email", "run_waterfall_phone"]);
   const query = [...url.searchParams].map(([key, value]) => key + "=" + (constants.has(key) ? value : "<value>")).sort();
   const path = url.pathname.replace(/(urn%3Ali%3A(?:share|ugcPost)%3A)\d+/gi, "$1{id}").replace(/\/(?:\d{3,}(?:_\d+)?|[0-9a-f]{16})(?=\/|$)/g, "/{id}");
   const headers = selected.filter(key => req.headers[key]).map(key => key + "=" +
@@ -181,11 +183,13 @@ async function publish() {
     const { channel, accountId } = example;
     const input = channel === "youtube" ? { ...example, privacyStatus: "public" } : example;
     const scenario = example === reelExample ? "instagram-reel" : channel;
+    const submittedAt = Date.now();
     const upload = await social.run(scenario, transport => publishSocial(input, transport));
     const pending = ["youtube", "tiktok"].includes(channel);
     assert.equal(upload.state, pending ? "takeover" : "confirmed", upload.text);
     assert.ok(upload.receipt);
     let receipt = upload.receipt;
+    let verified;
     if (pending) {
       const response = await fetch(social.target.origin + "/_rehearsal/publish", {
         method: "POST", redirect: "error", signal: AbortSignal.timeout(5000),
@@ -193,10 +197,24 @@ async function publish() {
         body: JSON.stringify({ receipt }),
       });
       assert.equal(response.status, 200);
-      if (channel === "youtube") receipt = (await response.json()).id;
-      else await response.arrayBuffer();
+      verified = (await response.json()).id;
+      if (channel === "youtube") {
+        assert.equal(receipt, "upload:" + verified);
+        receipt = verified;
+      }
     }
-    const metrics = await social.run(scenario + "/metrics", transport => publication({ channel, accountId, receipt }, transport));
+    const review = example === reelExample ? { submittedAt, caption: input.text } : pending ? {
+      submittedAt, assetHash: createHash("sha256").update(Buffer.from(input.videoBase64, "base64")).digest("hex"),
+      ...(channel === "youtube" ? { requestHash: fingerprint(youtubeRequest(input.title, input.text, "public", false, false)) } : {}),
+    } : undefined;
+    const observeUpload = (transport, check) => publication({ channel, accountId, receipt }, transport,
+      channel === "youtube" ? "public" : undefined, check);
+    const metrics = await social.run(scenario + "/metrics", transport => observeUpload(transport, review));
+    if (pending) {
+      assert.equal(metrics.receipt, verified);
+      await social.run(scenario + "/wrong-bytes", transport =>
+        assert.rejects(observeUpload(transport, { ...review, assetHash: "0".repeat(64) }), /No verified metrics|not confirmed/));
+    }
     assert.ok(Object.values(metrics.result).some(Number.isSafeInteger));
     if (!["instagram", "youtube"].includes(channel) || scenario !== channel) continue;
     const post = { channel, accountId, receipt: metrics.receipt, state: "confirmed" };

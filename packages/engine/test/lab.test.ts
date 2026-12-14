@@ -441,7 +441,7 @@ test("the plan review links audience outputs and API examples and filters its st
       expect(await page.getByText("reproduction-guide · release-note", { exact: true }).count()).toBe(1);
       await follow(page, "API contracts");
       await activate(page.locator(".exchange summary").filter({ hasText: "mail" }), "labCommit");
-      expect(await page.locator(".exchange tbody tr").count()).toBe(141);
+      expect(await page.locator(".exchange tbody tr").count()).toBe(149);
       expect(await page.locator(".exchange[open]").innerText()).toContain("/gmail/v1/users/me/messages/send");
       expect(await page.locator(".exchange[open]").innerText()).toContain("/gmail/v1/users/me/drafts");
       await page.setViewportSize({ width: 375, height: 812 });
