@@ -91,7 +91,7 @@ function planSummary({ summary, plans, separateDemo, exampleTargets }: Coverage)
     <div class="cols"><div><h3>${summary.websiteWorkspaces} test workspaces</h3>
     <p>${summary.channels} channel briefs lead to ${summary.destinations} distinct handoff URLs. The lab also includes Apollo and three job boards. Several pitches use the same Gmail destination.</p>
     <p>${summary.renderedPageStates} rendered reference views preserve the structure and styling of two launch pages. Use <b>Open page reference</b> in Alpha Phone or The Network. The former uses an anonymous public visit and the latter a local prerender. Forms cannot submit to either site.</p>
-    <p>Grace supplies fictional posts and selector references for Instagram, Facebook and YouTube. Other workspaces model the steps defined by each brief.</p></div>
+    <p>Grace supplies ${summary.graceViews} signed-in fixture layouts and fictional posts for Instagram, Facebook and YouTube. Use <b>Open Grace layout</b> to navigate them. Comments and reactions use local review. Unsupported controls are disabled. Other workspaces model the steps defined by each brief.</p></div>
     <div><h3>${summary.websitesVerified} exact live-site matches verified</h3>
     <p>${summary.publicReferenceSites} public references include ${summary.sitesWithPublicElements} pages with selected element types checked locally. These are signed-out observations. Search controls on YouTube are separate from the Studio upload flow.</p>
     <p>Only the three job boards have saved anonymous GET shapes. Local contract samples check request and response structure against fixtures.</p>

@@ -50,6 +50,13 @@ afterAll(async () => {
         expect(await path.innerText()).toContain("/youtube/");
         await page.getByRole("combobox", { name: "Inspect" }).selectOption("tags");
         expect(await page.locator("pre").innerText()).toContain("html × 1");
+        const menu = page.getByRole("combobox", { name: "Captured page" });
+        const view = await menu.locator("option").filter({ hasText: "watch-8" }).first().getAttribute("value");
+        expect(view).toBeTruthy();
+        await menu.selectOption(view);
+        expect(await page.locator("#source").innerText()).toContain("Grace fixture");
+        expect(await page.locator("pre").innerText()).toContain("Source → lab tag counts for watch-8");
+        expect(await page.locator("pre").innerText()).toContain("video × 1");
       }, true, true);
       if (process.env.AUTOGTM_QA_PACK === "1") {
         writeFileSync(inspectionPath, await inspection(pages), { flag: "wx", mode: 0o600 });
@@ -212,6 +219,15 @@ test("the standalone prototype previews account, review and checkout", async () 
     await activate(page.getByText("Open page reference", { exact: true }), "labCommit");
     expect(await page.getByRole("region", { name: "Offline reference" }).innerText()).toContain("Enterprise Edition");
     await follow(page, "Return to workspace");
+    expect(new URL(page.url()).hash).toBe("#workspace-preview");
+    await activate(page.getByText("Open Grace layout", { exact: true }), "labCommit");
+    const toolbar = page.getByRole("navigation", { name: "Grace fixture" });
+    await activate(toolbar.getByRole("link", { name: "Feed" }), "labCommit");
+    expect(new URL(page.url()).hash).toBe("#grace-preview");
+    expect(await page.locator("#grace-preview .ig-caption").innerText()).toContain("apple galette");
+    await activate(page.getByText("Open local video", { exact: true }), "labCommit");
+    expect(await page.locator(".qa-clip[open] p").innerText()).toContain("campaign clip");
+    await activate(toolbar.getByRole("link", { name: "Return to workspace" }), "labCommit");
     expect(new URL(page.url()).hash).toBe("#workspace-preview");
     await activate(page.getByText("Preview search", { exact: true }), "labCommit");
     expect(await page.getByRole("combobox", { name: "Search" }).inputValue()).toBe("rain");
@@ -1047,3 +1063,142 @@ test("inspects the offline package on desktop and mobile without requests to oth
     await inspectReport(page, false);
   }, true);
 });
+
+test.each(feeds)("uses signed-in Grace %s layouts and shares approved changes with the local workspace", { timeout: 140000 },
+  async (id, frame, caption, comments, field) => {
+    await visit(async page => {
+      await enter(page, id);
+      const root = lab.origin + "/" + id + "/grace";
+      await follow(page, "Open Grace layout");
+      expect(page.url()).toBe(root);
+      const tools = page.getByRole("navigation", { name: "Grace fixture" });
+      expect(await tools.innerText()).toContain("Fictional data");
+      const verify = async (view: string) => {
+        await page.locator('body[data-qa-view="' + view + '"]').waitFor({ state: "attached" });
+        expect(await page.locator("body").getAttribute("data-reference")).toMatch(/^[a-f0-9]{64}$/);
+        expect(await page.locator('script,iframe,object,link,[onload],[onclick],[type=email],[type=password]').count()).toBe(0);
+        expect(await page.locator("[href],[action]").evaluateAll(rows => rows.every(row => {
+          const address = new URL(row.getAttribute("href") ?? row.getAttribute("action") ?? "", location.href);
+          return address.origin === location.origin && address.pathname.split("/")[1] === location.pathname.split("/")[1];
+        }))).toBe(true);
+        await page.waitForLoadState("load");
+        expect(await page.locator("img").evaluateAll(rows => rows.every(image =>
+          image instanceof HTMLImageElement && image.src.startsWith("data:image/svg+xml") && image.complete && image.naturalWidth > 0))).toBe(true);
+        for (const [width, height] of [[320, 680], [390, 844], [768, 980], [1344, 870]]) {
+          await page.setViewportSize({ width, height });
+          expect(await page.locator("body").evaluate(el => el.scrollWidth <= innerWidth + 1), view + " at " + width).toBe(true);
+        }
+      };
+      await verify("home");
+      expect(await page.locator(frame).count()).toBe(id === "instagram" ? 3 : id === "facebook" ? 4 : 9);
+      expect(await page.locator(caption).first().isVisible()).toBe(true);
+      if (id === "instagram") {
+        await press(page, "Search");
+        await verify("search");
+        await page.getByLabel("Search input", { exact: true }).fill("sarah");
+        await page.getByLabel("Search input", { exact: true }).press("Enter");
+        expect(new URL(page.url()).searchParams.get("q")).toBe("sarah");
+        await page.goto(root);
+        await follow(page, "Explore");
+        await verify("explore");
+        await activate(page.getByRole("link").and(page.locator(".ig-grid-tile")).first(), "labCommit");
+        await verify("post-0");
+        await follow(page, "sarah.holloway");
+        await verify("profile-1");
+        for (const key of ["profile-0", "profile-2", "profile-3", "profile-4", "post-1", "post-2"]) {
+          await page.goto(root + "?view=" + key);
+          await verify(key);
+        }
+        await page.goto(root + "?view=post-0");
+      }
+      if (id === "facebook") {
+        for (const label of ["Friends", "Watch", "Groups"]) {
+          await follow(page, label);
+          await verify(label.toLowerCase());
+        }
+        await page.goto(root);
+      }
+      if (id === "youtube") {
+        for (const [index, name] of ["Music", "Classical music", "Nature", "Cooking", "Wellness", "Gardening", "News"].entries()) {
+          await activate(page.getByRole("tab", { name, exact: true }), "labCommit");
+          await verify("category-" + (index + 1));
+        }
+        await activate(page.getByRole("tab", { name: "All", exact: true }), "labCommit");
+        await verify("home");
+        const titles = await page.locator("a.yt-card-title").allInnerTexts();
+        expect(titles).toHaveLength(9);
+        for (const [index, title] of titles.entries()) {
+          await follow(page, title);
+          await verify("watch-" + index);
+          expect(await page.locator("ytd-watch-metadata").innerText()).toContain(title);
+          expect(await page.locator("#player-stage").evaluate(el => getComputedStyle(el).backgroundImage)).toContain("data:image/svg+xml");
+          await activate(tools.getByRole("link", { name: "Feed" }), "labCommit");
+        }
+        await follow(page, titles[0]);
+        await activate(page.getByText("Open local video", { exact: true }), "labCommit");
+        const player = page.getByLabel("Field Notes preview", { exact: true });
+        expect(await player.getAttribute("data-story")).toBe(story);
+        expect(await player.getAttribute("data-quint")).toBe("labCommit");
+        expect(await player.getAttribute("src")).toMatch(/^\/youtube\/media\/[a-f0-9]{64}$/);
+        await player.evaluate(async el => {
+          if (!(el instanceof HTMLVideoElement)) throw new Error("Missing video");
+          await el.play();
+        });
+        await page.waitForFunction(() => {
+          const el = document.querySelector("video");
+          return el && el.readyState >= 2 && el.currentTime > 0 && !el.paused;
+        });
+        expect(await player.evaluate(el => {
+          if (!(el instanceof HTMLVideoElement)) return false;
+          el.pause();
+          return el.paused && el.duration > 0;
+        })).toBe(true);
+      }
+      const detail = page.url();
+      const likes = page.locator("[data-like-count],#like-count").first();
+      const readCount = async () => Number((await likes.innerText()).replace(/[^0-9]/g, ""));
+      const before = await readCount();
+      for (const label of ["Like", "Remove Like"]) {
+        await activate(page.getByRole("button", { name: label, exact: true }).first(), "labCommit");
+        await press(page, label);
+        await page.goto(detail);
+        expect(await readCount()).toBe(before + Number(label === "Like"));
+      }
+      expect(await page.locator(comments).first().isVisible()).toBe(true);
+      const count = page.locator("[data-comment-count]").first();
+      const original = id === "instagram" ? 0 : Number.parseInt(await count.innerText(), 10);
+      const text = "Grace layout fixture <em>reviewed</em> on " + id;
+      const input = page.getByLabel(field, { exact: true }).first();
+      expect(await input.getAttribute("data-story")).toBe(story);
+      expect(await input.getAttribute("data-quint")).toBe("labCommit");
+      await input.fill(text);
+      await activate(page.getByRole("button", { name: "Review comment", exact: true }).first(), "labCommit");
+      await press(page, "Post comment");
+      await page.goto(detail);
+      expect(await page.locator(".qa-response").last().innerText()).toContain(text);
+      expect(await page.locator(".qa-response em").count()).toBe(0);
+      if (id !== "instagram") expect(Number.parseInt(await count.innerText(), 10)).toBe(original + 1);
+      if (id !== "facebook") {
+        await activate(page.getByRole("button", { name: "Save", exact: true }).first(), "labCommit");
+        await press(page, "Save");
+        await page.goto(detail);
+        await activate(tools.getByRole("link", { name: "Saved" }), "labCommit");
+        expect(await page.getByRole("article").count()).toBe(1);
+        await page.goto(detail);
+        await press(page, "Remove from saved");
+        await press(page, "Remove from saved");
+      }
+      for (const suffix of ["?view=unknown", "?view=home&view=home", "?next=outside"]) {
+        expect((await page.goto(root + suffix))?.status()).toBe(400);
+      }
+      await page.goto(root);
+      await activate(tools.getByRole("link", { name: "Return to workspace" }), "labCommit");
+      await press(page, "Sign out", "labAccess");
+      await page.goto(detail);
+      expect(await tools.count()).toBe(0);
+      expect(await page.locator("h1").innerText()).toBe("Sign in to the lab");
+      await enter(page, id);
+      await page.goto(detail);
+      expect(await page.locator(".qa-response").last().innerText()).toContain(text);
+    });
+  });
