@@ -7,7 +7,7 @@ import { effectiveGmailDailyCap, maxPlatformReportRisk } from "../gen/engine__ma
 import { campaignDraftId, campaignTemplate, priorCampaign, uncited } from "./agents.ts";
 import { active, identity } from "./authority.ts";
 import { validateAction } from "./browser-surfaces.ts";
-import { checkRecipient, day, isSuppressed, links, targetFor } from "./contacts.ts";
+import { checkRecipient, day, fitBinding, isSuppressed, links, targetFor } from "./contacts.ts";
 import { propose, reserved } from "./dispatch.ts";
 import { opportunityBinding } from "./opportunities.ts";
 import { fingerprint, parse, requireThat } from "./ledger.ts";
@@ -111,7 +111,7 @@ export function campaign(tables: Tables, productId: string, value: unknown, at: 
       ...(subject ? { subject } : {}), ...(linked.length ? { opportunityId:linked[0].id } : {}),
     });
     const opportunityHash = opportunityBinding(tables,productId,packet,at);
-    const candidate = { ...packet, productId, target, sender: account.sender, accountHash:identity(account) };
+    const candidate = { ...packet, ...fitBinding(contact), productId, target, sender: account.sender, accountHash:identity(account) };
     const issue = validateAction(candidate);
     requireThat(!issue, issue ?? "Invalid message");
     const action = { packet: candidate, fingerprint: fingerprint(candidate), state: initial, created: at };

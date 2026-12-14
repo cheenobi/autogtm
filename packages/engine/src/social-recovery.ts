@@ -1,7 +1,7 @@
 // spec/engine/index.md, "Story: Publish social posts"
 // spec/engine/index.md, "Story: Freeze and isolate products"
 import { Schema as S } from "effect";
-import { candidateMatches, mayRecover, recoverSocial, socialRecoveryProof } from "../gen/engine.ts";
+import { candidateMatches, mayRecover, recoverSocial, sameCreatorPublication, socialRecoveryProof } from "../gen/engine.ts";
 import { identity } from "./authority.ts";
 import { distinctXPost, settle } from "./dispatch.ts";
 import type { Workspace } from "./engine.ts";
@@ -43,12 +43,16 @@ async function verify(
     const review = {text:packet.body,assetHash:packet.assetHash,submittedAt:row.providerSubmittedAt ?? row.reservedAt ?? row.created};
     return recoverXVideo({channel:"x",accountId,receipt:row.pendingReceipt ?? receipt},local,review,input.postId,input.assetHash,legacy);
   }
-  requireThat(packet.channel === "instagram" && packet.videoUrl && !input.assetHash,"Select an X video or Instagram Reel");
+  requireThat(packet.channel === "instagram" && packet.videoUrl,"Select an X video or Instagram Reel");
   const pair = /^container:([1-9]\d{0,29})(?::media:([1-9]\d{0,29}))?$/.exec(receipt);
   if (!pair || !candidateMatches(row.providerStage === "upload", pair[2] ?? "", input.postId)) {
     throw new InstagramHold("The supplied media ID does not match an attempted Instagram publication.");
   }
-  return publicationStats(row,accountId,"container:"+pair[1]+":media:"+input.postId,local);
+  const attested = input.assetHash !== undefined;
+  requireThat(!attested || (!pair[2] && input.assetHash === packet.assetHash && row.providerStage === "publishing"),
+    "Only the original owner-reviewed Reel without an acknowledged media ID can be attested");
+  const publication = await publicationStats(row,accountId,"container:"+pair[1]+":media:"+input.postId,local,attested);
+  return {...publication,attested};
 }
 
 export async function readSocial(workspace:Workspace, productId:string, value:unknown, local?:SocialTransport, originHash?:string) {
@@ -71,13 +75,20 @@ export async function readSocial(workspace:Workspace, productId:string, value:un
   if (workspace.simulated && (packet.channel === "youtube" || packet.channel === "tiktok")) {
     requireThat(tables.simulation.get(input.id).originHash === originHash,"Use the original rehearsal service");
   }
-  const proof = await verify(row,owner,input,receipt,local).catch(error => {
+  // spec/engine/index.md, "YouTube and TikTok publications are confirmed by exact provider status"
+  const recorded = packet.channel === "tiktok" ? tables.creatorReleases.find(input.id) : undefined;
+  if (recorded) requireThat(!pending && recorded.packetHash === row.fingerprint && recorded.publication === receipt &&
+    recorded.inbox.startsWith("inbox:"),"Original TikTok publication changed");
+  const proof = await verify(row,owner,input,recorded?.inbox ?? receipt,local).catch(error => {
     if (error instanceof SocialChallenge) {
       workspace.run(productId,"challenge",{id:packet.accountId,evidence:"Social provider refused access during receipt verification"});
     }
     throw error;
   });
   const {result,receipt:published} = proof;
+  const created = "creationSecond" in proof && typeof proof.creationSecond === "number" ? proof.creationSecond : 0;
+  if (recorded) requireThat(sameCreatorPublication(recorded.publication,published,recorded.created,created),
+    "The original TikTok video or creation time changed");
   if (originHash) requireThat(local && fingerprint(await rehearsalIdentity(local)) === originHash,"Use the original rehearsal service");
   const attested = "attested" in proof && proof.attested === true;
   workspace.store.transaction(() => {
@@ -93,7 +104,14 @@ export async function readSocial(workspace:Workspace, productId:string, value:un
         !!packet.videoUrl && !!packet.assetHash && current.providerStage !== "upload",photo),
         "Social metrics alone cannot confirm publication");
       requireUploadCheckpoint(workspace,current);
-      settle(tables,{id:input.id,outcome:"confirmed",evidence:published,reviewer},at,undefined,undefined,published);
+      const confirmation = attested && packet.channel === "instagram" ? {owner:published} : published;
+      settle(tables,{id:input.id,outcome:"confirmed",evidence:published,reviewer},at,undefined,undefined,confirmation);
+      if (packet.channel === "tiktok") {
+        requireThat(!tables.creatorReleases.find(input.id) && created > 0 && receipt.startsWith("inbox:"),
+          "Missing original TikTok upload");
+        tables.creatorReleases.put(input.id,{inbox:receipt,publication:published,created,packetHash:row.fingerprint},
+          at,"Confirmed original creator publication");
+      }
     } else if (current.receipt !== published) {
       requireThat("postId" in input && packet.channel === "x" && packet.assetHash && current.receipt === input.postId &&
         published.startsWith("xvideo:"+input.postId+":"),"Receipt changed during lookup");

@@ -75,7 +75,7 @@ const help = [
   "  lockdown   unlock   account   challenge   resolve   lease   pause   resume   limits   advance",
   "  contact   contacts   contact-review   roster   stop   forget   apollo-search   apollo-match   apollo-profile   apollo-reconcile   credits",
   "  opportunity   opportunities   opportunity-history   stage-source   stage   asset   asset-review   draft   action   approve   deliver   schedule   run-due   reconcile",
-  "  mail-verify   mail-draft   mail-poll   mail-review   history   performance   performance-history   campaign-health   campaign-signal   lookup   reply   measure   simulate-publish   social-metrics   member-share   attribute   audit   status   dashboard --out report.html",
+  "  mail-verify   mail-draft   mail-poll   mail-review   history   performance   performance-history   campaign-health   campaign-signal   lookup   reply   measure   simulate-publish   social-metrics   continue-reel   member-share   attribute   audit   status   dashboard --out report.html",
   "See README.md for inputs, service settings, review and recovery.",
 ].join("\n");
 
@@ -271,6 +271,12 @@ async function workspaceCommand(command: string, first: string | undefined, seco
         "Use field-proof PRODUCT with an optional @packet.json or stdin, without --out");
       const { fieldProof } = await import("./field-proof.ts");
       return fieldProof(w, key, second === undefined ? {} : json(second));
+    }
+    // spec/engine/index.md, "A publication recovers only on an exact provider readback"
+    if (command === "continue-reel") {
+      requireThat(out === undefined && second?.startsWith("@"), "Use continue-reel PRODUCT @review.json without --out");
+      const { continueReel } = await import("./social-continuation.ts");
+      return await continueReel(w, key, json(second));
     }
     const value = second === undefined ? {} : json(second);
     switch (command) {

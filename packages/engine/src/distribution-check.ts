@@ -10,7 +10,7 @@ import { evidence, uncited } from "./agents.ts";
 import { checkAsset } from "./assets.ts";
 import { active, identity } from "./authority.ts";
 import { validateAction } from "./browser-surfaces.ts";
-import { checkRecipient, counted, day, isSuppressed, links, sourceUrl, targetFor } from "./contacts.ts";
+import { checkRecipient, counted, day, fitBinding, isSuppressed, links, sourceUrl, targetFor } from "./contacts.ts";
 import { fingerprint, parse, requireThat } from "./ledger.ts";
 import { placementPacket } from "./measurements.ts";
 import { chargeable } from "./paid-guard.ts";
@@ -301,7 +301,7 @@ export function reviewDistribution(tables: Tables, productId: string, plan: Dist
     const visible = plan.headline.claim + "\n" + input.body + "\n" + lines.map(row => row.claim).join("\n");
     requireThat(!/\brecord:/iu.test(visible) && !uncited(visible, copySources), "Remove private references or unsupported links from the copy");
     const opportunityHash = opportunityBinding(tables, productId, input, at);
-    const packet = { ...input, productId, briefHash, target, sender: account.sender, accountHash, ...(media ? { assetHash: media.digest } : {}),
+    const packet = { ...input, ...fitBinding(pitch?.contact), productId, briefHash, target, sender: account.sender, accountHash, ...(media ? { assetHash: media.digest } : {}),
       ...(opportunityHash ? { opportunityHash } : {}) };
     const issue = validateAction(packet);
     requireThat(!issue, issue ?? "Invalid distribution action");

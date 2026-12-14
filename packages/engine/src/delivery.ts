@@ -15,7 +15,7 @@ import type { Workspace } from "./engine.ts";
 import { fingerprint, parse, requireThat } from "./ledger.ts";
 import { id, label, type Action, type Tables } from "./records.ts";
 import { verifyPublicMedia } from "./research.ts";
-import { creatorWrite, requireUploadCheckpoint, SocialFlight } from "./social-flight.ts";
+import { creatorWrite, rememberProcessingReel, requireUploadCheckpoint, SocialFlight } from "./social-flight.ts";
 import { rehearsalIdentity } from "./social-network.ts";
 import { startSocialEmulator, type SocialOutcome } from "./social.ts";
 
@@ -122,7 +122,7 @@ export async function finishUpload(workspace:Workspace,productId:string,value:un
 // spec/engine/index.md, "Story: Publish social posts"
 // spec/engine/index.md, "Story: Measure acquisition"
 // spec/engine/index.md, "Story: Rehearse a channel in the browser"
-function finish(workspace: Workspace, tables: Tables, actionId: string, result: BrowserOutcome | SocialOutcome, token:string, originHash?:string, state?:unknown) {
+function finish(workspace: Workspace, tables: Tables, actionId: string, result: BrowserOutcome | SocialOutcome, token:string, originHash?:string, state?:unknown, leaseToken?:string) {
   return workspace.store.transaction(() => {
     const at = workspace.now();
     const row = tables.actions.get(actionId);
@@ -145,8 +145,13 @@ function finish(workspace: Workspace, tables: Tables, actionId: string, result: 
     const next = settle(tables, { id: actionId, outcome, evidence: receipt ?? result.text }, at, token);
     const measurements = "metrics" in result ? result.metrics : undefined;
     const estimate = workspace.simulated && confirmed && row.packet.kind === "ad" && distributionSource(row.packet);
-    return tables.actions.put(actionId, { ...next, ...(pending && receipt ? {pendingReceipt:receipt} : {}), result: pending ? receipt + " " + result.text : result.text,
+    const processing = "processingReel" in result && result.processingReel;
+    const guidance = processing ? " When ready, the owner can review this container with continue-reel." : "";
+    const recorded = tables.actions.put(actionId, { ...next, ...(pending && receipt ? {pendingReceipt:receipt} : {}),
+      result: pending ? receipt + " " + result.text + guidance : result.text,
       ...(measurements && (estimate ? { rehearsalEstimate: measurements } : { metrics: measurements })) }, at, "provider outcome");
+    if (processing) rememberProcessingReel(workspace,recorded,at,leaseToken);
+    return recorded;
   });
 }
 
@@ -158,6 +163,18 @@ export async function deliver(workspace: Workspace, productId: string, input: un
 }
 
 // spec/engine/index.md, "Story: Publish social posts"
+export async function confirmOwnerShare(preview:unknown, instruction:string) {
+  requireThat(process.stdin.isTTY && process.stderr.isTTY,"Confirm this post directly at a terminal");
+  const code = "Share " + randomUUID().slice(0,8);
+  const ui = createInterface({input:process.stdin,output:process.stderr,terminal:true,historySize:0});
+  try {
+    const display = JSON.stringify(preview,null,2).replace(/[\u202a-\u202e\u2066-\u2069]/gu, char => "\\u"+char.charCodeAt(0).toString(16));
+    const answer = await ui.question(display + "\n" + instruction + " Type " + code +
+      " to share or press Enter to cancel. ",{signal:AbortSignal.timeout(90000)});
+    requireThat(answer === code,"Member did not confirm this post");
+  } finally { ui.close(); }
+}
+
 export async function shareMemberPost(workspace:Workspace,productId:string,input:unknown) {
   requireThat(!workspace.simulated && process.stdin.isTTY && process.stderr.isTTY, "Sign in and share directly at a terminal");
   const selection = parse(S.Struct({id,fingerprint:id,reading:S.optionalKey(reading)}),input);
@@ -169,14 +186,8 @@ export async function shareMemberPost(workspace:Workspace,productId:string,input
     !packet.dueAt && account.providerId && action.state.phase === "Approved" && active(tables,productId) &&
     action.fingerprint === selection.fingerprint && fingerprint(packet) === selection.fingerprint, "Select a current, reviewed member post");
   validatePublication(packet.channel,submission(action,account.providerId),false);
-  const code = "Share " + randomUUID().slice(0,8);
-  const ui = createInterface({input:process.stdin,output:process.stderr,terminal:true,historySize:0});
-  try {
-    const preview = JSON.stringify({ author:account.providerId, visibility:"PUBLIC", text:packet.body, fingerprint:selection.fingerprint },null,2);
-    const answer = await ui.question(preview + "\nOnly the author may share this text now on LinkedIn. Type " + code +
-      " to share or press Enter to cancel. ",{signal:AbortSignal.timeout(90000)});
-    requireThat(answer === code,"Member did not confirm this post");
-  } finally { ui.close(); }
+  await confirmOwnerShare({author:account.providerId,visibility:"PUBLIC",text:packet.body,fingerprint:selection.fingerprint},
+    "Only the author may share this text now on LinkedIn.");
   return issue(workspace,productId,{...selection,intent:"publish"},{},true);
 }
 
@@ -247,7 +258,7 @@ async function issue(workspace: Workspace, productId: string, input: unknown, se
     } catch {
       outcome = { state:"uncertain", text:"Interrupted before receipt. Inspect provider history." };
     }
-    const done = finish(workspace,tables,args.id,outcome,token,originHash,ownSocial?.snapshot());
+    const done = finish(workspace,tables,args.id,outcome,token,originHash,ownSocial?.snapshot(),args.reading?.token);
     const replies: unknown[] = [];
     if (done.state.phase === "Confirmed" && packet.contactId && browser && !provider) {
       const inbox = await browser.inbox(productId, packet.accountId);

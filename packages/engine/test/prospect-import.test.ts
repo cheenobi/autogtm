@@ -4,8 +4,14 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Schema as S } from "effect";
 import { expect, onTestFinished, test } from "vitest";
+import { agenda } from "../src/agenda.ts";
+import { day } from "../src/contacts.ts";
+import { reserve } from "../src/dispatch.ts";
 import { Workspace } from "../src/engine.ts";
 import { prospectImport } from "../src/prospect-import.ts";
+import { prospect } from "../src/records.ts";
+import { roster } from "../src/roster.ts";
+import { planLaunch } from "../src/strategy.ts";
 
 const example = (name: string) => readFileSync(new URL("../../../examples/launch/" + name, import.meta.url), "utf8");
 const product: unknown = JSON.parse(example("product.json"));
@@ -193,4 +199,305 @@ test("rolls back the roster, routes and audit if the import receipt cannot be wr
   expect(w.store.collection(productId, "roster", S.Json).list()).toEqual([]);
   expect(tables.contacts.list()).toEqual([]);
   expect(tables.aliases.list()).toEqual([]);
+});
+
+const previewOf = S.decodeUnknownSync(S.Struct({ preview:S.String }));
+const citation = S.decodeUnknownSync(S.Struct({ required:S.Struct({ url:S.String, observedOn:S.String, claim:S.String }) }));
+const campaign = { id:"walks", accountId:"pilot", taskId:"prepare-email", deliverable:"message-preview",
+  segment:"Independent venues", subject:"A trial audio walk", limit:1 };
+
+function buyer(csv = sample) {
+  const { w, tables, run, input } = setup(csv);
+  const command = (name:string, value:unknown) => w.run(productId, name, value);
+  command("advance", { milliseconds:0 });
+  const filters = {roles:["buyer"]};
+  run({ filters, preview:run({filters}).preview, reviewer });
+  const [person] = tables.contacts.list();
+  const fit = { audience:true, market:true, stage:false, size:false };
+  const request = { operation:"fit", id:person.id, adultConfirmed:true, fit,
+    source:{url:person.sources[0],observedOn:input.observedOn} };
+  const review = (value:unknown) => command("contact-review",value);
+  const attest = (value:unknown) => {
+    const {required} = citation(review(value));
+    command("attest", { ...required, reviewer, note:"Reviewed the fictional venue directory and current professional remit." });
+  };
+  const decide = (value = request) => {
+    attest(value);
+    return { ...value, reviewer, ...previewOf(review(value)) };
+  };
+  const consent = () => {
+    const value = {id:person.id, adultConfirmed:true, source:person.sources[0], basis:"consent",
+      permission:"Fictional request for one walk outline", scope:{channel:"email",campaign:campaign.id}};
+    review({ ...value, reviewer, ...previewOf(review(value)) });
+  };
+  command("account", JSON.parse(example("account.json")));
+  const message = { id:"private-message", accountId:campaign.accountId, channel:"email", kind:"message",
+    campaign:campaign.id, contactId:person.id, source:person.sources[0], subject:campaign.subject,
+    body:"Would you review the trial?\n100 Example Plaza, Brooklyn NY 11201\nReply STOP to opt out." };
+  const approve = (id:string) => {
+    const {fingerprint} = tables.actions.get(id);
+    command("approve",{id,reviewer,fingerprint});
+    return () => w.store.transaction(() => reserve(tables,productId,id,w.now(),fingerprint));
+  };
+  return { w, tables, command, person, request, review, attest, decide, consent, message, approve };
+}
+
+// spec/engine/index.md, "Unknown fit earns no credit and evidence comes before outreach"
+// spec/engine/index.md, "Story: Prepare campaign drafts"
+// spec/engine/index.md, "Story: Coordinate parallel agents"
+// spec/engine/index.md, "Story: Review an action before release"
+test("moves a private CSV buyer through separate fit and permission reviews into a sourced campaign and holds an old approval", () => {
+  const { w, tables, command, person, request, review, decide, consent, message, approve } = buyer();
+  const item = (reason:string) => agenda(w, productId).items.find(entry => entry.reason === reason);
+  expect(item("fit-review")?.next.detail).toMatchObject({command:"contact-review",fields:["operation","id","adultConfirmed","fit","source"]});
+  const before = w.store.verify();
+  expect(review(request)).toMatchObject({ committed:false, preview:null, supported:false, canCommit:false,
+    previous:{score:5}, proposed:{score:45}, permissionChanged:false });
+  expect(() => review({...request,reviewer,preview:"invented"})).toThrow("attestation");
+  expect(w.store.verify()).toEqual(before);
+  const decision = decide();
+  expect(() => review({...decision,fit:{...decision.fit,size:true}})).toThrow("Stale fit");
+  expect(review(decision)).toMatchObject({committed:true, proposed:{fit:request.fit,score:45}});
+  expect(command("contacts",{role:"buyer"})).toMatchObject([{ ...person, updated:w.now(), fit:request.fit, score:45,
+    fitReview:{preview:decision.preview} }]);
+  expect(tables.permissions.list()).toEqual([]);
+  expect(item("permission")).toBeDefined();
+  expect(item("fit-review")).toBeUndefined();
+  expect(() => command("draft",message)).toThrow("permission");
+  const { brief,created } = tables.products.get(productId);
+  const fact = {id:"product",url:brief.url,claim:brief.description,observedOn:new Date(created).toISOString().slice(0,10)};
+  for (const task of planLaunch(brief)) {
+    const {taskId,token,prompt,deliverables} = w.claim(productId,{taskId:task.id,agent:"analyst"});
+    expect(prompt).not.toMatch(/cornerarts|Private professional fit|demo-lia/u);
+    const work = deliverables.map(name => ({name,sourceIds:[fact.id],
+      content:name === campaign.deliverable ? "Hello {{name}}, would you review a walk?" : "Review the walk."}));
+    command("report",{taskId,token,report:{status:"ready",deliverables:work,sources:[fact],gaps:[],nextStep:"Review privately."}});
+    if (task.id === campaign.taskId) break;
+  }
+  expect(command("campaign-preview",campaign)).toMatchObject({eligible:[],held:[{reason:"Missing contact authorization"}]});
+  consent();
+  expect(item("campaign-preview")?.channel).toBe("email");
+  const preview = command("campaign-preview",campaign);
+  expect(preview).toMatchObject({eligible:[{contactId:person.id,score:45}],held:[]});
+  command("campaign-draft",{...campaign,...previewOf(preview)});
+  const [action] = tables.actions.list();
+  expect(action.packet.fitHash).toBe(decision.preview);
+  const attempt = approve(action.packet.id);
+  command("draft",message);
+  const lowered = decide({...request,fit:{...request.fit,market:false}});
+  expect(review(lowered)).toMatchObject({committed:true,heldMessages:2,proposed:{score:30}});
+  expect(() => approve(message.id)).toThrow("Contact fit");
+  expect(() => attempt()).toThrow("Contact fit");
+  expect(() => command("draft",{...message,id:"new"})).toThrow("Contact fit");
+  expect(item("route-held")).toBeDefined();
+  const fresh = decide();
+  expect(fresh.preview).not.toBe(decision.preview);
+  review(fresh);
+  expect(() => attempt()).toThrow("Contact fit");
+  expect(() => approve(message.id)).toThrow("Contact fit");
+  expect(tables.actions.get(action.packet.id).state).toEqual({phase:"Approved",attempts:0});
+  expect(tables.permissions.list()).toHaveLength(1);
+});
+
+// spec/engine/index.md, "Unknown fit earns no credit and evidence comes before outreach"
+// spec/engine/index.md, "Story: Review an action before release"
+test("refuses stale testimony, changes during delivery and expiry at the exact UTC boundary", () => {
+  const { w,tables,command,request,review,attest,decide,consent,message,approve } = buyer();
+  const original = decide();
+  consent();
+  expect(() => review(original)).toThrow("Stale fit");
+  const pending = decide();
+  attest(request);
+  expect(() => review(pending)).toThrow("Stale fit");
+  review({...request,reviewer,...previewOf(review(request))});
+  const expires = Date.parse(request.source.observedOn) + 30 * day;
+  command("advance",{milliseconds:expires - w.now() - 1});
+  command("draft",message);
+  const expired = approve(message.id);
+  command("advance",{milliseconds:1});
+  expect(() => expired()).toThrow("Contact fit");
+  expect(() => review(request)).toThrow("30 UTC");
+  const update = {...request,source:{...request.source,observedOn:new Date(w.now()).toISOString().slice(0,10)}};
+  review(decide(update));
+  expect(() => expired()).toThrow("Contact fit");
+  command("draft",{...message,id:"updated"});
+  const active = approve("updated");
+  const prior = decide(update);
+  expect(active().state.phase).toBe("Reserved");
+  expect(review(update)).toMatchObject({inFlight:true,canCommit:false,preview:null});
+  expect(() => review(prior)).toThrow("outstanding delivery");
+  expect(tables.actions.get("updated").state.phase).toBe("Reserved");
+});
+
+// spec/engine/index.md, "Unknown fit earns no credit and evidence comes before outreach"
+// spec/engine/index.md, "Story: Freeze and isolate products"
+test("neither forged metadata nor a stale review can bypass the source, brief, adult, alias or suppression checks", () => {
+  const {w,tables,command,review,decide,request,person,message} = buyer();
+  for (const change of [{adultConfirmed:false},{basis:"consent"},{profiles:{email:"alias@cornerarts.example"}},
+    {source:{...request.source,url:"https://elsewhere.example/"}},{source:{...request.source,url:"record:invented"}},
+    {source:{...request.source,observedOn:"2999-01-01"}}]) expect(() => review({...request,...change})).toThrow();
+  const pending = decide();
+  command("lockdown",{reviewer,reason:"Pause reviews"});
+  expect(() => review(pending)).toThrow(/paused|lock/i);
+  command("unlock",{reviewer,reason:"Resume reviews"});
+  const {brief} = tables.products.get(productId);
+  const revised = {brief:{...brief,goals:["Review pilot demand"]},reason:"New objective"};
+  command("brief-review",{...revised,reviewer,...previewOf(command("brief-review",revised))});
+  expect(() => review(pending)).toThrow("Stale fit");
+  review(decide());
+  const receipt = tables.contacts.get(person.id).fitReview;
+  const raw = S.decodeUnknownSync(prospect)(person);
+  const forged = {...raw,id:"forged",profiles:{email:"forged@cornerarts.example"},fitReview:receipt};
+  expect(() => command("contact",forged)).toThrow();
+  expect(roster(w,productId,[forged])).toMatchObject({canCommit:false,rows:[{status:"invalid"}]});
+  expect(() => command("draft",{...message,fitHash:receipt?.preview})).toThrow(/fitHash/u);
+  const held = decide();
+  w.create({brief:{...brief,id:"other"}});
+  w.run("other","contact",{...raw,id:"other",profiles:{email:"LIA@cornerarts.example"}});
+  w.run("other","stop",{contactId:"other",reason:"Opt out"});
+  expect(() => review(held)).toThrow("suppressed");
+  expect(tables.contacts.get(person.id).fitReview).toEqual(receipt);
+  expect(tables.permissions.list()).toEqual([]);
+});
+
+// spec/engine/index.md, "Unknown fit earns no credit and evidence comes before outreach"
+// spec/engine/index.md, "Story: Research markets"
+test("a newer capture holds reviewed fit and a failed source cannot be overridden by an attestation", {timeout:40_000}, async () => {
+  const {w,command,review,attest,decide,request,consent,message,approve} = buyer();
+  const {url} = request.source;
+  const [page] = await w.research(productId,{url,html:"<title>Corner</title><p>The venue supports independent walks in Brooklyn.</p>"});
+  expect(page.usable).toBe(true);
+  consent();
+  review(decide());
+  command("draft",message);
+  const attempt = approve(message.id);
+  await w.research(productId,{url,html:"<title>Access denied</title>"});
+  expect(() => attempt()).toThrow("Contact fit");
+  attest(request);
+  expect(review(request)).toMatchObject({supported:false,canCommit:false,preview:null});
+});
+
+// spec/engine/index.md, "Unknown fit earns no credit and evidence comes before outreach"
+// spec/engine/index.md, "Story: Review an action before release"
+// spec/engine/index.md, "Story: Freeze and isolate products"
+test("requires positive fit for a CSV buyer even after consent and holds both drafts and approvals on a workspace opt-out", () => {
+  const {w,tables,command,review,decide,consent,person,message,approve} = buyer();
+  consent();
+  const permission = tables.permissions.get(person.id);
+  expect(tables.contacts.get(person.id).csvOrigin).toMatchObject({employerDomain:"cornerarts.example"});
+  expect(() => command("draft",message)).toThrow("Contact fit");
+  expect(tables.actions.list()).toEqual([]);
+  review(decide());
+  expect(tables.permissions.get(person.id)).toEqual(permission);
+  command("draft",message);
+  const reserveMessage = approve(message.id);
+  command("draft",{...message,id:"second"});
+  const {brief} = tables.products.get(productId);
+  w.create({brief:{...brief,id:"other"}});
+  w.run("other","contact",{...S.decodeUnknownSync(prospect)(person),id:"another",profiles:{email:"LIA@cornerarts.example"}});
+  w.run("other","stop",{contactId:"another",reason:"Do not contact"});
+  expect(() => command("draft",{...message,id:"third"})).toThrow(/suppressed/i);
+  expect(() => approve("second")).toThrow(/suppressed/i);
+  expect(() => reserveMessage()).toThrow(/suppressed/i);
+  expect(tables.actions.get(message.id).state).toEqual({phase:"Approved",attempts:0});
+  expect(tables.actions.get("second").state.phase).toBe("Draft");
+});
+
+// spec/engine/index.md, "Import a reviewed list of professional contacts"
+// spec/engine/index.md, "Keep professional research separate from permission"
+test("rechecks the reviewed employer of a LinkedIn-only contact before both fit and permission decisions", () => {
+  const {w,tables,run,input,db} = setup();
+  const filters = {roles:["recruiter"]};
+  const {preview} = run({filters});
+  run({filters,preview,reviewer});
+  const [row] = tables.contacts.list();
+  expect(row.profiles.email).toBeUndefined();
+  expect(row.csvOrigin).toEqual({receipt:preview,employerDomain:"soundmap.example"});
+  const fit = {operation:"fit",id:row.id,adultConfirmed:true,fit:{...row.fit,audience:true,market:true},
+    source:{url:row.sources[0],observedOn:input.observedOn}};
+  const permission = {id:row.id,adultConfirmed:true,source:row.sources[0],permission:"Fictional hiring request",
+    scope:{channel:"linkedin"},basis:"consent"};
+  for (const value of [fit,permission]) expect(w.run(productId,"contact-review",value)).toMatchObject({committed:false});
+  const {brief} = tables.products.get(productId);
+  const change = {brief:{...brief,exclusions:[...(brief.exclusions ?? []),"@SOUNDMAP.EXAMPLE"]},reason:"Exclude an employer"};
+  w.run(productId,"brief-review",{...change,reviewer,...previewOf(w.run(productId,"brief-review",change))});
+  const reopened = new Workspace(db);
+  try {
+    expect(reopened.tables(productId).contacts.get(row.id).csvOrigin).toEqual(row.csvOrigin);
+    expect(() => reopened.run(productId,"contact-review",fit)).toThrow("restricted");
+    expect(() => reopened.run(productId,"contact-review",permission)).toThrow("Excluded by brief");
+    expect(agenda(reopened,productId).restricted).toBe(1);
+    expect(reopened.tables(productId).permissions.list()).toEqual([]);
+    expect(run({filters}).rows[1].status).toBe("restricted");
+  } finally { reopened.close(); }
+});
+
+// spec/engine/index.md, "Keep professional research separate from permission"
+// spec/engine/index.md, "Story: Plan a launch"
+// spec/engine/index.md, "Story: Review an action before release"
+test("rejects a permission preview after a campaign gains an audience, then allows a freshly reviewed simulated reservation", () => {
+  const {tables,command,person,review,decide,message,approve} = buyer(sample.replaceAll("Independent venues","venues"));
+  const value = {id:person.id,adultConfirmed:true,source:person.sources[0],basis:"consent",permission:"One pilot outline",
+    scope:{channel:"email",campaign:campaign.id}};
+  const old = previewOf(review(value));
+  const {brief} = tables.products.get(productId);
+  const audience = {id:"venues",campaign:campaign.id,channels:["email"],audience:"Venue operators",
+    hypothesis:"Invite a pilot",successMetric:"activation"};
+  const change = {brief:{...brief,audiences:[audience]},reason:"Define the pilot audience"};
+  command("brief-review",{...change,reviewer,...previewOf(command("brief-review",change))});
+  expect(() => review({...value,...old,reviewer})).toThrow("Stale approval");
+  expect(tables.permissions.list()).toEqual([]);
+  const fresh = previewOf(review(value));
+  expect(fresh.preview).not.toBe(old.preview);
+  review({...value,...fresh,reviewer});
+  expect(() => command("draft",message)).toThrow("Contact fit");
+  review(decide());
+  command("draft",message);
+  const reserved = approve(message.id)();
+  expect(reserved.state.phase).toBe("Reserved");
+  expect(reserved.packet.amountCents).toBeUndefined();
+  expect(tables.mode.get("clock").simulated).toBe(true);
+});
+
+// spec/engine/index.md, "Import a reviewed list of professional contacts"
+// spec/engine/index.md, "Unknown fit earns no credit and evidence comes before outreach"
+// spec/engine/index.md, "Story: Review an action before release"
+test("restores historical CSV origin from the audited insertion without treating duplicate or manually named records as imports", () => {
+  const {w,tables,person,command,message,consent,approve} = buyer();
+  const restored = {...person};
+  delete restored.csvOrigin;
+  w.store.transaction(() => tables.contacts.put(person.id,restored,w.now(),"prior schema"));
+  const before = w.store.verify();
+  expect(tables.contacts.get(person.id).csvOrigin).toEqual({receipt:person.csvOrigin?.receipt});
+  expect(w.store.verify()).toEqual(before);
+  consent();
+  expect(() => command("draft",message)).toThrow("Contact fit");
+  const manual = setup();
+  const raw = S.decodeUnknownSync(prospect)(person);
+  const forged = {...raw,csvOrigin:person.csvOrigin};
+  expect(() => manual.w.run(productId,"contact",forged)).toThrow(/csvOrigin/u);
+  expect(roster(manual.w,productId,[forged])).toMatchObject({canCommit:false,rows:[{status:"invalid"}]});
+  manual.w.run(productId,"contact",raw);
+  const preview = manual.run();
+  expect(preview.rows[0].status).toBe("duplicate");
+  expect(manual.run({preview:preview.preview,reviewer}).added).toBe(2);
+  expect(manual.tables.contacts.get(person.id).csvOrigin).toBeUndefined();
+  expect(manual.tables.contacts.list().filter(row => row.csvOrigin)).toHaveLength(2);
+  manual.w.run(productId,"account",JSON.parse(example("account.json")));
+  const consentInput = {id:person.id,adultConfirmed:true,source:person.sources[0],basis:"consent",
+    permission:"Fictional request for one walk outline",scope:{channel:"email",campaign:campaign.id}};
+  const reviewed = previewOf(manual.w.run(productId,"contact-review",consentInput));
+  manual.w.run(productId,"contact-review",{...consentInput,...reviewed,reviewer});
+  manual.w.run(productId,"draft",message);
+  const prior = manual.tables.actions.get(message.id);
+  w.store.transaction(() => tables.actions.put(message.id,prior,w.now(),"prior schema draft"));
+  expect(() => approve(message.id)).toThrow("Contact fit");
+  manual.w.run(productId,"approve",{id:message.id,fingerprint:prior.fingerprint,reviewer});
+  const previous = manual.tables.actions.get(message.id);
+  w.store.transaction(() => tables.actions.put(message.id,previous,w.now(),"prior schema approval"));
+  expect(() => w.store.transaction(() => reserve(tables,productId,message.id,w.now(),prior.fingerprint))).toThrow("Contact fit");
+  const {brief} = tables.products.get(productId);
+  const change = {brief:{...brief,exclusions:["unknown.example"]},reason:"Hold unknown employers"};
+  command("brief-review",{...change,reviewer,...previewOf(command("brief-review",change))});
+  expect(() => consent()).toThrow("Excluded by brief");
 });

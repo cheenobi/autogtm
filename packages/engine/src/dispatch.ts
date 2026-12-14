@@ -14,7 +14,7 @@ import { checkSpend, reserved } from "./spending.ts";
 import { paidWire } from "./measurements.ts";
 import { nonSubmission, reviewCancellation, type CancellationReview } from "./paid-guard.ts";
 import { validateAction } from "./browser-surfaces.ts";
-import { checkPermission, checkRecipient, counted, day, targetFor } from "./contacts.ts";
+import { checkPermission, checkRecipient, counted, day, fitBinding, targetFor } from "./contacts.ts";
 import { fingerprint, parse, requireThat } from "./ledger.ts";
 import { confirmation, draft, id, label, text, type Action, type Tables, type communityBinding } from "./records.ts";
 
@@ -135,8 +135,11 @@ export function previewAction(tables: Tables, productId: string, value: unknown,
       parent.packet.accountId === input.accountId && tables.replies.list().some(reply => reply.actionId === input.parent && reply.human),
     "Reply needs a matched human conversation");
   }
-  if (input.contactId) checkPermission(tables,productId,tables.contacts.get(input.contactId),input.channel,input.campaign,at);
-  const target = input.contactId ? targetFor(tables.contacts.get(input.contactId), input.channel) : input.target;
+  // spec/engine/index.md, "Unknown fit earns no credit and evidence comes before outreach"
+  const contact = input.contactId ? tables.contacts.get(input.contactId) : undefined;
+  const binding = input.kind === "message" ? fitBinding(contact) : {};
+  if (contact) checkPermission(tables,productId,contact,input.channel,input.campaign,at,{kind:input.kind,...binding});
+  const target = contact ? targetFor(contact, input.channel) : input.target;
   requireThat(target, "No target");
   const asset = input.asset && tables.media.get(input.asset);
   if (input.provider && input.channel === "instagram") {
@@ -147,7 +150,7 @@ export function previewAction(tables: Tables, productId: string, value: unknown,
   }
   const opportunityHash = opportunityBinding(tables,productId,input,at);
   const packet = { ...input, briefHash:revisionHash(tables.products.get(productId).brief,tables.products.get(productId).revision), ...(opportunityHash ? { opportunityHash } : {}), ...(community ? {community} : {}), target, productId, sender: account.sender, accountHash:identity(account),
-    ...(asset ? { assetHash: asset.digest } : {}) };
+    ...binding, ...(asset ? { assetHash: asset.digest } : {}) };
   checkOriginal(tables, packet);
   checkTracking(tables, packet, at);
   const issue = validateAction(packet);
@@ -185,7 +188,7 @@ export function approve(tables: Tables, input: unknown, at: number) {
   checkOriginal(tables, row.packet);
   checkTracking(tables, row.packet, at);
   requireThat(currentBrief(tables.products.get(row.packet.productId),row.packet.briefHash), "Product brief changed after drafting");
-  if (row.packet.contactId) checkPermission(tables,row.packet.productId,tables.contacts.get(row.packet.contactId),row.packet.channel,row.packet.campaign,at);
+  if (row.packet.contactId) checkPermission(tables,row.packet.productId,tables.contacts.get(row.packet.contactId),row.packet.channel,row.packet.campaign,at,row.packet);
   requireCampaignEvidence(tables, row.packet, at);
   requireDistributionEvidence(tables,row.packet,at);
   requireThat(opportunityBinding(tables,row.packet.productId,row.packet,at) === row.packet.opportunityHash, "Opportunity changed after drafting");
@@ -249,7 +252,7 @@ export function distinctXPost(tables:Tables, actionId:string, postId:string) {
 
 // spec/engine/index.md, "Story: Freeze and isolate products"
 // spec/engine/index.md, "Story: Measure acquisition"
-export function settle(tables: Tables, input: unknown, at: number, token?: string, verifiedMail?: string, verifiedSocial?:string) {
+export function settle(tables: Tables, input: unknown, at: number, token?: string, verifiedMail?: string, verifiedSocial?:string | {owner:string}) {
   const disposition = parse(S.Struct({ id, outcome: S.Literals(["confirmed","cancelled","uncertain","takeover"]), evidence: text,
     reviewer:S.optionalKey(label), nonSubmission: S.optionalKey(nonSubmission) }), input);
   const answer = { ...disposition };
@@ -269,7 +272,9 @@ export function settle(tables: Tables, input: unknown, at: number, token?: strin
   }
   if (confirmed && videoReceiptRequired(!!row.packet.provider, row.packet.channel,
     row.packet.channel === "instagram" ? !!row.packet.videoUrl : !!row.packet.assetHash)) {
-    requireThat(owned || verifiedSocial === answer.evidence,"Verify the video through social-metrics before confirmation");
+    const attested = typeof verifiedSocial === "object" && verifiedSocial.owner === answer.evidence &&
+      row.packet.channel === "instagram" && !!row.packet.videoUrl;
+    requireThat(owned || verifiedSocial === answer.evidence || attested,"Verify the video through social-metrics before confirmation");
   }
   if (confirmed && row.packet.provider && row.packet.channel === "x") {
     const postId = row.packet.assetHash ? /^xvideo:([1-9]\d{0,18}):13_[1-9]\d{0,18}:[a-f0-9]{64}$/.exec(answer.evidence)?.[1] : answer.evidence;
