@@ -7,10 +7,13 @@ import { join } from "node:path";
 import { Readable } from "node:stream";
 import { Schema as S } from "effect";
 import { afterEach, aroundAll, beforeEach, expect, it, vi } from "vitest";
+import { discovery } from "../src/discovery.ts";
 import { Workspace } from "../src/engine.ts";
+import { fingerprint } from "../src/ledger.ts";
 import { marketMap } from "../src/market-map.ts";
 import { pressWatch, withFeedBrowser } from "../src/press-watch.ts";
 import { inspectHtml, inspectPages, type ResearchBrowser } from "../src/research.ts";
+import { planLaunch } from "../src/strategy.ts";
 import { visibility } from "../src/visibility.ts";
 
 const network = vi.hoisted(() => ({
@@ -50,6 +53,7 @@ function reply(statusCode: number, html: string | Buffer = "", headers: Record<s
   });
 }
 
+const allowPublicRead = () => true;
 const source = "https://acme.test/";
 const empty = { title: "", summary: "", facts: [], profiles: {}, recommendations: [] };
 
@@ -150,7 +154,7 @@ it("reuses only the offline browser and closes separate contexts even when an in
   expect(browser.inspections - inspected).toBe(2);
   expect(browser.activeContexts).toBe(0);
   const retired = await Workspace.withResearchBrowser(scope => Promise.resolve(scope));
-  await expect(inspectPages([source], retired)).rejects.toThrow(/active offline/u);
+  await expect(inspectPages([source], retired, allowPublicRead)).rejects.toThrow(/active offline/u);
   expect(network.lookup).not.toHaveBeenCalled();
   expect(network.get).not.toHaveBeenCalled();
 });
@@ -194,7 +198,7 @@ it("refuses unsafe targets and prohibited social hosts before DNS", async () => 
     "https://127.1", "https://0x7f000001", "https://[::ffff:127.0.0.1]", "https://169.254.169.254",
     "https://www.linkedin.com./company/acme", "https://m.facebook.com/acme", "https://x.com/acme",
   ];
-  const pages = await inspectPages(urls, browser);
+  const pages = await inspectPages(urls, browser, allowPublicRead);
   expect(pages).toHaveLength(urls.length);
   expect(JSON.stringify(pages)).not.toMatch(/password|secret/);
   for (const page of pages) {
@@ -211,7 +215,7 @@ it("refuses the entire DNS answer when even one address is non-public", async ()
   for (const unsafe of ["10.2.3.4", "100.64.0.1", "169.254.169.254", "192.168.0.1", "198.18.0.1",
     "::1", "::ffff:10.1.2.3", "fc00::1", "fe80::1", "64:ff9b::7f00:1", "2002:7f00:1::", "2001:db8::1"]) {
     network.lookup.mockResolvedValueOnce([{ address }, { address: unsafe }]);
-    const [result] = await inspectPages(["https://example.org"], browser);
+    const [result] = await inspectPages(["https://example.org"], browser, allowPublicRead);
     expect(result.error).toMatch(/private/);
     expect(result).toMatchObject(empty);
   }
@@ -222,7 +226,7 @@ it("finishes each page before resolving the next and returns sanitized failures 
   const ipv6 = "2606:4700:4700::1111";
   network.lookup.mockResolvedValueOnce([{ address: ipv6 }]).mockRejectedValueOnce(new Error("private DNS detail"));
   reply(503);
-  const pending = inspectPages(["https://example.org/", "https://example.com/"], browser);
+  const pending = inspectPages(["https://example.org/", "https://example.com/"], browser, allowPublicRead);
   expect(network.lookup).toHaveBeenCalledTimes(1);
   const pages = await pending;
   expect(network.get).toHaveBeenCalledTimes(1);
@@ -231,6 +235,7 @@ it("finishes each page before resolving the next and returns sanitized failures 
   expect(pages[0].error).toContain("503");
   expect(pages[1].error).toBeTruthy();
   expect(pages[1]).toMatchObject(empty);
+  expect(pages[1]).toMatchObject({ requestedUrl: "https://example.com/", finalUrl: null });
   expect(JSON.stringify(pages)).not.toContain("private DNS detail");
 });
 
@@ -238,7 +243,7 @@ it("pins the verified address through same-origin redirects, never forwards cook
   network.lookup.mockResolvedValueOnce([{ address }]).mockResolvedValueOnce([{ address: "10.0.0.2" }]);
   reply(302, "", { location: "/market", "set-cookie": "session=secret" });
   reply(401);
-  const [page, later] = await inspectPages(["https://example.org/start", "https://example.org/again"], browser);
+  const [page, later] = await inspectPages(["https://example.org/start", "https://example.org/again"], browser, allowPublicRead);
   expect(page.error).toContain("401");
   expect(page).toMatchObject(empty);
   expect(later.error).toMatch(/private/);
@@ -261,7 +266,7 @@ it("stops unsafe redirects and refuses non-HTML, failed and oversized responses"
   reply(200, "media", { "content-type": "video/mp4" });
   reply(200, "x".repeat(2 * 1024 * 1024 + 1));
   const paths = ["/cross", "/private", "/redirect", "/unavailable", "/media", "/large"];
-  const results = await inspectPages(paths.map(path => "https://example.org" + path), browser);
+  const results = await inspectPages(paths.map(path => "https://example.org" + path), browser, allowPublicRead);
   expect(network.get.mock.calls.map(([options]) => options.path)).toEqual(paths);
   const reasons = ["redirect", "redirect", "redirect", "403", "HTML", "2 MiB"];
   for (const [index, result] of results.entries()) {
@@ -274,7 +279,7 @@ it("caps redirect loops and refuses protocol downgrades before opening another c
   network.lookup.mockResolvedValue([{ address }]);
   for (let hop = 0; hop < 4; hop++) reply(308, "", { location: "/loop" });
   reply(302, "", { location: "http://example.org/target" });
-  const [loop, downgrade] = await inspectPages(["https://example.org/loop", "https://example.org/start"], browser);
+  const [loop, downgrade] = await inspectPages(["https://example.org/loop", "https://example.org/start"], browser, allowPublicRead);
   expect(loop.error).toContain("Too many redirects");
   expect(downgrade.error).toContain("Blocked");
   expect(network.get).toHaveBeenCalledTimes(5);
@@ -287,12 +292,13 @@ it("observes the final source and isolates successful pages on either side of a 
   reply(429);
   reply(200, "<p>Public page</p>");
   const inspected = browser.inspections;
-  const [first, failed, last] = await inspectPages(["https://example.org", "https://example.org/busy", "https://example.com"], browser);
+  const [first, failed, last] = await inspectPages(["https://example.org", "https://example.org/busy", "https://example.com"], browser, allowPublicRead);
   expect(browser.inspections - inspected).toBe(2);
   expect(browser.activeContexts).toBe(0);
   expect(network.lookup).toHaveBeenCalledTimes(3);
   expect(network.get).toHaveBeenCalledTimes(4);
   expect(first.url).toBe("https://example.org/market");
+  expect(first).toMatchObject({ requestedUrl: "https://example.org/", finalUrl: first.url, redirectedFrom: ["https://example.org/"] });
   expect(first.facts).toContain("Oregon market");
   expect(first.profiles).toEqual({ pricing: "https://example.org/pricing" });
   expect(first.recommendations.join(" ")).toContain("noindex");
@@ -358,6 +364,17 @@ it("keeps the current live page authoritative across document imports, withdrawa
     expect(company().decision).toBe("shortlist");
     expect(workspace.run(id, "plan")).toContainEqual(expect.objectContaining({ id: "evidence", status: "ready" }));
     expect(network.get).toHaveBeenCalledTimes(5);
+    reply(302, "", { location: "/relocated" });
+    reply(200, "<p>" + claim + "</p>");
+    const [landing] = await workspace.research(id, read);
+    expect(landing).toMatchObject({ origin: "page", requestedUrl: url, finalUrl: publisherUrl + "relocated", facts: [claim] });
+    await workspace.research(id, { url, html: "<p>" + claim + "</p>" });
+    expect(workspace.run(id, "plan")).toContainEqual(expect.objectContaining({ id: "evidence", status: "blocked" }));
+    expect(visibility(workspace, id)).toMatchObject({ queries: [{ page: { status: "unavailable", topicCovered: null } }] });
+    expect(workspace.run(id, "research-review", { url })).toMatchObject({
+      blocked: true, sources: [{ origin: "page", status: "redirected", activeClaims: [], finalUrl: landing.url }],
+    });
+    expect(network.get).toHaveBeenCalledTimes(7);
   } finally {
     workspace.close();
     rmSync(dir, { recursive: true, force: true });
@@ -378,6 +395,278 @@ const atom = '<feed xmlns="http://www.w3.org/2005/Atom"><title>Weekly</title><li
   '<updated>2025-01-06T12:00:00Z</updated></entry></feed>';
 const pressBrief = { id: productId, name: "Acme", url: publisherUrl, description: "Venue research", markets: ["Oregon"],
   goals: ["Review venues"], audience: "Owners", channels: ["research"] };
+
+// spec/engine/index.md, "Story: Freeze operations and separate product accounts"
+it("stops before the first GET, the next redirect and the next batch lookup without committing a partial refresh", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "research-stop-"));
+  const file = join(dir, "workspace.sqlite");
+  const w = new Workspace(file, true, browser);
+  const operator = new Workspace(file);
+  try {
+    w.create({ brief: pressBrief });
+    const first = publisherUrl + "first";
+    const read = { intent: "public-read", urls: [first, publisherUrl + "next"] };
+    const pause = () => operator.run(productId, "pause", { reason: "Hold research" });
+    const resume = () => operator.run(productId, "resume", { reason: "Reviewed" });
+    const lock = () => operator.run(productId, "lockdown", { reason: "Freeze", reviewer: "Owner" });
+    const tables = w.tables(productId);
+    const [saved] = await w.research(productId, { url: first, html: "<p>Existing observation</p>" });
+    const inspected = browser.inspections;
+    network.lookup.mockResolvedValue([{ address }]).mockImplementationOnce(() => {
+      pause();
+      return Promise.resolve([{ address }]);
+    });
+    await expect(w.research(productId, read)).rejects.toThrow(/paused/);
+    expect(network.lookup).toHaveBeenCalledTimes(1);
+    expect(network.get).not.toHaveBeenCalled();
+    await expect(w.research(productId, read)).rejects.toThrow(/paused/);
+    expect(network.lookup).toHaveBeenCalledTimes(1);
+    resume();
+    reply(302, "", { location: "/landing" }, lock);
+    await expect(w.research(productId, read)).rejects.toThrow(/paused/);
+    expect(network.lookup).toHaveBeenCalledTimes(2);
+    expect(network.get.mock.calls.map(([request]) => request.path)).toEqual(["/first"]);
+    resume();
+    await expect(w.research(productId, read)).rejects.toThrow(/paused/);
+    operator.run(productId, "unlock", { reason: "Reviewed", reviewer: "Owner" });
+    reply(503, "", {}, pause);
+    await expect(w.research(productId, read)).rejects.toThrow(/paused/);
+    expect(network.lookup).toHaveBeenCalledTimes(3);
+    expect(network.get).toHaveBeenCalledTimes(2);
+    resume();
+    reply(200, "<p>Do not commit</p>");
+    reply(200, "<p>Stopped</p>", {}, pause);
+    await expect(w.research(productId, read)).rejects.toThrow(/paused/);
+    expect(network.lookup).toHaveBeenCalledTimes(5);
+    expect(network.get.mock.calls.map(([request]) => request.path)).toEqual(["/first", "/first", "/first", "/next"]);
+    expect(browser.inspections - inspected).toBe(1);
+    expect(tables.captures.list()).toEqual([saved]);
+    expect(tables.research.list()).toEqual([saved]);
+    const audit = w.store.verify();
+    expect(w.run(productId, "research-review")).toMatchObject({
+      operationsPaused: true, blocked: false, sources: [{ url: first, origin: "document", activeClaims: [{ text: "Existing observation" }] }],
+    });
+    expect(w.store.verify()).toEqual(audit);
+  } finally {
+    operator.close();
+    w.close();
+    rmSync(dir, { recursive: true, force: true });
+  }
+}, 90_000);
+
+// spec/engine/index.md, "Story: Freeze operations and separate product accounts"
+// spec/engine/index.md, "Story: Plan a launch from product evidence"
+it("rechecks permission for discovery hops and rejects a superseded research batch before another lookup", async () => {
+  const w = new Workspace(":memory:", true, browser);
+  try {
+    w.create({ brief: pressBrief });
+    const url = publisherUrl + "guide";
+    const intent = "public-read";
+    const inspected = browser.inspections;
+    network.lookup.mockResolvedValue([{ address }]);
+    reply(307, "", { location: "/other" }, () => {
+      w.run(productId, "pause", { reason: "Stop discovery" });
+    });
+    await expect(discovery(w, productId, { url, intent })).rejects.toThrow(/paused/);
+    expect(network.get).toHaveBeenCalledTimes(1);
+    w.run(productId, "resume", { reason: "Reviewed" });
+    reply(302, "", { location: "/continued" });
+    reply(200, "<h1>Public guide</h1>");
+    expect(await discovery(w, productId, { url, intent })).toMatchObject({ origin: "page", page: { redirected: true } });
+    reply(200, "<p>Old scope</p>", {}, () => {
+      const amendment = { brief: { ...pressBrief, audience: "Museums" }, reason: "Change audience" };
+      const { preview } = S.decodeUnknownSync(S.Struct({ preview: S.String }))(w.run(productId, "brief-review", amendment));
+      w.run(productId, "brief-review", { ...amendment, preview, reviewer: "Operator" });
+    });
+    await expect(w.research(productId, { intent, urls: [url, publisherUrl] })).rejects.toThrow(/brief changed/);
+    expect(network.get.mock.calls.map(([request]) => request.path)).toEqual(["/guide", "/guide", "/continued", "/guide"]);
+    expect(network.lookup).toHaveBeenCalledTimes(3);
+    expect(browser.inspections - inspected).toBe(1);
+    expect(w.tables(productId).captures.list()).toEqual([]);
+    expect(w.tables(productId).research.list()).toEqual([]);
+  } finally { w.close(); }
+}, 90_000);
+
+// spec/engine/index.md, "Story: Prepare a paced campaign from sourced agent work"
+// spec/engine/index.md, "Story: Coordinate parallel agents"
+// spec/engine/index.md, "Story: Review one exact action before release"
+it("retires each redirected source, keeps dated captures intact and holds the original campaign across reopen", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "research-campaign-"));
+  const file = join(dir, "workspace.sqlite");
+  const w = new Workspace(file, true, browser);
+  try {
+    const { product } = w.create({ brief: { ...pressBrief, channels: ["email"] } });
+    const run = (command: string, value: unknown = {}) => w.run(productId, command, value);
+    run("advance", { milliseconds: 0 });
+    const a = publisherUrl + "visits", b = publisherUrl + "season", c = publisherUrl + "program";
+    const intent = "public-read";
+    const claim = "Guided walks are available.";
+    const other = "Open on Saturdays.";
+    const now = "Self-guided tours only.";
+    const firstHtml = "<p>" + claim + "</p>";
+    network.lookup.mockResolvedValue([{ address }]);
+    reply(200, firstHtml);
+    reply(200, "<p>" + other + "</p>");
+    reply(200, "<p>Former program</p>");
+    const [first, middle, destination] = await w.research(productId, { intent, urls: [a, b, c] });
+    const observedOn = new Date(first.at).toISOString().slice(0, 10);
+    for (const step of planLaunch(product.brief)) {
+      if (step.id === "review") break;
+      const task = w.claim(productId, { taskId: step.id, agent: "researcher" });
+      const sources = [{ id: "visit", url: a, observedOn, claim }, { id: "season", url: b, observedOn, claim: other }];
+      const report = { status: "ready", sources, gaps: [], nextStep: "Review the draft.",
+        deliverables: task.deliverables.map(name => ({ name, content: "Consider a walk at {{company}}.", sourceIds: ["visit", "season"] })) };
+      expect(run("report", { taskId: step.id, token: task.token, report })).toMatchObject({ report: { status: "ready" } });
+    }
+    run("account", { id: "studio", sender: "studio@field.example", postalAddress: "100 Example Plaza, NY", dailyCap: 8,
+      warmupDay: 1, channel: "email", linkFree: true, suspended: false, risk: 0 });
+    for (const id of ["one", "two"]) {
+      run("contact", { id, name: "Visitor", company: "West Hall", segment: "Venue", role: "buyer",
+        profiles: { email: id + "@west.example" }, sources: ["https://west.example/team"], timeZone: "UTC",
+        basis: "consent", permission: "Requested an outline", minor: false, banned: false,
+        fit: { audience: true, market: true, stage: true, size: true } });
+    }
+    const request = { id: "walks", accountId: "studio", taskId: "prepare-email", deliverable: "message-preview",
+      segment: "Venue", subject: "A visit", limit: 2 };
+    const { preview } = S.decodeUnknownSync(S.Struct({ preview: S.String }))(run("campaign-preview", request));
+    run("campaign-draft", { ...request, preview });
+    const tables = w.tables(productId);
+    const [approved, draft] = tables.actions.list();
+    run("approve", { id: approved.packet.id, fingerprint: approved.fingerprint, reviewer: "Operator" });
+    expect(run("research-review")).toMatchObject({ blocked: false, affectedDraftCount: 0 });
+    const actions = tables.actions.list();
+    run("advance", { milliseconds: 86_400_000 });
+    reply(301, "", { location: "/season" });
+    reply(308, "", { location: "/program" });
+    reply(200, "<p>" + now + "</p><script>document.title='never display'</script><p>Call 212 555 0134</p>");
+    const [landing] = await w.research(productId, { intent, urls: [a + "#schedule"] });
+    expect(landing).toMatchObject({ requestedUrl: a, finalUrl: c, url: c, redirectedFrom: [a, b], usable: true, origin: "page" });
+    expect(tables.captures.list()).toEqual([first, middle, destination, landing]);
+    for (const prior of [first, middle, destination]) {
+      expect(run("research-history", { url: prior.url })).toEqual([prior, landing]);
+    }
+    expect(run("plan")).toContainEqual(expect.objectContaining({ id: "evidence", status: "blocked" }));
+    expect(() => run("approve", { id: draft.packet.id, fingerprint: draft.fingerprint, reviewer: "Operator" }))
+      .toThrow("Campaign evidence changed");
+    expect(() => run("campaign-preview", request)).toThrow("current sourced report");
+    expect(tables.actions.list()).toEqual(actions);
+    run("lockdown", { reviewer: "Owner", reason: "Review evidence" });
+    const reader = new Workspace(file, true, browser);
+    try {
+      const audit = reader.store.verify();
+      const review = (value: unknown = {}) => reader.run(productId, "research-review", value);
+      const report = review();
+      expect(report).toMatchObject({
+        productId, blocked: true, operationsPaused: true, affectedDraftCount: 2,
+        sources: [
+          { url: a, requestedUrl: a, finalUrl: c, status: "redirected", blocked: true, activeClaims: [], affectedDraftCount: 2,
+            history: [{ at: first.at }, { at: landing.at, available: false, redirected: true, removedClaims: [{ text: claim }], addedClaims: [] }] },
+          { url: b, requestedUrl: a, finalUrl: c, blocked: true, activeClaims: [], affectedDraftCount: 2,
+            history: [{ at: middle.at }, { removedClaims: [{ text: other }] }] },
+          { url: c, requestedUrl: a, finalUrl: c, origin: "page", blocked: false, affectedDraftCount: 0,
+            activeClaims: [{ text: now }, { text: null }], history: [{ at: destination.at },
+              { addedClaims: [{ text: now }, { text: null }], removedClaims: [{ text: "Former program" }] }] },
+        ],
+      });
+      const removed = review({ url: a });
+      expect(removed).toMatchObject({ affectedDraftCount: 2, sources: [{ url: a }] });
+      expect(removed).toHaveProperty("sources.0.provenance",
+        expect.arrayContaining([expect.objectContaining({ taskId: "evidence", observedOn, supported: false, origin: "failed" })]));
+      expect(JSON.stringify(report)).not.toMatch(/@|212 555|never display|West Hall|Operator|Consider a walk|<script>|sourceIds/);
+      expect(() => review({ url: a, html: "<p>Replace</p>" })).toThrow();
+      expect(() => review({ url: a + "?token=hidden" })).toThrow();
+      expect(() => review({ url: publisherUrl + "unknown" })).toThrow();
+      expect(reader.store.verify()).toEqual(audit);
+      expect(network.lookup).toHaveBeenCalledTimes(4);
+      expect(network.get).toHaveBeenCalledTimes(6);
+    } finally { reader.close(); }
+    run("unlock", { reviewer: "Owner", reason: "Recheck" });
+    reply(200, firstHtml);
+    reply(200, "<p>" + other + "</p>");
+    const [again] = await w.research(productId, { intent, urls: [a, b] });
+    expect(run("research-history", { url: a })).toEqual([first, landing, again]);
+    const restored = run("research-review", { url: a });
+    expect(restored).toMatchObject({ blocked: false, affectedDraftCount: 0, sources: [{ activeClaims: [{ text: claim }] }] });
+    expect(restored).toHaveProperty("sources.0.provenance",
+      expect.arrayContaining([expect.objectContaining({ observedOn, supported: true, capture: "page", digest: fingerprint(first) })]));
+    expect(run("approve", { id: draft.packet.id, fingerprint: draft.fingerprint, reviewer: "Operator" }))
+      .toMatchObject({ state: { phase: "Approved" } });
+  } finally {
+    w.close();
+    rmSync(dir, { recursive: true, force: true });
+  }
+}, 120_000);
+
+it("keeps a newer redirect when another batch finishes late on the same clock", async () => {
+  const w = new Workspace(":memory:", true, browser);
+  try {
+    w.create({ brief: pressBrief });
+    w.run(productId, "advance", { milliseconds: 0 });
+    const a = publisherUrl + "old", b = publisherUrl + "@venue", c = publisherUrl + "next";
+    const intent = "public-read";
+    network.lookup.mockResolvedValue([{ address }]).mockResolvedValueOnce([{ address }]).mockImplementationOnce(async () => {
+      await w.research(productId, { intent, urls: [a] });
+      return [{ address }];
+    });
+    reply(200, "<p>Stale claim</p>");
+    reply(302, "", { location: "/@venue" });
+    reply(200, "<p>Current claim</p>");
+    reply(200, "<p>Uncommitted</p>");
+    await expect(w.research(productId, { intent, urls: [a, c] })).rejects.toThrow(/newer refresh/);
+    expect(network.get.mock.calls.map(([request]) => request.path)).toEqual(["/old", "/old", "/@venue", "/next"]);
+    expect(w.tables(productId).captures.list()).toMatchObject([{ requestedUrl: a, finalUrl: b, facts: ["Current claim"] }]);
+    const report = w.run(productId, "research-review");
+    expect(report).toMatchObject({ sources: [
+      { url: a, requestedUrl: a, finalUrl: null, finalDigest: fingerprint(b), status: "redirected", activeClaims: [] },
+      { url: null, sourceDigest: fingerprint(b), status: "current", activeClaims: [{ text: "Current claim" }] },
+    ] });
+    expect(JSON.stringify(report)).not.toMatch(/@venue|Stale claim|Uncommitted/);
+  } finally { w.close(); }
+}, 90_000);
+
+it("keeps failed redirects separate from blocked targets and does not invent captures at a frozen clock", async () => {
+  const w = new Workspace(":memory:");
+  try {
+    w.create({ brief: pressBrief });
+    w.run(productId, "advance", { milliseconds: 0 });
+    const a = publisherUrl + "start", b = publisherUrl + "public", c = publisherUrl + "unrelated";
+    const intent = "public-read";
+    network.lookup.mockResolvedValue([{ address }]);
+    reply(200, "<p>Original</p>");
+    reply(200, "<p>Destination</p>");
+    reply(200, "<p>Independent</p>");
+    const [first, second, third] = await w.research(productId, { intent, urls: [a, b, c] });
+    reply(302, "", { location: "/public" });
+    reply(503, "<p>Withheld response</p>");
+    const [failure] = await w.research(productId, { intent, urls: [a] });
+    expect(failure).toMatchObject({ ...empty, url: b, requestedUrl: a, finalUrl: b, usable: false });
+    expect(failure.error).toContain("503");
+    const review = (url: string) => w.run(productId, "research-review", { url });
+    expect(review(a)).toMatchObject({ blocked: true, sources: [{ status: "redirected", activeClaims: [] }] });
+    expect(review(b)).toMatchObject({ blocked: true, sources: [{ status: "unavailable", activeClaims: [],
+      history: [{ available: true }, { available: false, removedClaims: [], unverifiedClaims: [{ text: "Destination" }] }] }] });
+    reply(302, "", { location: "/unrelated?token=hidden" });
+    const [refused] = await w.research(productId, { intent, urls: [a] });
+    expect(refused).toMatchObject({ url: a, requestedUrl: a, finalUrl: a, usable: false });
+    expect(refused.error).toContain("Blocked");
+    expect(review(c)).toMatchObject({ blocked: false, sources: [{ activeClaims: [{ text: "Independent" }] }] });
+    expect(w.run(productId, "research-history", { url: a })).toEqual([first, failure, refused]);
+    expect(w.run(productId, "research-history", { url: b })).toEqual([second, failure]);
+    expect(network.get.mock.calls.map(([request]) => request.path)).toEqual(["/start", "/public", "/unrelated", "/start", "/public", "/start"]);
+    reply(200, "<p>Original</p>");
+    const [restored] = await w.research(productId, { intent, urls: [a] });
+    expect(restored.at).toBe(first.at);
+    expect(w.tables(productId).captures.list()).toEqual([first, second, third, failure, refused, restored]);
+    expect(w.run(productId, "research-history", { url: a })).toEqual([first, failure, refused, restored]);
+    const before = w.store.verify();
+    await expect(w.research(productId, { intent, urls: [a, b + "?token=hidden"] })).rejects.toThrow(/HTTPS/);
+    expect(w.store.verify()).toEqual(before);
+    expect(network.lookup).toHaveBeenCalledTimes(6);
+    expect(network.get).toHaveBeenCalledTimes(7);
+    expect(JSON.stringify([w.tables(productId).captures.list(), w.run(productId, "research-review")]))
+      .not.toMatch(/hidden|Withheld response/);
+  } finally { w.close(); }
+}, 120_000);
 
 it("pins one reviewed feed per read and separates real observations from later imports on a simulated clock", () => withFeedBrowser(async feed => {
   const w = new Workspace(":memory:");

@@ -6,6 +6,7 @@ import { createServer, type IncomingMessage, type ServerResponse } from "node:ht
 import { isIP } from "node:net";
 import { Schema as S } from "effect";
 import { assistantAllowed } from "../gen/engine.ts";
+import { httpText as text, reviewIdentity, reviewScope, serverSettings } from "./assistant-settings.ts";
 import { session } from "./assistant-tools.ts";
 import type { Workspace } from "./engine.ts";
 import { parse, requireThat } from "./ledger.ts";
@@ -14,11 +15,6 @@ import { id } from "./records.ts";
 const revisions = ["2025-11-25", "2025-06-18", "2025-03-26"];
 const metadata = "/.well-known/oauth-protected-resource";
 const maxBody = 65536;
-const text = S.String.check(S.isPattern(/^[!-~]{1,512}$/));
-const settingsSchema = S.Struct({
-  resource: text, issuer: text, subject: text, clientId: text, keyId: text,
-  publicKey: S.NonEmptyString.check(S.isMaxLength(2048)), port: S.optionalKey(S.Int),
-});
 const headerSchema = S.Struct({ alg: S.Literal("RS256"), typ: S.Literals(["at+jwt", "application/at+jwt"]), kid: text });
 const claimsSchema = S.Struct({
   iss: text, sub: text, client_id: text, aud: S.Union([text, S.NonEmptyArray(text)]), jti: text,
@@ -55,7 +51,7 @@ function publicUrl(value: string) {
 function configure(productId: string, input: unknown) {
   try {
     parse(id, productId);
-    const config = parse(settingsSchema, input);
+    const config = parse(serverSettings, input);
     const resource = publicUrl(config.resource);
     publicUrl(config.issuer);
     const port = config.port ?? 0;
@@ -67,7 +63,9 @@ function configure(productId: string, input: unknown) {
     const bits = key.asymmetricKeyDetails?.modulusLength ?? 0;
     requireThat(key.asymmetricKeyType === "rsa" && bits >= 2048 && bits <= 4096 && key.asymmetricKeyDetails?.publicExponent === 65537n &&
       key.export({ type: "spki", format: "pem" }).toString().trim() === pem, "Invalid signing key");
-    return { ...config, port, key, origin: resource.origin, scope: "autogtm:" + productId };
+    const review = config.reviewId === undefined ? undefined : { reviewId: config.reviewId, identity: reviewIdentity(config) };
+    const scope = review ? reviewScope(productId, review.reviewId) : "autogtm:" + productId;
+    return { ...config, port, key, origin: resource.origin, scope, review };
   } catch {
     throw new Error("Invalid assistant HTTP settings");
   }
@@ -231,7 +229,7 @@ export async function startAssistantHttp(workspace: Workspace, productId: string
       const { clientInfo, protocolVersion } = setup.value;
       if (revision && protocolVersion !== revision) return finish(res, 400);
       const negotiated = revisions.includes(protocolVersion) ? protocolVersion : revisions[0];
-      const handle = session(workspace, productId);
+      const handle = session(workspace, productId, config.review);
       const result = handle({ ...rpc, params: {
         protocolVersion: negotiated, capabilities: {}, clientInfo: { name: clientInfo.name, version: clientInfo.version },
       } });

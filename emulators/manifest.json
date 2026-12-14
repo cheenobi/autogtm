@@ -1,8 +1,5 @@
 {
   "version": 1,
-  "ignoreHosts": [
-    "schema.org"
-  ],
   "entries": [
     {
       "service": "apollo",
@@ -230,7 +227,7 @@
         "packages/engine/src/inbound.ts"
       ],
       "status": "unverified",
-      "contractHash": "ba046439048b7a89bf3b440e68d121a47141ac82661ff3f3f746cebf6d5a036f",
+      "contractHash": "c408f5a62c10df856085f5eb9a5c73de8877d8a6dc1d19dc52d38f8ccce32bcb",
       "notes": "Rehearse facebook, meta-ads via marketing at /action/{channel}/{kind}. Use social for API simulations. Use community for Instagram and YouTube comments. Use page-reels for Page video uploads."
     },
     {
@@ -461,7 +458,7 @@
         "examples/launch/apollo.json"
       ],
       "status": "unverified",
-      "contractHash": "c5371c63b1556837e72fb8a294eebfbf6caa6eb03c81247b1d0850875434817e",
+      "contractHash": "ca0d533b0a5cd8a5c32a0f65fd7344588b35d92ccfcb08f879bff9615083a665",
       "notes": "Synthetic browser journeys and in-process local services. No provider credentials. Local fixtures cannot establish current upstream parity.",
       "startCommand": "node emulators/service.mjs lab",
       "port": 47850,
@@ -602,7 +599,7 @@
         "packages/engine/src/social-flight.ts"
       ],
       "status": "unverified",
-      "contractHash": "c2f8d706139eb114178ead1a43be954db4a7c323b7c7aee464b9b94ca94c2588",
+      "contractHash": "3507600cd56037fc170c5be4a400319848683f51c4566c137d6c329f2aa546ce",
       "notes": "Original Facebook Page Reel approvals, upload phases, publication evidence and lifetime starts. Use Page 102.",
       "startCommand": "node emulators/service.mjs page-reels",
       "port": 47843,
@@ -975,5 +972,8 @@
       "contractHash": "4bba6f80b44c3b75de04f1baf2775f192996a100594a226ec24b8f0716b5aac7",
       "notes": "Rehearse youtube via marketing at /action/{channel}/{kind}. Use social for API simulations. Use community for Instagram and YouTube comments."
     }
+  ],
+  "ignoreHosts": [
+    "schema.org"
   ]
 }

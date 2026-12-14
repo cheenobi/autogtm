@@ -2,7 +2,7 @@
 import { readFileSync } from "node:fs";
 import { Schema as S } from "effect";
 import {
-  agendaContact, agendaDiscovery, agendaOpportunity, agendaPriority, agendaTiming, agendaVisible, eligiblePermission, mayReconcile, motionStage, suppress,
+  agendaContact, agendaDiscovery, agendaOpportunity, agendaPriority, agendaTiming, agendaVisible, eligiblePermission, manualReservation, mayReconcile, motionStage, suppress,
 } from "../gen/engine.ts";
 import { maxPlatformReportRisk } from "../gen/engine__marketingPolicy.ts";
 import { paidChecks } from "./ad-results.ts";
@@ -13,13 +13,14 @@ import { identity } from "./authority.ts";
 import { campaign } from "./campaign.ts";
 import { checkPermission, counted, day, excluded, isSuppressed, targetFor } from "./contacts.ts";
 import { mailReviews } from "./correspondence.ts";
+import { distributionEntries } from "./distribution.ts";
 import type { Workspace } from "./engine.ts";
 import { fingerprint, parse, requireThat } from "./ledger.ts";
 import { listOpportunities } from "./opportunities.ts";
 import { amount, id, label, type Action, type Contact, type Tables } from "./records.ts";
 import { currentBrief } from "./revisions.ts";
 import { schedule } from "./schedule.ts";
-import { reserved } from "./spending.ts";
+import { checkSpend, reserved } from "./spending.ts";
 import { outreachTemplate } from "./strategy.ts";
 import { targetStep } from "./targets.ts";
 import { opportunityDetails } from "./vertical.ts";
@@ -35,7 +36,7 @@ const catalog = new Map(Object.entries(parse(S.Record(id, guidance), JSON.parse(
 const citation = S.decodeUnknownOption(S.fromJsonString(S.Struct({ taskId: id, revision: id })));
 type Group = typeof group.Type;
 type Account = ReturnType<Tables["accounts"]["get"]>;
-type Command = "status" | "schedule" | "contacts" | "opportunities" | "plan" | "credits" | "mail-review" | "ad-results";
+type Command = "status" | "schedule" | "contacts" | "opportunities" | "plan" | "credits" | "mail-review" | "ad-results" | "distribution";
 type Detail = { command: "action" | "history" | "performance-history" | "opportunity-history" | "roster" | "contact-review" | "claim" |
   "job-watch" | "research" | "investor-map" | "company-scout" | "market-map" | "opportunity" | "campaign-preview"; fields: string[] };
 const locate = (command: Command, pointer: string, detail?: Detail) => ({ command, input: {}, pointer, ...(detail ? { detail } : {}) });
@@ -167,9 +168,13 @@ function recovery(w: Workspace, productId: string, tables: Tables, actions: Acti
     if (row.erased || !reserved(row)) continue;
     const { packet, flight } = row;
     const waiting = !mayReconcile(flight?.until ?? 0, at, false, true);
-    const reason = waiting ? "in-flight" : tables.mail.find(packet.id) && row.providerSubmittedAt !== undefined ? "mail-direct" :
+    const mail = tables.mail.find(packet.id);
+    const manual = manualReservation(row.state, !w.simulated, !flight && !mail && !packet.provider && !packet.community &&
+      row.reservedAt !== undefined && row.providerSubmittedAt === undefined && row.verifiedAt === undefined &&
+      !row.providerStage && !row.pendingReceipt && !row.receipt && !row.receiptHash && !row.result);
+    const reason = waiting ? "in-flight" : mail && row.providerSubmittedAt !== undefined ? "mail-direct" :
       flight ? "expired-flight" :
-      row.pendingReceipt && packet.provider ? "provider-pending" : tables.mail.find(packet.id) ? "mail-handoff" : "receipt-missing";
+      row.pendingReceipt && packet.provider ? "provider-pending" : mail ? "mail-handoff" : manual ? "manual-handoff" : "receipt-missing";
     add(reason, packet.id, action(index), { channel: packet.channel,
       ...(flight ? { dueAt: flight.until, timing: agendaTiming(flight.until, at) } : {}) });
   }
@@ -326,10 +331,24 @@ function snapshot(w: Workspace, productId: string, query: ReturnType<typeof inpu
     }
   }
 
+  // spec/engine/index.md, "Story: Measure acquisition and guard paid distribution"
+  const placements = new Map<string, { next: Item["next"]; reason: string }>();
+  if (!paused) {
+    const { entries, invalid } = distributionEntries(tables, actions, at);
+    for (const [index, { row, check }] of entries.entries()) {
+      if (check) placements.set(row.packet.id, { next: locate("distribution", "/actions/" + index), reason: check.reason });
+    }
+    for (const [index, entry] of invalid.entries()) {
+      placements.set(entry.actionId, { next: locate("distribution", "/invalid/" + index), reason: "placement-held" });
+    }
+  }
+
   function readiness(row: Action) {
     const { packet } = row;
     const account = accountMap.get(packet.accountId);
     if (packet.contactId && restricted.has(packet.contactId)) return "recipient-held";
+    const placement = placements.get(packet.id);
+    if (placement?.reason === "placement-expired") return placement.reason;
     if (!currentBrief(product, packet.briefHash)) return "brief-changed";
     if (!account || identity(account) !== packet.accountHash || (packet.opportunityId &&
       (!pipeline.has(packet.opportunityId) || pipeline.get(packet.opportunityId) !== packet.opportunityHash))) return "context-changed";
@@ -353,7 +372,11 @@ function snapshot(w: Workspace, productId: string, query: ReturnType<typeof inpu
       ((packet.contactId || packet.community) && direct >= limits.sends)) return "account-unavailable";
     if (packet.amountCents && !limits.armed) return "spend-held";
     try { checkAsset(tables, packet); } catch { return "asset-held"; }
-    if (row.state.phase === "Draft") return "draft-review";
+    if (placement && placement.reason !== "current") return placement.reason;
+    if (packet.amountCents && !placement) {
+      try { checkSpend(tables, row, actions, at); } catch { return "spend-unavailable"; }
+    }
+    if (row.state.phase === "Draft" || !row.reviewedBy) return "draft-review";
     if (packet.dueAt && packet.dueAt > at) return "scheduled";
     return jobs.get(packet.id)?.status === "due" ? "post-due" : "approved-review";
   }
@@ -378,7 +401,7 @@ function snapshot(w: Workspace, productId: string, query: ReturnType<typeof inpu
     }
     if (paused && (!packet.contactId || !restricted.has(packet.contactId))) continue;
     const job = jobs.get(id);
-    const next = job ? locate("schedule", "/posts/" + job.index, { command: "action", fields: ["id"] }) : action(index);
+    const next = placements.get(id)?.next ?? (job ? locate("schedule", "/posts/" + job.index, { command: "action", fields: ["id"] }) : action(index));
     add(readiness(row), id, next, { channel, ...(dueAt ? { dueAt, timing: agendaTiming(dueAt, at) } : {}) });
   }
   const order = (item: Item) => item.dueAt ?? (item.nextOn ? Date.parse(item.nextOn) : 0);
