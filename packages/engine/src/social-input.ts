@@ -4,33 +4,11 @@ import { Schema as S } from "effect";
 import { numberId, SocialFailure } from "./social-network.ts";
 import type { SocialAccount, SocialExamples, SocialMetricsInput, SocialPublishInput } from "./social-types.ts";
 
-const videoBase64 = "AAAAGGZ0eXBpc29tAAACAGlzb21pc28y";
-const text = "Our community workshop opens on Saturday. The schedule is now available.";
-export const socialExamples: SocialExamples = {
-  x: { channel: "x", accountId: "101", text },
-  facebook: { channel: "facebook", accountId: "102", text },
-  instagram: { channel: "instagram", accountId: "103", text, imageUrl: "https://media.example.com/workshop.jpg" },
-  mastodon: { channel: "mastodon", accountId: "104", text },
-  bluesky: { channel: "bluesky", accountId: "did:plc:abcdefghijklmnopqrstuvwx", text },
-  tiktok: { channel: "tiktok", accountId: "rehearsal-creator", videoBase64 },
-  youtube: {
-    channel: "youtube", accountId: "UCabcdefghijklmnopqrstuv", text, videoBase64,
-    title: "Workshop preview", madeForKids: false, containsSyntheticMedia: false, privacyStatus: "private",
-  },
-};
-for (const example of Object.values(socialExamples)) Object.freeze(example);
-Object.freeze(socialExamples);
+import { socialExamples as examples } from "../../../emulators/.shared/gtm/api/social-fixtures.ts";
+export { reelExample, xVideoExample } from "../../../emulators/.shared/gtm/api/social-fixtures.ts";
 
+export const socialExamples: SocialExamples = examples;
 const videoDigest = (bytes: Buffer) => createHash("sha256").update(bytes).digest("hex");
-export const xVideoExample = Object.freeze({
-  channel: "x", accountId: socialExamples.x.accountId, text, videoBase64, original: true,
-  assetHash: videoDigest(Buffer.from(videoBase64, "base64")),
-} satisfies SocialPublishInput);
-export const reelExample = Object.freeze({
-  channel: "instagram", accountId: socialExamples.instagram.accountId, text, videoBase64,
-  videoUrl: "https://media.example.com/" + videoDigest(Buffer.from(videoBase64, "base64")) + ".mp4",
-} satisfies SocialPublishInput);
-
 const account = S.Struct({
   channel: S.Literals(["x", "facebook", "instagram", "tiktok", "youtube", "mastodon", "bluesky"]),
   accountId: S.NonEmptyString.check(S.isMaxLength(128)),

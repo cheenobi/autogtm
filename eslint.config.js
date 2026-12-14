@@ -8,7 +8,7 @@ import tseslint from "typescript-eslint";
 import vibelang from "vibelang/eslint";
 import { vibestackConfig } from "vibestack/eslint";
 
-export default vibestackConfig({
+const config = vibestackConfig({
   root: import.meta.dirname,
   design: "packages/design-system",
   plugins: { js, tseslint, vibelang, react, reactHooks, refresh, boundaries, tailwind },
@@ -20,3 +20,30 @@ export default vibestackConfig({
     "packages/ui/src/lib/cn.ts": 2, "packages/ui/vite.config.ts": 1, "packages/ui/vitest.config.ts": 1,
   },
 });
+
+const project = config.find(entry => entry.settings?.["boundaries/elements"]);
+const [severity, dependencies] = project.rules["boundaries/dependencies"];
+export default [
+  ...config,
+  {
+    files: ["packages/engine/**/*.ts"],
+    settings: {
+      "boundaries/elements": [
+        ...project.settings["boundaries/elements"],
+        { type: "gtm-emulators", pattern: "emulators/.shared/gtm" },
+      ],
+    },
+    rules: {
+      "boundaries/dependencies": [severity, {
+        ...dependencies,
+        policies: [
+          ...dependencies.policies,
+          {
+            from: { element: { type: "package", captured: { name: "engine" } } },
+            allow: { to: { element: { type: "gtm-emulators" } } },
+          },
+        ],
+      }],
+    },
+  },
+];

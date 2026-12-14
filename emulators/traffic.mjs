@@ -2,10 +2,11 @@ import assert from "node:assert/strict";
 import { appTraffic } from "./app-traffic.mjs";
 import { createHash } from "node:crypto";
 import { once } from "node:events";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { createServer, request } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { saveJsonAtomic } from "vibestack/emulate";
 import { apolloEnrich, apolloSearch, startApolloEmulator } from "../packages/engine/src/apollo.ts";
 import { startBoardsEmulator } from "../packages/engine/src/boards-emulator.ts";
 import { discoverJobs } from "../packages/engine/src/boards.ts";
@@ -28,8 +29,10 @@ import { publishSocial, reelExample, socialExamples, startSocialEmulator } from 
 if (!import.meta.main || process.argv.length > 3 || ![undefined, "--write", "--examples"].includes(process.argv[2])) {
   throw new Error("Usage: pnpm qa:contracts [--write]");
 }
-const reference = new URL("./traffic.json", import.meta.url);
+const reference = new URL("./.shared/gtm/fixtures/traffic.json", import.meta.url);
 const sample = name => JSON.parse(readFileSync(new URL("../examples/launch/" + name + ".json", import.meta.url), "utf8"));
+const extension = new URL("./.shared/gtm/fixtures/traffic-failures.json", import.meta.url);
+const probes = [];
 const records = [];
 const examples = [];
 const exporting = process.argv[2] === "--examples";
@@ -109,6 +112,7 @@ async function observe(service, create) {
   assert.equal(url.protocol, "http:");
   assert.ok(Number(url.port) >= 1024);
   let scenario;
+  let source;
   const failures = [];
   const server = createServer((req, res) => {
     async function relay() {
@@ -130,7 +134,7 @@ async function observe(service, create) {
       const output = await read(response);
       records.push({ service, scenario, ...describe(req, input, response, output) });
       if (exporting) examples.push({
-        service, scenario,
+        service, scenario, source,
         request: { method: req.method, path: fixtureValue(req.url), authenticated: Boolean(auth),
           headers: exampleHeaders(req.headers, selected), body: exampleBody(input, req.headers) },
         response: { status: response.statusCode,
@@ -158,9 +162,10 @@ async function observe(service, create) {
   const origin = "http://127.0.0.1:" + server.address().port;
   cleanup.push(() => new Promise(resolve => server.close(resolve)));
   return {
-    target, run: async (label, fn) => {
+    target, run: async (label, fn, driver = "client") => {
       const before = records.length;
       scenario = label;
+      source = driver;
       try {
         const result = await fn({ origin });
         assert.ok(records.length > before, "No requests for " + label);
@@ -184,8 +189,68 @@ async function refused(service, scenario, path, expected, body, channel) {
     });
     assert.equal(response.status, expected);
     await response.arrayBuffer();
-  });
+  }, "probe");
   assert.equal(records.length, before + 1);
+  probes.push({ service: records[before].service, scenario });
+}
+
+async function issue(service, channel, scenario, expected, status, operation) {
+  const before = records.length;
+  const label = channel + "/" + scenario;
+  const outcome = await service.run(label, operation);
+  assert.equal(outcome.state, expected, label);
+  assert.ok(!outcome.metrics && !outcome.reel, label);
+  const exchanges = records.slice(before);
+  assert.ok(exchanges.some(row => row.status === status), label + " expected HTTP " + status);
+  if (["wrong-owner", "account-mismatch", "read-denied"].includes(scenario)) {
+    assert.ok(exchanges.every(row => row.method === "GET"), label + " must stop before publishing");
+  }
+  if (scenario === "read-unavailable") {
+    assert.ok(outcome.receipt, label + " must preserve the uncertain receipt");
+    assert.equal(exchanges.filter(row => row.method === "POST").length, 1);
+  }
+  for (const row of exchanges) row.outcome = outcome.state;
+  for (const row of examples.slice(before)) row.outcome = outcome.state;
+}
+
+async function failures() {
+  for (const [channel, name, start, cases] of [
+    ["linkedin", "professional", startProfessionalEmulator, [
+      ["account-mismatch", "takeover", 200], ["read-denied", "takeover", 403], ["write-denied", "takeover", 403],
+      ["rate-limit", "rejected", 429], ["read-unavailable", "uncertain", 503],
+    ]],
+    ["threads", "threads", startThreadsEmulator, [
+      ["pending", "takeover", 200], ["expired", "rejected", 200], ["rejected", "rejected", 200],
+    ]],
+    ["pinterest", "pinterest", startPinsEmulator, [
+      ["wrong-owner", "takeover", 200], ["rate-limit", "rejected", 429], ["wrong-image", "uncertain", 200],
+    ]],
+    ["facebook", "page-reels", startPageReelsEmulator, [
+      ["failed-start", "uncertain", 400], ["failed-upload", "uncertain", 400], ["failed-finish", "uncertain", 400],
+    ]],
+    ["x", "social", (port, sequence, seed, mode) => startSocialEmulator(port, sequence, seed, "success", mode), [
+      ["failed", "takeover", 200], ["pending", "takeover", 200],
+    ]],
+  ]) {
+    for (const [mode, expected, status] of cases) {
+      const service = await observe(name, () => start(0, 100000, undefined, mode));
+      await issue(service, channel, mode, expected, status, transport => reviewedExample(channel, transport));
+    }
+  }
+  for (const [mode, expected] of [["pending", "takeover"], ["expired", "rejected"], ["rejected", "rejected"]]) {
+    const service = await observe("social", () => startSocialEmulator(0, 100000, undefined, mode));
+    await issue(service, "instagram-reel", mode, expected, 200, transport => publishSocial(reelExample, transport));
+  }
+}
+
+function reviewedExample(channel, transport) {
+  const video = channel === "x" || channel === "facebook";
+  const kind = channel === "facebook" ? "reel" : video ? "clip" : "post";
+  const body = socialExamples.x.text;
+  const data = video ? xVideoExample.videoBase64 : channel === "pinterest" ? pinsExample.imageBase64 : undefined;
+  const bytes = data ? Buffer.from(data, "base64") : undefined;
+  const asset = bytes ? { name: "Protocol fixture", hash: video ? xVideoExample.assetHash : pinsExample.assetHash } : undefined;
+  return reviewedPost({ channel, kind, body, subject: "Workshop invitation", asset }, transport, bytes);
 }
 
 async function publish() {
@@ -200,14 +265,8 @@ async function publish() {
   ]) {
     const service = create ? await observe(name, create) : social;
     if (path) await refused(service, channel + "/denied", path, 401);
-    const video = channel === "x" || channel === "facebook";
-    const kind = channel === "facebook" ? "reel" : video ? "clip" : "post";
-    const body = socialExamples.x.text;
-    const data = video ? xVideoExample.videoBase64 : channel === "pinterest" ? pinsExample.imageBase64 : undefined;
-    const bytes = data ? Buffer.from(data, "base64") : undefined;
-    const asset = bytes ? { name: "Protocol fixture", hash: video ? xVideoExample.assetHash : pinsExample.assetHash } : undefined;
-    const result = await service.run(channel + "/" + kind, transport =>
-      reviewedPost({ channel, kind, body, subject: "Workshop invitation", asset }, transport, bytes));
+    const kind = channel === "facebook" ? "reel" : channel === "x" ? "clip" : "post";
+    const result = await service.run(channel + "/" + kind, transport => reviewedExample(channel, transport));
     assert.equal(result.state, "confirmed", result.text);
     assert.ok(result.receipt && (result.metrics || result.reel));
   }
@@ -351,29 +410,43 @@ try {
       status, location: Boolean(responseHeaders.location), response: payload(output, responseHeaders),
     });
     if (exporting) examples.push({
-      service, scenario,
+      service, scenario, source: "application",
       request: { method, path, authenticated, headers: selected, body: exampleBody(input, headers) },
       response: { status, headers: exampleHeaders(responseHeaders, ["content-type", "location", "mcp-session-id"]),
         body: exampleBody(output, responseHeaders) },
     });
   }, sample);
+  const baseline = records.length;
+  await failures();
   const document = {
     scope: "Synthetic loopback traces of AutoGTM clients. No provider compatibility claim. Values and credentials omitted.",
-    records,
+    records: records.slice(0, baseline),
+  };
+  const additional = {
+    scope: "Direct fixture probes from the baseline and additional client failure cases. Outcomes apply to the complete transaction.",
+    probes, records: records.slice(baseline),
   };
   if (process.argv[2] === "--write") {
-    writeFileSync(reference, JSON.stringify(document, null, 2) + "\n");
+    const output = join(import.meta.dirname, "..", ".cache", "gtm");
+    saveJsonAtomic(join(output, "traffic.json"), document);
+    saveJsonAtomic(join(output, "traffic-failures.json"), additional);
+    process.stderr.write("Saved candidate HTTP examples to " + output + "\n");
   }
   const expected = JSON.parse(readFileSync(reference, "utf8"));
-  for (const [index, row] of records.entries()) assert.deepEqual(row, expected.records[index]);
-  assert.equal(records.length, expected.records.length);
+  assert.equal(baseline, expected.records.length);
+  for (const [index, row] of document.records.entries()) assert.deepEqual(row, expected.records[index]);
+  const extra = JSON.parse(readFileSync(extension, "utf8"));
+  assert.deepEqual(extra.probes, probes);
+  assert.equal(extra.records.length, additional.records.length);
+  for (const [index, row] of additional.records.entries()) assert.deepEqual(row, extra.records[index]);
   const counts = Object.fromEntries(Object.entries(Object.groupBy(records, row => row.service)).map(([key, rows]) => [key, rows.length]));
   const summary = { synthetic: true, exchanges: records.length, counts };
   if (exporting) {
     assert.equal(examples.length, records.length);
     const json = JSON.stringify({
       ...summary,
-      scope: "Local client examples. Fictional inputs and outputs. Only selected headers are included. Service origins and upload capabilities are placeholders.",
+      sources: Object.fromEntries(Object.entries(Object.groupBy(examples, row => row.source)).map(([key, rows]) => [key, rows.length])),
+      scope: "Local clients, fixture probes and application endpoints. All inputs and outputs are fictional. Only selected headers are included. Service origins and upload capabilities are placeholders.",
       examples,
     }, null, 2);
     assert.doesNotMatch(json, /(?:Bearer |OAuth rehearsal-|127\.0\.0\.1:\d+|"(?:authorization|cookie|password|x-api-key|access_token|refresh_token)"\s*:)/i);

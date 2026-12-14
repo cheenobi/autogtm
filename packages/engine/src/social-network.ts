@@ -5,6 +5,9 @@ import { Schema as S } from "effect";
 import { SocialFlight } from "./social-flight.ts";
 import type { SocialAccount, SocialChannel, SocialTransport } from "./social-types.ts";
 
+import { numberId, videoId } from "../../../emulators/.shared/gtm/api/social-ids.ts";
+export { numberId, videoId };
+
 const providers = {
   x: "https://api.x.com",
   facebook: "https://graph.facebook.com",
@@ -21,8 +24,6 @@ const uploads = {
 };
 
 export const graph = "/v27.0/";
-export const numberId = S.String.check(S.isPattern(/^[1-9]\d{0,29}$/));
-export const videoId = S.String.check(S.isPattern(/^[A-Za-z0-9_-]{11}$/));
 export const tiktokId = S.String.check(S.isMaxLength(64), S.isPattern(/^v_inbox_file~[A-Za-z0-9._~-]+$/));
 export const nodeId = S.Struct({ id: numberId });
 export const ok = S.Struct({ code: S.Literal("ok") });

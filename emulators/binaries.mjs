@@ -6,7 +6,7 @@ export function fixtureAgents(home) {
   symlinkSync(process.execPath, join(home, "node"));
   for (const name of binaries) {
     const command = join(home, name);
-    copyFileSync(new URL("./agent-fixture.mjs", import.meta.url), command);
+    copyFileSync(new URL("./.shared/gtm/fixtures/agent-fixture.mjs", import.meta.url), command);
     chmodSync(command, 0o700);
   }
   return { binaries, env: { PATH: home, HOME: home, TMPDIR: home, AUTOGTM_CODEX: join(home, "codex") } };

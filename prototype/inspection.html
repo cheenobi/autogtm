@@ -1,0 +1,210 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:; media-src data:; frame-src 'self' about:; object-src 'none'; form-action 'none'; base-uri 'none'">
+<meta name="robots" content="noindex,nofollow">
+<title>AutoGTM · Offline QA</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#f3f6f4;color:#183535;font:16px/1.5 system-ui,sans-serif;--line:#c1d4cd}
+[hidden]{display:none!important}
+header{background:#0b282b;color:white;border-bottom:1px solid #546f70}
+header div,article{margin:auto;max-width:95rem;padding:0 clamp(1rem,4vw,3rem)}
+header div,nav,.pair,.steps,.heading{display:flex;gap:.65rem;align-items:center;flex-wrap:wrap}
+header div,.steps,.heading{justify-content:space-between}
+header div{padding-block:.7rem}
+header b{letter-spacing:-.04em;font-size:1.15rem}header span{color:#c3e6b8;font-size:.86rem}
+button,input,select{border:1px solid #adbfba;border-radius:.48rem;font:inherit;padding:.58rem .72rem;background:white;color:inherit;min-width:0}
+button{cursor:pointer;font-weight:650;font-size:.9rem}
+nav button{color:#fff;background:transparent;border:1px solid transparent}
+nav button[aria-pressed=true]{background:#d7f5bd;color:#16342f}
+button:focus-visible,input:focus-visible,select:focus-visible,pre:focus-visible{outline:3px solid #ca6a34;outline-offset:2px}
+button:disabled{opacity:.55;cursor:default}
+button:hover:not(:disabled){border-color:currentColor}
+iframe{border:0;width:100%;display:block;height:calc(100dvh - 4.7rem);min-height:30rem}
+article{padding-block:1.2rem 2rem}
+h1{font-size:clamp(1.6rem,3vw,2rem);letter-spacing:-.055em;margin:0}
+p{margin:.35rem 0 .8rem}small,.muted,label{color:#496361;font-size:.9rem}
+.filters,.panes{display:grid;gap:.8rem;grid-template-columns:1fr 1.1fr 1fr 2fr}
+.filters{margin:1rem 0}
+label{min-width:0;font-weight:600;display:block}
+input,select{display:block;width:100%;margin-top:.25rem;color:#163535;font-weight:500}
+.steps{margin-bottom:1rem}.steps label{flex:1;min-width:min(100%,25rem)}.steps .pair{align-self:end}
+.panes{grid-template-columns:repeat(2,minmax(0,1fr));margin-top:.7rem}
+.card{background:white;border:1px solid var(--line);border-radius:.8rem;overflow:hidden;min-width:0}
+h2,.route{margin:0;font-size:1rem;padding:.8rem 1.1rem}
+.route{overflow-wrap:anywhere;background:#e5ede9;border-radius:.6rem;font:14px/1.55 ui-monospace,monospace;color:#173939}
+pre{margin:0;min-height:15rem;max-height:50vh;overflow:auto;padding:1.15rem;white-space:pre-wrap;overflow-wrap:anywhere;background:#102f32;color:#effaf1;font:14px/1.6 ui-monospace,monospace}
+.badge{border:1px solid var(--line);background:white;font-size:.86rem;border-radius:.5rem;padding:.25rem .55rem;font-weight:600}
+#why{margin:.5rem 0}
+#jobs h2{border-bottom:1px solid var(--line)}
+#jobs .card{margin-top:1rem}.card p{padding:0 1.1rem}
+#status{padding:1.5rem;max-width:90rem;margin:auto}
+@media(max-width:815px){
+  header div{gap:.3rem}header nav{order:3;width:100%;gap:.2rem}
+  nav button{padding:.45rem .5rem;font-size:.84rem}
+  .filters{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .panes{grid-template-columns:minmax(0,1fr)}
+  iframe{height:calc(100dvh - 7rem)}pre{font-size:13px}
+}
+</style>
+</head>
+<body>
+<header><div><b>AutoGTM</b>
+<nav aria-label="Rehearsal results">
+<button data-tab="plan" data-story='spec/engine/index.md, "Story: Test the marketing plan without provider credits"' data-quint="labCommit">Plan</button>
+<button data-tab="pages" data-story='spec/engine/index.md, "Story: Test the marketing plan without provider credits"' data-quint="labCommit">Browser</button>
+<button data-tab="api" data-story='spec/engine/index.md, "Story: Test the marketing plan without provider credits"' data-quint="labCommit">API</button>
+<button data-tab="jobs" data-story='spec/engine/index.md, "Story: Test the marketing plan without provider credits"' data-quint="labCommit">Workers and CLI</button>
+</nav>
+<span>Offline QA · Fictional records</span></div></header>
+<main data-story='spec/engine/index.md, "Story: Test the marketing plan without provider credits"' data-quint="labCommit">
+<div id="status" role="status">Opening this run…</div>
+<iframe hidden id="plan" title="Launch plan" sandbox="allow-scripts" referrerpolicy="no-referrer"></iframe>
+<iframe hidden id="pages" title="Browser archive" sandbox="allow-scripts" referrerpolicy="no-referrer"></iframe>
+<article id="api" hidden>
+<div class="heading"><h1>HTTP requests and responses</h1><b id="count" role="status"></b></div>
+<p class="muted">Each row is one local exchange. A transaction may have several steps. Authorization values, cookies and upload capabilities are omitted.</p>
+<div class="filters">
+<label>Service<select id="service" data-story='spec/engine/index.md, "Story: Test the marketing plan without provider credits"' data-quint="labCommit"><option value="">All services</option></select></label>
+<label>Source<select id="origin" data-story='spec/engine/index.md, "Story: Test the marketing plan without provider credits"' data-quint="labCommit"><option value="">All sources</option>
+<option value="client">AutoGTM client</option><option value="probe">Fixture probe</option><option value="application">App endpoint</option>
+</select></label>
+<label>Response<select id="response" data-story='spec/engine/index.md, "Story: Test the marketing plan without provider credits"' data-quint="labCommit"><option value="">All statuses</option>
+<option value="error">4xx and 5xx</option><option value="fault">Failure scenarios</option>
+</select></label>
+<label>Route or scenario<input id="search" type="search" placeholder="Find an operation" autocomplete="off" data-story='spec/engine/index.md, "Story: Test the marketing plan without provider credits"' data-quint="labCommit"></label>
+</div>
+<div class="steps"><label>Exchange<select id="exchange" data-story='spec/engine/index.md, "Story: Test the marketing plan without provider credits"' data-quint="labCommit"></select></label>
+<div class="pair">
+<button id="previous" data-story='spec/engine/index.md, "Story: Test the marketing plan without provider credits"' data-quint="labCommit">Previous</button>
+<button id="next" data-story='spec/engine/index.md, "Story: Test the marketing plan without provider credits"' data-quint="labCommit">Next</button>
+<button id="clear" data-story='spec/engine/index.md, "Story: Test the marketing plan without provider credits"' data-quint="labCommit">Reset filters</button>
+</div></div>
+<p id="empty" hidden>No matching requests. Reset the filters to see all exchanges.</p>
+<section id="detail" aria-label="Request detail">
+<div class="pair"><b id="scenario"></b><span class="badge" id="source"></span><span class="badge" id="outcome" hidden></span></div>
+<p class="muted" id="why"></p>
+<div class="route" id="route"></div>
+<div class="panes">
+<div class="card"><h2>Request</h2><pre id="request" tabindex="0"></pre></div>
+<div class="card"><h2 id="result">Response</h2><pre id="output" tabindex="0"></pre></div>
+</div>
+</section>
+<p class="muted">These examples establish local behavior. Check live compatibility separately. A successful HTTP status can still lead to a refusal after checks on ownership, content or receipt.</p>
+</article>
+<article id="jobs" hidden>
+<div class="heading"><h1>Agents and command runs</h1><span class="badge" id="jobCount"></span></div>
+<p class="muted">The queue uses local Codex and Claude command fixtures. Saved CLI scenarios exercise the application with a fresh ledger for each run. Expected refusals are part of each test.</p>
+<label>Run<select id="job" data-story='spec/engine/index.md, "Story: Test the marketing plan without provider credits"' data-quint="labCommit">
+<option value="agents">Worker assignments</option><option value="delivery">Delivery scenario</option><option value="measurement">Measurement scenario</option>
+</select></label>
+<div class="card"><h2 id="jobName"></h2><p id="jobSummary"></p><pre tabindex="0" id="jobData"></pre></div>
+</article>
+</main>
+<script type="application/octet-stream" id="payload"></script>
+<script>
+const $ = id => document.getElementById(id);
+const pretty = value => JSON.stringify(value, null, 2);
+async function load() {
+  const encoded = $("payload").textContent;
+  if (!encoded) return {
+    plan:'<h1>Launch plan preview</h1><p>Use pnpm qa:pack to inspect the complete report.</p>',
+    pages:'<h1>Browser archive preview</h1><p>Inspect a captured feed or checkout.</p>',
+    api:{examples:[
+      {service:"mail",scenario:"verify",source:"client",request:{method:"GET",path:"/profile",authenticated:true,headers:{},body:null},response:{status:200,headers:{},body:{json:{emailAddress:"studio@field-notes.example"}}}},
+      {service:"mail",scenario:"denied",source:"probe",request:{method:"GET",path:"/profile",authenticated:false,headers:{},body:null},response:{status:401,headers:{},body:null}},
+      {service:"professional",scenario:"linkedin/rate-limit",source:"client",outcome:"rejected",request:{method:"POST",path:"/rest/posts",authenticated:true,headers:{},body:{json:{commentary:"Workshop invitation"}}},response:{status:429,headers:{},body:{json:{}}}},
+    ]},
+    agents:{agents:["codex","claude"],refused:1,results:[{id:"preview",tasks:1,outputs:2,actions:0,providerCalls:0}]},
+    delivery:{product:"preview",steps:1,results:[{command:"create",state:"accepted"}]},
+    measurement:{product:"preview",steps:1,results:[{command:"experiment",state:"accepted"}]},
+  };
+  const bytes = Uint8Array.fromBase64 ? Uint8Array.fromBase64(encoded) : Uint8Array.from(atob(encoded), character => character.charCodeAt(0));
+  return new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream("gzip"))).json();
+}
+function openRun(data) {
+  const tabs = [...document.querySelectorAll("[data-tab]")];
+  function show(id) {
+    for (const button of tabs) {
+      const section = $(button.dataset.tab);
+      const current = id === section.id;
+      button.setAttribute("aria-pressed", String(current));
+      section.hidden = !current;
+      if (current && section.localName === "iframe" && !section.hasAttribute("srcdoc")) section.srcdoc = data[id];
+    }
+  }
+  for (const button of tabs) button.addEventListener("click", () => show(button.dataset.tab));
+  const examples = data.api.examples;
+  const services = new Set(examples.map(row => row.service));
+  const codes = new Set(examples.map(row => row.response.status));
+  for (const name of [...services].sort()) $("service").add(new Option(name,name));
+  for (const code of [...codes].sort()) $("response").add(new Option("HTTP " + code, code));
+  const description = {
+    client:["AutoGTM client","A production client called a local fixture with fictional data."],
+    probe:["Fixture probe","A deliberate boundary check sent a request directly to a local fixture."],
+    application:["App endpoint","A test caller reached AutoGTM’s own assistant or analytics server."],
+  };
+  const select = $("exchange");
+  function draw() {
+    const empty = !select.length;
+    select.disabled = empty;
+    $("detail").hidden = empty;
+    $("empty").hidden = !empty;
+    $("previous").disabled = select.selectedIndex <= 0;
+    $("next").disabled = select.selectedIndex + 1 >= select.length;
+    $("count").textContent = select.length + " of " + examples.length + " exchanges";
+    const row = examples[Number(select.value)];
+    $("request").textContent = $("output").textContent = "";
+    if (empty) return;
+    $("route").textContent = row.request.method + "  " + row.request.path;
+    $("scenario").textContent = row.service + " · " + row.scenario;
+    $("source").textContent = description[row.source][0];
+    $("why").textContent = description[row.source][1];
+    $("outcome").hidden = !row.outcome;
+    $("outcome").textContent = row.outcome ? "Transaction outcome · " + row.outcome : "";
+    $("request").textContent = pretty(row.request);
+    $("output").textContent = pretty(row.response);
+    $("result").textContent = "Response · HTTP " + row.response.status;
+  }
+  const controls = [$("service"), $("origin"), $("response"), $("search")];
+  function filter() {
+    const [service, source, status, text] = controls.map(field => field.value.trim().toLowerCase());
+    select.replaceChildren();
+    examples.forEach((row,index) => {
+      const code = row.response.status;
+      if (service && row.service !== service || source && row.source !== source) return;
+      if (status === "fault" ? !row.outcome : status === "error" ? code < 400 : status && String(code) !== status) return;
+      const label = [row.service, row.scenario, row.request.method, row.request.path, code].join(" ");
+      if (!label.toLowerCase().includes(text)) return;
+      select.add(new Option((index + 1) + " · " + label, index));
+    });
+    draw();
+  }
+  for (const control of controls) control.addEventListener(control.id === "search" ? "input" : "change", filter);
+  select.addEventListener("change", draw);
+  $("previous").addEventListener("click", () => { select.selectedIndex--; draw(); });
+  $("next").addEventListener("click", () => { select.selectedIndex++; draw(); });
+  $("clear").addEventListener("click", () => { for (const input of controls) input.value = ""; filter(); });
+  const job = $("job");
+  function selectRun() {
+    const row = data[job.value];
+    const refused = row.results.filter(step => step.state === "refused").length;
+    $("jobName").textContent = job.selectedOptions[0].textContent;
+    $("jobSummary").textContent = row.agents ? row.agents.join(" + ") + " · " + row.results.length + " launches · " +
+      row.refused + " invalid reports refused" : row.product + " · " + row.steps + " steps · " + refused + " expected refusals";
+    $("jobData").textContent = pretty(row);
+  }
+  job.addEventListener("change", selectRun);
+  $("jobCount").textContent = data.delivery.steps + data.measurement.steps + " CLI steps";
+  selectRun();
+  filter();
+  $("status").hidden = true;
+  show("plan");
+}
+load().then(openRun).catch(() => { $("status").textContent = "Unable to open this package. Use a Chromium browser with gzip stream support."; });
+</script>
+</body>
+</html>

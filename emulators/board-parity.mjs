@@ -41,7 +41,12 @@ const names = new Set([
 ]);
 const fingerprint = value => createHash("sha256").update(JSON.stringify(value)).digest("hex");
 const options = { stripVolatileKeys: false };
-const pathFor = probe => resolve(import.meta.dirname, "captures", probe.service, "public-jobs.json");
+const root = resolve(import.meta.dirname, "..");
+
+export function boardCapturePath(service) {
+  check(probes.some(probe => probe.service === service), "Unsupported service");
+  return "emulators/.shared/gtm/fixtures/captures/" + service + "/public-jobs.json";
+}
 
 class Refusal extends Error {}
 
@@ -101,7 +106,7 @@ export function validateBoardReplay(service, stored) {
 }
 
 function replay(probe) {
-  const raw = readFileSync(pathFor(probe), "utf8");
+  const raw = readFileSync(resolve(root, boardCapturePath(probe.service)), "utf8");
   check(raw.length <= 65536, "Unexpected capture size");
   return validateBoardReplay(probe.service, JSON.parse(raw));
 }
@@ -136,11 +141,12 @@ async function compare(probe, origin, live) {
   const issues = result.issues.map(({ path, kind }) => ({ path, kind }));
   if (!isDeepStrictEqual(expected.empty, actual.empty)) issues.push({ kind: "empty-array-mismatch", localEmpty: actual.empty });
   const match = result.ok && !issues.length;
-  if (live && match) saveCapture(pathFor(probe), capture);
+  const saved = live && match ? ".cache/gtm/captures/" + probe.service + "/public-jobs.json" : undefined;
+  if (saved) saveCapture(resolve(root, saved), capture);
   return {
     service: probe.service, evidence: live ? "anonymous-public-get" : "offline-shape-replay", request: capture.request.url, local: probe.local,
     capturedAt: capture.capturedAt, comparedAt: result.verifiedAt, shapeSha256: fingerprint(capture.shape),
-    match, emptyCollections: expected.empty, normalized, issues,
+    match, emptyCollections: expected.empty, normalized, issues, ...(saved ? { saved } : {}),
   };
 }
 

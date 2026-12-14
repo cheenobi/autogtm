@@ -8,10 +8,13 @@
       "baseUrlEnv": "APOLLO_BASE_URL",
       "files": [
         "emulators/service.mjs",
+        "emulators/shared.mjs",
+        "emulators/gtm.lock.json",
+        "emulators/gtm.json.gz",
         "packages/engine/src/apollo.ts"
       ],
       "status": "unverified",
-      "contractHash": "af8fe6d23eeb241bd7e983e3801fbe5df4dae925b45829163789626ca43ca3ab",
+      "contractHash": "eaefbdd4e1502f21b924287df2d172d6c715ffb933eb5b13df9a1ef678bba8e2",
       "notes": "Professional search and selection by ID with redacted results, enrichment credit receipts and uncertain delivery.",
       "startCommand": "node emulators/service.mjs apollo",
       "port": 47834,
@@ -24,21 +27,21 @@
       "baseUrlEnv": "BOARDS_BASE_URL",
       "files": [
         "emulators/service.mjs",
+        "emulators/shared.mjs",
+        "emulators/gtm.lock.json",
+        "emulators/gtm.json.gz",
         "packages/engine/src/boards-emulator.ts",
         "packages/engine/src/boards.ts",
-        "packages/engine/src/vertical.ts",
-        "examples/motions/greenhouse.json",
-        "examples/motions/lever.json",
-        "examples/motions/ashby.json"
+        "packages/engine/src/vertical.ts"
       ],
       "status": "verified",
-      "contractHash": "deb2fba8f6bb2f538b74e7689616a4266f1016502e77002ff023f4fdcb737d26",
-      "verifiedAt": "2026-12-14T12:37:41.832Z",
+      "contractHash": "722ca9b53970b8bdec6ae16824306c88b2d2cd36933f2a0fa177f206fa44ac7a",
+      "verifiedAt": "2026-12-14T14:01:50.536Z",
       "verifiedEndpoints": [
         "GET /posting-api/job-board/example"
       ],
-      "capturesDir": "emulators/captures/ashbyhq",
-      "notes": "One anonymous jobs GET only. Refer to emulators/board-evidence.json for the observed route and known gaps."
+      "capturesDir": "emulators/.shared/gtm/fixtures/captures/ashbyhq",
+      "notes": "One anonymous jobs GET only. Refer to emulators/.shared/gtm/fixtures/board-evidence.json for the observed route and known gaps."
     },
     {
       "service": "boards",
@@ -47,15 +50,15 @@
       "baseUrlEnv": "BOARDS_BASE_URL",
       "files": [
         "emulators/service.mjs",
+        "emulators/shared.mjs",
+        "emulators/gtm.lock.json",
+        "emulators/gtm.json.gz",
         "packages/engine/src/boards-emulator.ts",
         "packages/engine/src/boards.ts",
-        "packages/engine/src/vertical.ts",
-        "examples/motions/greenhouse.json",
-        "examples/motions/lever.json",
-        "examples/motions/ashby.json"
+        "packages/engine/src/vertical.ts"
       ],
       "status": "unverified",
-      "contractHash": "deb2fba8f6bb2f538b74e7689616a4266f1016502e77002ff023f4fdcb737d26",
+      "contractHash": "722ca9b53970b8bdec6ae16824306c88b2d2cd36933f2a0fa177f206fa44ac7a",
       "notes": "Public job board feeds for the example board. Use paged for multiple Lever pages. No submissions.",
       "startCommand": "node emulators/service.mjs boards",
       "port": 47836,
@@ -68,6 +71,9 @@
       "baseUrlEnv": "MARKETING_BASE_URL",
       "files": [
         "emulators/service.mjs",
+        "emulators/shared.mjs",
+        "emulators/gtm.lock.json",
+        "emulators/gtm.json.gz",
         "packages/engine/src/browser-creative.ts",
         "packages/engine/src/browser-emulator.ts",
         "packages/engine/src/browser-surfaces.ts",
@@ -89,7 +95,7 @@
         "packages/engine/src/social.ts"
       ],
       "status": "unverified",
-      "contractHash": "9f9a880995b0eaaf51670b1eb1b342ad2e1a5cf6d15048238c7c955a6542eb7c",
+      "contractHash": "0378a33df9980d96e1cad52aab46da4069000143e9a73eb97e249915202635a6",
       "notes": "Rehearse bluesky via marketing at /action/{channel}/{kind}. Use social for API simulations."
     },
     {
@@ -99,13 +105,16 @@
       "baseUrlEnv": "MARKETING_BASE_URL",
       "files": [
         "emulators/service.mjs",
+        "emulators/shared.mjs",
+        "emulators/gtm.lock.json",
+        "emulators/gtm.json.gz",
         "packages/engine/src/browser-creative.ts",
         "packages/engine/src/browser-emulator.ts",
         "packages/engine/src/browser-surfaces.ts",
         "packages/engine/src/browser.ts"
       ],
       "status": "unverified",
-      "contractHash": "69b4cabcb7ca138a39ba252a96cba53d11ee9a00ae686c03eda7c93d08d1edc7",
+      "contractHash": "ec1b0ad51cbd401569243eb987cf4ac7d693f04977c6f3e1093aafdfb2ac3dd1",
       "notes": "Rehearse video via marketing at /action/{channel}/{kind}."
     },
     {
@@ -115,13 +124,16 @@
       "baseUrlEnv": "MARKETING_BASE_URL",
       "files": [
         "emulators/service.mjs",
+        "emulators/shared.mjs",
+        "emulators/gtm.lock.json",
+        "emulators/gtm.json.gz",
         "packages/engine/src/browser-creative.ts",
         "packages/engine/src/browser-emulator.ts",
         "packages/engine/src/browser-surfaces.ts",
         "packages/engine/src/browser.ts"
       ],
       "status": "unverified",
-      "contractHash": "69b4cabcb7ca138a39ba252a96cba53d11ee9a00ae686c03eda7c93d08d1edc7",
+      "contractHash": "ec1b0ad51cbd401569243eb987cf4ac7d693f04977c6f3e1093aafdfb2ac3dd1",
       "notes": "Rehearse aeo, chatgpt, image via marketing at /action/{channel}/{kind}."
     },
     {
@@ -131,6 +143,9 @@
       "baseUrlEnv": "COMMUNITY_BASE_URL",
       "files": [
         "emulators/service.mjs",
+        "emulators/shared.mjs",
+        "emulators/gtm.lock.json",
+        "emulators/gtm.json.gz",
         "packages/engine/src/community-emulator.ts",
         "packages/engine/src/community-input.ts",
         "packages/engine/src/community-read.ts",
@@ -141,7 +156,7 @@
         "packages/engine/src/inbound.ts"
       ],
       "status": "unverified",
-      "contractHash": "872f8db55b19ef62d00c5bf4278fc5feaade6e7dbc7287e3bd7d9e52b21f56b4",
+      "contractHash": "df693592cfb9eee5c7e39281684ceb5683e64c30c65ee8f001c914f5728caf55",
       "notes": "Instagram and YouTube comment rehearsal. POST /__control/seed with the channel and receipt for a question and STOP. Limit 100 posts per channel.",
       "startCommand": "node emulators/service.mjs community",
       "port": 47837,
@@ -154,13 +169,16 @@
       "baseUrlEnv": "MARKETING_BASE_URL",
       "files": [
         "emulators/service.mjs",
+        "emulators/shared.mjs",
+        "emulators/gtm.lock.json",
+        "emulators/gtm.json.gz",
         "packages/engine/src/browser-creative.ts",
         "packages/engine/src/browser-emulator.ts",
         "packages/engine/src/browser-surfaces.ts",
         "packages/engine/src/browser.ts"
       ],
       "status": "unverified",
-      "contractHash": "69b4cabcb7ca138a39ba252a96cba53d11ee9a00ae686c03eda7c93d08d1edc7",
+      "contractHash": "ec1b0ad51cbd401569243eb987cf4ac7d693f04977c6f3e1093aafdfb2ac3dd1",
       "notes": "Rehearse craigslist via marketing at /action/{channel}/{kind}."
     },
     {
@@ -170,13 +188,16 @@
       "baseUrlEnv": "MARKETING_BASE_URL",
       "files": [
         "emulators/service.mjs",
+        "emulators/shared.mjs",
+        "emulators/gtm.lock.json",
+        "emulators/gtm.json.gz",
         "packages/engine/src/browser-creative.ts",
         "packages/engine/src/browser-emulator.ts",
         "packages/engine/src/browser-surfaces.ts",
         "packages/engine/src/browser.ts"
       ],
       "status": "unverified",
-      "contractHash": "69b4cabcb7ca138a39ba252a96cba53d11ee9a00ae686c03eda7c93d08d1edc7",
+      "contractHash": "ec1b0ad51cbd401569243eb987cf4ac7d693f04977c6f3e1093aafdfb2ac3dd1",
       "notes": "Rehearse discord via marketing at /action/{channel}/{kind}."
     },
     {
@@ -186,13 +207,16 @@
       "baseUrlEnv": "MARKETING_BASE_URL",
       "files": [
         "emulators/service.mjs",
+        "emulators/shared.mjs",
+        "emulators/gtm.lock.json",
+        "emulators/gtm.json.gz",
         "packages/engine/src/browser-creative.ts",
         "packages/engine/src/browser-emulator.ts",
         "packages/engine/src/browser-surfaces.ts",
         "packages/engine/src/browser.ts"
       ],
       "status": "unverified",
-      "contractHash": "69b4cabcb7ca138a39ba252a96cba53d11ee9a00ae686c03eda7c93d08d1edc7",
+      "contractHash": "ec1b0ad51cbd401569243eb987cf4ac7d693f04977c6f3e1093aafdfb2ac3dd1",
       "notes": "Rehearse events via marketing at /action/{channel}/{kind}."
     },
     {
@@ -202,6 +226,9 @@
       "baseUrlEnv": "MARKETING_BASE_URL",
       "files": [
         "emulators/service.mjs",
+        "emulators/shared.mjs",
+        "emulators/gtm.lock.json",
+        "emulators/gtm.json.gz",
         "packages/engine/src/page-reel-input.ts",
         "packages/engine/src/page-reel-proof.ts",
         "packages/engine/src/page-reel-store.ts",
@@ -234,7 +261,7 @@
         "packages/engine/src/inbound.ts"
       ],
       "status": "unverified",
-      "contractHash": "5d77437802d7ece28f60004d944039f94fc85db8a8bf78c93d21a49d3c72dfa1",
+      "contractHash": "da37972cdbebbfba85adbee367341e4566ee90b3bc9fbadfb5263249c1ba1f7a",
       "notes": "Rehearse facebook, meta-ads via marketing at /action/{channel}/{kind}. Use social for API simulations. Use community for Instagram and YouTube comments. Use page-reels for Page video uploads."
     },
     {
@@ -244,13 +271,16 @@
       "baseUrlEnv": "MARKETING_BASE_URL",
       "files": [
         "emulators/service.mjs",
+        "emulators/shared.mjs",
+        "emulators/gtm.lock.json",
+        "emulators/gtm.json.gz",
         "packages/engine/src/browser-creative.ts",
         "packages/engine/src/browser-emulator.ts",
         "packages/engine/src/browser-surfaces.ts",
         "packages/engine/src/browser.ts"
       ],
       "status": "unverified",
-      "contractHash": "69b4cabcb7ca138a39ba252a96cba53d11ee9a00ae686c03eda7c93d08d1edc7",
+      "contractHash": "ec1b0ad51cbd401569243eb987cf4ac7d693f04977c6f3e1093aafdfb2ac3dd1",
       "notes": "Rehearse github via marketing at /action/{channel}/{kind}."
     },
     {
@@ -260,6 +290,9 @@
       "baseUrlEnv": "MARKETING_BASE_URL",
       "files": [
         "emulators/service.mjs",
+        "emulators/shared.mjs",
+        "emulators/gtm.lock.json",
+        "emulators/gtm.json.gz",
         "packages/engine/src/browser-creative.ts",
         "packages/engine/src/browser-emulator.ts",
         "packages/engine/src/browser-surfaces.ts",
@@ -292,7 +325,7 @@
         "packages/engine/src/mail.ts"
       ],
       "status": "unverified",
-      "contractHash": "389e95a08819b88f18ae0597d4777d7e9bde19b8005cf1d3b37087acd6ccf65e",
+      "contractHash": "732a960fe6098f91ccfa45992aaab9ce9641bbddbfa9188296d8443aff9a24be",
       "notes": "Rehearse email, sms, podcast, press, partners, referral, creators, vc, sales, seo, google-ads, research via marketing at /action/{channel}/{kind}. Use social for API simulations. Use community for Instagram and YouTube comments. Use mail for Gmail draft and thread rehearsal."
     },
     {
@@ -302,21 +335,21 @@
       "baseUrlEnv": "BOARDS_BASE_URL",
       "files": [
         "emulators/service.mjs",
+        "emulators/shared.mjs",
+        "emulators/gtm.lock.json",
+        "emulators/gtm.json.gz",
         "packages/engine/src/boards-emulator.ts",
         "packages/engine/src/boards.ts",
-        "packages/engine/src/vertical.ts",
-        "examples/motions/greenhouse.json",
-        "examples/motions/lever.json",
-        "examples/motions/ashby.json"
+        "packages/engine/src/vertical.ts"
       ],
       "status": "verified",
-      "contractHash": "deb2fba8f6bb2f538b74e7689616a4266f1016502e77002ff023f4fdcb737d26",
-      "verifiedAt": "2026-12-14T12:37:40.946Z",
+      "contractHash": "722ca9b53970b8bdec6ae16824306c88b2d2cd36933f2a0fa177f206fa44ac7a",
+      "verifiedAt": "2026-12-14T14:01:50.061Z",
       "verifiedEndpoints": [
         "GET /v1/boards/open/jobs"
       ],
-      "capturesDir": "emulators/captures/greenhouse",
-      "notes": "One anonymous jobs GET only. Refer to emulators/board-evidence.json for the observed route and known gaps."
+      "capturesDir": "emulators/.shared/gtm/fixtures/captures/greenhouse",
+      "notes": "One anonymous jobs GET only. Refer to emulators/.shared/gtm/fixtures/board-evidence.json for the observed route and known gaps."
     },
     {
       "service": "hubspot",
@@ -325,13 +358,16 @@
       "baseUrlEnv": "MARKETING_BASE_URL",
       "files": [
         "emulators/service.mjs",
+        "emulators/shared.mjs",
+        "emulators/gtm.lock.json",
+        "emulators/gtm.json.gz",
         "packages/engine/src/browser-creative.ts",
         "packages/engine/src/browser-emulator.ts",
         "packages/engine/src/browser-surfaces.ts",
         "packages/engine/src/browser.ts"
       ],
       "status": "unverified",
-      "contractHash": "69b4cabcb7ca138a39ba252a96cba53d11ee9a00ae686c03eda7c93d08d1edc7",
+      "contractHash": "ec1b0ad51cbd401569243eb987cf4ac7d693f04977c6f3e1093aafdfb2ac3dd1",
       "notes": "Rehearse crm via marketing at /action/{channel}/{kind}."
     },
     {
@@ -341,6 +377,9 @@
       "baseUrlEnv": "MARKETING_BASE_URL",
       "files": [
         "emulators/service.mjs",
+        "emulators/shared.mjs",
+        "emulators/gtm.lock.json",
+        "emulators/gtm.json.gz",
         "packages/engine/src/browser-creative.ts",
         "packages/engine/src/browser-emulator.ts",
         "packages/engine/src/browser-surfaces.ts",
@@ -368,7 +407,7 @@
         "packages/engine/src/inbound.ts"
       ],
       "status": "unverified",
-      "contractHash": "4e120e0bd2d844cadc59b95ece9ddf942f3bd410f6d94b34106da36a614bf57e",
+      "contractHash": "404af2fe38539bf84146c9c04da905a8aa4e25a8c70f2be2b29745cc33d13b54",
       "notes": "Rehearse instagram via marketing at /action/{channel}/{kind}. Use social for API simulations. Use community for Instagram and YouTube comments."
     },
     {
@@ -378,13 +417,16 @@
       "baseUrlEnv": "MARKETING_BASE_URL",
       "files": [
         "emulators/service.mjs",
+        "emulators/shared.mjs",
+        "emulators/gtm.lock.json",
+        "emulators/gtm.json.gz",
         "packages/engine/src/browser-creative.ts",
         "packages/engine/src/browser-emulator.ts",
         "packages/engine/src/browser-surfaces.ts",
         "packages/engine/src/browser.ts"
       ],
       "status": "unverified",
-      "contractHash": "69b4cabcb7ca138a39ba252a96cba53d11ee9a00ae686c03eda7c93d08d1edc7",
+      "contractHash": "ec1b0ad51cbd401569243eb987cf4ac7d693f04977c6f3e1093aafdfb2ac3dd1",
       "notes": "Rehearse mastodon via marketing at /action/{channel}/{kind}."
     },
     {
@@ -394,6 +436,9 @@
       "baseUrlEnv": "LAB_BASE_URL",
       "files": [
         "emulators/service.mjs",
+        "emulators/shared.mjs",
+        "emulators/gtm.lock.json",
+        "emulators/gtm.json.gz",
         "packages/engine/src/lab-catalog.ts",
         "packages/engine/src/lab-channels.ts",
         "packages/engine/src/lab-coverage.ts",
@@ -402,7 +447,6 @@
         "packages/engine/src/lab-listings.ts",
         "packages/engine/src/lab-media.ts",
         "packages/engine/src/lab-pages.ts",
-        "packages/engine/src/lab-reference.ts",
         "packages/engine/src/lab-report.ts",
         "packages/engine/src/lab-services.ts",
         "packages/engine/src/lab.ts",
@@ -455,46 +499,6 @@
         "packages/engine/src/boards-emulator.ts",
         "packages/engine/src/boards.ts",
         "packages/engine/src/vertical.ts",
-        "examples/motions/greenhouse.json",
-        "examples/motions/lever.json",
-        "examples/motions/ashby.json",
-        "emulators/reference-pages.json",
-        "emulators/reference-scenes/alpha-large.jpg",
-        "emulators/reference-scenes/alpha-os-large.jpg",
-        "emulators/reference-scenes/alpha-os-small.jpg",
-        "emulators/reference-scenes/alpha-small.jpg",
-        "emulators/reference-scenes/brief-large.jpg",
-        "emulators/reference-scenes/brief-small.jpg",
-        "emulators/reference-scenes/drive-large.jpg",
-        "emulators/reference-scenes/drive-small.jpg",
-        "emulators/reference-scenes/hardware-large.jpg",
-        "emulators/reference-scenes/hardware-small.jpg",
-        "emulators/reference-scenes/integrations-large.jpg",
-        "emulators/reference-scenes/integrations-small.jpg",
-        "emulators/reference-scenes/phone-large.jpg",
-        "emulators/reference-scenes/phone-small.jpg",
-        "emulators/reference-scenes/privacy-large.jpg",
-        "emulators/reference-scenes/privacy-small.jpg",
-        "emulators/reference-scenes/project-large.jpg",
-        "emulators/reference-scenes/project-small.jpg",
-        "emulators/reference-scenes/role-1-large.jpg",
-        "emulators/reference-scenes/role-1-small.jpg",
-        "emulators/reference-scenes/role-2-large.jpg",
-        "emulators/reference-scenes/role-2-small.jpg",
-        "emulators/reference-scenes/role-3-large.jpg",
-        "emulators/reference-scenes/role-3-small.jpg",
-        "emulators/reference-scenes/role-4-large.jpg",
-        "emulators/reference-scenes/role-4-small.jpg",
-        "emulators/reference-scenes/role-5-large.jpg",
-        "emulators/reference-scenes/role-5-small.jpg",
-        "emulators/reference-scenes/roles-large.jpg",
-        "emulators/reference-scenes/roles-small.jpg",
-        "emulators/reference-scenes/security-large.jpg",
-        "emulators/reference-scenes/security-small.jpg",
-        "emulators/reference-scenes/slack-large.jpg",
-        "emulators/reference-scenes/slack-small.jpg",
-        "emulators/reference-scenes/tablet-large.jpg",
-        "emulators/reference-scenes/tablet-small.jpg",
         "examples/launch/demo-launch.json",
         "examples/launch/experiment.json",
         "examples/launch/distribution.json",
@@ -505,10 +509,6 @@
         "resources/strategy/metrics.json",
         "examples/video/launch.json",
         "examples/video/page-reel.json",
-        "emulators/grace.json",
-        "emulators/launch-pages.json",
-        "emulators/public-elements.json",
-        "emulators/traffic.json",
         "prototype/lab.html",
         "prototype/coverage.html",
         "resources/strategy/channels.json",
@@ -520,7 +520,7 @@
         "examples/launch/apollo.json"
       ],
       "status": "unverified",
-      "contractHash": "83d8ebf8c0990a5c320fa75c48f2fd14bea342cb9874d8a5f4e9e83a96cedc62",
+      "contractHash": "e562d623b8601e919249290a0a2385a1d86706f039f8d23a6fedd41cfa59952f",
       "notes": "Synthetic browser journeys and in-process local services. No provider credentials. Local fixtures cannot establish current upstream parity.",
       "startCommand": "node emulators/service.mjs lab",
       "port": 47850,
@@ -533,21 +533,21 @@
       "baseUrlEnv": "BOARDS_BASE_URL",
       "files": [
         "emulators/service.mjs",
+        "emulators/shared.mjs",
+        "emulators/gtm.lock.json",
+        "emulators/gtm.json.gz",
         "packages/engine/src/boards-emulator.ts",
         "packages/engine/src/boards.ts",
-        "packages/engine/src/vertical.ts",
-        "examples/motions/greenhouse.json",
-        "examples/motions/lever.json",
-        "examples/motions/ashby.json"
+        "packages/engine/src/vertical.ts"
       ],
       "status": "verified",
-      "contractHash": "deb2fba8f6bb2f538b74e7689616a4266f1016502e77002ff023f4fdcb737d26",
-      "verifiedAt": "2026-12-14T12:37:41.368Z",
+      "contractHash": "722ca9b53970b8bdec6ae16824306c88b2d2cd36933f2a0fa177f206fa44ac7a",
+      "verifiedAt": "2026-12-14T14:01:50.301Z",
       "verifiedEndpoints": [
         "GET /v0/postings/example"
       ],
-      "capturesDir": "emulators/captures/lever",
-      "notes": "One anonymous jobs GET only. Refer to emulators/board-evidence.json for the observed route and known gaps."
+      "capturesDir": "emulators/.shared/gtm/fixtures/captures/lever",
+      "notes": "One anonymous jobs GET only. Refer to emulators/.shared/gtm/fixtures/board-evidence.json for the observed route and known gaps."
     },
     {
       "service": "linkedin",
@@ -556,6 +556,9 @@
       "baseUrlEnv": "MARKETING_BASE_URL",
       "files": [
         "emulators/service.mjs",
+        "emulators/shared.mjs",
+        "emulators/gtm.lock.json",
+        "emulators/gtm.json.gz",
         "packages/engine/src/professional-emulator.ts",
         "packages/engine/src/professional.ts",
         "packages/engine/src/social-network.ts",
@@ -565,7 +568,7 @@
         "packages/engine/src/browser.ts"
       ],
       "status": "unverified",
-      "contractHash": "642ecb7f424d56adaa97affaa9b08683cbb0f9c3f9c8dd994f549d7616b1badb",
+      "contractHash": "86ff0c01bab5bec19d92b72e11d54c116119cc928a18db6afba44883b0a9ebf0",
       "notes": "Rehearse linkedin, linkedin-ads via marketing at /action/{channel}/{kind}. Use professional for a local member-initiated text share."
     },
     {
@@ -575,6 +578,9 @@
       "baseUrlEnv": "MAIL_BASE_URL",
       "files": [
         "emulators/service.mjs",
+        "emulators/shared.mjs",
+        "emulators/gtm.lock.json",
+        "emulators/gtm.json.gz",
         "packages/engine/src/mail-emulator.ts",
         "packages/engine/src/mail-mime.ts",
         "packages/engine/src/mail-replies.ts",
@@ -583,7 +589,7 @@
         "packages/engine/src/inbound.ts"
       ],
       "status": "unverified",
-      "contractHash": "44b0d25eed3d2089cc542073a212d07e7c5829538ec7676802c9828cd9cde5ab",
+      "contractHash": "ceda30d4390ca4f8a211f9be8e9c558ac76cb58024453d525eba1e27af995a33",
       "notes": "Gmail profile, draft and thread rehearsal for studio@field-notes.example. Draft access alone cannot submit. A separate rehearsal capability enables synthetic Sent receipts.",
       "startCommand": "node emulators/service.mjs mail",
       "port": 47838,
@@ -596,13 +602,16 @@
       "baseUrlEnv": "MARKETING_BASE_URL",
       "files": [
         "emulators/service.mjs",
+        "emulators/shared.mjs",
+        "emulators/gtm.lock.json",
+        "emulators/gtm.json.gz",
         "packages/engine/src/browser-creative.ts",
         "packages/engine/src/browser-emulator.ts",
         "packages/engine/src/browser-surfaces.ts",
         "packages/engine/src/browser.ts"
       ],
       "status": "unverified",
-      "contractHash": "69b4cabcb7ca138a39ba252a96cba53d11ee9a00ae686c03eda7c93d08d1edc7",
+      "contractHash": "ec1b0ad51cbd401569243eb987cf4ac7d693f04977c6f3e1093aafdfb2ac3dd1",
       "notes": "Shared browser workflows with isolated accounts and synthetic replies. Use fictional data. Live provider compatibility remains unverified.",
       "startCommand": "node emulators/service.mjs marketing",
       "port": 47833,
@@ -615,6 +624,9 @@
       "baseUrlEnv": "SOCIAL_BASE_URL",
       "files": [
         "emulators/service.mjs",
+        "emulators/shared.mjs",
+        "emulators/gtm.lock.json",
+        "emulators/gtm.json.gz",
         "packages/engine/src/social-emulator.ts",
         "packages/engine/src/social-flight.ts",
         "packages/engine/src/social-input.ts",
@@ -632,7 +644,7 @@
         "packages/engine/src/social.ts"
       ],
       "status": "unverified",
-      "contractHash": "8da9452bfb690b89288bdf64142d914a0e083bb889c72b3d7dc8a6f3377fbc12",
+      "contractHash": "16c39c4b9a8fd5a6b5b5dcaa44ad710c4d96ac9b2acd1f5ffdde1654539abe9f",
       "notes": "Use social for API simulations."
     },
     {
@@ -642,13 +654,16 @@
       "baseUrlEnv": "MARKETING_BASE_URL",
       "files": [
         "emulators/service.mjs",
+        "emulators/shared.mjs",
+        "emulators/gtm.lock.json",
+        "emulators/gtm.json.gz",
         "packages/engine/src/browser-creative.ts",
         "packages/engine/src/browser-emulator.ts",
         "packages/engine/src/browser-surfaces.ts",
         "packages/engine/src/browser.ts"
       ],
       "status": "unverified",
-      "contractHash": "69b4cabcb7ca138a39ba252a96cba53d11ee9a00ae686c03eda7c93d08d1edc7",
+      "contractHash": "ec1b0ad51cbd401569243eb987cf4ac7d693f04977c6f3e1093aafdfb2ac3dd1",
       "notes": "Rehearse community via marketing at /action/{channel}/{kind}."
     },
     {
@@ -658,6 +673,9 @@
       "baseUrlEnv": "PAGE_REELS_BASE_URL",
       "files": [
         "emulators/service.mjs",
+        "emulators/shared.mjs",
+        "emulators/gtm.lock.json",
+        "emulators/gtm.json.gz",
         "packages/engine/src/page-reel-input.ts",
         "packages/engine/src/page-reel-proof.ts",
         "packages/engine/src/page-reel-store.ts",
@@ -667,7 +685,7 @@
         "packages/engine/src/social-flight.ts"
       ],
       "status": "unverified",
-      "contractHash": "3507600cd56037fc170c5be4a400319848683f51c4566c137d6c329f2aa546ce",
+      "contractHash": "2573a13fe6e6a3ee15e4b4d37d41508d543144adfd734e20441a745bf5c19a8d",
       "notes": "Original Facebook Page Reel approvals, upload phases, publication evidence and lifetime starts. Use Page 102.",
       "startCommand": "node emulators/service.mjs page-reels",
       "port": 47843,
@@ -680,6 +698,9 @@
       "baseUrlEnv": "PINS_BASE_URL",
       "files": [
         "emulators/service.mjs",
+        "emulators/shared.mjs",
+        "emulators/gtm.lock.json",
+        "emulators/gtm.json.gz",
         "packages/engine/src/pins-emulator.ts",
         "packages/engine/src/pins.ts",
         "packages/engine/src/social-network.ts",
@@ -689,7 +710,7 @@
         "packages/engine/src/browser.ts"
       ],
       "status": "unverified",
-      "contractHash": "09752502f10d0f098482e6a6008a82e403a609450898c331827ac7235bb83539",
+      "contractHash": "3cbaea75319dfb08fb05d9a1e837f958bd0043605dc1b1fa13f28e3103b0af21",
       "notes": "Original image Pin to a public owned board or a supervised browser rehearsal.",
       "startCommand": "node emulators/service.mjs pinterest",
       "port": 47842,
@@ -702,13 +723,16 @@
       "baseUrlEnv": "MARKETING_BASE_URL",
       "files": [
         "emulators/service.mjs",
+        "emulators/shared.mjs",
+        "emulators/gtm.lock.json",
+        "emulators/gtm.json.gz",
         "packages/engine/src/browser-creative.ts",
         "packages/engine/src/browser-emulator.ts",
         "packages/engine/src/browser-surfaces.ts",
         "packages/engine/src/browser.ts"
       ],
       "status": "unverified",
-      "contractHash": "69b4cabcb7ca138a39ba252a96cba53d11ee9a00ae686c03eda7c93d08d1edc7",
+      "contractHash": "ec1b0ad51cbd401569243eb987cf4ac7d693f04977c6f3e1093aafdfb2ac3dd1",
       "notes": "Rehearse newswire via marketing at /action/{channel}/{kind}."
     },
     {
@@ -718,13 +742,16 @@
       "baseUrlEnv": "MARKETING_BASE_URL",
       "files": [
         "emulators/service.mjs",
+        "emulators/shared.mjs",
+        "emulators/gtm.lock.json",
+        "emulators/gtm.json.gz",
         "packages/engine/src/browser-creative.ts",
         "packages/engine/src/browser-emulator.ts",
         "packages/engine/src/browser-surfaces.ts",
         "packages/engine/src/browser.ts"
       ],
       "status": "unverified",
-      "contractHash": "69b4cabcb7ca138a39ba252a96cba53d11ee9a00ae686c03eda7c93d08d1edc7",
+      "contractHash": "ec1b0ad51cbd401569243eb987cf4ac7d693f04977c6f3e1093aafdfb2ac3dd1",
       "notes": "Rehearse producthunt, directory via marketing at /action/{channel}/{kind}."
     },
     {
@@ -734,12 +761,15 @@
       "baseUrlEnv": "PROFESSIONAL_BASE_URL",
       "files": [
         "emulators/service.mjs",
+        "emulators/shared.mjs",
+        "emulators/gtm.lock.json",
+        "emulators/gtm.json.gz",
         "packages/engine/src/professional-emulator.ts",
         "packages/engine/src/professional.ts",
         "packages/engine/src/social-network.ts"
       ],
       "status": "unverified",
-      "contractHash": "cddc18834ef33625c5d24636ef2bb2d99692aa0ef1c6a7a107e54c3410c528bb",
+      "contractHash": "e52783731e5964c798cb2189bf2987b54d9fed8b0af86b5939397c585eeef2d8",
       "notes": "Text review, immediate member sharing and confirmation against synthetic fixture data.",
       "startCommand": "node emulators/service.mjs professional",
       "port": 47840,
@@ -752,13 +782,16 @@
       "baseUrlEnv": "MARKETING_BASE_URL",
       "files": [
         "emulators/service.mjs",
+        "emulators/shared.mjs",
+        "emulators/gtm.lock.json",
+        "emulators/gtm.json.gz",
         "packages/engine/src/browser-creative.ts",
         "packages/engine/src/browser-emulator.ts",
         "packages/engine/src/browser-surfaces.ts",
         "packages/engine/src/browser.ts"
       ],
       "status": "unverified",
-      "contractHash": "69b4cabcb7ca138a39ba252a96cba53d11ee9a00ae686c03eda7c93d08d1edc7",
+      "contractHash": "ec1b0ad51cbd401569243eb987cf4ac7d693f04977c6f3e1093aafdfb2ac3dd1",
       "notes": "Rehearse reddit via marketing at /action/{channel}/{kind}."
     },
     {
@@ -768,13 +801,16 @@
       "baseUrlEnv": "MARKETING_BASE_URL",
       "files": [
         "emulators/service.mjs",
+        "emulators/shared.mjs",
+        "emulators/gtm.lock.json",
+        "emulators/gtm.json.gz",
         "packages/engine/src/browser-creative.ts",
         "packages/engine/src/browser-emulator.ts",
         "packages/engine/src/browser-surfaces.ts",
         "packages/engine/src/browser.ts"
       ],
       "status": "unverified",
-      "contractHash": "69b4cabcb7ca138a39ba252a96cba53d11ee9a00ae686c03eda7c93d08d1edc7",
+      "contractHash": "ec1b0ad51cbd401569243eb987cf4ac7d693f04977c6f3e1093aafdfb2ac3dd1",
       "notes": "Rehearse slack via marketing at /action/{channel}/{kind}."
     },
     {
@@ -784,6 +820,9 @@
       "baseUrlEnv": "SOCIAL_BASE_URL",
       "files": [
         "emulators/service.mjs",
+        "emulators/shared.mjs",
+        "emulators/gtm.lock.json",
+        "emulators/gtm.json.gz",
         "packages/engine/src/social-emulator.ts",
         "packages/engine/src/social-flight.ts",
         "packages/engine/src/social-input.ts",
@@ -801,7 +840,7 @@
         "packages/engine/src/social.ts"
       ],
       "status": "unverified",
-      "contractHash": "8da9452bfb690b89288bdf64142d914a0e083bb889c72b3d7dc8a6f3377fbc12",
+      "contractHash": "16c39c4b9a8fd5a6b5b5dcaa44ad710c4d96ac9b2acd1f5ffdde1654539abe9f",
       "notes": "Provider-specific account checks, posts, uploads and metrics against local API simulations.",
       "startCommand": "node emulators/service.mjs social",
       "port": 47835,
@@ -814,13 +853,16 @@
       "baseUrlEnv": "MARKETING_BASE_URL",
       "files": [
         "emulators/service.mjs",
+        "emulators/shared.mjs",
+        "emulators/gtm.lock.json",
+        "emulators/gtm.json.gz",
         "packages/engine/src/browser-creative.ts",
         "packages/engine/src/browser-emulator.ts",
         "packages/engine/src/browser-surfaces.ts",
         "packages/engine/src/browser.ts"
       ],
       "status": "unverified",
-      "contractHash": "69b4cabcb7ca138a39ba252a96cba53d11ee9a00ae686c03eda7c93d08d1edc7",
+      "contractHash": "ec1b0ad51cbd401569243eb987cf4ac7d693f04977c6f3e1093aafdfb2ac3dd1",
       "notes": "Rehearse newsletter via marketing at /action/{channel}/{kind}."
     },
     {
@@ -830,6 +872,9 @@
       "baseUrlEnv": "SOCIAL_BASE_URL",
       "files": [
         "emulators/service.mjs",
+        "emulators/shared.mjs",
+        "emulators/gtm.lock.json",
+        "emulators/gtm.json.gz",
         "packages/engine/src/social-emulator.ts",
         "packages/engine/src/social-flight.ts",
         "packages/engine/src/social-input.ts",
@@ -847,7 +892,7 @@
         "packages/engine/src/social.ts"
       ],
       "status": "unverified",
-      "contractHash": "8da9452bfb690b89288bdf64142d914a0e083bb889c72b3d7dc8a6f3377fbc12",
+      "contractHash": "16c39c4b9a8fd5a6b5b5dcaa44ad710c4d96ac9b2acd1f5ffdde1654539abe9f",
       "notes": "Use social for API simulations. The X emulator attaches a synthetic t.co media link to video post text. No link resolution or redirect is requested."
     },
     {
@@ -857,13 +902,16 @@
       "baseUrlEnv": "MARKETING_BASE_URL",
       "files": [
         "emulators/service.mjs",
+        "emulators/shared.mjs",
+        "emulators/gtm.lock.json",
+        "emulators/gtm.json.gz",
         "packages/engine/src/browser-creative.ts",
         "packages/engine/src/browser-emulator.ts",
         "packages/engine/src/browser-surfaces.ts",
         "packages/engine/src/browser.ts"
       ],
       "status": "unverified",
-      "contractHash": "69b4cabcb7ca138a39ba252a96cba53d11ee9a00ae686c03eda7c93d08d1edc7",
+      "contractHash": "ec1b0ad51cbd401569243eb987cf4ac7d693f04977c6f3e1093aafdfb2ac3dd1",
       "notes": "Rehearse telegram via marketing at /action/{channel}/{kind}."
     },
     {
@@ -873,6 +921,9 @@
       "baseUrlEnv": "THREADS_BASE_URL",
       "files": [
         "emulators/service.mjs",
+        "emulators/shared.mjs",
+        "emulators/gtm.lock.json",
+        "emulators/gtm.json.gz",
         "packages/engine/src/threads-emulator.ts",
         "packages/engine/src/threads.ts",
         "packages/engine/src/social-network.ts",
@@ -882,7 +933,7 @@
         "packages/engine/src/browser.ts"
       ],
       "status": "unverified",
-      "contractHash": "80996e4ff358b3e2d61e6ed6af54b70cafdf092189c91bd3fec59371871e63e4",
+      "contractHash": "a07b921d181fd19bc3f4b62006b49e7c4cdb90b2facfae92a75496b0fbb4349d",
       "notes": "Use threads for text publishing and receipts or marketing for a supervised browser rehearsal.",
       "startCommand": "node emulators/service.mjs threads",
       "port": 47841,
@@ -895,6 +946,9 @@
       "baseUrlEnv": "MARKETING_BASE_URL",
       "files": [
         "emulators/service.mjs",
+        "emulators/shared.mjs",
+        "emulators/gtm.lock.json",
+        "emulators/gtm.json.gz",
         "packages/engine/src/browser-creative.ts",
         "packages/engine/src/browser-emulator.ts",
         "packages/engine/src/browser-surfaces.ts",
@@ -916,7 +970,7 @@
         "packages/engine/src/social.ts"
       ],
       "status": "unverified",
-      "contractHash": "9f9a880995b0eaaf51670b1eb1b342ad2e1a5cf6d15048238c7c955a6542eb7c",
+      "contractHash": "0378a33df9980d96e1cad52aab46da4069000143e9a73eb97e249915202635a6",
       "notes": "Rehearse tiktok, tiktok-ads via marketing at /action/{channel}/{kind}. Use social for API simulations."
     },
     {
@@ -926,6 +980,9 @@
       "baseUrlEnv": "SOCIAL_BASE_URL",
       "files": [
         "emulators/service.mjs",
+        "emulators/shared.mjs",
+        "emulators/gtm.lock.json",
+        "emulators/gtm.json.gz",
         "packages/engine/src/social-emulator.ts",
         "packages/engine/src/social-flight.ts",
         "packages/engine/src/social-input.ts",
@@ -943,7 +1000,7 @@
         "packages/engine/src/social.ts"
       ],
       "status": "unverified",
-      "contractHash": "8da9452bfb690b89288bdf64142d914a0e083bb889c72b3d7dc8a6f3377fbc12",
+      "contractHash": "16c39c4b9a8fd5a6b5b5dcaa44ad710c4d96ac9b2acd1f5ffdde1654539abe9f",
       "notes": "Use social for API simulations."
     },
     {
@@ -953,13 +1010,16 @@
       "baseUrlEnv": "MARKETING_BASE_URL",
       "files": [
         "emulators/service.mjs",
+        "emulators/shared.mjs",
+        "emulators/gtm.lock.json",
+        "emulators/gtm.json.gz",
         "packages/engine/src/browser-creative.ts",
         "packages/engine/src/browser-emulator.ts",
         "packages/engine/src/browser-surfaces.ts",
         "packages/engine/src/browser.ts"
       ],
       "status": "unverified",
-      "contractHash": "69b4cabcb7ca138a39ba252a96cba53d11ee9a00ae686c03eda7c93d08d1edc7",
+      "contractHash": "ec1b0ad51cbd401569243eb987cf4ac7d693f04977c6f3e1093aafdfb2ac3dd1",
       "notes": "Rehearse whatsapp via marketing at /action/{channel}/{kind}."
     },
     {
@@ -969,6 +1029,9 @@
       "baseUrlEnv": "MARKETING_BASE_URL",
       "files": [
         "emulators/service.mjs",
+        "emulators/shared.mjs",
+        "emulators/gtm.lock.json",
+        "emulators/gtm.json.gz",
         "packages/engine/src/browser-creative.ts",
         "packages/engine/src/browser-emulator.ts",
         "packages/engine/src/browser-surfaces.ts",
@@ -990,7 +1053,7 @@
         "packages/engine/src/social.ts"
       ],
       "status": "unverified",
-      "contractHash": "9f9a880995b0eaaf51670b1eb1b342ad2e1a5cf6d15048238c7c955a6542eb7c",
+      "contractHash": "0378a33df9980d96e1cad52aab46da4069000143e9a73eb97e249915202635a6",
       "notes": "Rehearse x, x-ads via marketing at /action/{channel}/{kind}. Use social for API simulations."
     },
     {
@@ -1000,13 +1063,16 @@
       "baseUrlEnv": "MARKETING_BASE_URL",
       "files": [
         "emulators/service.mjs",
+        "emulators/shared.mjs",
+        "emulators/gtm.lock.json",
+        "emulators/gtm.json.gz",
         "packages/engine/src/browser-creative.ts",
         "packages/engine/src/browser-emulator.ts",
         "packages/engine/src/browser-surfaces.ts",
         "packages/engine/src/browser.ts"
       ],
       "status": "unverified",
-      "contractHash": "69b4cabcb7ca138a39ba252a96cba53d11ee9a00ae686c03eda7c93d08d1edc7",
+      "contractHash": "ec1b0ad51cbd401569243eb987cf4ac7d693f04977c6f3e1093aafdfb2ac3dd1",
       "notes": "Rehearse hackernews via marketing at /action/{channel}/{kind}."
     },
     {
@@ -1016,6 +1082,9 @@
       "baseUrlEnv": "MARKETING_BASE_URL",
       "files": [
         "emulators/service.mjs",
+        "emulators/shared.mjs",
+        "emulators/gtm.lock.json",
+        "emulators/gtm.json.gz",
         "packages/engine/src/browser-creative.ts",
         "packages/engine/src/browser-emulator.ts",
         "packages/engine/src/browser-surfaces.ts",
@@ -1043,7 +1112,7 @@
         "packages/engine/src/inbound.ts"
       ],
       "status": "unverified",
-      "contractHash": "4e120e0bd2d844cadc59b95ece9ddf942f3bd410f6d94b34106da36a614bf57e",
+      "contractHash": "404af2fe38539bf84146c9c04da905a8aa4e25a8c70f2be2b29745cc33d13b54",
       "notes": "Rehearse youtube via marketing at /action/{channel}/{kind}. Use social for API simulations. Use community for Instagram and YouTube comments."
     }
   ],

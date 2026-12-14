@@ -1,10 +1,7 @@
 // spec/engine/index.md, "Story: Research markets and search visibility"
-import { EventEmitter } from "node:events";
 import { mkdtempSync, rmSync } from "node:fs";
-import type { RequestOptions } from "node:https";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { Readable } from "node:stream";
 import { Schema as S } from "effect";
 import { afterEach, aroundAll, beforeEach, expect, it, vi } from "vitest";
 import { session } from "../src/assistant-tools.ts";
@@ -13,16 +10,16 @@ import { Workspace } from "../src/engine.ts";
 import { fingerprint } from "../src/ledger.ts";
 import { marketMap } from "../src/market-map.ts";
 import { pressWatch, withFeedBrowser } from "../src/press-watch.ts";
-import { inspectHtml, inspectPages, type ResearchBrowser } from "../src/research.ts";
+import { inspectHtml, inspectPages, type ResearchBrowser, verifyPublicMedia } from "../src/research.ts";
 import { planLaunch } from "../src/strategy.ts";
 import { visibility } from "../src/visibility.ts";
 import { setupReview } from "./chat-review-fixture.ts";
 
-const network = vi.hoisted(() => ({
-  lookup: vi.fn<(host: string) => Promise<{ address: string }[]>>(),
-  get: vi.fn<(options: RequestOptions, respond: (body: Readable) => void) => EventEmitter>(),
-}));
-
+const network = await vi.hoisted(async () => {
+  const fixtures = await import("../../../emulators/.shared/gtm/fixtures/research.ts");
+  const transport = fixtures.researchTransport();
+  return { fixtures, ...transport, lookup: vi.fn(transport.lookup), get: vi.fn(transport.get) };
+});
 vi.mock("node:dns/promises", () => ({ lookup: network.lookup }));
 vi.mock("node:https", () => ({ get: network.get }));
 
@@ -40,20 +37,13 @@ afterEach(() => {
 });
 
 beforeEach(() => {
+  network.reset();
   network.lookup.mockReset();
   network.get.mockReset();
 });
 
-function reply(statusCode: number, html: string | Buffer = "", headers: Record<string, string> = {}, onResponse?: () => void) {
-  network.get.mockImplementationOnce((_, respond) => {
-    respond(Object.assign(Readable.from([typeof html === "string" ? Buffer.from(html) : html]), {
-      statusCode,
-      headers: { "content-type": "text/html; charset=UTF-8", ...headers },
-    }));
-    onResponse?.();
-    return new EventEmitter();
-  });
-}
+const { reply } = network;
+const { acmeHtml, address, atom, feedType, feedUrl, publisherUrl, researchMedia, retailHtml, rss } = network.fixtures;
 
 function assistantEvidence(w: Workspace, id: string) {
   const call = session(w, id);
@@ -74,42 +64,7 @@ const source = "https://acme.test/";
 const empty = { title: "", summary: "", facts: [], profiles: {}, recommendations: [] };
 
 it("reads public market evidence and company references without following links or executing the page", async () => {
-  const page = await inspectHtml(source, `
-    <title>Acme &amp; Co</title>
-    <meta name="description" content="Warehouse planning for small retailers.">
-    <link rel="canonical" href="/">
-    <link rel="preconnect" href="https://unused.invalid/">
-    <script type="application/ld+json">
-      {"@graph":[{"@type":"Organization","sameAs":["https://www.linkedin.com/company/acme/?trk=abc","mailto:personal@acme.test"]},
-                 {"@type":"Person","sameAs":"https://github.com/personal"}]}
-    </script>
-    <script>document.title = "Script ran"; document.cookie = "tracking=1"</script>
-    <style>.hidden { display: none }</style>
-    <nav><a href="/pricing?utm_source=test#plans">Pricing</a><a href="/login">Account</a></nav>
-    <main>
-      <h1>Warehouse planning</h1>
-      <h2>Who uses Acme?</h2><p>We serve 60 shops in Oregon.</p>
-      <p>We serve 60 shops in Oregon.</p>
-      <p hidden>Hidden text</p><p class="hidden">Hidden claim</p>
-      <p>Contact Jane&#64;acme.test</p><p>Jane [at] acme [dot] test</p>
-      <img src="https://unused.invalid/media"><iframe src="https://unused.invalid/frame"></iframe>
-      <a href="mailto:jane@acme.test">Email</a>
-      <a href="https://linkedin.com/in/personal">Founder</a>
-      <a href="https://github.com/personal">Author</a>
-      <a href="https://x.com/acme/status/123">Post</a>
-      <a href="https://acme.test.evil.test/about">External</a>
-      <a href="https://x.com.evil.test/acme">External</a>
-      <a href="https://user:password@acme.test/team">Private</a>
-      <a href="http://acme.test/careers">Insecure</a>
-      <a href="/contact?email=jane%40acme.test">Personal</a>
-      <a href="/unrelated">Other</a>
-    </main>
-    <footer>
-      <a href="https://x.com/acme?ref=tracker">Follow us</a><a href="/about">About</a>
-      <a href="https://github.com/personal">Website by Jane</a>
-      <a href="https://www.youtube.com/@acme">Acme videos</a>
-    </footer>
-  `, browser);
+  const page = await inspectHtml(source, acmeHtml, browser);
   expect(page.error).toBeUndefined();
   expect(page).toMatchObject({ url: source, title: "Acme & Co", summary: "Warehouse planning for small retailers." });
   expect(page.profiles).toEqual({
@@ -225,7 +180,38 @@ it("refuses unsafe targets and prohibited social hosts before DNS", async () => 
   expect(network.get).not.toHaveBeenCalled();
 });
 
-const address = "93.184.216.34";
+// spec/engine/index.md, "Story: Publish reviewed social content and reconcile delivery"
+it.each(["image/jpeg", "video/mp4"] as const)("pins and verifies the exact approved %s bytes before publication", async mime => {
+  const { url, bytes, digest } = researchMedia(mime);
+  const verify = () => verifyPublicMedia(url, digest, mime);
+  const headers = { "content-type": mime };
+  await expect(verifyPublicMedia(url + "?token=private", digest, mime)).rejects.toThrow("content-addressed");
+  expect(network.lookup).not.toHaveBeenCalled();
+  network.lookup.mockResolvedValue([{ address }]);
+  reply(200, [bytes.subarray(0, 4), bytes.subarray(4)], headers);
+  await expect(verify()).resolves.toBeUndefined();
+  expect(network.lookup).toHaveBeenCalledWith("media.example.org", { all: true, order: "ipv4first" });
+  const request = network.get.mock.calls[0][0];
+  expect(request).toMatchObject({ hostname: address, servername: "media.example.org", path: new URL(url).pathname,
+    agent: false, rejectUnauthorized: true, headers: { Host: "media.example.org", Accept: mime, "Accept-Encoding": "identity" } });
+  expect(JSON.stringify(request.headers)).not.toMatch(/authorization|cookie|referer/iu);
+
+  reply(302, bytes, { ...headers, location: "/other" });
+  await expect(verify()).rejects.toThrow("no redirects");
+  expect(network.get).toHaveBeenCalledTimes(2);
+  reply(200, bytes, { "content-type": "text/html" });
+  await expect(verify()).rejects.toThrow("unmodified");
+  reply(200, bytes, { ...headers, "content-encoding": "gzip" });
+  await expect(verify()).rejects.toThrow("unmodified");
+  const max = (mime === "image/jpeg" ? 8 : 16) * 1024 * 1024;
+  reply(200, bytes, { ...headers, "content-length": String(max + 1) });
+  await expect(verify()).rejects.toThrow("unmodified");
+  reply(200, [Buffer.alloc(max), bytes], headers);
+  await expect(verify()).rejects.toThrow("size");
+  reply(200, bytes.subarray(0, -1), headers);
+  await expect(verify()).rejects.toThrow("differs");
+  expect(network.get).toHaveBeenCalledTimes(7);
+});
 
 it("refuses the entire DNS answer when even one address is non-public", async () => {
   for (const unsafe of ["10.2.3.4", "100.64.0.1", "169.254.169.254", "192.168.0.1", "198.18.0.1",
@@ -304,7 +290,7 @@ it("caps redirect loops and refuses protocol downgrades before opening another c
 it("observes the final source and isolates successful pages on either side of a failed request", async () => {
   network.lookup.mockResolvedValue([{ address }]);
   reply(302, "", { location: "/market" });
-  reply(200, '<title>Retail</title><h1>Oregon market</h1><a href="/pricing">Pricing</a>', { "x-robots-tag": "noindex" });
+  reply(200, retailHtml, { "x-robots-tag": "noindex" });
   reply(429);
   reply(200, "<p>Public page</p>");
   const inspected = browser.inspections;
@@ -408,17 +394,7 @@ it("keeps the current live page authoritative across document imports, withdrawa
 }, 120_000);
 
 const productId = "acme";
-const publisherUrl = "https://example.org/";
-const feedUrl = publisherUrl + "news.xml";
 const press = { op: "read", intent: "public-read", productId, publisherUrl, feedUrl, topics: ["museums"] };
-const feedType = { "content-type": 'application/rss+xml; charset="UTF-8"' };
-const rss = '<rss version="2.0"><channel><title>Weekly</title><link>https://example.org/</link>' +
-  '<item><title>Museums reopen</title><link>https://example.org/arts</link><author>Robin Lake</author>' +
-  '<pubDate>Mon, 06 Jan 2025 12:00:00 GMT</pubDate></item></channel></rss>';
-const atom = '<feed xmlns="http://www.w3.org/2005/Atom"><title>Weekly</title><link href="https://example.org/"/>' +
-  '<link rel="self" href="https://example.org/news.xml"/><entry><title>Museums reopen</title>' +
-  '<link href="https://example.org/arts"/><author><name>Mira Vale</name></author>' +
-  '<updated>2025-01-06T12:00:00Z</updated></entry></feed>';
 const pressBrief = { id: productId, name: "Acme", url: publisherUrl, description: "Venue research", markets: ["Oregon"],
   goals: ["Review venues"], audience: "Owners", channels: ["research"] };
 

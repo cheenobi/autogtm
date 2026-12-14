@@ -35,7 +35,7 @@ const help = [
   "  create @examples/launch/product.json   channels [CHANNEL]   interfaces [CHANNEL]   plays motion   policy-examples   policy JSON",
   "  create @launch.json [@target.json]   target-test @examples/targets/contribution.json [@cases.json]",
   "  plays @target.json   qualify @details.json @target.json",
-  "  examples   board JSON   qualify @examples/motions/job.json   jobs @examples/motions/lever.json   social-examples",
+  "  examples   board JSON   qualify @examples/motions/job.json   jobs @emulators/.shared/gtm/api/fixtures/lever.json   social-examples",
   "  creative JSON --out card.png   video-create @examples/video/launch.json --out launch.ecproj",
   '  twins [{"sites":["linkedin","gmail"],"run":"pilot","browse":true}]',
   "  launch-kit @examples/launch/kit.json   Preview one campaign and its local agent queue",

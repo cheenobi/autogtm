@@ -12,11 +12,15 @@ import { inspectHtml } from "../src/research.ts";
 import { channels } from "../src/strategy.ts";
 
 import { capturePages } from "./lab-archive.ts";
+import { inspection } from "./lab-inspection.ts";
 
 const exporting = process.env.AUTOGTM_QA_PAGES === "1";
 const archive = capturePages();
 const exportPath = join(homedir(), "browser-pages.html");
 const exportedPage = pathToFileURL(exportPath).href;
+const inspectionPath = join(homedir(), "inspection.html");
+const exportedInspection = pathToFileURL(inspectionPath).href;
+const inspectionPrototype = new URL("../../../prototype/inspection.html", import.meta.url).href;
 const archivePrototype = new URL("../../../prototype/pages.html", import.meta.url).href;
 const story = 'spec/engine/index.md, "Story: Test the marketing plan without provider credits"';
 const coveragePrototype = new URL("../../../prototype/coverage.html", import.meta.url).href;
@@ -31,7 +35,8 @@ beforeAll(async () => {
 afterAll(async () => {
   try {
     if (exporting) {
-      writeFileSync(exportPath, archive.render(true), { flag: "wx", mode: 0o600 });
+      const pages = archive.render(true);
+      writeFileSync(exportPath, pages, { flag: "wx", mode: 0o600 });
       await visit(async page => {
         await page.goto(exportedPage);
         const site = page.getByRole("combobox", { name: "Workspace" });
@@ -46,11 +51,18 @@ afterAll(async () => {
         await page.getByRole("combobox", { name: "Inspect" }).selectOption("tags");
         expect(await page.locator("pre").innerText()).toContain("html × 1");
       }, true, true);
+      if (process.env.AUTOGTM_QA_PACK === "1") {
+        writeFileSync(inspectionPath, await inspection(pages), { flag: "wx", mode: 0o600 });
+        await visit(async page => {
+          await page.goto(exportedInspection);
+          await inspectReport(page, false);
+        }, true, true);
+      }
     }
   } finally {
     try { await browser?.close(); } finally { await lab?.close(); }
   }
-}, 90000);
+}, 240000);
 
 async function visit(run: (page: Page) => Promise<void>, javaScriptEnabled = false, standalone = false) {
   const context = await browser.newContext({ serviceWorkers: "block", acceptDownloads: false, javaScriptEnabled });
@@ -59,8 +71,8 @@ async function visit(run: (page: Page) => Promise<void>, javaScriptEnabled = fal
   await context.routeWebSocket("**/*", socket => socket.close());
   await context.route("**/*", route => {
     const url = new URL(route.request().url());
-    const allowed = standalone ? url.href === exportedPage :
-      url.origin === lab.origin || url.href === prototype || url.href === coveragePrototype || url.href === archivePrototype;
+    const allowed = standalone ? url.href === exportedPage || url.href === exportedInspection :
+      url.origin === lab.origin || url.href === prototype || url.href === coveragePrototype || url.href === archivePrototype || url.href === inspectionPrototype;
     if (allowed) return route.continue();
     unexpected.push(url.origin);
     return route.abort();
@@ -111,6 +123,7 @@ test("opens the offline archive and inspects tags and raw responses with no acti
     const stop = lab.observePages(example.record);
     try {
       await enter(page, "instagram");
+      await example.includeMedia(lab.origin, page.request);
       await enter(page, "alpha-phone");
       await follow(page, "Open page reference");
       await follow(page, "Enterprise Edition");
@@ -675,7 +688,7 @@ test("the plan review links audience outputs and API examples and filters its st
       expect(await page.getByText("reproduction-guide · release-note", { exact: true }).count()).toBe(1);
       await follow(page, "API contracts");
       await activate(page.locator(".exchange summary").filter({ hasText: "mail" }), "labCommit");
-      expect(await page.locator(".exchange tbody tr").count()).toBe(182);
+      expect(await page.locator(".exchange tbody tr").count()).toBe(250);
       for (const [name, expected] of [["assistant", "gtm_submit_review"], ["analytics", "/gtm/{source}/conversion/{id}"]]) {
         const group = page.locator(".exchange").filter({ has: page.getByText(name, { exact: true }) });
         await activate(group.locator("summary"), "labCommit");
@@ -939,4 +952,98 @@ test("keeps all nine Network reference handoffs in the fictional invitation flow
     await follow(page, "Return to workspace");
     expect(await page.getByRole("link", { name: "Open page reference" }).isVisible()).toBe(true);
   });
+});
+
+async function inspectReport(page: Page, preview: boolean) {
+  const tab = (name: string) => page.getByRole("button", { name, exact: true });
+  const select = (name: string) => page.getByRole("combobox", { name, exact: true });
+  await page.locator('button[aria-pressed="true"]').first().waitFor();
+  expect(await tab("Plan").getAttribute("aria-pressed")).toBe("true");
+  const plan = page.frameLocator('iframe[title="Launch plan"]');
+  await plan.locator("h1").first().waitFor();
+  if (!preview) expect(await plan.locator(".audience tbody tr").count()).toBe(101);
+  await activate(tab("Browser"), "labCommit");
+  const archive = page.frameLocator('iframe[title="Browser archive"]');
+  await archive.locator("h1").first().waitFor();
+  if (!preview) {
+    const control = archive.getByRole("combobox", { name: "Workspace" });
+    await control.selectOption("instagram");
+    await archive.getByRole("combobox", { name: "Inspect" }).selectOption("tags");
+    expect(await archive.locator("pre").innerText()).toContain("html × 1");
+  }
+  await activate(tab("API"), "labCommit");
+  const search = page.getByRole("searchbox", { name: "Route or scenario" });
+  for (const control of [select("Service"), select("Source"), select("Response"), search, select("Exchange")]) {
+    expect(await control.getAttribute("data-story")).toBe(story);
+    expect(await control.getAttribute("data-quint")).toBe("labCommit");
+  }
+  const list = select("Exchange");
+  expect(await list.locator("option").count()).toBe(preview ? 3 : 250);
+  expect(await tab("Previous").isDisabled()).toBe(true);
+  const first = await page.locator("#route").innerText();
+  await activate(tab("Next"), "labCommit");
+  expect(await page.locator("#route").innerText()).not.toBe("");
+  await activate(tab("Previous"), "labCommit");
+  expect(await page.locator("#route").innerText()).toBe(first);
+  await select("Service").selectOption("mail");
+  await select("Source").selectOption("probe");
+  await select("Response").selectOption("401");
+  expect(await list.locator("option").count()).toBe(1);
+  expect(await page.locator("#source").innerText()).toBe("Fixture probe");
+  expect(await page.locator("#output").innerText()).toContain('"status": 401');
+  await search.fill("absent-route");
+  expect(await list.isDisabled()).toBe(true);
+  expect(await page.locator("#request").textContent()).toBe("");
+  expect(await page.locator("#empty").isVisible()).toBe(true);
+  await activate(tab("Reset filters"), "labCommit");
+  await select("Response").selectOption("fault");
+  await search.fill("linkedin/rate-limit");
+  await list.selectOption({ index: await list.locator("option").count() - 1 });
+  expect(await page.locator("#request").innerText()).toContain('"method": "POST"');
+  expect(await page.locator("#output").innerText()).toContain('"status": 429');
+  expect(await page.locator("#outcome").innerText()).toContain("rejected");
+  expect(await tab("Next").isDisabled()).toBe(true);
+  await activate(tab("Reset filters"), "labCommit");
+  if (!preview) {
+    await select("Source").selectOption("application");
+    expect(await list.locator("option").count()).toBe(33);
+    await select("Response").selectOption("error");
+    expect(await list.locator("option").count()).toBeGreaterThan(0);
+  }
+  await page.setViewportSize({ width: 375, height: 812 });
+  await activate(tab("Reset filters"), "labCommit");
+  expect(await page.locator("body").evaluate(el => el.scrollWidth <= innerWidth)).toBe(true);
+  await activate(tab("Workers and CLI"), "labCommit");
+  const jobs = select("Run");
+  expect(await jobs.getAttribute("data-story")).toBe(story);
+  expect(await jobs.getAttribute("data-quint")).toBe("labCommit");
+  const data = page.locator("#jobData");
+  expect(await data.innerText()).toContain('"providerCalls": 0');
+  for (const [id, steps] of [["delivery", 20], ["measurement", 13]] as const) {
+    await jobs.selectOption(id);
+    expect(await data.innerText()).toContain('"steps": ' + String(preview ? 1 : steps));
+    if (!preview) expect(await data.innerText()).toContain('"state": "refused"');
+  }
+  expect(await page.locator("body").evaluate(el => el.scrollWidth <= innerWidth)).toBe(true);
+  await activate(tab("Plan"), "labCommit");
+  expect(await page.locator("#plan").isVisible()).toBe(true);
+}
+
+test("inspects the offline package on desktop and mobile without requests to other sites", { timeout: 180000 }, async () => {
+  await visit(async page => {
+    await page.goto(inspectionPrototype);
+    await inspectReport(page, true);
+  }, true);
+  const example = capturePages();
+  const stop = lab.observePages(example.record);
+  try {
+    await visit(async page => {
+      await enter(page, "instagram");
+      await example.includeMedia(lab.origin, page.request);
+    });
+  } finally { stop(); }
+  await visit(async page => {
+    await page.setContent(await inspection(example.render(false)));
+    await inspectReport(page, false);
+  }, true);
 });

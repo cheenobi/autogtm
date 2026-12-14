@@ -5,8 +5,11 @@ import { nodeId, numberId, rehearsal, sameId, SocialChallenge, SocialFailure } f
 import { SocialFlight } from "./social-flight.ts";
 import type { SocialMetrics, SocialOutcome, SocialTransport } from "./social-types.ts";
 
+import { threadsExample } from "../../../emulators/.shared/gtm/api/social-fixtures.ts";
+import { copy, validText } from "../../../emulators/.shared/gtm/api/threads-text.ts";
+export { threadsExample };
+
 const account = { channel: S.Literal("threads"), accountId: numberId };
-const copy = S.NonEmptyString.check(S.isTrimmed(), S.isMaxLength(1000));
 const packet = S.Struct({ ...account, text: copy });
 const lookup = S.Struct({ ...account, receipt: S.NonEmptyString.check(S.isMaxLength(80)) });
 const reviewSchema = S.Struct({
@@ -32,10 +35,6 @@ const insights = S.Struct({ data: S.Array(S.Struct({
 const official = "https://graph.threads.com";
 const maxBytes = 262144;
 
-export const threadsExample = Object.freeze({
-  channel: "threads", accountId: "105", text: "Our community workshop opens on Saturday. The schedule is now available.",
-} satisfies typeof packet.Type);
-
 function checkAccount(accountId: string, local?: string) {
   if (local !== undefined && local !== "local") rehearsal({ origin: local });
   if (local === undefined && accountId === threadsExample.accountId) {
@@ -44,11 +43,7 @@ function checkAccount(accountId: string, local?: string) {
 }
 
 function checkText(text: string) {
-  const normalized = text.normalize("NFKC");
-  const lines = normalized.split("\n").map(line => line.trim().toLowerCase()).filter(Boolean);
-  if (Array.from(text).length > 500 || /[@#\p{Cs}\p{Cc}\p{Cf}]/u.test(normalized.replaceAll("\n", "").replaceAll("\u200d", "")) ||
-    !normalized.replaceAll("\u200d", "").trim() || new Set(lines).size !== lines.length ||
-    (normalized.match(/(?:https?:\/\/(?:www\.)?|www\.)/gi)?.length ?? 0) > 1) {
+  if (!validText(text)) {
     throw new SocialFailure("rejected", "Use one plain Threads post of up to 500 characters without tags, mentions or repeated promotion.");
   }
 }

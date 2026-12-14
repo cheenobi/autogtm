@@ -13,7 +13,7 @@ import {
 import { booking, mailFolder } from "./lab-listings.ts";
 import { activeVersion, detailPath, reaction, selected } from "./lab-feed.ts";
 import { goalFor, launchCopy } from "./lab-launch.ts";
-import { referencePage } from "./lab-reference.ts";
+import { referencePage } from "../../../emulators/.shared/gtm/web/lab-reference.ts";
 import { reportPage, reportScript } from "./lab-report.ts";
 import { startLabServices, type Entry, type LabServices, type Packet, type Result } from "./lab-services.ts";
 import { requireThat } from "./ledger.ts";

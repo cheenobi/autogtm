@@ -4,17 +4,21 @@ import { networkInterfaces, tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { chromium } from "playwright";
+import { prepareWebsites } from "./website-bundle.mjs";
 
 if (process.argv.length > 3) throw new Error("Usage: pnpm qa:offline [scenario.json]");
 const root = fileURLToPath(new URL("../", import.meta.url));
 const home = mkdtempSync(join(tmpdir(), "autogtm-offline-"));
-const archive = process.argv[2] === "--pages";
+const full = process.argv[2] === "--full";
+const pack = process.argv[2] === "--pack";
+const archive = pack || process.argv[2] === "--pages";
 const program = process.argv[2] === "--examples" ? [process.execPath, join(root, "emulators/traffic.mjs"), "--examples"] :
-  !archive && process.argv[2] ? [process.execPath, join(root, "emulators/scenario.mjs"), resolve(process.argv[2])] :
+  !archive && !full && process.argv[2] ? [process.execPath, join(root, "emulators/scenario.mjs"), resolve(process.argv[2])] :
   [process.execPath, join(root, "node_modules/vitest/vitest.mjs"), "run", ...(archive ? ["test/lab.test.ts"] : []), "--maxWorkers", "1", "--reporter", "verbose"];
 const browserCache = chromium.executablePath().split(/[/\\]chromium-\d+[/\\]/)[0];
 const env = {
   ...(archive ? { AUTOGTM_QA_PAGES: "1" } : {}),
+  ...(pack ? { AUTOGTM_QA_PACK: "1" } : {}),
   HOME: home, TMPDIR: home, CI: "true", LANG: "C.UTF-8", TZ: "UTC",
   PATH: [dirname(process.execPath), join(root, "node_modules/.bin"), "/usr/local/bin", "/opt/homebrew/bin", "/usr/bin", "/bin"].join(":"),
   PLAYWRIGHT_BROWSERS_PATH: process.env.PLAYWRIGHT_BROWSERS_PATH || browserCache,
@@ -23,10 +27,11 @@ function run(args) {
   const result = spawnSync(args[0], args.slice(1), { cwd: join(root, "packages/engine"), env, stdio: archive ? ["ignore", 2, 2] : "inherit" });
   if (result.error) throw result.error;
   process.exitCode = result.status ?? 1;
-  if (archive && result.status === 0) process.stdout.write(readFileSync(join(home, "browser-pages.html")));
+  if (archive && result.status === 0) process.stdout.write(readFileSync(join(home, pack ? "inspection.html" : "browser-pages.html")));
 }
 
 try {
+  if (full || !process.argv[2]) Object.assign(env, prepareWebsites(root, home, full));
   if (process.platform === "darwin") {
     const policy = '(version 1)(allow default)(deny network-outbound)(allow network-outbound (remote ip "localhost:*") (remote unix-socket))';
     run(["/usr/bin/sandbox-exec", "-p", policy, ...program]);

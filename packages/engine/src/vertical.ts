@@ -6,6 +6,9 @@ import { parse, requireThat } from "./ledger.ts";
 import { id, target, type Target } from "./records.ts";
 import { targetStep, validateTarget } from "./targets.ts";
 
+import { decodeFeed, type posting } from "../../../emulators/.shared/gtm/api/boards-feed.ts";
+export { jobFeedExamples } from "../../../emulators/.shared/gtm/api/boards-feed.ts";
+
 const opt = S.optionalKey;
 const line = S.String.check(S.isMaxLength(2048));
 const field = opt(line);
@@ -48,27 +51,6 @@ function plain(value: string | null | undefined): string {
     .replace(/<(script|style)\b[^>]*>[\s\S]*?<\/\1\s*>/gi, " ")
     .replace(/<[^<>]*>/g, " ").replace(/[\s\p{Cc}]+/gu, " ").trim();
 }
-
-const name = S.Struct({ name: nullable });
-const description = opt(S.NullOr(S.String.check(S.isMaxLength(250000))));
-const posting = S.Struct({
-  id: opt(S.Union([S.Int, line])),
-  title: field, text: field, absolute_url: field, hostedUrl: field, jobUrl: field, applyUrl: field,
-  location: opt(S.NullOr(S.Union([name, line]))),
-  departments: opt(S.NullOr(S.Array(name).check(S.isMaxLength(100)))),
-  department: nullable, team: nullable,
-  categories: opt(S.Struct({
-    location: nullable, allLocations: opt(S.NullOr(S.Array(line).check(S.isMaxLength(100)))), department: nullable, team: nullable,
-  })),
-  descriptionPlain: description, descriptionHtml: description, description, content: description,
-  createdAt: opt(S.NullOr(S.Int)), first_published: nullable, publishedAt: nullable, updated_at: nullable,
-  isListed: flag, listed: flag, isOpen: flag, open: flag, active: flag, isActive: flag, isPublished: flag, published: flag,
-  closed: flag, isClosed: flag, archived: flag, isArchived: flag,
-  status: field, state: field, closedAt: nullable, closed_at: nullable,
-});
-const postings = S.Array(posting).check(S.isMaxLength(1000));
-const boardFeed = S.Struct({ jobs: postings, meta: opt(S.JsonObject) });
-const decodeFeed = S.decodeUnknownOption(S.Union([postings, boardFeed]));
 
 function listed(row: typeof posting.Type) {
   return ![row.isListed, row.listed, row.isOpen, row.open, row.active, row.isActive, row.isPublished, row.published].includes(false)
@@ -196,12 +178,6 @@ export const motionExamples = {
   get gpu() { return example("gpu", compute); },
   get fundraise() { return example("fundraise", venture); },
 };
-export const jobFeedExamples = {
-  get greenhouse() { return example("greenhouse", boardFeed); },
-  get lever() { return example("lever", postings); },
-  get ashby() { return example("ashby", boardFeed); },
-};
-
 type Check = { key: string; requirement: string; met: boolean; source: string | null };
 
 function checklist() {
