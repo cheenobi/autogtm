@@ -280,7 +280,7 @@ test.runIf(process.env.VIBESTACK_EMULATORS_DIR)("checks all seventeen websites i
 });
 
 test.runIf(process.env.VIBESTACK_EMULATORS_DIR)("searches the destination, article and multiline website fields by their own labels", { timeout: 60_000 }, async () => {
-  const sites = ["uber", "wikipedia", "google"];
+  const sites = ["uber", "wikipedia", "google", "instacart", "craigslist"];
   const { stdout } = await runTwins(await twinOrigin(), { sites, run: "labels", browse: true });
   const report: unknown = JSON.parse(stdout);
   expect(report).toMatchObject({ run: "labels", verified: sites });
