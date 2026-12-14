@@ -1,4 +1,4 @@
-import { chmodSync, copyFileSync, symlinkSync } from "node:fs";
+import { chmodSync, copyFileSync, realpathSync, symlinkSync } from "node:fs";
 import { join } from "node:path";
 
 export function fixtureAgents(home) {
@@ -9,5 +9,5 @@ export function fixtureAgents(home) {
     copyFileSync(new URL("./.shared/gtm/fixtures/agent-fixture.mjs", import.meta.url), command);
     chmodSync(command, 0o700);
   }
-  return { binaries, env: { PATH: home, HOME: home, TMPDIR: home, AUTOGTM_CODEX: join(home, "codex") } };
+  return { binaries, env: { PATH: home, HOME: home, TMPDIR: realpathSync(home), AUTOGTM_CODEX: join(home, "codex") } };
 }
