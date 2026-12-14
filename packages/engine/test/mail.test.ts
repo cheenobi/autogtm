@@ -235,6 +235,7 @@ test("reads a direct reply once, skips attachments and quoted copy, and binds th
   service.messages.push(reply);
   const { replies, review } = await record();
   expect(review).toEqual([]);
+  expect(run("inbox-import",{})).toMatchObject({ total:0, items:[] });
   expect(replies).toMatchObject([{ from: target, actionId: "invite", body: "Yes, let's meet.\n\nOn Mon, Studio wrote:\n> Reply STOP to opt out." }]);
   expect(await record()).toEqual({ replies, review });
   expect(tables.replies.list()).toMatchObject([{ type: "positive", human: true }]);
@@ -296,6 +297,8 @@ test("follows a recipient's replies back to Sent in reverse order and honors a d
   service.messages.reverse();
   expect(await poll()).toEqual(result);
   expect(tables.replies.list()).toEqual(result.replies);
+  expect(tables.replies.list().map(row => row.origin)).toEqual(["gmail","gmail","gmail","gmail"]);
+  expect(run("status",{})).toMatchObject({ totals:{ humanReplySources:{ gmail:0, simulated:4 } } });
   expect(workspace.store.verify()).toEqual(audit);
 });
 
@@ -326,6 +329,7 @@ test("keeps a private orphan out of reply counts until the missing parent verifi
 
 // spec/engine/index.md, "Story: Attribute replies and honor opt-outs"
 // spec/engine/index.md, "Story: Review an action before release"
+// spec/engine/index.md, "Count each reached recipient once"
 test("two confirmed actions in the same thread share a single unresolved review", async () => {
   const { workspace, service, thread, run, poll, path, tables } = await inbox();
   service.messages.push(incoming(thread, "first", "Yes"));
@@ -351,6 +355,11 @@ test("two confirmed actions in the same thread share a single unresolved review"
   expect(await followup()).toMatchObject({ replies: [{ actionId: id }], review: ["orphan"] });
   expect(mailReviews(workspace, product)).toHaveLength(1);
   expect(workspace.store.verify()).toEqual(audit);
+  expect(run("status", {})).toMatchObject({ totals: { delivered:1, replies:1, positive:1, humanReplies:2,
+    humanReplySources:{ simulated:2, gmail:0 } } });
+  const failure = { id:"late-failure", actionId:id, from:target, body:"Undeliverable" };
+  expect(run("reply",failure)).toMatchObject({type:"bounce",human:false});
+  expect(run("status", {})).toMatchObject({totals:{delivered:1,replies:1,bounced:0,humanReplies:1}});
 });
 
 // spec/engine/index.md, "Story: Attribute replies and honor opt-outs"
@@ -756,4 +765,123 @@ test("reopens a human conversation for a later question even at the same instant
   await receive("last", "STOP");
   expect(replies()).toHaveLength(0);
   expect(run("contacts", {})).toMatchObject([{ suppressed: true }]);
+});
+
+// spec/engine/index.md, "Put safety and receipts first in a read-only operator queue"
+// spec/engine/index.md, "Story: Attribute replies and honor opt-outs"
+// spec/engine/index.md, "Story: Review an action before release"
+test.each(["confirmed","cancelled"])("allows one answer per matched inbound through a %s receipt and concurrent private alternatives", async outcome => {
+  const { workspace, service, thread, tables, poll, run } = await inbox();
+  run("advance", { milliseconds: 1 });
+  const receive = async (id: string, body: string, extra: Record<string,string> = {}) => {
+    service.messages.push(incoming(thread, id, body, extra));
+    await poll();
+  };
+  const prepare = (id: string) => {
+    run("draft", { ...proposal, id, kind:"reply", parent:proposal.id, subject:"Re: " + subject });
+    return { id, fingerprint:tables.actions.get(id).fingerprint, reviewer:"Operator" };
+  };
+  const reminder = () => agenda(workspace, product, { group:"contacts" }).items.filter(item => item.reason === "reply");
+  const check = (id: string, result: string, evidence: string) =>
+    run("reconcile", { id, outcome:result, evidence, reviewer:"Operator" });
+  const release = (choice: ReturnType<typeof prepare>) => workspace.store.transaction(() =>
+    reserve(tables, product, choice.id, workspace.now(), choice.fingerprint));
+  await receive("bot", "Out of office", { "Auto-Submitted":"auto-replied" });
+  expect(() => prepare("premature")).toThrow("matched human");
+  await receive("question", "Yes, can I bring a colleague?");
+  const unused = prepare("unused");
+  const preferred = prepare("proposed");
+  const rival = prepare("alternative");
+  run("approve", unused);
+  const guard = () => {
+    const before = workspace.store.verify();
+    expect(() => run("approve", rival)).toThrow(/existing answer/u);
+    expect(() => release(rival)).toThrow(/existing answer/u);
+    expect(() => prepare("another")).toThrow(/existing answer/u);
+    expect(workspace.store.verify()).toEqual(before);
+  };
+  guard();
+  expect(agenda(workspace, product).items.filter(item => item.reason === "reply-changed")).toHaveLength(2);
+  check(unused.id, "cancelled", "Discarded before reservation.");
+  run("approve", preferred);
+  expect(release(preferred).state.phase).toBe("Reserved");
+  guard();
+  check(preferred.id, "uncertain", "Delivery status unknown.");
+  expect(reminder()).toHaveLength(1);
+  guard();
+  expect(() => run("reconcile", { id:preferred.id, outcome:"cancelled", evidence:"Unknown" })).toThrow("reviewer");
+  guard();
+  if (outcome === "cancelled") {
+    check(preferred.id, outcome, "Operator verified this message was never submitted.");
+    expect(reminder()).toHaveLength(1);
+    run("approve", rival);
+    expect(release(rival).state.phase).toBe("Reserved");
+    check(rival.id, "confirmed", "sent-alternative");
+  } else {
+    check(preferred.id, outcome, "sent-proposed");
+    guard();
+  }
+  expect(reminder()).toHaveLength(0);
+  await poll();
+  expect(() => prepare("duplicate")).toThrow(/existing answer/u);
+  await receive("more", "Can we review the dates?");
+  expect(reminder()).toHaveLength(1);
+  const next = prepare("next");
+  run("approve", next);
+  expect(release(next).state.phase).toBe("Reserved");
+  check(next.id, "confirmed", "sent-next");
+  expect(reminder()).toHaveLength(0);
+  expect(tables.actions.list().filter(row => row.packet.kind === "reply" && row.state.phase === "Confirmed")).toHaveLength(2);
+  expect(tables.actions.find("duplicate")).toBeUndefined();
+  expect(service.drafts).toHaveLength(1);
+});
+
+// spec/engine/index.md, "Put safety and receipts first in a read-only operator queue"
+// spec/engine/index.md, "Story: Review an action before release"
+// spec/engine/index.md, "Story: Attribute replies and honor opt-outs"
+test("keeps ownership on one inbound message even when a later question precedes cancellation of an old approval", async () => {
+  const { workspace, service, thread, tables, poll, run, claim } = await inbox();
+  run("advance",{milliseconds:1});
+  const draft = (id: string) => run("draft", { ...proposal, id, kind:"reply", parent:proposal.id, subject:"Re: " + subject });
+  service.messages.push(incoming(thread,"first","Yes, please send dates."));
+  await poll();
+  draft("initial");
+  const old = tables.actions.get("initial");
+  run("approve",{id:"initial",fingerprint:old.fingerprint,reviewer:"Operator"});
+  service.messages.push(incoming(thread,"second","Could you include prices too?"));
+  await poll();
+  draft("updated");
+  expect(claim("updated").state.phase).toBe("Reserved");
+  expect(() => workspace.store.transaction(() => reserve(tables,product,"initial",workspace.now(),old.fingerprint)))
+    .toThrow(/newer human/u);
+  run("reconcile",{id:"updated",outcome:"confirmed",reviewer:"Operator",evidence:"sent-combined"});
+  expect(agenda(workspace,product,{group:"contacts"}).items.some(item => item.reason === "reply")).toBe(false);
+  expect(() => draft("extra")).toThrow(/existing answer/u);
+  service.messages.push(incoming(thread,"third","Is there a morning session?"),incoming(thread,"stop","STOP"));
+  await poll();
+  expect(() => draft("after-stop")).toThrow(/uppressed/u);
+  expect(tables.actions.find("after-stop")).toBeUndefined();
+});
+
+// spec/engine/index.md, "Suppression follows the recipient across products and channels"
+// spec/engine/marketingPolicy.md, "Story: Send Gmail from a device"
+test("a Gmail minor disclosure keeps suppression separate from verified campaign opt-outs", async () => {
+  const { workspace, service, thread, tables, run, poll } = await inbox();
+  const parent = {"In-Reply-To":"<missing@market.example>"};
+  const body = "I'm 16. I reported you for spam. STOP.";
+  service.messages.push(incoming(thread,"orphan","STOP",parent),incoming(thread,"unbound",body,parent));
+  expect(await poll()).toEqual({replies:[],review:["orphan","unbound"]});
+  expect(tables.suppressed.list()).toMatchObject([{reason:"minor"},{reason:"minor"}]);
+  expect(run("campaign-health",{campaign:proposal.campaign})).toMatchObject({stoppedCount:0});
+  expect(agenda(workspace,product).optOutRequests).toBe(0);
+  service.messages.push(incoming(thread,"direct",body));
+  const result = await poll();
+  expect(result.replies).toMatchObject([{origin:"gmail",type:"minor",minorOptOut:true,human:false}]);
+  expect(run("campaign-health",{campaign:proposal.campaign})).toMatchObject({stoppedCount:1});
+  expect(agenda(workspace,product).optOutRequests).toBe(1);
+  expect(run("status",{})).toMatchObject({totals:{replies:0,humanReplies:0,stopped:1}});
+  const snapshot = workspace.store.verify();
+  expect(await poll()).toEqual(result);
+  expect(workspace.store.verify()).toEqual(snapshot);
+  expect(JSON.stringify([result,mailReviews(workspace,product),tables.replies.list(),run("audit",{})])).not.toContain(body);
 });

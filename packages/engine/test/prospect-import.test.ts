@@ -8,6 +8,7 @@ import { agenda } from "../src/agenda.ts";
 import { day } from "../src/contacts.ts";
 import { reserve } from "../src/dispatch.ts";
 import { Workspace } from "../src/engine.ts";
+import { marketMap } from "../src/market-map.ts";
 import { prospectImport } from "../src/prospect-import.ts";
 import { prospect } from "../src/records.ts";
 import { roster } from "../src/roster.ts";
@@ -500,4 +501,490 @@ test("restores historical CSV origin from the audited insertion without treating
   const change = {brief:{...brief,exclusions:["unknown.example"]},reason:"Hold unknown employers"};
   command("brief-review",{...change,reviewer,...previewOf(command("brief-review",change))});
   expect(() => consent()).toThrow("Excluded by brief");
+});
+
+const pilot = { id:"pilot", campaign:campaign.id, channels:["email"], audience:"Venue operators",
+  hypothesis:"Invite a pilot", successMetric:"activation" };
+const correction = (id:string) => ({ operation:"audience", id, segment:pilot.id, campaign:pilot.campaign, adultConfirmed:true });
+
+function configure(w: Workspace, exclusions: string[] = []) {
+  const { brief } = w.tables(productId).products.get(productId);
+  const change = { brief:{ ...brief, audiences:[pilot], exclusions:[...(brief.exclusions ?? []), ...exclusions] },
+    reason:"Review the selected pilot segment and exclusions" };
+  const preview = previewOf(w.run(productId,"brief-review",change));
+  w.run(productId,"brief-review",{...change,...preview,reviewer});
+}
+
+// spec/engine/index.md, "Import a reviewed list of professional contacts"
+// spec/engine/index.md, "Keep professional research separate from permission"
+// spec/engine/index.md, "Test several audience hypotheses for the same product"
+test("checks a scoped roster and the selected CSV rows against exact IDs while leaving other segments filtered", () => {
+  const { w, run, tables, csvFile } = setup();
+  configure(w);
+  const filters = { roles:["buyer"] };
+  const refused = run({filters});
+  expect(refused.canCommit).toBe(false);
+  expect(refused.rows[0].status).toBe("invalid");
+  expect(refused.rows[0].reason).toContain("audience ID");
+  expect(() => run({filters,preview:refused.preview,reviewer})).toThrow("holds");
+  expect(roster(w, productId, [JSON.parse(example("prospect.json"))])).toMatchObject({canCommit:false,rows:[{status:"invalid"}]});
+  expect(tables.contacts.list()).toEqual([]);
+  writeFileSync(csvFile,sample.replaceAll("Independent venues","Pilot"));
+  expect(run({filters}).canCommit).toBe(false);
+  writeFileSync(csvFile,sample.replaceAll("Independent venues",pilot.id));
+  const result = run({filters});
+  expect(result.rows.map(item => item.status)).toEqual(["new","filtered","filtered","duplicate"]);
+  expect(run({filters,preview:result.preview,reviewer})).toMatchObject({committed:true,added:1});
+  const [row] = tables.contacts.list();
+  expect(row).toMatchObject({segment:pilot.id,basis:"research",fit:{audience:false}});
+  expect(() => w.run(productId,"contact-review",correction(row.id))).toThrow("unmapped");
+  expect(tables.permissions.list()).toEqual([]);
+  expect(tables.actions.list()).toEqual([]);
+});
+
+// spec/engine/index.md, "Keep professional research separate from permission"
+// spec/engine/index.md, "Unknown fit earns no credit and evidence comes before outreach"
+// spec/engine/index.md, "Story: Review an action before release"
+// spec/engine/index.md, "Story: Coordinate parallel agents"
+test("repairs only an unused, unmapped CSV contact after a separate exact review and rechecks fit before any message", () => {
+  const { w, tables, command, person, review, decide, consent, message, approve } = buyer();
+  configure(w);
+  const value = correction(person.id);
+  const privateQueue = () => agenda(w,productId,{group:"contacts"}).items;
+  expect(privateQueue()).toMatchObject([{reason:"audience-review",next:{command:"contacts",detail:{command:"contact-review"}}}]);
+  expect(JSON.stringify(privateQueue())).not.toMatch(/cornerarts|Independent venues|demo-lia/u);
+  const before = w.store.verify();
+  const first = previewOf(review(value));
+  expect(() => review({...value,segment:"Pilot"})).toThrow("unmapped");
+  expect(() => review({...value,campaign:"another"})).toThrow("unmapped");
+  expect(() => review({...value,adultConfirmed:false})).toThrow();
+  expect(() => review({...value,...first})).toThrow("reviewer");
+  expect(w.store.verify()).toEqual(before);
+  configure(w, ["Closed theatres"]);
+  expect(() => review({...value,...first,reviewer})).toThrow("Stale");
+  const second = previewOf(review(value));
+  consent();
+  expect(() => review({...value,...second,reviewer})).toThrow("Stale");
+  const previous = tables.permissions.get(person.id);
+  const exact = { ...value, ...previewOf(review(value)), reviewer };
+  expect(review(exact)).toMatchObject({ committed:true, previous:{segment:person.segment},
+    proposed:{segment:pilot.id,campaign:campaign.id,fit:{audience:false}}, permissionChanged:false, needsFitReview:true });
+  expect(tables.permissions.get(person.id)).toEqual(previous);
+  const repaired = tables.contacts.get(person.id);
+  expect(repaired).toMatchObject({id:person.id,segment:pilot.id,csvOrigin:person.csvOrigin,profiles:person.profiles,
+    sources:person.sources,scope:{campaign:campaign.id},audienceRepair:{preview:exact.preview}});
+  expect(() => review(exact)).toThrow("unmapped");
+  expect(privateQueue().map(item => item.reason)).toEqual(["fit-review"]);
+  expect(() => command("draft", message)).toThrow("Contact fit");
+  const proof = decide();
+  review(proof);
+  command("draft", message);
+  const reserved = approve(message.id)();
+  expect(reserved.packet.fitHash).toBe(proof.preview);
+  expect(reserved.state.phase).toBe("Reserved");
+  expect(reserved.packet.amountCents).toBeUndefined();
+});
+
+// spec/engine/index.md, "Keep professional research separate from permission"
+// spec/engine/index.md, "Story: Freeze and isolate products"
+test("never treats existing manual fit or broad consent as evidence for a repaired audience and keeps prior exclusions", () => {
+  const { w, tables } = setup();
+  configure(w);
+  const command = (name:string, value:unknown) => w.run(productId,name,value);
+  const person = S.decodeUnknownSync(prospect)(JSON.parse(example("prospect.json")));
+  const forged = { ...person, audienceRepair:{ priorSegmentHash:"fake", preview:"forged", reviewerHash:"operator", at:w.now() } };
+  expect(() => command("contact", forged)).toThrow("audienceRepair");
+  expect(roster(w,productId,[forged]).canCommit).toBe(false);
+  command("contact",person);
+  command("account", JSON.parse(example("account.json")));
+  const review = (value:unknown) => command("contact-review",value);
+  const exact = (value:object) => ({ ...value, ...previewOf(review(value)), reviewer });
+  const selection = correction(person.id);
+  review(exact(selection));
+  expect(tables.contacts.get(person.id)).toMatchObject({basis:person.basis, permission:person.permission, sources:person.sources,
+    profiles:person.profiles, fit:{...person.fit,audience:false}});
+  const message = { id:"invite", contactId:person.id, kind:"message", channel:"email", accountId:campaign.accountId,
+    campaign:pilot.campaign, source:person.sources[0], subject:"A venue pilot", body:"Please review this outline." };
+  expect(() => command("draft",message)).toThrow("corrected campaign");
+  const permission = {id:person.id,adultConfirmed:true,basis:"consent",source:person.sources[0],permission:"Requested this pilot"};
+  expect(() => review(permission)).toThrow("corrected campaign");
+  review(exact({...permission,scope:{channel:"email",campaign:pilot.campaign}}));
+  expect(() => command("draft",message)).toThrow("Contact fit");
+  configure(w, [person.segment.toUpperCase()]);
+  expect(agenda(w,productId).restricted).toBe(1);
+  expect(() => command("draft", message)).toThrow("Excluded by brief");
+  expect(tables.actions.list()).toEqual([]);
+});
+
+// spec/engine/index.md, "Keep professional research separate from permission"
+// spec/engine/index.md, "Story: Freeze and isolate products"
+// spec/engine/index.md, "Story: Coordinate parallel agents"
+test("preserves history and holds incompatible, suppressed and paused corrections", () => {
+  const { w, tables } = setup();
+  const person = S.decodeUnknownSync(prospect)(JSON.parse(example("prospect.json")));
+  const command = (name:string, value:unknown) => w.run(productId,name,value);
+  command("account", JSON.parse(example("account.json")));
+  command("contact",person);
+  command("draft",{id:"legacy",accountId:campaign.accountId,contactId:person.id,kind:"message",channel:"email",campaign:"before",
+    source:person.sources[0],subject:"Visit",body:"Would a walk work?"});
+  configure(w);
+  const review = (value:unknown) => command("contact-review",value);
+  expect(() => review(correction(person.id))).toThrow("prior activity");
+  expect(agenda(w,productId).items.some(item => item.reason === "audience-held")).toBe(true);
+  const add = (id:string, fields = {}) => command("contact",{...person,id,profiles:{email:id+"@market.example"},...fields});
+  add("conflict",{scope:{channel:"email",campaign:"unrelated"}});
+  expect(() => review(correction("conflict"))).toThrow("conflicting scope");
+  add("blocked");
+  add("held");
+  const commit = (id:string) => ({...correction(id),...previewOf(review(correction(id))),reviewer});
+  const blocked = commit("blocked");
+  command("stop",{contactId:"blocked",reason:"Withdrawn"});
+  expect(() => review(blocked)).toThrow("unrestricted");
+  const held = commit("held");
+  command("lockdown",{reviewer,reason:"Investigate consent"});
+  expect(() => review(held)).toThrow("unrestricted");
+  expect(tables.contacts.list().every(row => row.segment === person.segment && !row.audienceRepair)).toBe(true);
+  expect(agenda(w,productId).items.some(item => item.reason.startsWith("audience-"))).toBe(false);
+});
+
+const employerSample = S.decodeUnknownSync(S.Struct({
+  employerReview:S.Struct({
+    rehearsalCsv:S.String, rehearsal:S.Struct({url:S.String,html:S.String}),
+    example:S.Struct({operation:S.Literal("employer"),id:S.String,adultConfirmed:S.Literal(true),employerDomain:S.String,
+      source:S.Struct({url:S.String,observedOn:S.String,claim:S.String})}),
+  }),
+}))(JSON.parse(readFileSync(new URL("../../../resources/prospect-import.json",import.meta.url),"utf8"))).employerReview;
+const linkedCsv = employerSample.rehearsalCsv;
+const recruiterOnly = {roles:["recruiter"]};
+const verifyNote = "Verified the fictional organization and checked professional affiliation independently.";
+
+function employerCase(csv = linkedCsv) {
+  const context = setup(csv);
+  const {w,run,tables} = context;
+  const execute = (name:string, value:unknown) => w.run(productId,name,value);
+  execute("advance",{milliseconds:0});
+  const preview = run({filters:recruiterOnly}).preview;
+  const approval = {filters:recruiterOnly,preview,reviewer};
+  expect(run(approval).added).toBe(1);
+  const [row] = tables.contacts.list();
+  expect(row.csvOrigin).toEqual({receipt:preview});
+  const observedOn = new Date(w.now()).toISOString().slice(0,10);
+  const request = {...employerSample.example,id:row.id,source:{...employerSample.example.source,observedOn}};
+  const review = (value:unknown) => execute("contact-review",value);
+  const attest = () => execute("attest",{...citation(review(request)).required,reviewer,note:verifyNote});
+  const approve = () => {
+    attest();
+    return {...request,...previewOf(review(request)),reviewer};
+  };
+  const exclude = (term:string) => {
+    const {brief} = tables.products.get(productId);
+    const change = {brief:{...brief,exclusions:[...(brief.exclusions ?? []),term]},reason:"Respect an additional restriction"};
+    execute("brief-review",{...change,...previewOf(execute("brief-review",change)),reviewer});
+  };
+  return {...context,execute,row,request,review,approve,attest,approval,exclude};
+}
+
+// spec/engine/index.md, "Shortlist companies from current first-party observations"
+// spec/engine/index.md, "Import a reviewed list of professional contacts"
+test("counts only the independently reviewed employer for a directory lead, even after adding other routes",
+  {timeout:90_000}, async () => {
+    const directory = "https://directory.example/speakers";
+    const {w,row,review,approve,tables,execute} = employerCase(linkedCsv.replace("https://soundmap.example/careers",directory));
+    expect(row.sources).toEqual([directory]);
+    const query = { segment:row.segment, goal:"Book a venue pilot", markets:["Brooklyn"], titles:["Recruiting lead"],
+      companies:["soundmap.example","directory.example","agency.example","jobs.soundmap.example"].map(domain => ({ name:row.company, domain })) };
+    const map = () => marketMap(w,productId,query);
+    const empty = { total:0, inSegment:0, byRole:[] };
+    const member = { total:1, inSegment:1, byRole:[{ role:"recruiter", count:1 }] };
+    expect(map().companies.map(company => company.crm)).toEqual([empty,empty,empty,empty]);
+    await w.research(productId,employerSample.rehearsal);
+    const approval = approve();
+    expect(map().rollup.existingContacts).toBe(0);
+    expect(review(approval)).toMatchObject({committed:true,permissionChanged:false});
+    const before = w.store.verify();
+    const mapped = map();
+    expect(mapped.companies.map(company => company.crm)).toEqual([member,empty,empty,empty]);
+    expect(mapped.rollup).toMatchObject({existingContacts:1,segmentContacts:1});
+    const alias = {name:row.company,domain:"WWW.SOUNDMAP.EXAMPLE"};
+    expect(marketMap(w,productId,{...query,companies:[alias]}).companies[0].crm).toEqual(member);
+    expect(() => marketMap(w,productId,{...query,companies:[alias,...query.companies]})).toThrow("one company domain");
+    expect(marketMap(w,productId,{...query,companies:[{...alias,name:"Unrelated business"}]}).rollup.existingContacts).toBe(0);
+    expect(marketMap(w,productId,{...query,segment:"Other teams"}).rollup).toMatchObject({existingContacts:1,segmentContacts:0});
+    expect(w.store.verify()).toEqual(before);
+    expect(tables.permissions.list()).toEqual([]);
+    const consent = {id:row.id,adultConfirmed:true,source:"https://agency.example/profile",basis:"consent",
+      permission:"Asked to use an agency address",profiles:{email:"sam@agency.example"},scope:{channel:"email",campaign:"pilot"}};
+    expect(review({...consent,...previewOf(review(consent)),reviewer})).toMatchObject({committed:true});
+    expect(tables.contacts.get(row.id)).toMatchObject({profiles:consent.profiles,csvOrigin:{employerDomain:"soundmap.example"}});
+    expect(map()).toEqual(mapped);
+    expect(JSON.stringify(mapped)).not.toMatch(/sam-west-fixture|Sam West|demo-sam|linkedin\.com|csvOrigin|receipt|employerReview|@agency/iu);
+    execute("stop",{contactId:row.id,reason:"Do not contact"});
+    expect(map().companies.map(company => company.crm)).toEqual([empty,empty,empty,empty]);
+    expect(map().rollup).toMatchObject({existingContacts:0,segmentContacts:0});
+    expect(tables.actions.list()).toEqual([]);
+  },
+);
+
+// spec/engine/index.md, "Shortlist companies from current first-party observations"
+// spec/engine/index.md, "Import a reviewed list of professional contacts"
+test("counts a domain supplied at import and drops that membership after a brief exclusion", () => {
+  const { w,run,tables } = setup(sample.replace("https://soundmap.example/careers","https://directory.example/team"));
+  const preview = run({filters:recruiterOnly}).preview;
+  expect(run({filters:recruiterOnly,preview,reviewer}).added).toBe(1);
+  const [row] = tables.contacts.list();
+  expect(row.csvOrigin?.employerDomain).toBe("soundmap.example");
+  const map = () => marketMap(w,productId,{segment:row.segment,goal:"Book a venue pilot",markets:["Queens"],titles:["Director"],
+    companies:["directory.example","soundmap.example"].map(domain => ({name:row.company,domain}))});
+  expect(map().companies.map(company => company.crm.total)).toEqual([0,1]);
+  const { brief } = tables.products.get(productId);
+  const change = {brief:{ ...brief, exclusions:[...(brief.exclusions ?? []),"@www.soundmap.example"] },reason:"Respect a restriction"};
+  w.run(productId,"brief-review",{...change,...previewOf(w.run(productId,"brief-review",change)),reviewer});
+  expect(map().rollup).toMatchObject({existingContacts:0,segmentContacts:0});
+  expect(map().companies[1]).toMatchObject({decision:"excluded",apolloSearch:null,profiles:[]});
+  expect(tables.actions.list()).toEqual([]);
+});
+
+// spec/engine/index.md, "Import a reviewed list of professional contacts"
+// spec/engine/index.md, "Story: Research markets"
+// spec/engine/index.md, "Story: Coordinate parallel agents"
+// spec/engine/index.md, "Put safety and receipts first in a read-only operator queue"
+test("verifies a missing LinkedIn employer across reopen without importing a new person, sharing the decision or granting permission",
+  {timeout:90_000}, async () => {
+    const {w,db,csvFile,tables,run,request,review,approval,exclude,row,approve} = employerCase();
+    writeFileSync(csvFile,sample);
+    const repeated = run({filters:recruiterOnly});
+    expect(repeated.rows[1].status).toBe("conflict");
+    expect(repeated.rows[1].reason).toContain("contact-review");
+    expect(repeated.canCommit).toBe(false);
+    const reminders = () => agenda(w,productId,{group:"contacts"});
+    expect(reminders().items.some(item => item.reason === "employer-review")).toBe(false);
+    exclude("unrelated.example");
+    const held = w.store.verify();
+    const queue = reminders();
+    expect(queue).toMatchObject({ restricted:1, total:1,
+      blockers:[{reason:"employer-review",group:"contacts",count:1}],
+      items:[{reason:"employer-review",blocked:true,next:{command:"contacts",input:{},pointer:"/0",
+        detail:{command:"contact-review",fields:["operation","id","adultConfirmed","employerDomain","source"]}}}] });
+    expect(w.run(productId,"contacts",{})).toMatchObject([{id:row.id,basis:"research"}]);
+    expect(JSON.stringify(queue)).not.toMatch(/demo-sam|sam-west-fixture|linkedin\.com|Sam West|Sound Map|soundmap\.example|csv-|https:|@/iu);
+    expect(w.store.verify()).toEqual(held);
+    const consent = {id:row.id,adultConfirmed:true,source:row.sources[0],basis:"consent",permission:"Asked for a pilot",
+      scope:{channel:"linkedin",campaign:"recruiter"}};
+    expect(() => review(consent)).toThrow("Excluded by brief");
+    expect(() => review(request)).toThrow(/observation/u);
+    await w.research(productId,employerSample.rehearsal);
+    const before = w.store.verify();
+    const first = review(request);
+    expect(first).toMatchObject({operation:"employer",canCommit:false,committed:false,preview:null,permissionChanged:false,
+      needsFitReview:true,proposed:{score:5,employerDomain:"soundmap.example"}});
+    expect(JSON.stringify(first)).not.toMatch(/demo-sam|sam-west-fixture|linkedin\.com|Sam West/u);
+    expect(() => review({...request,reviewer,preview:approval.preview})).toThrow("attestation");
+    expect(w.store.verify()).toEqual(before);
+    const approved = approve();
+    const second = new Workspace(db);
+    try {
+      expect(second.run(productId,"contact-review",approved)).toMatchObject({committed:true,preview:approved.preview});
+    } finally { second.close(); }
+    const verified = tables.contacts.get(row.id);
+    expect(verified).toMatchObject({company:row.company,profiles:row.profiles,sources:row.sources,role:row.role,
+      csvOrigin:{receipt:approval.preview,employerDomain:"soundmap.example"},employerReview:{preview:approved.preview},
+      basis:"research",fit:row.fit,score:row.score});
+    expect(reminders().restricted).toBe(0);
+    expect(reminders().items.map(item => item.reason).sort()).toEqual(["fit-review","permission"]);
+    expect(review(consent)).toMatchObject({committed:false});
+    expect(() => review(approved)).toThrow("Only a missing employer");
+    expect(run({filters:recruiterOnly}).rows[1].status).toBe("duplicate");
+    writeFileSync(csvFile,linkedCsv);
+    expect(run(approval)).toMatchObject({replay:true,added:0});
+    expect(tables.contacts.list()).toEqual([verified]);
+    expect(tables.permissions.list()).toEqual([]);
+    expect(tables.actions.list()).toEqual([]);
+    exclude("@www.soundmap.example");
+    expect(reminders()).toMatchObject({restricted:1,total:0});
+    expect(() => review(consent)).toThrow("Excluded by brief");
+    const {prompt} = w.claim(productId,{agent:"market-analyst"});
+    expect(prompt).not.toContain(citation(first).required.claim);
+    expect(prompt).not.toMatch(/Private employer verification|sam-west-fixture|demo-sam/u);
+    expect(tables.contacts.get(row.id).csvOrigin).toEqual(verified.csvOrigin);
+  },
+);
+
+// spec/engine/index.md, "Import a reviewed list of professional contacts"
+// spec/engine/index.md, "Unknown fit earns no credit and evidence comes before outreach"
+// spec/engine/index.md, "Story: Review an action before release"
+test("restores an audited early CSV origin, retains consent and requires new fit and new message approval after employer review",
+  {timeout:90_000}, async () => {
+    const {w,tables,command,review,decide,consent,person,message,approve} = buyer();
+    const restored = {...person};
+    delete restored.csvOrigin;
+    w.store.transaction(() => tables.contacts.put(person.id,restored,w.now(),"prior schema"));
+    expect(tables.contacts.get(person.id).csvOrigin).toEqual({receipt:person.csvOrigin?.receipt});
+    consent();
+    review(decide());
+    command("draft",message);
+    const prior = approve(message.id);
+    const {scope,permission,fitReview,profiles,sources} = tables.contacts.get(person.id);
+    const originalPermission = tables.permissions.get(person.id);
+    const observedOn = new Date(w.now()).toISOString().slice(0,10);
+    const source = {url:"https://cornerarts.example/company",claim:person.company,observedOn};
+    const value = {operation:"employer",id:person.id,adultConfirmed:true,employerDomain:"cornerarts.example",source};
+    expect(() => review({...value,employerDomain:"another.example",source:{...source,url:"https://another.example/"}}))
+      .toThrow("work address");
+    await w.research(productId,{url:source.url,html:"<h1>Corner Arts, Inc.</h1><p>A fictional arts venue.</p>"});
+    const {required} = citation(review(value));
+    command("attest",{...required,reviewer,note:verifyNote});
+    const held = {...value,...previewOf(review(value)),reviewer};
+    expect(review(held)).toMatchObject({committed:true,heldMessages:1,needsFitReview:true,permissionChanged:false});
+    const updated = tables.contacts.get(person.id);
+    expect(updated).toMatchObject({permission,scope,sources,profiles,basis:"consent",score:person.score,fit:person.fit,
+      csvOrigin:{receipt:person.csvOrigin?.receipt,employerDomain:"cornerarts.example"}});
+    expect(updated.fitReview).toBeUndefined();
+    expect(tables.permissions.get(person.id)).toEqual(originalPermission);
+    expect(() => prior()).toThrow("Contact fit");
+    const fresh = decide();
+    expect(fresh.preview).not.toBe(fitReview?.preview);
+    review(fresh);
+    expect(() => prior()).toThrow("Contact fit");
+    command("draft",{...message,id:"rechecked"});
+    expect(approve("rechecked")().state.phase).toBe("Reserved");
+    expect(tables.actions.get(message.id).state.phase).toBe("Approved");
+  },
+);
+
+
+// spec/engine/index.md, "Import a reviewed list of professional contacts"
+// spec/engine/index.md, "Story: Research markets"
+test("rejects stale, substituted and unverified employer decisions, including a refreshed identical page at the same clock time",
+  {timeout:90_000}, async () => {
+    const {w,execute,row,tables,request,review,attest,approve,exclude} = employerCase();
+    const {url,observedOn} = request.source;
+    await w.research(productId,employerSample.rehearsal);
+    const first = approve();
+    const before = w.store.verify();
+    for (const change of [{adultConfirmed:false},{reviewer:"=not-an-operator"},{basis:"consent"},
+      {profiles:{email:"other@example.org"}},{source:{...request.source,claim:"About a different business"}},
+      {source:{...request.source,observedOn:"2001-01-01"}},{source:{...request.source,url:url+"?user=private"}},
+      {employerDomain:"elsewhere.example"},{employerDomain:"www.soundmap.example"}]) {
+      expect(() => review({...first,...change})).toThrow();
+    }
+    for (const host of ["localhost","forms.gle","foo.github.io","gmail.com","www.linkedin.com","apollo.io","craigslist.org"]) {
+      expect(() => review({...first,employerDomain:host,source:{...request.source,url:"https://"+host+"/about"}})).toThrow("direct public");
+    }
+    expect(() => review({...request,preview:first.preview})).toThrow("reviewer");
+    expect(w.store.verify()).toEqual(before);
+    attest();
+    expect(() => review(first)).toThrow("Stale employer");
+    const repeated = {...request,...previewOf(review(request)),reviewer};
+    await w.research(productId,employerSample.rehearsal);
+    expect(review(request)).toMatchObject({canCommit:false,preview:null});
+    expect(() => review(repeated)).toThrow("Stale employer");
+    const refreshed = approve();
+    exclude("unrelated.example");
+    expect(() => review(refreshed)).toThrow("Stale employer");
+    const eligible = approve();
+    execute("advance",{milliseconds:Date.parse(observedOn) + 30 * day - w.now() - 1});
+    expect(review(request)).toMatchObject({canCommit:true,preview:eligible.preview});
+    execute("advance",{milliseconds:1});
+    expect(() => review(eligible)).toThrow("fresh");
+    expect(tables.contacts.get(row.id)).toEqual(row);
+    expect(tables.permissions.list()).toEqual([]);
+    expect(tables.actions.list()).toEqual([]);
+  },
+);
+
+// spec/engine/index.md, "Import a reviewed list of professional contacts"
+// spec/engine/index.md, "Keep professional research separate from permission"
+// spec/engine/index.md, "Story: Freeze and isolate products"
+// spec/engine/index.md, "Put safety and receipts first in a read-only operator queue"
+test("holds suppressed aliases, erased records, paused reviews, excluded domains and previously excluded segments without disclosing a new route",
+  {timeout:90_000}, async () => {
+    const {w,row,request,review,execute,tables,approve,exclude} = employerCase();
+    const checks = (workspace:Workspace) => agenda(workspace,productId,{group:"contacts"}).items;
+    exclude("unrelated.example");
+    await w.research(productId,employerSample.rehearsal);
+    const pending = approve();
+    expect(checks(w)).toMatchObject([{reason:"employer-review",blocked:true}]);
+    execute("lockdown",{reviewer,reason:"Recheck employer"});
+    expect(checks(w)).toEqual([]);
+    expect(() => review(pending)).toThrow("pauses");
+    execute("unlock",{reviewer,reason:"Resume employer check"});
+    execute("pause",{reason:"Pause this launch"});
+    expect(checks(w)).toEqual([]);
+    expect(() => review(pending)).toThrow("pauses");
+    execute("resume",{reason:"Resume this launch"});
+    const {brief} = tables.products.get(productId);
+    w.create({brief:{...brief,id:"another"}});
+    const other = {...S.decodeUnknownSync(prospect)(row),id:"alias",profiles:{linkedin:"https://linkedin.com/in/SAM-WEST-FIXTURE"}};
+    w.run("another","contact",other);
+    w.run("another","stop",{contactId:"alias",reason:"Opted out on the other launch"});
+    expect(checks(w)).toEqual([]);
+    expect(() => review(pending)).toThrow("restrictions");
+    expect(tables.contacts.get(row.id)).toEqual(row);
+    execute("forget",{id:row.id});
+    expect(() => review(request)).toThrow();
+    expect(tables.contacts.list()).toEqual([]);
+    expect(tables.actions.list()).toEqual([]);
+    const excluded = employerCase();
+    excluded.exclude("@WWW.SOUNDMAP.EXAMPLE");
+    expect(() => excluded.review(excluded.request)).toThrow("exclusions");
+    const remapped = employerCase();
+    configure(remapped.w);
+    const value = correction(remapped.row.id);
+    remapped.review({...value,reviewer,...previewOf(remapped.review(value))});
+    remapped.exclude(remapped.row.segment);
+    remapped.exclude("unrelated.example");
+    expect(checks(remapped.w)).toEqual([]);
+    expect(() => remapped.review(remapped.request)).toThrow("exclusions");
+    expect(remapped.tables.contacts.get(remapped.row.id).csvOrigin).toEqual(remapped.row.csvOrigin);
+  },
+);
+
+// spec/engine/index.md, "Import a reviewed list of professional contacts"
+// spec/engine/index.md, "Story: Research markets"
+test("refuses conflicting canonical identity, crawler restrictions and operator-supplied HTML in a live ledger", {timeout:90_000}, async () => {
+  const {db,w,input,request,review,tables,row} = employerCase();
+  const {url,html} = employerSample.rehearsal;
+  for (const metadata of ['<link rel="canonical" href="https://different.example/about">','<meta name="robots" content="noindex">']) {
+    await w.research(productId,{url,html:metadata+html});
+    expect(() => review(request)).toThrow("fresh");
+  }
+  expect(tables.contacts.get(row.id).employerReview).toBeUndefined();
+  const live = new Workspace(db+".live",false);
+  try {
+    live.create(product);
+    const value = {...input,filters:recruiterOnly};
+    const {preview} = prospectImport(live,productId,value);
+    expect(prospectImport(live,productId,{...value,preview,reviewer}).added).toBe(1);
+    const [document] = await live.research(productId,{url,html});
+    expect(document).toMatchObject({origin:"document",usable:true});
+    const previous = live.store.verify();
+    expect(() => live.run(productId,"contact-review",request)).toThrow("fresh");
+    expect(live.store.verify()).toEqual(previous);
+    expect(live.tables(productId).contacts.get(row.id).employerReview).toBeUndefined();
+  } finally { live.close(); }
+});
+
+// spec/engine/index.md, "Import a reviewed list of professional contacts"
+// spec/engine/index.md, "Story: Review an action before release"
+test("a manual contact, a known employer or an unresolved delivery cannot be redirected by an employer correction", () => {
+  const {w,tables,review,person,command,consent,decide,message,approve} = buyer();
+  const source = {url:"https://cornerarts.example/",claim:person.company,observedOn:new Date(w.now()).toISOString().slice(0,10)};
+  const value = {operation:"employer",id:person.id,adultConfirmed:true,employerDomain:"cornerarts.example",source};
+  expect(() => review(value)).toThrow("Only a missing employer");
+  const manual = {...S.decodeUnknownSync(prospect)(person),id:"manual",profiles:{email:"unrelated@cornerarts.example"}};
+  command("contact",manual);
+  expect(() => review({...value,id:manual.id})).toThrow("Only a missing employer");
+  const forged = {...manual,id:"other",employerReview:{preview:"invented"}};
+  expect(() => command("contact",forged)).toThrow("employerReview");
+  expect(roster(w,productId,[forged]).canCommit).toBe(false);
+  const legacy = {...person};
+  delete legacy.csvOrigin;
+  w.store.transaction(() => tables.contacts.put(person.id,legacy,w.now(),"prior schema"));
+  consent();
+  review(decide());
+  command("draft",message);
+  expect(approve(message.id)().state.phase).toBe("Reserved");
+  const before = w.store.verify();
+  expect(() => review(value)).toThrow("outstanding delivery");
+  expect(w.store.verify()).toEqual(before);
 });

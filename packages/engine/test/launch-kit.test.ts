@@ -18,6 +18,7 @@ const file = fileURLToPath(new URL("../../../examples/launch/kit.json", import.m
 const sample = S.decodeUnknownSync(S.JsonObject)(JSON.parse(readFileSync(file, "utf8")));
 const preview = S.decodeUnknownSync(S.Struct({
   create: S.Struct({ brief, limits }),
+  crmSelection: S.Struct({ segment: id, campaign: id }),
   queue: S.Array(S.Struct({ id, role: S.String, title: S.String, channel: S.NullOr(id), dependsOn: S.Array(id), deliverables: S.Array(S.String) })),
   next: S.Struct({ claim: S.Struct({ command: S.Literal("claim"), product: id, input: S.Struct({ agent: id, audienceId: id, taskId: id }) }) }),
 }));
@@ -36,13 +37,15 @@ test("previews without a workspace, then creates the reviewed pilot and claims i
     expect(readdirSync(root)).toEqual([]);
     const { create, queue, next: { claim } } = result;
     const product = create.brief.id;
+    const { segment, campaign } = result.crmSelection;
+    expect(result.crmSelection).toEqual({ segment: "aud-19056bbbbc21", campaign: "pilot-19056bbbbc21" });
     expect(create.brief).toMatchObject({ motion: "product", name: sample.name, description: sample.offer,
       audience: sample.audience, markets: sample.markets, goals: [sample.goal], url: sample.url,
-      audiences: [{ id: "pilot", audience: sample.audience, channels: create.brief.channels, successMetric: "meeting" }] });
+      audiences: [{ id: segment, campaign, audience: sample.audience, channels: create.brief.channels, successMetric: "meeting" }] });
     expect(create.brief).not.toHaveProperty("evidence");
     expect(create.limits).toEqual({ turns: 50, sends: 0, perTask: 0, daily: 0, monthly: 0, armed: false,
       communityReads: 0, apolloDaily: 0, apolloMonthly: 0 });
-    expect(claim).toMatchObject({ product, input: { audienceId: "pilot", taskId: "pilot.evidence" } });
+    expect(claim).toMatchObject({ product, input: { audienceId: segment, taskId: segment + ".evidence" } });
     const session = (...args: string[]) => run("--db", db, ...args);
     const created: unknown = JSON.parse((await session("create", JSON.stringify(create))).stdout);
     expect(created).toMatchObject({ product: create, tasks: queue.length });
@@ -50,11 +53,11 @@ test("previews without a workspace, then creates the reviewed pilot and claims i
     expect(actual).toMatchObject(queue);
     const response = await session(claim.command, claim.product, JSON.stringify(claim.input));
     const assignment: unknown = JSON.parse(response.stdout);
-    expect(assignment).toMatchObject({ taskId: "pilot.evidence", deliverables: ["product-facts", "assumptions"] });
+    expect(assignment).toMatchObject({ taskId: segment + ".evidence", deliverables: ["product-facts", "assumptions"] });
     const w = new Workspace(db);
     try {
       const tables = w.tables(product);
-      expect(tables.tasks.list()).toMatchObject([{ id: "pilot.evidence", status: "leased" }]);
+      expect(tables.tasks.list()).toMatchObject([{ id: segment + ".evidence", status: "leased" }]);
       expect(tables.products.get(product).limits).toEqual(create.limits);
       for (const rows of [tables.research, tables.attestations, tables.accounts, tables.contacts,
         tables.permissions, tables.opportunities, tables.actions, tables.results]) expect(rows.list()).toEqual([]);
@@ -78,10 +81,11 @@ test.each([
   const { brief } = kit.create;
   expect(brief.audiences).toMatchObject([{ successMetric: measure, channels: brief.channels }]);
   expect(kit.review.proposedChannels).toContain(channel);
-  expect(kit.queue.map(row => row.id)).toContain("pilot." + task);
-  expect(kit.queue.at(-1)?.dependsOn).toContain("pilot.prepare-" + channel);
+  expect(kit.queue.map(row => row.id)).toContain(kit.crmSelection.segment + "." + task);
+  expect(kit.queue.at(-1)?.dependsOn).toContain(kit.crmSelection.segment + ".prepare-" + channel);
   const narrowed = launchKit({ ...sample, motion: mode, channels: ["research"] });
   expect(narrowed.create.brief.id).toBe(brief.id);
+  expect(narrowed.crmSelection).toEqual(kit.crmSelection);
   expect(narrowed.create.brief.audiences).toMatchObject([{ channels: ["research"], successMetric: "outcome" }]);
   expect(narrowed.queue.flatMap(row => row.channel ?? [])).toEqual(["research"]);
 });

@@ -1,7 +1,7 @@
 // spec/engine/index.md, "Story: Find open roles"
 // spec/engine/index.md, "A hiring step needs current watch evidence and never authorizes outreach"
 import { Schema as S } from "effect";
-import { freshObservation, hiringWatchReady, roleReviewBoard, watchSameOpening } from "../gen/engine.ts";
+import { freshObservation, hiringWatchReady, recruitingTerms, roleReviewBoard, watchSameOpening } from "../gen/engine.ts";
 import { day } from "./contacts.ts";
 import { publicJobLinks } from "./job-privacy.ts";
 import { fingerprint } from "./ledger.ts";
@@ -27,7 +27,7 @@ const posting = S.Struct({
   workplace: nullable, employment: nullable, country: nullable, fact: text, applicationDeadline: opt(nullable),
 });
 export const entry = S.Struct({ key: id, job: posting, matched: S.Boolean, excluded: opt(S.Boolean),
-  firstSeenAt: label, change: S.Literals(["new", "changed", "seen"]) });
+  firstSeenAt: label, termsHash: opt(id), change: S.Literals(["new", "changed", "seen"]) });
 export const issue = S.Struct({ page: opt(amount), row: opt(amount), field: label, status: opt(amount) });
 const reading = S.Struct({
   complete: S.Boolean, observedAt: label, receivedAt: amount, digest: id, count: amount,
@@ -143,7 +143,9 @@ export function sameOpening(role: Opening, prior: Opening) {
 }
 
 type Readings = ReturnType<typeof watchReadings>;
-const binding = S.decodeUnknownOption(S.Struct({ watch: S.Struct({ board: id, posting: id, destination: id, deadline: S.NullOr(label) }) }));
+const binding = S.decodeUnknownOption(S.Struct({ watch: S.Struct({
+  board: id, posting: id, destination: id, deadline: S.NullOr(label), termsHash: opt(id),
+}) }));
 
 export function watchBinding(provenance: unknown) {
   const found = binding(provenance);
@@ -171,14 +173,15 @@ export function exactOpening(readings: Readings, digest: string) {
   for (const group of readings.peers.values()) for (const { board, id, revision, state } of group) {
     if (readings.authority(board, state.last).status !== "current") continue;
     for (const item of state.baseline?.entries ?? []) {
-      if (item.matched && openingDigest(id, revision, item.key, item.job, state.last.digest) === digest && safeEntry(board, state.last, item)) {
+      if (item.matched && item.termsHash && openingDigest(id, revision, item.key, item.job, state.last.digest) === digest &&
+        safeEntry(board, state.last, item)) {
         return watchedRole(board, { ...item.job, observedAt: state.last.observedAt });
       }
     }
   }
 }
 
-export function watchGate(readings: Readings, role: Opening, prior: ReturnType<typeof watchBinding>, at: number) {
+export function watchGate(readings: Readings, role: Opening, prior: ReturnType<typeof watchBinding>, at: number, motion: "job" | "recruit") {
   const candidates = new Map<string, { board: string; posting: string }>();
   function identify(board: string, posting: string) {
     candidates.set(board + posting, { board, posting });
@@ -201,12 +204,18 @@ export function watchGate(readings: Readings, role: Opening, prior: ReturnType<t
       (!site(role) || site(role) === site(board)) && readings.authority(board, state.last).status === "current");
   const listed = latest.flatMap(({ board, state }) => (state.baseline?.entries ?? []).filter(item =>
     fingerprint(postingId({ provider: board.provider, id: item.job.id, url: item.job.url })) === identity.posting &&
-    safeEntry(board, state.last, item)).map(item => item.job));
-  const job = listed.at(0);
+    safeEntry(board, state.last, item)));
+  const job = listed.at(0)?.job;
   const route = (entry: Job) => fingerprint([entry.title, entry.url, entry.applyUrl]);
   const destination = job ? route(job) : "";
   const present = !!job && listed.length === latest.length &&
-    listed.every(item => route(item) === destination && item.applicationDeadline === job.applicationDeadline);
+    listed.every(item => route(item.job) === destination && item.job.applicationDeadline === job.applicationDeadline);
+  const termsHash = motion === "recruit" ? listed.at(0)?.termsHash : undefined;
+  const terms = motion !== "recruit" || recruitingTerms(!!termsHash && listed.every(item => item.termsHash === termsHash),
+    !!prior, prior?.termsHash === termsHash, listed.some(({ job: current }) =>
+      (role.department === undefined || role.department === current.department) &&
+      (role.location === undefined || role.location === current.location) &&
+      (!role.evidence || (role.evidence.source === current.url && role.evidence.fact === current.fact))));
   const exact = !!job && role.title === job.title && role.url === job.url && role.applyUrl === job.applyUrl;
   const alias = !!job && !role.board && !role.applyUrl && role.title === job.title &&
     (role.url === job.url || role.url === job.applyUrl) && (!prior || prior.destination === destination);
@@ -214,7 +223,7 @@ export function watchGate(readings: Readings, role: Opening, prior: ReturnType<t
   const observed = job?.applicationDeadline;
   const effective = earlierDeadline(deadline, observed);
   const covered = beforeApplicationDeadline(effective, at) && (effective === deadline || (!role.board && !prior));
-  const ready = hiringWatchReady(true, authoritative, present, exact || alias, covered);
-  const watch = ready ? { ...identity, destination, deadline: effective } : prior;
+  const ready = hiringWatchReady(true, authoritative, present && terms, exact || alias, covered);
+  const watch = ready ? { ...identity, destination, deadline: effective, ...(termsHash ? { termsHash } : {}) } : prior;
   return { ready, watch };
 }

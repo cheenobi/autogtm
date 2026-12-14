@@ -6,6 +6,7 @@ import { fingerprint, parse, requireThat } from "./ledger.ts";
 import { brief, defaults, experiment, id, label, limits, motion } from "./records.ts";
 import { publicUrl } from "./research.ts";
 import { channels, outreachTemplate, planLaunch } from "./strategy.ts";
+import { crmSelection } from "./targets.ts";
 
 const phrase = label.check(S.isPattern(/[\p{L}\p{N}]/u));
 const readKit = S.decodeUnknownOption(S.Struct({
@@ -56,8 +57,9 @@ export function launchKit(value: unknown) {
   requireThat(kitReady(distinct, selected.every(channel => proposed.includes(channel)), budget.armed, exposure),
     "Use distinct markets and a distinct subset of these proposed channels — " + proposed.join(", "));
   const { hypothesis, investigate } = questions[mode];
+  const suffix = fingerprint([product, mode, audience, markets, goal]).slice(0, 12);
   const pilot = parse(experiment, {
-    id: "pilot", campaign: "pilot-" + fingerprint([product, mode, audience, markets, goal]).slice(0, 12),
+    id: "aud-" + suffix, campaign: "pilot-" + suffix,
     audience, channels: selected, hypothesis, successMetric: kitMetric(mode, selected.some(outreachTemplate)),
   });
   const create = parse(S.Struct({ brief, limits }), {
@@ -70,7 +72,7 @@ export function launchKit(value: unknown) {
   const first = queue.find(task => task.dependsOn.length === 0);
   requireThat(first, "The proposed campaign has no starting task");
   return {
-    op: "preview", create,
+    op: "preview", create, crmSelection: crmSelection(create.brief, audience, pilot.id),
     review: {
       proposedChannels: proposed,
       supplied: "Only the operator's offer and URL become the supplied claim on creation. No page was visited.",
@@ -79,6 +81,7 @@ export function launchKit(value: unknown) {
         ? "Count opportunities at the campaign's terminal success stage with documented progress."
         : "Count recorded events attributed to this campaign's confirmed actions. No conversion is assumed.",
       investigate,
+      contacts: "Use descriptive terms for company research. Use the reviewed audience ID as the exact CRM segment and its campaign for qualification. Verify fit and permission separately.",
     },
     queue,
     next: {

@@ -10,6 +10,7 @@ import { Schema as S } from "effect";
 import { expect, onTestFinished, test } from "vitest";
 import { serveAssistant } from "../src/assistant-tools.ts";
 import { Workspace } from "../src/engine.ts";
+import { launchKit } from "../src/launch-kit.ts";
 import { feedback, setupReview } from "./chat-review-fixture.ts";
 
 const uuid = S.String.check(S.isUUID(4));
@@ -56,13 +57,33 @@ async function connect(w: Workspace, reviewId?: string, product = "field") {
     write({ method: "tools/call", params: { name, arguments: args } }) };
 }
 
-function fixture() {
+function fixture(scope?: Parameters<typeof setupReview>[1]) {
   const w = new Workspace(":memory:");
   onTestFinished(() => w.close());
-  const state = setupReview(w);
+  const state = setupReview(w, scope);
   const review = (value: unknown) => state.run("chat-review", value);
   return { ...state, w, review };
 }
+
+// spec/engine/index.md, "A launch kit proposes one unarmed pilot campaign"
+// spec/engine/index.md, "Review one redacted campaign proposal with ChatGPT"
+test("allows ordinary pilot language for new kit IDs and protects existing segment and account IDs", () => {
+  const kit = launchKit({ id: "field", name: "Private Studio", url: "https://studio.example/",
+    offer: "Audio walks are available for a pilot.", audience: "Private audience", markets: ["Northeast"],
+    channels: ["email"], goal: "Arrange a trial" });
+  const fresh = fixture(kit.crmSelection);
+  expect(fresh.review(fresh.selection)).toMatchObject({ status: "private", packet: fresh.packet });
+  const legacy = fixture({ segment: "pilot" });
+  expect(() => legacy.review({ ...legacy.selection, excerpts: legacy.selection.excerpts.slice(0, 1) })).toThrow("private names or IDs");
+  for (const identifier of [{ segment: "pilot" }, { accountId: "pilot" }]) {
+    const prior = fixture({ ...identifier, description: "Audio walks are available." });
+    const before = prior.w.store.verify();
+    expect(() => prior.review(prior.selection)).toThrow("private names or IDs");
+    expect(prior.w.store.verify()).toEqual(before);
+    const excerpts = prior.selection.excerpts.slice(0, 1);
+    expect(prior.review({ ...prior.selection, excerpts })).toMatchObject({ status: "private", packet: { excerpts } });
+  }
+});
 
 // spec/engine/index.md, "Review one redacted campaign proposal with ChatGPT"
 test("review-only claims leave ordinary research access and can be revoked before the reviewer reads", async () => {

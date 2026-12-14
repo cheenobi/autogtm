@@ -1,4 +1,4 @@
-import { answerCurrent, suppress, newswireBudget, audienceMatch, pageReelEligible, videoReceiptRequired, confirmationOrigin, serviceChannel } from "../gen/engine.ts";
+import { answerAvailable, answerClaims, answerReviewBoundary, conversationAnswered, suppress, newswireBudget, audienceMatch, pageReelEligible, videoReceiptRequired, confirmationOrigin, serviceChannel } from "../gen/engine.ts";
 import { isPageReel, pageReelDisposition, requireDistinctPageReel } from "./page-reel-store.ts";
 import { currentBrief, revisionHash } from "./revisions.ts";
 import { Schema as S } from "effect";
@@ -32,6 +32,7 @@ export function recordTransition(tables: Tables, row: Action, input: unknown, at
   const event = dispatchEvent(input);
   if (event.type === "approve" || event.type === "reserve") {
     requireThat(fingerprint(tables.actions.get(row.packet.id)) === fingerprint(row), "Refresh the action before release");
+    requireThat(replyIsCurrent(tables, row), replyHold);
     requireDistributionEvidence(tables, row.packet, at);
   }
   return transition(tables, row, event, at);
@@ -132,8 +133,9 @@ export function previewAction(tables: Tables, productId: string, value: unknown,
   if (input.kind === "reply") {
     const parent = input.parent && tables.actions.get(input.parent);
     requireThat(parent && parent.state.phase === "Confirmed" && parent.packet.contactId === input.contactId &&
-      parent.packet.accountId === input.accountId && tables.replies.list().some(reply => reply.actionId === input.parent && reply.human),
+      parent.packet.accountId === input.accountId && !parent.erased,
     "Reply needs a matched human conversation");
+    requireThat(conversationState(tables).available(parent.packet.id), "Reply needs a matched human conversation. " + replyHold);
   }
   // spec/engine/index.md, "Unknown fit earns no credit and evidence comes before outreach"
   const contact = input.contactId ? tables.contacts.get(input.contactId) : undefined;
@@ -173,18 +175,63 @@ export function propose(tables: Tables, productId:string, value:unknown, at:numb
 
 // spec/engine/index.md, "Put safety and receipts first in a read-only operator queue"
 // spec/engine/index.md, "Story: Attribute replies and honor opt-outs"
+const replyHold = "Check the newer human response or the existing answer and its receipt before replying";
+
+function cancelledAnswer(tables: Tables, row: Action) {
+  if (row.state.phase !== "Cancelled" || !row.result || row.verifiedAt === undefined ||
+    row.receipt || row.receiptHash || row.pendingReceipt || row.flight) return false;
+  const path = tables.actionHistory(row.packet.id);
+  return path.some(({ reason, at }, index) => at === row.verifiedAt && index > 0 && path[index - 1].at === at &&
+    /(?:^| )cancel$/u.test(path[index - 1].reason) && /(?:^| )cancelled(?: [a-f0-9]{64})?$/u.test(reason));
+}
+
+export function conversationState(tables: Tables, actions = tables.actions.list(), replies = tables.replies.list()) {
+  const threads = new Map<string, { incoming: number; id: string; claims: Set<string>; confirmed: number }>();
+  const withdrawals = new Map<string,number>();
+  for (const reply of replies) {
+    if (reply.origin === "owner-export" && reply.review && reply.matched === false) {
+      const seq = tables.messageOrder("withdrawal",reply.id);
+      if (seq > (withdrawals.get(reply.actionId) ?? 0)) withdrawals.set(reply.actionId,seq);
+    }
+    if (!reply.human || reply.matched === false || reply.review || suppress(reply.type)) continue;
+    const incoming = tables.messageOrder("reply", reply.id);
+    if (incoming > (threads.get(reply.actionId)?.incoming ?? 0)) {
+      threads.set(reply.actionId, { incoming, id: reply.id, claims: new Set(), confirmed: 0 });
+    }
+  }
+  for (const row of actions) {
+    const { kind, parent, id } = row.packet;
+    if (row.erased || kind !== "reply" || !parent) continue;
+    const thread = threads.get(parent);
+    if (!thread) continue;
+    const seq = tables.messageOrder("action", id);
+    if (row.state.phase === "Confirmed") thread.confirmed = Math.max(thread.confirmed, seq);
+    if (answerClaims(row.state.phase, seq, thread.incoming, cancelledAnswer(tables, row))) thread.claims.add(id);
+  }
+  function available(parent?: string, id?: string) {
+    if (!parent) return false;
+    const thread = threads.get(parent);
+    if (!thread) return false;
+    const own = id && thread.claims.has(id) ? 1 : 0;
+    const boundary = answerReviewBoundary(thread.incoming, withdrawals.get(parent) ?? 0);
+    return answerAvailable(id ? tables.messageOrder("action", id) : 0, boundary, !id, thread.claims.size > own);
+  }
+  function unanswered(parent: string, id: string) {
+    const thread = threads.get(parent);
+    return thread?.id === id && !conversationAnswered(thread.incoming, thread.confirmed);
+  }
+  return { available, unanswered };
+}
+
 export function replyIsCurrent(tables: Tables, row: Action) {
   const { kind, parent, id } = row.packet;
-  if (kind !== "reply") return true;
-  const latest = tables.replies.list().filter(reply => reply.actionId === parent && reply.human && reply.matched !== false &&
-    !reply.review && !suppress(reply.type)).at(-1);
-  return !!latest && answerCurrent(tables.messageOrder("action", id), tables.messageOrder("reply", latest.id));
+  return kind !== "reply" || conversationState(tables).available(parent, id);
 }
 
 export function approve(tables: Tables, input: unknown, at: number) {
   const decision = parse(S.Struct({ id, fingerprint: id, reviewer: label }), input);
   const row = tables.actions.get(decision.id);
-  requireThat(replyIsCurrent(tables, row), "Check the newer human response and prepare a fresh reply");
+  requireThat(replyIsCurrent(tables, row), replyHold);
   checkOriginal(tables, row.packet);
   checkTracking(tables, row.packet, at);
   requireThat(currentBrief(tables.products.get(row.packet.productId),row.packet.briefHash), "Product brief changed after drafting");
@@ -203,7 +250,7 @@ export function reserve(tables: Tables, productId: string, actionId: string, at:
   options: {token?:string; reading?: unknown; community?:string} = {}) {
   const row = tables.actions.get(actionId);
   const { packet } = row;
-  requireThat(replyIsCurrent(tables, row), "Check the newer human response and prepare a fresh reply");
+  requireThat(replyIsCurrent(tables, row), replyHold);
   checkOriginal(tables, packet);
   checkTracking(tables, packet, at);
   const account = tables.accounts.get(packet.accountId);

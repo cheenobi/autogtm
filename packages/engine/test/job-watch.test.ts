@@ -90,6 +90,7 @@ it("keeps the same watch across restarts, groups by declared employer, and hands
 }, 60_000);
 
 // spec/engine/index.md, "Story: Plan a launch"
+// spec/engine/index.md, "An excluded posting stays excluded and keeps its opening across revisions"
 it("shares board scans and binds a selected opening to its single or explicitly chosen campaign", async () => {
   const audiences = ["teams", "studios"].map(name => ({
     id: name, campaign: "pilot-" + name, audience: name, hypothesis: "Find suitable roles", channels: ["research"], successMetric: "outcome",
@@ -108,6 +109,17 @@ it("shares board scans and binds a selected opening to its single or explicitly 
   expect(w.run("agency", "opportunity", selected.opportunity)).toMatchObject({ row: { campaign: choice.campaign, stage: "research" } });
   expect(await jobWatch(w, "agency", choice)).toMatchObject({ existingId: selected.opportunity.id, opportunity: null });
   await expect(jobWatch(w, "agency", { ...select, campaign: "pilot-studios" })).rejects.toThrow(/another campaign/);
+  const { role } = selected.opportunity.details;
+  const details = { motion: "recruit", role: { title: role.title, url: role.applyUrl, open: true } };
+  const alias = { id: "manual", campaign: "pilot-studios", details, evidence: "Reviewed the public application route" };
+  w.run("agency", "opportunity", { ...alias, id: "empty", details: { motion: "recruit" } });
+  const before = w.store.verify();
+  expect(() => w.run("agency", "opportunity", alias)).toThrow(/another campaign/);
+  expect(() => w.run("agency", "opportunity", { ...alias, id: "empty" })).toThrow(/another campaign/);
+  expect(() => w.run("agency", "opportunity", { ...alias, campaign: choice.campaign })).toThrow(/existing watched opportunity/);
+  expect(w.run("agency", "opportunity-history", { id: "empty" })).toHaveLength(1);
+  expect(await jobWatch(w, "agency", choice)).toMatchObject({ existingId: selected.opportunity.id, opportunity: null });
+  expect(w.store.verify()).toEqual(before);
 }, 60_000);
 
 it("keeps an incomplete board on hold and records each changed fact, closure and confirmed absence only once", async () => {

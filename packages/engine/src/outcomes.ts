@@ -1,7 +1,7 @@
 // spec/engine/index.md, "Story: Measure acquisition"
 import { createHash } from "node:crypto";
 import { Schema as S } from "effect";
-import { outcomeSubject, subjectReturn, attributable, outcomeEligible, outcomeRefund, outcomeSource, outcomeValue, responseBase, responseBps } from "../gen/engine.ts";
+import { outcomeSubject, subjectReturn, attributable, outcomeEligible, outcomeRefund, outcomeSource, outcomeValue } from "../gen/engine.ts";
 import { acquisitionOwners } from "./acquisition.ts";
 import { active } from "./authority.ts";
 import { day } from "./contacts.ts";
@@ -9,7 +9,7 @@ import type { Workspace } from "./engine.ts";
 import { fingerprint, parse, requireThat } from "./ledger.ts";
 import { amount, id, resultInput, type Action, type Tables } from "./records.ts";
 import { reportingMetrics } from "./measurements.ts";
-import { attribute } from "./report.ts";
+import { attribute, audience, responseThreads, type ResponseThread } from "./report.ts";
 
 const opt = S.optionalKey;
 const hash = S.String.check(S.isPattern(/^[a-f0-9]{64}$/u));
@@ -45,26 +45,11 @@ function start(at: number, period: Period) {
 
 function bucket(lifetime = false) {
   const events = new Map<string, number>(resultInput.fields.event.literals.map(name => [name, 0]));
-  const delivered = new Set<string>(), responders = new Set<string>(), positive = new Set<string>();
-  let humanReplies = 0, ambiguousReplies = 0, bouncedThreads = 0;
+  const conversations: ResponseThread[] = [];
   let imported = 0, manual = 0, sales = 0, refunds = 0, reviewedRevenue = 0, committed = 0, funded = 0;
   let acquired = 0, paid = 0, spend = 0, missing = false, placements = 0, anonymous = 0, paidAnonymous = 0;
   return {
-    conversation(contact: string, replies: Reply[]) {
-      const matched = replies.filter(row => !row.review && row.matched !== false);
-      ambiguousReplies += replies.length - matched.length;
-      if (!responseBase(true, true, matched.some(row => row.type === "bounce"), false)) {
-        bouncedThreads++;
-        return;
-      }
-      delivered.add(contact);
-      for (const row of matched) {
-        if (!row.human) continue;
-        humanReplies++;
-        responders.add(contact);
-        if (row.type === "positive") positive.add(contact);
-      }
-    },
+    conversation(thread: ResponseThread) { conversations.push(thread); },
     placement(cost: number | undefined) {
       placements++;
       if (cost === undefined) missing = true;
@@ -94,11 +79,14 @@ function bucket(lifetime = false) {
       }
     },
     summary() {
+      const responses = audience(conversations);
       const measured = lifetime && placements && !missing ? spend : null;
       const cost = measured !== null && paid ? Math.round(measured / paid) : null;
       return { events: Object.fromEntries(events), imported, manual, acquisitions: acquired, paidAcquisitions: paid,
-        delivered: delivered.size, responders: responders.size, positiveResponders: positive.size, humanReplies, ambiguousReplies, bouncedThreads,
-        responseBps: delivered.size && !ambiguousReplies ? responseBps(responders.size, delivered.size) : null,
+        delivered:responses.delivered, responders:responses.replies, positiveResponders:responses.positive,
+        humanReplies:responses.humanReplies, directHumanReplies:responses.directHumanReplies,
+        followUpHumanReplies:responses.followUpHumanReplies, humanReplySources:responses.humanReplySources,
+        ambiguousReplies:responses.ambiguousReplies, bouncedThreads:responses.bounced, responseBps:responses.measuredResponseBps,
         salesCents: sales, refundCents: refunds, revenueCents: sales - refunds, reviewedRevenueCents: reviewedRevenue,
         committedCents: committed, fundedCents: funded, paidSpendCents: measured,
         identifiedAcquisitions: acquired - anonymous, convertingPublicationsWithoutIdentity: anonymous,
@@ -139,11 +127,11 @@ function summarize(observation: ReturnType<typeof reportingMetrics>, actions: Ma
       total.placement(cost);
       group(start(verifiedAt, interval), packet.channel).placement(cost);
     }
-    if (packet.contactId && packet.kind !== "reply") {
-      const messages = threads.get(packet.id) ?? [];
-      total.conversation(packet.contactId, messages);
-      group(start(verifiedAt, interval), packet.channel).conversation(packet.contactId, messages);
-    }
+  }
+  // spec/engine/index.md, "Count each reached recipient once"
+  for (const thread of responseThreads(actions.values(), threads)) {
+    total.conversation(thread);
+    group(start(thread.verifiedAt, interval), thread.channel).conversation(thread);
   }
   const owners = acquisitionOwners(actions, results);
   const credited = new Set<string>();

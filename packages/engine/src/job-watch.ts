@@ -138,14 +138,18 @@ function compare(snapshot: BoardSnapshot, prior: State | undefined, board: Sourc
     }) : [];
     const checked = metadata.get(job.id)?.screening;
     requireThat(checked, "Missing job exclusion check");
-    const { excluded } = checked;
+    // spec/engine/index.md, "A hiring step needs current watch evidence and never authorizes outreach"
+    const { excluded, termsHash } = checked;
+    if (old?.termsHash && old.termsHash !== termsHash && !changes.length) {
+      changes.push({ field: "roleTerms", before: null, after: null });
+    }
     const matched = beforeApplicationDeadline(job.applicationDeadline, receivedAt) && signals(job, query, observedAt, excluded).matched;
     const change = watchChange(complete, !!old, true, false, !changes.length && matched === old?.matched);
     if ((matched || old?.matched) && (change === "new" || change === "changed")) {
       events.push({ revision, key, change, source: board, title: job.title, url: job.url, observedAt, capture,
         priorMatch: !!old?.matched, matched, changes });
     }
-    return parse(entry, { key, job, firstSeenAt: old?.firstSeenAt ?? observedAt, matched, excluded, change });
+    return parse(entry, { key, job, firstSeenAt: old?.firstSeenAt ?? observedAt, matched, excluded, termsHash, change });
   });
   for (const old of previous.values()) {
     const change = watchChange(complete, true, false, snapshot.closed.includes(old.job.id), false);
@@ -168,7 +172,8 @@ function report(watch: Watch, motion: string, exclusions: string[], history: Eve
     const { status, now } = authority(board, last);
     const matches = baseline?.entries.filter(item => item.matched) ?? [];
     const screened = matches.filter(row => watchScreen(required, row.excluded !== undefined, row.excluded === true) &&
-      row.job.applicationDeadline !== undefined && publicJobLinks(board.provider, row.job) && signals(row.job, selection, last.observedAt, false).matched);
+      (motion !== "recruit" || !!row.termsHash) && row.job.applicationDeadline !== undefined &&
+      publicJobLinks(board.provider, row.job) && signals(row.job, selection, last.observedAt, false).matched);
     const available = screened.filter(row => beforeApplicationDeadline(row.job.applicationDeadline, now));
     const openings = status === "current" ? available.map(({ key, job, firstSeenAt, change }) => {
       const digest = openingDigest(id, revision, key, job, last.digest);

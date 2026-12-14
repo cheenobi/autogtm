@@ -5,6 +5,7 @@ import { assistantCampaigns } from "./assistant-outreach.ts";
 import { attest, queue } from "./agents.ts";
 import { reviewBrief, revisionHash, verifyReferences } from "./revisions.ts";
 import { forgetCommunity } from "./conversations.ts";
+import { inboxImport, forgetInbox } from "./inbox-import.ts";
 import { socialTriage, forgetSocialTriage } from "./social-triage.ts";
 import { forgetAnalytics } from "./analytics.ts";
 import { campaign } from "./campaign.ts";
@@ -256,6 +257,7 @@ export class Workspace {
           block(tables, contact.profiles, at, "erased");
           forgetCommunity(this,productId,contactId,at);
           forgetSocialTriage(this,productId,contactId,at);
+          forgetInbox(this,productId,related,at);
           forgetAnalytics(tables,contactId,at);
           const targets = new Set(Object.values(contact.profiles).map(v => canonical("email",v)));
           for (const account of tables.accounts.list()) {
@@ -272,6 +274,7 @@ export class Workspace {
               ...(action.reservedAt ? { reservedAt:action.reservedAt } : {}), ...(action.verifiedAt ? { verifiedAt:action.verifiedAt } : {}),
               ...(action.receipt ? { receiptHash:fingerprint(action.receipt) } : {}),
               packet:{ id:packet.id, accountId:packet.accountId, productId, accountHash:packet.accountHash, campaign:packet.campaign,
+                ...(packet.kind === "reply" && packet.parent ? {parent:packet.parent} : {}),
                 channel:packet.channel, kind:packet.kind, sender:"withheld", body:"withheld", source:"withheld", contactId:erased, target:"withheld" }
             }, at, "erased contact copy");
             for (const outcome of tables.results.list().filter(row => row.actionId === packet.id)) {
@@ -309,6 +312,7 @@ export class Workspace {
         // spec/engine/index.md, "Story: Publish social posts"
         case "social-triage": return socialTriage(this, productId, value);
         // spec/engine/index.md, "Story: Attribute replies and honor opt-outs"
+        case "inbox-import": return inboxImport(this, productId, value);
         case "reply": case "stop": {
           const result = command === "reply" ? receive(tables, value, at) : stopContact(tables, value, at);
           this.purge(at);

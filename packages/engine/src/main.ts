@@ -31,6 +31,7 @@ const help = [
   "pnpm gtm [--db path] [--live] command [product-id] [JSON | @file | -] [--out path]",
   "Simulation is the default. Live data uses a separate ledger. Output paths must be new.",
   "Try pnpm gtm demo for a complete loopback launch and a dashboard.",
+  "Rehearse a conversation offline with pnpm qa:offline examples/launch/qa-conversation.json",
   "Without a product ID",
   "  create @examples/launch/product.json   channels [CHANNEL]   interfaces [CHANNEL]   plays motion   policy-examples   policy JSON",
   "  create @launch.json [@target.json]   target-test @examples/targets/contribution.json [@cases.json]",
@@ -50,10 +51,12 @@ const help = [
   '  audiences PRODUCT   plan PRODUCT {"audienceId":"contributors"}',
   "  field-proof PRODUCT [@packet.json | -]   Review creator, street or venue evidence locally",
   "  paid-close PRODUCT [@review.json]   allocation PRODUCT JSON",
+  "  economics PRODUCT @assumptions.json   Compare a reviewed target with settled ad results on an existing ledger",
   "  mail-send PRODUCT JSON    ad-results PRODUCT JSON    retention PRODUCT [JSON]",
   "  agent-usage PRODUCT [JSON]",
   "  cycle PRODUCT JSON   prospect-import PRODUCT @examples/launch/prospect-import.json",
   "  company-scout PRODUCT @examples/launch/company-scout.json",
+  "  event-watch field-notes @examples/launch/event-watch.json   Review a saved calendar in simulation",
   "  organization-routes PRODUCT @examples/launch/organization-routes.json",
   "  role-review PRODUCT @examples/motions/role-review.json   pipeline PRODUCT [JSON]",
   "  application PRODUCT @examples/motions/application.json [--out packet.json]",
@@ -71,11 +74,15 @@ const help = [
   "  tools PRODUCT [REVIEW_ID]   tools-http PRODUCT @SETTINGS   chat-review PRODUCT @SELECTION",
   "  assistant-offer   assistant-offers   assistant-withdraw   plan   replan   brief-review   brief-history   research   research-history   research-review   visibility   claim   report   work   attest   campaign-preview   campaign-draft   distribution",
   "  social-triage PRODUCT [@file]    search-performance PRODUCT [JSON]",
+  "  contact-review PRODUCT @review.json   Review employer, fit, audience or permission separately",
+  "  suppression-import PRODUCT @private.json    Preview prior opt-outs across this workspace. Use the same private file for approval.",
+  "  inbox-import PRODUCT [@private.json]   List manual conversations or review a private export. Use mail-poll for Gmail.",
+  "  continue-reel PRODUCT @review.json   Instagram owner only, after processing and before any publish attempt",
   "  community-seed   community-pull   community-inbox   community-link   community-draft   community-release",
   "  lockdown   unlock   account   challenge   resolve   lease   pause   resume   limits   advance",
-  "  contact   contacts   contact-review   roster   stop   forget   apollo-search   apollo-match   apollo-profile   apollo-reconcile   credits",
+  "  contact   contacts   roster   stop   forget   apollo-search   apollo-match   apollo-profile   apollo-reconcile   credits",
   "  opportunity   opportunities   opportunity-history   stage-source   stage   asset   asset-review   draft   action   approve   deliver   schedule   run-due   reconcile",
-  "  mail-verify   mail-draft   mail-poll   mail-review   history   performance   performance-history   campaign-health   campaign-signal   lookup   reply   measure   simulate-publish   social-metrics   continue-reel   member-share   attribute   audit   status   dashboard --out report.html",
+  "  mail-verify   mail-draft   mail-poll   mail-review   history   performance   performance-history   campaign-health   campaign-signal   lookup   reply   measure   simulate-publish   social-metrics   member-share   attribute   audit   status   dashboard --out report.html",
   "See README.md for inputs, service settings, review and recovery.",
 ].join("\n");
 
@@ -171,6 +178,17 @@ async function execute(args: string[]) {
     }
     case "policy-examples": return policyExamples;
     case "policy": return evaluatePolicy(json(first));
+    // spec/engine/index.md, "Honor prior opt-outs before importing contacts"
+    case "suppression-import": {
+      const path = db ?? (live ? ".autogtm/live.sqlite" : ".autogtm/simulation.sqlite");
+      requireThat(existsSync(path) && out === undefined && second?.startsWith("@") && second.length > 1,
+        "Use suppression-import PRODUCT @private.json in an existing workspace without --out");
+      const productId = parse(id,first);
+      const { suppressionImport } = await import("./suppression-import.ts");
+      const workspace = new Workspace(path, !live);
+      try { return suppressionImport(workspace,productId,second.slice(1)); }
+      finally { workspace.close(); }
+    }
     case "social-examples": {
       const {linkedinExample:linkedin} = await import("./professional.ts");
       const {threadsExample:threads} = await import("./threads.ts");
@@ -227,24 +245,43 @@ async function applicantCommand(w: Workspace, key: string, value: unknown, out?:
   return save(output(out,".json"), bytes);
 }
 
+// spec/engine/index.md, "Story: Coordinate parallel agents"
+async function portfolioCommand(w: Workspace, first?: string, out?: string) {
+  const { portfolio, renderPortfolio } = await import("./portfolio.ts");
+  const data = portfolio(w, first === undefined ? {} : json(first));
+  if (out === undefined) return data;
+  const overview = output(out, ".html");
+  const dashboards = data.rows.map(row => join(dirname(overview), row.product + ".html"));
+  requireThat(dashboards.every(path => path !== overview && !existsSync(path)), "Use a folder without these product dashboards");
+  const saved = save(overview, renderPortfolio(data));
+  data.rows.forEach((row, index) => dashboard(w, row.product, dashboards[index], encodeURIComponent(basename(overview))));
+  return { ...data, ...saved, dashboards };
+}
+
+function checkPrivateInput(command: string, second?: string, out?: string) {
+  // spec/engine/index.md, "Story: Attribute replies and honor opt-outs"
+  if (command === "inbox-import") {
+    requireThat(out === undefined && (second === undefined || second.startsWith("@")),
+      "Use inbox-import PRODUCT with an optional @private.json file and no --out");
+  }
+  if (command === "social-triage" && second !== undefined) {
+    requireThat(second.startsWith("@"), "Keep comment text private. Use @file for social-triage.");
+  }
+  if (command === "chat-review" && second !== undefined) {
+    requireThat(second.startsWith("@") || second === "-", "Keep review details private. Use @file or stdin.");
+  }
+}
+
 async function workspaceCommand(command: string, first: string | undefined, second: string | undefined,
   db: string | undefined, out: string | undefined, live: boolean) {
   const file = db ?? (live ? ".autogtm/live.sqlite" : ".autogtm/simulation.sqlite");
   if (command === "portfolio") requireThat(existsSync(file) && second === undefined, "Use portfolio with an existing workspace and one optional selection");
+  // spec/engine/index.md, "Compare acquisition targets against paid results"
+  if (command === "economics") requireThat(existsSync(file) && out === undefined && second?.startsWith("@") && second.length > 1,
+    "Use economics PRODUCT @assumptions.json with an existing workspace and no --out");
   const w = new Workspace(file, !live);
   try {
-    // spec/engine/index.md, "Story: Coordinate parallel agents"
-    if (command === "portfolio") {
-      const { portfolio, renderPortfolio } = await import("./portfolio.ts");
-      const data = portfolio(w, first === undefined ? {} : json(first));
-      if (out === undefined) return data;
-      const overview = output(out, ".html");
-      const dashboards = data.rows.map(row => join(dirname(overview), row.product + ".html"));
-      requireThat(dashboards.every(path => path !== overview && !existsSync(path)), "Use a folder without these product dashboards");
-      const saved = save(overview, renderPortfolio(data));
-      data.rows.forEach((row, index) => dashboard(w, row.product, dashboards[index], encodeURIComponent(basename(overview))));
-      return { ...data, ...saved, dashboards };
-    }
+    if (command === "portfolio") return await portfolioCommand(w, first, out);
     if (command === "create") return w.create(json(first), second === undefined ? undefined : json(second));
     const key = parse(id, first);
     if (command === "tools") {
@@ -259,12 +296,7 @@ async function workspaceCommand(command: string, first: string | undefined, seco
       const { roleReview } = await import("./role-review.ts");
       return await roleReview(w, key, json(second));
     }
-    if (command === "social-triage" && second !== undefined) {
-      requireThat(second.startsWith("@"), "Keep comment text private. Use @file for social-triage.");
-    }
-    if (command === "chat-review" && second !== undefined) {
-      requireThat(second.startsWith("@") || second === "-", "Keep review details private. Use @file or stdin.");
-    }
+    checkPrivateInput(command, second, out);
     // spec/engine/index.md, "Story: Measure acquisition"
     if (command === "field-proof") {
       requireThat(out === undefined && (second === undefined || second.startsWith("@") || second === "-"),
@@ -295,6 +327,11 @@ async function workspaceCommand(command: string, first: string | undefined, seco
         const { allocation } = await import("./allocation.ts");
         return allocation(w, key, value);
       }
+      // spec/engine/index.md, "Compare acquisition targets against paid results"
+      case "economics": {
+        const { economics } = await import("./economics.ts");
+        return economics(w, key, value);
+      }
       case "ad-results": {
         const { adResults } = await import("./ad-results.ts");
         return adResults(w,key,value);
@@ -306,6 +343,12 @@ async function workspaceCommand(command: string, first: string | undefined, seco
       case "company-scout": {
         const { companyScout } = await import("./company-scout.ts");
         return await companyScout(w,key,value);
+      }
+      // spec/engine/index.md, "Story: Research markets"
+      case "event-watch": {
+        requireThat(out === undefined, "Review one public calendar without --out");
+        const { eventWatch } = await import("./event-watch.ts");
+        return await eventWatch(w, key, value);
       }
       // spec/engine/index.md, "Story: Qualify a deal"
       case "pipeline": {

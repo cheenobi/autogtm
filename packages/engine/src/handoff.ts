@@ -11,6 +11,7 @@ import { checkAsset } from "./assets.ts";
 import { active, identity } from "./authority.ts";
 import { handoff, surfaces } from "./browser-surfaces.ts";
 import { checkRecipient, counted, day } from "./contacts.ts";
+import { replyIsCurrent } from "./dispatch.ts";
 import { requireDistributionEvidence } from "./distribution-check.ts";
 import type { Workspace } from "./engine.ts";
 import { label, prototype } from "./html-kit.ts";
@@ -104,6 +105,8 @@ function review(workspace:Workspace, productId:string, input:unknown) {
       !exact ? "Check the original approval, product and fingerprint" :
         !healthy ? "Review unavailable while the product, account or campaign is changed, paused or unsafe" :
           "Select a single pending, unpaid handoff without a provider, device, mail draft or prior result");
+    // spec/engine/index.md, "Story: Attribute replies and honor opt-outs"
+    requireThat(replyIsCurrent(tables, row), "Recheck the conversation and reconcile this reservation before preparing another reply");
     const service = publisher(packet);
     const used = tables.actions.list().filter(other => other.packet.id !== packet.id && counted(other)
       && (reserved(other) || Math.floor((other.reservedAt ?? 0) / day) === Math.floor(at / day)));

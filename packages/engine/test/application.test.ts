@@ -342,6 +342,7 @@ it("never erases a saved deadline when the employer moves a role without restati
 }, 60_000);
 
 // spec/engine/index.md, "Story: Plan a launch"
+// spec/engine/index.md, "An excluded posting stays excluded and keeps its opening across revisions"
 it("binds applicant review and existing opportunities to the selected audience campaign", async () => {
   const key = "portfolios";
   const audiences = ["teams", "studios"].map(name => ({
@@ -363,6 +364,12 @@ it("binds applicant review and existing opportunities to the selected audience c
   w.run(key, "opportunity", { ...result.opportunity, id: "manual" });
   expect(await application(w, key, chosen)).toMatchObject({ existingId: "manual", opportunity: null });
   await expect(application(w, key, { ...input, campaign: "pilot-studios" })).rejects.toThrow(/another campaign/);
+  const { title, url } = result.opportunity.details.role;
+  const before = w.store.verify();
+  expect(() => w.run(key, "opportunity", { id: "manual-alias", campaign: "pilot-studios",
+    details: { motion: "job", role: { title, url, open: true } }, evidence: "Reviewed the posting URL" })).toThrow(/another campaign/);
+  expect(await application(w, key, chosen)).toMatchObject({ existingId: "manual", opportunity: null });
+  expect(w.store.verify()).toEqual(before);
 }, 60_000);
 
 it("keeps a gap explicit and declines unsourced, mismatched, protected or personally identifying claims", async () => {

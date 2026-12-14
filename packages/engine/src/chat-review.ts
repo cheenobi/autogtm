@@ -130,7 +130,10 @@ export function chatReview(w: Workspace, product: string, value: unknown) {
     const wallStart = Date.now();
     let result: ReturnType<typeof project>;
     try { result = project(w, product, choice, request.preview, request, now); }
-    catch { throw new Error("Check campaign eligibility, exact template excerpts and public claims marked for assistant sharing."); }
+    catch {
+      throw new Error("Check campaign eligibility, exact template excerpts and public claims marked for assistant sharing. " +
+        "Choose excerpts and claims without private names or IDs, including segment and account IDs.");
+    }
     const digest = seal(pin, now, wallStart, result);
     const row = rows.put(pin.reviewId, { ...pin, created: now, wallStart, digest, selection: choice,
       original: result.original, packet: result.packet }, now, "private review preview");

@@ -82,6 +82,29 @@ pure def lawNoUnplannedAudienceChannel(expected: str, campaign: str): bool =
   not(audienceMatch(expected, campaign, false))
 ```
 
+Keep the search phrase separate from the selected contact segment. For
+a scoped brief, show the exact audience ID as the CRM segment and its
+campaign beside the launch and research results. Default only the sole
+audience. Require an explicit valid audienceId among multiple audiences
+and carry the selection into later research requests. Preserve literal
+market terms and exclusions. Count scoped segment members by exact ID.
+An unscoped product keeps its existing segment labels. A selection is
+neither evidence of fit nor a grant of permission.
+
+```quint
+pure def researchAudience(total: int, specified: bool, known: bool): bool =
+  if (specified) total > 0 and known else total == 0 or total == 1
+
+pure def crmSegment(scoped: bool, known: bool): bool =
+  not(scoped) or known
+
+pure def lawNoAmbiguousResearchAudience(total: int, known: bool): bool =
+  total > 1 implies not(researchAudience(total, false, known))
+
+pure def lawNoUnknownResearchAudience(total: int): bool =
+  not(researchAudience(total, true, false)) and not(crmSegment(true, false))
+```
+
 ### Revise only the exact reviewed brief
 
 A revision applies only to the exact reviewed brief, by an authorized
@@ -288,6 +311,16 @@ a rehearsal. A company is shortlisted when it is named, in a selected market
 and matches every required phrase. An exclusion, conflict or stale evidence
 holds it first.
 
+Count an eligible reviewed CSV contact only under the matching company
+name and recorded employer domain. The bare host and its www alias count
+as one employer. Select at most one of them per map. A missing domain
+gives no attribution. Directory pages, profiles and later permission
+routes cannot establish or change that employer. Preserve the existing
+evidence checks for manual contacts. Apply the same membership to role,
+segment and company counts and totals. Apply the same employer domain
+exclusions as the contact check before showing profiles or proposing
+an enrichment search.
+
 ```quint
 pure def marketEvidence(simulated: bool, page: bool, document: bool, usable: bool, freshEnough: bool): bool =
   usable and freshEnough and (page or (simulated and document))
@@ -307,13 +340,23 @@ pure def lawMarketHoldsBlockSearch(named: bool, markets: int, required: int, mat
     (named and markets > 0 and required > 0 and matched == required and not(excluded or conflict or stale))
 ```
 
+```quint
+pure def marketAffiliation(fromCsv: bool, employer: str, selected: str, otherEvidence: bool): bool =
+  if (fromCsv) employer != "" and employer == selected else otherEvidence
+
+pure def lawMarketRespectsCsvEmployer(employer: str, selected: str, otherEvidence: bool): bool =
+  marketAffiliation(true, employer, selected, otherEvidence) == (employer != "" and employer == selected)
+```
+
 ### Classify company signals before proposing research
 
 Classify each company signal, first match wins: excluded, missing, held,
 stale, conflicting, withdrawn, negative, quiet, uncertain, recurring or new.
 A signal is new when a comparable earlier capture lacked it, and recurring
 when it appeared before; repeats on one date establish no trend. Only new
-and recurring signals may propose further research.
+and recurring signals may propose further research. Check employer domain
+exclusions on the bare host and its www alias before a handoff. Select
+each employer host only once per review.
 
 ```quint
 pure def signalFinding(sources: int, held: bool, stale: bool, excluded: bool, positive: bool, contrary: bool, withdrawn: bool, comparable: bool, repeated: bool): str =
@@ -447,6 +490,74 @@ pure def lawScoutBatchBound(selected: int, retained: int, exact: bool, research:
       (if (research) selected <= 10 else selected <= 20))
 ```
 
+### Review upcoming events from one public calendar
+
+Inspect supplied static HTML with an explicit observation time or one
+authorized anonymous public directory read. Apply the directory's limits,
+access checks, product exclusions and uninterrupted brief checks. Keep
+supplied calendars marked as rehearsal snapshots even in a live workspace.
+Anchor a public read to real capture time. Never follow links, run page
+scripts, collect attendees or personal profiles, reveal meeting links,
+register, contact anyone, create tasks or authorize spending.
+
+Require a brief goal and one to eight distinct business phrases. Match a
+whole phrase in one event's name or description. An optional exact brief
+market must match a published locality, region or country. Return a bounded
+list ordered by start, with the public event link, recorded start and end
+when available, location type and coarse geography, published price range
+and currency when known, matched terms and an untrusted source citation.
+Keep the original calendar URL, digest, input origin and structured data
+position. An event is a research lead. Neither availability nor
+sponsorship, speaking or exhibitor space follows from listing an event.
+
+Consider only starts in the requested one to 180 day half-open window.
+Compare explicitly zoned timestamps as instants. Compare all-day dates as
+calendar dates against the observation's UTC date without inventing a
+time of day. Keep separate occurrences of a public URL with different
+starts. Collapse agreeing duplicates. Withhold conflicting or restricted
+occurrences, cancellations, postponements, superseded dates and unavailable
+offers. Separate moved or rescheduled occurrences for review. Missing or
+mixed price evidence stays unknown. A price ceiling needs an explicit
+free declaration or an upper bound in the selected currency. Never add
+fees, infer a conversion or treat an unknown amount as zero.
+
+Match an occurrence by its public URL or the calendar’s JSON-LD @id and
+the same start. Resolve relative identifiers against the calendar, retaining
+distinct fragments privately. Apply a cancellation or previousStartDate
+across changed URLs before filtering or limiting results, even when the
+replacement is private. Compare earlier times as instants and keep date-only
+values as calendar dates. A link carrying a query or fragment can withhold
+an occurrence at the same public path. Never follow or return that link.
+Check organizing companies against exclusions. Do not return attendee
+or contact details echoed in display fields, even when a listing supplies
+several organizers or contact names. Never expose a private room as a listing.
+
+```quint
+pure def eventWindow(starts: int, seen: int, days: int): bool =
+  days >= 1 and days <= 180 and starts >= seen and starts < seen + days * 86400000
+
+pure def lawEventWindowExcludesPast(starts: int, seen: int, days: int): bool =
+  eventWindow(starts, seen, days) implies (starts >= seen and days >= 1 and days <= 180)
+
+pure def eventPrice(limited: bool, comparable: bool, high: int, ceiling: int): bool =
+  not(limited) or (comparable and high >= 0 and high <= ceiling)
+
+pure def lawNoUnknownWithinCeiling(high: int, ceiling: int): bool =
+  not(eventPrice(true, false, high, ceiling))
+
+pure def eventDisposition(matches: int, inMarket: bool, upcoming: bool, affordable: bool,
+    held: bool, changed: bool): str =
+  if (held or not(upcoming) or not(affordable) or not(inMarket) or matches < 1 or matches > 8) "withheld"
+  else if (changed) "review"
+  else "candidate"
+
+pure def lawNoHeldEvent(matches: int, inMarket: bool, upcoming: bool, affordable: bool, changed: bool): bool =
+  eventDisposition(matches, inMarket, upcoming, affordable, true, changed) == "withheld"
+
+pure def lawNoChangedEventPromoted(matches: int, inMarket: bool, upcoming: bool, affordable: bool, held: bool): bool =
+  eventDisposition(matches, inMarket, upcoming, affordable, held, true) != "candidate"
+```
+
 ### Select one first-party contact route
 
 A contact route must be named on the organization's own first-party page,
@@ -523,6 +634,76 @@ pure def humanReply(kind: str): bool =
 pure def lawStopAlwaysSuppresses(kind: str): bool = (kind == "stop") implies suppress(kind)
 ```
 
+On LinkedIn, a recipient who explicitly declines an invitation or
+connection request has refused further outreach. Suppress the recipient
+and all linked routes, including pending handoffs. Courtesy words such
+as “thanks” do not undo a refusal. Negation, another person's quoted
+words and questions are insufficient.
+
+Keep a minor disclosure as the primary safety reason across linked routes.
+A minor never earns human response credit. If the same matched message
+also contains an explicit STOP or spam report, retain only a separate
+flag for that signal. Count the recipient once in the campaign and the
+operator agenda. Age alone, held messages and disputed evidence give no
+campaign opt-out attribution. Keep suppression after a dispute or erasure.
+
+```quint
+pure def replyOptOut(kind: str, secondary: bool, matched: bool, held: bool): bool =
+  matched and not(held) and
+    (kind == "stop" or kind == "report" or (kind == "minor" and secondary))
+
+pure def lawMinorSafetyIsSeparate(secondary: bool): bool =
+  not(humanReply("minor")) and (replyOptOut("minor", secondary, true, false) == secondary)
+
+pure def lawNoAmbiguousOptOut(kind: str, secondary: bool, matched: bool, held: bool): bool =
+  (held or not(matched)) implies not(replyOptOut(kind, secondary, matched, held))
+```
+
+### Honor prior opt-outs before importing contacts
+
+Before bringing a list to a workspace, a human owner can map existing
+refusals to individual email addresses, international phone numbers or
+supported social handles. A foreign phone hash alone cannot identify a
+route here. Require a private file, the source export digest, the selected
+product and workspace mode, owner confirmation, and between 1 and 500
+rows. One invalid or unaccounted row holds the entire batch.
+
+Show counts only. A named reviewer must confirm the exact preview on the
+same UTC day against the unchanged ledger. Apply the block across all
+products, including during a pause or lockdown. Include already linked
+aliases, but never connect two identities merely because they appear in
+one export. Preserve earlier reasons, times and erasures. Record only a
+hashed receipt and counts. A replay adds no events. Never create contacts,
+permissions, sends or campaign activity from a suppression list.
+
+```quint
+pure def priorStopsValid(owner: bool, here: bool, sameMode: bool, declared: int, rows: int, valid: int): bool =
+  owner and here and sameMode and rows > 0 and rows <= 500 and declared == rows and valid == rows
+
+pure def priorStopDecision(valid: bool, submitted: bool, named: bool, exact: bool, receipt: bool): str =
+  if (not(valid) or submitted != named) "hold"
+  else if (not(submitted)) "preview"
+  else if (receipt) "replay"
+  else if (exact) "commit"
+  else "hold"
+
+pure def addPriorStop(inScope: bool, retained: bool): bool = inScope and not(retained)
+
+pure def lawPriorStopsWholeBatch(owner: bool, here: bool, sameMode: bool, declared: int, rows: int, valid: int): bool =
+  priorStopsValid(owner, here, sameMode, declared, rows, valid) implies
+    (owner and here and sameMode and declared == rows and valid == rows and rows > 0 and rows <= 500)
+
+pure def lawPriorStopReview(valid: bool, submitted: bool, named: bool, exact: bool, receipt: bool): bool =
+  (priorStopDecision(valid, submitted, named, exact, receipt) == "commit") implies
+    (valid and submitted and named and exact and not(receipt))
+
+pure def lawPriorStopReplay(exact: bool): bool =
+  priorStopDecision(true, true, true, exact, true) == "replay"
+
+pure def lawPriorStopPreserved(linked: bool): bool =
+  not(addPriorStop(linked, true)) and not(addPriorStop(false, linked))
+```
+
 ### Recovery is read-only on the product's own healthy account
 
 Recovering replies and receipts, even during a pause, never writes and
@@ -536,6 +717,100 @@ pure def mayRecover(owner: bool, healthy: bool, readOnly: bool): bool =
 
 pure def lawNoWriteThroughRecovery(owner: bool, healthy: bool): bool =
   not(mayRecover(owner, healthy, false))
+```
+
+### Count an owner export only on the confirmed conversation
+
+A manually delivered message can receive a private, reviewed owner export.
+List only the owning product's direct message packets and replies to the
+same confirmed original conversation. Keep every answer on its parent
+campaign and channel, even on a product without audience definitions.
+Keep native Gmail threads on mail-poll. Match the exact reviewed sender,
+contact, campaign, account, fingerprint and receipt. A local unsent file
+or a pending or uncertain reservation cannot establish delivery.
+Accept response credit only after
+operator confirmation with a stable sent message identifier, or a local
+browser receipt in a simulated workspace.
+
+Accept one permitted single-author export of up to 25 events in a
+private file. Check the original single recipient, sent time between
+reservation and confirmation, and a single thread. Every credited event
+must name the actual sent message or an earlier matched parent under
+the same binding. Process in UTC order and hold older observations and
+unverified delivery failures out of the counts. An automatic notice
+cannot authorize a human follow-up. A canonical author match alone,
+unknown parent, missing receipt or disputed evidence can still trigger
+suppression, even while paused. Never count an ambiguous opt-out.
+
+Preview without writes. Bind commit to the product, entire request,
+evidence digest, ledger head, UTC day and a reviewer. Replay once
+without a second effect, and refuse proof reuse for changed evidence.
+Scope incoming IDs to the owning route across packets. A contradiction
+on the selected action withdraws that event and all replies justified by
+it. Retain suppressions. Keep content, addresses, thread and message
+identifiers out of import output and new stored records. Forget private
+event evidence and received timestamps with the contact, keeping only
+opaque replay protection and aggregate history. Distinguish native
+Gmail thread reads, owner exports, manual reports, historical unknowns
+and rehearsals when presenting human reply counts. An owner export
+never verifies delivery or claims a provider read.
+
+```quint
+pure def inboxReady(phase: str, manualReceipt: bool, stableId: bool, recorded: bool): bool =
+  phase == "Confirmed" and manualReceipt and stableId and recorded
+
+pure def inboxDecision(ready: bool, exactPair: bool, linked: bool, timely: bool, disputed: bool, safety: bool): str =
+  if (ready and exactPair and linked and timely and not(disputed)) "match"
+  else if (safety) "suppress" else "review"
+
+pure def lawInboxNeedsReceipt(phase: str, manualReceipt: bool, stableId: bool, recorded: bool): bool =
+  inboxReady(phase, manualReceipt, stableId, recorded) implies
+    (phase == "Confirmed" and manualReceipt and stableId and recorded)
+
+pure def lawInboxNeedsExactPath(ready: bool, exactPair: bool, linked: bool, timely: bool, disputed: bool, safety: bool): bool =
+  (inboxDecision(ready, exactPair, linked, timely, disputed, safety) == "match") implies
+    (ready and exactPair and linked and timely and not(disputed))
+
+pure def lawInboxPreservesStops(ready: bool, exactPair: bool, linked: bool, timely: bool, disputed: bool): bool =
+  inboxDecision(ready, exactPair, linked, timely, disputed, true) != "review"
+```
+
+A later review may credit a held human reply once its missing parent
+matches or its absent thread is supplied. Require the same delivery,
+unchanged event and binding, a confirmed receipt, an exact chronological
+path and no dispute or suppression. Credit begins at this review so an
+older draft cannot answer it. Never promote held stops, notices or
+delivery failures. A changed message or stop on another delivery in the
+same conversation disputes the original and its dependent replies.
+A repeated message with unchanged content on another delivery earns
+nothing. Disputes never reopen.
+
+A reserved or uncertain action without a receipt may consume a proof for
+safety only. Once confirmed, allow a fresh preview and one review of
+that identical evidence for the same product, action and reviewer. Only
+the selection's receipt hash may change, and the export must reference
+the newly confirmed receipt. Preserve suppression and the original
+owner-reported source. Older opaque proof claims remain closed.
+
+```quint
+pure def inboxRepair(held: bool, unchanged: bool, linked: bool, human: bool, blocked: bool, disputed: bool): bool =
+  held and unchanged and linked and human and not(blocked) and not(disputed)
+
+pure def lawInboxRepairStaysClosed(held: bool, unchanged: bool, linked: bool, human: bool, blocked: bool, disputed: bool): bool =
+  (blocked or disputed or not(human)) implies not(inboxRepair(held, unchanged, linked, human, blocked, disputed))
+
+pure def inboxContradiction(sameDelivery: bool, sameRoot: bool, changed: bool, safety: bool): bool =
+  sameRoot and (sameDelivery or changed or safety)
+
+pure def lawInboxNoCrossThreadDispute(sameDelivery: bool, changed: bool, safety: bool): bool =
+  not(inboxContradiction(sameDelivery, false, changed, safety))
+
+pure def inboxContinuation(pending: bool, confirmed: bool, identical: bool, reviewer: bool, receipt: bool): bool =
+  pending and confirmed and identical and reviewer and receipt
+
+pure def lawInboxProofBound(pending: bool, confirmed: bool, identical: bool, reviewer: bool, receipt: bool): bool =
+  inboxContinuation(pending, confirmed, identical, reviewer, receipt) implies
+    (pending and confirmed and identical and reviewer and receipt)
 ```
 
 ## Story: Coordinate parallel agents
@@ -739,10 +1014,22 @@ During a freeze the queue shows only safety and receipt checks. Order:
 safety, receipts, overdue, due, blocked, agent work, other work, setup, then
 later work. A contact shows its restriction first, then a hold, missing
 permission or a dated follow-up. A due venue audit is a receipt review.
+Preserve the hiring milestone reminder when only a recorded process can
+advance. Hold any linked outgoing message until its own evidence is current.
 
 An answer covers only the human messages recorded before it was drafted. A
 later message makes an unreserved answer stale, so the message stays
-visible until a newer answer is confirmed.
+visible until a newer answer is confirmed. Keep one private reminder per
+parent action for its latest unanswered, matched human reply. When two
+messages to the same contact each receive a question, answering one
+question leaves the other reminder open.
+
+When a domain exclusion cannot be checked because a reviewed CSV contact
+lacks an employer domain, keep the contact restricted. If this is the
+only restriction and no action is pending, show a blocked private employer
+review while operating. Hide that suggestion for excluded, suppressed,
+sensitive or otherwise restricted records. The reminder grants no fit,
+permission or delivery authority.
 
 ```quint
 pure def conversationAnswered(incomingSeq: int, confirmedDraftSeq: int): bool =
@@ -785,6 +1072,85 @@ pure def lawOnlyFrozenRecovery(category: str): bool =
 
 pure def lawNoRestrictedFollowUp(authorized: bool, busy: bool, dated: bool): bool =
   agendaContact(true, authorized, busy, dated) == "restricted"
+```
+
+Multiple private drafts may address one unanswered message. At most one
+may be approved or proceed to delivery. Compare the first ledger entry
+of each answer against the latest matched human response on the same
+parent. Recheck on drafting, approval and reservation. An approval,
+reservation, uncertain attempt or confirmation holds competing answers.
+A cancelled answer releases that claim only after an audited cancellation
+with evidence. Newer matched responses may be answered separately. Keep
+the reminder open until confirmed and apply all other restrictions.
+
+Withdrawing a previously credited human reply invalidates any earlier
+answer on that parent. An older surviving question cannot authorize the
+withdrawn answer. Check the ledger order again before release and on a
+reserved handoff. A withdrawal alone never authorizes a new reply. Keep
+existing delivery claims until independently reconciled.
+
+```quint
+pure def answerReviewBoundary(incomingSeq: int, withdrawalSeq: int): int =
+  if (incomingSeq > 0 and withdrawalSeq > incomingSeq) withdrawalSeq else incomingSeq
+
+pure def lawNoRevivedAnswer(draftSeq: int, incomingSeq: int, withdrawalSeq: int): bool =
+  withdrawalSeq >= draftSeq implies
+    not(answerCurrent(draftSeq, answerReviewBoundary(incomingSeq, withdrawalSeq)))
+
+pure def lawWithdrawalAloneCannotAuthorize(withdrawalSeq: int): bool =
+  answerReviewBoundary(0, withdrawalSeq) == 0
+
+pure def answerClaims(phase: str, draftSeq: int, incomingSeq: int, cancelledWithProof: bool): bool =
+  answerCurrent(draftSeq, incomingSeq) and phase != "Draft" and
+    not(phase == "Cancelled" and cancelledWithProof)
+
+pure def answerAvailable(draftSeq: int, incomingSeq: int, proposed: bool, occupied: bool): bool =
+  incomingSeq > 0 and not(occupied) and (proposed or answerCurrent(draftSeq, incomingSeq))
+
+pure def lawOneAnswerAtATime(draftSeq: int, incomingSeq: int, proposed: bool): bool =
+  not(answerAvailable(draftSeq, incomingSeq, proposed, true))
+
+pure def lawAnswerNeedsRealResponse(draftSeq: int, proposed: bool, occupied: bool): bool =
+  not(answerAvailable(draftSeq, 0, proposed, occupied))
+
+pure def lawUncertainAnswerHolds(draftSeq: int, incomingSeq: int): bool =
+  answerCurrent(draftSeq, incomingSeq) implies answerClaims("Uncertain", draftSeq, incomingSeq, false)
+
+pure def lawLaterHumanReopens(draftSeq: int, incomingSeq: int, phase: str): bool =
+  incomingSeq > draftSeq implies not(answerClaims(phase, draftSeq, incomingSeq, false))
+
+pure def lawCancelledAnswerReleases(draftSeq: int, incomingSeq: int): bool =
+  not(answerClaims("Cancelled", draftSeq, incomingSeq, true))
+```
+
+A sole confirmed, reviewed direct message sent with consent or a documented
+introduction can surface one private thread check after fourteen full days
+from confirmation. Show it only when there is no saved follow-up date, no
+other active or confirmed direct attempt across the recipient's linked
+workspace routes, no recorded response of any kind, no unresolved mail
+review and no attributed outcome. Recheck current permission, fit, account,
+brief, campaign, opportunity and safety before surfacing the check. Hold
+changed or unavailable context. Respect freezes and erasure. A repeated
+read has the same reference. Point only to the original action in private.
+Missing evidence of a response never establishes silence, new permission,
+a reply thread or a reason to send. Do not create, release or schedule work.
+
+```quint
+pure def unansweredReviewAt(verified: int): int = verified + 14 * 86400000
+
+pure def unansweredReview(verified: int, now: int, confirmed: bool, authorized: bool,
+    sole: bool, activity: bool, planned: bool): bool =
+  verified > 0 and now >= unansweredReviewAt(verified) and confirmed and authorized
+    and sole and not(activity) and not(planned)
+
+pure def lawReviewNeedsTwoWeeks(verified: int, now: int, confirmed: bool, authorized: bool,
+    sole: bool, activity: bool, planned: bool): bool =
+  unansweredReview(verified, now, confirmed, authorized, sole, activity, planned) implies
+    (now - verified >= 1209600000 and confirmed and authorized and sole and not(planned))
+
+pure def lawAnyActivityHoldsReview(verified: int, now: int, confirmed: bool, authorized: bool,
+    sole: bool, planned: bool): bool =
+  not(unansweredReview(verified, now, confirmed, authorized, sole, true, planned))
 ```
 
 ### See which products need attention in a workspace
@@ -957,12 +1323,50 @@ any audience and campaign definitions. Recheck the original employer against
 current exclusions before reviewing permission or fit and before outreach.
 A revised brief requires a new permission preview before committing.
 
+Both an audience correction and a hold retain any valid manual follow-up
+date, local time zone and queue priority. A due or overdue review stays
+blocked and confers no permission to contact the person.
+
 ```quint
 pure def contactReview(exact: bool, reviewed: bool, restricted: bool, evidence: bool, pending: bool): bool =
   exact and reviewed and not(restricted) and evidence and not(pending)
 
 pure def lawRestrictedStaysRestricted(exact: bool, reviewed: bool, evidence: bool, pending: bool): bool =
   not(contactReview(exact, reviewed, true, evidence, pending))
+```
+
+Require an exact configured segment for new rows of a reviewed roster
+or selected CSV. Keep explicit manual records available for research.
+Offer an audience correction only for a previously unmapped research
+contact with no action, opportunity or recipient measurement history.
+Require the exact audience and campaign, a fresh adult review and a named
+operator's acknowledgement of the current contact, permission history,
+workspace mode and brief. Refuse restricted sources, suppressed or excluded
+subjects, a changed or incompatible scope and any reassignment of a valid
+audience. Preserve independently supplied evidence, provenance, routes,
+permission limits and the former segment's exclusion check. Withdraw
+audience fit. Require a fresh, separately evidenced fit review for messages
+and permission scoped to that campaign before using a corrected contact.
+The agenda points to private correction before fit or permission review.
+
+```quint
+pure def correctAudience(unmapped: bool, selected: bool, eligible: bool, unused: bool, compatible: bool): bool =
+  unmapped and selected and eligible and unused and compatible
+
+pure def correctedScope(repaired: bool, scoped: bool): bool =
+  not(repaired) or scoped
+
+pure def correctedFit(repaired: bool, reviewed: bool): bool =
+  not(repaired) or reviewed
+
+pure def lawNoAudienceCorrectionAfterUse(unmapped: bool, selected: bool, eligible: bool, compatible: bool): bool =
+  not(correctAudience(unmapped, selected, eligible, false, compatible))
+
+pure def lawNoRetargetingMappedContacts(eligible: bool, unused: bool, compatible: bool): bool =
+  not(correctAudience(false, true, eligible, unused, compatible))
+
+pure def lawCorrectionCannotSupplyFitOrPermission(repaired: bool): bool =
+  repaired implies (not(correctedScope(repaired, false)) and not(correctedFit(repaired, false)))
 ```
 
 ### Separate interest from commitments and realized revenue
@@ -1016,6 +1420,58 @@ pure def employerCheckable(fromCsv: bool, hasEmployer: bool, domainRules: bool):
 
 pure def lawUnknownEmployerHeld(domainRules: bool): bool =
   domainRules implies not(employerCheckable(true, false, domainRules))
+```
+
+An operator may verify a missing employer domain on an existing reviewed
+CSV origin, including one restored from an audited earlier import. Never
+infer a domain from a route, replace a known domain or change the person,
+company, audience, profiles, sources, permission, introduction or scope.
+Require a separate adult review, a supplied public employer domain and
+an exact employer-name fact from a current, usable, direct page on that
+host or its www alias. Check domain exclusions on both aliases.
+Use a capture from the last 30 UTC dates. Allow supplied HTML only in
+simulation. Reject personal, shared, restricted, redirected and private
+sources. Any work email already on file must agree with the independently
+selected employer.
+
+The operator checks affiliation independently and attests to the exact
+private decision after the page capture. Bind the contact, original
+receipt, brief revision, workspace mode, permission history, employer,
+capture and outstanding messages. Recompute the evidence and require
+the named reviewer's exact preview. A changed capture or a replaced
+attestation invalidates the preview. Keep these private attestations out
+of agent evidence. Refuse freezes, suppression, restricted professional
+data, unresolved deliveries and any exclusion that applies to the
+proposed record, including an earlier corrected segment.
+
+Keep the original import receipt and private evidence digests. Clear
+every previous fit dimension and decision. Recalculate the score without
+adding a source, awarding fit points or granting permission. An older
+message draft or approval cannot be used again. Review fit independently
+before preparing any new outreach.
+
+```quint
+pure def employerCorrection(imported: bool, known: bool, matchesEmployer: bool,
+    compatible: bool, eligible: bool, outstanding: bool): bool =
+  imported and not(known) and matchesEmployer and compatible and eligible and not(outstanding)
+
+pure def lawNoEmployerReplacement(imported: bool, matchesEmployer: bool, compatible: bool,
+    eligible: bool, outstanding: bool): bool =
+  not(employerCorrection(imported, true, matchesEmployer, compatible, eligible, outstanding))
+
+pure def lawOnlyMissingCsvEmployer(imported: bool, known: bool, matchesEmployer: bool,
+    compatible: bool, eligible: bool, outstanding: bool): bool =
+  employerCorrection(imported, known, matchesEmployer, compatible, eligible, outstanding)
+    implies (imported and not(known) and matchesEmployer and compatible and eligible and not(outstanding))
+
+pure def employerProof(usable: bool, fresh: bool, capture: int, attestation: int,
+    reviewed: bool, exact: bool): bool =
+  usable and fresh and researchRenewed(capture, attestation) and reviewed and exact
+
+pure def lawEmployerNeedsLaterReview(usable: bool, fresh: bool, capture: int, attestation: int,
+    reviewed: bool, exact: bool): bool =
+  employerProof(usable, fresh, capture, attestation, reviewed, exact)
+    implies (usable and fresh and capture > 0 and attestation > capture and reviewed and exact)
 ```
 
 ## Story: Review an action before release
@@ -1136,6 +1592,13 @@ of a healthy account, with its one attempt. A live manual reservation is
 distinct from an uncertain delivery. Copying and opening the publisher wait
 until the operator finds no earlier submission and checks identity and
 rights; the publisher opens once per view, and neither records a delivery.
+
+Recheck the latest matched human inbound and competing claims every
+time a reserved reply is shown, reopened, copied or opened for handoff.
+Later human evidence makes an older answer unavailable. Clear the
+private view on the next protected interaction. A review failure never
+settles, retries or releases the reservation. Verify provider history and
+reconcile the original action separately.
 
 ```quint
 pure def handoffAvailable(d: Dispatch, exact: bool, supervised: bool, healthy: bool): bool =
@@ -1329,6 +1792,22 @@ pure def lawNewAccountCannotAdvanceRamp(initialDay: int, firstDay: int, utcDay: 
   (utcDay >= firstDay) implies handsetDay(initialDay, firstDay, utcDay, reportedDay) <= initialDay + utcDay - firstDay
 ```
 
+### Keep the shared handset quota when the clock moves back
+
+A new lease, preflight or step must be at or after the latest recorded
+device operation on every account using the handset. Refuse an earlier
+clock even when a lease has expired or was revoked. Older rows without
+an operation timestamp still protect their recorded UTC day. Only a
+later UTC day starts a new quota.
+
+```quint
+pure def handsetClock(storedDay: int, today: int, lastAt: int, nowAt: int): bool =
+  today >= storedDay and nowAt >= lastAt
+
+pure def lawRollbackCannotRestoreQuota(storedDay: int, today: int, lastAt: int, nowAt: int): bool =
+  (today < storedDay or nowAt < lastAt) implies not(handsetClock(storedDay, today, lastAt, nowAt))
+```
+
 ### Check the placement device before offering a handoff
 
 A due device placement is held when the device is unavailable or its shared
@@ -1395,8 +1874,22 @@ response rate is responses per recipient in that base in basis points, at
 most 10,000, and zero when nobody was contacted or nobody responded. A human
 refusal counts as a response; automated notices and manual opt-outs do not.
 A rate is shown only when someone was contacted and no reply awaits review.
+Count distinct matched human answers to confirmed follow-ups under the
+original recipient, account, channel and campaign. Keep each answer's own
+source. Follow the exact parent chain into the original delivery period
+even after erasure. Report direct and follow-up messages separately
+alongside the combined human total. An unrelated delivery to the same
+recipient cannot replace a missing or bounced parent. Follow-ups never
+increase the delivery base, and a bounced follow-up cannot remove the
+original successful delivery.
 
 ```quint
+pure def followUpResponse(reached: bool, bounced: bool): bool =
+  reached and not(bounced)
+
+pure def lawNoExtraRecipient(bounced: bool): bool =
+  not(followUpResponse(false, bounced))
+
 pure def responseBase(confirmed: bool, hasRecipient: bool, bounced: bool, followUp: bool): bool =
   confirmed and hasRecipient and not(bounced) and not(followUp)
 
@@ -2049,6 +2542,81 @@ pure def lawTrialBounded(ready: bool, portion: int, perTask: int, largest: int):
       and trialBudget(ready, portion, perTask, largest) <= largest)
 ```
 
+### Compare acquisition targets against paid results
+
+Compare one reviewed USD assumption for the exact product, campaign and
+goal. Use a positive target in whole cents or, for product and GPU sales,
+multiply the net contribution per sale after variable costs and expected
+refunds by the assumed conversion from the paid goal to a sale. Round
+down to whole cents, including zero. Conversion ranges from zero to
+10,000 basis points. For a sale it is 10,000. Bound the contribution so
+that the intermediate product remains an exact integer.
+
+Only a signup, activation or sale matching the selected audience can be
+compared. Other motions permit explicit signup or activation cost targets
+only. Never infer sales, revenue or contribution from a job, hire or
+investment. The campaign gate blends recipients and paid impressions,
+can count unpaid outcomes and can include an authorized cost or a higher
+attested cost. Report it separately from settled ad costs and mature
+first-party acquisitions on each channel.
+
+Keep missing evidence distinct from zero acquisitions. Withhold the
+comparison for a mismatched goal, disputed attribution, an immature
+placement, insufficient impressions or a missing denominator or cost.
+Compare the channel cost rounded up to the assumed target. A positive
+difference means the cost exceeded that target. Preserve every trial
+hold. This report records no assumption, proposal or action and cannot
+change approval, policy, allocation or permission to spend.
+
+```quint
+pure def economicsScope(motion: str, goal: str, expected: str, reviewed: bool,
+    sameProduct: bool, derived: bool): bool =
+  reviewed and sameProduct and trialGoal(goal, expected) and
+    (motion == "product" or motion == "gpu" or (not(derived) and goal != "sale"))
+
+pure def lawEconomicsNeedsReview(motion: str, goal: str, expected: str, reviewed: bool,
+    sameProduct: bool, derived: bool): bool =
+  economicsScope(motion, goal, expected, reviewed, sameProduct, derived)
+    implies (reviewed and sameProduct and trialGoal(goal, expected))
+
+pure def lawContributionOnlyForSales(motion: str, goal: str, expected: str): bool =
+  economicsScope(motion, goal, expected, true, true, true)
+    implies (motion == "product" or motion == "gpu")
+
+pure def breakEvenCpa(contribution: int, conversion: int, sale: bool): int =
+  if (contribution < 0 or contribution > 900719925474 or conversion < 0 or conversion > 10000
+      or (sale and conversion != 10000)) -1
+  else (contribution * conversion) / 10000
+
+pure def lawBreakEvenRoundsDown(contribution: int, conversion: int, sale: bool): bool =
+  breakEvenCpa(contribution, conversion, sale) >= 0 implies
+    (breakEvenCpa(contribution, conversion, sale) * 10000 <= contribution * conversion and
+      contribution * conversion - breakEvenCpa(contribution, conversion, sale) * 10000 < 10000)
+
+pure def paidTargetGap(cost: int, target: int): int = cost - target
+
+pure def paidTargetReading(complete: bool, aligned: bool, credible: bool, mature: bool,
+    impressions: int, minimum: int, acquired: int, cost: int, target: int): str =
+  if (not(complete)) "missing-paid-evidence"
+  else if (not(aligned)) "different-goal"
+  else if (not(credible) or acquired > impressions) "review-attribution"
+  else if (not(mature)) "immature-placement"
+  else if (minimum <= 0 or impressions < minimum) "insufficient-impressions"
+  else if (acquired <= 0) "no-mature-acquisitions"
+  else if (cost <= 0 or target < 0) "review-cost"
+  else if (paidTargetGap(cost, target) > 0) "above-target"
+  else "within-target"
+
+pure def lawPaidComparisonNeedsEvidence(complete: bool, aligned: bool, credible: bool, mature: bool,
+    impressions: int, minimum: int, acquired: int, cost: int, target: int): bool =
+  paidTargetReading(complete, aligned, credible, mature, impressions, minimum, acquired, cost, target) == "within-target"
+    implies (complete and aligned and credible and mature and minimum > 0 and impressions >= minimum
+      and acquired > 0 and acquired <= impressions and cost > 0 and cost <= target)
+
+pure def lawPaidTargetIncludesEquality(cost: int): bool =
+  cost > 0 implies paidTargetReading(true, true, true, true, 100, 100, 1, cost, cost) == "within-target"
+```
+
 ### Show each paid ad's report coverage
 
 Coverage is, first match wins: manual; covered through the flight; final
@@ -2180,6 +2748,19 @@ route, before its deadline. A recorded hiring receipt supports later steps,
 never outreach. A research-stage search not yet attempted refreshes only to
 a new, unexpired reading of the same posting.
 
+For recruiting, bind qualification to the posting's normalized title,
+description, department, team, location, country, workplace and employment
+terms before selecting excerpts. Keep the digest with the watch and
+qualification. Ignore capture metadata, publication timestamps, other
+openings and the operator's watch filters when comparing these terms.
+Keep the independent tests for recency, exclusion, route and deadline.
+
+A changed posting or missing terms proof holds outreach, even when the
+posting still uses the original links. Rescan a watch that lacks this
+proof. Use the exact current opening to refresh the same unattempted
+search. Preserve the earlier deadline and mandate, then require fresh
+qualification and a new approval. Never upgrade a saved review silently.
+
 ```quint
 pure def hiringWatchReady(bound: bool, authoritative: bool, present: bool, sameRoute: bool, deadlineCovered: bool): bool =
   not(bound) or (authoritative and present and sameRoute and deadlineCovered)
@@ -2189,6 +2770,18 @@ pure def hiringProcessRecorded(outbound: bool, verified: bool, sameReceipt: bool
 
 pure def recruitingRefresh(research: bool, attempted: bool, samePosting: bool, exactReading: bool, unexpired: bool, changed: bool): bool =
   research and not(attempted) and samePosting and exactReading and unexpired and changed
+
+pure def recruitingTerms(known: bool, bound: bool, unchanged: bool, aligned: bool): bool =
+  known and (if (bound) unchanged else aligned)
+
+pure def lawRecruitingNeedsTerms(bound: bool, unchanged: bool, aligned: bool): bool =
+  not(recruitingTerms(false, bound, unchanged, aligned))
+
+pure def lawRecruitingHoldsChangedTerms(known: bool, aligned: bool): bool =
+  not(recruitingTerms(known, true, false, aligned))
+
+pure def lawRecruitingNeedsAlignedEvidence(known: bool, unchanged: bool): bool =
+  not(recruitingTerms(known, false, unchanged, false))
 
 pure def lawHeldWatchCannotAuthorize(present: bool, sameRoute: bool, deadlineCovered: bool): bool =
   not(hiringWatchReady(true, false, present, sameRoute, deadlineCovered))
@@ -3253,7 +3846,10 @@ pure def lawRoleReviewNeedsChoice(matches: int, described: bool): bool =
 A posting passes only if it was checked when exclusions apply and is not
 excluded, so redaction cannot undo an exclusion. It stays the same opening
 when already linked, or when its ID matches on the same board or on one
-without board data.
+without board data. Keep a watched opening on one opportunity and in one
+campaign. Check saved posting identities and both the posting and application
+links when assigning a role, including a manual link or the first role on a
+research record. Unwatched manual roles can still track separate contacts.
 
 ```quint
 pure def watchScreen(required: bool, checked: bool, excluded: bool): bool =

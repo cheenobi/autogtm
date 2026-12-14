@@ -169,6 +169,17 @@ function declines(text: string): boolean {
   });
 }
 
+const declinedRequest = /^(?:i(?:'ve| have)? (?:(?:already|just|previously) )?(?:declined|rejected|refused)|i(?:'m| am) (?:declining|rejecting)|i (?:won't|will not|can't|cannot|do not wish to|don't want to|do not want to) accept) (?:your|this|the) (?:linkedin )?(?:(?:connection )?(?:invitation|invite)(?: to connect)?|connection(?: request)?|request to connect)(?: on linkedin)?[.!;]*$/;
+const refusedConnection = /^i(?: (?:do not|don't) (?:want|wish) to| won't| will not| prefer not to|'d rather not) connect(?: with you)?(?: on linkedin)?[.!;]*$/;
+
+function declinesInvitation(text: string): boolean {
+  return text.split(/(?<=[.!?;]) +/u).some(part => {
+    const statement = part.trim().replace(/^(?:sorry|thank you|thanks|hello|hi)[, ]+(?:but )?/, "")
+      .replace(/, *(?:thank you|thanks|please respect (?:that|my decision))[.!;]*$/u, "");
+    return declinedRequest.test(statement) || refusedConnection.test(statement);
+  });
+}
+
 const objections = [
   /\b(?:are you|is (?:this|that|it)) (?:an? )?(?:ai|bot|robot|automated|human|real)\b|\b(?:ai|bot)\?/,
   /\b(?:spam|scam|mlm|pyramid|phishing|legit|fake|sketchy|cold pitch)\b/,
@@ -185,7 +196,7 @@ const positive = [
 ];
 
 // spec/engine/index.md, "Story: Attribute replies and honor opt-outs"
-export function classifyReply(input: ReplyInput): ReplyKind {
+export function replySignals(input: ReplyInput) {
   const headers = new Map(Object.entries(input.headers ?? {}).map(([key, value]) => [normalize(key), normalize(value)]));
   const mail = /^(?:email|work_email|gmail_local|gmail|mail|outlook)$/i.test(input.channel.trim());
   const daemon = /\b(?:mailer-daemon|postmaster|mail delivery subsystem)\b/i.test(input.from ?? "");
@@ -193,21 +204,36 @@ export function classifyReply(input: ReplyInput): ReplyKind {
   const raw = normalize(input.text);
   const body = mail ? stripHistory(raw) : raw;
   const text = authoredText(body);
-  if (disclosesMinor(subject) || disclosesMinor(text)) return "minor";
-  if (mail || daemon) {
-    const result = delivery(subject + "\n" + (daemon ? raw : body), daemon, headers);
-    if (result) return result;
-    if (headers.get("feedback-type") === "abuse" || /\bfeedback-report\b/.test(headers.get("content-type") ?? "")) return "report";
+  const minor = disclosesMinor(subject) || disclosesMinor(text);
+  function primary(): ReplyKind {
+    if (mail || daemon) {
+      const result = delivery(subject + "\n" + (daemon ? raw : body), daemon, headers);
+      if (result) return result;
+      if (headers.get("feedback-type") === "abuse" || /\bfeedback-report\b/.test(headers.get("content-type") ?? "")) return "report";
+    }
+    if (automaticReply(subject, text, headers)) return "away";
+    if (isReport(text) || isReport(subject)) return "report";
+    if (requestsStop(text) || requestsStop(subject) || /^(?:stop|stop ?all)[.!]*\n/.test(body)) return "stop";
+    const linkedin = input.channel.trim().toLowerCase() === "linkedin";
+    const own = linkedin ? authoredText(stripHistory(raw)).replace(
+      /"[^"]*"|(?<!\p{L})'[^'\n]*'(?=\W|$)/gu, (quote:string, index:number, source:string) =>
+        /\bi (?:already )?(?:said|wrote|replied)[,:]? $/u.test(source.slice(0,index)) ? quote.slice(1,-1) : " ").trim() : text;
+    if (linkedin && declinesInvitation(own)) return "decline";
+    if (isAway(subject, text)) return "away";
+    if (declines(own)) return "decline";
+    if (objections.some(pattern => pattern.test(text))) return "objection";
+    if (/\b(?:maybe|not sure|unsure|perhaps|depends|if|probably|idk|tal vez|quizas|not yet|don'?t|do not|can'?t|actually no|claro que no)\b/.test(text)) return "neutral";
+    if (/\b(?:not (?:happy|ready|open|going) to|(?:yeah|yes|ok|sure)[ ,.!]+no)\b/.test(text)) return "neutral";
+    if (positive.some(pattern => pattern.test(text))) return "positive";
+    if (/\b(?:how does (?:it|this) work|what is (?:it|this)|more info)\b/.test(text)) return "objection";
+    return "neutral";
   }
-  if (automaticReply(subject, text, headers)) return "away";
-  if (isReport(text) || isReport(subject)) return "report";
-  if (requestsStop(text) || requestsStop(subject) || /^(?:stop|stop ?all)[.!]*\n/.test(body)) return "stop";
-  if (isAway(subject, text)) return "away";
-  if (declines(text)) return "decline";
-  if (objections.some(pattern => pattern.test(text))) return "objection";
-  if (/\b(?:maybe|not sure|unsure|perhaps|depends|if|probably|idk|tal vez|quizas|not yet|don'?t|do not|can'?t|actually no|claro que no)\b/.test(text)) return "neutral";
-  if (/\b(?:not (?:happy|ready|open|going) to|(?:yeah|yes|ok|sure)[ ,.!]+no)\b/.test(text)) return "neutral";
-  if (positive.some(pattern => pattern.test(text))) return "positive";
-  if (/\b(?:how does (?:it|this) work|what is (?:it|this)|more info)\b/.test(text)) return "objection";
-  return "neutral";
+  const kind = primary();
+  const type: ReplyKind = minor ? "minor" : kind;
+  return { type, minorOptOut:minor && (kind === "stop" || kind === "report") };
+}
+
+// spec/engine/index.md, "Story: Attribute replies and honor opt-outs"
+export function classifyReply(input: ReplyInput): ReplyKind {
+  return replySignals(input).type;
 }

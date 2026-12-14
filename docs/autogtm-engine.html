@@ -81,7 +81,7 @@ header,footer,dialog,.noprint,.noshow,.hero .btn{display:none!important}.page,.p
 <div><div class="eyebrow">The complete pipeline</div><h2>From a buyer problem to <em>a decision.</em></h2><p class="lead">Follow a fictional scheduling tool that flags calendar conflicts. The founder wants an operations team to test one import before its next planning cycle.</p></div>
 <div id="stages" class="stages" aria-label="Campaign stages"></div>
 <div class="stageDetail panel pad" id="stageDetail" aria-live="polite"></div>
-<p class="note"><b>Implementation gap</b> The plan and the outgoing message have separate reviews. Before live release, verify that a change to the plan or its supporting evidence invalidates the message approval.</p>
+<p class="note"><b>Before release</b> Review the plan and each outgoing message separately. After a change to the plan or its evidence, check the current version and review affected drafts again.</p>
 </section>
 <section class="page" id="goals" data-name="Target adapters">
 <div><div class="eyebrow">Qualification</div><h2>What counts as <em>a win?</em></h2><p class="lead">Define a win for any project. A target adapter names the evidence, eligible roles and steps required to reach it. The examples below all use the same campaign engine.</p></div>
@@ -99,9 +99,9 @@ header,footer,dialog,.noprint,.noshow,.hero .btn{display:none!important}.page,.p
 <div><div class="eyebrow">Research &nbsp; / &nbsp; Sourcing</div><h2>Who has a reason to act <em>now?</em></h2><p class="lead">Choose a narrow audience, then look for evidence that would change your mind. The question for our pilot is how often operations staff fix scheduling conflicts by hand.</p></div>
 <div class="grid wide"><div class="rows">
 <div class="row"><strong>Market</strong><span>Compare segments by urgency, reachable buyers and existing workarounds. Record exclusions and a reason to stop.</span></div>
-<div class="row"><strong>Signal</strong><span>Store the exact source, date and observed fact. A hiring page signals an opening. It cannot establish a budget or buying intent.</span></div>
+<div class="row"><strong>Signal</strong><span>Use <code>signal-watch</code> for a hiring signal and <code>event-watch</code> for a public calendar. Verify dates, cancellations and price. No invitations are sent.</span></div>
 <div class="row"><strong>Evidence</strong><span>Keep page failures and untested hypotheses visible. A calendar import demo supports compatibility. Ask the buyer about urgency.</span></div>
-<div class="row"><strong>Shortlist</strong><span>Group contacts by company, industry, role and segment. Connect verified profiles and check for duplicates and prior refusals.</span></div>
+<div class="row"><strong>Shortlist</strong><span>Use the campaign and segment from <code>crmSelection</code>. Review employer, audience and fit with <code>contact-review</code>. Check permission separately.</span></div>
 </div>
 <div class="panel pad"><div class="numberrow"><b>Explore the fit score</b><output class="score" id="score">50 / 100</output></div><div class="scorebar"><i id="scoreBar"></i></div><div id="weights" class="sm"></div><p class="sm sub" style="margin-top:12px">Unknowns earn zero. This score helps sort the list. It neither predicts a sale nor authorizes contact.</p></div></div></section>
 <section class="page" id="agents" data-name="Agent coordination">
@@ -112,7 +112,7 @@ header,footer,dialog,.noprint,.noshow,.hero .btn{display:none!important}.page,.p
 <div class="flowitems sm"><div><strong>1 &nbsp; Claim a task</strong>One worker holds a 30-minute lease. Another can take over after it expires. A stale token cannot overwrite the new report.</div>
 <div><strong>2 &nbsp; Show the work</strong>The worker cites dated observations, supplied facts or operator-confirmed claims. A blocked report holds dependent tasks.</div>
 <div><strong>3 &nbsp; Decide what to try</strong>Review collects the pilot, retention plan and selected channel reports. Updating the plan version makes earlier work stale.</div></div>
-<div class="note"><b>Agent boundary</b> Codex and Claude work from supplied evidence. The ChatGPT task prepares a redacted prompt for an operator. The product owner reviews claims and authorizes release separately.</div>
+<div class="note"><b>Agent boundary</b> Codex and Claude work from supplied evidence. A ChatGPT review gives advice. A separate offer permits one batch of private drafts. Only the operator can approve and release them.</div>
 </section>
 <section class="page" id="apollo" data-name="Apollo enrichment">
 <div><div class="eyebrow">People &nbsp; / &nbsp; Apollo.io</div><h2>A match gives you <em>a possible route.</em></h2><p class="lead">Start with a company and a role. If an operations lead looks relevant, review that person before spending a lookup credit. Then decide separately whether contact is appropriate.</p></div>
@@ -125,7 +125,7 @@ header,footer,dialog,.noprint,.noshow,.hero .btn{display:none!important}.page,.p
 <div class="night pad panel stack"><div class="tiny">Illustrative contact record</div><h3>Operations lead <em>at a scheduling firm</em></h3><div class="rows sm"><div class="row"><strong>Work email</strong><span>Verified by source</span></div><div class="row"><strong>Prior contact</strong><span>Unknown</span></div><div class="row"><strong>Outreach basis</strong><span>Research only</span></div></div><div class="quote sm"><b class="lime">Hold outreach.</b> Document a valid invitation, introduction or reviewed business basis, then check the selected channel’s rules.</div></div></div>
 </section>
 <section class="page" id="channels" data-name="Channel explorer">
-<div><div class="eyebrow">Distribution &nbsp; / &nbsp; Reference</div><h2>45 ways to plan <em>the work.</em></h2><p class="lead">Select an entry to see the actual brief, stop condition and proposed measures. The catalog includes support tools and research tasks alongside publishing channels.</p></div>
+<div><div class="eyebrow">Distribution &nbsp; / &nbsp; Reference</div><h2>45 ways to plan <em>the work.</em></h2><p class="lead">Select a brief to see its review point and measures. Run <code>pnpm -s gtm interfaces</code> for the commands, human steps and local services behind each channel.</p></div>
 <div class="deckGrid"><div id="channelsList"></div><div class="channelDetail panel pad" id="channelDetail" aria-live="polite"></div></div>
 </section>
 <section class="page" id="approval" data-name="Approval simulator">
@@ -147,7 +147,7 @@ header,footer,dialog,.noprint,.noshow,.hero .btn{display:none!important}.page,.p
 <label class="numberrow" for="buy"><b>Proposed ad</b><output class="score" id="amount">$20</output></label><input class="range" type="range" id="buy" min="1" max="40" value="20" step="1"><p id="budget" class="sm" aria-live="polite"></p></div>
 <div class="rows sm"><div class="row"><strong>Defaults</strong><span>50 agent turns and 10 direct sends per day. Paid spend starts off with zero limits. Each account has its own cap.</span></div>
 <div class="row"><strong>Campaign policy</strong><span>Check brand, rights, disclosures and per-action, daily and monthly caps. Monitor queue pressure, complaints and payout fraud. Preserve pending charges across day changes.</span></div>
-<div class="row"><strong>Device policy</strong><span>Model a healthy device, exclusive lease of up to five minutes and account warm-up. A login challenge needs human takeover. Verify the device path for each live integration.</span></div>
+<div class="row"><strong>Device policy</strong><span>Accounts on one handset share a lease and warm-up allowance. Moving the clock back blocks new leases and steps. A login challenge needs human takeover.</span></div>
 <div class="row"><strong>Contact rules</strong><span>Check a documented basis, local hours, previous attempts and suppression. Commercial email also needs an accurate sender, postal address and opt-out route.</span></div></div></div>
 </section>
 <section class="page" id="creative" data-name="Video & creative">
@@ -168,23 +168,23 @@ header,footer,dialog,.noprint,.noshow,.hero .btn{display:none!important}.page,.p
 <div class="row"><strong>Compare</strong><span>Track the latest cumulative sample per confirmed post. Compare views, completion, watch time and downstream outcomes. Providers may omit some measurements.</span></div></div></div>
 </section>
 <section class="page" id="publishing" data-name="Social publishing">
-<div><div class="eyebrow">Distribution &nbsp; / &nbsp; Seven social adapters in source</div><h2>When is a post <em>actually public?</em></h2><p class="lead">A scheduled time only makes a post eligible. Each provider has a different last step. These paths describe the code under review. Live account acceptance remains open.</p></div>
+<div><div class="eyebrow">Distribution &nbsp; / &nbsp; Ten social adapters in source</div><h2>When is a post <em>actually public?</em></h2><p class="lead">A scheduled time only makes a post eligible. Each provider has a different last step. These paths describe the code under review. Live account acceptance remains open.</p></div>
 <table><thead><tr><th>Destination</th><th>What the adapter prepares</th><th>What to check before counting it</th></tr></thead><tbody>
-<tr><td>X, Facebook Pages</td><td>A text update from the chosen account or Page.</td><td>Match the account and preserve the returned post identifier. Track engagement against that receipt.</td></tr>
-<tr><td>Bluesky, Mastodon</td><td>A text record or public status.</td><td>Keep the record URI or status ID and verify the expected identity and visibility.</td></tr>
-<tr><td>Instagram</td><td>An image or Reel URL and caption.</td><td>Wait for the media container to finish processing. Check the final publication receipt separately.</td></tr>
+<tr><td>X, Facebook Pages</td><td>Text, an original MP4 on X or a Page Reel.</td><td>Match the account and verify the published post. Check Reel status and lifetime plays separately.</td></tr>
+<tr><td>Bluesky, Mastodon, Threads</td><td>A reviewed text post.</td><td>Keep the post identifier. Verify the account and visibility.</td></tr>
+<tr><td>Instagram</td><td>An image or Reel URL and caption.</td><td>Check <code>social-metrics</code>. Only the owner can use <code>continue-reel</code> after processing and before the first publish attempt.</td></tr>
 <tr><td>YouTube</td><td>An MP4 upload with reviewed visibility.</td><td>Check processing and privacy. An upload ID alone cannot establish that viewers can see it.</td></tr>
 <tr><td>TikTok</td><td>An MP4 sent to the account owner’s inbox.</td><td>The owner finishes posting. Keep delivery pending until publication evidence arrives.</td></tr></tbody></table>
-<div class="note"><b>Other channels</b> LinkedIn and email use supervised handoffs. Gmail drafts and reviewed Instagram and YouTube replies have separate workflows. Hacker News and Craigslist stay research-only.</div>
+<div class="note"><b>Other channels</b> LinkedIn requires member confirmation for one public text post. Pinterest supports a reviewed image Pin on an owned board. Hacker News and Craigslist stay research-only.</div>
 </section>
 <section class="page" id="replies" data-name="Replies & follow-up">
-<div><div class="eyebrow">Inbox &nbsp; / &nbsp; Attribution</div><h2>What should happen <em>after a reply?</em></h2><p class="lead">Match a confirmed action and the sender, reject duplicate event IDs and separate new text from quoted history. Then decide whether to help, wait or stop.</p></div>
+<div><div class="eyebrow">Inbox &nbsp; / &nbsp; Attribution</div><h2>What should happen <em>after a reply?</em></h2><p class="lead">Use <code>mail-poll</code> for Gmail threads. For a manual conversation, preview the owner’s private export with <code>inbox-import</code>. Match the sender, thread and outbound receipt before counting replies.</p></div>
 <div class="tablist" id="replyTabs" aria-label="Example incoming messages"></div>
 <div class="panel pad grid" id="replyResult" aria-live="polite"></div>
 <div class="flowitems sm">
-<div><strong>Count honestly</strong>Count a responding recipient once, even if they reply several times. A human decline still counts as a response.</div>
-<div><strong>Stop across aliases</strong>Policy calls for a workspace-wide stop on refusals, opt-outs, reports, hard bounces and known minors. Verify indirect links between profiles.</div>
-<div><strong>Send with context</strong>A reply draft needs the same account, contact and confirmed parent thread. Review the new message. A positive response alone cannot close the sale.</div>
+<div><strong>Count honestly</strong>Count one responder per recipient. Follow-ups stay with the original delivery. Check <code>totals.humanReplySources</code> for the evidence behind each count.</div>
+<div><strong>Stop across aliases</strong>Use <code>suppression-import</code> for past refusals. Opt-outs, reports, hard bounces and known minors block all linked routes across products.</div>
+<div><strong>Send with context</strong>Use the same account, contact and parent thread. An approved answer blocks competing drafts. A newer human reply makes an older answer stale.</div>
 </div></section>
 <section class="page" id="analytics" data-name="First-party analytics">
 <div><div class="eyebrow">Email &amp; web &nbsp; / &nbsp; First-party measurement</div><h2>What can a pixel <em>really tell us?</em></h2><p class="lead">A pixel records an image request. Apple Mail can fetch that image before the recipient reads anything. Use estimated opens as a clue, then check clicks, replies and confirmed outcomes.</p></div>
@@ -212,9 +212,9 @@ header,footer,dialog,.noprint,.noshow,.hero .btn{display:none!important}.page,.p
 <div class="tiny">One person • two sends • one reply</div>
 <div class="numberrow"><h3 id="rate">100% per person</h3><button class="btn" id="rateToggle">Count actions</button></div>
 <p id="rateCopy" aria-live="polite">The dashboard counts one responding recipient out of one unique eligible recipient.</p>
-<p><b>Recommendation</b> &nbsp; Show both units, deduplicate people across aliases and define a common cohort and time window.</p>
+<p><b>Check the rate</b> &nbsp; A missing measured rate means there are no eligible recipients or some replies are ambiguous.</p>
 </div>
-<div class="rows sm"><div class="row"><strong>Money</strong><span>The demo shows $842.50 spent and $120 reserved. Net sales subtract linked refunds. Keep signed commitments separate from cash received.</span></div>
+<div class="rows sm"><div class="row"><strong>Money</strong><span>Use <code>economics</code> to compare a reviewed acquisition target with settled ad results. A favorable comparison cannot authorize spending or establish profit.</span></div>
 <div class="row"><strong>Outcomes</strong><span>Link signups, activations, hires and sales to confirmed actions. Attribution gives a traceable association. Measure incremental impact with a comparison group.</span></div>
 <div class="row"><strong>Video</strong><span>Two cumulative snapshots of 100 and 160 views mean 160 views. Leave missing watch time and completions unknown.</span></div></div></div>
 </section>
@@ -240,7 +240,7 @@ header,footer,dialog,.noprint,.noshow,.hero .btn{display:none!important}.page,.p
 <tr><td>Onboarding</td><td>Try an import checklist with one cohort and compare it to the existing experience.</td><td>Check repeat use and support complaints before scaling outreach. Improve setup first if users stall.</td></tr>
 </tbody></table></section>
 <section class="page" id="architecture" data-name="Engine architecture">
-<div><div class="eyebrow">Under the hood &nbsp; / &nbsp; Implementation</div><h2>The campaign lives in <em>a shared record.</em></h2><p class="lead">AutoGTM is designed around an agent and command-line workflow. The dashboard reads the campaign record. The development homepage shows the Vibestack starter. Studio lists the engine rules and a campaign dashboard prototype.</p></div>
+<div><div class="eyebrow">Under the hood &nbsp; / &nbsp; Implementation</div><h2>The campaign lives in <em>a shared record.</em></h2><p class="lead">AutoGTM is designed around an agent and command-line workflow. The dashboard reads the campaign record. Open the workspace overview, choose a product to inspect its dashboard, then return to compare results. Reloading restores the last view.</p></div>
 <div class="panel night pad stack">
 <div class="tiny">AutoGTM workspace &nbsp; / &nbsp; One mode per database</div>
 <div class="tri sm"><div class="stack"><h3>1 &nbsp; Plan</h3><p>Product brief → skill graph → assignments → reports. Codex or Claude workers can process up to four tasks in parallel after explicit evidence sharing.</p></div>
@@ -249,16 +249,16 @@ header,footer,dialog,.noprint,.noshow,.hero .btn{display:none!important}.page,.p
 <div class="strip eyeline sm"><span class="lime">Separate by product</span><span>Accounts, contacts, campaigns, limits and costs</span></div>
 <div class="strip eyeline sm"><span class="lime">Share within a workspace</span><span>Suppression for matching profile identifiers across products</span></div>
 </div>
-<div class="note"><b>Independence</b> AutoGTM owns its engine, ledgers, tests and campaign rules. The Network is a product brief like Alpha Phone. The engine needs no access to either product’s code or customer database.</div>
+<div class="note"><b>Multiple products</b> Each product owns its brief, accounts, creative and budget. Keep products in one ledger so a recipient’s opt-out applies across them.</div>
 </section>
 <section class="page" id="validation" data-name="Evidence & limits">
-<div><div class="eyebrow">Implementation review &nbsp; / &nbsp; Local evidence</div><h2>What has the team <em>actually tested?</em></h2><p class="lead">A proof checks a rule in the model. A rehearsal checks behavior on controlled services. Only a verified result on the intended account establishes that a live integration works.</p></div>
+<div><div class="eyebrow">Implementation review &nbsp; / &nbsp; Local evidence</div><h2>What can I <em>rehearse?</em></h2><p class="lead">A proof checks a rule in the model. A rehearsal checks behavior on controlled services. Only a verified result on the intended account establishes that a live integration works.</p></div>
 <div class="band">
-<div><span class="big">84</span><p class="sm">Focused tests passed for targets, planning, plays, opportunities, qualification and campaigns.</p></div>
-<div><span class="big">6</span><p class="sm">Dashboard tests passed, including offline rendering and mobile navigation in both the prototype and the exported report.</p></div>
-<div><span class="big">38</span><p class="sm">Registered emulator entries. They remain marked unverified at review time. Several use the same underlying service.</p></div>
+<div><span class="big">25</span><p class="sm">Steps in one offline conversation, from a calendar search to an opt-out.</p></div>
+<div><span class="big">2</span><p class="sm">Human replies from a single fictional recipient count as one responder.</p></div>
+<div><span class="big">0</span><p class="sm">Responses credited after a disputed STOP. The rate becomes unknown and the contact stays suppressed.</p></div>
 </div>
-<div class="grid top sm"><div class="stack"><h3>Covered in rehearsal</h3><p>Two independent product briefs, a new adapter, audience-specific plans, a first-party web collector and campaign reports. Earlier runs also cover an eight-second local H.264 export.</p></div>
+<div class="grid top sm"><div class="stack"><h3>Run from the checkout</h3><p><code style="overflow-wrap:anywhere">pnpm qa:offline examples/launch/qa-conversation.json</code></p><p>Follow the simulated X send, replay the export and inspect the blocked answers.</p></div>
 <div class="stack"><h3>Still to establish</h3><p id="statusText">Test the real opt-in interface and site routing, provider receipts and reporting gaps before launching. Verify the proxy list on your own traffic and investigate discrepancies.</p></div></div>
 <div class="note"><b>Evidence boundary</b> This is a snapshot of ongoing work. The simulated dashboard, browser preview and local tests do not establish real sends, paid lookups, ad delivery or revenue.</div>
 </section>
@@ -276,7 +276,7 @@ header,footer,dialog,.noprint,.noshow,.hero .btn{display:none!important}.page,.p
 <div><div class="eyebrow">Review recommendation &nbsp; / &nbsp; Release sequence</div><h2>Prove one complete campaign <em>first.</em></h2><p class="lead">Start with one product, an invited audience and a supervised email pilot. Use a single campaign ID to trace a useful result back to the brief.</p></div>
 <ol class="agenda">
 <li><b>Finish the local path</b><span>Run a fresh brief through a worker, approval, simulated delivery, reply and outcome. Repeat with a crash, a late opt-out and a second brand. Require zero duplicates or cross-brand sends.</span></li>
-<li><b>Close the approval gap</b><span>Store the plan version and source report on the action. Refuse release after either changes. Verify the reviewer’s identity and permissions independently of a typed name.</span></li>
+<li><b>Check the approval</b><span>Verify the plan version and source report on the action. Test a change before release. Verify the reviewer’s identity and permissions independently of a typed name.</span></li>
 <li><b>Run a supervised pilot</b><span>Use consented test recipients, zero paid spend and manual submission. Reconcile every receipt. Confirm a real import and compare per-person with per-message replies.</span></li>
 <li><b>Verify one provider at a time</b><span>Test the correct account, upload state, receipt lookup, revocation and missing metrics. Prove the stop switch. Keep paid enrichment and ad spend behind separate approvals.</span></li>
 <li><b>Expand on outcomes</b><span>Only expand to paid traffic or additional workflows once activation and retention hold. Assign an owner to review attribution windows, privacy, costs and complaints.</span></li>
@@ -294,12 +294,12 @@ header,footer,dialog,.noprint,.noshow,.hero .btn{display:none!important}.page,.p
 <div class="note"><b>Interpretation</b> Ten people can reveal a broken process. Use a larger comparison before claiming a growth effect or increasing spend.</div>
 </section>
 <section class="page" id="sources" data-name="Source guide">
-<div><div class="eyebrow">Appendix &nbsp; / &nbsp; December 14, 2026</div><h2>Where to <em>check the details.</em></h2><p class="lead">This review combines the supplied brief, the <a href="codex://threads/01a272bf-0de6-7832-b3ff-0a66994badcb">implementation thread</a> and the evolving local <a href="https://github.com/eliza-research/autogtm" target="_blank" rel="noreferrer">AutoGTM</a> checkout. Some local modules were still being edited when reviewed.</p></div>
+<div><div class="eyebrow">Appendix &nbsp; / &nbsp; December 14, 2026</div><h2>Where to <em>check the details.</em></h2><p class="lead">Find the examples, commands and specifications in the <a href="https://github.com/eliza-research/autogtm" target="_blank" rel="noreferrer">AutoGTM</a> checkout. Some local modules were still being edited when reviewed.</p></div>
 <div class="sourcegrid sm">
 <div class="stack"><h3>Code &amp; design</h3><div class="rows">
 <div class="row"><strong>Targets</strong><span>See <code>examples/targets/</code>, <code>examples/launch/alpha-phone.json</code> and <code>examples/launch/the-network.json</code>.</span></div>
 <div class="row"><strong>Rules</strong><span><code>spec/engine/index.md</code> and its policy and device models. Read them with <code>dispatch.ts</code> and <code>contacts.ts</code> in <code>packages/engine/src/</code>.</span></div>
-<div class="row"><strong>Workflows</strong><span><code>examples/motions/</code>, <code>strategy.ts</code>, <code>worker.ts</code>, <code>vertical.ts</code> and <code>enrichment.ts</code>.</span></div>
+<div class="row"><strong>Workflows</strong><span><code>examples/motions/</code>, <code>examples/launch/</code> and <code>resources/cycles.json</code>. See <code>interfaces.ts</code> for operator commands.</span></div>
 <div class="row"><strong>Distribution</strong><span><code>delivery.ts</code>, <code>social.ts</code>, <code>effectcraft*.ts</code>, <code>report.ts</code> and <code>prototype/campaign.html</code>.</span></div></div></div>
 <div class="stack"><h3>Research &amp; evidence</h3>
 <p>The catalogs describe 26 repositories. Two additional links come from the brief. Each note explains how a source informed the design, with no assumption of a working integration.</p>
@@ -374,7 +374,7 @@ const motions=[
 ['The Network','Custom adapter','Confirm a requested invitation','A New York adult has asked to hear about a gathering or introduction. The Network is an independent product using an ordinary AutoGTM brief.','Verify eligibility, availability and a request for this invitation. Use no private membership data.','Offer the requested invitation. Require mutual agreement before an introduction.','Record a confirmed invitation. A page view or email open cannot substitute for confirmation.',['Research','Requested','Invited','Confirmed']],
 ['Sell a product','Sales','Win a scheduling pilot','The operations team corrects conflicts weekly. A sample import shows the tool can read its calendar format.','Buyer, problem, verified fit, a decision window and a working demonstration.','Invite the owner to review one import. Hold if the claim cannot be reproduced.','Record a won deal with an amount. Track actual payments and refunds separately.',['Research','Meeting','Proposal','Won']],
 ['Find a job','Job search','Apply for a documentation role','An open Documentation Engineer listing matches a working tutorial in the applicant’s portfolio.','Confirm an official, current posting and tailor truthful work samples.','The applicant reviews the materials and submits. Save the application receipt and schedule a follow-up.','Compare confirmed applications, completed interviews and offers. Record acceptance explicitly.',['Research','Applied','Interview','Offer','Accepted']],
-['Recruit','Recruiting','Fill an engineering role','An employer wants a Test Infrastructure Engineer and has authorized an external search.','Verify the open role, agency mandate, specialty fit and designated introduction route.','Confirm willingness before introducing someone. A public opening alone cannot authorize a placement.','Track introductions, interviews, written offers and acceptance. A hiring decision stays with people.',['Research','Introduced','Interview','Offer','Accepted']],
+['Recruit','Recruiting','Fill an engineering role','An employer wants a Test Infrastructure Engineer and has authorized an external search.','Verify the mandate, fit and introduction route. Recheck a role when duties, location or work terms change.','Confirm willingness before introducing someone. A public opening alone cannot authorize a placement.','Track introductions, interviews, written offers and acceptance. A hiring decision stays with people.',['Research','Introduced','Interview','Offer','Accepted']],
 ['Sell GPUs','Compute sales','Match capacity to a workload','A classifier needs two demo GPUs in test-west on January 10–12, 2030. Four are available there January 8–15.','Check hardware, count, region and full dates. For inference, verify p95 latency and throughput. Training also needs interconnect and checkpoint evidence.','Review terms and a representative benchmark. One available GPU or a region mismatch blocks the proposal.','Track a qualified trial and a paid win. A capacity snapshot alone does not reserve hardware.',['Research','Meeting','Proposal','Won']],
 ['Raise capital','Fundraising','Secure a founder introduction','A fund backs operations software at the right stage. An advisor has agreed to introduce the founder.','Check thesis, stage and investment range against the round. Confirm the introduction and founder review.','Route a founder-approved note through the advisor. Hold on an unverified relationship.','Separate soft interest, signed commitment with an amount, and a later record of cash received.',['Research','Meeting','Diligence','Committed']]
 ];
@@ -420,11 +420,23 @@ const groups=[
 const names={x:'X',aeo:'AI answers',seo:'SEO',vc:'VC',crm:'CRM',linkedin:'LinkedIn',sms:'SMS',whatsapp:'WhatsApp',tiktok:'TikTok',youtube:'YouTube',github:'GitHub',producthunt:'Product Hunt',hackernews:'Hacker News',chatgpt:'ChatGPT','linkedin-ads':'LinkedIn Ads','tiktok-ads':'TikTok Ads','meta-ads':'Meta Ads','google-ads':'Google Ads','x-ads':'X Ads'};
 const human=s=>names[s]||s[0].toUpperCase()+s.slice(1).replaceAll('-',' ');
 $('channelsList').innerHTML=groups.map(([title,keys])=>'<div class="channelRow">'+tiny(title)+keys.split(' ').map(k=>'<button data-channel="'+k+'" class="chip">'+human(k)+'</button>').join('')+'</div>').join('');
+const operatorGuide={
+ events:'event-watch checks a public calendar. A listing grants no contact permission.',
+ research:'Use company-scout or market-map. Copy the campaign and segment from crmSelection.',
+ crm:'Import prior opt-outs with suppression-import. Use contact-review for employer, audience, fit and permission.',
+ email:'Use mail-poll for Gmail threads. Check status for reply sources and eligibility.',
+ sales:'Review an owner export with inbox-import after a manual send. Verify the exact outbound receipt.',
+ x:'Use deliver for a reviewed post. Use inbox-import for replies to a manual direct message.',
+ instagram:'Check social-metrics first. Only the owner can continue-reel before the first publish attempt.',
+ linkedin:'Use member-share for one interactive public text post. Direct messages require a human.',
+ chatgpt:'An operator can use assistant-offer to allow one private draft batch. Reviews give advice only.'
+};
 function channel(k){
  let c=data.channels[k];[...$('channelsList').querySelectorAll('button')].forEach(b=>{let on=b.dataset.channel===k;b.classList.toggle('selected',on);b.setAttribute('aria-pressed',on)});
- const route=['x','instagram','bluesky','mastodon','youtube','tiktok','facebook'].includes(k)?'Social adapter in review':['hackernews','craigslist'].includes(k)?'Research only':k.endsWith('-ads')?'Paid plan · Separate approval':['video','image'].includes(k)?'Local creative tools':['linkedin','email','chatgpt'].includes(k)?'Operator review':'Planning brief';
+ const route=['x','instagram','bluesky','mastodon','youtube','tiktok','facebook','linkedin','threads','pinterest'].includes(k)?'Reviewed social post':['hackernews','craigslist'].includes(k)?'Research only':k.endsWith('-ads')||k==='newswire'?'Manual paid placement':['video','image'].includes(k)?'Local creative tools':['email','chatgpt'].includes(k)?'Operator review':'Planning brief';
+ const tip=operatorGuide[k]||(k.endsWith('-ads')?'Use economics to compare settled results with a reviewed cost target. Spending needs separate approval.':'');
  let m=c.metrics.map(z=>'<button class="metricHelp" data-metric="'+safe(z)+'" title="'+safe(data.metrics[z])+'">'+safe(human(z))+' ↗</button>').join('');
- $('channelDetail').innerHTML='<div class="stack">'+tiny(human(k)+' / '+route)+'<h3>'+safe(c.title)+'</h3><p>'+safe(c.work)+'</p><p class="eyeline"><b class="accent">Review point &nbsp;</b>'+safe(c.hold)+'</p><div class="meta">'+m+'</div></div>';
+ $('channelDetail').innerHTML='<div class="stack">'+tiny(human(k)+' / '+route)+'<h3>'+safe(c.title)+'</h3><p>'+safe(c.work)+'</p><p class="eyeline"><b class="accent">Review point &nbsp;</b>'+safe(c.hold)+'</p>'+(tip?'<p class="sm">'+safe(tip)+'</p>':'')+'<div class="meta">'+m+'</div></div>';
 }
 $('channelsList').onclick=e=>{let k=e.target.dataset.channel;if(k){channel(k);if(innerWidth<=810)$('channelDetail').scrollIntoView({block:'start'})}};channel('email');
 $('channelDetail').onclick=e=>{let k=e.target.dataset.metric;if(k)openDialog(human(k),'<p>'+safe(data.metrics[k])+'</p>','refs')};

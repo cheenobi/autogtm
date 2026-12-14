@@ -157,3 +157,30 @@ test.each<[Kind, string]>([
 ])("classifies a human reply as %s for %j", (expected, text) => {
   expect(classifyReply({ channel: "social", text })).toBe(expected);
 });
+
+test.each([
+  "I declined your invitation.", "I’ve already declined your connection request.",
+  "I rejected the LinkedIn invite.", "I’m declining your invitation to connect.",
+  "Sorry, I won't accept your LinkedIn connection request.", "I do not wish to connect with you.",
+  "I declined your request to connect. Please respect my decision.",
+  "I declined your invitation, thanks.", "Thank you, but I declined your connection request.",
+  "I declined your invitation, please respect my decision.", 'I already said “No thanks.”',
+])("recognizes a direct LinkedIn refusal in %j", text => {
+  expect(classifyReply({channel:"linkedin",text})).toBe("decline");
+});
+
+test.each([
+  "I did not decline your invitation.", "I never declined your connection request.",
+  "My colleague declined your invitation.", 'My colleague wrote, “I declined your invitation.”',
+  '"I declined your invitation." was the example.', "> I declined your invitation.",
+  "Do you think I declined your invitation?", "What if I declined your connection request?",
+  "I declined your invitation to speak at the conference.", "I declined your invitation?",
+  'My colleague forwarded a note: “I decline your invitation.”', "> I decline your invitation.",
+  "I did not decline your invitation, thank you.",
+])("keeps an unconfirmed LinkedIn refusal out of suppression for %j", text => {
+  expect(classifyReply({channel:"linkedin",text})).toBe("neutral");
+});
+
+test("invitation wording alone does not opt out a recipient on unrelated channels", () => {
+  expect(classifyReply({channel:"email",text:"I declined your invitation."})).toBe("neutral");
+});

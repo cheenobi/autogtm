@@ -2,12 +2,12 @@
 import { Schema as S } from "effect";
 import { employerCheckable, freshObservation, prospectBatch } from "../gen/engine.ts";
 import { active } from "./authority.ts";
-import { day, domainRules, employerDomain as domain, excluded, routes } from "./contacts.ts";
+import { day, domainRules, employerDomain as domain, excluded, personalMail as personal, privateEmployerHost as privateHost, professionalLabel as professional, routes, sensitiveProfessional as sensitive } from "./contacts.ts";
 import type { Workspace } from "./engine.ts";
 import { fingerprint, requireThat } from "./ledger.ts";
 import { prospectCsv } from "./prospect-csv.ts";
 import { amount, id, label, role, type prospect, type Tables } from "./records.ts";
-import { rosterInTransaction } from "./roster.ts";
+import { rosterInTransaction, segmentHold } from "./roster.ts";
 
 const terms = S.Array(label).check(S.isBetweenLength(1, 100));
 const request = S.Struct({
@@ -31,20 +31,11 @@ type Member = { row: Row; contact: Prospect; identity: string; employerDomain?: 
 type Group = { keys: Set<string>; members: Member[] };
 
 const fold = (value: string) => value.normalize("NFKC").toLowerCase().trim().replace(/\s+/gu, " ");
-const personal = /(?:^|\.)(?:gmail\.com|googlemail\.com|outlook\.com|hotmail\.com|live\.com|icloud\.com|me\.com|aol\.com|protonmail\.com|proton\.me|yahoo\.[a-z.]+|mail\.com|fastmail\.com|gmx\.[a-z.]+)$/iu;
-const privateHost = /(?:^|\.)(?:craigslist\.(?:org|com)|local|localhost|internal|onion|lan|home|arpa|invalid)$/iu;
-const sensitive = /\b(?:minor|under[ -]?18|high school|teenager|children|child|religion|ethnicity|racial|political affiliation|union membership|sexual orientation|health status|patient|disability|diagnosis)\b/iu;
 class Invalid extends Error {}
 class Restricted extends Invalid {}
 
 function check(ok: unknown, message: string): asserts ok {
   if (!ok) throw new Invalid(message);
-}
-
-function professional(value: string) {
-  const normal = value.normalize("NFKC");
-  return normal.length <= 320 && /\p{L}/u.test(normal) && !/^[=+\-@]|[<>\p{Cc}\p{Cf}@]|:\/\/|(?:\d[ .()-]*){8}/u.test(normal)
-    && !/^(?:unknown|n\/a|none|null|private|redacted|unavailable)$/iu.test(normal);
 }
 
 function employer(fields: Map<string, string>) {
@@ -152,7 +143,7 @@ function decision(item: Decision, row: Row, duplicate: boolean) {
   row.reason = item.status === "alias" ? "Review existing aliases before importing" :
     item.status === "conflict" ? "Check the existing record and conflicting fields" :
       item.status === "restricted" ? "Withhold the restricted or suppressed recipient" :
-        item.reason === "Invalid time zone" ? item.reason : "Check contact fields against the roster contract";
+        item.reason === "Invalid time zone" || item.reason === segmentHold ? item.reason : "Check contact fields against the roster contract";
 }
 
 function prepare(csv: ReturnType<typeof prospectCsv>, input: Request, tables: Tables) {
@@ -215,7 +206,8 @@ export function prospectImport(w: Workspace, productId: string, value: unknown) 
       if (origin && origin.employerDomain !== members[0].employerDomain) {
         for (const {row} of members) {
           row.status = "conflict";
-          row.reason = "Check the recorded employer domain before importing";
+          row.reason = origin.employerDomain ? "Check the recorded employer domain before importing" :
+            "Verify the missing employer in contact-review with operation employer before reimporting";
         }
       } else members.forEach(({ row }, index) => decision(item, row, index > 0));
     }

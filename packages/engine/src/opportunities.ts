@@ -1,7 +1,7 @@
 // spec/engine/index.md, "Story: Qualify a deal"
 // spec/engine/index.md, "Story: Qualify companies and introductions"
 import { Schema as S } from "effect";
-import { currentEvidence, hiringProcessRecorded, motionStage, postingReconciliation, qualifiedOutreach, recruitingRefresh } from "../gen/engine.ts";
+import { audienceMatch, currentEvidence, hiringProcessRecorded, motionStage, postingReconciliation, qualifiedOutreach, recruitingRefresh } from "../gen/engine.ts";
 import { evidence } from "./agents.ts";
 import { active } from "./authority.ts";
 import { day, isSuppressed } from "./contacts.ts";
@@ -42,7 +42,8 @@ function roleKey(details: Details) {
   if (details.motion !== "job" && details.motion !== "recruit") return;
   const role = details.role;
   return role?.url && role.title ? fingerprint([role.url, role.title, role.provider, role.id, role.board?.toLowerCase(),
-    role.region ?? "global", role.board && role.applyUrl, role.board && role.applicationDeadline]) : undefined;
+    role.region ?? "global", role.board && role.applyUrl, role.board && role.applicationDeadline,
+    details.motion === "recruit" && role.board && [role.department, role.location, role.evidence?.source, role.evidence?.fact]]) : undefined;
 }
 
 // spec/engine/index.md, "Story: Find open roles"
@@ -51,12 +52,16 @@ export function watchedId(product: string, role: Opening) {
   return "watch-" + fingerprint([product, role.provider, site(role), postingId(role)]);
 }
 
-export function watchedOpportunity(tables: Tables, motion: string, role: Opening, campaign?: string) {
+export function watchedOpportunity(tables: Tables, motion: string, role: Opening, campaign?: string, incoming?: Opportunity) {
+  const binding = watchBinding(incoming?.provenance);
   const found = tables.opportunities.list().filter(row => {
-    if (row.motion !== motion) return false;
+    if (row.motion !== motion || row.id === incoming?.id) return false;
     const info = opportunityDetails(row.details);
     if ((info.motion !== "job" && info.motion !== "recruit") || !info.role) return false;
-    return sameOpening(role, info.role) || boundPosting(role, watchBinding(row.provenance));
+    const saved = watchBinding(row.provenance);
+    if (incoming && !role.board && !info.role.board && !binding && !saved) return false;
+    return sameOpening(role, info.role) || boundPosting(role, saved) || boundPosting(info.role, binding) ||
+      (!!binding && !!saved && binding.board === saved.board && binding.posting === saved.posting);
   });
   requireThat(!campaign || found.every(row => row.campaign === campaign), "This opening already belongs to another campaign");
   requireThat(found.length <= 1, "Review duplicate opportunities before preparing an application");
@@ -144,7 +149,8 @@ function review(tables: Tables, product: string, row: Opportunity, at: number, a
   const shape = inspectOpportunity(details, today, brief.target, roleAt);
   const required: Citation[] = [];
   const gaps = [...shape.gaps];
-  const gate = hiring?.role && !sample ? watchGate(readings ?? watchReadings(tables, product, at), hiring.role, watchBinding(row.provenance), at) : undefined;
+  const gate = hiring?.role && !sample ? watchGate(readings ?? watchReadings(tables, product, at),
+    hiring.role, watchBinding(row.provenance), at, hiring.motion) : undefined;
   const watch = submitted ? submitted.watch : gate?.watch;
   if (gate && !gate.ready && !submitted) gaps.push(hiring?.motion === "recruit"
     ? "Check the current watch, role and deadline. Use opportunity with the existing ID, a current opening digest as refresh and evidence."
@@ -284,7 +290,15 @@ export function forgetQualifications(tables: Tables, contactId: string, at: numb
   for (const key of affected) tables.opportunities.erase(key, at);
 }
 
+// spec/engine/index.md, "An excluded posting stays excluded and keeps its opening across revisions"
 function save(tables: Tables, row: Opportunity, prior: Opportunity | undefined, why: string) {
+  if ((row.motion === "job" || row.motion === "recruit") && (!prior || !roleKey(opportunityDetails(prior.details)) ||
+    (watchBinding(row.provenance) && !watchBinding(prior.provenance)))) {
+    const details = opportunityDetails(row.details);
+    if ((details.motion === "job" || details.motion === "recruit") && details.role) {
+      requireThat(!watchedOpportunity(tables, row.motion, details.role, row.campaign, row), "Review the existing watched opportunity");
+    }
+  }
   if (prior && prior.revision === undefined) {
     tables.qualifications.put(historyKey(prior), prior, row.updated, "prior qualification");
   }
@@ -336,9 +350,6 @@ export function reconcileWatchedRole(tables: Tables, product: string, prior: Opp
 function prepare(tables: Tables, row: Opportunity, old?: Opportunity, adapter?: Target) {
   requireThat(!old || !terminal(old.stage, adapter), "Terminal opportunity cannot be changed");
   const details = opportunityDetails(row.details);
-  if (!old && (details.motion === "job" || details.motion === "recruit") && details.role?.board) {
-    requireThat(!watchedOpportunity(tables, row.motion, details.role, row.campaign), "Review the existing watched opportunity");
-  }
   if (old) {
     const prior = opportunityDetails(old.details);
     requireThat(!roleKey(prior) || roleKey(prior) === roleKey(details), "Use a separate opportunity for another role");
@@ -373,14 +384,17 @@ function refreshSearch(tables: Tables, product: string, input: typeof refresh.Ty
       const then = opportunityDetails(row.details);
       return row.stage !== "research" || (then.motion === "recruit" && (!!then.introduction || !!then.interview));
     });
-  const same = (prior.role.board ? watchedId(product, prior.role) === watchedId(product, role) : boundPosting(role, binding)) &&
-    watchedOpportunity(tables, "recruit", role, old.campaign)?.id === old.id;
+  const same = (prior.role.board ? watchedId(product, prior.role) === watchedId(product, role) : !!binding) &&
+    (!binding || boundPosting(role, binding)) && watchedOpportunity(tables, "recruit", role, old.campaign)?.id === old.id;
   const open = !!prior.role.open && (!prior.role.through || prior.role.through >= asOf(at)) && beforeApplicationDeadline(cutoff, at);
-  requireThat(recruitingRefresh(old.stage === "research", attempted, same, watchGate(readings, role, binding, at).ready,
-    open, roleKey(prior) !== roleKey(details)), "Refresh only the same changed, open recruiting role before an introduction or release attempt");
   const candidate = { ...old, details: parse(S.Json, details), evidence: input.evidence, updated: at,
     revision: (old.revision ?? 0) + 1, ready: false };
+  delete candidate.provenance;
   const result = review(tables, product, candidate, at, undefined, false, readings);
+  const current = watchBinding(result.provenance);
+  const changed = roleKey(prior) !== roleKey(details) || binding?.termsHash !== current?.termsHash;
+  requireThat(recruitingRefresh(old.stage === "research", attempted, same, !!current?.termsHash, open, changed),
+    "Refresh only the same changed, open recruiting role before an introduction or release attempt");
   const row = save(tables, { ...candidate, provenance: result.provenance }, old, "recruiting posting refreshed " + input.refresh);
   const nextStep = "Requalify this search using the updated role, then draft and approve a new action.";
   return { row, review: { ...result, ready: false, gaps: [nextStep, ...result.gaps], nextStep } };
@@ -470,7 +484,9 @@ export function opportunityBinding(tables: Tables, product: string, input: Inten
   if (input.kind === "reply" && input.parent) {
     const parent = tables.actions.get(input.parent).packet;
     requireThat(parent.opportunityId === input.opportunityId, "Keep replies tied to the original opportunity");
-    requireThat(!audience || parent.campaign === input.campaign, "Keep replies tied to the original campaign");
+    // spec/engine/index.md, "Count an owner export only on the confirmed conversation"
+    requireThat(audienceMatch(parent.campaign, input.campaign, parent.channel === input.channel),
+      "Keep replies tied to the original campaign and channel");
   }
   return row ? fingerprint(row) : undefined;
 }

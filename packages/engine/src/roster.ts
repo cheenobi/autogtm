@@ -5,6 +5,9 @@ import { addContact, isSuppressed, matchingContact, routes } from "./contacts.ts
 import type { Workspace } from "./engine.ts";
 import { fingerprint, Ledger, requireThat } from "./ledger.ts";
 import { amount, collections, id, label, prospect, type Tables } from "./records.ts";
+import { mappedSegment } from "./targets.ts";
+
+export const segmentHold = "Use an exact configured audience ID as the contact segment";
 
 const request = S.decodeUnknownOption(S.Struct({
   contacts: S.Array(S.Json).check(S.isMinLength(1), S.isMaxLength(100)),
@@ -43,6 +46,8 @@ function inspect(tables: Tables, staged: Tables, productId: string, at: number, 
   if (matchingContact(tables, profiles) || routes(profiles).some(key => tables.aliases.find(key) || staged.aliases.find(key))) {
     return { row, id, status: "alias", reason: "Review the existing route before linking identities" };
   }
+  // spec/engine/index.md, "Keep professional research separate from permission"
+  if (!mappedSegment(tables.products.get(productId).brief, data.segment)) return { row, id, status: "invalid", reason: segmentHold };
   try {
     const { score } = addContact(staged, productId, data, at);
     return { row, id, status: "new", score };

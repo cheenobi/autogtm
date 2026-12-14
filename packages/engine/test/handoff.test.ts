@@ -61,7 +61,7 @@ async function checklist(page:Page) {
   const sender = main.getByRole("checkbox", { name:"Sender and destination match", exact:true });
   const rights = main.getByRole("checkbox", { name:"Permissions, rights and exact text verified", exact:true });
   const copy = main.getByRole("button", { name:"Copy body", exact:true });
-  const subject = main.getByRole("button", { name:"Copy subject", exact:true });
+  const subject = main.getByRole("button", { name:"Copy subject", exact:true, includeHidden:true });
   const open = main.getByRole("button", { name:"Open publisher", exact:true });
   const banner = page.getByRole("banner", { name:"Private handoff", exact:true });
   expect(await banner.isVisible()).toBe(true);
@@ -150,6 +150,7 @@ test("the live reservation renders once as inert text and only an independent re
   try {
     const { main, copy, subject, open } = await controls(page);
     expect(page.url()).toBe("https://handoff.invalid/review");
+    expect(await subject.isVisible()).toBe(true);
     expect(await page.getByRole("img", { name:"Simulation", exact:true }).count()).toBe(0);
     expect(await main.locator("form, a, iframe, img, script, video, audio").count()).toBe(0);
     for (const [field, text] of Object.entries({ sender:account.sender, target:post.target, reviewer,
@@ -321,5 +322,45 @@ test("a second operator sees the original reservation and cannot treat missing e
     expect(receipts()).toEqual([]);
     await expect(previewHandoff(peer, product, key)).rejects.toThrow("Already confirmed");
     expect(run("action", { id:key.id })).toMatchObject({ state:{ phase:"Confirmed", attempts:1 }, receipt:"demo-verified-provider-entry-1" });
+  } finally { peer.close(); }
+});
+
+// spec/engine/index.md, "Story: Attribute replies and honor opt-outs"
+test("a later human question revokes an open reply before copying and on reopen", { timeout:60000 }, async () => {
+  const { workspace, run, reserve, db } = setup();
+  run("account", { ...account, dailyCap:3 });
+  const from = "@fictional_venue";
+  const contact = { id:"venue", name:"Venue Demo", company:"Example Hall", segment:"Venues", role:"buyer",
+    profiles:{ x:from }, sources:["https://venue.example/team"], timeZone:"America/New_York", basis:"consent",
+    permission:"Requested venue messages", minor:false, banned:false, fit:{ audience:true, market:true, stage:true, size:false } };
+  run("contact", contact);
+  const permission = { id:contact.id, source:contact.sources[0], basis:contact.basis, permission:contact.permission, adultConfirmed:true };
+  const { preview } = S.decodeUnknownSync(S.Struct({preview:id}))(run("contact-review", permission));
+  run("contact-review", { ...permission, preview, reviewer });
+  const route = { accountId:account.id, channel:"x", source, campaign:"pilot", contactId:contact.id };
+  const first = await reserve({ ...route, id:"invitation", kind:"message", body:"Here is the requested venue guide." });
+  run("reconcile", { id:first.id, reviewer, outcome:"confirmed", evidence:"demo-first-message" });
+  const thread = { actionId:first.id, from };
+  expect(run("reply", { ...thread, id:"question", body:"When is the walk?" })).toMatchObject({ human:true, origin:"manual" });
+  const key = await reserve({ ...route, id:"answer", kind:"reply", parent:first.id, body:"The walk starts at noon." });
+  const peer = new Workspace(db, false);
+  try {
+    expect(peer.run(product, "reply", { ...thread, id:"holiday", body:"Out today.", headers:{"Auto-Submitted":"auto-replied"} }))
+      .toMatchObject({ human:false });
+    const { page, closed } = await previewHandoff(workspace, product, key);
+    try {
+      const { copy, subject } = await controls(page);
+      expect(await subject.isHidden()).toBe(true);
+      expect(await page.locator("#target").textContent()).toBe(from);
+      expect(peer.run(product, "reply", { ...thread, id:"changed", body:"Actually, which venue is accessible?" }))
+        .toMatchObject({ human:true });
+      await copy.click();
+      await page.getByRole("alert").waitFor();
+      expect(await page.locator("main").textContent()).toBe("");
+      expect(await page.locator("body").innerText()).not.toContain(from);
+    } finally { await page.close(); }
+    expect(await closed).toEqual({ id:key.id, opened:false });
+    await expect(previewHandoff(peer, product, key)).rejects.toThrow("Recheck the conversation");
+    expect(run("action", { id:key.id })).toMatchObject({ state:{ phase:"Reserved", attempts:1 } });
   } finally { peer.close(); }
 });

@@ -6,7 +6,7 @@ import { randomUUID } from "node:crypto";
 import { Schema as S } from "effect";
 import { assignable, campaignPredecessor, campaignReplacement, hasEvidence, observedOrigin, ownsWork, researchProvenance, researchRenewed, sourceBacked } from "../gen/engine.ts";
 import { active } from "./authority.ts";
-import { fitClaim, links } from "./contacts.ts";
+import { employerClaim, fitClaim, links } from "./contacts.ts";
 import { fingerprint, parse, requireThat } from "./ledger.ts";
 import { playsFor } from "./plays.ts";
 import { id, label, text, type Action, type Tables } from "./records.ts";
@@ -95,7 +95,7 @@ export function evidence(tables: Tables, productId: string) {
   const rows = new Map(pages.map(row => [row.url, row]));
   const failures = new Set(pages.filter(row => !usableRead(row)).map(row => address(row.url)));
   const external = tables.attestations.list().filter(entry => {
-    if (entry.claim.startsWith(fitClaim)) return false;
+    if (entry.claim.startsWith(fitClaim) || entry.claim.startsWith(employerClaim)) return false;
     const withdrawal = removed(entry);
     return !withdrawal || researchRenewed(tables.evidenceSequence("capture", fingerprint(withdrawal)),
       tables.evidenceSequence("attestation", reference(entry)));

@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
-import { mkdtempSync, readFileSync, realpathSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, delimiter } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -21,7 +21,7 @@ const commands = [
   "board", "apollo-search", "apollo-match", "credits", "apollo-profile", "apollo-reconcile",
   "simulate-publish", "social-metrics", "community-seed", "community-pull", "community-inbox",
   "community-link", "community-draft", "community-release", "ad-results", "paid-close", "allocation", "field-proof",
-  "press-watch", "visibility", "experiment", "opportunity", "opportunities", "agenda", "outcomes",
+  "press-watch", "event-watch", "inbox-import", "visibility", "experiment", "opportunity", "opportunities", "agenda", "outcomes",
   "search-performance", "retention", "research-review", "organization-routes", "attribute", "analytics", "lockdown", "unlock", "stage", "stage-source", "attest", "performance",
 ];
 const step = S.Struct({
@@ -97,6 +97,14 @@ async function invoke(product, command, input, home, env) {
     assert.equal(input?.destination, "rehearse");
     input = { ...input, path: join(home, "draft-" + crypto.randomUUID() + ".eml") };
   }
+  if (command === "event-watch") assert.ok(typeof input?.html === "string" && !Object.hasOwn(input, "intent"), "Use a saved calendar");
+  const payload = JSON.stringify(input);
+  if (command === "inbox-import") {
+    assert.ok(input?.op === "targets" || (input?.op === "import" && input.simulated === true), "Use a fictional owner export");
+    const packet = join(home, "inbox-" + crypto.randomUUID() + ".json");
+    writeFileSync(packet, payload, { flag: "wx", mode: 0o600 });
+    args[args.length - 1] = "@" + packet;
+  }
   const child = spawn(process.execPath, args, {
     cwd: home, env, timeout: 60000, killSignal: "SIGKILL", stdio: ["pipe", "pipe", "pipe"],
   });
@@ -111,7 +119,7 @@ async function invoke(product, command, input, home, env) {
   }
   const closed = once(child, "close");
   child.stdin.on("error", () => child.kill("SIGKILL"));
-  child.stdin.end(JSON.stringify(input));
+  child.stdin.end(command === "inbox-import" ? undefined : payload);
   const [code, signal] = await closed;
   assert.equal(signal, null, "Unexpected command termination");
   assert.ok(code === 0 || code === 1);
@@ -142,6 +150,7 @@ async function runScenario(path) {
     for (const { command, id, input, expect, refusal } of steps) {
       assert.ok(!Object.hasOwn(prior, id), "Duplicate step " + id);
       assert.ok(!refusal || !expect, "Check either a refusal or a result");
+      if (command === "event-watch") assert.deepEqual(input, { $fixture: "launch/event-watch.json" }, "Use the saved event calendar");
       const value = expand(input ?? {}, prior);
       const path = command === "work" ? home : [home, "/usr/local/bin", "/usr/bin", "/bin"].join(delimiter);
       const result = await invoke(product, command, value, home, { ...env, PATH: path });

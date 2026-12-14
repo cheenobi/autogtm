@@ -1,7 +1,7 @@
 // spec/engine/index.md, "Story: Measure acquisition"
 import { Schema as S } from "effect";
 import { acquisitionOwners } from "./acquisition.ts";
-import { adAllowed, capCharge, responseBase } from "../gen/engine.ts";
+import { adAllowed, capCharge, replyOptOut, responseBase } from "../gen/engine.ts";
 import { queuePressurePaused } from "../gen/engine__marketingPolicy.ts";
 import { active } from "./authority.ts";
 import { day, restrictedLine } from "./contacts.ts";
@@ -84,9 +84,10 @@ export function campaignHealth(tables: Tables, campaign: string, all = tables.ac
   const recipients = new Set<string>(), stopped = new Set<string>();
   const bounced = new Set<string>(), optOuts = new Set(tables.optouts.list().map(row => row.actionId));
   for (const reply of tables.replies.list()) {
+    // spec/engine/index.md, "Suppression follows the recipient across products and channels"
+    if (replyOptOut(reply.type, !!reply.minorOptOut, reply.matched !== false, !!reply.review)) optOuts.add(reply.actionId);
     if (reply.matched === false) continue;
     if (reply.type === "bounce") bounced.add(reply.actionId);
-    if (reply.type === "stop" || reply.type === "report") optOuts.add(reply.actionId);
   }
   let spentCents = 0;
   const impressions = new Map<string, number>();

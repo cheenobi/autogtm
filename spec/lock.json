@@ -218,8 +218,8 @@
         "abd9b52788bd"
       ],
       "Story: Plan a launch / Test several audience hypotheses for the same product": [
-        "a3b58804b61d",
-        "51a08906cdd6"
+        "fc26841e5282",
+        "bbb5a29877ee"
       ],
       "Story: Plan a launch / Revise only the exact reviewed brief": [
         "da9bd94f7a17",
@@ -254,11 +254,11 @@
         "f4af0477e1f2"
       ],
       "Story: Research markets / Shortlist companies from current first-party observations": [
-        "8be2b354ec2c",
-        "87a2963fc156"
+        "29392408ed0e",
+        "87e9bc97939d"
       ],
       "Story: Research markets / Classify company signals before proposing research": [
-        "ad07f9ffe8d2",
+        "719526ca402f",
         "83adae097346"
       ],
       "Story: Research markets / Follow published bylines by topic": [
@@ -273,6 +273,10 @@
         "c6edd6d11426",
         "bb96987e01aa",
         "2290fe805d63"
+      ],
+      "Story: Research markets / Review upcoming events from one public calendar": [
+        "90c577b48262",
+        "a3c929f2e98e"
       ],
       "Story: Research markets / Select one first-party contact route": [
         "a93f273404aa",
@@ -290,12 +294,20 @@
         "cbaca8a98058"
       ],
       "Story: Attribute replies and honor opt-outs / Suppression follows the recipient across products and channels": [
-        "98b06383baa0",
-        "ad41893988bb"
+        "7a0a767be0f2",
+        "fd769d3bca2c"
+      ],
+      "Story: Attribute replies and honor opt-outs / Honor prior opt-outs before importing contacts": [
+        "39fc7907d2ef",
+        "d04f6854b6fd"
       ],
       "Story: Attribute replies and honor opt-outs / Recovery is read-only on the product's own healthy account": [
         "82bb4566add5",
         "6109140efc25"
+      ],
+      "Story: Attribute replies and honor opt-outs / Count an owner export only on the confirmed conversation": [
+        "df87f8ed8399",
+        "87bcc3531dd7"
       ],
       "## Story: Coordinate parallel agents": [
         "02521e1e72fc"
@@ -326,8 +338,8 @@
         "eff478efee44"
       ],
       "Story: Work the operator agenda / Put safety and receipts first in a read-only operator queue": [
-        "a93130d397ae",
-        "ed5934a14fcd"
+        "c0fc09699573",
+        "048f586fc612"
       ],
       "Story: Work the operator agenda / See which products need attention in a workspace": [
         "d3a9ed5523c0",
@@ -349,16 +361,17 @@
         "dfdb5884adda"
       ],
       "Story: Qualify companies and introductions / Keep professional research separate from permission": [
-        "87f43e0d95a3",
-        "e3c41f231f08"
+        "fbb10ad9bc68",
+        "e5657c78f139"
       ],
       "Story: Qualify companies and introductions / Separate interest from commitments and realized revenue": [
         "7ef46f3d4730",
         "909e327be1e9"
       ],
       "Story: Qualify companies and introductions / Import a reviewed list of professional contacts": [
-        "b1652c94a7dc",
-        "d70cd55b121e"
+        "2782df75046a",
+        "7116f24a2083",
+        "2256af644b3d"
       ],
       "## Story: Review an action before release": [
         "0b04600dd906"
@@ -372,7 +385,7 @@
         "843b1e54e79b"
       ],
       "Story: Review an action before release / Review a reserved packet in a private browser": [
-        "74319ad118a2",
+        "3a1b6e6370a8",
         "c1b73bf3a3c1",
         "c70c6c81c9b3"
       ],
@@ -409,6 +422,10 @@
         "d3e55cf51649",
         "c6f7bdf726b3"
       ],
+      "Story: Lease a healthy account / Keep the shared handset quota when the clock moves back": [
+        "58141f33a663",
+        "50165e1f92ef"
+      ],
       "Story: Lease a healthy account / Check the placement device before offering a handoff": [
         "4e4c81186f47",
         "0d0a156e71f3",
@@ -428,8 +445,8 @@
         "451255b9a018"
       ],
       "Story: Measure acquisition / Count each reached recipient once": [
-        "673f775768ea",
-        "c7efd1f99df8"
+        "b6ed4f3f474d",
+        "205035aeb73c"
       ],
       "Story: Measure acquisition / Ignore automated and unconsented engagement": [
         "93da584a5823",
@@ -498,6 +515,11 @@
         "11f37149a6a4",
         "7aa4ff987bb7"
       ],
+      "Story: Measure acquisition / Compare acquisition targets against paid results": [
+        "5ab5b17d1c1f",
+        "cb0346cd5160",
+        "5bd819113299"
+      ],
       "Story: Measure acquisition / Show each paid ad's report coverage": [
         "1f9dedac06ee",
         "7cdc708eb460"
@@ -532,8 +554,8 @@
         "145eb88a0d35"
       ],
       "Story: Qualify a deal / A hiring step needs current watch evidence and never authorizes outreach": [
-        "d28a3520fb96",
-        "094ad3d7c87c"
+        "c33a50241cec",
+        "6e09f2f8d3c0"
       ],
       "Story: Qualify a deal / A pipeline history starts at research and keeps every revision in order": [
         "9f8f936b5f5f",
@@ -551,7 +573,7 @@
       "Story: Qualify a deal / A fund is shortlisted only on a full, current mandate fit": [
         "f7d314ae9b50",
         "23a6796c9738",
-        "2a357dd2728f"
+        "a7dddfa9c37e"
       ],
       "## Story: Produce videos": [
         "386a49c31b4d"
@@ -679,7 +701,7 @@
         "2a9856683fdc"
       ],
       "Story: Find open roles / An excluded posting stays excluded and keeps its opening across revisions": [
-        "851cb8a7545e",
+        "b3f5454b7fc7",
         "3f5f470b5ff0"
       ],
       "Story: Find open roles / A posting change is recorded on the same opening only after the applicant's review": [

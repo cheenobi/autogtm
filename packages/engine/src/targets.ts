@@ -1,7 +1,7 @@
 // spec/engine/index.md, "Story: Plan a launch"
 // spec/engine/index.md, "Story: Qualify a deal"
 import { Schema as S } from "effect";
-import { audienceMatch, targetAdvance } from "../gen/engine.ts";
+import { audienceMatch, crmSegment, researchAudience, targetAdvance } from "../gen/engine.ts";
 import { requireThat } from "./ledger.ts";
 import { motion, type Experiment, type Target } from "./records.ts";
 
@@ -46,4 +46,17 @@ export function experimentFor(brief: { audiences?: readonly Experiment[] }, camp
 
 export function audienceTask(key: string, experiment?: Experiment) {
   return experiment ? experiment.id + "." + key : key;
+}
+
+// spec/engine/index.md, "Test several audience hypotheses for the same product"
+export function mappedSegment({ audiences }: { audiences?: readonly Experiment[] }, segment: string) {
+  return crmSegment(!!audiences, !!audiences?.some(item => item.id === segment));
+}
+
+export function crmSelection({ audiences }: { audiences?: readonly Experiment[] }, segment: string, audienceId?: string):
+  { segment: string; campaign?: string } {
+  const selected = audienceId ? audiences?.find(item => item.id === audienceId) : audiences?.[0];
+  requireThat(researchAudience(audiences?.length ?? 0, !!audienceId, !!selected),
+    "Choose one exact audienceId from this product's audiences, or omit it for an unscoped brief");
+  return selected ? { segment: selected.id, campaign: selected.campaign } : { segment };
 }

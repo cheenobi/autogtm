@@ -24,24 +24,8 @@ export function signer() {
   return { config, issue };
 }
 
-const brief = {
-  id: "field", name: "Private Studio", url: "https://studio.example/", description: "Audio walks are available for a pilot.",
-  markets: ["Northeast"], audience: "Private audience", channels: ["email"], goals: ["Arrange a trial"],
-  evidence: ["record:internal"],
-  audiences: [{ id: "trial.west", audience: "Private audience", campaign: "winter-test",
-    hypothesis: "Independent venues want audio walks.", channels: ["email"], successMetric: "meeting" }],
-};
-const account = {
-  id: "desk", sender: "desk@studio.example", postalAddress: "100 Example Plaza", dailyCap: 8,
-  warmupDay: 10, channel: "email", linkFree: true, suspended: false, risk: 0,
-};
-const input = {
-  id: "winter-test", accountId: account.id, taskId: "trial.west.prepare-email", segment: "trial.west",
-  subject: "Private subject for {{company}}", deliverable: "message-preview", limit: 1,
-};
 const promise = "Our walks double attendance.";
 const invitation = "Would a pilot of {{product}} fit your program?";
-const template = "Hello {{name}}. " + promise + " " + invitation + " Ask Jules at West Hall. Choose winter-test.";
 export const feedback = {
   objections: ["Hosts may need staff time for training."],
   unsupportedClaims: [{ quote: promise, reason: "The evidence describes availability without attendance data." }],
@@ -50,7 +34,25 @@ export const feedback = {
 };
 const proposal = S.decodeUnknownSync(S.Struct({ preview: S.String, eligible: S.NonEmptyArray(S.JsonObject) }));
 
-export function setupReview(workspace: Workspace) {
+export function setupReview(workspace: Workspace, {
+  segment = "trial.west", campaign = "winter-test", accountId = "desk", description = "Audio walks are available for a pilot.",
+} = {}) {
+  const brief = {
+    id: "field", name: "Private Studio", url: "https://studio.example/", description,
+    markets: ["Northeast"], audience: "Private audience", channels: ["email"], goals: ["Arrange a trial"],
+    evidence: ["record:internal"],
+    audiences: [{ id: segment, audience: "Private audience", campaign,
+      hypothesis: "Independent venues want audio walks.", channels: ["email"], successMetric: "meeting" }],
+  };
+  const account = {
+    id: accountId, sender: "desk@studio.example", postalAddress: "100 Example Plaza", dailyCap: 8,
+    warmupDay: 10, channel: "email", linkFree: true, suspended: false, risk: 0,
+  };
+  const input = {
+    id: campaign, accountId, taskId: segment + ".prepare-email", segment,
+    subject: "Private subject for {{company}}", deliverable: "message-preview", limit: 1,
+  };
+  const template = "Hello {{name}}. " + promise + " " + invitation + " Ask Jules at West Hall. Choose " + campaign + ".";
   const { product } = workspace.create({ brief });
   const run = (command: string, value: unknown = {}) => workspace.run(brief.id, command, value);
   run("advance", { milliseconds: 0 });

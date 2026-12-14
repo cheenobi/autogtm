@@ -118,11 +118,18 @@ test("explains each available interface and its evidence without opening a works
     if (["craigslist","hackernews"].includes(row.channel)) {
       expect(row).toMatchObject({ mode:"research only", commands:["research"], privateHandoffKinds:[] });
     }
-    if (row.channel.endsWith("-ads")) expect(row.commands).toEqual(["distribution","action","reconcile","ad-results","paid-close","allocation"]);
+    if (row.channel.endsWith("-ads")) expect(row.commands).toEqual(["distribution","action","reconcile","ad-results","paid-close","allocation","economics"]);
     if (row.channel === "newswire") expect(row.commands).toContain("paid-close");
+    if (!row.channel.endsWith("-ads")) expect(row.commands).not.toContain("economics");
+    if (row.privateHandoffKinds.includes("message")) expect(row.commands).toContain("inbox-import");
     if (row.channel === "partners" || row.channel === "creators") expect(row.commands).toContain("field-proof");
   }
   expect(entries.filter(row => row.mode === "reviewed provider post")).toHaveLength(10);
+  expect(entries.filter(row => row.commands.includes("continue-reel")).map(row => row.channel)).toEqual(["instagram"]);
+  expect(entries.find(row => row.channel === "events")?.commands).toContain("event-watch");
+  expect(entries.find(row => row.channel === "research")?.commands).toContain("event-watch");
+  expect(entries.find(row => row.channel === "crm")?.commands).toEqual(expect.arrayContaining(["contact-review","inbox-import","agenda"]));
+  expect(entries.find(row => row.channel === "chatgpt")?.commands).toContain("assistant-offer");
   expect(entries.find(row => row.channel === "linkedin")?.commands).toContain("member-share");
   expect(entries.find(row => row.channel === "instagram")?.commands).toContain("community-pull");
   expect(entries.find(row => row.channel === "facebook")?.localServices).toContain("page-reels");

@@ -60,6 +60,7 @@ afterEach(() => {
   expect(browser.activeContexts).toBe(0);
 });
 
+// spec/engine/index.md, "Shortlist companies from current first-party observations"
 it("reads saved captures through the CLI, separates dates and passes one reviewed scope to market-map without writing", async () => {
   const [prior] = await read(hiring);
   await read(hiring);
@@ -86,10 +87,38 @@ it("reads saved captures through the CLI, separates dates and passes one reviewe
   expect(marketMap(w, product, signal.next?.input).rollup.shortlisted).toBe(1);
   const excluded = signalWatch(w, product, { ...input, titles: ["School Groups"] });
   expect(excluded.accounts[0].signals[0]).toMatchObject({ status: "excluded", next: null, evidence: [] });
+  const aliases = [company.domain, "www." + company.domain].map(domain => ({ name: company.name, domain }));
+  expect(() => signalWatch(w, product, { ...input, companies: aliases })).toThrow(/one company domain/);
   await expect(run(JSON.stringify({ ...input, windowDays: 91 }))).rejects.toMatchObject({ code: 1 });
   expect(w.store.verify()).toEqual(audit);
   expect(network.get).not.toHaveBeenCalled();
   expect(network.lookup).not.toHaveBeenCalled();
+}, 90_000);
+
+// spec/engine/index.md, "Shortlist companies from current first-party observations"
+it("holds employer aliases and subdomains before signal and Apollo handoff without excluding a similarly named company", async () => {
+  const key = "restricted-markets";
+  w.create({ brief: { ...launch.brief, id: key, exclusions: ["@www.market.example", "blocked.example"] } });
+  const companies = ["market.example", "sales.blocked.example", "othermarket.example"].map(domain => ({ name: "Fictional Market", domain }));
+  for (const fact of [hiring, rfp]) {
+    if (fact === rfp) advance();
+    for (const { domain } of companies) await w.research(key, { url: "https://" + domain + "/projects", html: html(fact) });
+  }
+  const before = w.store.verify();
+  const result = signalWatch(w, key, { ...input, companies });
+  expect(result.accounts.map(row => row.signals[0].status)).toEqual(["excluded", "excluded", "new"]);
+  expect(result.accounts.slice(0, 2).every(row => row.signals.every(item => !item.next && !item.evidence.length))).toBe(true);
+  const next = result.accounts[2].signals[0].next;
+  if (!next) throw new Error("Expected the eligible employer to reach the market map");
+  const map = marketMap(w, key, { ...next.input, companies });
+  expect(map.companies).toMatchObject([
+    { decision: "excluded", profiles: [], apolloSearch: null },
+    { decision: "excluded", profiles: [], apolloSearch: null },
+    { decision: "shortlist", apolloSearch: { q_organization_domains_list: ["othermarket.example"] } },
+  ]);
+  expect(JSON.stringify(map)).not.toContain("@www.market.example");
+  expect(w.store.verify()).toEqual(before);
+  expect(network.get).not.toHaveBeenCalled();
 }, 90_000);
 
 it("keeps an on-hold notice out of both current hiring proposals and the history of prior openings", async () => {

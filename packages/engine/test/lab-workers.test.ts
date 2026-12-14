@@ -161,6 +161,16 @@ test("checks the saved CLI scenario across ledger restarts and denies unlisted c
   const dir = await mkdtemp(join(tmpdir(), "autogtm-denied-"));
   try {
     const invalid = join(dir, "invalid.json");
+    for (const [command, input, reason] of [
+      ["event-watch", { intent: "public-read" }, "Use the saved event calendar"],
+      ["inbox-import", { op: "import", simulated: false }, "Use a fictional owner export"],
+      ["inbox-import", { op: "import", simulated: true, path: "../private.json" }, "Use in-memory records"],
+    ] as const) {
+      await writeFile(invalid, JSON.stringify({ product: "test", steps: [{ id: "check", command, input }] }));
+      const denied = execute(process.execPath, [runner, invalid], { env: {} });
+      await expect(denied).rejects.toMatchObject({code:1});
+      await expect(denied).rejects.toHaveProperty("stderr", expect.stringContaining(reason));
+    }
     for (const pair of [{ command: "--live" }, { command: "field-proof", input: { $field: "../outside" } },
       { command: "field-proof", input: { $field: "venue", simulated: false } }, { command: "create", input: { $fixture: "../outside.json" } },
       { command: "search-performance", input: { op: "import", csvFile: "../private.csv" } },
@@ -172,3 +182,29 @@ test("checks the saved CLI scenario across ledger restarts and denies unlisted c
     await rm(dir, { recursive: true, force: true });
   }
 }, 180000);
+
+// spec/engine/index.md, "Review upcoming events from one public calendar"
+// spec/engine/index.md, "Story: Attribute replies and honor opt-outs"
+// spec/engine/index.md, "Put safety and receipts first in a read-only operator queue"
+test("rehearses one requested guide, replays the private export and blocks competing and stale answers", async () => {
+  const runner = fileURLToPath(new URL("../../../emulators/scenario.mjs", import.meta.url));
+  const fixture = fileURLToPath(new URL("../../../examples/launch/qa-conversation.json", import.meta.url));
+  const { stdout } = await execute(process.execPath, [runner, fixture], {
+    env: { PLAYWRIGHT_BROWSERS_PATH: chromium.executablePath().split(/[/\\]chromium-\d+[/\\]/)[0] }, encoding: "utf8",
+  });
+  const review = S.decodeUnknownSync(S.Struct({ synthetic: S.Boolean, results: S.Array(S.JsonObject) }))(JSON.parse(stdout));
+  expect(review.synthetic).toBe(true);
+  expect(review.results).toHaveLength(25);
+  expect(review.results.filter(row => row.state === "refused").map(row => row.id)).toEqual(["competing", "stale"]);
+  const observed = (id: string) => review.results.find(row => row.id === id)?.observations;
+  expect(observed("calendar")).toMatchObject({ "source.origin": "document", "events.length": 2, "changes.length": 1 });
+  expect(observed("research-only")).toMatchObject({ "pipeline.length": 0, "actions.length": 0 });
+  expect(observed("sent")).toMatchObject({ "action.confirmation": "emulator", "replies.length": 0 });
+  expect(observed("replayed")).toMatchObject({ replay: true, outbound: false });
+  expect(observed("credited")).toMatchObject({ "totals.replies": 1, "totals.humanReplySources.simulated": 2 });
+  expect(observed("withdrawn")).toMatchObject({ "summary.withdrawn": 2, "summary.events.0.suppressed": true });
+  expect(observed("final")).toMatchObject({
+    "totals.sent": 1, "totals.stopped": 1, "totals.measuredResponseBps": null, "totals.ambiguousReplies": 2,
+  });
+  expect(stdout).not.toMatch(/fictional_venue|field_notes_demo|venue@hall|fixture-thread-8|incoming-[45]|let's meet|[a-f0-9]{64}/i);
+}, 90000);

@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { isIP } from "node:net";
 import { Schema as S } from "effect";
 import { vacancyOpen } from "../gen/engine.ts";
-import { parse, requireThat } from "./ledger.ts";
+import { fingerprint, parse, requireThat } from "./ledger.ts";
 import { id, target, type Target } from "./records.ts";
 import { targetStep, validateTarget } from "./targets.ts";
 
@@ -127,9 +127,9 @@ const attributes = S.Struct({
 // spec/engine/index.md, "An excluded posting stays excluded and keeps its opening across revisions"
 function screeningText(row: typeof posting.Type) {
   const location = typeof row.location === "string" ? row.location : row.location?.name;
-  return [row.title, row.text, row.content, row.descriptionPlain, row.descriptionHtml, row.description,
-    row.department, row.team, row.categories?.department, row.categories?.team, location, row.categories?.location,
-    ...(row.categories?.allLocations ?? []), ...(row.departments ?? []).map(item => item.name)].map(plain).join(" ");
+  const fields = [row.title, row.text, row.content, row.descriptionPlain, row.descriptionHtml, row.description,
+    row.department, row.team, row.categories?.department, row.categories?.team, location, row.categories?.location].map(plain);
+  return [...fields, (row.categories?.allLocations ?? []).map(plain), (row.departments ?? []).map(item => plain(item.name))];
 }
 
 export type JobScreen = (text: string, description: string) => { excluded: boolean; excerpt: string };
@@ -142,8 +142,12 @@ export function jobContext(value: unknown, screen?: JobScreen) {
   const country = plain(row.country);
   if (!workplace && !employment && !country && !screen) return;
   const source = screen && S.decodeUnknownSync(posting)(value);
-  const screening = screen && source && screen([screeningText(source), workplace, employment, country].join(" "),
-    decodeText(source.content || source.descriptionPlain || source.descriptionHtml || source.description));
+  // spec/engine/index.md, "A hiring step needs current watch evidence and never authorizes outreach"
+  const terms = source && [...screeningText(source), workplace, employment, country];
+  const screening = screen && source && terms && {
+    ...screen(terms.flat().join(" "), decodeText(source.content || source.descriptionPlain || source.descriptionHtml || source.description)),
+    termsHash: fingerprint(terms),
+  };
   return { ...(workplace ? { workplace } : {}), ...(employment ? { employment } : {}), ...(country ? { country } : {}),
     ...(screening ? { screening } : {}) };
 }

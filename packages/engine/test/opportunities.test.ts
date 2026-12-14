@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { Schema as S } from "effect";
 import { createEmulatorControlClient } from "vibestack/emulate";
 import { expect, onTestFinished, test } from "vitest";
+import { agenda } from "../src/agenda.ts";
 import { startBoardsEmulator } from "../src/boards-emulator.ts";
 import { day } from "../src/contacts.ts";
 import { reserve } from "../src/dispatch.ts";
@@ -205,6 +206,7 @@ async function hiringBoard(motion: "job" | "recruit") {
 
 // spec/engine/index.md, "A hiring step needs current watch evidence and never authorizes outreach"
 // spec/engine/index.md, "Story: Find open roles"
+// spec/engine/index.md, "Put safety and receipts first in a read-only operator queue"
 test.each(["job", "recruit"] as const)("continues a timely %s process after the posting closes without reviving outreach", async motion => {
   const { workspace, tables, run, submit, support, approve, milestone, listing, details, today, observe } = await hiringBoard(motion);
   const first = motion === "job" ? "applied" : "introduced";
@@ -216,9 +218,16 @@ test.each(["job", "recruit"] as const)("continues a timely %s process after the 
   expect(run("stage", milestone(first))).toMatchObject({ stage: first, ready: true });
   const captured = tables.opportunities.get("target");
   const reserveOnce = approve();
+  const messages = () => agenda(workspace, brief.id, { group: "publishing" }).items.filter(item => item.channel === "email");
+  expect(messages()).toMatchObject([{ reason: "approved-review", blocked: false }]);
   run("advance", { milliseconds: 1 });
   expect(reserveOnce).toThrow("qualified opportunity");
   expect(run("opportunities")).toMatchObject([{ stage: first, ready: true, review: { progressionOnly: true } }]);
+  const before = workspace.store.verify();
+  expect(messages()).toMatchObject([{ reason: "context-changed", blocked: true }]);
+  expect(agenda(workspace, brief.id, { group: "pipeline" }).items)
+    .toContainEqual(expect.objectContaining({ reason: "hiring-follow-up", nextOn: today }));
+  expect(workspace.store.verify()).toEqual(before);
   await observe([], "elsewhere");
   run("advance", { milliseconds: day });
   const tomorrow = date(workspace.now());
@@ -254,29 +263,43 @@ test.each(["job", "recruit"] as const)("rejects an initial %s milestone at the d
   expect(workspace.store.verify()).toEqual(before);
 }, 60_000);
 
+const recruitingEdits = ["shortened", "moved", "location", "description", "workplace", "unexcerpted"] as const;
+
 // spec/engine/index.md, "Outreach needs current evidence and a ready, matched, open opportunity"
 // spec/engine/index.md, "A hiring step needs current watch evidence and never authorizes outreach"
 // spec/engine/index.md, "Story: Find open roles"
-test.each(["shortened", "moved"])("invalidates a recruiter's approval for a %s posting across filters and requires a fresh qualification", async change => {
+test.each(recruitingEdits)("invalidates a recruiter's approval for a %s posting across filters and requires a fresh qualification", async change => {
   const { workspace, tables, run, support, approve, observe, opening, listing, details, control } = await hiringBoard("recruit");
   support(details);
   const reserveOnce = approve();
   const prior = tables.opportunities.get("target");
   const approval = tables.actions.get(linked.id);
-  const next = change === "moved" ? { ...listing, absolute_url: "https://studio.example/jobs/301", title: "New Documentation Engineer" } :
-    { ...listing, application_deadline: new Date(workspace.now() + 3_600_000).toISOString() };
+  const edits = {
+    shortened: { application_deadline: new Date(workspace.now() + 3_600_000).toISOString() },
+    moved: { absolute_url: "https://studio.example/jobs/301", title: "New Documentation Engineer" },
+    location: { location: { name: "London" } }, description: { content: "Build production deployment tools." },
+    workplace: { workplaceType: "OnSite" },
+    unexcerpted: { content: listing.content + " Build " + "integration examples ".repeat(40) + "for the full team." },
+  };
+  const next = { ...listing, ...edits[change] };
   run("advance", { milliseconds: 1 });
   expect((await observe([next], "elsewhere")).openings).toEqual([]);
   const before = workspace.store.verify();
   expect(run("opportunities")).toMatchObject([{ ready: false, review: { gaps: [expect.stringContaining("refresh")] } }]);
   expect(reserveOnce).toThrow("qualified opportunity");
   expect(() => run("draft", { ...linked, id: "stale" })).toThrow("qualified opportunity");
-  const data = { id: "target", evidence: "Checked the new destination and deadline." };
+  const data = { id: "target", evidence: "Checked the current terms, destination and deadline." };
   expect(() => run("opportunity", { ...data, refresh: opening.digest })).toThrow("current matching");
   expect(tables.actions.get(linked.id)).toEqual(approval);
   expect(workspace.store.verify()).toEqual(before);
   run("advance", { milliseconds: 1 });
   const [current] = (await observe([next])).openings;
+  expect(current.change).toBe("changed");
+  if (change === "unexcerpted" || change === "workplace") expect(current.fact).toBe(opening.fact);
+  if (change === "description" || change === "location") {
+    const role = { ...details.role, location: current.location, evidence: { ...details.role.evidence, fact: current.fact } };
+    expect(() => run("opportunity", { ...data, details: { ...details, role } })).toThrow("separate opportunity");
+  }
   const refresh = { ...data, refresh: current.digest };
   const reads = await control.state();
   expect(() => run("opportunity", { ...refresh, contactId: "other" })).toThrow();
@@ -303,6 +326,64 @@ test.each(["shortened", "moved"])("invalidates a recruiter's approval for a %s p
   expect(await control.state()).toEqual(reads);
 }, 60_000);
 
+// spec/engine/index.md, "A hiring step needs current watch evidence and never authorizes outreach"
+// spec/engine/index.md, "Story: Find open roles"
+test("preserves approval through operational metadata, formatting and unrelated listings but never refreshes after a release attempt", async () => {
+  const { workspace, run, support, approve, observe, listing, details, tables } = await hiringBoard("recruit");
+  support(details);
+  const reserveOnce = approve();
+  const prior = tables.opportunities.get("target");
+  run("advance", { milliseconds: 1 });
+  const metadata = { ...listing, updated_at: new Date(workspace.now()).toISOString(), content: "<p>Build  tutorials.</p>" };
+  const other = { ...listing, id: 302, absolute_url: "https://careers.example/jobs/302", title: "Design Engineer" };
+  const [current] = (await observe([metadata, other])).openings;
+  const request = { id: "target", evidence: "Reviewed the current role" };
+  expect(() => run("opportunity", { ...request, refresh: current.digest })).toThrow("same changed");
+  expect(run("opportunities")).toMatchObject([{ ready: true }]);
+  expect(reserveOnce().state.phase).toBe("Reserved");
+  run("advance", { milliseconds: 1 });
+  const [changed] = (await observe([{ ...listing, employmentType: "Contract" }])).openings;
+  expect(run("opportunities")).toMatchObject([{ ready: false }]);
+  expect(() => run("opportunity", { ...request, refresh: changed.digest })).toThrow("release attempt");
+  expect(tables.opportunities.get("target")).toEqual(prior);
+}, 60_000);
+
+// spec/engine/index.md, "A hiring step needs current watch evidence and never authorizes outreach"
+// spec/engine/index.md, "Story: Find open roles"
+test("keeps an older recruiting ledger on hold through a rescan until explicit refresh and requalification", async () => {
+  const { workspace, tables, run, observe, support, listing, details, opening } = await hiringBoard("recruit");
+  support(details);
+  const saved = workspace.store.collection(brief.id, "job-watch", S.Json);
+  const withoutProof = (value: unknown) => S.decodeUnknownSync(S.fromJsonString(S.Json))(JSON.stringify(value,
+    (key, field: unknown) => key === "termsHash" ? undefined : field));
+  const prior = tables.opportunities.get("target");
+  const legacy = { ...prior, provenance: withoutProof(prior.provenance) };
+  workspace.store.transaction(() => {
+    saved.put("primary", withoutProof(saved.get("primary")), workspace.now(), "legacy watch without terms");
+    tables.opportunities.put("target", legacy, workspace.now(), "legacy qualification without terms");
+  });
+  const review = { id: "target", evidence: "Rechecked the entire posting" };
+  const before = workspace.store.verify();
+  const held = await jobWatch(workspace, brief.id, { op: "report", id: "primary" });
+  expect(held).toMatchObject({summary:{openings:0,held:1}});
+  expect(held).toHaveProperty("employers.0.sources.0.refresh",expect.stringContaining("Rescan"));
+  expect(() => run("opportunity", { ...review, refresh: opening.digest })).toThrow("current matching");
+  expect(() => run("draft", linked)).toThrow("qualified opportunity");
+  expect(workspace.store.verify()).toEqual(before);
+  run("advance", { milliseconds: 1 });
+  const [current] = (await observe([listing])).openings;
+  expect(run("opportunities")).toMatchObject([{ ready: false }]);
+  expect(tables.opportunities.get("target")).toEqual(legacy);
+  expect(run("opportunity", { ...review, refresh: current.digest })).toMatchObject({
+    row: { ready: false, contactId: prior.contactId, details: { mandate: motionExamples.recruit.mandate } },
+  });
+  expect(() => run("draft", linked)).toThrow("qualified opportunity");
+  support(tables.opportunities.get("target").details);
+  expect(run("draft", linked)).toMatchObject({ state: { phase: "Draft" } });
+  expect(tables.opportunities.list()).toHaveLength(1);
+}, 60_000);
+
+// spec/engine/index.md, "A hiring step needs current watch evidence and never authorizes outreach"
 // spec/engine/index.md, "An excluded posting stays excluded and keeps its opening across revisions"
 test("holds a recruiting URL alias on conflicting, incomplete or removed observations without losing its prior record", async () => {
   const { tables, run, observe, listing, support, approve, submit } = await hiringBoard("recruit");
@@ -324,6 +405,11 @@ test("holds a recruiting URL alias on conflicting, incomplete or removed observa
   expect(tables.opportunities.get("target")).toEqual(approved);
   expect(submit(alias).ready).toBe(false);
   expect(tables.qualifications.list()).toContainEqual(approved);
+  run("advance", { milliseconds: 1 });
+  const [changed] = (await observe([{ ...listing, department: "Engineering" }])).openings;
+  expect(submit(alias).ready).toBe(false);
+  expect(run("opportunity", { id: "target", refresh: changed.digest, evidence: "Checked revised department" }))
+    .toMatchObject({ row: { ready: false, details: { role: { department: "Engineering" } } } });
 }, 60_000);
 
 // spec/engine/index.md, "Outreach needs current evidence and a ready, matched, open opportunity"

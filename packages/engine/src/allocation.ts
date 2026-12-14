@@ -94,7 +94,7 @@ function firstParty(w: Workspace, productId: string, tables: Tables, actions: Ac
 
 export function allocation(w: Workspace, productId: string, value: unknown) {
   const { campaign } = parse(request, value);
-  return w.store.transaction(() => {
+  const read = () => {
     const tables = w.tables(productId);
     const now = w.now();
     const product = tables.products.get(productId);
@@ -223,5 +223,6 @@ export function allocation(w: Workspace, productId: string, value: unknown) {
         stopRateBps: health.contactedCount ? up(health.stoppedCount, health.contactedCount, 10000) : null },
       note: "This trial starts at zero incremental spend. Campaigns share product headroom. Never add their proposals together. Verify every new placement independently. Historical attribution does not predict lift.",
     };
-  });
+  };
+  return w.store.db.isTransaction ? read() : w.store.transaction(read);
 }

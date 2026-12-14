@@ -345,3 +345,48 @@ test("research, generation and archival activity cannot satisfy the paid acquisi
   expect(campaignHealth(tables,campaign)).toMatchObject({exposures:100,acquisitions:0,allowed:false});
   expect(() => claim(ad("next",100))).toThrow(/CPA/);
 });
+
+// spec/engine/index.md, "Suppression follows the recipient across products and channels"
+// spec/engine/marketingPolicy.md, "Story: Cap payouts and deals"
+test.each(["I am 15. I reported you for spam. STOP.", "I’m 16. STOP.", "I'm a minor. I reported you for spam."])(
+  "a minor disclosure and a simultaneous opt-out count once without human credit for %j", body => {
+    const { workspace, tables, run, message, finish, ad, claim } = rehearsal();
+    finish(message("invite", "mira"));
+    finish(message("venue", "ravi"));
+    const buy = ad("promo",1200);
+    const first = {id:"age",actionId:"venue",from:"ravi@venue.example",body:"I am 15."};
+    expect(run("reply",first)).toMatchObject({type:"minor",human:false});
+    expect(run("campaign-health",{campaign})).toMatchObject({contactedCount:2,stoppedCount:0});
+    expect(agenda(workspace,product).optOutRequests).toBe(0);
+    const report = {id:"report",actionId:"invite",from:"mira@venue.example",body};
+    const recorded = run("reply",report);
+    expect(recorded).toMatchObject({type:"minor",human:false,minorOptOut:true});
+    const audit = workspace.store.verify();
+    expect(run("reply",report)).toEqual(recorded);
+    expect(workspace.store.verify()).toEqual(audit);
+    run("reply",{...report,id:"repeat"});
+    expect(run("campaign-health",{campaign})).toMatchObject({allowed:false,contactedCount:2,stoppedCount:1,stopRateBps:5000});
+    expect(agenda(workspace,product).optOutRequests).toBe(1);
+    expect(run("status",{})).toMatchObject({totals:{replies:0,humanReplies:0,positive:0,stopped:2}});
+    expect(() => claim(buy)).toThrow(/Wilson.*STOP.*1\/2/);
+    expect(tables.suppressed.list().every(entry => entry.reason === "minor")).toBe(true);
+    expect(JSON.stringify([recorded,tables.replies.list(),tables.suppressed.list(),run("audit",{})])).not.toContain(body);
+    run("forget",{id:"mira"});
+    expect(() => claim(buy)).toThrow(/Wilson.*STOP.*1\/2/);
+  },
+);
+
+// spec/engine/index.md, "Suppression follows the recipient across products and channels"
+test("keeps unresolved, quoted and automatic minor reports out of campaign attribution", () => {
+  const { workspace, run, message, claim } = rehearsal();
+  const pending = message("invite","mira");
+  claim(pending);
+  const recipient = {actionId:"invite",from:"mira@venue.example"};
+  expect(run("reply",{...recipient,id:"held",body:"I'm 16. STOP."})).toMatchObject({type:"minor",review:true,human:false});
+  run("reconcile",{id:"invite",outcome:"confirmed",reviewer:"Operator",evidence:"sent-1"});
+  run("reply",{...recipient,id:"quoted",body:"I'm 16.\nOn Monday, Jo wrote:\n> STOP"});
+  run("reply",{...recipient,id:"notice",body:"I'm 16. STOP.",headers:{"Auto-Submitted":"auto-replied"}});
+  expect(run("campaign-health",{campaign})).toMatchObject({contactedCount:1,stoppedCount:0});
+  expect(agenda(workspace,product).optOutRequests).toBe(0);
+  expect(run("status",{})).toMatchObject({totals:{stopped:1,humanReplies:0,replies:0}});
+});

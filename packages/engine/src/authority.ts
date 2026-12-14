@@ -2,7 +2,7 @@
 import { randomBytes, randomUUID } from "node:crypto";
 import { closeSync, constants, fstatSync, openSync, readFileSync, writeFileSync } from "node:fs";
 import { Schema as S } from "effect";
-import { deviceRelease, handsetBound, handsetDay, handsetFree, mayOwn, operational, placementDevice, sessionReady } from "../gen/engine.ts";
+import { deviceRelease, handsetBound, handsetClock, handsetDay, handsetFree, mayOwn, operational, placementDevice, sessionReady } from "../gen/engine.ts";
 import { day, senderKeys } from "./contacts.ts";
 import { fingerprint, parse, requireThat } from "./ledger.ts";
 import { accountInput, amount, id, inventoryKey, type Tables } from "./records.ts";
@@ -81,7 +81,7 @@ function devices(tables: Tables, account: Account) {
 export function invalidateDevice(tables: Tables, accountId: string, at: number) {
   for (const peer of devices(tables, tables.accounts.get(accountId))) {
     const current = tables.devices.find(peer.id);
-    if (current?.expires) tables.devices.put(peer.id, { ...current, expires:0 }, at, "invalidate device lease");
+    if (current?.expires) tables.devices.put(peer.id, { ...current, expires:0, lastAt:Math.max(at, current.lastAt ?? 0) }, at, "invalidate device lease");
   }
 }
 
@@ -90,6 +90,7 @@ export function holder(tables: Tables, accountId: string, at: number) {
   return current && current.expires > at ? current : undefined;
 }
 
+// spec/engine/index.md, "Keep the shared handset quota when the clock moves back"
 function inventory(tables: Tables, account: Account, deviceId: string | undefined, at: number) {
   const utc = Math.floor(at / day);
   const inventory = account.deviceId && tables.handsets.find(fingerprint(account.deviceId));
@@ -101,7 +102,9 @@ function inventory(tables: Tables, account: Account, deviceId: string | undefine
   let used = 0, self = 0;
   for (const peer of peers) {
     const state = tables.devices.find(peer.id);
-    if (state?.day !== utc) continue;
+    if (!state) continue;
+    requireThat(handsetClock(state.day, utc, state.lastAt ?? 0, at), "Device clock moved backwards. Verify the handset time.");
+    if (state.day !== utc) continue;
     used += state.used;
     if (peer.id === account.id) self = state.used;
   }
@@ -123,7 +126,7 @@ export function lease(tables: Tables, productId: string, value: unknown, at: num
     used, level, !active(tables, productId), false, data.seconds, data.voip), "Unsafe or busy device");
   const token = randomUUID();
   const expires = at + data.seconds * 1000;
-  tables.devices.put(data.id, { worker:data.worker, tokenHash:fingerprint(token), expires, day:utc, used:self }, at, "device lease");
+  tables.devices.put(data.id, { worker:data.worker, tokenHash:fingerprint(token), expires, day:utc, used:self, lastAt:at }, at, "device lease");
   return { worker:data.worker, token, expires, used };
 }
 
@@ -169,5 +172,5 @@ export function useDevice(tables: Tables, accountId: string, value: unknown, at:
   if (!holder(tables, accountId, at) && !account.device && value === undefined) return;
   requireThat(value, "Device execution requires a current lease and reading");
   const { current, self, utc } = deviceObservation(tables,account,parse(reading,value),at,false);
-  tables.devices.put(accountId, { ...current, used:self + 1, day:utc }, at, "device step");
+  tables.devices.put(accountId, { ...current, used:self + 1, day:utc, lastAt:at }, at, "device step");
 }

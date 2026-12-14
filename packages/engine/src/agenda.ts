@@ -1,27 +1,28 @@
 // spec/engine/index.md, "Story: Work the operator agenda"
-import { replyIsCurrent } from "./dispatch.ts";
+import { conversationState } from "./dispatch.ts";
 import { execution } from "./execution.ts";
 import { readFileSync } from "node:fs";
 import { Schema as S } from "effect";
 import {
-  agendaContact, conversationAnswered, agendaDiscovery, agendaOpportunity, agendaPriority, agendaTiming, agendaVisible, fieldAuditReminder, eligiblePermission, manualReservation, mayReconcile, motionStage, suppress,
+  agendaContact, agendaDiscovery, agendaOpportunity, agendaPriority, agendaTiming, agendaVisible, fieldAuditReminder, eligiblePermission, manualReservation, mayReconcile, motionStage, suppress,
+  replyOptOut, unansweredReview, unansweredReviewAt,
 } from "../gen/engine.ts";
 import { maxPlatformReportRisk } from "../gen/engine__marketingPolicy.ts";
 import { openCharges } from "./agent-budget.ts";
 import { paidChecks } from "./ad-results.ts";
 import { fieldProof } from "./field-proof.ts";
 import { closeoutChecks } from "./paid-close.ts";
-import { campaignDraftId, currentResearch, queue, usableRead } from "./agents.ts";
+import { campaignDraftId, currentResearch, queue, requireCampaignEvidence, usableRead } from "./agents.ts";
 import { checkTracking } from "./analytics.ts";
 import { checkAsset } from "./assets.ts";
 import { devicePreflight, identity } from "./authority.ts";
 import { campaign } from "./campaign.ts";
-import { checkPermission, counted, currentFit, day, excluded, isSuppressed, targetFor } from "./contacts.ts";
+import { audienceHistory, canonical, checkPermission, compatibleAudience, counted, currentFit, day, excluded, isSuppressed, ownsSender, professionalLabel, sensitiveProfessional, targetFor } from "./contacts.ts";
 import { mailReviews } from "./correspondence.ts";
 import { distributionEntries } from "./distribution.ts";
 import type { Workspace } from "./engine.ts";
 import { fingerprint, parse, requireThat } from "./ledger.ts";
-import { listOpportunities } from "./opportunities.ts";
+import { listOpportunities, opportunityBinding } from "./opportunities.ts";
 import { amount, id, label, type Action, type Contact, type Tables } from "./records.ts";
 import { currentBrief } from "./revisions.ts";
 import { schedule } from "./schedule.ts";
@@ -117,8 +118,8 @@ function guide(w: Workspace, tables: Tables, productId: string, at: number, add:
       ["job-watch", { command: "job-watch", fields: ["op","id","boards","roles", ...(w.simulated ? [] : ["intent"])] }],
       ["fund-research", { command: "research", fields: w.simulated ? ["url","html"] : ["intent","urls"] }],
       ["investor-map", { command: "investor-map", fields: ["briefRevision","goal","round","funds"] }],
-      ["company-scout", { command: "company-scout", fields: ["url","segment","goal","markets","titles","html"] }],
-      ["market-map", { command: "market-map", fields: ["segment","goal","markets","titles","companies"] }],
+      ["company-scout", { command: "company-scout", fields: ["url","segment","goal","markets","titles","html", ...(brief.audiences ? ["audienceId"] : [])] }],
+      ["market-map", { command: "market-map", fields: ["segment","goal","markets","titles","companies", ...(brief.audiences ? ["audienceId"] : [])] }],
     ]);
     add(step, "discovery", locate("status", "/settings/brief", details.get(step)));
   }
@@ -191,13 +192,108 @@ function recovery(w: Workspace, productId: string, tables: Tables, actions: Acti
     const dueAt = row.reconcileAfter;
     add(dueAt > at ? "credit-pending" : "credit-review", row.id, locate("credits", "/" + index), { dueAt, timing: agendaTiming(dueAt, at) });
   }
-  for (const [index, row] of mailReviews(w, productId).entries()) {
+  const reviews = mailReviews(w, productId);
+  for (const [index, row] of reviews.entries()) {
     add(suppress(row.reason) ? "suppression-review" : "mail-review", row.id, locate("mail-review", "/" + index));
   }
+  return new Set(reviews.map(row => row.actionDigest));
+}
+
+// spec/engine/index.md, "Put safety and receipts first in a read-only operator queue"
+function soleThreads(w: Workspace, tables: Tables, productId: string, actions: Action[]) {
+  const threads = new Map<string, string | null>();
+  for (const { brief } of tables.products.list()) {
+    const local = brief.id === productId;
+    for (const { packet, state, erased } of local ? actions : w.tables(brief.id).actions.list()) {
+      if (erased || !packet.contactId || state.phase === "Cancelled") continue;
+      const route = fingerprint(canonical(packet.channel, packet.target));
+      const key = tables.aliases.find(route)?.keys[0] ?? route;
+      threads.set(key, local && !threads.has(key) ? packet.id : null);
+    }
+  }
+  return new Set(threads.values());
 }
 
 // spec/engine/index.md, "Story: Qualify a deal"
 // spec/engine/index.md, "Story: Measure acquisition"
+function acquisitionQueue(w: Workspace, productId: string, tables: Tables, actions: Action[], at: number, paused: boolean, add: Add) {
+  // spec/engine/index.md, "Story: Measure acquisition"
+  const field = fieldProof(w, productId);
+  if (field.op === "report") for (const [index, row] of field.reviews.entries()) {
+    const reason = fieldAuditReminder(!!row.auditDue, row.status);
+    if (reason === "none") continue;
+    const dueAt = Date.parse(row.closesAt);
+    add(reason, row.commitment, locate("field-proof", "/reviews/" + index),
+      { channel: "partners", dueAt, timing: agendaTiming(dueAt, at) });
+  }
+  const monitored = new Set<string>();
+  for (const [index, row] of paidChecks(w, productId, at, actions).entries()) {
+    const { id, channel, gap, recommendation, ends } = row;
+    monitored.add(id);
+    const next = locate("ad-results", "/placements/" + index, { command: "performance-history", fields: ["id"] });
+    const context = at >= ends ? { channel, dueAt: ends, timing: agendaTiming(ends, at) } : { channel };
+    if (recommendation.startsWith("stop-") || recommendation === "verify-stop") {
+      add("ad-" + recommendation, id, next, context);
+    } else if (paused && recommendation !== "provider-stopped") add("ad-paused", id, next, context);
+    if (gap !== "covered") add("ad-" + gap, id, next, context);
+  }
+  for (const check of closeoutChecks(tables, productId, actions)) {
+    monitored.add(check.id);
+    if (check.reason !== "none") add(check.reason, check.id, locate("paid-close", "/placements/" + check.index), { channel: check.channel });
+  }
+  return monitored;
+}
+
+function placementQueue(tables: Tables, actions: Action[], at: number, paused: boolean) {
+  // spec/engine/index.md, "Story: Measure acquisition"
+  const placements = new Map<string, { next: Item["next"]; reason: string }>();
+  if (!paused) {
+    const { entries, invalid } = distributionEntries(tables, actions, at);
+    for (const [index, { row, check }] of entries.entries()) {
+      if (check) placements.set(row.packet.id, { next: locate("distribution", "/actions/" + index), reason: check.reason });
+    }
+    for (const [index, entry] of invalid.entries()) {
+      placements.set(entry.actionId, { next: locate("distribution", "/invalid/" + index), reason: "placement-held" });
+    }
+  }
+  return placements;
+}
+
+// spec/engine/index.md, "Put safety and receipts first in a read-only operator queue"
+function conversationQueue(tables: Tables, actions: Action[], add: Add) {
+  const byAction = new Map(actions.map(row => [row.packet.id, row]));
+  const stopped = new Set<string>();
+  const replies = tables.replies.list();
+  const answers = conversationState(tables, actions, replies);
+  const activity = new Set(replies.map(row => row.actionId));
+  const unresolved = new Map<string, number[]>();
+  for (const [index, reply] of replies.entries()) {
+    const original = byAction.get(reply.actionId);
+    if (!original || original.erased || !original.packet.contactId) continue;
+    if (reply.review) add(suppress(reply.type) ? "suppression-review" : "mail-review", reply.id, locate("status", "/replies/" + index));
+    // spec/engine/index.md, "Suppression follows the recipient across products and channels"
+    if (replyOptOut(reply.type, !!reply.minorOptOut, reply.matched !== false, !!reply.review)) stopped.add(original.packet.contactId);
+    if (reply.matched === false || !answers.unanswered(reply.actionId, reply.id)) continue;
+    const indices = unresolved.get(original.packet.contactId) ?? [];
+    indices.push(index);
+    unresolved.set(original.packet.contactId, indices);
+  }
+  for (const row of tables.optouts.list()) {
+    const original = byAction.get(row.actionId);
+    if (original && !original.erased && original.packet.contactId) stopped.add(original.packet.contactId);
+  }
+  return { stopped, answers, activity, replies, unresolved };
+}
+
+// spec/engine/index.md, "Import a reviewed list of professional contacts"
+// spec/engine/index.md, "Put safety and receipts first in a read-only operator queue"
+function missingEmployerOnly(tables: Tables, productId: string, row: Contact) {
+  const { csvOrigin, ...known } = row;
+  if (!csvOrigin || csvOrigin.employerDomain !== undefined || row.employerReview || excluded(tables, productId, known)) return false;
+  return [row.name, row.company, row.segment, row.title, row.industry].every(field => !field ||
+    (professionalLabel(field) && !sensitiveProfessional.test(field.trim().normalize("NFKC").toLowerCase().replace(/\s+/gu, " "))));
+}
+
 function snapshot(w: Workspace, productId: string, query: ReturnType<typeof input>) {
   requireThat(query._tag === "Some", "Use a group, non-negative offset and a limit of 1 to 100");
   const { group: filter, offset = 0, limit = 25 } = query.value;
@@ -231,8 +327,7 @@ function snapshot(w: Workspace, productId: string, query: ReturnType<typeof inpu
     if (unhealthy(account)) add("account-held", account.id, locate("status", "/accountDetails/" + index), { channel: account.channel });
   }
   const actions = tables.actions.list();
-  const byAction = new Map(actions.map(row => [row.packet.id, row]));
-  const occupied = new Set<string>(), pending = new Set<string>(), answered = new Map<string, number>(), attached = new Set<string>();
+  const occupied = new Set<string>(), pending = new Set<string>(), attached = new Set<string>();
   const usage = new Map<string, number>();
   let direct = 0;
   for (const row of actions) {
@@ -244,63 +339,26 @@ function snapshot(w: Workspace, productId: string, query: ReturnType<typeof inpu
     }
     if (row.erased || row.state.phase === "Cancelled") continue;
     if (packet.asset) attached.add(packet.asset);
-    if (packet.kind === "reply" && packet.parent && row.state.phase === "Confirmed") {
-      answered.set(packet.parent, Math.max(answered.get(packet.parent) ?? 0, tables.messageOrder("action", packet.id)));
-    }
     if (packet.contactId && row.state.phase !== "Confirmed") pending.add(packet.contactId);
   }
-  recovery(w, productId, tables, actions, at, add);
-  // spec/engine/index.md, "Story: Measure acquisition"
-  const field = fieldProof(w, productId);
-  if (field.op === "report") for (const [index, row] of field.reviews.entries()) {
-    const reason = fieldAuditReminder(!!row.auditDue, row.status);
-    if (reason === "none") continue;
-    const dueAt = Date.parse(row.closesAt);
-    add(reason, row.commitment, locate("field-proof", "/reviews/" + index),
-      { channel: "partners", dueAt, timing: agendaTiming(dueAt, at) });
-  }
-  const monitored = new Set<string>();
-  for (const [index, row] of paidChecks(w, productId, at, actions).entries()) {
-    const { id, channel, gap, recommendation, ends } = row;
-    monitored.add(id);
-    const next = locate("ad-results", "/placements/" + index, { command: "performance-history", fields: ["id"] });
-    const context = at >= ends ? { channel, dueAt: ends, timing: agendaTiming(ends, at) } : { channel };
-    if (recommendation.startsWith("stop-") || recommendation === "verify-stop") {
-      add("ad-" + recommendation, id, next, context);
-    } else if (paused && recommendation !== "provider-stopped") add("ad-paused", id, next, context);
-    if (gap !== "covered") add("ad-" + gap, id, next, context);
-  }
-  for (const check of closeoutChecks(tables, productId, actions)) {
-    monitored.add(check.id);
-    if (check.reason !== "none") add(check.reason, check.id, locate("paid-close", "/placements/" + check.index), { channel: check.channel });
-  }
+  const mailHolds = recovery(w, productId, tables, actions, at, add);
+  const monitored = acquisitionQueue(w, productId, tables, actions, at, paused, add);
   const contacts = tables.contacts.list().sort((a,b) => b.score - a.score);
   const candidates = new Map<string, { row: Contact; index: number }>();
   const people = new Map(contacts.map(row => [row.id, row]));
   const restricted = new Set<string>();
-  const stopped = new Set<string>();
-  const replies = tables.replies.list();
-  const unresolved = new Map<string, number>();
-  for (const [index, reply] of replies.entries()) {
-    const original = byAction.get(reply.actionId);
-    if (!original || original.erased || !original.packet.contactId) continue;
-    if (reply.review) add("suppression-review", reply.id, locate("status", "/replies/" + index));
-    if (reply.matched === false) continue;
-    if (reply.type === "stop" || reply.type === "report") stopped.add(original.packet.contactId);
-    if (reply.human && !reply.review && !suppress(reply.type) &&
-      !conversationAnswered(tables.messageOrder("reply", reply.id), answered.get(reply.actionId) ?? 0)) unresolved.set(original.packet.contactId, index);
-  }
-  for (const row of tables.optouts.list()) {
-    const original = byAction.get(row.actionId);
-    if (original && !original.erased && original.packet.contactId) stopped.add(original.packet.contactId);
-  }
+  const { stopped, answers, activity, replies, unresolved } = conversationQueue(tables, actions, add);
+  const audiences = new Map(brief.audiences?.map(item => [item.id, item]));
+  const used = audiences.size && contacts.some(row => !audiences.has(row.segment)) ? audienceHistory(tables, actions) : undefined;
+  const planned = new Set<string>();
   for (const [index, row] of contacts.entries()) {
     const { id, basis, scope } = row;
-    const withheld = row.minor || row.banned || isSuppressed(tables, row.profiles) || excluded(tables, productId, row);
+    const restrictedPerson = row.minor || row.banned || isSuppressed(tables, row.profiles);
+    const withheld = restrictedPerson || excluded(tables, productId, row);
     if (withheld) restricted.add(id);
     const intro = (motion === "fundraise" || row.role === "investor") && (basis !== "intro" || !row.introduction);
     // spec/engine/index.md, "Story: Plan a launch"
-    const audience = brief.audiences?.find(item => item.id === row.segment);
+    const audience = audiences.get(row.segment);
     const authorized = basis !== "research" && !!row.permission && !intro && (scope?.expiresAt === undefined || scope.expiresAt > at) &&
       eligiblePermission(w.simulated, tables.permissions.find(id)?.contactId === id, withheld) &&
       (!brief.audiences || !!audience?.channels.some(channel => {
@@ -309,29 +367,41 @@ function snapshot(w: Workspace, productId: string, query: ReturnType<typeof inpu
           return !!targetFor(row, channel);
         } catch { return false; }
       }));
-    const status = agendaContact(withheld, authorized, pending.has(id), !!row.nextOn);
+    const busy = pending.has(id);
+    const status = agendaContact(withheld, authorized, busy, !!row.nextOn);
     const next = locate("contacts", "/" + index);
     if (status === "restricted") {
-      if (row.nextOn && !pending.has(id)) add("restricted", id, next);
+      if (row.nextOn && !busy) add("restricted", id, next);
+      if (!paused && !busy && !restrictedPerson && missingEmployerOnly(tables, productId, row)) {
+        add("employer-review", id, locate("contacts", "/" + index, { command: "contact-review",
+          fields: ["operation","id","adultConfirmed","employerDomain","source"] }));
+      }
       continue;
     }
     if (paused) continue;
+    // spec/engine/index.md, "Keep professional research separate from permission"
+    const indices = unresolved.get(id);
+    for (const reply of indices ?? []) add("reply", replies[reply].id, locate("status", "/replies/" + reply));
     const context = dates(row.nextOn, row.timeZone);
+    if (brief.audiences && !audience) {
+      if (used?.(row) || !brief.audiences.some(item => compatibleAudience(row, item))) add("audience-held", id, next, context);
+      else add("audience-review", id, locate("contacts", "/" + index, { command:"contact-review",
+        fields:["operation","id","adultConfirmed","segment","campaign"] }), context);
+      continue;
+    }
     if (status === "permission") {
       add(intro ? "introduction" : "permission", id, locate("contacts", "/" + index, { command: "contact-review",
         fields: ["id","source","permission","basis","adultConfirmed","scope", ...(intro ? ["introduction"] : [])] }), context);
     } else if (row.nextOn) {
       add(!context.nextOn ? "invalid-date" : status === "held" ? "contact-busy" : "follow-up", id, next, context);
     }
-    const reply = unresolved.get(id);
     // spec/engine/index.md, "Unknown fit earns no credit and evidence comes before outreach"
     const matched = currentFit(tables, productId, row, at);
-    if (!matched && reply === undefined && !pending.has(id) && (!row.fitReview || (row.fit.audience && row.fit.market))) {
+    if (!matched && !indices && !busy && (!row.fitReview || (row.fit.audience && row.fit.market))) {
       add("fit-review", id, locate("contacts", "/" + index, { command: "contact-review",
         fields: ["operation","id","adultConfirmed","fit","source"] }));
     }
-    if (status === "none" && reply === undefined && matched) candidates.set(id, { row, index });
-    if (reply !== undefined) add("reply", replies[reply].id, locate("status", "/replies/" + reply));
+    if (status === "none" && !indices && matched) candidates.set(id, { row, index });
   }
   const jobs = new Map(posts.map((row,index) => [row.id, { index, status: row.status }]));
   const work = paused ? undefined : assignment(tables, productId, at, accounts, add);
@@ -347,9 +417,11 @@ function snapshot(w: Workspace, productId: string, query: ReturnType<typeof inpu
     for (const [index, row] of opportunities.entries()) {
       const open = brief.target ? targetStep(brief.target, row.stage, "lost", false) : motionStage(motion, row.stage, "lost", false, 0);
       if (!open || (row.contactId && restricted.has(row.contactId))) continue;
-      if (row.ready) pipeline.set(row.id, fingerprint(tables.opportunities.get(row.id)));
+      // spec/engine/index.md, "A hiring step needs current watch evidence and never authorizes outreach"
+      if (row.ready && !row.review.progressionOnly) pipeline.set(row.id, fingerprint(tables.opportunities.get(row.id)));
       const details = opportunityDetails(row.details);
       const context = dates("followUpOn" in details ? details.followUpOn : undefined);
+      if (row.contactId && context.nextOn) planned.add(row.contactId);
       const reason = !row.ready ? "qualification-gap" : context.nextOn ? "hiring-follow-up" : "opportunity-review";
       add(reason, row.id, locate("opportunities", "/" + index, { command: "opportunity-history", fields: ["id"] }),
         { ...context, gaps: row.review.gaps.length });
@@ -361,17 +433,7 @@ function snapshot(w: Workspace, productId: string, query: ReturnType<typeof inpu
     }
   }
 
-  // spec/engine/index.md, "Story: Measure acquisition"
-  const placements = new Map<string, { next: Item["next"]; reason: string }>();
-  if (!paused) {
-    const { entries, invalid } = distributionEntries(tables, actions, at);
-    for (const [index, { row, check }] of entries.entries()) {
-      if (check) placements.set(row.packet.id, { next: locate("distribution", "/actions/" + index), reason: check.reason });
-    }
-    for (const [index, entry] of invalid.entries()) {
-      placements.set(entry.actionId, { next: locate("distribution", "/invalid/" + index), reason: "placement-held" });
-    }
-  }
+  const placements = placementQueue(tables, actions, at, paused);
 
   function readiness(row: Action) {
     const { packet } = row;
@@ -380,7 +442,7 @@ function snapshot(w: Workspace, productId: string, query: ReturnType<typeof inpu
     const placement = placements.get(packet.id);
     if (placement?.reason === "placement-expired") return placement.reason;
     if (!currentBrief(product, packet.briefHash)) return "brief-changed";
-    if (!replyIsCurrent(tables, row)) return "reply-changed";
+    if (packet.kind === "reply" && !answers.available(packet.parent, packet.id)) return "reply-changed";
     if (!account || identity(account) !== packet.accountHash || (packet.opportunityId &&
       (!pipeline.has(packet.opportunityId) || pipeline.get(packet.opportunityId) !== packet.opportunityHash))) return "context-changed";
     if (packet.contactId) {
@@ -415,11 +477,38 @@ function snapshot(w: Workspace, productId: string, query: ReturnType<typeof inpu
     return jobs.get(packet.id)?.status === "due" ? "post-due" : "approved-review";
   }
 
+  // spec/engine/index.md, "Put safety and receipts first in a read-only operator queue"
+  let sole: ReturnType<typeof soleThreads> | undefined;
+  function reviewThread(row: Action, index: number) {
+    const { packet, verifiedAt = 0 } = row;
+    const { id, contactId, channel } = packet;
+    const contact = contactId && candidates.get(contactId)?.row;
+    if (!contact || !row.receipt || !row.reviewedBy || !outreachTemplate(channel) || verifiedAt < (row.reservedAt ?? at) ||
+      at < unansweredReviewAt(verifiedAt) || stopped.has(contact.id)) return;
+    if (!sole) {
+      sole = soleThreads(w, tables, productId, actions);
+      for (const outcome of tables.results.list()) activity.add(outcome.actionId);
+    }
+    const authorized = contact.basis === "consent" || (contact.basis === "intro" && !!contact.introduction);
+    if (!unansweredReview(verifiedAt, at, row.state.phase === "Confirmed", authorized, sole.has(id),
+      activity.has(id) || mailHolds.has(row.fingerprint), !!contact.nextOn || planned.has(contact.id))) return;
+    const account = accountMap.get(packet.accountId);
+    if (!account || !ownsSender(tables, account) || devicePreflight(tables, account, at, occupied) ||
+      tables.evidenceSequence("permission", contact.id) > tables.messageOrder("action", id) || readiness(row) !== "approved-review") return;
+    try {
+      requireCampaignEvidence(tables, packet, at);
+      if (opportunityBinding(tables, productId, packet, at) !== packet.opportunityHash) return;
+    } catch { return; }
+    const dueAt = unansweredReviewAt(verifiedAt);
+    add("thread-review", id, action(index), { channel, dueAt, timing: agendaTiming(dueAt, at) });
+  }
+
   for (const [index, row] of actions.entries()) {
     if (row.erased || row.state.phase === "Cancelled" || reserved(row)) continue;
     const { packet } = row;
     const { id, asset, channel, dueAt } = packet;
     if (row.state.phase === "Confirmed") {
+      if (!paused && packet.kind === "message") reviewThread(row, index);
       if (paused || !["post", "ad", "submit"].includes(packet.kind)) continue;
       if (!row.erased && packet.kind !== "submit" && asset && tables.media.find(asset)?.format.startsWith("video/")) {
         const sample = tables.video.find(id);

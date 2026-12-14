@@ -1,15 +1,20 @@
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { execFile } from "node:child_process";
+import { chmodSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import { promisify } from "node:util";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { Schema as S } from "effect";
 import { expect, onTestFinished, test } from "vitest";
 import { registerAsset } from "../src/assets.ts";
+import { deviceObservation, devicePreflight, lease } from "../src/authority.ts";
 import { openRehearsal } from "../src/browser.ts";
 import { deliver, finishUpload, syncSocial } from "../src/delivery.ts";
 import { reserve, settle } from "../src/dispatch.ts";
 import { Workspace } from "../src/engine.ts";
-import { parse } from "../src/ledger.ts";
+import { fingerprint as ledgerKey, parse } from "../src/ledger.ts";
+import { suppressionImport } from "../src/suppression-import.ts";
 import { accountInput, brief, draft, limits, prospect } from "../src/records.ts";
 import { runDue, schedule } from "../src/schedule.ts";
 import { pinsExample } from "../src/pins.ts";
@@ -133,6 +138,99 @@ test("propagates opt-outs through existing alias chains, future imports and a pr
   expect(() => w.run("bridge","account",{...account,id:"x",channel:"x",providerId:"123",sender:"@other"})).toThrow("another account");
 });
 
+// spec/engine/index.md, "Story: Attribute replies and honor opt-outs"
+// spec/engine/index.md, "Honor prior opt-outs before importing contacts"
+test("preloads mapped opt-outs during lockdown, protects aliases and keeps the existing approval unusable", {timeout:60000}, async () => {
+  const root = folder(), db = join(root,"ledger.sqlite"), list = join(root,"private.json");
+  const { w, run, add, tables, approve } = setup(db);
+  add("another");
+  add("later");
+  w.run("another","contact",{...lead,profiles:{instagram:"https://www.instagram.com/example_mira/",x:"@othermira"}});
+  const release = approve(message);
+  run("lockdown", { reviewer, reason:"Import prior opt-outs" });
+  const command = fileURLToPath(new URL("../src/main.ts",import.meta.url));
+  const cli = (input:string, ...args:string[]) => promisify(execFile)(process.execPath,
+    [command,"--db",db,"suppression-import",id,input,...args],{cwd:root});
+  const batch = { productId:id, simulated:true, ownerMapped:true, sourceSha256:"1".repeat(64), expectedRows:5,
+    routes:[{channel:"email",target:lead.profiles.email},{channel:"email",target:"fictional-former@music.example"},
+      {channel:"sms",target:"+12025550129"},{channel:"whatsapp",target:"+12025550129"},{channel:"x",target:"@anotherdemo"}] };
+  const input = "@" + list;
+  writeFileSync(list,JSON.stringify(batch),{mode:0o600});
+  const before = w.store.verify();
+  const { stdout } = await cli(input);
+  expect(stdout).not.toContain(batch.routes[1].target);
+  expect(stdout).not.toContain(batch.sourceSha256);
+  const {preview} = S.decodeUnknownSync(S.Struct({preview:S.String}))(JSON.parse(stdout));
+  expect(JSON.parse(stdout)).toMatchObject({workspaceWide:true,committed:false,rows:5,routes:4,added:6,retained:0});
+  await expect(cli(JSON.stringify(batch))).rejects.toMatchObject({code:1});
+  await expect(cli(input,"--out","saved.json")).rejects.toMatchObject({code:1});
+  expect(w.store.verify()).toEqual(before);
+  const reviewed = { ...batch, preview, reviewer:"List owner" };
+  writeFileSync(list,JSON.stringify(reviewed));
+  expect(JSON.parse((await cli(input)).stdout)).toMatchObject({committed:true,replayed:false,added:6});
+  const applied = w.store.verify();
+  expect(JSON.parse((await cli(input)).stdout)).toMatchObject({committed:true,replayed:true,added:6});
+  expect(w.store.verify()).toEqual(applied);
+  const events = JSON.stringify(w.store.db.prepare("SELECT * FROM events WHERE seq>?").all(before.count));
+  for (const secret of [batch.routes[1].target,batch.sourceSha256,batch.routes[2].target,reviewed.reviewer]) {
+    expect(events).not.toContain(secret);
+  }
+  expect(w.run("later","contacts")).toEqual([]);
+  w.run("later","contact",{...lead,profiles:{whatsapp:"+12025550129",linkedin:"example-person"}});
+  for (const key of [id,"another","later"]) expect(w.run(key,"contacts")).toMatchObject([{suppressed:true}]);
+  expect(tables.aliases.find(ledgerKey("email:fictional-former@music.example"))).toBeUndefined();
+  expect(run("status")).toMatchObject({totals:{sent:0,replies:0}});
+  run("unlock",{reason:"List reconciled",reviewer});
+  expect(() => w.store.transaction(() => reserve(tables,id,release.id,w.now(),release.fingerprint))).toThrow("suppressed");
+  expect(tables.actions.get(release.id).state).toEqual({phase:"Approved",attempts:0});
+});
+
+// spec/engine/index.md, "Honor prior opt-outs before importing contacts"
+test("holds malformed and stale suppression batches atomically and retains earlier reasons without disclosing rows", () => {
+  const root = folder(), file = join(root, "prior.json"), link = join(root,"alias");
+  const { w, run, tables } = setup();
+  const submit = (payload: unknown) => {
+    writeFileSync(file, JSON.stringify(payload), {mode:0o600});
+    return suppressionImport(w,id,file);
+  };
+  const sample = load("suppression-import");
+  expect(submit(sample)).toMatchObject({committed:false,rows:5,routes:4});
+  symlinkSync(file,link);
+  expect(() => suppressionImport(w,id,link)).toThrow("private owner-only");
+  chmodSync(file,0o640);
+  expect(() => suppressionImport(w,id,file)).toThrow("private owner-only");
+  chmodSync(file,0o600);
+  run("stop",{contactId:lead.id,reason:"minor"});
+  const key = ledgerKey("email:" + lead.profiles.email);
+  const prior = tables.suppressed.get(key);
+  expect(prior.reason).toBe("minor");
+  const row = {channel:"email",target:lead.profiles.email};
+  const batch = { productId:id, ownerMapped:true, simulated:true, expectedRows:2, sourceSha256:"2".repeat(64),
+    routes:[row, {channel:"linkedin",target:"demo-recipient"}] };
+  const before = w.store.verify();
+  for (const [channel,target] of [["email","a@test.example; b@test.example"],["email","mailto:mira@market.example"],
+    ["sms","0".repeat(64)],["whatsapp","123"],["linkedin","a".repeat(64)],["x","@@"],["instagram","@.."]]) {
+    const invoke = () => submit({...batch,routes:[row,{channel,target}]});
+    expect(invoke).toThrow("row 2");
+    expect(invoke).not.toThrow(target);
+  }
+  for (const invalid of [{ownerMapped:false},{expectedRows:1},{simulated:false},{productId:"wrong"},{preview:"3".repeat(64)},
+    {reviewer},{routes:[],expectedRows:0},{routes:Array.from({length:501},()=>row),expectedRows:501}]) {
+    expect(() => submit({...batch,...invalid})).toThrow();
+  }
+  expect(w.store.verify()).toEqual(before);
+  const get = () => S.decodeUnknownSync(S.Struct({preview:S.String}))(submit(batch)).preview;
+  const stale = get();
+  expect(() => submit({...batch,sourceSha256:"0".repeat(64),preview:stale,reviewer})).toThrow("fresh exact preview");
+  run("pause",{reason:"Imports remain available"});
+  expect(() => submit({...batch,preview:stale,reviewer})).toThrow("fresh exact preview");
+  const preview = get();
+  expect(submit({...batch,preview,reviewer})).toMatchObject({added:1,retained:2,committed:true});
+  expect(tables.suppressed.get(key)).toEqual(prior);
+  expect(tables.suppressed.find(ledgerKey("phone:"))).toBeUndefined();
+  expect(tables.suppressed.get(ledgerKey("linkedin:demo-recipient"))).toMatchObject({reason:"imported"});
+});
+
 // spec/engine/index.md, "Story: Lease a healthy account"
 // spec/engine/index.md, "Story: Freeze and isolate products"
 // spec/engine/index.md, "Story: Coordinate parallel agents"
@@ -227,6 +325,47 @@ test("shares one handset's warm-up limit and holds across accounts, workers and 
   expect(() => run("lease",request)).toThrow("busy");
   run("account",second);
   expect(acquire().used).toBe(0);
+});
+
+// spec/engine/index.md, "Story: Lease a healthy account"
+// spec/engine/index.md, "Keep the shared handset quota when the clock moves back"
+test("a reversed clock cannot renew a shared device quota or revive an invalidated lease", () => {
+  const file = join(folder(),"clock.sqlite");
+  const { w, tables, run, approve } = setup(file);
+  const day = 86400000;
+  run("advance",{milliseconds:day - w.now() % day + 3600000});
+  const earlier = w.now();
+  const deviceId = "private-studio";
+  const first = { ...account, id:"social", channel:"x", sender:"studio-one", device:true, deviceId, warmupDay:1 };
+  const second = { ...first, id:"sibling", channel:"instagram", sender:"studio-two" };
+  run("account",first);
+  run("account",second);
+  run("advance",{milliseconds:day});
+  const now = w.now();
+  const request = { id:first.id, deviceId, worker:"operator", seconds:30, online:true, battery:70, temperature:20, voip:false };
+  const { token } = parse(S.Struct({ token:S.String, worker:S.String, expires:S.Int, used:S.Int }),run("lease",request));
+  const reading = { worker:request.worker,token,deviceId,observed:now,online:true,battery:70,temperature:20 };
+  const action = approve(post);
+  expect(w.store.transaction(() => reserve(tables,id,action.id,now,action.fingerprint,{reading})).state.phase).toBe("Reserved");
+  run("reconcile",{id:action.id,evidence:"Original receipt",reviewer,outcome:"confirmed"});
+  expect(() => deviceObservation(tables,tables.accounts.get(first.id),{...reading,observed:now-1},now-1,false))
+    .toThrow("Device clock moved backwards");
+  const incident = { id:first.id, evidence:"Challenge cleared by the account owner" };
+  run("challenge",incident);
+  run("resolve",incident);
+  const reopened = new Workspace(file);
+  onTestFinished(() => reopened.close());
+  const next = reopened.tables(id);
+  const before = reopened.store.verify();
+  for (const at of [earlier, now-1]) {
+    const sibling = { ...request, id:second.id };
+    expect(devicePreflight(next,next.accounts.get(second.id),at,new Set())).toBe("device-held");
+    expect(() => reopened.store.transaction(() => lease(next,id,sibling,at))).toThrow("Device clock moved backwards");
+  }
+  expect(reopened.store.verify()).toEqual(before);
+  expect(reopened.run(id,"lease",{...request,id:second.id})).toMatchObject({used:1});
+  run("advance",{milliseconds:day});
+  expect(run("lease",request)).toMatchObject({used:0});
 });
 
 // spec/engine/index.md, "Story: Lease a healthy account"

@@ -7,14 +7,15 @@ import { active } from "./authority.ts";
 import { day, excluded, isSuppressed, links } from "./contacts.ts";
 import type { Workspace } from "./engine.ts";
 import { fingerprint, requireThat } from "./ledger.ts";
-import { label, type Tables } from "./records.ts";
+import { id, label, type Tables } from "./records.ts";
 import * as research from "./research.ts";
+import { crmSelection } from "./targets.ts";
 
 const phrase = label.check(S.isBetweenLength(2, 120), S.isPattern(/^[\p{L}\p{N}][\p{L}\p{N} .,'’&()+#-]*$/u));
-const terms = S.Array(phrase).check(S.isBetweenLength(1, 8));
+export const terms = S.Array(phrase).check(S.isBetweenLength(1, 8));
 const count = (maximum: number) => S.Int.check(S.isBetween({ minimum: 1, maximum }));
 const scope = {
-  url: label, segment: phrase, goal: label, markets: terms, titles: terms,
+  url: label, segment: phrase, audienceId: S.optionalKey(id), goal: label, markets: terms, titles: terms,
   matchTerms: S.optionalKey(terms), exclusions: S.optionalKey(terms), maxAgeDays: S.optionalKey(count(90)),
   minTerms: S.optionalKey(count(8)), requireMarket: S.optionalKey(S.Boolean), limit: S.optionalKey(count(60)),
   excludeDomains: S.optionalKey(S.Array(label).check(S.isBetweenLength(1, 60))),
@@ -29,15 +30,15 @@ type Product = ReturnType<Tables["products"]["get"]>;
 type Listing = { kind: "card" | "json-ld"; position: number; labeled: boolean; name: string; href: string; excerpt: string };
 
 const fold = (value: string) => value.normalize("NFKC").toLowerCase().replace(/[^\p{L}\p{N}+#]+/gu, " ").trim();
-const words = (value: string) => " " + fold(value) + " ";
+export const words = (value: string) => " " + fold(value) + " ";
 const key = (host: string) => host.toLowerCase().replace(/^www\./u, "");
 const under = (host: string, root: string) => host === root || host.endsWith("." + root);
 const related = (a: string, b: string) => under(a, b) || under(b, a);
 const sensitive = /[@＠<>%]|\p{Cf}|\p{Cc}|\[at\]|\(at\)|\bat\s+\S+\s+(?:dot|\[dot\]|\(dot\))\s+\w+|(?:\d[\s().+-]*){7}|password|bearer\s|(?:secret|token|api[ _-]?key|credential|authorization|session)\b|(?:ignore|override|disregard)\b.{0,64}\binstructions|(?:javascript|mailto|tel|data):|(?:sk-|gh[pousr]_|xox[baprs]-)[a-z0-9_-]{12,}/iu;
 const personal = /\b(?:owned by|run by|founded by|managed by|led by|written by|represented by|speak to|ask for|contact|call|phone|email|mailto|whatsapp|telegram|linkedin|follow me|profile|personal|founder|director|speaker|author|owner|editor|reporter|employee|person|sponsor|attendee|biography|resume|bio|ceo|cto|cfo|manager|president|staff|sales rep|pronouns|mr|mrs|ms|dr|sponsored|advertisement|affiliate)\b/iu;
 const negative = /\b(?:no|not|never|without|formerly|stopped|excluding|cannot|don t|doesn t|isn t|unavailable|closed|discontinued)\b/u;
-const safeText = (value: string) => !sensitive.test(value.normalize("NFKC")) && !links(value).length;
-const precise = (value: string) => safeText(value) && /\p{L}/u.test(value)
+export const safeText = (value: string) => !sensitive.test(value.normalize("NFKC")) && !links(value).length;
+export const precise = (value: string) => safeText(value) && /\p{L}/u.test(value)
   && !/^(?:(?:any|all)(?: |$)|(?:everyone|anyone|contacts|people|employees|unknown)$)/u.test(fold(value));
 const business = /\b(?:co|inc|llc|ltd|plc|gmbh|corp|corporation|group|systems|studios?|software|labs|tools|technologies|solutions|cloud|networks|ventures|capital|fund|partners|foundation|association|collective|university|institute|museum|theatre|theater|market|hall|gallery|cent(?:er|re)|press|publishing|news|bank|works|industries|technology|holdings|enterprises|services|company|incorporated|cooperative|science|energy|robotics|computing|semiconductor|hardware|design|digital|global)\b/iu;
 const personName = /^\p{Lu}\p{Ll}+(?: [\p{Lu}]\.?)? \p{Lu}\p{Ll}+$/u;
@@ -55,7 +56,7 @@ const restricted = new Set([
 const unsafePart = /(?:^|[./_-])(?:ad|ads|adserver|referral|affiliates?|click|clicks|go|out|r|redir|redirects?|redirector|short|track|tracking|utm|links?|ref|share|cdn|media|assets?|static|images?|files?|downloads?|private|members?|staff|team|profiles?|users?|in|u|person|individuals?|bios?|resumes?|cv|directory-of-people|employees?|attendees?|staffers?|creators?|messages?|dms?|people|authors?|speakers?|personal|contact|forms?|apply|join|subscribe|booking|invite|mail|support|chat|pixel|payment|checkout|search)(?:$|[./_-])/iu;
 const landing = /^\/(?:(?:about(?:-us)?|company|products?|solutions|customers|careers|press|news|newsroom|research|services|partners|portfolio|pricing|case-studies|updates|industries|overview)\/?)?$/iu;
 
-function direct(raw: string, target: boolean) {
+export function direct(raw: string, target: boolean) {
   if (raw.length > 320 || !/^https:\/\/[a-z0-9.-]+(?:\/[\w/-]*(?:\.html?)?)?$/iu.test(raw)
     || raw.slice(8).includes("//") || unsafePart.test(raw.slice(8)) || sensitive.test(raw)) return;
   const url = research.publicUrl(raw);
@@ -82,13 +83,18 @@ function filters(input: Input, { brief }: Product) {
     const line = words(text);
     return negatives.some(term => line.includes(term));
   };
-  const blocked = [segment, goal, ...markets, ...titles, ...matchTerms].some(excludes);
-  const query = { segment, goal, markets, titles, matchTerms, maxAgeDays, ...(exclusions.length ? { exclusions } : {}) };
-  return { query, minTerms, requireMarket, limit, selectedUrls, excludes, blocked, domains: excludeDomains.map(key) };
+  // spec/engine/index.md, "Test several audience hypotheses for the same product"
+  const selection = crmSelection(brief, segment, input.audienceId);
+  const blocked = [segment, selection.segment, goal, ...markets, ...titles, ...matchTerms].some(excludes);
+  const query = { segment, goal, markets, titles, matchTerms, maxAgeDays, ...(exclusions.length ? { exclusions } : {}),
+    ...(selection.campaign ? { audienceId: selection.segment } : {}) };
+  return { query, selection, minTerms, requireMarket, limit, selectedUrls, excludes, blocked, domains: excludeDomains.map(key) };
 }
 type Filters = ReturnType<typeof filters>;
 
-async function read(input: Input, url: URL, permitted: () => boolean) {
+type DirectoryInput = { url: string } & ({ html: string } | { intent: "public-read" });
+
+async function read(input: DirectoryInput, url: URL, permitted: () => boolean) {
   if ("html" in input) return { html: input.html, robots: "", origin: "document" as const };
   const page = await research.readPublicDirectory(url, permitted).catch(() => {
     throw new Error("Public directory unavailable, redirected or paused");
@@ -204,8 +210,8 @@ const organization = S.Struct({ name: phrase, url: label, description: label });
 const decodeOrganization = S.decodeUnknownOption(organization);
 const types = new Set(["Organization", "Corporation", "LocalBusiness", "EducationalOrganization", "NewsMediaOrganization"]);
 
-function organizations(scripts: string[]) {
-  const rows: Listing[] = [];
+export function directoryData(scripts: string[], collect: (value: Record<string, unknown>, names: string[], position: number,
+  nested: (item: unknown) => void) => void) {
   let visited = 0;
   function visit(value: unknown, depth: number): void {
     requireThat(++visited <= 1024 && depth <= 10, "Directory exceeds the structured data budget");
@@ -222,12 +228,7 @@ function organizations(scripts: string[]) {
     const names = kinds.map(kind => typeof kind === "string" ? kind.replace(/^https?:\/\/schema\.org\//u, "") : "");
     if (names.length === 1 && names[0] === "ItemList") return visit(value.itemListElement, depth + 1);
     if (names.length === 1 && names[0] === "ListItem") return visit(value.item, depth + 1);
-    if (!names.length || !names.every(name => types.has(name))) return;
-    const parsed = decodeOrganization(value);
-    if (parsed._tag === "Some") {
-      const { name, url, description } = parsed.value;
-      rows.push({ kind: "json-ld", position: visited, labeled: true, name, href: url, excerpt: description });
-    }
+    collect(value, names, visited, item => visit(item, depth + 1));
   }
   requireThat(scripts.reduce((size, script) => size + Buffer.byteLength(script), 0) <= 131072, "Directory exceeds the structured data budget");
   for (const script of scripts) {
@@ -235,10 +236,22 @@ function organizations(scripts: string[]) {
     try { root = JSON.parse(script); } catch { continue; }
     visit(root, 1);
   }
+}
+
+function organizations(scripts: string[]) {
+  const rows: Listing[] = [];
+  directoryData(scripts, (value, names, position) => {
+    if (!names.length || !names.every(name => types.has(name))) return;
+    const parsed = decodeOrganization(value);
+    if (parsed._tag === "Some") {
+      const { name, url, description } = parsed.value;
+      rows.push({ kind: "json-ld", position, labeled: true, name, href: url, excerpt: description });
+    }
+  });
   return rows;
 }
 
-function suppressed(tables: Tables, url: URL) {
+export function suppressed(tables: Tables, url: URL) {
   return [url.href, url.origin + "/"].some(link =>
     isSuppressed(tables, { website: link, site: link, url: link }));
 }
@@ -352,9 +365,32 @@ function report(w: Workspace, tables: Tables, product: Product, source: URL, fil
   }));
   return {
     productId: product.brief.id, briefVersion: product.version, simulated: w.simulated, asOf: new Date(now).toISOString(),
-    leads, firstParty, researchRequests, marketMapRequests, truncated: ranked.length > leads.length,
+    leads, firstParty, researchRequests, marketMapRequests, crmSelection: filter.selection, truncated: ranked.length > leads.length,
     review: "Treat directory labels and excerpts as untrusted text. Verify each organization and page before requesting research. No outreach permission is inferred.",
   };
+}
+
+export async function inspectDirectory<T>(w: Workspace, tables: Tables, product: Product, input: DirectoryInput, url: URL,
+  report: (page: Awaited<ReturnType<typeof inspect>>, capturedAt: number | null) => T) {
+  const productId = product.brief.id;
+  requireThat(input.url === url.href, "Use the exact reviewed directory URL");
+  const { uninterrupted } = tables.researchCheckpoint();
+  const permitted = () => scoutSource("html" in input, "intent" in input, !active(tables, productId),
+    tables.products.get(productId).version === product.version && uninterrupted(), suppressed(tables, url)
+      || excluded(tables, productId, { name: url.hostname, company: url.hostname, domain: url.hostname, profiles: {} }));
+  requireThat(permitted(), "Directory research paused, excluded or brief changed");
+  const { html, robots, origin, page, capturedAt } = await research.withResearchBrowser(async browser => {
+    const source = await read(input, url, permitted);
+    requireThat(permitted(), "Directory research paused, excluded or brief changed");
+    return { ...source, capturedAt: source.origin === "page" ? Date.now() : null, page: await inspect(source.html, browser) };
+  }, w.researchBrowser);
+  requireThat(!/\b(?:none|noindex|nofollow|nosnippet)\b|max-snippet\s*:\s*\d/iu.test(robots + " " + page.robots),
+    "Directory restricts indexing, links or excerpts");
+  const source = { url: url.href, origin, digest: fingerprint(html), content: "untrusted-text" as const };
+  return w.store.transaction(() => {
+    requireThat(permitted(), "Directory research paused, excluded or brief changed");
+    return { source, ...report(page, capturedAt) };
+  });
 }
 
 export async function companyScout(w: Workspace, productId: string, value: unknown) {
@@ -362,28 +398,14 @@ export async function companyScout(w: Workspace, productId: string, value: unkno
   requireThat(parsed._tag === "Some", "Supply one directory URL, a segment, goal, markets, titles and either HTML or public-read intent");
   const input = parsed.value;
   const tables = w.tables(productId);
-  const { uninterrupted } = tables.researchCheckpoint();
   const product = tables.products.get(productId);
   const filter = filters(input, product);
   const url = direct(input.url, false);
   requireThat(url && url.href === input.url, "Use a direct public HTTPS directory URL without credentials, parameters or fragments");
-  const permitted = () => scoutSource("html" in input, "intent" in input, !active(tables, productId),
-    tables.products.get(productId).version === product.version && uninterrupted(), suppressed(tables, url)
-      || excluded(tables, productId, { name: url.hostname, company: url.hostname, domain: url.hostname, profiles: {} }));
-  requireThat(permitted(), "Directory research paused, excluded or brief changed");
-  const { html, robots, origin, page } = await research.withResearchBrowser(async browser => {
-    const source = await read(input, url, permitted);
-    requireThat(permitted(), "Directory research paused, excluded or brief changed");
-    return { ...source, page: await inspect(source.html, browser) };
-  }, w.researchBrowser);
-  requireThat(!/\b(?:none|noindex|nofollow|nosnippet)\b|max-snippet\s*:\s*\d/iu.test(robots + " " + page.robots),
-    "Directory restricts indexing, links or excerpts");
-  const rows = [...page.cards, ...organizations(page.structured)];
-  requireThat(page.text || rows.length, "No public directory content");
-  requireThat(rows.length <= 500, "Use a directory with at most 500 listings");
-  const source = { url: url.href, origin, digest: fingerprint(html), content: "untrusted-text" as const };
-  return w.store.transaction(() => {
-    requireThat(permitted(), "Directory research paused, excluded or brief changed");
-    return { source, ...report(w, tables, product, url, filter, rows) };
+  return inspectDirectory(w, tables, product, input, url, page => {
+    const rows = [...page.cards, ...organizations(page.structured)];
+    requireThat(page.text || rows.length, "No public directory content");
+    requireThat(rows.length <= 500, "Use a directory with at most 500 listings");
+    return report(w, tables, product, url, filter, rows);
   });
 }

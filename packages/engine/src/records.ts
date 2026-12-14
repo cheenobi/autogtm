@@ -66,7 +66,9 @@ export const prospect = S.Struct({
   verifiedOn: opt(label), nextStep: opt(label), nextOn: opt(label),
 });
 const contact = S.Struct({
+  audienceRepair: opt(S.Struct({ priorSegmentHash:id, preview:id, reviewerHash:id, at:amount })),
   csvOrigin: opt(S.Struct({ receipt:id, employerDomain:opt(label) })),
+  employerReview: opt(S.Struct({ preview:id, reviewerHash:id, at:amount, capture:id, observedOn:label, evidence:id, sequence:amount })),
   fitReview: opt(S.Struct({ preview:id, reviewerHash:id, at:amount, briefHash:id, evidence:id, sequence:amount, observedOn:label })),
   ...prospect.fields, score: amount, stage: id, cents: amount, note: opt(text), updated: amount,
 });
@@ -135,7 +137,12 @@ export type Action = typeof action.Type;
 export const replyInput = S.Struct({
   id, actionId: id, from: label, body: text, subject: opt(label), headers: opt(S.Record(S.String, S.String)),
 });
-const reply = S.Struct({ id, actionId: id, review:opt(flag), matched:opt(flag), type: S.Literals(["positive", "objection", "decline", "stop", "bounce", "delay", "away", "minor", "report", "neutral"]), human: flag, at: amount, digest: id, nextStep: label });
+// spec/engine/index.md, "Story: Attribute replies and honor opt-outs"
+export const inboxCredit = "owner reply credited";
+export const inboxWithdrawal = "owner reply disputed";
+const reply = S.Struct({ id, actionId: id,
+  origin:opt(S.Literals(["manual","gmail","owner-export"])), simulated:opt(flag), receivedAt:opt(amount), minorOptOut:opt(flag),
+  review:opt(flag), matched:opt(flag), type: S.Literals(["positive", "objection", "decline", "stop", "bounce", "delay", "away", "minor", "report", "neutral"]), human: flag, at: amount, digest: id, nextStep: label });
 // spec/engine/index.md, "Story: Research markets"
 export const researchUrl = text.check(S.isMaxLength(2048), S.isPattern(/^[^\p{Cc}]+$/u));
 const checkpoint = S.decodeUnknownSync(S.Struct({ seq: S.Int }));
@@ -256,7 +263,7 @@ export function collections(store: Ledger, scope: string) {
     aliases: store.collection("workspace", "alias", S.Struct({ keys: list })),
     senders: store.collection("workspace", "sender", S.Struct({ productId:id, accountId:id })),
     handsets: store.collection("workspace", "handset", S.Struct({ productId:id, since:amount, initialDay:amount })),
-    devices: store.collection(scope, "device", S.Struct({ worker:id, tokenHash:opt(id), expires:amount, day:amount, used:amount })),
+    devices: store.collection(scope, "device", S.Struct({ worker:id, tokenHash:opt(id), expires:amount, day:amount, used:amount, lastAt:opt(amount) })),
     assetOwners: store.collection("workspace", "asset-owner", S.Struct({ productId: id, assetId: id })),
     creative: store.collection(scope, "creative", S.Struct({ id, productId: id, digest: id,
       stage: S.Literals(["VideoTrend","VideoScript","VideoVoiceRender","VideoQa","VideoPublished","VideoMeasured","VideoKilled"]),
@@ -273,7 +280,15 @@ export function collections(store: Ledger, scope: string) {
     mail: store.collection(scope, "mail", S.Struct({ actionId:id, fingerprint:id, messageId:text, digest:id, created:amount,
       threadId:opt(label), draftId:opt(label), draftMessageId:opt(label) })),
     replies: store.collection(scope, "reply", reply),
-    messageOrder: (kind: "reply" | "action", key: string) => store.firstEvent(scope, kind, key),
+    messageOrder(kind: "reply" | "action" | "withdrawal", key: string) {
+      if (kind !== "action" && key.startsWith("owner-")) {
+        const marker = kind === "reply" ? inboxCredit : inboxWithdrawal;
+        const entry = store.db.prepare("SELECT seq FROM events WHERE scope=? AND collection='reply' AND key=? " +
+          "AND (reason=? OR reason LIKE ?) ORDER BY seq LIMIT 1").get(scope,key,marker,"% " + marker);
+        if (entry) return checkpoint(entry).seq;
+      }
+      return kind === "withdrawal" ? 0 : store.firstEvent(scope,kind,key);
+    },
     contactTouches: (matches: (item:typeof action.Type) => boolean) =>
       store.collection("workspace","product",product).list().flatMap(({brief}) => {
         const attempts = store.collection(brief.id,"action",action).list().filter(matches);

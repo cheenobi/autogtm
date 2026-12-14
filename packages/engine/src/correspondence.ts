@@ -143,7 +143,7 @@ export async function pollMail(workspace:Workspace, productId:string, input:unkn
     requireThat(connected(tables,packet.accountId,productId,true).sender === account.sender, "Mailbox changed during poll");
     const pending = reviews(workspace, productId);
     const replies = receipt.replies.map(message => {
-      const row = receive(tables, message, at);
+      const row = receive(tables, message, at, "gmail");
       if (pending.find(message.id)) pending.erase(message.id, at);
       return row;
     });
@@ -151,9 +151,10 @@ export async function pollMail(workspace:Workspace, productId:string, input:unkn
     for (const entry of skipped) {
       if (tables.replies.find(entry.id)) continue;
       const prior = pending.find(entry.id);
-      if (prior && (prior.reason === entry.reason || suppress(prior.reason))) continue;
+      const newlyRestricted = entry.reason === "minor" && prior?.reason !== "minor";
+      if (prior && !newlyRestricted && (prior.reason === entry.reason || suppress(prior.reason))) continue;
       pending.put(entry.id, entry, at, "mail awaiting review");
-      if (suppress(entry.reason) && !isSuppressed(tables, contact.profiles)) {
+      if (suppress(entry.reason) && (newlyRestricted || !isSuppressed(tables, contact.profiles))) {
         block(tables, contact.profiles, at, entry.reason);
         stopped = true;
       }
