@@ -241,13 +241,17 @@ test.runIf(process.env.VIBESTACK_EMULATORS_DIR)("hands off Craigslist as researc
       method: "POST", redirect: "error", headers: { "content-type": "application/json" },
       body: JSON.stringify({ action: command, ...fields }),
     });
-  const state = async () => (await fetch(endpoint("/api/craigslist/state"), { redirect: "error" })).json();
+  const state = async (): Promise<unknown> => {
+    const data: unknown = await (await fetch(endpoint("/api/craigslist/state"), { redirect: "error" })).json();
+    return data;
+  };
   try {
     expect((await action("signIn")).status).toBe(200);
     expect((await action("verify", { approved: true })).status).toBe(200);
     expect((await action("search", { q: "bicycle" })).status).toBe(200);
     const before: unknown = await state();
-    expect(before).toMatchObject({ query: "bicycle", history: [], actions: expect.arrayContaining(["search", "selectItem"]) });
+    expect(before).toMatchObject({ query: "bicycle", history: [] });
+    expect(before).toHaveProperty("actions", expect.arrayContaining(["search", "selectItem"]));
     const html = await (await fetch(endpoint("/sites/craigslist/"), { redirect: "error" })).text();
     expect(html).toContain("bicycle");
     expect(html).not.toMatch(/Post listing|Publish a listing|Compose/);
@@ -273,6 +277,13 @@ test.runIf(process.env.VIBESTACK_EMULATORS_DIR)("checks all seventeen websites i
     const response = await fetch(url, { redirect: "error" });
     expect(await response.json()).toMatchObject({ run, site, phase: "guest", query: "", history: [] });
   }
+});
+
+test.runIf(process.env.VIBESTACK_EMULATORS_DIR)("searches the destination, article and multiline website fields by their own labels", { timeout: 60_000 }, async () => {
+  const sites = ["uber", "wikipedia", "google"];
+  const { stdout } = await runTwins(await twinOrigin(), { sites, run: "labels", browse: true });
+  const report: unknown = JSON.parse(stdout);
+  expect(report).toMatchObject({ run: "labels", verified: sites });
 });
 
 test("refuses off-origin endpoints and redirects before submitting any copy", { timeout: 60_000 }, async () => {
