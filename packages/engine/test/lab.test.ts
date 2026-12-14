@@ -305,7 +305,6 @@ test.each(workspaces)("walks the %s surface and checks stored effects after a re
       await press(page, "Review fixture");
       if (media) expect(await page.locator("figure").getAttribute("data-digest")).toBe(hash);
       const charge = name === "Place test ad" || id === "newswire";
-      // The video response waits for the local FFmpeg encode to finish.
       const encode = id === "video" && name === "Generate preview";
       await press(page, charge ? "Pay with test balance" : name === "Comment" ? "Post comment" : name,
         charge ? "labCharge" : "labCommit", encode ? 60_000 : undefined);

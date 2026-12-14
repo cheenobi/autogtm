@@ -464,8 +464,6 @@ test.each(["rendered", "prototype"])("%s dashboard stays readable and navigable 
           ["Channels", "Meta Ads"], ["Video", "Studio tour"], ["Pipeline", prototype ? "Confirm pilot scope" : "Review milestone"],
           ["Tasks", "Check ad placements"], ["Accounts", "paid-social"], ["Actions", "Uncertain"],
         ]) {
-          // The header is above the previous fragment. Bring it back before
-          // asking Chromium to check pointer stability on the next link.
           await page.evaluate(() => window.scrollTo({ top: 0, behavior: "instant" }));
           const destination = page.getByRole("navigation", { name: "Dashboard sections" })
             .getByRole("link", { name, exact: true });
