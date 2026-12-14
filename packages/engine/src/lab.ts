@@ -5,7 +5,7 @@ import { createServer, type IncomingMessage, type ServerResponse } from "node:ht
 import { labAccess, labCommit } from "../gen/engine.ts";
 import type { Attachment } from "./lab-media.ts";
 import { scenarios } from "./browser-surfaces.ts";
-import { inboxFor, launchSites, sites, type Article, type Operation, type Site } from "./lab-catalog.ts";
+import { grace, inboxFor, launchSites, sites, type Article, type Operation, type Site } from "./lab-catalog.ts";
 import {
   accessPage, charged, composePage, directory, documentPage, feedPage, inboxPage,
   landingPage, launchCompose, paid, resultPage, reviewPage, workspacePage,
@@ -13,6 +13,7 @@ import {
 import { booking, mailFolder } from "./lab-listings.ts";
 import { activeVersion, detailPath, reaction, selected } from "./lab-feed.ts";
 import { goalFor, launchCopy } from "./lab-launch.ts";
+import { graceLink, gracePage } from "./lab-grace-pages.ts";
 import { referencePage } from "../../../emulators/.shared/gtm/web/lab-reference.ts";
 import { reportPage, reportScript } from "./lab-report.ts";
 import { startLabServices, type Entry, type LabServices, type Packet, type Result } from "./lab-services.ts";
@@ -316,7 +317,15 @@ async function serve(req: IncomingMessage, res: ServerResponse, services: LabSer
     }
     if (site.section === "Launch" && route === "reference") return respond(referencePage(site.id, url.searchParams));
     if (site.section === "Launch" && route === site.home) return respond(landingPage(site, url.searchParams));
-    return respond(workspacePage(site, state.entries, await view(site, state, access, route, url.searchParams, services)));
+    if (route === "grace") {
+      check(grace.has(site.id));
+      state.articles ??= await services.articles(site);
+      const clip = site.id === "youtube" && /^watch-\d$/.test(url.searchParams.get("view") ?? "")
+        ? await services.media.attachment(site.id, "post") : undefined;
+      return respond(gracePage(site, state.articles, state.entries, url.searchParams, clip));
+    }
+    const content = await view(site, state, access, route, url.searchParams, services);
+    return respond(workspacePage(site, state.entries, (route === site.home ? graceLink(site) : "") + content));
   }
   check(req.method === "POST" && req.headers.origin === origin && !url.search);
   const data = await readFields(req);

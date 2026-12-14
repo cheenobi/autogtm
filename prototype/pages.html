@@ -94,7 +94,9 @@ function setup({ workspaces, pages, media }) {
     const reference = workspace.reference;
     const pageHash = dom.querySelector("[data-reference]")?.getAttribute("data-reference");
     const capture = reference?.pages.find(view => view.sha256 === pageHash);
-    const origin = capture ? reference.evidence + " · " + reference.date + ". Local handoffs, static imagery and fallback fonts" : workspace.source;
+    const details = reference?.revision ? ". Local navigation and review, static media and inactive controls" :
+      ". Local handoffs, static imagery and fallback fonts";
+    const origin = capture ? reference.evidence + " · " + reference.date + details : workspace.source;
     $("source").textContent = origin + ". Preview links, forms and scripts are disabled. HTML shows the original lab response.";
     $("device").disabled = mode.value !== "preview";
     preview.hidden = mode.value !== "preview";
@@ -129,7 +131,7 @@ function setup({ workspaces, pages, media }) {
     pages.forEach((row,index) => {
       if (row.site !== site.value) return;
       const doc = parse(row.html);
-      const state = doc.querySelector("dialog[open] h2, section.story.active h1, section.story.active h2") ?? doc.querySelector("[data-phase] h1, [role=alert], article[data-state] [role=status], article h2, h1");
+      const state = doc.querySelector("dialog[open] h2, section.story.active h1, section.story.active h2, #grace-tools span") ?? doc.querySelector("[data-phase] h1, [role=alert], article[data-state] [role=status], article h2, h1");
       const title = state?.textContent.trim().slice(0,60) || "";
       const path = row.path.replace(/\/[0-9a-f-]{36}$/, "");
       page.add(new Option((page.length + 1) + " · " + title + " · " + path,index));
