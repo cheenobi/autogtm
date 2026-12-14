@@ -10,6 +10,7 @@ import type { Readable } from "node:stream";
 import { text as readText } from "node:stream/consumers";
 import { chromium } from "playwright";
 import { buildTokenProject } from "vibestack/design/project";
+import { loadManifest } from "vibestack/emulate";
 import { describe, expect, test, vi } from "vitest";
 import { commands, defineCommand, runCli, type CliIo } from "../src/index.ts";
 
@@ -334,7 +335,10 @@ describe("project CLI", () => {
     expect(parsed.ok).toBe(true);
     expect(parsed.command).toBe("status");
     expect(parsed.data.specs).toContain("spec/index.md");
-    expect(parsed.data.packages.map((pkg) => pkg.name)).toEqual(["@autogtm/app", "@autogtm/cli", "@autogtm/design-system", "@autogtm/ui"]);
+    expect(parsed.data.specs).toEqual(expect.arrayContaining([
+      "spec/engine/index.md", "spec/engine/marketingPolicy.md", "spec/engine/marketingDevice.md",
+    ]));
+    expect(parsed.data.packages.map((pkg) => pkg.name)).toEqual(["@autogtm/app", "@autogtm/cli", "@autogtm/design-system", "@autogtm/engine", "@autogtm/ui"]);
 
     const filtered = createRecorder();
     expect(await runCli({ argv: ["status", "-p", "@autogtm/app", "--json"], commands, rootDir: templateRoot, cwd: templateRoot, io: filtered.io })).toBe(0);
@@ -885,6 +889,23 @@ describe("project CLI", () => {
   });
 
   test.concurrent("emulate and qa delegate to vibestack/emulate and vibestack/qa", async () => {
+    const empty = fs.mkdtempSync(path.join(os.tmpdir(), "cli-no-emulators-"));
+    try {
+      const response = createRecorder();
+      expect(await runCli({
+        argv: ["emulate", "status", "--json"], commands, rootDir: empty, cwd: empty, io: response.io,
+      })).toBe(0);
+      expect(parseJson(response.out())).toMatchObject({
+        ok: true, command: "emulate", data: { ok: true, exists: false,
+          summary: { total: 0, verified: 0, unverified: 0, stale: 0 } },
+      });
+    } finally { fs.rmSync(empty, { recursive: true, force: true }); }
+
+    const { entries } = loadManifest(templateRoot);
+    const verified = entries.filter(entry => entry.status === "verified").length;
+    expect(entries.map(entry => entry.service)).toEqual(expect.arrayContaining([
+      "marketing", "apollo", "social", "boards", "community", "mail", "greenhouse", "lever", "ashbyhq",
+    ]));
     const emulateRes = createRecorder();
     expect(await runCli({
       argv: ["emulate", "status", "--json"],
@@ -898,7 +919,8 @@ describe("project CLI", () => {
       command: "emulate",
       data: {
         ok: true,
-        summary: { total: 0, verified: 0, unverified: 0, stale: 0 },
+        exists: true,
+        summary: { total: entries.length, verified, unverified: entries.length - verified, stale: 0 },
       },
     });
 
