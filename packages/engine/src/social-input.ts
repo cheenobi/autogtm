@@ -1,4 +1,5 @@
 // spec/engine/index.md, "Story: Publish reviewed social content and reconcile delivery"
+import { createHash } from "node:crypto";
 import { Schema as S } from "effect";
 import { numberId, SocialFailure } from "./social-network.ts";
 import type { SocialAccount, SocialExamples, SocialMetricsInput, SocialPublishInput } from "./social-types.ts";
@@ -20,6 +21,12 @@ export const socialExamples: SocialExamples = {
 for (const example of Object.values(socialExamples)) Object.freeze(example);
 Object.freeze(socialExamples);
 
+const videoDigest = (bytes: Buffer) => createHash("sha256").update(bytes).digest("hex");
+export const reelExample = Object.freeze({
+  channel: "instagram", accountId: socialExamples.instagram.accountId, text, videoBase64,
+  videoUrl: "https://media.example.com/" + videoDigest(Buffer.from(videoBase64, "base64")) + ".mp4",
+} satisfies SocialPublishInput);
+
 const account = S.Struct({
   channel: S.Literals(["x", "facebook", "instagram", "tiktok", "youtube", "mastodon", "bluesky"]),
   accountId: S.NonEmptyString.check(S.isMaxLength(128)),
@@ -35,6 +42,7 @@ const video = S.NonEmptyString.check(S.isMaxLength(22369624));
 const publish = S.Union([
   S.Struct({ channel: S.Literals(["x", "facebook", "mastodon", "bluesky"]), accountId: S.String, text: copy }),
   S.Struct({ channel: S.Literal("instagram"), accountId: S.String, text: copy, imageUrl: S.String.check(S.isMaxLength(2048)) }),
+  S.Struct({ channel: S.Literal("instagram"), accountId: S.String, text: copy, videoUrl: S.String.check(S.isMaxLength(2048)), videoBase64: video }),
   S.Struct({ channel: S.Literal("tiktok"), accountId: S.String, videoBase64: video }),
   S.Struct({
     channel: S.Literal("youtube"), accountId: S.String, title: copy.check(S.isMaxLength(100)), text: copy,
@@ -51,13 +59,14 @@ function checkAccount(input: SocialAccount, local?: string) {
   }
 }
 
-function imageAddress(raw: string, local?: string) {
+function mediaAddress(raw: string, local?: string, digest?: string) {
   const url = new URL(raw);
   const origin = local ? "https://media.example.com" : process.env.AUTOGTM_SOCIAL_INSTAGRAM_MEDIA_ORIGIN;
+  const path = digest ? /^\/(?:[\w-]+\/)*[a-f0-9]{64}\.mp4$/ : /^\/(?:[\w-]+\/)*[\w-]+\.jpe?g$/i;
   if (!origin || url.origin !== origin || url.protocol !== "https:" || url.port ||
     !/^(?:[a-z0-9-]+\.)+[a-z]{2,}$/.test(url.hostname) || /\.(?:localhost|local|internal)$/.test(url.hostname) ||
-    !/^\/(?:[\w-]+\/)*[\w-]+\.jpe?g$/i.test(url.pathname) || raw !== origin + url.pathname) {
-    throw new SocialFailure("rejected", "Expected a public JPEG on the approved HTTPS media origin.");
+    !path.test(url.pathname) || raw !== origin + url.pathname || (digest && !raw.endsWith("/" + digest + ".mp4"))) {
+    throw new SocialFailure("rejected", "Expected the reviewed file on the approved HTTPS media origin.");
   }
 }
 
@@ -76,12 +85,16 @@ export function readPublish(input: unknown, local?: string) {
   const data = S.decodeUnknownSync(publish, { onExcessProperty: "error" })(input);
   checkAccount(data, local);
   if (data.channel !== "tiktok") validateText(data);
-  if (data.channel === "instagram") imageAddress(data.imageUrl, local);
-  if (data.channel === "youtube" || data.channel === "tiktok") {
+  if ("imageUrl" in data) mediaAddress(data.imageUrl, local);
+  if ("videoBase64" in data) {
     const bytes = Buffer.from(data.videoBase64, "base64");
     if (bytes.length > 16777216 || bytes.length < 24 || bytes.toString("base64") !== data.videoBase64 ||
       bytes.toString("latin1", 4, 8) !== "ftyp" || (!local && bytes.length === 24)) {
       throw new SocialFailure("rejected", "Expected canonical base64 MP4 data up to 16 MiB.");
+    }
+    if (data.channel === "instagram") {
+      mediaAddress(data.videoUrl, local, videoDigest(bytes));
+      return data;
     }
     return { ...data, bytes };
   }

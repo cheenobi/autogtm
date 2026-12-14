@@ -3,15 +3,18 @@
 // spec/engine/marketingPolicy.md, "Story: Send and review local-device Gmail outreach safely"
 import { randomUUID } from "node:crypto";
 import { Schema as S } from "effect";
+import { mayRecover, suppress } from "../gen/engine.ts";
 import { active, reading } from "./authority.ts";
+import { block, isSuppressed, receive, targetFor } from "./contacts.ts";
 import { reserve, settle } from "./dispatch.ts";
 import type { Workspace } from "./engine.ts";
 import { fingerprint, parse, requireThat } from "./ledger.ts";
 import {
-  createGmailDraft, MailError, readGmailReplies, saveMailDraft, startMailEmulator, verifyGmailSender,
+  checkMailCredential, createGmailDraft, MailError, readGmailReplies, saveMailDraft, startMailEmulator, verifyGmailSender,
   type MailThread, type MailTransport,
 } from "./mail.ts";
 import { mailbox } from "./mail-mime.ts";
+import { mailReview, type MailReview } from "./mail-replies.ts";
 import { id, label, type Tables } from "./records.ts";
 
 function thread(tables:Tables, actionId:string): MailThread {
@@ -37,10 +40,10 @@ async function connect<T>(workspace: Workspace, sender:string, injected: {origin
   finally { await service.close(); }
 }
 
-function connected(tables:Tables, key:string, productId:string) {
+function connected(tables:Tables, key:string, productId:string, recovery = false) {
   const account = tables.accounts.get(key);
   requireThat(account.productId === productId && mailbox(account.sender) && !account.takeover &&
-    !account.suspended && active(tables, productId), "Mail account or workspace inactive");
+    !account.suspended && (active(tables, productId) || mayRecover(account.productId === productId, !account.takeover && !account.suspended, recovery)), "Mail account or workspace inactive");
   return account;
 }
 
@@ -72,11 +75,13 @@ export async function draftMail(workspace:Workspace, productId:string, input:unk
     /\.eml$/i.test(request.path) && ["message","reply"].includes(packet.kind), "Expected a reviewed email draft");
   const parent = packet.parent ? thread(tables,packet.parent) : undefined;
   const token = randomUUID();
-  const action = workspace.store.transaction(() => reserve(tables,productId,request.id,workspace.now(),request.fingerprint,
-    {token,reading:request.reading}));
+  if (!file && !workspace.simulated) checkMailCredential(true);
+  const {action,draft} = workspace.store.transaction(() => {
+    const action = reserve(tables,productId,request.id,workspace.now(),request.fingerprint,{token,reading:request.reading});
+    return {action, draft:saveMailDraft(action,request.path,parent)};
+  });
   let providerAttempt = false;
   try {
-    const draft = saveMailDraft(action,request.path,parent);
     const provider = file ? undefined : await connect(workspace,packet.sender,service,transport => {
       connected(tables,packet.accountId,productId);
       providerAttempt = true;
@@ -105,13 +110,54 @@ export async function draftMail(workspace:Workspace, productId:string, input:unk
   }
 }
 
+function reviews(workspace: Workspace, productId: string) {
+  return workspace.store.collection(productId, "mail-review", mailReview);
+}
+
+// spec/engine/index.md, "Story: Attribute responses and honor opt-outs"
+export function mailReviews(workspace: Workspace, productId: string) {
+  const retained = new Set(workspace.tables(productId).mail.list().map(row => row.fingerprint));
+  return reviews(workspace, productId).list().filter(row => retained.has(row.actionDigest));
+}
+
+const pollRequest = S.Struct({ id });
+
+// spec/engine/index.md, "Story: Attribute responses and honor opt-outs"
 export async function pollMail(workspace:Workspace, productId:string, input:unknown, service?:{origin:string}) {
-  const { id:key } = parse(S.Struct({id}),input);
+  const { id:key } = parse(pollRequest,input);
   const tables = workspace.tables(productId);
   const action = tables.actions.get(key);
-  const account = connected(tables,action.packet.accountId,productId);
+  const account = connected(tables,action.packet.accountId,productId,true);
   const saved = thread(tables,key);
-  const receipt = await connect(workspace,account.sender,service,transport => readGmailReplies(action,saved,transport));
-  const replies = receipt.replies.map(message => workspace.run(productId,"reply",message));
-  return {replies,review:receipt.review};
+  const skipped: MailReview[] = [];
+  const receipt = await connect(workspace, account.sender, service, transport =>
+    readGmailReplies(action, saved, transport, entry => skipped.push(entry)));
+  return workspace.store.transaction(() => {
+    const at = workspace.now();
+    const { packet } = action;
+    requireThat(packet.contactId && fingerprint(thread(tables, key)) === fingerprint(saved), "Mail binding changed during poll");
+    const contact = tables.contacts.get(packet.contactId);
+    requireThat(targetFor(contact, packet.channel) === saved.target, "Mail recipient changed during poll");
+    requireThat(connected(tables,packet.accountId,productId,true).sender === account.sender, "Mailbox changed during poll");
+    const pending = reviews(workspace, productId);
+    const replies = receipt.replies.map(message => {
+      const row = receive(tables, message, at);
+      if (pending.find(message.id)) pending.erase(message.id, at);
+      return row;
+    });
+    let stopped = false;
+    for (const entry of skipped) {
+      if (tables.replies.find(entry.id)) continue;
+      const prior = pending.find(entry.id);
+      if (prior && (prior.reason === entry.reason || suppress(prior.reason))) continue;
+      pending.put(entry.id, entry, at, "mail awaiting review");
+      if (suppress(entry.reason) && !isSuppressed(tables, contact.profiles)) {
+        block(tables, contact.profiles, at, entry.reason);
+        stopped = true;
+      }
+    }
+    if (stopped || replies.length) workspace.purge(at);
+    const review = receipt.review.filter(id => !tables.replies.find(fingerprint([saved.sender, id])));
+    return { replies, review };
+  });
 }

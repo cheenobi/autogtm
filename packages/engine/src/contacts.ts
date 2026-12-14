@@ -1,9 +1,9 @@
 import { Schema as S } from "effect";
-import { aliasSuppressed, contactReview, freshObservation, eligibleLead, fitPoints, humanReply, suppress, touchAllowed } from "../gen/engine.ts";
+import { aliasSuppressed, contactReview, freshObservation, eligibleLead, fitPoints, humanReply, permittedRoute, suppress, touchAllowed } from "../gen/engine.ts";
 import { effectiveGmailDailyCap, canDispatchLocalGmail, shouldSuppressFromGmailPoll } from "../gen/engine__marketingPolicy.ts";
 import { classifyReply } from "./inbound.ts";
 import { fingerprint, parse, requireThat } from "./ledger.ts";
-import { id, label, prospect, replyInput, type Action, type Contact, type Tables } from "./records.ts";
+import { id, label, permissionScope, prospect, replyInput, type Action, type Contact, type Tables } from "./records.ts";
 
 export function links(value:string) {
   return value.normalize("NFKC").replaceAll(/\p{Cf}/gu, "").match(/(?:https?:\/\/|www\.|record:)[^\s<>"']+|(?<![@\w.-])(?:[\p{L}\p{N}-]+\.)+[\p{L}]{2,63}(?:\/[^\s<>"']*)?/giu) ?? [];
@@ -83,6 +83,11 @@ function validateContact(tables: Tables, productId: string, input: unknown, at: 
   new Intl.DateTimeFormat("en-US", { timeZone: data.timeZone }).format(at);
   if (data.basis !== "research") requireThat(data.permission, "Document the contact basis");
   if (data.basis === "intro") requireThat(data.introduction, "Document the introduction");
+  if (data.scope) {
+    requireThat(data.basis !== "research" && data.permission, "Review the permission first");
+    const destination = data.profiles[data.scope.channel] ?? (postal.has(data.scope.channel) ? data.profiles.email : undefined);
+    requireThat(destination && (data.scope.expiresAt === undefined || data.scope.expiresAt > at), "Verify permission route and validity");
+  }
   const fit = data.fit;
   const score = fitPoints(fit.audience, fit.market, fit.stage, fit.size, !!data.introduction, new Set(data.sources).size);
   return { data, score };
@@ -100,7 +105,7 @@ export function reviewContact(tables: Tables, productId: string, input: unknown,
   const { id:key, source, reviewer, preview:expected, profiles:extra, ...review } = parse(S.Struct({
     id, source:label, permission:label, basis:S.Literals(["business","intro","consent"]), introduction:S.optionalKey(label),
     profiles:S.optionalKey(prospect.fields.profiles), reviewer:S.optionalKey(label), preview:S.optionalKey(id),
-    adultConfirmed:S.Literal(true),
+    adultConfirmed:S.Literal(true), scope:S.optionalKey(permissionScope),
   }),input);
   const row = tables.contacts.get(key);
   requireThat(!!reviewer === !!expected, "To commit, provide reviewer and the exact preview fingerprint together");
@@ -117,7 +122,7 @@ export function reviewContact(tables: Tables, productId: string, input: unknown,
   const original = S.decodeUnknownSync(prospect)(row);
   const { data, score } = validateContact(tables,productId,{
     ...original, profiles, basis:review.basis, permission:review.permission,
-    ...(review.introduction ? {introduction:review.introduction} : {}),
+    ...(review.introduction ? {introduction:review.introduction} : {}), ...(review.scope ? {scope:review.scope} : {}),
     sources:[...new Set([...row.sources,source])],
   },at);
   requireThat(review.basis !== "intro" || review.introduction, "Review a current introduction");
@@ -137,6 +142,17 @@ export function targetFor(contact: Contact, channel: string): string {
   return route;
 }
 
+export function checkPermission(contact: Contact, channel: string, campaign: string, at:number) {
+  const routes = Object.keys(contact.profiles).filter(name => name !== "apollo");
+  const approvedChannel = contact.scope?.channel ?? (contact.profiles.email ? "email" : routes.length === 1 ? routes[0] : undefined);
+  const match = approvedChannel === channel || (approvedChannel === "email" && postal.has(channel) &&
+    !contact.profiles[channel] && !!contact.profiles.email);
+  const purpose = contact.scope?.campaign;
+  const active = contact.basis !== "research" && !!contact.permission && (contact.scope?.expiresAt === undefined || contact.scope.expiresAt > at);
+  requireThat(permittedRoute(match, purpose === undefined || purpose === campaign, active,
+    channel === "sms" || channel === "whatsapp", contact.basis === "consent"), "Recipient lacks permission for this route and purpose");
+}
+
 export function counted(row: Action) {
   return ["Reserved", "Uncertain", "Confirmed"].includes(row.state.phase);
 }
@@ -149,6 +165,7 @@ export function checkRecipient(tables: Tables, action: Action, at: number, used:
   const product = tables.products.get(packet.productId);
   const blocked = isSuppressed(tables, contact.profiles);
   const cold = contact.basis === "business";
+  checkPermission(contact,packet.channel,packet.campaign,at);
   requireThat(eligibleLead(contact.sources.length, contact.basis !== "research" && !!contact.permission,
     targetFor(contact, packet.channel) === packet.target,
     [...contact.sources, ...Object.values(contact.profiles), packet.source].some(restricted), blocked),

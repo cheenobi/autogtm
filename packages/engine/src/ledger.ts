@@ -72,6 +72,11 @@ export class Ledger {
 
   close(): void { this.db.close(); }
 
+  firstEvent(scope: string, name: string, key: string) {
+    const event = this.db.prepare("SELECT seq FROM events WHERE scope=? AND collection=? AND key=? ORDER BY seq LIMIT 1").get(scope,name,key);
+    return parse(S.Int.check(S.isGreaterThan(0)),event?.seq);
+  }
+
   transaction<T>(run: () => T): T {
     this.db.exec("BEGIN IMMEDIATE");
     try {

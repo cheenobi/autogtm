@@ -1,3 +1,4 @@
+import { currentBrief, revisionHash } from "./revisions.ts";
 import { Schema as S } from "effect";
 import { apply, distinctSentProof, mayReconcile, decodeEvent, decodeState, initial, publishable, sameAccount } from "../gen/engine.store.ts";
 import { canSendOutreach } from "../gen/engine__marketingPolicy.ts";
@@ -5,9 +6,10 @@ import { requireCampaignEvidence } from "./agents.ts";
 import { checkAsset, publishedAsset } from "./assets.ts";
 import { active, identity, useDevice } from "./authority.ts";
 import { opportunityBinding } from "./opportunities.ts";
+import { requireDistributionEvidence } from "./distribution-check.ts";
 import { checkSpend, reserved } from "./spending.ts";
 import { validateAction } from "./browser-surfaces.ts";
-import { checkRecipient, counted, day, targetFor } from "./contacts.ts";
+import { checkPermission, checkRecipient, counted, day, targetFor } from "./contacts.ts";
 import { fingerprint, parse, requireThat } from "./ledger.ts";
 import { draft, id, label, text, type Action, type Tables, type communityBinding } from "./records.ts";
 
@@ -59,7 +61,8 @@ export function propose(tables: Tables, productId: string, value: unknown, at: n
         "Visibility, title and audience fields are supported only by YouTube");
       requireThat(input.target === (input.channel === "tiktok" ? "creator-inbox" : "public"), "Explicit provider audience required");
     }
-    requireThat((input.channel === "instagram") === !!input.imageUrl, "Instagram requires a reviewed JPEG URL");
+    requireThat((input.channel === "instagram") === !!(input.imageUrl || input.videoUrl) && !(input.imageUrl && input.videoUrl),
+      "Instagram requires one reviewed JPEG or Reel URL");
     requireThat(["youtube", "tiktok", "instagram"].includes(input.channel) === !!input.asset, "Media uploads require an approved media ID");
   }
   if (creative.has(input.kind)) requireThat(input.review && input.rights, "Creative review and rights evidence required");
@@ -69,6 +72,7 @@ export function propose(tables: Tables, productId: string, value: unknown, at: n
       parent.packet.accountId === input.accountId && tables.replies.list().some(reply => reply.actionId === input.parent && reply.human),
     "Reply needs a matched human conversation");
   }
+  if (input.contactId) checkPermission(tables.contacts.get(input.contactId),input.channel,input.campaign,at);
   const target = input.contactId ? targetFor(tables.contacts.get(input.contactId), input.channel) : input.target;
   requireThat(target, "No target");
   if (input.kind === "edit" || input.kind === "archive") {
@@ -78,11 +82,13 @@ export function propose(tables: Tables, productId: string, value: unknown, at: n
   }
   const asset = input.asset && tables.media.get(input.asset);
   if (input.provider && input.channel === "instagram") {
-    requireThat(asset && asset.format === "image/jpeg" && (input.imageUrl?.endsWith("/" + asset.digest + ".jpg") ||
+    if (input.videoUrl) requireThat(asset && asset.format === "video/mp4" && input.videoUrl.endsWith("/" + asset.digest + ".mp4"),
+      "Use the approved Reel digest as the filename");
+    else requireThat(asset && asset.format === "image/jpeg" && (input.imageUrl?.endsWith("/" + asset.digest + ".jpg") ||
       input.imageUrl?.endsWith("/" + asset.digest + ".jpeg")), "Use the approved JPEG digest as the filename");
   }
   const opportunityHash = opportunityBinding(tables,productId,input,at);
-  const packet = { ...input, ...(opportunityHash ? { opportunityHash } : {}), ...(community ? {community} : {}), target, productId, sender: account.sender, accountHash:identity(account),
+  const packet = { ...input, briefHash:revisionHash(tables.products.get(productId).brief,tables.products.get(productId).revision), ...(opportunityHash ? { opportunityHash } : {}), ...(community ? {community} : {}), target, productId, sender: account.sender, accountHash:identity(account),
     ...(asset ? { assetHash: asset.digest } : {}) };
   const issue = validateAction(packet);
   requireThat(!issue, issue ?? "Invalid action");
@@ -92,7 +98,10 @@ export function propose(tables: Tables, productId: string, value: unknown, at: n
 export function approve(tables: Tables, input: unknown, at: number) {
   const decision = parse(S.Struct({ id, fingerprint: id, reviewer: label }), input);
   const row = tables.actions.get(decision.id);
+  requireThat(currentBrief(tables.products.get(row.packet.productId),row.packet.briefHash), "Product brief changed after drafting");
+  if (row.packet.contactId) checkPermission(tables.contacts.get(row.packet.contactId),row.packet.channel,row.packet.campaign,at);
   requireCampaignEvidence(tables, row.packet, at);
+  requireDistributionEvidence(tables,row.packet,at);
   requireThat(opportunityBinding(tables,row.packet.productId,row.packet,at) === row.packet.opportunityHash, "Opportunity changed after drafting");
   const state = recordTransition(tables, row, { type: "approve", exact: row.fingerprint === decision.fingerprint && row.fingerprint === fingerprint(row.packet) }, at);
   return tables.actions.put(decision.id, { ...row, reviewedBy: decision.reviewer, state }, at, "approved");
@@ -112,7 +121,9 @@ export function reserve(tables: Tables, productId: string, actionId: string, at:
   requireThat(row.fingerprint === expected && expected === fingerprint(packet) && packet.productId === productId, "Approval no longer matches");
   requireThat(sameAccount(productId, account.productId, !account.suspended, product.paused)
     && account.channel === packet.channel && packet.accountHash === identity(account), "Inactive, paused or changed account");
+  requireThat(currentBrief(product,packet.briefHash), "Product brief changed after review");
   requireCampaignEvidence(tables, packet, at);
+  requireDistributionEvidence(tables,packet,at);
   requireThat(opportunityBinding(tables,productId,packet,at) === packet.opportunityHash, "Opportunity changed after review");
   const all = tables.actions.list();
   const used = all.filter(item => counted(item) && (reserved(item) || Math.floor((item.reservedAt ?? 0) / day) === Math.floor(at / day)));

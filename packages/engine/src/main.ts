@@ -8,8 +8,8 @@ import { startBoardsEmulator } from "./boards-emulator.ts";
 import { openRehearsal, renderCreative } from "./browser.ts";
 import { registerAsset } from "./assets.ts";
 import { versions } from "./cutdown.ts";
-import { deliver, syncSocial } from "./delivery.ts";
-import { draftMail, pollMail, verifyMail } from "./correspondence.ts";
+import { deliver, finishUpload, syncSocial } from "./delivery.ts";
+import { draftMail, mailReviews, pollMail, verifyMail } from "./correspondence.ts";
 import { conversations } from "./conversations.ts";
 import { dashboard, demo } from "./demo.ts";
 import { editVideo, makeVideo, renderVideo } from "./effectcraft.ts";
@@ -34,15 +34,18 @@ const help = [
   "  create @examples/launch/product.json   channels   plays motion   policy-examples   policy JSON",
   "  examples   board JSON   qualify @examples/motions/job.json   jobs @examples/motions/lever.json   social-examples",
   "  creative JSON --out card.png   video-create @examples/video/launch.json --out launch.ecproj",
+  "  demo-motions --out .autogtm",
+  "  video-mix @examples/video/mix.json --out .autogtm/mix.mp4",
   "  video-versions @examples/video/versions.json --out cuts",
   "  video-edit @launch.ecproj JSON --out edit.ecproj   video-render @edit.ecproj --out edit.mp4",
   "With a product ID",
-  "  tools   plan   replan   research   visibility   claim   report   work   attest   campaign-preview   campaign-draft",
+  "  market-map PRODUCT @examples/launch/market-map.json   video-report PRODUCT   press-watch PRODUCT @examples/launch/press-feed.json",
+  "  tools   tools-http   assistant-offer   assistant-offers   assistant-withdraw   plan   replan   brief-review   brief-history   research   research-history   visibility   claim   report   work   attest   campaign-preview   campaign-draft   distribution",
   "  community-seed   community-pull   community-inbox   community-link   community-draft   community-release",
   "  lockdown   unlock   account   challenge   resolve   lease   pause   resume   limits   advance",
   "  contact   contacts   contact-review   roster   stop   forget   apollo-search   apollo-match   apollo-profile   apollo-reconcile   credits",
   "  opportunity   opportunities   opportunity-history   stage-source   stage   asset   asset-review   draft   action   approve   deliver   schedule   run-due   reconcile",
-  "  mail-verify   mail-draft   mail-poll   history   performance   performance-history   campaign-health   campaign-signal   lookup   reply   measure   social-metrics   attribute   audit   status   dashboard --out report.html",
+  "  mail-verify   mail-draft   mail-poll   mail-review   history   performance   performance-history   campaign-health   campaign-signal   lookup   reply   measure   simulate-publish   social-metrics   attribute   audit   status   dashboard --out report.html",
   "See README.md for inputs, service settings, review and recovery.",
 ].join("\n");
 
@@ -73,6 +76,11 @@ async function execute(args: string[]) {
   if (!command || values.help || command === "help") return help;
   requireThat(positionals.length <= 3, "Too many arguments. Pass one JSON object or @file.");
   switch (command) {
+    case "demo-motions": {
+      requireThat(!live && !db && !first,"Motion examples are isolated rehearsals");
+      const { demonstrateMotions } = await import("./motion-demo.ts");
+      return demonstrateMotions(out ?? ".autogtm");
+    }
     case "demo":
       requireThat(!live && !db && !first, "Demo always creates its own rehearsal ledger");
       return demo(out ?? ".autogtm");
@@ -113,6 +121,10 @@ async function execute(args: string[]) {
       const manifest = save(join(directory,"manifest.json"),JSON.stringify(batch.manifest,null,2));
       return { directory, manifest, count:batch.versions.length };
     }
+    case "video-mix": {
+      const {mixVideo} = await import("./audio.ts");
+      return mixVideo(json(first),out ?? "");
+    }
     case "video-render": return renderVideo(json(first), output(out,".mp4"));
   }
   const file = db ?? (live ? ".autogtm/live.sqlite" : ".autogtm/simulation.sqlite");
@@ -128,6 +140,34 @@ async function execute(args: string[]) {
     }
     const value = second === undefined ? {} : json(second);
     switch (command) {
+      case "video-report": {
+        const {creativeReport} = await import("./creative-report.ts");
+        return w.store.transaction(() => creativeReport(w.tables(key),w.now(),value));
+      }
+      case "market-map": {
+        const {marketMap} = await import("./market-map.ts");
+        return marketMap(w,key,value);
+      }
+      case "press-watch": {
+        const {pressWatch} = await import("./press-watch.ts");
+        return await pressWatch(w,key,value);
+      }
+      case "tools-http": {
+        requireThat(!out,"Provide one settings document");
+        const { startAssistantHttp } = await import("./assistant-http.ts");
+        const server = await startAssistantHttp(w,key,value);
+        process.stderr.write("Local MCP transport " + server.endpoint + "\n");
+        await new Promise<void>(resolve => {
+          const close = () => { void server.close().finally(resolve); };
+          process.once("SIGINT",close);
+          process.once("SIGTERM",close);
+        });
+        return;
+      }
+      case "distribution": {
+        const { distribution } = await import("./distribution.ts");
+        return distribution(w,key,value);
+      }
       case "schedule": return schedule(w,key);
       case "run-due": return await runDue(w,key,value);
       case "roster": return roster(w,key,value);
@@ -149,6 +189,7 @@ async function execute(args: string[]) {
       }
       case "mail-verify": return await verifyMail(w,key,value);
       case "mail-draft": return await draftMail(w,key,value);
+      case "mail-review": return mailReviews(w,key);
       case "mail-poll": return await pollMail(w,key,value);
       case "dashboard": return dashboard(w, key, output(out, ".html"));
       case "work": return await work(w, key, value);
@@ -160,9 +201,9 @@ async function execute(args: string[]) {
       case "apollo-profile": return w.apollo(key).contact(parse(S.Struct({id}),value).id);
       case "credits": return w.apollo(key).usage();
       case "asset": return registerAsset(w, key, value);
+      case "simulate-publish": return await finishUpload(w,key,value);
       case "social-metrics": {
         const origin = process.env.SOCIAL_BASE_URL;
-        requireThat(live || origin, "For shared rehearsal receipts, set SOCIAL_BASE_URL to the running local service");
         return await syncSocial(w, key, value, !live && origin ? {origin} : undefined);
       }
       case "lookup": {

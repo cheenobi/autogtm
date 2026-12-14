@@ -24,6 +24,22 @@ pure def lawNoChannelNoLaunch(product: str, audience: str, markets: int, goals: 
   not(launchReady(product, audience, markets, goals, 0))
 ```
 
+### Review changes to the brief and its sources
+
+Review the specific new brief in its original workspace. Keep its product,
+identity and motion stable. Allow new evidence references, markets and
+channels, without dropping existing accounts or bypassing active claims.
+Preserve prior versions and recheck proposals before using revised evidence.
+Labels on private records are opaque IDs. Keep personal data outside them.
+
+```quint
+pure def reviseBrief(exact: bool, authorized: bool, sameIdentity: bool, busy: bool, changed: bool): bool =
+  exact and authorized and sameIdentity and not(busy) and changed
+
+pure def lawNoRelabel(busy: bool, exact: bool, authorized: bool, changed: bool): bool =
+  not(reviseBrief(exact, authorized, false, busy, changed))
+```
+
 ## Story: Research markets and search visibility
 
 > As a researcher, I need page observations and source links that distinguish
@@ -42,6 +58,22 @@ pure def lawFailedPageHasNoEvidence(source: str, facts: int): bool =
   not(hasEvidence(source, facts, true))
 ```
 
+### A real public read is an explicit action
+
+Allow offline documents and local examples without a network request.
+A list of URLs requires explicit public-read intent in every workspace.
+Keep dated page evidence and its origin. An unchanged refresh supports
+the same claim. A failure or missing fact on the latest observation blocks
+the claim until the source is verified again.
+
+```quint
+pure def mayInspect(publicRead: bool, requested: bool, paused: bool): bool =
+  not(paused) and (not(publicRead) or requested)
+
+pure def lawNoImplicitRead(paused: bool): bool =
+  not(mayInspect(true, false, paused))
+```
+
 ### Compare observed answers and search results under the same conditions
 
 Record immutable query text, topic, engine, language, location and target
@@ -55,6 +87,60 @@ pure def visibilityComparable(sameQuery: bool, previousAvailable: bool, currentA
 
 pure def lawNoTrendAcrossMissingEvidence(sameQuery: bool, previousAvailable: bool, previousAt: int, currentAt: int): bool =
   not(visibilityComparable(sameQuery, previousAvailable, false, previousAt, currentAt))
+```
+
+### Shortlist companies from current first-party observations
+
+Use an explicit segment, a brief goal, selected brief markets, bounded job
+titles and named company domains. Require a current observation of the
+company name, one selected market and every required phrase. If no phrase
+was requested, use the segment. A supplied document can support a rehearsal.
+A live shortlist requires public page evidence. Ignore prior captures when
+a refresh removes a fact. Hold contradictory or stale evidence for review.
+The brief's exclusions always apply. Never merge company domains or infer
+identities, contact permission or market size. A shortlist proposes one
+scoped search per company and creates no contact or external request.
+
+```quint
+pure def marketEvidence(simulated: bool, page: bool, document: bool, usable: bool, freshEnough: bool): bool =
+  usable and freshEnough and (page or (simulated and document))
+
+pure def marketFit(named: bool, markets: int, required: int, matched: int, excluded: bool, conflict: bool, stale: bool): str =
+  if (excluded) "excluded"
+  else if (conflict) "conflict"
+  else if (stale) "refresh"
+  else if (named and markets > 0 and required > 0 and matched == required) "shortlist"
+  else "gap"
+
+pure def lawLiveMapNeedsPage(usable: bool, freshEnough: bool): bool =
+  not(marketEvidence(false, false, true, usable, freshEnough))
+
+pure def lawMarketHoldsBlockSearch(named: bool, markets: int, required: int, matched: int, excluded: bool, conflict: bool, stale: bool): bool =
+  (marketFit(named, markets, required, matched, excluded, conflict, stale) == "shortlist") implies
+    (named and markets > 0 and required > 0 and matched == required and not(excluded or conflict or stale))
+```
+
+### Follow published bylines by topic
+
+Use a saved public RSS or Atom document and its exact publisher URL.
+Accept only that publisher's own dated stories. Keep article links, titles,
+dates, topics, bylines and the revision history. Group matches by outlet
+for a person to review. Never infer an address, profile or permission from
+a byline. Skip unsigned work and duplicate entries.
+
+```quint
+pure def pressSource(publisherHost: str, articleHost: str, dated: int, observed: int): bool =
+  publisherHost != "" and publisherHost == articleHost and dated >= 0 and dated <= observed
+
+pure def lawNoForeignPressSource(publisherHost: str, articleHost: str, dated: int, observed: int): bool =
+  (publisherHost != articleHost) implies not(pressSource(publisherHost, articleHost, dated, observed))
+
+pure def pressBeat(bylines: int, matches: int): bool =
+  bylines > 0 and matches > 0
+
+pure def lawNoInferredByline(matches: int): bool = not(pressBeat(0, matches))
+
+pure def lawNoUnmatchedBeat(bylines: int): bool = not(pressBeat(bylines, 0))
 ```
 
 ## Story: Rehearse channel actions in the browser
@@ -101,6 +187,23 @@ pure def humanReply(kind: str): bool =
 pure def lawStopAlwaysSuppresses(kind: str): bool = (kind == "stop") implies suppress(kind)
 ```
 
+### Retain opt-outs when a contact is forgotten
+
+Process later replies in the same verified conversation. An orphaned
+safety signal must be reviewable without counting as a matched human
+response. Preserve inbound safety and receipt recovery during a pause.
+On erasure remove linked contact fields, allowlist addresses, personal
+comments, qualification details and mail bindings. Keep suppression hashes
+and quota history. Do not repopulate erased comments from a fresh poll.
+
+```quint
+pure def mayRecover(owner: bool, healthy: bool, readOnly: bool): bool =
+  owner and healthy and readOnly
+
+pure def lawNoWriteThroughRecovery(owner: bool, healthy: bool): bool =
+  not(mayRecover(owner, healthy, false))
+```
+
 ## Story: Coordinate parallel agents
 
 > As an operator, I want each agent to receive only ready work and report its
@@ -125,6 +228,38 @@ pure def lawExclusiveLease(holder: str, worker: str, leaseUntil: int, now: int):
 
 pure def lawNoPrematureAssignment(leaseUntil: int, now: int, turns: int, cap: int): bool =
   not(assignable(true, false, leaseUntil, now, turns, cap, false))
+```
+
+### A connected assistant gets one narrow view
+
+Expose only tasks and summaries for the selected product. Inbound remote
+requests need the configured operator, client, audience, scope and an
+unexpired signature. A lease belongs to its session. Only facts explicitly
+shared for assistant use leave the local store. A tool cannot approve or
+release work, publish, change a contact or request a paid enrichment.
+
+```quint
+pure def assistantAllowed(authenticated: bool, client: bool, audience: bool, scoped: bool, currentToken: bool): bool =
+  authenticated and client and audience and scoped and currentToken
+
+pure def lawNoForeignAssistant(authenticated: bool, client: bool, scoped: bool, currentToken: bool): bool =
+  not(assistantAllowed(authenticated, client, false, scoped, currentToken))
+```
+
+### An offered audience grants draft preparation only
+
+An operator may share an exact current campaign preview with the assistant.
+Share only an opaque offer ID, channel and counts. Recheck the preview,
+contact standing and source evidence when creating drafts. The offer lasts
+at most one hour and ends at midnight UTC or withdrawal. A repeated
+request returns progress and cannot create duplicate drafts.
+
+```quint
+pure def assistantMayPrepare(available: bool, reviewed: bool, now: int, expires: int, count: int): bool =
+  available and reviewed and now < expires and count > 0 and count <= 25
+
+pure def lawWithdrawnOfferCannotDraft(reviewed: bool, now: int, expires: int, count: int): bool =
+  not(assistantMayPrepare(false, reviewed, now, expires, count))
 ```
 
 ## Story: Qualify companies and manage introductions
@@ -266,6 +401,23 @@ pure def lawNoStoppedTouch(cold: bool, localHour: int, daysSince: int, touches: 
   not(touchAllowed(true, false, false, false, cold, localHour, daysSince, touches, unanswered, today, count, cap, risk, false, false))
 ```
 
+### Permission covers one route and a stated purpose
+
+Permission to use one channel does not imply permission on another.
+Default to the reviewed email when one exists. For another route use its
+own explicit scope or a single, unambiguous route. SMS and WhatsApp
+require consent even after an introduction. Honor campaign restrictions
+and expiry at approval and at the instant of release. Apply the same
+checks to individual outreach and agent-prepared audiences.
+
+```quint
+pure def permittedRoute(sameRoute: bool, samePurpose: bool, active: bool, mobile: bool, consent: bool): bool =
+  sameRoute and samePurpose and active and (not(mobile) or consent)
+
+pure def lawNoMobileThroughIntroduction(sameRoute: bool, samePurpose: bool, active: bool): bool =
+  not(permittedRoute(sameRoute, samePurpose, active, true, false))
+```
+
 ### A mail draft cannot serve as proof of dispatch
 
 An approved email can be saved to an unsent file or to the verified
@@ -355,6 +507,22 @@ pure def capCharge(authorized: int, observed: int): int =
 
 pure def lawCapCoversDelivery(authorized: int, observed: int): bool =
   capCharge(authorized, observed) >= observed and capCharge(authorized, observed) >= authorized
+```
+
+### Authorize a bounded placement against verified claims
+
+Require a named editorial contact or a paid distribution plan with a
+verified audience, clear commercial terms and the exact reviewed budget.
+Reject sensitive targeting and unsupported claims. A paid placement must
+fit its quote and date window, as well as the existing spend limits.
+Respect embargoes. A proposal cannot trigger payment.
+
+```quint
+pure def distributionPermitted(restricted: bool, verified: bool, amount: int, authorized: int, begins: int, ends: int, now: int): bool =
+  not(restricted) and verified and amount > 0 and amount <= authorized and begins < ends and now < ends
+
+pure def lawNoRestrictedPlacements(verified: bool, amount: int, authorized: int, begins: int, ends: int, now: int): bool =
+  not(distributionPermitted(true, verified, amount, authorized, begins, ends, now))
 ```
 
 ## Story: Enrich a selected professional through Apollo
@@ -457,6 +625,47 @@ pure def lawUnpublishedHasNoMetrics(lastTime: int, observed: int, views: int, co
   not(videoSample(false, lastTime, observed, views, completions))
 ```
 
+### Preserve video and rights when adding sound
+
+Combine one to eight licensed voice or music tracks on a local export.
+Do not replace an existing track without explicit intent. Every trimmed
+track fits the source and the video. Preserve every video packet. Check
+the mixed output and review the new digest before using it for publication.
+
+```quint
+pure def mixAllowed(licensed: bool, tracks: int, hasAudio: bool, replaceAudio: bool, fits: bool): bool =
+  licensed and tracks > 0 and tracks <= 8 and hasAudio == replaceAudio and fits
+
+pure def lawNoUnlicensedMix(tracks: int, hasAudio: bool, replaceAudio: bool, fits: bool): bool =
+  not(mixAllowed(false, tracks, hasAudio, replaceAudio, fits))
+```
+
+### Compare observed video rates under matching conditions
+
+Group reviewed video copies by digest within a channel. Only confirmed posts
+and ads count as publications. A submission receipt alone proves no release.
+Keep outstanding holds separate. Distinguish measured spend from ledger spend,
+which uses the confirmed authorization when delivery costs are missing. Deduct
+attributed refunds from sales. Count each publication's latest sample once.
+Leave an incomplete total unknown and show signed changes only between
+adjacent known counts.
+
+Compare completions per view or clicks per impression within the same campaign,
+channel, account and audience. Paid comparisons also require matching placement
+details. Require at least two distinct videos and a known pair with a positive
+denominator for every copy. The latest observations must share a UTC date and
+the same number of whole hours since confirmation. Pool each video's counts
+before comparing the fractions. Show the highest observed rates, including
+ties, without attributing the difference to the creative.
+
+```quint
+pure def creativeComparable(variants: int, copies: int, paired: int, smallestBase: int, sameWindow: bool): bool =
+  variants >= 2 and copies >= variants and paired == copies and smallestBase > 0 and sameWindow
+
+pure def lawNoCreativeRankAcrossGaps(variants: int, copies: int, paired: int, smallestBase: int, sameWindow: bool): bool =
+  (paired < copies or smallestBase <= 0) implies not(creativeComparable(variants, copies, paired, smallestBase, sameWindow))
+```
+
 ## Story: Publish reviewed social content and reconcile delivery
 
 > As a social account owner, I want to publish reviewed assets at the
@@ -482,7 +691,7 @@ pure def lawFuturePostCannotPublish(due: int, now: int): bool =
 A scheduled run names each post, fingerprint and delivery intent. A due
 time is mandatory. A late run may execute only the approved versions in
 that list, with current policy and account checks for each. Skip future
-work and leave unconfirmed deliveries for reconciliation. An image URL
+work and leave unconfirmed deliveries for reconciliation. An image or Reel URL
 must resolve to the reviewed bytes on the configured media origin.
 Keep contact, comment and spending decisions outside the publisher.
 

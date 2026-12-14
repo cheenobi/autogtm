@@ -165,7 +165,7 @@ function declines(text: string): boolean {
 const objections = [
   /\b(?:are you|is (?:this|that|it)) (?:an? )?(?:ai|bot|robot|automated|human|real)\b|\b(?:ai|bot)\?/,
   /\b(?:spam|scam|mlm|pyramid|phishing|legit|fake|sketchy|cold pitch)\b/,
-  /\b(?:privacy|data|sell my info|phone number|scrape|tracking|private|(?:how|where) did you (?:find|get) (?:me|my)|who gave you my)\b/,
+  /\b(?:privacy|data|sell my info|phone number|scrape|tracking|private(?! (?:meeting|call|demo|tour|viewing)\b)|(?:how|where) did you (?:find|get) (?:me|my)|who gave you my)\b/,
   /\b(?:how much|cost|price|pricing|pay|subscription|fee|is (?:it|this|that) free|for free|free to join)\b/,
 ];
 const positive = [

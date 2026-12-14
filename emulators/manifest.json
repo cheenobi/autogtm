@@ -71,11 +71,14 @@
         "packages/engine/src/social-input.ts",
         "packages/engine/src/social-metrics.ts",
         "packages/engine/src/social-network.ts",
+        "packages/engine/src/social-reel-emulator.ts",
+        "packages/engine/src/social-reels.ts",
+        "packages/engine/src/social-snapshot.ts",
         "packages/engine/src/social-types.ts",
         "packages/engine/src/social.ts"
       ],
       "status": "unverified",
-      "contractHash": "dc0d190c6817dcdc763ca9650fa3d16e85b77c30ec0f6741a8ad779d2d1e451d",
+      "contractHash": "d1f2c0a7a7a869eb24a765d529d15e064c2b4c196969058e37ae0a1897c6347a",
       "notes": "Rehearse bluesky via marketing at /action/{channel}/{kind}. Use social for API simulations."
     },
     {
@@ -127,7 +130,7 @@
         "packages/engine/src/inbound.ts"
       ],
       "status": "unverified",
-      "contractHash": "97022624cb8305240ac20c397cf55b9865ca1bdd07e34d5ff0cf9e4d1030aa69",
+      "contractHash": "c6bba019d9d6898b491001a1a0a98aca4112b348892674ba6aa8c2bbd0f80b67",
       "notes": "Instagram and YouTube comment rehearsal. POST /__control/seed with the channel and receipt for a question and STOP. Limit 100 posts per channel.",
       "startCommand": "node emulators/service.mjs community",
       "port": 47837,
@@ -196,6 +199,9 @@
         "packages/engine/src/social-input.ts",
         "packages/engine/src/social-metrics.ts",
         "packages/engine/src/social-network.ts",
+        "packages/engine/src/social-reel-emulator.ts",
+        "packages/engine/src/social-reels.ts",
+        "packages/engine/src/social-snapshot.ts",
         "packages/engine/src/social-types.ts",
         "packages/engine/src/social.ts",
         "packages/engine/src/community-emulator.ts",
@@ -206,7 +212,7 @@
         "packages/engine/src/inbound.ts"
       ],
       "status": "unverified",
-      "contractHash": "0b1a2fdcbf4bea2285df2c223d72c3150a1897d5fbaffaa1432a6b7290bf6887",
+      "contractHash": "a4949fc211ee71d81f2133b3d540328eeca241b088d3b89db075337c30b37a74",
       "notes": "Rehearse facebook, meta-ads via marketing at /action/{channel}/{kind}. Use social for API simulations. Use community for Instagram and YouTube comments."
     },
     {
@@ -240,6 +246,9 @@
         "packages/engine/src/social-input.ts",
         "packages/engine/src/social-metrics.ts",
         "packages/engine/src/social-network.ts",
+        "packages/engine/src/social-reel-emulator.ts",
+        "packages/engine/src/social-reels.ts",
+        "packages/engine/src/social-snapshot.ts",
         "packages/engine/src/social-types.ts",
         "packages/engine/src/social.ts",
         "packages/engine/src/community-emulator.ts",
@@ -254,7 +263,7 @@
         "packages/engine/src/mail.ts"
       ],
       "status": "unverified",
-      "contractHash": "a48a11583c8861147ab061e0906e0ccd70dfc9b653cecaefbf48b55ee5320b41",
+      "contractHash": "bb71717c1be2a67d6278310b3ba0f0e111f738d729d0405aca89e1c49e3e4351",
       "notes": "Rehearse email, sms, podcast, press, partners, referral, creators, vc, sales, seo, google-ads, research via marketing at /action/{channel}/{kind}. Use social for API simulations. Use community for Instagram and YouTube comments. Use mail for Gmail draft rehearsal."
     },
     {
@@ -306,6 +315,9 @@
         "packages/engine/src/social-input.ts",
         "packages/engine/src/social-metrics.ts",
         "packages/engine/src/social-network.ts",
+        "packages/engine/src/social-reel-emulator.ts",
+        "packages/engine/src/social-reels.ts",
+        "packages/engine/src/social-snapshot.ts",
         "packages/engine/src/social-types.ts",
         "packages/engine/src/social.ts",
         "packages/engine/src/community-emulator.ts",
@@ -316,7 +328,7 @@
         "packages/engine/src/inbound.ts"
       ],
       "status": "unverified",
-      "contractHash": "0b1a2fdcbf4bea2285df2c223d72c3150a1897d5fbaffaa1432a6b7290bf6887",
+      "contractHash": "a4949fc211ee71d81f2133b3d540328eeca241b088d3b89db075337c30b37a74",
       "notes": "Rehearse instagram via marketing at /action/{channel}/{kind}. Use social for API simulations. Use community for Instagram and YouTube comments."
     },
     {
@@ -383,7 +395,7 @@
         "packages/engine/src/inbound.ts"
       ],
       "status": "unverified",
-      "contractHash": "64c29a87092edc8064f49efa52ab15532f17d4ef88d8e0b8c74aa583168f6a29",
+      "contractHash": "1f0a98a4bc35628eb091c93e1e7f06e02b8e0af67b92417dbb525042366be351",
       "notes": "Gmail profile, draft and thread rehearsal for studio@field-notes.example. In-memory drafts only. No send endpoint.",
       "startCommand": "node emulators/service.mjs mail",
       "port": 47838,
@@ -419,11 +431,14 @@
         "packages/engine/src/social-input.ts",
         "packages/engine/src/social-metrics.ts",
         "packages/engine/src/social-network.ts",
+        "packages/engine/src/social-reel-emulator.ts",
+        "packages/engine/src/social-reels.ts",
+        "packages/engine/src/social-snapshot.ts",
         "packages/engine/src/social-types.ts",
         "packages/engine/src/social.ts"
       ],
       "status": "unverified",
-      "contractHash": "40d7b9ac606fb29169e5d5bab4236464700336de0582e134b07276e7989271e3",
+      "contractHash": "187f760e80bf53939ff29f6c80787402358ac97b1e6e5f7ddf806c8a5ac59385",
       "notes": "Use social for API simulations."
     },
     {
@@ -533,11 +548,14 @@
         "packages/engine/src/social-input.ts",
         "packages/engine/src/social-metrics.ts",
         "packages/engine/src/social-network.ts",
+        "packages/engine/src/social-reel-emulator.ts",
+        "packages/engine/src/social-reels.ts",
+        "packages/engine/src/social-snapshot.ts",
         "packages/engine/src/social-types.ts",
         "packages/engine/src/social.ts"
       ],
       "status": "unverified",
-      "contractHash": "40d7b9ac606fb29169e5d5bab4236464700336de0582e134b07276e7989271e3",
+      "contractHash": "187f760e80bf53939ff29f6c80787402358ac97b1e6e5f7ddf806c8a5ac59385",
       "notes": "Provider-specific account checks, posts, uploads and metrics against local API simulations.",
       "startCommand": "node emulators/service.mjs social",
       "port": 47835,
@@ -606,11 +624,14 @@
         "packages/engine/src/social-input.ts",
         "packages/engine/src/social-metrics.ts",
         "packages/engine/src/social-network.ts",
+        "packages/engine/src/social-reel-emulator.ts",
+        "packages/engine/src/social-reels.ts",
+        "packages/engine/src/social-snapshot.ts",
         "packages/engine/src/social-types.ts",
         "packages/engine/src/social.ts"
       ],
       "status": "unverified",
-      "contractHash": "dc0d190c6817dcdc763ca9650fa3d16e85b77c30ec0f6741a8ad779d2d1e451d",
+      "contractHash": "d1f2c0a7a7a869eb24a765d529d15e064c2b4c196969058e37ae0a1897c6347a",
       "notes": "Rehearse tiktok, tiktok-ads via marketing at /action/{channel}/{kind}. Use social for API simulations."
     },
     {
@@ -624,11 +645,14 @@
         "packages/engine/src/social-input.ts",
         "packages/engine/src/social-metrics.ts",
         "packages/engine/src/social-network.ts",
+        "packages/engine/src/social-reel-emulator.ts",
+        "packages/engine/src/social-reels.ts",
+        "packages/engine/src/social-snapshot.ts",
         "packages/engine/src/social-types.ts",
         "packages/engine/src/social.ts"
       ],
       "status": "unverified",
-      "contractHash": "40d7b9ac606fb29169e5d5bab4236464700336de0582e134b07276e7989271e3",
+      "contractHash": "187f760e80bf53939ff29f6c80787402358ac97b1e6e5f7ddf806c8a5ac59385",
       "notes": "Use social for API simulations."
     },
     {
@@ -662,11 +686,14 @@
         "packages/engine/src/social-input.ts",
         "packages/engine/src/social-metrics.ts",
         "packages/engine/src/social-network.ts",
+        "packages/engine/src/social-reel-emulator.ts",
+        "packages/engine/src/social-reels.ts",
+        "packages/engine/src/social-snapshot.ts",
         "packages/engine/src/social-types.ts",
         "packages/engine/src/social.ts"
       ],
       "status": "unverified",
-      "contractHash": "dc0d190c6817dcdc763ca9650fa3d16e85b77c30ec0f6741a8ad779d2d1e451d",
+      "contractHash": "d1f2c0a7a7a869eb24a765d529d15e064c2b4c196969058e37ae0a1897c6347a",
       "notes": "Rehearse x, x-ads via marketing at /action/{channel}/{kind}. Use social for API simulations."
     },
     {
@@ -700,6 +727,9 @@
         "packages/engine/src/social-input.ts",
         "packages/engine/src/social-metrics.ts",
         "packages/engine/src/social-network.ts",
+        "packages/engine/src/social-reel-emulator.ts",
+        "packages/engine/src/social-reels.ts",
+        "packages/engine/src/social-snapshot.ts",
         "packages/engine/src/social-types.ts",
         "packages/engine/src/social.ts",
         "packages/engine/src/community-emulator.ts",
@@ -710,7 +740,7 @@
         "packages/engine/src/inbound.ts"
       ],
       "status": "unverified",
-      "contractHash": "0b1a2fdcbf4bea2285df2c223d72c3150a1897d5fbaffaa1432a6b7290bf6887",
+      "contractHash": "a4949fc211ee71d81f2133b3d540328eeca241b088d3b89db075337c30b37a74",
       "notes": "Rehearse youtube via marketing at /action/{channel}/{kind}. Use social for API simulations. Use community for Instagram and YouTube comments."
     }
   ]

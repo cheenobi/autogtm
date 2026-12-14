@@ -27,7 +27,7 @@ const dayOf = (value: string) => {
 };
 type Details = ReturnType<typeof opportunityDetails>;
 type Source = TaskReport["sources"][number];
-type Citation = Source & { origin: string; supported: boolean; current: boolean };
+type Citation = Source & { origin: string; supported: boolean; current: boolean; validThrough: string | null };
 type Intent = { kind: string; contactId?: string; opportunityId?: string; parent?: string };
 
 function fixture(tables: Tables, row: Opportunity) {
@@ -96,15 +96,15 @@ function review(tables: Tables, product: string, row: Opportunity, at: number, a
   const date = details.observedOn ?? asOf(row.updated);
   const person = row.contactId ? tables.contacts.find(row.contactId) : undefined;
 
-  function cite(key: string, url: string | undefined, claim: string | undefined, observedOn = date, through = today) {
+  function cite(key: string, url: string | undefined, claim: string | undefined, observedOn = date, through?: string) {
     if (sample || !url || !claim) return;
     const source = { id: key, url, claim, observedOn };
-    const current = currentEvidence(dayOf(observedOn), dayOf(today), dayOf(through));
+    const current = currentEvidence(dayOf(observedOn), dayOf(today), dayOf(through ?? today));
     let citation: Citation;
     try {
-      citation = { ...assess(parseSource(source, { recordRefs: brief.evidence })), current };
+      citation = { ...assess(parseSource(source, { recordRefs: brief.evidence })), current, validThrough:through ?? null };
     } catch {
-      citation = { ...source, current, supported: false, origin: "invalid" };
+      citation = { ...source, current, validThrough:through ?? null, supported: false, origin: "invalid" };
     }
     required.push(citation);
     if (!current) gaps.push("Refresh the date or validity window for " + key + ".");

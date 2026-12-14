@@ -6,9 +6,10 @@ import {
   type SocialClient,
 } from "./social-network.ts";
 import type { SocialOutcome, SocialTransport } from "./social-types.ts";
+import { auditReel, instagramContainer, readReelReceipt, reelAck } from "./social-reels.ts";
 
 export { startSocialEmulator } from "./social-emulator.ts";
-export { socialExamples } from "./social-input.ts";
+export { reelExample, socialExamples } from "./social-input.ts";
 export { socialMetrics } from "./social-metrics.ts";
 export type {
   SocialAccount, SocialChannel, SocialExamples, SocialMetrics, SocialMetricsInput, SocialOutcome,
@@ -19,9 +20,6 @@ const confirmed = (receipt: string): SocialOutcome => ({
   state: "confirmed", receipt, text: "Provider confirmed the published post.",
 });
 
-const container = S.Struct({
-  id: numberId, status_code: S.Literals(["FINISHED", "IN_PROGRESS", "ERROR", "EXPIRED", "PUBLISHED"]),
-});
 const inbox = S.Struct({
   data: S.Struct({ publish_id: tiktokId, upload_url: S.NonEmptyString }), error: ok,
 });
@@ -44,9 +42,14 @@ async function submit(client: SocialClient, data: Submission, pending: { receipt
       return confirmed(pagePostId(post.id, accountId));
     }
     case "instagram": {
-      const draft = await request(nodeId, graph + accountId + "/media", { image_url: data.imageUrl, caption: data.text });
+      const submittedAt = Date.now();
+      const media = "videoUrl" in data
+        ? { media_type: "REELS", video_url: data.videoUrl, caption: data.text, share_to_feed: false }
+        : { image_url: data.imageUrl, caption: data.text };
+      const draft = await request(nodeId, graph + accountId + "/media", media);
+      if (draft.id === accountId) throw new Error("Invalid container identity");
       pending.receipt = "container:" + draft.id;
-      const check = await request(container, graph + draft.id + "?fields=status_code");
+      const check = await request(instagramContainer, graph + draft.id + "?fields=status_code");
       sameId(draft.id, check.id);
       if (check.status_code === "ERROR" || check.status_code === "EXPIRED") {
         return { state: "rejected", ...pending, text: "Instagram media processing failed or expired." };
@@ -54,8 +57,21 @@ async function submit(client: SocialClient, data: Submission, pending: { receipt
       if (check.status_code !== "FINISHED") {
         return { state: "takeover", ...pending, text: "Reconcile the Instagram container before continuing. No publication receipt." };
       }
-      const post = await request(nodeId, graph + accountId + "/media_publish", { creation_id: draft.id });
-      if (post.id === draft.id) throw new Error("Container returned instead of media");
+      const result = await request(S.Unknown, graph + accountId + "/media_publish", { creation_id: draft.id });
+      const post = "videoUrl" in data ? S.decodeUnknownSync(reelAck, { onExcessProperty: "error" })(result)
+        : S.decodeUnknownSync(nodeId)(result);
+      if (post.id === draft.id || post.id === accountId) throw new Error("Not a distinct media ID");
+      if ("videoUrl" in data) {
+        pending.receipt += ":media:" + post.id;
+        if ("config_issue" in post || "caption_add_on_attachment_status" in post) {
+          return { state: "uncertain", ...pending, text: "Instagram reported a partial publication. Review the returned media ID." };
+        }
+        try {
+          await auditReel(client, accountId, readReelReceipt(post.id, { caption: data.text, submittedAt }));
+        } catch {
+          return { state: "uncertain", ...pending, text: "Unverified Reel. Recheck the returned media ID before reconciliation." };
+        }
+      }
       return confirmed(post.id);
     }
     case "mastodon": {

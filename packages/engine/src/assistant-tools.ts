@@ -5,6 +5,7 @@ import { once } from "node:events";
 import { readFileSync } from "node:fs";
 import type { Readable, Writable } from "node:stream";
 import { Schema as S } from "effect";
+import { assistantCampaigns, outreachTools } from "./assistant-outreach.ts";
 import { queue } from "./agents.ts";
 import { active } from "./authority.ts";
 import type { Workspace } from "./engine.ts";
@@ -43,7 +44,7 @@ const object = S.Record(S.String, S.Unknown);
 const meta = { _meta: S.optionalKey(object) };
 const empty = S.Struct(meta);
 const initialized = S.decodeUnknownOption(empty, { onExcessProperty: "error" });
-const call = S.Struct({ name: names, arguments: S.optionalKey(object), ...meta });
+const call = S.Struct({ name: S.Union([names,S.Literals(["gtm_campaigns","gtm_prepare_drafts"])]), arguments: S.optionalKey(object), ...meta });
 const initialize = S.Struct({
   protocolVersion: S.NonEmptyString, capabilities: object,
   clientInfo: S.Struct({ name: S.NonEmptyString, version: S.NonEmptyString, title: S.optionalKey(S.String) }), ...meta,
@@ -54,13 +55,22 @@ const request = S.Struct({
 });
 const versions = ["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"];
 
-function session(workspace: Workspace, productId: string) {
+export function session(workspace: Workspace, productId: string) {
+  const outreach = assistantCampaigns(workspace,productId);
   const tables = workspace.tables(productId);
   let phase: "new" | "starting" | "ready" = "new";
   let lease: { claimId: string; taskId: string; token: string; expires: number; sources: ReturnType<typeof sharedSources> } | undefined;
 
   function prepare(params: unknown) {
     const { name, arguments: args = {} } = parse(call, params);
+    if (name === "gtm_campaigns") {
+      requireThat(!Object.keys(args).length, "Unexpected arguments");
+      return () => ({lease, data:outreach.list()});
+    }
+    if (name === "gtm_prepare_drafts") {
+      const selection = parse(S.Struct({ offerId:id }),args);
+      return () => ({lease, data:outreach.prepare(selection)});
+    }
     if (name === "gtm_status") {
       requireThat(!Object.keys(args).length, "Unexpected arguments");
       return () => {
@@ -128,7 +138,7 @@ function session(workspace: Workspace, productId: string) {
       if (phase !== "ready") return error(-32002, "Not initialized");
       if (method === "tools/list") {
         parse(empty, params);
-        return result({ tools });
+        return result({ tools:outreach.list().length ? [...tools,...outreachTools] : tools });
       }
       if (method !== "tools/call") return error(-32601, "Method not found");
       const execute = prepare(params);

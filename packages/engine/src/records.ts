@@ -20,7 +20,7 @@ export const limits = S.Struct({
 });
 
 export const clock = S.Struct({ simulated:S.Boolean, time:amount, principal:opt(id) });
-export const product = S.Struct({ brief, limits, paused: flag, created: amount, version: id });
+export const product = S.Struct({ brief, limits, paused: flag, created: amount, version: id, revised:opt(amount), revision:opt(amount) });
 export const defaults = { turns: 50, sends: 10, perTask: 0, daily: 0, monthly: 0, armed: false };
 
 export const accountInput = S.Struct({
@@ -31,11 +31,12 @@ export const accountInput = S.Struct({
 });
 const account = S.Struct({ ...accountInput.fields, productId: id, takeover: flag, created: amount });
 export const role = S.Literals(["buyer", "investor", "media", "partner", "creator", "customer", "candidate", "employer", "recruiter", "writer"]);
+export const permissionScope = S.Struct({ channel:id, campaign:opt(id), expiresAt:opt(amount) });
 export const prospect = S.Struct({
   id, name: label, company: label, segment: label, role, title: opt(label), industry: opt(label),
   profiles: S.Record(id, label), sources: strings, timeZone: label,
   basis: S.Literals(["research", "consent", "business", "intro"]),
-  permission: opt(text), minor: flag, banned: flag, introduction: opt(text),
+  permission: opt(text), scope:opt(permissionScope), minor: flag, banned: flag, introduction: opt(text),
   fit: S.Struct({ audience: flag, market: flag, stage: flag, size: flag }),
   verifiedOn: opt(label), nextStep: opt(label), nextOn: opt(label),
 });
@@ -50,11 +51,11 @@ export const draft = S.Struct({
   id, accountId: id, channel: id, kind, body: text, subject: opt(label),
   target: opt(label), contactId: opt(id), opportunityId:opt(id), source: text, campaign: id,
   amountCents: opt(amount), rights: opt(text), review: opt(text), scenario: opt(scenario),
-  provider: opt(S.Boolean), privacy: opt(S.Literals(["public","private","unlisted"])), imageUrl: opt(label), madeForKids: opt(flag), synthetic: opt(flag),
+  provider: opt(S.Boolean), privacy: opt(S.Literals(["public","private","unlisted"])), imageUrl: opt(label), videoUrl: opt(label), madeForKids: opt(flag), synthetic: opt(flag),
   dueAt: opt(amount), asset: opt(id), parent: opt(id),
 });
 export const communityBinding = S.Struct({ key:id, digest:id, fingerprint:id, transport:label });
-const packet = S.Struct({ ...draft.fields, community:opt(communityBinding), opportunityHash:opt(id), productId: id, sender: label, target: label, accountHash:id, assetHash:opt(id) });
+const packet = S.Struct({ ...draft.fields, community:opt(communityBinding), briefHash:opt(id), opportunityHash:opt(id), productId: id, sender: label, target: label, accountHash:id, assetHash:opt(id) });
 const dispatch = S.Struct({ phase: S.Literals(["Draft", "Approved", "Reserved", "Uncertain", "Confirmed", "Cancelled"]), attempts: amount });
 export const metrics = S.Struct({ spentCents: amount, impressions: amount, clicks: amount });
 export const performance = S.Struct({ actionId:id, observed:amount, evidence:text, ...metrics.fields });
@@ -97,6 +98,9 @@ export function collections(store: Ledger, scope: string) {
   return {
     mode: store.collection("workspace", "mode", clock),
     products: store.collection("workspace", "product", product),
+    revisions: store.collection(scope,"brief-revision",S.Struct({ brief, version:id, revision:amount, reviewer:label, reason:text, at:amount })),
+    captures: store.collection(scope,"capture",observation),
+    simulation: store.collection(scope,"social-rehearsal",S.Struct({state:opt(S.Json),originHash:opt(id),at:amount})),
     control: store.collection("workspace", "control", S.Struct({ locked: flag, reviewer: label, at: amount, reasonDigest: id })),
     aliases: store.collection("workspace", "alias", S.Struct({ keys: list })),
     senders: store.collection("workspace", "sender", S.Struct({ productId:id, accountId:id })),

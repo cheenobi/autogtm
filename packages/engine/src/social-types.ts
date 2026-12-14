@@ -9,6 +9,7 @@ export interface SocialAccount {
 export type SocialPublishInput = SocialAccount & (
   | { channel: "x" | "facebook" | "bluesky" | "mastodon"; text: string }
   | { channel: "instagram"; text: string; imageUrl: string }
+  | { channel: "instagram"; text: string; videoUrl: string; videoBase64: string }
   | { channel: "tiktok"; videoBase64: string }
   | { channel: "youtube"; title: string; text: string; videoBase64: string; privacyStatus: "private" | "unlisted" | "public"; madeForKids: boolean; containsSyntheticMedia: boolean }
 );
@@ -34,4 +35,4 @@ export interface SocialMetrics {
   shares: number | null;
 }
 
-export type SocialExamples = { [C in SocialChannel]: SocialPublishInput & { channel: C } };
+export type SocialExamples = { [C in SocialChannel]: Exclude<SocialPublishInput, { videoUrl: string }> & { channel: C } };

@@ -3,7 +3,7 @@ import { mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, onTestFinished, test, vi } from "vitest";
-import { draftMail, pollMail, verifyMail } from "../src/correspondence.ts";
+import { draftMail, mailReviews, pollMail, verifyMail } from "../src/correspondence.ts";
 import { reserve } from "../src/dispatch.ts";
 import { Workspace } from "../src/engine.ts";
 import { fingerprint } from "../src/ledger.ts";
@@ -194,10 +194,13 @@ function incoming(thread: MailThread, id: string, value: string, extra: Record<s
 
 async function inbox() {
   const fixture = setup();
-  const { claim, path, run, tables } = fixture;
+  const { workspace, path, run, tables } = fixture;
   const service = await emulator();
-  const action = claim();
-  const thread = await createGmailDraft(action, saveMailDraft(action, path), service);
+  const { fingerprint: hash } = tables.actions.get(proposal.id);
+  run("approve", { id: proposal.id, fingerprint: hash, reviewer: "Editor" });
+  const saved = await draftMail(workspace, product, { id: proposal.id, fingerprint: hash, destination: "rehearse", path }, service);
+  if (!saved.threadId) throw new Error("No thread ID");
+  const thread = { ...saved, threadId: saved.threadId, sender, target, subject };
   const sent: Message = {
     id: "sent1", threadId: thread.threadId, labelIds: ["SENT"],
     payload: { mimeType: "text/plain", headers: fields({ From: sender, To: target, Subject: subject, "Message-ID": thread.messageId }) },
@@ -210,7 +213,8 @@ async function inbox() {
     for (const reply of result.replies) run("reply", reply);
     return result;
   }
-  return { ...fixture, confirmed, service, sent, thread, record };
+  const poll = () => pollMail(workspace, product, { id: proposal.id }, service);
+  return { ...fixture, confirmed, service, sent, thread, record, poll };
 }
 
 // spec/engine/index.md, "Story: Attribute responses and honor opt-outs"
@@ -262,6 +266,194 @@ test("honors References-only STOP across linked routes while away messages stay 
   expect(tables.replies.list().at(-1)).toMatchObject({ actionId: "invite", type: "stop", human: true });
   expect(tables.suppressed.list()).toMatchObject([{ reason: "stop" }, { reason: "stop" }]);
   expect(run("contacts", {})).toMatchObject([{ id: "mira", suppressed: true }]);
+});
+
+// spec/engine/index.md, "Story: Attribute responses and honor opt-outs"
+test("follows a recipient's replies back to Sent in reverse order and honors a deep STOP exactly once", async () => {
+  const { workspace, service, thread, tables, run, poll } = await inbox();
+  const first = incoming(thread, "first", "Yes, let's meet.");
+  const second = incoming(thread, "second", "The room seats forty.", { "In-Reply-To": "<first@market.example>" });
+  const third = incoming(thread, "third", "What is the price?", {
+    References: thread.messageId + " <first@market.example>\r\n\t<second@market.example>",
+  });
+  third.payload.headers = third.payload.headers.filter(field => field.name !== "In-Reply-To");
+  const stop = incoming(thread, "last", "STOP", {
+    "In-Reply-To": "<third@market.example>", References: "<second@market.example> <third@market.example>",
+  });
+  service.messages.push(stop, third, second, first);
+  const result = await poll();
+  expect(result.review).toEqual([]);
+  expect(result.replies).toMatchObject([
+    { type: "positive", human: true }, { type: "neutral", human: true },
+    { type: "objection", human: true }, { type: "stop", human: true },
+  ]);
+  expect(tables.suppressed.list()).toMatchObject([{ reason: "stop" }, { reason: "stop" }]);
+  expect(run("status", {})).toMatchObject({ totals: { replies: 1, stopped: 1 } });
+  expect(mailReviews(workspace, product)).toEqual([]);
+  const audit = workspace.store.verify();
+  service.messages.reverse();
+  expect(await poll()).toEqual(result);
+  expect(tables.replies.list()).toEqual(result.replies);
+  expect(workspace.store.verify()).toEqual(audit);
+});
+
+// spec/engine/index.md, "Story: Attribute responses and honor opt-outs"
+test("keeps a private orphan out of reply counts until the missing parent verifies", async () => {
+  const { workspace, service, thread, tables, run, poll } = await inbox();
+  const orphan = incoming(thread, "orphan", "Yes, private meeting details.", {
+    "In-Reply-To": "<missing@market.example>", References: thread.messageId + " <missing@market.example>",
+  });
+  service.messages.push(orphan);
+  const first = await poll();
+  expect(first).toEqual({ replies: [], review: ["orphan"] });
+  const entries = [{ id: fingerprint([sender, orphan.id]), actionDigest: thread.fingerprint, reason: "unresolved-parent" }];
+  expect(mailReviews(workspace, product)).toEqual(entries);
+  expect(tables.replies.list()).toEqual([]);
+  expect(run("status", {})).toMatchObject({ totals: { replies: 0, positive: 0, stopped: 0 } });
+  const audit = workspace.store.verify();
+  expect(await poll()).toEqual(first);
+  expect(mailReviews(workspace, product)).toEqual(entries);
+  expect(workspace.store.verify()).toEqual(audit);
+  service.messages.push(incoming(thread, "missing", "Can we talk?"));
+  expect(await poll()).toMatchObject({
+    replies: [{ human: true }, { id: entries[0].id, type: "positive", human: true }], review: [],
+  });
+  expect(mailReviews(workspace, product)).toEqual([]);
+  expect(tables.replies.list()).toHaveLength(2);
+});
+
+// spec/engine/index.md, "Story: Attribute responses and honor opt-outs"
+// spec/engine/index.md, "Story: Review one exact action before release"
+test("two confirmed actions in the same thread share a single unresolved review", async () => {
+  const { workspace, service, thread, run, poll, path, tables } = await inbox();
+  service.messages.push(incoming(thread, "first", "Yes"));
+  await poll();
+  const id = "followup";
+  run("draft", { ...proposal, id, kind: "reply", parent: proposal.id, subject: "Re: " + subject });
+  const { fingerprint: hash } = tables.actions.get(id);
+  run("approve", { id, fingerprint: hash, reviewer: "Editor" });
+  const saved = await draftMail(workspace, product, { id, fingerprint: hash, path: path + ".reply.eml", destination: "rehearse" }, service);
+  expect(saved.threadId).toBe(thread.threadId);
+  service.messages.push({
+    id: "sent2", threadId: thread.threadId, labelIds: ["SENT"],
+    payload: { mimeType: "text/plain", headers: fields({
+      From: sender, To: target, "Message-ID": saved.messageId, "In-Reply-To": thread.messageId,
+    }) },
+  }, incoming(thread, "orphan", "Yes", { "In-Reply-To": "<absent@market.example>" }),
+  incoming(thread, "second", "Yes", { "In-Reply-To": saved.messageId }));
+  run("reconcile", { id, outcome: "confirmed", evidence: "sent2", reviewer: "Operator" });
+  const followup = () => pollMail(workspace, product, { id }, service);
+  expect(await followup()).toMatchObject({ replies: [{ actionId: id }], review: ["orphan"] });
+  const audit = workspace.store.verify();
+  expect(await poll()).toMatchObject({ replies: [{ actionId: proposal.id }], review: ["orphan"] });
+  expect(await followup()).toMatchObject({ replies: [{ actionId: id }], review: ["orphan"] });
+  expect(mailReviews(workspace, product)).toHaveLength(1);
+  expect(workspace.store.verify()).toEqual(audit);
+});
+
+// spec/engine/index.md, "Story: Attribute responses and honor opt-outs"
+// spec/engine/marketingPolicy.md, "Story: Send and review local-device Gmail outreach safely"
+test.each(["stop", "report", "bounce"])("suppresses an unresolved %s without attributing a human response", async reason => {
+  const { workspace, service, thread, tables, run, poll } = await inbox();
+  const parent = { "In-Reply-To": "<not-in-thread@market.example>" };
+  const item = reason === "bounce" ? incoming(thread, "failure", "", {
+    ...parent, From: "mailer-daemon@studio.example", "X-Failed-Recipients": target, Action: "failed", Status: "5.1.1",
+  }) : incoming(thread, "refusal", reason === "report" ? "I reported this as spam." : "STOP", parent);
+  service.messages.push(item);
+  const result = await poll();
+  expect(result).toEqual({ replies: [], review: [item.id] });
+  expect(mailReviews(workspace, product)).toEqual([{ id: fingerprint([sender, item.id]), actionDigest: thread.fingerprint, reason }]);
+  expect(tables.replies.list()).toEqual([]);
+  expect(tables.suppressed.list()).toMatchObject([{ reason }, { reason }]);
+  expect(run("status", {})).toMatchObject({ totals: { replies: 0, positive: 0, stopped: 1 } });
+  const audit = workspace.store.verify();
+  expect(await poll()).toEqual(result);
+  expect(workspace.store.verify()).toEqual(audit);
+  run("forget", { id: proposal.contactId });
+  expect(mailReviews(workspace, product)).toEqual([]);
+});
+
+// spec/engine/index.md, "Story: Attribute responses and honor opt-outs"
+// spec/engine/marketingPolicy.md, "Story: Send and review local-device Gmail outreach safely"
+test("a forged author, wrong destination or another recipient cannot seed ancestry or suppress a contact", async () => {
+  const { workspace, service, thread, tables, run, poll } = await inbox();
+  const foreign = "other@market.example";
+  run("contact", {
+    id: "other", name: "Other", company: "Market", segment: "Venue", role: "buyer", profiles: { email: foreign },
+    sources: ["https://market.example/team"], timeZone: "America/New_York", basis: "consent", permission: "Requested a pilot",
+    minor: false, banned: false, fit: { audience: true, market: true, stage: true, size: true },
+  });
+  const parent = { "In-Reply-To": "<absent@market.example>" };
+  service.messages.push(
+    incoming(thread, "foreign", "STOP", { From: foreign }),
+    incoming(thread, "forged", "STOP", { ...parent, From: foreign, "Reply-To": target }),
+    incoming(thread, "impersonation", "Yes", { "Authentication-Results": "mx.google.com; dmarc=fail header.from=market.example" }),
+    incoming(thread, "delegate", "STOP", { ...parent, Sender: foreign }),
+    incoming(thread, "self", "STOP", { ...parent, From: sender }),
+    incoming(thread, "wrong", "STOP", { ...parent, To: foreign }),
+    incoming(thread, "redirect", "STOP", { ...parent, "Delivered-To": foreign }),
+    incoming(thread, "bulk", "STOP", { ...parent, Precedence: "bulk" }),
+    incoming(thread, "badfailure", "", {
+      ...parent, From: "postmaster@market.example", "X-Failed-Recipients": foreign, Action: "failed", Status: "5.1.1",
+    }),
+    incoming(thread, "child", "Yes", { "In-Reply-To": "<foreign@market.example>" }),
+    incoming(thread, "automatic", "STOP", { ...parent, "Auto-Submitted": "auto-replied" }),
+  );
+  expect(await poll()).toEqual({ replies: [], review: ["child", "automatic"] });
+  expect(service.calls.filter(call => call.includes("/messages/"))).toEqual([
+    "GET " + route + "messages/child", "GET " + route + "messages/automatic",
+  ]);
+  expect(mailReviews(workspace, product).map(row => row.reason)).toEqual(["unresolved-parent", "unresolved-parent"]);
+  expect(tables.suppressed.list()).toEqual([]);
+  expect(run("contacts", {})).toMatchObject([{ suppressed: false }, { suppressed: false }]);
+  service.messages.push(incoming(thread, "known", "STOP", parent));
+  expect((await poll()).replies).toEqual([]);
+  expect(run("contacts", {})).toMatchObject([{ id: "mira", suppressed: true }, { id: "other", suppressed: false }]);
+});
+
+// spec/engine/index.md, "Story: Attribute responses and honor opt-outs"
+test("cycles, conflicting references and unreadable messages cannot authenticate replies", async () => {
+  const { workspace, service, thread, tables, poll } = await inbox();
+  const unreadable = incoming(thread, "html", "<p>STOP</p>");
+  unreadable.payload.mimeType = "text/html";
+  service.messages.push(
+    incoming(thread, "cycle1", "Yes", { "In-Reply-To": "<cycle2@market.example>" }),
+    incoming(thread, "cycle2", "Yes", { "In-Reply-To": "<cycle1@market.example>" }),
+    incoming(thread, "conflict", "Yes", { References: thread.messageId + " <cycle2@market.example>" }),
+    incoming(thread, "unsupported", "Message not delivered", { "In-Reply-To": "<absent@market.example>" }),
+    unreadable, incoming(thread, "descendant", "Yes", { "In-Reply-To": "<html@market.example>" }),
+  );
+  const result = await poll();
+  expect(result.replies).toEqual([]);
+  expect(result.review).toEqual(["html", "cycle1", "cycle2", "conflict", "unsupported", "descendant"]);
+  expect(mailReviews(workspace, product).map(row => row.reason)).toEqual([
+    "unreadable", "unresolved-parent", "unresolved-parent", "invalid-ancestry", "unresolved-parent", "unresolved-parent",
+  ]);
+  expect(tables.suppressed.list()).toEqual([]);
+  const audit = workspace.store.verify();
+  expect(await poll()).toEqual(result);
+  expect(workspace.store.verify()).toEqual(audit);
+});
+
+// spec/engine/index.md, "Story: Attribute responses and honor opt-outs"
+test("ambiguous RFC identifiers prevent attribution without hiding an opt-out from the exact recipient", async () => {
+  const { workspace, service, thread, tables, poll } = await inbox();
+  const missing = incoming(thread, "missing", "STOP");
+  missing.payload.headers = missing.payload.headers.filter(field => field.name !== "Message-Id");
+  service.messages.push(
+    incoming(thread, "duplicate", "Yes"),
+    incoming(thread, "collision", "Yes", { "Message-Id": "<duplicate@market.example>" }),
+    incoming(thread, "child", "Yes", { "In-Reply-To": "<duplicate@market.example>" }),
+    missing,
+  );
+  expect(await poll()).toEqual({ replies: [], review: ["duplicate", "collision", "child", "missing"] });
+  expect(tables.suppressed.list()).toMatchObject([{ reason: "stop" }, { reason: "stop" }]);
+  expect(mailReviews(workspace, product).map(row => row.reason)).toEqual([
+    "invalid-ancestry", "invalid-ancestry", "unresolved-parent", "stop",
+  ]);
+  service.messages.push(incoming(thread, "copy", "Yes", { "Message-Id": thread.messageId }), incoming(thread, "direct", "Yes"));
+  expect((await poll()).replies).toEqual([]);
+  expect(tables.replies.list()).toEqual([]);
 });
 
 // spec/engine/index.md, "Story: Attribute responses and honor opt-outs"
@@ -385,4 +577,32 @@ test("refreshes the same identity, saves one unsent draft, confirms a distinct s
   run("forget",{id:proposal.contactId});
   expect(tables.mail.list()).toEqual([]);
   expect(service.calls.every(route => !route.includes("send"))).toBe(true);
+});
+
+// spec/engine/index.md, "Story: Review one exact action before release"
+test("an occupied local mail path keeps the exact reviewed action available without reserving a send", async () => {
+  const { workspace, path, tables, run } = setup();
+  const service = await emulator();
+  const { fingerprint } = tables.actions.get(proposal.id);
+  const request = {id:proposal.id, fingerprint, path, destination:"rehearse"};
+  run("approve",{id:proposal.id,fingerprint,reviewer:"Editor"});
+  writeFileSync(path, "keep");
+  await expect(draftMail(workspace,product,request,service)).rejects.toThrow("EEXIST");
+  expect(readFileSync(path,"utf8")).toBe("keep");
+  expect(tables.actions.get(proposal.id).state.phase).toBe("Approved");
+  expect(service.drafts).toHaveLength(0);
+  expect(await draftMail(workspace,product,{...request,path:path + ".eml"},service)).toMatchObject({sent:false});
+  expect(service.drafts).toHaveLength(1);
+});
+
+// spec/engine/index.md, "Story: Attribute responses and honor opt-outs"
+// spec/engine/index.md, "Story: Freeze operations and separate product accounts"
+test("a workspace stop blocks outgoing mail while preserving read-only receipt and opt-out processing", async () => {
+  const { workspace, service, thread, run, poll } = await inbox();
+  run("lockdown",{reviewer:"Editor",reason:"Investigate a duplicate"});
+  service.messages.push(incoming(thread,"optout","STOP"));
+  await expect(verifyMail(workspace,product,{id:proposal.accountId,allowlist:[target]},service)).rejects.toThrow("inactive");
+  expect((await poll()).replies).toMatchObject([{type:"stop"}]);
+  expect(run("contacts",{})).toMatchObject([{suppressed:true}]);
+  expect(service.drafts).toHaveLength(1);
 });

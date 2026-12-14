@@ -1,5 +1,6 @@
 // spec/engine/index.md, "Story: Attribute responses and honor opt-outs"
 import { Schema as S } from "effect";
+import { classifyReply } from "./inbound.ts";
 import { fingerprint, requireThat } from "./ledger.ts";
 import { mailbox, messageId, providerId, type MailThread } from "./mail-mime.ts";
 import { label, replyInput } from "./records.ts";
@@ -14,6 +15,13 @@ const part = S.Struct({
   parts: S.optionalKey(S.Array(S.Unknown)),
 });
 export const fullMessage = S.Struct({ ...envelope, payload: S.Struct({ ...part.fields, headers: fields }) });
+const digest = S.String.check(S.isPattern(/^[a-f0-9]{64}$/));
+const signal = S.Literals(["stop", "report", "bounce", "decline", "minor"]);
+export const mailReview = S.Struct({
+  id: digest, actionDigest: digest,
+  reason: S.Union([signal, S.Literals(["unresolved-parent", "invalid-ancestry", "unreadable"])]),
+});
+export type MailReview = typeof mailReview.Type;
 
 const relevant = new Set([
   "from", "to", "sender", "reply-to", "delivered-to", "x-original-to", "subject", "message-id", "references", "in-reply-to",
@@ -50,12 +58,25 @@ function pair(data: Headers, from: string, to: string) {
     ["delivered-to", "x-original-to"].every(key => !(key in data) || address(data[key]) === to);
 }
 
-function references(data: Headers, expected: string) {
-  if (!("in-reply-to" in data || "references" in data)) return false;
-  if ("in-reply-to" in data && data["in-reply-to"] !== expected) return false;
-  if (!("references" in data)) return true;
-  const ids = data.references.split(/ +/);
-  return ids.at(-1) === expected && ids.every(S.is(messageId));
+function references(data: Headers) {
+  const direct = data["in-reply-to"];
+  const ids = "references" in data ? data.references.split(/ +/) : [];
+  if ("in-reply-to" in data) {
+    if (ids.length && ids.at(-1) !== direct) return;
+    if (!ids.length) ids.push(direct);
+  }
+  if (ids.includes(data["message-id"]) || new Set(ids).size !== ids.length || !ids.every(S.is(messageId))) return;
+  return ids;
+}
+
+function follows(ids: string[], path: string[]) {
+  let cursor = 0;
+  for (const id of ids.slice(Math.max(0, ids.indexOf(path[0])))) {
+    const position = path.indexOf(id, cursor);
+    if (position < 0) return false;
+    cursor = position + 1;
+  }
+  return true;
 }
 
 function recipient(data: Headers, target: string) {
@@ -65,9 +86,9 @@ function recipient(data: Headers, target: string) {
 
 function candidate(item: typeof metadata.Type, thread: MailThread): Candidate | undefined {
   if (item.threadId !== thread.threadId || item.labelIds?.some(label => label === "SENT" || label === "DRAFT")) return;
+  if (item.payload.headers.some(field => /^authentication-results$/i.test(field.name) && /\bdmarc\s*=\s*fail\b/i.test(field.value))) return;
   const data = headers(item.payload.headers);
-  if (!data || !S.is(messageId)(data["message-id"]) || data["message-id"] === thread.messageId ||
-    !references(data, thread.messageId) || !recipient(data, thread.target)) return;
+  if (!data || !recipient(data, thread.target)) return;
   const from = address(data.from);
   if (!from || from === thread.sender || !pair(data, from, thread.sender)) return;
   const daemon = /^(?:mailer-daemon|postmaster)@/i.test(from);
@@ -78,7 +99,7 @@ function candidate(item: typeof metadata.Type, thread: MailThread): Candidate | 
   return { id: item.id, headers: data, daemon };
 }
 
-export function boundMessages(inbox: typeof inboxThread.Type, thread: MailThread): Candidate[] {
+function boundMessages(inbox: typeof inboxThread.Type, thread: MailThread) {
   const { messages } = inbox;
   requireThat(inbox.id === thread.threadId && messages.every(row => row.threadId === inbox.id) &&
     new Set(messages.map(row => row.id)).size === messages.length, "Gmail returned inconsistent thread metadata");
@@ -88,12 +109,20 @@ export function boundMessages(inbox: typeof inboxThread.Type, thread: MailThread
     return data && data["message-id"] === thread.messageId && pair(data, thread.sender, thread.target);
   });
   requireThat(sent.length === 1, "No unique sent message matches the saved thread and recipient");
-  const matches: Candidate[] = [];
+  const matches = new Map<Candidate, string[] | undefined>();
+  const seen = new Set([thread.messageId]);
+  const ambiguous = new Set<string>();
   for (const item of messages) {
     const match = candidate(item, thread);
-    if (match) matches.push(match);
+    if (!match) continue;
+    const id = match.headers["message-id"];
+    if (S.is(messageId)(id)) {
+      if (seen.has(id)) ambiguous.add(id);
+      seen.add(id);
+    }
+    matches.set(match, references(match.headers));
   }
-  return matches;
+  return { matches, ambiguous };
 }
 
 function decode(data: string) {
@@ -153,7 +182,7 @@ function deliveryStatus(data: Headers, parts: string[], target: string) {
   return { headers: status, body: "Delivery " + status.action + " (" + status.status + ")" };
 }
 
-export function readReply(thread: MailThread, expected: Candidate, message: typeof fullMessage.Type) {
+function readReply(thread: MailThread, expected: Candidate, message: typeof fullMessage.Type) {
   const actual = candidate(message, thread);
   if (!actual || fingerprint(actual) !== fingerprint(expected)) return;
   const parts: string[] = [];
@@ -167,4 +196,56 @@ export function readReply(thread: MailThread, expected: Candidate, message: type
     ...(subject ? { subject } : {}),
   });
   if (decoded._tag === "Some") return decoded.value;
+}
+
+export async function readThread(
+  inbox: typeof inboxThread.Type, thread: MailThread, fetchMessage: (id: string) => Promise<typeof fullMessage.Type>,
+  onReview?: (entry: MailReview) => void,
+) {
+  const { matches, ambiguous } = boundMessages(inbox, thread);
+  const paths = new Map<string, string[]>();
+  if (!ambiguous.has(thread.messageId)) paths.set(thread.messageId, [thread.messageId]);
+  const replies: (typeof replyInput.Type)[] = [];
+  const review: string[] = [];
+  function skip(item: Candidate, reason: MailReview["reason"]) {
+    review.push(item.id);
+    onReview?.({ id: fingerprint([thread.sender, item.id]), actionDigest: thread.fingerprint, reason });
+  }
+  while (matches.size) {
+    const before = matches.size;
+    for (const [item, ids] of matches) {
+      const id = item.headers["message-id"];
+      const parent = ids?.at(-1);
+      const path = parent && paths.get(parent);
+      if (!ids || !path || !S.is(messageId)(id) || ambiguous.has(id) || !follows(ids, path)) continue;
+      matches.delete(item);
+      const reply = readReply(thread, item, await fetchMessage(item.id));
+      if (!reply) {
+        skip(item, "unreadable");
+        continue;
+      }
+      replies.push(reply);
+      if (!item.daemon) paths.set(id, [...path, id]);
+    }
+    if (matches.size === before) break;
+  }
+  if (onReview) {
+    for (const [item, ids] of matches) {
+      const id = item.headers["message-id"];
+      if (id === thread.messageId) {
+        skip(item, "invalid-ancestry");
+        continue;
+      }
+      const reply = readReply(thread, item, await fetchMessage(item.id));
+      if (!reply) {
+        skip(item, "unreadable");
+        continue;
+      }
+      const kind = classifyReply({ ...reply, channel: "email", text: reply.body });
+      const invalid = !ids || !S.is(messageId)(id) || ambiguous.has(id) || ambiguous.has(thread.messageId);
+      if (S.is(signal)(kind) && (kind !== "bounce" || item.daemon)) skip(item, kind);
+      else skip(item, invalid ? "invalid-ancestry" : "unresolved-parent");
+    }
+  }
+  return { replies, review };
 }

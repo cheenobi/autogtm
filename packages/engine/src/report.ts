@@ -18,6 +18,7 @@ export function attribute(tables: Tables, input: unknown, at: number) {
   }
   const action = tables.actions.get(event.actionId);
   requireThat(action.state.phase === "Confirmed", "Only confirmed actions can convert");
+  requireThat(!action.erased, "Cannot attach new evidence to an erased action");
   const monetary = ["sale", "refund", "commitment", "funded"].includes(event.event);
   requireThat(monetary === !!event.valueCents, "Provide positive cents only for monetary events");
   if (event.event === "refund") {

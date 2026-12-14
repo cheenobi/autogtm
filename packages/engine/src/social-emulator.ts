@@ -3,23 +3,8 @@ import { createServer, type IncomingMessage, type ServerResponse } from "node:ht
 import { randomBytes } from "node:crypto";
 import { Schema as S } from "effect";
 import { socialExamples } from "./social-input.ts";
+import { nextSocialId, socialSnapshot, socialState, type State } from "./social-snapshot.ts";
 import type { SocialChannel } from "./social-types.ts";
-
-type Upload = {
-  channel: "tiktok" | "youtube";
-  size: number;
-  key: string;
-  receipt: string;
-  id: string;
-  received: boolean;
-  privacy?: string;
-};
-type State = {
-  posts: Map<string, SocialChannel>;
-  containers: Set<string>;
-  uploads: Map<string, Upload>;
-  sequence: number;
-};
 
 function json(res: ServerResponse, data: object, code = 200) {
   res.writeHead(code, { "content-type": "application/json", "cache-control": "no-store" });
@@ -84,6 +69,9 @@ function query(state: State, channel: SocialChannel, url: URL, res: ServerRespon
   const fields = query.get("fields");
   const last = path.split("/").at(-1) ?? "";
   const { views, likes, comments, shares } = counts;
+  if (channel === "instagram" && path === "/v27.0/" + last && fields === "status_code" && state.reels.has(last)) {
+    return json(res, state.reels.status(last));
+  }
   if (channel === "instagram" && state.containers.has(last) && path === "/v27.0/" + last && fields === "status_code") {
     return json(res, { id: last, status_code: "FINISHED" });
   }
@@ -109,6 +97,9 @@ function query(state: State, channel: SocialChannel, url: URL, res: ServerRespon
     return json(res, { id, reactions: { summary: { total_count: likes } }, comments: { summary: { total_count: comments } }, shares: { count: shares } });
   }
   if (channel === "instagram") {
+    if (path === "/v27.0/" + id && fields === "id,owner,media_type,media_product_type,is_shared_to_feed,caption,timestamp") {
+      return json(res, state.reels.lookup(id));
+    }
     if (path === "/v27.0/" + id && fields === "id,owner") return json(res, { id, owner: { id: owner } });
     if (path === "/v27.0/" + id + "/insights" && query.get("metric") === "views,likes,comments,shares") {
       return json(res, { data: Object.entries(counts).map(([name, value]) => ({ name, period: "lifetime", values: [{ value }] })) });
@@ -125,7 +116,7 @@ function query(state: State, channel: SocialChannel, url: URL, res: ServerRespon
 
 function createPost(state: State, channel: SocialChannel, path: string, input: unknown, res: ServerResponse) {
   const owner = socialExamples[channel].accountId;
-  const id = String(++state.sequence);
+  const id = nextSocialId(state);
   if (channel === "x" && path === "/2/tweets") {
     const { text } = S.decodeUnknownSync(S.Struct({ text: words }))(input);
     state.posts.set(id, channel);
@@ -139,12 +130,18 @@ function createPost(state: State, channel: SocialChannel, path: string, input: u
   }
   if (channel === "instagram") {
     if (path === "/v27.0/" + owner + "/media") {
-      S.decodeUnknownSync(S.Struct({ image_url: words, caption: words }))(input);
+      if (input && typeof input === "object" && "media_type" in input) return json(res, state.reels.create(id, input));
+      S.decodeUnknownSync(S.Struct({ image_url: words, caption: words }), { onExcessProperty: "error" })(input);
       state.containers.add(id);
       return json(res, { id });
     }
     if (path === "/v27.0/" + owner + "/media_publish") {
-      const { creation_id } = S.decodeUnknownSync(S.Struct({ creation_id: words }))(input);
+      const { creation_id } = S.decodeUnknownSync(S.Struct({ creation_id: words }), { onExcessProperty: "error" })(input);
+      if (state.reels.has(creation_id)) {
+        const receipt = state.reels.publish(creation_id, id);
+        state.posts.set(id, channel);
+        return json(res, receipt);
+      }
       requireRequest(state.containers.delete(creation_id));
       state.posts.set(id, channel);
       return json(res, { id });
@@ -186,7 +183,7 @@ function tiktok(state: State, url: URL, input: unknown, res: ServerResponse) {
   const { source_info } = S.decodeUnknownSync(init)(input);
   const size = source_info.video_size;
   requireRequest(size === source_info.chunk_size && size >= 24 && size <= 16777216);
-  const session = String(++state.sequence);
+  const session = nextSocialId(state);
   const key = randomBytes(16).toString("hex");
   const publish_id = "v_inbox_file~v2." + session;
   state.uploads.set(session, { channel: "tiktok", id: "7400000000000" + session, receipt: "inbox:" + publish_id, key, size, received: false });
@@ -201,7 +198,7 @@ function startYouTube(state: State, url: URL, input: unknown, req: IncomingMessa
   const size = Number(req.headers["x-upload-content-length"]);
   requireRequest(req.headers["x-upload-content-type"] === "video/mp4" && Number.isSafeInteger(size) && size >= 24 && size <= 16777216);
   const key = randomBytes(16).toString("hex");
-  const id = String(++state.sequence).padStart(11, "y");
+  const id = nextSocialId(state).padStart(11, "y");
   state.uploads.set(key, { id, size, key, privacy: status.privacyStatus, channel: "youtube", received: false, receipt: "upload:" + id });
   res.writeHead(200, { location: url.origin + url.pathname + "?uploadType=resumable&upload_id=" + key });
   res.end();
@@ -254,8 +251,8 @@ async function handle(state: State, origin: string, req: IncomingMessage, res: S
   createPost(state, channel, url.pathname, input, res);
 }
 
-export async function startSocialEmulator(port = 0, sequence = 100000): Promise<{ origin: string; close: () => Promise<void> }> {
-  const state: State = { posts: new Map(), containers: new Set(), uploads: new Map(), sequence };
+export async function startSocialEmulator(port = 0, sequence = 100000, seed?: unknown, reelScenario: unknown = "success") {
+  const state = socialState(sequence, seed, reelScenario);
   let origin = "";
   const server = createServer({ requestTimeout: 10000, headersTimeout: 5000 }, (req, res) => {
     void handle(state, origin, req, res).catch(() => json(res, {}, 400));
@@ -271,5 +268,5 @@ export async function startSocialEmulator(port = 0, sequence = 100000): Promise<
     server.close(error => error ? reject(error) : resolve());
     server.closeAllConnections();
   });
-  return { origin, close };
+  return { origin, close, reels: () => state.reels.history(), snapshot: () => socialSnapshot(state) };
 }

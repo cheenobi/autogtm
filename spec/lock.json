@@ -302,6 +302,10 @@
         "265961685ce1",
         "0a8d951f1633"
       ],
+      "Story: Plan a launch from product evidence / Review changes to the brief and its sources": [
+        "2931c72529ec",
+        "5da25d344be8"
+      ],
       "## Story: Research markets and search visibility": [
         "f4f3abc2aee3"
       ],
@@ -309,9 +313,21 @@
         "bd535a056359",
         "ae90a3acf22e"
       ],
+      "Story: Research markets and search visibility / A real public read is an explicit action": [
+        "38b8da72fb6f",
+        "20e771fd35e7"
+      ],
       "Story: Research markets and search visibility / Compare observed answers and search results under the same conditions": [
         "2135fe56fc6c",
         "2df9bae41945"
+      ],
+      "Story: Research markets and search visibility / Shortlist companies from current first-party observations": [
+        "73ed786a8a60",
+        "87a2963fc156"
+      ],
+      "Story: Research markets and search visibility / Follow published bylines by topic": [
+        "829dfb590370",
+        "318acddc8ac7"
       ],
       "## Story: Rehearse channel actions in the browser": [
         "baa7b043d9b2"
@@ -328,6 +344,10 @@
         "77b2a79eeae0",
         "ad41893988bb"
       ],
+      "Story: Attribute responses and honor opt-outs / Retain opt-outs when a contact is forgotten": [
+        "66f0268706af",
+        "6109140efc25"
+      ],
       "## Story: Coordinate parallel agents": [
         "02521e1e72fc"
       ],
@@ -335,6 +355,14 @@
         "08965e9a29d2",
         "e220bc786eac",
         "f5e181538c13"
+      ],
+      "Story: Coordinate parallel agents / A connected assistant gets one narrow view": [
+        "faa040725e4f",
+        "587486db86cb"
+      ],
+      "Story: Coordinate parallel agents / An offered audience grants draft preparation only": [
+        "3a8c8d13f2f0",
+        "bf724b293d8c"
       ],
       "## Story: Qualify companies and manage introductions": [
         "10d2fa8c9f40"
@@ -363,6 +391,10 @@
         "c2a2489b540d",
         "6f9b2aabe283"
       ],
+      "Story: Review one exact action before release / Permission covers one route and a stated purpose": [
+        "52deb68ad8ef",
+        "1779351c0608"
+      ],
       "Story: Review one exact action before release / A mail draft cannot serve as proof of dispatch": [
         "bf048c99b268",
         "a3f50e6934bf"
@@ -386,6 +418,10 @@
       "Story: Measure acquisition and guard paid distribution / Count recipients once and reconcile actual spend": [
         "a0ff98dc2702",
         "8a5a9f0f0579"
+      ],
+      "Story: Measure acquisition and guard paid distribution / Authorize a bounded placement against verified claims": [
+        "2f08fc941a92",
+        "534abfe3e0d1"
       ],
       "## Story: Enrich a selected professional through Apollo": [
         "be4d85f3a3d3"
@@ -414,6 +450,14 @@
         "b050f9745264",
         "f3a56d3d0cd1"
       ],
+      "Story: Produce and track marketing videos / Preserve video and rights when adding sound": [
+        "bf02d4f04f86",
+        "75746fb40c84"
+      ],
+      "Story: Produce and track marketing videos / Compare observed video rates under matching conditions": [
+        "ae3260615258",
+        "ab3e99a47c95"
+      ],
       "## Story: Publish reviewed social content and reconcile delivery": [
         "22dcb990efab"
       ],
@@ -422,7 +466,7 @@
         "ef9b99bfe3f1"
       ],
       "Story: Publish reviewed social content and reconcile delivery / Dispatch only reviewed publications from a schedule": [
-        "0dbb8f828d8a",
+        "e73fd92012d3",
         "8f23769f10c4"
       ],
       "Story: Publish reviewed social content and reconcile delivery / Respond once to a verified comment on a confirmed publication": [

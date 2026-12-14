@@ -3,6 +3,7 @@
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { Schema as S } from "effect";
 import { chromium } from "playwright";
 import { beforeAll, expect, test } from "vitest";
 import { registerAsset } from "../src/assets.ts";
@@ -10,6 +11,7 @@ import { startCommunityEmulator, type CommunityPost } from "../src/community.ts"
 import { conversations } from "../src/conversations.ts";
 import { deliver, syncSocial } from "../src/delivery.ts";
 import { Workspace } from "../src/engine.ts";
+import { fingerprint as ledgerFingerprint } from "../src/ledger.ts";
 import { socialExamples, startSocialEmulator } from "../src/social.ts";
 
 const brief = {
@@ -195,6 +197,118 @@ test("a new stop observed at release suppresses linked CRM routes even after the
   } finally { await close(); }
 });
 
+// spec/engine/index.md, "Story: Freeze operations and separate product accounts"
+// spec/engine/index.md, "Story: Attribute responses and honor opt-outs"
+test("forget removes linked authors, cached revisions and reply copy while preserving delivery history and quotas", async () => {
+  const { api, run, workspace, database, service, post, account, limits, close } = await setup("instagram");
+  try {
+    run("advance", { milliseconds: 0 });
+    const followUp = { ...query, commentId: "108", text: "I left my sketchbook in the studio." };
+    const alias = { authorId: "7002", commentId: "109", text: "Is there room for my group?" };
+    const visitor = { authorId: "7003", commentId: "110", text: "Which entrance is open?" };
+    service.seed(post, [query, followUp, alias, visitor]);
+    const [question, cached, alternate, kept] = (await api.pull(parent)).comments;
+    run("contact", person);
+    const link = { ...parent, contactId: person.id, reviewer: "Member registrar", evidence: "Private membership details" };
+    for (const row of [question, alternate]) expect(api.link({ ...link, key: row.key }).suppressed).toBe(false);
+    run("contact", { ...person, id: "visitor", profiles: { email: "visitor@art.example" } });
+    api.link({ ...parent, key: kept.key, contactId: "visitor", reviewer: "Curator", evidence: "Visitor verified" });
+    workspace.create({ brief: { ...brief, id: "other" } });
+    workspace.run("other", "contact", person);
+
+    const sent = api.draft({ ...draft(question), text: "Ari, your table is ready." }).action;
+    const launch = { id: sent.packet.id, fingerprint: sent.fingerprint };
+    run("approve", { ...launch, reviewer: "Member host" });
+    const { action } = await api.release(launch);
+    expect(action.state.phase).toBe("Confirmed");
+    run("attribute", { id: "visit", actionId: launch.id, event: "signup", evidence: "Private sign-up record" });
+    const pending = api.draft({ ...draft(cached, "later"), text: "Ari, we found your sketchbook." }).action;
+    const approved = { id: pending.packet.id, fingerprint: pending.fingerprint };
+    run("approve", { ...approved, reviewer: "Member host" });
+    api.draft({ ...draft(alternate, "group"), text: "Ari, your group is welcome." });
+    service.seed(post, [query, { ...alias, authorId: "7004" }, visitor]);
+    expect((await api.pull(parent)).state).toBe("conflict");
+    expect(api.inbox(parent).comments.find(row => row.key === cached.key)).toMatchObject({ current: false });
+    const tables = workspace.tables(brief.id);
+    const claims = workspace.store.collection("workspace", "community-reservation", S.Json);
+    const claim = claims.get(question.key);
+    const usage = workspace.store.collection(brief.id, "community-usage", S.Json);
+    const reads = usage.list();
+    const publication = tables.actions.get(parent.postId);
+
+    expect(run("forget", { id: person.id })).toEqual({ erased: true });
+    expect(api.inbox(parent).comments).toMatchObject([{ ...visitor, current: true }]);
+    expect(workspace.store.collection(brief.id, "community-comment", S.Json).list()).toMatchObject([{ comment: visitor }]);
+    expect(workspace.store.collection(brief.id, "community-link", S.Json).list()).toMatchObject([{ contactId: "visitor" }]);
+    expect(workspace.store.collection(brief.id, "community-page", S.Json).get(parent.postId)).toMatchObject({ keys: [kept.key] });
+    expect(workspace.run("other", "contacts")).toMatchObject([{ id: person.id, name: person.name, suppressed: true }]);
+    expect(run("contacts")).toMatchObject([{ id: "visitor", suppressed: false }]);
+    for (const row of [question, alternate]) {
+      const author = ledgerFingerprint([post.channel, post.accountId, row.authorId]);
+      expect(tables.suppressed.find(ledgerFingerprint("$community:" + author))).toBeDefined();
+    }
+    expect(tables.actions.get(parent.postId)).toEqual(publication);
+    expect(claims.get(question.key)).toEqual(claim);
+    expect(usage.list()).toEqual(reads);
+    expect(run("action", { id: launch.id })).toMatchObject({
+      state: action.state, fingerprint: launch.fingerprint, receiptHash: ledgerFingerprint(action.receipt),
+      reservedAt: action.reservedAt, verifiedAt: action.verifiedAt, packet: { community: { key: question.key } },
+    });
+    for (const id of [launch.id, approved.id, "group"]) {
+      const erased = run("action", { id });
+      expect(erased).toMatchObject({ erased: true, packet: { id, target: "withheld", body: "withheld", source: "withheld" } });
+      for (const field of ["receipt", "result", "reviewedBy", "pendingReceipt"]) expect(erased).not.toHaveProperty(field);
+    }
+    expect(run("status")).toMatchObject({ totals: { sent: 0, acquisitions: 1 }, outcomes: [{ id: "visit", evidence: "withheld" }] });
+    await expect(api.release(approved)).rejects.toThrow("exact approval");
+    await expect(api.release(launch)).rejects.toThrow("exact approval");
+    expect(() => api.link({ ...link, key: question.key, contactId: "visitor" })).toThrow("Unknown community-comment");
+
+    const second = new Workspace(database);
+    try {
+      expect(second.store.verify()).toEqual(workspace.store.verify());
+      const reopened = conversations(second, brief.id, service);
+      service.seed(post, [{ ...query, text: "Edited after erasure" }, { ...followUp, authorId: "7005" },
+        { ...alias, commentId: "111" }, visitor]);
+      expect(await reopened.pull(parent)).toMatchObject({ changed: 0, state: "complete", comments: [{ ...visitor, eligible: true }] });
+      service.seed(post, [{ ...alias, commentId: "111", authorId: "7006" }, visitor]);
+      expect(await reopened.pull(parent)).toMatchObject({ changed: 0, comments: [{ ...visitor, eligible: true }] });
+      expect(() => reopened.draft(draft(cached, "retry"))).toThrow("Unknown community-comment");
+      expect(() => reopened.draft(draft(kept, launch.id))).toThrow("already used");
+      const fresh = reopened.draft(draft(kept, "welcome")).action;
+      const release = { id: fresh.packet.id, fingerprint: fresh.fingerprint };
+      run("approve", { ...release, reviewer: "Curator" });
+      run("limits", { ...limits, sends: 1 });
+      await expect(reopened.release(release)).rejects.toThrow("quota");
+      run("limits", limits);
+      run("account", { ...account, dailyCap: 2 });
+      await expect(reopened.release(release)).rejects.toThrow("quota");
+      expect(service.replies()).toHaveLength(1);
+    } finally { second.close(); }
+  } finally { await close(); }
+});
+
+// spec/engine/index.md, "Story: Review one exact action before release"
+// spec/engine/index.md, "Story: Freeze operations and separate product accounts"
+test("forget during the provider refresh prevents reservation and a stale page cannot restore the author", async () => {
+  const { api, run, service, close } = await setup("youtube");
+  try {
+    await api.seed(parent);
+    const [question, refusal] = (await api.pull(parent)).comments;
+    run("contact", person);
+    api.link({ ...parent, key: question.key, contactId: person.id, reviewer: "Curator", evidence: "Verified account" });
+    const { action } = api.draft(draft(question));
+    const launch = { id: action.packet.id, fingerprint: action.fingerprint };
+    run("approve", { ...launch, reviewer: "Curator" });
+    const releasing = api.release(launch);
+    expect(api.inbox(parent).state).toBe("pending");
+    expect(run("forget", { id: person.id })).toEqual({ erased: true });
+    expect(await releasing).toMatchObject({ action: { erased: true, state: { attempts: 0 } }, outcome: { state: "rejected" } });
+    expect((await api.pull(parent)).comments).toMatchObject([{ key: refusal.key, blocked: true }]);
+    expect(service.replies()).toHaveLength(0);
+  } finally { await close(); }
+});
+
 test("a changed comment, a missing page, identity conflicts and incomplete pages prevent posting", async () => {
   const { api, run, service, post, close } = await setup("instagram");
   try {
@@ -268,6 +382,7 @@ test("checks read and send limits, transport, account and workspace status befor
 });
 
 // spec/engine/index.md, "Story: Review one exact action before release"
+// spec/engine/index.md, "Story: Freeze operations and separate product accounts"
 test("racing agents cannot repeat a reply and a reused provider receipt stays uncertain until reconciliation", async () => {
   const { workspace, api, run, service, post, close } = await setup("instagram");
   const restarted = await startCommunityEmulator();
@@ -293,8 +408,23 @@ test("racing agents cannot repeat a reply and a reused provider receipt stays un
     expect(restarted.replies()[0].id).toBe(service.replies()[0].id);
     await expect(next.release(args)).rejects.toThrow("exact approval");
     expect(() => next.draft(draft(other, "retry"))).toThrow("already answered");
+    run("contact", person);
+    next.link({ ...parent, key: other.key, contactId: person.id, reviewer: "Editor", evidence: "Verified member" });
+    const before = workspace.store.verify();
+    expect(() => run("forget", { id: person.id })).toThrow("Reconcile pending actions");
+    expect(workspace.store.verify()).toEqual(before);
+    expect(run("contacts")).toMatchObject([{ id: person.id, suppressed: false }]);
+    expect(next.inbox(parent).comments[0]).toMatchObject({ key: other.key, phase: "Uncertain", blocked: false });
+    run("contact", { ...person, id: "first", profiles: { email: "first@art.example" } });
+    api.link({ ...parent, key: question.key, contactId: "first", reviewer: "Curator", evidence: "Verified first visitor" });
+    expect(run("forget", { id: "first" })).toEqual({ erased: true });
+    expect(() => run("reconcile", { id: args.id, outcome: "confirmed", evidence: service.replies()[0].id, reviewer: "Editor" }))
+      .toThrow("Receipt already attributed");
     expect(run("reconcile", { id: args.id, outcome: "confirmed", evidence: "Distinct confirmation from operator", reviewer: "Editor" }))
       .toMatchObject({ state: { phase: "Confirmed", attempts: 1 } });
+    expect(run("forget", { id: person.id })).toEqual({ erased: true });
+    expect((await next.pull(parent)).comments).toEqual([]);
+    await expect(next.release(args)).rejects.toThrow("exact approval");
     expect(restarted.replies()).toHaveLength(1);
   } finally {
     await restarted.close();

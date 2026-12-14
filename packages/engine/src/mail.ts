@@ -6,7 +6,7 @@ import { Schema as S } from "effect";
 import { requireThat } from "./ledger.ts";
 import { emulatorConnection } from "./mail-emulator.ts";
 import { checkedDraft, mailbox, providerId, reviewed, threadSchema, type MailDraft, type MailThread } from "./mail-mime.ts";
-import { boundMessages, fullMessage, inboxThread, readReply } from "./mail-replies.ts";
+import { fullMessage, inboxThread, readThread, type MailReview } from "./mail-replies.ts";
 import type { Action, replyInput } from "./records.ts";
 
 export { startMailEmulator } from "./mail-emulator.ts";
@@ -57,15 +57,20 @@ async function json<T>(response: IncomingMessage, schema: S.Decoder<T>) {
   return S.decodeUnknownSync(schema)(data);
 }
 
+export function checkMailCredential(live: boolean) {
+  const token = live ? process.env.AUTOGTM_GMAIL_TOKEN : "rehearsal-gmail";
+  if (!token || token.length > 8192 || !/^[A-Za-z0-9._~+/-]+=*$/.test(token)) {
+    throw new MailError("takeover", "Configure a valid AUTOGTM_GMAIL_TOKEN access token");
+  }
+  return token;
+}
+
 async function verified(sender: string, transport: MailTransport) {
   const { origin, createConnection } = endpoint(transport);
   const base = origin + "/gmail/v1/users/me/";
   requireThat(mailbox(sender), "Expected a single Gmail sender");
   const live = transport === "gmail";
-  const token = live ? process.env.AUTOGTM_GMAIL_TOKEN : "rehearsal-gmail";
-  if (!token || token.length > 8192 || !/^[A-Za-z0-9._~+/-]+=*$/.test(token)) {
-    throw new MailError("takeover", "Configure a valid AUTOGTM_GMAIL_TOKEN access token");
-  }
+  const token = checkMailCredential(live);
   const signal = AbortSignal.timeout(live ? 30_000 : 5000);
   async function request<T>(schema: S.Decoder<T>, resource: string | { raw: string; threadId?: string }) {
     const body = typeof resource === "string" ? undefined : JSON.stringify({ message: resource });
@@ -121,7 +126,9 @@ export async function createGmailDraft(action: Action, draft: MailDraft, transpo
 }
 
 // spec/engine/index.md, "Story: Attribute responses and honor opt-outs"
-export async function readGmailReplies(action: Action, saved: MailThread, transport: MailTransport) {
+export async function readGmailReplies(
+  action: Action, saved: MailThread, transport: MailTransport, onReview?: (entry: MailReview) => void,
+) {
   requireThat(transport !== "gmail" || !action.packet.scenario, "A rehearsal cannot read live replies");
   requireThat(action.state.phase === "Confirmed" && action.receipt, "Reconcile the actual sent mail before reading replies");
   const identity = reviewed(action);
@@ -132,13 +139,5 @@ export async function readGmailReplies(action: Action, saved: MailThread, transp
   const binding = thread.value;
   const request = await verified(binding.sender, transport);
   const metadata = await request(inboxThread, "threads/" + binding.threadId + "?format=metadata");
-  const replies: MailReply[] = [];
-  const review: string[] = [];
-  for (const candidate of boundMessages(metadata, binding)) {
-    const full = await request(fullMessage, "messages/" + candidate.id + "?format=full");
-    const reply = readReply(binding, candidate, full);
-    if (reply) replies.push(reply);
-    else review.push(candidate.id);
-  }
-  return { replies, review };
+  return readThread(metadata, binding, id => request(fullMessage, "messages/" + id + "?format=full"), onReview);
 }

@@ -6,13 +6,13 @@ import { Schema as S } from "effect";
 import { expect, onTestFinished, test } from "vitest";
 import { registerAsset } from "../src/assets.ts";
 import { openRehearsal } from "../src/browser.ts";
-import { deliver, syncSocial } from "../src/delivery.ts";
+import { deliver, finishUpload, syncSocial } from "../src/delivery.ts";
 import { reserve, settle } from "../src/dispatch.ts";
 import { Workspace } from "../src/engine.ts";
 import { parse } from "../src/ledger.ts";
 import { accountInput, brief, draft, limits, prospect } from "../src/records.ts";
 import { runDue, schedule } from "../src/schedule.ts";
-import { socialExamples, startSocialEmulator } from "../src/social.ts";
+import { reelExample, socialExamples, startSocialEmulator } from "../src/social.ts";
 import { motionExamples } from "../src/vertical.ts";
 
 const load = (name:string):unknown => JSON.parse(readFileSync(new URL("../../../examples/launch/" + name + ".json", import.meta.url),"utf8"));
@@ -368,4 +368,122 @@ test("permission is a separate review with immutable prior routes and an opt-out
   expect(reviewNow).toThrow("Suppressed");
   run("forget",{id:bob.id});
   expect(tables.permissions.find(bob.id)).toBeUndefined();
+});
+
+// spec/engine/index.md, "Story: Publish reviewed social content and reconcile delivery"
+// spec/engine/index.md, "Story: Rehearse channel actions in the browser"
+test("two preapproved posts get distinct stable receipts and can be measured in a reopened rehearsal", async () => {
+  const file = join(folder(),"workspace.sqlite");
+  const { w,run,approve,tables } = setup(file);
+  run("account",{...account,id:"social",channel:"x",sender:"studio",providerId:socialExamples.x.accountId});
+  const common = { ...post, provider:true, dueAt:w.now() };
+  const items = [approve({...common,id:"morning"}),approve({...common,id:"evening",body:"Evening walk."})];
+  expect(await runDue(w,id,{items})).toMatchObject({results:[{status:"Confirmed"},{status:"Confirmed"}]});
+  expect(tables.actions.get("morning").receipt).not.toBe(tables.actions.get("evening").receipt);
+  const next = new Workspace(file);
+  try {
+    next.run(id,"advance",{milliseconds:500});
+    next.run(id,"lockdown",{reason:"Pause outreach",reviewer});
+    for (const item of items) expect(await syncSocial(next,id,{id:item.id})).toMatchObject({likes:7});
+    expect(next.tables(id).samples.list()).toHaveLength(4);
+  } finally { next.close(); }
+});
+
+// spec/engine/index.md, "Story: Rehearse channel actions in the browser"
+// spec/engine/index.md, "Story: Produce and track marketing videos"
+test.each(["youtube","tiktok"] as const)("restores a private %s upload across workspaces without resubmission", async channel => {
+  const file = join(folder(),"workspace.sqlite");
+  const { w,run,approve } = setup(file);
+  const path = join(folder(),"media.mp4");
+  const example = socialExamples[channel];
+  writeFileSync(path,Buffer.from(example.videoBase64,"base64"));
+  run("account",{...account,id:"social",channel,sender:"studio",providerId:example.accountId});
+  registerAsset(w,id,{id:"cut",path,description:"Trailer"});
+  for (const step of [{stage:"VideoScript"},{stage:"VideoVoiceRender",safetyLintPass:true},{stage:"VideoQa",qaApproved:true}]) {
+    run("asset-review",{id:"cut",evidence:"Checked",...step});
+  }
+  const item = approve({...post,channel,asset:"cut",provider:true,...(channel === "youtube"
+    ? {subject:"Trailer",madeForKids:false,privacy:"public",synthetic:false} : {target:"creator-inbox"})});
+  const result = await deliver(w,id,{...item,path});
+  expect(result.action.state.phase).toBe("Uncertain");
+  const next = new Workspace(file);
+  try {
+    await expect(syncSocial(next,id,{id:item.id})).rejects.toThrow();
+    expect(await finishUpload(next,id,{id:item.id})).toMatchObject({views:83});
+    expect(next.tables(id).actions.get(item.id).state).toMatchObject({phase:"Confirmed",attempts:1});
+    await expect(finishUpload(next,id,{id:item.id})).rejects.toThrow();
+    await expect(deliver(w,id,{...item,path})).rejects.toThrow();
+  } finally { next.close(); }
+});
+
+// spec/engine/index.md, "Story: Review one exact action before release"
+// spec/engine/index.md, "Story: Qualify companies and manage introductions"
+test("an email or investor introduction cannot silently become text permission", () => {
+  const { w,run,approve,tables } = setup();
+  run("account",{...account,id:"sms",channel:"sms",sender:"+12025550101"});
+  const sms = { ...message,channel:"sms",accountId:"sms",body:"Pilot. Reply STOP." };
+  delete sms.subject;
+  run("contact",{...bob,profiles:{...bob.profiles,sms:"+12025550112"}});
+  expect(() => run("draft",{...sms,contactId:"bob"})).toThrow("permission");
+  run("contact",{...bob,id:"intro",profiles:{sms:"+12025550113"},basis:"intro",introduction:"Met in person"});
+  expect(() => run("draft",{...sms,contactId:"intro"})).toThrow("permission");
+  const scope = {channel:"sms",campaign:sms.campaign,expiresAt:w.now()+60000};
+  const item = {...sms,contactId:"sam"};
+  run("contact",{...bob,id:"sam",scope,profiles:{sms:"+12025550114"}});
+  expect(() => run("draft",{...item,campaign:"other"})).toThrow("permission");
+  const release = approve(item);
+  run("advance",{milliseconds:120000});
+  expect(() => w.store.transaction(() => reserve(tables,id,item.id,w.now(),release.fingerprint))).toThrow("permission");
+});
+
+// spec/engine/index.md, "Story: Plan a launch from product evidence"
+// spec/engine/index.md, "Story: Research markets and search visibility"
+test("only an exact reviewed brief can add record references and old approvals cannot cross revisions", async () => {
+  const { w,run,approve } = setup();
+  const saved = approve(message);
+  const brief = {...w.tables(id).products.get(id).brief, evidence:["https://field-notes.example/pilot","record:interview"]};
+  const amendment = {brief,reason:"Store the interview reference"};
+  const proof = {claim:"A venue gave feedback",url:"record:interview",observedOn:"2026-01-01",note:"Verified notes",reviewer};
+  expect(() => run("attest",proof)).toThrow();
+  const {preview} = S.decodeUnknownSync(S.Struct({preview:S.String}))(run("brief-review",amendment));
+  expect(() => run("brief-review",{...amendment,reviewer,preview,reason:"Unrelated change"})).toThrow();
+  expect(() => run("brief-review",{...amendment,brief:{...brief,id:"other"}})).toThrow("identity");
+  expect(run("brief-review",{...amendment,reviewer,preview})).toMatchObject({revision:1,committed:true,staleActions:[message.id]});
+  expect(run("brief-history")).toHaveLength(2);
+  expect(run("attest",proof)).toMatchObject(proof);
+  expect(() => w.store.transaction(() => reserve(w.tables(id),id,message.id,w.now(),saved.fingerprint))).toThrow("brief changed");
+  await expect(w.research(id,{urls:["https://www.iana.org/"]})).rejects.toThrow();
+  expect(w.tables(id).research.list()).toEqual([]);
+});
+
+// spec/engine/index.md, "Story: Publish reviewed social content and reconcile delivery"
+// spec/engine/index.md, "Story: Produce and track marketing videos"
+test("binds an Instagram Reel to reviewed video bytes through publication, restart and measurement", async () => {
+  const file = join(folder(),"workspace.sqlite");
+  const {w,run,approve,tables} = setup(file);
+  run("account",{...account,id:"social",channel:"instagram",sender:"studio",providerId:reelExample.accountId});
+  const path = join(folder(),"media.mp4");
+  const bytes = Buffer.from(reelExample.videoBase64,"base64");
+  writeFileSync(path,bytes);
+  const asset = registerAsset(w,id,{id:"cut",path,description:"Morning walk"});
+  for (const step of [{stage:"VideoScript"},{stage:"VideoVoiceRender",safetyLintPass:true},{stage:"VideoQa",qaApproved:true}]) {
+    run("asset-review",{id:"cut",evidence:"Checked",...step});
+  }
+  const input = {...post,channel:"instagram",asset:"cut",provider:true,videoUrl:reelExample.videoUrl};
+  expect(() => run("draft",{...input,videoUrl:"https://media.example.com/other.mp4"})).toThrow("Reel digest");
+  const release = approve(input);
+  writeFileSync(path,Buffer.concat([bytes,Buffer.from([0])]));
+  await expect(deliver(w,id,{...release,path})).rejects.toThrow("Reel differs");
+  expect(tables.actions.get(input.id).state.phase).toBe("Approved");
+  writeFileSync(path,bytes);
+  expect(await deliver(w,id,{...release,path})).toMatchObject({
+    action:{state:{phase:"Confirmed"},packet:{assetHash:asset.digest}},stats:{views:83,likes:7}
+  });
+  const next = new Workspace(file);
+  try {
+    next.run(id,"advance",{milliseconds:800});
+    expect(await syncSocial(next,id,{id:input.id})).toMatchObject({views:83,likes:7});
+    expect(next.tables(id).samples.list()).toHaveLength(2);
+    expect(next.run(id,"status")).toMatchObject({videos:[{label:"cut",channel:"instagram",views:83}]});
+  } finally { next.close(); }
 });

@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Schema as S } from "effect";
 import { expect, test } from "vitest";
+import { session } from "../src/assistant-tools.ts";
 import { deliver } from "../src/delivery.ts";
 import { Workspace } from "../src/engine.ts";
 import { planLaunch, type TaskReport } from "../src/strategy.ts";
@@ -389,4 +390,63 @@ test("a changed attestation blocks both approval and release of an already appro
         .toMatchObject({ state: { phase: "Cancelled", attempts: 0 } });
     }
   } finally { workspace.close(); }
+});
+
+// spec/engine/index.md, "Story: Coordinate parallel agents"
+// spec/engine/index.md, "Story: Prepare a paced campaign from sourced agent work"
+test("a connected assistant can only draft an unexpired locally selected audience and sees no contacts", () => {
+  const w = new Workspace(":memory:");
+  try {
+    const {run,complete,contact} = setup(w);
+    run("advance",{milliseconds:0});
+    complete();
+    run("account",account);
+    contact("ana");
+    const { preview } = decode(run("campaign-preview",request));
+    const data = { preview, reviewer:"Owner", input:request };
+    const client = session(w,brief.id);
+    client({jsonrpc:"2.0",id:1,method:"initialize",params:{protocolVersion:"2025-11-25",capabilities:{},clientInfo:{name:"Tool test",version:"1"}}});
+    client({jsonrpc:"2.0",method:"notifications/initialized"});
+    const call = (name:string,args:unknown = {}) => client({jsonrpc:"2.0",id:5,method:"tools/call",params:{name,arguments:args}});
+    const select = () => S.decodeUnknownSync(S.Struct({offerId:S.String}))(run("assistant-offer",data));
+    expect(() => run("assistant-offer",{...data,preview:"tampered"})).toThrow();
+    const old = select();
+    expect(JSON.stringify(call("gtm_campaigns"))).toContain(old.offerId);
+    run("assistant-withdraw",old);
+    expect(call("gtm_prepare_drafts",old)).toMatchObject({result:{isError:true}});
+    const selection = select();
+    expect(call("gtm_prepare_drafts",{...selection,recipient:"fake"})).toMatchObject({error:{code:-32602}});
+    const prepared = call("gtm_prepare_drafts",selection);
+    expect(JSON.stringify(prepared)).toContain("prepared");
+    expect(JSON.stringify(prepared)).not.toContain("ana@west.example");
+    expect(call("gtm_prepare_drafts",selection)).toEqual(prepared);
+    expect(w.tables(brief.id).actions.list().map(row => row.state)).toEqual([{phase:"Draft",attempts:0}]);
+    run("advance",{milliseconds:3_600_001});
+    expect(call("gtm_prepare_drafts",selection)).toMatchObject({result:{isError:true}});
+    expect(run("assistant-offers")).toEqual([]);
+  } finally { w.close(); }
+});
+
+// spec/engine/index.md, "Story: Research markets and search visibility"
+test("refreshing an unchanged publication preserves dated citations but losing the fact blocks release", async () => {
+  const w = new Workspace(":memory:");
+  try {
+    const { run,complete,contact } = setup(w);
+    const doc = {url:"https://venue.example/visit",html:"<title>Visitor program</title><p>Walks available</p>"};
+    const [page] = await w.research(brief.id,doc);
+    const source = {id:"walks",url:doc.url,observedOn:date(page.at),claim:page.facts[0]};
+    complete(source);
+    run("account",account);
+    contact("ana");
+    const first = decode(run("campaign-preview",request));
+    run("campaign-draft",{...request,preview:first.preview});
+    const id = first.eligible[0].packet.id;
+    const { fingerprint } = w.tables(brief.id).actions.get(id);
+    run("advance",{milliseconds:86_400_000});
+    await w.research(brief.id,doc);
+    expect(run("research-history",{url:doc.url})).toHaveLength(2);
+    expect(run("approve",{id,fingerprint,reviewer:"Ari"})).toMatchObject({state:{phase:"Approved"}});
+    await w.research(brief.id,{...doc,html:"<title>Closed</title>"});
+    await expect(deliver(w,brief.id,{id,fingerprint,intent:"rehearse"})).rejects.toThrow("Campaign evidence changed");
+  } finally { w.close(); }
 });

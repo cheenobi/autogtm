@@ -32,9 +32,96 @@ const snapshot = S.Struct({
   token: id, transport: label, at: amount, state: S.Literals(["pending", "failed", "partial", "complete", "conflict"]),
   keys: S.Array(id), hasMore: S.Boolean,
 });
+const cachedComment = S.Struct({
+  postId: id, comment: observation, conflict: S.Boolean, observedAt: amount, revisions: amount,
+  priorAuthors: S.optionalKey(S.Array(id)),
+});
+const authorLink = S.Struct({ contactId: id, reviewer: label, evidenceDigest: id, identity: id, at: amount });
+const reservation = S.Struct({
+  productId: id, postId: id, actionId: id, author: id, digest: id, fingerprint: id, at: amount,
+});
+const tombstone = S.Struct({ at: amount });
 const author = ({ post, authorId }: CommunityComment) => fingerprint([post.channel, post.accountId, authorId]);
-const route = (row: CommunityComment) => ({ "$community": author(row) });
+const authorRoute = (key: string) => ({ "$community": key });
+const route = (row: CommunityComment) => authorRoute(author(row));
 const privateRequest = /\b(?:dms?|pms?|direct messag(?:e|es|ing)|private messag(?:e|es|ing)|(?:text|message|call|email|contact|inbox) (?:me|us)|privately|phone number|whatsapp|telegram)\b|(?:\d[\s+().-]*){7}/iu;
+
+function communityTables({ store }: Workspace, productId: string) {
+  return {
+    comments: store.collection(productId, "community-comment", cachedComment),
+    pages: store.collection(productId, "community-page", snapshot),
+    links: store.collection(productId, "community-link", authorLink),
+    redactions: store.collection(productId, "community-redaction", tombstone),
+    claims: store.collection("workspace", "community-reservation", reservation),
+  };
+}
+
+// spec/engine/index.md, "Story: Freeze operations and separate product accounts"
+// spec/engine/index.md, "Story: Attribute responses and honor opt-outs"
+export function forgetCommunity(workspace: Workspace, productId: string, contactId: string, at: number): void {
+  const tables = workspace.tables(productId);
+  const { comments, pages, links, redactions, claims } = communityTables(workspace, productId);
+  if (!links.list().some(link => link.contactId === contactId)) return;
+  const linked = new Set(workspace.store.activity(productId).filter(row => row.collection === "community-link")
+    .map(row => parse(id, row.key)));
+  const authors = new Set([...linked].filter(key => links.find(key)?.contactId === contactId));
+
+  const keys = new Set<string>();
+  const posts = new Set<string>();
+  for (const row of comments.list()) {
+    if (authors.has(author(row.comment)) || row.priorAuthors?.some(key => authors.has(key))) {
+      keys.add(row.comment.key);
+      posts.add(row.postId);
+    }
+  }
+  const actions = tables.actions.list();
+  for (const { packet } of actions) {
+    const key = packet.community?.key;
+    if (!key || keys.has(key)) continue;
+    const claim = claims.find(key);
+    if (claim?.productId === productId && authors.has(claim.author)) {
+      keys.add(key);
+      posts.add(claim.postId);
+    }
+  }
+  const related = actions.filter(row => row.packet.community && keys.has(row.packet.community.key));
+  requireThat(!related.some(reserved), "Reconcile pending actions before erasing");
+
+  for (const key of authors) {
+    const profiles = authorRoute(key);
+    if (!isSuppressed(tables, profiles)) block(tables, profiles, at, "erased");
+    links.erase(key, at);
+    redactions.put(key, { at }, at, "community author erased");
+  }
+  for (const key of keys) {
+    comments.erase(key, at);
+    redactions.put(key, { at }, at, "community comment erased");
+  }
+  for (const postId of posts) {
+    const page = pages.find(postId);
+    if (!page) continue;
+    const remaining = page.keys.filter(key => !keys.has(key));
+    if (remaining.length !== page.keys.length) pages.put(postId, { ...page, keys: remaining }, at, "community page redacted");
+  }
+  for (const action of related) {
+    const { packet, state, created, reservedAt, verifiedAt } = action;
+    const receiptHash = action.receipt ? fingerprint(action.receipt) : action.receiptHash;
+    tables.actions.put(packet.id, {
+      erased: true, state, created, fingerprint: action.fingerprint,
+      ...(reservedAt !== undefined ? { reservedAt } : {}), ...(verifiedAt !== undefined ? { verifiedAt } : {}),
+      ...(receiptHash ? { receiptHash } : {}),
+      packet: {
+        id: packet.id, productId, accountId: packet.accountId, accountHash: packet.accountHash,
+        channel: packet.channel, campaign: packet.campaign, kind: packet.kind, community: packet.community,
+        sender: "withheld", body: "withheld", source: "withheld", target: "withheld",
+      },
+    }, at, "community reply erased");
+  }
+  const replies = new Set(related.map(row => row.packet.id));
+  for (const result of tables.results.list()) {
+    if (replies.has(result.actionId)) tables.results.put(result.id, { ...result, evidence: "withheld" }, at, "erased attribution evidence");
+  }
+}
 
 export function conversations(workspace: Workspace, productId: string, transport: CommunityTransport) {
   const { store } = workspace;
@@ -43,17 +130,8 @@ export function conversations(workspace: Workspace, productId: string, transport
   requireThat((origin || transport === "live") && !!origin === workspace.simulated, "Select the workspace's community transport");
   const endpoint = origin ?? "live";
   const service = origin ? { origin } : "live";
-  const comments = store.collection(productId, "community-comment", S.Struct({
-    postId: id, comment: observation, conflict: S.Boolean, observedAt: amount, revisions: amount,
-  }));
-  const pages = store.collection(productId, "community-page", snapshot);
+  const { comments, pages, links, redactions, claims } = communityTables(workspace, productId);
   const reads = store.collection(productId, "community-usage", S.Struct({ pages: amount }));
-  const links = store.collection(productId, "community-link", S.Struct({
-    contactId: id, reviewer: label, evidenceDigest: id, identity: id, at: amount,
-  }));
-  const claims = store.collection("workspace", "community-reservation", S.Struct({
-    productId: id, postId: id, actionId: id, author: id, digest: id, fingerprint: id, at: amount,
-  }));
 
   function publication(postId: string, checkHealth: boolean) {
     const parent = tables.actions.get(postId);
@@ -109,25 +187,35 @@ export function conversations(workspace: Workspace, productId: string, transport
     requireThat(current.token === token && current.state === "pending", "Expired community observation");
     const { post } = publication(postId, false);
     let changed = 0, conflict = false, stopped = false;
+    const keys: string[] = [];
     for (const row of page.comments) {
       requireThat(fingerprint(row.post) === fingerprint(post), "Comment belongs to another publication");
-      const prior = comments.find(row.key);
-      const ambiguous = !!prior && (prior.conflict || prior.postId !== postId || prior.comment.authorId !== row.authorId ||
-        prior.comment.threadId !== row.threadId);
-      conflict ||= ambiguous;
       if (row.suppressed || suppress(row.kind)) {
         if (!isSuppressed(tables, route(row))) block(tables, route(row), at, "public refusal");
         stopped = true;
       }
+      if (redactions.find(row.key)) continue;
+      if (redactions.find(author(row))) {
+        redactions.put(row.key, { at }, at, "community comment erased");
+        continue;
+      }
+      keys.push(row.key);
+      const prior = comments.find(row.key);
+      const ambiguous = !!prior && (prior.conflict || prior.postId !== postId || prior.comment.authorId !== row.authorId ||
+        prior.comment.threadId !== row.threadId);
+      conflict ||= ambiguous;
       if (!prior || fingerprint(prior.comment) !== fingerprint(row) || prior.conflict !== ambiguous) {
+        const priorAuthors = new Set(prior?.priorAuthors);
+        if (prior && prior.comment.authorId !== row.authorId) priorAuthors.add(author(prior.comment));
         comments.put(row.key, { postId, comment: row, observedAt: at, conflict: ambiguous,
+          ...(priorAuthors.size ? { priorAuthors: [...priorAuthors] } : {}),
           revisions: (prior?.revisions ?? 0) + (prior?.comment.digest === row.digest ? 0 : 1) }, at, "community observation");
         changed++;
       }
     }
     if (stopped) workspace.purge(at);
     const state = conflict ? "conflict" : page.hasMore ? "partial" : "complete";
-    pages.put(postId, { ...current, at, state, keys: page.comments.map(row => row.key), hasMore: page.hasMore }, at, "community page ingested");
+    pages.put(postId, { ...current, at, state, keys, hasMore: page.hasMore }, at, "community page ingested");
     return changed;
   }
 

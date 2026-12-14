@@ -1,11 +1,14 @@
 import { Schema as S } from "effect";
-import { hasEvidence, launchReady } from "../gen/engine.ts";
+import { hasEvidence, launchReady, mayInspect } from "../gen/engine.ts";
+import { assistantCampaigns } from "./assistant-outreach.ts";
 import { attest, queue } from "./agents.ts";
+import { reviewBrief, revisionHash, verifyReferences } from "./revisions.ts";
+import { forgetCommunity } from "./conversations.ts";
 import { campaign } from "./campaign.ts";
 import { reviewAsset } from "./assets.ts";
 import { campaignHealth, campaignOutcome, campaignOutcomeClaim } from "./spending.ts";
 import { active, enroll, lease, operator } from "./authority.ts";
-import { addContact, block, isSuppressed, receive, reviewContact, sourceUrl, stopContact } from "./contacts.ts";
+import { addContact, block, canonical, isSuppressed, receive, reviewContact, sourceUrl, stopContact } from "./contacts.ts";
 import { approve, propose, reserved, settle } from "./dispatch.ts";
 import { enrichment } from "./enrichment.ts";
 import { fingerprint, Ledger, parse, requireThat } from "./ledger.ts";
@@ -59,6 +62,7 @@ export class Workspace {
     return this.store.transaction(() => {
       requireThat(!tables.products.find(info.id), "Product already exists");
       const created = this.now();
+      verifyReferences(info,created);
       const product = tables.products.put(info.id, { brief: info, limits: input.limits ?? defaults, paused: false, created, version }, created, "planned");
       return { product, tasks: tasks.length };
     });
@@ -84,9 +88,9 @@ export class Workspace {
   // spec/engine/index.md, "Story: Research markets and search visibility"
   async research(productId: string, value: unknown) {
     const tables = this.tables(productId);
-    const input = parse(S.Union([S.Struct({ urls: S.mutable(S.Array(label)).check(S.isMinLength(1), S.isMaxLength(20)) }),
+    const input = parse(S.Union([S.Struct({ intent:S.Literal("public-read"), urls: S.mutable(S.Array(label)).check(S.isMinLength(1), S.isMaxLength(20)) }),
       S.Struct({ url: label, html: S.NonEmptyString.check(S.isMaxLength(2_000_000)) })]), value);
-    requireThat(active(tables, productId), "Research paused");
+    requireThat(mayInspect("urls" in input,"intent" in input && input.intent === "public-read",!active(tables,productId)), "Research paused or missing public read intent");
     const observations = "urls" in input ? await inspectPages(input.urls) : [await inspectHtml(input.url, input.html)];
     return this.store.transaction(() => {
       requireThat(active(tables, productId), "Research paused");
@@ -97,7 +101,11 @@ export class Workspace {
   private observe(tables: Tables, row: PageEvidence, origin: "page" | "document") {
     const at = this.now();
     const usable = hasEvidence(row.url, row.facts.length, !!row.error);
-    return tables.research.put(fingerprint(row.url), { ...row, at, usable, origin }, at, usable ? "evidence" : "unavailable");
+    const entry = { ...row, at, usable, origin };
+    const prior = tables.research.find(fingerprint(row.url));
+    if (prior && !tables.captures.find(fingerprint(prior))) tables.captures.put(fingerprint(prior),prior,at,"previous evidence");
+    if (!tables.captures.find(fingerprint(entry))) tables.captures.put(fingerprint(entry),entry,at,"evidence capture");
+    return tables.research.put(fingerprint(row.url),entry,at,usable ? "evidence" : "unavailable");
   }
 
   // spec/engine/index.md, "Story: Coordinate parallel agents"
@@ -122,12 +130,21 @@ export class Workspace {
           return tables.products.put(productId, { ...product, paused: command === "pause" }, at, command + " " + fingerprint(reason));
         }
         case "limits": return tables.products.put(productId, { ...product, limits: parse(limits, value) }, at, "limits changed");
+        case "brief-review": return reviewBrief(tables,productId,value,at);
+        case "brief-history": return tables.revisions.list();
+        case "research-history": {
+          const {url} = parse(S.Struct({url:label}),value);
+          return tables.captures.list().filter(entry => entry.url === url);
+        }
         case "plan": return queue(tables, productId, at).tasks;
         case "replan": {
-          const version = fingerprint(planLaunch(product.brief));
+          const version = revisionHash(planLaunch(product.brief),product.revision);
           requireThat(parse(S.Struct({ version: id }), value).version === version, "Review the current plan version first");
           return tables.products.put(productId, { ...product, version }, at, "plan reviewed");
         }
+        case "assistant-offer": return assistantCampaigns(this,productId).offer(value);
+        case "assistant-withdraw": return assistantCampaigns(this,productId).withdraw(value);
+        case "assistant-offers": return assistantCampaigns(this,productId).list();
         case "attest": return attest(tables, productId, value, at);
         case "report": {
           const input = parse(S.Struct({ taskId: id, token: id, report: S.Json }), value);
@@ -165,6 +182,14 @@ export class Workspace {
           const related = tables.actions.list().filter(row => row.packet.contactId === contactId);
           requireThat(!related.some(reserved), "Reconcile pending actions before erasing");
           block(tables, contact.profiles, at, "erased");
+          forgetCommunity(this,productId,contactId,at);
+          const targets = new Set(Object.values(contact.profiles).map(v => canonical("email",v)));
+          for (const account of tables.accounts.list()) {
+            if (!account.mail) continue;
+            const allowlist = account.mail.allowlist.filter(item => !targets.has(canonical("email",item)));
+            if (allowlist.length !== account.mail.allowlist.length) tables.accounts.put(account.id,
+              { ...account, mail:{...account.mail, allowlist} },at,"forgotten recipient removed");
+          }
           for (const action of related) {
             const { packet } = action;
             if (tables.mail.find(packet.id)) tables.mail.erase(packet.id, at);
@@ -224,7 +249,7 @@ export class Workspace {
         }
         case "measure": return measure(tables, value, at);
         case "audit": return { ...this.store.verify(), activity: this.store.activity(productId) };
-        case "status": return { settings: product, creative:tables.creative.list(), control:tables.control.find("lockdown"), accountDetails: tables.accounts.list(), research: tables.research.list(), replies: tables.replies.list(),
+        case "status": return { settings: product, creative:tables.creative.list(), control:tables.control.find("lockdown"), accountDetails: tables.accounts.list().map(({mail,...details}) => ({...details,...(mail ? {mail:{enabled:mail.enabled,configured:mail.configured,verifiedAt:mail.verifiedAt,recipients:mail.allowlist.length}} : {})})), research: tables.research.list(), replies: tables.replies.list(),
           outcomes: tables.results.list(), media: tables.media.list(), credits: this.apollo(productId).usage(),
           ...snapshot(tables, productId, at, this.simulated) };
         default: throw new Error("Unknown workspace command " + command);

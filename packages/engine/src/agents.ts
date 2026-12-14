@@ -1,3 +1,4 @@
+import { revisionHash } from "./revisions.ts";
 // spec/engine/index.md, "Story: Coordinate parallel agents"
 // spec/engine/index.md, "Story: Prepare a paced campaign from sourced agent work"
 // spec/engine/index.md, "Story: Freeze operations and separate product accounts"
@@ -33,26 +34,29 @@ function address(url: string) {
 }
 
 export function evidence(tables: Tables, productId: string) {
-  const { brief, created } = tables.products.get(productId);
-  const supplied = { url: brief.url, observedOn: date(created), claim: brief.description };
+  const { brief, created, revised } = tables.products.get(productId);
+  const supplied = { url: brief.url, observedOn: date(revised ?? created), claim: brief.description };
   const observations = tables.research.list();
   const rows = new Map(observations.map(row => [row.url, row]));
+  const history = tables.captures.list();
   const failures = new Set(observations.filter(row => !row.usable || row.error).map(row => address(row.url)));
   const external = tables.attestations.list();
   const attested = new Map(external.map(entry => [reference(entry), entry]));
   function assess(source: Source) {
     const row = rows.get(source.url);
     const failed = failures.has(address(source.url));
-    const observed = row?.usable && date(row.at) === source.observedOn && row.facts.includes(source.claim);
+    const observed = row?.usable && row.facts.includes(source.claim) && [ ...history, row ].find(entry =>
+      entry.url === source.url && entry.usable && entry.origin === row.origin && date(entry.at) === source.observedOn &&
+      entry.facts.includes(source.claim));
     const provided = supplied.url === source.url && supplied.observedOn === source.observedOn && supplied.claim === source.claim;
     const attestation = attested.get(reference(source));
     if (!sourceBacked(!!observed, provided, !!attestation, failed)) {
       return { ...source, supported: false, origin: failed ? "failed" : "unverified" };
     }
     if (observed) {
-      return { ...source, supported: true, origin: "observed", capture: row.origin ?? "unknown", at: row.at, digest: fingerprint(row) };
+      return { ...source, supported: true, origin: "observed", capture: observed.origin ?? "unknown", at: observed.at, digest: fingerprint(observed) };
     }
-    if (provided) return { ...source, supported: true, origin: "supplied", at: created };
+    if (provided) return { ...source, supported: true, origin: "supplied", at: revised ?? created };
     requireThat(attestation, "Missing source attestation");
     return { ...source, supported: true, origin: "attested", reviewer: attestation.reviewer, at: attestation.at, digest: fingerprint(attestation) };
   }
@@ -77,10 +81,11 @@ function unsupportedLinks(report: TaskReport) {
 }
 
 export function queue(tables: Tables, productId: string, at: number) {
-  const { brief, limits, version } = tables.products.get(productId);
+  const { brief, limits, version, revision } = tables.products.get(productId);
   const paused = !active(tables, productId);
   const plan = planLaunch(brief);
-  const updated = fingerprint(plan) !== version;
+  const planVersion = revisionHash(plan,revision);
+  const updated = planVersion !== version;
   const work = new Map(tables.tasks.list().filter(task => task.version === version && !updated).map(entry => [entry.id, entry]));
   const day = date(at);
   const turns = tables.usage.find(day)?.turns ?? 0;
@@ -132,7 +137,7 @@ export function queue(tables: Tables, productId: string, at: number) {
   }
 
   return {
-    tasks: plan.map(task => ({ ...task, status: status(task), agent: work.get(task.id)?.agent, report: reports[task.id],
+    tasks: plan.map(task => ({ ...task, planVersion, status: status(task), agent: work.get(task.id)?.agent, report: reports[task.id],
       provenance: backing.get(task.id) ?? [], revision: versions.get(task.id) })),
     claim(agent: string, taskId?: string) {
       const task = plan.find(candidate => taskId ? candidate.id === taskId : status(candidate) === "available");
