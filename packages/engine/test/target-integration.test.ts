@@ -300,3 +300,17 @@ test("leases only listed research through session-local aliases without sharing 
   expect(client.call("gtm_claim", claim)).toMatchObject({ result: { isError: true } });
   expect(status().some(task => task.taskId === first.taskId)).toBe(false);
 });
+
+// spec/engine/index.md, "Story: Plan a launch from product evidence"
+test("prevents reassigning an opt-in to a different audience before any mail has been drafted", () => {
+  const { run, revise, tables } = setup();
+  run("contact", { id:"east", name:"Ellen", company:"City tours", role:"buyer", segment:"guide", timeZone:"UTC",
+    profiles:{ email:"guide@venue.example" }, sources:[site + "/pilot"], basis:"consent",
+    permission:"Requested one invitation", scope:{channel:"email",campaign:"reserved-series"}, minor:false, banned:false,
+    fit:{ audience:true, market:true, stage:true, size:true } });
+  const extra = { ...east, id:"series", campaign:"reserved-series" };
+  expect(tables.actions.list()).toHaveLength(0);
+  expect(() => revise({ audiences:[west, east, extra] })).toThrow("new campaigns");
+  expect(revise({ audiences:[west, east, {...extra,campaign:"new-series"}] })).toMatchObject({ committed:true });
+  expect(tables.contacts.get("east").scope?.campaign).toBe("reserved-series");
+});

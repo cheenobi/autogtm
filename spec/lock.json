@@ -303,8 +303,8 @@
         "0a8d951f1633"
       ],
       "Story: Plan a launch from product evidence / Test several audience hypotheses for the same product": [
-        "1ccb65f655df",
-        "d724e8c2ede9"
+        "32600d10bfa7",
+        "51a08906cdd6"
       ],
       "Story: Plan a launch from product evidence / Review changes to the brief and its sources": [
         "2931c72529ec",
@@ -341,6 +341,10 @@
         "dc59bd41f5e3",
         "bb96987e01aa",
         "f109203cfda6"
+      ],
+      "Story: Research markets and search visibility / Review a single organization's public contact routes": [
+        "2549bcc8a82a",
+        "0703dd82643c"
       ],
       "## Story: Rehearse channel actions in the browser": [
         "a5f37480ac26"
@@ -385,6 +389,10 @@
       "Story: Coordinate parallel agents / Put safety and receipts first in a read-only operator queue": [
         "fba7a1b95832",
         "8e2ce657d052"
+      ],
+      "Story: Coordinate parallel agents / Point an operator from discovery to a first campaign preview": [
+        "f92723cf9e7c",
+        "d80c68e5f533"
       ],
       "Story: Coordinate parallel agents / Execute one bounded campaign cycle": [
         "1daef2cb0d46",
@@ -483,8 +491,8 @@
         "75246756370c"
       ],
       "Story: Measure acquisition and guard paid distribution / Review first-party outcomes against confirmed delivery": [
-        "4fa49e41d9d7",
-        "72f94b686066"
+        "0bdc0e2068c3",
+        "b2413c4198a0"
       ],
       "Story: Measure acquisition and guard paid distribution / Reconcile cumulative paid placement reports": [
         "0a6d9ebe9838",
@@ -615,8 +623,16 @@
         "cebe63f29004"
       ],
       "Story: Prepare a paced campaign from sourced agent work / Verify sources before preparing a bounded audience": [
-        "de141f45d083",
-        "f2e0dddc72c4"
+        "363a8e7f6b54",
+        "58ae503ae48c"
+      ],
+      "Story: Prepare a paced campaign from sourced agent work / Replace only an explicitly cancelled campaign draft that never entered delivery": [
+        "4a5dad932014",
+        "62aeae2561e4"
+      ],
+      "Story: Prepare a paced campaign from sourced agent work / Rehearse one sale through an opt-out": [
+        "d591bbd48f9f",
+        "aae47e54364b"
       ],
       "## Story: Discover open roles on a public job board": [
         "2ae263fdcd67"

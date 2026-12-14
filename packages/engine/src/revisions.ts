@@ -1,6 +1,6 @@
 // spec/engine/index.md, "Story: Plan a launch from product evidence"
 import { Schema as S } from "effect";
-import { reviseBrief } from "../gen/engine.ts";
+import { newCampaignUnused, reviseBrief } from "../gen/engine.ts";
 import { active } from "./authority.ts";
 import { sourceUrl } from "./contacts.ts";
 import { fingerprint, parse, requireThat } from "./ledger.ts";
@@ -49,7 +49,8 @@ export function reviewBrief(tables:Tables,productId:string,value:unknown,at:numb
       ...tables.opportunities.list().map(row => row.campaign),
       ...tables.analyticsSources.list().map(row => row.campaign),
     ]);
-    requireThat(added.every(item => !used.has(item.campaign)), "Use new campaigns to avoid reassigning historical outcomes");
+    const permissions = new Set(tables.contacts.list().map(row => row.scope?.campaign));
+    requireThat(added.every(item => newCampaignUnused(used.has(item.campaign), permissions.has(item.campaign))), "Use new campaigns to avoid reassigning historical outcomes");
   }
   sourceUrl(next.url);
   verifyReferences(next,at);

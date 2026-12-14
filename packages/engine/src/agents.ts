@@ -4,12 +4,12 @@ import { revisionHash } from "./revisions.ts";
 // spec/engine/index.md, "Story: Freeze operations and separate product accounts"
 import { randomUUID } from "node:crypto";
 import { Schema as S } from "effect";
-import { assignable, hasEvidence, observedOrigin, ownsWork, sourceBacked } from "../gen/engine.ts";
+import { assignable, campaignPredecessor, campaignReplacement, hasEvidence, observedOrigin, ownsWork, sourceBacked } from "../gen/engine.ts";
 import { active } from "./authority.ts";
 import { links } from "./contacts.ts";
 import { fingerprint, parse, requireThat } from "./ledger.ts";
 import { playsFor } from "./plays.ts";
-import { label, text, type Action, type Tables } from "./records.ts";
+import { id, label, text, type Action, type Tables } from "./records.ts";
 import { asData, assignment, outreachTemplate, parseSource, parseTaskReport, planLaunch, type AgentTask, type TaskReport } from "./strategy.ts";
 
 type Source = TaskReport["sources"][number];
@@ -219,12 +219,70 @@ export function campaignTemplate(tables: Tables, productId: string, channel: str
 }
 
 // spec/engine/index.md, "Story: Prepare a paced campaign from sourced agent work"
-export function campaignDraftId(productId: string, campaignId: string, contactId: string) {
-  return "campaign-" + fingerprint([productId, campaignId, contactId]);
+type Link = NonNullable<Action["packet"]["replaces"]>;
+const citation = S.decodeUnknownOption(S.fromJsonString(S.Struct({
+  taskId: id, revision: id, deliverable: id, sources: S.NonEmptyArray(S.Struct({ url: text, claimDigest: id })),
+})));
+
+export function campaignDraftId(productId: string, campaignId: string, contactId: string, replaces?: Link) {
+  const key = [productId, campaignId, contactId];
+  return replaces ? "campaign-revision-" + fingerprint([...key, replaces]) : "campaign-" + fingerprint(key);
+}
+
+function cancellation(tables: Tables, row: Action) {
+  const events = tables.actionHistory(row.packet.id);
+  const reasons = events.map(event => event.reason.replace(/^(?:simulation|[0-9a-f]{64}) /u, ""));
+  const last = events.at(-1);
+  const path = row.reviewedBy ? ["draft", "approve", "approved", "cancel"] : ["draft", "cancel"];
+  requireThat(last && last.at === row.verifiedAt && reasons.length === path.length + 1 &&
+    path.every((step, index) => reasons[index] === step) && /^cancelled [a-f0-9]{64}$/u.test(reasons[path.length]),
+  "Expected an uninterrupted pre-release cancellation history with a reviewer");
+  return last.hash;
+}
+
+export function priorCampaign(tables: Tables, productId: string, campaign: string, accountId: string, channel: string,
+  selection: Pick<Link, "id" | "fingerprint">, limit: number, successor?: string) {
+  const first = tables.actions.get(selection.id);
+  const { contactId, target, opportunityId } = first.packet;
+  requireThat(contactId && limit === 1, "Choose one campaign message with a replacement limit of one");
+  const prior = tables.actions.list().filter(row => row.packet.contactId === contactId &&
+    row.packet.campaign === campaign && row.packet.id !== successor);
+  const pending = new Map(prior.map(row => [row.packet.id, row]));
+  let cursor: Link | undefined;
+  let replaces: Link | undefined;
+  do {
+    const row = pending.get(cursor?.id ?? selection.id);
+    requireThat(row, "Missing or conflicting campaign predecessor");
+    const { packet, state } = row;
+    pending.delete(packet.id);
+    const untouched = row.reservedAt === undefined && !row.flight && row.providerSubmittedAt === undefined &&
+      !row.pendingReceipt && !row.receipt && !row.receiptHash && !row.providerStage && !tables.mail.find(packet.id);
+    const scoped = packet.kind === "message" && packet.productId === productId && packet.channel === channel &&
+      packet.accountId === accountId && packet.target === target;
+    const proof = citation(packet.source);
+    const intact = !row.erased && row.fingerprint === fingerprint(packet) &&
+      row.fingerprint === (cursor?.fingerprint ?? selection.fingerprint) &&
+      packet.id === campaignDraftId(productId, campaign, contactId, packet.replaces) &&
+      proof._tag === "Some" && proof.value.deliverable === outreachTemplate(channel);
+    requireThat(campaignPredecessor(state.phase === "Cancelled", state.attempts, untouched,
+      !!row.result && row.verifiedAt !== undefined, scoped, intact), "Select the exact cancelled campaign draft that never entered delivery");
+    const cancellationHash = cancellation(tables, row);
+    requireThat(!cursor || cancellationHash === cursor.cancellationHash, "Campaign cancellation changed");
+    replaces ??= { id: packet.id, fingerprint: row.fingerprint, cancellationHash };
+    cursor = packet.replaces;
+  } while (cursor);
+  requireThat(replaces && campaignReplacement(limit === 1, prior.length, prior.length - pending.size,
+    replaces.fingerprint === selection.fingerprint), "Another action exists for this campaign and recipient");
+  return { contactId, target, opportunityId, replaces };
 }
 
 export function requireCampaignEvidence(tables: Tables, packet: Action["packet"], at: number) {
-  if (!packet.contactId || packet.id !== campaignDraftId(packet.productId, packet.campaign, packet.contactId)) return;
+  if (packet.replaces) {
+    const prior = priorCampaign(tables, packet.productId, packet.campaign, packet.accountId, packet.channel, packet.replaces, 1, packet.id);
+    requireThat(packet.contactId === prior.contactId && packet.target === prior.target &&
+      packet.id === campaignDraftId(packet.productId, packet.campaign, prior.contactId, prior.replaces) &&
+      fingerprint(packet.replaces) === fingerprint(prior.replaces), "Campaign replacement changed");
+  } else if (!packet.contactId || packet.id !== campaignDraftId(packet.productId, packet.campaign, packet.contactId)) return;
   const current = campaignTemplate(tables, packet.productId, packet.channel, at, packet.campaign);
   requireThat(current?.source === packet.source, "Campaign evidence changed. Prepare and review a fresh draft");
 }

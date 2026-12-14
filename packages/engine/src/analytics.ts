@@ -120,7 +120,7 @@ export function analyticsReport(tables: Tables, productId: string) {
   const { brief } = tables.products.get(productId);
   const confirmed = tables.actions.list().filter(row => row.state.phase === "Confirmed");
   const sources = tables.analyticsSources.list();
-  const bounced = new Set(tables.replies.list().filter(row => row.matched !== false && row.type === "bounce").map(row => row.actionId));
+  const bounced = new Set(tables.replies.list().filter(row => !row.review && row.matched !== false && row.type === "bounce").map(row => row.actionId));
   const campaigns = new Map((brief.audiences ?? []).map(row => [row.campaign, row.id]));
   const names = new Set([...campaigns.keys(), ...sources.map(row => row.campaign), ...confirmed.map(row => row.packet.campaign)]);
   function metrics(campaign?: string) {

@@ -254,6 +254,15 @@ test("separates buyers on a public ad and withholds lifetime costs from calendar
   const invalid = conversion("collision","buyer-four");
   expect(() => check([{...invalid, subject:invalid.proof}])).toThrow(/separate subject/);
   expect(() => check([{...invalid, subject:"someone@example.com"}])).toThrow(/personal fields/);
+  const retention = { ...conversion("day14","buyer-one"), event:"retained" };
+  const referral = { ...conversion("share","buyer-two"), event:"referral" };
+  for (const item of [retention, referral]) expect(() => check([item])).toThrow("consented return");
+  expect(() => check([{ ...invalid, measurementConsent:true }])).toThrow("identified public returns");
+  const batch = [retention, referral].map(row => ({ ...row, measurementConsent:true }));
+  expect(commit(batch)).toMatchObject({added:2});
+  expect(commit(batch)).toMatchObject({added:0,replay:true});
+  expect(report().totals).toMatchObject({acquisitions:3,identifiedAcquisitions:3});
+  expect(JSON.stringify(report())).not.toContain(retention.subject);
 });
 
 test("reserves explicit proof digests across manual entries and first-party imports in both directions", () => {
