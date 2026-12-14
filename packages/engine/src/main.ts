@@ -46,6 +46,7 @@ const help = [
   "  analytics PRODUCT [{\"operation\":\"report\"}]   analytics-serve PRODUCT @settings.json",
   '  audiences PRODUCT   plan PRODUCT {"audienceId":"contributors"}',
   "  mail-send PRODUCT JSON    ad-results PRODUCT JSON",
+  "  agent-usage PRODUCT [JSON]",
   "  cycle PRODUCT JSON   prospect-import PRODUCT @examples/launch/prospect-import.json",
   "  company-scout PRODUCT @examples/launch/company-scout.json",
   "  application PRODUCT @examples/motions/application.json [--out packet.json]",
@@ -207,6 +208,10 @@ async function workspaceCommand(command: string, first: string | undefined, seco
       case "page-reel-status": {
         const { pageReelEvidence } = await import("./page-reels.ts");
         return pageReelEvidence(w,key,parse(S.Struct({id}),value).id);
+      }
+      case "agent-usage": {
+        const { agentUsage } = await import("./agent-budget.ts");
+        return agentUsage(w,key,value);
       }
       case "cycle": {
         const { cycle } = await import("./cycle.ts");

@@ -91,13 +91,20 @@ function delivery(text: string, daemon: boolean, headers: ReadonlyMap<string, st
   if (daemon || (framed && /\bdoes not exist\b/.test(text))) return "bounce";
 }
 
-function isAway(subject: string, text: string, headers: ReadonlyMap<string, string>): boolean {
+function automaticReply(subject: string, text: string, headers: ReadonlyMap<string, string>): boolean {
   const auto = headers.get("auto-submitted");
+  const marked = /^(?:auto(?:matic)?[ -]*reply|vacation (?:reply|auto[ -]?responder))\b/;
   return (
     (!!auto && !/^no\b/.test(auto)) ||
     /\b(?:auto[-_ ]?reply|vacation)\b/.test(headers.get("precedence") ?? "") ||
     headers.get("x-autoreply") === "yes" || headers.get("x-autorespond") === "yes" ||
-    /^(?:auto(?:matic)?[ -]*reply|out of (?:the )?office|ooo|away from (?:the )?office|vacation (?:reply|auto[ -]?responder)|on (?:pto|vacation|leave))\b/.test(subject) ||
+    marked.test(subject) || marked.test(text)
+  );
+}
+
+function isAway(subject: string, text: string): boolean {
+  return (
+    /^(?:out of (?:the )?office|ooo|away from (?:the )?office|on (?:pto|vacation|leave))\b/.test(subject) ||
     /^(?:out of (?:the )?office|ooo)\b/.test(text) ||
     /\b(?:i'm|im|i am) (?:currently )?(?:ooo|out of (?:the )?office|away from (?:(?:the )?office|my desk)|on (?:pto|vacation|(?:parental |maternity |paternity )?leave|sabbatical)|traveling with limited)\b/.test(text) ||
     /\bthank(?:s| you) for your (?:email|message)[.!] (?:i'm|im|i am) (?:currently )?(?:away|out)\b/.test(text) ||
@@ -192,9 +199,10 @@ export function classifyReply(input: ReplyInput): ReplyKind {
     if (result) return result;
     if (headers.get("feedback-type") === "abuse" || /\bfeedback-report\b/.test(headers.get("content-type") ?? "")) return "report";
   }
-  if (isAway(subject, text, headers)) return "away";
+  if (automaticReply(subject, text, headers)) return "away";
   if (isReport(text) || isReport(subject)) return "report";
   if (requestsStop(text) || requestsStop(subject) || /^(?:stop|stop ?all)[.!]*\n/.test(body)) return "stop";
+  if (isAway(subject, text)) return "away";
   if (declines(text)) return "decline";
   if (objections.some(pattern => pattern.test(text))) return "objection";
   if (/\b(?:maybe|not sure|unsure|perhaps|depends|if|probably|idk|tal vez|quizas|not yet|don'?t|do not|can'?t|actually no|claro que no)\b/.test(text)) return "neutral";

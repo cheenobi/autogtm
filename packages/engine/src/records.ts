@@ -36,6 +36,7 @@ export const brief = S.Struct({
 });
 
 export const limits = S.Struct({
+  agentBudget: opt(S.Struct({ billing: S.Literals(["metered", "subscription"]), dailyTokenCap: amount, dailyCostCapMicros: amount })),
   communityReads: opt(amount), apolloDaily: opt(amount), apolloMonthly: opt(amount), turns: amount, sends: amount, perTask: amount, daily: amount, monthly: amount, armed: flag,
 });
 
@@ -43,9 +44,10 @@ export const clock = S.Struct({ simulated:S.Boolean, time:amount, principal:opt(
 export const product = S.Struct({ brief, limits, paused: flag, created: amount, version: id, revised:opt(amount), revision:opt(amount) });
 export const defaults = { turns: 50, sends: 10, perTask: 0, daily: 0, monthly: 0, armed: false };
 
+export const inventoryKey = id.check(S.isPattern(/^[a-z][a-z0-9-]{2,63}$/));
 export const accountInput = S.Struct({
   id, channel: id, sender: label, dailyCap: amount, warmupDay: amount,
-  providerId: opt(label), device: opt(flag),
+  providerId: opt(label), device: opt(flag), deviceId: opt(inventoryKey),
   mail: opt(S.Struct({ configured: flag, enabled: flag, allowlist: list, verifiedAt: amount })),
   postalAddress: opt(label), risk: amount, linkFree: flag, suspended: flag,
 });
@@ -138,6 +140,7 @@ export function collections(store: Ledger, scope: string) {
     control: store.collection("workspace", "control", S.Struct({ locked: flag, reviewer: label, at: amount, reasonDigest: id })),
     aliases: store.collection("workspace", "alias", S.Struct({ keys: list })),
     senders: store.collection("workspace", "sender", S.Struct({ productId:id, accountId:id })),
+    handsets: store.collection("workspace", "handset", S.Struct({ productId:id, since:amount, initialDay:amount })),
     devices: store.collection(scope, "device", S.Struct({ worker:id, tokenHash:opt(id), expires:amount, day:amount, used:amount })),
     assetOwners: store.collection("workspace", "asset-owner", S.Struct({ productId: id, assetId: id })),
     creative: store.collection(scope, "creative", S.Struct({ id, productId: id, digest: id,
@@ -145,6 +148,8 @@ export function collections(store: Ledger, scope: string) {
       safetyLintPass: flag, qaApproved: flag, lintEvidence: opt(text), qaEvidence: opt(text), evidence: opt(text), updated: amount })),
     suppressed: store.collection("workspace", "suppression", block),
     accounts: store.collection(scope, "account", account),
+    publishers: () => store.collection("workspace", "product", product).list().flatMap(({ brief }) =>
+      store.collection(brief.id, "account", account).list()),
     contacts: store.collection(scope, "contact", contact),
     actions: store.collection(scope, "action", action),
     mail: store.collection(scope, "mail", S.Struct({ actionId:id, fingerprint:id, messageId:text, digest:id, created:amount,

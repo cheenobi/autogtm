@@ -22,7 +22,7 @@
       }
     },
     {
-      "purpose": "Read a public page, then allow at most two research assignments in parallel. A real request and model work require user review even when a workspace is simulated. Replace the page with a permitted source for your brief.",
+      "purpose": "Read a permitted public page, then allow at most two metered assignments in parallel. Configure limits.agentBudget first. Replace the sample reservations per call with conservative estimates. A real read and agent charges are possible even in simulation. Review each metered receipt through agent-usage before another cycle.",
       "input": {
         "plan": {
           "id": "research-week-one",
@@ -36,6 +36,8 @@
           "agents": {
             "agent": "codex",
             "shareBriefAndEvidence": true,
+            "estimatedTokens": 20000,
+            "estimatedCostMicros": 200000,
             "parallel": 2,
             "turns": 2
           }

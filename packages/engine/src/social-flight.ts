@@ -1,11 +1,11 @@
 // spec/engine/index.md, "Story: Freeze operations and separate product accounts"
 // spec/engine/index.md, "Story: Publish reviewed social content and reconcile delivery"
 import { Schema as S } from "effect";
-import { deviceRelease, flightReady } from "../gen/engine.ts";
+import { flightReady } from "../gen/engine.ts";
 import { maxPlatformReportRisk } from "../gen/engine__marketingPolicy.ts";
 import { checkAsset } from "./assets.ts";
-import { active, holder, identity, type reading } from "./authority.ts";
-import { canonical, day } from "./contacts.ts";
+import { active, deviceObservation, holder, identity, type reading } from "./authority.ts";
+import { ownsSender } from "./contacts.ts";
 import type { Workspace } from "./engine.ts";
 import { fingerprint, parse, requireThat } from "./ledger.ts";
 import type { Action, Tables } from "./records.ts";
@@ -23,12 +23,10 @@ function check(tables:Tables, productId:string, row:Action, selection:Selection,
   const current = !!row.reviewedBy && !row.erased && packet.id === selection.id && packet.productId === productId &&
     row.fingerprint === selection.fingerprint && row.fingerprint === fingerprint(packet) &&
     product.brief.id === productId && product.brief.channels.includes(packet.channel) && currentBrief(product,packet.briefHash);
+  const provider = tables.senders.find(fingerprint(account.channel+":provider:"+account.providerId));
   const owned = !!account.providerId && account.id === packet.accountId && account.productId === productId &&
     account.channel === packet.channel && account.sender === packet.sender && identity(account) === packet.accountHash &&
-    [canonical(account.channel,account.sender),account.channel+":provider:"+account.providerId].every(route => {
-      const owner = tables.senders.find(fingerprint(route));
-      return owner?.accountId === account.id && owner.productId === productId;
-    });
+    ownsSender(tables,account) && provider?.accountId === account.id && provider.productId === productId;
   const healthy = !account.suspended && !account.takeover && account.risk <= maxPlatformReportRisk &&
     account.warmupDay > 0 && account.dailyCap > 0;
   requireThat(flightReady(claim,current,owned,healthy,active(tables,productId)),stopped);
@@ -36,9 +34,8 @@ function check(tables:Tables, productId:string, row:Action, selection:Selection,
   const lease = holder(tables,account.id,at);
   const data = selection.reading;
   if (account.device || lease || data) {
-    requireThat(lease && data && deviceRelease(lease.worker,data.worker,lease.expires,at,
-      lease.tokenHash === fingerprint(data.token),data.observed,data.online,data.battery,data.temperature,
-      lease.day === Math.floor(at/day) ? Math.max(0,lease.used-1) : 0,account.warmupDay,account.takeover,false,false),stopped);
+    requireThat(lease && data,stopped);
+    deviceObservation(tables,account,data,at,true);
   }
 }
 

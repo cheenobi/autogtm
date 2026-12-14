@@ -1,6 +1,7 @@
 // spec/engine/index.md, "Story: Coordinate parallel agents"
 import { Schema as S } from "effect";
 import { cycleAdmission, cycleCanContinue, selectedPost } from "../gen/engine.ts";
+import { checkAgentBudget, workerAssignment } from "./agent-budget.ts";
 import { agenda } from "./agenda.ts";
 import { active } from "./authority.ts";
 import { conversations } from "./conversations.ts";
@@ -18,7 +19,7 @@ const opt = S.optionalKey;
 const reference = { id, fingerprint:id };
 const references = S.Array(S.Struct(reference)).check(S.isBetweenLength(1,10));
 const assignment = S.Struct({
-  agent:S.Literals(["codex","claude"]), model:opt(id), shareBriefAndEvidence:S.Literal(true),
+  ...workerAssignment.fields,
   parallel:S.Int.check(S.isBetween({minimum:1,maximum:4})), turns:S.Int.check(S.isBetween({minimum:1,maximum:8})),
 });
 const intent = S.Literal("public-read");
@@ -44,7 +45,7 @@ const receipt = S.Struct({
   leaseUntil:amount, status:S.Literals(["running","complete","review"]),
   steps:S.Array(name), progress:S.Array(stage), pending:opt(name), finished:opt(amount),
 });
-const ready = S.is(S.Struct({report:S.Struct({status:S.Literal("ready")})}));
+const ready = S.is(S.Struct({report:S.Struct({status:S.Literal("ready")}),usage:S.Struct({held:S.Literal(false)})}));
 type Plan = typeof plan.Type;
 type Step = typeof name.Type;
 type Receipt = typeof receipt.Type;
@@ -80,6 +81,7 @@ function validate(tables:Tables, items:readonly Selection[], step:Step, simulate
 function routes(w:Workspace, input:Plan) {
   const tables = w.tables(input.productId);
   const steps = name.literals.filter(step => input[step] !== undefined);
+  if (input.agents) checkAgentBudget(w,input.productId,input.agents);
   if (input.jobs) requireThat(input.jobs.intent === (w.simulated ? "rehearse" : "public-read"), "Choose the matching job board intent");
   if (input.publish) {
     requireThat(input.publish.every(item => item.intent === (w.simulated ? "rehearse" : "publish")), "Choose the matching post intent");
@@ -125,7 +127,7 @@ async function perform(w:Workspace, input:Plan, step:Step, check:()=>void) {
     completed = view.summary.current;
     held = view.summary.boards - completed;
   } else if (step === "agents" && agents) {
-    const reports = await work(w,productId,agents);
+    const reports = await work(w,productId,agents,check);
     completed = reports.filter(item => ready(item)).length;
     held = reports.length - completed;
   } else if (step === "publish" && publish) {

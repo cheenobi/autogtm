@@ -49,6 +49,32 @@ async function setup() {
   return { w, api, run, control, advance, select, exclude };
 }
 
+test("bind a reviewed match to one masked ID after a multi-value query and decline unsafe input before reservation", async () => {
+  const { api, control } = await setup();
+  vi.stubEnv("APOLLO_API_KEY", "SyntheticFixtureOnly");
+  for (const value of [
+    { q_keywords: "SyntheticFixtureOnly" }, { q_keywords: "Bearer synthetic" }, { ...query, q_organization_domains_list: ["https://orbit.example/"] },
+    { ...query, person_titles: ["Founder", "FOUNDER"] }, { person_locations: ["+1 (555) 010-0000"] },
+    { person_titles: Array.from({ length: 35 }, (_, index) => "Creative " + "studio ".repeat(20) + index) },
+  ]) await expect(api.search(value)).rejects.toThrow(/filters/);
+  expect(await control.state()).toMatchObject({ searches: 0, matches: 0, credits: 0 });
+  const [first, second] = await api.search({
+    person_titles: ["Founder", "Marketing Director"], person_seniorities: ["founder", "director"],
+    q_organization_domains_list: ["pine.example", "Orbit.Example"],
+  });
+  expect([first.row.title, second.row.title]).toEqual(["Founder", "Marketing Director"]);
+  const selected = { id: first.row.id, fingerprint: first.fingerprint, reviewer, adultConfirmed: true };
+  await expect(api.enrich({ ...selected, id: "sk-example" })).rejects.toThrow("Invalid Apollo person ID");
+  await expect(api.enrich({ ...selected, email: profile.email })).rejects.toThrow(new Error("Invalid Apollo selection"));
+  await expect(api.enrich({ ...selected, id: second.row.id })).rejects.toThrow("Select a fresh exact search result");
+  expect(api.usage()).toEqual([]);
+  expect(await control.state()).toMatchObject({ searches: 1, matches: 0, credits: 0 });
+  expect(await api.enrich(selected)).toMatchObject({ cached: false, person: { id: subject, email: profile.email } });
+  expect(await api.enrich(selected)).toMatchObject({ cached: true, person: { id: subject, email: profile.email } });
+  expect(await control.state()).toMatchObject({ searches: 1, matches: 1, credits: 1, receipts: [{ id: subject }] });
+  expect(api.usage()).toHaveLength(1);
+});
+
 test("recheck brief exclusions before spending, on cache reads and after the provider first reveals a route", async () => {
   const { api, select, exclude, control } = await setup();
   const first = await select();

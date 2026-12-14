@@ -2,10 +2,10 @@
 import { randomBytes, randomUUID } from "node:crypto";
 import { closeSync, constants, fstatSync, openSync, readFileSync, writeFileSync } from "node:fs";
 import { Schema as S } from "effect";
-import { deviceRelease, mayOwn, operational, sessionReady } from "../gen/engine.ts";
-import { canonical, day } from "./contacts.ts";
+import { deviceRelease, handsetBound, handsetDay, handsetFree, mayOwn, operational, sessionReady } from "../gen/engine.ts";
+import { day, senderKeys } from "./contacts.ts";
 import { fingerprint, parse, requireThat } from "./ledger.ts";
-import { accountInput, amount, id, type Tables } from "./records.ts";
+import { accountInput, amount, id, inventoryKey, type Tables } from "./records.ts";
 
 export function operator(database: string, enroll: boolean) {
   const file = process.env.AUTOGTM_OPERATOR_KEY_FILE ?? database + ".operator-key";
@@ -32,7 +32,27 @@ export function enroll(tables: Tables, productId: string, value: unknown, at: nu
   const previous = tables.accounts.find(input.id);
   requireThat(!previous || (input.channel === previous.channel && input.sender === previous.sender
     && input.providerId === previous.providerId && !!input.device === !!previous.device), "Account identity is immutable");
-  const identities = [canonical(input.channel, input.sender)];
+  requireThat(!previous?.deviceId || previous.deviceId === input.deviceId, "Device identity is immutable");
+  requireThat(!input.deviceId || input.device, "Use an inventory key only for a device account");
+  requireThat(!input.device || input.deviceId || tables.mode.get("clock").simulated, "Enroll a live device with its inventory key");
+  if (input.deviceId) {
+    const key = fingerprint(input.deviceId);
+    const prior = tables.handsets.find(key);
+    requireThat(!prior || prior.productId === productId, "Device already belongs to another product");
+    if (!previous?.deviceId && previous) {
+      requireThat(!holder(tables, input.id, at) && !tables.actions.list().some(row =>
+        row.packet.accountId === input.id && ["Reserved","Uncertain"].includes(row.state.phase)), "Finish the prior device session first");
+    }
+    if (!prior) tables.handsets.put(key, {productId, since:Math.floor(at / day), initialDay:input.warmupDay}, at, "device inventory");
+  }
+  const identities = senderKeys(input.channel, input.sender);
+  if (input.channel === "linkedin") {
+    for (const prior of tables.publishers()) {
+      if (prior.channel !== input.channel || (prior.id === input.id && prior.productId === productId)) continue;
+      requireThat(!senderKeys(prior.channel, prior.sender).some(item => identities.includes(item)),
+        "Sender already belongs to another account");
+    }
+  }
   if (input.providerId) identities.push(input.channel + ":provider:" + input.providerId);
   for (const identity of identities) {
     const key = fingerprint(identity);
@@ -40,13 +60,29 @@ export function enroll(tables: Tables, productId: string, value: unknown, at: nu
     requireThat(mayOwn(!!owner, owner?.productId === productId, owner?.accountId === input.id), "Sender already belongs to another account");
     if (!owner) tables.senders.put(key, { productId, accountId:input.id }, at, "account owner");
   }
-  return tables.accounts.put(input.id, { ...input, productId, takeover:previous?.takeover ?? false,
+  const saved = tables.accounts.put(input.id, { ...input, productId, takeover:previous?.takeover ?? false,
     created:previous?.created ?? at }, at, "account configured");
+  if (saved.suspended) invalidateDevice(tables, saved.id, at);
+  return saved;
 }
 
 export function identity(account: ReturnType<Tables["accounts"]["get"]>) {
-  const { id, channel, sender, productId, postalAddress, providerId, device } = account;
-  return fingerprint({ id, channel, sender, productId, postalAddress, providerId, device });
+  const { id, channel, sender, productId, postalAddress, providerId, device, deviceId } = account;
+  return fingerprint({ id, channel, sender, productId, postalAddress, providerId, device, deviceId });
+}
+
+// spec/engine/index.md, "Story: Lease a healthy account and resolve takeover"
+type Account = ReturnType<Tables["accounts"]["get"]>;
+
+function devices(tables: Tables, account: Account) {
+  return account.deviceId ? tables.accounts.list().filter(row => row.deviceId === account.deviceId) : [account];
+}
+
+export function invalidateDevice(tables: Tables, accountId: string, at: number) {
+  for (const peer of devices(tables, tables.accounts.get(accountId))) {
+    const current = tables.devices.find(peer.id);
+    if (current?.expires) tables.devices.put(peer.id, { ...current, expires:0 }, at, "invalidate device lease");
+  }
 }
 
 export function holder(tables: Tables, accountId: string, at: number) {
@@ -54,34 +90,63 @@ export function holder(tables: Tables, accountId: string, at: number) {
   return current && current.expires > at ? current : undefined;
 }
 
-export function lease(tables: Tables, productId: string, value: unknown, at: number) {
-  const data = parse(S.Struct({ id, worker:id, seconds:amount, online:S.Boolean, battery:amount, temperature:S.Int, voip:S.Boolean }), value);
-  const account = tables.accounts.get(data.id);
-  const old = tables.devices.find(data.id);
+function inventory(tables: Tables, account: Account, deviceId: string | undefined, at: number) {
   const utc = Math.floor(at / day);
-  const used = old?.day === utc ? old.used : 0;
-  const busy = !!holder(tables, data.id, at) || tables.actions.list().some(row =>
-    row.packet.accountId === data.id && ["Reserved","Uncertain"].includes(row.state.phase));
-  requireThat(!account.suspended && sessionReady(data.online, busy, account.takeover, data.battery, data.temperature, used,
-    account.warmupDay, !active(tables, productId), false, data.seconds, data.voip), "Unsafe or busy device");
+  const inventory = account.deviceId && tables.handsets.find(fingerprint(account.deviceId));
+  requireThat(handsetBound(tables.mode.get("clock").simulated, !!account.device, !!account.deviceId,
+    account.deviceId === deviceId, !!inventory && inventory.productId === account.productId),
+    "Use the original device inventory key");
+  const peers = devices(tables, account);
+  const blocked = peers.some(row => row.suspended || row.takeover);
+  let used = 0, self = 0;
+  for (const peer of peers) {
+    const state = tables.devices.find(peer.id);
+    if (state?.day !== utc) continue;
+    used += state.used;
+    if (peer.id === account.id) self = state.used;
+  }
+  const level = inventory ? handsetDay(inventory.initialDay, inventory.since, utc, account.warmupDay) : account.warmupDay;
+  return { peers, used, self, utc, blocked, level };
+}
+
+// spec/engine/index.md, "Story: Lease a healthy account and resolve takeover"
+export function lease(tables: Tables, productId: string, value: unknown, at: number) {
+  const data = parse(S.Struct({ id, worker:id, deviceId:S.optionalKey(inventoryKey), seconds:amount, online:S.Boolean,
+    battery:amount, temperature:S.Int, voip:S.Boolean }), value);
+  const account = tables.accounts.get(data.id);
+  const { peers, used, self, utc, blocked, level } = inventory(tables, account, data.deviceId, at);
+  const ids = new Set(peers.map(row => row.id));
+  const held = peers.some(row => !!holder(tables, row.id, at));
+  const pending = tables.actions.list().some(row =>
+    ids.has(row.packet.accountId) && ["Reserved","Uncertain"].includes(row.state.phase));
+  requireThat(sessionReady(data.online, !handsetFree(held,pending,blocked), account.takeover, data.battery, data.temperature,
+    used, level, !active(tables, productId), false, data.seconds, data.voip), "Unsafe or busy device");
   const token = randomUUID();
   const expires = at + data.seconds * 1000;
-  tables.devices.put(data.id, { worker:data.worker, tokenHash:fingerprint(token), expires, day:utc, used }, at, "device lease");
+  tables.devices.put(data.id, { worker:data.worker, tokenHash:fingerprint(token), expires, day:utc, used:self }, at, "device lease");
   return { worker:data.worker, token, expires, used };
 }
 
-export const reading = S.Struct({ token:id, worker:id, observed:amount, online:S.Boolean, battery:amount, temperature:S.Int });
+export const reading = S.Struct({ token:id, worker:id, deviceId:S.optionalKey(inventoryKey),
+  observed:amount, online:S.Boolean, battery:amount, temperature:S.Int });
 
+export function deviceObservation(tables: Tables, account: Account, data: typeof reading.Type, at: number, claimed: boolean) {
+  const current = holder(tables, account.id, at);
+  requireThat(current, "Device execution requires a current lease and reading");
+  const { peers, used, self, utc, blocked, level } = inventory(tables, account, data.deviceId, at);
+  const held = peers.some(row => row.id !== account.id && !!holder(tables, row.id, at));
+  const before = claimed && self > 0 ? used - 1 : used;
+  requireThat(handsetFree(held,false,blocked) && deviceRelease(current.worker, data.worker, current.expires, at,
+    current.tokenHash === fingerprint(data.token), data.observed, data.online, data.battery, data.temperature, before,
+    level, account.takeover, !active(tables, account.productId), false), "Device holder, telemetry or warm-up check failed");
+  return { current, self, utc };
+}
+
+// spec/engine/index.md, "Story: Lease a healthy account and resolve takeover"
 export function useDevice(tables: Tables, accountId: string, value: unknown, at: number) {
   const account = tables.accounts.get(accountId);
-  const current = holder(tables, accountId, at);
-  if (!current && !account.device && value === undefined) return;
-  requireThat(current && value, "Device execution requires a current lease and reading");
-  const data = parse(reading, value);
-  const utc = Math.floor(at / day);
-  const used = current.day === utc ? current.used : 0;
-  requireThat(deviceRelease(current.worker, data.worker, current.expires, at, current.tokenHash === fingerprint(data.token),
-    data.observed, data.online, data.battery, data.temperature, used, account.warmupDay, account.takeover,
-    !active(tables, account.productId), false), "Device holder, telemetry or warm-up check failed");
-  tables.devices.put(accountId, { ...current, used:used + 1, day:utc }, at, "device step");
+  if (!holder(tables, accountId, at) && !account.device && value === undefined) return;
+  requireThat(value, "Device execution requires a current lease and reading");
+  const { current, self, utc } = deviceObservation(tables,account,parse(reading,value),at,false);
+  tables.devices.put(accountId, { ...current, used:self + 1, day:utc }, at, "device step");
 }
