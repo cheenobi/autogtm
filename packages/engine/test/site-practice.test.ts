@@ -156,14 +156,17 @@ async function practice(browser:Browser, run:string, site:Awaited<ReturnType<typ
     };
     expect((await page.goto(url))?.status()).toBe(200);
     expect(await page.getByText("Local simulation",{exact:true}).isVisible()).toBe(true);
-    const complete = () => page.getByText(id === "craigslist" ? "✓ Research complete" : "✓ Task completed",{exact:true}).isVisible();
+    const complete = () => page.getByText("✓ Task completed",{exact:true}).isVisible();
+    const researched = () => page.getByText("✓ Research complete",{exact:true}).isVisible();
     if (id === "craigslist") {
       expect(await page.locator("details.mission p").textContent()).toBe("Use search for read-only research.");
       expect(await page.locator('[data-action="post"],[data-action="reply"],[data-action="compose"]').count()).toBe(0);
     }
     if (reset) {
-      expect(await complete()).toBe(true);
+      expect(await complete()).toBe(id !== "craigslist");
+      expect(await researched()).toBe(id === "craigslist");
       expect(await step("reset","Reset run")).toMatchObject(guest);
+      expect(await researched()).toBe(false);
       expect(await page.getByText("Practice task",{exact:true}).isVisible()).toBe(true);
       expect(await page.getByRole("button",{name:"Sign in",exact:true}).isVisible()).toBe(true);
     }
@@ -183,19 +186,22 @@ async function practice(browser:Browser, run:string, site:Awaited<ReturnType<typ
     }
     const mail = id === "gmail";
     if (id === "craigslist") {
+      expect(await researched()).toBe(false);
       const {label,field} = site.search;
       const input = page.getByRole("search").getByLabel(label,{exact:true});
       expect(await input.getAttribute("name")).toBe(field);
       await input.fill("bicycle");
       expect((await step("search","Search",{[field]:"bicycle"})).query).toBe("bicycle");
       expect(await page.getByRole("status").innerText()).toBe("1 results for “bicycle”");
+      expect(await researched()).toBe(true);
+      expect(await complete()).toBe(false);
     }
     const selected = await step(mail ? "readMessage" : "selectItem",title,{item});
     expect(selected.selected).toBe(item);
     expect(await page.getByRole("heading",{name:title,exact:true}).isVisible()).toBe(true);
     if (id === "craigslist") {
       expect(await page.locator('[data-action="post"],[data-action="reply"],[data-action="compose"]').count()).toBe(0);
-      expect(await page.getByText("✓ Task completed",{exact:true}).count()).toBe(0);
+      expect(await page.getByRole("button",{name:"Reply to listing",exact:true}).count()).toBe(0);
       expect((await state()).query).toBe("bicycle");
       await expect(step("reply","Reply")).rejects.toThrow("Research only");
       expect((await state()).history).toEqual([]);
@@ -225,7 +231,8 @@ async function practice(browser:Browser, run:string, site:Awaited<ReturnType<typ
       await expect(commit(grant)).rejects.toThrow("Exact simulated confirmation required");
       expect(await state()).toEqual(posted);
     }
-    expect(await complete()).toBe(true);
+    expect(await complete()).toBe(id !== "craigslist");
+    expect(await researched()).toBe(id === "craigslist");
   } finally {
     await context.close();
     expect(violations).toEqual([]);
