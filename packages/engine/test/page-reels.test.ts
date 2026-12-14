@@ -1,7 +1,9 @@
 // spec/engine/index.md, "Story: Publish reviewed social content and reconcile delivery"
 // spec/engine/index.md, "Story: Freeze operations and separate product accounts"
 // spec/engine/index.md, "Story: Review one exact action before release"
+import { agenda } from "../src/agenda.ts";
 import { deliver, syncSocial } from "../src/delivery.ts";
+import { reserve } from "../src/dispatch.ts";
 import { creativeReport } from "../src/creative-report.ts";
 import { releasePlan, trackPosts } from "../src/release-plan.ts";
 import { runDue } from "../src/schedule.ts";
@@ -17,7 +19,7 @@ import { registerAsset } from "../src/assets.ts";
 import { Workspace } from "../src/engine.ts";
 import { draftPageReel } from "../src/page-reel-input.ts";
 import { pageReelStorage, requirePageReelReceipt } from "../src/page-reel-store.ts";
-import { pageReelEvidence, pageReelPublication, publishPageReel, type PageReelTransport } from "../src/page-reels.ts";
+import { attestPageReel, pageReelEvidence, pageReelPublication, publishPageReel, type PageReelTransport } from "../src/page-reels.ts";
 import { startPageReelsEmulator, type PageReelsScenario } from "../src/page-reels-emulator.ts";
 import { draft } from "../src/records.ts";
 import { socialExamples } from "../src/social-input.ts";
@@ -245,6 +247,119 @@ it.each([
   }
 });
 
+it("keeps a lost finish on the original Page, permits one local attestation and blocks a separately approved copy",async () => {
+  const service = await emulator("lost-finish");
+  const c = campaign();
+  const job = c.approved();
+  const sent = await job.send(service);
+  const {pendingReceipt} = sent.action;
+  const decision = {...job.selection,pageId:"102",videoId:"100001",pendingReceipt,published:true,reviewer:"Page operator"};
+  const attest = (input:unknown) => attestPageReel(c.operator,product,input);
+  const createdAt = Date.parse(service.history()[0].timestamp ?? "");
+  expect(() => attest({...decision,createdAt})).toThrow();
+  expect((await job.track(service)).state).toBe("uncertain");
+  const observed = job.evidence().attempt;
+  expect(observed).toMatchObject({phase:"finishing",createdAt,videoId:decision.videoId,pendingReceipt});
+  const cancel = {id:key,reviewer:decision.reviewer,outcome:"cancelled",evidence:"No finish acknowledgement"};
+  c.restart();
+  expect(() => c.run("reconcile",cancel)).toThrow("prevents cancellation");
+  const receipt = "local-page-reel:100001";
+  for (const evidence of ["100001","page-reel:100001",receipt]) {
+    expect(() => c.run("reconcile",{...cancel,outcome:"confirmed",evidence})).toThrow();
+  }
+  const copy = c.prepare({...post,id:"second-approval"});
+  const selected = {id:copy.packet.id,fingerprint:copy.fingerprint};
+  c.run("approve",{...selected,reviewer:"Another operator"});
+  const resend = () => deliver(c.operator,product,{...job.args,...selected},{pageReels:service});
+  await expect(resend()).rejects.toThrow();
+  const input = {...decision,createdAt};
+  for (const change of [
+    {id:selected.id},{fingerprint:copy.fingerprint},{videoId:"100002"},{pageId:"103"},{createdAt:createdAt+1},
+    {pendingReceipt:"upload:page-reel:finishing:100001:other"},{reviewer:""},{published:false},{receipt},
+  ]) expect(() => attest({...input,...change})).toThrow();
+  const account = {id:post.accountId,evidence:"Page access checked"};
+  c.run("challenge",account);
+  expect(() => attest(input)).toThrow();
+  c.run("resolve",account);
+  expect(job.action()).toMatchObject({state:{phase:"Uncertain",attempts:1},pendingReceipt});
+  const before = service.requests();
+  expect(attest(input)).toEqual({id:key,state:"locally-attested",videoId:"100001",createdAt,receipt,acknowledged:false});
+  c.restart();
+  const resolved = c.run("action",{id:key});
+  expect(resolved).toMatchObject({receipt,state:{phase:"Confirmed",attempts:1}});
+  expect(job.action().pendingReceipt).toBeUndefined();
+  expect(job.evidence().attempt).toMatchObject({...observed,localAttestation:{receipt}});
+  expect(job.evidence().attempt.localAttestation?.reviewerHash).toMatch(/^[a-f0-9]{64}$/u);
+  expect(job.evidence().attempt.verifiedReceipt).toBeUndefined();
+  expect(job.evidence().latest).toBeUndefined();
+  const tables = c.operator.tables(product);
+  expect(tables.pageReels.samples.list()).toHaveLength(0);
+  for (const value of [receipt,"page-reel:100001"]) {
+    expect(() => requirePageReelReceipt(tables.pageReels,job.action(),value)).toThrow();
+  }
+  expect(() => attest(input)).toThrow();
+  expect(() => c.run("reconcile",cancel)).toThrow();
+  await expect(job.track(service)).rejects.toThrow();
+  await expect(job.send(service)).rejects.toThrow();
+  expect(service.requests()).toEqual(before);
+  await expect(resend()).rejects.toThrow("already published");
+  expect(tables.actions.get(selected.id).state).toEqual({phase:"Approved",attempts:0});
+  expect(service.requests()).toMatchObject({...once,lookups:1,insights:0});
+  expect(service.history()).toHaveLength(1);
+  const other = c.prepare({...post,id:"other-caption",body:"A different market walk."});
+  const next = {id:other.packet.id,fingerprint:other.fingerprint};
+  c.run("approve",{...next,reviewer:decision.reviewer});
+  const reused = await emulator();
+  const blocked = await publishPageReel(c.operator,product,{...job.args,...next},reused);
+  expect(blocked.state).toBe("uncertain");
+  expect(blocked.action.receipt).toBeUndefined();
+  expect(tables.pageReels.attempts.get(next.id).videoId).toBeUndefined();
+  expect(job.evidence().attempt.localAttestation?.receipt).toBe(receipt);
+  expect(reused.requests()).toMatchObject({starts:1,uploads:0,finishes:0});
+});
+
+it("reserves the locally attested video ID across ordinary Facebook receipt formats",async () => {
+  const c = campaign();
+  const job = c.approved();
+  const service = await emulator("lost-finish");
+  await job.send(service);
+  await job.track(service);
+  const {videoId,createdAt,pendingReceipt} = job.evidence().attempt;
+  const reviewer = "Page operator";
+  attestPageReel(c.operator,product,{...job.selection,pageId:"102",videoId,createdAt,pendingReceipt,published:true,reviewer});
+  const id = "separate-page-post";
+  const {accountId,channel,target,kind,rights,review,source,campaign:campaignId} = post;
+  c.run("draft",{id,accountId,channel,target,kind,rights,review,source,campaign:campaignId,body:"The market opens today."});
+  const tables = c.operator.tables(product);
+  const {fingerprint} = tables.actions.get(id);
+  c.run("approve",{id,fingerprint,reviewer});
+  c.operator.store.transaction(() => reserve(tables,product,id,c.operator.now(),fingerprint));
+  const confirm = (evidence:string) => c.run("reconcile",{id,outcome:"confirmed",reviewer,evidence});
+  for (const value of ["100001","102_100001","page-reel:100001","local-page-reel:100001"]) {
+    expect(() => confirm(value)).toThrow("Facebook Reel identity");
+  }
+  expect(confirm("102_100002")).toMatchObject({state:{phase:"Confirmed"},receipt:"102_100002"});
+  expect(job.action().receipt).toBe("local-page-reel:100001");
+  expect(service.requests()).toMatchObject(once);
+});
+
+it("protects a published readback without insights but refuses a local substitute for an acknowledged finish",async () => {
+  const service = await emulator("missing-insights");
+  const c = campaign();
+  const job = c.approved();
+  expect((await job.send(service)).state).toBe("uncertain");
+  const {videoId,createdAt,pendingReceipt} = job.evidence().attempt;
+  expect(createdAt).toBeGreaterThan(0);
+  expect(c.operator.tables(product).accounts.get(post.accountId).takeover).toBe(false);
+  expect(() => c.run("reconcile",{id:key,outcome:"cancelled",reviewer:"Page operator",evidence:"Missing plays"}))
+    .toThrow("prevents cancellation");
+  expect(() => attestPageReel(c.operator,product,{...job.selection,pageId:"102",videoId,createdAt,pendingReceipt,
+    published:true,reviewer:"Page operator"})).toThrow();
+  expect(job.action()).toMatchObject({state:{phase:"Uncertain"},pendingReceipt});
+  expect(job.evidence().attempt.localAttestation).toBeUndefined();
+  expect(service.requests()).toMatchObject(once);
+});
+
 it.each([
   ["wrong-owner",0,0],["non-page",0,0],["switched",1,0],["switched-after-upload",1,1],
 ] as const)("checks the Page grant before every write under %s",async (scenario,starts,uploads) => {
@@ -274,11 +389,13 @@ it.each(["pending","ready-only","failed","unknown","unpublished","conflicting-st
 
 // spec/engine/index.md, "Story: Produce and track marketing videos"
 it("preserves an observed zero as an available lifetime play count",async() => {
-  const job = campaign().approved();
+  const c = campaign();
+  const job = c.approved();
   const sent = await job.send({scenario:"zero-insights"});
   expect(sent.state).toBe("confirmed");
   expect(sent.metrics).toMatchObject({plays:0,available:true});
   expect(job.evidence().latest?.plays).toBe(0);
+  expect(agenda(c.workspace,product).items.some(item => item.reason === "video-missing")).toBe(false);
 });
 
 it("preserves the last observation and confirmed receipt when access to plays later disappears",async() => {
@@ -291,6 +408,136 @@ it("preserves the last observation and confirmed receipt when access to plays la
   expect(refresh.action.receipt).toBe(sent.action.receipt);
   expect(refresh.metrics).toMatchObject({available:false,plays:null});
   expect(job.evidence().latest).toEqual(first);
+});
+
+// spec/engine/index.md, "Story: Lease a healthy account and resolve takeover"
+it.each(["owner-auth","upload-auth","read-auth","retry-auth","insights-auth"] as const)(
+  "holds the current account and expires its lease on %s without spending a second attempt",async scenario => {
+    const service = await emulator(scenario);
+    const c = campaign();
+    const job = c.approved();
+    const tables = c.operator.tables(product);
+    const id = post.accountId;
+    const lease = {id,worker:"reel-desk",seconds:300,battery:55,temperature:22,online:true,voip:false};
+    const {token} = S.decodeUnknownSync(S.Struct({token:S.String}))(c.run("lease",lease));
+    const reading = {worker:lease.worker,token,battery:55,temperature:22,online:true,observed:c.workspace.now()};
+    if (scenario === "upload-auth") {
+      observe(service.origin,(_,url) => {
+        if (url.startsWith("/video-upload/")) {
+          c.operator.run(product,"account",{id,channel:"facebook",sender:"Studio",providerId:"102",
+            dailyCap:3,warmupDay:3,suspended:false,risk:9,linkFree:false});
+        }
+      });
+    }
+    const sent = await publishPageReel(c.workspace,product,{...job.args,reading},service);
+    expect(sent.state).toBe("uncertain");
+    if (scenario === "retry-auth") {
+      expect(tables.accounts.get(id).takeover).toBe(false);
+      expect(tables.devices.get(id).expires).toBeGreaterThan(c.workspace.now());
+      expect((await job.track(service)).text).toMatch(/resolve the account/i);
+    } else expect(sent.text).toMatch(/resolve the account/i);
+    const checkpoint = job.evidence().attempt;
+    const stage = scenario === "owner-auth" ? "reserved" : scenario === "upload-auth" ? "uploading" : "acknowledged";
+    expect(checkpoint.phase).toBe(stage);
+    expect(checkpoint.hold).toBeUndefined();
+    if (scenario === "insights-auth") expect(checkpoint.createdAt).toBeGreaterThan(0);
+    expect(job.action()).toMatchObject({state:{phase:"Uncertain",attempts:1},pendingReceipt:checkpoint.pendingReceipt});
+    expect(job.action().receipt).toBeUndefined();
+    expect(job.action().flight).toBeUndefined();
+    expect(job.evidence().latest).toBeUndefined();
+    expect(tables.accounts.get(id).takeover).toBe(true);
+    if (scenario === "upload-auth") expect(tables.accounts.get(id)).toMatchObject({dailyCap:3,risk:9});
+    expect(tables.devices.get(id)).toMatchObject({expires:0,used:1});
+    const events = c.operator.store.activity(product);
+    expect(events.filter(event => event.collection === "account" && event.key === id &&
+      String(event.reason).includes("challenge "))).toHaveLength(1);
+    expect(events.some(event => event.collection === "device" && event.key === id &&
+      String(event.reason).includes("invalidate device lease"))).toBe(true);
+    c.restart();
+    const before = service.requests();
+    await expect(job.track(service)).rejects.toThrow();
+    await expect(job.send(service)).rejects.toThrow();
+    expect(() => c.run("lease",lease)).toThrow();
+    expect(() => c.run("resolve",{id,evidence:""})).toThrow();
+    expect(service.requests()).toEqual(before);
+    expect(job.evidence().attempt).toEqual(checkpoint);
+    c.run("resolve",{id,evidence:"Page access restored by the owner"});
+    expect(tables.accounts.get(id).takeover).toBe(false);
+    expect(tables.devices.get(id)).toMatchObject({expires:0,used:1});
+    expect(job.action().pendingReceipt).toBe(checkpoint.pendingReceipt);
+    const next = await job.track(service);
+    if (stage === "acknowledged") {
+      expect(next.action).toMatchObject({state:{phase:"Confirmed",attempts:1},receipt:"page-reel:100001"});
+      expect(next.action.pendingReceipt).toBeUndefined();
+      expect(next.metrics.plays).toBe(83);
+      expect(service.requests()).toMatchObject(once);
+    } else {
+      expect(next.state).toBe("uncertain");
+      expect(next.action.pendingReceipt).toBe(checkpoint.pendingReceipt);
+      expect(() => c.run("reconcile",{id:key,outcome:"confirmed",evidence:"100001",reviewer:"Page operator"})).toThrow();
+      expect(c.run("reconcile",{id:key,outcome:"cancelled",evidence:"Checked the Page and no finish occurred",reviewer:"Page operator"}))
+        .toMatchObject({state:{phase:"Cancelled",attempts:1}});
+      const writes = stage === "uploading" ? 1 : 0;
+      expect(service.requests()).toMatchObject({starts:writes,uploads:writes,finishes:0,lookups:0,insights:0});
+    }
+    await expect(job.send(service)).rejects.toThrow();
+  },
+);
+
+// spec/engine/index.md, "Story: Lease a healthy account and resolve takeover"
+it("keeps a late authentication challenge when a second operator already settled the expired claim",async () => {
+  const c = campaign();
+  const service = await emulator("read-auth");
+  const job = c.approved();
+  let expired = false;
+  observe(service.origin,(_,path) => {
+    if (expired || !path.startsWith("/v27.0/100001?")) return;
+    expired = true;
+    c.operator.run(product,"advance",{milliseconds:600001});
+    c.operator.run(product,"reconcile",{id:key,outcome:"uncertain",evidence:"Owner reviewing",reviewer:"Page operator"});
+  });
+  await expect(job.send(service)).rejects.toThrow("changed during verification");
+  expect(expired).toBe(true);
+  c.restart();
+  const id = post.accountId;
+  expect(c.operator.tables(product).accounts.get(id).takeover).toBe(true);
+  expect(job.action()).toMatchObject({state:{phase:"Uncertain",attempts:1},pendingReceipt:job.evidence().attempt.pendingReceipt});
+  await expect(job.track(service)).rejects.toThrow();
+  c.run("resolve",{id,evidence:"Page owner verified access"});
+  expect((await job.track(service)).action.receipt).toBe("page-reel:100001");
+  expect(service.requests()).toMatchObject({...once,lookups:2,insights:1});
+});
+
+// spec/engine/index.md, "Story: Lease a healthy account and resolve takeover"
+// spec/engine/index.md, "Story: Produce and track marketing videos"
+it("holds a challenged Insights refresh independently of an existing confirmation and sample",async () => {
+  const c = campaign();
+  const job = c.approved();
+  const sent = await job.send({scenario:"refresh-auth"});
+  const sample = job.evidence().latest;
+  expect(sample?.plays).toBe(83);
+  const id = post.accountId;
+  const devices = c.operator.tables(product).devices;
+  c.operator.run(product,"lease",{id,worker:"new-holder",seconds:300,battery:55,temperature:22,online:true,voip:false});
+  expect(devices.get(id).expires).toBeGreaterThan(c.operator.now());
+  const refresh = await job.track();
+  expect(refresh.text).toMatch(/resolve the account/i);
+  expect(refresh.metrics.available).toBe(false);
+  expect(refresh.action).toEqual(sent.action);
+  expect(job.evidence().latest).toEqual(sample);
+  c.restart();
+  expect(devices.get(id)).toMatchObject({worker:"new-holder",expires:0,used:0});
+  expect(c.operator.tables(product).accounts.get(id).takeover).toBe(true);
+  await expect(job.track()).rejects.toThrow();
+  c.run("resolve",{id,evidence:"Page access restored"});
+  c.run("advance",{milliseconds:60000});
+  const tracked = await trackPosts(c.operator,product,{items:[job.selection]});
+  expect(tracked.updates).toMatchObject([{state:"verified",metrics:{plays:83}}]);
+  expect(job.action()).toEqual(sent.action);
+  expect(c.operator.tables(product).simulation.get(key).state).toMatchObject({
+    jobs:[{id:job.evidence().attempt.videoId,lookups:3,insightReads:3}],
+  });
+  expect(c.operator.tables(product).pageReels.samples.list()).toHaveLength(2);
 });
 
 it.each([
@@ -356,6 +603,42 @@ it("recovers an acknowledged claim after a real ledger interruption only after t
   c.run("advance",{milliseconds:600001});
   expect((await job.track(service)).action.receipt).toBe("page-reel:100001");
   expect(service.requests()).toMatchObject({...once,lookups:2});
+});
+
+it.each(["uncertain","takeover"] as const)("copies the acknowledged checkpoint when an operator chooses %s after expiry",async outcome => {
+  const c = campaign();
+  const job = c.approved();
+  const service = await emulator();
+  let interrupted = false;
+  observe(service.origin,(_,url) => {
+    if (!interrupted && url.startsWith("/v27.0/100001?")) {
+      interrupted = true;
+      c.restart();
+    }
+  });
+  await expect(job.send(service)).rejects.toThrow();
+  expect(interrupted).toBe(true);
+  const original = job.evidence().attempt;
+  expect(original).toMatchObject({phase:"acknowledged",videoId:"100001"});
+  const reconcile = () => c.run("reconcile",{id:key,outcome,reviewer:"Page operator",evidence:"Review after interruption"});
+  expect(reconcile).toThrow("Active execution");
+  expect(job.action().flight).toBeDefined();
+  c.run("advance",{milliseconds:600001});
+  expect(reconcile()).toMatchObject({state:{phase:"Uncertain",attempts:1},pendingReceipt:original.pendingReceipt});
+  expect(job.action().flight).toBeUndefined();
+  expect(job.evidence().attempt).toEqual(original);
+  c.restart();
+  if (outcome === "takeover") {
+    await expect(job.track(service)).rejects.toThrow();
+    c.run("resolve",{id:post.accountId,evidence:"Owner restored Page access"});
+  }
+  await expect(job.send(service)).rejects.toThrow();
+  expect(job.action().pendingReceipt).toBe(original.pendingReceipt);
+  await expect(syncSocial(c.operator,product,{id:key},service)).resolves.toMatchObject({plays:83});
+  expect(job.action()).toMatchObject({state:{phase:"Confirmed",attempts:1},receipt:"page-reel:100001"});
+  expect(job.action().pendingReceipt).toBeUndefined();
+  expect(job.evidence().attempt).toMatchObject({...original,verifiedReceipt:"page-reel:100001"});
+  expect(service.requests()).toMatchObject({...once,lookups:2,insights:2});
 });
 
 it("allows one claimant and rejects a mismatched numeric Page before an upload",async() => {
@@ -429,6 +712,7 @@ it("tracks one scheduled original Page Reel through the same release plan withou
   expect(tables.video.list()).toHaveLength(0);
   expect(tables.pageReels.latest.get(key)).toMatchObject({plays:83});
   expect(c.run("status",{})).toMatchObject({channels:[{latestVideo:{views:null,plays:83}}]});
+  expect(agenda(w,product).items.some(item => item.reason === "video-missing")).toBe(false);
   c.run("advance",{milliseconds:60000});
   const tracked = await trackPosts(w,product,{items:[selection]});
   expect(tracked.updates).toMatchObject([{state:"verified",metrics:{plays:83,excludesReplays:true}}]);

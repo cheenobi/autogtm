@@ -89,6 +89,7 @@ function observations(tables: Tables, at: number) {
     const { id: actionId, amountCents = 0 } = row.packet;
     const history = series(samples.get(actionId) ?? [], verifiedAt, at, sample => ({
       views: sample.views, completions: sample.completions ?? null, watchSeconds: sample.watchSeconds ?? null,
+      impressions: sample.impressions ?? null, averageViewedBps: sample.averageViewedBps ?? null,
       likes: sample.likes ?? null, comments: sample.comments ?? null, shares: sample.shares ?? null,
     })).map(point => ({ ...point, ...playback(point.views, point.completions, point.watchSeconds) }));
     const metrics: Delivery[] = delivery.get(actionId) ?? (row.metrics ? [{ observed: verifiedAt, ...row.metrics }] : []);
@@ -145,6 +146,7 @@ function publications(tables: Tables, at: number, filter: typeof filters.Type) {
       .filter(sample => sample.receipt === row.receipt && sample.observed >= verifiedAt && sample.observed <= at)
       .sort((a,b) => a.observed - b.observed).map(({observed,plays}) => ({observed,plays}));
     const publication = { actionId: packet.id, asset, campaign, channel, kind, verifiedAt, ...read(row, verifiedAt),
+      ...(row.receipt.startsWith("local-page-reel:") ? {verification:"human-attested"} : {}),
       ...(reelPlays.length ? {facebook:{metric:"blue_reels_play_count",period:"lifetime",excludesReplays:true,history:reelPlays}} : {}) };
     return [{ key, digest: assetHash, context: context(packet), publication }];
   });

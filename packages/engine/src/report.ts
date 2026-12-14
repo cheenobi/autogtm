@@ -1,5 +1,5 @@
 // spec/engine/index.md, "Story: Measure acquisition and guard paid distribution"
-import { attributable, audienceMatch, capCharge, mayReconcile, responseBase, responseBps, videoHighlight, videoSample } from "../gen/engine.ts";
+import { attributable, audienceMatch, capCharge, mayReconcile, responseBase, responseBps, videoHighlight, videoPublication, videoSample } from "../gen/engine.ts";
 import { measuredAsset } from "./assets.ts";
 import { queue } from "./agents.ts";
 import { analyticsReport } from "./analytics.ts";
@@ -41,11 +41,14 @@ export function attribute(tables: Tables, input: unknown, at: number, subject?: 
 export function measure(tables: Tables, input: unknown, at: number) {
   const sample = parse(videoMetrics, input);
   const action = tables.actions.get(sample.actionId);
+  requireThat(videoPublication(action.packet.kind, action.state.phase === "Confirmed", !!action.erased),
+    "Invalid, stale or unpublished measurement");
   const prior = tables.video.find(sample.actionId);
   if (prior && fingerprint(prior) === fingerprint(sample)) return prior;
   const counted = sample.views !== null || sample.likes !== undefined || sample.comments !== undefined || sample.shares !== undefined;
-  requireThat(counted && (sample.views !== null || (sample.completions === undefined && sample.watchSeconds === undefined)) &&
-    ["post", "ad", "submit"].includes(action.packet.kind) &&
+  requireThat((counted || sample.impressions !== undefined) &&
+    (sample.views !== null || (sample.completions === undefined && sample.watchSeconds === undefined)) &&
+    (sample.averageViewedBps === undefined || (sample.views ?? 0) > 0) &&
     sample.observed <= at && sample.observed >= (action.verifiedAt ?? at) &&
     videoSample(action.state.phase === "Confirmed", prior?.observed ?? 0, sample.observed, sample.views ?? 0, sample.completions ?? 0),
   "Invalid, stale or unpublished measurement");
@@ -58,6 +61,7 @@ export function observePerformance(tables: Tables, input: unknown, at: number) {
   const sample = parse(performance,input);
   const { actionId, observed, impressions, clicks, spentCents } = sample;
   const row = tables.actions.get(actionId);
+  requireThat(!row.erased, "Cannot attach new evidence to an erased action");
   const old = tables.performance.list().filter(entry => entry.actionId === actionId).sort((a,b) => b.observed - a.observed)[0];
   if (old && fingerprint(old) === fingerprint(sample)) return old;
   requireThat(row.state.phase === "Confirmed" && ["post", "ad", "submit"].includes(row.packet.kind) &&
@@ -174,7 +178,10 @@ export function snapshot(tables: Tables, productId: string, at: number, simulate
   const confirmed = all.filter(row => row.state.phase === "Confirmed");
   const eligible = new Set(confirmed.filter(row => attributable(row.packet.kind,true)).map(row => row.packet.id));
   const results = tables.results.list().filter(row => eligible.has(row.actionId));
-  const metrics = tables.video.list();
+  const metrics = tables.video.list().filter(sample => {
+    const row = tables.actions.get(sample.actionId);
+    return videoPublication(row.packet.kind, row.state.phase === "Confirmed", !!row.erased);
+  });
   const contacts = tables.contacts.list();
   const opportunities = listOpportunities(tables,productId,at);
   const outgoing = confirmed.filter(row => row.packet.contactId);
@@ -230,7 +237,7 @@ export function snapshot(tables: Tables, productId: string, at: number, simulate
       const channelMetrics = metrics.filter(sample => ids.has(sample.actionId));
       return {
         channel, sent: rows.length, ...measures(channelActions),
-        views: known(rows.map(row => tables.video.find(row.packet.id)?.views ?? row.metrics?.impressions)),
+        views: known(rows.map(row => channelMetrics.find(sample => sample.actionId === row.packet.id)?.views ?? row.metrics?.impressions)),
         latestVideo: latestVideo(tables, rows, channelMetrics, at),
         impressions: known(rows.map(row => row.metrics?.impressions)),
         clicks: known(rows.map(row => row.metrics?.clicks)),

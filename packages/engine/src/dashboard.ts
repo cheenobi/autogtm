@@ -433,6 +433,11 @@ td b { font-weight: 610 }
 .warn { background: #fff1d9; color: #864208 }
 .muted { background: #eff0f6; color: #53576c }
 footer { justify-content: space-between; padding-block: 1.25rem 2rem }
+@media (min-width: 68rem) {
+  .highlights ul:has(> li:nth-child(5):last-child) li { flex-basis: 18%; padding-inline: 1rem; display: flex; flex-direction: column }
+  .highlights ul:has(> li:nth-child(5):last-child) li > div, .highlights ul:has(> li:nth-child(5):last-child) strong { display: block }
+  .highlights ul:has(> li:nth-child(5):last-child) dl { margin-top: auto }
+}
 @media (min-width: 58rem) {
   .highlights li:only-child { display: grid; grid-template-columns: 1fr 1fr 1fr; align-items: center; gap: var(--space) }
   .highlights li:only-child > div { display: block }
@@ -458,6 +463,10 @@ footer { justify-content: space-between; padding-block: 1.25rem 2rem }
   .highlights dl div { display: flex; align-items: baseline; justify-content: space-between; gap: .25rem }
   .highlights dt { margin: 0 }
   .highlights dd { font-size: .875rem }
+  .highlights li:nth-child(odd):last-child:not(:first-child) { display: grid; grid-template-columns: 1fr 1fr; gap: .25rem 1.75rem }
+  .highlights li:nth-child(odd):last-child:not(:first-child) > div { grid-column: 1 / -1; display: flex }
+  .highlights li:nth-child(odd):last-child:not(:first-child) p { min-height: 0 }
+  .highlights li:nth-child(odd):last-child:not(:first-child) dl { margin-top: .5rem }
   .intro, .alerts { flex-direction: column; align-items: stretch; gap: 1rem }
   .alerts { gap: .4rem; padding: .875rem 1rem }
   .alerts ul { border: 0; padding: 0 0 0 1.9rem }

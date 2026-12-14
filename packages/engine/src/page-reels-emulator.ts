@@ -13,6 +13,7 @@ const scenarioSchema = S.Literals([
   "wrong-caption", "wrong-video", "wrong-account", "stale", "future", "missing-insights", "duplicate-insights",
   "wrong-insights", "zero-insights", "late-insights", "revoked-insights", "generic-views", "negative-plays",
   "redirect-upload", "duplicate-finish", "foreign-upload-url", "conflicting-status",
+  "owner-auth", "upload-auth", "read-auth", "retry-auth", "insights-auth", "refresh-auth",
 ]);
 export type PageReelsScenario = typeof scenarioSchema.Type;
 const strict = { onExcessProperty: "error" } as const;
@@ -46,7 +47,8 @@ function next(sequence: number) {
 
 function insightLimit(mode: PageReelsScenario, lookups: number) {
   if (mode === "pending" || mode === "failed" || mode === "unknown" || mode === "ready-only" || mode === "unpublished") return 0;
-  return mode === "ready-later" || mode === "delayed" ? Math.max(0, lookups - 1) : lookups;
+  if (mode === "retry-auth") return Math.max(0, lookups - 2);
+  return mode === "ready-later" || mode === "delayed" || mode === "read-auth" ? Math.max(0, lookups - 1) : lookups;
 }
 
 function restore(sequence: number, seed: unknown, scenario: unknown) {
@@ -57,9 +59,9 @@ function restore(sequence: number, seed: unknown, scenario: unknown) {
     const jobs = new Map<string, Job>();
     let previous = 0;
     for (const job of saved.jobs) {
-      valid(saved.mode !== "failed-start" && job.id !== owner && (!previous || String(next(previous)) === job.id));
+      valid(saved.mode !== "failed-start" && saved.mode !== "owner-auth" && job.id !== owner && (!previous || String(next(previous)) === job.id));
       valid(!!job.size === !!job.videoDigest && !!job.timestamp === !!job.captionDigest);
-      valid(!job.videoDigest || saved.mode !== "failed-upload");
+      valid(!job.videoDigest || (saved.mode !== "failed-upload" && saved.mode !== "upload-auth"));
       if (job.timestamp) {
         valid(job.videoDigest && saved.mode !== "failed-finish" && new Date(job.timestamp).toISOString() === job.timestamp &&
           Date.parse(job.timestamp) <= Date.now() + 60_000);
@@ -135,7 +137,11 @@ function lookup(res: ServerResponse, mode: PageReelsScenario, job: Job, text: st
   if (!job.timestamp || !job.videoDigest) return send(res, {}, 404);
   valid(job.lookups < maxSequence);
   job.lookups++;
-  if (mode === "delayed" && job.lookups === 1) return send(res, {}, 404);
+  if ((mode === "delayed" || mode === "retry-auth") && job.lookups === 1) return send(res, {}, 404);
+  if ((mode === "read-auth" && job.lookups === 1) || (mode === "retry-auth" && job.lookups === 2)) {
+    res.writeHead(401, { "content-type": "text/plain" });
+    return res.end();
+  }
   const caption = mode === "wrong-caption" ? { description: "Changed " + (text ?? "") } :
     text === undefined ? { rehearsal_description_sha256: job.captionDigest } : { description: text };
   const other = (job.videoDigest.startsWith("0") ? "1" : "0") + job.videoDigest.slice(1);
@@ -152,6 +158,13 @@ function lookup(res: ServerResponse, mode: PageReelsScenario, job: Job, text: st
 function insights(res: ServerResponse, mode: PageReelsScenario, job: Job) {
   valid(job.insightReads < insightLimit(mode, job.lookups));
   job.insightReads++;
+  if (mode === "insights-auth" && job.insightReads === 1) {
+    return send(res, { error: { type: "OAuthException", code: 190 } }, 400);
+  }
+  if (mode === "refresh-auth" && job.insightReads === 2) {
+    res.setHeader("www-authenticate", 'Bearer error="invalid_token"');
+    return send(res, {}, 403);
+  }
   if (mode === "missing-insights" || (mode === "revoked-insights" && job.insightReads > 1)) return send(res, {}, 403);
   if (mode === "late-insights" && job.insightReads === 1) return send(res, { data: [] });
   const name = mode === "generic-views" ? "total_video_views" : "blue_reels_play_count";
@@ -180,6 +193,7 @@ export async function startPageReelsEmulator(port = 0, sequence = 100000, seed?:
   function query(path: string, res: ServerResponse) {
     if (path === "/v27.0/me?fields=id,category") {
       counts.accounts++;
+      if (mode === "owner-auth") return send(res, {}, 401);
       const changed = mode === "wrong-owner" || (mode === "switched" && jobs.size > 0) ||
         (mode === "switched-after-upload" && [...jobs.values()].some(job => job.videoDigest));
       return send(res, { id: changed ? owner + "1" : owner, ...(mode === "non-page" ? {} : { category: "Studio" }) });
@@ -249,6 +263,7 @@ export async function startPageReelsEmulator(port = 0, sequence = 100000, seed?:
       valid(job);
       const video = await readVideo(req);
       valid(!job.videoDigest);
+      if (mode === "upload-auth") return send(res, {}, 401);
       if (mode === "failed-upload") return send(res, {}, 400);
       if (mode === "redirect-upload") {
         res.setHeader("location",origin+path);

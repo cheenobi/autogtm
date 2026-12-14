@@ -291,9 +291,12 @@ function snapshot(w: Workspace, productId: string, query: ReturnType<typeof inpu
     const { id, asset, channel, dueAt } = packet;
     if (row.state.phase === "Confirmed") {
       if (paused || !["post", "ad", "submit"].includes(packet.kind)) continue;
-      if (asset && tables.media.find(asset)?.format.startsWith("video/")) {
+      if (!row.erased && packet.kind !== "submit" && asset && tables.media.find(asset)?.format.startsWith("video/")) {
         const sample = tables.video.find(id);
-        if (!sample || sample.views === null) add(sample ? "views-unknown" : "video-missing", id,
+        const reel = channel === "facebook" ? tables.pageReels.latest.find(id) : undefined;
+        const played = reel && reel.fingerprint === row.fingerprint && reel.receipt === row.receipt &&
+          reel.observed >= (row.verifiedAt ?? at) && reel.observed <= at;
+        if (!played && (!sample || sample.views === null)) add(sample ? "views-unknown" : "video-missing", id,
           locate("status", "/actions/" + index, { command: "history", fields: ["id"] }), { channel });
       }
       if (packet.amountCents && !row.metrics && !monitored.has(id)) add("performance-missing", id,

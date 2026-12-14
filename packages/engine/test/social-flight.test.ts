@@ -24,12 +24,13 @@ const reason = {reason:"Review this launch"};
 const stop = {...reason,reviewer:"Second operator"};
 const release = {id:"opening"};
 
-async function setup(channel:keyof typeof examples,options:{instagram?:string;x?:string;device?:boolean}={}) {
+async function setup(channel:keyof typeof examples,options:{instagram?:string;x?:string;device?:boolean;upload?:string}={}) {
   const folder = mkdtempSync(join(tmpdir(),"social-flight-"));
   const file = join(folder,"campaign.sqlite");
   const primary = new Workspace(file);
   const operator = new Workspace(file);
-  const service = options.instagram || options.x ? await startSocialEmulator(0,100000,undefined,options.instagram,options.x)
+  const service = options.instagram || options.x || options.upload ?
+    await startSocialEmulator(0,100000,undefined,options.instagram,options.x,options.upload)
     : await startOrganic(channel,100000);
   let closed = false;
   const disconnect = () => {primary.close();closed=true;};
@@ -75,28 +76,33 @@ async function setup(channel:keyof typeof examples,options:{instagram?:string;x?
   run("approve",{...input,reviewer:"Rehearsal operator"});
   const args = {...input,...fileInput,intent:"rehearse"};
   const send = () => deliver(primary,product,args,{social:service});
-  return {primary,operator,account,change,service,send,run,tables,args,disconnect};
+  return {primary,operator,account,change,service,send,run,tables,args,disconnect,file};
 }
 
-function interrupt(origin:string, trigger:string, act:()=>void, occurrence=1) {
+function observe(origin:string, record:(path:string)=>void) {
   const event = diagnostic("http.server.response.finish");
   const host = new URL(origin).host;
-  const observed:string[] = [];
-  let fired = 0;
-  let error:unknown;
   const listener = (message:unknown) => {
     if (!message || typeof message !== "object" || !("request" in message)) return;
     const req = message.request;
     if (!(req instanceof IncomingMessage) || req.headers.host !== host || !req.url) return;
-    const path = req.method+" "+req.url.split("?")[0];
+    record(req.method+" "+req.url.split("?")[0]);
+  };
+  event.subscribe(listener);
+  onTestFinished(() => { event.unsubscribe(listener); });
+}
+
+function interrupt(origin:string, trigger:string, act:()=>void, occurrence=1) {
+  const observed:string[] = [];
+  let fired = 0;
+  let error:unknown;
+  observe(origin,path => {
     observed.push(path);
     if (path === trigger && --occurrence === 0) {
       fired = observed.length;
       try { act(); } catch (cause) { error = cause; }
     }
-  };
-  event.subscribe(listener);
-  onTestFinished(() => { event.unsubscribe(listener); });
+  });
   return () => {
     if (error) throw new Error("Concurrent operator action failed", { cause: error });
     expect(fired).toBeGreaterThan(0);
@@ -233,6 +239,164 @@ test.each([
   expect(tables.actions.get(release.id).state).toEqual({phase:"Confirmed",attempts:1});
   expect(tables.actions.get(release.id).pendingReceipt).toBeUndefined();
   verify();
+});
+
+// spec/engine/index.md, "Verify YouTube uploads and TikTok creator inbox publications"
+async function creatorPublish(origin:string, channel:"youtube"|"tiktok", receipt:string) {
+  const response = await fetch(origin+"/_rehearsal/publish",{method:"POST",redirect:"error",
+    headers:{"content-type":"application/json",authorization:"Bearer rehearsal-"+channel},body:JSON.stringify({receipt})});
+  expect(response.status).toBe(200);
+  const result:unknown = await response.json();
+  return S.decodeUnknownSync(S.Struct({id:S.NonEmptyString}))(result).id;
+}
+
+// spec/engine/index.md, "Story: Publish reviewed social content and reconcile delivery"
+// spec/engine/index.md, "Verify YouTube uploads and TikTok creator inbox publications"
+test.each([
+  ["youtube",false],["youtube",true],["tiktok",false],["tiktok",true],
+] as const)("reopens an interrupted %s upload after expiry with manual uncertainty %s and reads the same publication once",async (channel,manual) => {
+  const {file,disconnect,service,send,args,run} = await setup(channel);
+  run("advance",{milliseconds:1});
+  const youtube = channel === "youtube";
+  const requests:string[] = [];
+  observe(service.origin,path => requests.push(path));
+  const stopped = interrupt(service.origin,youtube ? "GET /youtube/v3/videos" : "PUT /video/",disconnect);
+  await expect(send()).rejects.toThrow();
+  stopped();
+  const next = new Workspace(file);
+  onTestFinished(() => next.close());
+  const tables = next.tables(product);
+  const row = tables.actions.get(release.id);
+  const pending = youtube ? "upload:yyyyy100001" : "inbox:v_inbox_file~v2.100001";
+  expect(row).toMatchObject({state:{phase:"Reserved",attempts:1},pendingReceipt:pending,
+    providerStage:youtube ? "candidate" : "upload",fingerprint:args.fingerprint,
+    packet:{accountId:"studio",assetHash:xVideoExample.assetHash,channel,target:youtube ? "unlisted" : "creator-inbox"}});
+  expect(row.receipt).toBeUndefined();
+  expect(row.providerSubmittedAt).toBeGreaterThan(0);
+  expect(row.flight?.until).toBe(next.now()+600000);
+  const source = tables.simulation.get(release.id);
+  expect(source.originHash).toMatch(/^[a-f0-9]{64}$/);
+  expect(source.state).toBeUndefined();
+  const attempts = next.store.activity(product).filter(event => event.collection === "social-upload");
+  expect(attempts).toHaveLength(1);
+  const review = {...release,reviewer:"Creator",outcome:"uncertain",evidence:"Upload interrupted"};
+  await expect(syncSocial(next,product,release,service)).rejects.toThrow("active execution");
+  expect(() => next.run(product,"reconcile",review)).toThrow("Active execution");
+  next.run(product,"advance",{milliseconds:600000});
+  if (manual) {
+    next.run(product,"reconcile",review);
+    expect(tables.actions.get(release.id).flight).toBeUndefined();
+  }
+  const held = tables.actions.get(release.id);
+  expect(held).toMatchObject({state:{phase:manual ? "Uncertain" : "Reserved",attempts:1},
+    providerSubmittedAt:row.providerSubmittedAt,reservedAt:row.reservedAt,pendingReceipt:pending,providerStage:row.providerStage});
+  expect(tables.simulation.get(release.id)).toEqual(source);
+  for (const evidence of [pending.split(":")[1],"Reviewed publication"]) {
+    expect(() => next.run(product,"reconcile",{...review,outcome:"confirmed",evidence})).toThrow();
+  }
+  await expect(syncSocial(next,product,release,service)).rejects.toThrow(youtube ? "not confirmed" : "single public");
+  expect(tables.actions.get(release.id)).toEqual(held);
+  expect(tables.samples.list()).toHaveLength(0);
+  const postId = await creatorPublish(service.origin,channel,pending);
+  expect(() => next.run(product,"reconcile",{...review,outcome:"confirmed",evidence:postId})).toThrow();
+  await expect(syncSocial(next,product,{...release,postId:"100002",fingerprint:args.fingerprint,reviewer:"Creator"},service)).rejects.toThrow();
+  const before = requests.length;
+  await expect(syncSocial(next,product,release,service)).resolves.toMatchObject({views:83,likes:7});
+  const verified = tables.actions.get(release.id);
+  expect(verified).toMatchObject({state:{phase:"Confirmed",attempts:1},receipt:postId});
+  expect(verified.pendingReceipt).toBeUndefined();
+  expect(verified.providerStage).toBeUndefined();
+  expect(tables.samples.list()).toMatchObject([{actionId:release.id,evidence:postId,views:83}]);
+  expect(tables.creative.get("creative").stage).toBe("VideoMeasured");
+  await expect(deliver(next,product,args,{social:service})).rejects.toThrow();
+  expect(requests.slice(before).filter(path => path !== "GET /health")).toEqual(youtube ?
+    ["GET /youtube/v3/channels","GET /youtube/v3/videos"] :
+    ["GET /v2/user/info/","POST /v2/post/publish/status/fetch/","POST /v2/video/query/"]);
+  expect(requests.filter(path => !path.startsWith("GET ") &&
+    path !== "POST /v2/post/publish/status/fetch/" && path !== "POST /v2/video/query/")).toEqual(youtube ?
+    ["POST /upload/youtube/v3/videos","PUT /upload/youtube/v3/videos","POST /_rehearsal/publish"] :
+    ["POST /v2/post/publish/inbox/video/init/","PUT /video/","POST /_rehearsal/publish"]);
+});
+
+// spec/engine/index.md, "Verify YouTube uploads and TikTok creator inbox publications"
+test.each(["uploaded-published","processed-published","processed-pending","wrong-owner","wrong-video",
+  "wrong-visibility","wrong-request","wrong-bytes","stale","read-auth"])(
+  "uses the independent YouTube read for an immediate %s response",async scenario => {
+    const {primary,operator,send,service,tables} = await setup("youtube",{upload:scenario});
+    const read = interrupt(service.origin,"GET /youtube/v3/videos",() => {
+      const checkpoint = operator.tables(product).actions.get(release.id);
+      expect(checkpoint).toMatchObject({state:{phase:"Reserved",attempts:1},providerStage:"candidate",pendingReceipt:"upload:yyyyy100001"});
+      expect(checkpoint.receipt).toBeUndefined();
+    });
+    const {action} = await send();
+    const requests = read();
+    expect(requests.filter(path => path === "GET /youtube/v3/videos")).toHaveLength(1);
+    expect(requests.filter(path => path === "GET /youtube/v3/channels")).toHaveLength(2);
+    expect(requests.filter(path => path === "PUT /upload/youtube/v3/videos")).toHaveLength(1);
+    if (scenario === "uploaded-published" || scenario === "processed-published") {
+      expect(action).toMatchObject({state:{phase:"Confirmed",attempts:1},receipt:"yyyyy100001"});
+      expect(action.pendingReceipt).toBeUndefined();
+      await expect(syncSocial(primary,product,release,service)).resolves.toMatchObject({views:83});
+    } else {
+      expect(action).toMatchObject({state:{phase:"Uncertain",attempts:1},pendingReceipt:"upload:yyyyy100001"});
+      expect(action.receipt).toBeUndefined();
+      expect(tables.accounts.get("studio").takeover).toBe(scenario === "read-auth");
+      await expect(syncSocial(primary,product,release,service)).rejects.toThrow();
+      expect(tables.creative.get("creative").stage).toBe("VideoQa");
+      expect(tables.samples.list()).toHaveLength(0);
+    }
+    read();
+  },
+);
+
+// spec/engine/index.md, "Verify YouTube uploads and TikTok creator inbox publications"
+test("retains only the TikTok inbox ID when initialization omits the upload address",async () => {
+  const {primary,service,send,tables} = await setup("tiktok",{upload:"missing-address"});
+  const requests:string[] = [];
+  observe(service.origin,path => requests.push(path));
+  const {action} = await send();
+  expect(action).toMatchObject({state:{phase:"Uncertain",attempts:1},pendingReceipt:"inbox:v_inbox_file~v2.100001",providerStage:"upload"});
+  await expect(syncSocial(primary,product,release,service)).rejects.toThrow("single public");
+  expect(requests.filter(path => !path.startsWith("GET "))).toEqual([
+    "POST /v2/post/publish/inbox/video/init/","POST /v2/post/publish/status/fetch/",
+  ]);
+  expect(tables.actions.get(release.id).receipt).toBeUndefined();
+  expect(tables.samples.list()).toHaveLength(0);
+});
+
+// spec/engine/index.md, "Verify YouTube uploads and TikTok creator inbox publications"
+test.each(["wrong-request","wrong-bytes","stale","ambiguous"])("refuses a %s TikTok post after inbox completion",async scenario => {
+  const {primary,service,send,tables} = await setup("tiktok",{upload:scenario});
+  const {action} = await send();
+  if (!action.pendingReceipt) throw new Error("Missing TikTok inbox ID");
+  await creatorPublish(service.origin,"tiktok",action.pendingReceipt);
+  await expect(syncSocial(primary,product,release,service)).rejects.toThrow();
+  expect(tables.actions.get(release.id)).toEqual(action);
+  expect(tables.samples.list()).toHaveLength(0);
+});
+
+// spec/engine/index.md, "Verify YouTube uploads and TikTok creator inbox publications"
+test.each(["youtube","tiktok"] as const)("records a late %s acknowledgement without reclaiming an expired uncertain action",async channel => {
+  const {primary,send,change,tables,service} = await setup(channel);
+  const youtube = channel === "youtube";
+  const stopped = interrupt(service.origin,youtube ? "PUT /upload/youtube/v3/videos" : "POST /v2/post/publish/inbox/video/init/",() => {
+    change("advance",{milliseconds:600001});
+    change("reconcile",{...release,outcome:"uncertain",evidence:"Review the upload",reviewer:"Creator"});
+  });
+  const {action} = await send();
+  stopped();
+  expect(action).toMatchObject({state:{phase:"Uncertain",attempts:1},result:"Review the upload",
+    pendingReceipt:youtube ? "upload:yyyyy100001" : "inbox:v_inbox_file~v2.100001"});
+  expect(action.flight).toBeUndefined();
+  if (!action.pendingReceipt) throw new Error("Missing late acknowledgement");
+  if (youtube) {
+    await creatorPublish(service.origin,channel,action.pendingReceipt);
+    await expect(syncSocial(primary,product,release,service)).resolves.toMatchObject({views:83});
+  } else {
+    await expect(syncSocial(primary,product,release,service)).rejects.toThrow("single public");
+    expect(tables.actions.get(release.id)).toEqual(action);
+    expect(tables.samples.list()).toHaveLength(0);
+  }
 });
 
 test("expiry of an upload-only reservation never supplies a post receipt",async () => {

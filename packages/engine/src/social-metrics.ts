@@ -1,5 +1,7 @@
 // spec/engine/index.md, "Story: Publish reviewed social content and reconcile delivery"
 import { Schema as S } from "effect";
+import { creatorTime, tiktokPublished, youtubePublished } from "../gen/engine.ts";
+import { fingerprint } from "./ledger.ts";
 import { pagePostId, postUri, readMetrics } from "./social-input.ts";
 import {
   connect, graph, nodeId, numberId, ok, rehearsal, sameId, single, SocialFailure, tiktokId, verifyAccount,
@@ -31,15 +33,26 @@ const instagram = S.Struct({ data: S.Array(S.Struct({
   name: S.Literals(["views", "likes", "comments", "shares"]),
   period: S.Literal("lifetime"), values: S.Array(S.Struct({ value: count })),
 })) });
+const hash = S.String.check(S.isPattern(/^[a-f0-9]{64}$/));
+const published = S.String.check(S.isPattern(/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d{1,9})?Z$/));
 const youtube = S.Struct({ items: S.Array(S.Struct({
-  ...youtubeVideo.fields, statistics: S.Struct({
+  ...youtubeVideo.fields,
+  snippet: S.Struct({ ...youtubeVideo.fields.snippet.fields, title:S.optionalKey(S.String),
+    description:S.optionalKey(S.String), publishedAt:S.optionalKey(published) }),
+  status: S.Struct({ ...youtubeVideo.fields.status.fields, selfDeclaredMadeForKids:S.optionalKey(S.Boolean),
+    containsSyntheticMedia:S.optionalKey(S.Boolean) }),
+  rehearsal_request_sha256:S.optionalKey(hash), rehearsal_video_sha256:S.optionalKey(hash),
+  statistics: S.optionalKey(S.Struct({
     viewCount: decimal, likeCount: S.optionalKey(decimal), commentCount: S.optionalKey(decimal),
-  }),
+  })),
 })) });
 const tiktok = S.Struct({ data: S.Struct({ videos: S.Array(S.Struct({
   id: numberId, view_count: count, like_count: count, comment_count: count, share_count: count,
+  create_time:S.optionalKey(S.Int.check(S.isBetween({minimum:1,maximum:8_640_000_000_000}))),
+  rehearsal_video_sha256:S.optionalKey(hash), rehearsal_publish_id:S.optionalKey(tiktokId),
 })) }), error: ok });
 const status = S.Struct({ data: S.Struct({
+  publish_id: S.optionalKey(tiktokId),
   status: S.Literals(["FAILED", "PROCESSING_UPLOAD", "SEND_TO_USER_INBOX", "PUBLISH_COMPLETE"]),
   publicaly_available_post_id: S.optionalKey(S.Array(S.Union([numberId, count]))),
 }), error: ok });
@@ -65,14 +78,47 @@ function validateReceipt({ receipt, accountId, channel }: SocialMetricsInput) {
 async function publishedTikTokId({ request }: SocialClient, id: string) {
   if (S.is(numberId)(id)) return id;
   const { data } = await request(status, "/v2/post/publish/status/fetch/", { publish_id: id });
+  if (data.publish_id !== undefined) sameId(id,data.publish_id);
   const ids = data.publicaly_available_post_id ?? [];
-  if (data.status !== "PUBLISH_COMPLETE" || ids.length !== 1) {
+  if (!tiktokPublished(data.status,ids.length)) {
     throw new SocialFailure("takeover", "Identify a single public TikTok video before recording metrics.");
   }
   return S.decodeUnknownSync(numberId)(String(single(ids)));
 }
 
-async function measure(client: SocialClient, { channel, accountId }: SocialMetricsInput, id: string, privacy?: string): Promise<SocialMetrics> {
+// spec/engine/index.md, "Verify YouTube uploads and TikTok creator inbox publications"
+type UploadReview = {submittedAt:number; assetHash:string; requestHash?:string};
+
+export function youtubeRequest(title:string, description:string, privacyStatus:string, selfDeclaredMadeForKids:boolean, containsSyntheticMedia:boolean) {
+  return {snippet:{title,description},status:{privacyStatus,selfDeclaredMadeForKids,containsSyntheticMedia}};
+}
+
+export async function readYouTube(
+  client:SocialClient, accountId:string, id:string, privacy?:string, review?:UploadReview, local?:string,
+) {
+  const item = single((await client.request(youtube,"/youtube/v3/videos?part=snippet,status,statistics&id="+id)).items);
+  const {snippet,status} = item;
+  const stamp = snippet.publishedAt;
+  const time = stamp ? Date.parse(stamp) : NaN;
+  const timely = !review || (!!stamp && Number.isSafeInteger(time) &&
+    new Date(time).toISOString().slice(0,19) === stamp.slice(0,19) && creatorTime(review.submittedAt,time,Date.now()));
+  const requestHash = local ? item.rehearsal_request_sha256 : fingerprint({
+    snippet:{title:snippet.title,description:snippet.description},
+    status:{privacyStatus:status.privacyStatus,selfDeclaredMadeForKids:status.selfDeclaredMadeForKids,
+      containsSyntheticMedia:status.containsSyntheticMedia},
+  });
+  const exact = !review || (!!review.requestHash && requestHash === review.requestHash &&
+    (!local || item.rehearsal_video_sha256 === review.assetHash));
+  if (!youtubePublished(status.uploadStatus,privacy ?? status.privacyStatus,status.privacyStatus,
+    item.id === id,snippet.channelId === accountId,exact,timely)) {
+    throw new SocialFailure("takeover","YouTube video is not confirmed as published.");
+  }
+  return item.statistics;
+}
+
+async function measure(
+  client:SocialClient, {channel,accountId,receipt}:SocialMetricsInput, id:string, privacy?:string, review?:UploadReview, local?:string,
+):Promise<SocialMetrics> {
   const { request } = client;
   switch (channel) {
     case "x": {
@@ -116,31 +162,40 @@ async function measure(client: SocialClient, { channel, accountId }: SocialMetri
       return { views: null, likes: post.likeCount ?? null, comments: post.replyCount ?? null, shares: post.repostCount ?? null };
     }
     case "youtube": {
-      const item = single((await request(youtube, "/youtube/v3/videos?part=snippet,status,statistics&id=" + id)).items);
-      sameId(id, item.id);
-      sameId(accountId, item.snippet.channelId);
-      if (item.status.uploadStatus !== "processed" || item.status.privacyStatus === "private" || (privacy && item.status.privacyStatus !== privacy)) {
-        throw new SocialFailure("takeover", "YouTube video is not confirmed as published.");
-      }
-      const stats = item.statistics;
+      const stats = await readYouTube(client,accountId,id,privacy,review,local);
+      if (!stats) throw new Error("Missing YouTube statistics");
       return { views: parseCount(stats.viewCount), likes: parseCount(stats.likeCount), comments: parseCount(stats.commentCount), shares: null };
     }
     case "tiktok": {
-      const postId = await publishedTikTokId(client, id);
       const result = await request(tiktok, "/v2/video/query/?fields=id,view_count,like_count,comment_count,share_count", {
-        filters: { video_ids: [postId] },
+        filters: { video_ids: [id] },
       });
       const post = single(result.data.videos);
-      sameId(postId, post.id);
+      sameId(id, post.id);
+      if (review) {
+        if (local && (post.rehearsal_video_sha256 !== review.assetHash ||
+          (receipt.startsWith("inbox:") && "inbox:"+post.rehearsal_publish_id !== receipt))) {
+          throw new Error("TikTok upload differs from the reviewed request");
+        }
+        if ((local || post.create_time !== undefined) &&
+          !creatorTime(review.submittedAt,(post.create_time ?? 0)*1000,Date.now())) {
+          throw new Error("Unexpected TikTok publication time");
+        }
+      }
       return { views: post.view_count, likes: post.like_count, comments: post.comment_count, shares: post.share_count };
     }
   }
 }
 
-export async function publication(input: unknown, transport?: SocialTransport, privacy?: string, reel?: ReelReview, attempted?:boolean) {
+export async function publication(
+  input:unknown, transport?:SocialTransport, privacy?:string, review?:ReelReview|UploadReview, attempted?:boolean,
+) {
   try {
     const local = rehearsal(transport);
     const data = readMetrics(input, local);
+    const reel = review && "caption" in review ? review : undefined;
+    const upload = review && "assetHash" in review ? review : undefined;
+    if (upload && data.channel !== "youtube" && data.channel !== "tiktok") throw new Error("Expected a video upload");
     if (reel !== undefined && data.channel !== "instagram") throw new Error("Expected Instagram");
     const lookup = reel === undefined ? undefined : readReelReceipt(data.receipt, reel);
     const photo = data.channel === "instagram" && !lookup && attempted !== undefined ?
@@ -152,7 +207,7 @@ export async function publication(input: unknown, transport?: SocialTransport, p
     const receipt = lookup ? await auditReel(client, data.accountId, lookup, local,attempted) : photo ?
       S.decodeUnknownSync(numberId)(photo[2]) :
       data.channel === "tiktok" ? await publishedTikTokId(client, id) : id;
-    const result = await measure(client, data, receipt, privacy);
+    const result = await measure(client, data, receipt, privacy, upload, local);
     if (Object.values(result).every(value => value === null)) throw new Error("Missing metrics");
     return { receipt, result };
   } catch (error) {

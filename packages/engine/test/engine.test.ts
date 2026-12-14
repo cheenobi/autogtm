@@ -337,6 +337,13 @@ test("reconciles a pending upload only after the provider confirms publication a
   expect(action.state.phase).toBe("Uncertain");
   expect(tables.accounts.get("social").takeover).toBe(false);
   expect(action.pendingReceipt).toMatch(/^upload:/);
+  // spec/engine/index.md, "Verify YouTube uploads and TikTok creator inbox publications"
+  for (const evidence of [action.pendingReceipt?.slice(7),"Reviewed in Studio"]) {
+    expect(() => run("reconcile",{id:post.id,reviewer,outcome:"confirmed",evidence})).toThrow();
+  }
+  expect(tables.actions.get(post.id).receipt).toBeUndefined();
+  expect(tables.creative.get("cut").stage).toBe("VideoQa");
+  expect(tables.samples.list()).toHaveLength(0);
   await expect(syncSocial(w,id,{id:post.id},service)).rejects.toThrow("not confirmed");
   run("challenge",{id:"social",evidence:"Security prompt"});
   expect(tables.accounts.get("social").takeover).toBe(true);
@@ -481,6 +488,18 @@ test.each([
   expect(result.action.state.phase).toBe("Uncertain");
   const next = new Workspace(file);
   try {
+    // spec/engine/index.md, "Verify YouTube uploads and TikTok creator inbox publications"
+    const tables = next.tables(id);
+    const pending = tables.actions.get(item.id);
+    expect(pending.pendingReceipt).toMatch(channel === "youtube" ? /^upload:[A-Za-z0-9_-]{11}$/ : /^inbox:v_inbox_file~/);
+    for (const evidence of [pending.pendingReceipt?.split(":")[1],"Operator saw an upload","7400000000000100001"]) {
+      expect(() => next.run(id,"reconcile",{id:item.id,outcome:"confirmed",evidence,reviewer})).toThrow();
+    }
+    expect(() => next.run(id,"measure",{actionId:item.id,observed:next.now(),views:1,evidence:"Operator"})).toThrow();
+    expect(tables.actions.get(item.id)).toEqual(pending);
+    expect(tables.actions.list().filter(row => row.state.phase === "Confirmed")).toHaveLength(0);
+    expect(tables.creative.get("cut").stage).toBe("VideoQa");
+    expect(tables.samples.list()).toHaveLength(0);
     await expect(syncSocial(next,id,{id:item.id})).rejects.toThrow();
     if (privacy === "private") {
       await expect(finishUpload(next,id,{id:item.id})).rejects.toThrow("private upload");

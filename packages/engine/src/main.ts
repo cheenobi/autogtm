@@ -53,7 +53,8 @@ const help = [
   "  discovery PRODUCT @examples/launch/discovery.json   investor-map PRODUCT @examples/motions/investor-map.json",
   "  video-produce PRODUCT @examples/video/production.json --out NEW_DIR",
   "  video-brief PRODUCT @examples/video/brief.json",
-  "  page-reel-status PRODUCT JSON",
+  "  page-reel-status PRODUCT JSON   page-reel-attest PRODUCT JSON",
+  "  video-insights PRODUCT [JSON]",
   "  release-plan PRODUCT @examples/video/release.json   track-posts PRODUCT JSON",
   "  agenda PRODUCT   outcomes PRODUCT   job-watch PRODUCT @examples/motions/watch.json   experiment PRODUCT   review-handoff PRODUCT JSON",
   "  market-map PRODUCT @examples/launch/market-map.json   video-report PRODUCT   press-watch PRODUCT @examples/launch/press-feed.json",
@@ -204,6 +205,14 @@ async function workspaceCommand(command: string, first: string | undefined, seco
       case "video-produce": {
         const { produceVideo } = await import("./production.ts");
         return await produceVideo(w,key,value,out);
+      }
+      case "page-reel-attest": {
+        const { attestPageReel } = await import("./page-reels.ts");
+        return attestPageReel(w,key,value);
+      }
+      case "video-insights": {
+        const { videoInsights } = await import("./video-insights.ts");
+        return videoInsights(w,key,value);
       }
       case "page-reel-status": {
         const { pageReelEvidence } = await import("./page-reels.ts");

@@ -9,6 +9,7 @@ import { fingerprint, parse, requireThat } from "./ledger.ts";
 import { publicationStats } from "./organic.ts";
 import { id, label, type Action } from "./records.ts";
 import { measure } from "./report.ts";
+import { requireUploadCheckpoint } from "./social-flight.ts";
 import { numberId, rehearsalIdentity, SocialChallenge } from "./social-network.ts";
 import { InstagramHold } from "./social-reels.ts";
 import type { SocialTransport } from "./social-types.ts";
@@ -66,6 +67,10 @@ export async function readSocial(workspace:Workspace, productId:string, value:un
     return linked.providerId;
   }
   const owner = account();
+  if (pending) requireUploadCheckpoint(workspace,row);
+  if (workspace.simulated && (packet.channel === "youtube" || packet.channel === "tiktok")) {
+    requireThat(tables.simulation.get(input.id).originHash === originHash,"Use the original rehearsal service");
+  }
   const proof = await verify(row,owner,input,receipt,local).catch(error => {
     if (error instanceof SocialChallenge) {
       workspace.run(productId,"challenge",{id:packet.accountId,evidence:"Social provider refused access during receipt verification"});
@@ -82,6 +87,7 @@ export async function readSocial(workspace:Workspace, productId:string, value:un
     const reviewer = "reviewer" in input ? input.reviewer : "provider verification";
     if (pending) {
       requireThat(pendingPublication(current,at),"Another execution holds this action");
+      requireUploadCheckpoint(workspace,current);
       settle(tables,{id:input.id,outcome:"confirmed",evidence:published,reviewer},at,undefined,undefined,published);
     } else if (current.receipt !== published) {
       requireThat("postId" in input && packet.channel === "x" && packet.assetHash && current.receipt === input.postId &&

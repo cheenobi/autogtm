@@ -83,7 +83,7 @@
         "packages/engine/src/social.ts"
       ],
       "status": "unverified",
-      "contractHash": "ebb7a17eab3a24ca9345f31596a753135990b0b0bc967d11770121576f4497e1",
+      "contractHash": "a5356a213f398d60a9d243f9d1a78589f720a591da11f453e01a0c9c12741e90",
       "notes": "Rehearse bluesky via marketing at /action/{channel}/{kind}. Use social for API simulations."
     },
     {
@@ -227,7 +227,7 @@
         "packages/engine/src/inbound.ts"
       ],
       "status": "unverified",
-      "contractHash": "eb06a686c2d633ce463f5f2513866a558aa4586ed1c257a37ca54f035cdb2fc4",
+      "contractHash": "b81c5bcda41638ee6d63432c9d7bee14302c2132e8d6264195cb709800051915",
       "notes": "Rehearse facebook, meta-ads via marketing at /action/{channel}/{kind}. Use social for API simulations. Use community for Instagram and YouTube comments. Use page-reels for Page video uploads."
     },
     {
@@ -284,7 +284,7 @@
         "packages/engine/src/mail.ts"
       ],
       "status": "unverified",
-      "contractHash": "a314a313643820f3c80b4f8facd990a2d05b0924eb030ee6be8ece8e80f9e05a",
+      "contractHash": "872909da2e21ec449b8103b7ee9da3db7a385b4cca1eb31a35cefe1ac64a8dc5",
       "notes": "Rehearse email, sms, podcast, press, partners, referral, creators, vc, sales, seo, google-ads, research via marketing at /action/{channel}/{kind}. Use social for API simulations. Use community for Instagram and YouTube comments. Use mail for Gmail draft and thread rehearsal."
     },
     {
@@ -354,7 +354,7 @@
         "packages/engine/src/inbound.ts"
       ],
       "status": "unverified",
-      "contractHash": "010622f7c3c15628d4d9ea2b2317cd6c38e78ee90c3043754ff46eb246281c59",
+      "contractHash": "c2e61b354d77ea69edc8eef4ef7c65646c9d8eca0e4e8e2eee4880c196ded1c7",
       "notes": "Rehearse instagram via marketing at /action/{channel}/{kind}. Use social for API simulations. Use community for Instagram and YouTube comments."
     },
     {
@@ -473,7 +473,7 @@
         "packages/engine/src/social.ts"
       ],
       "status": "unverified",
-      "contractHash": "ef2add88527ad9e3d3ae5c71e6d2fd00e4d38c2e96c992ec024fba90a4f17672",
+      "contractHash": "df2756e00a03b6d8ac793a9c02742a19b65b14ee90f02b729991898b4344f3ff",
       "notes": "Use social for API simulations."
     },
     {
@@ -508,7 +508,7 @@
         "packages/engine/src/social-flight.ts"
       ],
       "status": "unverified",
-      "contractHash": "8fec5ef9521362258493ffa1fd2a6eaf6ed16dc9477f5efa7d9b8b72b53e0747",
+      "contractHash": "df77c120e65d2c4b71599aa3b7e2db97b8ef3f0689e26eb1fdde6ff4bb721f40",
       "notes": "Original Facebook Page Reel approvals, upload phases, publication evidence and lifetime starts. Use Page 102.",
       "startCommand": "node emulators/service.mjs page-reels",
       "port": 47843,
@@ -641,7 +641,7 @@
         "packages/engine/src/social.ts"
       ],
       "status": "unverified",
-      "contractHash": "ef2add88527ad9e3d3ae5c71e6d2fd00e4d38c2e96c992ec024fba90a4f17672",
+      "contractHash": "df2756e00a03b6d8ac793a9c02742a19b65b14ee90f02b729991898b4344f3ff",
       "notes": "Provider-specific account checks, posts, uploads and metrics against local API simulations.",
       "startCommand": "node emulators/service.mjs social",
       "port": 47835,
@@ -686,7 +686,7 @@
         "packages/engine/src/social.ts"
       ],
       "status": "unverified",
-      "contractHash": "ef2add88527ad9e3d3ae5c71e6d2fd00e4d38c2e96c992ec024fba90a4f17672",
+      "contractHash": "df2756e00a03b6d8ac793a9c02742a19b65b14ee90f02b729991898b4344f3ff",
       "notes": "Use social for API simulations. The X emulator attaches a synthetic t.co media link to video post text. No link resolution or redirect is requested."
     },
     {
@@ -754,7 +754,7 @@
         "packages/engine/src/social.ts"
       ],
       "status": "unverified",
-      "contractHash": "ebb7a17eab3a24ca9345f31596a753135990b0b0bc967d11770121576f4497e1",
+      "contractHash": "a5356a213f398d60a9d243f9d1a78589f720a591da11f453e01a0c9c12741e90",
       "notes": "Rehearse tiktok, tiktok-ads via marketing at /action/{channel}/{kind}. Use social for API simulations."
     },
     {
@@ -780,7 +780,7 @@
         "packages/engine/src/social.ts"
       ],
       "status": "unverified",
-      "contractHash": "ef2add88527ad9e3d3ae5c71e6d2fd00e4d38c2e96c992ec024fba90a4f17672",
+      "contractHash": "df2756e00a03b6d8ac793a9c02742a19b65b14ee90f02b729991898b4344f3ff",
       "notes": "Use social for API simulations."
     },
     {
@@ -826,7 +826,7 @@
         "packages/engine/src/social.ts"
       ],
       "status": "unverified",
-      "contractHash": "ebb7a17eab3a24ca9345f31596a753135990b0b0bc967d11770121576f4497e1",
+      "contractHash": "a5356a213f398d60a9d243f9d1a78589f720a591da11f453e01a0c9c12741e90",
       "notes": "Rehearse x, x-ads via marketing at /action/{channel}/{kind}. Use social for API simulations."
     },
     {
@@ -878,7 +878,7 @@
         "packages/engine/src/inbound.ts"
       ],
       "status": "unverified",
-      "contractHash": "010622f7c3c15628d4d9ea2b2317cd6c38e78ee90c3043754ff46eb246281c59",
+      "contractHash": "c2e61b354d77ea69edc8eef4ef7c65646c9d8eca0e4e8e2eee4880c196ded1c7",
       "notes": "Rehearse youtube via marketing at /action/{channel}/{kind}. Use social for API simulations. Use community for Instagram and YouTube comments."
     }
   ]
