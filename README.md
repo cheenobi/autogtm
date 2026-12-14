@@ -42,6 +42,18 @@ The demo creates a private rehearsal directory under `.autogtm/`. It runs Chromi
 
 Use `pnpm -s gtm --help` for commands. Input may be inline JSON, `@file.json` or `-` to read stdin. Use a private file or stdin for sensitive inputs. Specifying `--db` selects an existing ledger or creates one. Output paths must be new. The examples below use the default simulation ledger, separate from the demo. Use a new ledger for each independent rehearsal.
 
+### Rehearse in shared websites
+
+Install and start a trusted checkout of [vibestack-emulators](https://github.com/SlopDotCash/vibestack-emulators) with `pnpm install --frozen-lockfile` and `pnpm start`. Run these commands on the same machine as the server. Set `VIBESTACK_TWINS_URL` if its loopback address differs from `http://127.0.0.1:4319`.
+
+```sh
+export VIBESTACK_EMULATORS_DIR=/absolute/path/to/vibestack-emulators
+pnpm -s gtm twins
+pnpm -s gtm twins '{"sites":["linkedin","gmail","craigslist"],"run":"pilot","browse":true}'
+```
+
+Give a browser agent a returned `url` and the corresponding `tasks[].prompt`. Use a distinct run name for each agent. AutoGTM keeps Craigslist research-only even in rehearsal. Its separate `readOnly` prompt supports reading and search without a publishing task. With `browse`, AutoGTM opens Chromium on a separate run, searches each selected site by its visible controls, checks the result against that site's API and resets the check. The named run stays available. This command rejects live mode, ledger paths and file outputs. No campaign data, real credentials, provider calls or LLM are needed.
+
 ### Rehearse a sale from a sourced company list
 
 Run `pnpm -s gtm demo-launch`. It creates a fresh simulation database and dashboard. Follow the [fictional Bench Notes brief](examples/launch/demo-launch.json) through a local Chromium review of two workshop pages. Orbit Tools meets both selection terms. Pine Labs stays on hold. The Apollo emulator returns a masked founder and verifies a business address. The contact stays research-only until the operator reviews separate consent for one campaign.

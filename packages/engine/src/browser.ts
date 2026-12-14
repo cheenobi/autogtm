@@ -1,4 +1,6 @@
 // spec/engine/index.md, "Story: Rehearse channel actions in the browser"
+import { isAbsolute, join } from "node:path";
+import { pathToFileURL } from "node:url";
 import { chromium, type BrowserContext, type Page } from "playwright";
 import { startBrowserEmulator } from "./browser-emulator.ts";
 import { drawCreative } from "./browser-creative.ts";
@@ -20,6 +22,44 @@ function localOrigin(input: string): string {
   if (url.protocol !== "http:" || url.hostname !== "127.0.0.1" || Number(url.port) < 1024 ||
     (input !== url.origin && input !== url.origin + "/")) throw new Error("Rehearsal needs a loopback HTTP origin with an explicit port");
   return url.origin;
+}
+
+async function searchTwin(page: Page, { query }: { query: string }) {
+  const form = page.getByRole("search");
+  const submit = form.getByRole("button", { name: "Search", exact: true });
+  if (await submit.getAttribute("data-story") !== 'spec/index.md, "Story: Find and select"' ||
+    await submit.getAttribute("data-quint") !== "search") throw new Error("Unexpected website search control");
+  await form.getByLabel("Search", { exact: true }).fill(query);
+  await submit.click();
+  const status = page.getByRole("status").filter({ hasText: query });
+  await status.waitFor({ state: "visible" });
+  if (!(await status.innerText()).includes(query)) throw new Error("Search result did not match the rehearsal");
+  return query;
+}
+
+type WebsiteOptions = { readonly sites?: readonly string[]; readonly run?: string; readonly browse?: boolean };
+
+function isWebsiteClient(value: unknown): value is {
+  websiteAgentCommand(input: WebsiteOptions & {
+    baseUrl: string;
+    readOnlySites: readonly string[];
+    driver?: () => { chromium: typeof chromium; search: typeof searchTwin };
+  }): Promise<{ data: unknown }>;
+} {
+  return typeof value === "object" && value !== null && "websiteAgentCommand" in value && typeof value.websiteAgentCommand === "function";
+}
+
+export async function websiteTwins(options: WebsiteOptions) {
+  const baseUrl = localOrigin(process.env.VIBESTACK_TWINS_URL ?? "http://127.0.0.1:4319");
+  const checkout = process.env.VIBESTACK_EMULATORS_DIR;
+  if (!checkout || !isAbsolute(checkout)) throw new Error("Set VIBESTACK_EMULATORS_DIR to the absolute path of a trusted vibestack-emulators checkout.");
+  const driver = () => ({ chromium, search: searchTwin });
+  const client: unknown = await import(pathToFileURL(join(checkout, "qa/agent.mjs")).href);
+  if (!isWebsiteClient(client)) throw new Error("The emulator checkout is missing websiteAgentCommand.");
+  const { data } = await client.websiteAgentCommand({
+    baseUrl, sites: options.sites, run: options.run, driver: options.browse ? driver : undefined, readOnlySites: ["craigslist"],
+  });
+  return data;
 }
 
 async function restrict(context: BrowserContext, origin: string) {
