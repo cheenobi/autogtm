@@ -210,6 +210,16 @@ test.runIf(process.env.VIBESTACK_EMULATORS_DIR)("hands off Craigslist as researc
   expect(result.stdout).not.toContain("Publish a listing");
 });
 
+test.runIf(process.env.VIBESTACK_EMULATORS_DIR)("searches the destination, article and multiline website fields by their own labels", { timeout: 60_000 }, () => {
+  const main = fileURLToPath(new URL("../src/main.ts", import.meta.url));
+  const sites = ["uber", "wikipedia", "google"];
+  const input = JSON.stringify({ sites, run: "labels", browse: true });
+  const result = spawnSync(process.execPath, [main, "twins", input], { encoding: "utf8" });
+  expect(result.status, result.stderr).toBe(0);
+  const report: unknown = JSON.parse(result.stdout);
+  expect(report).toMatchObject({ run: "labels", verified: sites });
+});
+
 test("refuses off-origin endpoints and redirects before submitting any copy", { timeout: 60_000 }, async () => {
   const main = fileURLToPath(new URL("../src/main.ts", import.meta.url));
   const twins = (args: string[], origin: string) => spawnSync(process.execPath, [main, "twins", ...args], {

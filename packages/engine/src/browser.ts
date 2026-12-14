@@ -24,12 +24,16 @@ function localOrigin(input: string): string {
   return url.origin;
 }
 
-async function searchTwin(page: Page, { query }: { query: string }) {
+type TwinSearch = { query: string; searchLabel?: string; searchName?: string };
+
+async function searchTwin(page: Page, { query, searchLabel = "Search", searchName = "q" }: TwinSearch) {
   const form = page.getByRole("search");
   const submit = form.getByRole("button", { name: "Search", exact: true });
   if (await submit.getAttribute("data-story") !== 'spec/index.md, "Story: Find and select"' ||
     await submit.getAttribute("data-quint") !== "search") throw new Error("Unexpected website search control");
-  await form.getByLabel("Search", { exact: true }).fill(query);
+  const field = form.locator(":is(input:not([type=hidden]),textarea)").and(form.getByLabel(searchLabel, { exact: true }));
+  if (await field.getAttribute("name") !== searchName) throw new Error("Unexpected website search field");
+  await field.fill(query);
   await submit.click();
   const status = page.getByRole("status").filter({ hasText: query });
   await status.waitFor({ state: "visible" });
