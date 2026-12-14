@@ -6,6 +6,7 @@ import { acquisitionOwners } from "./acquisition.ts";
 import { distributionSource } from "./distribution-check.ts";
 import { fingerprint, parse, requireThat } from "./ledger.ts";
 import { amount, id, type Action, type Tables } from "./records.ts";
+import { placementPacket, reportingMetrics, reviewedStatement } from "./measurements.ts";
 import { reserved } from "./spending.ts";
 
 const filters = S.Struct({ campaign: S.optionalKey(id), asset: S.optionalKey(id), channel: S.optionalKey(id) });
@@ -83,7 +84,9 @@ function attribution(events: Outcome[]) {
 
 function observations(tables: Tables, at: number) {
   const samples = group(tables.samples.list(), row => row.actionId);
-  const delivery = group(tables.performance.list(), row => row.actionId);
+  const readings = tables.performance.list();
+  const measurement = reportingMetrics(tables, readings);
+  const delivery = group(readings, row => row.actionId);
   const outcomes = group(tables.results.list(), row => row.actionId);
   return (row: Action, verifiedAt: number) => {
     const { id: actionId, amountCents = 0 } = row.packet;
@@ -92,7 +95,10 @@ function observations(tables: Tables, at: number) {
       impressions: sample.impressions ?? null, averageViewedBps: sample.averageViewedBps ?? null,
       likes: sample.likes ?? null, comments: sample.comments ?? null, shares: sample.shares ?? null,
     })).map(point => ({ ...point, ...playback(point.views, point.completions, point.watchSeconds) }));
-    const metrics: Delivery[] = delivery.get(actionId) ?? (row.metrics ? [{ observed: verifiedAt, ...row.metrics }] : []);
+    const observed = measurement(row);
+    const metrics: Delivery[] = row.packet.kind === "ad" && placementPacket(row.packet)
+      ? observed ? (delivery.get(actionId) ?? []).filter(point => reviewedStatement(tables, row, point)) : []
+      : delivery.get(actionId) ?? (observed ? [{ observed: verifiedAt, ...observed }] : []);
     const performanceHistory = series(metrics, verifiedAt, at, ({ impressions, clicks, spentCents }) =>
       ({ impressions, clicks, spentCents })).map(point => ({ ...point, clickThroughBps: bps(point.clicks, point.impressions) }));
     const latestPerformance = performanceHistory.at(-1) ?? null;

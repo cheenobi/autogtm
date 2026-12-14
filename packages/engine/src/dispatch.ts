@@ -9,7 +9,7 @@ import { checkTracking } from "./analytics.ts";
 import { checkAsset, publishedAsset } from "./assets.ts";
 import { active, identity, invalidateDevice, useDevice } from "./authority.ts";
 import { opportunityBinding } from "./opportunities.ts";
-import { requireDistributionEvidence } from "./distribution-check.ts";
+import { distributionSource, requireDistributionEvidence } from "./distribution-check.ts";
 import { checkSpend, reserved } from "./spending.ts";
 import { validateAction } from "./browser-surfaces.ts";
 import { checkPermission, checkRecipient, counted, day, targetFor } from "./contacts.ts";
@@ -21,6 +21,12 @@ export { reserved, summarizeCost } from "./spending.ts";
 export class Refusal extends Error {}
 
 export function recordTransition(tables: Tables, row: Action, input: unknown, at: number) {
+  return transition(tables, row, input, at);
+}
+
+// spec/engine/index.md, "Story: Review one exact action before release"
+// spec/engine/index.md, "Story: Measure acquisition and guard paid distribution"
+function transition(tables: Tables, row: Action, input: unknown, at: number, receipt?: string) {
   const decoded = decodeEvent(input);
   if (!decoded.ok) throw new Refusal("Unknown dispatch event");
   const event = decoded.value;
@@ -28,6 +34,10 @@ export function recordTransition(tables: Tables, row: Action, input: unknown, at
   requireThat(state.ok, "Invalid dispatch state");
   const next = apply(state.value, event);
   if (!next.ok) throw new Refusal("Refused " + event.type + " from " + row.state.phase);
+  if (event.type === "confirm" && row.packet.kind === "ad" && distributionSource(row.packet)) {
+    requireThat(receipt, "Reconcile the distribution ad with its confirmation receipt");
+    tables.adReceipts.bind(row, receipt, at);
+  }
   return tables.actions.put(row.packet.id, { ...row, state: next.value }, at, event.type).state;
 }
 
@@ -243,8 +253,8 @@ export function settle(tables: Tables, input: unknown, at: number, token?: strin
     "Confirm the sent receipt separately from the draft");
   if (confirmed) requireThat(!tables.actions.list().some(other => (other.receipt === answer.evidence || other.receiptHash === fingerprint(answer.evidence)) && other.packet.channel === row.packet.channel),
     "Receipt already attributed");
-  const state = recordTransition(tables, row, confirmed ? { type: "confirm", evidence: true }
-    : answer.outcome === "cancelled" ? { type: "cancel", verified: true } : { type: "loseReceipt" }, at);
+  const state = transition(tables, row, confirmed ? { type: "confirm", evidence: true }
+    : answer.outcome === "cancelled" ? { type: "cancel", verified: true } : { type: "loseReceipt" }, at, answer.evidence);
   if (answer.outcome === "takeover") {
     const account = tables.accounts.get(row.packet.accountId);
     invalidateDevice(tables, account.id, at);

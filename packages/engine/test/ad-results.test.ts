@@ -127,6 +127,7 @@ test.each(["google-ads", "meta-ads", "linkedin-ads", "x-ads", "tiktok-ads"] as c
     expect(() => query({ ...input, reviewer: "somebody-else" })).toThrow(/reviewer/);
     expect(w.store.verify()).toEqual(committed);
     expect(JSON.stringify(query())).not.toContain("Private synthetic receipt");
+    expect(run("status", {})).toMatchObject({ totals: { measuredSpendCents: 657, unmeasuredPlacements: 0 } });
     expect(tables.results.list()).toEqual([]);
     expect(tables.replies.list()).toEqual([]);
     expect(query()).toMatchObject({ placements: [{ lifetimeGoalEvents: 0, last: { proof: row.proof, clickKind: row.clickKind } }] });
@@ -276,6 +277,11 @@ test("refuses foreign, unconfirmed, manually measured or frozen placements and r
   run("resume", { reason: "Reviewed" });
   run("performance", { actionId: row.actionId, observed: at + 250, spentCents: 100, impressions: 10, clicks: 1, evidence: "Manual" });
   expect(query()).toMatchObject({ placements: [{ manual: true, measuredCents: 100, missing: true }] });
+  expect(run("status", {})).toMatchObject({ totals: { measuredSpendCents: null, unmeasuredPlacements: 1,
+    budgetExposureCents: 24000, reservedCents: 12000 } });
+  expect(w.run("second-product", "status", {})).toMatchObject({
+    actions: [], totals: { measuredSpendCents: null, budgetExposureCents: 0, unmeasuredPlacements: 0 },
+  });
   expect(preview([row]).selected[0].holds).toContain("Manual performance history needs reconciliation");
   const review = agenda(w, product.brief.id, { group: "receipts" }).items.find(item => item.reason === "ad-manual");
   expect(review).toMatchObject({ reason: "ad-manual", priority: 1, next: { command: "ad-results", pointer: "/placements/0" } });

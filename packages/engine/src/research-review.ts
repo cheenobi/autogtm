@@ -13,7 +13,7 @@ const selection = S.decodeUnknownOption(S.Struct({ url: S.optionalKey(researchUr
 const citation = S.decodeUnknownOption(S.fromJsonString(S.Struct({
   taskId: id, revision: id, sources: S.NonEmptyArray(S.Struct({ url: text, claimDigest: id })),
 })));
-const sensitive = /[@<>]|\p{Cc}|\p{Cf}|%40|(?:\d[\s().+-]*){8}|password|bearer\s|(?:secret|token|api[ _-]?key|credential|authorization)\b|(?:sk-|gh[pousr]_|xox[baprs]-)[\w-]{12,}/iu;
+const sensitive = /(?:\?|%3f)(?=\S)|[@<>]|\p{Cc}|\p{Cf}|%40|(?:\d[\s().+-]*){8}|password|bearer\s|(?:secret|token|api[ _-]?key|credential|authorization)\b|(?:sk-|gh[pousr]_|xox[baprs]-)[\w-]{12,}/iu;
 
 function claim(value: string) {
   const withheld = sensitive.test(value.normalize("NFKC")) || links(value).length > 0;
@@ -119,7 +119,7 @@ export function researchReview(tables: Tables, productId: string, value: unknown
     const provenance = impact.provenance.filter(item => item.url === row.url).map(item => item.proof);
     return {
       url: display(row.url), sourceDigest: fingerprint(row.url), ...capture(row),
-      status: row.supersededBy ? "redirected" : !usableRead(row) ? "unavailable" : verified ? "current" : "unverified",
+      status: row.supersededBy ? "redirected" : verified ? "current" : row.usable ? "unverified" : "unavailable",
       activeClaims: verified ? row.facts.map(claim) : [], history: changes(row.url, byUrl.get(row.url) ?? []),
       provenance, affectedDraftCount,
       blocked: researchReviewBlocked(verified, provenance.some(item => !item.supported), affectedDraftCount),

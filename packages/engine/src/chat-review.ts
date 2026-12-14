@@ -4,7 +4,7 @@
 import { randomUUID } from "node:crypto";
 import { Schema as S } from "effect";
 import {
-  chatReviewAccess, chatReviewClaim, chatReviewProposal, chatReviewRetire, chatReviewShare, chatReviewStatus, chatReviewWindow,
+  chatReviewAccess, chatReviewClaim, proposalEvidence, chatReviewProposal, chatReviewRetire, chatReviewShare, chatReviewStatus, chatReviewWindow,
 } from "../gen/engine.ts";
 import { campaignTemplate } from "./agents.ts";
 import { assistantSettings, reviewId, reviewIdentity, reviewScope, type ReviewPin } from "./assistant-settings.ts";
@@ -60,7 +60,8 @@ function project(w: Workspace, productId: string, choice: typeof selection.Type,
     return {
       publicClaim: { observedOn, claim }, reference, version: version("attestation", reference),
       cited: source.supported && /^https:\/\//iu.test(url),
-      shared: chatReviewClaim(consent.url === url && consent.observedOn === observedOn && consent.claim === claim,
+      general: chatReviewClaim(true, consent.note, consent.at, now),
+      shared: proposalEvidence(consent.url === url && consent.observedOn === observedOn && consent.claim === claim,
         consent.note, consent.at, now),
     };
   });
@@ -78,11 +79,12 @@ function project(w: Workspace, productId: string, choice: typeof selection.Type,
   const stop = tables.control.find("lockdown") && version("control", "lockdown", "workspace");
   const binding = fingerprint([productId, owner, stop, identity(account), version("account", account.id), version("task", taskId),
     version("product", productId, "workspace"), permissions, selected.map(item => item.version), choice]);
-  return { binding, packet, original: { campaign: campaignId, taskId, deliverable: parse(id, input.deliverable), revision, preview } };
+  return { researchClaims: selected.filter(item => item.general).length, binding, packet, original: { campaign: campaignId, taskId, deliverable: parse(id, input.deliverable), revision, preview } };
 }
 
 function seal(pin: ReviewPin, created: number, wallStart: number, proposal: ReturnType<typeof project>) {
-  return fingerprint([pin.reviewId, pin.identity, created, wallStart, proposal]);
+  const { binding, packet, original } = proposal;
+  return fingerprint([pin.reviewId, pin.identity, created, wallStart, { binding, packet, original }]);
 }
 
 function withinWindow(row: Review, now: number) {
@@ -134,6 +136,10 @@ export function chatReview(w: Workspace, product: string, value: unknown) {
       original: result.original, packet: result.packet }, now, "private review preview");
     return { ...summary(row), status: "private", via: request.via === "stdio" ? "stdio" : "http",
       ...(request.via === "stdio" ? {} : { scope: reviewScope(product, row.reviewId) }),
+      researchClaims: result.researchClaims,
+      sharing: result.researchClaims
+        ? "Some claims are separately available to research assistants. Withdrawal closes this proposal only. To revoke that access, re-attest the exact source, date and claim with the note Withhold from assistant."
+        : "Claims are eligible only for separately approved proposal reviews. Withdrawing a review cannot recall shared material.",
       instruction: "Inspect every excerpt and claim for personal or private material before confirming disclosure to this reviewer." };
   }
   const row = rows.get(request.reviewId);

@@ -1,19 +1,21 @@
 // spec/engine/index.md, "Story: Attribute responses and honor opt-outs"
 // spec/engine/index.md, "Story: Publish reviewed social content and reconcile delivery"
 import { createHash } from "node:crypto";
+import { channel as diagnostic } from "node:diagnostics_channel";
+import { IncomingMessage } from "node:http";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Schema as S } from "effect";
 import { expect, onTestFinished, test, vi } from "vitest";
 import { registerAsset } from "../src/assets.ts";
-import { deliver, finishUpload } from "../src/delivery.ts";
+import { deliver, finishUpload, syncSocial } from "../src/delivery.ts";
 import { reserve } from "../src/dispatch.ts";
 import { Workspace } from "../src/engine.ts";
 import { pinsExample } from "../src/pins.ts";
 import { linkedinExample } from "../src/professional.ts";
 import { amount, id } from "../src/records.ts";
-import { socialExamples } from "../src/social.ts";
+import { publishSocial, socialExamples, startSocialEmulator } from "../src/social.ts";
 import { threadsExample } from "../src/threads.ts";
 
 const examples = { ...socialExamples, threads:threadsExample, linkedin:linkedinExample, pinterest:pinsExample };
@@ -94,7 +96,7 @@ async function setup(channel:keyof typeof examples = "x") {
   };
   const save = (input:object) => triage(prepare(input));
   const queue = (input:object = {}) => triage({op:"queue",selection,...input});
-  return { w, file, run, tables, triage, selection, event, batch, prepare, save, queue };
+  return { w, file, run, tables, triage, selection, event, batch, prepare, save, queue, post };
 }
 
 test.each(["x","facebook","threads","linkedin","mastodon","bluesky","tiktok","pinterest"] as const)(
@@ -229,4 +231,114 @@ test("keeps manually reconciled provider text out of the export selector", async
   run("reconcile",{id:"manual",outcome:"confirmed",reviewer,evidence:"95030283"});
   expect(tables.actions.get("manual")).toMatchObject({state:{phase:"Confirmed"},confirmation:"operator"});
   expect(triage()).toMatchObject({total:1,items:[{selection:{postId:"weekend"}}]});
+});
+
+// spec/engine/index.md, "Identify the execution route and evidence for each action"
+// spec/engine/index.md, "Triage owner exports without dispatching a response"
+test("a successful X lookup of different copy by the same account never certifies operator evidence", async () => {
+  const {w,file,run,tables,triage,post} = await setup();
+  const service = await startSocialEmulator();
+  onTestFinished(service.close);
+  const other = await publishSocial(socialExamples.x,service);
+  expect(other).toMatchObject({state:"confirmed",receipt:"100001"});
+  expect(tables.accounts.get(post.accountId).providerId).toBe(socialExamples.x.accountId);
+  const draft = {...post,id:"manual",body:"A second workshop."};
+  expect(draft.body).not.toBe(socialExamples.x.text);
+  run("draft",draft);
+  const selected = {id:draft.id};
+  const key = {...selected,fingerprint:tables.actions.get(draft.id).fingerprint};
+  run("approve",{...key,reviewer});
+  const event = diagnostic("http.server.request.start");
+  const host = new URL(service.origin).host;
+  const interrupt = (message:unknown) => {
+    if (!message || typeof message !== "object" || !("request" in message)) return;
+    const request = message.request;
+    if (request instanceof IncomingMessage && request.headers.host === host &&
+      request.method === "POST" && request.url === "/2/tweets") request.socket.destroy();
+  };
+  event.subscribe(interrupt);
+  try {
+    const {action} = await deliver(w,productId,{...key,intent:"rehearse"},{social:service});
+    expect(action.state).toEqual({phase:"Uncertain",attempts:1});
+    expect(action.receipt).toBeUndefined();
+  } finally { event.unsubscribe(interrupt); }
+  run("reconcile",{...selected,outcome:"confirmed",reviewer,evidence:other.receipt});
+  const manual = tables.actions.get(draft.id);
+  expect(manual).toMatchObject({state:{phase:"Confirmed"},confirmation:"operator",receipt:other.receipt});
+  const history = tables.actionHistory(draft.id);
+  const next = new Workspace(file);
+  try {
+    for (const workspace of [next,w]) {
+      run("advance",{milliseconds:1_000});
+      await expect(syncSocial(workspace,productId,selected,service)).resolves.toMatchObject({likes:7,comments:0});
+      expect(tables.video.get(draft.id)).toMatchObject({likes:7,evidence:other.receipt});
+      expect(tables.actions.get(draft.id)).toEqual(manual);
+      expect(tables.actionHistory(draft.id)).toEqual(history);
+      const status = S.decodeUnknownSync(S.Struct({ actions: S.Array(S.Struct({
+        id: S.String, execution: S.Struct({ proof: S.String }),
+      })) }))(run("status"));
+      expect(status.actions.find(row => row.id === draft.id)?.execution.proof).toBe("Operator evidence");
+      expect(triage()).toMatchObject({total:1,items:[{selection:{postId:"weekend"}}]});
+    }
+  } finally { next.close(); }
+});
+
+// spec/engine/index.md, "Identify the execution route and evidence for each action"
+// spec/engine/index.md, "Triage owner exports without dispatching a response"
+test("older metrics promotions remain unrecorded through later observations, reopen and erasure", async () => {
+  const {w,file,run,tables,triage,selection} = await setup();
+  const key = {id:"weekend"};
+  const promoted = tables.actions.get(key.id);
+  const legacy = {...promoted};
+  delete legacy.confirmation;
+  w.store.transaction(() => tables.actions.put(key.id,legacy,w.now(),"historical receipt without a source"));
+  await expect(syncSocial(w,productId,key)).resolves.toMatchObject({likes:7});
+  expect(run("action",key)).toEqual(legacy);
+  expect(triage()).toMatchObject({total:0});
+  const metrics = {spentCents:0,impressions:90,clicks:3};
+  w.store.transaction(() => {
+    tables.actions.put(key.id,promoted,w.now(),"independently verified social receipt");
+    tables.actions.put(key.id,{...promoted,metrics},w.now(),"performance observed");
+  });
+  const next = new Workspace(file);
+  try {
+    const other = next.tables(productId);
+    const head = next.store.verify();
+    expect(other.actions.get(key.id)).toEqual({...legacy,metrics});
+    expect(other.actions.find(key.id)).toEqual({...legacy,metrics});
+    expect(other.actions.list()).toEqual([{...legacy,metrics}]);
+    expect(next.run(productId,"status",{})).toMatchObject({actions:[{execution:{proof:"Source unrecorded"}}]});
+    expect(next.run(productId,"social-triage",{})).toMatchObject({total:0});
+    expect(() => triage({op:"queue",selection})).toThrow("exact owned");
+    expect(next.store.verify()).toEqual(head);
+    run("advance",{milliseconds:1_000});
+    await expect(syncSocial(next,productId,key)).resolves.toMatchObject({likes:7});
+    run("performance",{...metrics,actionId:key.id,observed:w.now(),evidence:"Later observation",impressions:94});
+    expect(tables.actions.get(key.id).confirmation).toBeUndefined();
+    expect(triage()).toMatchObject({total:0});
+    const erased = {...promoted,erased:true};
+    delete erased.receipt;
+    w.store.transaction(() => tables.actions.put(key.id,erased,w.now(),"historical erasure"));
+    expect(run("status")).toMatchObject({actions:[{execution:{proof:"Withheld"}}]});
+    expect(other.actions.get(key.id).confirmation).toBeUndefined();
+    await expect(syncSocial(next,productId,key)).rejects.toThrow("No recoverable social receipt");
+    expect(triage()).toMatchObject({total:0});
+  } finally { next.close(); }
+});
+
+// spec/engine/index.md, "Recover a publication with independent evidence"
+test("a legacy unresolved X text ID cannot settle a post from counts and author alone", async () => {
+  const {w,tables,run,triage} = await setup();
+  const key = {id:"weekend"};
+  const current = tables.actions.get(key.id);
+  const held = {...current,state:{phase:"Uncertain" as const,attempts:1},pendingReceipt:current.receipt};
+  delete held.receipt;
+  delete held.confirmation;
+  delete held.verifiedAt;
+  w.store.transaction(() => tables.actions.put(key.id,held,w.now(),"legacy unresolved post"));
+  const head = w.store.verify();
+  await expect(syncSocial(w,productId,key)).rejects.toThrow("metrics alone");
+  expect(run("action",key)).toEqual(held);
+  expect(triage()).toMatchObject({total:0});
+  expect(w.store.verify()).toEqual(head);
 });

@@ -8,6 +8,7 @@ import { isSuppressed } from "./contacts.ts";
 import { reserved, summarizeCost } from "./dispatch.ts";
 import { distributionSource } from "./distribution-check.ts";
 import { fingerprint, parse, requireThat } from "./ledger.ts";
+import { latestPerformance, reportingMetrics, reviewedStatement } from "./measurements.ts";
 import { acquisitions } from "./spending.ts";
 import { listOpportunities } from "./opportunities.ts";
 import { performance, resultInput, videoMetrics, type Action, type Tables } from "./records.ts";
@@ -57,33 +58,6 @@ export function measure(tables: Tables, input: unknown, at: number) {
   measuredAsset(tables, action.packet, at);
   tables.samples.put(fingerprint([sample.actionId, sample.observed]), sample, at, "measurement recorded");
   return tables.video.put(sample.actionId, sample, at, "measured");
-}
-
-// spec/engine/index.md, "Story: Measure acquisition and guard paid distribution"
-export function latestPerformance(history: readonly (typeof performance.Type)[]) {
-  const latest = new Map<string, typeof performance.Type>();
-  for (const entry of history) {
-    const prior = latest.get(entry.actionId);
-    if (!prior || entry.observed > prior.observed) latest.set(entry.actionId, entry);
-  }
-  return latest;
-}
-
-function reviewedStatement(tables: Tables, row: Action, sample: typeof performance.Type) {
-  const record = tables.adReports.find(sample.evidence);
-  if (record && record.proof === sample.evidence && record.actionId === row.packet.id && record.channel === row.packet.channel &&
-    row.receipt && record.receipt === fingerprint(row.receipt) && record.fingerprint === row.fingerprint &&
-    record.observed === sample.observed && record.impressions === sample.impressions && record.clicks === sample.clicks &&
-    record.mediaCents + record.otherCents === sample.spentCents) return record;
-}
-
-export function adMeasurement(tables: Tables, row: Action, latest?: typeof performance.Type) {
-  const prior = latest && row.metrics && row.metrics.spentCents === latest.spentCents &&
-    row.metrics.impressions === latest.impressions && row.metrics.clicks === latest.clicks
-    ? reviewedStatement(tables, row, latest) : undefined;
-  const manual = !prior && !!(latest || row.metrics);
-  return { prior, manual, measurementSource: prior ? "ad-results" : manual ? "unbound" : "unmeasured",
-    rehearsalEstimate: row.rehearsalEstimate ?? null };
 }
 
 export function observePerformance(tables: Tables, input: unknown, at: number) {
@@ -143,7 +117,7 @@ function audience(cohort: Action[], threads: Map<string, Reply[]>) {
 }
 
 // spec/engine/index.md, "Story: Measure acquisition and guard paid distribution"
-function spending(rows: Action[], cohort: Action[], at: number) {
+function spending(rows: Action[], cohort: Action[], at: number, observed: Map<string, Action["metrics"]>) {
   const costs = summarizeCost(rows, at);
   let budgetExposureCents = costs.held;
   for (const row of rows) {
@@ -153,7 +127,7 @@ function spending(rows: Action[], cohort: Action[], at: number) {
   }
   requireThat(Number.isSafeInteger(budgetExposureCents), "Budget exposure exceeds safe precision");
   const paid = cohort.filter(row => row.packet.amountCents);
-  const observations = paid.flatMap(row => row.metrics ? [row.metrics.spentCents] : []);
+  const observations = paid.flatMap(row => observed.get(row.packet.id)?.spentCents ?? []);
   const unmeasuredPlacements = paid.length - observations.length;
   return {
     spendCents: costs.total, reservedCents: costs.held, budgetExposureCents,
@@ -210,6 +184,8 @@ export function snapshot(tables: Tables, productId: string, at: number, simulate
   const paused = localPause || !!tables.control.find("lockdown")?.locked;
   const all = tables.actions.list();
   const confirmed = all.filter(row => row.state.phase === "Confirmed");
+  const measurement = reportingMetrics(tables);
+  const observed = new Map(confirmed.map(row => [row.packet.id, measurement(row)]));
   const eligible = new Set(confirmed.filter(row => attributable(row.packet.kind,true)).map(row => row.packet.id));
   const results = tables.results.list().filter(row => eligible.has(row.actionId));
   const metrics = tables.video.list().filter(sample => {
@@ -228,7 +204,7 @@ export function snapshot(tables: Tables, productId: string, at: number, simulate
   }
   function measures(rows: Action[]) {
     const cohort = rows.filter(row => row.packet.productId === productId && row.verifiedAt && eligible.has(row.packet.id));
-    return { ...audience(cohort, threads), ...spending(rows, cohort, at) };
+    return { ...audience(cohort, threads), ...spending(rows, cohort, at, observed) };
   }
   const stopped = contacts.filter(row => isSuppressed(tables, row.profiles)).length;
   const value = (name: string) => results.filter(row => row.event === name).reduce((total, row) => total + (row.valueCents ?? 0), 0);
@@ -258,7 +234,7 @@ export function snapshot(tables: Tables, productId: string, at: number, simulate
   return {
     product: brief.name, motion: brief.target?.name ?? brief.motion ?? "product", simulated, asOf: new Date(at).toISOString(),
     audiences, analytics,
-    metricNote: "Use measuredSpendCents, measuredResponseBps and measuredPositiveBps for reporting. Browser estimates for distribution ads are separate from measured results. Inspect ad-results for statement coverage and unbound history. Legacy spendCents uses the authorization for missing costs. Legacy responseBps and positiveBps are raw ratios. Budget exposure includes holds and the higher of authorized and measured cost per confirmed placement. Use latestVideo for a single video observation per channel and impressions for reported delivery. Legacy channel views may include impressions.",
+    metricNote: "Use measuredSpendCents, measuredResponseBps and measuredPositiveBps for reporting. Distribution ads require a reviewed statement. Channel impressions and clicks sum reported observations only. Check unmeasuredPlacements for missing paid reports. Inspect ad-results for statement coverage and unbound history. Legacy spendCents uses the authorization for missing costs. Legacy responseBps and positiveBps are raw ratios. Budget exposure includes holds and the higher of authorized and measured cost per confirmed placement. Use latestVideo for a single video observation per channel and impressions for reported delivery. Legacy channel views may include impressions.",
     totals: {
       sent: outgoing.length, ...measures(all), stopped,
       revenueCents: value("sale") - value("refund"), committedCents: opportunities.filter(row => row.stage === "committed").reduce((sum,row) => sum + row.cents, 0),
@@ -271,10 +247,10 @@ export function snapshot(tables: Tables, productId: string, at: number, simulate
       const channelMetrics = metrics.filter(sample => ids.has(sample.actionId));
       return {
         channel, sent: rows.length, ...measures(channelActions),
-        views: known(rows.map(row => channelMetrics.find(sample => sample.actionId === row.packet.id)?.views ?? row.metrics?.impressions)),
+        views: known(rows.map(row => channelMetrics.find(sample => sample.actionId === row.packet.id)?.views ?? observed.get(row.packet.id)?.impressions)),
         latestVideo: latestVideo(tables, rows, channelMetrics, at),
-        impressions: known(rows.map(row => row.metrics?.impressions)),
-        clicks: known(rows.map(row => row.metrics?.clicks)),
+        impressions: known(rows.map(row => observed.get(row.packet.id)?.impressions)),
+        clicks: known(rows.map(row => observed.get(row.packet.id)?.clicks)),
         likes: known(channelMetrics.map(row => row.likes)), comments: known(channelMetrics.map(row => row.comments)),
         shares: known(channelMetrics.map(row => row.shares)),
         conversions: acquisitions(tables,new Map(rows.map(row => [row.packet.id,row]))),
@@ -291,7 +267,7 @@ export function snapshot(tables: Tables, productId: string, at: number, simulate
     actions: all.map(row => {
       const { packet, state } = row;
       return { id: packet.id, channel: packet.channel, campaign: packet.campaign, kind: packet.kind, phase: state.phase,
-        execution: execution(row, simulated, packet.channel === "email" && !!tables.mail.find(packet.id)) };
+        execution: execution(row, simulated, tables.mail.find(packet.id)) };
     }),
     engagement: metrics,
     videos: metrics.flatMap(row => {

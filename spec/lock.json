@@ -322,8 +322,8 @@
         "20e771fd35e7"
       ],
       "Story: Research markets and search visibility / Recheck every public request and retire redirected sources": [
-        "7504d61e5996",
-        "77c3b9d87466",
+        "f38cfcd241a4",
+        "5d77a67393a2",
         "f109203cfda6"
       ],
       "Story: Research markets and search visibility / Compare observed answers and search results under the same conditions": [
@@ -396,11 +396,11 @@
         "bf724b293d8c"
       ],
       "Story: Coordinate parallel agents / Review one redacted campaign proposal with ChatGPT": [
-        "ead93c83e9aa",
-        "7c4b0af0930c"
+        "1fe66b7babc0",
+        "fb2675ce5c8d"
       ],
       "Story: Coordinate parallel agents / Put safety and receipts first in a read-only operator queue": [
-        "fba7a1b95832",
+        "2fdd123d0da6",
         "8e2ce657d052"
       ],
       "Story: Coordinate parallel agents / Point an operator from discovery to a first campaign preview": [
@@ -438,8 +438,8 @@
         "851c8e6d8673"
       ],
       "Story: Review one exact action before release / Identify the execution route and evidence for each action": [
-        "50ae28a46c2f",
-        "008217f7586a"
+        "6684dc437f3a",
+        "843b1e54e79b"
       ],
       "Story: Review one exact action before release / Review a reserved packet in a private browser": [
         "0bf9d9364d9b",
@@ -512,7 +512,7 @@
         "b2413c4198a0"
       ],
       "Story: Measure acquisition and guard paid distribution / Measure returns and repeat purchases after reviewed signups": [
-        "78f6aaad91ce",
+        "a76ebb08b0b8",
         "e41505840888"
       ],
       "Story: Measure acquisition and guard paid distribution / Reconcile cumulative paid placement reports": [
@@ -520,8 +520,17 @@
         "505975df6ddf"
       ],
       "Story: Measure acquisition and guard paid distribution / Keep browser estimates separate from paid statements": [
-        "7b8c90e63977",
-        "6a685b067e3f"
+        "9eaee21e9edb",
+        "afe5f1d88fc6"
+      ],
+      "Story: Measure acquisition and guard paid distribution / Bind a distribution ad receipt across the workspace at confirmation": [
+        "36a8f55dacc3",
+        "459a98912a6b"
+      ],
+      "Story: Measure acquisition and guard paid distribution / Check the placement device before offering a handoff": [
+        "b263e0d72cde",
+        "0d0a156e71f3",
+        "844bcc47a7ec"
       ],
       "Story: Measure acquisition and guard paid distribution / Check the current placement before suggesting release": [
         "b2b84fe3cd65",
@@ -641,8 +650,8 @@
         "1948a585c229"
       ],
       "Story: Publish reviewed social content and reconcile delivery / Recover a publication with independent evidence": [
-        "bed3005e40ac",
-        "876b3075cd71"
+        "29b6337322df",
+        "9d8ac4f517b9"
       ],
       "Story: Publish reviewed social content and reconcile delivery / Verify YouTube uploads and TikTok creator inbox publications": [
         "b5a66e56d037",

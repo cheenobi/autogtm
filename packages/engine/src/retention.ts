@@ -195,7 +195,7 @@ export function retention(w: Workspace, productId: string, value: unknown = {}) 
     const cohorts = groupMembers(members, input).flatMap(({ members, ...group }) => windows.map(window =>
       ({ ...group, ...summarize(members, window, now, intervals, input.goal) })));
     return { op: "report" as const, asOf: now, simulated: w.simulated, period: input.period ?? "month", goal: input.goal ?? null,
-      coverage, skipped, cohorts, note: "Descriptive signup cohorts. Subjects and recipients can overlap. Returns use elapsed days. Other metrics accumulate through day end. Repeat purchases do not establish recurring revenue. Coverage and exclusions are product-wide." };
+      coverage, skipped, cohorts, note: "Descriptive signup cohorts. Subjects and recipients can overlap. Returns use elapsed days. Other metrics accumulate through day end. An absence only covers the original campaign. A repeat buyer has purchases at distinct times. Repeat purchases do not establish recurring revenue. Coverage and exclusions are product-wide." };
   };
   if (input.op === "report" && w.store.db.isTransaction) return run();
   return w.store.transaction(run);

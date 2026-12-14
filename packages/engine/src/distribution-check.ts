@@ -12,6 +12,7 @@ import { active, identity } from "./authority.ts";
 import { validateAction } from "./browser-surfaces.ts";
 import { checkRecipient, counted, day, isSuppressed, links, sourceUrl, targetFor } from "./contacts.ts";
 import { fingerprint, parse, requireThat } from "./ledger.ts";
+import { placementPacket } from "./measurements.ts";
 import { opportunityBinding } from "./opportunities.ts";
 import { amount, draft, id, label, text, type Action, type Tables } from "./records.ts";
 import { checkSpend, reserved, summarizeCost } from "./spending.ts";
@@ -64,7 +65,7 @@ const restricted = /\b(?:hiring|recruit(?:ment|ing)?|employment|jobs?|vacanc(?:y
 const words = /^[\p{L}\p{M}][\p{L}\p{M} .,'’&-]*$/u;
 
 export function distributionSource(packet: Packet) {
-  if (!/^distribution-[a-f0-9]{64}$/u.test(packet.id) && !packet.source.startsWith('{"distribution":1,')) return;
+  if (!placementPacket(packet)) return;
   const source = parse(stored, packet.source);
   requireThat(identifier(packet.productId, source.plan.id) === packet.id, "Distribution ID does not match its plan");
   return source;

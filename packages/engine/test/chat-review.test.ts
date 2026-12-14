@@ -64,6 +64,32 @@ function fixture() {
   return { ...state, w, review };
 }
 
+// spec/engine/index.md, "Review one redacted campaign proposal with ChatGPT"
+test("review-only claims leave ordinary research access and can be revoked before the reviewer reads", async () => {
+  const { w, run, review, selection, consent, packet } = fixture();
+  const general = await connect(w);
+  const count = S.decodeUnknownSync(S.Struct({ sharedEvidence: S.Int }));
+  const shared = async () => count(data(await general.call("gtm_status"))).sharedEvidence;
+  const before = await shared();
+  expect(before).toBeGreaterThan(0);
+  run("attest", { ...consent, note: "Proposal reviews only" });
+  expect(await shared()).toBe(before - 1);
+  const result = review(selection);
+  expect(result).toMatchObject({ researchClaims: 0, status: "private" });
+  const ref = preview(result);
+  review(share(ref));
+  const reader = await connect(w, ref.reviewId);
+  expect(data(await reader.call(read))).toMatchObject({ packet });
+  expect(await shared()).toBe(before - 1);
+  const other = preview(review(selection));
+  review(share(other));
+  const denied = await connect(w, other.reviewId);
+  run("attest", { ...consent, note: "Withhold from assistant" });
+  expect(await denied.call(read)).toMatchObject(refused);
+  expect(() => review(selection)).toThrow();
+  expect(await shared()).toBe(before - 1);
+});
+
 test("only the sealed selection can open and the reviewer has no power over an independently offered batch", async () => {
   const { w, run, review, selection, packet, brief } = fixture();
   w.create({ brief: { ...brief, id: "other" } });
@@ -81,7 +107,7 @@ test("only the sealed selection can open and the reviewer has no power over an i
   expect(w.store.verify()).toEqual(before);
   const local = review(selection);
   const ref = preview(local);
-  expect(local).toMatchObject({ status: "private", packet, original: { preview: hash, taskId: input.taskId, campaign: input.id } });
+  expect(local).toMatchObject({ status: "private", researchClaims: 1, packet, original: { preview: hash, taskId: input.taskId, campaign: input.id } });
   const { reviewId } = ref;
   const reader = await connect(w, reviewId);
   const other = await connect(w, reviewId, "other");
