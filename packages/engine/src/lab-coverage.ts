@@ -5,12 +5,11 @@ import { effectiveGmailDailyCap } from "../gen/engine__marketingPolicy.ts";
 import { day } from "./contacts.ts";
 import { distributionPlan } from "./distribution-check.ts";
 import { experimentPlan, experimentSample } from "./experiment.ts";
-import { surfaces } from "./browser-surfaces.ts";
+import { interfaces } from "./interfaces.ts";
 import { sites, grace, landings, launchSites, type Site } from "./lab-catalog.ts";
 import { launchFixture } from "./launch-demo.ts";
 import { requireThat } from "./ledger.ts";
 import { accountInput, amount, brief, limits, defaults } from "./records.ts";
-import { socialExamples } from "./social-input.ts";
 import { channels, planLaunch } from "./strategy.ts";
 
 function read<T>(path: string, schema: S.Decoder<T>) {
@@ -120,30 +119,31 @@ function exampleSummary() {
   };
 }
 
-const specialized = new Map([["linkedin", "professional"], ["threads", "threads"], ["pinterest", "pinterest"]]);
+const guide = interfaces();
+const routes = new Map(guide.channels.map(route => [route.channel, route]));
 function transport(site: Site) {
-  const official = Object.hasOwn(socialExamples, site.id);
-  const comments = ["instagram", "youtube"].includes(site.id);
-  const service = specialized.get(site.id);
-  if (service) return [service];
-  if (official) return ["social", ...(comments ? ["community"] : []), ...(site.id === "facebook" ? ["page-reels"] : [])];
   if (site.section === "Mail") return ["mail"];
   if (site.id === "apollo") return ["apollo"];
   if (["greenhouse", "lever", "ashby"].includes(site.id)) return ["boards"];
-  return [];
+  return routes.get(site.id)?.localServices.filter(service => service !== "marketing") ?? [];
 }
 
 export function coverage(products: readonly (typeof input.Type)[] = launches) {
   const plans = products.map(plan);
   const contracts = [...sites.values()].map(site => {
     const api = transport(site);
+    const route = routes.get(site.id);
     const assignments = plans.flatMap(product => product.audiences.filter(group => group.channels.includes(site.id))
       .map(group => ({ product: product.product, audience: group.id, campaign: group.campaign })));
     const exchanges = traces.filter(row => api.includes(row.service) &&
       ((row.service === "mail" && (site.id === "email" || row.scenario !== "send")) || row.service === "apollo" || row.scenario.split("/")[0].split("-")[0] === site.id));
     requireThat(!api.length || exchanges.length, "No example traffic for " + site.id);
     return {
-      channel: site.id, site: site.label, section: site.section, destination: surfaces.get(site.id)?.url ?? null,
+      channel: site.id, site: site.label, section: site.section, destination: route?.interface ?? null,
+      operator: route && {
+        mode: route.mode, review: route.review, commands: route.commands, checks: route.checks,
+        handoffs: route.privateHandoffKinds, publication: route.publish,
+      },
       local: "/" + site.id + "/" + site.home, operations: site.operations, assignments,
       assignment: site.title, deliverables: site.deliverables, metrics: site.metrics,
       role: output[site.id]?.role, work: output[site.id]?.work, hold: output[site.id]?.hold, api,
@@ -163,7 +163,7 @@ export function coverage(products: readonly (typeof input.Type)[] = launches) {
       assignedChannels: contracts.filter(site => site.assignments.length).length,
       tasks: plans.reduce((count, item) => count + item.tasks, 0),
       outputs: plans.flatMap(item => item.audiences).reduce((sum, audience) => sum + audience.outputs, 0),
-      officialSocialAdapters: Object.keys(socialExamples).length + specialized.size, registeredContracts: registry.length,
+      officialSocialAdapters: guide.channels.filter(route => route.publish).length, registeredContracts: registry.length,
       registryByStatus: Object.fromEntries([...new Set(registry.map(row => row.status))].map(key => [key, registry.filter(row => row.status === key).length])),
       launchPages: plans.filter(row => row.page).length, exchanges: traces.length,
       missingSuccessMetrics: plansWithGaps.map(row => row.product),
@@ -172,7 +172,7 @@ export function coverage(products: readonly (typeof input.Type)[] = launches) {
     },
     exampleTargets: products === launches ? exampleTargets() : undefined,
     separateDemo: products === launches ? exampleSummary() : undefined,
-    plans, contracts, metrics, services: registry.filter(row => row.port),
+    operatorRoutes: guide.operations, plans, contracts, metrics, services: registry.filter(row => row.port),
     interpretation: "Tasks and deliverables are planned work. Spend, sends and turns are limits. A fixture result never proves a real business outcome or a current website match.",
   };
 }

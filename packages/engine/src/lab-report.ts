@@ -110,6 +110,9 @@ function siteRows({ contracts, metrics }: Coverage) {
       <p>${html(assigned)}</p><p>${row.operations.map(op => badge(actions[op])).join("")}</p>
       <p>${html(row.work ?? "Inspect fictional records and verify the selected item.")}</p>
       ${row.deliverables.length ? `<p><b>Outputs</b> · ${html(row.deliverables.join(" · "))}</p>` : ""}
+      ${row.operator ? `<p><b>Application route</b> · ${html(row.operator.mode)} · ${html(row.operator.review)}</p>
+        <p>${html(row.operator.publication ?? row.operator.checks)}</p>
+        <p class="sub">Commands · ${html(row.operator.commands.join(" · "))}</p>` : ""}
       <p><b>Boundary</b> · ${html(api)}. ${row.api.includes("mail") ? row.channel === "email" ? "Test email checks the simulated Sent copy and inbox. Send message uses the browser." : "Drafts use Gmail. Conversations use the local browser." : ""}</p>
       <p><code>${html(row.local)}</code>${row.destination ? `<br><small>Handoff · ${html(row.destination)}</small>` : ""}</p>
       ${row.hold ? `<p class="note">${html(row.hold)}</p>` : ""}${measures}</details>`;

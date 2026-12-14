@@ -560,6 +560,10 @@ test("the plan review links audience outputs and API examples and filters its st
       expect(await rows.count()).toBe(1);
       await activate(rows.locator("summary").filter({ hasText: "Instagram" }), "labCommit");
       expect(await rows.innerText()).toContain(preview ? "Photo" : "reel-storyboard");
+      if (!preview) {
+        expect(await rows.innerText()).toContain("reviewed provider post");
+        expect(await rows.innerText()).toContain("community-pull");
+      }
       await search.fill("");
       if (preview) continue;
       await scope.selectOption("assigned");
