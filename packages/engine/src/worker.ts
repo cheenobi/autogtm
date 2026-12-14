@@ -1,8 +1,8 @@
 // spec/engine/index.md, "Story: Coordinate parallel agents"
-// spec/engine/marketingPolicy.md, "Story: Enforce daily LLM budgets, queue backpressure, and cross-surface contact hygiene"
+// spec/engine/marketingPolicy.md, "Story: Budget model use and contacts"
 import { spawn } from "node:child_process";
 import { once } from "node:events";
-import { mkdtempSync } from "node:fs";
+import { mkdtempSync, realpathSync } from "node:fs";
 import { lstat, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -65,7 +65,7 @@ async function result(codex: boolean, text: string, file: string, ok: boolean): 
 }
 
 async function infer({ agent, model, estimatedCostMicros }: Options, prompt: string): Promise<Output> {
-  const cwd = mkdtempSync(join(tmpdir(), "autogtm-agent-"));
+  const cwd = realpathSync(mkdtempSync(join(tmpdir(), "autogtm-agent-")));
   try {
     const { HOME, PATH, USER, LOGNAME, SHELL, TMPDIR, CODEX_HOME, CLAUDE_CONFIG_DIR } = process.env;
     const output = join(cwd, "result.json");

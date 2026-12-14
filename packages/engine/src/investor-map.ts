@@ -1,6 +1,6 @@
-// spec/engine/index.md, "Story: Qualify a job, recruiting mandate or compute deal"
-// spec/engine/index.md, "Story: Qualify companies and manage introductions"
-// spec/engine/index.md, "Story: Research markets and search visibility"
+// spec/engine/index.md, "Story: Qualify a deal"
+// spec/engine/index.md, "Story: Qualify companies and introductions"
+// spec/engine/index.md, "Story: Research markets"
 import { Schema as S } from "effect";
 import { agendaContact, eligiblePermission, fitPoints, freshObservation, marketEvidence, marketFit, motionStage } from "../gen/engine.ts";
 import { currentResearch, usableRead } from "./agents.ts";

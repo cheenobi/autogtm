@@ -1,5 +1,5 @@
-// spec/engine/index.md, "Story: Produce and track marketing videos"
-// spec/engine/index.md, "Story: Measure acquisition and guard paid distribution"
+// spec/engine/index.md, "Story: Produce videos"
+// spec/engine/index.md, "Story: Measure acquisition"
 import { Schema as S } from "effect";
 import { creativeComparable } from "../gen/engine.ts";
 import { acquisitionOwners } from "./acquisition.ts";

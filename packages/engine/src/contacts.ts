@@ -16,7 +16,7 @@ const messaging = new Set([...postal, ...noSolicitation, "facebook", "threads", 
   "pinterest", "mastodon", "github", "newsletter", "community", "producthunt", "tiktok"]);
 const address = /^[^\s@,;<>]+@[a-z0-9.-]+\.[a-z]{2,}$/i;
 
-// spec/engine/marketingPolicy.md, "Story: Enforce daily LLM budgets, queue backpressure, and cross-surface contact hygiene"
+// spec/engine/marketingPolicy.md, "Story: Budget model use and contacts"
 export function restrictedLine(tables: Tables) {
   return tables.accounts.list().some(account => messaging.has(account.channel) && (account.suspended || account.takeover));
 }
@@ -50,7 +50,7 @@ function linkedinSlug(raw: string) {
   } catch { return; }
 }
 
-// spec/engine/index.md, "Story: Freeze operations and separate product accounts"
+// spec/engine/index.md, "Story: Freeze and isolate products"
 export function senderKeys(channel: string, sender: string): string[] {
   const prior = priorKey(channel, sender);
   const slug = channel.toLowerCase() === "linkedin" && linkedinSlug(sender);
@@ -64,7 +64,7 @@ export function canonical(channel: string, raw: string): string {
   return senderKeys(channel, raw)[0];
 }
 
-// spec/engine/index.md, "Story: Freeze operations and separate product accounts"
+// spec/engine/index.md, "Story: Freeze and isolate products"
 export function ownsSender(tables: Tables, account: ReturnType<Tables["accounts"]["get"]>) {
   const identities = senderKeys(account.channel, account.sender);
   const original = priorKey(account.channel, account.sender);
@@ -101,7 +101,7 @@ export function isSuppressed(tables: Tables, profiles: Record<string, string>) {
     senderKeys(channel, value).some(route => tables.suppressed.find(fingerprint(route))));
 }
 
-// spec/engine/index.md, "Story: Freeze operations and separate product accounts"
+// spec/engine/index.md, "Story: Freeze and isolate products"
 export function linkAliases(tables: Tables, profiles: Record<string, string>, at: number, reason?: string) {
   const keys = [...linkedKeys(tables, profiles)].sort();
   const prior = keys.map(key => tables.suppressed.find(key)).find(Boolean);
@@ -124,7 +124,7 @@ export function sourceUrl(value: string) {
   return url;
 }
 
-// spec/engine/index.md, "Story: Qualify companies and manage introductions"
+// spec/engine/index.md, "Story: Qualify companies and introductions"
 const craigslist = /(?:^|[\s.@/])craigslist\.(?:org|com|(?:com?\.)?[a-z]{2})\.*(?=[/:?#\s>]|$)/i;
 function restricted(value: string) {
   const raw = value.normalize("NFKC").replaceAll(/\p{Cf}/gu, "");
@@ -162,7 +162,7 @@ export function excluded(tables: Tables, productId:string,
   });
 }
 
-// spec/engine/index.md, "Story: Qualify companies and manage introductions"
+// spec/engine/index.md, "Story: Qualify companies and introductions"
 function validateContact(tables: Tables, productId: string, input: unknown, at: number) {
   const data = parse(prospect, input);
   requireThat(!excluded(tables,productId,data), "Excluded by brief");
@@ -192,7 +192,7 @@ export function addContact(tables: Tables, productId: string, input: unknown, at
   return tables.contacts.put(data.id, { ...data, score, stage: "research", cents: 0, updated: at }, at, "sourced");
 }
 
-// spec/engine/index.md, "Story: Qualify companies and manage introductions"
+// spec/engine/index.md, "Story: Qualify companies and introductions"
 export function reviewContact(tables: Tables, productId: string, input: unknown, at: number) {
   const { id:key, source, reviewer, preview:expected, profiles:extra, ...review } = parse(S.Struct({
     id, source:label, permission:label, basis:S.Literals(["business","intro","consent"]), introduction:S.optionalKey(label),
@@ -260,7 +260,7 @@ export function counted(row: Action) {
   return ["Reserved", "Uncertain", "Confirmed"].includes(row.state.phase);
 }
 
-// spec/engine/index.md, "Story: Measure acquisition and guard paid distribution"
+// spec/engine/index.md, "Story: Measure acquisition"
 export function measurementRecipient(tables: Tables, productId: string, contactId: string, campaign: string, audience: string | null, at: number) {
   const contact = tables.contacts.get(contactId);
   checkPermission(tables, productId, contact, "email", campaign, at);
@@ -314,7 +314,7 @@ export function checkRecipient(tables: Tables, action: Action, at: number, used:
   }
 }
 
-// spec/engine/index.md, "Story: Attribute responses and honor opt-outs"
+// spec/engine/index.md, "Story: Attribute replies and honor opt-outs"
 export function receive(tables: Tables, input: unknown, at: number) {
   const message = parse(replyInput, input);
   const action = tables.actions.get(message.actionId);

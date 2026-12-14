@@ -1,5 +1,5 @@
-// spec/engine/index.md, "Story: Publish reviewed social content and reconcile delivery"
-// spec/engine/index.md, "Story: Attribute responses and honor opt-outs"
+// spec/engine/index.md, "Story: Publish social posts"
+// spec/engine/index.md, "Story: Attribute replies and honor opt-outs"
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -114,7 +114,7 @@ async function setup(channel: CommunityPost["channel"]) {
   }
 }
 
-// spec/engine/index.md, "Story: Review one exact action before release"
+// spec/engine/index.md, "Story: Review an action before release"
 test.each(["youtube", "instagram"] as const)("replies once to a confirmed %s comment after review and persists the reservation", async channel => {
   const { workspace, database, service, api, run, close, post } = await setup(channel);
   try {
@@ -197,8 +197,8 @@ test("a new stop observed at release suppresses linked CRM routes even after the
   } finally { await close(); }
 });
 
-// spec/engine/index.md, "Story: Freeze operations and separate product accounts"
-// spec/engine/index.md, "Story: Attribute responses and honor opt-outs"
+// spec/engine/index.md, "Story: Freeze and isolate products"
+// spec/engine/index.md, "Story: Attribute replies and honor opt-outs"
 test("forget removes linked authors, cached revisions and reply copy while preserving delivery history and quotas", async () => {
   const { api, run, workspace, database, service, post, account, limits, close } = await setup("instagram");
   try {
@@ -288,8 +288,8 @@ test("forget removes linked authors, cached revisions and reply copy while prese
   } finally { await close(); }
 });
 
-// spec/engine/index.md, "Story: Review one exact action before release"
-// spec/engine/index.md, "Story: Freeze operations and separate product accounts"
+// spec/engine/index.md, "Story: Review an action before release"
+// spec/engine/index.md, "Story: Freeze and isolate products"
 test("forget during the provider refresh prevents reservation and a stale page cannot restore the author", async () => {
   const { api, run, service, close } = await setup("youtube");
   try {
@@ -338,7 +338,7 @@ test("a changed comment, a missing page, identity conflicts and incomplete pages
   } finally { await close(); }
 });
 
-// spec/engine/index.md, "Story: Freeze operations and separate product accounts"
+// spec/engine/index.md, "Story: Freeze and isolate products"
 test("checks read and send limits, transport, account and workspace status before each public reply", async () => {
   const { api, run, workspace, service, post, account, limits, close } = await setup("instagram");
   try {
@@ -381,8 +381,8 @@ test("checks read and send limits, transport, account and workspace status befor
   } finally { await close(); }
 });
 
-// spec/engine/index.md, "Story: Review one exact action before release"
-// spec/engine/index.md, "Story: Freeze operations and separate product accounts"
+// spec/engine/index.md, "Story: Review an action before release"
+// spec/engine/index.md, "Story: Freeze and isolate products"
 test("racing agents cannot repeat a reply and a reused provider receipt stays uncertain until reconciliation", async () => {
   const { workspace, api, run, service, post, close } = await setup("instagram");
   const restarted = await startCommunityEmulator();

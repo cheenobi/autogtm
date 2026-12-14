@@ -1,4 +1,4 @@
-// spec/engine/index.md, "Story: Publish reviewed social content and reconcile delivery"
+// spec/engine/index.md, "Story: Publish social posts"
 import { createServer, type RequestListener } from "node:http";
 import { expect, it } from "vitest";
 import {
@@ -8,7 +8,7 @@ import { publishSocial, socialExamples, socialMetrics, startSocialEmulator } fro
 
 const observed = { views: 83, likes: 7, comments: 0, shares: 2 };
 
-// spec/engine/index.md, "Story: Publish reviewed social content and reconcile delivery"
+// spec/engine/index.md, "Story: Publish social posts"
 it.each(["x", "facebook", "instagram", "bluesky", "mastodon"] as const)("publishes one reviewed %s post and reads its counts from that service", async (channel) => {
   const service = await startSocialEmulator();
   try {
@@ -30,7 +30,7 @@ it.each(["x", "facebook", "instagram", "bluesky", "mastodon"] as const)("publish
   }
 });
 
-// spec/engine/index.md, "Story: Publish reviewed social content and reconcile delivery"
+// spec/engine/index.md, "Story: Publish social posts"
 it("serves X user and post defaults by ID without retaining arbitrary copy or restoring text from an old session", async () => {
   const service = await startSocialEmulator();
   const headers = { authorization: "Bearer rehearsal-x" };
@@ -73,7 +73,7 @@ it("serves X user and post defaults by ID without retaining arbitrary copy or re
   }
 });
 
-// spec/engine/index.md, "Story: Publish reviewed social content and reconcile delivery"
+// spec/engine/index.md, "Story: Publish social posts"
 it.each(["tiktok", "youtube"] as const)("requires creator action or processing after %s upload and reconciles without resending", async channel => {
   const service = await startSocialEmulator();
   try {
@@ -98,7 +98,7 @@ it.each(["tiktok", "youtube"] as const)("requires creator action or processing a
   }
 });
 
-// spec/engine/index.md, "Story: Publish reviewed social content and reconcile delivery"
+// spec/engine/index.md, "Story: Publish social posts"
 it("refuses ambiguous, unapproved and malformed payloads before publishing", async () => {
   const service = await startSocialEmulator();
   try {
@@ -145,7 +145,7 @@ async function serve(listener: RequestListener) {
   return { origin: "http://127.0.0.1:" + address.port, close };
 }
 
-// spec/engine/index.md, "Story: Publish reviewed social content and reconcile delivery"
+// spec/engine/index.md, "Story: Publish social posts"
 it("does not repeat uncertain posts or follow redirects and suppresses provider response details", async () => {
   let status = 201;
   let body = "";
@@ -181,7 +181,7 @@ it("does not repeat uncertain posts or follow redirects and suppresses provider 
   }
 });
 
-// spec/engine/index.md, "Story: Publish reviewed social content and reconcile delivery"
+// spec/engine/index.md, "Story: Publish social posts"
 it("blocks upload credentials and bytes from crossing loopback origins, including through redirects", async () => {
   let escaped = 0;
   const other = await serve((_, res) => {
@@ -223,7 +223,7 @@ it("blocks upload credentials and bytes from crossing loopback origins, includin
   }
 });
 
-// spec/engine/index.md, "Story: Publish reviewed social content and reconcile delivery"
+// spec/engine/index.md, "Story: Publish social posts"
 it("keeps an Instagram container distinct from media and never publishes before ready", async () => {
   const requests: string[] = [];
   const service = await serve((req, res) => {
@@ -243,7 +243,7 @@ it("keeps an Instagram container distinct from media and never publishes before 
   }
 });
 
-// spec/engine/index.md, "Story: Publish reviewed social content and reconcile delivery"
+// spec/engine/index.md, "Story: Publish social posts"
 it("rejects invalid metrics, wrong authors and mismatched post IDs without exposing response data", async () => {
   const valid = xPost;
   let data: unknown = valid;

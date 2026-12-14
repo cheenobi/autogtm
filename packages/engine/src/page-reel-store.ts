@@ -1,4 +1,4 @@
-// spec/engine/index.md, "Story: Publish reviewed social content and reconcile delivery"
+// spec/engine/index.md, "Story: Publish social posts"
 import { Schema as S } from "effect";
 import {
   pageReelAttributionAllowed, pageReelDispositionAllowed, pageReelDuplicate, pageReelPendingReceipt,
@@ -76,7 +76,7 @@ export function requireDistinctVideo(tables:Tables, row:Action, evidence:string)
 
 type Disposition = {outcome:"confirmed"|"cancelled"|"uncertain"|"takeover"; evidence:string; reviewer?:string};
 
-// spec/engine/index.md, "Story: Freeze operations and separate product accounts"
+// spec/engine/index.md, "Story: Freeze and isolate products"
 export function pageReelDisposition(tables:Tables, row:Action, answer:Disposition, at:number) {
   if (row.packet.channel !== "facebook") return;
   if (answer.outcome === "confirmed") requireDistinctVideo(tables,row,answer.evidence);

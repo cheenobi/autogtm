@@ -1,5 +1,5 @@
 // spec/engine/index.md, "Story: Coordinate parallel agents"
-// spec/engine/index.md, "Story: Prepare a paced campaign from sourced agent work"
+// spec/engine/index.md, "Story: Prepare campaign drafts"
 import { createInterface } from "node:readline";
 import { PassThrough } from "node:stream";
 import { Schema as S } from "effect";

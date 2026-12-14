@@ -1,5 +1,5 @@
-// spec/engine/index.md, "Story: Publish reviewed social content and reconcile delivery"
-// spec/engine/index.md, "Story: Produce and track marketing videos"
+// spec/engine/index.md, "Story: Publish social posts"
+// spec/engine/index.md, "Story: Produce videos"
 import { pageReelReview, previewPageReel, readPageReel } from "./page-reel-input.ts";
 import { isPageReel } from "./page-reel-store.ts";
 import { Schema as S } from "effect";

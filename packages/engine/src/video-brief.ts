@@ -1,4 +1,4 @@
-// spec/engine/index.md, "Story: Produce and track marketing videos"
+// spec/engine/index.md, "Story: Produce videos"
 import { closeSync, mkdirSync, openSync, readFileSync, realpathSync, rmdirSync, unlinkSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { Schema as S } from "effect";
@@ -105,7 +105,7 @@ function captions(hook: string, claim: string, action: string, seconds: number) 
   });
 }
 
-// spec/engine/index.md, "Story: Plan a launch from product evidence"
+// spec/engine/index.md, "Story: Plan a launch"
 function prepare(tables: Tables, productId: string, choice: Selection, at: number) {
   const product = tables.products.get(productId);
   const { taskId, deliverable, campaign, brand } = choice;

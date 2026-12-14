@@ -1,4 +1,4 @@
-// spec/engine/index.md, "Story: Plan a launch from product evidence"
+// spec/engine/index.md, "Story: Plan a launch"
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";

@@ -1,4 +1,4 @@
-// spec/engine/index.md, "Story: Review one exact action before release"
+// spec/engine/index.md, "Story: Review an action before release"
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -12,7 +12,7 @@ import { Workspace } from "../src/engine.ts";
 import { id } from "../src/records.ts";
 import { previewHandoff, reviewHandoff } from "../src/handoff.ts";
 
-const story = 'spec/engine/index.md, "Story: Review one exact action before release"';
+const story = 'spec/engine/index.md, "Story: Review an action before release"';
 const product = "notes";
 const source = "https://notes.example/pilot";
 const account = { id:"primary", channel:"x", sender:"@field_notes_demo", dailyCap:1, warmupDay:2, risk:0,
@@ -54,24 +54,25 @@ async function checklist(page:Page) {
   page.setDefaultTimeout(8000);
   const main = page.getByRole("main");
   await main.waitFor({ state:"visible" });
-  const notice = main.getByRole("region", { name:"No receipt recorded. Check the provider before continuing.", exact:true });
-  const match = main.getByRole("radio", { name:"I found a matching item.", exact:true });
-  const unclear = main.getByRole("radio", { name:"I cannot verify the outcome.", exact:true });
-  const absent = main.getByRole("radio", { name:"I verified no submission or pending item. I am the only operator.", exact:true });
-  const sender = main.getByRole("checkbox", { name:"I checked the sender and destination.", exact:true });
-  const rights = main.getByRole("checkbox", { name:"I verified permissions, rights and exact text.", exact:true });
+  const notice = main.getByRole("region", { name:"No receipt recorded", exact:true });
+  const match = main.getByRole("radio", { name:"Found a matching item", exact:true });
+  const unclear = main.getByRole("radio", { name:"Cannot verify the outcome", exact:true });
+  const absent = main.getByRole("radio", { name:"No submission or pending item, and I am the only operator", exact:true });
+  const sender = main.getByRole("checkbox", { name:"Sender and destination match", exact:true });
+  const rights = main.getByRole("checkbox", { name:"Permissions, rights and exact text verified", exact:true });
   const copy = main.getByRole("button", { name:"Copy body", exact:true });
   const subject = main.getByRole("button", { name:"Copy subject", exact:true });
   const open = main.getByRole("button", { name:"Open publisher", exact:true });
   const banner = page.getByRole("banner", { name:"Private handoff", exact:true });
   expect(await banner.isVisible()).toBe(true);
   expect(await notice.isVisible()).toBe(true);
-  expect(await notice.innerText()).toContain("Attempt 1 of 1. A submission may already exist.");
-  expect(await main.innerText()).toContain("Reserved · Manual handoff");
+  expect(await notice.innerText()).toContain("Attempt 1 of 1");
+  expect(await main.getByTitle("A submission may already exist", { exact:true }).isVisible()).toBe(true);
+  expect(await main.getByTitle("Manual handoff", { exact:true }).innerText()).toBe("Reserved");
   expect(await main.innerText()).not.toContain("Nothing has been sent.");
-  const instructions = main.getByRole("region", { name:"Record the outcome separately", exact:true });
-  expect(await instructions.innerText()).toContain("verified non-delivery");
-  expect(await instructions.innerText()).toContain("unique receipt");
+  const instructions = main.getByRole("region", { name:"Reconcile", exact:true });
+  expect(await instructions.innerText()).toContain("Verified non-delivery");
+  expect(await instructions.innerText()).toContain("Unique matching receipt");
   expect(await instructions.innerText()).toContain("Do not retry.");
   for (const item of [banner, main, notice]) {
     expect(await item.getAttribute("data-story")).toBe(story);
@@ -119,14 +120,14 @@ test("the standalone review checks its exact controls at both widths without ope
       await page.setViewportSize({ width, height:830 });
       await page.goto(url);
       const { subject, copy, open } = await controls(page);
+      expect(await page.getByRole("img", { name:"Simulation", exact:true }).isVisible()).toBe(true);
       expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
-      expect(await page.locator("#mode").innerText()).toBe("Example only");
       await subject.click();
       expect(await page.evaluate(() => window.getSelection()?.toString())).toBe("The market walk pilot you asked about");
       await copy.click();
       expect(await page.getByRole("status").innerText()).toContain("without copying");
       await open.click();
-      expect(await page.getByRole("status").innerText()).toContain("publisher stayed closed");
+      expect(await page.getByRole("status").innerText()).toContain("Publisher stayed closed");
       expect(await open.isDisabled()).toBe(true);
       expect(page.url()).toBe(url);
       expect(page.context().pages()).toHaveLength(1);
@@ -153,6 +154,7 @@ test("the live reservation renders once as inert text and only an independent re
   try {
     const { main, copy, subject, open } = await controls(page);
     expect(page.url()).toBe("https://handoff.invalid/review");
+    expect(await page.getByRole("img", { name:"Simulation", exact:true }).count()).toBe(0);
     expect(await main.locator("form, a, iframe, img, script, video, audio").count()).toBe(0);
     for (const [field, text] of Object.entries({ sender:account.sender, target:post.target, reviewer,
       subject:post.subject, body:post.body, rights:post.rights, review:post.review, fingerprint:key.fingerprint, publisher:"https://x.com/home" })) {
@@ -171,7 +173,7 @@ test("the live reservation renders once as inert text and only an independent re
     await copy.click();
     await expect.poll(() => page.evaluate(() => window.getSelection()?.toString())).toBe(post.body);
     await open.click();
-    await expect.poll(() => page.getByRole("status").innerText()).toContain("publisher stayed closed");
+    await expect.poll(() => page.getByRole("status").innerText()).toContain("Publisher stayed closed");
     expect(await open.isDisabled()).toBe(true);
     expect(page.context().pages()).toHaveLength(1);
     expect(await page.context().cookies()).toEqual([]);
@@ -268,7 +270,7 @@ test("requires the one exact outstanding operator reservation, never caller cont
 });
 
 // spec/engine/index.md, "Story: Coordinate parallel agents"
-// spec/engine/index.md, "Story: Review one exact action before release"
+// spec/engine/index.md, "Story: Review an action before release"
 test("a second operator sees the original reservation and cannot treat missing evidence as permission to repeat", { timeout:90000 }, async () => {
   const { workspace, run, db, reserve } = setup();
   const key = await reserve(post);
@@ -279,7 +281,7 @@ test("a second operator sees the original reservation and cannot treat missing e
   try {
     const { open, copy, subject } = await controls(first.page);
     await open.click();
-    await expect.poll(() => first.page.getByRole("status").innerText()).toContain("publisher stayed closed");
+    await expect.poll(() => first.page.getByRole("status").innerText()).toContain("Publisher stayed closed");
     for (const button of [open, copy, subject]) expect(await button.isDisabled()).toBe(true);
   } finally { await first.page.close(); }
   expect(await first.closed).toEqual({ id:key.id, opened:false });

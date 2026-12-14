@@ -1,8 +1,9 @@
-// spec/engine/index.md, "Story: Test the marketing plan without provider credits"
+// spec/engine/index.md, "Story: Rehearse the plan offline"
 import { readFileSync } from "node:fs";
 import { escapeHtml as html } from "vibestack/emulate";
 import { bind, createLabPages, form, hidden, labStyles, link } from "../../../emulators/.shared/gtm/web/lab-pages.ts";
 import { labCharge } from "../gen/engine.ts";
+import { icon as glyph, type Icon } from "./html-kit.ts";
 import { actions, landings, launchSites, sites, type Site } from "./lab-catalog.ts";
 import { pinAlt } from "./lab-channels.ts";
 import { goalFor, launchCopy } from "./lab-launch.ts";
@@ -10,24 +11,29 @@ import { requireThat } from "./ledger.ts";
 import type { Entry } from "./lab-services.ts";
 
 const template = readFileSync(new URL("../../../prototype/lab.html", import.meta.url), "utf8")
-  .replace("</style>", () => labStyles + "</style>");
+  .replace("</head>", () => "<style>" + labStyles.replaceAll("var(--quiet)", "var(--muted-foreground)") + "</style>\n</head>");
 
 export function documentPage(title: string, content: string) {
   return template.replace("<title>Campaign lab", () => "<title>" + html(title) + " · Campaign lab")
-    .replace(/<section class="narrow">[\s\S]*?<\/main>/, () => content + "</main>");
+    .replace(/<section class="lab">[\s\S]*?<\/main>/, () => content + "</main>");
 }
+
+const icons: Record<string, Icon> = {
+  Launch: "bolt", Ads: "ads", Social: "chat", Mail: "mail", Publishing: "doc", Groups: "users", Research: "search", Creative: "video", Records: "rows",
+};
+const icon = (section: string) => glyph(icons[section] ?? "rows");
 
 export function directory() {
   const groups = new Map<string, string[]>();
   for (const site of [...launchSites.values(), ...sites.values()]) {
     const cards = groups.get(site.section) ?? [];
-    cards.push(`<a class="card" href="/${site.id}/${site.home}" ${bind("labAccess")}><strong>${html(site.label)}</strong>
-      <small>${html(site.title)}</small><span class="eyebrow">${site.operations.map(name => actions[name]).join(" · ")}</span></a>`);
+    cards.push(`<a class="card" href="/${site.id}/${site.home}" ${bind("labAccess")}>${icon(site.section)}<strong>${html(site.label)}</strong>
+      <small>${html(site.title)}</small></a>`);
     groups.set(site.section, cards);
   }
-  return documentPage("Sites", `<h1>Choose a test workspace</h1><p>${launchSites.size} launch pages and ${sites.size} local workspaces. Each has its own fictional account. Restart the lab to discard all activity.</p>
+  return documentPage("Sites", `<h1>Choose a test workspace</h1>
     <nav>${link("/coverage", "Launch coverage")}${[...groups.keys()].map(name => link("#" + name, name, "labAccess")).join("")}</nav>
-    ${[...groups].map(([name, cards]) => `<section id="${name}"><h2>${name}</h2><div class="grid">${cards.join("")}</div></section>`).join("")}`);
+    ${[...groups].map(([name, cards]) => `<section id="${name}"><h2>${icon(name)}${name}</h2><div class="grid">${cards.join("")}</div></section>`).join("")}`);
 }
 
 export const charged = (row: Entry) => labCharge(row.packet.amountCents ?? 0, row.result.state === "confirmed", row.refunded);
@@ -42,9 +48,8 @@ export const { accessPage, workspacePage, feedPage, composePage, reviewPage, res
 
 function outcomeTable(outcome: NonNullable<Entry["result"]["outcome"]>) {
   const rows = outcome.audiences.map(row => `<tr><th scope="row">${html(row.id)}</th><td>${row.successes}</td></tr>`);
-  return `<section aria-label="Simulated outcomes"><h3>Campaign · ${html(outcome.campaign)}</h3>
-    ${rows.length ? `<table><caption>Confirmed fixture outcomes</caption><tbody>${rows.join("")}</tbody></table>` :
-      "<p>Illustrative event. No audience success metric is configured.</p>"}
+  return `<section aria-label="Simulated outcomes"><h3>${html(outcome.campaign)}</h3>
+    ${rows.length ? `<table aria-label="Confirmed fixture outcomes"><tbody>${rows.join("")}</tbody></table>` : '<p class="quiet">No audience success metric</p>'}
     <output aria-label="Net test revenue">${outcome.revenueCents} cents</output></section>`;
 }
 
@@ -70,8 +75,7 @@ function alphaPage(site: Site, query: URLSearchParams) {
       <${tag}>${row.heading}</${tag}><p>${html(row.text)}</p>${choices}<div class="row">${extra}</div></section>`;
   });
   return `<div class="alpha-page">${header}<div id="stage">${body.join("")}</div>
-    <aside><h2>Additional test destination</h2><p>The observed homepage had no trial signup control.</p>
-    ${composeLink(site, "enthusiasts", "", "Simulate trial signup")}</aside></div>`;
+    <div class="row">${composeLink(site, "enthusiasts", "", "Simulate trial signup")}</div></div>`;
 }
 
 const agents = ["chatgpt", "claude", "grok", "gemini", "perplexity", "cursor", "openclaw", "hermes", "imessage"];
@@ -80,13 +84,12 @@ export function landingPage(site: Site, query: URLSearchParams) {
   requireThat(page && (site.id === "alpha-phone" || !query.size), "Unknown launch page");
   const nav = `<nav aria-label="Test controls">${link("/" + site.id + "/activity", "Activity")}
     ${site.id === "field-notes" ? "" : link("/" + site.id + "/reference", "Open page reference")}
-    ${form(site, "access/expire", "Sign out", "labAccess")}<small>${html(page.provenance)} · Adapted for offline QA</small></nav>`;
+    ${form(site, "access/expire", "Sign out", "labAccess")}</nav>`;
   const story = bind("labCommit");
   const content = site.id === "alpha-phone" ? alphaPage(site, query) : site.id === "the-network" ?
-    `<div class="network-page">${page.content?.replaceAll("<a ", "<a " + story + " ")}
-      <p id="policy">All participants and events here are fictional. No messages leave the lab.</p></div>` :
-    `<article class="walk-page"><p class="eyebrow">Field Notes · Brooklyn and Queens</p><h1>Hear the market</h1>
-      <p>A self-guided audio walk that connects listeners to the people behind local markets.</p>
+    `<div class="network-page">${page.content?.replaceAll("<a ", "<a " + story + " ")}</div>` :
+    `<article class="walk-page"><h1>Hear the market</h1>
+      <p>A self-guided audio walk through local markets.</p>
       <div class="row">${composeLink(site, "pilot", "", "Book a venue pilot")}${composeLink(site, "walk", "", "Try a paid walk")}</div></article>`;
   return documentPage(site.label, nav + content).replace(/<title>[^<]*<\/title>/, () =>
     `<title>${html(page.title)}</title>\n${page.head.join("\n")}`);
@@ -94,7 +97,7 @@ export function landingPage(site: Site, query: URLSearchParams) {
 
 export function launchCompose(site: Site, route: string) {
   if (site.id === "the-network" && agents.some(name => route === "participate/" + name)) {
-    return `<article><h2>Requested invitation</h2><p>Local handoff via ${html(route.slice(12))}. No agent or phone will be contacted.</p>
+    return `<article><h2>Requested invitation</h2><p class="pill">${html(route.slice(12))}</p>
       <div class="row">${site.operations.map(operation => composeLink(site, operation)).join("")}</div></article>`;
   }
   const kind = site.operations.find(name => "compose/" + name === route);
@@ -106,15 +109,12 @@ export function launchCompose(site: Site, route: string) {
     <label>Work email<input type="email" name="email" disabled value="guest@team.example"></label>
     <label>What do you want to build?<textarea disabled name="job">A deployment pilot for a fictional field team.</textarea></label>
     <label>Project focus<select disabled name="focus"><option>Alpha OS and integrations</option></select></label>
-    <label>Fleet size (optional)<input disabled name="count" value="10"></label>
-    <p>A test inquiry alone counts as zero meetings. Include a separate fictional appointment receipt.</p></section>` :
+    <label>Fleet size (optional)<input disabled name="count" value="10"></label></section>` :
     site.id === "the-network" ?
-    `<fieldset><legend>Review the fictional request</legend>
+    `<fieldset><legend>Request</legend>
     <label><input type="checkbox" name="adult" value="yes" required ${bind("labCommit")}>Adult in NYC, eligible to participate</label>
-    <label><input type="checkbox" name="requested" value="yes" required ${bind("labCommit")}>Current request for this invitation</label></fieldset>
-    <p>Requested → invited → confirmed. Separate mutual consent is still needed for any introduction.</p>` :
-    goal === "walk" ? "<p>One test walk · 500 cents · Refundable in this session</p>" :
-    "<p>Check the separate test outcome receipt. A click or an email delivery alone earns no conversion.</p>";
+    <label><input type="checkbox" name="requested" value="yes" required ${bind("labCommit")}>Current request for this invitation</label></fieldset>` :
+    goal === "walk" ? `<p class="row"><span class="pill" title="Price">500 cents</span><span class="pill ok">Refundable</span></p>` : "";
   return `<article><h2>${actions[kind]}</h2><p>${html(launchCopy[goal])}</p>
     ${form(site, "review/" + kind, "Review fixture", "labCommit", hidden("goal", goal) + fields)}</article>`;
 }

@@ -1,4 +1,4 @@
-// spec/engine/index.md, "Story: Publish reviewed social content and reconcile delivery"
+// spec/engine/index.md, "Story: Publish social posts"
 import { createHash } from "node:crypto";
 import { Schema as S } from "effect";
 import { nodeId, numberId, rehearsal, sameId, SocialChallenge, SocialFailure } from "./social-network.ts";
@@ -87,7 +87,7 @@ async function readJson(response: Response): Promise<unknown> {
   return data;
 }
 
-// spec/engine/index.md, "Story: Freeze operations and separate product accounts"
+// spec/engine/index.md, "Story: Freeze and isolate products"
 function connect(local?: string, flight?:SocialFlight) {
   const origin = local ?? official;
   const token = local ? "rehearsal-threads" : process.env.AUTOGTM_SOCIAL_THREADS_TOKEN;

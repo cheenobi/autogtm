@@ -5,114 +5,288 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:; media-src data:; frame-src 'self' about:; object-src 'none'; form-action 'none'; base-uri 'none'">
 <meta name="robots" content="noindex,nofollow">
-<title>AutoGTM · Offline QA</title>
+<title>Offline QA · AutoGTM</title>
+<style>:root {
+  color-scheme: light;
+  --background: oklch(0.976 0.001 286.4);
+  --foreground: oklch(0.21 0.006 285.9);
+  --card: oklch(1 0 0);
+  --card-foreground: oklch(0.21 0.006 285.9);
+  --popover: oklch(1 0 0);
+  --popover-foreground: oklch(0.21 0.006 285.9);
+  --primary: oklch(0.511 0.23 277);
+  --primary-foreground: oklch(1 0 0);
+  --secondary: oklch(0.959 0.004 286.3);
+  --secondary-foreground: oklch(0.21 0.006 285.9);
+  --muted: oklch(0.959 0.004 286.3);
+  --muted-foreground: oklch(0.532 0.017 285.8);
+  --accent: oklch(0.958 0.02 279.9);
+  --accent-foreground: oklch(0.21 0.006 285.9);
+  --destructive: oklch(0.577 0.215 27.3);
+  --destructive-foreground: oklch(1 0 0);
+  --border: oklch(0.92 0.004 286.3);
+  --input: oklch(0.64 0.012 286.1);
+  --ring: oklch(0.511 0.23 277);
+  --ok: oklch(0.527 0.137 150.1);
+  --warn: oklch(0.555 0.146 49);
+  --info: oklch(0.5 0.13 255);
+  --ok-wash: oklch(0.96 0.02 159.8);
+  --warn-wash: oklch(0.978 0.022 83.3);
+  --destructive-wash: oklch(0.956 0.019 21.6);
+  --radius: 0.5rem;
+  --font-sans: ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, sans-serif;
+  --font-mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, monospace;
+  --shadow-sm: 0 1px 2px oklch(0 0 0 / 0.08);
+  --shadow-md: 0 4px 12px oklch(0 0 0 / 0.12);
+  --shadow-lg: 0 12px 32px oklch(0 0 0 / 0.18);
+  --duration-fast: 100ms;
+  --duration-base: 150ms;
+  --duration-slow: 300ms;
+  --ease-standard: cubic-bezier(0.4, 0, 0.2, 1);
+  --safe-top: max(env(safe-area-inset-top, 0px), var(--native-inset-top, 0px));
+  --safe-bottom: max(env(safe-area-inset-bottom, 0px), var(--native-inset-bottom, 0px));
+  --safe-left: max(env(safe-area-inset-left, 0px), var(--native-inset-left, 0px));
+  --safe-right: max(env(safe-area-inset-right, 0px), var(--native-inset-right, 0px));
+}
+.light {
+  color-scheme: light;
+  --background: oklch(0.976 0.001 286.4);
+  --foreground: oklch(0.21 0.006 285.9);
+  --card: oklch(1 0 0);
+  --card-foreground: oklch(0.21 0.006 285.9);
+  --popover: oklch(1 0 0);
+  --popover-foreground: oklch(0.21 0.006 285.9);
+  --primary: oklch(0.511 0.23 277);
+  --primary-foreground: oklch(1 0 0);
+  --secondary: oklch(0.959 0.004 286.3);
+  --secondary-foreground: oklch(0.21 0.006 285.9);
+  --muted: oklch(0.959 0.004 286.3);
+  --muted-foreground: oklch(0.532 0.017 285.8);
+  --accent: oklch(0.958 0.02 279.9);
+  --accent-foreground: oklch(0.21 0.006 285.9);
+  --destructive: oklch(0.577 0.215 27.3);
+  --destructive-foreground: oklch(1 0 0);
+  --border: oklch(0.92 0.004 286.3);
+  --input: oklch(0.64 0.012 286.1);
+  --ring: oklch(0.511 0.23 277);
+  --ok: oklch(0.527 0.137 150.1);
+  --warn: oklch(0.555 0.146 49);
+  --info: oklch(0.5 0.13 255);
+  --ok-wash: oklch(0.96 0.02 159.8);
+  --warn-wash: oklch(0.978 0.022 83.3);
+  --destructive-wash: oklch(0.956 0.019 21.6);
+}
+.dark {
+  color-scheme: dark;
+  --background: oklch(0.17 0.006 285.7);
+  --foreground: oklch(0.944 0.005 286.3);
+  --card: oklch(0.206 0.008 285.7);
+  --card-foreground: oklch(0.944 0.005 286.3);
+  --popover: oklch(0.206 0.008 285.7);
+  --popover-foreground: oklch(0.944 0.005 286.3);
+  --primary: oklch(0.682 0.173 282.3);
+  --primary-foreground: oklch(0.17 0.006 285.7);
+  --secondary: oklch(0.25 0.011 285.6);
+  --secondary-foreground: oklch(0.944 0.005 286.3);
+  --muted: oklch(0.25 0.011 285.6);
+  --muted-foreground: oklch(0.709 0.016 286);
+  --accent: oklch(0.276 0.072 281.7);
+  --accent-foreground: oklch(0.944 0.005 286.3);
+  --destructive: oklch(0.711 0.166 22.2);
+  --destructive-foreground: oklch(0.17 0.006 285.7);
+  --border: oklch(0.288 0.013 285.6);
+  --input: oklch(0.52 0.014 285.7);
+  --ring: oklch(0.682 0.173 282.3);
+  --ok: oklch(0.8 0.182 151.7);
+  --warn: oklch(0.837 0.164 84.4);
+  --info: oklch(0.82 0.09 253);
+  --ok-wash: oklch(0.26 0.04 150.1);
+  --warn-wash: oklch(0.27 0.04 70);
+  --destructive-wash: oklch(0.26 0.05 25);
+}
+@media (prefers-color-scheme: dark) {
+  :root:not(.light) {
+    color-scheme: dark;
+    --background: oklch(0.17 0.006 285.7);
+    --foreground: oklch(0.944 0.005 286.3);
+    --card: oklch(0.206 0.008 285.7);
+    --card-foreground: oklch(0.944 0.005 286.3);
+    --popover: oklch(0.206 0.008 285.7);
+    --popover-foreground: oklch(0.944 0.005 286.3);
+    --primary: oklch(0.682 0.173 282.3);
+    --primary-foreground: oklch(0.17 0.006 285.7);
+    --secondary: oklch(0.25 0.011 285.6);
+    --secondary-foreground: oklch(0.944 0.005 286.3);
+    --muted: oklch(0.25 0.011 285.6);
+    --muted-foreground: oklch(0.709 0.016 286);
+    --accent: oklch(0.276 0.072 281.7);
+    --accent-foreground: oklch(0.944 0.005 286.3);
+    --destructive: oklch(0.711 0.166 22.2);
+    --destructive-foreground: oklch(0.17 0.006 285.7);
+    --border: oklch(0.288 0.013 285.6);
+    --input: oklch(0.52 0.014 285.7);
+    --ring: oklch(0.682 0.173 282.3);
+    --ok: oklch(0.8 0.182 151.7);
+    --warn: oklch(0.837 0.164 84.4);
+    --info: oklch(0.82 0.09 253);
+    --ok-wash: oklch(0.26 0.04 150.1);
+    --warn-wash: oklch(0.27 0.04 70);
+    --destructive-wash: oklch(0.26 0.05 25);
+  }
+}
+
+:root { --gutter: clamp(1rem, 2.2vw, 1.75rem); --space: clamp(1rem, 1.7vw, 1.375rem); --radius-panel: calc(var(--radius) * 2) }
+* { box-sizing: border-box; min-width: 0 }
+body { margin: 0; background: var(--background); color: var(--foreground); font: .9rem/1.5 var(--font-sans); font-variant-numeric: tabular-nums; overflow-wrap: anywhere }
+h1, h2, h3, p, ul, ol, dl, dd { margin: 0 }
+svg { flex: none; display: block }
+code, pre, kbd, samp, .mono { font-family: var(--font-mono) }
+code, pre { font-size: .8rem }
+[hidden] { display: none !important }
+:focus-visible { outline: 3px solid var(--ring); outline-offset: 2px }
+[title] { cursor: help }
+.wrap { width: min(73rem, 92%); margin-inline: auto }
+header { background: var(--card); border-bottom: 1px solid var(--border) }
+header .wrap { display: flex; flex-wrap: wrap; align-items: center; gap: 0 clamp(1.25rem, 4vw, 4rem); min-height: 4.5rem }
+.brand { display: flex; align-items: center; gap: .5rem; color: inherit; font-size: 1.25rem; font-weight: 760; letter-spacing: -.055em; text-decoration: none; cursor: pointer }
+.brand svg { color: var(--primary) }
+header nav { display: flex; flex-wrap: wrap; gap: 0 clamp(.875rem, 2.1vw, 2rem) }
+header nav :is(a, button) { display: flex; align-items: center; gap: .4rem; min-height: 2.75rem; padding: 0; border: 0; border-radius: 0; background: none; color: var(--muted-foreground); font: inherit; font-size: .875rem; font-weight: 550; text-decoration: none; cursor: pointer }
+header nav :is(a:hover, [aria-current], [aria-pressed="true"]) { color: var(--primary) }
+header nav [aria-pressed="true"] { box-shadow: inset 0 -2px var(--primary) }
+h1 { font-size: clamp(1.875rem, 3.5vw, 2.5rem); letter-spacing: -.05em; line-height: 1.15; font-weight: 710 }
+h2 { display: flex; align-items: center; gap: .625rem; font-size: 1.0625rem; font-weight: 660; letter-spacing: -.025em }
+h2 svg { width: 1.25rem; height: 1.25rem; color: var(--primary) }
+main { display: grid; gap: var(--space); padding-block: var(--space) }
+section { scroll-margin-top: 1rem }
+.panel { background: var(--card); border: 1px solid var(--border); border-radius: var(--radius-panel); box-shadow: var(--shadow-sm) }
+.panel > h2, .panel > .head { padding: 1.25rem var(--gutter) }
+.head, .row { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem }
+.pill { display: inline-flex; align-items: center; gap: .35rem; width: fit-content; padding: .2rem .6rem; border-radius: 2rem; background: var(--accent); color: var(--primary); font-size: .78rem; font-weight: 600; letter-spacing: 0 }
+.pill.ok { background: var(--ok-wash); color: var(--ok) }
+.pill.warn { background: var(--warn-wash); color: var(--warn) }
+.pill.bad { background: var(--destructive-wash); color: var(--destructive) }
+.pill.muted { background: var(--muted); color: var(--muted-foreground) }
+:is(.pill, .info, .n) svg { width: 1rem; height: 1rem }
+.dot { display: inline-block; width: .6rem; height: .6rem; border-radius: 50%; background: currentColor }
+.quiet { color: var(--muted-foreground); font-size: .8125rem }
+.info { display: inline-flex; color: var(--muted-foreground) }
+.n { display: inline-flex; align-items: center; gap: .3rem; color: var(--muted-foreground); font-weight: 620 }
+.n.on { color: var(--primary) }
+.n.on.ok { color: var(--ok) }
+.n.on.warn { color: var(--warn) }
+.n.on.bad { color: var(--destructive) }
+.n.zero { opacity: .55 }
+.alert { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem; padding: .75rem 1.25rem; border-radius: var(--radius-panel); background: var(--warn-wash); color: var(--warn); font-weight: 600 }
+.alert.bad { background: var(--destructive-wash); color: var(--destructive) }
+.alert > svg { width: 1.25rem; height: 1.25rem }
+svg.tile-icon { width: 2rem; height: 2rem; padding: .375rem; border-radius: var(--radius); background: var(--accent); color: var(--primary) }
+
+.stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(8rem, 100%), 1fr)); gap: var(--space) }
+.stat { display: grid; align-content: start; gap: .6rem; padding: var(--gutter) }
+.stat h2 { flex-wrap: wrap; gap: .375rem .5rem; padding: 0; overflow-wrap: normal; color: var(--muted-foreground); font-size: .875rem; font-weight: 600 }
+.stat strong { font-size: clamp(1.75rem, 4vw, 2.5rem); line-height: 1; font-weight: 710; letter-spacing: -.05em }
+.stat.bad strong { color: var(--destructive) }
+.stat.warn strong { color: var(--warn) }
+
+button, .button { display: inline-flex; align-items: center; justify-content: center; gap: .4rem; padding: .45rem .9rem; border: 1px solid var(--input); border-radius: var(--radius); background: var(--card); color: var(--foreground); font: inherit; font-weight: 600; text-decoration: none; cursor: pointer }
+:is(button, .button).primary { border-color: var(--primary); background: var(--primary); color: var(--primary-foreground) }
+:is(button, .button) svg { width: 1rem; height: 1rem }
+button.icon { padding: .45rem }
+button:disabled { opacity: .5; cursor: default }
+
+input, select, textarea { width: 100%; padding: .5rem .8rem; border: 1px solid var(--input); border-radius: var(--radius); background: var(--card); color: var(--foreground); font: inherit }
+input:is([type="checkbox"], [type="radio"]) { flex: none; width: 1.05rem; height: 1.05rem; padding: 0; accent-color: var(--primary) }
+</style>
 <style>
-*{box-sizing:border-box}
-body{margin:0;background:#f3f6f4;color:#183535;font:16px/1.5 system-ui,sans-serif;--line:#c1d4cd}
-[hidden]{display:none!important}
-header{background:#0b282b;color:white;border-bottom:1px solid #546f70}
-header div,article{margin:auto;max-width:95rem;padding:0 clamp(1rem,4vw,3rem)}
-header div,nav,.pair,.steps,.heading{display:flex;gap:.65rem;align-items:center;flex-wrap:wrap}
-header div,.steps,.heading{justify-content:space-between}
-header div{padding-block:.7rem}
-header b{letter-spacing:-.04em;font-size:1.15rem}header span{color:#c3e6b8;font-size:.86rem}
-button,input,select{border:1px solid #adbfba;border-radius:.48rem;font:inherit;padding:.58rem .72rem;background:white;color:inherit;min-width:0}
-button{cursor:pointer;font-weight:650;font-size:.9rem}
-nav button{color:#fff;background:transparent;border:1px solid transparent}
-nav button[aria-pressed=true]{background:#d7f5bd;color:#16342f}
-button:focus-visible,input:focus-visible,select:focus-visible,pre:focus-visible{outline:3px solid #ca6a34;outline-offset:2px}
-button:disabled{opacity:.55;cursor:default}
-button:hover:not(:disabled){border-color:currentColor}
-iframe{border:0;width:100%;display:block;height:calc(100dvh - 4.7rem);min-height:30rem}
-article{padding-block:1.2rem 2rem}
-h1{font-size:clamp(1.6rem,3vw,2rem);letter-spacing:-.055em;margin:0}
-p{margin:.35rem 0 .8rem}small,.muted,label{color:#496361;font-size:.9rem}
-.filters,.panes{display:grid;gap:.8rem;grid-template-columns:1fr 1.1fr 1fr 2fr}
-.filters{margin:1rem 0}
-label{min-width:0;font-weight:600;display:block}
-input,select{display:block;width:100%;margin-top:.25rem;color:#163535;font-weight:500}
-.steps{margin-bottom:1rem}.steps label{flex:1;min-width:min(100%,25rem)}.steps .pair{align-self:end}
-.panes{grid-template-columns:repeat(2,minmax(0,1fr));margin-top:.7rem}
-.card{background:white;border:1px solid var(--line);border-radius:.8rem;overflow:hidden;min-width:0}
-h2,.route{margin:0;font-size:1rem;padding:.8rem 1.1rem}
-.route{overflow-wrap:anywhere;background:#e5ede9;border-radius:.6rem;font:14px/1.55 ui-monospace,monospace;color:#173939}
-pre{margin:0;min-height:15rem;max-height:50vh;overflow:auto;padding:1.15rem;white-space:pre-wrap;overflow-wrap:anywhere;background:#102f32;color:#effaf1;font:14px/1.6 ui-monospace,monospace}
-.badge{border:1px solid var(--line);background:white;font-size:.86rem;border-radius:.5rem;padding:.25rem .55rem;font-weight:600}
-#why{margin:.5rem 0}
-#jobs h2{border-bottom:1px solid var(--line)}
-#jobs .card{margin-top:1rem}.card p{padding:0 1.1rem}
-#status{padding:1.5rem;max-width:90rem;margin:auto}
-@media(max-width:815px){
-  header div{gap:.3rem}header nav{order:3;width:100%;gap:.2rem}
-  nav button{padding:.45rem .5rem;font-size:.84rem}
-  .filters{grid-template-columns:repeat(2,minmax(0,1fr))}
-  .panes{grid-template-columns:minmax(0,1fr)}
-  iframe{height:calc(100dvh - 7rem)}pre{font-size:13px}
+main[data-story] { padding-block: 0 }
+iframe { border: 0; width: 100%; display: block; height: calc(100dvh - 4.6rem); min-height: 30rem; background: var(--background) }
+article { padding-block: var(--space); display: grid; gap: var(--space) }
+.heading, .steps { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 1rem }
+.steps { gap: .5rem; flex-wrap: nowrap } .steps select { flex: 1 }
+.filters { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)) minmax(0, 2fr); gap: .75rem }
+#detail { padding: var(--gutter); display: grid; gap: 1rem }
+.route { display: flex; align-items: center; gap: .6rem; font-size: .85rem }
+#route { font-family: var(--font-mono) }
+.panes { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space) }
+.card { overflow: hidden }
+.card > h2 { border-bottom: 1px solid var(--border) }
+pre { margin: 0; min-height: 15rem; max-height: 55vh; overflow: auto; padding: 1rem var(--gutter); white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.6; background: var(--background) }
+#status { padding-block: var(--space) }
+@media (max-width: 815px) {
+  header nav { width: 100%; justify-content: space-between }
+  .filters { grid-template-columns: repeat(2, minmax(0, 1fr)) } .filters input { grid-column: 1 / -1 }
+  .panes { grid-template-columns: minmax(0, 1fr) }
+  iframe { height: calc(100dvh - 7.5rem) }
 }
 </style>
 </head>
 <body>
-<header><div><b>AutoGTM</b>
+<header><div class="wrap">
+<div class="brand"><svg aria-hidden="true" viewBox="0 0 36 32" width="36" height="32" fill="currentColor"><path d="M0 29 15 3h7L7 29zm11 0 13-22 4 7-9 15zm12 0 7-12 6 12z"/></svg>AutoGTM</div>
 <nav aria-label="Rehearsal results">
-<button data-tab="plan" data-story='spec/engine/index.md, "Story: Test the marketing plan without provider credits"' data-quint="labCommit">Plan</button>
-<button data-tab="pages" data-story='spec/engine/index.md, "Story: Test the marketing plan without provider credits"' data-quint="labCommit">Browser</button>
-<button data-tab="api" data-story='spec/engine/index.md, "Story: Test the marketing plan without provider credits"' data-quint="labCommit">API</button>
-<button data-tab="jobs" data-story='spec/engine/index.md, "Story: Test the marketing plan without provider credits"' data-quint="labCommit">Workers and CLI</button>
+<button data-tab="plan" data-story='spec/engine/index.md, "Story: Rehearse the plan offline"' data-quint="labCommit">Launch coverage</button>
+<button data-tab="pages" data-story='spec/engine/index.md, "Story: Rehearse the plan offline"' data-quint="labCommit">Browser archive</button>
+<button data-tab="api" data-story='spec/engine/index.md, "Story: Rehearse the plan offline"' data-quint="labCommit">API contracts</button>
+<button data-tab="jobs" data-story='spec/engine/index.md, "Story: Rehearse the plan offline"' data-quint="labCommit">Workers</button>
 </nav>
-<span>Offline QA · Fictional records</span></div></header>
-<main data-story='spec/engine/index.md, "Story: Test the marketing plan without provider credits"' data-quint="labCommit">
-<div id="status" role="status">Opening this run…</div>
-<iframe hidden id="plan" title="Launch plan" sandbox="allow-scripts" referrerpolicy="no-referrer"></iframe>
+</div></header>
+<main data-story='spec/engine/index.md, "Story: Rehearse the plan offline"' data-quint="labCommit">
+<p id="status" class="wrap quiet" role="status">Opening…</p>
+<iframe hidden id="plan" title="Launch coverage" sandbox="allow-scripts" referrerpolicy="no-referrer"></iframe>
 <iframe hidden id="pages" title="Browser archive" sandbox="allow-scripts" referrerpolicy="no-referrer"></iframe>
-<article id="api" hidden>
-<div class="heading"><h1>HTTP requests and responses</h1><b id="count" role="status"></b></div>
-<p class="muted">Each row is one local exchange. A transaction may have several steps. Authorization values, cookies and upload capabilities are omitted.</p>
+<article id="api" class="wrap" hidden>
+<div class="heading"><h1>API contracts</h1><span id="count" class="pill muted" role="status"></span></div>
 <div class="filters">
-<label>Service<select id="service" data-story='spec/engine/index.md, "Story: Test the marketing plan without provider credits"' data-quint="labCommit"><option value="">All services</option></select></label>
-<label>Source<select id="origin" data-story='spec/engine/index.md, "Story: Test the marketing plan without provider credits"' data-quint="labCommit"><option value="">All sources</option>
+<select id="service" aria-label="Service" title="Service" data-story='spec/engine/index.md, "Story: Rehearse the plan offline"' data-quint="labCommit"><option value="">All services</option></select>
+<select id="origin" aria-label="Source" title="Source" data-story='spec/engine/index.md, "Story: Rehearse the plan offline"' data-quint="labCommit"><option value="">All sources</option>
 <option value="client">AutoGTM client</option><option value="probe">Fixture probe</option><option value="application">App endpoint</option>
-</select></label>
-<label>Response<select id="response" data-story='spec/engine/index.md, "Story: Test the marketing plan without provider credits"' data-quint="labCommit"><option value="">All statuses</option>
+</select>
+<select id="response" aria-label="Response" title="Response" data-story='spec/engine/index.md, "Story: Rehearse the plan offline"' data-quint="labCommit"><option value="">All statuses</option>
 <option value="error">4xx and 5xx</option><option value="fault">Failure scenarios</option>
-</select></label>
-<label>Route or scenario<input id="search" type="search" placeholder="Find an operation" autocomplete="off" data-story='spec/engine/index.md, "Story: Test the marketing plan without provider credits"' data-quint="labCommit"></label>
+</select>
+<input id="search" type="search" aria-label="Route or scenario" title="Route or scenario" placeholder="Search" autocomplete="off" data-story='spec/engine/index.md, "Story: Rehearse the plan offline"' data-quint="labCommit">
 </div>
-<div class="steps"><label>Exchange<select id="exchange" data-story='spec/engine/index.md, "Story: Test the marketing plan without provider credits"' data-quint="labCommit"></select></label>
-<div class="pair">
-<button id="previous" data-story='spec/engine/index.md, "Story: Test the marketing plan without provider credits"' data-quint="labCommit">Previous</button>
-<button id="next" data-story='spec/engine/index.md, "Story: Test the marketing plan without provider credits"' data-quint="labCommit">Next</button>
-<button id="clear" data-story='spec/engine/index.md, "Story: Test the marketing plan without provider credits"' data-quint="labCommit">Reset filters</button>
-</div></div>
-<p id="empty" hidden>No matching requests. Reset the filters to see all exchanges.</p>
-<section id="detail" aria-label="Request detail">
-<div class="pair"><b id="scenario"></b><span class="badge" id="source"></span><span class="badge" id="outcome" hidden></span></div>
-<p class="muted" id="why"></p>
-<div class="route" id="route"></div>
+<div class="steps">
+<select id="exchange" aria-label="Exchange" title="Exchange" data-story='spec/engine/index.md, "Story: Rehearse the plan offline"' data-quint="labCommit"></select>
+<button id="previous" aria-label="Previous" title="Previous" data-story='spec/engine/index.md, "Story: Rehearse the plan offline"' data-quint="labCommit"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg></button>
+<button id="next" aria-label="Next" title="Next" data-story='spec/engine/index.md, "Story: Rehearse the plan offline"' data-quint="labCommit"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5l7 7-7 7"/></svg></button>
+<button id="clear" aria-label="Reset filters" title="Reset filters" data-story='spec/engine/index.md, "Story: Rehearse the plan offline"' data-quint="labCommit"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12a8 8 0 1 0 3-6.2 M4 4v5h5"/></svg></button>
+</div>
+<p id="empty" class="pill warn" hidden>No matching requests</p>
+<section id="detail" class="panel" aria-label="Request detail">
+<div class="row"><b id="scenario"></b><span class="pill" id="source"></span><span class="pill bad" id="outcome" title="Transaction outcome" hidden></span></div>
+<div class="route"><span class="pill" id="status-code"></span><span id="route"></span></div>
 <div class="panes">
-<div class="card"><h2>Request</h2><pre id="request" tabindex="0"></pre></div>
-<div class="card"><h2 id="result">Response</h2><pre id="output" tabindex="0"></pre></div>
+<div class="panel card"><h2><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M7 17 17 7 M8 7h9v9"/></svg>Request</h2><pre id="request" tabindex="0"></pre></div>
+<div class="panel card"><h2 id="result"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M17 7 7 17 M16 17H7V8"/></svg>Response</h2><pre id="output" tabindex="0"></pre></div>
 </div>
 </section>
-<p class="muted">These examples establish local behavior. Check live compatibility separately. A successful HTTP status can still lead to a refusal after checks on ownership, content or receipt.</p>
 </article>
-<article id="jobs" hidden>
-<div class="heading"><h1>Agents and command runs</h1><span class="badge" id="jobCount"></span></div>
-<p class="muted">The queue uses local Codex and Claude command fixtures. Saved CLI scenarios exercise the application with a fresh ledger for each run. Expected refusals are part of each test.</p>
-<label>Run<select id="job" data-story='spec/engine/index.md, "Story: Test the marketing plan without provider credits"' data-quint="labCommit">
+<article id="jobs" class="wrap" hidden>
+<div class="heading"><h1>Workers</h1><span class="pill muted" id="jobCount"></span></div>
+<select id="job" aria-label="Run" title="Run" data-story='spec/engine/index.md, "Story: Rehearse the plan offline"' data-quint="labCommit">
 <option value="agents">Worker assignments</option><option value="delivery">Delivery scenario</option><option value="measurement">Measurement scenario</option>
-</select></label>
-<div class="card"><h2 id="jobName"></h2><p id="jobSummary"></p><pre tabindex="0" id="jobData"></pre></div>
+</select>
+<div class="stats" id="jobSummary"></div>
+<div class="panel card"><h2><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M8 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8z M2 20a6 6 0 0 1 12 0 M15 4a4 4 0 0 1 0 8 M17 15q5 1 5 5"/></svg><span id="jobName"></span></h2><pre tabindex="0" id="jobData"></pre></div>
 </article>
 </main>
 <script type="application/octet-stream" id="payload"></script>
 <script>
 const $ = id => document.getElementById(id);
 const pretty = value => JSON.stringify(value, null, 2);
+const text = value => String(value).replace(/[&<>"]/g, character => "&#" + character.charCodeAt(0) + ";");
+const glyph = path => '<svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="' + path + '"/></svg>';
+const glyphs = {"layers":"M3 7l9-4 9 4-9 4z M3 12l9 4 9-4 M3 17l9 4 9-4","tasks":"M2 6l2 2 4-5 M11 6h10 M2 16l2 2 4-5 M11 16h10","network":"M9 3 5 21 M19 3l-4 18 M4 9h18 M2 15h18","swap":"M4 8h15l-4-4 M20 16H5l4 4","accounts":"M8 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8z M2 20a6 6 0 0 1 12 0 M15 4a4 4 0 0 1 0 8 M17 15q5 1 5 5","bolt":"M13 2 3 14h8l-1 8 11-13h-9z","ban":"M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18z M6 6l12 12"};
+const stat = (symbol, value, label, tone = "") => '<section class="panel stat' + (tone ? " " + tone : "") + '" aria-label="' + text(label) + '"><h2>' + glyph(glyphs[symbol]) + text(label) + '</h2><strong>' + text(value) + '</strong></section>';
+const pill = (value, title) => '<span class="pill muted" title="' + text(title) + '">' + text(value) + '</span>';
+const preview = (title, body) => '<!doctype html><meta charset="utf-8">' + [...document.querySelectorAll("style")].map(style => style.outerHTML).join("") + '<main class="wrap"><h1>' + title + '</h1>' + body + '</main>';
 async function load() {
   const encoded = $("payload").textContent;
   if (!encoded) return {
-    plan:'<h1>Launch plan preview</h1><p>Use pnpm qa:pack to inspect the complete report.</p>',
-    pages:'<h1>Browser archive preview</h1><p>Inspect a captured feed or checkout.</p>',
+    plan: preview("Launch coverage", '<div class="stats">' + stat("layers", 204, "Deliverables") + stat("tasks", 101, "Tasks") + stat("network", "18 / 45", "Channels") + stat("swap", 250, "HTTP examples") + '</div>'),
+    pages: preview("Browser archive", '<div class="row">' + pill("2 pages", "HTML responses") + pill("1 workspace", "Workspaces") + pill("0 media", "Local media files") + '</div>'),
     api:{examples:[
       {service:"mail",scenario:"verify",source:"client",request:{method:"GET",path:"/profile",authenticated:true,headers:{},body:null},response:{status:200,headers:{},body:{json:{emailAddress:"studio@field-notes.example"}}}},
       {service:"mail",scenario:"denied",source:"probe",request:{method:"GET",path:"/profile",authenticated:false,headers:{},body:null},response:{status:401,headers:{},body:null}},
@@ -133,7 +307,7 @@ function openRun(data) {
       const current = id === section.id;
       button.setAttribute("aria-pressed", String(current));
       section.hidden = !current;
-      if (current && section.localName === "iframe" && !section.hasAttribute("srcdoc")) section.srcdoc = data[id];
+      if (current && section.localName === "iframe" && !section.hasAttribute("srcdoc")) section.srcdoc = data[id].replace(/<header>[\s\S]*?<\/header>/, "");
     }
   }
   for (const button of tabs) button.addEventListener("click", () => show(button.dataset.tab));
@@ -143,10 +317,11 @@ function openRun(data) {
   for (const name of [...services].sort()) $("service").add(new Option(name,name));
   for (const code of [...codes].sort()) $("response").add(new Option("HTTP " + code, code));
   const description = {
-    client:["AutoGTM client","A production client called a local fixture with fictional data."],
-    probe:["Fixture probe","A deliberate boundary check sent a request directly to a local fixture."],
-    application:["App endpoint","A test caller reached AutoGTM’s own assistant or analytics server."],
+    client:["AutoGTM client","Production client to a local fixture"],
+    probe:["Fixture probe","Boundary check sent directly to a fixture"],
+    application:["App endpoint","AutoGTM assistant or analytics server"],
   };
+  const tone = code => code >= 400 ? "pill bad" : code >= 300 ? "pill warn" : "pill ok";
   const select = $("exchange");
   function draw() {
     const empty = !select.length;
@@ -155,19 +330,21 @@ function openRun(data) {
     $("empty").hidden = !empty;
     $("previous").disabled = select.selectedIndex <= 0;
     $("next").disabled = select.selectedIndex + 1 >= select.length;
-    $("count").textContent = select.length + " of " + examples.length + " exchanges";
+    $("count").textContent = select.length + " / " + examples.length;
     const row = examples[Number(select.value)];
     $("request").textContent = $("output").textContent = "";
     if (empty) return;
+    const code = row.response.status;
     $("route").textContent = row.request.method + "  " + row.request.path;
     $("scenario").textContent = row.service + " · " + row.scenario;
     $("source").textContent = description[row.source][0];
-    $("why").textContent = description[row.source][1];
+    $("source").title = description[row.source][1];
     $("outcome").hidden = !row.outcome;
-    $("outcome").textContent = row.outcome ? "Transaction outcome · " + row.outcome : "";
+    $("outcome").textContent = row.outcome || "";
+    $("status-code").textContent = "HTTP " + code;
+    $("status-code").className = tone(code);
     $("request").textContent = pretty(row.request);
     $("output").textContent = pretty(row.response);
-    $("result").textContent = "Response · HTTP " + row.response.status;
   }
   const controls = [$("service"), $("origin"), $("response"), $("search")];
   function filter() {
@@ -193,8 +370,8 @@ function openRun(data) {
     const row = data[job.value];
     const refused = row.results.filter(step => step.state === "refused").length;
     $("jobName").textContent = job.selectedOptions[0].textContent;
-    $("jobSummary").textContent = row.agents ? row.agents.join(" + ") + " · " + row.results.length + " launches · " +
-      row.refused + " invalid reports refused" : row.product + " · " + row.steps + " steps · " + refused + " expected refusals";
+    $("jobSummary").innerHTML = row.agents ? stat("accounts", row.agents.length, row.agents.join(" + ")) + stat("bolt", row.results.length, "Launches") + stat("ban", row.refused, "Invalid reports refused", row.refused ? "warn" : "") :
+      stat("tasks", row.steps, "Steps") + stat("ban", refused, "Expected refusals", refused ? "warn" : "");
     $("jobData").textContent = pretty(row);
   }
   job.addEventListener("change", selectRun);

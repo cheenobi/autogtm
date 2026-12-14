@@ -1,4 +1,4 @@
-// spec/engine/index.md, "Story: Prepare a paced campaign from sourced agent work"
+// spec/engine/index.md, "Story: Prepare campaign drafts"
 import { mkdirSync, mkdtempSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { Schema as S } from "effect";
@@ -37,8 +37,8 @@ const campaignPreview = S.decodeUnknownSync(S.Struct({
 }));
 const source = S.Struct({ url: label, observedOn: label, claim: text });
 
-// spec/engine/index.md, "Story: Research markets and search visibility"
-// spec/engine/index.md, "Story: Enrich a selected professional through Apollo"
+// spec/engine/index.md, "Story: Research markets"
+// spec/engine/index.md, "Story: Enrich a contact"
 async function sourceBuyer(w: Workspace, example: Example, segment: string) {
   const { brief, directory, documents, optIn } = example;
   const product = brief.id;
@@ -112,7 +112,7 @@ function prepareReports(w: Workspace, example: Example, created: number) {
   return template.id;
 }
 
-// spec/engine/index.md, "Story: Qualify companies and manage introductions"
+// spec/engine/index.md, "Story: Qualify companies and introductions"
 function qualifyBuyer(w: Workspace, example: Example, campaign: string, url: string, created: number) {
   const { brief, optIn, pilot } = example;
   const run = (command: string, input: unknown) => w.run(brief.id, command, input);
@@ -150,8 +150,8 @@ function delegateDraft(w: Workspace, product: string, input: unknown, preview: s
   return { tool, drafts: body.drafts, confirmedByAssistant: body.confirmed };
 }
 
-// spec/engine/index.md, "Story: Qualify companies and manage introductions"
-// spec/engine/index.md, "Story: Measure acquisition and guard paid distribution"
+// spec/engine/index.md, "Story: Qualify companies and introductions"
+// spec/engine/index.md, "Story: Measure acquisition"
 function progress(w: Workspace, example: Example, actionId: string) {
   const { brief, pilot } = example;
   const run = (command: string, input: unknown) => w.run(brief.id, command, input);
@@ -185,9 +185,9 @@ function progress(w: Workspace, example: Example, actionId: string) {
   return { stage, closeSale };
 }
 
-// spec/engine/index.md, "Story: Review one exact action before release"
-// spec/engine/marketingPolicy.md, "Story: Send and review local-device Gmail outreach safely"
-// spec/engine/index.md, "Story: Attribute responses and honor opt-outs"
+// spec/engine/index.md, "Story: Review an action before release"
+// spec/engine/marketingPolicy.md, "Story: Send Gmail from a device"
+// spec/engine/index.md, "Story: Attribute replies and honor opt-outs"
 async function rehearse(w: Workspace, example: Example) {
   const { brief, limits, account, optIn } = example;
   const product = brief.id;

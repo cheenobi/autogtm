@@ -17,6 +17,12 @@ import type { draft } from "../src/records.ts";
 import { socialExamples } from "../src/social-input.ts";
 
 const prototypeHtml = readFileSync(new URL("../../../prototype/campaign.html", import.meta.url), "utf8");
+const panelBindings = [
+  ["audiences", "Plan a launch", "audienceMatch"], ["analytics", "Measure acquisition", "countSignal"],
+  ["channels", "Measure acquisition", "attributable"], ["video", "Produce videos", "videoSample"],
+  ["pipeline", "Qualify companies and introductions", "fitPoints"], ["tasks", "Coordinate parallel agents", "assignable"],
+  ["accounts", "Lease a healthy account", "sessionReady"], ["actions", "Review an action before release", "evidenceLabel"],
+] as const;
 const campaign: Dashboard = {
   progress: { total: 8, open: 4, achieved: 3, lost: 1, incompleteHistory: 1, stages: [
     { stage: "research", current: 2, reached: 7, eligible: 7 },
@@ -54,17 +60,26 @@ const campaign: Dashboard = {
   accounts: [{ id: "paid-social", channel: "meta-ads", status: "takeover" }],
 };
 
-// spec/engine/index.md, "Story: Measure acquisition and guard paid distribution"
+// spec/engine/index.md, "Story: Measure acquisition"
+// spec/engine/index.md, "Story: Plan a launch"
+// spec/engine/index.md, "Story: Produce videos"
+// spec/engine/index.md, "Story: Qualify companies and introductions"
+// spec/engine/index.md, "Story: Coordinate parallel agents"
+// spec/engine/index.md, "Story: Lease a healthy account"
+// spec/engine/index.md, "Story: Review an action before release"
 test("embeds the same authorized stylesheet, local section links and story in both standalone documents", () => {
   const rendered = renderDashboard(campaign);
-  const sheet = /<style>([\s\S]+?)<\/style>/u.exec(rendered)?.[1];
-  if (!sheet) throw new Error("Missing dashboard stylesheet");
-  const hash = createHash("sha256").update(sheet).digest("base64");
+  const sheets = [...rendered.matchAll(/<style>([\s\S]+?)<\/style>/gu)].map(match => match[1]);
+  expect(sheets).toHaveLength(2);
+  const policy = sheets.map(sheet => `'sha256-${createHash("sha256").update(sheet).digest("base64")}'`).join(" ");
   for (const html of [rendered, prototypeHtml]) {
-    expect(html).toContain(`<style>${sheet}</style>`);
-    expect(html).toContain(`style-src 'sha256-${hash}'`);
+    for (const sheet of sheets) expect(html).toContain(`<style>${sheet}</style>`);
+    expect(html).toContain(`style-src ${policy};`);
+    for (const [id, story, action] of panelBindings) {
+      expect(html).toContain(`id="${id}" aria-labelledby="${id}-title" data-story='spec/engine/index.md, "Story: ${story}"' data-quint="${action}"`);
+    }
     expect(html).toContain("Tracked recipients");
-    expect(html).toContain(`<main aria-label="Campaign dashboard" data-story='spec/engine/index.md, "Story: Measure acquisition and guard paid distribution"' data-quint="responseBps"`);
+    expect(html).toContain(`<main aria-label="Campaign dashboard" data-story='spec/engine/index.md, "Story: Measure acquisition"' data-quint="responseBps"`);
     expect(html).not.toMatch(/<script|<iframe|<form|\ssrc=|\sstyle=|url\(/iu);
     const links = [...html.matchAll(/href="([^"]*)"/gu)].map(match => match[1]);
     expect(links).toEqual(["#audiences", "#analytics", "#channels", "#video", "#pipeline", "#tasks", "#accounts", "#actions", "#top"]);
@@ -72,7 +87,7 @@ test("embeds the same authorized stylesheet, local section links and story in bo
   }
 });
 
-// spec/engine/index.md, "Story: Measure acquisition and guard paid distribution"
+// spec/engine/index.md, "Story: Measure acquisition"
 test("separates held funds, commitments and receipts, including an empty campaign and measured zeroes", () => {
   const html = renderDashboard(campaign);
   for (const value of ["$173.41", "$23.09", "$5.61", "$8,750.00", "$3,419.23", "8,452 s", "74.25%"]) {
@@ -93,7 +108,7 @@ test("separates held funds, commitments and receipts, including an empty campaig
   });
   expect(empty).toContain("No tasks yet");
   expect(empty).toContain("No tracking data");
-  expect(empty).toContain("no audience experiments");
+  expect(empty).toContain("No audience experiments");
   expect(empty).toContain("No channels selected");
   expect(empty).toContain("No video measurements");
   expect(empty).not.toContain("Video by channel");
@@ -188,7 +203,7 @@ function videoRehearsal() {
   return { post, measure, view, w, run };
 }
 
-// spec/engine/index.md, "Story: Produce and track marketing videos"
+// spec/engine/index.md, "Story: Produce videos"
 test("highlights only dated video observations, retaining measured zero and excluding post impressions", () => {
   const { post, measure, view, w, run } = videoRehearsal();
   post("x", "text", false);
@@ -216,8 +231,8 @@ test("highlights only dated video observations, retaining measured zero and excl
   expect(current.html).not.toMatch(/Private caption|Private cut|Private delivery|Private measurement/u);
 });
 
-// spec/engine/index.md, "Story: Measure acquisition and guard paid distribution"
-// spec/engine/index.md, "Story: Freeze operations and separate product accounts"
+// spec/engine/index.md, "Story: Measure acquisition"
+// spec/engine/index.md, "Story: Freeze and isolate products"
 test("keeps active and pending reservations in exposure and requires every confirmed cost for measured spend", () => {
   const { w, run, claim, settle, view } = rehearsal();
   const ad = (id: string, amountCents: number, inFlight = false) => claim({
@@ -238,14 +253,14 @@ test("keeps active and pending reservations in exposure and requires every confi
   expect(() => measure("first", 0)).toThrow(/confirmed/u);
   const pending = view("pending");
   expect(pending.html).toContain("Reconcile first");
-  expect(pending.html).toContain("<strong>$5.00</strong> in pending reservations");
+  expect(pending.html).toContain("<b>$5.00</b> reserved</span>");
   expect(pending.channel("meta-ads")).toMatchObject({ sent: 0, reservedCents: 500, measuredSpendCents: null, budgetExposureCents: 500 });
   settle("first");
   const absent = view("unmeasured");
   expect(absent.totals).toMatchObject({ spendCents: 500, reservedCents: 0, measuredSpendCents: null, unmeasuredPlacements: 1 });
   expect(absent.html).toContain("<dt>Measured spend</dt><dd>Unknown</dd>");
   expect(absent.html).toContain("<dt>Budget exposure</dt><dd>$5.00</dd>");
-  expect(absent.html).toContain("Missing spend reports for <strong>1</strong> confirmed placement.");
+  expect(absent.html).toContain("<b>1</b> missing spend report</span>");
   measure("first", 0);
   const zero = view("zero");
   expect(zero.totals).toMatchObject({ spendCents: 0, measuredSpendCents: 0, budgetExposureCents: 500 });
@@ -275,8 +290,8 @@ test("keeps active and pending reservations in exposure and requires every confi
   expect(view("next-month").totals).toMatchObject({ budgetExposureCents: 850, dailyExposureCents: 0, monthlyExposureCents: 0 });
 });
 
-// spec/engine/index.md, "Story: Measure acquisition and guard paid distribution"
-// spec/engine/index.md, "Story: Attribute responses and honor opt-outs"
+// spec/engine/index.md, "Story: Measure acquisition"
+// spec/engine/index.md, "Story: Attribute replies and honor opt-outs"
 test("counts unique responders and matched human messages, withholding only rates with no recipients or unresolved replies", () => {
   const { run, claim, settle, view } = rehearsal();
   const address = (name: string) => name + "@venue.example";
@@ -340,7 +355,7 @@ test("counts unique responders and matched human messages, withholding only rate
   expect(contested.html).toContain("<dt>Replies in review</dt><dd>2</dd>");
 });
 
-// spec/engine/index.md, "Story: Measure acquisition and guard paid distribution"
+// spec/engine/index.md, "Story: Measure acquisition"
 test("treats every input as data, masks addresses and omits unrelated private fields", () => {
   const attack = `</style><img src=x onerror="alert('oops')">&`;
   const source = {
@@ -364,8 +379,8 @@ test("treats every input as data, masks addresses and omits unrelated private fi
   expect(html).not.toContain("unsafe-inline");
 });
 
-// spec/engine/index.md, "Story: Measure acquisition and guard paid distribution"
-// spec/engine/index.md, "Story: Produce and track marketing videos"
+// spec/engine/index.md, "Story: Measure acquisition"
+// spec/engine/index.md, "Story: Produce videos"
 test.each(["rendered", "prototype"])("%s dashboard stays readable and navigable offline on desktop and mobile", { timeout: 60_000 }, async version => {
   const prototype = version === "prototype";
   const html = prototype ? prototypeHtml : renderDashboard(campaign);
@@ -395,32 +410,33 @@ test.each(["rendered", "prototype"])("%s dashboard stays readable and navigable 
         await page.goto(url);
         await page.context().setOffline(true);
         const main = page.getByRole("main", { name: "Campaign dashboard", exact: true })
-          .and(page.locator(`[data-story='spec/engine/index.md, "Story: Measure acquisition and guard paid distribution"'][data-quint="responseBps"]`));
+          .and(page.locator(`[data-story='spec/engine/index.md, "Story: Measure acquisition"'][data-quint="responseBps"]`));
         expect(await main.isVisible()).toBe(true);
         expect(await main.getByRole("heading", { name: prototype ? "Orbitvale Studio" : "Lark & Reed" }).isVisible()).toBe(true);
         for (const label of [prototype ? "Simulation" : "Live mode", prototype ? "4 of 6 tasks ready" : "1 of 2 tasks ready", "18.75%"]) {
           expect(await main.getByText(label, { exact: true }).isVisible()).toBe(true);
         }
+        expect(await main.getByTitle(prototype ? "As of Dec 13, 2026, 16:24:00 UTC" : "As of Nov 24, 2026, 10:00:00 UTC", { exact: true }).isVisible()).toBe(true);
         // spec/engine/index.md, "Identify the execution route and evidence for each action"
         const receipts = main.getByRole("region", {name:/^Campaign actions/u}).and(
-          page.locator(`[data-story='spec/engine/index.md, "Story: Review one exact action before release"'][data-quint="evidenceLabel"]`));
+          page.locator(`[data-story='spec/engine/index.md, "Story: Review an action before release"'][data-quint="evidenceLabel"]`));
         expect(await receipts.locator("thead").getByText("Route and evidence", {exact:true}).count()).toBe(1);
         expect(await receipts.getByText("Check provider history", {exact:true}).isVisible()).toBe(true);
         expect(await receipts.getByText(prototype ? "Emulated receipt" : "Paid handoff", {exact:true}).isVisible()).toBe(true);
         const growth = main.getByRole("region", { name: "Growth", exact: true }).and(
-          page.locator(`[data-story='spec/engine/index.md, "Story: Measure acquisition and guard paid distribution"'][data-quint="responseBase"]`));
+          page.locator(`[data-story='spec/engine/index.md, "Story: Measure acquisition"'][data-quint="responseBase"]`));
         expect(await growth.getByText("18.75%", { exact: true }).isVisible()).toBe(true);
         expect(await growth.getByText("Responders", { exact: true }).isVisible()).toBe(true);
         expect(await growth.getByText(prototype ? "234" : "75", { exact: true }).isVisible()).toBe(true);
         expect(await growth.getByText(prototype ? "251" : "91", { exact: true }).isVisible()).toBe(true);
         expect(await growth.getByText("Replies in review", { exact: true }).isVisible()).toBe(true);
         const finance = main.getByRole("region", { name: "Spend and revenue", exact: true }).and(
-          page.locator(`[data-story='spec/engine/index.md, "Story: Measure acquisition and guard paid distribution"'][data-quint="capCharge"]`));
+          page.locator(`[data-story='spec/engine/index.md, "Story: Measure acquisition"'][data-quint="capCharge"]`));
         for (const label of ["Measured spend", "Budget exposure", prototype ? "$842.50" : "$173.41",
           prototype ? "$1,020.00" : "$223.09", prototype ? "$120.00" : "$23.09"]) {
           expect(await finance.getByText(label, { exact: true }).isVisible()).toBe(true);
         }
-        expect(await finance.getByText(/in pending reservations/u).isVisible()).toBe(true);
+        expect(await finance.getByText(/reserved$/u).isVisible()).toBe(true);
         const alerts = main.getByRole("region", { name: "Alerts" });
         expect(await alerts.getByRole("listitem").count()).toBe(prototype ? 1 : 2);
         expect(await alerts.getByText(/Reconcile boost-042/).isVisible()).toBe(true);
@@ -428,21 +444,23 @@ test.each(["rendered", "prototype"])("%s dashboard stays readable and navigable 
           page.locator(`[data-story='spec/engine/index.md, "Story: Coordinate parallel agents"'][data-quint="agendaPriority"]`));
         expect(await work.getByText(prototype ? "12" : "9",{exact:true}).isVisible()).toBe(true);
         const pilots = main.getByRole("region", {name:"Growth experiments",exact:true}).and(
-          page.locator(`[data-story='spec/engine/index.md, "Story: Measure acquisition and guard paid distribution"'][data-quint="experimentDecision"]`));
+          page.locator(`[data-story='spec/engine/index.md, "Story: Measure acquisition"'][data-quint="experimentDecision"]`));
         expect(await pilots.getByText("Review results",{exact:true}).isVisible()).toBe(true);
-        // spec/engine/index.md, "Story: Qualify a job, recruiting mandate or compute deal"
+        // spec/engine/index.md, "Story: Qualify a deal"
         const progress = main.getByRole("region", { name: "Opportunity progress" }).and(
-          page.locator(`[data-story='spec/engine/index.md, "Story: Qualify a job, recruiting mandate or compute deal"'][data-quint="pipelineHistory"]`));
+          page.locator(`[data-story='spec/engine/index.md, "Story: Qualify a deal"'][data-quint="pipelineHistory"]`));
         expect(await progress.getByText(prototype ? "3 of 3 reached" : "5 of 7 reached", {exact:true}).isVisible()).toBe(true);
-        expect(await progress.getByText(prototype ? /3 open · 0 achieved/u : /4 open · 3 achieved/u).isVisible()).toBe(true);
+        for (const pill of prototype ? ["3 open", "0 achieved", "0 lost"] : ["4 open", "3 achieved", "1 lost", "1 incomplete"]) {
+          expect(await progress.getByText(pill, { exact: true }).isVisible()).toBe(true);
+        }
         const channels = main.getByRole("table", { name: "Channel performance" });
         const summary = main.getByRole("region", { name: "Video by channel", exact: true }).and(
-          page.locator(`[data-story='spec/engine/index.md, "Story: Produce and track marketing videos"'][data-quint="videoHighlight"]`));
+          page.locator(`[data-story='spec/engine/index.md, "Story: Produce videos"'][data-quint="videoHighlight"]`));
         const spot = summary.getByRole("listitem").filter({ hasText: "Meta Ads" });
         expect(await spot.getByRole("heading", { name: "Meta Ads", exact: true }).isVisible()).toBe(true);
         expect(await spot.getByText(prototype ? "1,420" : "700", { exact: true }).isVisible()).toBe(true);
         expect(await spot.getByText(/Reported video views/u).isVisible()).toBe(true);
-        expect(await summary.getByText(/View definitions vary/u).isVisible()).toBe(true);
+        expect(await summary.getByTitle(/View definitions vary/u).isVisible()).toBe(true);
         const bounds = await summary.boundingBox();
         expect(bounds && bounds.y > 0 && bounds.y + bounds.height <= 900).toBe(true);
         expect(await channels.getByRole("row").filter({ hasText: /meta ads/i }).getByText("55", { exact: true }).isVisible()).toBe(true);
@@ -455,7 +473,7 @@ test.each(["rendered", "prototype"])("%s dashboard stays readable and navigable 
         expect(await email.getByRole("cell", { name: "Unknown", exact: true }).isVisible()).toBe(true);
         const videos = main.getByRole("table", { name: "Video performance" });
         expect(await videos.getByText("74.25%").isVisible()).toBe(true);
-        expect(await videos.getByText("Not reported").count()).toBe(2);
+        expect(await videos.getByTitle("Not reported", { exact: true }).count()).toBe(2);
         expect(await page.locator("script, [style], iframe, img, form, button").count()).toBe(0);
         expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
         expect(await page.locator(".overview").evaluate(node => getComputedStyle(node).display)).toBe("grid");
@@ -472,6 +490,9 @@ test.each(["rendered", "prototype"])("%s dashboard stays readable and navigable 
           await page.waitForURL(url + "#" + name.toLowerCase());
           const section = main.locator(":target");
           expect(await section.getByText(content).isVisible()).toBe(true);
+          const [, story, action] = panelBindings.find(([id]) => id === name.toLowerCase()) ?? [];
+          expect(await section.getAttribute("data-story")).toBe(`spec/engine/index.md, "Story: ${story}"`);
+          expect(await section.getAttribute("data-quint")).toBe(action);
           const box = await section.boundingBox();
           expect(box && box.y >= 0 && box.y < 900).toBe(true);
         }
@@ -484,9 +505,9 @@ test.each(["rendered", "prototype"])("%s dashboard stays readable and navigable 
   } finally { server.close(); }
 });
 
-// spec/engine/index.md, "Story: Measure acquisition and guard paid distribution"
+// spec/engine/index.md, "Story: Measure acquisition"
 // spec/engine/index.md, "Story: Coordinate parallel agents"
-// spec/engine/index.md, "Story: Produce and track marketing videos"
+// spec/engine/index.md, "Story: Produce videos"
 test("opens the standalone files without a connection", { timeout: 30_000 }, async () => {
   const { post, measure, view } = videoRehearsal();
   for (const channel of ["youtube", "tiktok", "instagram", "x"]) {
@@ -507,7 +528,7 @@ test("opens the standalone files without a connection", { timeout: 30_000 }, asy
         if (!growth || !finance) throw new Error("Missing summary panels");
         if (markup === launch) {
           const summary = page.getByRole("region", { name: "Video by channel", exact: true }).and(
-            page.locator(`[data-story='spec/engine/index.md, "Story: Produce and track marketing videos"'][data-quint="videoHighlight"]`));
+            page.locator(`[data-story='spec/engine/index.md, "Story: Produce videos"'][data-quint="videoHighlight"]`));
           const box = await summary.boundingBox();
           expect(box && box.y + box.height <= Math.min(growth.y, 900)).toBe(true);
           expect(await summary.getByRole("heading", { level: 3 }).allTextContents()).toEqual(["YouTube", "TikTok", "Instagram", "X"]);

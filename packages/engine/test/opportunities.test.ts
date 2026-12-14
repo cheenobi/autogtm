@@ -1,5 +1,5 @@
-// spec/engine/index.md, "Story: Qualify a job, recruiting mandate or compute deal"
-// spec/engine/index.md, "Story: Qualify companies and manage introductions"
+// spec/engine/index.md, "Story: Qualify a deal"
+// spec/engine/index.md, "Story: Qualify companies and introductions"
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";

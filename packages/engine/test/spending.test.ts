@@ -1,4 +1,4 @@
-// spec/engine/index.md, "Story: Measure acquisition and guard paid distribution"
+// spec/engine/index.md, "Story: Measure acquisition"
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -70,9 +70,9 @@ function rehearsal(file = ":memory:") {
   return { workspace, tables, run, approve, ad, claim, finish, check, message };
 }
 
-// spec/engine/index.md, "Story: Review one exact action before release"
-// spec/engine/index.md, "Story: Attribute responses and honor opt-outs"
-// spec/engine/marketingPolicy.md, "Story: Enforce anti-fraud payout caps, BD deal bounds, and bandit eligibility"
+// spec/engine/index.md, "Story: Review an action before release"
+// spec/engine/index.md, "Story: Attribute replies and honor opt-outs"
+// spec/engine/marketingPolicy.md, "Story: Cap payouts and deals"
 test("a late STOP from one of two recipients blocks a reviewed ad despite repeat touches", () => {
   const { workspace, tables, run, ad, message, check, finish, claim } = rehearsal();
   finish(message("invite", "mira"));
@@ -99,7 +99,7 @@ test("a late STOP from one of two recipients blocks a reviewed ad despite repeat
   expect(claim(ad("other", 1200, "other")).state.phase).toBe("Reserved");
 });
 
-// spec/engine/marketingPolicy.md, "Story: Enforce anti-fraud payout caps, BD deal bounds, and bandit eligibility"
+// spec/engine/marketingPolicy.md, "Story: Cap payouts and deals"
 test("confirmed ad exposure samples CPA without diluting STOP, and full refunds remove a distinct acquisition", () => {
   const { workspace, tables, run, ad, message, check, finish, claim } = rehearsal();
   finish(message("a", "mira"));
@@ -132,7 +132,7 @@ test("confirmed ad exposure samples CPA without diluting STOP, and full refunds 
   expect(() => claim(buy)).toThrow(/STOP/);
 });
 
-// spec/engine/marketingPolicy.md, "Story: Enforce anti-fraud payout caps, BD deal bounds, and bandit eligibility"
+// spec/engine/marketingPolicy.md, "Story: Cap payouts and deals"
 test("a fractional CPA breach survives display rounding, duplicate outcomes and a lower external estimate", () => {
   const { workspace, run, ad, finish, claim } = rehearsal();
   for (const actionId of ["first", "second", "third"]) {
@@ -232,8 +232,8 @@ test("billing, lockdown, positive caps and overdue reviews are rechecked before 
   expect(claim(buy).state).toEqual({ phase: "Reserved", attempts: 1 });
 });
 
-// spec/engine/index.md, "Story: Attribute responses and honor opt-outs"
-// spec/engine/index.md, "Story: Produce and track marketing videos"
+// spec/engine/index.md, "Story: Attribute replies and honor opt-outs"
+// spec/engine/index.md, "Story: Produce videos"
 test("matches verified recipients, manual stops, net acquisitions and recorded spend across reports", () => {
   const { tables, run, workspace, ad, message, check, finish } = rehearsal();
   finish(ad("audience",500));
@@ -271,8 +271,8 @@ test("matches verified recipients, manual stops, net acquisitions and recorded s
   expect(() => run("performance",{...next,actionId:"lee"})).toThrow("confirmed");
 });
 
-// spec/engine/index.md, "Story: Measure acquisition and guard paid distribution"
-// spec/engine/index.md, "Story: Review one exact action before release"
+// spec/engine/index.md, "Story: Measure acquisition"
+// spec/engine/index.md, "Story: Review an action before release"
 // spec/engine/index.md, "Story: Coordinate parallel agents"
 test.each([false,true])("a hand-entered ad or wire needs a verified plan even with live billing set to %s", async armed => {
   const dir = mkdtempSync(join(tmpdir(),"autogtm-live-placement-"));
@@ -330,7 +330,7 @@ test.each([false,true])("a hand-entered ad or wire needs a verified plan even wi
   expect(tables.actions.get(research.packet.id).state.phase).toBe("Approved");
 });
 
-// spec/engine/index.md, "Story: Measure acquisition and guard paid distribution"
+// spec/engine/index.md, "Story: Measure acquisition"
 test("research, generation and archival activity cannot satisfy the paid acquisition guard", () => {
   const {tables,workspace,run,approve,ad,finish,claim}=rehearsal();
   finish(ad("paid",4290));

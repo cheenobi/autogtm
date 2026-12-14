@@ -1,4 +1,4 @@
-// spec/engine/index.md, "Story: Publish reviewed social content and reconcile delivery"
+// spec/engine/index.md, "Story: Publish social posts"
 import { createHash } from "node:crypto";
 import { expect, it, onTestFinished } from "vitest";
 import { publishSocial, socialExamples, socialMetrics, startSocialEmulator, xVideoExample } from "../src/social.ts";

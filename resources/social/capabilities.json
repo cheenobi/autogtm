@@ -1,5 +1,5 @@
 {
-  "story": "Publish reviewed social content and reconcile delivery",
+  "story": "spec/engine/index.md, \"Story: Publish social posts\"",
   "scope": "Official APIs for one reviewed original post or upload. Credentials, provider review and live behavior were not tested.",
   "approval": [
     "Before calling without a loopback transport, reserve the exact approved account, publication destination, content, asset digest, audience, campaign, due time and cost. Check provider permissions, account health, applicable limits, disclosures and rights, including music.",

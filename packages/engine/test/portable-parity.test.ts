@@ -36,10 +36,10 @@ function setup() {
   return { w, tables, run, approve, claim };
 }
 
-// spec/engine/marketingPolicy.md, "Story: Enforce daily LLM budgets, queue backpressure, and cross-surface contact hygiene"
-// spec/engine/index.md, "Story: Measure acquisition and guard paid distribution"
-// spec/engine/index.md, "Story: Review one exact action before release"
-// spec/engine/index.md, "Story: Lease a healthy account and resolve takeover"
+// spec/engine/marketingPolicy.md, "Story: Budget model use and contacts"
+// spec/engine/index.md, "Story: Measure acquisition"
+// spec/engine/index.md, "Story: Review an action before release"
+// spec/engine/index.md, "Story: Lease a healthy account"
 test.each(["meta-ads", "newswire"])("a restricted messaging line pauses %s in its product only", channel => {
   const { w, tables, run, approve, claim } = setup();
   const mail = account("email", "studio@venue.example");
@@ -63,9 +63,9 @@ test.each(["meta-ads", "newswire"])("a restricted messaging line pauses %s in it
   expect(claim(decision).state).toEqual({ phase: "Reserved", attempts: 1 });
 });
 
-// spec/engine/index.md, "Story: Freeze operations and separate product accounts"
-// spec/engine/index.md, "Story: Qualify companies and manage introductions"
-// spec/engine/index.md, "Story: Attribute responses and honor opt-outs"
+// spec/engine/index.md, "Story: Freeze and isolate products"
+// spec/engine/index.md, "Story: Qualify companies and introductions"
+// spec/engine/index.md, "Story: Attribute replies and honor opt-outs"
 test("an opt-out reaches a pending invitation, a localized profile and a later import after erasure", () => {
   const { w, tables, run, approve, claim } = setup();
   run("account", account("linkedin", "workshop-studio"));
@@ -92,9 +92,9 @@ test("an opt-out reaches a pending invitation, a localized profile and a later i
   }
 });
 
-// spec/engine/index.md, "Story: Freeze operations and separate product accounts"
-// spec/engine/index.md, "Story: Publish reviewed social content and reconcile delivery"
-// spec/engine/index.md, "Story: Attribute responses and honor opt-outs"
+// spec/engine/index.md, "Story: Freeze and isolate products"
+// spec/engine/index.md, "Story: Publish social posts"
+// spec/engine/index.md, "Story: Attribute replies and honor opt-outs"
 test("legacy URN ownership and opt-out hashes survive the upgrade without allowing account rotation", () => {
   const { w, tables, run, approve, claim } = setup();
   const publisher = { ...account("linkedin", "urn:li:person:publisher"), providerId: "memberDemo" };
@@ -127,8 +127,8 @@ const invitation = { id: "invite", accountId: "email", channel: "email", kind: "
 const email = { ...account("email", "studio@venue.example"), postalAddress: "1 Pilot Lane" };
 const guest = "guest@venue.example";
 
-// spec/engine/index.md, "Story: Qualify companies and manage introductions"
-// spec/engine/index.md, "Story: Review one exact action before release"
+// spec/engine/index.md, "Story: Qualify companies and introductions"
+// spec/engine/index.md, "Story: Review an action before release"
 test("Craigslist sources and mailbox routes remain research only at review, drafting and reservation", () => {
   const { run, approve, claim, tables } = setup();
   run("account", email);
@@ -149,7 +149,7 @@ test("Craigslist sources and mailbox routes remain research only at review, draf
   expect(tables.actions.get(decision.id).state).toEqual({ phase: "Approved", attempts: 0 });
 });
 
-// spec/engine/index.md, "Story: Attribute responses and honor opt-outs"
+// spec/engine/index.md, "Story: Attribute replies and honor opt-outs"
 test.each(["I am on vacation. Please unsubscribe.", "I am out of the office. STOP."])(
   "explicit opt-outs override incidental away language in %s", body => {
     const { w, run, approve, claim } = setup();

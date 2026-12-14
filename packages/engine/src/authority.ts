@@ -1,4 +1,4 @@
-// spec/engine/index.md, "Story: Freeze operations and separate product accounts"
+// spec/engine/index.md, "Story: Freeze and isolate products"
 import { randomBytes, randomUUID } from "node:crypto";
 import { closeSync, constants, fstatSync, openSync, readFileSync, writeFileSync } from "node:fs";
 import { Schema as S } from "effect";
@@ -71,7 +71,7 @@ export function identity(account: ReturnType<Tables["accounts"]["get"]>) {
   return fingerprint({ id, channel, sender, productId, postalAddress, providerId, device, deviceId });
 }
 
-// spec/engine/index.md, "Story: Lease a healthy account and resolve takeover"
+// spec/engine/index.md, "Story: Lease a healthy account"
 type Account = ReturnType<Tables["accounts"]["get"]>;
 
 function devices(tables: Tables, account: Account) {
@@ -109,7 +109,7 @@ function inventory(tables: Tables, account: Account, deviceId: string | undefine
   return { peers, used, self, utc, blocked, level };
 }
 
-// spec/engine/index.md, "Story: Lease a healthy account and resolve takeover"
+// spec/engine/index.md, "Story: Lease a healthy account"
 export function lease(tables: Tables, productId: string, value: unknown, at: number) {
   const data = parse(S.Struct({ id, worker:id, deviceId:S.optionalKey(inventoryKey), seconds:amount, online:S.Boolean,
     battery:amount, temperature:S.Int, voip:S.Boolean }), value);
@@ -130,8 +130,8 @@ export function lease(tables: Tables, productId: string, value: unknown, at: num
 export const reading = S.Struct({ token:id, worker:id, deviceId:S.optionalKey(inventoryKey),
   observed:amount, online:S.Boolean, battery:amount, temperature:S.Int });
 
-// spec/engine/index.md, "Story: Lease a healthy account and resolve takeover"
-// spec/engine/index.md, "Story: Measure acquisition and guard paid distribution"
+// spec/engine/index.md, "Story: Lease a healthy account"
+// spec/engine/index.md, "Story: Measure acquisition"
 function deviceAccess(tables: Tables, account: Account, deviceId: string | undefined, at: number, pending?: ReadonlySet<string>) {
   const { peers, used, self, utc, blocked, level } = inventory(tables, account, deviceId, at);
   const held = peers.some(row => row.id !== account.id && !!holder(tables, row.id, at));
@@ -160,7 +160,7 @@ export function deviceObservation(tables: Tables, account: Account, data: typeof
   return { current, self, utc };
 }
 
-// spec/engine/index.md, "Story: Lease a healthy account and resolve takeover"
+// spec/engine/index.md, "Story: Lease a healthy account"
 export function useDevice(tables: Tables, accountId: string, value: unknown, at: number) {
   const account = tables.accounts.get(accountId);
   if (!holder(tables, accountId, at) && !account.device && value === undefined) return;

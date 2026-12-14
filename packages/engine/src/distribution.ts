@@ -1,6 +1,6 @@
-// spec/engine/index.md, "Story: Measure acquisition and guard paid distribution"
-// spec/engine/index.md, "Story: Prepare a paced campaign from sourced agent work"
-// spec/engine/index.md, "Story: Review one exact action before release"
+// spec/engine/index.md, "Story: Measure acquisition"
+// spec/engine/index.md, "Story: Prepare campaign drafts"
+// spec/engine/index.md, "Story: Review an action before release"
 import { Schema as S } from "effect";
 import { placementRequired } from "../gen/engine.ts";
 import { propose } from "./dispatch.ts";
@@ -19,7 +19,7 @@ const command = S.Union([
 ]);
 
 // spec/engine/index.md, "Story: Coordinate parallel agents"
-// spec/engine/index.md, "Story: Measure acquisition and guard paid distribution"
+// spec/engine/index.md, "Story: Measure acquisition"
 export function distributionEntries(tables: Tables, rows: Action[], at: number, selected?: string) {
   const simulated = tables.mode.get("clock").simulated;
   const invalid: { actionId: string; holds: string[] }[] = [];

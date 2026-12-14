@@ -1,4 +1,4 @@
-// spec/engine/index.md, "Story: Publish reviewed social content and reconcile delivery"
+// spec/engine/index.md, "Story: Publish social posts"
 import { expect, onTestFinished, test } from "vitest";
 import { startProfessionalEmulator } from "../src/professional-emulator.ts";
 import { linkedinExample, professionalPublication, publishProfessional, readProfessional } from "../src/professional.ts";

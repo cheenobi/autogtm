@@ -20,8 +20,8 @@ async function health(origin: string, service: string) {
   expect(refused.status).toBe(400);
 }
 
-// spec/engine/index.md, "Story: Attribute responses and honor opt-outs"
-// spec/engine/index.md, "Story: Publish reviewed social content and reconcile delivery"
+// spec/engine/index.md, "Story: Attribute replies and honor opt-outs"
+// spec/engine/index.md, "Story: Publish social posts"
 test.each(["youtube", "instagram"] as const)("seeds just one %s post over loopback, preserving STOP and reply state", async channel => {
   const service = await startCommunityEmulator();
   onTestFinished(service.close);
@@ -56,7 +56,7 @@ test.each(["youtube", "instagram"] as const)("seeds just one %s post over loopba
   expect(service.replies()).toMatchObject([{ channel, receipt: post.receipt, commentId: question.commentId, text }]);
 });
 
-// spec/engine/index.md, "Story: Attribute responses and honor opt-outs"
+// spec/engine/index.md, "Story: Attribute replies and honor opt-outs"
 test("binds YouTube continuations to one video and page size while preserving reply visibility", async () => {
   const service = await startCommunityEmulator();
   onTestFinished(service.close);
@@ -110,7 +110,7 @@ test("binds YouTube continuations to one video and page size while preserving re
   expect(await page(token)).toEqual(second);
 });
 
-// spec/engine/index.md, "Story: Attribute responses and honor opt-outs"
+// spec/engine/index.md, "Story: Attribute replies and honor opt-outs"
 test("exposes only a bounded receipt selector for fictional accounts and fixed responses", async () => {
   const service = await startCommunityEmulator();
   onTestFinished(service.close);
@@ -144,7 +144,7 @@ test("exposes only a bounded receipt selector for fictional accounts and fixed r
   expect(service.replies()).toEqual([]);
 });
 
-// spec/engine/index.md, "Story: Review one exact action before release"
+// spec/engine/index.md, "Story: Review an action before release"
 test("serves drafts for the demo Gmail account over real TCP and has no send route", async () => {
   const service = await startMailEmulator();
   onTestFinished(service.close);

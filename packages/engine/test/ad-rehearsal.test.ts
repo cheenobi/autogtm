@@ -1,5 +1,5 @@
-// spec/engine/index.md, "Story: Measure acquisition and guard paid distribution"
-// spec/engine/index.md, "Story: Review one exact action before release"
+// spec/engine/index.md, "Story: Measure acquisition"
+// spec/engine/index.md, "Story: Review an action before release"
 // spec/engine/index.md, "Story: Coordinate parallel agents"
 import { execFile } from "node:child_process";
 import { mkdtempSync, rmSync } from "node:fs";
@@ -100,7 +100,7 @@ function setup() {
     row, review, select, receipt, authority, attest };
 }
 
-// spec/engine/index.md, "Story: Rehearse channel actions in the browser"
+// spec/engine/index.md, "Story: Rehearse a channel in the browser"
 test("a CLI ad rehearsal keeps estimates out of booked spend and accepts reviewed reports through final coverage", async () => {
   const { command, w, run, approve, select, receipt, advance, row, review, query, report, ends, tables } = setup();
   approve();
@@ -194,7 +194,7 @@ test("the private checklist and agenda surface the same launch, budget, evidence
   expect(w.store.verify()).toEqual(expired);
 });
 
-// spec/engine/index.md, "Story: Rehearse channel actions in the browser"
+// spec/engine/index.md, "Story: Rehearse a channel in the browser"
 test("only an audited legacy browser outcome can be read as an estimate, never a manually copied receipt", () => {
   for (const browser of [true, false]) {
     const { w, run, select, receipt, tables, approve, advance, reserveNow, query, review, row } = setup();

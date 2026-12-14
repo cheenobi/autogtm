@@ -1,5 +1,5 @@
 // spec/engine/index.md, "Story: Coordinate parallel agents"
-// spec/engine/index.md, "Story: Prepare a paced campaign from sourced agent work"
+// spec/engine/index.md, "Story: Prepare campaign drafts"
 import { randomUUID } from "node:crypto";
 import { Schema as S } from "effect";
 import { expect, test } from "vitest";

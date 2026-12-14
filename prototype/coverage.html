@@ -5,61 +5,332 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex,nofollow">
 <title>Launch coverage · AutoGTM</title>
+<style>:root {
+  color-scheme: light;
+  --background: oklch(0.976 0.001 286.4);
+  --foreground: oklch(0.21 0.006 285.9);
+  --card: oklch(1 0 0);
+  --card-foreground: oklch(0.21 0.006 285.9);
+  --popover: oklch(1 0 0);
+  --popover-foreground: oklch(0.21 0.006 285.9);
+  --primary: oklch(0.511 0.23 277);
+  --primary-foreground: oklch(1 0 0);
+  --secondary: oklch(0.959 0.004 286.3);
+  --secondary-foreground: oklch(0.21 0.006 285.9);
+  --muted: oklch(0.959 0.004 286.3);
+  --muted-foreground: oklch(0.532 0.017 285.8);
+  --accent: oklch(0.958 0.02 279.9);
+  --accent-foreground: oklch(0.21 0.006 285.9);
+  --destructive: oklch(0.577 0.215 27.3);
+  --destructive-foreground: oklch(1 0 0);
+  --border: oklch(0.92 0.004 286.3);
+  --input: oklch(0.64 0.012 286.1);
+  --ring: oklch(0.511 0.23 277);
+  --ok: oklch(0.527 0.137 150.1);
+  --warn: oklch(0.555 0.146 49);
+  --info: oklch(0.5 0.13 255);
+  --ok-wash: oklch(0.96 0.02 159.8);
+  --warn-wash: oklch(0.978 0.022 83.3);
+  --destructive-wash: oklch(0.956 0.019 21.6);
+  --radius: 0.5rem;
+  --font-sans: ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, sans-serif;
+  --font-mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, monospace;
+  --shadow-sm: 0 1px 2px oklch(0 0 0 / 0.08);
+  --shadow-md: 0 4px 12px oklch(0 0 0 / 0.12);
+  --shadow-lg: 0 12px 32px oklch(0 0 0 / 0.18);
+  --duration-fast: 100ms;
+  --duration-base: 150ms;
+  --duration-slow: 300ms;
+  --ease-standard: cubic-bezier(0.4, 0, 0.2, 1);
+  --safe-top: max(env(safe-area-inset-top, 0px), var(--native-inset-top, 0px));
+  --safe-bottom: max(env(safe-area-inset-bottom, 0px), var(--native-inset-bottom, 0px));
+  --safe-left: max(env(safe-area-inset-left, 0px), var(--native-inset-left, 0px));
+  --safe-right: max(env(safe-area-inset-right, 0px), var(--native-inset-right, 0px));
+}
+.light {
+  color-scheme: light;
+  --background: oklch(0.976 0.001 286.4);
+  --foreground: oklch(0.21 0.006 285.9);
+  --card: oklch(1 0 0);
+  --card-foreground: oklch(0.21 0.006 285.9);
+  --popover: oklch(1 0 0);
+  --popover-foreground: oklch(0.21 0.006 285.9);
+  --primary: oklch(0.511 0.23 277);
+  --primary-foreground: oklch(1 0 0);
+  --secondary: oklch(0.959 0.004 286.3);
+  --secondary-foreground: oklch(0.21 0.006 285.9);
+  --muted: oklch(0.959 0.004 286.3);
+  --muted-foreground: oklch(0.532 0.017 285.8);
+  --accent: oklch(0.958 0.02 279.9);
+  --accent-foreground: oklch(0.21 0.006 285.9);
+  --destructive: oklch(0.577 0.215 27.3);
+  --destructive-foreground: oklch(1 0 0);
+  --border: oklch(0.92 0.004 286.3);
+  --input: oklch(0.64 0.012 286.1);
+  --ring: oklch(0.511 0.23 277);
+  --ok: oklch(0.527 0.137 150.1);
+  --warn: oklch(0.555 0.146 49);
+  --info: oklch(0.5 0.13 255);
+  --ok-wash: oklch(0.96 0.02 159.8);
+  --warn-wash: oklch(0.978 0.022 83.3);
+  --destructive-wash: oklch(0.956 0.019 21.6);
+}
+.dark {
+  color-scheme: dark;
+  --background: oklch(0.17 0.006 285.7);
+  --foreground: oklch(0.944 0.005 286.3);
+  --card: oklch(0.206 0.008 285.7);
+  --card-foreground: oklch(0.944 0.005 286.3);
+  --popover: oklch(0.206 0.008 285.7);
+  --popover-foreground: oklch(0.944 0.005 286.3);
+  --primary: oklch(0.682 0.173 282.3);
+  --primary-foreground: oklch(0.17 0.006 285.7);
+  --secondary: oklch(0.25 0.011 285.6);
+  --secondary-foreground: oklch(0.944 0.005 286.3);
+  --muted: oklch(0.25 0.011 285.6);
+  --muted-foreground: oklch(0.709 0.016 286);
+  --accent: oklch(0.276 0.072 281.7);
+  --accent-foreground: oklch(0.944 0.005 286.3);
+  --destructive: oklch(0.711 0.166 22.2);
+  --destructive-foreground: oklch(0.17 0.006 285.7);
+  --border: oklch(0.288 0.013 285.6);
+  --input: oklch(0.52 0.014 285.7);
+  --ring: oklch(0.682 0.173 282.3);
+  --ok: oklch(0.8 0.182 151.7);
+  --warn: oklch(0.837 0.164 84.4);
+  --info: oklch(0.82 0.09 253);
+  --ok-wash: oklch(0.26 0.04 150.1);
+  --warn-wash: oklch(0.27 0.04 70);
+  --destructive-wash: oklch(0.26 0.05 25);
+}
+@media (prefers-color-scheme: dark) {
+  :root:not(.light) {
+    color-scheme: dark;
+    --background: oklch(0.17 0.006 285.7);
+    --foreground: oklch(0.944 0.005 286.3);
+    --card: oklch(0.206 0.008 285.7);
+    --card-foreground: oklch(0.944 0.005 286.3);
+    --popover: oklch(0.206 0.008 285.7);
+    --popover-foreground: oklch(0.944 0.005 286.3);
+    --primary: oklch(0.682 0.173 282.3);
+    --primary-foreground: oklch(0.17 0.006 285.7);
+    --secondary: oklch(0.25 0.011 285.6);
+    --secondary-foreground: oklch(0.944 0.005 286.3);
+    --muted: oklch(0.25 0.011 285.6);
+    --muted-foreground: oklch(0.709 0.016 286);
+    --accent: oklch(0.276 0.072 281.7);
+    --accent-foreground: oklch(0.944 0.005 286.3);
+    --destructive: oklch(0.711 0.166 22.2);
+    --destructive-foreground: oklch(0.17 0.006 285.7);
+    --border: oklch(0.288 0.013 285.6);
+    --input: oklch(0.52 0.014 285.7);
+    --ring: oklch(0.682 0.173 282.3);
+    --ok: oklch(0.8 0.182 151.7);
+    --warn: oklch(0.837 0.164 84.4);
+    --info: oklch(0.82 0.09 253);
+    --ok-wash: oklch(0.26 0.04 150.1);
+    --warn-wash: oklch(0.27 0.04 70);
+    --destructive-wash: oklch(0.26 0.05 25);
+  }
+}
+
+:root { --gutter: clamp(1rem, 2.2vw, 1.75rem); --space: clamp(1rem, 1.7vw, 1.375rem); --radius-panel: calc(var(--radius) * 2) }
+* { box-sizing: border-box; min-width: 0 }
+body { margin: 0; background: var(--background); color: var(--foreground); font: .9rem/1.5 var(--font-sans); font-variant-numeric: tabular-nums; overflow-wrap: anywhere }
+h1, h2, h3, p, ul, ol, dl, dd { margin: 0 }
+svg { flex: none; display: block }
+code, pre, kbd, samp, .mono { font-family: var(--font-mono) }
+code, pre { font-size: .8rem }
+[hidden] { display: none !important }
+:focus-visible { outline: 3px solid var(--ring); outline-offset: 2px }
+[title] { cursor: help }
+.wrap { width: min(73rem, 92%); margin-inline: auto }
+header { background: var(--card); border-bottom: 1px solid var(--border) }
+header .wrap { display: flex; flex-wrap: wrap; align-items: center; gap: 0 clamp(1.25rem, 4vw, 4rem); min-height: 4.5rem }
+.brand { display: flex; align-items: center; gap: .5rem; color: inherit; font-size: 1.25rem; font-weight: 760; letter-spacing: -.055em; text-decoration: none; cursor: pointer }
+.brand svg { color: var(--primary) }
+header nav { display: flex; flex-wrap: wrap; gap: 0 clamp(.875rem, 2.1vw, 2rem) }
+header nav :is(a, button) { display: flex; align-items: center; gap: .4rem; min-height: 2.75rem; padding: 0; border: 0; border-radius: 0; background: none; color: var(--muted-foreground); font: inherit; font-size: .875rem; font-weight: 550; text-decoration: none; cursor: pointer }
+header nav :is(a:hover, [aria-current], [aria-pressed="true"]) { color: var(--primary) }
+header nav [aria-pressed="true"] { box-shadow: inset 0 -2px var(--primary) }
+h1 { font-size: clamp(1.875rem, 3.5vw, 2.5rem); letter-spacing: -.05em; line-height: 1.15; font-weight: 710 }
+h2 { display: flex; align-items: center; gap: .625rem; font-size: 1.0625rem; font-weight: 660; letter-spacing: -.025em }
+h2 svg { width: 1.25rem; height: 1.25rem; color: var(--primary) }
+main { display: grid; gap: var(--space); padding-block: var(--space) }
+section { scroll-margin-top: 1rem }
+.panel { background: var(--card); border: 1px solid var(--border); border-radius: var(--radius-panel); box-shadow: var(--shadow-sm) }
+.panel > h2, .panel > .head { padding: 1.25rem var(--gutter) }
+.head, .row { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem }
+.pill { display: inline-flex; align-items: center; gap: .35rem; width: fit-content; padding: .2rem .6rem; border-radius: 2rem; background: var(--accent); color: var(--primary); font-size: .78rem; font-weight: 600; letter-spacing: 0 }
+.pill.ok { background: var(--ok-wash); color: var(--ok) }
+.pill.warn { background: var(--warn-wash); color: var(--warn) }
+.pill.bad { background: var(--destructive-wash); color: var(--destructive) }
+.pill.muted { background: var(--muted); color: var(--muted-foreground) }
+:is(.pill, .info, .n) svg { width: 1rem; height: 1rem }
+.dot { display: inline-block; width: .6rem; height: .6rem; border-radius: 50%; background: currentColor }
+.quiet { color: var(--muted-foreground); font-size: .8125rem }
+.info { display: inline-flex; color: var(--muted-foreground) }
+.n { display: inline-flex; align-items: center; gap: .3rem; color: var(--muted-foreground); font-weight: 620 }
+.n.on { color: var(--primary) }
+.n.on.ok { color: var(--ok) }
+.n.on.warn { color: var(--warn) }
+.n.on.bad { color: var(--destructive) }
+.n.zero { opacity: .55 }
+.alert { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem; padding: .75rem 1.25rem; border-radius: var(--radius-panel); background: var(--warn-wash); color: var(--warn); font-weight: 600 }
+.alert.bad { background: var(--destructive-wash); color: var(--destructive) }
+.alert > svg { width: 1.25rem; height: 1.25rem }
+svg.tile-icon { width: 2rem; height: 2rem; padding: .375rem; border-radius: var(--radius); background: var(--accent); color: var(--primary) }
+
+table { width: 100%; border-collapse: separate; border-spacing: 0; font-size: .875rem; text-align: left }
+th, td { border-top: 1px solid var(--border); padding: .75rem .6rem }
+th { background: var(--background); color: var(--muted-foreground); font-size: .75rem; font-weight: 600 }
+.panel > table tr > :first-child { padding-left: var(--gutter) }
+.panel > table tr > :last-child { padding-right: var(--gutter) }
+
+.stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(8rem, 100%), 1fr)); gap: var(--space) }
+.stat { display: grid; align-content: start; gap: .6rem; padding: var(--gutter) }
+.stat h2 { flex-wrap: wrap; gap: .375rem .5rem; padding: 0; overflow-wrap: normal; color: var(--muted-foreground); font-size: .875rem; font-weight: 600 }
+.stat strong { font-size: clamp(1.75rem, 4vw, 2.5rem); line-height: 1; font-weight: 710; letter-spacing: -.05em }
+.stat.bad strong { color: var(--destructive) }
+.stat.warn strong { color: var(--warn) }
+
+svg.bar { display: block; width: 100%; height: .4rem; border-radius: 1rem; background: var(--border); color: var(--primary); overflow: hidden }
+.bar :is(.ok), .bar.ok { color: var(--ok) }
+.bar :is(.warn), .bar.warn { color: var(--warn) }
+.bar :is(.bad), .bar.bad { color: var(--destructive) }
+.bar :is(.muted) { color: var(--muted-foreground) }
+
+input, select, textarea { width: 100%; padding: .5rem .8rem; border: 1px solid var(--input); border-radius: var(--radius); background: var(--card); color: var(--foreground); font: inherit }
+input:is([type="checkbox"], [type="radio"]) { flex: none; width: 1.05rem; height: 1.05rem; padding: 0; accent-color: var(--primary) }
+</style>
 <style>
-*{box-sizing:border-box}html{--sea:#104e4a;--ink:#122f31;--line:#d7e2de;--shade:#526665;--paper:#f7f9f7}
-body{margin:0;background:var(--paper);font:16px/1.52 system-ui,sans-serif;color:var(--ink);overflow-wrap:anywhere}
-header{color:#fbfffe;background:#102e30}.bar,main{max-width:76rem;margin:auto;padding:1.4rem clamp(1rem,4vw,3.4rem)}
-.bar,.flex,nav,footer,.bar p{display:flex;align-items:center;gap:1.1rem;flex-wrap:wrap}.bar,footer,.flex{justify-content:space-between}
-.bar p{margin:0}.bar p b{font-size:1.1rem;letter-spacing:-.045em}.tag{display:inline-block;font-size:.78rem;font-weight:700;background:#d8f7c3;color:#16482e;padding:.21rem .62rem;border-radius:2rem}
-nav a{color:white;text-decoration:none}nav a:hover{text-decoration:underline}a{color:var(--sea);text-underline-offset:.23rem}
-main{padding-top:clamp(1.25rem,4vw,3.4rem);padding-bottom:5rem}h1,h2,h3,p{margin:0 0 .75rem}h1{font-size:clamp(2.25rem,6.3vw,4.7rem);line-height:1.02;letter-spacing:-.066em}
-h2{font-size:clamp(1.5rem,3.2vw,2.2rem);line-height:1.16;letter-spacing:-.046em}h3{font-size:1.3rem;letter-spacing:-.03em}
-p{max-width:73ch}.sub,small,footer{color:var(--shade)}.eyebrow{color:var(--sea);font-size:.79rem;text-transform:uppercase;letter-spacing:.14em;font-weight:700}
-section{margin:3.2rem 0;scroll-margin:1rem}.numbers,.cols{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:1rem;margin:1.6rem 0}
-.numbers div{border-top:2px solid var(--sea);padding-top:.75rem}.numbers strong{font-size:clamp(1.9rem,4vw,3.2rem);letter-spacing:-.065em;display:block;font-weight:620;line-height:1.12}
-.numbers span{color:var(--shade)}.note{padding:1rem 1.25rem;background:#fff3d9;color:#693f0b;border-left:4px solid #cc862d;margin:1.1rem 0;border-radius:0 .5rem .5rem 0}
-.product,.block{padding:clamp(1rem,2.4vw,1.6rem);background:white;border:1px solid var(--line);border-radius:1rem;margin:1.05rem 0}
-.cols{grid-template-columns:repeat(2,minmax(0,1fr));margin:1rem 0;gap:1rem 2rem}
-.rail{display:flex;border-radius:.3rem;overflow:hidden;min-height:.55rem;margin:1rem 0}.rail span{background:#14706b}.rail span:nth-child(2){background:#e09840}.rail span:nth-child(3){background:#51659e}
-summary{cursor:pointer;padding:.9rem 0;list-style:none;display:flex;align-items:center;gap:.7rem}summary::-webkit-details-marker{display:none}
-summary::before{content:"+";font:1.35rem/1 ui-monospace,monospace;color:var(--sea)}details[open]>summary::before{content:"−"}
-summary:hover{background:#eff8f2}summary b{flex:1}summary span{font-size:.91rem;font-variant-numeric:tabular-nums;color:var(--shade)}
-details{border-top:1px solid var(--line)}details[open]{padding-bottom:1rem}.workspace summary{display:grid;grid-template-columns:1rem minmax(8rem,1.1fr) minmax(7rem,2fr) minmax(7rem,1fr)}
-.badge{background:#edf4f2;border-radius:.45rem;color:#145751;display:inline-block;padding:.2rem .55rem;margin:.15rem .15rem .15rem 0;font-size:.87rem}
-table{border-collapse:collapse;width:100%;font-size:.9rem;text-align:left;table-layout:fixed}th,td{padding:.65rem .5rem;border-bottom:1px solid var(--line);vertical-align:top}th{font-weight:600}
-label{display:grid;gap:.4rem;font-size:.88rem;font-weight:600}input,select{font:1rem system-ui,sans-serif;display:block;border:1px solid #a1b6b0;padding:.68rem .85rem;border-radius:.5rem;color:var(--ink);background:white;width:100%;min-width:0}
-.filters{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr);gap:.8rem;margin:1rem 0}output{display:block;font-size:.88rem;color:var(--shade);margin:.8rem 0}
-code{font: .86rem/1.55 ui-monospace,monospace;overflow-wrap:anywhere;background:#f0f4f2;padding:.1rem .22rem;border-radius:.15rem;white-space:pre-wrap}
-td code{padding:0;background:none}footer{border-top:1px solid var(--line);padding-top:1rem}a:focus-visible,summary:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid #cc8025;outline-offset:.15rem}
-@media(max-width:720px){.numbers{grid-template-columns:repeat(2,minmax(0,1fr))}.cols,.filters{grid-template-columns:minmax(0,1fr)}.workspace summary{grid-template-columns:1rem 1fr}.workspace summary span{grid-column:2}
-summary{align-items:start;gap:.45rem;flex-wrap:wrap}summary span{font-size:.85rem}.bar{gap:.7rem}nav{font-size:.9rem}
-td,th{padding:.55rem .25rem;font-size:.82rem}.exchange table,.exchange tbody,.exchange tr,.exchange td{display:block}table code{font-size:.8rem}.exchange tr{border-bottom:1.5px solid var(--sea)}.exchange thead{display:none}}
-@media print{.filters,nav,script{display:none}.product,.block{border:none;padding:0}.workspace[hidden]{display:block}details{break-inside:avoid}body{background:white;font-size:10pt}}
+#plan, .reach { display: grid; gap: var(--space) }
+h3 { font-size: 1.25rem; letter-spacing: -.03em; font-weight: 680 }
+.product { display: grid; gap: 1rem; padding: var(--gutter); border-top: 1px solid var(--border) }
+.product .head { gap: .5rem 1rem }
+.product .head > .row { gap: .4rem 1rem }
+svg.split { height: .6rem }
+#targets { display: grid; gap: 1rem; padding-bottom: var(--gutter) }
+#targets > :not(h2) { margin-inline: var(--gutter) }
+details { border-top: 1px solid var(--border) }
+summary { cursor: pointer; list-style: none; display: grid; grid-template-columns: 1rem minmax(7rem, 1fr) minmax(7rem, 2fr) minmax(4rem, 9rem); align-items: center; gap: .75rem; padding: .8rem .25rem }
+summary::-webkit-details-marker { display: none }
+summary::before { content: ""; width: .45rem; height: .45rem; border: solid var(--primary); border-width: 0 2px 2px 0; rotate: -45deg; transition: rotate var(--duration-base) var(--ease-standard) }
+summary > :last-child { justify-self: end }
+details[open] > summary::before { rotate: 45deg }
+summary:hover { background: var(--background) }
+.body { display: grid; gap: .75rem; padding: 0 .25rem 1.25rem 2rem }
+dl { display: grid; grid-template-columns: max-content 1fr; gap: .5rem 1rem; align-items: center }
+dt { color: var(--muted-foreground); font-size: .8125rem }
+.goal { display: flex; align-items: center; gap: .5rem }
+.hold { display: flex; gap: .5rem; color: var(--warn); font-size: .8125rem }
+.filters { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: .75rem; padding: 0 var(--gutter) 1rem }
+.list { padding: 0 var(--gutter) }
+code { white-space: pre-wrap }
+dd a { color: var(--primary) }
+tbody th { background: none; color: var(--foreground); font-size: .8125rem; vertical-align: top }
+td { vertical-align: top } td code { display: block; margin-top: .2rem }
+.arms { display: grid; grid-template-columns: max-content 1fr max-content; gap: .5rem .75rem; align-items: center }
+.arms .bar { height: .5rem }
+.meter div:first-child { display: flex; justify-content: space-between; gap: 1rem; font-weight: 600; margin-bottom: .35rem }
+@media (max-width: 720px) {
+  header nav { width: 100% }
+  .filters { grid-template-columns: 1fr }
+  summary { grid-template-columns: 1rem 1fr } summary > :nth-child(n+2) { grid-column: 2; justify-self: start }
+  .body { padding-left: .25rem }
+  dl { grid-template-columns: 1fr } dt { margin-top: .4rem }
+  .exchange table, .exchange tbody, .exchange tr, .exchange td { display: block } .exchange thead { display: none } .exchange td { border: 0; padding: .3rem 0 } .exchange tr { border-top: 1px solid var(--border); padding: .5rem 0 }
+  .audience table, .audience tbody, .audience tr, .audience th, .audience td { display: block } .audience thead { display: none } .audience th, .audience td { border: 0; padding: .2rem 0; background: none } .audience tr { border-top: 1px solid var(--border); padding: .5rem 0 }
+}
+@media print { header nav, .filters { display: none } .workspace[hidden] { display: block } details { break-inside: avoid } }
 </style>
 </head>
 <body>
-<header><div class="bar"><p><b>AutoGTM</b><span class="tag">Offline QA</span></p>
-<nav aria-label="Sections" data-story='spec/engine/index.md, "Story: Test the marketing plan without provider credits"' data-quint="labCommit">
-<a href="#plan" data-story='spec/engine/index.md, "Story: Test the marketing plan without provider credits"' data-quint="labCommit">Plan</a><a href="#sites" data-story='spec/engine/index.md, "Story: Test the marketing plan without provider credits"' data-quint="labCommit">Sites</a><a href="#http" data-story='spec/engine/index.md, "Story: Test the marketing plan without provider credits"' data-quint="labCommit">API contracts</a></nav></div></header>
-<main data-story='spec/engine/index.md, "Story: Test the marketing plan without provider credits"' data-quint="labCommit">
-<p class="eyebrow">Campaign review</p><h1>Launch coverage</h1>
-<div id="plan"><p>Expand an audience to inspect its deliverables. Choose a workspace to see the local actions and limitations.</p></div>
-<section id="sites">
-<p class="eyebrow">Browser journeys</p><h2>Find a test workspace</h2>
+<header><div class="wrap">
+<a class="brand" href="/" data-story='spec/engine/index.md, "Story: Rehearse the plan offline"' data-quint="labAccess"><svg aria-hidden="true" viewBox="0 0 36 32" width="36" height="32" fill="currentColor"><path d="M0 29 15 3h7L7 29zm11 0 13-22 4 7-9 15zm12 0 7-12 6 12z"/></svg>AutoGTM</a>
+<nav aria-label="Sections" data-story='spec/engine/index.md, "Story: Rehearse the plan offline"' data-quint="labCommit">
+<a href="#plan" data-story='spec/engine/index.md, "Story: Rehearse the plan offline"' data-quint="labCommit">Audiences</a><a href="#sites" data-story='spec/engine/index.md, "Story: Rehearse the plan offline"' data-quint="labCommit">Sites</a><a href="#http" data-story='spec/engine/index.md, "Story: Rehearse the plan offline"' data-quint="labCommit">API contracts</a></nav>
+</div></header>
+<main class="wrap" data-story='spec/engine/index.md, "Story: Rehearse the plan offline"' data-quint="labCommit">
+<h1>Launch coverage</h1>
+<section id="plan">
+<div class="stats">
+<section class="panel stat" aria-label="Deliverables"><h2><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7l9-4 9 4-9 4z M3 12l9 4 9-4 M3 17l9 4 9-4"/></svg>Deliverables</h2><strong>204</strong></section><section class="panel stat" aria-label="Tasks"><h2><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2 6l2 2 4-5 M11 6h10 M2 16l2 2 4-5 M11 16h10"/></svg>Tasks</h2><strong>101</strong></section>
+<section class="panel stat" aria-label="Channels" title="Channels assigned"><h2><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 3 5 21 M19 3l-4 18 M4 9h18 M2 15h18"/></svg>Channels</h2><strong>18 / 45</strong><svg class="bar" aria-hidden="true" width="100%" height="6"><rect width="40%" height="6" rx="3" fill="currentColor"/></svg></section>
+<section class="panel stat" aria-label="HTTP examples"><h2><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h15l-4-4 M20 16H5l4 4"/></svg>HTTP examples</h2><strong>250</strong></section>
+</div>
+<p class="alert" title="Set a numeric goal, denominator, window and stop condition for each outcome"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M10.3 4a2 2 0 0 1 3.4 0l8 14a2 2 0 0 1-1.7 3H4a2 2 0 0 1-1.7-3z M12 9v4 M12 17h.01"/></svg>Numeric goals missing</p>
+<section class="panel" aria-labelledby="audiences-title"><h2 id="audiences-title"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 18v-1a5 5 0 0 1 10 0v1 M5 7a3 3 0 1 0 6 0 3 3 0 1 0-6 0 M15 5a3 3 0 0 1 0 6 M16 13q5 0 5 5"/></svg>Audiences</h2>
+<article class="product"><div class="head"><h3>Alpha Phone</h3><span class="info" role="img" aria-label="Book enterprise pilots · Grow open-source contributors" title="Book enterprise pilots · Grow open-source contributors"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z M12 16v-4 M12 8h.01"/></svg></span>
+<span class="row"><span class="n on" role="img" aria-label="43 tasks" title="43 tasks"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2 6l2 2 4-5 M11 6h10 M2 16l2 2 4-5 M11 16h10"/></svg>43</span><span class="n on" role="img" aria-label="86 outputs" title="86 outputs"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7l9-4 9 4-9 4z M3 12l9 4 9-4 M3 17l9 4 9-4"/></svg>86</span><span class="n on" role="img" aria-label="100 turns" title="100 worker turns per day"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M17 2l4 4-4 4 M3 11V9a3 3 0 0 1 3-3h15 M7 22l-4-4 4-4 M21 13v2a3 3 0 0 1-3 3H3"/></svg>100</span><span class="n on" role="img" aria-label="10 sends" title="10 direct sends per day"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M22 2 11 13 M22 2l-7 20-4-9-9-4z"/></svg>10</span>
+<span class="n on ok" role="img" aria-label="No paid spend · disarmed" title="No paid spend · disarmed"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z M15 9h-4a1.5 1.5 0 0 0 0 3h2a1.5 1.5 0 0 1 0 3H9 M12 7v2 M12 15v2"/></svg></span>
+<span class="n on warn" role="img" aria-label="No agent budget" title="No agent budget"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z M9 12l2 2 4-4"/></svg></span>
+<span class="n on bad" role="img" aria-label="1 exclusions" title="Excluded: Minors"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18z M6 6l12 12"/></svg>1</span></span></div>
+<svg class="bar split" role="img" aria-label="Outputs by audience" width="100%" height="10"><rect x="0%" width="32.55813953488372%" height="100%" class="" fill="currentColor"><title>contributors · 28</title></rect><rect x="32.55813953488372%" width="34.883720930232556%" height="100%" class="ok" fill="currentColor"><title>enthusiasts · 30</title></rect><rect x="67.44186046511628%" width="32.55813953488372%" height="100%" class="warn" fill="currentColor"><title>enterprise · 28</title></rect></svg>
+<details class="audience"><summary data-story='spec/engine/index.md, "Story: Rehearse the plan offline"' data-quint="labCommit"><b>contributors</b>
+<span class="pill ok" title="Success metric">unique-contributors</span><span class="row"><span class="n on" role="img" aria-label="14 tasks" title="14 tasks"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2 6l2 2 4-5 M11 6h10 M2 16l2 2 4-5 M11 16h10"/></svg>14</span><span class="n on" role="img" aria-label="28 outputs" title="28 outputs"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7l9-4 9 4-9 4z M3 12l9 4 9-4 M3 17l9 4 9-4"/></svg>28</span></span></summary>
+<div class="body"><p class="row">Developers who build on open hardware<span class="info" role="img" aria-label="A reproducible build guide turns readers into contributors." title="A reproducible build guide turns readers into contributors."><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z M12 16v-4 M12 8h.01"/></svg></span></p>
+<div class="row"><span class="pill">github</span><span class="pill">hackernews</span></div>
+<p class="goal" title="Measure"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18z M12 7a5 5 0 1 0 0 10 5 5 0 0 0 0-10z M12 11a1 1 0 1 0 0 2 1 1 0 0 0 0-2z"/></svg><span>Unique contributors with a build receipt</span></p>
+<table><thead><tr><th>Task</th><th>Outputs</th><th>Measures</th><th>Needs</th></tr></thead><tbody><tr title="alpha-phone/contributors/github"><th scope="row">GitHub</th>
+<td>reproduction-guide · release-note</td><td>stars · forks</td>
+<td>Start</td></tr></tbody></table></div>
+</details>
+</article></section>
+<aside class="panel demo" aria-label="Separate demo" title="Excluded from launch totals"><div class="head"><h2><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 3h6 M10 3v7L4 19q-1 2 1.5 2h13q2.5 0 1.5-2l-6-9V3 M7 15h10"/></svg>Bench Notes</h2>
+<span class="row"><span class="n on" role="img" aria-label="10 tasks" title="10 tasks"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2 6l2 2 4-5 M11 6h10 M2 16l2 2 4-5 M11 16h10"/></svg>10</span><span class="n on" role="img" aria-label="20 outputs" title="20 outputs"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7l9-4 9 4-9 4z M3 12l9 4 9-4 M3 17l9 4 9-4"/></svg>20</span><span class="n on" role="img" aria-label="1 Apollo credits" title="1 Apollo credits"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M10.5 17a6.5 6.5 0 1 0 0-13 6.5 6.5 0 0 0 0 13z M15.5 15.5 21 21"/></svg>1</span><span class="n on" role="img" aria-label="1 emails" title="1 emails"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 5h18v14H3z M3 6l9 7 9-7"/></svg>1</span>
+<span class="n on" role="img" aria-label="$450 test pilot" title="$450 test pilot"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z M15 9h-4a1.5 1.5 0 0 0 0 3h2a1.5 1.5 0 0 1 0 3H9 M12 7v2 M12 15v2"/></svg>$450</span></span></div></aside>
+<section id="targets" class="panel"><h2><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18z M12 7a5 5 0 1 0 0 10 5 5 0 0 0 0-10z M12 11a1 1 0 1 0 0 2 1 1 0 0 0 0-2z"/></svg>Sample check</h2>
+<h3>2,000 eligible accounts · 14 days</h3>
+<div class="row"><span class="pill">2026-01-05 → 2026-01-19</span><span class="pill">1,000 per arm</span><span class="pill" title="Minimum lift in first walks">+2 pts</span><span class="pill" title="Guardrail per arm">Opt-outs ≤ 1%</span><span class="pill" title="Budget">$300</span></div>
+<div class="meter" title="Product cap 10/day · 200 days needed · mailbox 20/day, 10 at warm-up day 3">
+<div><span>At most 140 sends</span><span class="quiet">143/day needed</span></div>
+<svg class="bar bad" aria-hidden="true" width="100%" height="6"><rect width="7.000000000000001%" height="6" rx="3" fill="currentColor"/></svg></div>
+<div class="arms" role="img" aria-label="Example arms">
+<span>Control activation</span><svg class="bar" aria-hidden="true" width="100%" height="6"><rect width="80%" height="6" rx="3" fill="currentColor"/></svg><b>12.0%</b><span>Variant activation</span><svg class="bar" aria-hidden="true" width="100%" height="6"><rect width="100%" height="6" rx="3" fill="currentColor"/></svg><b>15.0%</b>
+<span>Control opt-out</span><svg class="bar warn" aria-hidden="true" width="100%" height="6"><rect width="40%" height="6" rx="3" fill="currentColor"/></svg><b>0.4%</b><span>Variant opt-out</span><svg class="bar warn" aria-hidden="true" width="100%" height="6"><rect width="60%" height="6" rx="3" fill="currentColor"/></svg><b>0.6%</b></div>
+<div class="row"><span class="pill warn">No assignment audit</span><span class="pill" title="At least 50 mature registrations per week">30% retention on day 7</span><span class="pill bad" title="Monthly cap $100">$799 wire quote > $15 task cap</span><span class="pill">$10 feed · enthusiasts</span><span class="pill ok">Spend disarmed</span></div>
+</section>
+<section class="reach" aria-labelledby="reach-title"><h2 id="reach-title"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z M9 12l2 2 4-4"/></svg>Fixture reach</h2>
+<div class="stats">
+<section class="panel stat" aria-label="Workspaces"><h2><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18z M3 12h18 M12 3q4 4.5 0 18 M12 3q-4 4.5 0 18"/></svg>Workspaces</h2><strong>49</strong></section><section class="panel stat" aria-label="Handoff URLs"><h2><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M7 17 17 7 M8 7h9v9"/></svg>Handoff URLs</h2><strong>31</strong></section>
+<section class="panel stat" aria-label="Reference views" title="Rendered launch page states"><h2><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3h9l4 4v14H6z M14 3v5h5 M9 13h6 M9 17h6"/></svg>Reference views</h2><strong>12</strong></section><section class="panel stat" aria-label="Grace views" title="Signed-in fixture layouts"><h2><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 4h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z M10 9l5 3-5 3z"/></svg>Grace views</h2><strong>9</strong></section>
+<section class="panel stat" aria-label="Public references" title="14 with page elements"><h2><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M10.5 17a6.5 6.5 0 1 0 0-13 6.5 6.5 0 0 0 0 13z M15.5 15.5 21 21"/></svg>Public references</h2><strong>20</strong></section>
+<section class="panel stat" aria-label="Saved GET shapes"><h2><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3h12v18l-3-2-3 2-3-2-3 2z M9 8h6 M9 12h6"/></svg>Saved GET shapes</h2><strong>3</strong></section>
+<section class="panel stat bad" aria-label="Live matches" title="Exact live-site matches"><h2><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z M8 12l3 3 5-6"/></svg>Live matches</h2><strong>0</strong></section>
+</div></section></section>
+<section id="sites" class="panel">
+<div class="head"><h2><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18z M3 12h18 M12 3q4 4.5 0 18 M12 3q-4 4.5 0 18"/></svg>Sites</h2><output id="count" class="pill muted" aria-live="polite"></output></div>
 <div class="filters">
-<label>Search sites, actions or outputs<input type="search" id="search" placeholder="Try Gmail, Instagram or a metric" data-story='spec/engine/index.md, "Story: Test the marketing plan without provider credits"' data-quint="labCommit"></label>
-<label>Show workspaces<select id="scope" data-story='spec/engine/index.md, "Story: Test the marketing plan without provider credits"' data-quint="labCommit">
-<option value="all">All workspaces</option><option value="assigned">Assigned to launch plans</option>
-<option value="api">Provider API client</option><option value="browser">Browser workflow only</option>
-<option value="grace">Grace fixtures</option><option value="shape">Public response shape</option></select></label></div>
-<output id="count" aria-live="polite"></output>
-<div id="sites-list" class="block">
-<details class="workspace" data-groups="api grace"><summary data-story='spec/engine/index.md, "Story: Test the marketing plan without provider credits"' data-quint="labCommit"><b>Instagram</b><span>Reel storyboard</span><span>Grace fixture</span></summary>Photo, Reel, comments and replies</details>
-<details class="workspace" data-groups="browser"><summary data-story='spec/engine/index.md, "Story: Test the marketing plan without provider credits"' data-quint="labCommit"><b>Discord</b><span>Invited channels</span><span>Browser workflow</span></summary>Test inbox</details>
+<input type="search" id="search" aria-label="Search sites, actions or outputs" title="Search sites, actions or outputs" placeholder="Search" data-story='spec/engine/index.md, "Story: Rehearse the plan offline"' data-quint="labCommit">
+<select id="scope" aria-label="Show workspaces" title="Show workspaces" data-story='spec/engine/index.md, "Story: Rehearse the plan offline"' data-quint="labCommit">
+<option value="all">All workspaces</option><option value="assigned">Assigned</option>
+<option value="api">Provider API</option><option value="browser">Browser only</option>
+<option value="grace">Grace</option><option value="shape">Public shape</option></select></div>
+<div id="sites-list" class="list">
+<details class="workspace" data-groups="api grace"><summary data-story='spec/engine/index.md, "Story: Rehearse the plan offline"' data-quint="labCommit"><b>Instagram</b><span>Reel storyboard</span><span class="pill">Grace + local API</span></summary>
+<div class="body"><div class="row"><span class="pill ok"><i class="dot"></i>alpha-phone / enthusiasts</span></div>
+<div class="row"><span class="pill">Photo</span><span class="pill">Reel</span><span class="pill">Comment</span><span class="pill">Reply</span></div>
+<dl><dt>Local</dt><dd><a href="/instagram/feed" data-story='spec/engine/index.md, "Story: Rehearse the plan offline"' data-quint="labCommit"><code>/instagram/feed</code></a></dd></dl></div></details>
+<details class="workspace" data-groups="browser"><summary data-story='spec/engine/index.md, "Story: Rehearse the plan offline"' data-quint="labCommit"><b>Discord</b><span>Invited channels</span><span class="pill warn">Browser</span></summary>
+<div class="body"><span class="pill">Library only</span><div class="row"><span class="pill">Message</span></div>
+<dl><dt>Local</dt><dd><a href="/discord/channels" data-story='spec/engine/index.md, "Story: Rehearse the plan offline"' data-quint="labCommit"><code>/discord/channels</code></a></dd></dl></div></details>
 </div>
 </section>
-<section id="http"><h2>API contracts</h2><p>Compare local requests with their recorded response shapes.</p></section>
-<footer><span>AutoGTM · Fictional data only</span><span>Regenerate with <code>pnpm qa:report</code></span></footer>
+<section id="http" class="panel"><div class="head"><h2><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h15l-4-4 M20 16H5l4 4"/></svg>API contracts</h2>
+<span class="row"><span class="n on" role="img" aria-label="206 client requests" title="206 AutoGTM client requests to provider fixtures"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M22 2 11 13 M22 2l-7 20-4-9-9-4z"/></svg>206</span><span class="n on" role="img" aria-label="11 probes" title="11 direct fixture probes"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18z M12 7a5 5 0 1 0 0 10 5 5 0 0 0 0-10z M12 11a1 1 0 1 0 0 2 1 1 0 0 0 0-2z"/></svg>11</span>
+<span class="n on warn" role="img" aria-label="19 failure scenarios" title="19 failure scenarios"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M10.3 4a2 2 0 0 1 3.4 0l8 14a2 2 0 0 1-1.7 3H4a2 2 0 0 1-1.7-3z M12 9v4 M12 17h.01"/></svg>19</span><span class="n on" role="img" aria-label="33 app requests" title="33 AutoGTM assistant and analytics requests"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M13 2 3 14h8l-1 8 11-13h-9z"/></svg>33</span>
+<span class="n on" role="img" aria-label="40 services" title="40 registered service entries"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4h16v4H4z M4 10h16v4H4z M4 16h16v4H4z"/></svg>40</span></span></div>
+<div class="list"><details class="exchange"><summary data-story='spec/engine/index.md, "Story: Rehearse the plan offline"' data-quint="labCommit"><b>mail</b>
+<span role="img" aria-label="1 accepted, 1 refused" title="1 accepted · 1 refused"><svg class="bar" aria-hidden="true" width="100%" height="6"><rect width="50%" height="6" rx="3" fill="currentColor"/></svg></span><span class="n on" role="img" aria-label="2 exchanges" title="2 exchanges"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h15l-4-4 M20 16H5l4 4"/></svg>2</span></summary>
+<table><thead><tr><th>Scenario</th><th>Request</th><th>Response</th></tr></thead>
+<tbody><tr><td>verify <span class="pill">AutoGTM client</span><code>GET /gmail/v1/users/me/profile</code></td>
+<td><span class="quiet row"><span role="img" aria-label="Fixture authorization" title="Fixture authorization"><svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 10h14v11H5z M8 10V7a4 4 0 0 1 8 0v3"/></svg></span>authorization</span><code>Empty body</code></td>
+<td><span class="pill ok">HTTP 200</span><code>{"emailAddress":"studio@field-notes.example"}</code></td></tr>
+<tr><td>denied <span class="pill">Fixture probe</span><code>GET /gmail/v1/users/me/profile</code></td>
+<td><span class="quiet row"></span><code>Empty body</code></td>
+<td><span class="pill bad">HTTP 401</span><code>Empty body</code></td></tr></tbody></table></details></div>
+</section>
 </main>
 <script>
 const search = document.getElementById("search")
@@ -73,7 +344,7 @@ function filter() {
     row.hidden = !group || !words.every(word => row.textContent.toLowerCase().includes(word))
     if (!row.hidden) count += 1
   }
-  document.getElementById("count").textContent = count + " of " + rows.length + " workspaces"
+  document.getElementById("count").textContent = count + " / " + rows.length
 }
 search.addEventListener("input", filter)
 scope.addEventListener("change", filter)

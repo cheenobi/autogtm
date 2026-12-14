@@ -1,4 +1,4 @@
-// spec/engine/index.md, "Story: Plan a launch from product evidence"
+// spec/engine/index.md, "Story: Plan a launch"
 // spec/engine/index.md, "Preview a first campaign from a short offer"
 import { Schema as S } from "effect";
 import { kitChannel, kitMetric, kitReady } from "../gen/engine.ts";

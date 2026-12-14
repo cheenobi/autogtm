@@ -1,7 +1,7 @@
 # Tally
 
-A count of greetings and nothing else. The greeter of [the app](./index.md)
-refines it, so every rule here holds of the greeter's count.
+A count of greetings. The [app](./index.md)'s greeter refines it, so these
+rules hold of its count.
 
 ## Story: Count greetings
 

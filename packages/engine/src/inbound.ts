@@ -184,7 +184,7 @@ const positive = [
   /^[👍👌✅🙌💯🔥🥳🎉🤙✔😍🤩🙋❤♥]+[.!]*$/u,
 ];
 
-// spec/engine/index.md, "Story: Attribute responses and honor opt-outs"
+// spec/engine/index.md, "Story: Attribute replies and honor opt-outs"
 export function classifyReply(input: ReplyInput): ReplyKind {
   const headers = new Map(Object.entries(input.headers ?? {}).map(([key, value]) => [normalize(key), normalize(value)]));
   const mail = /^(?:email|work_email|gmail_local|gmail|mail|outlook)$/i.test(input.channel.trim());

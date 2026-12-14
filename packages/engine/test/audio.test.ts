@@ -1,4 +1,4 @@
-// spec/engine/index.md, "Story: Produce and track marketing videos"
+// spec/engine/index.md, "Story: Produce videos"
 import { execFile } from "node:child_process";
 import { createHash } from "node:crypto";
 import { link, mkdtemp, readFile, readdir, rm, stat, symlink, writeFile } from "node:fs/promises";

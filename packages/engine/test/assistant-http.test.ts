@@ -1,5 +1,5 @@
 // spec/engine/index.md, "Story: Coordinate parallel agents"
-// spec/engine/index.md, "Story: Prepare a paced campaign from sourced agent work"
+// spec/engine/index.md, "Story: Prepare campaign drafts"
 import { generateKeyPairSync, randomUUID, sign } from "node:crypto";
 import { request, type IncomingMessage, type OutgoingHttpHeaders } from "node:http";
 import { Schema as S } from "effect";

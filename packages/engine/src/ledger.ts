@@ -1,4 +1,4 @@
-// spec/engine/index.md, "Story: Review one exact action before release"
+// spec/engine/index.md, "Story: Review an action before release"
 import { createHash } from "node:crypto";
 import { closeSync, constants, fstatSync, mkdirSync, openSync } from "node:fs";
 import { dirname } from "node:path";

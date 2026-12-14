@@ -1,6 +1,6 @@
 // spec/engine/index.md, "Story: Coordinate parallel agents"
-// spec/engine/index.md, "Story: Prepare a paced campaign from sourced agent work"
-// spec/engine/index.md, "Story: Freeze operations and separate product accounts"
+// spec/engine/index.md, "Story: Prepare campaign drafts"
+// spec/engine/index.md, "Story: Freeze and isolate products"
 import { randomUUID } from "node:crypto";
 import { Schema as S } from "effect";
 import {

@@ -1,4 +1,4 @@
-// spec/engine/index.md, "Story: Review one exact action before release"
+// spec/engine/index.md, "Story: Review an action before release"
 import { execFile } from "node:child_process";
 import { createHash, randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
@@ -21,7 +21,7 @@ import { currentBrief } from "./revisions.ts";
 import { reserved } from "./spending.ts";
 
 const reviewUrl = "https://handoff.invalid/review";
-const templateHash = "b9d3705773a32e847e2925a56e81bee663159ad1028b158f35fa1dbbdeacf7c4";
+const templateHash = "38e973896016b6a0fc46b14429ecda4716d7349528a6dd87d4c327071f90c274";
 const request = S.Struct({ id, fingerprint:id });
 const client = promisify(execFile);
 const mail = "https://mail.google.com/mail/#drafts";

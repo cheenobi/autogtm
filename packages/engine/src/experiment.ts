@@ -1,4 +1,4 @@
-// spec/engine/index.md, "Story: Measure acquisition and guard paid distribution"
+// spec/engine/index.md, "Story: Measure acquisition"
 import { Schema as S } from "effect";
 import { experimentComparison, experimentDecision, experimentHarm, experimentRegistration } from "../gen/engine.ts";
 import { evidence, queue } from "./agents.ts";
@@ -218,7 +218,7 @@ export function experiment(w: Workspace, productId: string, value: unknown = {})
     }
     if (data.op === "preview" || data.op === "register") {
       const { plan } = data;
-      // spec/engine/index.md, "Story: Plan a launch from product evidence"
+      // spec/engine/index.md, "Story: Plan a launch"
       const audience = experimentFor(product.brief, plan.campaign, plan.channel);
       const tasks = queue(tables, productId, at).tasks;
       const task = tasks.find(row => row.id === audienceTask("experiment", audience)) ??

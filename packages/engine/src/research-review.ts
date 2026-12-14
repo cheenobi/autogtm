@@ -1,4 +1,4 @@
-// spec/engine/index.md, "Story: Research markets and search visibility"
+// spec/engine/index.md, "Story: Research markets"
 import { Schema as S } from "effect";
 import { researchClaimChange, researchDraftAffected, researchReviewBlocked } from "../gen/engine.ts";
 import { campaignDraftId, currentResearch, queue, usableRead } from "./agents.ts";
@@ -54,7 +54,7 @@ function changes(url: string, history: Capture[]) {
   });
 }
 
-// spec/engine/index.md, "Story: Prepare a paced campaign from sourced agent work"
+// spec/engine/index.md, "Story: Prepare campaign drafts"
 function campaignImpact(tables: Tables, productId: string, at: number, selected: Set<string>) {
   const { tasks } = queue(tables, productId, at);
   const revisions = new Map(tasks.map(task => [task.id, task.revision]));

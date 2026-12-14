@@ -1,4 +1,4 @@
-// spec/engine/index.md, "Story: Enrich a selected professional through Apollo"
+// spec/engine/index.md, "Story: Enrich a contact"
 import { request as httpRequest, type IncomingMessage } from "node:http";
 import { request as httpsRequest } from "node:https";
 import { Schema as S } from "effect";

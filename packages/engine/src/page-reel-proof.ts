@@ -1,4 +1,4 @@
-// spec/engine/index.md, "Story: Publish reviewed social content and reconcile delivery"
+// spec/engine/index.md, "Story: Publish social posts"
 import { Schema as S } from "effect";
 import { pageReelChallenge, pageReelConfirmed, pageReelPublished, pageReelReadback, pageReelTime, pageReelTransfer } from "../gen/engine.ts";
 import { parse, requireThat } from "./ledger.ts";
@@ -43,7 +43,7 @@ export class PageReelConflict extends Error {}
 
 const graphAccessError = S.Struct({error:S.Struct({code:S.Literals([102,190])})});
 
-// spec/engine/index.md, "Story: Lease a healthy account and resolve takeover"
+// spec/engine/index.md, "Story: Lease a healthy account"
 export function pageReelAccessChallenge(path:string, status:number, headers:readonly string[], body?:unknown) {
   const challenged = headers.some(value => /^(?:Bearer|OAuth)\b/i.test(value)) || S.is(graphAccessError)(body);
   return pageReelChallenge(path !== "/health",status,path.includes("/video_insights?"),challenged);

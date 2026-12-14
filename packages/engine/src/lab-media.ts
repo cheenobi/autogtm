@@ -1,5 +1,5 @@
-// spec/engine/index.md, "Story: Test the marketing plan without provider credits"
-// spec/engine/index.md, "Story: Produce and track marketing videos"
+// spec/engine/index.md, "Story: Rehearse the plan offline"
+// spec/engine/index.md, "Story: Produce videos"
 import { execFile } from "node:child_process";
 import { createHash } from "node:crypto";
 import { mkdtemp, readFile, rm } from "node:fs/promises";

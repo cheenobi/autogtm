@@ -1,4 +1,4 @@
-// spec/engine/index.md, "Story: Discover open roles on a public job board"
+// spec/engine/index.md, "Story: Find open roles"
 import { once } from "node:events";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { createServer, get } from "node:http";
@@ -87,7 +87,7 @@ it("keeps the same watch across restarts, groups by declared employer, and hands
   expect(w.tables("job").contacts.list()).toEqual([]);
 }, 60_000);
 
-// spec/engine/index.md, "Story: Plan a launch from product evidence"
+// spec/engine/index.md, "Story: Plan a launch"
 it("shares board scans and binds a selected opening to its single or explicitly chosen campaign", async () => {
   const audiences = ["teams", "studios"].map(name => ({
     id: name, campaign: "pilot-" + name, audience: name, hypothesis: "Find suitable roles", channels: ["research"], successMetric: "outcome",
@@ -194,7 +194,7 @@ it("keeps separate regional Lever postings distinct even when they share a board
     role: { ...proposal.details.role, region: "eu" } } })).toThrow(/another role/);
 }, 60_000);
 
-// spec/engine/index.md, "Story: Freeze operations and separate product accounts"
+// spec/engine/index.md, "Story: Freeze and isolate products"
 it("stops between boards, Lever offsets and the final commit even when another operator resumes immediately", async () => {
   const job = { ...initial, boards: [greenhouse, { ...greenhouse, provider: "lever", board: "paged" },
     { ...greenhouse, provider: "ashby" }] };

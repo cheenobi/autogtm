@@ -1,6 +1,6 @@
-// spec/engine/index.md, "Story: Test the marketing plan without provider credits"
-// spec/engine/index.md, "Story: Publish reviewed social content and reconcile delivery"
-// spec/engine/marketingPolicy.md, "Story: Send and review local-device Gmail outreach safely"
+// spec/engine/index.md, "Story: Rehearse the plan offline"
+// spec/engine/index.md, "Story: Publish social posts"
+// spec/engine/marketingPolicy.md, "Story: Send Gmail from a device"
 import { createHash, randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";

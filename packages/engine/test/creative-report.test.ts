@@ -1,5 +1,5 @@
-// spec/engine/index.md, "Story: Produce and track marketing videos"
-// spec/engine/index.md, "Story: Measure acquisition and guard paid distribution"
+// spec/engine/index.md, "Story: Produce videos"
+// spec/engine/index.md, "Story: Measure acquisition"
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";

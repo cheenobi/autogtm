@@ -1,4 +1,4 @@
-// spec/engine/index.md, "Story: Qualify a job, recruiting mandate or compute deal"
+// spec/engine/index.md, "Story: Qualify a deal"
 // spec/engine/index.md, "Inspect pipeline progress from stored opportunities"
 import { Schema as S } from "effect";
 import {

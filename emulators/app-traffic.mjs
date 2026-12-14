@@ -1,7 +1,7 @@
-// spec/engine/index.md, "Story: Test the marketing plan without provider credits"
+// spec/engine/index.md, "Story: Rehearse the plan offline"
 // spec/engine/index.md, "Story: Coordinate parallel agents"
-// spec/engine/index.md, "Story: Prepare a paced campaign from sourced agent work"
-// spec/engine/index.md, "Story: Measure acquisition and guard paid distribution"
+// spec/engine/index.md, "Story: Prepare campaign drafts"
+// spec/engine/index.md, "Story: Measure acquisition"
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { mkdtempSync, rmSync } from "node:fs";

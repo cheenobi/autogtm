@@ -1,4 +1,4 @@
-// spec/engine/index.md, "Story: Research markets and search visibility"
+// spec/engine/index.md, "Story: Research markets"
 import { lookup } from "node:dns/promises";
 import { createHash } from "node:crypto";
 import { once } from "node:events";
@@ -115,7 +115,7 @@ function request(url: URL, address: string, signal: AbortSignal, accept = "text/
   });
 }
 
-// spec/engine/index.md, "Story: Publish reviewed social content and reconcile delivery"
+// spec/engine/index.md, "Story: Publish social posts"
 export async function verifyPublicMedia(value: string, digest: string, mime: "image/jpeg" | "video/mp4") {
   const url = publicUrl(value);
   if (!url || value !== url.href || url.search || !url.pathname.split("/").at(-1)?.startsWith(digest + ".")) {
@@ -195,7 +195,7 @@ export async function readPublicFeed(value: string, permitted: () => boolean) {
   }
 }
 
-// spec/engine/index.md, "Story: Research markets and search visibility"
+// spec/engine/index.md, "Story: Research markets"
 export async function readPublicDirectory(source: URL, permitted: () => boolean) {
   const url = publicUrl(source.href);
   if (!url || url.href !== source.href || /[?#]/u.test(source.href)) throw new Refusal("Use a direct public HTTPS directory");
@@ -212,7 +212,7 @@ export async function readPublicDirectory(source: URL, permitted: () => boolean)
   }
 }
 
-// spec/engine/index.md, "Story: Freeze operations and separate product accounts"
+// spec/engine/index.md, "Story: Freeze and isolate products"
 export class ResearchStopped extends Error {
   constructor() { super("Research paused or brief changed"); }
 }

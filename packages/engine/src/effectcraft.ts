@@ -1,4 +1,4 @@
-// spec/engine/index.md, "Story: Produce and track marketing videos"
+// spec/engine/index.md, "Story: Produce videos"
 import { nativeProject, readVideo } from "./effectcraft-format.ts";
 import { exportMovie } from "./effectcraft-render.ts";
 import { type brief, compose, edit } from "./effectcraft-scene.ts";

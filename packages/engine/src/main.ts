@@ -1,4 +1,4 @@
-// spec/engine/index.md, "Story: Plan a launch from product evidence"
+// spec/engine/index.md, "Story: Plan a launch"
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { parseArgs } from "node:util";
@@ -104,26 +104,26 @@ async function execute(args: string[]) {
   if (!command || values.help || command === "help") return help;
   requireThat(positionals.length <= 3, "Too many arguments. Pass one JSON object or @file.");
   switch (command) {
-    // spec/engine/index.md, "Story: Rehearse channel actions in the browser"
+    // spec/engine/index.md, "Story: Rehearse a channel in the browser"
     case "twins":
       requireThat(!live && db === undefined && out === undefined && second === undefined, "Website twins are isolated rehearsals");
       return websiteTwins(parse(S.Struct({
         sites: S.optionalKey(S.Array(S.NonEmptyString)), run: S.optionalKey(S.NonEmptyString), browse: S.optionalKey(S.Boolean),
       }), first === undefined ? {} : json(first)));
-    // spec/engine/index.md, "Story: Plan a launch from product evidence"
+    // spec/engine/index.md, "Story: Plan a launch"
     case "launch-kit": {
       requireThat(!live && db === undefined && out === undefined && positionals.length === 2,
         "Use launch-kit JSON, @file or stdin without --live, --db or --out");
       const { launchKit } = await import("./launch-kit.ts");
       return launchKit(json(first));
     }
-    // spec/engine/index.md, "Story: Discover open roles on a public job board"
+    // spec/engine/index.md, "Story: Find open roles"
     case "demo-job": {
       requireThat(!live && db === undefined && positionals.length === 1, "Job examples are isolated rehearsals");
       const { demoJob } = await import("./seek-demo.ts");
       return demoJob(out ?? ".autogtm");
     }
-    // spec/engine/index.md, "Story: Prepare a paced campaign from sourced agent work"
+    // spec/engine/index.md, "Story: Prepare campaign drafts"
     case "demo-launch": {
       requireThat(!live && db === undefined && positionals.length === 1, "Sales examples are isolated rehearsals");
       const { demoLaunch } = await import("./launch-demo.ts");
@@ -148,7 +148,7 @@ async function execute(args: string[]) {
       validateTarget(adapter);
       return playsFor(adapter);
     }
-    // spec/engine/index.md, "Story: Review one exact action before release"
+    // spec/engine/index.md, "Story: Review an action before release"
     case "channels": case "interfaces": {
       requireThat(!live && !db && !out && second === undefined, "Choose at most one channel. No workspace is required.");
       if (command === "channels" && first === undefined) return Object.fromEntries(channels.map(name => [name, channelBrief(name)]));
@@ -217,10 +217,9 @@ async function workspaceCommand(command: string, first: string | undefined, seco
   try {
     // spec/engine/index.md, "Story: Coordinate parallel agents"
     if (command === "portfolio") {
-      const { portfolio } = await import("./portfolio.ts");
+      const { portfolio, renderPortfolio } = await import("./portfolio.ts");
       const data = portfolio(w, first === undefined ? {} : json(first));
       if (out === undefined) return data;
-      const { renderPortfolio } = await import("./dashboard.ts");
       return { ...data, ...save(output(out, ".html"), renderPortfolio(data)) };
     }
     if (command === "create") return w.create(json(first), second === undefined ? undefined : json(second));
@@ -231,7 +230,7 @@ async function workspaceCommand(command: string, first: string | undefined, seco
       await serveAssistant(w,key,process.stdin,process.stdout,second);
       return;
     }
-    // spec/engine/index.md, "Story: Discover open roles on a public job board"
+    // spec/engine/index.md, "Story: Find open roles"
     if (command === "role-review") {
       requireThat(out === undefined && second?.startsWith("@"), "Use role-review PRODUCT @review.json without --out");
       const { roleReview } = await import("./role-review.ts");
@@ -249,7 +248,7 @@ async function workspaceCommand(command: string, first: string | undefined, seco
         const { sendMail } = await import("./mail.ts");
         return await sendMail(w,key,value);
       }
-      // spec/engine/index.md, "Story: Measure acquisition and guard paid distribution"
+      // spec/engine/index.md, "Story: Measure acquisition"
       case "paid-close": {
         requireThat(out === undefined, "Use paid-close on one ledger without --out");
         const { paidClose } = await import("./paid-close.ts");
@@ -272,7 +271,7 @@ async function workspaceCommand(command: string, first: string | undefined, seco
         const { companyScout } = await import("./company-scout.ts");
         return await companyScout(w,key,value);
       }
-      // spec/engine/index.md, "Story: Qualify a job, recruiting mandate or compute deal"
+      // spec/engine/index.md, "Story: Qualify a deal"
       case "pipeline": {
         const { pipeline } = await import("./pipeline.ts");
         return pipeline(w, key, value);
@@ -340,7 +339,7 @@ async function workspaceCommand(command: string, first: string | undefined, seco
         const { agenda } = await import("./agenda.ts");
         return agenda(w,key,value);
       }
-      // spec/engine/index.md, "Story: Measure acquisition and guard paid distribution"
+      // spec/engine/index.md, "Story: Measure acquisition"
       case "retention": {
         const { retention } = await import("./retention.ts");
         return retention(w, key, value);
@@ -362,7 +361,7 @@ async function workspaceCommand(command: string, first: string | undefined, seco
         const {creativeReport} = await import("./creative-report.ts");
         return w.store.transaction(() => creativeReport(w.tables(key),w.now(),value));
       }
-      // spec/engine/index.md, "Story: Research markets and search visibility"
+      // spec/engine/index.md, "Story: Research markets"
       case "signal-watch": {
         requireThat(out === undefined, "Signal review prints a local report without --out");
         const { signalWatch } = await import("./signal-watch.ts");
@@ -376,7 +375,7 @@ async function workspaceCommand(command: string, first: string | undefined, seco
         const {pressWatch} = await import("./press-watch.ts");
         return await pressWatch(w,key,value);
       }
-      // spec/engine/index.md, "Story: Measure acquisition and guard paid distribution"
+      // spec/engine/index.md, "Story: Measure acquisition"
       case "analytics": {
         const { analyticsCommand } = await import("./analytics.ts");
         const result = analyticsCommand(w,key,second === undefined ? { operation:"report" } : value);
@@ -404,7 +403,7 @@ async function workspaceCommand(command: string, first: string | undefined, seco
       case "schedule": return schedule(w,key);
       case "run-due": return await runDue(w,key,value);
       case "roster": return roster(w,key,value);
-      // spec/engine/index.md, "Story: Research markets and search visibility"
+      // spec/engine/index.md, "Story: Research markets"
       case "search-performance": {
         const { searchPerformance } = await import("./search-performance.ts");
         return searchPerformance(w, key, value);

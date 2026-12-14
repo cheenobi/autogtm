@@ -1,6 +1,6 @@
-// spec/engine/index.md, "Story: Measure acquisition and guard paid distribution"
-// spec/engine/marketingPolicy.md, "Story: Enforce anti-fraud payout caps, BD deal bounds, and bandit eligibility"
-// spec/engine/marketingPolicy.md, "Story: Enforce brand isolation, video QA gates, BD kit verification, bandit reallocation bounds, and k-anonymous demand reporting"
+// spec/engine/index.md, "Story: Measure acquisition"
+// spec/engine/marketingPolicy.md, "Story: Cap payouts and deals"
+// spec/engine/marketingPolicy.md, "Story: Keep brands, videos and reports safe"
 import { Schema as S } from "effect";
 import {
   allocationAssessment, allocationFloor, allocationGoal, allocationMature, allocationShare, allocationStopReady, allocationTrial,

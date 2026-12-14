@@ -1,6 +1,6 @@
-// spec/engine/index.md, "Story: Review one exact action before release"
-// spec/engine/index.md, "Story: Publish reviewed social content and reconcile delivery"
-// spec/engine/index.md, "Story: Rehearse channel actions in the browser"
+// spec/engine/index.md, "Story: Review an action before release"
+// spec/engine/index.md, "Story: Publish social posts"
+// spec/engine/index.md, "Story: Rehearse a channel in the browser"
 import { serviceChannel } from "../gen/engine.ts";
 import { surfaces } from "./browser-surfaces.ts";
 import { handoffKinds } from "./handoff.ts";

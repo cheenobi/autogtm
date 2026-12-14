@@ -1,4 +1,4 @@
-// spec/engine/index.md, "Story: Measure acquisition and guard paid distribution"
+// spec/engine/index.md, "Story: Measure acquisition"
 import { Schema as S } from "effect";
 import { responseBps, retentionCovered, retentionDecision, retentionReview, retentionWindow } from "../gen/engine.ts";
 import { active } from "./authority.ts";

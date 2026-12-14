@@ -71,7 +71,7 @@ const contact = S.Struct({
 export type Contact = typeof contact.Type;
 
 export const scenario = S.Literals(["positive", "negative", "stop", "bounce", "silent", "timeout", "takeover", "reject"]);
-// spec/engine/index.md, "Story: Measure acquisition and guard paid distribution"
+// spec/engine/index.md, "Story: Measure acquisition"
 export const tracking = S.Struct({
   token: S.String.check(S.isPattern(/^[a-zA-Z0-9_-]{43}$/)), origin: label, destination: opt(label),
 });
@@ -134,7 +134,7 @@ export const replyInput = S.Struct({
   id, actionId: id, from: label, body: text, subject: opt(label), headers: opt(S.Record(S.String, S.String)),
 });
 const reply = S.Struct({ id, actionId: id, review:opt(flag), matched:opt(flag), type: S.Literals(["positive", "objection", "decline", "stop", "bounce", "delay", "away", "minor", "report", "neutral"]), human: flag, at: amount, digest: id, nextStep: label });
-// spec/engine/index.md, "Story: Research markets and search visibility"
+// spec/engine/index.md, "Story: Research markets"
 export const researchUrl = text.check(S.isMaxLength(2048), S.isPattern(/^[^\p{Cc}]+$/u));
 const checkpoint = S.decodeUnknownSync(S.Struct({ seq: S.Int }));
 const observation = S.Struct({
@@ -165,8 +165,8 @@ export const videoMetrics = S.Struct({
 const opportunity = S.Struct({id, motion:id, campaign:opt(id), contactId:opt(id), revision:opt(amount), provenance:opt(S.Json), milestone:opt(S.Json), ready:flag, details:S.Json, stage:id, updated:amount, cents:amount, evidence:text});
 export type Opportunity = typeof opportunity.Type;
 
-// spec/engine/index.md, "Story: Measure acquisition and guard paid distribution"
-// spec/engine/index.md, "Story: Rehearse channel actions in the browser"
+// spec/engine/index.md, "Story: Measure acquisition"
+// spec/engine/index.md, "Story: Rehearse a channel in the browser"
 function placementActions(store: Ledger, scope: string) {
   const rows = store.collection(scope, "action", action);
   const promotion = "independently verified social receipt";
@@ -251,7 +251,7 @@ export function collections(store: Ledger, scope: string) {
     paidReviews: store.collection(scope, "paid-review", paidReview),
     permissions: store.collection(scope, "permission", S.Struct({ contactId:id, reviewer:label, digest:id, at:amount })),
     attestations: store.collection(scope, "attestation", S.Struct({ url: text, observedOn: label, claim: text, reviewer: label, note: text, at: amount })),
-    // spec/engine/index.md, "Story: Research markets and search visibility"
+    // spec/engine/index.md, "Story: Research markets"
     research: store.collection(scope, "research", observation),
     evidenceSequence(collection: "attestation" | "capture", key: string) {
       const latest = store.db.prepare("SELECT coalesce(max(seq), 0) AS seq FROM events WHERE scope=? AND collection=? AND key=?");

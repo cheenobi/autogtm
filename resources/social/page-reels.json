@@ -1,5 +1,5 @@
 {
-  "story": "Publish reviewed social content and reconcile delivery",
+  "story": "spec/engine/index.md, \"Story: Publish social posts\"",
   "channel": "facebook",
   "format": "Page Reel",
   "version": "v27.0",

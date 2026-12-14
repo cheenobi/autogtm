@@ -1,4 +1,4 @@
-// spec/engine/index.md, "Story: Research markets and search visibility"
+// spec/engine/index.md, "Story: Research markets"
 import { createHash } from "node:crypto";
 import { mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";

@@ -1,4 +1,4 @@
-// spec/engine/index.md, "Story: Plan a launch from product evidence"
+// spec/engine/index.md, "Story: Plan a launch"
 import { readFileSync } from "node:fs";
 import { Schema as S } from "effect";
 import { launchReady } from "../gen/engine.ts";
@@ -102,7 +102,7 @@ export function asData(input: unknown): string {
   return JSON.stringify(input).replaceAll("<", "\\u003c").replaceAll(">", "\\u003e");
 }
 
-// spec/engine/index.md, "Story: Prepare a paced campaign from sourced agent work"
+// spec/engine/index.md, "Story: Prepare campaign drafts"
 const templates = new Map([
   ["email", "message-preview"], ["whatsapp", "message-preview"], ["sms", "segment-preview"],
   ["sales", "account-play"], ["vc", "intro-and-meeting-plan"], ["press", "individual-pitch"],

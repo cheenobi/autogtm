@@ -1,7 +1,7 @@
 import { revisionHash } from "./revisions.ts";
-// spec/engine/index.md, "Story: Measure acquisition and guard paid distribution"
-// spec/engine/index.md, "Story: Prepare a paced campaign from sourced agent work"
-// spec/engine/index.md, "Story: Review one exact action before release"
+// spec/engine/index.md, "Story: Measure acquisition"
+// spec/engine/index.md, "Story: Prepare campaign drafts"
+// spec/engine/index.md, "Story: Review an action before release"
 import { isIP } from "node:net";
 import { Schema as S } from "effect";
 import { distributionPermitted, placementReadiness, placementRequired, initial, sameAccount } from "../gen/engine.ts";
@@ -309,7 +309,7 @@ export function reviewDistribution(tables: Tables, productId: string, plan: Dist
 }
 
 // spec/engine/index.md, "Story: Coordinate parallel agents"
-// spec/engine/index.md, "Story: Measure acquisition and guard paid distribution"
+// spec/engine/index.md, "Story: Measure acquisition"
 export function placementCheck(tables: Tables, packet: Packet, plan: DistributionPlan, at: number,
   recorded?: string, actions?: Action[]) {
   const { prepared, holds } = reviewDistribution(tables, packet.productId, plan, at, packet.id, actions);

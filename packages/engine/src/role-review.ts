@@ -1,4 +1,4 @@
-// spec/engine/index.md, "Story: Discover open roles on a public job board"
+// spec/engine/index.md, "Story: Find open roles"
 import { Schema as S } from "effect";
 import { roleReviewAllowed, roleReviewChoice, roleReviewFinding, roleReviewResult } from "../gen/engine.ts";
 import { active } from "./authority.ts";
@@ -120,7 +120,7 @@ function review(reports: Report[], input: Request, authority: ReturnType<typeof 
   };
 }
 
-// spec/engine/index.md, "Story: Freeze operations and separate product accounts"
+// spec/engine/index.md, "Story: Freeze and isolate products"
 export async function roleReview(w: Workspace, productId: string, value: unknown) {
   const input = preferences(value);
   const tables = w.tables(productId);

@@ -1,12 +1,12 @@
-// spec/engine/index.md, "Story: Prepare a paced campaign from sourced agent work"
-// spec/engine/index.md, "Story: Research markets and search visibility"
-// spec/engine/index.md, "Story: Enrich a selected professional through Apollo"
-// spec/engine/index.md, "Story: Qualify companies and manage introductions"
+// spec/engine/index.md, "Story: Prepare campaign drafts"
+// spec/engine/index.md, "Story: Research markets"
+// spec/engine/index.md, "Story: Enrich a contact"
+// spec/engine/index.md, "Story: Qualify companies and introductions"
 // spec/engine/index.md, "Story: Coordinate parallel agents"
-// spec/engine/index.md, "Story: Review one exact action before release"
-// spec/engine/marketingPolicy.md, "Story: Send and review local-device Gmail outreach safely"
-// spec/engine/index.md, "Story: Attribute responses and honor opt-outs"
-// spec/engine/index.md, "Story: Measure acquisition and guard paid distribution"
+// spec/engine/index.md, "Story: Review an action before release"
+// spec/engine/marketingPolicy.md, "Story: Send Gmail from a device"
+// spec/engine/index.md, "Story: Attribute replies and honor opt-outs"
+// spec/engine/index.md, "Story: Measure acquisition"
 import { execFile } from "node:child_process";
 import { mkdtempSync, readFileSync, readdirSync, rmSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -95,7 +95,7 @@ test("launches a single reviewed pilot, reopens the sale and refuses outreach af
 }, 90_000);
 
 // spec/engine/index.md, "Identify the execution route and evidence for each action"
-// spec/engine/index.md, "Story: Rehearse channel actions in the browser"
+// spec/engine/index.md, "Story: Rehearse a channel in the browser"
 test("explains each available interface and its evidence without opening a workspace", async () => {
   const read = async (...args:string[]) => {
     const {stdout} = await execute(process.execPath, [cli, ...args]);

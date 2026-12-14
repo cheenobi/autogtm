@@ -1,4 +1,4 @@
-// spec/engine/index.md, "Story: Prepare a paced campaign from sourced agent work"
+// spec/engine/index.md, "Story: Prepare campaign drafts"
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -63,7 +63,7 @@ function setup(workspace: Workspace, channels = ["email"], id = brief.id) {
 }
 
 // spec/engine/index.md, "Story: Coordinate parallel agents"
-// spec/engine/index.md, "Story: Research markets and search visibility"
+// spec/engine/index.md, "Story: Research markets"
 test("requires an independent record before live worker findings can feed another agent", { timeout: 90_000 }, async () => {
   const dir = mkdtempSync(join(tmpdir(), "autogtm-evidence-"));
   const workspace = new Workspace(join(dir, "live.sqlite"), false);
@@ -128,7 +128,7 @@ test("requires an independent record before live worker findings can feed anothe
   }
 });
 
-// spec/engine/index.md, "Story: Research markets and search visibility"
+// spec/engine/index.md, "Story: Research markets"
 test("keeps exact observation dates and invalidates reports, open leases and previews on changed evidence", { timeout: 40_000 }, async () => {
   const workspace = new Workspace(":memory:");
   try {
@@ -161,8 +161,8 @@ test("keeps exact observation dates and invalidates reports, open leases and pre
   } finally { workspace.close(); }
 });
 
-// spec/engine/index.md, "Story: Qualify companies and manage introductions"
-// spec/engine/index.md, "Story: Review one exact action before release"
+// spec/engine/index.md, "Story: Qualify companies and introductions"
+// spec/engine/index.md, "Story: Review an action before release"
 test("previews matching profiles in fit order and atomically creates only the reviewed drafts", () => {
   const workspace = new Workspace(":memory:");
   try {
@@ -230,7 +230,7 @@ test("previews matching profiles in fit order and atomically creates only the re
   } finally { workspace.close(); }
 });
 
-// spec/engine/index.md, "Story: Freeze operations and separate product accounts"
+// spec/engine/index.md, "Story: Freeze and isolate products"
 test("requires a fresh preview after a changed membership, suppression, cap or account and enforces a workspace freeze", () => {
   const workspace = new Workspace(":memory:");
   try {
@@ -312,8 +312,8 @@ test("keeps messaging permission, introduction and research-only channel rules a
   } finally { workspace.close(); }
 });
 
-// spec/engine/index.md, "Story: Rehearse channel actions in the browser"
-// spec/engine/index.md, "Story: Attribute responses and honor opt-outs"
+// spec/engine/index.md, "Story: Rehearse a channel in the browser"
+// spec/engine/index.md, "Story: Attribute replies and honor opt-outs"
 test("a separately approved draft reaches the rehearsal inbox and a human reply holds the next campaign", { timeout: 90_000 }, async () => {
   const workspace = new Workspace(":memory:");
   try {
@@ -340,7 +340,7 @@ test("a separately approved draft reaches the rehearsal inbox and a human reply 
   } finally { workspace.close(); }
 });
 
-// spec/engine/index.md, "Story: Review one exact action before release"
+// spec/engine/index.md, "Story: Review an action before release"
 test("live mail preparation requires a recent configuration and an allowlisted recipient, without any delivery", () => {
   const dir = mkdtempSync(join(tmpdir(), "autogtm-mail-preview-"));
   const workspace = new Workspace(join(dir, "live.sqlite"), false);
@@ -392,8 +392,8 @@ test("honors the contact's local cold outreach window and refuses private refere
   } finally { workspace.close(); }
 });
 
-// spec/engine/index.md, "Story: Prepare a paced campaign from sourced agent work"
-// spec/engine/index.md, "Story: Review one exact action before release"
+// spec/engine/index.md, "Story: Prepare campaign drafts"
+// spec/engine/index.md, "Story: Review an action before release"
 test("a changed attestation blocks both approval and release of an already approved campaign draft", { timeout: 90_000 }, async () => {
   const workspace = new Workspace(":memory:");
   try {
@@ -425,7 +425,7 @@ test("a changed attestation blocks both approval and release of an already appro
 });
 
 // spec/engine/index.md, "Story: Coordinate parallel agents"
-// spec/engine/index.md, "Story: Prepare a paced campaign from sourced agent work"
+// spec/engine/index.md, "Story: Prepare campaign drafts"
 test("a connected assistant can only draft an unexpired locally selected audience and sees no contacts", () => {
   const w = new Workspace(":memory:");
   try {
@@ -459,7 +459,7 @@ test("a connected assistant can only draft an unexpired locally selected audienc
   } finally { w.close(); }
 });
 
-// spec/engine/index.md, "Story: Research markets and search visibility"
+// spec/engine/index.md, "Story: Research markets"
 test("refreshing an unchanged publication preserves dated citations but losing the fact blocks release", async () => {
   const w = new Workspace(":memory:");
   try {

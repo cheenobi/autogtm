@@ -1,4 +1,4 @@
-// spec/engine/index.md, "Story: Enrich a selected professional through Apollo"
+// spec/engine/index.md, "Story: Enrich a contact"
 import { Schema as S } from "effect";
 import { apolloEmployer, freshObservation, matchAllowed } from "../gen/engine.ts";
 import { apolloEnrich, apolloFilters, apolloSearch, startApolloEmulator, validApolloId, type ApolloCandidate } from "./apollo.ts";

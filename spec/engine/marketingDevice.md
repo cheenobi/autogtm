@@ -1,14 +1,15 @@
-# Marketing device safety
+# Device safety
 
-Pure battery, thermal, warm-up ramp, and lease-exclusivity rules for physical Android and iPhone devices connected to the local MacBook host in the AutoGTM engine. Callers probe live telemetry via `adb` or `pymobiledevice3` / `devicectl` and pass explicit readings to these rules before executing any device action.
+Rules for phones attached to the local host. Callers read live telemetry with
+`adb`, `pymobiledevice3` or `devicectl` and pass it in before every action.
 
-## Story: Protect attached phones from battery, thermal, and warm-up abuse
+## Story: Protect attached phones
 
-> As an operator running local Android and iPhone devices from a MacBook, I want every phone action to stay inside safe battery and temperature limits, follow a monotone daily warm-up ramp, and never collide with another lease or a STOPped contact.
+> As an operator, I want each phone action to keep battery and temperature
+> safe, follow a daily warm-up ramp, hold an exclusive lease, pause for any
+> login challenge and never reach a STOPped contact.
 
-### Safe device operation requires battery between 35 and 80 percent and temperature between 0 and 41 C
-
-Physical phones refuse active automation when battery drops below 35 percent, exceeds 80 percent while charging, drops below 0 C, or rises above 41 C.
+### A phone runs between 35 and 80 percent battery and 0 and 41 °C
 
 ```quint
 pure val deviceBatteryMin: int = 35
@@ -23,9 +24,10 @@ pure def deviceBatterySafe(batteryPct: int, tempC: int): bool =
     and tempC <= deviceTempMaxC
 ```
 
-### Daily warm-up action caps increase monotonically with warm-up day
+### The daily warm-up cap never decreases
 
-New devices start at 0 actions before day 1 and step up monotonically across warm-up stages: 5 actions for days 1 through 3, 12 for days 4 through 7, 25 for days 8 through 14, 50 for days 15 through 30, and 80 after day 30.
+No actions before day 1, then 5 a day through day 3, 12 through day 7, 25
+through day 14, 50 through day 30 and 80 after.
 
 ```quint
 pure def warmupDailyCap(warmupDay: int): int =
@@ -40,9 +42,10 @@ pure def lawWarmupCapMonotone(dayA: int, dayB: int): bool =
   (dayA <= dayB) implies (warmupDailyCap(dayA) <= warmupDailyCap(dayB))
 ```
 
-### Device execution requires online status, exclusive lease, safe envelope, remaining warm-up quota, and no lockdown, STOP, or human takeover challenge
+### A phone acts only online, unleased by others, in its safe range and under its warm-up cap
 
-A physical device may execute an action only when it is online, not leased by another worker, inside the safe battery and temperature envelope, within its non-negative daily warm-up action cap, outside lockdown mode, and targeting a contact who has not sent STOP. Dispatching a device step also fails closed whenever `needsTakeover` is true (CAPTCHA, login challenge, or 2FA requires human intervention).
+Lockdown or a STOPped target blocks it. A step is also refused while a
+CAPTCHA, login or 2FA needs a person.
 
 ```quint
 pure def canExecuteDeviceAction(
@@ -127,9 +130,9 @@ pure val dayAValues = Set(0, 1, 3, 4, 7, 8, 14, 15, 30, 31)
 pure val dayBValues = Set(0, 1, 3, 4, 7, 8, 14, 15, 30, 31)
 ```
 
-### Physical device leases are time-bounded and reject VoIP-only SIM carriers
+### A lease lasts at most 300 seconds and never uses a VoIP SIM
 
-Acquiring a local device lease requires a positive lease duration of at most 300 seconds (`deviceLeaseMaxSeconds`), a non-VoIP carrier SIM (`isVoipSim == false`), and all device safety, warm-up, and takeover preconditions.
+It also needs everything a device step needs.
 
 ```quint
 pure val deviceLeaseMaxSeconds: int = 300

@@ -1,2 +1,2 @@
-// spec/engine/index.md, "Story: Discover open roles on a public job board"
+// spec/engine/index.md, "Story: Find open roles"
 export { startBoardsEmulator } from "../../../emulators/.shared/gtm/api/boards-emulator.ts";

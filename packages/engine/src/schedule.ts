@@ -1,4 +1,4 @@
-// spec/engine/index.md, "Story: Publish reviewed social content and reconcile delivery"
+// spec/engine/index.md, "Story: Publish social posts"
 import { execution } from "./execution.ts";
 import { Schema as S } from "effect";
 import { selectedPost } from "../gen/engine.ts";

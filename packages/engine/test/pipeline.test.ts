@@ -1,4 +1,4 @@
-// spec/engine/index.md, "Story: Qualify a job, recruiting mandate or compute deal"
+// spec/engine/index.md, "Story: Qualify a deal"
 // spec/engine/index.md, "Inspect pipeline progress from stored opportunities"
 import { Schema as S } from "effect";
 import { expect, onTestFinished, test } from "vitest";
@@ -44,7 +44,7 @@ function setup(options: object = {}) {
   return { w, run, step, date, view, qualify, milestone };
 }
 
-// spec/engine/index.md, "Story: Qualify companies and manage introductions"
+// spec/engine/index.md, "Story: Qualify companies and introductions"
 test("counts observed paths once, keeps skips empty and measures entry across later reviews and a loss", () => {
   const { w, run, step, date, view } = setup();
   const from = date();
@@ -146,7 +146,7 @@ test("honors a custom final stage even when an intermediate stage is named won",
   expect(view()).toMatchObject({ readyOpen: 0, open: 1, achieved: 1, dates: { evidenceThrough: { past: 1 } } });
 });
 
-// spec/engine/index.md, "Story: Measure acquisition and guard paid distribution"
+// spec/engine/index.md, "Story: Measure acquisition"
 test.each(["fundraise", "gpu"] as const)("separates %s closes from reviewed and manual outcomes bound to an earlier revision", motion => {
   const investor = motion === "fundraise";
   const sample = motionExamples[motion];

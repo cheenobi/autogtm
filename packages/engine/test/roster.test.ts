@@ -1,4 +1,4 @@
-// spec/engine/index.md, "Story: Qualify companies and manage introductions"
+// spec/engine/index.md, "Story: Qualify companies and introductions"
 import { readFileSync } from "node:fs";
 import { Schema as S } from "effect";
 import { expect, onTestFinished, test } from "vitest";

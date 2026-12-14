@@ -1,4 +1,4 @@
-// spec/engine/index.md, "Story: Test the marketing plan without provider credits"
+// spec/engine/index.md, "Story: Rehearse the plan offline"
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { once } from "node:events";

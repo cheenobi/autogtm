@@ -38,3 +38,7 @@ export const cn = cnFor(tokens);
 
 /** The ring every control shows under keyboard focus. */
 export const focusRing = "outline-none focus-visible:ring-2 focus-visible:ring-ring";
+
+export const invalidRing = "aria-invalid:border-destructive aria-invalid:focus-visible:ring-destructive";
+
+export const field = [focusRing, invalidRing, "w-full rounded-md border border-input bg-background px-3 text-sm text-foreground placeholder:text-muted-foreground disabled:cursor-not-allowed disabled:opacity-50"];

@@ -1,4 +1,4 @@
-// spec/engine/index.md, "Story: Produce and track marketing videos"
+// spec/engine/index.md, "Story: Produce videos"
 import { existsSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, statSync, symlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -121,7 +121,7 @@ it("previews the example with exact line and evidence hashes, then reopens every
   expect(w.store.verify()).toEqual(before);
 });
 
-// spec/engine/index.md, "Story: Plan a launch from product evidence"
+// spec/engine/index.md, "Story: Plan a launch"
 it("binds a reviewed storyboard to its audience when another campaign uses the same video channel", () => {
   const { apply, complete, out } = setup(["local.walkers", "visitors"].map<Experiment>(id => ({
     id, campaign:"pilot-" + id.replace(".", "-"), audience:id, hypothesis:"Offer a preview", channels:["video"], successMetric:"activation",

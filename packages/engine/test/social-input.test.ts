@@ -1,4 +1,4 @@
-// spec/engine/index.md, "Story: Publish reviewed social content and reconcile delivery"
+// spec/engine/index.md, "Story: Publish social posts"
 import { readFileSync } from "node:fs";
 import { Schema as S } from "effect";
 import { expect, it } from "vitest";
@@ -16,7 +16,7 @@ const capability = S.Struct({
   metrics: S.Record(S.String, S.NullOr(S.NonEmptyString)),
 });
 
-// spec/engine/index.md, "Story: Publish reviewed social content and reconcile delivery"
+// spec/engine/index.md, "Story: Publish social posts"
 it("documents every provider, validates the example packets and reserves their account IDs for rehearsal", () => {
   const path = new URL("../../../resources/social/capabilities.json", import.meta.url);
   const { channels } = S.decodeUnknownSync(S.Struct({ channels: S.Record(S.String, capability) }))(JSON.parse(readFileSync(path, "utf8")));
@@ -39,7 +39,7 @@ it("documents every provider, validates the example packets and reserves their a
   }
 });
 
-// spec/engine/index.md, "Story: Publish reviewed social content and reconcile delivery"
+// spec/engine/index.md, "Story: Publish social posts"
 it("rejects invalid transport origins without falling back to a provider", async () => {
   for (const origin of ["", "http://127.0.0.1", "http://localhost:1234", "http://[::1]:1234", "http://user@127.0.0.1:1234",
     "http://127.0.0.1:8080/path", "http://127.0.0.1:1234?key=example", "http://127.1:1234", "https://example.invalid"]) {
@@ -48,7 +48,7 @@ it("rejects invalid transport origins without falling back to a provider", async
   }
 });
 
-// spec/engine/index.md, "Story: Publish reviewed social content and reconcile delivery"
+// spec/engine/index.md, "Story: Publish social posts"
 it("refuses unsafe packet and receipt shapes before account lookup", async () => {
   const { x, instagram, youtube, tiktok } = socialExamples;
   const local = { origin: "http://127.0.0.1:8000" };
@@ -74,7 +74,7 @@ it("refuses unsafe packet and receipt shapes before account lookup", async () =>
   }
 });
 
-// spec/engine/index.md, "Story: Publish reviewed social content and reconcile delivery"
+// spec/engine/index.md, "Story: Publish social posts"
 it("pins upload addresses to the provider session path or the exact rehearsal origin", () => {
   const local = "http://127.0.0.1:8000";
   const google = "https://www.googleapis.com";
@@ -99,7 +99,7 @@ it("pins upload addresses to the provider session path or the exact rehearsal or
   expect(() => uploadAddress(tik + video, "tiktok", local)).toThrow(/destination/);
 });
 
-// spec/engine/index.md, "Story: Publish reviewed social content and reconcile delivery"
+// spec/engine/index.md, "Story: Publish social posts"
 it("preserves provider int64 IDs and rejects corrupt and contradictory JSON acknowledgements", () => {
   const schema = S.Struct({ publicaly_available_post_id: S.Array(numberId) });
   expect(decodeSocialResponse(Buffer.from('{"publicaly_available_post_id":[7400000000000100001]}'), schema))

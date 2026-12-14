@@ -1,5 +1,5 @@
 // spec/engine/index.md, "Story: Coordinate parallel agents"
-// spec/engine/marketingPolicy.md, "Story: Enforce daily LLM budgets, queue backpressure, and cross-surface contact hygiene"
+// spec/engine/marketingPolicy.md, "Story: Budget model use and contacts"
 import { randomUUID } from "node:crypto";
 import { Schema as S } from "effect";
 import { agentBudgetRoom, agentExposure, agentReceiptAllowed, agentUsageState } from "../gen/engine.ts";

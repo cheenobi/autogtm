@@ -1,5 +1,5 @@
 {
-  "story": "Research markets and search visibility",
+  "story": "spec/engine/index.md, \"Story: Research markets\"",
   "module": "packages/engine/src/organization-routes.ts",
   "example": "examples/launch/organization-routes.json",
   "productId": "field-notes",

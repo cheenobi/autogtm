@@ -1,4 +1,4 @@
-// spec/engine/index.md, "Story: Plan a launch from product evidence"
+// spec/engine/index.md, "Story: Plan a launch"
 import { Schema as S } from "effect";
 import { newCampaignUnused, reviseBrief } from "../gen/engine.ts";
 import { active } from "./authority.ts";

@@ -1,4 +1,4 @@
-// spec/engine/index.md, "Story: Plan a launch from product evidence"
+// spec/engine/index.md, "Story: Plan a launch"
 import { readFileSync } from "node:fs";
 import { Schema as S } from "effect";
 import { motion as motionId, play, type Target } from "./records.ts";

@@ -1,4 +1,4 @@
-// spec/engine/index.md, "Story: Discover open roles on a public job board"
+// spec/engine/index.md, "Story: Find open roles"
 import { readFileSync } from "node:fs";
 import { Schema as S } from "effect";
 import { createEmulatorControlClient } from "vibestack/emulate";
@@ -45,7 +45,7 @@ afterEach(async () => {
   await server.close();
 });
 
-// spec/engine/index.md, "Story: Qualify a job, recruiting mandate or compute deal"
+// spec/engine/index.md, "Story: Qualify a deal"
 it("quotes the saved description, waits for a choice and passes only its identifiers to application", async () => {
   const control = createEmulatorControlClient(server.origin);
   for (const item of rehearsal.attest) w.run(product, "attest", item);
@@ -86,7 +86,7 @@ it("quotes the saved description, waits for a choice and passes only its identif
 }, 60_000);
 
 // spec/engine/index.md, "Keep the same watched posting private across revisions"
-// spec/engine/index.md, "Story: Qualify a job, recruiting mandate or compute deal"
+// spec/engine/index.md, "Story: Qualify a deal"
 it("retains a late Ashby duty across private paragraphs for review and an unsubmitted application", async () => {
   const control = createEmulatorControlClient(server.origin);
   for (const item of rehearsal.attest) w.run(product, "attest", item);
@@ -263,7 +263,7 @@ it("withholds ambiguous URLs and refuses pasted data, protected criteria, duplic
   expect(w.store.verify()).toEqual(before);
 }, 60_000);
 
-// spec/engine/index.md, "Story: Freeze operations and separate product accounts"
+// spec/engine/index.md, "Story: Freeze and isolate products"
 it("refuses recruiting, cross-product watches, a pause during review and a workspace freeze", async () => {
   w.create({ brief: { ...rehearsal.create.brief, id: "agency", motion: "recruit" } });
   await expect(roleReview(w, "agency", query)).rejects.toThrow(/job-seeker/);

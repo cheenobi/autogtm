@@ -20,7 +20,7 @@ async function rehearsal() {
   return { service, control: createEmulatorControlClient(service.origin) };
 }
 
-// spec/engine/index.md, "Story: Enrich a selected professional through Apollo"
+// spec/engine/index.md, "Story: Enrich a contact"
 it("preserves masked names and unknown fields without trusting email hints or nested contact records", () => {
   const profile = maskedApolloProfile;
   expect(decodeApolloSearch({ people: [profile, { ...person, id: "second" }] }, 2)).toEqual([
@@ -34,7 +34,7 @@ it("preserves masked names and unknown fields without trusting email hints or ne
   expect(() => decodeApolloSearch({ people: [{ ...person, id: null }] }, 1)).toThrow("Invalid Apollo search response");
 });
 
-// spec/engine/index.md, "Story: Enrich a selected professional through Apollo"
+// spec/engine/index.md, "Story: Enrich a contact"
 it("requires a high-confidence identity, a verified status and a matching organization before exposing a work address", () => {
   const row = {
     ...person, contact: { email: "other@orbit.example" }, phone_numbers: ["5550100000"], personal_emails: ["private@personal.example"],
@@ -56,7 +56,7 @@ it("requires a high-confidence identity, a verified status and a matching organi
   expect(decodeApolloMatch(id, { person: { ...row, linkedin_url: "https://linkedin.com.evil.example/in/fixture" } })).not.toHaveProperty("linkedin");
 });
 
-// spec/engine/index.md, "Story: Enrich a selected professional through Apollo"
+// spec/engine/index.md, "Story: Enrich a contact"
 it("discards mismatched, ambiguous and error-bearing responses even if they contain a verified record", () => {
   for (const payload of [
     { person: null }, { person: { ...person, id: "wrong" } }, { person: { ...person, person_id: "wrong" } },
@@ -65,7 +65,7 @@ it("discards mismatched, ambiguous and error-bearing responses even if they cont
   ]) expect(() => decodeApolloMatch(id, payload)).toThrow(/^(?:Invalid Apollo match response|Apollo did not match the selected person|Conflicting Apollo person IDs)\.$/);
 });
 
-// spec/engine/index.md, "Story: Enrich a selected professional through Apollo"
+// spec/engine/index.md, "Story: Enrich a contact"
 it("searches without spending, then returns a verified work address only for the selected ID", async () => {
   const { service, control } = await rehearsal();
   const rows = await apolloSearch(query, service);
@@ -82,7 +82,7 @@ it("searches without spending, then returns a verified work address only for the
   expect(await control.state()).toMatchObject({ searches: 0, matches: 0, credits: 0, receipts: [] });
 });
 
-// spec/engine/index.md, "Story: Enrich a selected professional through Apollo"
+// spec/engine/index.md, "Story: Enrich a contact"
 it("paginates and separates the professional's location from company headquarters", async () => {
   const { service, control } = await rehearsal();
   const filters = { person_locations: ["New York"], per_page: 1 };
@@ -100,7 +100,7 @@ it("paginates and separates the professional's location from company headquarter
   expect(await control.state()).toMatchObject({ searches: 4, matches: 2, credits: 2 });
 });
 
-// spec/engine/index.md, "Story: Enrich a selected professional through Apollo"
+// spec/engine/index.md, "Story: Enrich a contact"
 it("sends only the documented POST query parameters without authentication and ignores extra contact data", async () => {
   const { service, control } = await rehearsal();
   const profile = { ...person, personal_emails: ["private@personal.example"], phone_numbers: ["5550100000"] };
@@ -126,7 +126,7 @@ it("sends only the documented POST query parameters without authentication and i
   }
 });
 
-// spec/engine/index.md, "Story: Enrich a selected professional through Apollo"
+// spec/engine/index.md, "Story: Enrich a contact"
 it("preserves repeated arrays and business punctuation on the wire with empty POST bodies", async () => {
   const requests: { verb: string; url: string; size: number }[] = [];
   const server = createServer((req, res) => {
@@ -174,7 +174,7 @@ it("preserves repeated arrays and business punctuation on the wire with empty PO
   }
 });
 
-// spec/engine/index.md, "Story: Enrich a selected professional through Apollo"
+// spec/engine/index.md, "Story: Enrich a contact"
 it("refuses unbounded, ambiguous and reveal-capable inputs before any HTTP request", async () => {
   const service = { origin: "http://127.0.0.1" };
   for (const input of [
@@ -198,7 +198,7 @@ it("refuses unbounded, ambiguous and reveal-capable inputs before any HTTP reque
   await expect(apolloEnrich(id, service)).rejects.toThrow("loopback");
 });
 
-// spec/engine/index.md, "Story: Enrich a selected professional through Apollo"
+// spec/engine/index.md, "Story: Enrich a contact"
 it("refuses override hosts, alternate encodings, credentials, paths and redirects", async () => {
   const service = { origin: "http://127.0.0.1:1234" };
   for (const origin of [
@@ -209,7 +209,7 @@ it("refuses override hosts, alternate encodings, credentials, paths and redirect
   for (const port of [-1, 22, 1024.5, 65536]) await expect(startApolloEmulator(port)).rejects.toThrow("Invalid Apollo emulator port");
 });
 
-// spec/engine/index.md, "Story: Enrich a selected professional through Apollo"
+// spec/engine/index.md, "Story: Enrich a contact"
 it("blocks a redirect to the paid endpoint even on the same host", async () => {
   const { service, control } = await rehearsal();
   await control.armFault({ path: match, status: 307, headers: { location: service.origin + match } });
@@ -217,7 +217,7 @@ it("blocks a redirect to the paid endpoint even on the same host", async () => {
   expect(await control.state()).toMatchObject({ matches: 0, credits: 0 });
 });
 
-// spec/engine/index.md, "Story: Enrich a selected professional through Apollo"
+// spec/engine/index.md, "Story: Enrich a contact"
 it("withholds unknown, personal, role, malformed and off-domain emails even when one field claims verification", async () => {
   const { service, control } = await rehearsal();
   for (const patch of [
@@ -239,7 +239,7 @@ it("withholds unknown, personal, role, malformed and off-domain emails even when
   }
 });
 
-// spec/engine/index.md, "Story: Enrich a selected professional through Apollo"
+// spec/engine/index.md, "Story: Enrich a contact"
 it("rejects conflicting identities, provider errors and unmatched records without falling back to contact data", async () => {
   const { service, control } = await rehearsal();
   await expect(apolloEnrich("missing", service)).rejects.toThrow("did not match");
@@ -258,7 +258,7 @@ it("rejects conflicting identities, provider errors and unmatched records withou
   }
 });
 
-// spec/engine/index.md, "Story: Enrich a selected professional through Apollo"
+// spec/engine/index.md, "Story: Enrich a contact"
 it("never converts arbitrary links or embedded contact details into routes", async () => {
   const { service, control } = await rehearsal();
   for (const link of [
@@ -271,7 +271,7 @@ it("never converts arbitrary links or embedded contact details into routes", asy
   }
 });
 
-// spec/engine/index.md, "Story: Enrich a selected professional through Apollo"
+// spec/engine/index.md, "Story: Enrich a contact"
 it("does not replay provider failures or include the response body in errors", async () => {
   const { service, control } = await rehearsal();
   for (const status of [401, 408, 421, 429, 503]) {
@@ -283,7 +283,7 @@ it("does not replay provider failures or include the response body in errors", a
   expect(await control.state()).toMatchObject({ matches: 0, credits: 0, receipts: [] });
 });
 
-// spec/engine/index.md, "Story: Enrich a selected professional through Apollo"
+// spec/engine/index.md, "Story: Enrich a contact"
 it("leaves exactly one simulated credit receipt when the server accepts a match but never acknowledges it", async () => {
   const { service, control } = await rehearsal();
   const response = await fetch(service.origin + "/__control/timeout", { method: "POST" });
@@ -294,7 +294,7 @@ it("leaves exactly one simulated credit receipt when the server accepts a match 
   });
 });
 
-// spec/engine/index.md, "Story: Enrich a selected professional through Apollo"
+// spec/engine/index.md, "Story: Enrich a contact"
 it("rejects malformed, oversized and non-JSON responses without exposing their contents", async () => {
   const replies = ["{private", JSON.stringify({ person, padding: "a".repeat(2 * 1024 * 1024) })];
   const server = createServer((req, res) => {
@@ -317,7 +317,7 @@ it("rejects malformed, oversized and non-JSON responses without exposing their c
   }
 });
 
-// spec/engine/index.md, "Story: Enrich a selected professional through Apollo"
+// spec/engine/index.md, "Story: Enrich a contact"
 it("rejects unsafe requests at the emulator boundary without recording an enrichment", async () => {
   const { service, control } = await rehearsal();
   await control.armFault({ path: match, status: 422 });

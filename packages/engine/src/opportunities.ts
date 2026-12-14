@@ -1,5 +1,5 @@
-// spec/engine/index.md, "Story: Qualify a job, recruiting mandate or compute deal"
-// spec/engine/index.md, "Story: Qualify companies and manage introductions"
+// spec/engine/index.md, "Story: Qualify a deal"
+// spec/engine/index.md, "Story: Qualify companies and introductions"
 import { Schema as S } from "effect";
 import { currentEvidence, motionStage, qualifiedOutreach, watchSameOpening } from "../gen/engine.ts";
 import { evidence } from "./agents.ts";
@@ -41,7 +41,7 @@ function roleKey(details: Details) {
   return role?.url && role.title ? fingerprint([role.url, role.title, role.provider, role.id, role.board?.toLowerCase(), role.region ?? "global"]) : undefined;
 }
 
-// spec/engine/index.md, "Story: Discover open roles on a public job board"
+// spec/engine/index.md, "Story: Find open roles"
 // spec/engine/index.md, "Keep the same watched posting private across revisions"
 type Opening = NonNullable<Extract<Details, { motion: "job" }>["role"]>;
 

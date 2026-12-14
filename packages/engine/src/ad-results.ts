@@ -1,4 +1,4 @@
-// spec/engine/index.md, "Story: Measure acquisition and guard paid distribution"
+// spec/engine/index.md, "Story: Measure acquisition"
 import { readFileSync } from "node:fs";
 import { Schema as S } from "effect";
 import { adClickBps, adCoverageGap, adReportStop, adReportTotals, adReportWindow, validDelivery } from "../gen/engine.ts";
@@ -142,7 +142,7 @@ export function paidChecks(w: Workspace, productId: string, at: number, actions:
   }));
 }
 
-// spec/engine/index.md, "Story: Measure acquisition and guard paid distribution"
+// spec/engine/index.md, "Story: Measure acquisition"
 export function adResults(w: Workspace, productId: string, value: unknown = {}) {
   const parsed = decode(value);
   requireThat(parsed._tag === "Some", "Use 1–50 individual USD ad rows with digest references, UTC milliseconds and exact whole cents");

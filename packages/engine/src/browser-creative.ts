@@ -1,4 +1,4 @@
-// spec/engine/index.md, "Story: Rehearse channel actions in the browser"
+// spec/engine/index.md, "Story: Rehearse a channel in the browser"
 import { chromium, type Browser } from "playwright";
 import type { Creative } from "./browser-surfaces.ts";
 

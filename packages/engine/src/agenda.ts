@@ -101,8 +101,8 @@ function assignment(tables: Tables, productId: string, at: number, accounts: Acc
   return { tasks, revisions, counts: Object.fromEntries(states) };
 }
 
-// spec/engine/index.md, "Story: Qualify a job, recruiting mandate or compute deal"
-// spec/engine/index.md, "Story: Prepare a paced campaign from sourced agent work"
+// spec/engine/index.md, "Story: Qualify a deal"
+// spec/engine/index.md, "Story: Prepare campaign drafts"
 function guide(w: Workspace, tables: Tables, productId: string, at: number, add: Add,
   tasks: ReturnType<typeof queue>["tasks"], accounts: Account[], candidates: Map<string, { row: Contact; index: number }>,
   existing: ReturnType<typeof listOpportunities>, empty: boolean) {
@@ -194,8 +194,8 @@ function recovery(w: Workspace, productId: string, tables: Tables, actions: Acti
   }
 }
 
-// spec/engine/index.md, "Story: Qualify a job, recruiting mandate or compute deal"
-// spec/engine/index.md, "Story: Measure acquisition and guard paid distribution"
+// spec/engine/index.md, "Story: Qualify a deal"
+// spec/engine/index.md, "Story: Measure acquisition"
 function snapshot(w: Workspace, productId: string, query: ReturnType<typeof input>) {
   requireThat(query._tag === "Some", "Use a group, non-negative offset and a limit of 1 to 100");
   const { group: filter, offset = 0, limit = 25 } = query.value;
@@ -246,7 +246,7 @@ function snapshot(w: Workspace, productId: string, query: ReturnType<typeof inpu
     if (packet.contactId && row.state.phase !== "Confirmed") pending.add(packet.contactId);
   }
   recovery(w, productId, tables, actions, at, add);
-  // spec/engine/index.md, "Story: Measure acquisition and guard paid distribution"
+  // spec/engine/index.md, "Story: Measure acquisition"
   const monitored = new Set<string>();
   for (const [index, row] of paidChecks(w, productId, at, actions).entries()) {
     const { id, channel, gap, recommendation, ends } = row;
@@ -286,7 +286,7 @@ function snapshot(w: Workspace, productId: string, query: ReturnType<typeof inpu
     const withheld = row.minor || row.banned || isSuppressed(tables, row.profiles) || excluded(tables, productId, row);
     if (withheld) restricted.add(id);
     const intro = (motion === "fundraise" || row.role === "investor") && (basis !== "intro" || !row.introduction);
-    // spec/engine/index.md, "Story: Plan a launch from product evidence"
+    // spec/engine/index.md, "Story: Plan a launch"
     const audience = brief.audiences?.find(item => item.id === row.segment);
     const authorized = basis !== "research" && !!row.permission && !intro && (scope?.expiresAt === undefined || scope.expiresAt > at) &&
       eligiblePermission(w.simulated, tables.permissions.find(id)?.contactId === id, withheld) &&
@@ -342,7 +342,7 @@ function snapshot(w: Workspace, productId: string, query: ReturnType<typeof inpu
     }
   }
 
-  // spec/engine/index.md, "Story: Measure acquisition and guard paid distribution"
+  // spec/engine/index.md, "Story: Measure acquisition"
   const placements = new Map<string, { next: Item["next"]; reason: string }>();
   if (!paused) {
     const { entries, invalid } = distributionEntries(tables, actions, at);
@@ -389,7 +389,7 @@ function snapshot(w: Workspace, productId: string, query: ReturnType<typeof inpu
     }
     if (row.state.phase === "Draft" || !row.reviewedBy) return "draft-review";
     if (packet.dueAt && packet.dueAt > at) return "scheduled";
-    // spec/engine/index.md, "Story: Lease a healthy account and resolve takeover"
+    // spec/engine/index.md, "Story: Lease a healthy account"
     const device = placement && devicePreflight(tables, account, at, occupied);
     if (device) return device;
     return jobs.get(packet.id)?.status === "due" ? "post-due" : "approved-review";

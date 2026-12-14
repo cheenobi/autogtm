@@ -1,4 +1,4 @@
-// spec/engine/index.md, "Story: Measure acquisition and guard paid distribution"
+// spec/engine/index.md, "Story: Measure acquisition"
 import { Schema as S } from "effect";
 import { attributable, audienceMatch, outcomeEligible, outcomeRefund, outcomeSource, outcomeValue, retentionSignal } from "../gen/engine.ts";
 import { checkTracking } from "./analytics.ts";

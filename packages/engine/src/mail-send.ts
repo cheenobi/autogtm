@@ -1,5 +1,5 @@
-// spec/engine/index.md, "Story: Review one exact action before release"
-// spec/engine/marketingPolicy.md, "Story: Send and review local-device Gmail outreach safely"
+// spec/engine/index.md, "Story: Review an action before release"
+// spec/engine/marketingPolicy.md, "Story: Send Gmail from a device"
 import { Schema as S } from "effect";
 import { directMail, freshObservation, mayReconcile, mayRecover, sentMail } from "../gen/engine.ts";
 import { active, identity, reading } from "./authority.ts";

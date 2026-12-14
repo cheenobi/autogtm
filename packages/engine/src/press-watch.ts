@@ -1,4 +1,4 @@
-// spec/engine/index.md, "Story: Research markets and search visibility"
+// spec/engine/index.md, "Story: Research markets"
 import { readFileSync } from "node:fs";
 import { isIP } from "node:net";
 import { Schema as S } from "effect";

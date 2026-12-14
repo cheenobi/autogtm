@@ -1,4 +1,4 @@
-// spec/engine/index.md, "Story: Attribute responses and honor opt-outs"
+// spec/engine/index.md, "Story: Attribute replies and honor opt-outs"
 import { Schema as S } from "effect";
 import { canonical } from "./contacts.ts";
 import { classifyReply } from "./inbound.ts";
@@ -190,7 +190,7 @@ function replySubject(value: string) {
   } catch { return; }
 }
 
-// spec/engine/index.md, "Story: Review one exact action before release"
+// spec/engine/index.md, "Story: Review an action before release"
 export function sentIdentity(item: typeof metadata.Type, expected: Pick<MailThread, "sender" | "target" | "subject">) {
   const data = headers(item.payload.headers);
   requireThat(item.labelIds?.includes("SENT") && !item.labelIds.includes("DRAFT") && data &&

@@ -1,6 +1,6 @@
-// spec/engine/index.md, "Story: Review one exact action before release"
-// spec/engine/index.md, "Story: Attribute responses and honor opt-outs"
-// spec/engine/marketingPolicy.md, "Story: Send and review local-device Gmail outreach safely"
+// spec/engine/index.md, "Story: Review an action before release"
+// spec/engine/index.md, "Story: Attribute replies and honor opt-outs"
+// spec/engine/marketingPolicy.md, "Story: Send Gmail from a device"
 import { randomUUID } from "node:crypto";
 import { Schema as S } from "effect";
 import { mayRecover, suppress } from "../gen/engine.ts";
@@ -116,7 +116,7 @@ function reviews(workspace: Workspace, productId: string) {
   return workspace.store.collection(productId, "mail-review", mailReview);
 }
 
-// spec/engine/index.md, "Story: Attribute responses and honor opt-outs"
+// spec/engine/index.md, "Story: Attribute replies and honor opt-outs"
 export function mailReviews(workspace: Workspace, productId: string) {
   const retained = new Set(workspace.tables(productId).mail.list().map(row => row.fingerprint));
   return reviews(workspace, productId).list().filter(row => retained.has(row.actionDigest));
@@ -124,7 +124,7 @@ export function mailReviews(workspace: Workspace, productId: string) {
 
 const pollRequest = S.Struct({ id });
 
-// spec/engine/index.md, "Story: Attribute responses and honor opt-outs"
+// spec/engine/index.md, "Story: Attribute replies and honor opt-outs"
 export async function pollMail(workspace:Workspace, productId:string, input:unknown, service?:{origin:string}) {
   const { id:key } = parse(pollRequest,input);
   const tables = workspace.tables(productId);

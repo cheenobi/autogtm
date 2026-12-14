@@ -1,4 +1,4 @@
-// spec/engine/index.md, "Story: Research markets and search visibility"
+// spec/engine/index.md, "Story: Research markets"
 import { Schema as S } from "effect";
 import { freshObservation, marketEvidence, marketFit } from "../gen/engine.ts";
 import { currentResearch, usableRead } from "./agents.ts";

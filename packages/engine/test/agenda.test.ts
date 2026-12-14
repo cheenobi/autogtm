@@ -109,8 +109,8 @@ test("orders local dates on either side of the date line and separates permissio
   expect(next().optOutRequests).toBe(0);
 });
 
-// spec/engine/index.md, "Story: Plan a launch from product evidence"
-// spec/engine/index.md, "Story: Measure acquisition and guard paid distribution"
+// spec/engine/index.md, "Story: Plan a launch"
+// spec/engine/index.md, "Story: Measure acquisition"
 test("uses the selected audience for contact reminders and holds approved mail after tracking is revoked", () => {
   const audience = { id:"Independents", campaign:"pilot", audience:"Independent teams", hypothesis:"Offer a pilot",
     channels:["email"], successMetric:"activation" };
@@ -179,7 +179,7 @@ test("holds a scheduled post during account challenges, active attempts, timeout
   expect(schedule()).toMatchObject({ reason: "brief-changed", blocked: true });
 });
 
-// spec/engine/index.md, "Story: Measure acquisition and guard paid distribution"
+// spec/engine/index.md, "Story: Measure acquisition"
 test("routes private paid coverage checks through ad-results, including daily refresh, freeze and final reconciliation", () => {
   const { w, next } = setup();
   const key = "private-sponsor";
@@ -279,7 +279,7 @@ test("keeps a missing video sample distinct from missing views and a measured ze
   expect(tables.samples.list()).toHaveLength(2);
 });
 
-// spec/engine/index.md, "Story: Qualify a job, recruiting mandate or compute deal"
+// spec/engine/index.md, "Story: Qualify a deal"
 test("keeps custom milestones open until the adapter's final stage", () => {
   const target = { id:"renewal", name:"Renewal", outcome:"Renewed", guidance:"Confirm a second booking", roles:["buyer"],
     stages:["research","won","renewed"], requirements:[{ key:"request", requirement:"Confirm the request" }] };

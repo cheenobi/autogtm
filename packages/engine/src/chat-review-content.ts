@@ -1,5 +1,5 @@
 // spec/engine/index.md, "Story: Coordinate parallel agents"
-// spec/engine/index.md, "Story: Prepare a paced campaign from sourced agent work"
+// spec/engine/index.md, "Story: Prepare campaign drafts"
 import { Schema as S } from "effect";
 import { chatReviewFeedback } from "../gen/engine.ts";
 import { id, type Tables } from "./records.ts";

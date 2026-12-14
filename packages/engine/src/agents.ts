@@ -1,7 +1,7 @@
 import { revisionHash } from "./revisions.ts";
 // spec/engine/index.md, "Story: Coordinate parallel agents"
-// spec/engine/index.md, "Story: Prepare a paced campaign from sourced agent work"
-// spec/engine/index.md, "Story: Freeze operations and separate product accounts"
+// spec/engine/index.md, "Story: Prepare campaign drafts"
+// spec/engine/index.md, "Story: Freeze and isolate products"
 import { randomUUID } from "node:crypto";
 import { Schema as S } from "effect";
 import { assignable, campaignPredecessor, campaignReplacement, hasEvidence, observedOrigin, ownsWork, researchProvenance, researchRenewed, sourceBacked } from "../gen/engine.ts";
@@ -35,7 +35,7 @@ function address(url: string) {
 
 type Research = ReturnType<Tables["research"]["get"]>;
 
-// spec/engine/index.md, "Story: Research markets and search visibility"
+// spec/engine/index.md, "Story: Research markets"
 export function usableRead(row: Research) {
   return row.usable && hasEvidence(row.url, row.facts.length, !!row.error) && !row.supersededBy &&
     researchProvenance(row.origin ?? "unknown", row.requestedUrl === (row.redirectedFrom?.[0] ?? row.url), row.finalUrl === row.url);
@@ -60,7 +60,7 @@ function withdrawals(history: Research[], simulated: boolean) {
   return ({ url, claim }: Pick<Source, "url" | "claim">) => removed.get(address(url))?.get(claim);
 }
 
-// spec/engine/index.md, "Story: Research markets and search visibility"
+// spec/engine/index.md, "Story: Research markets"
 export function currentResearch(tables: Tables, history?: Research[]) {
   const { simulated } = tables.mode.get("clock");
   const pages: Research[] = [];
@@ -227,7 +227,7 @@ export function queue(tables: Tables, productId: string, at: number) {
   };
 }
 
-// spec/engine/index.md, "Story: Prepare a paced campaign from sourced agent work"
+// spec/engine/index.md, "Story: Prepare campaign drafts"
 export function campaignTemplate(tables: Tables, productId: string, channel: string, at: number, campaign: string) {
   const deliverable = outreachTemplate(channel);
   if (!deliverable) return;
@@ -244,7 +244,7 @@ export function campaignTemplate(tables: Tables, productId: string, channel: str
   return { templateBody: template.content, provenance, source, revision: task.revision };
 }
 
-// spec/engine/index.md, "Story: Prepare a paced campaign from sourced agent work"
+// spec/engine/index.md, "Story: Prepare campaign drafts"
 type Link = NonNullable<Action["packet"]["replaces"]>;
 const citation = S.decodeUnknownOption(S.fromJsonString(S.Struct({
   taskId: id, revision: id, deliverable: id, sources: S.NonEmptyArray(S.Struct({ url: text, claimDigest: id })),

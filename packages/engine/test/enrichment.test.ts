@@ -1,4 +1,4 @@
-// spec/engine/index.md, "Story: Enrich a selected professional through Apollo"
+// spec/engine/index.md, "Story: Enrich a contact"
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";

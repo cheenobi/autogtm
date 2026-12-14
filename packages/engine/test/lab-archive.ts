@@ -1,4 +1,4 @@
-// spec/engine/index.md, "Story: Test the marketing plan without provider credits"
+// spec/engine/index.md, "Story: Rehearse the plan offline"
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { gzipSync } from "node:zlib";

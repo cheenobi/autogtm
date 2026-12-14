@@ -1,4 +1,4 @@
-// spec/engine/index.md, "Story: Discover open roles on a public job board"
+// spec/engine/index.md, "Story: Find open roles"
 // spec/engine/index.md, "Keep the same watched posting private across revisions"
 import { roleReviewFinding } from "../gen/engine.ts";
 import { safeJobText } from "./job-privacy.ts";

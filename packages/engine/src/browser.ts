@@ -1,4 +1,4 @@
-// spec/engine/index.md, "Story: Rehearse channel actions in the browser"
+// spec/engine/index.md, "Story: Rehearse a channel in the browser"
 import { Schema as S } from "effect";
 import { isAbsolute, join } from "node:path";
 import { pathToFileURL } from "node:url";

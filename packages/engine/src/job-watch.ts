@@ -1,4 +1,4 @@
-// spec/engine/index.md, "Story: Discover open roles on a public job board"
+// spec/engine/index.md, "Story: Find open roles"
 import { Schema as S } from "effect";
 import { freshObservation, researchPermitted, roleReviewBoard, watchChange, watchMatch, watchScreen } from "../gen/engine.ts";
 import { active } from "./authority.ts";
@@ -286,7 +286,7 @@ export async function jobWatch(w: Workspace, productId: string, value: unknown) 
     const view = report(prior, motion, exclusions, history.list(), watchAuthority(w, productId, w.now()), w.simulated);
     if (input.op === "report") return { op: "report" as const, ...view };
     requireThat(active(tables, productId), "Job watch paused");
-    // spec/engine/index.md, "Story: Plan a launch from product evidence"
+    // spec/engine/index.md, "Story: Plan a launch"
     requireThat(!input.campaign || brief.audiences, "Use a configured audience campaign for this product");
     const campaign = input.campaign ?? (brief.audiences?.length === 1 ? brief.audiences[0].campaign : undefined);
     const audience = experimentFor(brief, campaign);
@@ -295,7 +295,7 @@ export async function jobWatch(w: Workspace, productId: string, value: unknown) 
   const criteria = "boards" in input ? plan(input) : prior?.selection;
   requireThat(criteria && (!prior || fingerprint(criteria) === fingerprint(prior.selection)), "Specify boards and roles for a new watch ID");
   requireThat(exclusions.every(safeJobText), "Use exclusions without personal attributes");
-  // spec/engine/index.md, "Story: Freeze operations and separate product accounts"
+  // spec/engine/index.md, "Story: Freeze and isolate products"
   const verify = () => {
     requireThat(researchPermitted(!w.simulated, input.intent === "public-read", active(tables, productId), uninterrupted()),
       "Job watch paused or missing public-read intent");

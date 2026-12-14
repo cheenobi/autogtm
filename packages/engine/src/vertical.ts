@@ -1,4 +1,4 @@
-// spec/engine/index.md, "Story: Qualify a job, recruiting mandate or compute deal"
+// spec/engine/index.md, "Story: Qualify a deal"
 import { readFileSync } from "node:fs";
 import { isIP } from "node:net";
 import { Schema as S } from "effect";
@@ -117,7 +117,7 @@ export function importJobs(value: unknown) {
   return jobs;
 }
 
-// spec/engine/index.md, "Story: Discover open roles on a public job board"
+// spec/engine/index.md, "Story: Find open roles"
 const attributes = S.Struct({
   workplaceType: nullable, isRemote: opt(S.NullOr(S.Boolean)), employmentType: nullable, country: nullable,
   categories: opt(S.NullOr(S.Struct({ commitment: nullable }))),

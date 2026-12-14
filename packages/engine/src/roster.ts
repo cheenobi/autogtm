@@ -1,4 +1,4 @@
-// spec/engine/index.md, "Story: Qualify companies and manage introductions"
+// spec/engine/index.md, "Story: Qualify companies and introductions"
 import { Schema as S } from "effect";
 import { active } from "./authority.ts";
 import { addContact, isSuppressed, matchingContact, routes } from "./contacts.ts";

@@ -1,5 +1,5 @@
-// spec/engine/index.md, "Story: Discover open roles on a public job board"
-// spec/engine/index.md, "Story: Qualify a job, recruiting mandate or compute deal"
+// spec/engine/index.md, "Story: Find open roles"
+// spec/engine/index.md, "Story: Qualify a deal"
 import { Schema as S } from "effect";
 import { applicationEvidence, applicationExport, applicationReady } from "../gen/engine.ts";
 import { evidence } from "./agents.ts";
@@ -115,8 +115,8 @@ function tracked(tables: Tables, opening: Parameters<typeof watchedOpportunity>[
   return prior;
 }
 
-// spec/engine/index.md, "Story: Freeze operations and separate product accounts"
-// spec/engine/index.md, "Story: Discover open roles on a public job board"
+// spec/engine/index.md, "Story: Freeze and isolate products"
+// spec/engine/index.md, "Story: Find open roles"
 export async function application(w: Workspace, productId: string, value: unknown) {
   const parsed = decode(value);
   requireThat(parsed._tag === "Some", "Supply one watch, exact posting URL, applicant alias and 1–12 requirements with first-person evidence or gaps");
@@ -132,7 +132,7 @@ export async function application(w: Workspace, productId: string, value: unknow
     board.openings.filter(row => row.url === input.posting).map(job => ({ board, job }))));
   requireThat(openings.length === 1, "Choose one exact open posting from the latest complete watch scan");
   const { board, job } = openings[0];
-  // spec/engine/index.md, "Story: Plan a launch from product evidence"
+  // spec/engine/index.md, "Story: Plan a launch"
   const selected = await jobWatch(w, productId, { ...job.select, ...(input.campaign ? { campaign: input.campaign } : {}) });
   requireThat(selected.op === "select", "Verify the current job selection");
 

@@ -1,4 +1,4 @@
-// spec/engine/index.md, "Story: Measure acquisition and guard paid distribution"
+// spec/engine/index.md, "Story: Measure acquisition"
 import { randomUUID } from "node:crypto";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -164,7 +164,7 @@ test("a remounted tag measures each page for the first consented campaign only",
   } finally { await browser.close(); }
 });
 
-// spec/engine/index.md, "Story: Review one exact action before release"
+// spec/engine/index.md, "Story: Review an action before release"
 test("tracked mail stays bound to the approved bytes and counts only after a distinct delivery receipt", async () => {
   const { w, tables, prepare, run, confirm, serve, report, analytics } = setup();
   const binding = prepare();
@@ -298,8 +298,8 @@ test("refuse unapproved destinations, reused tokens, link-free accounts, changed
   expect(tables.analyticsSources.list().map(row => row.actionId)).toEqual(["invite"]);
 });
 
-// spec/engine/index.md, "Story: Plan a launch from product evidence"
-// spec/engine/index.md, "Story: Measure acquisition and guard paid distribution"
+// spec/engine/index.md, "Story: Plan a launch"
+// spec/engine/index.md, "Story: Measure acquisition"
 test("a campaign with a web measurement source cannot be reassigned to a newly declared audience", () => {
   const { w } = setup();
   const { audiences, ...initial } = brief;
@@ -311,8 +311,8 @@ test("a campaign with a web measurement source cannot be reassigned to a newly d
   expect(revise(audiences.slice(1))).toMatchObject({ committed:false });
 });
 
-// spec/engine/index.md, "Story: Attribute responses and honor opt-outs"
-// spec/engine/index.md, "Story: Measure acquisition and guard paid distribution"
+// spec/engine/index.md, "Story: Attribute replies and honor opt-outs"
+// spec/engine/index.md, "Story: Measure acquisition"
 test("a bounce awaiting sender review blocks contact without subtracting a confirmed delivery", async () => {
   const { run, prepare, confirm, report } = setup();
   const binding = prepare();

@@ -1,5 +1,5 @@
-// spec/engine/index.md, "Story: Plan a launch from product evidence"
-// spec/engine/index.md, "Story: Qualify a job, recruiting mandate or compute deal"
+// spec/engine/index.md, "Story: Plan a launch"
+// spec/engine/index.md, "Story: Qualify a deal"
 import { Schema as S } from "effect";
 import { audienceMatch, targetAdvance } from "../gen/engine.ts";
 import { requireThat } from "./ledger.ts";

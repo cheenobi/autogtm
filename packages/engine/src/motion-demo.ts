@@ -1,7 +1,7 @@
-// spec/engine/index.md, "Story: Qualify a job, recruiting mandate or compute deal"
-// spec/engine/index.md, "Story: Qualify companies and manage introductions"
-// spec/engine/index.md, "Story: Rehearse channel actions in the browser"
-// spec/engine/index.md, "Story: Attribute responses and honor opt-outs"
+// spec/engine/index.md, "Story: Qualify a deal"
+// spec/engine/index.md, "Story: Qualify companies and introductions"
+// spec/engine/index.md, "Story: Rehearse a channel in the browser"
+// spec/engine/index.md, "Story: Attribute replies and honor opt-outs"
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { Schema as S } from "effect";
@@ -98,7 +98,7 @@ function qualify(run: Run, references: Set<string>, details: Details) {
   return { gaps: initial.gaps, sources: checked.sources };
 }
 
-// spec/engine/index.md, "Story: Research markets and search visibility"
+// spec/engine/index.md, "Story: Research markets"
 async function observe(w: Workspace, productId: string, url: string, signal: string) {
   const html = "<title>Fixture team</title><h1>Sample project needs</h1><p>" +
     signal.replaceAll("&", "&amp;").replaceAll("<", "&lt;") + "</p>";
@@ -148,7 +148,7 @@ function recordMilestones(w: Workspace, run: Run, references: Set<string>, initi
   });
 }
 
-// spec/engine/index.md, "Story: Review one exact action before release"
+// spec/engine/index.md, "Story: Review an action before release"
 async function perform(dir: string, browser: Awaited<ReturnType<typeof openRehearsal>>, motion: Motion, row: Script) {
   const path = join(dir, motion);
   mkdirSync(path, { mode: 0o700 });

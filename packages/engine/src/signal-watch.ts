@@ -1,4 +1,4 @@
-// spec/engine/index.md, "Story: Research markets and search visibility"
+// spec/engine/index.md, "Story: Research markets"
 // spec/engine/index.md, "Compare dated first-party signals before proposing further research"
 import { Schema as S } from "effect";
 import { freshObservation, marketEvidence, signalFinding, signalResearch } from "../gen/engine.ts";

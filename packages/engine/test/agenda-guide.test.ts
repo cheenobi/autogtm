@@ -1,6 +1,6 @@
 // spec/engine/index.md, "Story: Coordinate parallel agents"
-// spec/engine/index.md, "Story: Qualify a job, recruiting mandate or compute deal"
-// spec/engine/index.md, "Story: Prepare a paced campaign from sourced agent work"
+// spec/engine/index.md, "Story: Qualify a deal"
+// spec/engine/index.md, "Story: Prepare campaign drafts"
 import { Schema as S } from "effect";
 import { expect, onTestFinished, test } from "vitest";
 import { agenda } from "../src/agenda.ts";

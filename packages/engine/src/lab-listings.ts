@@ -1,2 +1,2 @@
-// spec/engine/index.md, "Story: Test the marketing plan without provider credits"
+// spec/engine/index.md, "Story: Rehearse the plan offline"
 export { booking, eventCard, mailFolder, workspaceExamples } from "../../../emulators/.shared/gtm/web/lab-listings.ts";

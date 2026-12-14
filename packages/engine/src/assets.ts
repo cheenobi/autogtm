@@ -1,5 +1,5 @@
-// spec/engine/index.md, "Story: Produce and track marketing videos"
-// spec/engine/marketingPolicy.md, "Story: Enforce brand isolation, video QA gates, BD kit verification, bandit reallocation bounds, and k-anonymous demand reporting"
+// spec/engine/index.md, "Story: Produce videos"
+// spec/engine/marketingPolicy.md, "Story: Keep brands, videos and reports safe"
 import { videoPublication } from "../gen/engine.ts";
 import { createHash } from "node:crypto";
 import { closeSync, constants, fstatSync, openSync, readFileSync } from "node:fs";

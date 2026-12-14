@@ -1,4 +1,4 @@
-// spec/engine/index.md, "Story: Research markets and search visibility"
+// spec/engine/index.md, "Story: Research markets"
 import { createHash } from "node:crypto";
 import { Schema as S } from "effect";
 import { consoleValue } from "../gen/engine.ts";

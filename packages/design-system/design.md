@@ -10,14 +10,20 @@ One accent on quiet neutrals. Color carries meaning; position and weight carry h
   outlined button): it and the focus `ring` stand at least 3:1 off `background` and `card` in both
   themes (WCAG 1.4.11).
 - **Meaning.** `primary` is the one accent: the main action, links, the focus `ring`. `destructive`,
-  `ok`, `warn` and `info` are states, never decoration.
-- **Shape.** One `radius`; `rounded-sm`, `-md`, `-lg` and `-xl` derive from it. Three shadows, by elevation.
+  `ok`, `warn` and `info` are states, never decoration; `ok-wash`, `warn-wash` and `destructive-wash` are
+  their pill fills.
+- **Shape.** One `radius`; `rounded-sm`, `-md`, `-lg` and `-xl` derive from it. `rounded-panel` is a page
+  panel. Three shadows, by elevation.
 - **Motion.** `fast` for hover and press, `base` for most changes, `slow` for entering and leaving.
 - **Dark.** Follows the system; a `.dark` or `.light` class on an ancestor overrides it.
 
 Name a value by its token (`bg-primary`, `var(--primary)`), never by its value. Where a literal color
 is unavoidable, such as a chart series or third-party markup, say why on the line above:
 `// eslint-disable-next-line design-system/no-literal-colors -- chart series`.
+
+Pages rendered without Tailwind (every `prototype/*.html` and the reports built from them) open with
+`generated/tokens.css` and the shared rules in `packages/engine/src/html-kit.ts`; `pnpm prototypes`
+rewrites that first `<style>` after a token change.
 
 ## Changing it
 
@@ -58,10 +64,14 @@ this prose into tokens. To change the design, describe it, and have the change w
 | `ok` | oklch(0.527 0.137 150.1) | oklch(0.8 0.182 151.7) |
 | `warn` | oklch(0.555 0.146 49) | oklch(0.837 0.164 84.4) |
 | `info` | oklch(0.5 0.13 255) | oklch(0.82 0.09 253) |
+| `ok-wash` | oklch(0.96 0.02 159.8) | oklch(0.26 0.04 150.1) |
+| `warn-wash` | oklch(0.978 0.022 83.3) | oklch(0.27 0.04 70) |
+| `destructive-wash` | oklch(0.956 0.019 21.6) | oklch(0.26 0.05 25) |
 
 | Token | Value |
 | --- | --- |
 | `radius` | 0.5rem |
+| `rounded.panel` | 1rem |
 | `font.sans` | ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, sans-serif |
 | `font.mono` | ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, monospace |
 | `shadow.sm` | 0 1px 2px oklch(0 0 0 / 0.08) |

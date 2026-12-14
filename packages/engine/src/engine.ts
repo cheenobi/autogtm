@@ -26,8 +26,8 @@ import { advance, forgetQualifications, listOpportunities, qualify, stageSource 
 const key = S.Struct({ id });
 const withEvidence = S.Struct({ id, evidence: text });
 
-// spec/engine/index.md, "Story: Plan a launch from product evidence"
-// spec/engine/index.md, "Story: Research markets and search visibility"
+// spec/engine/index.md, "Story: Plan a launch"
+// spec/engine/index.md, "Story: Research markets"
 export function validResearchUrl(raw: string) {
   return S.is(researchUrl)(raw) && S.is(researchUrl)(publicUrl(raw)?.href);
 }
@@ -37,7 +37,7 @@ export class Workspace {
   readonly simulated: boolean;
   readonly meta: ReturnType<typeof this.metadata>;
 
-  // spec/engine/index.md, "Story: Research markets and search visibility"
+  // spec/engine/index.md, "Story: Research markets"
   static readonly withResearchBrowser = withResearchBrowser;
   readonly researchBrowser?: ResearchBrowser;
 
@@ -96,7 +96,7 @@ export class Workspace {
     return tables;
   }
 
-  // spec/engine/index.md, "Story: Enrich a selected professional through Apollo"
+  // spec/engine/index.md, "Story: Enrich a contact"
   apollo(productId: string) {
     return enrichment(this.store, this.tables(productId), productId, this.simulated, () => this.now());
   }
@@ -109,7 +109,7 @@ export class Workspace {
     }
   }
 
-  // spec/engine/index.md, "Story: Research markets and search visibility"
+  // spec/engine/index.md, "Story: Research markets"
   async research(productId: string, value: unknown) {
     const tables = this.tables(productId);
     const input = parse(S.Union([S.Struct({ intent:S.Literal("public-read"), urls: S.mutable(S.Array(researchUrl)).check(S.isMinLength(1), S.isMaxLength(20)) }),
@@ -192,7 +192,7 @@ export class Workspace {
           return result;
         }
         case "brief-history": return tables.revisions.list();
-        // spec/engine/index.md, "Story: Research markets and search visibility"
+        // spec/engine/index.md, "Story: Research markets"
         case "research-review": return researchReview(tables, productId, value, at);
         case "research-history": {
           const { url } = parse(S.Struct({ url: researchUrl }), value);
@@ -212,7 +212,7 @@ export class Workspace {
           return tables.products.put(productId, { ...product, version }, at, "plan reviewed");
         }
         // spec/engine/index.md, "Story: Coordinate parallel agents"
-        // spec/engine/index.md, "Story: Prepare a paced campaign from sourced agent work"
+        // spec/engine/index.md, "Story: Prepare campaign drafts"
         case "chat-review": return chatReview(this, productId, value);
         case "assistant-offer": return assistantCampaigns(this,productId).offer(value);
         case "assistant-withdraw": return assistantCampaigns(this,productId).withdraw(value);
@@ -222,14 +222,14 @@ export class Workspace {
           const input = parse(S.Struct({ taskId: id, token: id, report: S.Json }), value);
           return queue(tables, productId, at).report(input.taskId, input.token, input.report);
         }
-        // spec/engine/index.md, "Story: Freeze operations and separate product accounts"
+        // spec/engine/index.md, "Story: Freeze and isolate products"
         case "lockdown": case "unlock": {
           const input = parse(S.Struct({ reason:text, reviewer:label }), value);
           return tables.control.put("lockdown", { locked:command === "lockdown", reviewer:input.reviewer, at,
             reasonDigest:fingerprint(input.reason) }, at, command);
         }
         case "account": return enroll(tables, productId, value, at);
-        // spec/engine/index.md, "Story: Lease a healthy account and resolve takeover"
+        // spec/engine/index.md, "Story: Lease a healthy account"
         case "challenge": case "resolve": {
           const input = parse(withEvidence, value);
           const account = tables.accounts.get(input.id);
@@ -239,7 +239,7 @@ export class Workspace {
             command + " " + fingerprint(input.evidence));
         }
         case "lease": return lease(tables, productId, value, at);
-        // spec/engine/index.md, "Story: Qualify companies and manage introductions"
+        // spec/engine/index.md, "Story: Qualify companies and introductions"
         case "contact": return addContact(tables, productId, value, at);
         case "contact-review": return reviewContact(tables,productId,value,at);
         case "contacts": {
@@ -283,7 +283,7 @@ export class Workspace {
           this.purge(at, { productId, segment: contact.segment });
           return { erased: true };
         }
-        // spec/engine/index.md, "Story: Qualify a job, recruiting mandate or compute deal"
+        // spec/engine/index.md, "Story: Qualify a deal"
         case "opportunity": return qualify(tables, productId, value, at);
         case "opportunity-history": {
           const { id } = parse(key, value);
@@ -304,10 +304,10 @@ export class Workspace {
         case "action": return tables.actions.get(parse(key, value).id);
         case "approve": return approve(tables, value, at);
         case "reconcile": return settle(tables, value, at);
-        // spec/engine/index.md, "Story: Attribute responses and honor opt-outs"
-        // spec/engine/index.md, "Story: Publish reviewed social content and reconcile delivery"
+        // spec/engine/index.md, "Story: Attribute replies and honor opt-outs"
+        // spec/engine/index.md, "Story: Publish social posts"
         case "social-triage": return socialTriage(this, productId, value);
-        // spec/engine/index.md, "Story: Attribute responses and honor opt-outs"
+        // spec/engine/index.md, "Story: Attribute replies and honor opt-outs"
         case "reply": case "stop": {
           const result = command === "reply" ? receive(tables, value, at) : stopContact(tables, value, at);
           this.purge(at);

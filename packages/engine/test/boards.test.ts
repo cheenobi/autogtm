@@ -1,4 +1,4 @@
-// spec/engine/index.md, "Story: Discover open roles on a public job board"
+// spec/engine/index.md, "Story: Find open roles"
 import { createHash } from "node:crypto";
 import { createEmulatorControlClient } from "vibestack/emulate";
 import { expect, onTestFinished, test } from "vitest";

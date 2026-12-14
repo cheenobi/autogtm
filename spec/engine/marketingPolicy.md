@@ -1,14 +1,17 @@
-# Marketing policy
+# Campaign policy
 
-Pure campaign authorization, age eligibility, proof verification, anti-fraud payout caps, BD deal bounds, bandit arm eligibility, agent subscription quota, consent fence, local-device Gmail safety, brand isolation, short-form video QA, and k-anonymous reporting rules shared by the AutoGTM engine. Callers read campaign ledgers, proof verification metadata, anti-fraud registries, BD deal state, bandit telemetry, agent session health, local Gmail runtime state, video QA lint output, and contact consent records, then pass explicit integers, variants, and booleans to these rules.
+Rules for spend, payouts, deals, contact safety, local Gmail, brands, video
+and reporting. Callers read ledgers, proofs, registries and telemetry and pass
+explicit values.
 
-## Story: Hire and pay only verified adult participants within campaign limits
+## Story: Pay verified participants
 
-> As a campaign operator, I want marketing spend and payouts to stay inside configured caps, require adult age and verified proof for human work, and keep `slop.cash` disabled until approved.
+> As a campaign operator, I want spend inside its caps and payouts only for
+> verified work by adults, with `slop.cash` off until approved.
 
-### Only verified adults aged 18 through 120 may participate in paid marketing tasks
+### Paid participants are aged 18 to 120
 
-A marketing participant must have a known age between 18 and 120 years inclusive. Missing, minor, or out-of-range ages fail closed and cannot be hired or paid.
+Any other age cannot be hired or paid.
 
 ```quint
 pure val marketingAdultAge: int = 18
@@ -18,9 +21,10 @@ pure def adultParticipantAge(age: int): bool =
   age >= marketingAdultAge and age <= marketingMaxAge
 ```
 
-### Campaign spend obeys per-task, daily, monthly, billing, lockdown, and slop.cash gates
+### Spend stays within its per-task, daily and monthly caps
 
-Authorizing spend requires a positive amount at or below the per-task cap, non-negative prior spend, and cumulative daily and monthly spend at or below their respective caps. Tier 3 (paid API) and Tier 4 (paid human) executions require `billingArmed` to be true and `lockdown` to be false. Requests using `slop.cash` are refused whenever `slopCashEnabled` is false.
+The amount is positive. Tiers 3 and 4 also need billing armed and lockdown
+off. Paying through `slop.cash` needs it enabled.
 
 ```quint
 pure def canAuthorizeSpend(
@@ -104,9 +108,9 @@ pure def lawLockdownBlocksTier3And4(
   ))
 ```
 
-### Only open-source developer bounties may use the slop.cash payout rail
+### Only open-source developer bounties use slop.cash
 
-The `slop.cash` rail is restricted strictly to `oss_dev_bounty` tasks. Consumer street-team, event-activation, creator-video, and agency tasks never authorize on `slop.cash` even when `slopCashEnabled` is true.
+Other tasks never pay through it, even when it is enabled.
 
 ```quint
 pure def isOssDevBounty(taskKindIsOssDev: bool): bool =
@@ -149,9 +153,10 @@ pure def lawConsumerTaskNeverUsesSlopCash(
   ))
 ```
 
-### Human street-team and creator payouts require complete proof and verified adult status
+### Paid human work needs complete proof from an adult in good standing
 
-A submitted proof is approved only when it carries an evidence URL, FTC disclosure, valid geolocation and time window, verified signups or completed shift evidence, a verified adult worker aged 18 through 120, and a non-banned worker.
+Proof carries an evidence URL, an FTC disclosure, a valid place and time, and
+verified signups or a completed shift. The worker is an adult and not banned.
 
 ```quint
 pure def canApproveProof(
@@ -198,9 +203,10 @@ pure def lawProofRequiresEvidenceAndAdult(
   )
 ```
 
-### Creator video proofs also require signed commercial likeness releases
+### A proof that needs a likeness release is approved only with one
 
-Whenever a proof requires commercial likeness releases (such as NY Civil Rights Law sections 50-51 street-interview videos), `hasRelease` must be true before proof approval succeeds.
+For example, a street-interview video under NY Civil Rights Law sections
+50–51.
 
 ```quint
 pure def likenessReleaseOk(needsRelease: bool, hasRelease: bool): bool =
@@ -233,13 +239,17 @@ pure def lawCreatorProofRequiresLikenessRelease(
   ))
 ```
 
-## Story: Enforce anti-fraud payout caps, BD deal bounds, and bandit eligibility
+## Story: Cap payouts and deals
 
-> As a campaign operator, I want referral bonuses, contractor payouts, venue deals, and bandit budget arms to stay inside hard anti-fraud, tax, verification, and safety thresholds.
+> As a campaign operator, I want bonuses, payouts, venue deals and bandit arms
+> held inside anti-fraud, tax and safety limits.
 
-### Anti-fraud payout checks block VoIP, cap prepaid/MVNO and lifetime consumer bonuses, enforce W-9 over $500, and block duplicates or quarantined clusters
+### Payouts pass anti-fraud, carrier, lifetime and tax limits
 
-An anti-fraud payout check requires `tier >= 2` (blocking Tier-0 signup and Tier-1 phone-verified-only cash payouts), a positive payout amount, non-negative prior lifetime and annual totals, a non-VoIP phone line, at most 200 cents ($2) for prepaid or MVNO carriers, at most 2,000 cents ($20) cumulative lifetime consumer referral bonus for tiers below 4, a verified W-9 whenever cumulative annual worker payouts exceed 50,000 cents ($500), no duplicate media hash, and no Sybil cluster quarantine.
+A payout needs vesting tier 2 or more, a positive amount and a non-VoIP line.
+Prepaid and MVNO lines get at most $2. Below tier 4, lifetime bonuses stay
+within $20. Annual payouts over $500 need a W-9. Duplicate media and
+quarantined clusters are refused.
 
 ```quint
 pure val minPayableVestingTier: int = 2
@@ -357,9 +367,9 @@ pure def lawDuplicateOrQuarantinedBlocked(
   ))
 ```
 
-### Automated BD venue deals stay inside venue budget bounds and require phone callback and signed contract
+### A venue deal stays within budget and needs a phone callback and a signed contract
 
-A BD venue deal passes autonomous approval only when `offeredCents` and `maxVenueCents` are non-negative, `offeredCents <= maxVenueCents`, the venue business phone callback succeeded, and the clickwrap contract is signed.
+The offer is between zero and the venue maximum.
 
 ```quint
 pure def bdDealWithinBounds(
@@ -388,12 +398,16 @@ pure def lawBdDealRequiresBoundsCallbackAndContract(
   )
 ```
 
-### Bandit arms stay eligible only within CPA and STOP-rate ceilings
+### A bandit arm stays within its CPA and STOP-rate ceilings
 
-A bandit allocation arm remains eligible for spend only when its observed CPA is non-negative and at or below `maxCpaCents`, and its STOP rate in basis points is non-negative and at or below `maxStopRateBps` (default 500 bps = 5%).
+The default STOP ceiling is 500 bps (5%). The CPA ceiling is 4,500 cents in
+Q1–Q2, 3,500 in Q3–Q4 and 2,500 from Q5; without a phase it is the arm's
+target times its multiplier, rounded to cents.
 
 ```quint
 pure val banditMaxStopRateBps: int = 500
+pure val banditQ1Q2MaxCpaCents: int = 4500
+pure val banditSteadyStateMaxCpaCents: int = 2500
 
 pure def banditArmEligible(
   cpaCents: int,
@@ -419,16 +433,14 @@ pure def lawBanditKillsHighCpaOrStopRate(
   ))
 ```
 
-### Campaigns and arms compare the exact STOP rate with the ceiling
+### The STOP rate is compared exactly with its ceiling
 
-After the sampling guard allows a decision, a STOP spike occurs when the share of contacted people or arm exposures with STOP exceeds the configured ceiling. Equality stays within the ceiling. Compare the counts before rounding the displayed rate. A bandit arm must reach the configured sample size before a STOP-rate halt. The default is 200 delivered contacts (`banditMinStopSamples`). The arm can halt earlier if the Wilson lower confidence bound exceeds the ceiling.
-
-When the policy selects a cost per acquisition phase, the ceiling is 4,500 cents in Q1–Q2, 3,500 cents in Q3–Q4 and 2,500 cents from Q5 onward. Without a phase, use the arm’s target cost times the configured multiplier, rounded to cents.
+Counts are compared before rounding, and equality stays within the ceiling. An
+arm halts only after 200 contacts, or earlier when the Wilson lower bound
+exceeds the ceiling.
 
 ```quint
 pure val banditMinStopSamples: int = 200
-pure val banditQ1Q2MaxCpaCents: int = 4500
-pure val banditSteadyStateMaxCpaCents: int = 2500
 
 pure def stopRateExceedsCeiling(contactedCount: int, stoppedCount: int, maxStopRateBps: int): bool =
   contactedCount > 0 and stoppedCount * 10000 > contactedCount * maxStopRateBps
@@ -464,13 +476,15 @@ pure def lawSmallSampleNoiseDoesNotTriggerBanditStopKill(
     not(banditStopKillTriggered(contactedCount, stoppedCount, maxStopRateBps, banditMinStopSamples, false))
 ```
 
-## Story: Enforce agent subscription caps and the global STOP fence
+## Story: Stop agents and outreach on STOP
 
-> As a contact or operator, I want subscription-connected agents and outreach channels to obey daily quotas, lockdown mode, and STOP opt-outs without exception.
+> As an operator, I want agents and outreach to stop on STOP, lockdown or a
+> spent daily quota.
 
-### Agent turns and direct outreach stop immediately on STOP, ban, lockdown, or cap exhaustion
+### Agents and outreach stop on STOP, ban, lockdown or a spent quota
 
-An agent turn may dispatch only when the agent is not paused, not rate-limited, has a healthy session, has remaining daily turn quota (`0 <= turnsToday < dailyTurnCap`), the target contact is not STOPped, and lockdown is off. Direct outreach may send only when the contact is neither STOPped nor banned, lockdown is off, and daily outreach volume remains below its cap.
+An agent turn also needs the agent unpaused, not rate-limited and with a
+healthy session. Outreach never reaches a banned contact.
 
 ```quint
 pure def canDispatchAgentTurn(
@@ -518,13 +532,14 @@ pure def lawStopFenceBlocksAgentAndOutreach(
     and not(canSendOutreach(true, targetBanned, lockdown, sentToday, dailyOutreachCap))
 ```
 
-## Story: Enforce daily LLM budgets, queue backpressure, and cross-surface contact hygiene
+## Story: Budget model use and contacts
 
-> As an operator, I want every marketing LLM call, paid intake wave, and outbound contact touch to stay inside daily token and cost ceilings, pause when platform review or outbound queues back up, and block minors, stopped or banned contacts, quiet-hours cold touches, and spam streaks.
+> As an operator, I want model calls, paid intake and contact touches held to
+> daily limits, paused under backlog and kept from unsafe contacts.
 
-### Daily LLM calls stay within token and cost ceilings
+### Model calls stay within daily token and cost caps
 
-A marketing LLM call may proceed only when prior daily tokens and estimated call tokens are non-negative, the daily token ceiling is positive, their sum stays at or below `dailyTokenCap`, prior daily cost and estimated call cost in microdollars are non-negative, the daily cost ceiling is positive, and their sum stays at or below `dailyCostCapMicros`.
+Both caps are positive. Cost is in microdollars.
 
 ```quint
 pure def llmBudgetWithinCaps(
@@ -569,9 +584,10 @@ pure def lawCostCapBlocksLlm(
   ))
 ```
 
-### Paid acquisition pauses when platform queues or messaging lines are under pressure
+### Paid intake pauses under queue pressure
 
-Paid intake pauses whenever a platform messaging line is restricted, any review item is overdue (`reviewOverdue > 0`), open review items reach or pass `reviewBacklogLimit`, or waiting outbound messages reach or pass `outboundBacklogLimit`.
+A restricted messaging line, an overdue review, or open reviews or waiting
+outbound messages at their limit pause it.
 
 ```quint
 pure def queuePressurePaused(
@@ -609,9 +625,11 @@ pure def lawOverdueReviewPausesPaid(
   )
 ```
 
-### Cross-surface contact safety and cooldowns block minors, opt-outs, bans, quiet hours, and spam streaks
+### Minors, opt-outs and bans are never contacted, and cold touches cool down
 
-A person may be contacted by marketing only when they are not stopped, not banned, not a known minor (`isKnownMinor == false`), and lockdown is off. Cold outreach also requires non-quiet hours, at least 14 days since the prior cold touch (`coldCooldownDays`), fewer than 2 cold touches in 30 days (`maxColdTouches30d`), and fewer than 2 unanswered cold touches (`maxUnansweredCold`). Operational follow-ups require fewer than 3 touches today (`maxOpTouchesPerDay`).
+Lockdown blocks all contact. A cold touch is refused in quiet hours and needs
+14 days since the last one, fewer than 2 in 30 days and fewer than 2
+unanswered. Follow-ups stop at 3 a day.
 
 ```quint
 pure val coldCooldownDays: int = 14
@@ -686,13 +704,15 @@ pure def lawUnansweredStreakStopsCold(
   ))
 ```
 
-## Story: Gate Apollo enrichment credits, 10-platform outreach risk, and out-of-network quality intake
+## Story: Gate enrichment and outreach risk
 
-> As an operator, I want Apollo enrichment credits to respect daily and monthly caps and contact safety, every platform touch to fail closed on high report risk or unsolicited links, and out-of-network candidates to receive at most one warm Network invite only after verified adult age, high quality, delivered value, and healthy queue pressure.
+> As an operator, I want enrichment credits capped, risky platform touches
+> refused, and out-of-network candidates invited at most once.
 
-### Apollo enrichment credits obey daily and monthly caps, billing arming, lockdown, suppression, and adult-only safety
+### Apollo credits stay within caps and contact safety
 
-Zero-credit search calls proceed whenever lockdown, suppression, and known-minor flags are all false. Paid credit requests (`requestedCredits > 0`) additionally require `billingArmed` to be true and cumulative daily and monthly credits to remain within `dailyCreditCap` and `monthlyCreditCap`.
+Lockdown, suppression and known minors block every call. Paid credits also
+need billing armed and stay within the daily and monthly caps.
 
 ```quint
 pure val maxPlatformReportRisk: int = 24
@@ -750,9 +770,10 @@ pure def lawApolloCreditsRespectCapsAndSafety(
   )
 ```
 
-### Platform outreach fails closed on suspended channels, high report risk, or unsolicited links on link-free platforms
+### A platform touch refuses suspended channels, report risk above 24 and unsolicited links
 
-Dispatching a platform touch requires an active non-suspended channel, passed contact safety and cooldown checks, remaining daily quota (`0 <= sentToday < effectiveDailyCap`), report risk within `0..24` (`maxPlatformReportRisk`), and zero unsolicited URLs when the platform requires link-free messaging.
+It also needs a safe contact, an allowed cooldown and quota left today. Links
+are refused only on link-free platforms.
 
 ```quint
 pure def canDispatchPlatformTouch(
@@ -792,9 +813,10 @@ pure def lawHighReportRiskOrSuspendedBlocked(
     ))
 ```
 
-### Out-of-network quality intake invites verified high-signal adults at most once after delivering value
+### An out-of-network candidate is invited once, after value and a positive signal
 
-Promoting an out-of-network candidate into a warm Network invite requires verified adult age (`18..120`), quality score between `70` and `100` inclusive (`minIntakeQualityScore`), prior concrete value delivery, an explicit positive signal, clean contact safety, no platform queue backpressure pause, and zero prior invites.
+The candidate is an adult scoring 70 to 100 with a safe contact, and intake is
+not paused.
 
 ```quint
 pure def canPromoteOutOfNetworkCandidate(
@@ -884,15 +906,19 @@ pure val qualityScoreValues = Set(-1, 40, 69, 70, 95, 101)
 pure val priorInviteCountValues = Set(-1, 0, 1, 2)
 ```
 
-## Story: Send and review local-device Gmail outreach safely
+## Story: Send Gmail from a device
 
-> As an operator sending and reviewing emails through my signed-in local Chrome Gmail session, I want operator-reviewed operational drafts and direct local Gmail sends to obey progressive daily warm-up caps, takeover and allowlist fail-closed gates, and safe inbound poll classification so self-sends, quoted footers, and personal newsletters never trigger false STOP suppressions.
+> As an operator, I want local Gmail drafts reviewed, sends warmed up and
+> capped, and my own mail never mistaken for a STOP.
 
-### An operator can review an expected operational email in local Gmail
+### An operator reviews each expected email before local Gmail sends it
 
-The operator confirms that one recipient expects the operational or transactional message. The engine records the selected contact's email address and checks it again before it opens the draft. Existing contact, leak, campaign, and send limits apply. Batch dispatch processes no Gmail review states.
-
-The operator claims one pending draft. A verified compose window moves the claim to review. An uncertain handoff requires the operator to check Gmail and discard any partial draft before retrying. An interrupted claim has a five-minute recovery window. A recorded send requires the operator to confirm sending the reviewed draft. Only that transition records a contact touch. Discarding closes the review.
+Only outbound email the recipient expects qualifies. Claiming a pending draft
+opens it. A verified compose window moves it to review; otherwise the
+opening may become uncertain. An interrupted opening returns to pending after five
+minutes. An uncertain draft can be retried or discarded only after its
+partial draft is discarded. A pending or reviewed draft can be discarded.
+Only a reviewed draft the operator confirms is sent.
 
 ```quint
 type GmailReviewState =
@@ -951,9 +977,10 @@ pure def lawUncertainDraftRequiresDiscardBeforeRetry(
   ))
 ```
 
-### Local-device Gmail warm-up caps ramp monotonically from 5 to 50 sends per day
+### Gmail warm-up caps rise from 5 to 50 sends a day
 
-Direct local-device Gmail sends follow a monotone progressive warm-up ramp: 5 sends per day on days 1 through 3, 15 on days 4 through 7, 30 on days 8 through 14, and at most 50 sends per day (`gmailWarmupHardCap`) from day 15 onward. An optional positive operator override may tighten the cap, but never raise it above the staged warm-up cap or 50 sends per day.
+5 a day through day 3, 15 through day 7, 30 through day 14 and 50 after. A
+positive override can only lower the cap.
 
 ```quint
 pure val gmailWarmupHardCap: int = 50
@@ -978,9 +1005,11 @@ pure def lawGmailWarmupBoundedByHardCap(gmailWarmupDay: int, maxCapOverride: int
   cap > 0 and cap <= gmailWarmupHardCap
 ```
 
-### Direct local Gmail sends fail closed on takeover, unconfigured session, allowlist miss, or cap exhaustion
+### Local Gmail stops on takeover, a missing account, an allowlist miss or a spent cap
 
-Opening a local Gmail draft or executing a live send requires a configured sender account, no active human-takeover halt (`needsTakeover == false`), clean contact safety, a passing LeakGuard check, and non-negative daily send counters. Live sends (`isSendMode == true`) additionally require `sendEnabled == true`, remaining daily warm-up quota (`gmailSentToday < gmailDailyCap`), and allowlist membership whenever `allowlistOnly` is true.
+A draft or send needs a configured account, no takeover, a safe contact and a
+passing leak check. A send also needs sending enabled, quota left today and,
+under allowlist-only, a listed recipient.
 
 ```quint
 pure def canDispatchLocalGmail(
@@ -1057,9 +1086,9 @@ pure def lawLocalGmailCapBlocksSend(
   ))
 ```
 
-### Local Gmail inbox polling isolates self-sends, automated newsletters, and untracked senders from STOP suppression
+### An inbox message suppresses a contact only on a bounce or a tracked person's STOP or minor signal
 
-An inbound Gmail poll item triggers a contact suppression only when it is a delivery bounce, or when a tracked external human contact (neither self-authored nor an automated bulk newsletter sender) replies with an opt-out keyword or minor signal. Self-sent test emails containing CAN-SPAM footers, personal newsletters, and untracked inbox threads never record a suppression.
+Self-sent mail, bulk newsletters and untracked senders never suppress.
 
 ```quint
 pure def shouldSuppressFromGmailPoll(
@@ -1102,13 +1131,16 @@ pure def lawUntrackedPersonalEmailNeverTriggersSuppression(
   not(shouldSuppressFromGmailPoll(false, isSelfAuthor, isBulkNewsletter, false, hasStopKeyword, hasMinorSignal))
 ```
 
-## Story: Enforce brand isolation, video QA gates, BD kit verification, bandit reallocation bounds, and k-anonymous demand reporting
+## Story: Keep brands, videos and reports safe
 
-> As a platform operator, I want strict brand isolation between `slop.date` and `peon.biz`, mandatory safety lint and QA approval before publishing short-form videos, DTMF phone callback verification before shipping BD kits or activating venues, bounded bandit weight shifts and Day-15 agency reallocation, and k-anonymous (`k >= 5`) adult-only supply and demand reporting.
+> As a platform operator, I want brands kept apart, videos checked before
+> publishing, venues verified, allocation shifts bounded, reports
+> k-anonymous and Craigslist read-only.
 
-### Brand isolation keeps slop.date and peon.biz strictly air-gapped
+### slop.date and peon.biz never mix
 
-Marketing campaigns, videos, and desire-lane cross-promotions never mix `slop.date` dating signals with `peon.biz` work signals.
+No campaign, video or cross-promotion carries one brand's signals to the
+other.
 
 ```quint
 type MarketingBrand = BrandSlop | BrandPeon | BrandFriends | BrandNtwrk
@@ -1125,9 +1157,11 @@ pure def lawSlopAndPeonStrictlyIsolated(
     not(brandsCompatibleForCampaign(sourceBrand, targetBrand))
 ```
 
-### Short-form video stage transitions require safety lint before voice render and both safety lint and QA approval before publish
+### A video passes safety lint before voice and QA before publishing
 
-Short-form video assets advance along the allowed stage graph only. Moving into voice rendering requires a passing safety and brand-isolation lint check (`safetyLintPass == true`). Publishing requires both `safetyLintPass == true` and explicit QA approval (`qaApproved == true`) from the QA stage. Killed assets are terminal and never re-enter any stage.
+A video moves trend → script → voice → QA → published → measured. QA may
+send it back to script, and any stage may kill it; killed is final. Voice
+needs safety lint, and publishing needs both safety lint and QA approval.
 
 ```quint
 type VideoStage =
@@ -1172,9 +1206,9 @@ pure def lawVideoKilledIsTerminal(
   not(canTransitionVideoStage(VideoKilled, toStage, safetyLintPass, qaApproved))
 ```
 
-### BD physical kit shipping and live venue activation require DTMF callback verification, signed contract, and contact safety
+### A venue kit or go-live needs a DTMF callback, a signed contract and a safe contact
 
-Shipping a physical QR kit or marking a BD venue live requires the venue offer to stay within bounds, a verified DTMF business phone callback, a signed clickwrap contract, and clean contact safety.
+The offer also stays within the venue budget.
 
 ```quint
 pure def canShipBdKitOrGoLive(
@@ -1198,9 +1232,11 @@ pure def lawBdKitRequiresDtmfAndContract(
     not(canShipBdKitOrGoLive(offeredCents, maxVenueCents, dtmfCallbackVerified, contractSigned, contactSafe))
 ```
 
-### Bandit weight shifts stay within maxStepDeltaBps and Day-15 agency reserve unlocks when no-show rate stays at or below 15 percent
+### Bandit weights shift within a step limit, and the agency reserve unlocks from day 15 with few no-shows
 
-Single-period bandit allocation weight adjustments stay inside `0..10000` bps and never change by more than `maxStepDeltaBps` (default 2,000 bps = 20 percentage points). Before day 15 of a campaign, a live agency reserve stays locked. From day 15 onward, the agency reserve stays locked only when direct street-team no-show rate exceeds 1,500 bps (15 percent).
+Weights stay within 0 to 10,000 bps and move at most the step limit, 2,000 bps
+by default. A live agency reserve stays locked before day 15, and after it
+while street-team no-shows exceed 15%.
 
 ```quint
 pure val banditMaxStepDeltaBps: int = 2000
@@ -1245,9 +1281,7 @@ pure def lawDay15ReleasesAgencyReserveWhenNoShowLow(
     not(shouldLockAgencyReserve(dayOfCampaign, directNoShowBps, agencyArmAlive))
 ```
 
-### Supply and demand cells require at least k = 5 adult members before reporting
-
-Aggregate supply and demand buckets exported from the platform bridge suppress any cell containing fewer than 5 adult members (`supplyDemandKFloor`) or any minor.
+### A supply or demand cell is reported only with at least 5 adults and no minors
 
 ```quint
 pure val supplyDemandKFloor: int = 5
@@ -1260,9 +1294,9 @@ pure def lawSmallOrMinorCellSuppressed(adultCount: int, includesMinor: bool): bo
     not(supplyDemandCellReportable(adultCount, includesMinor))
 ```
 
-### Craigslist stays read-only with zero automated outbound messaging
+### Craigslist gets no automated outbound
 
-Craigslist is used strictly for read-only discovery and operator-prepared manual job-post packets. Automated outbound replies, emails, or scraped-contact outreach on Craigslist are never allowed (`craigslistOutboundAllowed`).
+It is for reading and manual job posts only.
 
 ```quint
 pure def craigslistOutboundAllowed(isCraigslistChannel: bool, isAutomatedOutbound: bool): bool =

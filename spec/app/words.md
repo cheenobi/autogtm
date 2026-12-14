@@ -1,6 +1,6 @@
 # Words
 
-What a page can say, for the specs of any page that says it.
+What a page can say.
 
 ## Story: Say something
 

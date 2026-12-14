@@ -1,5 +1,5 @@
-// spec/engine/index.md, "Story: Publish reviewed social content and reconcile delivery"
-// spec/engine/index.md, "Story: Attribute responses and honor opt-outs"
+// spec/engine/index.md, "Story: Publish social posts"
+// spec/engine/index.md, "Story: Attribute replies and honor opt-outs"
 import { createServer, type RequestListener } from "node:http";
 import { expect, it } from "vitest";
 import { instagramAccount, instagramComments, youtubeChannels, youtubeComments } from "../../../emulators/.shared/gtm/fixtures/provider-responses.ts";
@@ -21,7 +21,7 @@ async function serve(listener: RequestListener) {
   return { origin: "http://127.0.0.1:" + address.port, close };
 }
 
-// spec/engine/index.md, "Story: Publish reviewed social content and reconcile delivery"
+// spec/engine/index.md, "Story: Publish social posts"
 it("keeps lost or ambiguous Instagram acknowledgements uncertain without redirects, retries or leaked details", async () => {
   const accountId = socialExamples.instagram.accountId;
   const post: CommunityPost = { channel: "instagram", accountId, receipt: "710", state: "confirmed" };
@@ -71,8 +71,8 @@ it("keeps lost or ambiguous Instagram acknowledgements uncertain without redirec
   }
 });
 
-// spec/engine/index.md, "Story: Attribute responses and honor opt-outs"
-// spec/engine/index.md, "Story: Publish reviewed social content and reconcile delivery"
+// spec/engine/index.md, "Story: Attribute replies and honor opt-outs"
+// spec/engine/index.md, "Story: Publish social posts"
 it("refuses mismatched YouTube ownership before send and checks the resulting author, parent, text and receipt", async () => {
   const accountId = socialExamples.youtube.accountId;
   const post: CommunityPost = { channel: "youtube", accountId, receipt: "workshop123", state: "confirmed" };

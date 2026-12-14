@@ -1,5 +1,5 @@
 // spec/engine/index.md, "Story: Coordinate parallel agents"
-// spec/engine/index.md, "Story: Prepare a paced campaign from sourced agent work"
+// spec/engine/index.md, "Story: Prepare campaign drafts"
 import { randomUUID } from "node:crypto";
 import { once } from "node:events";
 import { readFileSync } from "node:fs";
@@ -59,7 +59,7 @@ const request = S.Struct({
 });
 const versions = ["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"];
 
-// spec/engine/index.md, "Story: Plan a launch from product evidence"
+// spec/engine/index.md, "Story: Plan a launch"
 export function session(workspace: Workspace, productId: string, pin?: ReviewPin) {
   const review = pin === undefined ? undefined : reviewTools(workspace, productId, pin);
   const outreach = assistantCampaigns(workspace,productId);

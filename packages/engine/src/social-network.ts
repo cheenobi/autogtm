@@ -1,4 +1,4 @@
-// spec/engine/index.md, "Story: Publish reviewed social content and reconcile delivery"
+// spec/engine/index.md, "Story: Publish social posts"
 import { request as http, type IncomingMessage } from "node:http";
 import { request as https } from "node:https";
 import { Schema as S } from "effect";
@@ -45,7 +45,7 @@ export class SocialFailure extends Error {
   }
 }
 
-// spec/engine/index.md, "Story: Lease a healthy account and resolve takeover"
+// spec/engine/index.md, "Story: Lease a healthy account"
 export class SocialChallenge extends SocialFailure {
   constructor(flight?:SocialFlight) {
     super("takeover","Verify account access and resolve the provider challenge.");
@@ -111,7 +111,7 @@ async function decode<T>(response: IncomingMessage, schema: S.Decoder<T>): Promi
 type Session = { channel: SocialChannel; origin: string; local?: string; authorization: string; signal: AbortSignal; flight?:SocialFlight };
 type Request = { method?: string; headers?: Record<string, string>; body?: Uint8Array | string };
 
-// spec/engine/index.md, "Story: Freeze operations and separate product accounts"
+// spec/engine/index.md, "Story: Freeze and isolate products"
 async function send(session: Session, url: string, init: Request, authenticated = true) {
   const headers = { ...init.headers };
   if (authenticated) headers.authorization = session.authorization;

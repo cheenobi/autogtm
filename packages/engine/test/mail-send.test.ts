@@ -1,5 +1,5 @@
-// spec/engine/index.md, "Story: Review one exact action before release"
-// spec/engine/marketingPolicy.md, "Story: Send and review local-device Gmail outreach safely"
+// spec/engine/index.md, "Story: Review an action before release"
+// spec/engine/marketingPolicy.md, "Story: Send Gmail from a device"
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -55,7 +55,7 @@ async function setup(options: { basis?: string; reviewed?: boolean; scoped?: boo
   return { w, service, run, tables, send, recover, release, check, approval, account, draft };
 }
 
-// spec/engine/index.md, "Story: Attribute responses and honor opt-outs"
+// spec/engine/index.md, "Story: Attribute replies and honor opt-outs"
 test("checks an actual loopback Sent copy, preserves a replaced RFC ID, handles STOP and erases the binding", async () => {
   const { w, service, run, tables, send, recover } = await setup();
   service.fault = "rewrite";

@@ -1,5 +1,5 @@
 // spec/engine/index.md, "Story: Coordinate parallel agents"
-// spec/engine/index.md, "Story: Prepare a paced campaign from sourced agent work"
+// spec/engine/index.md, "Story: Prepare campaign drafts"
 import { randomUUID } from "node:crypto";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -289,7 +289,7 @@ test("withdrawal of sharing invalidates even a supplied claim whose evidence and
   expect(w.tables("field").actions.list()).toEqual([]);
 });
 
-// spec/engine/index.md, "Story: Freeze operations and separate product accounts"
+// spec/engine/index.md, "Story: Freeze and isolate products"
 test.each(["withdraw", "pause", "lockdown", "unlock", "expiry", "midnight", "stop", "forget", "account", "brief", "draft"])(
   "refuses new reads and pending feedback after %s", async change => {
     const { w, selection, run, review, brief, account } = fixture();

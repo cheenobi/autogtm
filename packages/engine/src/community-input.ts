@@ -1,5 +1,5 @@
-// spec/engine/index.md, "Story: Publish reviewed social content and reconcile delivery"
-// spec/engine/index.md, "Story: Attribute responses and honor opt-outs"
+// spec/engine/index.md, "Story: Publish social posts"
+// spec/engine/index.md, "Story: Attribute replies and honor opt-outs"
 import { Schema as S } from "effect";
 import type { CommunityClaim, CommunityPost, CommunityReplyInput, CommunityReserve, CommunityTransport } from "./community-types.ts";
 import { fingerprint, parse, requireThat } from "./ledger.ts";

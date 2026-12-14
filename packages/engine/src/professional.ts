@@ -1,4 +1,4 @@
-// spec/engine/index.md, "Story: Publish reviewed social content and reconcile delivery"
+// spec/engine/index.md, "Story: Publish social posts"
 import { createHash } from "node:crypto";
 import { request as http, type IncomingMessage } from "node:http";
 import { request as https } from "node:https";
@@ -101,7 +101,7 @@ async function bytes(response: IncomingMessage) {
   return Buffer.concat(chunks);
 }
 
-// spec/engine/index.md, "Story: Freeze operations and separate product accounts"
+// spec/engine/index.md, "Story: Freeze and isolate products"
 function connection(local?: string, flight?:SocialFlight) {
   const token = local ? "rehearsal-linkedin" : process.env.AUTOGTM_SOCIAL_LINKEDIN_TOKEN;
   if (!token || token.length > 8192 || !/^[A-Za-z0-9._~+/-]+=*$/.test(token) || (!local && token.startsWith("rehearsal-"))) {

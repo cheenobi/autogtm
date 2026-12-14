@@ -1,5 +1,5 @@
-// spec/engine/index.md, "Story: Attribute responses and honor opt-outs"
-// spec/engine/index.md, "Story: Publish reviewed social content and reconcile delivery"
+// spec/engine/index.md, "Story: Attribute replies and honor opt-outs"
+// spec/engine/index.md, "Story: Publish social posts"
 import { expect, it } from "vitest";
 import {
   communityReplyFingerprint, pullCommunity, replyCommunity, startCommunityEmulator,
@@ -28,7 +28,7 @@ function approval(fingerprint: string) {
   return { state: "reserved", fingerprint, suppressed: false, reviewedBy: "workshop owner" } as const;
 }
 
-// spec/engine/index.md, "Story: Attribute responses and honor opt-outs"
+// spec/engine/index.md, "Story: Attribute replies and honor opt-outs"
 it.each(channels)("pulls one bounded %s page, deduplicates revisions and never sends on ingestion", async channel => {
   const service = await startCommunityEmulator();
   try {
@@ -57,7 +57,7 @@ it.each(channels)("pulls one bounded %s page, deduplicates revisions and never s
   }
 });
 
-// spec/engine/index.md, "Story: Publish reviewed social content and reconcile delivery"
+// spec/engine/index.md, "Story: Publish social posts"
 it.each(channels)("releases one exact %s answer to the comment ID, including under contention", async channel => {
   const service = await startCommunityEmulator();
   try {
@@ -91,7 +91,7 @@ it.each(channels)("releases one exact %s answer to the comment ID, including und
   }
 });
 
-// spec/engine/index.md, "Story: Attribute responses and honor opt-outs"
+// spec/engine/index.md, "Story: Attribute replies and honor opt-outs"
 it.each(channels)("detects %s opt-outs even on a different comment by that author and rechecks before release", async channel => {
   const service = await startCommunityEmulator();
   try {
@@ -128,7 +128,7 @@ it.each(channels)("detects %s opt-outs even on a different comment by that autho
   }
 });
 
-// spec/engine/index.md, "Story: Publish reviewed social content and reconcile delivery"
+// spec/engine/index.md, "Story: Publish social posts"
 it.each(channels)("rejects unverified %s accounts, receipts, endpoints and out-of-bounds pulls", async channel => {
   const service = await startCommunityEmulator();
   try {
@@ -152,8 +152,8 @@ it.each(channels)("rejects unverified %s accounts, receipts, endpoints and out-o
   }
 });
 
-// spec/engine/index.md, "Story: Publish reviewed social content and reconcile delivery"
-// spec/engine/index.md, "Story: Attribute responses and honor opt-outs"
+// spec/engine/index.md, "Story: Publish social posts"
+// spec/engine/index.md, "Story: Attribute replies and honor opt-outs"
 it.each(channels)("requires exact %s review and fresh workspace clearance for a single public reply", async channel => {
   const service = await startCommunityEmulator();
   try {

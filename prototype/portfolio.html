@@ -2,295 +2,309 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'none'; style-src 'sha256-/eHOwkcQ3wANz4EnHXxBkb6QJPBctbyt34RI/jCX5t0='; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'none'; style-src 'sha256-tYelutDqRtFU6b8tnoTJnj4Y56OZjXKV7583SSrpBRg=' 'sha256-DlHyfPUbjI1mrQQQ6Fe1uinkhXM1qBhYtNMcwopbY2g='; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="format-detection" content="telephone=no,email=no,address=no">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Workspace overview · AutoGTM</title>
-<style>
-:root {
-  --background: #f6f7fb;
-  --card: #fff;
-  --foreground: #191b30;
-  --quiet: #62677e;
-  --border: #e3e5ee;
-  --primary: #5044d9;
-  --accent: #eeedff;
-  --gutter: clamp(1rem, 2.2vw, 1.75rem);
-  --space: clamp(1rem, 1.7vw, 1.375rem);
-  --radius: 1rem;
+<style>:root {
+  color-scheme: light;
+  --background: oklch(0.976 0.001 286.4);
+  --foreground: oklch(0.21 0.006 285.9);
+  --card: oklch(1 0 0);
+  --card-foreground: oklch(0.21 0.006 285.9);
+  --popover: oklch(1 0 0);
+  --popover-foreground: oklch(0.21 0.006 285.9);
+  --primary: oklch(0.511 0.23 277);
+  --primary-foreground: oklch(1 0 0);
+  --secondary: oklch(0.959 0.004 286.3);
+  --secondary-foreground: oklch(0.21 0.006 285.9);
+  --muted: oklch(0.959 0.004 286.3);
+  --muted-foreground: oklch(0.532 0.017 285.8);
+  --accent: oklch(0.958 0.02 279.9);
+  --accent-foreground: oklch(0.21 0.006 285.9);
+  --destructive: oklch(0.577 0.215 27.3);
+  --destructive-foreground: oklch(1 0 0);
+  --border: oklch(0.92 0.004 286.3);
+  --input: oklch(0.64 0.012 286.1);
+  --ring: oklch(0.511 0.23 277);
+  --ok: oklch(0.527 0.137 150.1);
+  --warn: oklch(0.555 0.146 49);
+  --info: oklch(0.5 0.13 255);
+  --ok-wash: oklch(0.96 0.02 159.8);
+  --warn-wash: oklch(0.978 0.022 83.3);
+  --destructive-wash: oklch(0.956 0.019 21.6);
+  --radius: 0.5rem;
+  --font-sans: ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, sans-serif;
+  --font-mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, monospace;
+  --shadow-sm: 0 1px 2px oklch(0 0 0 / 0.08);
+  --shadow-md: 0 4px 12px oklch(0 0 0 / 0.12);
+  --shadow-lg: 0 12px 32px oklch(0 0 0 / 0.18);
+  --duration-fast: 100ms;
+  --duration-base: 150ms;
+  --duration-slow: 300ms;
+  --ease-standard: cubic-bezier(0.4, 0, 0.2, 1);
+  --safe-top: max(env(safe-area-inset-top, 0px), var(--native-inset-top, 0px));
+  --safe-bottom: max(env(safe-area-inset-bottom, 0px), var(--native-inset-bottom, 0px));
+  --safe-left: max(env(safe-area-inset-left, 0px), var(--native-inset-left, 0px));
+  --safe-right: max(env(safe-area-inset-right, 0px), var(--native-inset-right, 0px));
 }
+.light {
+  color-scheme: light;
+  --background: oklch(0.976 0.001 286.4);
+  --foreground: oklch(0.21 0.006 285.9);
+  --card: oklch(1 0 0);
+  --card-foreground: oklch(0.21 0.006 285.9);
+  --popover: oklch(1 0 0);
+  --popover-foreground: oklch(0.21 0.006 285.9);
+  --primary: oklch(0.511 0.23 277);
+  --primary-foreground: oklch(1 0 0);
+  --secondary: oklch(0.959 0.004 286.3);
+  --secondary-foreground: oklch(0.21 0.006 285.9);
+  --muted: oklch(0.959 0.004 286.3);
+  --muted-foreground: oklch(0.532 0.017 285.8);
+  --accent: oklch(0.958 0.02 279.9);
+  --accent-foreground: oklch(0.21 0.006 285.9);
+  --destructive: oklch(0.577 0.215 27.3);
+  --destructive-foreground: oklch(1 0 0);
+  --border: oklch(0.92 0.004 286.3);
+  --input: oklch(0.64 0.012 286.1);
+  --ring: oklch(0.511 0.23 277);
+  --ok: oklch(0.527 0.137 150.1);
+  --warn: oklch(0.555 0.146 49);
+  --info: oklch(0.5 0.13 255);
+  --ok-wash: oklch(0.96 0.02 159.8);
+  --warn-wash: oklch(0.978 0.022 83.3);
+  --destructive-wash: oklch(0.956 0.019 21.6);
+}
+.dark {
+  color-scheme: dark;
+  --background: oklch(0.17 0.006 285.7);
+  --foreground: oklch(0.944 0.005 286.3);
+  --card: oklch(0.206 0.008 285.7);
+  --card-foreground: oklch(0.944 0.005 286.3);
+  --popover: oklch(0.206 0.008 285.7);
+  --popover-foreground: oklch(0.944 0.005 286.3);
+  --primary: oklch(0.682 0.173 282.3);
+  --primary-foreground: oklch(0.17 0.006 285.7);
+  --secondary: oklch(0.25 0.011 285.6);
+  --secondary-foreground: oklch(0.944 0.005 286.3);
+  --muted: oklch(0.25 0.011 285.6);
+  --muted-foreground: oklch(0.709 0.016 286);
+  --accent: oklch(0.276 0.072 281.7);
+  --accent-foreground: oklch(0.944 0.005 286.3);
+  --destructive: oklch(0.711 0.166 22.2);
+  --destructive-foreground: oklch(0.17 0.006 285.7);
+  --border: oklch(0.288 0.013 285.6);
+  --input: oklch(0.52 0.014 285.7);
+  --ring: oklch(0.682 0.173 282.3);
+  --ok: oklch(0.8 0.182 151.7);
+  --warn: oklch(0.837 0.164 84.4);
+  --info: oklch(0.82 0.09 253);
+  --ok-wash: oklch(0.26 0.04 150.1);
+  --warn-wash: oklch(0.27 0.04 70);
+  --destructive-wash: oklch(0.26 0.05 25);
+}
+@media (prefers-color-scheme: dark) {
+  :root:not(.light) {
+    color-scheme: dark;
+    --background: oklch(0.17 0.006 285.7);
+    --foreground: oklch(0.944 0.005 286.3);
+    --card: oklch(0.206 0.008 285.7);
+    --card-foreground: oklch(0.944 0.005 286.3);
+    --popover: oklch(0.206 0.008 285.7);
+    --popover-foreground: oklch(0.944 0.005 286.3);
+    --primary: oklch(0.682 0.173 282.3);
+    --primary-foreground: oklch(0.17 0.006 285.7);
+    --secondary: oklch(0.25 0.011 285.6);
+    --secondary-foreground: oklch(0.944 0.005 286.3);
+    --muted: oklch(0.25 0.011 285.6);
+    --muted-foreground: oklch(0.709 0.016 286);
+    --accent: oklch(0.276 0.072 281.7);
+    --accent-foreground: oklch(0.944 0.005 286.3);
+    --destructive: oklch(0.711 0.166 22.2);
+    --destructive-foreground: oklch(0.17 0.006 285.7);
+    --border: oklch(0.288 0.013 285.6);
+    --input: oklch(0.52 0.014 285.7);
+    --ring: oklch(0.682 0.173 282.3);
+    --ok: oklch(0.8 0.182 151.7);
+    --warn: oklch(0.837 0.164 84.4);
+    --info: oklch(0.82 0.09 253);
+    --ok-wash: oklch(0.26 0.04 150.1);
+    --warn-wash: oklch(0.27 0.04 70);
+    --destructive-wash: oklch(0.26 0.05 25);
+  }
+}
+
+:root { --gutter: clamp(1rem, 2.2vw, 1.75rem); --space: clamp(1rem, 1.7vw, 1.375rem); --radius-panel: calc(var(--radius) * 2) }
 * { box-sizing: border-box; min-width: 0 }
-body {
-  margin: 0;
-  background: var(--background);
-  color: var(--foreground);
-  font: .9rem/1.5 ui-sans-serif, system-ui, sans-serif;
-  font-variant-numeric: tabular-nums;
-  overflow-wrap: anywhere;
-}
-h1, h2, p, ul, dl, dd { margin: 0 }
+body { margin: 0; background: var(--background); color: var(--foreground); font: .9rem/1.5 var(--font-sans); font-variant-numeric: tabular-nums; overflow-wrap: anywhere }
+h1, h2, h3, p, ul, ol, dl, dd { margin: 0 }
 svg { flex: none; display: block }
+code, pre, kbd, samp, .mono { font-family: var(--font-mono) }
+code, pre { font-size: .8rem }
+[hidden] { display: none !important }
+:focus-visible { outline: 3px solid var(--ring); outline-offset: 2px }
+[title] { cursor: help }
 .wrap { width: min(73rem, 92%); margin-inline: auto }
 header { background: var(--card); border-bottom: 1px solid var(--border) }
-header .wrap, .brand, .private, nav, a, footer, .intro, .name, .motion div, h2, .mode, .channel, .measure {
-  display: flex; align-items: center; gap: .625rem;
-}
-header .wrap { min-height: 4.5rem; gap: clamp(1.25rem, 4vw, 4rem) }
-.brand { font-size: 1.25rem; font-weight: 760; letter-spacing: -.055em; gap: .5rem }
-.brand svg, h2 svg { color: var(--primary) }
-nav { gap: clamp(.875rem, 2.1vw, 2rem) }
-a { color: var(--quiet); font-weight: 550; text-decoration: none; min-height: 2.75rem; font-size: .875rem }
-a:hover { color: var(--primary); text-decoration: underline; text-underline-offset: .35em }
-a:focus-visible { outline: 3px solid var(--primary); outline-offset: 2px; border-radius: .2rem }
-.private, footer, .intro p, .motion span, .missing, .empty { color: var(--quiet); font-size: .8125rem }
-.private { margin-left: auto; gap: .4rem; font-weight: 500 }
-.private svg, .mode svg, footer svg { width: 1rem; height: 1rem }
-main { display: grid; gap: var(--space); padding-top: var(--space) }
-.intro { justify-content: space-between; gap: 1.5rem; margin: .75rem 0 .3rem }
-.intro p { margin-top: .45rem }
-.name { flex-wrap: wrap; gap: .65rem 1rem }
+header .wrap { display: flex; flex-wrap: wrap; align-items: center; gap: 0 clamp(1.25rem, 4vw, 4rem); min-height: 4.5rem }
+.brand { display: flex; align-items: center; gap: .5rem; color: inherit; font-size: 1.25rem; font-weight: 760; letter-spacing: -.055em; text-decoration: none; cursor: pointer }
+.brand svg { color: var(--primary) }
+header nav { display: flex; flex-wrap: wrap; gap: 0 clamp(.875rem, 2.1vw, 2rem) }
+header nav :is(a, button) { display: flex; align-items: center; gap: .4rem; min-height: 2.75rem; padding: 0; border: 0; border-radius: 0; background: none; color: var(--muted-foreground); font: inherit; font-size: .875rem; font-weight: 550; text-decoration: none; cursor: pointer }
+header nav :is(a:hover, [aria-current], [aria-pressed="true"]) { color: var(--primary) }
+header nav [aria-pressed="true"] { box-shadow: inset 0 -2px var(--primary) }
 h1 { font-size: clamp(1.875rem, 3.5vw, 2.5rem); letter-spacing: -.05em; line-height: 1.15; font-weight: 710 }
-.mode, .status { width: fit-content; max-width: 100%; padding: .25rem .625rem; border-radius: 2rem; font-weight: 600; font-size: .78rem; gap: .35rem }
-.motion { width: min(100%, 19rem); flex: none }
-.motion div { justify-content: space-between; margin-bottom: .65rem; align-items: baseline }
-.motion strong::first-letter, .status::first-letter { text-transform: uppercase }
-.motion span { flex: none }
-.bar { background: var(--border); color: var(--primary); border-radius: 1rem }
-h2 { font-size: 1.0625rem; font-weight: 660; line-height: 1.35; letter-spacing: -.025em }
-.alerts { display: flex; gap: 1rem; background: #fff7e8; border: 1px solid #f3daae; color: #794215; border-radius: .75rem; padding: .85rem 1.25rem; font-size: .875rem }
-.alerts h2 { font-size: inherit; flex: none; align-self: flex-start; line-height: 1.5; letter-spacing: -.01em }
-.alerts svg { color: #ae5a08 }
-.alerts ul { padding: 0 0 0 1rem; border-left: 1px solid #eecb98; list-style: none }
-.alerts li + li { margin-top: .35rem }
-.overview, .work { display: grid; grid-template-columns: 1.35fr 1fr; gap: var(--space) }
-.work:has(tbody tr:nth-child(10)) { grid-template-columns: 1fr }
+h2 { display: flex; align-items: center; gap: .625rem; font-size: 1.0625rem; font-weight: 660; letter-spacing: -.025em }
+h2 svg { width: 1.25rem; height: 1.25rem; color: var(--primary) }
+main { display: grid; gap: var(--space); padding-block: var(--space) }
 section { scroll-margin-top: 1rem }
-.panel, .highlights, .overview section { border-radius: var(--radius); background: var(--card); border: 1px solid var(--border); box-shadow: 0 2px 4px #24205805 }
-.highlights { overflow: hidden; font-size: .8125rem }
-.highlights > div, .highlights li > div { display: flex; align-items: baseline; flex-wrap: wrap; justify-content: space-between; gap: .2rem .5rem }
-.highlights > div { padding: 1rem var(--gutter); align-items: center }
-.highlights ul { padding: 0; display: flex; flex-wrap: wrap; gap: 1px; background: var(--border); border-top: 1px solid var(--border); list-style: none }
-.highlights li { flex: 1 0 21%; background: var(--card); padding: 1rem var(--gutter) 1.15rem }
-.highlights h3 { font-size: .9375rem; letter-spacing: -.02em; margin: 0 }
-.highlights p, .highlights time { color: var(--quiet) }
-.highlights time, .highlights dt { font-size: .75rem }
-.highlights li p { margin: .4rem 0 .75rem }
-.highlights strong { font-size: 1.875rem; line-height: 1.2; letter-spacing: -.04em; color: var(--primary); margin-right: .25rem; vertical-align: middle }
-.highlights dl { display: flex; justify-content: space-between; flex-wrap: wrap; gap: .3rem .625rem; max-width: 17rem }
-.highlights dd { font-size: .975rem; letter-spacing: 0 }
-.overview section { display: flex; flex-direction: column; gap: 1.4rem; padding: var(--gutter) }
-.overview .growth {
-  color: white;
-  border-color: transparent;
-  background:
-    repeating-radial-gradient(ellipse 61% 130% at 108% -14%, transparent 0 12px, #ffffff0d 13px, transparent 14px),
-    linear-gradient(112deg, #352d9b, #5244de 66%, #6152eb);
-}
-.growth h2 svg { color: inherit }
-.outreach { display: grid; grid-template-columns: 32% 1fr; gap: 7%; flex: 1; align-items: center }
-.rate { position: relative; width: 100%; max-width: 10rem; aspect-ratio: 1; display: grid; place-content: center; text-align: center; font-size: .75rem; font-weight: 500; justify-self: center }
-.rate svg { position: absolute; inset: 0; width: 100% }
-.rate strong { font-size: clamp(1.375rem, 2.35vw, 1.875rem); line-height: 1.25; letter-spacing: -.045em }
-dl { display: grid; grid-template-columns: 1fr 1fr; gap: 1.25rem 1rem; align-content: center; flex: 1 }
-dt { font-size: .84rem; font-weight: 500; color: var(--quiet); margin-bottom: .2rem }
-dd { font-size: clamp(1.3rem, 2.15vw, 1.75rem); line-height: 1.2; font-weight: 660; letter-spacing: -.035em }
-.growth dt { color: #e5e4ff }
-.growth dd { font-size: clamp(1.6rem, 2.5vw, 2rem) }
-.finance h2 span { margin-left: auto; color: var(--quiet); font-size: .72rem; letter-spacing: .08em }
-.finance dl { row-gap: 0 }
-.finance dl div:nth-child(-n+2) { border-bottom: 1px solid var(--border); padding-bottom: .95rem }
-.finance dl div:nth-child(n+3) { padding-top: .95rem }
-.panel { container-type: inline-size; align-self: start }
-.progress-summary p { padding: 0 var(--gutter) 1rem; color: var(--quiet); font-size: .875rem }
-.progress-summary ol { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(8rem,100%),1fr)); gap: 1.25rem; padding: 1.125rem var(--gutter); margin: 0; border-top: 1px solid var(--border); list-style: none }
-.progress-summary li { min-width: 0; display: grid; gap: .35rem }
-.progress-summary h3 { margin: 0; text-transform: capitalize; font-size: .9375rem; font-weight: 600 }
-.progress-summary strong { font-size: 1.25rem; font-weight: 650; letter-spacing: -.04em }
-.progress-summary li span { font-size: .8125rem; color: var(--quiet) }
-.progress-summary .bar { margin-top: .35rem }
-.measurement-note { color: var(--quiet); font-size: .82rem; margin-top: -.5rem }
-nav { flex-wrap: wrap }
-#audiences td:first-child { width: 30% }
-#audiences td, #analytics td { overflow-wrap: anywhere }
-.panel h2 { padding: 1.25rem var(--gutter) }
-.count { background: #f0f1f7; color: var(--quiet); font-size: .75rem; padding: .15rem .5rem; border-radius: 1rem; letter-spacing: 0 }
-.empty { border-top: 1px solid var(--border); padding: 1.25rem var(--gutter) }
+.panel { background: var(--card); border: 1px solid var(--border); border-radius: var(--radius-panel); box-shadow: var(--shadow-sm) }
+.panel > h2, .panel > .head { padding: 1.25rem var(--gutter) }
+.head, .row { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem }
+.pill { display: inline-flex; align-items: center; gap: .35rem; width: fit-content; padding: .2rem .6rem; border-radius: 2rem; background: var(--accent); color: var(--primary); font-size: .78rem; font-weight: 600; letter-spacing: 0 }
+.pill.ok { background: var(--ok-wash); color: var(--ok) }
+.pill.warn { background: var(--warn-wash); color: var(--warn) }
+.pill.bad { background: var(--destructive-wash); color: var(--destructive) }
+.pill.muted { background: var(--muted); color: var(--muted-foreground) }
+:is(.pill, .info, .n) svg { width: 1rem; height: 1rem }
+.dot { display: inline-block; width: .6rem; height: .6rem; border-radius: 50%; background: currentColor }
+.quiet { color: var(--muted-foreground); font-size: .8125rem }
+.info { display: inline-flex; color: var(--muted-foreground) }
+.n { display: inline-flex; align-items: center; gap: .3rem; color: var(--muted-foreground); font-weight: 620 }
+.n.on { color: var(--primary) }
+.n.on.ok { color: var(--ok) }
+.n.on.warn { color: var(--warn) }
+.n.on.bad { color: var(--destructive) }
+.n.zero { opacity: .55 }
+.alert { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem; padding: .75rem 1.25rem; border-radius: var(--radius-panel); background: var(--warn-wash); color: var(--warn); font-weight: 600 }
+.alert.bad { background: var(--destructive-wash); color: var(--destructive) }
+.alert > svg { width: 1.25rem; height: 1.25rem }
+svg.tile-icon { width: 2rem; height: 2rem; padding: .375rem; border-radius: var(--radius); background: var(--accent); color: var(--primary) }
+
 table { width: 100%; border-collapse: separate; border-spacing: 0; font-size: .875rem; text-align: left }
-th, td { border-top: 1px solid var(--border); padding: .9rem .6rem }
-th, .field { font-size: .75rem; font-weight: 600; color: var(--quiet) }
-th { background: #f9fafe; padding-block: .65rem }
-tr > :first-child { padding-left: var(--gutter) }
-tr > :last-child { padding-right: var(--gutter) }
-tbody tr:last-child td { padding-bottom: 1.15rem }
-tbody tr:hover td { background: #f9f9ff }
-tbody tr:last-child td:first-child { border-bottom-left-radius: var(--radius) }
-tbody tr:last-child td:last-child { border-bottom-right-radius: var(--radius) }
-td b { font-weight: 610 }
-.field { display: none }
-.channel svg { padding: 6px; width: 2rem; height: 2rem; border-radius: .55rem; background: var(--accent); color: var(--primary) }
-.measure { justify-content: flex-end; gap: .8rem }
-.measure .bar { width: clamp(3rem, 8cqi, 6rem); background: var(--accent) }
-.measure b { width: 3ch; min-width: fit-content }
-#video .measure b { width: 7ch }
-.receipt { display: block; color: var(--quiet); font-size: .8125rem; margin-top: .25rem }
-#actions tr > :last-child { width: 23% }
-#channels tr > :nth-child(n+2), #video tr > :nth-child(n+3) { text-align: right }
-#channels tr > :not(:first-child, :last-child) { padding-inline: .35rem }
-#pipeline tr > :last-child { width: 34% }
-.status { display: block; border-radius: .45rem; padding: .2rem .55rem }
-.active { background: var(--accent); color: #4435bd }
-.good { background: #e1f7ee; color: #126344 }
-.warn { background: #fff1d9; color: #864208 }
-.muted { background: #eff0f6; color: #53576c }
-footer { justify-content: space-between; padding-block: 1.25rem 2rem }
-@media (min-width: 68rem) {
-  .highlights ul:has(> li:nth-child(5):last-child) li { flex-basis: 18%; padding-inline: 1rem; display: flex; flex-direction: column }
-  .highlights ul:has(> li:nth-child(5):last-child) li > div, .highlights ul:has(> li:nth-child(5):last-child) strong { display: block }
-  .highlights ul:has(> li:nth-child(5):last-child) dl { margin-top: auto }
+th, td { border-top: 1px solid var(--border); padding: .75rem .6rem }
+th { background: var(--background); color: var(--muted-foreground); font-size: .75rem; font-weight: 600 }
+.panel > table tr > :first-child { padding-left: var(--gutter) }
+.panel > table tr > :last-child { padding-right: var(--gutter) }
+
+.stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(8rem, 100%), 1fr)); gap: var(--space) }
+.stat { display: grid; align-content: start; gap: .6rem; padding: var(--gutter) }
+.stat h2 { flex-wrap: wrap; gap: .375rem .5rem; padding: 0; overflow-wrap: normal; color: var(--muted-foreground); font-size: .875rem; font-weight: 600 }
+.stat strong { font-size: clamp(1.75rem, 4vw, 2.5rem); line-height: 1; font-weight: 710; letter-spacing: -.05em }
+.stat.bad strong { color: var(--destructive) }
+.stat.warn strong { color: var(--warn) }
+
+svg.bar { display: block; width: 100%; height: .4rem; border-radius: 1rem; background: var(--border); color: var(--primary); overflow: hidden }
+.bar :is(.ok), .bar.ok { color: var(--ok) }
+.bar :is(.warn), .bar.warn { color: var(--warn) }
+.bar :is(.bad), .bar.bad { color: var(--destructive) }
+.bar :is(.muted) { color: var(--muted-foreground) }
+</style>
+<style>
+.top { display: flex; align-items: center; flex-wrap: wrap; gap: .5rem .75rem; margin-top: .75rem }
+.top time { color: var(--muted-foreground) }
+.top svg { width: 1.125rem; height: 1.125rem }
+.panel { container-type: inline-size; overflow: hidden }
+.queue { list-style: none; padding: 0 }
+.queue li { display: grid; grid-template-columns: minmax(9rem, 1fr) 5.5rem 11rem minmax(8rem, 1fr); align-items: center; gap: .6rem 1rem; padding: .85rem var(--gutter); border-top: 1px solid var(--border) }
+.queue b { font-weight: 620; display: block }
+.counts { display: flex; gap: 1rem }
+.queue .pill { justify-self: start }
+.check { display: inline-flex; align-items: center; gap: .35rem; font-weight: 600; color: var(--primary) }
+.check svg { width: 1.05rem; height: 1.05rem }
+.check.bad { color: var(--destructive) }
+.check.warn { color: var(--warn) }
+.check.ok { color: var(--ok) }
+th { white-space: nowrap }
+td::before { content: attr(data-label); display: none; font-size: .75rem; font-weight: 600; color: var(--muted-foreground); overflow-wrap: normal }
+.meter { display: flex; align-items: center; gap: .6rem }
+.meter svg { flex: 1 1 0; min-width: 1.5rem; max-width: 6rem }
+.meter span { flex: none }
+@container (max-width: 40rem) {
+  .queue li { grid-template-columns: 1fr auto; row-gap: .5rem }
 }
-@media (min-width: 58rem) {
-  .highlights li:only-child { display: grid; grid-template-columns: 1fr 1fr 1fr; align-items: center; gap: var(--space) }
-  .highlights li:only-child > div { display: block }
-  .highlights li:only-child p { margin: 0 }
+@container (max-width: 46rem) {
+  table, tbody { display: block }
+  thead { position: absolute; clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden }
+  tbody tr { display: grid; grid-template-columns: repeat(auto-fill, minmax(6rem, 1fr)); gap: .75rem 1rem; padding: .9rem var(--gutter); border-top: 1px solid var(--border) }
+  .panel > table tbody td:nth-child(n) { padding: 0; border: 0 }
+  tbody td:first-child { grid-column: 1 / -1 }
+  td:not(:first-child)::before { display: block }
 }
-@media (max-width: 58rem) {
-  .highlights li { flex-basis: 46% }
-  header .wrap { flex-wrap: wrap; gap: .25rem; padding-top: .8rem }
-  nav { order: 1; width: 100%; justify-content: space-between; gap: .5rem }
-  .overview, .work { grid-template-columns: 1fr }
-  .outreach { grid-template-columns: min(38%, 12rem) 1fr; gap: 8% }
-  .intro { margin-top: .25rem }
-  .finance dl { grid-template-columns: repeat(4, 1fr) }
-  .finance dl div:nth-child(n) { padding-block: 0; border: 0 }
-}
-@media (max-width: 40rem) {
-  .highlights > div, .highlights li { padding: .875rem }
-  .highlights li > div { display: block }
-  .highlights p { font-size: .75rem }
-  .highlights strong { display: block; margin: 0 }
-  .highlights li p { min-height: 4.5rem; margin: .375rem 0 }
-  .highlights dl { display: grid; grid-template-columns: 1fr; gap: .125rem }
-  .highlights dl div { display: flex; align-items: baseline; justify-content: space-between; gap: .25rem }
-  .highlights dt { margin: 0 }
-  .highlights dd { font-size: .875rem }
-  .highlights li:nth-child(odd):last-child:not(:first-child) { display: grid; grid-template-columns: 1fr 1fr; gap: .25rem 1.75rem }
-  .highlights li:nth-child(odd):last-child:not(:first-child) > div { grid-column: 1 / -1; display: flex }
-  .highlights li:nth-child(odd):last-child:not(:first-child) p { min-height: 0 }
-  .highlights li:nth-child(odd):last-child:not(:first-child) dl { margin-top: .5rem }
-  .intro, .alerts { flex-direction: column; align-items: stretch; gap: 1rem }
-  .alerts { gap: .4rem; padding: .875rem 1rem }
-  .alerts ul { border: 0; padding: 0 0 0 1.9rem }
-  .motion { width: 100% }
-  .motion div { margin-bottom: .4rem }
-  .finance dl { grid-template-columns: 1fr 1fr; row-gap: 1rem }
-  .overview section { gap: 1.15rem }
-  .outreach { grid-template-columns: 39% 1fr; gap: 5% }
-  .growth dl { column-gap: .5rem }
-  .growth dd { font-size: 1.375rem }
-  .rate { font-size: .68rem }
-  .rate strong { font-size: 1.25rem }
-  dt, .private, nav a { font-size: .75rem }
-  .brand { font-size: 1.1rem }
-  .brand svg { width: 1.875rem }
-  .panel h2 { padding-block: 1rem }
-}
-@media (max-width: 24rem) {
-  nav { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0 }
-  nav a { justify-content: center }
-  .outreach { grid-template-columns: 1fr; gap: 1rem }
-  .growth dl { text-align: center; row-gap: .75rem }
-}
-@container (max-width: 44rem) {
-  :is(#channels, #video, #pipeline, #actions, #audiences, #analytics) :is(table, tbody) { display: block }
-  :is(#channels, #video, #pipeline, #actions, #audiences, #analytics) thead { position: absolute; clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden }
-  :is(#channels, #video, #pipeline, #actions, #audiences, #analytics) tbody tr { display: grid; grid-template-columns: 1fr 1fr; gap: .875rem .5rem; padding: 1rem var(--gutter); border-top: 1px solid var(--border) }
-  #channels tbody tr { grid-template-columns: repeat(3, 1fr) }
-  #actions tr > :last-child { width: auto; grid-column: 1 / -1 }
-  :is(#channels, #video, #pipeline, #actions, #audiences, #analytics) tbody tr td:nth-child(n) { padding: 0; border: 0; text-align: left; width: auto; background: none }
-  :is(#channels, #video, #pipeline, #actions, #audiences, #analytics) td:first-child, #pipeline td:last-child { grid-column: 1 / -1 }
-  :is(#channels, #video, #pipeline, #actions, #audiences, #analytics) .field { display: block; margin-bottom: .15rem }
-  :is(#channels, #video, #pipeline, #actions, #audiences, #analytics) td:first-child .field { display: none }
-  .measure { display: grid; grid-template-columns: 1fr; gap: .35rem }
-  .measure .bar { order: 1; width: 100%; max-width: 5rem }
-  .measure b, #video .measure b { width: auto; min-width: 0 }
-}
-@container (max-width: 25rem) {
-  :is(#tasks, #accounts) table, :is(#tasks, #accounts) tbody { display: block }
-  :is(#tasks, #accounts) thead { position: absolute; clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden }
-  :is(#tasks, #accounts) tbody tr { display: grid; grid-template-columns: 1fr auto; align-items: center; padding: .875rem var(--gutter); gap: .25rem .5rem; border-top: 1px solid var(--border) }
-  :is(#tasks, #accounts) tbody tr td:nth-child(n) { padding: 0; border: 0; background: none }
-  :is(#tasks, #accounts) td:nth-child(2) { color: var(--quiet); font-size: .8125rem }
-  :is(#tasks, #accounts) td:last-child { grid-column: 2; grid-row: 1 / 3 }
-}
-@media print {
-  nav, footer a { display: none }
-  body { print-color-adjust: exact; background: white }
-  section, tr { break-inside: avoid }
-  .overview, .work { display: block }
-  .overview section, .work section { margin-bottom: 1rem }
+@media (max-width: 30rem) {
+  .stat { padding: .875rem }
+  .stat h2 { flex-direction: column; align-items: flex-start; gap: .35rem; font-size: .8rem; overflow-wrap: normal }
+  .stat h2 svg { width: 1rem; height: 1rem }
 }
 </style>
 </head>
 <body>
-<header><div class="wrap"><div class="brand"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2 6l2 2 4-5 M11 6h10 M2 16l2 2 4-5 M11 16h10"/></svg>AutoGTM</div>
-<span class="private"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 10h14v11H5z M8 10V7a4 4 0 0 1 8 0v3 M12 14v3"/></svg>Private snapshot</span></div></header>
+<header><div class="wrap"><div class="brand"><svg aria-hidden="true" viewBox="0 0 36 32" width="36" height="32" fill="currentColor"><path d="M0 29 15 3h7L7 29zm11 0 13-22 4 7-9 15zm12 0 7-12 6 12z"/></svg>AutoGTM</div></div></header>
 <main aria-label="Workspace overview" class="wrap" data-story='spec/engine/index.md, "Story: Coordinate parallel agents"' data-quint="portfolioPriority">
-<div class="intro"><div><div class="name"><h1>Workspace overview</h1><span class="mode active"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 3h6 M10 3v7L4 19q-1 2 1.5 2h13q2.5 0 1.5-2l-6-9V3 M7 15h10"/></svg>Simulation</span></div>
-<p>All products · <time datetime="2026-12-15T18:14:00.000Z">Dec 15, 2026, 18:14:00 UTC</time></p></div>
-<div class="motion"><div><strong>5 products</strong><span>1 paused</span></div>
-<svg class="bar" aria-hidden="true" width="100%" height="6"><rect width="80%" height="6" rx="3" fill="currentColor"/></svg></div></div>
-<div class="overview">
-<section class="growth" aria-label="Priorities"><h2><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M10.3 4a2 2 0 0 1 3.4 0l8 14a2 2 0 0 1-1.7 3H4a2 2 0 0 1-1.7-3z M12 9v4 M12 17h.01"/></svg>Check first</h2>
-<dl><div><dt>Products with safety checks</dt><dd>1</dd></div><div><dt>Products with pending receipts</dt><dd>0</dd></div></dl></section>
-<section><h2><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2 6l2 2 4-5 M11 6h10 M2 16l2 2 4-5 M11 16h10"/></svg>Review one product</h2>
-<p>Run <code>agenda PRODUCT</code> on the same ledger. Check the private record before taking action.</p></section>
+<div class="top"><h1>Workspace overview</h1><span class="pill " role="img" aria-label="Simulation" title="Simulation"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 3h6 M10 3v7L4 19q-1 2 1.5 2h13q2.5 0 1.5-2l-6-9V3 M7 15h10"/></svg></span><span class="pill" role="img" aria-label="Selected products" title="Selected products"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 4h18l-7 9v6l-4 2v-8z"/></svg></span><time datetime="2026-12-15T18:14:00.000Z" title="Dec 15, 2026, 18:14:00 UTC" aria-label="Dec 15, 2026, 18:14:00 UTC"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z M12 7v5l3 2"/></svg></time></div>
+<div class="stats">
+<section class="panel stat" aria-label="Products"><h2><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7l9-4 9 4-9 4z M3 12l9 4 9-4 M3 17l9 4 9-4"/></svg>Products</h2><strong title="Products">5</strong><span title="4 active · 1 paused"><svg class="bar" aria-hidden="true" width="100%" height="6"><rect width="80%" height="6" rx="3" fill="currentColor"/></svg></span></section>
+<section class="panel stat bad" aria-label="Safety"><h2><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/></svg>Safety</h2><strong title="Products with safety checks">1</strong></section>
+<section class="panel stat" aria-label="Receipts"><h2><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3h12v18l-3-2-3 2-3-2-3 2z M9 8h6 M9 12h6"/></svg>Receipts</h2><strong title="Products with pending receipts">0</strong></section>
 </div>
-<section class="panel" id="tasks" aria-labelledby="tasks-title">
-<h2 id="tasks-title"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2 6l2 2 4-5 M11 6h10 M2 16l2 2 4-5 M11 16h10"/></svg>Review queue <span class="count">5</span></h2>
-<table aria-label="Review queue">
-<thead><tr><th scope="col">Product</th><th scope="col">Workflow</th><th scope="col">State</th><th scope="col">Pending</th><th scope="col">Safety</th><th scope="col">Receipts</th><th scope="col">First check</th></tr></thead>
-<tbody><tr><td><span class="field" aria-hidden="true">Product</span><b>summit-compute</b></td><td><span class="field" aria-hidden="true">Workflow</span>gpu</td><td><span class="field" aria-hidden="true">State</span><span class="status warn">Paused</span></td><td><span class="field" aria-hidden="true">Pending</span>1</td><td><span class="field" aria-hidden="true">Safety</span>1</td><td><span class="field" aria-hidden="true">Receipts</span>0</td><td><span class="field" aria-hidden="true">First check</span>Product paused. Review the pause before assigning or releasing work.</td></tr>
-<tr><td><span class="field" aria-hidden="true">Product</span><b>civic-lab</b></td><td><span class="field" aria-hidden="true">Workflow</span>recruit</td><td><span class="field" aria-hidden="true">State</span><span class="status active">Active</span></td><td><span class="field" aria-hidden="true">Pending</span>3</td><td><span class="field" aria-hidden="true">Safety</span>0</td><td><span class="field" aria-hidden="true">Receipts</span>0</td><td><span class="field" aria-hidden="true">First check</span>Inspect the available task and its prerequisites before assigning it to a worker.</td></tr>
-<tr><td><span class="field" aria-hidden="true">Product</span><b>fieldwork-seed</b></td><td><span class="field" aria-hidden="true">Workflow</span>fundraise</td><td><span class="field" aria-hidden="true">State</span><span class="status active">Active</span></td><td><span class="field" aria-hidden="true">Pending</span>3</td><td><span class="field" aria-hidden="true">Safety</span>0</td><td><span class="field" aria-hidden="true">Receipts</span>0</td><td><span class="field" aria-hidden="true">First check</span>Inspect the available task and its prerequisites before assigning it to a worker.</td></tr>
-<tr><td><span class="field" aria-hidden="true">Product</span><b>paper-trail</b></td><td><span class="field" aria-hidden="true">Workflow</span>job</td><td><span class="field" aria-hidden="true">State</span><span class="status active">Active</span></td><td><span class="field" aria-hidden="true">Pending</span>3</td><td><span class="field" aria-hidden="true">Safety</span>0</td><td><span class="field" aria-hidden="true">Receipts</span>0</td><td><span class="field" aria-hidden="true">First check</span>Inspect the available task and its prerequisites before assigning it to a worker.</td></tr>
-<tr><td><span class="field" aria-hidden="true">Product</span><b>bench-notes</b></td><td><span class="field" aria-hidden="true">Workflow</span>product</td><td><span class="field" aria-hidden="true">State</span><span class="status active">Active</span></td><td><span class="field" aria-hidden="true">Pending</span>0</td><td><span class="field" aria-hidden="true">Safety</span>0</td><td><span class="field" aria-hidden="true">Receipts</span>0</td><td><span class="field" aria-hidden="true">First check</span>No checks due.</td></tr></tbody>
-</table>
+<section class="panel" aria-labelledby="queue-title">
+<h2 id="queue-title"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2 6l2 2 4-5 M11 6h10 M2 16l2 2 4-5 M11 16h10"/></svg>Review queue</h2>
+<ul class="queue" aria-label="Review queue"><li><div><b>summit-compute</b><span class="quiet">gpu</span></div>
+<span class="pill warn" data-story='spec/engine/index.md, "Story: Freeze and isolate products"' data-quint="operational"><i class="dot"></i>Paused</span>
+<div class="counts"><span class="n on" role="img" aria-label="1 pending" title="1 pending"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2 6l2 2 4-5 M11 6h10 M2 16l2 2 4-5 M11 16h10"/></svg>1</span><span class="n on bad" role="img" aria-label="1 safety check" title="1 safety check"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/></svg>1</span><span class="n zero" role="img" aria-label="0 receipts" title="0 receipts"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3h12v18l-3-2-3 2-3-2-3 2z M9 8h6 M9 12h6"/></svg>0</span></div>
+<span class="check bad" title="Product paused. Review the pause before assigning or releasing work."><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/></svg>Safety</span></li>
+<li><div><b>civic-lab</b><span class="quiet">recruit</span></div>
+<span class="pill ok" data-story='spec/engine/index.md, "Story: Freeze and isolate products"' data-quint="operational"><i class="dot"></i>Active</span>
+<div class="counts"><span class="n on" role="img" aria-label="3 pending" title="3 pending"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2 6l2 2 4-5 M11 6h10 M2 16l2 2 4-5 M11 16h10"/></svg>3</span><span class="n zero" role="img" aria-label="0 safety checks" title="0 safety checks"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/></svg>0</span><span class="n zero" role="img" aria-label="0 receipts" title="0 receipts"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3h12v18l-3-2-3 2-3-2-3 2z M9 8h6 M9 12h6"/></svg>0</span></div>
+<span class="check " title="Inspect the available task and its prerequisites before assigning it to a worker."><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M8 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8z M2 20a6 6 0 0 1 12 0 M15 4a4 4 0 0 1 0 8 M17 15q5 1 5 5"/></svg>Agents</span></li>
+<li><div><b>fieldwork-seed</b><span class="quiet">fundraise</span></div>
+<span class="pill ok" data-story='spec/engine/index.md, "Story: Freeze and isolate products"' data-quint="operational"><i class="dot"></i>Active</span>
+<div class="counts"><span class="n on" role="img" aria-label="3 pending" title="3 pending"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2 6l2 2 4-5 M11 6h10 M2 16l2 2 4-5 M11 16h10"/></svg>3</span><span class="n zero" role="img" aria-label="0 safety checks" title="0 safety checks"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/></svg>0</span><span class="n zero" role="img" aria-label="0 receipts" title="0 receipts"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3h12v18l-3-2-3 2-3-2-3 2z M9 8h6 M9 12h6"/></svg>0</span></div>
+<span class="check " title="Inspect the available task and its prerequisites before assigning it to a worker."><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M8 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8z M2 20a6 6 0 0 1 12 0 M15 4a4 4 0 0 1 0 8 M17 15q5 1 5 5"/></svg>Agents</span></li>
+<li><div><b>paper-trail</b><span class="quiet">job</span></div>
+<span class="pill ok" data-story='spec/engine/index.md, "Story: Freeze and isolate products"' data-quint="operational"><i class="dot"></i>Active</span>
+<div class="counts"><span class="n on" role="img" aria-label="3 pending" title="3 pending"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2 6l2 2 4-5 M11 6h10 M2 16l2 2 4-5 M11 16h10"/></svg>3</span><span class="n zero" role="img" aria-label="0 safety checks" title="0 safety checks"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/></svg>0</span><span class="n zero" role="img" aria-label="0 receipts" title="0 receipts"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3h12v18l-3-2-3 2-3-2-3 2z M9 8h6 M9 12h6"/></svg>0</span></div>
+<span class="check " title="Inspect the available task and its prerequisites before assigning it to a worker."><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M8 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8z M2 20a6 6 0 0 1 12 0 M15 4a4 4 0 0 1 0 8 M17 15q5 1 5 5"/></svg>Agents</span></li>
+<li><div><b>bench-notes</b><span class="quiet">product</span></div>
+<span class="pill ok" data-story='spec/engine/index.md, "Story: Freeze and isolate products"' data-quint="operational"><i class="dot"></i>Active</span>
+<div class="counts"><span class="n zero" role="img" aria-label="0 pending" title="0 pending"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2 6l2 2 4-5 M11 6h10 M2 16l2 2 4-5 M11 16h10"/></svg>0</span><span class="n zero" role="img" aria-label="0 safety checks" title="0 safety checks"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/></svg>0</span><span class="n zero" role="img" aria-label="0 receipts" title="0 receipts"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3h12v18l-3-2-3 2-3-2-3 2z M9 8h6 M9 12h6"/></svg>0</span></div>
+<span class="check ok" title="No checks due"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z M8 12l3 3 5-6"/></svg>Clear</span></li></ul>
 </section>
-<section class="panel" id="pipeline" aria-labelledby="pipeline-title">
-<h2 id="pipeline-title"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 4h18v3H3z M6 11h12v3H6z M10 18h4v2h-4z"/></svg>Progress <span class="count">5</span></h2>
+<section class="panel" aria-labelledby="progress-title" data-story='spec/engine/index.md, "Story: Qualify a deal"' data-quint="pipelineHistory">
+<h2 id="progress-title"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 4h18v3H3z M6 11h12v3H6z M10 18h4v2h-4z"/></svg>Progress</h2>
 <table aria-label="Progress">
-<thead><tr><th scope="col">Product</th><th scope="col">Agent tasks ready</th><th scope="col">Open</th><th scope="col">Achieved</th><th scope="col">Lost</th><th scope="col">Incomplete histories</th></tr></thead>
-<tbody><tr><td><span class="field" aria-hidden="true">Product</span><b>summit-compute</b></td><td><span class="field" aria-hidden="true">Agent tasks ready</span>0 of 11</td><td><span class="field" aria-hidden="true">Open</span>0</td><td><span class="field" aria-hidden="true">Achieved</span>0</td><td><span class="field" aria-hidden="true">Lost</span>0</td><td><span class="field" aria-hidden="true">Incomplete histories</span>0</td></tr>
-<tr><td><span class="field" aria-hidden="true">Product</span><b>civic-lab</b></td><td><span class="field" aria-hidden="true">Agent tasks ready</span>0 of 12</td><td><span class="field" aria-hidden="true">Open</span>0</td><td><span class="field" aria-hidden="true">Achieved</span>0</td><td><span class="field" aria-hidden="true">Lost</span>0</td><td><span class="field" aria-hidden="true">Incomplete histories</span>0</td></tr>
-<tr><td><span class="field" aria-hidden="true">Product</span><b>fieldwork-seed</b></td><td><span class="field" aria-hidden="true">Agent tasks ready</span>0 of 9</td><td><span class="field" aria-hidden="true">Open</span>0</td><td><span class="field" aria-hidden="true">Achieved</span>0</td><td><span class="field" aria-hidden="true">Lost</span>0</td><td><span class="field" aria-hidden="true">Incomplete histories</span>0</td></tr>
-<tr><td><span class="field" aria-hidden="true">Product</span><b>paper-trail</b></td><td><span class="field" aria-hidden="true">Agent tasks ready</span>0 of 8</td><td><span class="field" aria-hidden="true">Open</span>0</td><td><span class="field" aria-hidden="true">Achieved</span>0</td><td><span class="field" aria-hidden="true">Lost</span>0</td><td><span class="field" aria-hidden="true">Incomplete histories</span>0</td></tr>
-<tr><td><span class="field" aria-hidden="true">Product</span><b>bench-notes</b></td><td><span class="field" aria-hidden="true">Agent tasks ready</span>10 of 10</td><td><span class="field" aria-hidden="true">Open</span>0</td><td><span class="field" aria-hidden="true">Achieved</span>1</td><td><span class="field" aria-hidden="true">Lost</span>0</td><td><span class="field" aria-hidden="true">Incomplete histories</span>0</td></tr></tbody>
+<thead><tr><th scope="col">Product</th><th scope="col">Tasks ready</th><th scope="col">Open</th><th scope="col">Achieved</th><th scope="col">Lost</th><th scope="col">Incomplete</th></tr></thead>
+<tbody><tr><td><b>summit-compute</b></td><td data-label="Tasks ready"><div class="meter"><svg class="bar" aria-hidden="true" width="100%" height="6"><rect width="0%" height="6" rx="3" fill="currentColor"/></svg><span>0/11</span></div></td><td data-label="Open">0</td><td data-label="Achieved">0</td><td data-label="Lost">0</td><td data-label="Incomplete">0</td></tr>
+<tr><td><b>civic-lab</b></td><td data-label="Tasks ready"><div class="meter"><svg class="bar" aria-hidden="true" width="100%" height="6"><rect width="0%" height="6" rx="3" fill="currentColor"/></svg><span>0/12</span></div></td><td data-label="Open">0</td><td data-label="Achieved">0</td><td data-label="Lost">0</td><td data-label="Incomplete">0</td></tr>
+<tr><td><b>fieldwork-seed</b></td><td data-label="Tasks ready"><div class="meter"><svg class="bar" aria-hidden="true" width="100%" height="6"><rect width="0%" height="6" rx="3" fill="currentColor"/></svg><span>0/9</span></div></td><td data-label="Open">0</td><td data-label="Achieved">0</td><td data-label="Lost">0</td><td data-label="Incomplete">0</td></tr>
+<tr><td><b>paper-trail</b></td><td data-label="Tasks ready"><div class="meter"><svg class="bar" aria-hidden="true" width="100%" height="6"><rect width="0%" height="6" rx="3" fill="currentColor"/></svg><span>0/8</span></div></td><td data-label="Open">0</td><td data-label="Achieved">0</td><td data-label="Lost">0</td><td data-label="Incomplete">0</td></tr>
+<tr><td><b>bench-notes</b></td><td data-label="Tasks ready"><div class="meter"><svg class="bar" aria-hidden="true" width="100%" height="6"><rect width="100%" height="6" rx="3" fill="currentColor"/></svg><span>10/10</span></div></td><td data-label="Open">0</td><td data-label="Achieved">1</td><td data-label="Lost">0</td><td data-label="Incomplete">0</td></tr></tbody>
 </table>
 </section>
-<section class="panel" id="channels" aria-labelledby="channels-title">
-<h2 id="channels-title"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20v-6h3v6z M11 20V4h3v16z M18 20V9h3v11z"/></svg>Outreach <span class="count">5</span></h2>
+<section class="panel" aria-labelledby="outreach-title" data-story='spec/engine/index.md, "Story: Attribute replies and honor opt-outs"' data-quint="humanReply">
+<h2 id="outreach-title"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 5h18v14H3z M3 6l9 7 9-7"/></svg>Outreach</h2>
 <table aria-label="Outreach">
-<thead><tr><th scope="col">Product</th><th scope="col">Recipients</th><th scope="col">Responders</th><th scope="col">Positive</th><th scope="col">Replies in review</th><th scope="col">Response rate</th></tr></thead>
-<tbody><tr><td><span class="field" aria-hidden="true">Product</span><b>summit-compute</b></td><td><span class="field" aria-hidden="true">Recipients</span>0</td><td><span class="field" aria-hidden="true">Responders</span>0</td><td><span class="field" aria-hidden="true">Positive</span>0</td><td><span class="field" aria-hidden="true">Replies in review</span>0</td><td><span class="field" aria-hidden="true">Response rate</span>Unknown</td></tr>
-<tr><td><span class="field" aria-hidden="true">Product</span><b>civic-lab</b></td><td><span class="field" aria-hidden="true">Recipients</span>0</td><td><span class="field" aria-hidden="true">Responders</span>0</td><td><span class="field" aria-hidden="true">Positive</span>0</td><td><span class="field" aria-hidden="true">Replies in review</span>0</td><td><span class="field" aria-hidden="true">Response rate</span>Unknown</td></tr>
-<tr><td><span class="field" aria-hidden="true">Product</span><b>fieldwork-seed</b></td><td><span class="field" aria-hidden="true">Recipients</span>0</td><td><span class="field" aria-hidden="true">Responders</span>0</td><td><span class="field" aria-hidden="true">Positive</span>0</td><td><span class="field" aria-hidden="true">Replies in review</span>0</td><td><span class="field" aria-hidden="true">Response rate</span>Unknown</td></tr>
-<tr><td><span class="field" aria-hidden="true">Product</span><b>paper-trail</b></td><td><span class="field" aria-hidden="true">Recipients</span>0</td><td><span class="field" aria-hidden="true">Responders</span>0</td><td><span class="field" aria-hidden="true">Positive</span>0</td><td><span class="field" aria-hidden="true">Replies in review</span>0</td><td><span class="field" aria-hidden="true">Response rate</span>Unknown</td></tr>
-<tr><td><span class="field" aria-hidden="true">Product</span><b>bench-notes</b></td><td><span class="field" aria-hidden="true">Recipients</span>1</td><td><span class="field" aria-hidden="true">Responders</span>1</td><td><span class="field" aria-hidden="true">Positive</span>1</td><td><span class="field" aria-hidden="true">Replies in review</span>0</td><td><span class="field" aria-hidden="true">Response rate</span>100%</td></tr></tbody>
+<thead><tr><th scope="col">Product</th><th scope="col">Recipients</th><th scope="col">Responders</th><th scope="col">Positive</th><th scope="col">In review</th><th scope="col">Response rate</th></tr></thead>
+<tbody><tr><td><b>summit-compute</b></td><td data-label="Recipients">0</td><td data-label="Responders">0</td><td data-label="Positive">0</td><td data-label="In review">0</td><td data-label="Response rate"><span class="quiet">Unknown</span></td></tr>
+<tr><td><b>civic-lab</b></td><td data-label="Recipients">0</td><td data-label="Responders">0</td><td data-label="Positive">0</td><td data-label="In review">0</td><td data-label="Response rate"><span class="quiet">Unknown</span></td></tr>
+<tr><td><b>fieldwork-seed</b></td><td data-label="Recipients">0</td><td data-label="Responders">0</td><td data-label="Positive">0</td><td data-label="In review">0</td><td data-label="Response rate"><span class="quiet">Unknown</span></td></tr>
+<tr><td><b>paper-trail</b></td><td data-label="Recipients">0</td><td data-label="Responders">0</td><td data-label="Positive">0</td><td data-label="In review">0</td><td data-label="Response rate"><span class="quiet">Unknown</span></td></tr>
+<tr><td><b>bench-notes</b></td><td data-label="Recipients">1</td><td data-label="Responders">1</td><td data-label="Positive">1</td><td data-label="In review">0</td><td data-label="Response rate"><div class="meter"><svg class="bar" aria-hidden="true" width="100%" height="6"><rect width="100%" height="6" rx="3" fill="currentColor"/></svg><span>100%</span></div></td></tr></tbody>
 </table>
 </section>
-<section class="panel" id="analytics" aria-labelledby="analytics-title">
-<h2 id="analytics-title"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12h5l3-8 4 16 3-8h5"/></svg>Financial records in USD <span class="count">5</span></h2>
-<table aria-label="Financial records in USD">
-<thead><tr><th scope="col">Product</th><th scope="col">Measured spend</th><th scope="col">Reserved</th><th scope="col">Total exposure</th><th scope="col">Net sales</th><th scope="col">Committed</th><th scope="col">Received funding</th></tr></thead>
-<tbody><tr><td><span class="field" aria-hidden="true">Product</span><b>summit-compute</b></td><td><span class="field" aria-hidden="true">Measured spend</span>Unknown</td><td><span class="field" aria-hidden="true">Reserved</span>$0.00</td><td><span class="field" aria-hidden="true">Total exposure</span>$0.00</td><td><span class="field" aria-hidden="true">Net sales</span>$0.00</td><td><span class="field" aria-hidden="true">Committed</span>$0.00</td><td><span class="field" aria-hidden="true">Received funding</span>$0.00</td></tr>
-<tr><td><span class="field" aria-hidden="true">Product</span><b>civic-lab</b></td><td><span class="field" aria-hidden="true">Measured spend</span>Unknown</td><td><span class="field" aria-hidden="true">Reserved</span>$0.00</td><td><span class="field" aria-hidden="true">Total exposure</span>$0.00</td><td><span class="field" aria-hidden="true">Net sales</span>$0.00</td><td><span class="field" aria-hidden="true">Committed</span>$0.00</td><td><span class="field" aria-hidden="true">Received funding</span>$0.00</td></tr>
-<tr><td><span class="field" aria-hidden="true">Product</span><b>fieldwork-seed</b></td><td><span class="field" aria-hidden="true">Measured spend</span>Unknown</td><td><span class="field" aria-hidden="true">Reserved</span>$0.00</td><td><span class="field" aria-hidden="true">Total exposure</span>$0.00</td><td><span class="field" aria-hidden="true">Net sales</span>$0.00</td><td><span class="field" aria-hidden="true">Committed</span>$0.00</td><td><span class="field" aria-hidden="true">Received funding</span>$0.00</td></tr>
-<tr><td><span class="field" aria-hidden="true">Product</span><b>paper-trail</b></td><td><span class="field" aria-hidden="true">Measured spend</span>Unknown</td><td><span class="field" aria-hidden="true">Reserved</span>$0.00</td><td><span class="field" aria-hidden="true">Total exposure</span>$0.00</td><td><span class="field" aria-hidden="true">Net sales</span>$0.00</td><td><span class="field" aria-hidden="true">Committed</span>$0.00</td><td><span class="field" aria-hidden="true">Received funding</span>$0.00</td></tr>
-<tr><td><span class="field" aria-hidden="true">Product</span><b>bench-notes</b></td><td><span class="field" aria-hidden="true">Measured spend</span>Unknown</td><td><span class="field" aria-hidden="true">Reserved</span>$0.00</td><td><span class="field" aria-hidden="true">Total exposure</span>$0.00</td><td><span class="field" aria-hidden="true">Net sales</span>$450.00</td><td><span class="field" aria-hidden="true">Committed</span>$0.00</td><td><span class="field" aria-hidden="true">Received funding</span>$0.00</td></tr></tbody>
+<section class="panel" aria-labelledby="money-title" data-story='spec/engine/index.md, "Story: Measure acquisition"' data-quint="capCharge">
+<h2 id="money-title"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 8H5a2 2 0 0 1 0-4h12v4 M3 6v12a2 2 0 0 0 2 2h15V8 M21 12h-5a2 2 0 0 0 0 4h5z"/></svg>Money in USD</h2>
+<table aria-label="Money in USD">
+<thead><tr><th scope="col">Product</th><th scope="col">Measured spend</th><th scope="col">Reserved</th><th scope="col">Exposure</th><th scope="col">Net sales</th><th scope="col">Committed</th><th scope="col">Funded</th></tr></thead>
+<tbody><tr><td><b>summit-compute</b></td><td data-label="Measured spend">Unknown</td><td data-label="Reserved">$0.00</td><td data-label="Exposure">$0.00</td><td data-label="Net sales">$0.00</td><td data-label="Committed">$0.00</td><td data-label="Funded">$0.00</td></tr>
+<tr><td><b>civic-lab</b></td><td data-label="Measured spend">Unknown</td><td data-label="Reserved">$0.00</td><td data-label="Exposure">$0.00</td><td data-label="Net sales">$0.00</td><td data-label="Committed">$0.00</td><td data-label="Funded">$0.00</td></tr>
+<tr><td><b>fieldwork-seed</b></td><td data-label="Measured spend">Unknown</td><td data-label="Reserved">$0.00</td><td data-label="Exposure">$0.00</td><td data-label="Net sales">$0.00</td><td data-label="Committed">$0.00</td><td data-label="Funded">$0.00</td></tr>
+<tr><td><b>paper-trail</b></td><td data-label="Measured spend">Unknown</td><td data-label="Reserved">$0.00</td><td data-label="Exposure">$0.00</td><td data-label="Net sales">$0.00</td><td data-label="Committed">$0.00</td><td data-label="Funded">$0.00</td></tr>
+<tr><td><b>bench-notes</b></td><td data-label="Measured spend">Unknown</td><td data-label="Reserved">$0.00</td><td data-label="Exposure">$0.00</td><td data-label="Net sales">$450.00</td><td data-label="Committed">$0.00</td><td data-label="Funded">$0.00</td></tr></tbody>
 </table>
 </section>
-<p class="measurement-note">Each product has its own recipients and results. Exposure includes reservations. Commitments and funding can overlap. Unknown measurements stay open for review.</p>
 </main>
 </body>
 </html>

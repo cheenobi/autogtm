@@ -1,4 +1,4 @@
-// spec/engine/index.md, "Story: Test the marketing plan without provider credits"
+// spec/engine/index.md, "Story: Rehearse the plan offline"
 import { readFileSync } from "node:fs";
 import { Schema as S } from "effect";
 import { effectiveGmailDailyCap } from "../gen/engine__marketingPolicy.ts";
@@ -196,6 +196,5 @@ export function coverage(products: readonly (typeof input.Type)[] = launches) {
     exampleTargets: products === launches ? exampleTargets() : undefined,
     separateDemo: products === launches ? exampleSummary() : undefined,
     operatorRoutes: guide.operations, plans, contracts, metrics, services: registry.filter(row => row.port),
-    interpretation: "Tasks and deliverables are planned work. Spend, sends and turns are limits. A fixture result never proves a real business outcome or a current website match.",
   };
 }

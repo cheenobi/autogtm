@@ -1,5 +1,5 @@
-// spec/engine/index.md, "Story: Prepare a paced campaign from sourced agent work"
-// spec/engine/index.md, "Story: Review one exact action before release"
+// spec/engine/index.md, "Story: Prepare campaign drafts"
+// spec/engine/index.md, "Story: Review an action before release"
 import { Schema as S } from "effect";
 import { expect, onTestFinished, test } from "vitest";
 import { agenda } from "../src/agenda.ts";
@@ -67,7 +67,7 @@ function setup() {
   return { w, run, tables, first, commit, contact, claim, prepare, approve, cancel, attest };
 }
 
-// spec/engine/index.md, "Story: Plan a launch from product evidence"
+// spec/engine/index.md, "Story: Plan a launch"
 test("a revised split campaign replaces one reviewed cancellation without inheriting approval or replaying a send", () => {
   const { w, run, tables, first, commit, contact, claim, prepare, approve, cancel } = setup();
   approve(first);

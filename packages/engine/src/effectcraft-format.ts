@@ -1,4 +1,4 @@
-// spec/engine/index.md, "Story: Produce and track marketing videos"
+// spec/engine/index.md, "Story: Produce videos"
 import { isDeepStrictEqual } from "node:util";
 import { Schema as S } from "effect";
 import { compose, screens, ticks, type Frame, type Scene } from "./effectcraft-scene.ts";

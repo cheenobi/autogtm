@@ -1,4 +1,4 @@
-// spec/engine/index.md, "Story: Measure acquisition and guard paid distribution"
+// spec/engine/index.md, "Story: Measure acquisition"
 import { createHash } from "node:crypto";
 import { Schema as S } from "effect";
 import { outcomeSubject, subjectReturn, attributable, outcomeEligible, outcomeRefund, outcomeSource, outcomeValue, responseBase, responseBps } from "../gen/engine.ts";

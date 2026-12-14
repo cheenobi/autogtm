@@ -1,5 +1,5 @@
 {
-  "story": "Research markets and search visibility",
+  "story": "spec/engine/index.md, \"Story: Research markets\"",
   "command": "search-performance PRODUCT JSON",
   "purpose": "Review an owner's private Google Search Console Pages CSV. There are no account connections, live reads, query imports or publication actions.",
   "references": [

@@ -1,5 +1,5 @@
-// spec/engine/index.md, "Story: Measure acquisition and guard paid distribution"
-// spec/engine/index.md, "Story: Review one exact action before release"
+// spec/engine/index.md, "Story: Measure acquisition"
+// spec/engine/index.md, "Story: Review an action before release"
 import { Schema as S } from "effect";
 import { adReceiptAllowed } from "../gen/engine.ts";
 import { fingerprint, requireThat, type Ledger } from "./ledger.ts";

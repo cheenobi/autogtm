@@ -1,4 +1,4 @@
-// spec/engine/index.md, "Story: Measure acquisition and guard paid distribution"
+// spec/engine/index.md, "Story: Measure acquisition"
 import { randomBytes } from "node:crypto";
 import { Schema as S } from "effect";
 import { responseBase, responseBps } from "../gen/engine.ts";

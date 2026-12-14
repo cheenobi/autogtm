@@ -1,4 +1,4 @@
-// spec/engine/index.md, "Story: Research markets and search visibility"
+// spec/engine/index.md, "Story: Research markets"
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -180,7 +180,7 @@ it("refuses unsafe targets and prohibited social hosts before DNS", async () => 
   expect(network.get).not.toHaveBeenCalled();
 });
 
-// spec/engine/index.md, "Story: Publish reviewed social content and reconcile delivery"
+// spec/engine/index.md, "Story: Publish social posts"
 it.each(["image/jpeg", "video/mp4"] as const)("pins and verifies the exact approved %s bytes before publication", async mime => {
   const { url, bytes, digest } = researchMedia(mime);
   const verify = () => verifyPublicMedia(url, digest, mime);
@@ -311,7 +311,7 @@ it("observes the final source and isolates successful pages on either side of a 
   expect(last.recommendations.join(" ")).not.toContain("noindex");
 });
 
-// spec/engine/index.md, "Story: Research markets and search visibility"
+// spec/engine/index.md, "Story: Research markets"
 // spec/engine/index.md, "Story: Coordinate parallel agents"
 it("keeps the current live page authoritative across document imports, withdrawals and failures", async () => {
   const dir = mkdtempSync(join(tmpdir(), "research-evidence-"));
@@ -398,7 +398,7 @@ const press = { op: "read", intent: "public-read", productId, publisherUrl, feed
 const pressBrief = { id: productId, name: "Acme", url: publisherUrl, description: "Venue research", markets: ["Oregon"],
   goals: ["Review venues"], audience: "Owners", channels: ["research"] };
 
-// spec/engine/index.md, "Story: Prepare a paced campaign from sourced agent work"
+// spec/engine/index.md, "Story: Prepare campaign drafts"
 // spec/engine/index.md, "Story: Coordinate parallel agents"
 it("holds earlier supplied and shared claims across campaign and assistant review until an authoritative recheck", async () => {
   const w = new Workspace(":memory:", true, browser);
@@ -510,7 +510,7 @@ it("withholds relative queries in current and historical claims while preserving
   } finally { w.close(); }
 }, 90_000);
 
-// spec/engine/index.md, "Story: Freeze operations and separate product accounts"
+// spec/engine/index.md, "Story: Freeze and isolate products"
 it("stops before the first GET, the next redirect and the next batch lookup without committing a partial refresh", async () => {
   const dir = mkdtempSync(join(tmpdir(), "research-stop-"));
   const file = join(dir, "workspace.sqlite");
@@ -585,8 +585,8 @@ it("stops before the first GET, the next redirect and the next batch lookup with
   }
 }, 90_000);
 
-// spec/engine/index.md, "Story: Freeze operations and separate product accounts"
-// spec/engine/index.md, "Story: Plan a launch from product evidence"
+// spec/engine/index.md, "Story: Freeze and isolate products"
+// spec/engine/index.md, "Story: Plan a launch"
 it("rechecks permission for discovery hops and rejects a superseded research batch before another lookup", async () => {
   const w = new Workspace(":memory:", true, browser);
   try {
@@ -625,9 +625,9 @@ it("rechecks permission for discovery hops and rejects a superseded research bat
   } finally { w.close(); }
 }, 90_000);
 
-// spec/engine/index.md, "Story: Prepare a paced campaign from sourced agent work"
+// spec/engine/index.md, "Story: Prepare campaign drafts"
 // spec/engine/index.md, "Story: Coordinate parallel agents"
-// spec/engine/index.md, "Story: Review one exact action before release"
+// spec/engine/index.md, "Story: Review an action before release"
 it("retires each redirected source, keeps dated captures intact and holds the original campaign across reopen", async () => {
   const dir = mkdtempSync(join(tmpdir(), "research-campaign-"));
   const file = join(dir, "workspace.sqlite");

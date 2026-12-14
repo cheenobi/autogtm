@@ -1,7 +1,7 @@
-// spec/engine/index.md, "Story: Test the marketing plan without provider credits"
+// spec/engine/index.md, "Story: Rehearse the plan offline"
 // spec/engine/index.md, "Story: Coordinate parallel agents"
-// spec/engine/marketingPolicy.md, "Story: Enforce daily LLM budgets, queue backpressure, and cross-surface contact hygiene"
-// spec/engine/index.md, "Story: Plan a launch from product evidence"
+// spec/engine/marketingPolicy.md, "Story: Budget model use and contacts"
+// spec/engine/index.md, "Story: Plan a launch"
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";

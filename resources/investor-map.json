@@ -1,5 +1,5 @@
 {
-  "story": "Qualify a job, recruiting mandate or compute deal",
+  "story": "spec/engine/index.md, \"Story: Qualify a deal\"",
   "module": "packages/engine/src/investor-map.ts",
   "scope": "Fictional private rehearsal only. In a fresh simulation, create the launch below, run research once for each document and use examples/motions/investor-map.json as the investor-map input for seed-round.",
   "launch": {

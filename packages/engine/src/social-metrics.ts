@@ -1,4 +1,4 @@
-// spec/engine/index.md, "Story: Publish reviewed social content and reconcile delivery"
+// spec/engine/index.md, "Story: Publish social posts"
 import { Schema as S } from "effect";
 import { creatorTime, tiktokPublished, youtubePublished } from "../gen/engine.ts";
 import { fingerprint } from "./ledger.ts";

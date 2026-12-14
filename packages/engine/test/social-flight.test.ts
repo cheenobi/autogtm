@@ -1,5 +1,5 @@
-// spec/engine/index.md, "Story: Freeze operations and separate product accounts"
-// spec/engine/index.md, "Story: Publish reviewed social content and reconcile delivery"
+// spec/engine/index.md, "Story: Freeze and isolate products"
+// spec/engine/index.md, "Story: Publish social posts"
 import { creativeReport } from "../src/creative-report.ts";
 import { channel as diagnostic } from "node:diagnostics_channel";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
@@ -194,7 +194,7 @@ test("stops an explicit local creator publish until the operator reopens the pro
   expect(tables.actions.get(release.id).state.attempts).toBe(1);
 });
 
-// spec/engine/index.md, "Story: Attribute responses and honor opt-outs"
+// spec/engine/index.md, "Story: Attribute replies and honor opt-outs"
 test("a stop during a community refresh prevents the reply and keeps opt-out evidence visible",async () => {
   const {primary,change,run,send} = await setup("instagram");
   expect((await send()).action.state.phase).toBe("Confirmed");
@@ -215,7 +215,7 @@ test("a stop during a community refresh prevents the reply and keeps opt-out evi
   expect(api.inbox(parent).comments).toEqual(expect.arrayContaining([expect.objectContaining({blocked:true})]));
 });
 
-// spec/engine/index.md, "Story: Publish reviewed social content and reconcile delivery"
+// spec/engine/index.md, "Story: Publish social posts"
 test.each([
   ["x","GET /2/tweets/100002",67],
   ["instagram","GET /v27.0/100002",83],
@@ -252,7 +252,7 @@ async function creatorPublish(origin:string, channel:"youtube"|"tiktok", receipt
   return S.decodeUnknownSync(S.Struct({id:S.NonEmptyString}))(result).id;
 }
 
-// spec/engine/index.md, "Story: Publish reviewed social content and reconcile delivery"
+// spec/engine/index.md, "Story: Publish social posts"
 // spec/engine/index.md, "Verify YouTube uploads and TikTok creator inbox publications"
 test.each([
   ["youtube",false],["youtube",true],["tiktok",false],["tiktok",true],
@@ -413,7 +413,7 @@ test("expiry of an upload-only reservation never supplies a post receipt",async 
   verify();
 });
 
-// spec/engine/index.md, "Story: Lease a healthy account and resolve takeover"
+// spec/engine/index.md, "Story: Lease a healthy account"
 test.each(["status-auth","read-auth"])("keeps the account challenged separately from the %s pending receipt",async scenario => {
   const {primary,send,tables,account,change,service} = await setup("instagram",{instagram:scenario});
   const {action} = await send();
@@ -504,7 +504,7 @@ test("a separately uploaded X original requires a digest attestation and remains
   expect(primary.run(product,"social-triage",{})).toMatchObject({total:0});
 });
 
-// spec/engine/index.md, "Story: Lease a healthy account and resolve takeover"
+// spec/engine/index.md, "Story: Lease a healthy account"
 test.each(["youtube","tiktok"] as const)("device-bound %s creator completion rechecks the holder and fresh telemetry after resume",async channel => {
   const {primary,run,args,change,account,tables} = await setup(channel,{device:true});
   const lease = {id:account.id,worker:"desk",seconds:300,battery:55,temperature:22,online:true,voip:false};

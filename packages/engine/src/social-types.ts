@@ -1,4 +1,4 @@
-// spec/engine/index.md, "Story: Publish reviewed social content and reconcile delivery"
+// spec/engine/index.md, "Story: Publish social posts"
 export type SocialChannel = "x" | "facebook" | "instagram" | "tiktok" | "youtube" | "bluesky" | "mastodon";
 
 export interface SocialAccount {

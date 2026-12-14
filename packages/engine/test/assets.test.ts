@@ -1,5 +1,5 @@
-// spec/engine/index.md, "Story: Produce and track marketing videos"
-// spec/engine/marketingPolicy.md, "Story: Enforce brand isolation, video QA gates, BD kit verification, bandit reallocation bounds, and k-anonymous demand reporting"
+// spec/engine/index.md, "Story: Produce videos"
+// spec/engine/marketingPolicy.md, "Story: Keep brands, videos and reports safe"
 import { copyFileSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";

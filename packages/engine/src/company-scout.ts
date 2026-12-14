@@ -1,4 +1,4 @@
-// spec/engine/index.md, "Story: Research markets and search visibility"
+// spec/engine/index.md, "Story: Research markets"
 import { once } from "node:events";
 import { Schema as S } from "effect";
 import { freshObservation, marketEvidence, scoutBatch, scoutHold, scoutScore, scoutSource } from "../gen/engine.ts";

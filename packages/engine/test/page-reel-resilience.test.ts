@@ -1,5 +1,5 @@
-// spec/engine/index.md, "Story: Publish reviewed social content and reconcile delivery"
-// spec/engine/index.md, "Story: Review one exact action before release"
+// spec/engine/index.md, "Story: Publish social posts"
+// spec/engine/index.md, "Story: Review an action before release"
 import { channel } from "node:diagnostics_channel";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { IncomingMessage } from "node:http";
@@ -132,7 +132,7 @@ it.each([false,true])("gives every real request a fresh deadline and scales only
   } finally { deadlines.mockRestore(); }
 });
 
-// spec/engine/index.md, "Story: Freeze operations and separate product accounts"
+// spec/engine/index.md, "Story: Freeze and isolate products"
 it.each(["stalled-upload","stalled-insights"] as const)("bounds a partial response to the original flight for %s",async mode => {
   const service = await provider(mode);
   const {job,advance,restart,tables} = studio();
@@ -167,7 +167,7 @@ it.each(["stalled-upload","stalled-insights"] as const)("bounds a partial respon
   }
 },10000);
 
-// spec/engine/index.md, "Story: Freeze operations and separate product accounts"
+// spec/engine/index.md, "Story: Freeze and isolate products"
 it("sends no bytes when only the settlement margin remains and never resumes the upload",async () => {
   const service = await provider("success");
   const {job,advance,restart} = studio();
@@ -205,7 +205,7 @@ it("keeps a pre-finish checkpoint readable when the provider has the upload but 
   }
 });
 
-// spec/engine/index.md, "Story: Freeze operations and separate product accounts"
+// spec/engine/index.md, "Story: Freeze and isolate products"
 it("retains an acknowledged finish if the flight expires before the first audit and recovers by reads alone",async () => {
   const service = await provider("success");
   const {job,advance,restart} = studio();
@@ -249,7 +249,7 @@ it("waits through processing and a published read with no caption, then confirms
   expect(copy.action().state).toEqual({phase:"Approved",attempts:0});
 });
 
-// spec/engine/index.md, "Story: Freeze operations and separate product accounts"
+// spec/engine/index.md, "Story: Freeze and isolate products"
 it("recovers a crashed acknowledged flight only after expiry and waits for the missing caption",async () => {
   const service = await provider("caption-later");
   const {job,restart,advance} = studio();
@@ -332,7 +332,7 @@ it("keeps the original receipt, time and sample when the published identity chan
   expect(service.requests()).toMatchObject({...once,lookups:2,insights:1});
 });
 
-// spec/engine/index.md, "Story: Produce and track marketing videos"
+// spec/engine/index.md, "Story: Produce videos"
 // spec/engine/index.md, "Require provider confirmation for Page Reel insight imports"
 it("refuses the whole export for an attested lost finish and accepts only the separate provider-confirmed video",async () => {
   const service = await provider("lost-finish-processing");

@@ -67,8 +67,8 @@ function setup(adapter?: unknown) {
   return { w, tables, run, approve, confirm, revise, observedOn, directory, html };
 }
 
-// spec/engine/index.md, "Story: Plan a launch from product evidence"
-// spec/engine/index.md, "Story: Measure acquisition and guard paid distribution"
+// spec/engine/index.md, "Story: Plan a launch"
+// spec/engine/index.md, "Story: Measure acquisition"
 test("separates pending exposure, measured spend and historical first-party outcomes on a shared account", () => {
   const { w, run, tables, approve, confirm, revise, html } = setup();
   const placement = (id: string, campaign: string, amountCents: number) => {
@@ -126,10 +126,10 @@ test("separates pending exposure, measured spend and historical first-party outc
   expect(w.store.verify()).toEqual(before);
 });
 
-// spec/engine/index.md, "Story: Review one exact action before release"
+// spec/engine/index.md, "Story: Review an action before release"
 // spec/engine/index.md, "Story: Coordinate parallel agents"
-// spec/engine/index.md, "Story: Measure acquisition and guard paid distribution"
-// spec/engine/marketingPolicy.md, "Story: Send and review local-device Gmail outreach safely"
+// spec/engine/index.md, "Story: Measure acquisition"
+// spec/engine/marketingPolicy.md, "Story: Send Gmail from a device"
 test("keeps tracked MIME on the reviewed draft route and stops collecting after a revised exclusion", async () => {
   const { w, run, tables, approve, confirm, revise, directory, html } = setup();
   const service = await startMailEmulator(sender);
@@ -187,8 +187,8 @@ test("keeps tracked MIME on the reviewed draft route and stops collecting after 
 });
 
 // spec/engine/index.md, "Story: Coordinate parallel agents"
-// spec/engine/index.md, "Story: Qualify a job, recruiting mandate or compute deal"
-// spec/engine/index.md, "Story: Plan a launch from product evidence"
+// spec/engine/index.md, "Story: Qualify a deal"
+// spec/engine/index.md, "Story: Plan a launch"
 test("keeps an intermediate custom milestone open and retires only the configured outcome from the operator queue", () => {
   const target = { id: "tour-license", name: "Tour license", outcome: "Guide launched", guidance: "Review the signed pilot.",
     roles: ["buyer"], stages: ["research", "won", "launched"], requirements: [{ key: "pilot", requirement: "Verify the pilot." }] };
@@ -220,8 +220,8 @@ test("keeps an intermediate custom milestone open and retires only the configure
   expect(() => advance("lost")).toThrow(/Terminal/u);
 });
 
-// spec/engine/index.md, "Story: Plan a launch from product evidence"
-// spec/engine/index.md, "Story: Produce and track marketing videos"
+// spec/engine/index.md, "Story: Plan a launch"
+// spec/engine/index.md, "Story: Produce videos"
 test("uses a dotted audience ID to find a sourced storyboard and checks the campaign and every cut", () => {
   const { w, tables, run, observedOn } = setup();
   const taskId = west.id + ".prepare-video";
@@ -261,7 +261,7 @@ const data = (value: unknown): unknown => JSON.parse(S.decodeUnknownSync(S.Struc
 }))(value).result.content[0].text);
 
 // spec/engine/index.md, "Story: Coordinate parallel agents"
-// spec/engine/index.md, "Story: Plan a launch from product evidence"
+// spec/engine/index.md, "Story: Plan a launch"
 test("leases only listed research through session-local aliases without sharing audience names or hypotheses", () => {
   const { w, tables, revise } = setup();
   const client = connect(w);
@@ -301,7 +301,7 @@ test("leases only listed research through session-local aliases without sharing 
   expect(status().some(task => task.taskId === first.taskId)).toBe(false);
 });
 
-// spec/engine/index.md, "Story: Plan a launch from product evidence"
+// spec/engine/index.md, "Story: Plan a launch"
 test("prevents reassigning an opt-in to a different audience before any mail has been drafted", () => {
   const { run, revise, tables } = setup();
   run("contact", { id:"east", name:"Ellen", company:"City tours", role:"buyer", segment:"guide", timeZone:"UTC",

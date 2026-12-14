@@ -1,4 +1,4 @@
-// spec/engine/index.md, "Story: Measure acquisition and guard paid distribution"
+// spec/engine/index.md, "Story: Measure acquisition"
 import { execution } from "./execution.ts";
 import { adMeasurementAllowed, attributable, audienceMatch, capCharge, mayReconcile, responseBase, responseBps, videoHighlight, videoPublication, videoSample } from "../gen/engine.ts";
 import { measuredAsset } from "./assets.ts";
@@ -40,7 +40,7 @@ export function attribute(tables: Tables, input: unknown, at: number, subject?: 
   return tables.results.put(event.id, { ...event, at, ...(subject ? { subject } : {}) }, at, event.event);
 }
 
-// spec/engine/index.md, "Story: Produce and track marketing videos"
+// spec/engine/index.md, "Story: Produce videos"
 export function measure(tables: Tables, input: unknown, at: number) {
   const sample = parse(videoMetrics, input);
   const action = tables.actions.get(sample.actionId);
@@ -84,8 +84,8 @@ export function observePerformance(tables: Tables, input: unknown, at: number) {
 
 type Reply = ReturnType<Tables["replies"]["get"]>;
 
-// spec/engine/index.md, "Story: Attribute responses and honor opt-outs"
-// spec/engine/index.md, "Story: Measure acquisition and guard paid distribution"
+// spec/engine/index.md, "Story: Attribute replies and honor opt-outs"
+// spec/engine/index.md, "Story: Measure acquisition"
 function audience(cohort: Action[], threads: Map<string, Reply[]>) {
   const recipients = new Set<string>(), responders = new Set<string>(), positive = new Set<string>();
   let humanReplies = 0, ambiguousReplies = 0, bounced = 0;
@@ -117,7 +117,7 @@ function audience(cohort: Action[], threads: Map<string, Reply[]>) {
   };
 }
 
-// spec/engine/index.md, "Story: Measure acquisition and guard paid distribution"
+// spec/engine/index.md, "Story: Measure acquisition"
 function spending(rows: Action[], cohort: Action[], at: number, observed: Map<string, Measured | undefined>) {
   const costs = summarizeCost(rows, at);
   let budgetExposureCents = costs.held;
@@ -142,13 +142,13 @@ function known(values: (number | null | undefined)[]) {
   return reported.length ? reported.reduce((sum,value) => sum + value,0) : null;
 }
 
-// spec/engine/index.md, "Story: Produce and track marketing videos"
+// spec/engine/index.md, "Story: Produce videos"
 function isVideo(tables: Tables, packet: Action["packet"]) {
   return packet.asset ? tables.media.find(packet.asset)?.format.startsWith("video/") === true :
     ["youtube", "tiktok", "video"].includes(packet.channel);
 }
 
-// spec/engine/index.md, "Story: Produce and track marketing videos"
+// spec/engine/index.md, "Story: Produce videos"
 function latestVideo(tables: Tables, rows: Action[], samples: (typeof videoMetrics.Type)[], at: number) {
   const actions = new Map(rows.map(row => [row.packet.id, row]));
   let latest: typeof videoMetrics.Type | undefined;
@@ -172,14 +172,14 @@ function latestVideo(tables: Tables, rows: Action[], samples: (typeof videoMetri
     comments: latest.comments ?? null, shares: latest.shares ?? null } : null;
 }
 
-// spec/engine/index.md, "Story: Freeze operations and separate product accounts"
+// spec/engine/index.md, "Story: Freeze and isolate products"
 function reservationAlert(row: Action, at: number) {
   return mayReconcile(row.flight?.until ?? 0, at, false, true)
     ? "Reconcile " + row.packet.id + " before retrying this account"
     : "Delivery active for " + row.packet.id + ". Wait for the current attempt to finish.";
 }
 
-// spec/engine/index.md, "Story: Measure acquisition and guard paid distribution"
+// spec/engine/index.md, "Story: Measure acquisition"
 export function snapshot(tables: Tables, productId: string, at: number, simulated: boolean) {
   const { brief, paused:localPause } = tables.products.get(productId);
   const paused = localPause || !!tables.control.find("lockdown")?.locked;

@@ -1,4 +1,4 @@
-// spec/engine/index.md, "Story: Test the marketing plan without provider credits"
+// spec/engine/index.md, "Story: Rehearse the plan offline"
 import { readFileSync } from "node:fs";
 import { Schema as S } from "effect";
 import type { openRehearsal } from "./browser.ts";

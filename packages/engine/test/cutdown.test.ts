@@ -1,4 +1,4 @@
-// spec/engine/index.md, "Story: Produce and track marketing videos"
+// spec/engine/index.md, "Story: Produce videos"
 import { readFile } from "node:fs/promises";
 import { Schema as S } from "effect";
 import { expect, it } from "vitest";

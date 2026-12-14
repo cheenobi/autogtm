@@ -1,4 +1,4 @@
-// spec/engine/index.md, "Story: Research markets and search visibility"
+// spec/engine/index.md, "Story: Research markets"
 import { randomUUID } from "node:crypto";
 import { Schema as S } from "effect";
 import { freshObservation, marketEvidence, organizationRoute, organizationSelection, scoutSource } from "../gen/engine.ts";

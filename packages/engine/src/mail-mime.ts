@@ -1,4 +1,4 @@
-// spec/engine/index.md, "Story: Review one exact action before release"
+// spec/engine/index.md, "Story: Review an action before release"
 import { createHash } from "node:crypto";
 import { closeSync, constants, fstatSync, fsyncSync, openSync, readSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
@@ -53,7 +53,7 @@ function subjectLine(subject: string) {
   return words.map(value => "=?UTF-8?B?" + Buffer.from(value).toString("base64") + "?=").join("\r\n ");
 }
 
-// spec/engine/index.md, "Story: Measure acquisition and guard paid distribution"
+// spec/engine/index.md, "Story: Measure acquisition"
 function content({ packet, fingerprint: digest }: Action) {
   const part = (format: string, body: string) => [
     "Content-Type: text/" + format + "; charset=UTF-8", "Content-Transfer-Encoding: base64",

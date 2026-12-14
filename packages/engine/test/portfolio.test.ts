@@ -1,5 +1,9 @@
 // spec/engine/index.md, "Story: Coordinate parallel agents"
 // spec/engine/index.md, "See which products need attention in a workspace"
+// spec/engine/index.md, "Story: Freeze and isolate products"
+// spec/engine/index.md, "Story: Qualify a deal"
+// spec/engine/index.md, "Story: Attribute replies and honor opt-outs"
+// spec/engine/index.md, "Story: Measure acquisition"
 import { execFile } from "node:child_process";
 import { existsSync, mkdtempSync, readFileSync, rmSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -70,9 +74,12 @@ test("prioritizes frozen products and receipts while protecting the rest of the 
     expect(value).not.toMatch(/private[- ](studio|reviewer|account|sender|campaign|flight|post|working|message|research|reason)|studio\.example/iu);
     expect(value).not.toContain(fingerprint);
   }
-  const selected = await run('{"products":["alpha"]}');
+  const scoped = join(dir, "selected.html");
+  const selected = await run('{"products":["alpha"]}', "--out", scoped);
   expect(JSON.parse(selected.stdout)).toMatchObject({ selection: "selected", counts: { products: 1, receipts: 0, safety: 0 } });
   expect(selected.stdout).not.toMatch(/beta|zeta/u);
+  expect(readFileSync(scoped, "utf8")).toContain('aria-label="Selected products"');
+  expect(html).not.toContain('aria-label="Selected products"');
   await expect(run("--out", file)).rejects.toMatchObject({ code: 1 });
   expect(readFileSync(file, "utf8")).toEqual(html);
   const replay = new Workspace(db);
@@ -107,12 +114,25 @@ test.each(["running CLI", "prototype"])("%s workspace overview reads offline at 
       const main = page.getByRole("main", { name: "Workspace overview", exact: true }).and(page.locator(
         `[data-story='spec/engine/index.md, "Story: Coordinate parallel agents"'][data-quint="portfolioPriority"]`));
       expect(await main.isVisible()).toBe(true);
-      expect(await main.getByText("Simulation", { exact: true }).isVisible()).toBe(true);
-      const queue = main.getByRole("table", { name: "Review queue" });
-      expect(await queue.locator("tbody tr").count()).toBe(proto ? 5 : 3);
-      expect(await queue.locator("tbody tr").first().innerText()).toContain(proto ? "summit-compute" : "zeta");
+      expect(await main.getByRole("img", { name: "Simulation", exact: true }).isVisible()).toBe(true);
+      const queue = main.getByRole("list", { name: "Review queue" }).locator(":scope > li");
+      expect(await queue.count()).toBe(proto ? 5 : 3);
+      const first = queue.first();
+      expect(await first.innerText()).toContain(proto ? "summit-compute" : "zeta");
+      const state = first.getByText("Paused", { exact: true });
+      expect(await state.isVisible()).toBe(true);
+      expect(await state.getAttribute("data-story")).toBe('spec/engine/index.md, "Story: Freeze and isolate products"');
+      expect(await state.getAttribute("data-quint")).toBe("operational");
+      for (const [table, story, action] of [["Progress", "Qualify a deal", "pipelineHistory"],
+        ["Outreach", "Attribute replies and honor opt-outs", "humanReply"], ["Money in USD", "Measure acquisition", "capCharge"]]) {
+        const section = main.locator("section").filter({ has: page.getByRole("table", { name: table, exact: true }) });
+        expect(await section.getAttribute("data-story")).toBe(`spec/engine/index.md, "Story: ${story}"`);
+        expect(await section.getAttribute("data-quint")).toBe(action);
+      }
+      expect(await first.getByRole("img", { name: "1 safety check", exact: true }).isVisible()).toBe(true);
+      expect(await first.getByTitle("Product paused. Review the pause before assigning or releasing work.", { exact: true }).innerText()).toBe("Safety");
       expect(await main.getByRole("table", { name: "Outreach" }).innerText()).toContain("Unknown");
-      if (proto) expect(await main.getByRole("table", { name: "Financial records in USD" }).innerText()).toContain("$450.00");
+      if (proto) expect(await main.getByRole("table", { name: "Money in USD" }).innerText()).toContain("$450.00");
       expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
       expect(errors).toEqual([]);
       await page.close();

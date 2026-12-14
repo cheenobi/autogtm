@@ -1,18 +1,18 @@
 # Echo
 
-After greeting someone, the visitor can ask for a reply. The page requests
-`/echo/0.json` without credentials or a referrer. It retries a lost answer
-once, then offers **Try again**. The model also covers repeated and reordered
-copies on the network (`std/net`).
+After a greeting, the visitor can ask for a reply. The page requests
+`/echo/0.json` without credentials or a referrer, retries a lost answer once,
+then offers **Try again**. The network may also repeat and reorder copies
+(`std/net`).
 
 ## Story: Hear back
 
-> As a visitor, I want my hello answered even over a network that loses,
-> repeats and reorders it, without my name ever leaving the page.
+> As a visitor, I want my hello answered over an unreliable network without
+> my name leaving the page.
 
 ### The page keeps the name typed and what it heard, and has sent one hello or none, of which the network holds copies
 
-Only the hello's number goes on the network: the name is the visitor's own.
+Only the hello's number goes on the network, never the name.
 
 ```quint
 import net as N from "./net"
@@ -33,7 +33,7 @@ pure def enter(e: Echo, name: SecretName): Echo = { ...e, name: name }
 
 ### The page says hello once a name is typed, and again while nothing is in flight and nothing was heard
 
-Of the name, only whether one was typed is let out.
+The page reveals only whether a name was typed.
 
 ```quint
 pure def declassifyTyped(name: SecretName): bool = name != ""
@@ -52,8 +52,8 @@ pure def lawTheServerSaysSomething(id: int): bool = reply(id) != ""
 
 ### The network loses or repeats a copy, or delivers it and the page hears the server's answer
 
-The simulator loses a copy three times as often as it does anything else, so
-that hellos are often sent again.
+The simulator loses a copy three times as often as anything else, so hellos
+are often sent again.
 
 ```quint
 pure def canLose(e: Echo, i: int): bool = N::has(e.net, i)
@@ -73,9 +73,9 @@ pure def alwaysOnlyTheHelloIsInFlight(e: Echo): bool = N::below(e.net, e.sent)
 
 ### A hello sent is answered
 
-On every run on which the network, while copies are in flight again and
-again, delivers one, and the page, while nothing stays in flight and nothing
-was heard, sends its hello again.
+This holds when the network delivers a copy whenever copies are in flight
+again and again, and the page resends whenever nothing stays in flight and
+nothing was heard.
 
 ```quint
 pure def leadsToHeard(e: Echo, later: Echo): bool = e.sent == 1 implies later.heard != ""

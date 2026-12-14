@@ -1,5 +1,5 @@
-// spec/engine/index.md, "Story: Publish reviewed social content and reconcile delivery"
-// spec/engine/index.md, "Story: Freeze operations and separate product accounts"
+// spec/engine/index.md, "Story: Publish social posts"
+// spec/engine/index.md, "Story: Freeze and isolate products"
 import { randomUUID } from "node:crypto";
 import { request as http, type IncomingMessage } from "node:http";
 import { request as https } from "node:https";
@@ -64,7 +64,7 @@ function canRead(tables:Tables, row:Action, pageId:string) {
     !account.suspended && !account.takeover,true);
 }
 
-// spec/engine/index.md, "Story: Review one exact action before release"
+// spec/engine/index.md, "Story: Review an action before release"
 export function attestPageReel(w:Workspace, productId:string, input:unknown) {
   const args = parse(attestation,input);
   const tables = w.tables(productId);
@@ -259,7 +259,7 @@ const waiting = "Publication evidence is incomplete. Use read-only Page Reel tra
 const challenge = "Facebook challenged Page access. Resolve the account before checking this Reel. Do not resubmit.";
 const observed = "The Page shows this Reel as published without a finish acknowledgement. Inspect page-reel-status and the original Page before using page-reel-attest. Do not resubmit.";
 
-// spec/engine/index.md, "Story: Lease a healthy account and resolve takeover"
+// spec/engine/index.md, "Story: Lease a healthy account"
 function record(w:Workspace, productId:string, row:Action, original:Progress, remote:Service,
   review:PageReelReview, checked:{point:Progress; plays:number|null; challenged?:boolean}, token?:string):PageReelResult {
   const {point,plays,challenged} = checked;
@@ -327,7 +327,7 @@ async function audit(remote:Service, review:PageReelReview, attempt:Progress) {
   return {point,plays};
 }
 
-// spec/engine/index.md, "Story: Review one exact action before release"
+// spec/engine/index.md, "Story: Review an action before release"
 export async function publishPageReel(w:Workspace, productId:string, input:unknown, local?:PageReelTransport):Promise<PageReelResult> {
   const args = parse(release,input);
   const key = args.id;
@@ -400,7 +400,7 @@ export async function publishPageReel(w:Workspace, productId:string, input:unkno
   } finally { await remote.close(); }
 }
 
-// spec/engine/index.md, "Story: Produce and track marketing videos"
+// spec/engine/index.md, "Story: Produce videos"
 export async function pageReelPublication(w:Workspace, productId:string, input:unknown, local?:PageReelTransport):Promise<PageReelResult> {
   const args = parse(selection,input);
   const tables = w.tables(productId);

@@ -1,4 +1,4 @@
-// spec/engine/index.md, "Story: Measure acquisition and guard paid distribution"
+// spec/engine/index.md, "Story: Measure acquisition"
 import { acquisitionBasis, attributable } from "../gen/engine.ts";
 import { requireThat } from "./ledger.ts";
 import type { Action, Tables } from "./records.ts";

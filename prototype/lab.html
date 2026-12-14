@@ -5,114 +5,330 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex,nofollow">
 <title>Campaign lab · AutoGTM</title>
+<style>:root {
+  color-scheme: light;
+  --background: oklch(0.976 0.001 286.4);
+  --foreground: oklch(0.21 0.006 285.9);
+  --card: oklch(1 0 0);
+  --card-foreground: oklch(0.21 0.006 285.9);
+  --popover: oklch(1 0 0);
+  --popover-foreground: oklch(0.21 0.006 285.9);
+  --primary: oklch(0.511 0.23 277);
+  --primary-foreground: oklch(1 0 0);
+  --secondary: oklch(0.959 0.004 286.3);
+  --secondary-foreground: oklch(0.21 0.006 285.9);
+  --muted: oklch(0.959 0.004 286.3);
+  --muted-foreground: oklch(0.532 0.017 285.8);
+  --accent: oklch(0.958 0.02 279.9);
+  --accent-foreground: oklch(0.21 0.006 285.9);
+  --destructive: oklch(0.577 0.215 27.3);
+  --destructive-foreground: oklch(1 0 0);
+  --border: oklch(0.92 0.004 286.3);
+  --input: oklch(0.64 0.012 286.1);
+  --ring: oklch(0.511 0.23 277);
+  --ok: oklch(0.527 0.137 150.1);
+  --warn: oklch(0.555 0.146 49);
+  --info: oklch(0.5 0.13 255);
+  --ok-wash: oklch(0.96 0.02 159.8);
+  --warn-wash: oklch(0.978 0.022 83.3);
+  --destructive-wash: oklch(0.956 0.019 21.6);
+  --radius: 0.5rem;
+  --font-sans: ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, sans-serif;
+  --font-mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, monospace;
+  --shadow-sm: 0 1px 2px oklch(0 0 0 / 0.08);
+  --shadow-md: 0 4px 12px oklch(0 0 0 / 0.12);
+  --shadow-lg: 0 12px 32px oklch(0 0 0 / 0.18);
+  --duration-fast: 100ms;
+  --duration-base: 150ms;
+  --duration-slow: 300ms;
+  --ease-standard: cubic-bezier(0.4, 0, 0.2, 1);
+  --safe-top: max(env(safe-area-inset-top, 0px), var(--native-inset-top, 0px));
+  --safe-bottom: max(env(safe-area-inset-bottom, 0px), var(--native-inset-bottom, 0px));
+  --safe-left: max(env(safe-area-inset-left, 0px), var(--native-inset-left, 0px));
+  --safe-right: max(env(safe-area-inset-right, 0px), var(--native-inset-right, 0px));
+}
+.light {
+  color-scheme: light;
+  --background: oklch(0.976 0.001 286.4);
+  --foreground: oklch(0.21 0.006 285.9);
+  --card: oklch(1 0 0);
+  --card-foreground: oklch(0.21 0.006 285.9);
+  --popover: oklch(1 0 0);
+  --popover-foreground: oklch(0.21 0.006 285.9);
+  --primary: oklch(0.511 0.23 277);
+  --primary-foreground: oklch(1 0 0);
+  --secondary: oklch(0.959 0.004 286.3);
+  --secondary-foreground: oklch(0.21 0.006 285.9);
+  --muted: oklch(0.959 0.004 286.3);
+  --muted-foreground: oklch(0.532 0.017 285.8);
+  --accent: oklch(0.958 0.02 279.9);
+  --accent-foreground: oklch(0.21 0.006 285.9);
+  --destructive: oklch(0.577 0.215 27.3);
+  --destructive-foreground: oklch(1 0 0);
+  --border: oklch(0.92 0.004 286.3);
+  --input: oklch(0.64 0.012 286.1);
+  --ring: oklch(0.511 0.23 277);
+  --ok: oklch(0.527 0.137 150.1);
+  --warn: oklch(0.555 0.146 49);
+  --info: oklch(0.5 0.13 255);
+  --ok-wash: oklch(0.96 0.02 159.8);
+  --warn-wash: oklch(0.978 0.022 83.3);
+  --destructive-wash: oklch(0.956 0.019 21.6);
+}
+.dark {
+  color-scheme: dark;
+  --background: oklch(0.17 0.006 285.7);
+  --foreground: oklch(0.944 0.005 286.3);
+  --card: oklch(0.206 0.008 285.7);
+  --card-foreground: oklch(0.944 0.005 286.3);
+  --popover: oklch(0.206 0.008 285.7);
+  --popover-foreground: oklch(0.944 0.005 286.3);
+  --primary: oklch(0.682 0.173 282.3);
+  --primary-foreground: oklch(0.17 0.006 285.7);
+  --secondary: oklch(0.25 0.011 285.6);
+  --secondary-foreground: oklch(0.944 0.005 286.3);
+  --muted: oklch(0.25 0.011 285.6);
+  --muted-foreground: oklch(0.709 0.016 286);
+  --accent: oklch(0.276 0.072 281.7);
+  --accent-foreground: oklch(0.944 0.005 286.3);
+  --destructive: oklch(0.711 0.166 22.2);
+  --destructive-foreground: oklch(0.17 0.006 285.7);
+  --border: oklch(0.288 0.013 285.6);
+  --input: oklch(0.52 0.014 285.7);
+  --ring: oklch(0.682 0.173 282.3);
+  --ok: oklch(0.8 0.182 151.7);
+  --warn: oklch(0.837 0.164 84.4);
+  --info: oklch(0.82 0.09 253);
+  --ok-wash: oklch(0.26 0.04 150.1);
+  --warn-wash: oklch(0.27 0.04 70);
+  --destructive-wash: oklch(0.26 0.05 25);
+}
+@media (prefers-color-scheme: dark) {
+  :root:not(.light) {
+    color-scheme: dark;
+    --background: oklch(0.17 0.006 285.7);
+    --foreground: oklch(0.944 0.005 286.3);
+    --card: oklch(0.206 0.008 285.7);
+    --card-foreground: oklch(0.944 0.005 286.3);
+    --popover: oklch(0.206 0.008 285.7);
+    --popover-foreground: oklch(0.944 0.005 286.3);
+    --primary: oklch(0.682 0.173 282.3);
+    --primary-foreground: oklch(0.17 0.006 285.7);
+    --secondary: oklch(0.25 0.011 285.6);
+    --secondary-foreground: oklch(0.944 0.005 286.3);
+    --muted: oklch(0.25 0.011 285.6);
+    --muted-foreground: oklch(0.709 0.016 286);
+    --accent: oklch(0.276 0.072 281.7);
+    --accent-foreground: oklch(0.944 0.005 286.3);
+    --destructive: oklch(0.711 0.166 22.2);
+    --destructive-foreground: oklch(0.17 0.006 285.7);
+    --border: oklch(0.288 0.013 285.6);
+    --input: oklch(0.52 0.014 285.7);
+    --ring: oklch(0.682 0.173 282.3);
+    --ok: oklch(0.8 0.182 151.7);
+    --warn: oklch(0.837 0.164 84.4);
+    --info: oklch(0.82 0.09 253);
+    --ok-wash: oklch(0.26 0.04 150.1);
+    --warn-wash: oklch(0.27 0.04 70);
+    --destructive-wash: oklch(0.26 0.05 25);
+  }
+}
+
+:root { --gutter: clamp(1rem, 2.2vw, 1.75rem); --space: clamp(1rem, 1.7vw, 1.375rem); --radius-panel: calc(var(--radius) * 2) }
+* { box-sizing: border-box; min-width: 0 }
+body { margin: 0; background: var(--background); color: var(--foreground); font: .9rem/1.5 var(--font-sans); font-variant-numeric: tabular-nums; overflow-wrap: anywhere }
+h1, h2, h3, p, ul, ol, dl, dd { margin: 0 }
+svg { flex: none; display: block }
+code, pre, kbd, samp, .mono { font-family: var(--font-mono) }
+code, pre { font-size: .8rem }
+[hidden] { display: none !important }
+:focus-visible { outline: 3px solid var(--ring); outline-offset: 2px }
+[title] { cursor: help }
+.wrap { width: min(73rem, 92%); margin-inline: auto }
+header { background: var(--card); border-bottom: 1px solid var(--border) }
+header .wrap { display: flex; flex-wrap: wrap; align-items: center; gap: 0 clamp(1.25rem, 4vw, 4rem); min-height: 4.5rem }
+.brand { display: flex; align-items: center; gap: .5rem; color: inherit; font-size: 1.25rem; font-weight: 760; letter-spacing: -.055em; text-decoration: none; cursor: pointer }
+.brand svg { color: var(--primary) }
+header nav { display: flex; flex-wrap: wrap; gap: 0 clamp(.875rem, 2.1vw, 2rem) }
+header nav :is(a, button) { display: flex; align-items: center; gap: .4rem; min-height: 2.75rem; padding: 0; border: 0; border-radius: 0; background: none; color: var(--muted-foreground); font: inherit; font-size: .875rem; font-weight: 550; text-decoration: none; cursor: pointer }
+header nav :is(a:hover, [aria-current], [aria-pressed="true"]) { color: var(--primary) }
+header nav [aria-pressed="true"] { box-shadow: inset 0 -2px var(--primary) }
+h1 { font-size: clamp(1.875rem, 3.5vw, 2.5rem); letter-spacing: -.05em; line-height: 1.15; font-weight: 710 }
+h2 { display: flex; align-items: center; gap: .625rem; font-size: 1.0625rem; font-weight: 660; letter-spacing: -.025em }
+h2 svg { width: 1.25rem; height: 1.25rem; color: var(--primary) }
+main { display: grid; gap: var(--space); padding-block: var(--space) }
+section { scroll-margin-top: 1rem }
+.panel { background: var(--card); border: 1px solid var(--border); border-radius: var(--radius-panel); box-shadow: var(--shadow-sm) }
+.panel > h2, .panel > .head { padding: 1.25rem var(--gutter) }
+.head, .row { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem }
+.pill { display: inline-flex; align-items: center; gap: .35rem; width: fit-content; padding: .2rem .6rem; border-radius: 2rem; background: var(--accent); color: var(--primary); font-size: .78rem; font-weight: 600; letter-spacing: 0 }
+.pill.ok { background: var(--ok-wash); color: var(--ok) }
+.pill.warn { background: var(--warn-wash); color: var(--warn) }
+.pill.bad { background: var(--destructive-wash); color: var(--destructive) }
+.pill.muted { background: var(--muted); color: var(--muted-foreground) }
+:is(.pill, .info, .n) svg { width: 1rem; height: 1rem }
+.dot { display: inline-block; width: .6rem; height: .6rem; border-radius: 50%; background: currentColor }
+.quiet { color: var(--muted-foreground); font-size: .8125rem }
+.info { display: inline-flex; color: var(--muted-foreground) }
+.n { display: inline-flex; align-items: center; gap: .3rem; color: var(--muted-foreground); font-weight: 620 }
+.n.on { color: var(--primary) }
+.n.on.ok { color: var(--ok) }
+.n.on.warn { color: var(--warn) }
+.n.on.bad { color: var(--destructive) }
+.n.zero { opacity: .55 }
+.alert { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem; padding: .75rem 1.25rem; border-radius: var(--radius-panel); background: var(--warn-wash); color: var(--warn); font-weight: 600 }
+.alert.bad { background: var(--destructive-wash); color: var(--destructive) }
+.alert > svg { width: 1.25rem; height: 1.25rem }
+svg.tile-icon { width: 2rem; height: 2rem; padding: .375rem; border-radius: var(--radius); background: var(--accent); color: var(--primary) }
+
+table { width: 100%; border-collapse: separate; border-spacing: 0; font-size: .875rem; text-align: left }
+th, td { border-top: 1px solid var(--border); padding: .75rem .6rem }
+th { background: var(--background); color: var(--muted-foreground); font-size: .75rem; font-weight: 600 }
+.panel > table tr > :first-child { padding-left: var(--gutter) }
+.panel > table tr > :last-child { padding-right: var(--gutter) }
+
+button, .button { display: inline-flex; align-items: center; justify-content: center; gap: .4rem; padding: .45rem .9rem; border: 1px solid var(--input); border-radius: var(--radius); background: var(--card); color: var(--foreground); font: inherit; font-weight: 600; text-decoration: none; cursor: pointer }
+:is(button, .button).primary { border-color: var(--primary); background: var(--primary); color: var(--primary-foreground) }
+:is(button, .button) svg { width: 1rem; height: 1rem }
+button.icon { padding: .45rem }
+button:disabled { opacity: .5; cursor: default }
+
+input, select, textarea { width: 100%; padding: .5rem .8rem; border: 1px solid var(--input); border-radius: var(--radius); background: var(--card); color: var(--foreground); font: inherit }
+input:is([type="checkbox"], [type="radio"]) { flex: none; width: 1.05rem; height: 1.05rem; padding: 0; accent-color: var(--primary) }
+</style>
 <style>
-*{box-sizing:border-box}body{margin:0;background:#f3f5f4;color:#172e30;font:16px/1.5 system-ui,sans-serif;--ink:#104e4a;--line:#cedcd7}
-header{background:#102e30;color:white}header div,main{max-width:72rem;margin:auto;padding:1.1rem clamp(1rem,4vw,3rem)}
-header div,nav,.row{display:flex;align-items:center;gap:.8rem;flex-wrap:wrap}header a,header a:visited{color:white;font-weight:750;text-decoration:none}
-header span{background:#d5f6c0;color:#154036;font-size:.8rem;border-radius:.35rem;padding:.2rem .55rem}
-h1,h2,h3,p{margin:.3rem 0 .9rem}h1{font-size:clamp(1.7rem,4vw,2.55rem);letter-spacing:-.045em;line-height:1.1}
-h2{font-size:1.24rem;letter-spacing:-.02em}h3{font-size:1.04rem}h1,h2,h3,p,output,code{overflow-wrap:anywhere}
-a{color:var(--ink);text-underline-offset:3px}small,.sub{color:#476163}main{padding-top:2rem;padding-bottom:5rem}
-.eyebrow{letter-spacing:.11em;text-transform:uppercase;font-size:.75rem;font-weight:750;color:var(--ink)}
-aside,article,.sheet,details{background:white;border:1px solid var(--line);border-radius:14px;padding:clamp(.9rem,3vw,1.5rem);margin:1rem 0}
-summary{cursor:pointer;font-weight:650}summary+*{margin-top:1rem}nav{margin:1rem 0 1.5rem}
-button,.primary,.pill,select,input,textarea{font:inherit;padding:.62rem .92rem;border-radius:.5rem;border:1px solid var(--line);background:white;color:var(--ink)}
-button,.primary,.pill{display:inline-block;cursor:pointer;font-weight:620;text-decoration:none}button,.primary{color:white;background:var(--ink);border-color:transparent}
-button:hover,.primary:hover{filter:brightness(1.25)}.pill:hover,.card:hover{background:#e8f1ee}button:disabled{opacity:.5;cursor:default}
-:focus-visible{outline:3px solid #c68225;outline-offset:3px}label{display:grid;gap:.35rem;margin:.85rem 0;font-weight:600}input,textarea,select{color:#142a2d;font-weight:400;min-width:0;width:100%}
-textarea{resize:vertical;min-height:9rem}textarea[role=combobox]{min-height:2.85rem}#sample-result:not(:target){display:none}output{font: .87rem/1.45 ui-monospace,monospace}img,video{width:100%;height:auto;border-radius:.55rem}
-.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,17rem),1fr));gap:.75rem;margin:.9rem 0 1.6rem}
-.card{display:grid;gap:.5rem;border-radius:12px;background:white;border:1px solid var(--line);padding:1rem;color:inherit;text-decoration:none}
-.card strong{letter-spacing:-.02em}.card small{font-size:.86rem}
-.narrow{max-width:39rem;margin:2rem auto}.copy{white-space:pre-wrap}.warn{background:#fff4d7;padding:.85rem;border-radius:.4rem}
-[role=status]{border-left:4px solid var(--ink);padding-left:1rem}@media(max-width:760px){nav{gap:.4rem}nav a{font-size:.9rem}header div{gap:.4rem}}
-.alpha-page,.network-page,.walk-page{--ink:#142344;background:#fbfcff;border:1px solid #dde6f2;border-radius:1rem;padding:clamp(1rem,4vw,3rem)}
-.alpha-page .story{padding:2.4rem 0;border-top:1px solid #e0e7f1;scroll-margin:2rem}.alpha-page h1,.network-page h1,.walk-page h1{font-size:clamp(2.4rem,7vw,5.5rem);line-height:1.02;margin:1.5rem 0}
-.alpha-page h2{font-size:clamp(1.75rem,4vw,3.25rem);line-height:1.05}.alpha-page em{font-family:Georgia,serif;font-weight:400;color:#2757bb}
-.alpha-page .kicker{font-weight:650;color:#3156a8}.alpha-page .story p{max-width:36rem;font-size:1.1rem}.alpha-page [aria-pressed=false]{background:white;color:#142344;border:1px solid var(--line)}
-.network-page{background:#fff;--ink:#141414;color:#141414}.network-page header,.network-page header a,.network-page header a:visited{background:white;color:#151515}
-.network-page main{padding:0;margin:1.4rem 0}.network-page nav a,.network-page .mt-7 a{display:inline-flex;align-items:center;justify-content:center;min-height:2.75rem;border-radius:.625rem;border:1px solid #c8ccd1;padding:.55rem .75rem;text-decoration:none}
-.network-page footer,.network-page .mt-7{display:flex;gap:1rem;margin:1.3rem 0}.network-page mark{background:#fcf195}.network-page #policy{font-size:.88rem;color:#555}
-.mail-card{background:white;border:1px solid var(--line);border-radius:1rem;padding:.7rem}
-#mail-rows{border-collapse:collapse;table-layout:fixed}#mail-rows .yW{width:23%;font-weight:680}#mail-rows .xW{width:4rem;text-align:right;font-size:.8rem}
-#mail-rows td{padding:.8rem .5rem;overflow-wrap:anywhere}#mail-rows .bog{font-weight:700}#mail-rows .y2{color:#536479}
-[data-event-id]{border-top:.3rem solid #df8648}
-fieldset{border:1px solid var(--line);border-radius:.6rem}fieldset label{display:flex;align-items:center;gap:.7rem}input[type=checkbox]{width:1.3rem;height:1.3rem}
-table{width:100%;margin:.7rem 0}th,td{text-align:left;padding:.3rem;border-bottom:1px solid var(--line)}
-.thread-view{min-width:0;--ink:#185a9b}.thread-view[data-channel=x]{--ink:#142435}
-.thread-view[data-channel=github]{--ink:#1f663c}.thread-view[data-channel=discord]{--ink:#4940a8}
-.thread-view>nav{padding:.7rem;background:#e6eeef;border-radius:.8rem;gap:.45rem;margin:0 0 1.25rem}
-.thread-view>nav a{line-height:1.4;font-size:.92rem}.thread-view form{min-width:0;margin:1rem 0;padding:1rem;background:#fff;border:1px solid var(--line);border-radius:.75rem}
-.thread-search{display:flex;gap:.65rem;align-items:flex-end;flex-wrap:wrap}.thread-search label{flex:1 1 9rem;margin:0;min-width:0}
-.thread-view :is(h3,.copy,.pill,blockquote,li){overflow-wrap:anywhere}.thread-view textarea{min-height:5rem}
-.thread-view [data-dm-id] blockquote{margin:1rem 0 0 12%;background:#edf3fb;border-radius:12px;padding:.8rem}
-.thread-view ol{list-style:none;padding:1rem 1.2rem;border-radius:.75rem;background:#282a37;color:#f6f7fb}
-.thread-view ol strong{color:#b6ceff}.thread-view ol li{padding:.5rem 0}
-#preview-review:not(:target){display:none}
+main a { color: var(--primary); text-underline-offset: 3px }
+a.pill, .card, .button { text-decoration: none }
+main :is(h1, h2, h3, p) { margin-block: .3rem .7rem }
+h2:not(:has(> svg)) { display: block }
+h3 { font-size: 1rem }
+nav, .row { display: flex; align-items: center; gap: .6rem; flex-wrap: wrap }
+small { color: var(--muted-foreground); font-size: .8125rem }
+:is(aside, article, .sheet, details, fieldset) { background: var(--card); border: 1px solid var(--border); border-radius: var(--radius-panel); padding: var(--space); margin-block: .5rem }
+summary { cursor: pointer; font-weight: 600 }
+summary + * { margin-top: .75rem }
+button[type=submit] { border-color: var(--primary); background: var(--primary); color: var(--primary-foreground) }
+:is(nav, .row form:not(:first-child)) button[type=submit] { background: var(--card); color: var(--foreground); border-color: var(--border) }
+a.pill:hover, .card:hover { box-shadow: inset 0 0 0 1px var(--primary) }
+label { display: grid; gap: .35rem; margin-block: .75rem; font-weight: 600 }
+input, textarea, select { font-weight: 400 }
+textarea { resize: vertical; min-height: 8rem }
+textarea[role=combobox] { min-height: 2.75rem }
+fieldset label { display: flex; align-items: center; gap: .7rem }
+output { font-family: var(--font-mono); font-size: .87rem; line-height: 1.45 }
+img, video { width: 100%; height: auto; border-radius: var(--radius) }
+.copy { white-space: pre-wrap }
+.narrow { width: 100%; max-width: 40rem; justify-self: center }
+[role=status] { border-left: 4px solid var(--primary); padding-left: 1rem }
+main header { background: none; border: 0 }
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 15rem), 1fr)); gap: .75rem; margin-block: .75rem 1.5rem }
+.card { cursor: pointer; display: grid; grid-template-columns: auto 1fr; align-items: center; gap: .15rem .75rem; background: var(--card); border: 1px solid var(--border); border-radius: var(--radius-panel); padding: 1rem; color: inherit }
+.card svg { grid-row: span 2; width: 1.75rem; height: 1.75rem; color: var(--primary) }
+:is(.steps summary, .layout aside) svg { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round }
+.steps { display: grid; grid-template-columns: repeat(auto-fill, minmax(8rem, 1fr)); gap: .6rem }
+.steps details { padding: 0; margin: 0 }
+.steps details[open] { grid-column: 1 / -1 }
+.steps summary { list-style: none; display: grid; justify-items: center; gap: .4rem; padding: .9rem .5rem; text-align: center; font-size: .8125rem; border-radius: var(--radius-panel) }
+.steps summary::-webkit-details-marker { display: none }
+.steps summary svg { width: 1.6rem; height: 1.6rem; color: var(--primary) }
+.steps details[open] > summary { display: flex; justify-content: flex-start; background: var(--accent); color: var(--primary); border-radius: var(--radius-panel) var(--radius-panel) 0 0 }
+.steps details > :not(summary) { margin: .75rem var(--space) var(--space) }
+.alpha-page, .network-page, .walk-page { background: var(--card); border: 1px solid var(--border); border-radius: var(--radius-panel); padding: clamp(1rem, 4vw, 3rem) }
+.alpha-page .story { padding-block: 2rem; border-top: 1px solid var(--border); scroll-margin: 2rem }
+.alpha-page h1, .network-page h1, .walk-page h1 { font-size: clamp(2.2rem, 6vw, 4rem); line-height: 1.05 }
+.alpha-page h2 { font-size: clamp(1.6rem, 4vw, 2.75rem); line-height: 1.1 }
+.alpha-page em { color: var(--primary) }
+.alpha-page .kicker { font-weight: 650; color: var(--primary) }
+.alpha-page .story p { max-width: 36rem; font-size: 1.05rem }
+.alpha-page [aria-pressed=false] { background: var(--card); color: var(--foreground); border: 1px solid var(--border) }
+.network-page nav a, .network-page .mt-7 a { display: inline-flex; align-items: center; justify-content: center; min-height: 2.75rem; border-radius: var(--radius); border: 1px solid var(--border); padding: .55rem .75rem; text-decoration: none }
+.network-page footer, .network-page .mt-7 { display: flex; gap: 1rem; margin-block: 1.25rem }
+.network-page mark { background: var(--warn-wash) }
+.mail-card { background: var(--card); border: 1px solid var(--border); border-radius: var(--radius-panel); padding: .5rem }
+#mail-rows { table-layout: fixed }
+#mail-rows td { padding: .75rem .5rem }
+#mail-rows .yW { width: 23%; font-weight: 680 }
+#mail-rows .xW { width: 4rem; text-align: right; font-size: .8rem; color: var(--muted-foreground) }
+#mail-rows .bog { font-weight: 700 }
+#mail-rows .y2 { color: var(--muted-foreground) }
+[data-event-id] { border-top: .3rem solid var(--warn) }
+.thread-view[data-channel=x] { --primary: #142435 }
+.thread-view[data-channel=github] { --primary: #1f663c }
+.thread-view[data-channel=discord] { --primary: #4940a8 }
+.thread-view > nav { padding: .6rem; background: var(--background); border-radius: var(--radius-panel); margin-bottom: 1rem }
+.thread-view form { margin-block: 1rem; padding: 1rem; background: var(--card); border: 1px solid var(--border); border-radius: var(--radius-panel) }
+.thread-search { display: flex; gap: .65rem; align-items: flex-end; flex-wrap: wrap }
+.thread-search label { flex: 1 1 9rem; margin: 0 }
+.thread-view textarea { min-height: 5rem }
+.thread-view [data-dm-id] blockquote { margin: 1rem 0 0 12%; background: var(--accent); border-radius: var(--radius-panel); padding: .8rem }
+.thread-view ol { list-style: none; padding: 1rem 1.2rem; border-radius: var(--radius-panel); background: var(--foreground); color: var(--background) }
+.thread-view ol strong { color: var(--accent) }
+.thread-view ol li { padding-block: .5rem }
+#sample-result:not(:target), #preview-review:not(:target) { display: none }
 </style>
 </head>
 <body>
-<header><div><a href="/" data-story='spec/engine/index.md, "Story: Test the marketing plan without provider credits"' data-quint="labAccess">AutoGTM / Campaign lab</a><span>Local simulation only</span> Fictional data · No real credentials or purchases</div></header>
-<main data-story='spec/engine/index.md, "Story: Test the marketing plan without provider credits"' data-quint="labAccess">
-<section class="narrow">
-<p class="eyebrow">Preview · Meta Ads</p>
-<h1>Review a test campaign</h1>
-<details><summary data-story='spec/engine/index.md, "Story: Test the marketing plan without provider credits"' data-quint="labAccess">Use fixture account</summary>
-<p>Choose a simulated second factor and approve local access to open the campaign.</p>
-<details><summary data-story='spec/engine/index.md, "Story: Test the marketing plan without provider credits"' data-quint="labCommit">Review fixture</summary>
-<p>Show a Saturday workshop to a fictional Brooklyn audience.</p>
-<details><summary data-story='spec/engine/index.md, "Story: Test the marketing plan without provider credits"' data-quint="labCharge">Preview checkout</summary>
-<p role="status">Test balance · 500 cents available</p>
-</details></details></details>
-<details><summary data-story='spec/engine/index.md, "Story: Test the marketing plan without provider credits"' data-quint="labCommit">Preview mailbox</summary>
+<header><div class="wrap"><a class="brand" href="/" data-story='spec/engine/index.md, "Story: Rehearse the plan offline"' data-quint="labAccess"><svg aria-hidden="true" viewBox="0 0 36 32" width="36" height="32" fill="currentColor"><path d="M0 29 15 3h7L7 29zm11 0 13-22 4 7-9 15zm12 0 7-12 6 12z"/></svg>AutoGTM</a></div></header>
+<main class="wrap" data-story='spec/engine/index.md, "Story: Rehearse the plan offline"' data-quint="labAccess">
+<section class="lab">
+<h1>Meta Ads</h1>
+<div class="steps">
+<details><summary data-story='spec/engine/index.md, "Story: Rehearse the plan offline"' data-quint="labAccess"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8z M5 21a7 7 0 0 1 14 0"/></svg>Use fixture account</summary>
+<div class="steps"><details><summary data-story='spec/engine/index.md, "Story: Rehearse the plan offline"' data-quint="labCommit"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z"/></svg>Review fixture</summary>
+<p class="row"><span class="pill" title="Event">Saturday workshop</span><span class="pill" title="Audience">Brooklyn</span></p>
+<div class="steps"><details><summary data-story='spec/engine/index.md, "Story: Rehearse the plan offline"' data-quint="labCharge"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M20 8H5a2 2 0 0 1 0-4h12v4 M3 6v12a2 2 0 0 0 2 2h15V8 M21 12h-5a2 2 0 0 0 0 4h5z"/></svg>Preview checkout</summary>
+<p role="status" title="Test balance">500 cents</p>
+</details></div></details></div></details>
+<details><summary data-story='spec/engine/index.md, "Story: Rehearse the plan offline"' data-quint="labCommit"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 5h18v14H3z M3 6l9 7 9-7"/></svg>Preview mailbox</summary>
 <div class="mail-card"><table id="mail-rows" aria-label="inbox threads"><tbody><tr class="zA" role="row" data-legacy-thread-id="workshop">
 <td class="yW"><span email="mira@market.example">Mira Demo</span></td><td><span class="bog">Saturday market pilot</span></td><td class="xW">Now</td>
 </tr></tbody></table></div></details>
-<details><summary data-story='spec/engine/index.md, "Story: Test the marketing plan without provider credits"' data-quint="labCommit">Preview registration</summary>
+<details><summary data-story='spec/engine/index.md, "Story: Rehearse the plan offline"' data-quint="labCommit"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 5h16v16H4z M4 10h16 M8 3v4 M16 3v4"/></svg>Preview registration</summary>
 <article data-event-id="workshop" data-audience="adult" data-vetted-all-ages="false"><h2>Saturday market walk</h2>
-<p>Reserve a place for one fictional adult. Cancelling restores the original capacity.</p></article></details>
-<details><summary data-story='spec/engine/index.md, "Story: Test the marketing plan without provider credits"' data-quint="labCommit">Preview outcome reporting</summary>
-<p>Alpha Phone · Enterprise evaluation</p>
-<p>Delivering the pilot plan counts as zero meetings. A separate meeting receipt adds one enterprise outcome.</p>
-</details>
-<details><summary data-story='spec/engine/index.md, "Story: Test the marketing plan without provider credits"' data-quint="labCommit">Preview item management</summary>
-<p>Edit item · Review the replacement against the current version. A stale review cannot overwrite an update.</p>
-<p>Archive item · The original receipt stays in Activity. Archiving an ad does not refund it.</p>
-</details>
-<details><summary data-story='spec/engine/index.md, "Story: Test the marketing plan without provider credits"' data-quint="labCommit">Open page reference</summary>
-<div role="region" aria-label="Offline reference">
-<p>AutoGTM QA · Public snapshot</p><p>Alpha Phone · Enterprise Edition</p>
-<p>Explore product views. The inquiry fields stay disabled and all active links lead to local pages.</p>
-<a href="#workspace-preview" data-story='spec/engine/index.md, "Story: Test the marketing plan without provider credits"' data-quint="labCommit">Return to workspace</a>
+<p class="row"><span class="pill" title="Seats">1 adult</span><span class="pill ok" title="Cancel">Cancel restores capacity</span></p></article></details>
+<details><summary data-story='spec/engine/index.md, "Story: Rehearse the plan offline"' data-quint="labCommit"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 20v-6h3v6z M11 20V4h3v16z M18 20V9h3v11z"/></svg>Preview outcome reporting</summary>
+<table aria-label="Alpha Phone enterprise evaluation"><tbody>
+<tr><th scope="row">Pilot plan delivered</th><td>0 meetings</td></tr>
+<tr><th scope="row">Meeting receipt</th><td>1 meeting</td></tr>
+</tbody></table></details>
+<details><summary data-story='spec/engine/index.md, "Story: Rehearse the plan offline"' data-quint="labCommit"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16z M13 7l4 4"/></svg>Preview item management</summary>
+<table aria-label="Item changes"><tbody>
+<tr><th scope="row">Edit item</th><td><span class="pill bad">Stale review blocked</span></td></tr>
+<tr><th scope="row">Archive item</th><td><span class="pill">Receipt kept</span> <span class="pill warn">No refund</span></td></tr>
+</tbody></table></details>
+<details><summary data-story='spec/engine/index.md, "Story: Rehearse the plan offline"' data-quint="labCommit"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M6 3h9l4 4v14H6z M14 3v5h5"/></svg>Open page reference</summary>
+<div role="region" aria-label="Offline reference" class="row">
+<strong>Alpha Phone · Enterprise Edition</strong>
+<a href="#workspace-preview" class="pill" data-story='spec/engine/index.md, "Story: Rehearse the plan offline"' data-quint="labCommit">Return to workspace</a>
 </div></details>
-<details id="conversation-preview"><summary data-story='spec/engine/index.md, "Story: Test the marketing plan without provider credits"' data-quint="labCommit">Preview conversations</summary>
-<section class="thread-view" data-channel="linkedin" data-story='spec/engine/index.md, "Story: Test the marketing plan without provider credits"' data-quint="labCommit">
-<nav aria-label="Channel views" data-story='spec/engine/index.md, "Story: Test the marketing plan without provider credits"' data-quint="labCommit">
-<a href="#preview-people" class="pill" data-story='spec/engine/index.md, "Story: Test the marketing plan without provider credits"' data-quint="labCommit">People</a>
-<a href="#preview-message" class="pill" data-story='spec/engine/index.md, "Story: Test the marketing plan without provider credits"' data-quint="labCommit">Messaging</a></nav>
+<details id="conversation-preview"><summary data-story='spec/engine/index.md, "Story: Rehearse the plan offline"' data-quint="labCommit"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 5h16v11H9l-5 4z"/></svg>Preview conversations</summary>
+<section class="thread-view" data-channel="linkedin" data-story='spec/engine/index.md, "Story: Rehearse the plan offline"' data-quint="labCommit">
+<nav aria-label="Channel views" data-story='spec/engine/index.md, "Story: Rehearse the plan offline"' data-quint="labCommit">
+<a href="#preview-people" class="pill" data-story='spec/engine/index.md, "Story: Rehearse the plan offline"' data-quint="labCommit">People</a>
+<a href="#preview-message" class="pill" data-story='spec/engine/index.md, "Story: Rehearse the plan offline"' data-quint="labCommit">Messaging</a></nav>
 <article id="preview-people" data-citizen-id="maya_ortiz" data-linkedin-handle="maya_ortiz">
-<h3><a href="#preview-message" data-story='spec/engine/index.md, "Story: Test the marketing plan without provider credits"' data-quint="labCommit">Maya Ortiz</a></h3>
-<p>Brooklyn · Requested workshop details</p></article>
-<form id="preview-message" aria-label="Compose message" action="#preview-review" data-story='spec/engine/index.md, "Story: Test the marketing plan without provider credits"' data-quint="labCommit">
-<label>Recipient handle<input name="toHandle" value="maya_ortiz" readonly data-story='spec/engine/index.md, "Story: Test the marketing plan without provider credits"' data-quint="labCommit"></label>
-<label>Message<textarea name="text" readonly data-story='spec/engine/index.md, "Story: Test the marketing plan without provider credits"' data-quint="labCommit">The workshop starts at ten.</textarea></label>
-<a href="#preview-review" role="button" class="primary" data-story='spec/engine/index.md, "Story: Test the marketing plan without provider credits"' data-quint="labCommit">Send Message</a></form>
-<p id="preview-review" class="warn">Review the exact local message for Maya before sending.</p>
+<h3><a href="#preview-message" data-story='spec/engine/index.md, "Story: Rehearse the plan offline"' data-quint="labCommit">Maya Ortiz</a></h3></article>
+<form id="preview-message" aria-label="Compose message" action="#preview-review" data-story='spec/engine/index.md, "Story: Rehearse the plan offline"' data-quint="labCommit">
+<label>Recipient handle<input name="toHandle" value="maya_ortiz" readonly data-story='spec/engine/index.md, "Story: Rehearse the plan offline"' data-quint="labCommit"></label>
+<label>Message<textarea name="text" readonly data-story='spec/engine/index.md, "Story: Rehearse the plan offline"' data-quint="labCommit">The workshop starts at ten.</textarea></label>
+<a href="#preview-review" role="button" class="button primary" data-story='spec/engine/index.md, "Story: Rehearse the plan offline"' data-quint="labCommit">Send Message</a></form>
+<p id="preview-review" class="alert">Review message for Maya</p>
 </section></details>
-<details id="grace-preview"><summary data-story='spec/engine/index.md, "Story: Test the marketing plan without provider credits"' data-quint="labCommit">Open Grace layout</summary>
-<nav aria-label="Grace fixture" data-story='spec/engine/index.md, "Story: Test the marketing plan without provider credits"' data-quint="labCommit"><strong>AutoGTM QA · Grace · Fictional data</strong>
-<a href="#grace-preview" data-story='spec/engine/index.md, "Story: Test the marketing plan without provider credits"' data-quint="labCommit">Feed</a>
-<a href="#workspace-preview" data-story='spec/engine/index.md, "Story: Test the marketing plan without provider credits"' data-quint="labCommit">Return to workspace</a></nav>
+<details id="grace-preview"><summary data-story='spec/engine/index.md, "Story: Rehearse the plan offline"' data-quint="labCommit"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 4h7v7H4z M13 4h7v7h-7z M4 13h7v7H4z M13 13h7v7h-7z"/></svg>Open Grace layout</summary>
+<nav aria-label="Grace fixture" data-story='spec/engine/index.md, "Story: Rehearse the plan offline"' data-quint="labCommit"><strong>Grace</strong>
+<a href="#grace-preview" class="pill" data-story='spec/engine/index.md, "Story: Rehearse the plan offline"' data-quint="labCommit">Feed</a>
+<a href="#workspace-preview" class="pill" data-story='spec/engine/index.md, "Story: Rehearse the plan offline"' data-quint="labCommit">Return to workspace</a></nav>
 <article class="ig-post"><div class="ig-caption">Warm golden apple galette resting on a wooden kitchen board</div></article>
-<details class="qa-clip"><summary data-story='spec/engine/index.md, "Story: Test the marketing plan without provider credits"' data-quint="labCommit">Open local video</summary>
-<p>Field Notes · Test the campaign clip with the browser player. The running lab renders the MP4 on the box.</p></details>
+<details class="qa-clip"><summary data-story='spec/engine/index.md, "Story: Rehearse the plan offline"' data-quint="labCommit">Open local video</summary>
+<p>Field Notes campaign clip</p></details>
 </details>
-<details id="workspace-preview"><summary data-story='spec/engine/index.md, "Story: Test the marketing plan without provider credits"' data-quint="labCommit">Preview search</summary>
-<ytd-masthead role="banner"><yt-searchbox role="search">
-<label>Search<input type="text" role="combobox" aria-expanded="false" value="rain" readonly data-story='spec/engine/index.md, "Story: Test the marketing plan without provider credits"' data-quint="labCommit"></label>
-<a role="button" class="primary" href="#sample-result" data-story='spec/engine/index.md, "Story: Test the marketing plan without provider credits"' data-quint="labCommit">Search</a>
+<details id="workspace-preview"><summary data-story='spec/engine/index.md, "Story: Rehearse the plan offline"' data-quint="labCommit"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M10.5 17a6.5 6.5 0 1 0 0-13 6.5 6.5 0 0 0 0 13z M15.5 15.5 21 21"/></svg>Preview search</summary>
+<ytd-masthead role="banner"><yt-searchbox role="search" class="row">
+<label>Search<input type="text" role="combobox" aria-expanded="false" value="rain" readonly data-story='spec/engine/index.md, "Story: Rehearse the plan offline"' data-quint="labCommit"></label>
+<a role="button" class="button primary" href="#sample-result" data-story='spec/engine/index.md, "Story: Rehearse the plan offline"' data-quint="labCommit">Search</a>
 </yt-searchbox></ytd-masthead>
-<p id="sample-result">One fictional music channel · Quiet Hearth Music</p></details>
+<p id="sample-result">Quiet Hearth Music</p></details>
+</div>
 </section>
 </main>
 </body>

@@ -62,7 +62,7 @@ export function submission(row: Action, accountId: string | undefined, path?: st
   return { ...base, text:p.body };
 }
 
-// spec/engine/index.md, "Story: Publish reviewed social content and reconcile delivery"
+// spec/engine/index.md, "Story: Publish social posts"
 export async function syncSocial(workspace: Workspace, productId: string, value: unknown, local?: Social) {
   const { id:key } = parse(socialLookup,value);
   const tables = workspace.tables(productId);
@@ -89,7 +89,7 @@ export async function syncSocial(workspace: Workspace, productId: string, value:
   return readSocial(workspace,productId,value,linked,saved?.originHash);
 }
 
-// spec/engine/index.md, "Story: Rehearse channel actions in the browser"
+// spec/engine/index.md, "Story: Rehearse a channel in the browser"
 export async function finishUpload(workspace:Workspace,productId:string,value:unknown) {
   requireThat(workspace.simulated, "Creator rehearsal is unavailable in live mode");
   const { id:key,reading:telemetry } = parse(S.Struct({id,reading:S.optionalKey(reading)}),value);
@@ -119,9 +119,9 @@ export async function finishUpload(workspace:Workspace,productId:string,value:un
   } finally { await service.close(); }
 }
 
-// spec/engine/index.md, "Story: Publish reviewed social content and reconcile delivery"
-// spec/engine/index.md, "Story: Measure acquisition and guard paid distribution"
-// spec/engine/index.md, "Story: Rehearse channel actions in the browser"
+// spec/engine/index.md, "Story: Publish social posts"
+// spec/engine/index.md, "Story: Measure acquisition"
+// spec/engine/index.md, "Story: Rehearse a channel in the browser"
 function finish(workspace: Workspace, tables: Tables, actionId: string, result: BrowserOutcome | SocialOutcome, token:string, originHash?:string, state?:unknown) {
   return workspace.store.transaction(() => {
     const at = workspace.now();
@@ -150,14 +150,14 @@ function finish(workspace: Workspace, tables: Tables, actionId: string, result: 
   });
 }
 
-// spec/engine/index.md, "Story: Rehearse channel actions in the browser"
-// spec/engine/index.md, "Story: Review one exact action before release"
-// spec/engine/index.md, "Story: Publish reviewed social content and reconcile delivery"
+// spec/engine/index.md, "Story: Rehearse a channel in the browser"
+// spec/engine/index.md, "Story: Review an action before release"
+// spec/engine/index.md, "Story: Publish social posts"
 export async function deliver(workspace: Workspace, productId: string, input: unknown, services: Services = {}) {
   return issue(workspace, productId, input, services, false);
 }
 
-// spec/engine/index.md, "Story: Publish reviewed social content and reconcile delivery"
+// spec/engine/index.md, "Story: Publish social posts"
 export async function shareMemberPost(workspace:Workspace,productId:string,input:unknown) {
   requireThat(!workspace.simulated && process.stdin.isTTY && process.stderr.isTTY, "Sign in and share directly at a terminal");
   const selection = parse(S.Struct({id,fingerprint:id,reading:S.optionalKey(reading)}),input);
@@ -180,7 +180,7 @@ export async function shareMemberPost(workspace:Workspace,productId:string,input
   return issue(workspace,productId,{...selection,intent:"publish"},{},true);
 }
 
-// spec/engine/index.md, "Story: Freeze operations and separate product accounts"
+// spec/engine/index.md, "Story: Freeze and isolate products"
 async function issue(workspace: Workspace, productId: string, input: unknown, services: Services, member:boolean) {
   const args = parse(S.Struct({ id, fingerprint:id, intent:S.Literals(["rehearse","handoff","publish"]), path:S.optionalKey(label), reading:S.optionalKey(reading) }), input);
   const tables = workspace.tables(productId);

@@ -1,4 +1,4 @@
-// spec/engine/index.md, "Story: Rehearse channel actions in the browser"
+// spec/engine/index.md, "Story: Rehearse a channel in the browser"
 // spec/engine/index.md, "Only a local simulation may submit to the rehearsal service"
 import { execFile } from "node:child_process";
 import { randomUUID } from "node:crypto";

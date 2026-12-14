@@ -56,10 +56,10 @@ function setup(file = ":memory:", simulated = true) {
   return {w,add,run,tables,approve};
 }
 
-// spec/engine/index.md, "Story: Review one exact action before release"
-// spec/engine/index.md, "Story: Qualify companies and manage introductions"
-// spec/engine/index.md, "Story: Rehearse channel actions in the browser"
-// spec/engine/index.md, "Story: Attribute responses and honor opt-outs"
+// spec/engine/index.md, "Story: Review an action before release"
+// spec/engine/index.md, "Story: Qualify companies and introductions"
+// spec/engine/index.md, "Story: Rehearse a channel in the browser"
+// spec/engine/index.md, "Story: Attribute replies and honor opt-outs"
 test("persists a single confirmed browser delivery and counts unique human replies through erasure", {timeout:60_000}, async () => {
   const file = join(folder(),"cohort.sqlite");
   const {w,run,tables} = setup(file);
@@ -109,9 +109,9 @@ test("persists a single confirmed browser delivery and counts unique human repli
   } finally { restored.close(); }
 });
 
-// spec/engine/index.md, "Story: Freeze operations and separate product accounts"
-// spec/engine/index.md, "Story: Attribute responses and honor opt-outs"
-// spec/engine/index.md, "Story: Qualify companies and manage introductions"
+// spec/engine/index.md, "Story: Freeze and isolate products"
+// spec/engine/index.md, "Story: Attribute replies and honor opt-outs"
+// spec/engine/index.md, "Story: Qualify companies and introductions"
 test("propagates opt-outs through existing alias chains, future imports and a prior approval", () => {
   const {w,run,add,tables,approve} = setup();
   add("bridge");
@@ -133,8 +133,8 @@ test("propagates opt-outs through existing alias chains, future imports and a pr
   expect(() => w.run("bridge","account",{...account,id:"x",channel:"x",providerId:"123",sender:"@other"})).toThrow("another account");
 });
 
-// spec/engine/index.md, "Story: Lease a healthy account and resolve takeover"
-// spec/engine/index.md, "Story: Freeze operations and separate product accounts"
+// spec/engine/index.md, "Story: Lease a healthy account"
+// spec/engine/index.md, "Story: Freeze and isolate products"
 // spec/engine/index.md, "Story: Coordinate parallel agents"
 test("rechecks the holder, fresh telemetry, takeover and global stop independently at execution", () => {
   const {w,run,add,tables,approve} = setup();
@@ -176,8 +176,8 @@ test("rechecks the holder, fresh telemetry, takeover and global stop independent
   expect(tables.devices.get("social").used).toBe(1);
 });
 
-// spec/engine/index.md, "Story: Lease a healthy account and resolve takeover"
-// spec/engine/index.md, "Story: Freeze operations and separate product accounts"
+// spec/engine/index.md, "Story: Lease a healthy account"
+// spec/engine/index.md, "Story: Freeze and isolate products"
 test("shares one handset's warm-up limit and holds across accounts, workers and restarts", () => {
   const file = join(folder(),"studio.sqlite");
   const { w, add, tables, run, approve } = setup(file);
@@ -229,7 +229,7 @@ test("shares one handset's warm-up limit and holds across accounts, workers and 
   expect(acquire().used).toBe(0);
 });
 
-// spec/engine/index.md, "Story: Lease a healthy account and resolve takeover"
+// spec/engine/index.md, "Story: Lease a healthy account"
 test("requires an inventory key for a physical session in a live workspace without a network call", () => {
   const w = new Workspace(join(folder(),"physical.sqlite"),false);
   onTestFinished(() => w.close());
@@ -243,7 +243,7 @@ test("requires an inventory key for a physical session in a live workspace witho
   expect(w.run(id,"lease",{...request,deviceId})).toMatchObject({worker:"operator",used:0});
 });
 
-// spec/engine/index.md, "Story: Enrich a selected professional through Apollo"
+// spec/engine/index.md, "Story: Enrich a contact"
 test("holds one credit per match, verifies the exact search, purges stopped subjects and expires stale selections", async () => {
   const {w,run} = setup();
   const apollo = w.apollo(id);
@@ -268,8 +268,8 @@ test("holds one credit per match, verifies the exact search, purges stopped subj
   await expect(apollo.enrich(selection)).rejects.toThrow();
 });
 
-// spec/engine/index.md, "Story: Freeze operations and separate product accounts"
-// spec/engine/index.md, "Story: Review one exact action before release"
+// spec/engine/index.md, "Story: Freeze and isolate products"
+// spec/engine/index.md, "Story: Review an action before release"
 test("requires the enrolled live operator on reopen and rejects unaudited document injection", () => {
   const file = join(folder(),"operator.sqlite");
   const w = new Workspace(file,false);
@@ -286,8 +286,8 @@ test("requires the enrolled live operator on reopen and rejects unaudited docume
   expect(() => new Workspace(file,false)).toThrow("Untracked");
 });
 
-// spec/engine/index.md, "Story: Qualify a job, recruiting mandate or compute deal"
-// spec/engine/index.md, "Story: Qualify companies and manage introductions"
+// spec/engine/index.md, "Story: Qualify a deal"
+// spec/engine/index.md, "Story: Qualify companies and introductions"
 test("tracks an opportunity from supported evidence to a terminal outcome in each motion", () => {
   for (const [motion,details] of Object.entries(motionExamples)) {
     const w = new Workspace(":memory:");
@@ -310,8 +310,8 @@ test("tracks an opportunity from supported evidence to a terminal outcome in eac
   }
 });
 
-// spec/engine/index.md, "Story: Produce and track marketing videos"
-// spec/engine/index.md, "Story: Publish reviewed social content and reconcile delivery"
+// spec/engine/index.md, "Story: Produce videos"
+// spec/engine/index.md, "Story: Publish social posts"
 test("reconciles a pending upload only after the provider confirms publication and stores measurement history", async () => {
   const {w,tables,run,approve} = setup();
   const provider = socialExamples.youtube;
@@ -366,7 +366,7 @@ test("reconciles a pending upload only after the provider confirms publication a
   expect(run("status")).toMatchObject({videos:[{views:120,completionBps:4833}]});
 });
 
-// spec/engine/index.md, "Story: Publish reviewed social content and reconcile delivery"
+// spec/engine/index.md, "Story: Publish social posts"
 test("rejects unsupported private visibility, keeps partial engagement and never aliases successive rehearsal receipts", async () => {
   const {w,run,approve,tables} = setup();
   run("account",{...account,id:"social",channel:"mastodon",sender:"studio",providerId:socialExamples.mastodon.accountId});
@@ -381,8 +381,8 @@ test("rejects unsupported private visibility, keeps partial engagement and never
   expect(run("status")).toMatchObject({videos:[]});
 });
 
-// spec/engine/index.md, "Story: Rehearse channel actions in the browser"
-// spec/engine/index.md, "Story: Review one exact action before release"
+// spec/engine/index.md, "Story: Rehearse a channel in the browser"
+// spec/engine/index.md, "Story: Review an action before release"
 test("recovers a lost receipt with a lookup and refuses a second send", {timeout:60000}, async () => {
   const {w,run,approve,tables} = setup();
   const browser = await openRehearsal();
@@ -398,8 +398,8 @@ test("recovers a lost receipt with a lookup and refuses a second send", {timeout
   expect(() => w.store.transaction(() => settle(tables,{id:message.id,reviewer,outcome:"cancelled",evidence:"Late"},w.now()))).toThrow();
 });
 
-// spec/engine/index.md, "Story: Publish reviewed social content and reconcile delivery"
-// spec/engine/index.md, "Story: Review one exact action before release"
+// spec/engine/index.md, "Story: Publish social posts"
+// spec/engine/index.md, "Story: Review an action before release"
 test("a due list publishes one approved revision and leaves other work for review", async () => {
   const {w,run,approve,tables} = setup();
   run("advance",{milliseconds:0});
@@ -425,8 +425,8 @@ test("a due list publishes one approved revision and leaves other work for revie
   expect(tables.actions.get("other").state.phase).toBe("Draft");
 });
 
-// spec/engine/index.md, "Story: Qualify companies and manage introductions"
-// spec/engine/index.md, "Story: Attribute responses and honor opt-outs"
+// spec/engine/index.md, "Story: Qualify companies and introductions"
+// spec/engine/index.md, "Story: Attribute replies and honor opt-outs"
 test("permission is a separate review with immutable prior routes and an opt-out fence", () => {
   const {run,tables} = setup();
   const person = {...bob,basis:"research",permission:"Unverified"};
@@ -447,8 +447,8 @@ test("permission is a separate review with immutable prior routes and an opt-out
   expect(tables.permissions.find(bob.id)).toBeUndefined();
 });
 
-// spec/engine/index.md, "Story: Publish reviewed social content and reconcile delivery"
-// spec/engine/index.md, "Story: Rehearse channel actions in the browser"
+// spec/engine/index.md, "Story: Publish social posts"
+// spec/engine/index.md, "Story: Rehearse a channel in the browser"
 test("two preapproved posts get distinct stable receipts and can be measured in a reopened rehearsal", async () => {
   const file = join(folder(),"workspace.sqlite");
   const { w,run,approve,tables } = setup(file);
@@ -466,8 +466,8 @@ test("two preapproved posts get distinct stable receipts and can be measured in 
   } finally { next.close(); }
 });
 
-// spec/engine/index.md, "Story: Rehearse channel actions in the browser"
-// spec/engine/index.md, "Story: Produce and track marketing videos"
+// spec/engine/index.md, "Story: Rehearse a channel in the browser"
+// spec/engine/index.md, "Story: Produce videos"
 test.each([
   {channel:"youtube",privacy:"public"}, {channel:"youtube",privacy:"unlisted"},
   {channel:"youtube",privacy:"private"}, {channel:"tiktok",privacy:undefined}
@@ -513,8 +513,8 @@ test.each([
   } finally { next.close(); }
 });
 
-// spec/engine/index.md, "Story: Review one exact action before release"
-// spec/engine/index.md, "Story: Qualify companies and manage introductions"
+// spec/engine/index.md, "Story: Review an action before release"
+// spec/engine/index.md, "Story: Qualify companies and introductions"
 test("an email or investor introduction cannot silently become text permission", () => {
   const { w,run,approve,tables } = setup();
   run("account",{...account,id:"sms",channel:"sms",sender:"+12025550101"});
@@ -533,8 +533,8 @@ test("an email or investor introduction cannot silently become text permission",
   expect(() => w.store.transaction(() => reserve(tables,id,item.id,w.now(),release.fingerprint))).toThrow("permission");
 });
 
-// spec/engine/index.md, "Story: Plan a launch from product evidence"
-// spec/engine/index.md, "Story: Research markets and search visibility"
+// spec/engine/index.md, "Story: Plan a launch"
+// spec/engine/index.md, "Story: Research markets"
 test("only an exact reviewed brief can add record references and old approvals cannot cross revisions", async () => {
   const { w,run,approve } = setup();
   const saved = approve(message);
@@ -553,8 +553,8 @@ test("only an exact reviewed brief can add record references and old approvals c
   expect(w.tables(id).research.list()).toEqual([]);
 });
 
-// spec/engine/index.md, "Story: Publish reviewed social content and reconcile delivery"
-// spec/engine/index.md, "Story: Produce and track marketing videos"
+// spec/engine/index.md, "Story: Publish social posts"
+// spec/engine/index.md, "Story: Produce videos"
 test("binds an Instagram Reel to reviewed video bytes through publication, restart and measurement", async () => {
   const file = join(folder(),"workspace.sqlite");
   const {w,run,approve,tables} = setup(file);
@@ -586,7 +586,7 @@ test("binds an Instagram Reel to reviewed video bytes through publication, resta
   } finally { next.close(); }
 });
 
-// spec/engine/index.md, "Story: Publish reviewed social content and reconcile delivery"
+// spec/engine/index.md, "Story: Publish social posts"
 test.each([linkedinExample,threadsExample])("rehearses a reviewed $channel text post and reopens only its exact proof", async item => {
   const file = join(folder(),"workflow.sqlite");
   const { w,run,approve,tables } = setup(file);
@@ -609,7 +609,7 @@ test.each([linkedinExample,threadsExample])("rehearses a reviewed $channel text 
   } finally { next.close(); }
 });
 
-// spec/engine/index.md, "Story: Publish reviewed social content and reconcile delivery"
+// spec/engine/index.md, "Story: Publish social posts"
 test("does not turn a live professional review into agent publication or a scheduled share", async () => {
   const { w,run,approve,tables } = setup(join(folder(),"live.sqlite"),false);
   run("account",{...account,id:"social",channel:"linkedin",sender:"studio",providerId:"memberApproved"});
@@ -621,7 +621,7 @@ test("does not turn a live professional review into agent publication or a sched
   expect(tables.actions.get(content.id).state.phase).toBe("Approved");
 });
 
-// spec/engine/index.md, "Story: Publish reviewed social content and reconcile delivery"
+// spec/engine/index.md, "Story: Publish social posts"
 test("a restarted emulator reusing the same port and upload ID cannot confirm another publication", async () => {
   const {w,tables,run,approve} = setup();
   const example = socialExamples.youtube;
@@ -648,8 +648,8 @@ test("a restarted emulator reusing the same port and upload ID cannot confirm an
   expect(tables.samples.list()).toHaveLength(0);
 });
 
-// spec/engine/index.md, "Story: Qualify companies and manage introductions"
-// spec/engine/index.md, "Story: Review one exact action before release"
+// spec/engine/index.md, "Story: Qualify companies and introductions"
+// spec/engine/index.md, "Story: Review an action before release"
 test("checks exclusions against existing contacts as well as new domains after a reviewed change of audience", () => {
   const {run,tables} = setup();
   const brief = {...tables.products.get(id).brief,exclusions:["Market.Example","A different team"]};
@@ -662,8 +662,8 @@ test("checks exclusions against existing contacts as well as new domains after a
   expect(run("contact",{...bob,profiles:{email:"new@othermarket.example"}})).toMatchObject({id:bob.id});
 });
 
-// spec/engine/index.md, "Story: Review one exact action before release"
-// spec/engine/index.md, "Story: Lease a healthy account and resolve takeover"
+// spec/engine/index.md, "Story: Review an action before release"
+// spec/engine/index.md, "Story: Lease a healthy account"
 test("a takeover keeps the attempted delivery reserved until reconciliation", () => {
   const {w,tables,run,approve} = setup();
   const release = approve(message);
@@ -677,7 +677,7 @@ test("a takeover keeps the attempted delivery reserved until reconciliation", ()
   expect(w.store.transaction(() => reserve(tables,id,next.id,w.now(),next.fingerprint)).state.phase).toBe("Reserved");
 });
 
-// spec/engine/index.md, "Story: Review one exact action before release"
+// spec/engine/index.md, "Story: Review an action before release"
 test("enforces recipient cooldown across two products with the same action ID and linked routes", () => {
   const {w,run,add,tables,approve} = setup();
   add("neighbor");
@@ -700,7 +700,7 @@ test("enforces recipient cooldown across two products with the same action ID an
   expect(claim().state.phase).toBe("Reserved");
 });
 
-// spec/engine/index.md, "Story: Publish reviewed social content and reconcile delivery"
+// spec/engine/index.md, "Story: Publish social posts"
 test("requires reviewed original Pin media, the exact product URL and an owned board", async () => {
   const db = join(folder(),"board.sqlite");
   const {w,run,approve,tables} = setup(db);

@@ -1,4 +1,4 @@
-// spec/engine/index.md, "Story: Publish reviewed social content and reconcile delivery"
+// spec/engine/index.md, "Story: Publish social posts"
 import { createHash } from "node:crypto";
 import { createServer } from "node:http";
 import { Schema as S } from "effect";
@@ -233,8 +233,8 @@ it("stops at a redirected, misdirected, oversized or contradictory create respon
   }
 });
 
-// spec/engine/index.md, "Story: Review one exact action before release"
-// spec/engine/index.md, "Story: Publish reviewed social content and reconcile delivery"
+// spec/engine/index.md, "Story: Review an action before release"
+// spec/engine/index.md, "Story: Publish social posts"
 it("requires a reviewed reservation, then refuses a pending receipt, a second attempt and duplicate attribution", async () => {
   const service = await emulator("delayed");
   const workspace = new Workspace(":memory:");

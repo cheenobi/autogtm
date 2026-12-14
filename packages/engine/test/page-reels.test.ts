@@ -1,6 +1,6 @@
-// spec/engine/index.md, "Story: Publish reviewed social content and reconcile delivery"
-// spec/engine/index.md, "Story: Freeze operations and separate product accounts"
-// spec/engine/index.md, "Story: Review one exact action before release"
+// spec/engine/index.md, "Story: Publish social posts"
+// spec/engine/index.md, "Story: Freeze and isolate products"
+// spec/engine/index.md, "Story: Review an action before release"
 import { agenda } from "../src/agenda.ts";
 import { deliver, syncSocial } from "../src/delivery.ts";
 import { reserve } from "../src/dispatch.ts";
@@ -387,7 +387,7 @@ it.each(["pending","ready-only","failed","unknown","unpublished","conflicting-st
   },
 );
 
-// spec/engine/index.md, "Story: Produce and track marketing videos"
+// spec/engine/index.md, "Story: Produce videos"
 it("preserves an observed zero as an available lifetime play count",async() => {
   const c = campaign();
   const job = c.approved();
@@ -410,7 +410,7 @@ it("preserves the last observation and confirmed receipt when access to plays la
   expect(job.evidence().latest).toEqual(first);
 });
 
-// spec/engine/index.md, "Story: Lease a healthy account and resolve takeover"
+// spec/engine/index.md, "Story: Lease a healthy account"
 it.each(["owner-auth","upload-auth","read-auth","retry-auth","insights-auth"] as const)(
   "holds the current account and expires its lease on %s without spending a second attempt",async scenario => {
     const service = await emulator(scenario);
@@ -484,7 +484,7 @@ it.each(["owner-auth","upload-auth","read-auth","retry-auth","insights-auth"] as
   },
 );
 
-// spec/engine/index.md, "Story: Lease a healthy account and resolve takeover"
+// spec/engine/index.md, "Story: Lease a healthy account"
 it("keeps a late authentication challenge when a second operator already settled the expired claim",async () => {
   const c = campaign();
   const service = await emulator("read-auth");
@@ -508,8 +508,8 @@ it("keeps a late authentication challenge when a second operator already settled
   expect(service.requests()).toMatchObject({...once,lookups:2,insights:1});
 });
 
-// spec/engine/index.md, "Story: Lease a healthy account and resolve takeover"
-// spec/engine/index.md, "Story: Produce and track marketing videos"
+// spec/engine/index.md, "Story: Lease a healthy account"
+// spec/engine/index.md, "Story: Produce videos"
 it("holds a challenged Insights refresh independently of an existing confirmation and sample",async () => {
   const c = campaign();
   const job = c.approved();
@@ -690,7 +690,7 @@ it("rejects corrupt snapshots and repeated or out-of-order writes at the real HT
   }
 });
 
-// spec/engine/index.md, "Story: Produce and track marketing videos"
+// spec/engine/index.md, "Story: Produce videos"
 it("tracks one scheduled original Page Reel through the same release plan without counting plays as views",async () => {
   const c = campaign();
   c.qa();

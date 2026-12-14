@@ -1,20 +1,17 @@
 # App
 
-What the application in `apps/app` does: it greets a person by name, says
-hello, and counts the greetings. What it says is in [Words](./words.md); as
-far as counting goes it is a [Tally](./tally.md). [Echo](./echo.md) is how a
-visitor can ask for a reply without sending the name over the network.
+The app in `apps/app` greets a person by name and counts the greetings. What
+it says is in [Words](./words.md), its count is a [Tally](./tally.md), and
+[Echo](./echo.md) asks for a reply without sending the name.
 
 ## Story: Say hello
 
-> As a visitor, I want to type my name, or open a link with it, and be
-> greeted, so that I know the page heard me.
+> As a visitor, I want to be greeted by the name I type or open a link with.
 
 ### A greeter holds the last name it greeted and how many greetings it gave
 
-It starts with no name and no greetings. A name comes typed into the page or
-in the link the page was opened with, which the program knows from where it
-read it, never from the event.
+It starts with no name and no greetings. A name is typed or comes in the
+link; the program knows which from where it read it, never from the event.
 
 ```quint
 import tally as T from "./tally"
@@ -30,8 +27,8 @@ pure val nameValues = Set("", "Ada", "Grace")
 
 ### Only a name that is not empty can be greeted, and a link greets only a name not greeted last
 
-Greeting a name remembers it, counts one more greeting and says hello to it.
-Opening the same link again, as a reload does, greets no one.
+Greeting remembers the name, counts one more greeting and says hello.
+Reopening the same link, as a reload does, greets no one.
 
 ```quint
 pure def canGreet(g: Greeter, name: str, by: Via): bool = name != "" and (by == Typed or name != g.name)
@@ -48,8 +45,8 @@ pure def alwaysGreetedHasName(g: Greeter): bool = g.count > 0 implies g.name != 
 
 ### The number of greetings is never negative
 
-Discovered by proof: the initial count is zero and each greeting adds one,
-so a saved negative count cannot represent a history of this greeter.
+Found by proof: the count starts at zero and only grows, so a saved negative
+count is no history of this greeter.
 
 ```quint
 pure def alwaysCountIsNonnegative(g: Greeter): bool = g.count >= 0
@@ -69,8 +66,7 @@ pure def stepSaysHello(before: Greeter, after: Greeter, out: List[Said]): bool =
 
 ### A greeting is for the name it was given
 
-Whoever the greeter greeted before, and however the name came, a greeting
-holds the name given to it.
+This holds whoever was greeted before and however the name came.
 
 ```quint
 pure def lawGreetsTheNameGiven(g: Greeter, name: str, by: Via): bool = greet(g, name, by).state.name == name
@@ -78,7 +74,7 @@ pure def lawGreetsTheNameGiven(g: Greeter, name: str, by: Via): bool = greet(g, 
 
 ### The greeter can give a second greeting
 
-At least two greetings in all, to the same name or to different ones.
+It may be to the same name or a different one.
 
 ```quint
 pure def sometimesGreetedTwice(g: Greeter): bool = g.count >= 2

@@ -2,43 +2,186 @@
 <html lang="en">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Greeter</title>
-<style>
-  body { margin:0; min-height:100svh; display:grid; place-items:center; background:#f2f5fa; color:#172746; font:1rem/1.5 system-ui,sans-serif }
-  main { box-sizing:border-box; width:min(25rem,94vw); padding:clamp(1rem,5vw,2rem); border:1px solid #dbe1eb; border-radius:1rem; background:white; box-shadow:0 12px 36px #1727460a }
-  h1 { margin:0; font-size:1.6rem; letter-spacing:-.03em }
-  summary { cursor:pointer; background:#264faf; padding:.75rem 1rem; border-radius:.5rem; color:white; font-weight:600 }
-  details { margin-top:.75rem }
-  details p { margin:.75rem 0 0 }
-  summary:focus-visible { outline:3px solid #ce6811; outline-offset:3px }
-  details details summary, details + details summary { color:#163d92; background:#edf2ff }
-  output { font-variant-numeric:tabular-nums; font-weight:600 }
+<title>Greeter · AutoGTM</title>
+<style>:root {
+  color-scheme: light;
+  --background: oklch(0.976 0.001 286.4);
+  --foreground: oklch(0.21 0.006 285.9);
+  --card: oklch(1 0 0);
+  --card-foreground: oklch(0.21 0.006 285.9);
+  --popover: oklch(1 0 0);
+  --popover-foreground: oklch(0.21 0.006 285.9);
+  --primary: oklch(0.511 0.23 277);
+  --primary-foreground: oklch(1 0 0);
+  --secondary: oklch(0.959 0.004 286.3);
+  --secondary-foreground: oklch(0.21 0.006 285.9);
+  --muted: oklch(0.959 0.004 286.3);
+  --muted-foreground: oklch(0.532 0.017 285.8);
+  --accent: oklch(0.958 0.02 279.9);
+  --accent-foreground: oklch(0.21 0.006 285.9);
+  --destructive: oklch(0.577 0.215 27.3);
+  --destructive-foreground: oklch(1 0 0);
+  --border: oklch(0.92 0.004 286.3);
+  --input: oklch(0.64 0.012 286.1);
+  --ring: oklch(0.511 0.23 277);
+  --ok: oklch(0.527 0.137 150.1);
+  --warn: oklch(0.555 0.146 49);
+  --info: oklch(0.5 0.13 255);
+  --ok-wash: oklch(0.96 0.02 159.8);
+  --warn-wash: oklch(0.978 0.022 83.3);
+  --destructive-wash: oklch(0.956 0.019 21.6);
+  --radius: 0.5rem;
+  --font-sans: ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, sans-serif;
+  --font-mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, monospace;
+  --shadow-sm: 0 1px 2px oklch(0 0 0 / 0.08);
+  --shadow-md: 0 4px 12px oklch(0 0 0 / 0.12);
+  --shadow-lg: 0 12px 32px oklch(0 0 0 / 0.18);
+  --duration-fast: 100ms;
+  --duration-base: 150ms;
+  --duration-slow: 300ms;
+  --ease-standard: cubic-bezier(0.4, 0, 0.2, 1);
+  --safe-top: max(env(safe-area-inset-top, 0px), var(--native-inset-top, 0px));
+  --safe-bottom: max(env(safe-area-inset-bottom, 0px), var(--native-inset-bottom, 0px));
+  --safe-left: max(env(safe-area-inset-left, 0px), var(--native-inset-left, 0px));
+  --safe-right: max(env(safe-area-inset-right, 0px), var(--native-inset-right, 0px));
+}
+.light {
+  color-scheme: light;
+  --background: oklch(0.976 0.001 286.4);
+  --foreground: oklch(0.21 0.006 285.9);
+  --card: oklch(1 0 0);
+  --card-foreground: oklch(0.21 0.006 285.9);
+  --popover: oklch(1 0 0);
+  --popover-foreground: oklch(0.21 0.006 285.9);
+  --primary: oklch(0.511 0.23 277);
+  --primary-foreground: oklch(1 0 0);
+  --secondary: oklch(0.959 0.004 286.3);
+  --secondary-foreground: oklch(0.21 0.006 285.9);
+  --muted: oklch(0.959 0.004 286.3);
+  --muted-foreground: oklch(0.532 0.017 285.8);
+  --accent: oklch(0.958 0.02 279.9);
+  --accent-foreground: oklch(0.21 0.006 285.9);
+  --destructive: oklch(0.577 0.215 27.3);
+  --destructive-foreground: oklch(1 0 0);
+  --border: oklch(0.92 0.004 286.3);
+  --input: oklch(0.64 0.012 286.1);
+  --ring: oklch(0.511 0.23 277);
+  --ok: oklch(0.527 0.137 150.1);
+  --warn: oklch(0.555 0.146 49);
+  --info: oklch(0.5 0.13 255);
+  --ok-wash: oklch(0.96 0.02 159.8);
+  --warn-wash: oklch(0.978 0.022 83.3);
+  --destructive-wash: oklch(0.956 0.019 21.6);
+}
+.dark {
+  color-scheme: dark;
+  --background: oklch(0.17 0.006 285.7);
+  --foreground: oklch(0.944 0.005 286.3);
+  --card: oklch(0.206 0.008 285.7);
+  --card-foreground: oklch(0.944 0.005 286.3);
+  --popover: oklch(0.206 0.008 285.7);
+  --popover-foreground: oklch(0.944 0.005 286.3);
+  --primary: oklch(0.682 0.173 282.3);
+  --primary-foreground: oklch(0.17 0.006 285.7);
+  --secondary: oklch(0.25 0.011 285.6);
+  --secondary-foreground: oklch(0.944 0.005 286.3);
+  --muted: oklch(0.25 0.011 285.6);
+  --muted-foreground: oklch(0.709 0.016 286);
+  --accent: oklch(0.276 0.072 281.7);
+  --accent-foreground: oklch(0.944 0.005 286.3);
+  --destructive: oklch(0.711 0.166 22.2);
+  --destructive-foreground: oklch(0.17 0.006 285.7);
+  --border: oklch(0.288 0.013 285.6);
+  --input: oklch(0.52 0.014 285.7);
+  --ring: oklch(0.682 0.173 282.3);
+  --ok: oklch(0.8 0.182 151.7);
+  --warn: oklch(0.837 0.164 84.4);
+  --info: oklch(0.82 0.09 253);
+  --ok-wash: oklch(0.26 0.04 150.1);
+  --warn-wash: oklch(0.27 0.04 70);
+  --destructive-wash: oklch(0.26 0.05 25);
+}
+@media (prefers-color-scheme: dark) {
+  :root:not(.light) {
+    color-scheme: dark;
+    --background: oklch(0.17 0.006 285.7);
+    --foreground: oklch(0.944 0.005 286.3);
+    --card: oklch(0.206 0.008 285.7);
+    --card-foreground: oklch(0.944 0.005 286.3);
+    --popover: oklch(0.206 0.008 285.7);
+    --popover-foreground: oklch(0.944 0.005 286.3);
+    --primary: oklch(0.682 0.173 282.3);
+    --primary-foreground: oklch(0.17 0.006 285.7);
+    --secondary: oklch(0.25 0.011 285.6);
+    --secondary-foreground: oklch(0.944 0.005 286.3);
+    --muted: oklch(0.25 0.011 285.6);
+    --muted-foreground: oklch(0.709 0.016 286);
+    --accent: oklch(0.276 0.072 281.7);
+    --accent-foreground: oklch(0.944 0.005 286.3);
+    --destructive: oklch(0.711 0.166 22.2);
+    --destructive-foreground: oklch(0.17 0.006 285.7);
+    --border: oklch(0.288 0.013 285.6);
+    --input: oklch(0.52 0.014 285.7);
+    --ring: oklch(0.682 0.173 282.3);
+    --ok: oklch(0.8 0.182 151.7);
+    --warn: oklch(0.837 0.164 84.4);
+    --info: oklch(0.82 0.09 253);
+    --ok-wash: oklch(0.26 0.04 150.1);
+    --warn-wash: oklch(0.27 0.04 70);
+    --destructive-wash: oklch(0.26 0.05 25);
+  }
+}
 </style>
-<main>
-  <h1>Greeter</h1>
-  <p>Name · Ada</p>
-  <details>
-    <summary data-story='spec/app/index.md, "Story: Say hello"' data-quint="greet">Say hello</summary>
-    <p data-story='spec/app/words.md, "Story: Say something"' data-quint="hello" role="status">Hello, Ada!</p>
-    <output data-story='spec/app/tally.md, "Story: Count greetings"' data-quint="greet" aria-label="Greetings">1 greeting</output>
+<style>
+*, *::before, *::after { box-sizing: border-box; border-color: var(--border) }
+body { margin: 0; background: var(--background); color: var(--foreground); font-family: var(--font-sans) }
+h1, p { margin: 0 }
+:focus-visible { outline: 2px solid var(--ring); outline-offset: 1px }
+header { border-bottom: 1px solid var(--border); background: var(--card) }
+header div { display: flex; align-items: center; gap: .5rem; width: min(73rem, 92%); min-height: 4.5rem; margin-inline: auto; font-size: 1.25rem; font-weight: 760; letter-spacing: -.055em }
+header svg { color: var(--primary) }
+main { display: flex; flex-direction: column; gap: 1rem; width: min(28rem, 91.667%); margin: 1.5rem auto; padding: 1.5rem; border: 1px solid var(--border); border-radius: var(--radius); background: var(--card); color: var(--card-foreground); box-shadow: var(--shadow-sm) }
+h1 { font-size: 1.5rem; line-height: 2rem; font-weight: 600 }
+details { display: grid; gap: 1rem }
+summary { width: fit-content; list-style: none; cursor: pointer }
+summary::-webkit-details-marker { display: none }
+.button { display: inline-flex; align-items: center; justify-content: center; gap: .5rem; height: 2.25rem; padding-inline: 1rem; border: 1px solid var(--input); border-radius: calc(var(--radius) - 2px); background: var(--background); font-size: .875rem; font-weight: 500; white-space: nowrap; transition: background-color var(--duration-fast) var(--ease-standard) }
+.button:hover { background: var(--accent); color: var(--accent-foreground) }
+.button.primary { border-color: transparent; background: var(--primary); color: var(--primary-foreground) }
+.button.primary:hover { background: color-mix(in oklch, var(--primary) 90%, transparent) }
+.button.icon { width: 2.25rem; padding: 0; border-color: transparent; background: none }
+.button svg { width: 1.25rem; height: 1.25rem }
+.name { width: 100%; height: 2.25rem; padding-inline: .75rem; border: 1px solid var(--input); border-radius: calc(var(--radius) - 2px); background: var(--background); color: var(--foreground); font: inherit; font-size: .875rem }
+output { font-weight: 600 }
+.count { font-size: 3rem; line-height: 1; font-variant-numeric: tabular-nums }
+.lock { color: var(--muted-foreground) }
+.late { color: var(--warn) }
+</style>
+<header><div><svg aria-hidden="true" viewBox="0 0 36 32" width="36" height="32" fill="currentColor"><path d="M0 29 15 3h7L7 29zm11 0 13-22 4 7-9 15zm12 0 7-12 6 12z"/></svg>AutoGTM</div></header>
+<main data-story='spec/app/index.md, "Story: Say hello"' data-quint="greet">
+    <h1>Who should I greet?</h1>
+    <input class="name" aria-label="Name" value="Ada" readonly>
     <details>
-      <summary data-story='spec/app/echo.md, "Story: Hear back"' data-quint="ask">Ask for a reply</summary>
-      <p>Only the hello number is sent. Your name stays here.</p>
-      <output data-story='spec/app/echo.md, "Story: Hear back"' data-quint="deliver" aria-label="Reply">Hello back!</output>
+      <summary class="button primary" data-story='spec/app/index.md, "Story: Say hello"' data-quint="greet">Greet</summary>
+      <p data-story='spec/app/words.md, "Story: Say something"' data-quint="hello" role="status">Hello, Ada!</p>
+      <output data-story='spec/app/tally.md, "Story: Count greetings"' data-quint="greet" class="count" aria-label="Greetings" title="Greetings">1</output>
       <details>
-        <summary data-story='spec/app/echo.md, "Story: Hear back"' data-quint="resend">No reply yet? Try again</summary>
+        <summary class="button" aria-label="Ask for a reply" data-story='spec/app/echo.md, "Story: Hear back"' data-quint="ask">Ask for a reply<span class="lock" role="img" aria-label="Only the hello number is sent" title="Only the hello number is sent"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 10h14v11H5zM8 10V7a4 4 0 0 1 8 0v3M12 14v3"/></svg></span></summary>
         <output data-story='spec/app/echo.md, "Story: Hear back"' data-quint="deliver" aria-label="Reply">Hello back!</output>
+        <details>
+          <summary class="button" aria-label="Try again" data-story='spec/app/echo.md, "Story: Hear back"' data-quint="resend">Try again<span class="late" role="img" aria-label="No reply yet" title="No reply yet"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18M12 8v5M12 16h.01"/></svg></span></summary>
+          <output data-story='spec/app/echo.md, "Story: Hear back"' data-quint="deliver" aria-label="Reply">Hello back!</output>
+        </details>
+      </details>
+      <details>
+        <summary class="button icon" aria-label="Link that greets Ada" title="Link that greets Ada" data-story='spec/app/index.md, "Story: Say hello"' data-quint="canGreet"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/></svg></summary>
+        <output class="count" aria-label="Greetings" title="Ada was greeted last">1</output>
+      </details>
+      <details>
+        <summary class="button primary" data-story='spec/app/index.md, "Story: Say hello"' data-quint="greet">Greet Grace</summary>
+        <p data-story='spec/app/words.md, "Story: Say something"' data-quint="hello" role="status">Hello, Grace!</p>
+        <output data-story='spec/app/tally.md, "Story: Count greetings"' data-quint="greet" class="count" aria-label="Greetings" title="Greetings">2</output>
       </details>
     </details>
-    <details>
-      <summary data-story='spec/app/index.md, "Story: Say hello"' data-quint="canGreet">Open the link that greets Ada</summary>
-      <p>Ada was greeted last. The count stays at 1.</p>
-    </details>
-    <details>
-      <summary data-story='spec/app/index.md, "Story: Say hello"' data-quint="greet">Type Grace and greet again</summary>
-      <p data-story='spec/app/words.md, "Story: Say something"' data-quint="hello" role="status">Hello, Grace!</p>
-      <output data-story='spec/app/tally.md, "Story: Count greetings"' data-quint="greet" aria-label="Greetings">2 greetings</output>
-    </details>
-  </details>
 </main>
 </html>

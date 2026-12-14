@@ -65,7 +65,7 @@ async function emulator(mailbox = sender) {
   return service;
 }
 
-// spec/engine/index.md, "Story: Review one exact action before release"
+// spec/engine/index.md, "Story: Review an action before release"
 test("only a reserved exact action produces private CRLF MIME and one byte-identical Gmail draft", async () => {
   const { path, claim, tables } = setup();
   expect(() => saveMailDraft(tables.actions.get("invite"), path)).toThrow("Reserve");
@@ -99,7 +99,7 @@ test("only a reserved exact action produces private CRLF MIME and one byte-ident
   expect(service.calls).toHaveLength(2);
 });
 
-// spec/engine/index.md, "Story: Review one exact action before release"
+// spec/engine/index.md, "Story: Review an action before release"
 test("encodes long Unicode subjects and literal encoded words without splitting UTF-8 characters", () => {
   const title = "=?UTF-8?B?YWJj?=  " + "Walk 🦋 café 日本語 ".repeat(12).trim();
   const { path, claim } = setup(title);
@@ -115,7 +115,7 @@ test("encodes long Unicode subjects and literal encoded words without splitting 
   expect(decoded.join("")).toBe(title);
 });
 
-// spec/engine/index.md, "Story: Review one exact action before release"
+// spec/engine/index.md, "Story: Review an action before release"
 test("rejects injection, aliases of self, changed bytes, altered packets and unreviewed destinations before HTTP", async () => {
   const { path, claim } = setup();
   const action = claim();
@@ -143,7 +143,7 @@ test("rejects injection, aliases of self, changed bytes, altered packets and unr
   expect(service.calls).toEqual([]);
 });
 
-// spec/engine/index.md, "Story: Review one exact action before release"
+// spec/engine/index.md, "Story: Review an action before release"
 test("checks the signed-in primary address with an isolated rehearsal credential", async () => {
   const service = await emulator();
   vi.stubEnv("AUTOGTM_GMAIL_TOKEN", "unusable rehearsal value");
@@ -154,7 +154,7 @@ test("checks the signed-in primary address with an isolated rehearsal credential
   expect(service.calls).toEqual([profile, profile]);
 });
 
-// spec/engine/index.md, "Story: Review one exact action before release"
+// spec/engine/index.md, "Story: Review an action before release"
 test("a different signed-in sender prevents creating a draft", async () => {
   const { path, claim } = setup();
   const action = claim();
@@ -164,7 +164,7 @@ test("a different signed-in sender prevents creating a draft", async () => {
   expect(service.drafts).toEqual([]);
 });
 
-// spec/engine/index.md, "Story: Review one exact action before release"
+// spec/engine/index.md, "Story: Review an action before release"
 test("does not follow redirects or retry rejected, unauthorized or unacknowledged drafts", async () => {
   for (const fault of ["refused", "auth", "redirect", "lost", "malformed"] as const) {
     const { path, claim, tables } = setup();
@@ -218,8 +218,8 @@ async function inbox(owner = sender, recipient = target) {
   return { ...fixture, confirmed, service, sent, thread, record, poll };
 }
 
-// spec/engine/index.md, "Story: Attribute responses and honor opt-outs"
-// spec/engine/index.md, "Story: Review one exact action before release"
+// spec/engine/index.md, "Story: Attribute replies and honor opt-outs"
+// spec/engine/index.md, "Story: Review an action before release"
 test("reads a direct reply once, skips attachments and quoted copy, and binds the next draft to the reviewed conversation", async () => {
   const { service, thread, record, tables, claim, path, run } = await inbox();
   const reply = incoming(thread, "reply1", "");
@@ -249,7 +249,7 @@ test("reads a direct reply once, skips attachments and quoted copy, and binds th
   expect(service.drafts).toHaveLength(2);
 });
 
-// spec/engine/index.md, "Story: Attribute responses and honor opt-outs"
+// spec/engine/index.md, "Story: Attribute replies and honor opt-outs"
 test("honors References-only STOP across linked routes while away messages stay nonhuman", async () => {
   const { service, thread, record, tables, run } = await inbox();
   service.messages.push(
@@ -269,7 +269,7 @@ test("honors References-only STOP across linked routes while away messages stay 
   expect(run("contacts", {})).toMatchObject([{ id: "mira", suppressed: true }]);
 });
 
-// spec/engine/index.md, "Story: Attribute responses and honor opt-outs"
+// spec/engine/index.md, "Story: Attribute replies and honor opt-outs"
 test("follows a recipient's replies back to Sent in reverse order and honors a deep STOP exactly once", async () => {
   const { workspace, service, thread, tables, run, poll } = await inbox();
   const first = incoming(thread, "first", "Yes, let's meet.");
@@ -298,7 +298,7 @@ test("follows a recipient's replies back to Sent in reverse order and honors a d
   expect(workspace.store.verify()).toEqual(audit);
 });
 
-// spec/engine/index.md, "Story: Attribute responses and honor opt-outs"
+// spec/engine/index.md, "Story: Attribute replies and honor opt-outs"
 test("keeps a private orphan out of reply counts until the missing parent verifies", async () => {
   const { workspace, service, thread, tables, run, poll } = await inbox();
   const orphan = incoming(thread, "orphan", "Yes, private meeting details.", {
@@ -323,8 +323,8 @@ test("keeps a private orphan out of reply counts until the missing parent verifi
   expect(tables.replies.list()).toHaveLength(2);
 });
 
-// spec/engine/index.md, "Story: Attribute responses and honor opt-outs"
-// spec/engine/index.md, "Story: Review one exact action before release"
+// spec/engine/index.md, "Story: Attribute replies and honor opt-outs"
+// spec/engine/index.md, "Story: Review an action before release"
 test("two confirmed actions in the same thread share a single unresolved review", async () => {
   const { workspace, service, thread, run, poll, path, tables } = await inbox();
   service.messages.push(incoming(thread, "first", "Yes"));
@@ -352,8 +352,8 @@ test("two confirmed actions in the same thread share a single unresolved review"
   expect(workspace.store.verify()).toEqual(audit);
 });
 
-// spec/engine/index.md, "Story: Attribute responses and honor opt-outs"
-// spec/engine/marketingPolicy.md, "Story: Send and review local-device Gmail outreach safely"
+// spec/engine/index.md, "Story: Attribute replies and honor opt-outs"
+// spec/engine/marketingPolicy.md, "Story: Send Gmail from a device"
 test.each(["stop", "report", "bounce"])("suppresses an unresolved %s without attributing a human response", async reason => {
   const { workspace, service, thread, tables, run, poll } = await inbox();
   const parent = { "In-Reply-To": "<not-in-thread@market.example>" };
@@ -383,8 +383,8 @@ const envelopes: { name: string; headers: Record<string, string>; text: string; 
   { name: "list", headers: { "List-Unsubscribe": "<https://venue.example/leave>" }, text: "STOP", reason: "stop" },
 ];
 
-// spec/engine/index.md, "Story: Attribute responses and honor opt-outs"
-// spec/engine/marketingPolicy.md, "Story: Send and review local-device Gmail outreach safely"
+// spec/engine/index.md, "Story: Attribute replies and honor opt-outs"
+// spec/engine/marketingPolicy.md, "Story: Send Gmail from a device"
 test.each(envelopes)("reviews a $name envelope for safety without granting it attribution", async ({ name, headers, text, reason }) => {
   const { workspace, service, thread, tables, poll, run, record } = await inbox();
   service.messages.push(incoming(thread, name, text, headers));
@@ -403,7 +403,7 @@ test.each(envelopes)("reviews a $name envelope for safety without granting it at
   expect(mailReviews(workspace, product)).toEqual([]);
 });
 
-// spec/engine/index.md, "Story: Attribute responses and honor opt-outs"
+// spec/engine/index.md, "Story: Attribute replies and honor opt-outs"
 test("recognizes canonical Gmail aliases for a blocked route without making a reply or a parent", async () => {
   const owner = "autogtm.fixture.desk+pilot@gmail.com";
   const { workspace, service, thread, tables, poll } = await inbox(owner, "autogtm.fixture.viewer+pilot@gmail.com");
@@ -426,7 +426,7 @@ test("recognizes canonical Gmail aliases for a blocked route without making a re
   expect(tables.replies.list()).toEqual([]);
 });
 
-// spec/engine/index.md, "Story: Attribute responses and honor opt-outs"
+// spec/engine/index.md, "Story: Attribute replies and honor opt-outs"
 test("a shared envelope cannot turn foreign, forwarded or unauthenticated metadata into a body request", async () => {
   const { workspace, service, thread, tables, poll } = await inbox();
   const foreign = "third@venue.example";
@@ -451,8 +451,8 @@ test("a shared envelope cannot turn foreign, forwarded or unauthenticated metada
   expect(tables.suppressed.list()).toEqual([]);
 });
 
-// spec/engine/index.md, "Story: Attribute responses and honor opt-outs"
-// spec/engine/marketingPolicy.md, "Story: Send and review local-device Gmail outreach safely"
+// spec/engine/index.md, "Story: Attribute replies and honor opt-outs"
+// spec/engine/marketingPolicy.md, "Story: Send Gmail from a device"
 test("a forged author, wrong destination or another recipient cannot seed ancestry or suppress a contact", async () => {
   const { workspace, service, thread, tables, run, poll } = await inbox();
   const foreign = "other@market.example";
@@ -489,7 +489,7 @@ test("a forged author, wrong destination or another recipient cannot seed ancest
   expect(run("contacts", {})).toMatchObject([{ id: "mira", suppressed: true }, { id: "other", suppressed: false }]);
 });
 
-// spec/engine/index.md, "Story: Attribute responses and honor opt-outs"
+// spec/engine/index.md, "Story: Attribute replies and honor opt-outs"
 test("cycles, conflicting references and unreadable messages cannot authenticate replies", async () => {
   const { workspace, service, thread, tables, poll } = await inbox();
   const unreadable = incoming(thread, "html", "<p>STOP</p>");
@@ -513,7 +513,7 @@ test("cycles, conflicting references and unreadable messages cannot authenticate
   expect(workspace.store.verify()).toEqual(audit);
 });
 
-// spec/engine/index.md, "Story: Attribute responses and honor opt-outs"
+// spec/engine/index.md, "Story: Attribute replies and honor opt-outs"
 test("ambiguous RFC identifiers prevent attribution without hiding an opt-out from the exact recipient", async () => {
   const { workspace, service, thread, tables, poll } = await inbox();
   const missing = incoming(thread, "missing", "STOP");
@@ -534,7 +534,7 @@ test("ambiguous RFC identifiers prevent attribution without hiding an opt-out fr
   expect(tables.replies.list()).toEqual([]);
 });
 
-// spec/engine/index.md, "Story: Attribute responses and honor opt-outs"
+// spec/engine/index.md, "Story: Attribute replies and honor opt-outs"
 test("rejects unbound addresses, duplicate recipients, foreign threads, weak references and bulk mail before reading bodies", async () => {
   const { service, thread, record, tables, confirmed } = await inbox();
   const foreign = "other@market.example";
@@ -566,7 +566,7 @@ test("rejects unbound addresses, duplicate recipients, foreign threads, weak ref
   expect(tables.suppressed.list()).toHaveLength(0);
 });
 
-// spec/engine/index.md, "Story: Attribute responses and honor opt-outs"
+// spec/engine/index.md, "Story: Attribute replies and honor opt-outs"
 test("requires a unique sent anchor with the exact recipient and RFC Message-ID even for a confirmed action", async () => {
   const { service, sent, thread, record, confirmed } = await inbox();
   service.messages.push(incoming(thread, "reply1", "Yes"));
@@ -582,7 +582,7 @@ test("requires a unique sent anchor with the exact recipient and RFC Message-ID 
   expect(service.calls.some(call => call.includes("/messages/"))).toBe(false);
 });
 
-// spec/engine/index.md, "Story: Attribute responses and honor opt-outs"
+// spec/engine/index.md, "Story: Attribute replies and honor opt-outs"
 test("only a matched permanent failure suppresses, with the delivery service retained in reply metadata", async () => {
   const { service, thread, record, tables } = await inbox();
   function report(id: string, targetAddress: string, status: string, action: string) {
@@ -610,7 +610,7 @@ test("only a matched permanent failure suppresses, with the delivery service ret
   expect(tables.suppressed.list()).toMatchObject([{ reason: "bounce" }, { reason: "bounce" }]);
 });
 
-// spec/engine/index.md, "Story: Attribute responses and honor opt-outs"
+// spec/engine/index.md, "Story: Attribute replies and honor opt-outs"
 test("rechecks body identity and flags unreadable mail for manual review without guessing from snippets", async () => {
   const { service, thread, record, tables } = await inbox();
   const other = incoming(thread, "swapped", "STOP");
@@ -624,9 +624,9 @@ test("rechecks body identity and flags unreadable mail for manual review without
   expect(tables.replies.list()).toMatchObject([{ type: "stop", human: true }]);
 });
 
-// spec/engine/index.md, "Story: Review one exact action before release"
-// spec/engine/index.md, "Story: Attribute responses and honor opt-outs"
-// spec/engine/marketingPolicy.md, "Story: Send and review local-device Gmail outreach safely"
+// spec/engine/index.md, "Story: Review an action before release"
+// spec/engine/index.md, "Story: Attribute replies and honor opt-outs"
+// spec/engine/marketingPolicy.md, "Story: Send Gmail from a device"
 test("refreshes the same identity, saves one unsent draft, confirms a distinct send, then suppresses its matched reply", async () => {
   const { workspace, path, tables, run } = setup();
   const service = await emulator();
@@ -658,7 +658,7 @@ test("refreshes the same identity, saves one unsent draft, confirms a distinct s
   expect(service.calls.every(route => !route.includes("send"))).toBe(true);
 });
 
-// spec/engine/index.md, "Story: Review one exact action before release"
+// spec/engine/index.md, "Story: Review an action before release"
 test("an occupied local mail path keeps the exact reviewed action available without reserving a send", async () => {
   const { workspace, path, tables, run } = setup();
   const service = await emulator();
@@ -674,8 +674,8 @@ test("an occupied local mail path keeps the exact reviewed action available with
   expect(service.drafts).toHaveLength(1);
 });
 
-// spec/engine/index.md, "Story: Attribute responses and honor opt-outs"
-// spec/engine/index.md, "Story: Freeze operations and separate product accounts"
+// spec/engine/index.md, "Story: Attribute replies and honor opt-outs"
+// spec/engine/index.md, "Story: Freeze and isolate products"
 test("a workspace stop blocks outgoing mail while preserving read-only receipt and opt-out processing", async () => {
   const { workspace, service, thread, run, poll } = await inbox();
   run("lockdown",{reviewer:"Editor",reason:"Investigate a duplicate"});
@@ -687,7 +687,7 @@ test("a workspace stop blocks outgoing mail while preserving read-only receipt a
 });
 
 // spec/engine/index.md, "Identify the execution route and evidence for each action"
-// spec/engine/index.md, "Story: Review one exact action before release"
+// spec/engine/index.md, "Story: Review an action before release"
 test.each(["email","sales","vc","press","partners","creators","podcast","referral"])(
   "reports an unsent local MIME file on the %s route", async channel => {
     const { workspace, path, tables, run } = setup(subject, sender, target, channel);

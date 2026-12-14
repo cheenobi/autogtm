@@ -1,4 +1,4 @@
-// spec/engine/index.md, "Story: Publish reviewed social content and reconcile delivery"
+// spec/engine/index.md, "Story: Publish social posts"
 import { Schema as S } from "effect";
 import { pageReelEligible } from "../gen/engine.ts";
 import { checkAsset, media } from "./assets.ts";
@@ -41,7 +41,7 @@ export function pageReelReview(tables:Tables, productId:string, row:Action, simu
 }
 export type PageReelReview = ReturnType<typeof pageReelReview>;
 
-// spec/engine/index.md, "Story: Review one exact action before release"
+// spec/engine/index.md, "Story: Review an action before release"
 export function previewPageReel(tables:Tables, productId:string, input:unknown, at:number, simulated:boolean):Action {
   let decoded:typeof draft.Type;
   try { decoded = parse(draft,input); }

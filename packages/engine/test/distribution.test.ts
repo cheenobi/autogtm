@@ -1,6 +1,6 @@
-// spec/engine/index.md, "Story: Measure acquisition and guard paid distribution"
-// spec/engine/index.md, "Story: Prepare a paced campaign from sourced agent work"
-// spec/engine/index.md, "Story: Review one exact action before release"
+// spec/engine/index.md, "Story: Measure acquisition"
+// spec/engine/index.md, "Story: Prepare campaign drafts"
+// spec/engine/index.md, "Story: Review an action before release"
 import { paidClose } from "../src/paid-close.ts";
 import { agenda } from "../src/agenda.ts";
 import { execFile } from "node:child_process";
@@ -208,8 +208,8 @@ test.each(["google-ads", "meta-ads", "linkedin-ads", "tiktok-ads", "x-ads"])(
   },
 );
 
-// spec/engine/index.md, "Story: Research markets and search visibility"
-// spec/engine/index.md, "Story: Measure acquisition and guard paid distribution"
+// spec/engine/index.md, "Story: Research markets"
+// spec/engine/index.md, "Story: Measure acquisition"
 test("holds live ad copy until independently attested and rechecks a failed page before approval", { timeout: 90_000 }, async () => {
   const dir = mkdtempSync(join(tmpdir(), "distribution-evidence-"));
   onTestFinished(() => rmSync(dir, { recursive: true, force: true }));

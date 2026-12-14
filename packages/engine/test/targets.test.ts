@@ -1,4 +1,4 @@
-// spec/engine/index.md, "Story: Plan a launch from product evidence"
+// spec/engine/index.md, "Story: Plan a launch"
 import { readFileSync } from "node:fs";
 import { Schema as S } from "effect";
 import { expect, onTestFinished, test } from "vitest";
@@ -78,9 +78,9 @@ test("rejects ambiguous campaigns and prevents retroactive changes to a hypothes
   expect(revise({})).toMatchObject({ canCommit: true });
 });
 
-// spec/engine/index.md, "Story: Plan a launch from product evidence"
-// spec/engine/index.md, "Story: Review one exact action before release"
-// spec/engine/index.md, "Story: Measure acquisition and guard paid distribution"
+// spec/engine/index.md, "Story: Plan a launch"
+// spec/engine/index.md, "Story: Review an action before release"
+// spec/engine/index.md, "Story: Measure acquisition"
 test("keeps legacy outcomes and shared-account edits in their original campaigns across successive revisions", () => {
   const { audiences, ...original } = alpha;
   if (!audiences) throw new Error("Expected Alpha Phone audiences");
@@ -119,8 +119,8 @@ test("keeps legacy outcomes and shared-account edits in their original campaigns
   }
 });
 
-// spec/engine/index.md, "Story: Prepare a paced campaign from sourced agent work"
-// spec/engine/index.md, "Story: Measure acquisition and guard paid distribution"
+// spec/engine/index.md, "Story: Prepare campaign drafts"
+// spec/engine/index.md, "Story: Measure acquisition"
 test("uses only the independently sourced email template and contact segment of the selected campaign", { timeout: 60000 }, () => {
   const { workspace, run, claim, product, observedOn, tables } = setup(example("launch/alpha-phone"));
   const source = { id: "e", observedOn, url: alpha.url, claim: alpha.description };
@@ -156,7 +156,7 @@ test("uses only the independently sourced email template and contact segment of 
   ] });
 });
 
-// spec/engine/index.md, "Story: Qualify a job, recruiting mandate or compute deal"
+// spec/engine/index.md, "Story: Qualify a deal"
 test("tests reusable target definitions with complete and missing evidence and expected outcomes", () => {
   const cases = example("targets/contribution-cases");
   expect(testTarget(adapter).checks.map(check => check.ready)).toEqual([true, false, false]);
@@ -172,7 +172,7 @@ test("tests reusable target definitions with complete and missing evidence and e
   expect(claim("contributors").prompt).toContain("Scope a first patch");
 });
 
-// spec/engine/index.md, "Story: Qualify a job, recruiting mandate or compute deal"
+// spec/engine/index.md, "Story: Qualify a deal"
 test("requires verified target evidence, a matching campaign and sequential dated receipts", () => {
   const { run, observedOn, tables } = setup({ brief: network });
   run("account", account);

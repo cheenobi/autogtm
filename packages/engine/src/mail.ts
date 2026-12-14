@@ -1,5 +1,5 @@
-// spec/engine/index.md, "Story: Review one exact action before release"
-// spec/engine/index.md, "Story: Attribute responses and honor opt-outs"
+// spec/engine/index.md, "Story: Review an action before release"
+// spec/engine/index.md, "Story: Attribute replies and honor opt-outs"
 import { randomUUID } from "node:crypto";
 import { request as http, type IncomingMessage } from "node:http";
 import { request as https } from "node:https";
@@ -116,7 +116,7 @@ export async function verifyGmailSender(sender: string, transport: MailTransport
   return { sender };
 }
 
-// spec/engine/index.md, "Story: Review one exact action before release"
+// spec/engine/index.md, "Story: Review an action before release"
 export async function createGmailDraft(action: Action, draft: MailDraft, transport: MailTransport): Promise<GmailDraft> {
   requireThat(transport !== "gmail" || !action.packet.scenario, "A rehearsal cannot create a live draft");
   const raw = checkedDraft(action, draft);
@@ -132,7 +132,7 @@ export async function createGmailDraft(action: Action, draft: MailDraft, transpo
   return { ...identity, messageId, draftId: result.id, draftMessageId: message.id, threadId: message.threadId };
 }
 
-// spec/engine/index.md, "Story: Attribute responses and honor opt-outs"
+// spec/engine/index.md, "Story: Attribute replies and honor opt-outs"
 export async function readGmailReplies(
   action: Action, saved: MailThread, transport: MailTransport, onReview?: (entry: MailReview) => void,
 ) {
@@ -149,8 +149,8 @@ export async function readGmailReplies(
   return readThread(metadata, binding, id => request(fullMessage, "messages/" + id + "?format=full"), onReview);
 }
 
-// spec/engine/index.md, "Story: Review one exact action before release"
-// spec/engine/marketingPolicy.md, "Story: Send and review local-device Gmail outreach safely"
+// spec/engine/index.md, "Story: Review an action before release"
+// spec/engine/marketingPolicy.md, "Story: Send Gmail from a device"
 export async function sendMail(w: Workspace, productId: string, value: unknown, service?: { origin: string }) {
   const parsed = sendRequest(value);
   requireThat(parsed._tag === "Some", "Check one email, authorize an expected operational message, or recover one Gmail send");

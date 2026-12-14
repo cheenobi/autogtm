@@ -1,4 +1,4 @@
-// spec/engine/index.md, "Story: Measure acquisition and guard paid distribution"
+// spec/engine/index.md, "Story: Measure acquisition"
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -80,7 +80,7 @@ test("bind an immutable pre-flight review to the product and strategy before the
   expect(report()).toMatchObject({ hold: 1, authorizesSpend: false, experiments: [{ control: null, estimate: null }] });
 });
 
-// spec/engine/index.md, "Story: Plan a launch from product evidence"
+// spec/engine/index.md, "Story: Plan a launch"
 test("bind pilots to one audience even when several campaigns use the same channel", () => {
   const { w, plan } = setup();
   const audiences = ["owners", "visitors"].map((name, i) => ({

@@ -1,4 +1,4 @@
-// spec/engine/index.md, "Story: Rehearse channel actions in the browser"
+// spec/engine/index.md, "Story: Rehearse a channel in the browser"
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { Schema as S } from "effect";
@@ -21,8 +21,8 @@ function example(name: string): unknown {
 }
 
 // spec/engine/index.md, "Story: Coordinate parallel agents"
-// spec/engine/index.md, "Story: Measure acquisition and guard paid distribution"
-// spec/engine/index.md, "Story: Qualify a job, recruiting mandate or compute deal"
+// spec/engine/index.md, "Story: Measure acquisition"
+// spec/engine/index.md, "Story: Qualify a deal"
 export function dashboard(workspace: Workspace, productId: string, output: string) {
   requireThat(output.endsWith(".html"), "Use a new .html path");
   const view = workspace.store.transaction(() => {

@@ -1,5 +1,5 @@
-// spec/engine/index.md, "Story: Discover open roles on a public job board"
-// spec/engine/index.md, "Story: Qualify a job, recruiting mandate or compute deal"
+// spec/engine/index.md, "Story: Find open roles"
+// spec/engine/index.md, "Story: Qualify a deal"
 import { readFileSync } from "node:fs";
 import { Schema as S } from "effect";
 import { createEmulatorControlClient } from "vibestack/emulate";
@@ -87,7 +87,7 @@ it("prepares an editable private packet from the watched example, then hands off
 }, 60_000);
 
 // spec/engine/index.md, "Keep the same watched posting private across revisions"
-// spec/engine/index.md, "Story: Plan a launch from product evidence"
+// spec/engine/index.md, "Story: Plan a launch"
 it.each(["scoped", "legacy"])("retains the %s application when a Greenhouse posting moves to a new site", async kind => {
   const key = "seeker";
   const audiences = ["one", "two"].map(id => ({
@@ -128,7 +128,7 @@ it.each(["scoped", "legacy"])("retains the %s application when a Greenhouse post
   expect(await control.state()).toEqual(reads);
 }, 60_000);
 
-// spec/engine/index.md, "Story: Plan a launch from product evidence"
+// spec/engine/index.md, "Story: Plan a launch"
 it("binds applicant review and existing opportunities to the selected audience campaign", async () => {
   const key = "portfolios";
   const audiences = ["teams", "studios"].map(name => ({
@@ -239,7 +239,7 @@ it("refuses incomplete, closed and stale watched roles without a new fetch", asy
   expect(await control.state()).toEqual(before);
 }, 60_000);
 
-// spec/engine/index.md, "Story: Freeze operations and separate product accounts"
+// spec/engine/index.md, "Story: Freeze and isolate products"
 it("refuses recruiting, another product's attestations, paused briefs and a workspace freeze", async () => {
   const role = rehearsal.create.brief;
   w.create({ brief: { ...role, id: "agency", motion: "recruit" } });

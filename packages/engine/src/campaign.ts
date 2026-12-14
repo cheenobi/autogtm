@@ -1,5 +1,5 @@
-// spec/engine/index.md, "Story: Prepare a paced campaign from sourced agent work"
-// spec/engine/index.md, "Story: Freeze operations and separate product accounts"
+// spec/engine/index.md, "Story: Prepare campaign drafts"
+// spec/engine/index.md, "Story: Freeze and isolate products"
 import { execution } from "./execution.ts";
 import { Schema as S } from "effect";
 import { campaignMailFooter, campaignRoom, initial, sameAccount } from "../gen/engine.ts";

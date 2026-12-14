@@ -1,6 +1,6 @@
-// spec/engine/index.md, "Story: Publish reviewed social content and reconcile delivery"
-// spec/engine/index.md, "Story: Attribute responses and honor opt-outs"
-// spec/engine/index.md, "Story: Freeze operations and separate product accounts"
+// spec/engine/index.md, "Story: Publish social posts"
+// spec/engine/index.md, "Story: Attribute replies and honor opt-outs"
+// spec/engine/index.md, "Story: Freeze and isolate products"
 import { randomUUID } from "node:crypto";
 import { Schema as S } from "effect";
 import { communityEligible, suppress, touchAllowed } from "../gen/engine.ts";
@@ -57,8 +57,8 @@ function communityTables({ store }: Workspace, productId: string) {
   };
 }
 
-// spec/engine/index.md, "Story: Freeze operations and separate product accounts"
-// spec/engine/index.md, "Story: Attribute responses and honor opt-outs"
+// spec/engine/index.md, "Story: Freeze and isolate products"
+// spec/engine/index.md, "Story: Attribute replies and honor opt-outs"
 export function forgetCommunity(workspace: Workspace, productId: string, contactId: string, at: number): void {
   const tables = workspace.tables(productId);
   const { comments, pages, links, redactions, claims } = communityTables(workspace, productId);

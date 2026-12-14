@@ -1,6 +1,6 @@
 {
   "reviewed": "2026-12-14",
-  "story": "Publish reviewed social content and reconcile delivery",
+  "story": "spec/engine/index.md, \"Story: Publish social posts\"",
   "channel": "pinterest",
   "contract": "Pinterest REST API v5.32.0, official OpenAPI description. The adapter creates one organic standard image Pin on a public board owned by the authenticated user. The loopback service is synthetic. No credentialed, public visibility or production parity claim is made.",
   "access": {

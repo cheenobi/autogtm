@@ -1,4 +1,4 @@
-// spec/engine/index.md, "Story: Review one exact action before release"
+// spec/engine/index.md, "Story: Review an action before release"
 import type { Driver, Options } from "../../gen/engine.conformance.ts";
 import { propose, recordTransition, Refusal } from "../../src/dispatch.ts";
 import { Workspace } from "../../src/engine.ts";

@@ -1,7 +1,7 @@
 {
   "stories": [
-    "Review one exact action before release",
-    "Attribute responses and honor opt-outs"
+    "spec/engine/index.md, \"Story: Review an action before release\"",
+    "spec/engine/index.md, \"Story: Attribute replies and honor opt-outs\""
   ],
   "scope": "One reviewed plain-text email at a time. Manual draft release and the operator-only opt-in command are separate paths. No batch submission, mailbox search, automatic retry or delivery schedule.",
   "module": "packages/engine/src/mail.ts",

@@ -1,5 +1,5 @@
-// spec/engine/index.md, "Story: Attribute responses and honor opt-outs"
-// spec/engine/index.md, "Story: Publish reviewed social content and reconcile delivery"
+// spec/engine/index.md, "Story: Attribute replies and honor opt-outs"
+// spec/engine/index.md, "Story: Publish social posts"
 import { readFileSync } from "node:fs";
 import { Schema as S } from "effect";
 import { expect, it } from "vitest";
@@ -40,7 +40,7 @@ function instagram(data: object[], limit = 25) {
   return readMediaComments(image, limit, media, decodeSocialResponse(bytes, mediaPage));
 }
 
-// spec/engine/index.md, "Story: Attribute responses and honor opt-outs"
+// spec/engine/index.md, "Story: Attribute replies and honor opt-outs"
 it("requires the YouTube channel, video, parent, identifiable author and text in the same public thread", () => {
   expect(youtube(thread)).toMatchObject([{
     threadId: "UgThread", commentId: "UgParent", authorId: parent.authorChannelId.value, canReply: true,
@@ -63,7 +63,7 @@ it("requires the YouTube channel, video, parent, identifiable author and text in
   expect(top({ textDisplay: "Please stop" })[0]).toMatchObject({ kind: "stop", suppressed: true, canReply: false });
 });
 
-// spec/engine/index.md, "Story: Attribute responses and honor opt-outs"
+// spec/engine/index.md, "Story: Attribute replies and honor opt-outs"
 it("keeps Instagram identities scoped, detects conflicting revisions, and applies refusals before deduplication", () => {
   const page = instagram([row, row, { ...row, id: "740", from: { id: "731", username: "WORKSHOP" } },
     { ...row, id: "743", user: { id: image.accountId } }]);
@@ -89,7 +89,7 @@ it("keeps Instagram identities scoped, detects conflicting revisions, and applie
   }
 });
 
-// spec/engine/index.md, "Story: Publish reviewed social content and reconcile delivery"
+// spec/engine/index.md, "Story: Publish social posts"
 it("requires a distinct provider receipt and refuses an inconsistent acknowledgement", () => {
   const input = { comment: youtube(thread)[0], text: "Room 12" };
   const snippet = {
@@ -109,7 +109,7 @@ it("requires a distinct provider receipt and refuses an inconsistent acknowledge
   }
 });
 
-// spec/engine/index.md, "Story: Publish reviewed social content and reconcile delivery"
+// spec/engine/index.md, "Story: Publish social posts"
 it("documents the selected channels, bounds and official references", () => {
   const path = new URL("../../../resources/social/community.json", import.meta.url);
   const source = S.Struct({
@@ -126,7 +126,7 @@ it("documents the selected channels, bounds and official references", () => {
   }
 });
 
-// spec/engine/index.md, "Story: Publish reviewed social content and reconcile delivery"
+// spec/engine/index.md, "Story: Publish social posts"
 it("binds review to the exact destination, comment and answer, and requires a matching clearance", () => {
   for (const comment of [youtube(thread)[0], instagram([row]).comments[0]]) {
     const input = { comment, text: "Room 12" };
@@ -149,7 +149,7 @@ it("binds review to the exact destination, comment and answer, and requires a ma
   }
 });
 
-// spec/engine/index.md, "Story: Publish reviewed social content and reconcile delivery"
+// spec/engine/index.md, "Story: Publish social posts"
 it("refuses invalid receipts, examples for live use, unreviewable text and input extensions before connection", async () => {
   for (const post of [image, video]) {
     for (const limit of [0, 26, 1.5]) await expect(pullCommunity({ post, limit }, service)).rejects.toThrow();

@@ -1,4 +1,4 @@
-// spec/engine/index.md, "Story: Research markets and search visibility"
+// spec/engine/index.md, "Story: Research markets"
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -120,7 +120,7 @@ it("holds conflicting observations, honors brief exclusions and refuses to resur
   expect(marketMap(w, id, input).companies[0]).toMatchObject({ decision: "refresh", apolloSearch: null, signals: [] });
 }, 120_000);
 
-// spec/engine/index.md, "Story: Enrich a selected professional through Apollo"
+// spec/engine/index.md, "Story: Enrich a contact"
 it("prepares an exact organization and title search and spends no credits when a reviewer rehearses the proposal", async () => {
   await w.research(id, { url: "https://orbit.example/about", html: "<h1>Orbit Tools</h1><p>We run maker spaces in Queens.</p>" });
   const service = await startApolloEmulator();

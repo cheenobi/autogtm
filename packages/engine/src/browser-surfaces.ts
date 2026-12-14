@@ -1,4 +1,4 @@
-// spec/engine/index.md, "Story: Rehearse channel actions in the browser"
+// spec/engine/index.md, "Story: Rehearse a channel in the browser"
 import { surfaces, validateAction, type BrowserAction } from "../../../emulators/.shared/gtm/web/browser-surfaces.ts";
 
 export {

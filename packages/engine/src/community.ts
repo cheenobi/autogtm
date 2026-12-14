@@ -1,5 +1,5 @@
-// spec/engine/index.md, "Story: Publish reviewed social content and reconcile delivery"
-// spec/engine/index.md, "Story: Attribute responses and honor opt-outs"
+// spec/engine/index.md, "Story: Publish social posts"
+// spec/engine/index.md, "Story: Attribute replies and honor opt-outs"
 import { Schema as S } from "effect";
 import { pageLimit, readPull, readReceipt, readReply, reserveReply } from "./community-input.ts";
 import { readCommunityPage } from "./community-read.ts";
@@ -18,7 +18,7 @@ export type {
   CommunityReservation, CommunityReserve, CommunityTransport,
 } from "./community-types.ts";
 
-// spec/engine/index.md, "Story: Attribute responses and honor opt-outs"
+// spec/engine/index.md, "Story: Attribute replies and honor opt-outs"
 export async function pullCommunity(input: CommunityPullInput, transport: CommunityTransport): Promise<CommunityPage> {
   try {
     const { post, limit, seen, local } = readPull(input, transport);
@@ -30,9 +30,9 @@ export async function pullCommunity(input: CommunityPullInput, transport: Commun
   }
 }
 
-// spec/engine/index.md, "Story: Publish reviewed social content and reconcile delivery"
-// spec/engine/index.md, "Story: Attribute responses and honor opt-outs"
-// spec/engine/index.md, "Story: Freeze operations and separate product accounts"
+// spec/engine/index.md, "Story: Publish social posts"
+// spec/engine/index.md, "Story: Attribute replies and honor opt-outs"
+// spec/engine/index.md, "Story: Freeze and isolate products"
 export async function replyCommunity(
   input: CommunityReplyInput, reserve: CommunityReserve, transport: CommunityTransport, observe?: (page: CommunityPage) => void,
   flight?:SocialFlight,

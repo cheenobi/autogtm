@@ -1,5 +1,5 @@
-// spec/engine/index.md, "Story: Discover open roles on a public job board"
-// spec/engine/index.md, "Story: Qualify a job, recruiting mandate or compute deal"
+// spec/engine/index.md, "Story: Find open roles"
+// spec/engine/index.md, "Story: Qualify a deal"
 // spec/engine/index.md, "Rehearse one job search without applying"
 import { execFile } from "node:child_process";
 import { mkdtempSync, readFileSync, readdirSync, rmSync, statSync } from "node:fs";

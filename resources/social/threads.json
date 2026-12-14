@@ -1,5 +1,5 @@
 {
-  "story": "Publish reviewed social content and reconcile delivery",
+  "story": "spec/engine/index.md, \"Story: Publish social posts\"",
   "module": "packages/engine/src/threads.ts",
   "emulator": "packages/engine/src/threads-emulator.ts",
   "scope": "One original organic text post by one explicitly approved Threads sender. The fixtures represent a local simulation. Live identity, app approval, permissions, publication, visibility and insight availability remain unverified.",

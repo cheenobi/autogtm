@@ -1,4 +1,4 @@
-// spec/engine/index.md, "Story: Attribute responses and honor opt-outs"
+// spec/engine/index.md, "Story: Attribute replies and honor opt-outs"
 import { expect, test } from "vitest";
 import { classifyReply } from "../src/inbound.ts";
 

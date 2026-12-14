@@ -1,4 +1,4 @@
-// spec/engine/index.md, "Story: Produce and track marketing videos"
+// spec/engine/index.md, "Story: Produce videos"
 import { Schema as S } from "effect";
 import { parse, requireThat } from "./ledger.ts";
 

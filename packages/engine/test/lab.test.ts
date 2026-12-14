@@ -1,4 +1,4 @@
-// spec/engine/index.md, "Story: Test the marketing plan without provider credits"
+// spec/engine/index.md, "Story: Rehearse the plan offline"
 import { createHash } from "node:crypto";
 import { writeFileSync } from "node:fs";
 import { homedir } from "node:os";
@@ -22,7 +22,7 @@ const inspectionPath = join(homedir(), "inspection.html");
 const exportedInspection = pathToFileURL(inspectionPath).href;
 const inspectionPrototype = new URL("../../../prototype/inspection.html", import.meta.url).href;
 const archivePrototype = new URL("../../../prototype/pages.html", import.meta.url).href;
-const story = 'spec/engine/index.md, "Story: Test the marketing plan without provider credits"';
+const story = 'spec/engine/index.md, "Story: Rehearse the plan offline"';
 const coveragePrototype = new URL("../../../prototype/coverage.html", import.meta.url).href;
 const prototype = new URL("../../../prototype/lab.html", import.meta.url).href;
 let browser: Browser;
@@ -210,12 +210,14 @@ test("the standalone prototype previews account, review and checkout", async () 
     await activate(page.getByText("Preview mailbox", { exact: true }), "labCommit");
     expect(await page.locator("#mail-rows .zA .bog").innerText()).toBe("Saturday market pilot");
     await activate(page.getByText("Preview registration", { exact: true }), "labCommit");
-    expect(await page.locator("[data-event-id=workshop]").innerText()).toContain("restores the original capacity");
+    expect(await page.locator("[data-event-id=workshop]").innerText()).toContain("Cancel restores capacity");
     await activate(page.getByText("Preview outcome reporting", { exact: true }), "labCommit");
-    expect(await page.getByText(/separate meeting receipt/).isVisible()).toBe(true);
+    const outcomes = page.getByRole("table", { name: "Alpha Phone enterprise evaluation" });
+    expect(await outcomes.getByRole("row", { name: "Pilot plan delivered 0 meetings" }).isVisible()).toBe(true);
+    expect(await outcomes.getByRole("row", { name: "Meeting receipt 1 meeting" }).isVisible()).toBe(true);
     await activate(page.getByText("Preview item management", { exact: true }), "labCommit");
-    expect(await page.getByText(/A stale review/).isVisible()).toBe(true);
-    expect(await page.getByText(/Archiving an ad/).isVisible()).toBe(true);
+    expect(await page.getByText("Stale review blocked", { exact: true }).isVisible()).toBe(true);
+    expect(await page.getByText("No refund", { exact: true }).isVisible()).toBe(true);
     await activate(page.getByText("Open page reference", { exact: true }), "labCommit");
     expect(await page.getByRole("region", { name: "Offline reference" }).innerText()).toContain("Enterprise Edition");
     await follow(page, "Return to workspace");
@@ -228,7 +230,7 @@ test("the standalone prototype previews account, review and checkout", async () 
     }
     await activate(conversations.getByRole("button", { name: "Send Message" }), "labCommit");
     expect(await page.locator("#preview-review").isVisible()).toBe(true);
-    expect(await page.locator("#preview-review").innerText()).toContain("Review the exact local message");
+    expect(await page.locator("#preview-review").innerText()).toBe("Review message for Maya");
     await activate(page.getByText("Open Grace layout", { exact: true }), "labCommit");
     const toolbar = page.getByRole("navigation", { name: "Grace fixture" });
     await activate(toolbar.getByRole("link", { name: "Feed" }), "labCommit");
@@ -683,6 +685,9 @@ test("the plan review links audience outputs and API examples and filters its st
       expect(await rows.count()).toBe(1);
       await activate(rows.locator("summary").filter({ hasText: "Instagram" }), "labCommit");
       expect(await rows.innerText()).toContain(preview ? "Photo" : "reel-storyboard");
+      const local = rows.getByRole("link", { name: /^\/instagram\// });
+      expect(await local.getAttribute("data-story")).toBe(story);
+      expect(await page.locator("a.brand").getAttribute("href")).toBe("/");
       if (!preview) {
         expect(await rows.innerText()).toContain("reviewed provider post");
         expect(await rows.innerText()).toContain("community-pull");
@@ -698,18 +703,18 @@ test("the plan review links audience outputs and API examples and filters its st
       expect(api).toBe(23);
       await scope.selectOption("browser");
       expect(await rows.count()).toBe(total - api);
-      await follow(page, "Plan");
+      await follow(page, "Audiences");
       expect(await page.locator(".audience").count()).toBe(6);
       const review = await page.locator("#targets").innerText();
       expect(review).toContain("2,000 eligible accounts");
       expect(review).toContain("At most 140 sends");
-      expect(review).toContain("$799 fictional wire quote exceeds the $15 task cap");
+      expect(review).toContain("$799 wire quote > $15 task cap");
       expect(review).toContain("30% retention on day 7");
       const demo = page.getByRole("complementary", { name: "Separate demo" });
       expect(await demo.innerText()).toContain("Bench Notes");
-      expect(await demo.innerText()).toContain("10 tasks and 20 outputs");
-      expect(await demo.innerText()).toContain("$450 pilot is a test receipt");
-      expect(await page.getByText("No agent budget in this brief", { exact: false }).count()).toBe(3);
+      for (const name of ["10 tasks", "20 outputs", "$450 test pilot"]) expect(await demo.getByRole("img", { name, exact: true }).count()).toBe(1);
+      expect(await page.getByRole("img", { name: "No agent budget", exact: true }).count()).toBe(3);
+      expect(await page.getByRole("region", { name: "Fixture reach" }).getByRole("region", { name: "Workspaces" }).innerText()).toContain(String(total));
       expect(await page.locator(".audience tbody tr").count()).toBe(101);
       await activate(page.locator(".audience summary").filter({ hasText: "contributors" }), "labCommit");
       expect(await page.getByText("reproduction-guide · release-note", { exact: true }).count()).toBe(1);
@@ -971,7 +976,9 @@ test("keeps all nine Network reference handoffs in the fictional invitation flow
       const route = label.toLowerCase();
       await follow(page, label === "iMessage" ? "Use in iMessage" : "Open in " + label);
       expect(new URL(page.url()).pathname).toBe("/the-network/participate/" + route);
-      expect(await page.getByRole("article").innerText()).toContain("No agent or phone will be contacted");
+      expect(await page.getByRole("article").locator("p.pill").innerText()).toBe(route);
+      expect(await page.locator("article a[href^=http], article a[href^=sms], article a[href^=tel]").count()).toBe(0);
+      expect(await page.content()).not.toMatch(/sms:|hermes:|openclaw:|mailto:/i);
       await page.goto(reference);
     }
     expect((await page.goto(reference + "?view=alpha"))?.status()).toBe(400);
@@ -985,11 +992,11 @@ async function inspectReport(page: Page, preview: boolean) {
   const tab = (name: string) => page.getByRole("button", { name, exact: true });
   const select = (name: string) => page.getByRole("combobox", { name, exact: true });
   await page.locator('button[aria-pressed="true"]').first().waitFor();
-  expect(await tab("Plan").getAttribute("aria-pressed")).toBe("true");
-  const plan = page.frameLocator('iframe[title="Launch plan"]');
+  expect(await tab("Launch coverage").getAttribute("aria-pressed")).toBe("true");
+  const plan = page.frameLocator('iframe[title="Launch coverage"]');
   await plan.locator("h1").first().waitFor();
   if (!preview) expect(await plan.locator(".audience tbody tr").count()).toBe(101);
-  await activate(tab("Browser"), "labCommit");
+  await activate(tab("Browser archive"), "labCommit");
   const archive = page.frameLocator('iframe[title="Browser archive"]');
   await archive.locator("h1").first().waitFor();
   if (!preview) {
@@ -998,7 +1005,7 @@ async function inspectReport(page: Page, preview: boolean) {
     await archive.getByRole("combobox", { name: "Inspect" }).selectOption("tags");
     expect(await archive.locator("pre").innerText()).toContain("html × 1");
   }
-  await activate(tab("API"), "labCommit");
+  await activate(tab("API contracts"), "labCommit");
   const search = page.getByRole("searchbox", { name: "Route or scenario" });
   for (const control of [select("Service"), select("Source"), select("Response"), search, select("Exchange")]) {
     expect(await control.getAttribute("data-story")).toBe(story);
@@ -1040,7 +1047,7 @@ async function inspectReport(page: Page, preview: boolean) {
   await page.setViewportSize({ width: 375, height: 812 });
   await activate(tab("Reset filters"), "labCommit");
   expect(await page.locator("body").evaluate(el => el.scrollWidth <= innerWidth)).toBe(true);
-  await activate(tab("Workers and CLI"), "labCommit");
+  await activate(tab("Workers"), "labCommit");
   const jobs = select("Run");
   expect(await jobs.getAttribute("data-story")).toBe(story);
   expect(await jobs.getAttribute("data-quint")).toBe("labCommit");
@@ -1052,7 +1059,7 @@ async function inspectReport(page: Page, preview: boolean) {
     if (!preview) expect(await data.innerText()).toContain('"state": "refused"');
   }
   expect(await page.locator("body").evaluate(el => el.scrollWidth <= innerWidth)).toBe(true);
-  await activate(tab("Plan"), "labCommit");
+  await activate(tab("Launch coverage"), "labCommit");
   expect(await page.locator("#plan").isVisible()).toBe(true);
 }
 
@@ -1083,7 +1090,8 @@ test.each(feeds)("uses signed-in Grace %s layouts and shares approved changes wi
       await follow(page, "Open Grace layout");
       expect(page.url()).toBe(root);
       const tools = page.getByRole("navigation", { name: "Grace fixture" });
-      expect(await tools.innerText()).toContain("Fictional data");
+      expect(await tools.getByRole("img", { name: "Fictional data", exact: true }).isVisible()).toBe(true);
+      expect(await tools.getByTitle("View", { exact: true }).innerText()).toBe("home");
       const verify = async (view: string) => {
         await page.locator('body[data-qa-view="' + view + '"]').waitFor({ state: "attached" });
         expect(await page.locator("body").getAttribute("data-reference")).toMatch(/^[a-f0-9]{64}$/);

@@ -96,7 +96,7 @@ function enquiry<S extends Schema>(schema: S, check: (input: Input<S>) => Checks
   return { example, evaluate };
 }
 
-// spec/engine/marketingPolicy.md, "Story: Hire and pay only verified adult participants within campaign limits"
+// spec/engine/marketingPolicy.md, "Story: Pay verified participants"
 const worker = { workerAge: 28, ageVerified: true, workerBanned: false };
 const taskKind = choices("creator_video", "street_fliering", "event_activation", "agency_booking",
   "print_order", "digital_outreach", "oss_dev_bounty");
@@ -152,7 +152,7 @@ function proofChecks(p: Input<typeof proof>): Checks {
   };
 }
 
-// spec/engine/marketingPolicy.md, "Story: Enforce anti-fraud payout caps, BD deal bounds, and bandit eligibility"
+// spec/engine/marketingPolicy.md, "Story: Cap payouts and deals"
 const fraud = {
   vestingTier: 2, amountCents: 200, phoneLineType: choices("postpaid", "prepaid", "mvno", "voip", "landline", "unknown"),
   priorLifetimeCents: 1800, annualWorkerCents: 1800, hasW9: false, mediaDuplicate: false, clusterQuarantined: false,
@@ -251,8 +251,8 @@ function bandit(p: Input<typeof arm>): Checks {
   };
 }
 
-// spec/engine/marketingPolicy.md, "Story: Enforce anti-fraud payout caps, BD deal bounds, and bandit eligibility"
-// spec/engine/index.md, "Story: Measure acquisition and guard paid distribution"
+// spec/engine/marketingPolicy.md, "Story: Cap payouts and deals"
+// spec/engine/index.md, "Story: Measure acquisition"
 export function campaignPolicy(observed: {
   contactedCount: number; stoppedCount: number; exposures: number; acquisitions: number;
   spentCents: number; ftcFailCount: number; attestedCpaCents: number | null; invalidSignals: number;
@@ -278,7 +278,7 @@ export function campaignPolicy(observed: {
   };
 }
 
-// spec/engine/marketingPolicy.md, "Story: Enforce daily LLM budgets, queue backpressure, and cross-surface contact hygiene"
+// spec/engine/marketingPolicy.md, "Story: Budget model use and contacts"
 const queue = {
   lineRestricted: false, reviewOverdue: 0, reviewOpen: 6, reviewBacklogLimit: 20,
   outboundWaiting: 24, outboundBacklogLimit: 200,
@@ -304,7 +304,7 @@ function cooldown(p: Input<typeof touch>): boolean {
     contactCooldownAllowed(p.isCold, p.isQuietHours, p.daysSinceCold, p.coldTouches30d, p.unansweredCold, p.opTouchesToday);
 }
 
-// spec/engine/marketingPolicy.md, "Story: Send and review local-device Gmail outreach safely"
+// spec/engine/marketingPolicy.md, "Story: Send Gmail from a device"
 const gmail = {
   ...touch, isCold: false, accountConfigured: true, needsTakeover: false, leakCheckPass: true,
   gmailWarmupDay: 6, maxCapOverride: 0, gmailSentToday: 8,
@@ -336,7 +336,7 @@ function gmailDraft(p: Input<typeof draft>, send = false): Checks {
   };
 }
 
-// spec/engine/marketingPolicy.md, "Story: Enforce brand isolation, video QA gates, BD kit verification, bandit reallocation bounds, and k-anonymous demand reporting"
+// spec/engine/marketingPolicy.md, "Story: Keep brands, videos and reports safe"
 const brands = {
   sourceBrand: choices<MarketingBrand>("BrandFriends", "BrandSlop", "BrandPeon", "BrandNtwrk"),
   targetBrand: choices<MarketingBrand>("BrandNtwrk", "BrandSlop", "BrandPeon", "BrandFriends"),
@@ -348,7 +348,7 @@ function brandChecks(p: Input<typeof brands>): Checks {
   return { "Campaign brands are isolated": brandsCompatibleForCampaign(p.sourceBrand, p.targetBrand) };
 }
 
-// spec/engine/marketingDevice.md, "Story: Protect attached phones from battery, thermal, and warm-up abuse"
+// spec/engine/marketingDevice.md, "Story: Protect attached phones"
 const phone = {
   ...contact, deviceOnline: true, leasedByOther: false, needsTakeover: false, batteryPct: 62,
   tempC: 29, actionsToday: 10, warmupDay: 7,
@@ -369,12 +369,12 @@ function deviceChecks(p: Input<typeof phone>): Checks {
 }
 
 const enquiries = {
-  // spec/engine/marketingPolicy.md, "Story: Hire and pay only verified adult participants within campaign limits"
+  // spec/engine/marketingPolicy.md, "Story: Pay verified participants"
   hire: enquiry(worker, hiring),
   spend: enquiry(spend, spending),
   proof: enquiry(proof, proofChecks),
-  // spec/engine/marketingPolicy.md, "Story: Hire and pay only verified adult participants within campaign limits"
-  // spec/engine/marketingPolicy.md, "Story: Enforce anti-fraud payout caps, BD deal bounds, and bandit eligibility"
+  // spec/engine/marketingPolicy.md, "Story: Pay verified participants"
+  // spec/engine/marketingPolicy.md, "Story: Cap payouts and deals"
   payout: enquiry({
     ...fraud, ...spend, ...proof, tier: 4, vestingTier: 4, proofVerified: true,
     priorLifetimeCents: 56000, annualWorkerCents: 48000, hasW9: true,
@@ -398,7 +398,7 @@ const enquiries = {
   })),
   bandit: enquiry(arm, bandit),
 
-  // spec/engine/marketingPolicy.md, "Story: Enforce agent subscription caps and the global STOP fence"
+  // spec/engine/marketingPolicy.md, "Story: Stop agents and outreach on STOP"
   agent: enquiry({
     ...contact, agentPaused: false, rateLimited: false, sessionHealthy: true, turnsToday: 21, dailyTurnCap: 60,
   }, p => ({
@@ -407,8 +407,8 @@ const enquiries = {
       p.agentPaused, p.rateLimited, p.sessionHealthy, p.turnsToday, p.dailyTurnCap, p.targetStopped, p.lockdown,
     ),
   })),
-  // spec/engine/marketingPolicy.md, "Story: Enforce agent subscription caps and the global STOP fence"
-  // spec/engine/marketingPolicy.md, "Story: Enforce daily LLM budgets, queue backpressure, and cross-surface contact hygiene"
+  // spec/engine/marketingPolicy.md, "Story: Stop agents and outreach on STOP"
+  // spec/engine/marketingPolicy.md, "Story: Budget model use and contacts"
   outreach: enquiry({ ...touch, sentToday: 11, dailyOutreachCap: 50, isCraigslistChannel: false }, p => ({
     "Contact is blocked": contactSafe(p),
     "Contact cooldown or quiet hours block outreach": cooldown(p),
@@ -428,7 +428,7 @@ const enquiries = {
   })),
   backlog: enquiry(queue, p => ({ "Line or queue pressure pauses intake": !queuePaused(p) })),
 
-  // spec/engine/marketingPolicy.md, "Story: Gate Apollo enrichment credits, 10-platform outreach risk, and out-of-network quality intake"
+  // spec/engine/marketingPolicy.md, "Story: Gate enrichment and outreach risk"
   apollo: enquiry({
     ...contact, creditsUsedToday: 48, requestedCredits: 2, dailyCreditCap: 50,
     creditsUsedMonth: 998, monthlyCreditCap: 1000, billingArmed: true, isSuppressed: false,
@@ -458,7 +458,7 @@ const enquiries = {
     ),
   })),
 
-  // spec/engine/marketingPolicy.md, "Story: Send and review local-device Gmail outreach safely"
+  // spec/engine/marketingPolicy.md, "Story: Send Gmail from a device"
   gmailDraft: enquiry(draft, gmailDraft),
   gmailReview: enquiry({
     ...draft, fromState: gmailStates, toState: choices<GmailReviewState>("GmailSent", ...gmailStates),
@@ -481,7 +481,7 @@ const enquiries = {
     ),
   })),
 
-  // spec/engine/marketingPolicy.md, "Story: Enforce brand isolation, video QA gates, BD kit verification, bandit reallocation bounds, and k-anonymous demand reporting"
+  // spec/engine/marketingPolicy.md, "Story: Keep brands, videos and reports safe"
   brand: enquiry(brands, brandChecks),
   video: enquiry({
     ...brands, fromStage: stages, toStage: choices<VideoStage>("VideoPublished", ...stages),
@@ -513,7 +513,7 @@ const enquiries = {
     "Craigslist is read-only": craigslistOutboundAllowed(p.isCraigslistChannel, p.isAutomatedOutbound),
   })),
 
-  // spec/engine/marketingDevice.md, "Story: Protect attached phones from battery, thermal, and warm-up abuse"
+  // spec/engine/marketingDevice.md, "Story: Protect attached phones"
   deviceStep: enquiry(phone, deviceChecks),
   deviceLease: enquiry({ ...phone, leaseSeconds: 180, isVoipSim: false }, p => ({
     ...deviceChecks(p),

@@ -1,6 +1,6 @@
-// spec/engine/index.md, "Story: Measure acquisition and guard paid distribution"
-// spec/engine/marketingPolicy.md, "Story: Enforce anti-fraud payout caps, BD deal bounds, and bandit eligibility"
-// spec/engine/marketingPolicy.md, "Story: Enforce brand isolation, video QA gates, BD kit verification, bandit reallocation bounds, and k-anonymous demand reporting"
+// spec/engine/index.md, "Story: Measure acquisition"
+// spec/engine/marketingPolicy.md, "Story: Cap payouts and deals"
+// spec/engine/marketingPolicy.md, "Story: Keep brands, videos and reports safe"
 import { expect, onTestFinished, test } from "vitest";
 import { adResults } from "../src/ad-results.ts";
 import { allocation } from "../src/allocation.ts";
@@ -192,7 +192,7 @@ test("a full refund removes credit and unrelated first-party evidence cannot dis
   expect(conflict.report().arms[0]).toMatchObject({ spentCents: null, cpaCents: null, trialCents: 0 });
 });
 
-// spec/engine/index.md, "Story: Attribute responses and honor opt-outs"
+// spec/engine/index.md, "Story: Attribute replies and honor opt-outs"
 test("a STOP from one of two distinct recipients halts new trials independently of the ad impression count", () => {
   const { run, report, advance, settle, credit, claim } = setup({ impressions: 800_000 });
   settle();

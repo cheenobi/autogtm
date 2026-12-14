@@ -1,5 +1,5 @@
-// spec/engine/index.md, "Story: Attribute responses and honor opt-outs"
-// spec/engine/index.md, "Story: Publish reviewed social content and reconcile delivery"
+// spec/engine/index.md, "Story: Attribute replies and honor opt-outs"
+// spec/engine/index.md, "Story: Publish social posts"
 import { Schema as S } from "effect";
 import { humanReply, suppress } from "../gen/engine.ts";
 import { incomingText, timestamp, youtubeAuthor, youtubeId } from "./community-input.ts";

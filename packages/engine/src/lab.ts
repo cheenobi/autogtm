@@ -1,4 +1,4 @@
-// spec/engine/index.md, "Story: Test the marketing plan without provider credits"
+// spec/engine/index.md, "Story: Rehearse the plan offline"
 import { randomUUID } from "node:crypto";
 import { once } from "node:events";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
@@ -301,7 +301,7 @@ async function serve(req: IncomingMessage, res: ServerResponse, services: LabSer
   const url = new URL(req.url, origin);
   check(url.origin === origin && url.pathname + url.search === req.url);
   if (req.method === "GET" && req.url === "/") return respond(directory());
-  if (req.method === "GET" && req.url === "/coverage") return respond(reportPage(), 200, reportScript);
+  if (req.method === "GET" && req.url === "/coverage") return respond(reportPage(true), 200, reportScript);
   if (req.method === "GET" && req.url === "/health") {
     res.writeHead(200, { "content-type": "application/json" });
     return res.end('{"service":"lab","synthetic":true}');

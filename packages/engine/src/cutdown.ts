@@ -1,4 +1,4 @@
-// spec/engine/index.md, "Story: Produce and track marketing videos"
+// spec/engine/index.md, "Story: Produce videos"
 import { Schema as S } from "effect";
 import { readVideo } from "./effectcraft-format.ts";
 import { brief, edit, type Scene } from "./effectcraft-scene.ts";

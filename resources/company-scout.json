@@ -1,5 +1,5 @@
 {
-  "story": "Research markets and search visibility",
+  "story": "spec/engine/index.md, \"Story: Research markets\"",
   "module": "packages/engine/src/company-scout.ts",
   "example": "examples/launch/company-scout.json",
   "productId": "field-notes",

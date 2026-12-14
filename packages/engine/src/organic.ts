@@ -1,4 +1,4 @@
-// spec/engine/index.md, "Story: Publish reviewed social content and reconcile delivery"
+// spec/engine/index.md, "Story: Publish social posts"
 import { pinPublication, publishPin, readPin } from "./pins.ts";
 import { startPinsEmulator } from "./pins-emulator.ts";
 import { professionalPublication, publishProfessional, readProfessional } from "./professional.ts";

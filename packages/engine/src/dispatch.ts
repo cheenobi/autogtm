@@ -37,8 +37,8 @@ export function recordTransition(tables: Tables, row: Action, input: unknown, at
   return transition(tables, row, event, at);
 }
 
-// spec/engine/index.md, "Story: Review one exact action before release"
-// spec/engine/index.md, "Story: Measure acquisition and guard paid distribution"
+// spec/engine/index.md, "Story: Review an action before release"
+// spec/engine/index.md, "Story: Measure acquisition"
 function transition(tables: Tables, row: Action, event: ReturnType<typeof dispatchEvent>, at: number,
   receipt?: string, review?: CancellationReview) {
   const state = decodeState(row.state);
@@ -58,7 +58,7 @@ const directChannels = new Set(["email", "vc", "sales", "press", "partners", "cr
 const creative = new Set(["post", "ad", "submit", "edit"]);
 const guarded = new Set(["craigslist", "hackernews"]);
 
-// spec/engine/index.md, "Story: Plan a launch from product evidence"
+// spec/engine/index.md, "Story: Plan a launch"
 function checkOriginal(tables: Tables, packet: Action["packet"]) {
   if (packet.kind !== "edit" && packet.kind !== "archive") return;
   const original = tables.actions.get(packet.target);
@@ -69,8 +69,8 @@ function checkOriginal(tables: Tables, packet: Action["packet"]) {
   "Keep edits and archives tied to the original campaign");
 }
 
-// spec/engine/index.md, "Story: Review one exact action before release"
-// spec/engine/index.md, "Story: Measure acquisition and guard paid distribution"
+// spec/engine/index.md, "Story: Review an action before release"
+// spec/engine/index.md, "Story: Measure acquisition"
 export function previewAction(tables: Tables, productId: string, value: unknown, at: number, simulated: boolean, community?:typeof communityBinding.Type) {
   const input = parse(draft, value);
   requireThat(!tables.actions.find(input.id), "Action ID already used");
@@ -155,8 +155,8 @@ export function previewAction(tables: Tables, productId: string, value: unknown,
   return { packet, fingerprint:fingerprint(packet), state:initial, created:at };
 }
 
-// spec/engine/index.md, "Story: Review one exact action before release"
-// spec/engine/index.md, "Story: Prepare a paced campaign from sourced agent work"
+// spec/engine/index.md, "Story: Review an action before release"
+// spec/engine/index.md, "Story: Prepare campaign drafts"
 export function propose(tables: Tables, productId:string, value:unknown, at:number, simulated:boolean,
   community?:typeof communityBinding.Type, prepared?: Pick<Action["packet"], "replaces">) {
   const row = previewAction(tables,productId,value,at,simulated,community);
@@ -182,9 +182,9 @@ export function approve(tables: Tables, input: unknown, at: number) {
   return tables.actions.put(decision.id, { ...row, reviewedBy: decision.reviewer, state }, at, "approved");
 }
 
-// spec/engine/index.md, "Story: Lease a healthy account and resolve takeover"
-// spec/engine/index.md, "Story: Review one exact action before release"
-// spec/engine/index.md, "Story: Publish reviewed social content and reconcile delivery"
+// spec/engine/index.md, "Story: Lease a healthy account"
+// spec/engine/index.md, "Story: Review an action before release"
+// spec/engine/index.md, "Story: Publish social posts"
 export function reserve(tables: Tables, productId: string, actionId: string, at: number, expected: string,
   options: {token?:string; reading?: unknown; community?:string} = {}) {
   const row = tables.actions.get(actionId);
@@ -224,8 +224,8 @@ export function reserve(tables: Tables, productId: string, actionId: string, at:
     ...(options.token ? { flight:{tokenHash:fingerprint(options.token), until:at + 600000} } : {}) }, at, "claimed");
 }
 
-// spec/engine/index.md, "Story: Freeze operations and separate product accounts"
-// spec/engine/index.md, "Story: Publish reviewed social content and reconcile delivery"
+// spec/engine/index.md, "Story: Freeze and isolate products"
+// spec/engine/index.md, "Story: Publish social posts"
 export function distinctXPost(tables:Tables, actionId:string, postId:string) {
   const used = tables.actions.list().some(other => {
     if (other.packet.channel !== "x" || other.packet.id === actionId) return false;
@@ -235,8 +235,8 @@ export function distinctXPost(tables:Tables, actionId:string, postId:string) {
   requireThat(!used,"X post already attributed");
 }
 
-// spec/engine/index.md, "Story: Freeze operations and separate product accounts"
-// spec/engine/index.md, "Story: Measure acquisition and guard paid distribution"
+// spec/engine/index.md, "Story: Freeze and isolate products"
+// spec/engine/index.md, "Story: Measure acquisition"
 export function settle(tables: Tables, input: unknown, at: number, token?: string, verifiedMail?: string, verifiedSocial?:string) {
   const disposition = parse(S.Struct({ id, outcome: S.Literals(["confirmed","cancelled","uncertain","takeover"]), evidence: text,
     reviewer:S.optionalKey(label), nonSubmission: S.optionalKey(nonSubmission) }), input);

@@ -1,4 +1,4 @@
-// spec/engine/index.md, "Story: Discover open roles on a public job board"
+// spec/engine/index.md, "Story: Find open roles"
 import { createHash } from "node:crypto";
 import { get as http, type IncomingMessage } from "node:http";
 import { get as https } from "node:https";

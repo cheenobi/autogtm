@@ -1,4 +1,4 @@
-// spec/engine/index.md, "Story: Discover open roles on a public job board"
+// spec/engine/index.md, "Story: Find open roles"
 // spec/engine/index.md, "Keep the same watched posting private across revisions"
 const personal = /@|%40|&(?:#0*64|#x0*40|commat);|https?:|www\.|record:|\(at\)|(?:\p{N}[\s().+-]*){8}|[\p{Cc}\p{Cf}<>]|\b(?:password|passcode|api[ _-]?key|bearer|token|secret|social security|passport|birth(?:day)?|dob)\b/iu;
 const traits = /\b(?:aged?|years? old|(?:under|over) \d+|gender|sex(?:ual orientation)?|male|female|wom[ae]n|m[ae]n|non ?binary|transgender|gay|lesbian|bisexual|lgbt\w*|pregnan\w*|disabilit\w*|disabled|veterans?|marital status|family status)\b/iu;

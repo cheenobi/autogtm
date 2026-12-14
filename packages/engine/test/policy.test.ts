@@ -24,7 +24,7 @@ function refused(kind: string, ...cases: Changes[]) {
   }
 }
 
-// spec/engine/marketingPolicy.md, "Story: Hire and pay only verified adult participants within campaign limits"
+// spec/engine/marketingPolicy.md, "Story: Pay verified participants"
 test("the CLI examples are complete JSON enquiries, with no fallback for missing evidence or unknown fields", () => {
   for (const [kind, example] of Object.entries(policyExamples)) {
     const request: unknown = JSON.parse(JSON.stringify(example));
@@ -47,7 +47,7 @@ test("the CLI examples are complete JSON enquiries, with no fallback for missing
   ]) expect(() => evaluatePolicy(bad)).toThrow(TypeError);
 });
 
-// spec/engine/marketingPolicy.md, "Story: Hire and pay only verified adult participants within campaign limits"
+// spec/engine/marketingPolicy.md, "Story: Pay verified participants"
 test("hiring and proof require a verified adult, evidence of work and applicable releases", () => {
   accepted("hire", { workerAge: 18 });
   accepted("hire", { workerAge: 120 });
@@ -62,7 +62,7 @@ test("hiring and proof require a verified adult, evidence of work and applicable
     { geoTimeValid: false }, { ftcDisclosed: false }, { workerAge: 12 }, { workerBanned: true });
 });
 
-// spec/engine/marketingPolicy.md, "Story: Hire and pay only verified adult participants within campaign limits"
+// spec/engine/marketingPolicy.md, "Story: Pay verified participants"
 test("spend counts daily and monthly reservations, requires billing and restricts the bounty rail", () => {
   const bounty = {
     taskKind: "oss_dev_bounty", useSlopCash: true, slopCashEnabled: true, slopCashEnvEnabled: true,
@@ -77,8 +77,8 @@ test("spend counts daily and monthly reservations, requires billing and restrict
     { ...bounty, slopCashEnvEnabled: false });
 });
 
-// spec/engine/marketingPolicy.md, "Story: Hire and pay only verified adult participants within campaign limits"
-// spec/engine/marketingPolicy.md, "Story: Enforce anti-fraud payout caps, BD deal bounds, and bandit eligibility"
+// spec/engine/marketingPolicy.md, "Story: Pay verified participants"
+// spec/engine/marketingPolicy.md, "Story: Cap payouts and deals"
 test("a human payout must pass the proof, campaign and anti-fraud checks for the same amount", () => {
   accepted("payout");
   refused("payout", { tier: 2, billingArmed: false }, { billingArmed: false }, { lockdown: true },
@@ -94,7 +94,7 @@ test("a human payout must pass the proof, campaign and anti-fraud checks for the
   expect(evaluatePolicy(input("payout", { hasW9: false })).reasons).toEqual(["Annual payout requires a verified W-9"]);
 });
 
-// spec/engine/marketingPolicy.md, "Story: Enforce anti-fraud payout caps, BD deal bounds, and bandit eligibility"
+// spec/engine/marketingPolicy.md, "Story: Cap payouts and deals"
 test("anti-fraud checks the vesting floor, line type and cumulative bonus and W-9 thresholds", () => {
   accepted("antiFraud", { phoneLineType: "mvno" });
   accepted("antiFraud", { vestingTier: 4, annualWorkerCents: 49800, priorLifetimeCents: 90000 });
@@ -107,8 +107,8 @@ test("anti-fraud checks the vesting floor, line type and cumulative bonus and W-
     { annualWorkerCents: 49801 }, { mediaDuplicate: true }, { clusterQuarantined: true });
 });
 
-// spec/engine/marketingPolicy.md, "Story: Enforce anti-fraud payout caps, BD deal bounds, and bandit eligibility"
-// spec/engine/marketingPolicy.md, "Story: Enforce brand isolation, video QA gates, BD kit verification, bandit reallocation bounds, and k-anonymous demand reporting"
+// spec/engine/marketingPolicy.md, "Story: Cap payouts and deals"
+// spec/engine/marketingPolicy.md, "Story: Keep brands, videos and reports safe"
 test("deal approval and venue activation require matching six-digit callback evidence and a signed contract", () => {
   for (const kind of ["bdDeal", "bdKit"]) {
     accepted(kind, { offeredCents: 20000, callbackPin: "012345", expectedPin: "012345" });
@@ -121,7 +121,7 @@ test("deal approval and venue activation require matching six-digit callback evi
   refused("bdKit", { targetStopped: true }, { targetBanned: true }, { isKnownMinor: true }, { lockdown: true });
 });
 
-// spec/engine/marketingPolicy.md, "Story: Enforce anti-fraud payout caps, BD deal bounds, and bandit eligibility"
+// spec/engine/marketingPolicy.md, "Story: Cap payouts and deals"
 test("campaign and sampled arm STOP checks distinguish equality from a spike that still displays as 500 bps", () => {
   for (const kind of ["stopRate", "armSpend", "bandit"]) {
     accepted(kind, { contactedCount: 20000, stoppedCount: 1000 });
@@ -137,7 +137,7 @@ test("campaign and sampled arm STOP checks distinguish equality from a spike tha
     { contactedCount: 50, stoppedCount: 10 }, { contactedCount: 200, stoppedCount: 11 });
 });
 
-// spec/engine/marketingPolicy.md, "Story: Enforce anti-fraud payout caps, BD deal bounds, and bandit eligibility"
+// spec/engine/marketingPolicy.md, "Story: Cap payouts and deals"
 test("CPA ceilings follow the phase or the target multiplier rounded to cents", () => {
   for (const [cpaPhase, limit] of Object.entries({
     q1_q2_calibration: 4500, q3_q4_growth: 3500, q5_plus_steady: 2500, target: 2503,
@@ -149,7 +149,7 @@ test("CPA ceilings follow the phase or the target multiplier rounded to cents", 
   expect(() => evaluatePolicy(input("bandit", { cpaPhase: "unlimited" }))).toThrow(TypeError);
 });
 
-// spec/engine/marketingPolicy.md, "Story: Enforce agent subscription caps and the global STOP fence"
+// spec/engine/marketingPolicy.md, "Story: Stop agents and outreach on STOP"
 test("STOP, bans, session health, subscription limits and lockdown fence agent turns and direct sends", () => {
   accepted("agent", { turnsToday: 59 });
   accepted("outreach", { sentToday: 49 });
@@ -161,7 +161,7 @@ test("STOP, bans, session health, subscription limits and lockdown fence agent t
   refused("outreach", { sentToday: 50 }, { sentToday: -1 }, { isCraigslistChannel: true });
 });
 
-// spec/engine/marketingPolicy.md, "Story: Enforce daily LLM budgets, queue backpressure, and cross-surface contact hygiene"
+// spec/engine/marketingPolicy.md, "Story: Budget model use and contacts"
 test("LLM limits are inclusive, and queue limits pause new paid work as soon as they are reached", () => {
   accepted("llm");
   refused("llm", { estimatedTokens: 2001 }, { tokensUsedToday: -1 }, { estimatedTokens: -1 },
@@ -171,7 +171,7 @@ test("LLM limits are inclusive, and queue limits pause new paid work as soon as 
     { reviewOpen: 20 }, { outboundWaiting: 200 }, { outboundWaiting: -1 });
 });
 
-// spec/engine/marketingPolicy.md, "Story: Enforce daily LLM budgets, queue backpressure, and cross-surface contact hygiene"
+// spec/engine/marketingPolicy.md, "Story: Budget model use and contacts"
 test("cold contacts and operational follow-ups obey distinct limits across surfaces", () => {
   for (const kind of ["outreach", "platform", "gmailSend"]) {
     accepted(kind, { isCold: true, daysSinceCold: 14 });
@@ -183,7 +183,7 @@ test("cold contacts and operational follow-ups obey distinct limits across surfa
   }
 });
 
-// spec/engine/marketingPolicy.md, "Story: Gate Apollo enrichment credits, 10-platform outreach risk, and out-of-network quality intake"
+// spec/engine/marketingPolicy.md, "Story: Gate enrichment and outreach risk"
 test("free Apollo searches still require safe contacts, and paid enrichment needs both credit budgets", () => {
   accepted("apollo");
   const search = { requestedCredits: 0, billingArmed: false };
@@ -193,7 +193,7 @@ test("free Apollo searches still require safe contacts, and paid enrichment need
     { billingArmed: false }, { creditsUsedToday: 49 }, { creditsUsedMonth: 999 });
 });
 
-// spec/engine/marketingPolicy.md, "Story: Gate Apollo enrichment credits, 10-platform outreach risk, and out-of-network quality intake"
+// spec/engine/marketingPolicy.md, "Story: Gate enrichment and outreach risk"
 test("platform touches check contact safety, suspension, links, quota and risk before dispatch", () => {
   accepted("platform", { reportRiskScore: 24, sentToday: 7 });
   accepted("platform", { requiresLinkFree: false, hasUnsolicitedUrl: true });
@@ -202,7 +202,7 @@ test("platform touches check contact safety, suspension, links, quota and risk b
     { lockdown: true }, { isCraigslistChannel: true });
 });
 
-// spec/engine/marketingPolicy.md, "Story: Gate Apollo enrichment credits, 10-platform outreach risk, and out-of-network quality intake"
+// spec/engine/marketingPolicy.md, "Story: Gate enrichment and outreach risk"
 test("a warm invite requires adult verification, value, positive signal, quality, no backlog and no earlier invite", () => {
   accepted("intake", { statedAge: 18, qualityScore: 70 });
   refused("intake", { ageVerified: false }, { statedAge: 17 }, { statedAge: 121 }, { targetStopped: true },
@@ -210,7 +210,7 @@ test("a warm invite requires adult verification, value, positive signal, quality
     { priorInviteCount: 1 }, { reviewOverdue: 1 }, { lineRestricted: true }, { outboundWaiting: 200 });
 });
 
-// spec/engine/marketingPolicy.md, "Story: Send and review local-device Gmail outreach safely"
+// spec/engine/marketingPolicy.md, "Story: Send Gmail from a device"
 test("one expected operational draft moves through claim, review and operator confirmation", () => {
   accepted("gmailDraft", { sendEnabled: false, recipientAllowlisted: false });
   refused("gmailDraft", { expectedOperational: false }, { isCold: true }, { isOutbound: false },
@@ -229,7 +229,7 @@ test("one expected operational draft moves through claim, review and operator co
   expect(() => evaluatePolicy(input("gmailReview", { fromState: "verified" }))).toThrow(TypeError);
 });
 
-// spec/engine/marketingPolicy.md, "Story: Send and review local-device Gmail outreach safely"
+// spec/engine/marketingPolicy.md, "Story: Send Gmail from a device"
 test("interrupted claims need five minutes, uncertain drafts need an actual discard before retry", () => {
   const retry = { fromState: "GmailOpening", toState: "GmailPending" };
   const uncertain = { fromState: "GmailUncertain", toState: "GmailPending" };
@@ -241,7 +241,7 @@ test("interrupted claims need five minutes, uncertain drafts need an actual disc
     { ...uncertain, toState: "GmailDiscarded" });
 });
 
-// spec/engine/marketingPolicy.md, "Story: Send and review local-device Gmail outreach safely"
+// spec/engine/marketingPolicy.md, "Story: Send Gmail from a device"
 test("Gmail send mode respects every ramp boundary, tightening overrides, account health and the allowlist", () => {
   for (const [gmailWarmupDay, cap] of [[1, 5], [3, 5], [4, 15], [7, 15], [8, 30], [14, 30], [15, 50]]) {
     accepted("gmailSend", { gmailWarmupDay, gmailSentToday: cap - 1 });
@@ -255,7 +255,7 @@ test("Gmail send mode respects every ramp boundary, tightening overrides, accoun
   refused("gmailSend", { maxCapOverride: 8 }, { recipientAllowlisted: false }, { sendEnabled: false });
 });
 
-// spec/engine/marketingPolicy.md, "Story: Send and review local-device Gmail outreach safely"
+// spec/engine/marketingPolicy.md, "Story: Send Gmail from a device"
 test("Gmail suppression is justified by bounces or a tracked human STOP or minor signal", () => {
   accepted("gmailSuppress");
   accepted("gmailSuppress", { isBounce: true, hasStopKeyword: false, isTrackedContact: false });
@@ -264,7 +264,7 @@ test("Gmail suppression is justified by bounces or a tracked human STOP or minor
     { isTrackedContact: false }, { hasStopKeyword: false });
 });
 
-// spec/engine/marketingPolicy.md, "Story: Enforce brand isolation, video QA gates, BD kit verification, bandit reallocation bounds, and k-anonymous demand reporting"
+// spec/engine/marketingPolicy.md, "Story: Keep brands, videos and reports safe"
 test("brand isolation applies to campaigns and video, including QA-approved material", () => {
   for (const kind of ["brand", "video"]) {
     accepted(kind, { sourceBrand: "BrandPeon", targetBrand: "BrandPeon" });
@@ -280,7 +280,7 @@ test("brand isolation applies to campaigns and video, including QA-approved mate
   expect(() => evaluatePolicy(input("video", { toStage: "published" }))).toThrow(TypeError);
 });
 
-// spec/engine/marketingPolicy.md, "Story: Enforce brand isolation, video QA gates, BD kit verification, bandit reallocation bounds, and k-anonymous demand reporting"
+// spec/engine/marketingPolicy.md, "Story: Keep brands, videos and reports safe"
 test("bandit shifts are bounded in both directions and a live agency reserve unlocks at day 15 with low no-shows", () => {
   accepted("banditStep", { nextWeightBps: 2000 });
   accepted("banditStep", { nextWeightBps: 6000 });
@@ -291,7 +291,7 @@ test("bandit shifts are bounded in both directions and a live agency reserve unl
   refused("agencyRelease", { dayOfCampaign: 14 }, { directNoShowBps: 1501 }, { directNoShowBps: -1 });
 });
 
-// spec/engine/marketingPolicy.md, "Story: Enforce brand isolation, video QA gates, BD kit verification, bandit reallocation bounds, and k-anonymous demand reporting"
+// spec/engine/marketingPolicy.md, "Story: Keep brands, videos and reports safe"
 test("reports suppress small or mixed-age cells and Craigslist permits only discovery and manual preparation", () => {
   accepted("report", { adultCount: 5 });
   refused("report", { adultCount: 4 }, { adultCount: 100, includesMinor: true });
@@ -299,7 +299,7 @@ test("reports suppress small or mixed-age cells and Craigslist permits only disc
   refused("craigslist", { isAutomatedOutbound: true });
 });
 
-// spec/engine/marketingDevice.md, "Story: Protect attached phones from battery, thermal, and warm-up abuse"
+// spec/engine/marketingDevice.md, "Story: Protect attached phones"
 test("phone actions and leases enforce the physical envelope, ramp, STOP and human takeover", () => {
   for (const kind of ["deviceStep", "deviceLease"]) {
     accepted(kind, { batteryPct: 35, tempC: 0 });

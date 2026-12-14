@@ -1,4 +1,4 @@
-// spec/engine/index.md, "Story: Publish reviewed social content and reconcile delivery"
+// spec/engine/index.md, "Story: Publish social posts"
 import { expect, it } from "vitest";
 import { publication } from "../src/social-metrics.ts";
 import { publishSocial, reelExample, socialExamples, socialMetrics, startSocialEmulator } from "../src/social.ts";

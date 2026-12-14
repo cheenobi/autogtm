@@ -1,5 +1,5 @@
 // spec/engine/index.md, "Story: Coordinate parallel agents"
-// spec/engine/index.md, "Story: Publish reviewed social content and reconcile delivery"
+// spec/engine/index.md, "Story: Publish social posts"
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -109,7 +109,7 @@ test("stops a run at an unavailable public source and never tries the later publ
   expect(tables.actions.get(item.id).state.attempts).toBe(0);
 });
 
-// spec/engine/index.md, "Story: Discover open roles on a public job board"
+// spec/engine/index.md, "Story: Find open roles"
 test("rechecks an existing board selection and refuses a stale watch preview", async () => {
   const w = new Workspace(":memory:");
   onTestFinished(() => w.close());

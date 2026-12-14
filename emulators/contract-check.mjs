@@ -1,4 +1,4 @@
-// spec/engine/index.md, "Story: Rehearse channel actions in the browser"
+// spec/engine/index.md, "Story: Rehearse a channel in the browser"
 import { fork } from "node:child_process";
 import { createHash } from "node:crypto";
 import { once } from "node:events";
@@ -84,7 +84,7 @@ async function exchange(port, path, { as, headers, body, method, status = 200, f
   return format === "html" ? raw : JSON.parse(raw);
 }
 
-// spec/engine/index.md, "Story: Discover open roles on a public job board"
+// spec/engine/index.md, "Story: Find open roles"
 async function boards(call, report) {
   const { boardCapturePath, validateBoardReplay } = await import("./board-parity.mjs");
   const { diffShapes, extractShape } = await import("vibestack/emulate");
@@ -110,7 +110,7 @@ async function boards(call, report) {
   await call("/v1/boards/open/jobs?content=true", {body: {}, status: 405});
 }
 
-// spec/engine/index.md, "Story: Enrich a selected professional through Apollo"
+// spec/engine/index.md, "Story: Enrich a contact"
 async function apollo(call) {
   const path = "/api/v1/people/match";
   const page = "/api/v1/mixed_people/api_search";
@@ -146,7 +146,7 @@ async function apollo(call) {
     ledger.receipts[0].id === person.id && ledger.receipts[0].request_id_str === match.request_id_str, "synthetic credit attribution");
 }
 
-// spec/engine/index.md, "Story: Review one exact action before release"
+// spec/engine/index.md, "Story: Review an action before release"
 async function mail(call) {
   const base = "/gmail/v1/users/me/";
   const mailbox = (path, options) => call(base + path, {as: "gmail", ...options});
@@ -184,7 +184,7 @@ async function mail(call) {
     msg.payload.headers.some(h => h.name.toLowerCase() === "message-id" && h.value === messageId), "Sent thread metadata");
 }
 
-// spec/engine/index.md, "Story: Attribute responses and honor opt-outs"
+// spec/engine/index.md, "Story: Attribute replies and honor opt-outs"
 async function community(call) {
   const channel = "youtube", receipt = "workshop123";
   const api = (path, options) => call("/youtube/v3/" + path, {as: channel, ...options});
@@ -220,7 +220,7 @@ async function community(call) {
     after.items.find(row => row.snippet.topLevelComment.id === stop.topLevelComment.id)?.snippet.totalReplyCount === 0, "one threaded reply");
 }
 
-// spec/engine/index.md, "Story: Publish reviewed social content and reconcile delivery"
+// spec/engine/index.md, "Story: Publish social posts"
 async function social(call) {
   const x = (path, options) => call("/2/" + path, {as: "x", ...options});
   const me = (await x("users/me")).data;
@@ -253,7 +253,7 @@ async function social(call) {
   requireThat(media.id === published.id && media.owner.id === owner, "Instagram media owner");
 }
 
-// spec/engine/index.md, "Story: Publish reviewed social content and reconcile delivery"
+// spec/engine/index.md, "Story: Publish social posts"
 async function professional(call) {
   const api = (path, options) => call(path, {
     as: "linkedin", headers: {"x-restli-protocol-version": "2.0.0", "linkedin-version": "202611"}, ...options,
@@ -273,7 +273,7 @@ async function professional(call) {
     post.visibility === "PUBLIC", "LinkedIn published version");
 }
 
-// spec/engine/index.md, "Story: Publish reviewed social content and reconcile delivery"
+// spec/engine/index.md, "Story: Publish social posts"
 async function threads(call) {
   const api = (path, form, status = 200) => call("/v1.0/" + path, {as: "threads", status, body: form && new URLSearchParams(form)});
   const owner = (await api("me?fields=id")).id;
@@ -291,7 +291,7 @@ async function threads(call) {
   await api(owner + "/threads_publish", {creation_id: stage.id}, 400);
 }
 
-// spec/engine/index.md, "Story: Publish reviewed social content and reconcile delivery"
+// spec/engine/index.md, "Story: Publish social posts"
 async function pinterest(call) {
   const api = (path, options) => call("/v5/" + path, {as: "pinterest", ...options});
   const user = await api("user_account");
@@ -314,7 +314,7 @@ async function pinterest(call) {
   requireThat(fields.every(key => pin[key] === body[key]) && !("media_source" in pin), "Pin content mismatch");
 }
 
-// spec/engine/index.md, "Story: Publish reviewed social content and reconcile delivery"
+// spec/engine/index.md, "Story: Publish social posts"
 async function pageReels(call) {
   const graph = (path, form, status = 200) => call("/v27.0/" + path, {
     as: "page-reels", body: form && new URLSearchParams(form), status,
@@ -353,7 +353,7 @@ async function pageReels(call) {
   requireThat(last?.length === 1 && last[0] === first[0], "Page Reel instance changed");
 }
 
-// spec/engine/index.md, "Story: Rehearse channel actions in the browser"
+// spec/engine/index.md, "Story: Rehearse a channel in the browser"
 async function marketing(call) {
   const submit = (route, fields, status = 200) => call("/action/" + route, {format: "html", status,
     body: new URLSearchParams({productId: "demo", accountId: "operator", target: "studio.example", subject: "Workshop",
@@ -373,7 +373,7 @@ async function marketing(call) {
   requireThat(totals.deliveries === 2 && totals.spentCents === 125 && totals.replies === 1, "duplicate charge or ignored opt-out");
 }
 
-// spec/engine/index.md, "Story: Test the marketing plan without provider credits"
+// spec/engine/index.md, "Story: Rehearse the plan offline"
 async function lab(call) {
   const html = {format: "html"};
   const directory = await call("/", html);

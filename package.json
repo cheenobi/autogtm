@@ -24,6 +24,7 @@
     "qa:plan": "node emulators/coverage.mjs",
     "qa:contracts": "node emulators/traffic.mjs",
     "qa:workers": "node emulators/workers.mjs",
+    "prototypes": "node emulators/prototypes.mjs",
     "check": "spec check",
     "gen": "spec gen",
     "accept": "spec accept",

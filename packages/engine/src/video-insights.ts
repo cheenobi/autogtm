@@ -1,4 +1,4 @@
-// spec/engine/index.md, "Story: Produce and track marketing videos"
+// spec/engine/index.md, "Story: Produce videos"
 import { readFileSync } from "node:fs";
 import { Schema as S } from "effect";
 import { insightBatch, insightObservation, pageReelInsightImport } from "../gen/engine.ts";

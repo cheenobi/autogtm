@@ -27,7 +27,7 @@ function localRequest(server: EventEmitter, path: string) {
   });
 }
 
-// spec/engine/index.md, "Story: Qualify a job, recruiting mandate or compute deal"
+// spec/engine/index.md, "Story: Qualify a deal"
 test("normalizes public board JSON over local HTTP into evidence a job seeker or agency can review", async () => {
   const feeds = new Map<string, unknown>(Object.entries(jobFeedExamples));
   const server = createServer((request, response) => {
@@ -83,7 +83,7 @@ test("normalizes public board JSON over local HTTP into evidence a job seeker or
   }
 });
 
-// spec/engine/index.md, "Story: Qualify a job, recruiting mandate or compute deal"
+// spec/engine/index.md, "Story: Qualify a deal"
 test("preserves distinct openings, excludes unavailable roles and never treats an edit as publication", () => {
   const first = { id: 10, title: "Editor", absolute_url: "https://careers.example/jobs/10", updated_at: "2026-04-02" };
   const second = { ...first, id: 11, absolute_url: "https://careers.example/jobs/11" };
@@ -95,7 +95,7 @@ test("preserves distinct openings, excludes unavailable roles and never treats a
   expect(importJobs([])).toEqual([]);
 });
 
-// spec/engine/index.md, "Story: Qualify a job, recruiting mandate or compute deal"
+// spec/engine/index.md, "Story: Qualify a deal"
 test("keeps optional and long board metadata usable in intake and drops unrelated fields", () => {
   const [role] = importJobs([{
     ...lever[0], categories: { department: null, team: "Infrastructure", allLocations: ["A".repeat(1500), "B".repeat(1500)] },
@@ -111,7 +111,7 @@ test("keeps optional and long board metadata usable in intake and drops unrelate
   expect(missing({ ...job, role: { ...role, url: "https://postings.example/job/other" } })).toEqual(["role"]);
 });
 
-// spec/engine/index.md, "Story: Qualify a job, recruiting mandate or compute deal"
+// spec/engine/index.md, "Story: Qualify a deal"
 test("refuses malformed, mixed, duplicate or unsafe feeds without emitting partial results", () => {
   const [posting] = greenhouse.jobs;
   for (const invalid of [
@@ -129,7 +129,7 @@ test("refuses malformed, mixed, duplicate or unsafe feeds without emitting parti
   ]) expect(() => importJobs(invalid)).toThrow();
 });
 
-// spec/engine/index.md, "Story: Qualify a job, recruiting mandate or compute deal"
+// spec/engine/index.md, "Story: Qualify a deal"
 test.each(Object.entries(motionExamples))("walks the %s example and lists actionable gaps in an empty file", (motion, example) => {
   const ready = inspectOpportunity(example);
   expect(ready).toMatchObject({ motion, ready: true, gaps: [] });
@@ -138,7 +138,7 @@ test.each(Object.entries(motionExamples))("walks the %s example and lists action
   expect(missing({ motion }).length).toBeGreaterThan(1);
 });
 
-// spec/engine/index.md, "Story: Qualify a job, recruiting mandate or compute deal"
+// spec/engine/index.md, "Story: Qualify a deal"
 test("separates product evidence from unsupported buyer and fit claims", () => {
   const result = inspectOpportunity(product);
   expect(result.checklist).toContainEqual(expect.objectContaining({ key: "buyer", source: "record:discovery-notes" }));
@@ -148,7 +148,7 @@ test("separates product evidence from unsupported buyer and fit claims", () => {
   })).toEqual(["buyer", "need", "fit", "proof"]);
 });
 
-// spec/engine/index.md, "Story: Qualify a job, recruiting mandate or compute deal"
+// spec/engine/index.md, "Story: Qualify a deal"
 test("requires a posting and application materials, then uses the latest evidenced event for follow-up", () => {
   const start = { motion: "job", role: job.role, materials: job.materials };
   expect(inspectOpportunity(start).nextStep).toContain("apply");
@@ -165,7 +165,7 @@ test("requires a posting and application materials, then uses the latest evidenc
   expect(missing({ ...job, followUpOn: "2026-04-31" })).toEqual(["followUpOn"]);
 });
 
-// spec/engine/index.md, "Story: Qualify a job, recruiting mandate or compute deal"
+// spec/engine/index.md, "Story: Qualify a deal"
 test("checks the agency mandate, scope and professional route independently of an opening", () => {
   expect(missing({ motion: "recruit", role: importJobs(lever)[0] })).toEqual(["mandate", "agencyFit", "route"]);
   expect(missing({
@@ -177,7 +177,7 @@ test("checks the agency mandate, scope and professional route independently of a
   expect(inspectOpportunity({ ...introduced, interview: job.interview }).nextStep).toContain("interview follow-up");
 });
 
-// spec/engine/index.md, "Story: Qualify a job, recruiting mandate or compute deal"
+// spec/engine/index.md, "Story: Qualify a deal"
 test("refuses undeclared personal fields and hiring decisions without echoing their values", () => {
   for (const invalid of [
     null, { motion: "screen" }, { ...job, candidate: "extra" }, { ...recruit, hire: true },
@@ -185,7 +185,7 @@ test("refuses undeclared personal fields and hiring decisions without echoing th
   ]) expect(() => inspectOpportunity(invalid)).toThrow(/^Invalid opportunity\./);
 });
 
-// spec/engine/index.md, "Story: Qualify a job, recruiting mandate or compute deal"
+// spec/engine/index.md, "Story: Qualify a deal"
 test("distinguishes serving targets from training topology and recovery evidence", () => {
   expect(missing({ ...gpu, workload: "unknown" })).toEqual(["workload"]);
   expect(missing({ ...gpu, latency: {}, throughput: {} })).toEqual(["latency", "throughput"]);
@@ -202,7 +202,7 @@ test("distinguishes serving targets from training topology and recovery evidence
   expect(review.checklist.map(item => item.key)).not.toContain("latency");
 });
 
-// spec/engine/index.md, "Story: Qualify a job, recruiting mandate or compute deal"
+// spec/engine/index.md, "Story: Qualify a deal"
 test("checks the full GPU window, inventory, commercial review and workload proof", () => {
   expect(inspectOpportunity({ ...gpu, availability: { ...gpu.request, source: "record:inventory" } }).ready).toBe(true);
   expect(missing({ ...gpu, availability: { ...gpu.availability, count: 1, region: "test-east", gpu: "Other", from: "2030-01-11" } }))
@@ -214,7 +214,7 @@ test("checks the full GPU window, inventory, commercial review and workload proo
   })).toEqual(["request", "availability", "terms", "proof"]);
 });
 
-// spec/engine/index.md, "Story: Qualify a job, recruiting mandate or compute deal"
+// spec/engine/index.md, "Story: Qualify a deal"
 test("keeps venture fit and a reviewed introduction separate from commitments", () => {
   expect(missing({ ...fundraise, introduction: { ...fundraise.introduction, confirmed: false } })).toEqual(["introduction"]);
   expect(missing({

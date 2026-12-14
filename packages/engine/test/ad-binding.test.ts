@@ -1,6 +1,6 @@
-// spec/engine/index.md, "Story: Measure acquisition and guard paid distribution"
-// spec/engine/index.md, "Story: Review one exact action before release"
-// spec/engine/index.md, "Story: Freeze operations and separate product accounts"
+// spec/engine/index.md, "Story: Measure acquisition"
+// spec/engine/index.md, "Story: Review an action before release"
+// spec/engine/index.md, "Story: Freeze and isolate products"
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -95,7 +95,7 @@ function offer(w: Workspace, product: string, options: { device?: boolean; image
   return { account, tables, run, advance, selection, read, claim, confirm, statement, submit };
 }
 
-// spec/engine/index.md, "Story: Rehearse channel actions in the browser"
+// spec/engine/index.md, "Story: Rehearse a channel in the browser"
 test("an automatic confirmation owns its ad receipt before either of two products can submit a statement", async () => {
   const { one, two, folder } = ledger();
   const west = offer(one, "west");
@@ -192,7 +192,7 @@ test("pre-upgrade confirmations block reuse and ambiguous older data cannot be c
 });
 
 // spec/engine/index.md, "Story: Coordinate parallel agents"
-// spec/engine/index.md, "Story: Lease a healthy account and resolve takeover"
+// spec/engine/index.md, "Story: Lease a healthy account"
 test("agenda distinguishes a missing, expired, occupied or depleted placement device without reading a token or using quota", () => {
   const { one, two } = ledger();
   const product = "north";

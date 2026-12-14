@@ -1,5 +1,5 @@
 {
-  "story": "Publish reviewed social content and reconcile delivery",
+  "story": "spec/engine/index.md, \"Story: Publish social posts\"",
   "provider": "X API v2",
   "verification": "Official documentation reviewed. Synthetic contract rehearsal only. No live account, media upload, publication, API charge or measured audience.",
   "eligibility": [

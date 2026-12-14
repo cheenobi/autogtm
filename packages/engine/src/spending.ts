@@ -1,4 +1,4 @@
-// spec/engine/index.md, "Story: Measure acquisition and guard paid distribution"
+// spec/engine/index.md, "Story: Measure acquisition"
 import { Schema as S } from "effect";
 import { acquisitionOwners } from "./acquisition.ts";
 import { adAllowed, capCharge, responseBase } from "../gen/engine.ts";
@@ -78,7 +78,7 @@ export function acquisitions(tables: Tables, confirmed: Map<string, Action>) {
   return new Set(acquisitionOwners(confirmed, tables.results.list()).values()).size;
 }
 
-// spec/engine/marketingPolicy.md, "Story: Enforce anti-fraud payout caps, BD deal bounds, and bandit eligibility"
+// spec/engine/marketingPolicy.md, "Story: Cap payouts and deals"
 export function campaignHealth(tables: Tables, campaign: string, all = tables.actions.list()) {
   const confirmed = new Map<string, Action>();
   const recipients = new Set<string>(), stopped = new Set<string>();
@@ -122,8 +122,8 @@ export function campaignHealth(tables: Tables, campaign: string, all = tables.ac
   return { campaign, ...observed, ...campaignPolicy(observed) };
 }
 
-// spec/engine/index.md, "Story: Review one exact action before release"
-// spec/engine/marketingPolicy.md, "Story: Enforce daily LLM budgets, queue backpressure, and cross-surface contact hygiene"
+// spec/engine/index.md, "Story: Review an action before release"
+// spec/engine/marketingPolicy.md, "Story: Budget model use and contacts"
 export function checkSpend(tables: Tables, row: Action, all: Action[], at: number): void {
   const { packet } = row;
   const { limits } = tables.products.get(packet.productId);

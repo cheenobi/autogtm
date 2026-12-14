@@ -1,6 +1,6 @@
 {
   "reviewed": "2026-12-14",
-  "story": "Publish reviewed social content and reconcile delivery",
+  "story": "spec/engine/index.md, \"Story: Publish social posts\"",
   "channel": "linkedin",
   "scope": "One original public, organic, plain-text post shared immediately by the authenticated member. Every read is scoped to that member and the reviewed submission.",
   "release": {
