@@ -1009,11 +1009,33 @@ the restriction. Hide assignment IDs, contact routes, findings and
 testimony. A reviewed follow-up closes that reminder only while its
 evidence remains valid.
 
+A confirmed answer covers only the matched human responses to its parent
+already recorded when that answer was drafted. Use ledger order even if
+several events share a timestamp. Keep an unanswered response visible
+through drafting, approval or an uncertain send. Point to the latest
+unanswered human message privately. A newer matched human message makes
+an earlier unreserved answer stale. Cancel and replace it before release.
+A delayed confirmation cannot mark later messages answered. Exclude
+automation, disputed matches, forgotten contacts and suppressed recipients.
+
 List each unresolved CLI charge that needs review, even during a freeze.
 Point to the same entry in `agent-usage`. Use the real invocation clock
 for that receipt and keep prompt text and billing references private.
 
 ```quint
+pure def conversationAnswered(incomingSeq: int, confirmedDraftSeq: int): bool =
+  incomingSeq > 0 and confirmedDraftSeq > incomingSeq
+
+pure def answerCurrent(draftSeq: int, lastIncoming: int): bool =
+  lastIncoming > 0 and draftSeq > lastIncoming
+
+pure def lawPendingAnswerStaysVisible(incomingSeq: int): bool =
+  not(conversationAnswered(incomingSeq, 0))
+
+pure def lawLateQuestionNeedsFreshAnswer(draftSeq: int, incomingSeq: int): bool =
+  incomingSeq >= draftSeq implies
+    (not(answerCurrent(draftSeq, incomingSeq)) and not(conversationAnswered(incomingSeq, draftSeq)))
+
 pure def agendaVisible(operating: bool, category: str): bool =
   operating or category == "safety" or category == "receipts"
 
@@ -2781,6 +2803,64 @@ pure def lawNeverSolicitClosedDeal(motion: str, direct: bool, ready: bool, match
   not(qualifiedOutreach(motion, direct, true, ready, matched, true))
 ```
 
+Before qualification, an initial application or introduction, drafting,
+approval and reservation, check the latest authoritative board evidence
+for a watched job or recruiting mandate. Use the product, provider,
+case-insensitive board, region and posting ID. Include matching URL aliases
+and retain their board and posting digests with the qualification.
+A former watch event matching a legacy URL can only hold an unbound
+role for review. Historical links cannot authorize a new contact.
+Compare all selections for that board, including readings with different
+role filters. Hold missing, stale, incomplete, contradictory, withheld
+or excluded postings. Require the same title, posting and application
+destination. A new, earlier cutoff invalidates the previous review
+immediately. A later reading cannot extend the saved deadline. A held
+reading never deletes an earlier qualification.
+
+A verified initial application or introduction entered before the
+exclusive cutoff can support subsequent evidenced milestones on the same
+opportunity, contact, campaign, role and receipt. Use the recorded instant
+and historical opening and mandate validity only for that process. Check
+the current attestations and later event chronology. A backdated receipt
+or a research revision alone cannot establish a timely submission. Never
+use this historical exception to qualify outreach or a new submission.
+
+For an unsubmitted recruiting search the operator can refresh the
+opportunity by its ID, the exact digest of a current selected opening
+and a review note. Require the same scoped posting and unexpired saved
+bounds. Retain contact, campaign, stage, mandate, other details and
+history. Decline after an attempted release or introduction. An approved
+unsent draft does not block repair. Append one unqualified revision.
+Require independent requalification and new review before dispatch.
+No historical action authorization transfers to a refreshed opening.
+
+```quint
+pure def hiringWatchReady(bound: bool, authoritative: bool, present: bool, sameRoute: bool, cutoffCovered: bool): bool =
+  not(bound) or (authoritative and present and sameRoute and cutoffCovered)
+
+pure def hiringProcessRecorded(outbound: bool, verified: bool, sameReceipt: bool, onTime: bool, recordedAt: int, nowAt: int): bool =
+  not(outbound) and verified and sameReceipt and onTime and recordedAt <= nowAt
+
+pure def recruitingRefresh(research: bool, attempted: bool, samePosting: bool, exactReading: bool, unexpired: bool, changed: bool): bool =
+  research and not(attempted) and samePosting and exactReading and unexpired and changed
+
+pure def lawHeldWatchCannotAuthorize(present: bool, sameRoute: bool, cutoffCovered: bool): bool =
+  not(hiringWatchReady(true, false, present, sameRoute, cutoffCovered))
+
+pure def lawChangedHiringRouteRequiresReview(authoritative: bool, present: bool, sameRoute: bool, cutoffCovered: bool): bool =
+  hiringWatchReady(true, authoritative, present, sameRoute, cutoffCovered) implies (sameRoute and cutoffCovered)
+
+pure def lawHiringHistoryNeverAuthorizesOutreach(verified: bool, sameReceipt: bool, onTime: bool, recordedAt: int, nowAt: int): bool =
+  not(hiringProcessRecorded(true, verified, sameReceipt, onTime, recordedAt, nowAt))
+
+pure def lawLateHiringReceiptCannotResume(verified: bool, sameReceipt: bool, recordedAt: int, nowAt: int): bool =
+  not(hiringProcessRecorded(false, verified, sameReceipt, false, recordedAt, nowAt))
+
+pure def lawRecruitingRefreshRequiresSelection(research: bool, attempted: bool, samePosting: bool, exactReading: bool, unexpired: bool, changed: bool): bool =
+  recruitingRefresh(research, attempted, samePosting, exactReading, unexpired, changed) implies
+    (research and not(attempted) and samePosting and exactReading and unexpired and changed)
+```
+
 ### Inspect pipeline progress from stored opportunities
 
 For one product, report each stored opportunity once, including open work
@@ -3914,6 +3994,12 @@ per-row errors separately. Compare against a snapshot of that board in
 the same mode, and infer missing roles only after a clean exhaustive scan.
 This action never applies to a role.
 
+On Lever, advance by the number of public rows received. Only an empty
+page establishes exhaustion. Bound each live page to 30 seconds and the
+whole paginated read to 90 seconds, 25 pages and 32 MiB. Withhold a
+partial result on timeout, a failed final page or an incomplete capture.
+Do not issue a second attempt automatically.
+
 ```quint
 pure def observedRemoval(sameBoard: bool, complete: bool, prior: bool, present: bool, errors: int): bool =
   sameBoard and complete and prior and not(present) and errors == 0
@@ -4149,8 +4235,10 @@ draft and interview prompts locally. Export only after the same applicant
 acknowledges the exact preview for this brief revision, watch capture and
 evidence. Acknowledgement never applies, contacts anyone or proves submission.
 
-When a public posting URL, application URL or title changes, the applicant
-may name the existing research opportunity explicitly for reconciliation.
+When a public posting URL, application URL or title changes, or a posting
+gains an earlier or previously unknown deadline, require the applicant
+to name the existing research opportunity explicitly for reconciliation.
+Keep the earlier known cutoff when a board omits or extends it.
 Require its exact provider, known case-insensitive board, region and
 posting identifier, the same product and campaign and a unique current
 watch selection. A URL alone cannot prove identity. Keep the existing
@@ -4165,10 +4253,21 @@ public facts and exact saved revision. Only the same applicant's matching
 acknowledgement can append one rechecked research qualification. A
 replay cannot write again. An ordinary application review remains
 read-only. Reconciliation cannot export a packet, grant outreach
-permission, submit an application or contact anyone. Prepare a fresh
-application after reconciling.
+permission, submit an application or contact anyone. Always save the
+revised research record as unqualified, even if all supporting claims
+became verified during preview. Require separate qualification and
+prepare a fresh application after reconciling.
 
 ```quint
+pure def earlierPostingDeadline(hasSaved: bool, savedAt: int, hasNew: bool, observedAt: int): bool =
+  hasNew and (not(hasSaved) or observedAt < savedAt)
+
+pure def lawRetainEarlierCutoff(savedAt: int, observedAt: int): bool =
+  observedAt >= savedAt implies not(earlierPostingDeadline(true, savedAt, true, observedAt))
+
+pure def lawReviewNewCutoff(observedAt: int): bool =
+  earlierPostingDeadline(false, 0, true, observedAt)
+
 pure def postingReconciliation(sameOpening: bool, sameScope: bool, research: bool, pursued: bool, currentProof: bool, changed: bool, reviewed: bool): str =
   if (not(sameOpening and sameScope and research and currentProof and changed) or pursued) "refuse"
   else if (reviewed) "record"

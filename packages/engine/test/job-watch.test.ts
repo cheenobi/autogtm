@@ -10,6 +10,7 @@ import { afterEach, beforeEach, expect, it } from "vitest";
 import { greenhouseRevisions } from "../../../emulators/.shared/gtm/fixtures/provider-responses.ts";
 import { startBoardsEmulator } from "../src/boards-emulator.ts";
 import { discoverJobs } from "../src/boards.ts";
+import { day } from "../src/contacts.ts";
 import { Workspace } from "../src/engine.ts";
 import { jobWatch } from "../src/job-watch.ts";
 import { inspectOpportunity, motionExamples } from "../src/vertical.ts";
@@ -296,6 +297,60 @@ it("requires explicit workplace and employment labels instead of matching title 
     workplaces: ["onsite"], employment: ["full-time"] }, "recruit");
   expect(native.employers[0].sources[0].openings).toMatchObject([{ url: jobUrl,
     signals: { employment: ["full-time"], workplaces: ["onsite"] } }]);
+}, 60_000);
+
+// spec/engine/index.md, "Compare a named board watch only against its last complete reading"
+it("retains a normalized deadline after reopening, withholding only the expired role without inventing a closure", async () => {
+  const control = createEmulatorControlClient(server.origin);
+  w.run("job", "advance", { milliseconds: 1 });
+  w.run("job", "advance", { milliseconds: day - w.now() % day + 9 * 3_600_000 });
+  const date = new Date(w.now()).toISOString().slice(0, 10);
+  const deadline = date + "T12:00:00.000Z";
+  const timed = { id: 301, title: "Documentation Engineer", absolute_url: "https://careers.example/jobs/301",
+    content: "Build tutorials.", application_deadline: date + "T08:00:00-04:00" };
+  const other = { id: 302, title: "Deployment Engineer", absolute_url: "https://careers.example/jobs/302" };
+  const feed = () => control.armFault({ path: "/v1/boards/example/jobs", status: 200,
+    body: { jobs: [timed, other], meta: { total: 2 } } });
+  await feed();
+  const first = await view(initial);
+  const [opening, untimed] = first.employers[0].sources[0].openings;
+  expect(opening.applicationDeadline).toBe(deadline);
+  expect(untimed.applicationDeadline).toBeNull();
+  const reads = await control.state();
+  w.run("job", "advance", { milliseconds: Date.parse(deadline) - w.now() - 1 });
+  const chosen = await jobWatch(w, "job", opening.select);
+  expect(chosen).toMatchObject({ opportunity: { details: { role: { applicationDeadline: deadline } } } });
+  w.run("job", "advance", { milliseconds: 1 });
+  w.close();
+  w = new Workspace(join(dir, "simulation.sqlite"));
+  expect(new Date(w.now()).toISOString()).toBe(deadline);
+  const before = w.store.verify();
+  const saved = await view(request);
+  expect(saved).toMatchObject({ revision: first.revision, eventCount: first.eventCount, changes: first.changes,
+    summary: { openings: 1, held: 1, closed: 0, removed: 0 } });
+  expect(saved.employers[0].sources[0]).toMatchObject({ expired: 1, openings: [untimed] });
+  await expect(jobWatch(w, "job", opening.select)).rejects.toThrow(/current exact/);
+  expect(await jobWatch(w, "job", untimed.select)).toMatchObject({ op: "select" });
+  expect(w.store.verify()).toEqual(before);
+  expect(await control.state()).toEqual(reads);
+  await feed();
+  expect(await view(scan)).toMatchObject({ eventCount: first.eventCount + 1, summary: { closed: 1, openings: 1, removed: 0 } });
+  await feed();
+  expect(await view(scan)).toMatchObject({ eventCount: first.eventCount + 1, changes: [] });
+}, 60_000);
+
+// spec/engine/index.md, "Compare a named board watch only against its last complete reading"
+it("requires a fresh deadline check when older watches lack the field", async () => {
+  const first = await view(initial);
+  const saved = w.store.collection("job", "job-watch", S.Json);
+  const legacy = S.decodeUnknownSync(S.fromJsonString(S.Json))(JSON.stringify(saved.get(scan.id),
+    (key, value: unknown) => key === "applicationDeadline" ? undefined : value));
+  w.store.transaction(() => saved.put(scan.id, legacy, w.now(), "legacy watch without deadline evidence"));
+  const held = await view(request);
+  expect(held.summary).toMatchObject({ openings: 0, held: 2, closed: 0 });
+  expect(held.employers[0].sources[0].refresh).toMatch(/deadlines/);
+  await expect(jobWatch(w, "job", first.employers[0].sources[0].openings[0].select)).rejects.toThrow(/current exact/);
+  expect(await view(scan)).toMatchObject({ changes: [], summary: { openings: 2, seen: 2 } });
 }, 60_000);
 
 // spec/engine/index.md, "Keep the same watched posting private across revisions"

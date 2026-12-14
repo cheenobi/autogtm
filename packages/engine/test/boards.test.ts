@@ -43,6 +43,22 @@ test("turns public listings into job and recruiting evidence without submitting 
   expect((await fetch(server.origin + path, { method: "POST" })).status).toBe(405);
 });
 
+// spec/engine/index.md, "Compare a named board watch only against its last complete reading"
+test("a date-only application deadline closes exactly at midnight UTC", async () => {
+  const { server, control } = await rehearsal();
+  const cutoff = "2027-03-02";
+  const midnight = Date.parse(cutoff);
+  const list = async (at: number) => {
+    await control.armFault({ path, status: 200,
+      body: { jobs: [{ ...posting, application_deadline: cutoff }], meta: { total: 1 } } });
+    return discoverJobs(example, server, undefined, undefined, at);
+  };
+  const before = await list(midnight - 1);
+  expect(before).toMatchObject({ complete: true, jobs: [{ id: "301", applicationDeadline: cutoff + "T00:00:00.000Z" }] });
+  expect(await list(midnight)).toMatchObject({ complete: true, closed: ["301"], jobs: [], removed: [] });
+  expect(await list(midnight + 1)).toMatchObject({ complete: true, closed: ["301"], jobs: [], removed: [] });
+});
+
 test("separates explicit closures, missing postings and incomplete observations", async () => {
   const { server, control } = await rehearsal();
   const all = await discoverJobs({ ...example, previous }, server);
@@ -81,6 +97,11 @@ test("pages Lever by raw offsets, preserves provenance and stops on a repeated p
   expect(repeated.pages.map(page => page.offset)).toEqual([0, 2]);
   expect(repeated).toMatchObject({ complete: false, closed: ["old"], removed: [] });
   expect(repeated.errors.map(error => error.field)).toEqual(["id", "page"]);
+  await control.armFault({ path, status: 200, body: [row] });
+  await control.armFault({ path, status: 503, body: { error: "unavailable" } });
+  const finalRead = await discoverJobs({ ...selection, previous: many }, server);
+  expect(finalRead.pages.map(page => page.count)).toEqual([1]);
+  expect(finalRead).toMatchObject({ complete: false, removed: [], errors: [{ field: "http", page: 2, status: 503 }] });
 });
 
 test("reports field errors without losing valid records or disclosing the raw payload", async () => {

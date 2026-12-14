@@ -1,19 +1,19 @@
 // spec/engine/index.md, "Story: Discover open roles on a public job board"
 // spec/engine/index.md, "Story: Qualify a job, recruiting mandate or compute deal"
 import { Schema as S } from "effect";
-import { applicationEvidence, applicationExport, applicationReady } from "../gen/engine.ts";
+import { applicationEvidence, applicationExport, applicationReady, earlierPostingDeadline } from "../gen/engine.ts";
 import { evidence } from "./agents.ts";
 import { active } from "./authority.ts";
 import { day } from "./contacts.ts";
 import type { Workspace } from "./engine.ts";
 import { findingStatus, mention, roleDescription } from "./job-excerpts.ts";
 import { publicJobLinks, safeJobText as safe } from "./job-privacy.ts";
-import { jobWatch, watchAuthority } from "./job-watch.ts";
+import { jobWatch, watchAuthority, watchedRole } from "./job-watch.ts";
 import { fingerprint, requireThat } from "./ledger.ts";
-import { watchedOpportunity } from "./opportunities.ts";
+import { reconcileWatchedRole, watchedId, watchedOpportunity } from "./opportunities.ts";
 import { id, label, type Tables } from "./records.ts";
 import { revisionHash } from "./revisions.ts";
-import { opportunityDetails } from "./vertical.ts";
+import { beforeApplicationDeadline, opportunityDetails } from "./vertical.ts";
 
 const alias = id.check(S.isPattern(/^[a-z][a-z0-9-]{1,63}$/u));
 const requirement = label.check(S.isBetweenLength(4, 200));
@@ -29,7 +29,7 @@ const entry = S.Union([
 ]);
 const command = S.Struct({
   watch: id, posting: S.String.check(S.isTrimmed(), S.isBetweenLength(10, 2048)), applicant: alias,
-  campaign: S.optionalKey(id), matrix: S.Array(entry).check(S.isBetweenLength(1, 12)),
+  campaign: S.optionalKey(id), reconcile: S.optionalKey(id), matrix: S.Array(entry).check(S.isBetweenLength(1, 12)),
   preview: S.optionalKey(S.String.check(S.isPattern(/^[a-f0-9]{64}$/u))), reviewer: S.optionalKey(alias),
 });
 type Request = typeof command.Type;
@@ -93,15 +93,15 @@ function interview(items: ReturnType<typeof matrix>) {
 }
 
 // spec/engine/index.md, "Keep the same watched posting private across revisions"
-function tracked(tables: Tables, opening: Parameters<typeof watchedOpportunity>[2], today: string, campaign?: string) {
+function tracked(tables: Tables, product: string, opening: ReturnType<typeof watchedRole>, input: Request, at: number, campaign?: string) {
   const prior = watchedOpportunity(tables, "job", opening, campaign);
   if (prior) {
     const details = opportunityDetails(prior.details);
-    const role = details.motion === "job" && details.role;
     requireThat(details.motion === "job" && prior.stage === "research" && !details.application && !details.interview &&
-      role && role.open && role.title === opening.title && role.url === opening.url &&
-      (!role.applyUrl || role.applyUrl === opening.applyUrl) && (!role.through || role.through >= today),
-    "Review the existing opportunity, changed role or application history before preparing another packet");
+      details.role?.open && (!details.role.through || details.role.through >= opening.observedOn) &&
+      beforeApplicationDeadline(details.role.applicationDeadline ?? null, at),
+    "Review the existing opportunity, deadline or application history before preparing another packet");
+    const role = details.role;
     const pursued = (prior.revision ?? 0) > 1 && tables.qualifications.list().some(row => {
       if (row.id !== prior.id) return false;
       const old = opportunityDetails(row.details);
@@ -111,8 +111,14 @@ function tracked(tables: Tables, opening: Parameters<typeof watchedOpportunity>[
     const actions = new Set(tables.actions.list().filter(row => row.packet.opportunityId === prior.id).map(row => row.packet.id));
     requireThat(!tables.results.list().some(row => actions.has(row.actionId) &&
       ["application", "interview", "offer", "hire"].includes(row.event)), "Review the application history for this opportunity");
+    requireThat(!role.board || watchedId(product, role) === watchedId(product, opening), "Review the saved posting identity");
+    const earlier = earlierPostingDeadline(!!role.applicationDeadline, role.applicationDeadline ? Date.parse(role.applicationDeadline) : 0,
+      !!opening.applicationDeadline, opening.applicationDeadline ? Date.parse(opening.applicationDeadline) : 0);
+    requireThat(input.reconcile || (!earlier && role.title === opening.title && role.url === opening.url && (!role.applyUrl || role.applyUrl === opening.applyUrl)),
+      "Review this changed role. Use reconcile with the exact existing opportunity ID and the current posting.");
+    return { prior, deadline: earlier ? opening.applicationDeadline : role.applicationDeadline };
   }
-  return prior;
+  return undefined;
 }
 
 // spec/engine/index.md, "Story: Freeze operations and separate product accounts"
@@ -149,11 +155,15 @@ export async function application(w: Workspace, productId: string, value: unknow
       "Use a posting with a public role description free of sensitive details");
     const items = matrix(tables, productId, input, description, now);
     const facts = items.flatMap(item => item.experience ? [item.experience] : []);
-    const prior = tracked(tables, { provider: board.provider, board: board.board, region: board.region,
-      id: job.id, url: job.url, applyUrl: job.applyUrl, title: job.title }, today, selected.campaign);
+    const role = watchedRole(board, job);
+    const trackedRole = tracked(tables, productId, role, input, now, selected.campaign);
+    const prior = trackedRole?.prior;
+    requireThat(!input.reconcile || prior?.id === input.reconcile, "Choose the existing opportunity for this exact watched posting");
+    const applicationDeadline = trackedRole?.deadline ?? role.applicationDeadline;
     const current = watchAuthority(w, productId, now)(board, board.last);
     const ready = applicationReady(latest.brief.motion === "job", active(tables, productId), openings.length,
-      current.status === "current" && board.status === "current" && board.last.complete && selected.digest === job.digest, facts.length);
+      current.status === "current" && board.status === "current" && board.last.complete && selected.digest === job.digest &&
+      beforeApplicationDeadline(job.applicationDeadline, now), facts.length);
     requireThat(ready, "Review an active opening and supply at least one approved example");
     const materials = items.find(item => item.kind === "direct")?.experience ?? facts[0];
     const proposed = selected.opportunity;
@@ -165,7 +175,8 @@ export async function application(w: Workspace, productId: string, value: unknow
       purpose: "Private editable draft. No submission, contact or application receipt.",
       simulated: w.simulated,
       role: { title: job.title, employerLabel: board.employer, provider: board.provider, posting: job.url,
-        applyUrl: job.applyUrl, observedAt: job.observedAt, watch: watch.id, revision: watch.revision, digest: job.digest },
+        applyUrl: job.applyUrl, observedAt: job.observedAt, watch: watch.id, revision: watch.revision, digest: job.digest,
+        ...(applicationDeadline ? { applicationDeadline } : {}) },
       basis: "Selected excerpts only. Examples and relevance labels come from the applicant. Read the full posting before use.",
       matrix: items,
       gaps: items.flatMap(item => item.kind === "direct" ? [] : [{
@@ -179,11 +190,22 @@ export async function application(w: Workspace, productId: string, value: unknow
         next: "Refresh the board before reuse. Keep any actual submission receipt separately. Never send this private evidence packet.",
       },
     };
-    const preview = fingerprint({ productId, brief, applicant: input.applicant, packet, opportunity, prior: prior && fingerprint(prior) });
+    const preview = fingerprint({ productId, brief, applicant: input.applicant, packet, opportunity, prior: prior && fingerprint(prior),
+      ...(input.reconcile ? { reconcile: input.reconcile } : {}) });
     const acknowledged = applicationExport(ready, input.reviewer === input.applicant, input.preview === preview);
     requireThat(!input.preview || acknowledged, "The applicant must acknowledge this exact current preview");
+    requireThat(beforeApplicationDeadline(applicationDeadline ?? null, w.now()), "This posting has reached its application deadline");
+    const revision = input.reconcile && prior ? reconcileWatchedRole(tables, productId, prior,
+      { ...role, ...(applicationDeadline ? { applicationDeadline } : {}) },
+      { reconcile: input.reconcile, applicant: input.applicant, ...(selected.campaign ? { campaign: selected.campaign } : {}),
+        preview, acknowledged }, () => w.now()) : undefined;
+    const reconciliation = revision && { ...revision, role: { ...packet.role, board: role.board, region: role.region, id: role.id },
+      ...(selected.campaign ? { campaign: selected.campaign } : {}),
+      next: "Review the current public posting. After recording, qualify the revised opportunity separately. Omit reconcile and prepare a fresh application." };
+    const visible = reconciliation ? { ...packet, purpose: "Research revision only. No application packet.",
+      matrix: [], gaps: [], interview: [], draft: { subject: "", letter: "", experienceLines: [] } } : packet;
     return { op: acknowledged ? "acknowledged" as const : "preview" as const,
-      preview, acknowledged, packet, opportunity, existingId };
+      preview, acknowledged, packet: visible, opportunity, existingId, reconciliation };
   };
   return w.store.db.isTransaction ? finish() : w.store.transaction(finish);
 }

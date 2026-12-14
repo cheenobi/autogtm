@@ -1,4 +1,4 @@
-import { newswireBudget, audienceMatch, pageReelEligible, videoReceiptRequired, confirmationOrigin, serviceChannel } from "../gen/engine.ts";
+import { answerCurrent, suppress, newswireBudget, audienceMatch, pageReelEligible, videoReceiptRequired, confirmationOrigin, serviceChannel } from "../gen/engine.ts";
 import { isPageReel, pageReelDisposition, requireDistinctPageReel } from "./page-reel-store.ts";
 import { currentBrief, revisionHash } from "./revisions.ts";
 import { Schema as S } from "effect";
@@ -168,9 +168,20 @@ export function propose(tables: Tables, productId:string, value:unknown, at:numb
   return tables.actions.put(packet.id, { ...row, packet, fingerprint: fingerprint(packet) }, at, "draft");
 }
 
+// spec/engine/index.md, "Put safety and receipts first in a read-only operator queue"
+// spec/engine/index.md, "Story: Attribute responses and honor opt-outs"
+export function replyIsCurrent(tables: Tables, row: Action) {
+  const { kind, parent, id } = row.packet;
+  if (kind !== "reply") return true;
+  const latest = tables.replies.list().filter(reply => reply.actionId === parent && reply.human && reply.matched !== false &&
+    !reply.review && !suppress(reply.type)).at(-1);
+  return !!latest && answerCurrent(tables.messageOrder("action", id), tables.messageOrder("reply", latest.id));
+}
+
 export function approve(tables: Tables, input: unknown, at: number) {
   const decision = parse(S.Struct({ id, fingerprint: id, reviewer: label }), input);
   const row = tables.actions.get(decision.id);
+  requireThat(replyIsCurrent(tables, row), "Check the newer human response and prepare a fresh reply");
   checkOriginal(tables, row.packet);
   checkTracking(tables, row.packet, at);
   requireThat(currentBrief(tables.products.get(row.packet.productId),row.packet.briefHash), "Product brief changed after drafting");
@@ -189,6 +200,7 @@ export function reserve(tables: Tables, productId: string, actionId: string, at:
   options: {token?:string; reading?: unknown; community?:string} = {}) {
   const row = tables.actions.get(actionId);
   const { packet } = row;
+  requireThat(replyIsCurrent(tables, row), "Check the newer human response and prepare a fresh reply");
   checkOriginal(tables, packet);
   checkTracking(tables, packet, at);
   const account = tables.accounts.get(packet.accountId);

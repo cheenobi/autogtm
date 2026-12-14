@@ -1,9 +1,10 @@
 // spec/engine/index.md, "Story: Coordinate parallel agents"
+import { replyIsCurrent } from "./dispatch.ts";
 import { execution } from "./execution.ts";
 import { readFileSync } from "node:fs";
 import { Schema as S } from "effect";
 import {
-  agendaContact, agendaDiscovery, agendaOpportunity, agendaPriority, agendaTiming, agendaVisible, fieldAuditReminder, eligiblePermission, manualReservation, mayReconcile, motionStage, suppress,
+  agendaContact, conversationAnswered, agendaDiscovery, agendaOpportunity, agendaPriority, agendaTiming, agendaVisible, fieldAuditReminder, eligiblePermission, manualReservation, mayReconcile, motionStage, suppress,
 } from "../gen/engine.ts";
 import { maxPlatformReportRisk } from "../gen/engine__marketingPolicy.ts";
 import { openCharges } from "./agent-budget.ts";
@@ -231,7 +232,7 @@ function snapshot(w: Workspace, productId: string, query: ReturnType<typeof inpu
   }
   const actions = tables.actions.list();
   const byAction = new Map(actions.map(row => [row.packet.id, row]));
-  const occupied = new Set<string>(), pending = new Set<string>(), answered = new Set<string>(), attached = new Set<string>();
+  const occupied = new Set<string>(), pending = new Set<string>(), answered = new Map<string, number>(), attached = new Set<string>();
   const usage = new Map<string, number>();
   let direct = 0;
   for (const row of actions) {
@@ -243,7 +244,9 @@ function snapshot(w: Workspace, productId: string, query: ReturnType<typeof inpu
     }
     if (row.erased || row.state.phase === "Cancelled") continue;
     if (packet.asset) attached.add(packet.asset);
-    if (packet.kind === "reply" && packet.parent) answered.add(packet.parent);
+    if (packet.kind === "reply" && packet.parent && row.state.phase === "Confirmed") {
+      answered.set(packet.parent, Math.max(answered.get(packet.parent) ?? 0, tables.messageOrder("action", packet.id)));
+    }
     if (packet.contactId && row.state.phase !== "Confirmed") pending.add(packet.contactId);
   }
   recovery(w, productId, tables, actions, at, add);
@@ -284,7 +287,8 @@ function snapshot(w: Workspace, productId: string, query: ReturnType<typeof inpu
     if (reply.review) add("suppression-review", reply.id, locate("status", "/replies/" + index));
     if (reply.matched === false) continue;
     if (reply.type === "stop" || reply.type === "report") stopped.add(original.packet.contactId);
-    if (reply.human && !suppress(reply.type) && !answered.has(reply.actionId)) unresolved.set(original.packet.contactId, index);
+    if (reply.human && !reply.review && !suppress(reply.type) &&
+      !conversationAnswered(tables.messageOrder("reply", reply.id), answered.get(reply.actionId) ?? 0)) unresolved.set(original.packet.contactId, index);
   }
   for (const row of tables.optouts.list()) {
     const original = byAction.get(row.actionId);
@@ -321,7 +325,7 @@ function snapshot(w: Workspace, productId: string, query: ReturnType<typeof inpu
     }
     const reply = unresolved.get(id);
     if (status === "none" && reply === undefined && row.fit.audience && row.fit.market) candidates.set(id, { row, index });
-    if (reply !== undefined && !pending.has(id)) add("reply", id, locate("status", "/replies/" + reply));
+    if (reply !== undefined) add("reply", replies[reply].id, locate("status", "/replies/" + reply));
   }
   const jobs = new Map(posts.map((row,index) => [row.id, { index, status: row.status }]));
   const work = paused ? undefined : assignment(tables, productId, at, accounts, add);
@@ -370,6 +374,7 @@ function snapshot(w: Workspace, productId: string, query: ReturnType<typeof inpu
     const placement = placements.get(packet.id);
     if (placement?.reason === "placement-expired") return placement.reason;
     if (!currentBrief(product, packet.briefHash)) return "brief-changed";
+    if (!replyIsCurrent(tables, row)) return "reply-changed";
     if (!account || identity(account) !== packet.accountHash || (packet.opportunityId &&
       (!pipeline.has(packet.opportunityId) || pipeline.get(packet.opportunityId) !== packet.opportunityHash))) return "context-changed";
     if (packet.contactId) {

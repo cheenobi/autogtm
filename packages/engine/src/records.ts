@@ -66,6 +66,7 @@ export const prospect = S.Struct({
   verifiedOn: opt(label), nextStep: opt(label), nextOn: opt(label),
 });
 const contact = S.Struct({
+  fitReview: opt(S.Struct({ preview:id, reviewerHash:id, at:amount, briefHash:id, evidence:id, sequence:amount, observedOn:label })),
   ...prospect.fields, score: amount, stage: id, cents: amount, note: opt(text), updated: amount,
 });
 export type Contact = typeof contact.Type;
@@ -94,7 +95,7 @@ export const draft = S.Struct({
 export const communityBinding = S.Struct({ key:id, digest:id, fingerprint:id, transport:label });
 const replaces = S.Struct({ id, fingerprint: id, cancellationHash: id });
 const actionHistory = S.decodeUnknownSync(S.Array(S.Struct({ at: amount, reason: label, hash: id })));
-const packet = S.Struct({ ...draft.fields, replaces:opt(replaces), community:opt(communityBinding), briefHash:opt(id), opportunityHash:opt(id), productId: id, sender: label, target: label, accountHash:id, assetHash:opt(id) });
+const packet = S.Struct({ ...draft.fields, fitHash:opt(id), replaces:opt(replaces), community:opt(communityBinding), briefHash:opt(id), opportunityHash:opt(id), productId: id, sender: label, target: label, accountHash:id, assetHash:opt(id) });
 const dispatch = S.Struct({ phase: S.Literals(["Draft", "Approved", "Reserved", "Uncertain", "Confirmed", "Cancelled"]), attempts: amount });
 export const metrics = S.Struct({ spentCents: amount, impressions: amount, clicks: amount });
 export const performance = S.Struct({ actionId:id, observed:amount, evidence:text, ...metrics.fields });
@@ -236,6 +237,7 @@ export function collections(store: Ledger, scope: string) {
     mail: store.collection(scope, "mail", S.Struct({ actionId:id, fingerprint:id, messageId:text, digest:id, created:amount,
       threadId:opt(label), draftId:opt(label), draftMessageId:opt(label) })),
     replies: store.collection(scope, "reply", reply),
+    messageOrder: (kind: "reply" | "action", key: string) => store.firstEvent(scope, kind, key),
     contactTouches: (matches: (item:typeof action.Type) => boolean) =>
       store.collection("workspace","product",product).list().flatMap(({brief}) => {
         const attempts = store.collection(brief.id,"action",action).list().filter(matches);
@@ -272,6 +274,8 @@ export function collections(store: Ledger, scope: string) {
     media: store.collection(scope, "media", asset),
     samples: store.collection(scope, "sample", videoMetrics),
     video: store.collection(scope, "video", videoMetrics),
+    jobEvents: <T>(watch: string, schema: S.Decoder<T>) => store.collection(scope, "job-events-" + watch, schema).list(),
+    jobWatches: <T>(schema: S.Decoder<T>) => store.collection(scope, "job-watch", schema).list(),
     qualifications: store.collection(scope, "qualification", opportunity),
     opportunities: store.collection(scope, "opportunity", opportunity),
     outcomeKeys: store.collection("workspace", "outcome-key", S.Struct({ claim: id })),

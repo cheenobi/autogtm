@@ -1,17 +1,20 @@
 // spec/engine/index.md, "Story: Qualify a job, recruiting mandate or compute deal"
 // spec/engine/index.md, "Story: Qualify companies and manage introductions"
 import { Schema as S } from "effect";
-import { currentEvidence, motionStage, qualifiedOutreach, watchSameOpening } from "../gen/engine.ts";
+import { currentEvidence, hiringProcessRecorded, motionStage, postingReconciliation, qualifiedOutreach, recruitingRefresh } from "../gen/engine.ts";
 import { evidence } from "./agents.ts";
+import { active } from "./authority.ts";
 import { day, isSuppressed } from "./contacts.ts";
+import { boundPosting, earlierDeadline, exactOpening, postingId, sameOpening, site, watchBinding, watchGate, watchReadings, type Opening } from "./job-history.ts";
 import { fingerprint, parse, requireThat } from "./ledger.ts";
 import { amount, id, label, motion as builtin, text, type Contact, type Opportunity, type Tables, type Target } from "./records.ts";
 import { parseSource, type TaskReport } from "./strategy.ts";
 import { experimentFor, targetStep, terminal } from "./targets.ts";
-import { inspectOpportunity, motionExamples, opportunityDetails } from "./vertical.ts";
+import { beforeApplicationDeadline, inspectOpportunity, motionExamples, opportunityDetails } from "./vertical.ts";
 
 const opt = S.optionalKey;
-const qualification = S.Struct({ id, contactId: opt(id), campaign: opt(id), details: S.Json, evidence: text });
+const refresh = S.Struct({ id, refresh: id, evidence: text });
+const qualification = S.Union([S.Struct({ id, contactId: opt(id), campaign: opt(id), details: S.Json, evidence: text }), refresh]);
 const proof = S.Struct({ url: text, observedOn: label, claim: text });
 const progress = S.Struct({
   id, stage: id, cents: opt(amount), details: opt(S.Json), evidence: text,
@@ -38,47 +41,22 @@ function fixture(tables: Tables, row: Opportunity) {
 function roleKey(details: Details) {
   if (details.motion !== "job" && details.motion !== "recruit") return;
   const role = details.role;
-  return role?.url && role.title ? fingerprint([role.url, role.title, role.provider, role.id, role.board?.toLowerCase(), role.region ?? "global"]) : undefined;
+  return role?.url && role.title ? fingerprint([role.url, role.title, role.provider, role.id, role.board?.toLowerCase(),
+    role.region ?? "global", role.board && role.applyUrl, role.board && role.applicationDeadline]) : undefined;
 }
 
 // spec/engine/index.md, "Story: Discover open roles on a public job board"
 // spec/engine/index.md, "Keep the same watched posting private across revisions"
-type Opening = NonNullable<Extract<Details, { motion: "job" }>["role"]>;
-
-function postingId(role: Opening) {
-  return role.provider === "ashby" && role.id && role.id === role.url
-    ? URL.parse(role.id)?.pathname.split("/").filter(Boolean).at(-1) : role.id;
-}
-
-function site(role: Opening) {
-  if (role.board) return role.board.toLowerCase() + ":" + (role.region ?? "global");
-  const url = role.url && URL.parse(role.url);
-  if (!url) return;
-  const host = url.hostname;
-  const name = url.pathname.split("/").filter(Boolean)[0]?.toLowerCase();
-  if (name && ((role.provider === "lever" && ["jobs.lever.co", "jobs.eu.lever.co"].includes(host)) ||
-    (role.provider === "ashby" && host === "jobs.ashbyhq.com") ||
-    (role.provider === "greenhouse" && host.endsWith(".greenhouse.io")))) {
-    return name + (host === "jobs.eu.lever.co" ? ":eu" : ":global");
-  }
-}
-
 export function watchedId(product: string, role: Opening) {
   return "watch-" + fingerprint([product, role.provider, site(role), postingId(role)]);
 }
 
 export function watchedOpportunity(tables: Tables, motion: string, role: Opening, campaign?: string) {
-  const board = site(role);
-  const code = postingId(role);
   const found = tables.opportunities.list().filter(row => {
     if (row.motion !== motion) return false;
     const info = opportunityDetails(row.details);
     if ((info.motion !== "job" && info.motion !== "recruit") || !info.role) return false;
-    const prior = info.role;
-    const oldBoard = site(prior);
-    const linked = [role.url, role.applyUrl].some(url => !!url && (url === prior.url || url === prior.applyUrl));
-    const sameId = !!code && role.provider === prior.provider && postingId(prior) === code;
-    return watchSameOpening(linked, sameId, board === oldBoard, !oldBoard);
+    return sameOpening(role, info.role) || boundPosting(role, watchBinding(row.provenance));
   });
   requireThat(!campaign || found.every(row => row.campaign === campaign), "This opening already belongs to another campaign");
   requireThat(found.length <= 1, "Review duplicate opportunities before preparing an application");
@@ -129,24 +107,56 @@ export function stageSource(tables: Tables, product: string, value: unknown, at:
   return stageProof(tables, product, tables.opportunities.get(input.id), input, at);
 }
 
-function review(tables: Tables, product: string, row: Opportunity, at: number, assess = evidence(tables, product).assess) {
+// spec/engine/index.md, "Review the current qualification before contacting a candidate or customer"
+type Hiring = Extract<Details, { motion: "job" | "recruit" }>;
+
+function recordedProcess(tables: Tables, row: Opportunity, details: Hiring, at: number,
+  assess: ReturnType<typeof evidence>["assess"], outbound: boolean) {
+  if (row.stage === "research" || row.stage === "lost") return;
+  const stage = details.motion === "job" ? "applied" : "introduced";
+  const first = tables.qualifications.list().find(old => old.id === row.id && old.stage === stage && !!old.milestone);
+  if (!first?.milestone) return;
+  const initial = opportunityDetails(first.details);
+  if (initial.motion !== details.motion) return;
+  const receipt = (item: Hiring) => item.motion === "job" ? item.application : item.introduction;
+  const matches = !!receipt(initial) && row.contactId === first.contactId && row.campaign === first.campaign &&
+    fingerprint([details.role, receipt(details)]) === fingerprint([initial.role, receipt(initial)]);
+  const watch = watchBinding(first.provenance);
+  const deadline = earlierDeadline(initial.role?.applicationDeadline, watch?.deadline);
+  const verified = first.ready && assess({ id: "milestone", ...parse(proof, first.milestone) }).supported;
+  if (hiringProcessRecorded(outbound, verified, matches, beforeApplicationDeadline(deadline, first.updated), first.updated, at)) {
+    return { recorded: first.updated, watch };
+  }
+}
+
+function review(tables: Tables, product: string, row: Opportunity, at: number, assess = evidence(tables, product).assess,
+  outbound = false, readings?: ReturnType<typeof watchReadings>) {
   const { brief } = tables.products.get(product);
   const details = opportunityDetails(row.details);
   const motion = details.motion === "custom" ? details.target : details.motion;
   requireThat(motion === row.motion && row.motion === (brief.target?.id ?? brief.motion ?? "product") &&
     (details.motion === "custom") === !!brief.target, "Opportunity belongs to a different workflow");
   const today = asOf(at);
-  const shape = inspectOpportunity(details, today, brief.target);
+  const hiring = details.motion === "job" || details.motion === "recruit" ? details : undefined;
   const sample = fixture(tables, row);
+  const submitted = hiring && !sample ? recordedProcess(tables, row, hiring, at, assess, outbound) : undefined;
+  const roleAt = submitted?.recorded ?? at;
+  const shape = inspectOpportunity(details, today, brief.target, roleAt);
   const required: Citation[] = [];
   const gaps = [...shape.gaps];
+  const gate = hiring?.role && !sample ? watchGate(readings ?? watchReadings(tables, product, at), hiring.role, watchBinding(row.provenance), at) : undefined;
+  const watch = submitted ? submitted.watch : gate?.watch;
+  if (gate && !gate.ready && !submitted) gaps.push(hiring?.motion === "recruit"
+    ? "Check the current watch, role and deadline. Use opportunity with the existing ID, a current opening digest as refresh and evidence."
+    : "Check the current watch, posting and deadline. Reconcile a changed research opening before requalification.");
   const date = details.observedOn ?? asOf(row.updated);
   const person = row.contactId ? tables.contacts.find(row.contactId) : undefined;
 
   function cite(key: string, url: string | undefined, claim: string | undefined, observedOn = date, through?: string) {
     if (sample || !url || !claim) return;
     const source = { id: key, url, claim, observedOn };
-    const current = currentEvidence(dayOf(observedOn), dayOf(today), dayOf(through ?? today));
+    const validity = submitted && ["role", "posting", "mandate"].includes(key) ? asOf(roleAt) : today;
+    const current = currentEvidence(dayOf(observedOn), dayOf(validity), dayOf(through ?? validity));
     let citation: Citation;
     try {
       citation = { ...assess(parseSource(source, { recordRefs: brief.evidence })), current, validThrough:through ?? null };
@@ -232,7 +242,7 @@ function review(tables: Tables, product: string, row: Opportunity, at: number, a
   } else if (row.stage !== "research" && !sample) gaps.push("Verify the most recent milestone.");
 
   const provenance = parse(S.Json, {
-    sample, person: person ? fingerprint(person) : null,
+    sample, person: person ? fingerprint(person) : null, ...(watch ? { watch } : {}),
     sources: required.map(entry => ({ id: entry.id, origin: entry.origin, observedOn: entry.observedOn,
       reference: fingerprint([entry.url, entry.observedOn, entry.claim]),
       digest: fingerprint(entry), supported: entry.supported, current: entry.current })),
@@ -240,7 +250,12 @@ function review(tables: Tables, product: string, row: Opportunity, at: number, a
   const checks = shape.checklist.map(check => ({
     ...check, met: check.met && required.filter(entry => entry.id === check.key).every(entry => entry.supported && entry.current),
   }));
-  return { ...shape, scope: "workspace", ready: !gaps.length, nextStep: gaps[0] ?? shape.nextStep, gaps, checklist: checks,
+  const progressionOnly = !!submitted && (required.some(item => item.validThrough !== null && item.validThrough < today) ||
+    gate?.ready === false ||
+    !beforeApplicationDeadline(hiring?.role?.applicationDeadline ?? null, at));
+  const nextStep = progressionOnly ? "Record verified milestones only. Recheck the current opening before any outreach." : shape.nextStep;
+  return { ...shape, scope: "workspace", ready: !gaps.length, nextStep: gaps[0] ?? nextStep, gaps, checklist: checks,
+    ...(progressionOnly ? { progressionOnly } : {}),
     sources: required, sample, provenance };
 }
 
@@ -279,6 +294,45 @@ function save(tables: Tables, row: Opportunity, prior: Opportunity | undefined, 
   return tables.opportunities.put(row.id, row, row.updated, why);
 }
 
+// spec/engine/index.md, "Prepare a private application from a watched opening"
+const approvalHistory = S.decodeUnknownOption(S.Struct({ sources: S.Array(S.Struct({ id, digest: id })) }));
+
+export function reconcileWatchedRole(tables: Tables, product: string, prior: Opportunity, role: Opening,
+  input: { reconcile: string; applicant: string; campaign?: string; acknowledged: boolean; preview: string }, now: () => number) {
+  const at = now();
+  const details = opportunityDetails(prior.details);
+  requireThat(details.motion === "job" && details.role && role.observedOn === asOf(at), "Refresh the saved job and current watch");
+  const old = details.role;
+  const same = !!old.board && !!postingId(old) && watchedId(product, old) === watchedId(product, role);
+  const scoped = prior.id === input.reconcile && prior.campaign === input.campaign;
+  const pursued = !!(details.application || details.interview || prior.milestone || prior.cents) ||
+    tables.actions.list().some(row => row.packet.opportunityId === prior.id);
+  const changed = (["title", "url", "applyUrl", "applicationDeadline"] as const).filter(key => old[key] !== role[key] && (key !== "applyUrl" || old.applyUrl));
+  const current = !!old.open && !!role.open && (old.through === undefined || (Number.isFinite(dayOf(old.through)) && old.through >= asOf(at))) &&
+    (old.observedOn === undefined || (Number.isFinite(dayOf(old.observedOn)) && old.observedOn <= asOf(at))) &&
+    beforeApplicationDeadline(old.applicationDeadline ?? null, at) && beforeApplicationDeadline(role.applicationDeadline ?? null, at);
+  const decision = postingReconciliation(same, scoped, prior.stage === "research", pursued, current, !!changed.length, input.acknowledged);
+  requireThat(decision !== "refuse", "Reconcile only a changed, unsubmitted research posting with the same board, identity and campaign");
+  const next = { ...role, ...(old.through ? { through: old.through } : {}) };
+  const candidate = { ...prior, revision: (prior.revision ?? 0) + 1, updated: at,
+    details: parse(S.Json, { ...details, observedOn: role.observedOn, role: next }),
+    evidence: "Applicant reviewed the revised public posting. Preview " + input.preview };
+  const result = review(tables, product, candidate, at);
+  if (details.materials) {
+    const priorProof = approvalHistory(prior.provenance);
+    const item = result.sources.find(source => source.id === "materials");
+    requireThat(item?.supported && item.current && item.origin === "attested" && "reviewer" in item && item.reviewer === input.applicant &&
+      priorProof._tag === "Some" && priorProof.value.sources.some(row => row.id === "materials" && row.digest === fingerprint(item)),
+    "Verify the original applicant's approved materials before reconciling");
+  }
+  const checked = now();
+  requireThat(role.observedOn === asOf(checked) && beforeApplicationDeadline(role.applicationDeadline ?? null, checked),
+    "Refresh the watch and deadline before reconciling");
+  if (decision === "record") save(tables, { ...candidate, ready: false, provenance: result.provenance }, prior, "watched posting reconciled");
+  return { id: prior.id, stage: prior.stage, changed, previousRevision: prior.revision ?? 0, previousDigest: fingerprint(prior),
+    revision: candidate.revision, recorded: decision === "record" };
+}
+
 function prepare(tables: Tables, row: Opportunity, old?: Opportunity, adapter?: Target) {
   requireThat(!old || !terminal(old.stage, adapter), "Terminal opportunity cannot be changed");
   const details = opportunityDetails(row.details);
@@ -292,13 +346,49 @@ function prepare(tables: Tables, row: Opportunity, old?: Opportunity, adapter?: 
     requireThat(old.campaign === row.campaign, "Opportunity campaign cannot change");
   }
   if (details.observedOn === undefined && !fixture(tables, row)) {
-    return { ...row, details: parse(S.Json, { ...details, observedOn: asOf(row.updated) }) };
+    const date = old && old.stage !== "research" && (details.motion === "job" || details.motion === "recruit")
+      ? opportunityDetails(old.details).observedOn ?? asOf(old.updated) : asOf(row.updated);
+    return { ...row, details: parse(S.Json, { ...details, observedOn: date }) };
   }
   return row;
 }
 
+// spec/engine/index.md, "Story: Discover open roles on a public job board"
+// spec/engine/index.md, "Review the current qualification before contacting a candidate or customer"
+function refreshSearch(tables: Tables, product: string, input: typeof refresh.Type, at: number) {
+  const old = tables.opportunities.get(input.id);
+  const prior = opportunityDetails(old.details);
+  requireThat(active(tables, product) && prior.motion === "recruit" && prior.role, "Refresh only an active watched recruiting search");
+  const readings = watchReadings(tables, product, at);
+  const selected = exactOpening(readings, input.refresh);
+  requireThat(selected, "Choose a current matching opening digest from the latest complete watch");
+  const binding = watchBinding(old.provenance);
+  const cutoff = earlierDeadline(selected.applicationDeadline, earlierDeadline(prior.role.applicationDeadline, binding?.deadline));
+  const role = { ...selected, ...(prior.role.through ? { through: prior.role.through } : {}), ...(cutoff ? { applicationDeadline: cutoff } : {}) };
+  const details = { ...prior, role };
+  const attempted = !!(prior.introduction || prior.interview || old.milestone) ||
+    tables.actions.list().some(action => action.packet.opportunityId === old.id && (action.state.attempts > 0 || action.reservedAt !== undefined)) ||
+    tables.qualifications.list().some(row => {
+      if (row.id !== old.id) return false;
+      const then = opportunityDetails(row.details);
+      return row.stage !== "research" || (then.motion === "recruit" && (!!then.introduction || !!then.interview));
+    });
+  const same = (prior.role.board ? watchedId(product, prior.role) === watchedId(product, role) : boundPosting(role, binding)) &&
+    watchedOpportunity(tables, "recruit", role, old.campaign)?.id === old.id;
+  const open = !!prior.role.open && (!prior.role.through || prior.role.through >= asOf(at)) && beforeApplicationDeadline(cutoff, at);
+  requireThat(recruitingRefresh(old.stage === "research", attempted, same, watchGate(readings, role, binding, at).ready,
+    open, roleKey(prior) !== roleKey(details)), "Refresh only the same changed, open recruiting role before an introduction or release attempt");
+  const candidate = { ...old, details: parse(S.Json, details), evidence: input.evidence, updated: at,
+    revision: (old.revision ?? 0) + 1, ready: false };
+  const result = review(tables, product, candidate, at, undefined, false, readings);
+  const row = save(tables, { ...candidate, provenance: result.provenance }, old, "recruiting posting refreshed " + input.refresh);
+  const nextStep = "Requalify this search using the updated role, then draft and approve a new action.";
+  return { row, review: { ...result, ready: false, gaps: [nextStep, ...result.gaps], nextStep } };
+}
+
 export function qualify(tables: Tables, product: string, value: unknown, at: number) {
   const data = parse(qualification, value);
+  if ("refresh" in data) return refreshSearch(tables, product, data, at);
   const old = tables.opportunities.find(data.id);
   const { brief } = tables.products.get(product);
   const details = opportunityDetails(data.details);
@@ -314,8 +404,9 @@ export function qualify(tables: Tables, product: string, value: unknown, at: num
   return { row, review: result };
 }
 
-function current(tables: Tables, product: string, row: Opportunity, at: number, assess?: ReturnType<typeof evidence>["assess"]) {
-  const assessment = review(tables, product, row, at, assess);
+function current(tables: Tables, product: string, row: Opportunity, at: number, assess?: ReturnType<typeof evidence>["assess"],
+  outbound = false, readings?: ReturnType<typeof watchReadings>) {
+  const assessment = review(tables, product, row, at, assess, outbound, readings);
   const unchanged = row.provenance && fingerprint(assessment.provenance) === fingerprint(row.provenance);
   if (assessment.ready && (!unchanged || !row.ready)) {
     const nextStep = "Requalify this opportunity against the current evidence.";
@@ -353,8 +444,10 @@ export function advance(tables: Tables, product: string, value: unknown, at: num
 
 export function listOpportunities(tables: Tables, product: string, at: number) {
   const { assess } = evidence(tables, product);
+  const { motion } = tables.products.get(product).brief;
+  const readings = motion === "job" || motion === "recruit" ? watchReadings(tables, product, at) : undefined;
   return tables.opportunities.list().map(row => {
-    const review = current(tables, product, row, at, assess);
+    const review = current(tables, product, row, at, assess, false, readings);
     return { ...row, ready: review.ready, review };
   });
 }
@@ -368,7 +461,7 @@ export function opportunityBinding(tables: Tables, product: string, input: Inten
   }
   const direct = !!input.contactId || input.kind === "message" || input.kind === "reply";
   const row = input.opportunityId ? tables.opportunities.get(input.opportunityId) : undefined;
-  const ready = row && current(tables, product, row, at).ready;
+  const ready = row && current(tables, product, row, at, undefined, true).ready;
   const matched = row && !!input.contactId && row.motion === motion && row.contactId === input.contactId &&
     ((!audience && !row.campaign) || row.campaign === input.campaign);
   requireThat(qualifiedOutreach(motion, direct, !!row, !!ready, !!matched, !!row && terminal(row.stage, brief.target)),

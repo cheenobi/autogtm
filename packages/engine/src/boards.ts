@@ -1,10 +1,10 @@
 // spec/engine/index.md, "Story: Discover open roles on a public job board"
 import { createHash } from "node:crypto";
 import { get as http, type IncomingMessage } from "node:http";
-import { get as https } from "node:https";
+import { get as https, globalAgent } from "node:https";
 import { Schema as S } from "effect";
 import { observedRemoval } from "../gen/engine.ts";
-import { importJobs, jobContext, type JobScreen } from "./vertical.ts";
+import { beforeApplicationDeadline, importJobs, jobContext, type JobScreen } from "./vertical.ts";
 
 const provider = S.Literals(["greenhouse", "lever", "ashby"]);
 const region = S.Literals(["global", "eu"]);
@@ -31,7 +31,7 @@ const maxBytes = 32 * 1024 * 1024;
 type Board = typeof selection.Type;
 type Issue = { page: number; row?: number; field: string; message: string; status?: number };
 type Page = { url: string; offset: number; count: number; sha256: string };
-type Posting = ReturnType<typeof importJobs>[number];
+type Posting = ReturnType<typeof importJobs>[number] & { applicationDeadline?: string };
 export type BoardSnapshot = Board & {
   mode: typeof mode.Type;
   fetchedAt: string;
@@ -73,9 +73,10 @@ class Failure extends Error {
 
 async function read(url: string, signal: AbortSignal, remaining: number, localEu: boolean) {
   const response = await new Promise<IncomingMessage>((resolve, reject) => {
-    const get = url.startsWith("https:") ? https : http;
+    const secure = url.startsWith("https:");
+    const get = secure ? https : http;
     const headers = { accept: "application/json", ...(localEu ? { "x-local-site": "eu" } : {}) };
-    get(url, { agent: false, signal, headers }, resolve).once("error", reject);
+    get(url, { agent: secure ? globalAgent : false, signal, headers }, resolve).once("error", reject);
   });
   if (response.statusCode !== 200) {
     response.destroy();
@@ -192,18 +193,21 @@ function parseRow(value: unknown, choice: Board, observed: string) {
   }
   if (job.provider !== provider) throw new Failure(link, "Unexpected provider");
   verifyLinks(job, choice);
-  if (typeof deadline === "string" && Date.parse(deadline) <= Date.parse(observed)) return { id: job.id };
+  if (typeof deadline === "string") {
+    if (!beforeApplicationDeadline(deadline, Date.parse(observed))) return { id: job.id };
+    job.applicationDeadline = new Date(deadline).toISOString();
+  }
   return { id: job.id, job };
 }
 
-function select(input: unknown, local?: string) {
+function select(input: unknown, local?: string, at = Date.now()) {
   const parsed = S.decodeUnknownOption(request, { onExcessProperty: "error" })(input);
   if (parsed._tag === "None") throw new Error("Expected a public provider, board slug and optional limit of 1–1000");
   const { provider, board, region = "global", limit = 50, previous } = parsed.value;
   if (region === "eu" && provider !== "lever") throw new Error("Only Lever supports the EU site");
   const mode = local ? "emulated" : "live";
   const snapshot: BoardSnapshot = {
-    provider, board, region, mode, fetchedAt: new Date().toISOString(), pages: [], jobs: [], closed: [], removed: [], errors: [], complete: false,
+    provider, board, region, mode, fetchedAt: new Date(at).toISOString(), pages: [], jobs: [], closed: [], removed: [], errors: [], complete: false,
   };
   const priorIds = new Set<string>();
   if (previous !== undefined) {
@@ -219,11 +223,12 @@ function select(input: unknown, local?: string) {
 }
 
 export async function discoverJobs(input: unknown, transport?: { origin: string }, verify?: () => void,
-  screen?: JobScreen): Promise<BoardSnapshot> {
+  screen?: JobScreen, at?: number): Promise<BoardSnapshot> {
   const local = localOrigin(transport);
-  const { snapshot, priorIds, limit } = select(input, local);
+  const { snapshot, priorIds, limit } = select(input, local, local ? at : undefined);
   const { pages, jobs, closed, errors, provider } = snapshot;
-  const signal = AbortSignal.timeout(local ? 5000 : 30000);
+  const paged = !local && provider === "lever";
+  const scan = AbortSignal.timeout(local ? 5000 : paged ? 90_000 : 30_000);
   const seen = new Map<string, boolean>();
   const conflicts = new Set<string>();
   const context = new Map<string, ReturnType<typeof jobContext>>();
@@ -235,6 +240,7 @@ export async function discoverJobs(input: unknown, transport?: { origin: string 
     const page = pages.length + 1;
     const size = Math.min(pageSize, limit - jobs.length);
     const url = endpoint(snapshot, offset, size, local);
+    const signal = paged ? AbortSignal.any([scan, AbortSignal.timeout(30_000)]) : scan;
     verify?.();
     try {
       if (page > maxPages) throw new Failure("page", "Board exceeds the scan budget");
@@ -268,7 +274,8 @@ export async function discoverJobs(input: unknown, transport?: { origin: string 
       exhausted = provider === "lever" ? rows.length === 0 : jobs.length <= limit;
       if (provider === "lever" && !exhausted && previousSize === seen.size) throw new Failure("page", "No new Lever postings");
     } catch (cause) {
-      const error = cause instanceof Failure ? cause : new Failure("http", "Could not read the public feed");
+      const error = cause instanceof Failure ? cause : signal.aborted ? new Failure("timeout", "Public board scan timed out")
+        : new Failure("http", "Could not read the public feed");
       errors.push({ page, field: error.field, message: error.message, status: error.status });
       break;
     } finally { verify?.(); }

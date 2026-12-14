@@ -9,6 +9,7 @@ import { jobWatch, watchAuthority, workplaceLabel } from "./job-watch.ts";
 import { requireThat } from "./ledger.ts";
 import { amount, id, label } from "./records.ts";
 import { revisionHash } from "./revisions.ts";
+import { beforeApplicationDeadline } from "./vertical.ts";
 
 const term = label.check(S.isBetweenLength(2, 96), S.isPattern(/^[\p{L}\p{N}][\p{L}\p{N} .,'’&()+#/-]*$/u));
 const terms = S.Array(term).check(S.isBetweenLength(1, 12));
@@ -72,9 +73,10 @@ function explain(job: Opening, input: Request) {
 function sources(reports: Report[], authority: ReturnType<typeof watchAuthority>) {
   return reports.flatMap(({ id: watch, revision, employers }) => employers.flatMap(group => group.sources.map(board => {
     const { provider, region, last } = board;
-    const { identity, status } = authority(board, last);
+    const { identity, status, now } = authority(board, last);
     requireThat(status === board.status, "Board evidence changed. Refresh the review.");
-    return { identity, board, source: { watch, revision, provider, board: board.board, region: region ?? "global", observedAt: last.observedAt, status } };
+    const openings = board.openings.filter(job => beforeApplicationDeadline(job.applicationDeadline, now));
+    return { identity, board: { ...board, openings }, source: { watch, revision, provider, board: board.board, region: region ?? "global", observedAt: last.observedAt, status } };
   })));
 }
 
@@ -96,6 +98,7 @@ function review(reports: Report[], input: Request, authority: ReturnType<typeof 
     owners.delete(job.url);
     return [{ ...source, employerLabel: board.employer, title: job.title, posting: job.url, digest: job.digest,
       location: job.location, country: job.country, workplace: job.workplace, checks, described, result,
+      ...(job.applicationDeadline ? { applicationDeadline: job.applicationDeadline } : {}),
       ...(input.choose === job.digest ? { descriptionExcerpt: description } : {}) }];
   }));
   const choices = openings.filter(item => item.digest === input.choose);

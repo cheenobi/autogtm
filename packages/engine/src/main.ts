@@ -23,7 +23,7 @@ import { runDue, schedule } from "./schedule.ts";
 import { socialExamples } from "./social.ts";
 import { channelBrief, channels } from "./strategy.ts";
 import { validateTarget } from "./targets.ts";
-import { importJobs, inspectOpportunity, motionExamples, testTarget } from "./vertical.ts";
+import { beforeApplicationDeadline, importJobs, inspectOpportunity, motionExamples, testTarget } from "./vertical.ts";
 import { visibility } from "./visibility.ts";
 import { work } from "./worker.ts";
 
@@ -57,6 +57,7 @@ const help = [
   "  organization-routes PRODUCT @examples/launch/organization-routes.json",
   "  role-review PRODUCT @examples/motions/role-review.json   pipeline PRODUCT [JSON]",
   "  application PRODUCT @examples/motions/application.json [--out packet.json]",
+  "  application PRODUCT @move.json   Review a changed research posting by ID with reconcile, without --out.",
   "  discovery PRODUCT @examples/launch/discovery.json   investor-map PRODUCT @examples/motions/investor-map.json",
   "  video-produce PRODUCT @examples/video/production.json --out NEW_DIR",
   "  video-brief PRODUCT @examples/video/brief.json",
@@ -210,6 +211,22 @@ async function execute(args: string[]) {
   return workspaceCommand(command, first, second, db, out, !!live);
 }
 
+// spec/engine/index.md, "Prepare a private application from a watched opening"
+async function applicantCommand(w: Workspace, key: string, value: unknown, out?: string) {
+  const { application } = await import("./application.ts");
+  requireThat(out === undefined || !value || typeof value !== "object" || !("reconcile" in value),
+    "Reconcile a research posting without --out");
+  const result = await application(w,key,value);
+  if (result.reconciliation) return { op: result.op, preview: result.preview, acknowledged: result.acknowledged,
+    reconciliation: result.reconciliation };
+  if (!out) return result;
+  requireThat(result.acknowledged, "Review the application before exporting a private copy");
+  const bytes = JSON.stringify(result.packet,null,2);
+  requireThat(beforeApplicationDeadline(result.packet.role.applicationDeadline ?? null, w.now()),
+    "The application deadline has passed");
+  return save(output(out,".json"), bytes);
+}
+
 async function workspaceCommand(command: string, first: string | undefined, second: string | undefined,
   db: string | undefined, out: string | undefined, live: boolean) {
   const file = db ?? (live ? ".autogtm/live.sqlite" : ".autogtm/simulation.sqlite");
@@ -285,13 +302,7 @@ async function workspaceCommand(command: string, first: string | undefined, seco
         const { pipeline } = await import("./pipeline.ts");
         return pipeline(w, key, value);
       }
-      case "application": {
-        const { application } = await import("./application.ts");
-        const result = await application(w,key,value);
-        if (!out) return result;
-        requireThat(result.acknowledged, "Review the application before exporting a private copy");
-        return save(output(out,".json"), JSON.stringify(result.packet,null,2));
-      }
+      case "application": return await applicantCommand(w, key, value, out);
       case "video-produce": {
         const { produceVideo } = await import("./production.ts");
         return await produceVideo(w,key,value,out);
