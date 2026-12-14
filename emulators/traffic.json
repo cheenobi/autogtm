@@ -1169,7 +1169,7 @@
       "request": "{\"publish_id\":string}",
       "status": 200,
       "location": false,
-      "response": "{\"data\":{\"publicaly_available_post_id\":[string],\"status\":string},\"error\":{\"code\":string,\"log_id\":string,\"message\":string}}"
+      "response": "{\"data\":{\"publicaly_available_post_id\":[string],\"publish_id\":string,\"status\":string},\"error\":{\"code\":string,\"log_id\":string,\"message\":string}}"
     },
     {
       "service": "social",
@@ -1183,7 +1183,47 @@
       "request": "{\"filters\":{\"video_ids\":[string]}}",
       "status": 200,
       "location": false,
-      "response": "{\"data\":{\"videos\":[{\"comment_count\":number,\"id\":string,\"like_count\":number,\"share_count\":number,\"view_count\":number}]},\"error\":{\"code\":string,\"log_id\":string,\"message\":string}}"
+      "response": "{\"data\":{\"videos\":[{\"comment_count\":number,\"create_time\":number,\"id\":string,\"like_count\":number,\"rehearsal_publish_id\":string,\"rehearsal_video_sha256\":string,\"share_count\":number,\"view_count\":number}]},\"error\":{\"code\":string,\"log_id\":string,\"message\":string}}"
+    },
+    {
+      "service": "social",
+      "scenario": "tiktok/wrong-bytes",
+      "method": "GET",
+      "path": "/v2/user/info/?fields=open_id",
+      "auth": true,
+      "headers": [],
+      "request": null,
+      "status": 200,
+      "location": false,
+      "response": "{\"data\":{\"user\":{\"open_id\":string}},\"error\":{\"code\":string,\"log_id\":string,\"message\":string}}"
+    },
+    {
+      "service": "social",
+      "scenario": "tiktok/wrong-bytes",
+      "method": "POST",
+      "path": "/v2/post/publish/status/fetch/",
+      "auth": true,
+      "headers": [
+        "content-type=application/json; charset=UTF-8"
+      ],
+      "request": "{\"publish_id\":string}",
+      "status": 200,
+      "location": false,
+      "response": "{\"data\":{\"publicaly_available_post_id\":[string],\"publish_id\":string,\"status\":string},\"error\":{\"code\":string,\"log_id\":string,\"message\":string}}"
+    },
+    {
+      "service": "social",
+      "scenario": "tiktok/wrong-bytes",
+      "method": "POST",
+      "path": "/v2/video/query/?fields=id,view_count,like_count,comment_count,share_count",
+      "auth": true,
+      "headers": [
+        "content-type=application/json; charset=UTF-8"
+      ],
+      "request": "{\"filters\":{\"video_ids\":[string]}}",
+      "status": 200,
+      "location": false,
+      "response": "{\"data\":{\"videos\":[{\"comment_count\":number,\"create_time\":number,\"id\":string,\"like_count\":number,\"rehearsal_publish_id\":string,\"rehearsal_video_sha256\":string,\"share_count\":number,\"view_count\":number}]},\"error\":{\"code\":string,\"log_id\":string,\"message\":string}}"
     },
     {
       "service": "social",
@@ -1229,6 +1269,30 @@
     },
     {
       "service": "social",
+      "scenario": "youtube",
+      "method": "GET",
+      "path": "/youtube/v3/channels?mine=<value>&part=id",
+      "auth": true,
+      "headers": [],
+      "request": null,
+      "status": 200,
+      "location": false,
+      "response": "{\"items\":[{\"id\":string}]}"
+    },
+    {
+      "service": "social",
+      "scenario": "youtube",
+      "method": "GET",
+      "path": "/youtube/v3/videos?id=<value>&part=snippet,status,statistics",
+      "auth": true,
+      "headers": [],
+      "request": null,
+      "status": 200,
+      "location": false,
+      "response": "{\"items\":[{\"id\":string,\"rehearsal_request_sha256\":string,\"rehearsal_video_sha256\":string,\"snippet\":{\"channelId\":string},\"statistics\":{\"commentCount\":string,\"likeCount\":string,\"viewCount\":string},\"status\":{\"privacyStatus\":string,\"uploadStatus\":string}}]}"
+    },
+    {
+      "service": "social",
       "scenario": "youtube/metrics",
       "method": "GET",
       "path": "/youtube/v3/channels?mine=<value>&part=id",
@@ -1249,7 +1313,31 @@
       "request": null,
       "status": 200,
       "location": false,
-      "response": "{\"items\":[{\"id\":string,\"snippet\":{\"channelId\":string},\"statistics\":{\"commentCount\":string,\"likeCount\":string,\"viewCount\":string},\"status\":{\"privacyStatus\":string,\"uploadStatus\":string}}]}"
+      "response": "{\"items\":[{\"id\":string,\"rehearsal_request_sha256\":string,\"rehearsal_video_sha256\":string,\"snippet\":{\"channelId\":string,\"publishedAt\":string},\"statistics\":{\"commentCount\":string,\"likeCount\":string,\"viewCount\":string},\"status\":{\"privacyStatus\":string,\"uploadStatus\":string}}]}"
+    },
+    {
+      "service": "social",
+      "scenario": "youtube/wrong-bytes",
+      "method": "GET",
+      "path": "/youtube/v3/channels?mine=<value>&part=id",
+      "auth": true,
+      "headers": [],
+      "request": null,
+      "status": 200,
+      "location": false,
+      "response": "{\"items\":[{\"id\":string}]}"
+    },
+    {
+      "service": "social",
+      "scenario": "youtube/wrong-bytes",
+      "method": "GET",
+      "path": "/youtube/v3/videos?id=<value>&part=snippet,status,statistics",
+      "auth": true,
+      "headers": [],
+      "request": null,
+      "status": 200,
+      "location": false,
+      "response": "{\"items\":[{\"id\":string,\"rehearsal_request_sha256\":string,\"rehearsal_video_sha256\":string,\"snippet\":{\"channelId\":string,\"publishedAt\":string},\"statistics\":{\"commentCount\":string,\"likeCount\":string,\"viewCount\":string},\"status\":{\"privacyStatus\":string,\"uploadStatus\":string}}]}"
     },
     {
       "service": "community",
@@ -1412,6 +1500,18 @@
       "status": 200,
       "location": false,
       "response": "{\"instagram_business_account\":{\"id\":string}}"
+    },
+    {
+      "service": "social",
+      "scenario": "instagram-reel/metrics",
+      "method": "GET",
+      "path": "/v27.0/{id}?fields=id,owner,media_type,media_product_type,is_shared_to_feed,caption,timestamp",
+      "auth": true,
+      "headers": [],
+      "request": null,
+      "status": 200,
+      "location": false,
+      "response": "{\"caption\":string,\"id\":string,\"is_shared_to_feed\":boolean,\"media_product_type\":string,\"media_type\":string,\"owner\":{\"id\":string},\"timestamp\":string}"
     },
     {
       "service": "social",
@@ -1585,7 +1685,7 @@
       "service": "apollo",
       "scenario": "match",
       "method": "POST",
-      "path": "/api/v1/people/match?id=<value>&reveal_personal_emails=<value>&reveal_phone_number=<value>&run_waterfall_email=<value>&run_waterfall_phone=<value>",
+      "path": "/api/v1/people/match?id=<value>&reveal_personal_emails=false&reveal_phone_number=false&run_waterfall_email=false&run_waterfall_phone=false",
       "auth": false,
       "headers": [
         "content-type=application/json"

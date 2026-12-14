@@ -13,14 +13,14 @@ import { grace, type Article, type Operation, type Site } from "./lab-catalog.ts
 import { reviewedPost, reviewedMail } from "./lab-channels.ts";
 import { labMedia, type Attachment } from "./lab-media.ts";
 import { launchJourneys } from "./lab-launch.ts";
-import { requireThat } from "./ledger.ts";
+import { fingerprint, requireThat } from "./ledger.ts";
 import { startMailEmulator } from "./mail-emulator.ts";
 import { startPageReelsEmulator } from "./page-reels-emulator.ts";
 import type { PageReelMetrics } from "./page-reel-proof.ts";
 import { startPinsEmulator } from "./pins-emulator.ts";
 import { startProfessionalEmulator } from "./professional-emulator.ts";
 import { startThreadsEmulator } from "./threads-emulator.ts";
-import { publication } from "./social-metrics.ts";
+import { publication, youtubeRequest } from "./social-metrics.ts";
 import { publishSocial, reelExample, socialExamples, startSocialEmulator, type SocialMetrics } from "./social.ts";
 
 export type Packet = BrowserAction & { kind: Operation; asset?: Attachment; comment?: CommunityComment };
@@ -29,7 +29,7 @@ export type Result = {
   text: string; receipt?: string; reply?: string; metrics?: SocialMetrics; reel?: PageReelMetrics;
   spend?: { spentCents: number; clicks: number; impressions: number };
   outcome?: { event: string; campaign: string; revenueCents: number; audiences: readonly { id: string; successes: number }[] };
-  preview?: string; comments?: CommunityComment[];
+  preview?: string; comments?: CommunityComment[]; submittedAt?: number;
 };
 export type Entry = { packet: Packet; result: Result; refunded: boolean };
 const profiles = new Map(Object.values(socialExamples).map(row => [String(row.channel), row] as const));
@@ -63,7 +63,7 @@ export async function startLabServices() {
     const social = await startSocialEmulator();
     cleanup.push(social.close);
     const marketing = await startBrowserEmulator();
-    cleanup.push(marketing.stop);
+    cleanup.push(() => marketing.stop());
     let instance: ReturnType<typeof openRehearsal> | undefined;
     function getBrowser() {
       instance ??= openRehearsal({ origin: marketing.origin }).catch((error: unknown) => {
@@ -91,11 +91,20 @@ export async function startLabServices() {
       return grace.get(site.id) ?? workspaceExamples(site);
     }
 
-    async function published(channel: string, receipt: string): Promise<Result> {
+    async function published(packet: Packet, receipt: string, submittedAt: number, expectedId?: string): Promise<Result> {
+      const { channel, body, subject, asset } = packet;
       const account = profiles.get(channel);
       requireThat(account, "Unknown account");
       const { accountId } = account;
-      const metrics = await publication({ channel, accountId, receipt }, social);
+      const checked = { channel, accountId, receipt };
+      const upload = channel === "youtube" || channel === "tiktok";
+      if (upload) requireThat(asset && asset.type === "video/mp4", "Expected the reviewed upload");
+      const review = packet.kind === "reel" ? { caption: body, submittedAt } : upload && asset ? {
+        submittedAt, assetHash: asset.hash,
+        ...(channel === "youtube" && subject ? { requestHash: fingerprint(youtubeRequest(subject, body, "public", false, false)) } : {}),
+      } : undefined;
+      const metrics = await publication(checked, social, channel === "youtube" ? "public" : undefined, review);
+      requireThat(!expectedId || metrics.receipt === expectedId, "Creator receipt changed");
       const result: Result = { state: "confirmed", text: "Published in the test feed", receipt: metrics.receipt, metrics: metrics.result };
       if (channel === "instagram" || channel === "youtube") {
         const post = { channel, accountId, receipt: metrics.receipt, state: "confirmed" } as const;
@@ -107,8 +116,8 @@ export async function startLabServices() {
 
     async function finish(entry: Entry): Promise<Result> {
       const { channel } = entry.packet;
-      const { receipt, state } = entry.result;
-      requireThat((channel === "youtube" || channel === "tiktok") && state === "pending" && receipt, "No pending upload");
+      const { receipt, state, submittedAt } = entry.result;
+      requireThat((channel === "youtube" || channel === "tiktok") && state === "pending" && receipt && submittedAt, "No pending upload");
       const response = await fetch(social.origin + "/_rehearsal/publish", {
         method: "POST", redirect: "error", signal: AbortSignal.timeout(10000),
         headers: { authorization: "Bearer rehearsal-" + channel, "content-type": "application/json" },
@@ -116,7 +125,8 @@ export async function startLabServices() {
       });
       requireThat(response.ok, "Creator approval failed");
       const data = S.decodeUnknownSync(S.Struct({ id: S.NonEmptyString }))(await response.json());
-      return published(channel, data.id);
+      requireThat(channel !== "youtube" || receipt === "upload:" + data.id, "Changed YouTube upload");
+      return published(entry.packet, channel === "tiktok" ? receipt : data.id, submittedAt, data.id);
     }
 
     async function perform(packet: Packet): Promise<Result> {
@@ -146,10 +156,11 @@ export async function startLabServices() {
           account.channel === "youtube" ? { ...account, title: subject, text: body, privacyStatus: "public", videoBase64 } :
           account.channel === "tiktok" ? { ...account, videoBase64 } :
           account.channel === "instagram" ? { ...account, text: body, imageUrl: url + ".jpg" } : { ...account, text: body };
+        const submittedAt = Date.now();
         const result = await publishSocial(data, social);
-        if (result.state === "confirmed" && result.receipt) return published(channel, result.receipt);
+        if (result.state === "confirmed" && result.receipt) return published(packet, result.receipt, submittedAt);
         if (result.state === "takeover" && result.receipt && (channel === "tiktok" || channel === "youtube")) {
-          return { ...result, state: "pending" };
+          return { ...result, state: "pending", submittedAt };
         }
         return result;
       }

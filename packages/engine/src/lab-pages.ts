@@ -62,7 +62,7 @@ export function workspacePage(site: Site, entries: Entry[], content: string) {
     <h1>${html(site.label)}</h1><nav aria-label="Workspace">
     ${link(root + site.home, "Home")}${inbox}${link(root + "activity", "Activity")}
     ${site.operations.includes("save") ? link(root + "saved", "Saved") : ""}
-    ${site.section === "Mail" ? `<div class="toolbar"><form action="${root}compose/draft"><button id="compose-btn" gh="cm" ${bind("labCommit")}>Compose</button></form>
+    ${site.section === "Mail" ? `<div class="toolbar"><a class="pill" id="compose-btn" gh="cm" role="button" href="${root}compose/draft" ${bind("labCommit")}>Compose</a>
       <div class="nav-pills">${link(root + "drafts", "Drafts (" + drafts + ")")} ${link(root + "sent", "Sent")}</div></div>` : ""}
     ${site.section === "Ads" || site.id === "newswire" || site.id === "field-notes" ? link(root + "billing", "Billing", "labCharge") : ""}
     ${form(site, "access/expire", "Sign out", "labAccess")}</nav>
