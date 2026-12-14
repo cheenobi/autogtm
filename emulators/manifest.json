@@ -34,8 +34,13 @@
         "packages/engine/src/boards.ts",
         "packages/engine/src/vertical.ts"
       ],
-      "status": "unverified",
+      "status": "verified",
       "contractHash": "65b095a71578923d8d7828ab96f62718a315bac94d23dbce0dcaf4cdd396afaa",
+      "verifiedAt": "2026-12-14T18:26:03.893Z",
+      "verifiedEndpoints": [
+        "GET /posting-api/job-board/example"
+      ],
+      "capturesDir": "emulators/.shared/gtm/fixtures/captures/ashbyhq",
       "notes": "One anonymous jobs GET only. Refer to emulators/.shared/gtm/fixtures/board-evidence.json for the observed route and known gaps."
     },
     {
@@ -337,8 +342,13 @@
         "packages/engine/src/boards.ts",
         "packages/engine/src/vertical.ts"
       ],
-      "status": "unverified",
+      "status": "verified",
       "contractHash": "65b095a71578923d8d7828ab96f62718a315bac94d23dbce0dcaf4cdd396afaa",
+      "verifiedAt": "2026-12-14T18:26:02.962Z",
+      "verifiedEndpoints": [
+        "GET /v1/boards/open/jobs"
+      ],
+      "capturesDir": "emulators/.shared/gtm/fixtures/captures/greenhouse",
       "notes": "One anonymous jobs GET only. Refer to emulators/.shared/gtm/fixtures/board-evidence.json for the observed route and known gaps."
     },
     {
@@ -531,8 +541,13 @@
         "packages/engine/src/boards.ts",
         "packages/engine/src/vertical.ts"
       ],
-      "status": "unverified",
+      "status": "verified",
       "contractHash": "65b095a71578923d8d7828ab96f62718a315bac94d23dbce0dcaf4cdd396afaa",
+      "verifiedAt": "2026-12-14T18:26:03.465Z",
+      "verifiedEndpoints": [
+        "GET /v0/postings/example"
+      ],
+      "capturesDir": "emulators/.shared/gtm/fixtures/captures/lever",
       "notes": "One anonymous jobs GET only. Refer to emulators/.shared/gtm/fixtures/board-evidence.json for the observed route and known gaps."
     },
     {
