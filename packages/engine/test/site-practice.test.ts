@@ -215,6 +215,7 @@ async function practice(browser:Browser, run:string, site:Awaited<ReturnType<typ
       const search = page.getByRole("search");
       const input = search.locator(":is(input:not([type=hidden]),textarea)").and(search.getByLabel(label,{exact:true}));
       expect(await input.getAttribute("name")).toBe(field);
+      expect(await page.locator("a.cl-goto-post").count()).toBe(0);
       await input.fill("bicycle");
       expect((await step("search","Search",{[field]:"bicycle"})).query).toBe("bicycle");
       expect(await page.getByRole("status").innerText()).toBe("1 results for “bicycle”");

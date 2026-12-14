@@ -6,6 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createEmulatorControlClient } from "vibestack/emulate";
 import { afterEach, beforeEach, expect, it } from "vitest";
+import { greenhouseRevisions } from "../../../emulators/.shared/gtm/fixtures/provider-responses.ts";
 import { startBoardsEmulator } from "../src/boards-emulator.ts";
 import { discoverJobs } from "../src/boards.ts";
 import { Workspace } from "../src/engine.ts";
@@ -120,8 +121,7 @@ it("keeps an incomplete board on hold and records each changed fact, closure and
   const unavailable = await view(scan);
   expect(unavailable.summary).toMatchObject({ held: 2, removed: 0, closed: 0 });
   expect(JSON.stringify(unavailable)).not.toContain("hidden_detail");
-  const current = { id: 301, title: "Senior Documentation Engineer", absolute_url: take.url,
-    location: { name: "Remote" }, content: "Published job. Contact private@example.test." };
+  const current = greenhouseRevisions.promotion(take.url);
   const feed = (jobs: object[]) => control.armFault({ path, status: 200, body: { jobs, meta: { total: jobs.length } } });
   await feed([current]);
   const changed = await view(scan);
@@ -149,16 +149,9 @@ it("screens full descriptions before redaction, withholds prior selections and r
   const control = createEmulatorControlClient(server.origin);
   const feed = (jobs: object[]) => control.armFault({ path: "/v1/boards/example/jobs", status: 200,
     body: { jobs, meta: { total: jobs.length } } });
-  const listing = { id: 301, title: "Documentation Engineer", absolute_url: "https://careers.example/jobs/301" };
   const prior = await view({ ...initial, exclude: ["contract"] });
   const old = prior.employers[0].sources[0].openings[0];
-  const postings = [
-    { ...listing, content: "Contract only. Contact jobs@example.test." },
-    { ...listing, id: 302, absolute_url: "https://careers.example/jobs/302",
-      content: "Private excerpt. ".repeat(43) + "Contract only. Call 6123 4567." },
-    { ...listing, id: 303, absolute_url: "https://careers.example/jobs/303",
-      descriptionPlain: "Other wording.", descriptionHtml: "<p>Contract only.</p>" },
-  ];
+  const postings = greenhouseRevisions.contracts;
   await feed(postings);
   const changed = await view(scan);
   expect(changed.summary).toMatchObject({ current: 1, openings: 0, new: 0, changed: 2, removed: 0 });
@@ -175,7 +168,7 @@ it("screens full descriptions before redaction, withholds prior selections and r
   expect(saved.summary.openings).toBe(0);
   const stored = w.store.db.prepare("SELECT data FROM documents").all();
   expect(JSON.stringify([changed, saved, stored])).not.toMatch(/jobs@|6123|Private excerpt|Other wording|Contract only/u);
-  await feed([{ ...listing, content: "Build tutorials and test code samples." }]);
+  await feed([greenhouseRevisions.opening]);
   const eligible = await view(scan);
   expect(eligible.summary).toMatchObject({ current: 1, openings: 1, changed: 1 });
   expect(eligible.employers[0].sources[0].openings[0].fact).toContain("Build tutorials");
@@ -269,9 +262,7 @@ it("commits a single revision across concurrent readers and holds an unsafe list
   expect(refusal instanceof Error && refusal.message).toMatch(/Watch changed/);
   const first = await view(request);
   expect(first).toMatchObject({ revision: 1, eventCount: 5 });
-  await control.armFault({ path: "/v1/boards/example/jobs", status: 200, body: { jobs: [
-    { id: 301, title: "Engineer private@example.test", absolute_url: "https://careers.example/jobs/301" },
-  ], meta: { total: 1 } } });
+  await control.armFault({ path: "/v1/boards/example/jobs", status: 200, body: { jobs: [greenhouseRevisions.unsafe], meta: { total: 1 } } });
   const held = await view(scan);
   expect(held).toMatchObject({ revision: 2, eventCount: 5, changes: [], summary: { current: 2, openings: 3, held: 2, seen: 3 } });
   expect(held.employers[0].sources[0].last.errors).toContainEqual({ page: 1, field: "unsafe posting" });
