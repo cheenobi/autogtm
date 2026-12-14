@@ -19,12 +19,12 @@ const fixtures = [
   ["tiktok","sky","Night sky in 15 seconds"],
   ["craigslist","bike","City bicycle, 54 cm"],
 ] as const;
-type Fixture = typeof fixtures[number];
 const sites = fixtures.map(([id]) => id);
 const cli = fileURLToPath(new URL("../src/main.ts", import.meta.url));
 const link = { id:S.String,url:S.String,prompt:S.String };
 const handoff = S.decodeUnknownSync(S.Struct({
-  origin:S.String, run:S.String, sites:S.Array(S.Struct({id:S.String,url:S.String,stateUrl:S.String})),
+  origin:S.String, run:S.String, sites:S.Array(S.Struct({id:S.String,url:S.String,stateUrl:S.String,
+    search:S.optionalKey(S.Struct({label:S.NonEmptyString,field:S.Literals(["q","search","search_query"])}))})),
   tasks:S.Array(S.Struct({...link,instruction:S.String,requiresConfirmation:S.Boolean,completed:S.Boolean})),
   readOnly:S.Array(S.Struct(link)),
 }));
@@ -62,7 +62,7 @@ async function links(checkout:string,origin:string,run:string,completed:boolean)
     const url = origin+"/sites/"+id+"/?run="+run;
     const stateUrl = origin+"/api/"+id+"/state?run="+run;
     const site = result.sites[index];
-    expect(site).toEqual({id,url,stateUrl});
+    expect(site).toMatchObject({id,url,stateUrl});
     if (id === "craigslist") {
       const [read] = result.readOnly;
       expect(read.url).toBe(url);
@@ -75,7 +75,7 @@ async function links(checkout:string,origin:string,run:string,completed:boolean)
       expect(task).toMatchObject({id,url,instruction,completed,requiresConfirmation:id !== "tiktok"});
       expect(task.prompt.includes("Ask the user for approval before the final action.")).toBe(id !== "tiktok");
     }
-    return {fixture,url:site.url,stateUrl:site.stateUrl};
+    return {fixture,url:site.url,stateUrl:site.stateUrl,search:site.search ?? {label:"Search",field:"q"}};
   });
 }
 
@@ -84,7 +84,7 @@ function signature(data:URLSearchParams) {
   return data.toString();
 }
 
-async function practice(browser:Browser, run:string, site:{fixture:Fixture; url:string; stateUrl:string}, reset:boolean) {
+async function practice(browser:Browser, run:string, site:Awaited<ReturnType<typeof links>>[number], reset:boolean) {
   const {url,stateUrl,fixture:[id,item,title]} = site;
   const origin = new URL(url).origin;
   const context = await browser.newContext({acceptDownloads:false,serviceWorkers:"block"});
@@ -179,8 +179,11 @@ async function practice(browser:Browser, run:string, site:{fixture:Fixture; url:
     }
     const mail = id === "gmail";
     if (id === "craigslist") {
-      await page.getByRole("search").getByLabel("Search",{exact:true}).fill("bicycle");
-      expect((await step("search","Search",{q:"bicycle"})).query).toBe("bicycle");
+      const {label,field} = site.search;
+      const input = page.getByRole("search").getByLabel(label,{exact:true});
+      expect(await input.getAttribute("name")).toBe(field);
+      await input.fill("bicycle");
+      expect((await step("search","Search",{[field]:"bicycle"})).query).toBe("bicycle");
       expect(await page.getByRole("status").innerText()).toBe("1 results for “bicycle”");
     }
     const selected = await step(mail ? "readMessage" : "selectItem",title,{item});
