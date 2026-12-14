@@ -16,7 +16,7 @@ import { checkTracking } from "./analytics.ts";
 import { checkAsset } from "./assets.ts";
 import { devicePreflight, identity } from "./authority.ts";
 import { campaign } from "./campaign.ts";
-import { checkPermission, counted, day, excluded, isSuppressed, targetFor } from "./contacts.ts";
+import { checkPermission, counted, currentFit, day, excluded, isSuppressed, targetFor } from "./contacts.ts";
 import { mailReviews } from "./correspondence.ts";
 import { distributionEntries } from "./distribution.ts";
 import type { Workspace } from "./engine.ts";
@@ -324,7 +324,13 @@ function snapshot(w: Workspace, productId: string, query: ReturnType<typeof inpu
       add(!context.nextOn ? "invalid-date" : status === "held" ? "contact-busy" : "follow-up", id, next, context);
     }
     const reply = unresolved.get(id);
-    if (status === "none" && reply === undefined && row.fit.audience && row.fit.market) candidates.set(id, { row, index });
+    // spec/engine/index.md, "Unknown fit earns no credit and evidence comes before outreach"
+    const matched = currentFit(tables, productId, row, at);
+    if (!matched && reply === undefined && !pending.has(id) && (!row.fitReview || (row.fit.audience && row.fit.market))) {
+      add("fit-review", id, locate("contacts", "/" + index, { command: "contact-review",
+        fields: ["operation","id","adultConfirmed","fit","source"] }));
+    }
+    if (status === "none" && reply === undefined && matched) candidates.set(id, { row, index });
     if (reply !== undefined) add("reply", replies[reply].id, locate("status", "/replies/" + reply));
   }
   const jobs = new Map(posts.map((row,index) => [row.id, { index, status: row.status }]));
@@ -381,7 +387,7 @@ function snapshot(w: Workspace, productId: string, query: ReturnType<typeof inpu
       const contact = people.get(packet.contactId);
       if (!contact) return "route-held";
       try {
-        checkPermission(tables, productId, contact, packet.channel, packet.campaign, at);
+        checkPermission(tables, productId, contact, packet.channel, packet.campaign, at, packet);
         checkTracking(tables, packet, at);
         if (targetFor(contact, packet.channel) !== packet.target) return "route-held";
       } catch { return "route-held"; }

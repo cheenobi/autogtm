@@ -78,7 +78,7 @@ export function releaseSender(w: Workspace, productId: string, input: typeof rel
   const permission = tables.permissions.find(contactId);
   requireThat(permission?.contactId === contactId, "Commit the recipient consent review first");
   const now = w.now();
-  checkPermission(tables, productId, contact, "email", packet.campaign, now);
+  checkPermission(tables, productId, contact, "email", packet.campaign, now, packet);
   const settings = account.mail;
   requireThat(settings?.enabled && settings.configured, "Configure the sender with mail-verify");
   requireThat(freshObservation(settings.verifiedAt, now, day), "Repeat mail-verify. Sender verification lasts 24 hours");

@@ -1,9 +1,12 @@
 import { Schema as S } from "effect";
-import { aliasSuppressed, contactReview, eligiblePermission, freshObservation, eligibleLead, fitPoints, humanReply, mayOwn, permittedRoute, suppress, touchAllowed } from "../gen/engine.ts";
+import { aliasSuppressed, contactReview, eligiblePermission, employerCheckable, freshObservation, eligibleLead, fitCurrent, fitDecision, fitPoints, humanReply, mayOwn, messageFit, observedOrigin, permittedRoute, researchProvenance, researchRenewed, suppress, touchAllowed } from "../gen/engine.ts";
 import { craigslistOutboundAllowed, effectiveGmailDailyCap, canDispatchLocalGmail, shouldSuppressFromGmailPoll } from "../gen/engine__marketingPolicy.ts";
 import { classifyReply } from "./inbound.ts";
 import { fingerprint, parse, requireThat } from "./ledger.ts";
 import { id, label, permissionScope, prospect, replyInput, type Action, type Contact, type Tables } from "./records.ts";
+import { publicUrl, restrictedResearchHost } from "./research.ts";
+import { currentBrief, revisionHash } from "./revisions.ts";
+import { parseSource } from "./strategy.ts";
 
 export function links(value:string) {
   return value.normalize("NFKC").replaceAll(/\p{Cf}/gu, "").match(/(?:https?:\/\/|www\.|record:)[^\s<>"']+|(?<![@\w.-])(?:[\p{L}\p{N}-]+\.)+[\p{L}]{2,63}(?:\/[^\s<>"']*)?/giu) ?? [];
@@ -140,19 +143,26 @@ export function matchingContact(tables: Tables, profiles: Record<string, string>
   return tables.contacts.list().find(row => routes(row.profiles).some(key => keys.has(key)));
 }
 
+// spec/engine/index.md, "Import a reviewed list of professional contacts"
+export const employerDomain = /^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/iu;
+export const domainRules = (rules?: readonly string[]) =>
+  !!rules?.some(value => employerDomain.test(value.normalize("NFKC").trim().replace(/^@/u,"")));
+
 export function excluded(tables: Tables, productId:string,
   data:Pick<typeof prospect.Type, "company"|"name"|"profiles"> &
-    Partial<Pick<typeof prospect.Type,"segment"|"industry"|"title">> & {domain?:string}) {
+    Partial<Pick<Contact,"segment"|"industry"|"title"|"csvOrigin">> & {domain?:string}) {
   const { exclusions } = tables.products.get(productId).brief;
   if (!exclusions?.length) return false;
   const fold = (value:string) => value.trim().normalize("NFKC").toLowerCase();
-  const fields = [data.company, data.name, data.segment, data.industry, data.title, data.domain, ...Object.values(data.profiles)].map(v => v && fold(v));
+  const employer = data.csvOrigin ? data.csvOrigin.employerDomain : data.domain;
+  if (!employerCheckable(!!data.csvOrigin, !!employer, domainRules(exclusions))) return true;
+  const fields = [data.company, data.name, data.segment, data.industry, data.title, employer, ...Object.values(data.profiles)].map(v => v && fold(v));
   const domains = Object.values(data.profiles).flatMap(value => {
     if (address.test(value)) return [fold(value.split("@")[1])];
     const url = URL.parse(value);
     return url && /^https?:$/.test(url.protocol) ? [fold(url.hostname)] : [];
   });
-  if (data.domain) domains.push(fold(data.domain));
+  if (employer) domains.push(fold(employer));
   const linkedin = data.profiles.linkedin && linkedinSlug(data.profiles.linkedin);
   return exclusions.some(value => {
     const rule = fold(value);
@@ -192,8 +202,91 @@ export function addContact(tables: Tables, productId: string, input: unknown, at
   return tables.contacts.put(data.id, { ...data, score, stage: "research", cents: 0, updated: at }, at, "sourced");
 }
 
+// spec/engine/index.md, "Unknown fit earns no credit and evidence comes before outreach"
+export const fitClaim = "Private professional fit review. ";
+const fitRequest = S.Struct({
+  operation:S.Literal("fit"), id, adultConfirmed:S.Literal(true), fit:prospect.fields.fit,
+  source:S.Struct({ url:label, observedOn:label }), reviewer:S.optionalKey(label), preview:S.optionalKey(id),
+});
+
+function supportedFit(tables: Tables, key: string, sequence: number) {
+  const entry = tables.attestations.find(key);
+  if (!entry || !sequence || tables.evidenceSequence("attestation", key) !== sequence) return false;
+  if (entry.url.startsWith("record:")) return true;
+  const page = publicUrl(entry.url);
+  if (!page) return false;
+  const latest = tables.research.find(fingerprint(page.href));
+  if (!latest) return true;
+  const capture = tables.evidenceSequence("capture", fingerprint(latest));
+  return latest.usable && !latest.error && !latest.supersededBy && researchRenewed(capture, sequence) &&
+    observedOrigin(tables.mode.get("clock").simulated, latest.origin ?? "unknown") &&
+    researchProvenance(latest.origin ?? "unknown", latest.requestedUrl === (latest.redirectedFrom?.[0] ?? latest.url), latest.finalUrl === latest.url) &&
+    new Date(latest.at).toISOString().slice(0,10) <= entry.observedOn;
+}
+
+const freshFit = (observedOn: string, at: number) => freshObservation(Date.parse(observedOn), at, 30 * day);
+
+export function currentFit(tables: Tables, productId: string, row: Contact, at: number) {
+  const review = row.fitReview;
+  return fitCurrent(row.fit.audience, row.fit.market, !!review,
+    !!review && currentBrief(tables.products.get(productId),review.briefHash),
+    !!review && supportedFit(tables, review.evidence, review.sequence), !!review && freshFit(review.observedOn, at));
+}
+
+export function fitBinding(row?: Contact): Pick<Action["packet"], "fitHash"> {
+  return row?.fitReview ? { fitHash:row.fitReview.preview } : {};
+}
+
+// spec/engine/index.md, "Story: Qualify companies and introductions"
+function reviewFit(tables: Tables, productId: string, value: unknown, at: number) {
+  const { id:key, fit, source, reviewer, preview:expected } = parse(fitRequest, value);
+  requireThat(!!reviewer === !!expected, "Supply the exact fit preview and reviewer together");
+  const row = tables.contacts.get(key);
+  const { brief, revision, paused } = tables.products.get(productId);
+  const operating = !paused && !tables.control.find("lockdown")?.locked;
+  const eligible = !row.banned && !row.minor && !isSuppressed(tables,row.profiles) && !excluded(tables,productId,row);
+  requireThat(operating && eligible, "Paused, suppressed or restricted contact fit review");
+  requireThat(!fit.audience || !brief.audiences || brief.audiences.some(item => item.id === row.segment),
+    "Select a contact in a configured audience");
+  const { url, observedOn } = source;
+  checkSources([...row.sources,url],row.profiles);
+  const page = publicUrl(url);
+  requireThat((url.startsWith("record:") && brief.evidence?.includes(url)) ||
+    (page && !restrictedResearchHost(page.hostname) && !/[?#@]/u.test(url) && row.sources.includes(url)),
+  "Use this contact's public professional source or an approved brief record");
+  const briefHash = revisionHash(brief, revision);
+  const decision = fingerprint([productId, briefHash, tables.mode.get("clock").simulated, row,
+    tables.evidenceSequence("permission", key), fit, source]);
+  const support = (flag:boolean) => flag ? "supported" : "unconfirmed";
+  const claim = fitClaim + "Audience " + support(fit.audience) + ", market " + support(fit.market) +
+    ", stage " + support(fit.stage) + ", size " + support(fit.size) + ". Decision " + decision + ".";
+  const required = { ...source, claim };
+  parseSource({ id:"fit", ...required }, { recordRefs:brief.evidence });
+  requireThat(freshFit(observedOn, at), "Fit evidence must be from the last 30 UTC dates");
+  const evidence = fingerprint([url, observedOn, claim]);
+  const sequence = tables.evidenceSequence("attestation", evidence);
+  const supported = supportedFit(tables, evidence, sequence);
+  const pending = tables.actions.list().filter(action => action.packet.contactId === key &&
+    !["Confirmed","Cancelled"].includes(action.state.phase));
+  const inFlight = pending.some(action => counted(action));
+  const affected = pending.filter(action => action.packet.kind === "message");
+  const score = fitPoints(fit.audience, fit.market, fit.stage, fit.size, !!row.introduction, new Set(row.sources).size);
+  const canCommit = fitDecision(true, true, supported, operating, eligible, inFlight);
+  const preview = canCommit ? fingerprint({ decision, score, evidence, sequence,
+    affected:affected.map(action => [action.fingerprint,action.state.phase]) }) : null;
+  const result = { operation:"fit", preview, required, supported, inFlight, canCommit, heldMessages:affected.length,
+    previous:{fit:row.fit,score:row.score}, proposed:{fit,score}, permissionChanged:false };
+  if (!reviewer) return { ...result, committed:false };
+  requireThat(preview && fitDecision(expected === preview, !!reviewer, supported, operating, eligible, inFlight),
+    "Stale fit review, missing exact attestation or outstanding delivery");
+  const fitReview = { preview, reviewerHash:fingerprint(reviewer), at, briefHash, evidence, sequence, observedOn };
+  tables.contacts.put(key, { ...row, fit, score, fitReview, updated:at }, at, "operator reviewed professional fit");
+  return { ...result, committed:true };
+}
+
 // spec/engine/index.md, "Story: Qualify companies and introductions"
 export function reviewContact(tables: Tables, productId: string, input: unknown, at: number) {
+  if (input && typeof input === "object" && "operation" in input) return reviewFit(tables, productId, input, at);
   const { id:key, source, reviewer, preview:expected, profiles:extra, ...review } = parse(S.Struct({
     id, source:label, permission:label, basis:S.Literals(["business","intro","consent"]), introduction:S.optionalKey(label),
     profiles:S.optionalKey(prospect.fields.profiles), reviewer:S.optionalKey(label), preview:S.optionalKey(id),
@@ -205,7 +298,10 @@ export function reviewContact(tables: Tables, productId: string, input: unknown,
   requireThat(Object.entries(row.profiles).every(([name,value]) => profiles[name] === value), "Preserve existing routes");
   requireThat(!row.minor && !row.banned && !isSuppressed(tables,profiles), "Suppressed or restricted contact");
   checkSources([source, ...row.sources], profiles);
-  requireThat(!tables.control.find("lockdown")?.locked && !tables.products.get(productId).paused, "Review paused");
+  // spec/engine/index.md, "Keep professional research separate from permission"
+  const { brief, revision, paused } = tables.products.get(productId);
+  requireThat(!tables.control.find("lockdown")?.locked && !paused, "Review paused");
+  requireThat(!excluded(tables,productId,row), "Excluded by brief");
   const hashes = linkedKeys(tables, profiles);
   for (const other of tables.contacts.list()) {
     requireThat(other.id === key || !routes(other.profiles).some(route => hashes.has(route)), "Route belongs to another contact");
@@ -221,7 +317,7 @@ export function reviewContact(tables: Tables, productId: string, input: unknown,
     sources:[...new Set([...row.sources,source])],
   },at);
   requireThat(review.basis !== "intro" || review.introduction, "Review a current introduction");
-  const preview = fingerprint({ productId, row, data, score, pending });
+  const preview = fingerprint({ productId, briefHash:revisionHash(brief,revision), row, data, score, pending });
   if (!reviewer) return { preview, contact:data, pending, committed:false };
   requireThat(contactReview(expected === preview, !!reviewer, isSuppressed(tables,profiles), !!data.permission, pending),
     "Stale approval or outstanding contact action");
@@ -240,7 +336,9 @@ export function targetFor(contact: Contact, channel: string): string {
   return route;
 }
 
-export function checkPermission(tables: Tables, productId:string, contact: Contact, channel: string, campaign: string, at:number) {
+// spec/engine/index.md, "Unknown fit earns no credit and evidence comes before outreach"
+export function checkPermission(tables: Tables, productId:string, contact: Contact, channel: string, campaign: string, at:number,
+  packet?: Pick<Action["packet"], "kind"|"fitHash">) {
   checkSources(contact.sources, contact.profiles);
   const denied = excluded(tables,productId,contact);
   const approval = tables.permissions.find(contact.id);
@@ -254,6 +352,12 @@ export function checkPermission(tables: Tables, productId:string, contact: Conta
   const active = contact.basis !== "research" && !!contact.permission && (contact.scope?.expiresAt === undefined || contact.scope.expiresAt > at);
   requireThat(permittedRoute(match, purpose === undefined || purpose === campaign, active,
     channel === "sms" || channel === "whatsapp", contact.basis === "consent"), "Recipient lacks permission for this route and purpose");
+  if (packet?.kind === "message") {
+    if (contact.csvOrigin) requireThat(!contact.minor && !contact.banned && !isSuppressed(tables,contact.profiles),
+      "Suppressed or restricted contact");
+    requireThat(messageFit(!!contact.csvOrigin, !!contact.fitReview, packet.fitHash === contact.fitReview?.preview,
+      currentFit(tables, productId, contact, at)), "Contact fit missing, changed or expired. Review fit and prepare a new draft");
+  }
 }
 
 export function counted(row: Action) {
@@ -277,7 +381,7 @@ export function checkRecipient(tables: Tables, action: Action, at: number, used:
   const product = tables.products.get(packet.productId);
   const blocked = isSuppressed(tables, contact.profiles);
   const cold = contact.basis === "business";
-  checkPermission(tables,packet.productId,contact,packet.channel,packet.campaign,at);
+  checkPermission(tables,packet.productId,contact,packet.channel,packet.campaign,at,packet);
   requireThat(eligibleLead(contact.sources.length, contact.basis !== "research" && !!contact.permission,
     targetFor(contact, packet.channel) === packet.target,
     [...contact.sources, ...Object.values(contact.profiles), packet.source].some(restricted), blocked),

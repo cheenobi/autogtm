@@ -1,10 +1,10 @@
 // spec/engine/index.md, "Story: Publish social posts"
 import { Schema as S } from "effect";
-import { creatorTime, tiktokPublished, youtubePublished } from "../gen/engine.ts";
+import { creatorTime, creatorTimestampPresent, tiktokPublished, youtubePublished } from "../gen/engine.ts";
 import { fingerprint } from "./ledger.ts";
 import { pagePostId, postUri, readMetrics } from "./social-input.ts";
 import {
-  connect, graph, nodeId, numberId, ok, rehearsal, sameId, single, SocialFailure, tiktokId, verifyAccount,
+  connect, graph, nodeId, numberId, ok, rehearsal, sameId, single, SocialFailure, tiktokId, tiktokQuery, verifyAccount,
   videoId, youtubeVideo, type SocialClient,
 } from "./social-network.ts";
 import type { SocialMetrics, SocialMetricsInput, SocialTransport } from "./social-types.ts";
@@ -118,7 +118,7 @@ export async function readYouTube(
 
 async function measure(
   client:SocialClient, {channel,accountId,receipt}:SocialMetricsInput, id:string, privacy?:string, review?:UploadReview, local?:string,
-):Promise<SocialMetrics> {
+):Promise<SocialMetrics & {creationSecond?:number}> {
   const { request } = client;
   switch (channel) {
     case "x": {
@@ -167,7 +167,7 @@ async function measure(
       return { views: parseCount(stats.viewCount), likes: parseCount(stats.likeCount), comments: parseCount(stats.commentCount), shares: null };
     }
     case "tiktok": {
-      const result = await request(tiktok, "/v2/video/query/?fields=id,view_count,like_count,comment_count,share_count", {
+      const result = await request(tiktok, tiktokQuery, {
         filters: { video_ids: [id] },
       });
       const post = single(result.data.videos);
@@ -177,12 +177,12 @@ async function measure(
           (receipt.startsWith("inbox:") && "inbox:"+post.rehearsal_publish_id !== receipt))) {
           throw new Error("TikTok upload differs from the reviewed request");
         }
-        if ((local || post.create_time !== undefined) &&
-          !creatorTime(review.submittedAt,(post.create_time ?? 0)*1000,Date.now())) {
+        if (!creatorTimestampPresent(post.create_time !== undefined, review.submittedAt, (post.create_time ?? 0) * 1000, Date.now())) {
           throw new Error("Unexpected TikTok publication time");
         }
       }
-      return { views: post.view_count, likes: post.like_count, comments: post.comment_count, shares: post.share_count };
+      return { views: post.view_count, likes: post.like_count, comments: post.comment_count, shares: post.share_count,
+        ...(post.create_time !== undefined ? {creationSecond:post.create_time} : {}) };
     }
   }
 }
@@ -207,9 +207,9 @@ export async function publication(
     const receipt = lookup ? await auditReel(client, data.accountId, lookup, local,attempted) : photo ?
       S.decodeUnknownSync(numberId)(photo[2]) :
       data.channel === "tiktok" ? await publishedTikTokId(client, id) : id;
-    const result = await measure(client, data, receipt, privacy, upload, local);
+    const {creationSecond,...result} = await measure(client, data, receipt, privacy, upload, local);
     if (Object.values(result).every(value => value === null)) throw new Error("Missing metrics");
-    return { receipt, result };
+    return { receipt, result, ...(creationSecond !== undefined ? {creationSecond} : {}) };
   } catch (error) {
     if (error instanceof SocialFailure) throw error;
   }

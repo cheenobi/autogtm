@@ -273,6 +273,18 @@ For operator-supplied CSV data, inspect [the professional import contract](resou
 
 Live contact imports require a separate `contact-review` for each intended recipient, even when the import supplies a basis. Check the recorded source, route, campaign, expiry and permission, then confirm that exact preview. The next release rechecks exclusions and cooldowns across linked routes. A stop or report in a plausibly matched reply with extra recipients can block contact without counting as engagement.
 
+After `prospect-import`, run `contacts` privately to find the imported ID. All fit indicators start false. Use the `fitReview` example in the [professional import contract](resources/prospect-import.json) to set `operation` to `fit`, choose an existing professional source and its observation date, and include your adult confirmation. Set each of audience, market, stage and size only where the source supports it. Save the file privately.
+
+```sh
+pnpm -s gtm contact-review field-notes @fit.json
+pnpm -s gtm attest field-notes @fit-evidence.json
+pnpm -s gtm contact-review field-notes @fit.json
+```
+
+For the middle command, first check the preview. Copy its `required` claim into the evidence file and add the reviewer and supporting note. Inspect the second preview's score, `canCommit` and `heldMessages`. To save that exact decision, add the returned `preview` and your `reviewer` to your original `fit.json` and repeat the last command. Review permission separately. A fit review cannot grant access to a channel or person.
+
+Review fit again after a source refresh, attestation change, brief revision or 30 UTC calendar dates including the observation date. The contact keeps its last reviewed score for reference. Cancel an outdated message and review its replacement separately. Resolve any outstanding delivery first. A matched human reply still requires a valid conversation and permission.
+
 Search results expire after one day and matched profiles after 30 days. AutoGTM checks the employer and requested domain before reusing a match. Reopening the workspace, advancing simulation time and committing a new brief trigger cleanup. Review any reserved credits against Apollo even after a profile expires. Historical audit entries from older ledgers can contain the original provider key.
 
 `scope` on a contact or `contact-review` binds a permission to `channel` and optionally `campaign` and `expiresAt` in Unix milliseconds. The default is the reviewed email or the only available route. SMS and WhatsApp require consent. Adding a profile does not authorize that route. `mail-poll` checks nested Gmail replies against the original sent message. `mail-review` returns pending digests and reasons. Unresolved replies cannot count as matched responses. A pause allows read-only recovery on a healthy account.
@@ -500,7 +512,26 @@ Run `review-handoff PRODUCT '{"id":"POST","fingerprint":"HASH"}' --live` in a te
 
 If a Page Reel finish acknowledgement is lost, never resubmit. After the claim expires, use `social-metrics` and `page-reel-status` to inspect the original finishing attempt. Only a positive matching readback and an independent inspection on the same Page permit `page-reel-attest`. Supply `id`, `fingerprint`, `pageId`, `videoId`, `createdAt`, `pendingReceipt`, `published:true` and a `reviewer` alias. Copy identity and time fields exactly from that attempt. The resulting `local-page-reel:` receipt records human confirmation, consumes one attempt and supplies no provider measurement. Creator insight imports require a verified provider publication. If a read lacks a caption or other required evidence, keep the attempt pending and read again. Conflicting identity stays on hold. Fresh request deadlines are capped by the original reservation.
 
-TikTok and YouTube recovery uses the original saved upload identity. A bare ID or an operator assertion cannot confirm either post. Finish in TikTok's creator inbox, then reconcile the exact request to a single public video. For YouTube, wait for the matching processed upload in the approved channel with its exact public or unlisted visibility. Recovery reads the original publication without repeating the upload.
+When an Instagram Reel first reports IN_PROGRESS, check the original account and use `social-metrics PRODUCT '{"id":"open-reel"}'` to read its status. A later FINISHED response indicates processed media. It does not prove publication. Only an action that explicitly offers `continue-reel` can proceed this way. Review the approved public Reel and rights using `action PRODUCT '{"id":"open-reel"}'`. Confirm that nobody has already published it. Use the same workspace, product, publisher, rehearsal instance where applicable, and original MP4. Use this only during the UTC day of reservation while the container is under 24 hours old. Device-bound accounts require the current original lease and a new, recent reading after the upload.
+
+For example, on a rehearsal ledger with an outstanding delayed upload, create a private file from the exact action before reviewing it. Substitute the real product, action ID and local media path in your workspace. Never guess a container or use an ID from another release.
+
+```sh
+umask 077
+pnpm -s gtm action field-notes '{"id":"open-reel"}' | jq -e '
+  select(.state.phase=="Uncertain" and .providerStage=="upload" and .packet.channel=="instagram" and
+    .packet.videoUrl and (.pendingReceipt|test("^container:[1-9][0-9]*$"))) |
+  {id:.packet.id, fingerprint, containerId:(.pendingReceipt|split(":")[1]), assetHash:.packet.assetHash,
+   path:"release.mp4", reviewer:"Studio owner", intent:"rehearse"}
+' > reel-review.json
+pnpm -s gtm continue-reel field-notes @reel-review.json
+```
+
+Use a new private file. If the device is leased, include its current reading privately. For an authorized live release, use the live ledger and --live consistently, set intent to publish, and review the exact account, container, public caption, rights and asset in the terminal. Decline if anything changed. The original delivery approval, authenticated account, approved file and public URL must still match. Rehearsals never fetch public media.
+
+Once publishing begins, do not issue the command again. An uncertain response still consumes the only publish attempt. Check the provider account independently. Wait for a remaining execution lease to expire, then use `social-metrics` with only the action id for an acknowledged candidate. If the media ID was lost, have the owner independently match the public Reel to the approved MP4. Prepare a private file containing `id`, `postId` (the public media ID), `fingerprint` and `reviewer`. Run `social-metrics PRODUCT @receipt.json`. If the provider cannot link that publication to the container, include `assetHash` from the approved MP4 only after the owner verifies that exact video on the original account. The ledger records the owner’s attestation separately. A similar caption, a close timestamp or a matching account alone cannot link two uploads. Never replace the container or treat an upload as a post. Legacy holds, inaccessible or failed status, already published media and other unresolved evidence cannot authorize this workflow.
+
+TikTok and YouTube recovery uses the original saved upload identity. A bare ID or an operator assertion cannot confirm either post. Verify the [TikTok video timestamp](https://developers.tiktok.com/doc/tiktok-api-v2-video-object/) during recovery. Missing timestamps and times outside the submission window stay on hold. Finish in TikTok's creator inbox, then reconcile the exact request to a single public video. Later refreshes recheck the original request against that video ID and creation time. A second result or a changed timestamp leaves prior measurements intact. For YouTube, wait for the matching processed upload in the approved channel with its exact public or unlisted visibility. Recovery reads the original publication without repeating the upload.
 
 For live automatic publication, use `intent:"publish"` and provide `path` for media. Uploads are capped at 16 MiB for video and 8 MiB for JPEG. Instagram needs an immutable HTTPS URL under `AUTOGTM_SOCIAL_INSTAGRAM_MEDIA_ORIGIN`, named with the asset SHA-256 and a .jpg or .jpeg suffix for `imageUrl`, or .mp4 for `videoUrl`. Provide exactly one. The engine rechecks the hosted bytes before publication. Confirm credentials, current service eligibility, account rights, provider charges, platform policies and recipient permission before any live use. Social tokens are supplied through `AUTOGTM_SOCIAL_<CHANNEL>_TOKEN`. Use `social-examples` for fixture account formats only.
 

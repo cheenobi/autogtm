@@ -14,6 +14,7 @@ import { conversations } from "../src/conversations.ts";
 import { deliver, finishUpload, syncSocial } from "../src/delivery.ts";
 import { Workspace } from "../src/engine.ts";
 import { startOrganic } from "../src/organic.ts";
+import { continueReel } from "../src/social-continuation.ts";
 import { pinsExample } from "../src/pins.ts";
 import { linkedinExample } from "../src/professional.ts";
 import { publishSocial, socialExamples, startSocialEmulator, xVideoExample } from "../src/social.ts";
@@ -367,7 +368,7 @@ test("retains only the TikTok inbox ID when initialization omits the upload addr
 });
 
 // spec/engine/index.md, "YouTube and TikTok publications are confirmed by exact provider status"
-test.each(["wrong-request","wrong-bytes","stale","ambiguous"])("refuses a %s TikTok post after inbox completion",async scenario => {
+test.each(["wrong-request","wrong-bytes","stale","missing-time","future-time","ambiguous"])("refuses a %s TikTok post after inbox completion",async scenario => {
   const {primary,service,send,tables} = await setup("tiktok",{upload:scenario});
   const {action} = await send();
   if (!action.pendingReceipt) throw new Error("Missing TikTok inbox ID");
@@ -523,4 +524,228 @@ test.each(["youtube","tiktok"] as const)("device-bound %s creator completion rec
   await expect(finishUpload(primary,product,{...release,reading:current})).resolves.toMatchObject({views:83});
   expect(tables.actions.get(release.id).state).toEqual({phase:"Confirmed",attempts:1});
   expect(tables.devices.get(account.id).used).toBe(1);
+});
+
+// spec/engine/index.md, "A publication recovers only on an exact provider readback"
+async function processingReel(scenario = "ready-later", device = false) {
+  const context = await setup("instagram",{instagram:scenario,device});
+  const {primary,run,account,args,service} = context;
+  const day = 86_400_000;
+  run("advance",{milliseconds:(day + day/2 - primary.now()%day)%day});
+  const lease = {id:account.id,worker:"desk",seconds:300,battery:55,temperature:22,online:true,voip:false};
+  const reading = device ? {worker:lease.worker,battery:55,temperature:22,online:true,observed:primary.now(),
+    token:S.decodeUnknownSync(S.Struct({token:S.String}))(run("lease",lease)).token} : undefined;
+  const writes:string[] = [];
+  observe(service.origin,route => { if (route.startsWith("POST ")) writes.push(route); });
+  const {action} = await deliver(primary,product,{...args,...(reading ? {reading} : {})},{social:service});
+  const input = {...args,containerId:"100001",assetHash:xVideoExample.assetHash,reviewer:"Studio owner"};
+  return {...context,input,action,writes,reading};
+}
+
+// spec/engine/index.md, "A publication recovers only on an exact provider readback"
+test.each(["identity-limited","identity-changed"])("holds an Instagram continuation after %s and separates throttling from takeover",async scenario => {
+  const {primary,service,tables,action,input,writes,account} = await processingReel(scenario);
+  await expect(continueReel(primary,product,input,service)).rejects.toThrow(scenario === "identity-limited" ? /rate limit/ : /differs/);
+  expect(tables.accounts.get(account.id).takeover).toBe(scenario === "identity-changed");
+  expect(tables.actions.get(release.id)).toEqual(action);
+  expect(writes).toEqual(["POST /v27.0/"+account.providerId+"/media"]);
+});
+
+// spec/engine/index.md, "A publication recovers only on an exact provider readback"
+test("a rate limit on Reel publication consumes the only attempt and preserves the provider refusal",async () => {
+  const {primary,service,tables,input,writes,account} = await processingReel("publish-limited");
+  const held = await continueReel(primary,product,input,service);
+  expect(held.state.phase).toBe("Uncertain");
+  expect(held.result).toContain("rate limit");
+  expect(held.providerStage).toBe("publishing");
+  await expect(continueReel(primary,product,input,service)).rejects.toThrow();
+  expect(tables.accounts.get(account.id).takeover).toBe(false);
+  expect(writes).toEqual(["POST /v27.0/"+account.providerId+"/media","POST /v27.0/"+account.providerId+"/media_publish"]);
+});
+
+// spec/engine/index.md, "A publication recovers only on an exact provider readback"
+test("a finished Reel needs a separate exact owner decision and concurrent continuations publish only once",async () => {
+  const {primary,operator,service,tables,action,input,writes,account,change} = await processingReel();
+  expect(action).toMatchObject({state:{phase:"Uncertain",attempts:1},pendingReceipt:"container:100001",providerStage:"upload"});
+  expect(action.result).toContain("continue-reel");
+  await expect(syncSocial(primary,product,release,service)).rejects.toThrow("finished processing");
+  expect(writes).toEqual(["POST /v27.0/"+account.providerId+"/media"]);
+  expect(tables.actions.get(release.id)).toEqual(action);
+  const race = await Promise.allSettled([primary,operator].map(w => continueReel(w,product,input,service)));
+  expect(race.filter(result => result.status === "fulfilled")).toHaveLength(1);
+  const post = tables.actions.get(release.id);
+  expect(post).toMatchObject({state:{phase:"Confirmed",attempts:1},receipt:"100002",confirmation:"provider",
+    reservedAt:action.reservedAt,reviewedBy:action.reviewedBy,fingerprint:action.fingerprint});
+  expect(post.pendingReceipt).toBeUndefined();
+  expect(post.flight).toBeUndefined();
+  await expect(continueReel(primary,product,input,service)).rejects.toThrow();
+  change("lockdown",stop);
+  await expect(syncSocial(operator,product,release,service)).resolves.toMatchObject({views:83});
+  expect(tables.samples.list()).toHaveLength(1);
+  expect(writes).toEqual(["POST /v27.0/"+account.providerId+"/media","POST /v27.0/"+account.providerId+"/media_publish"]);
+});
+
+// spec/engine/index.md, "A publication recovers only on an exact provider readback"
+test("a crash at the continued Reel acknowledgement leaves an irreversible publish intent for independent recovery",async () => {
+  const {primary,operator,service,disconnect,change,input,writes,account} = await processingReel();
+  const tables = operator.tables(product);
+  const verify = interrupt(service.origin,"POST /v27.0/"+account.providerId+"/media_publish",disconnect);
+  await expect(continueReel(primary,product,input,service)).rejects.toThrow();
+  verify();
+  const row = tables.actions.get(release.id);
+  expect(row).toMatchObject({state:{phase:"Uncertain",attempts:1},providerStage:"publishing",pendingReceipt:"container:100001"});
+  expect(row.flight).toBeDefined();
+  expect(row.receipt).toBeUndefined();
+  const proof = {...release,fingerprint:input.fingerprint,postId:"100002",reviewer:input.reviewer};
+  await expect(syncSocial(operator,product,proof,service)).rejects.toThrow();
+  expect(tables.actions.get(release.id)).toEqual(row);
+  change("advance",{milliseconds:600001});
+  await expect(continueReel(operator,product,input,service)).rejects.toThrow();
+  await expect(syncSocial(operator,product,release,service)).rejects.toThrow("published media ID");
+  await expect(syncSocial(operator,product,{...proof,postId:"100003"},service)).rejects.toThrow();
+  await expect(syncSocial(operator,product,proof,service)).resolves.toMatchObject({views:83});
+  expect(tables.actions.get(release.id)).toMatchObject({state:{phase:"Confirmed",attempts:1},receipt:"100002",confirmation:"provider"});
+  expect(writes).toHaveLength(2);
+  verify();
+});
+
+// spec/engine/index.md, "A publication recovers only on an exact provider readback"
+test.each(["pending","expired","status-offline","published","ambiguous","partial"])(
+  "cannot continue a %s Reel without both processing evidence and a new FINISHED check",async scenario => {
+    const {primary,service,action,input,tables,writes} = await processingReel(scenario);
+    const sent = [...writes];
+    await expect(continueReel(primary,product,input,service)).rejects.toThrow();
+    expect(tables.actions.get(release.id)).toEqual(action);
+    expect(writes).toEqual(sent);
+  },
+);
+
+// spec/engine/index.md, "A publication recovers only on an exact provider readback"
+test("rejects mismatched Reel approval, media, reservation day and rehearsal instance before any publish",async () => {
+  const {primary,service,tables,input,writes,action,change} = await processingReel();
+  const other = await startSocialEmulator();
+  onTestFinished(other.close);
+  await expect(continueReel(primary,product,input,other)).rejects.toThrow("original rehearsal");
+  for (const wrong of [{intent:"publish"},{containerId:"100002"},{assetHash:"a".repeat(64)},{fingerprint:"changed"},{reviewer:""}]) {
+    await expect(continueReel(primary,product,{...input,...wrong},service)).rejects.toThrow();
+  }
+  const {path} = S.decodeUnknownSync(S.Struct({path:S.String}))(input);
+  const bytes = Buffer.from(xVideoExample.videoBase64,"base64");
+  writeFileSync(path,Buffer.concat([bytes,Buffer.from("edited")]));
+  await expect(continueReel(primary,product,input,service)).rejects.toThrow("approved file");
+  writeFileSync(path,bytes);
+  change("advance",{milliseconds:43_201_000});
+  await expect(continueReel(primary,product,input,service)).rejects.toThrow("reservation day");
+  expect(tables.actions.get(release.id)).toEqual(action);
+  expect(writes).toHaveLength(1);
+});
+
+// spec/engine/index.md, "Story: Freeze and isolate products"
+test.each(["lockdown","resume","challenge","risk","revoke"])("interrupts Reel continuation at the final status read on %s",async event => {
+  const {primary,account,service,action,input,change,tables} = await processingReel();
+  const verify = interrupt(service.origin,"GET /v27.0/100001",() => {
+    if (event === "lockdown") change("lockdown",stop);
+    if (event === "resume") { change("pause",reason); change("resume",reason); }
+    if (event === "challenge") change("challenge",{id:account.id,evidence:"Owner reviewing account"});
+    if (event === "risk") change("account",{...account,risk:50});
+    if (event === "revoke") change("asset-review",{id:"creative",stage:"VideoQa",qaApproved:false,evidence:"Rights changed"});
+  });
+  await expect(continueReel(primary,product,input,service)).rejects.toThrow();
+  verify();
+  expect(tables.actions.get(release.id)).toEqual(action);
+});
+
+// spec/engine/index.md, "Story: Lease a healthy account"
+test("continuing a device Reel needs the same lease and fresh telemetry without taking another slot",async () => {
+  const {primary,service,input,reading,writes,tables,account,change} = await processingReel("ready-later",true);
+  change("advance",{milliseconds:35000});
+  await expect(continueReel(primary,product,input,service)).rejects.toThrow();
+  await expect(continueReel(primary,product,{...input,reading},service)).rejects.toThrow();
+  const fresh = {...reading,observed:primary.now()};
+  await expect(continueReel(primary,product,{...input,reading:{...fresh,token:"wrong"}},service)).rejects.toThrow();
+  expect(writes).toHaveLength(1);
+  await expect(continueReel(primary,product,{...input,reading:fresh},service)).resolves.toMatchObject({receipt:"100002"});
+  expect(tables.devices.get(account.id).used).toBe(1);
+  expect(writes).toHaveLength(2);
+});
+
+// spec/engine/index.md, "Story: Lease a healthy account"
+test("a current reading cannot revive a device after its original Reel lease expires",async () => {
+  const {primary,service,input,reading,writes,account,change} = await processingReel("ready-later",true);
+  change("advance",{milliseconds:300001});
+  const fresh = {...reading,observed:primary.now()};
+  await expect(continueReel(primary,product,{...input,reading:fresh},service)).rejects.toThrow();
+  expect(() => change("lease",{id:account.id,worker:"desk",seconds:300,battery:55,temperature:22,online:true,voip:false})).toThrow("busy device");
+  expect(writes).toHaveLength(1);
+});
+
+// spec/engine/index.md, "YouTube and TikTok publications are confirmed by exact provider status"
+test.each(["changed-time","later-ambiguous","pending"])("checks the original TikTok association after reopening a %s upload",async scenario => {
+  const {primary,file,disconnect,service,send,tables} = await setup("tiktok",{upload:scenario});
+  const {action} = await send();
+  if (!action.pendingReceipt) throw new Error("Missing inbox checkpoint");
+  const publication = await creatorPublish(service.origin,"tiktok",action.pendingReceipt);
+  await expect(syncSocial(primary,product,release,service)).resolves.toMatchObject({views:83});
+  const first = tables.creatorReleases.get(release.id);
+  expect(first).toMatchObject({inbox:action.pendingReceipt,publication,packetHash:action.fingerprint});
+  expect(first.created).toBeGreaterThan(0);
+  const measurements = tables.samples.list();
+  disconnect();
+  const next = new Workspace(file);
+  onTestFinished(() => next.close());
+  next.run(product,"advance",{milliseconds:5000});
+  const saved = next.tables(product);
+  const calls:string[] = [];
+  observe(service.origin,path => calls.push(path));
+  const refresh = syncSocial(next,product,release,service);
+  if (scenario === "pending") {
+    await expect(refresh).resolves.toMatchObject({views:83});
+    expect(saved.samples.list()).toHaveLength(measurements.length+1);
+  } else {
+    await expect(refresh).rejects.toThrow(scenario === "changed-time" ? "creation time changed" : "single public");
+    expect(saved.samples.list()).toEqual(measurements);
+  }
+  expect(saved.creatorReleases.get(release.id)).toEqual(first);
+  expect(saved.actions.get(release.id).receipt).toBe(publication);
+  expect(calls.filter(path => path.startsWith("POST "))).toEqual(scenario === "later-ambiguous" ?
+    ["POST /v2/post/publish/status/fetch/"] : ["POST /v2/post/publish/status/fetch/","POST /v2/video/query/"]);
+});
+
+// spec/engine/index.md, "A publication recovers only on an exact provider readback"
+test("distinguishes an owner-attested Reel from a provider-linked media ID after a lost acknowledgement",async () => {
+  const {primary,send,service,args,tables} = await setup("instagram",{instagram:"unlinked"});
+  const {action} = await send();
+  expect(action.providerStage).toBe("publishing");
+  const approval = {...release,postId:"100002",reviewer:"Studio owner",fingerprint:args.fingerprint};
+  const calls:string[] = [];
+  observe(service.origin,path => calls.push(path));
+  await expect(syncSocial(primary,product,approval,service)).rejects.toThrow("No verified Reel link");
+  await expect(syncSocial(primary,product,{...approval,assetHash:"0".repeat(64)},service)).rejects.toThrow();
+  expect(tables.actions.get(release.id)).toEqual(action);
+  expect(tables.samples.list()).toHaveLength(0);
+  const assetHash = xVideoExample.assetHash;
+  await expect(syncSocial(primary,product,{...approval,assetHash},service)).resolves.toMatchObject({views:83});
+  expect(tables.actions.get(release.id)).toMatchObject({receipt:"100002",state:{phase:"Confirmed",attempts:1},
+    confirmation:"operator",mediaAttestation:{assetHash,reviewer:approval.reviewer}});
+  expect(calls.filter(path => !path.startsWith("GET "))).toEqual([]);
+});
+
+// spec/engine/index.md, "Story: Lease a healthy account"
+test("an optional lease invalidated before the initial status read finishes cannot disappear from Reel evidence",async () => {
+  const {primary,run,change,args,account,service,tables} = await setup("instagram",{instagram:"ready-later"});
+  const lease = {id:account.id,worker:"desk",seconds:300,battery:55,temperature:22,online:true,voip:false};
+  const {token} = S.decodeUnknownSync(S.Struct({token:S.String}))(run("lease",lease));
+  const reading = {worker:lease.worker,token,battery:55,temperature:22,online:true,observed:primary.now()};
+  const verify = interrupt(service.origin,"GET /v27.0/100001",() => {
+    change("challenge",{id:account.id,evidence:"Check owner access"});
+    change("resolve",{id:account.id,evidence:"Owner reviewed the login"});
+  });
+  const {action} = await deliver(primary,product,{...args,reading},{social:service});
+  expect(action).toMatchObject({state:{phase:"Uncertain"},pendingReceipt:"container:100001"});
+  expect(tables.devices.get(account.id).expires).toBe(0);
+  const selection = {...args,containerId:"100001",assetHash:xVideoExample.assetHash,reviewer:"Studio owner"};
+  await expect(continueReel(primary,product,selection,service)).rejects.toThrow();
+  await expect(continueReel(primary,product,{...selection,reading},service)).rejects.toThrow();
+  expect(tables.actions.get(release.id)).toEqual(action);
+  verify();
 });

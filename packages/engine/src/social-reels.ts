@@ -1,6 +1,7 @@
 // spec/engine/index.md, "Story: Publish social posts"
 import { createHash } from "node:crypto";
 import { Schema as S } from "effect";
+import { reelLinked } from "../gen/engine.ts";
 import { graph, nodeId, numberId, sameId, SocialChallenge, SocialFailure, type SocialClient } from "./social-network.ts";
 
 export const instagramContainer = S.Struct({
@@ -12,6 +13,7 @@ export const reelAck = S.Struct({
 });
 export const captionDigest = (caption: string) => createHash("sha256").update(caption).digest("hex");
 const review = S.Struct({
+  association: S.optionalKey(S.Struct({acknowledged:S.String, attested:S.Boolean})),
   caption: S.NonEmptyString.check(S.isTrimmed(), S.isMaxLength(2200)),
   submittedAt: S.Int.check(S.isGreaterThan(0), S.isLessThanOrEqualTo(Number.MAX_SAFE_INTEGER)),
 });
@@ -40,7 +42,7 @@ export async function inspectContainer(client:SocialClient, id:string, mediaId?:
   if (current.status_code === "PUBLISHED") {
     if (mediaId) {
       if (current.rehearsal_media_id) sameId(mediaId,current.rehearsal_media_id);
-      return;
+      return current.rehearsal_media_id;
     }
     throw new InstagramHold("The Instagram container is published. Recover the exact published media ID from the owner account. For a missing Reel ID, run social-metrics with postId, fingerprint and reviewer. Do not resubmit.");
   }
@@ -59,7 +61,13 @@ export function readReelReceipt(receipt: string, expected: ReelReview) {
 
 export async function auditReel(client: SocialClient, owner: string, lookup: ReturnType<typeof readReelReceipt>, local?: string, attempted?:boolean) {
   const { containerId, mediaId, caption, submittedAt } = lookup;
-  if (containerId) await inspectContainer(client,containerId,mediaId,attempted);
+  if (containerId) {
+    const linked = await inspectContainer(client,containerId,mediaId,attempted);
+    const association = lookup.association;
+    if (association && !reelLinked(association.acknowledged,linked ?? "",mediaId ?? "",!!local,association.attested)) {
+      throw new InstagramHold("No verified Reel link. Have the owner check the actual video and attest to the reviewed assetHash.");
+    }
+  }
   if (!mediaId || mediaId === owner) throw new Error("Missing a distinct Instagram media ID");
   const fields = "id,owner,media_type,media_product_type,is_shared_to_feed,caption,timestamp";
   const path = graph + mediaId + "?fields=" + fields;

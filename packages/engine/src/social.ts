@@ -34,6 +34,29 @@ const status = S.Struct({ id: numberId, account: nodeId, visibility: S.Literal("
 const record = S.Struct({ uri: S.NonEmptyString, cid: S.String.check(S.isPattern(/^b[a-z2-7]{20,100}$/)) });
 type Submission = ReturnType<typeof readPublish>;
 
+export async function publishInstagram(
+  client:SocialClient, accountId:string, containerId:string, pending:{receipt?:string},
+  review?:{caption:string; submittedAt:number}, local?:string,
+):Promise<SocialOutcome> {
+  const result = await client.request(S.Unknown, graph + accountId + "/media_publish", { creation_id: containerId });
+  const post = review ? S.decodeUnknownSync(reelAck, { onExcessProperty: "error" })(result)
+    : S.decodeUnknownSync(nodeId)(result);
+  if (post.id === containerId || post.id === accountId) throw new Error("Not a distinct media ID");
+  pending.receipt = "container:" + containerId + ":media:" + post.id;
+  client.checkpoint(pending.receipt,"candidate");
+  if (review) {
+    if ("config_issue" in post || "caption_add_on_attachment_status" in post) {
+      return { state: "uncertain", ...pending, text: "Instagram reported a partial publication. Review the returned media ID." };
+    }
+    try {
+      await auditReel(client, accountId, readReelReceipt(post.id, review), local);
+    } catch {
+      return { state: "uncertain", ...pending, text: "Unverified Reel. Recheck the returned media ID before reconciliation." };
+    }
+  }
+  return confirmed(post.id);
+}
+
 async function submit(client: SocialClient, data: Submission, pending: { receipt?: string }, local?:string): Promise<SocialOutcome> {
   const { accountId } = data;
   const { request } = client;
@@ -69,26 +92,12 @@ async function submit(client: SocialClient, data: Submission, pending: { receipt
       if (check.status_code !== "FINISHED") {
         const detail = check.status_code === "PUBLISHED" ? "Instagram reports a published container. Identify its media ID." :
           "Instagram is still processing this container. Recheck status later.";
-        return { state:"takeover", ...pending, text:detail+" No publication attempted by this action." };
+        const waiting = check.status_code === "IN_PROGRESS" && "videoUrl" in data && !check.rehearsal_media_id;
+        return { state:"takeover", ...pending, text:detail+" No publication attempted by this action.",
+          ...(waiting ? {processingReel:true as const} : {}) };
       }
       client.checkpoint(pending.receipt,"publishing");
-      const result = await request(S.Unknown, graph + accountId + "/media_publish", { creation_id: draft.id });
-      const post = "videoUrl" in data ? S.decodeUnknownSync(reelAck, { onExcessProperty: "error" })(result)
-        : S.decodeUnknownSync(nodeId)(result);
-      if (post.id === draft.id || post.id === accountId) throw new Error("Not a distinct media ID");
-      pending.receipt += ":media:" + post.id;
-      client.checkpoint(pending.receipt,"candidate");
-      if ("videoUrl" in data) {
-        if ("config_issue" in post || "caption_add_on_attachment_status" in post) {
-          return { state: "uncertain", ...pending, text: "Instagram reported a partial publication. Review the returned media ID." };
-        }
-        try {
-          await auditReel(client, accountId, readReelReceipt(post.id, { caption: data.text, submittedAt }));
-        } catch {
-          return { state: "uncertain", ...pending, text: "Unverified Reel. Recheck the returned media ID before reconciliation." };
-        }
-      }
-      return confirmed(post.id);
+      return publishInstagram(client,accountId,draft.id,pending,"videoUrl" in data ? { caption:data.text,submittedAt } : undefined);
     }
     case "mastodon": {
       const post = await request(status, "/api/v1/statuses", { status: data.text, visibility: "public" });

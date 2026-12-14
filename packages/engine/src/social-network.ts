@@ -24,6 +24,7 @@ const uploads = {
 };
 
 export const graph = "/v27.0/";
+export const tiktokQuery = "/v2/video/query/?fields=id,view_count,like_count,comment_count,share_count,create_time";
 export const tiktokId = S.String.check(S.isMaxLength(64), S.isPattern(/^v_inbox_file~[A-Za-z0-9._~-]+$/));
 export const nodeId = S.Struct({ id: numberId });
 export const ok = S.Struct({ code: S.Literal("ok") });
@@ -124,7 +125,7 @@ async function send(session: Session, url: string, init: Request, authenticated 
   });
   const read = !init.method || (session.channel === "tiktok" && init.method === "POST" &&
     (url === session.origin + "/v2/post/publish/status/fetch/" ||
-      url === session.origin + "/v2/video/query/?fields=id,view_count,like_count,comment_count,share_count"));
+      url === session.origin + tiktokQuery));
   const response = await (read ? start() : SocialFlight.write(session.local,session.flight,start));
   const status = response.statusCode ?? 0;
   if (status === 200 || status === 201) return response;

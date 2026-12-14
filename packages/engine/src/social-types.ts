@@ -26,6 +26,7 @@ export interface SocialTransport {
 export interface SocialOutcome {
   state: "confirmed" | "uncertain" | "rejected" | "takeover";
   receipt?: string;
+  processingReel?: true;
   text: string;
 }
 

@@ -898,11 +898,64 @@ pure def lawNoCraigslistLead(sources: int, hasBasis: bool, hasProfile: bool): bo
   not(eligibleLead(sources, hasBasis, hasProfile, true, false))
 ```
 
+Imported professional contacts start with unknown fit. In a separate
+contact-review, compare the current audience, market, stage and size
+against an existing public source or a record in the approved brief.
+Keep unknown dimensions false. Require an adult confirmation, a dated
+operator attestation to this exact proposal and an exact reviewed preview.
+Recheck scope, source, restrictions and workspace state. Hold changes during
+any unresolved delivery. Recompute the score without adding sources or
+editing identity, permissions, introduction or routes. A review may lower fit.
+Each decision binds the prior row and brief revision. Evidence expires at
+the start of the 31st UTC calendar date, counting the observation date as
+day one. A saved source capture must be usable, dated no later than the
+observation and older than the attestation in the ledger. A refreshed
+capture, replaced attestation or revised brief requires fresh review.
+Keep fit attestations out of agent evidence and advertising claims.
+Every imported professional contact requires a reviewed fit decision before
+the first outreach message, even after a separate permission review. For
+any reviewed fit, require current audience and market support to prepare,
+approve or release a new outreach message. Bind the decision in the packet.
+A later positive review cannot restore a stale approval. This review never
+unlocks delivery, replies or any consent on its own.
+
+```quint
+pure def fitDecision(exact: bool, reviewed: bool, supported: bool, operating: bool, eligible: bool, inFlight: bool): bool =
+  exact and reviewed and supported and operating and eligible and not(inFlight)
+
+pure def fitCurrent(audience: bool, market: bool, hasReview: bool, sameBrief: bool, unchanged: bool, fresh: bool): bool =
+  audience and market and (not(hasReview) or (sameBrief and unchanged and fresh))
+
+pure def fitBound(hasReview: bool, sameDecision: bool, ready: bool): bool =
+  sameDecision and (not(hasReview) or ready)
+
+pure def lawFitRequiresReview(exact: bool, reviewed: bool, supported: bool, operating: bool, eligible: bool, inFlight: bool): bool =
+  fitDecision(exact, reviewed, supported, operating, eligible, inFlight) implies
+    (exact and reviewed and supported and operating and eligible and not(inFlight))
+
+pure def lawReviewedFitExpires(audience: bool, market: bool, sameBrief: bool, unchanged: bool): bool =
+  not(fitCurrent(audience, market, true, sameBrief, unchanged, false))
+
+pure def lawNoStaleFitApproval(hasReview: bool, ready: bool): bool =
+  not(fitBound(hasReview, false, ready))
+
+pure def messageFit(fromCsv: bool, hasReview: bool, sameDecision: bool, ready: bool): bool =
+  (not(fromCsv) or hasReview) and fitBound(hasReview, sameDecision, ready)
+
+pure def lawImportedMessagesRequireFit(hasReview: bool, sameDecision: bool, ready: bool): bool =
+  messageFit(true, hasReview, sameDecision, ready) implies (hasReview and sameDecision and ready)
+```
+
 ### Keep professional research separate from permission
 
 A research contact becomes usable for outreach only when a named reviewer
 documents a basis on the exact preview, with no pending action. A
 restricted contact stays restricted.
+
+Bind every permission preview to the exact approved brief revision, including
+any audience and campaign definitions. Recheck the original employer against
+current exclusions before reviewing permission or fit and before outreach.
+A revised brief requires a new permission preview before committing.
 
 ```quint
 pure def contactReview(exact: bool, reviewed: bool, restricted: bool, evidence: bool, pending: bool): bool =
@@ -940,6 +993,14 @@ pure def lawCommitmentsRequireValue(priorStage: str, investor: bool, cents: int)
 A reviewed CSV imports whole or not at all: at least one eligible row, no
 rejected row, a fresh observation and a ready roster.
 
+Keep the reviewed CSV origin and validated employer domain privately on each
+newly inserted contact. Manual prospects and rosters cannot assign them.
+Recover earlier CSV origin only for a contact created in the reviewed
+import's roster batch with a matching receipt. A duplicate row, a similar
+ID or missing fit alone is insufficient. When a domain exclusion applies,
+hold imports and imported contacts without a known employer domain. Never
+infer that domain from a profile, a linked page or a later permission edit.
+
 ```quint
 pure def prospectBatch(eligible: int, rejected: int, fresh: bool, rosterReady: bool): bool =
   eligible > 0 and rejected == 0 and fresh and rosterReady
@@ -947,6 +1008,14 @@ pure def prospectBatch(eligible: int, rejected: int, fresh: bool, rosterReady: b
 pure def lawNoPartialProspectImport(eligible: int, rejected: int, fresh: bool, rosterReady: bool): bool =
   (rejected > 0 or not(fresh) or not(rosterReady)) implies
     not(prospectBatch(eligible, rejected, fresh, rosterReady))
+```
+
+```quint
+pure def employerCheckable(fromCsv: bool, hasEmployer: bool, domainRules: bool): bool =
+  not(fromCsv) or hasEmployer or not(domainRules)
+
+pure def lawUnknownEmployerHeld(domainRules: bool): bool =
+  domainRules implies not(employerCheckable(true, false, domainRules))
 ```
 
 ## Story: Review an action before release
@@ -2614,6 +2683,78 @@ pure def lawCannotSwitchPublication(knownMedia: str, suppliedMedia: str): bool =
     not(candidateMatches(false, knownMedia, suppliedMedia))
 ```
 
+A container marked PUBLISHED and a matching account, caption and time
+do not identify the specific Reel. Require its acknowledged media ID
+or an explicit link in the original rehearsal. When that link was lost,
+the owner may inspect the original post and attest to its exact reviewed
+asset digest. Require both independent reads, label the association as
+human-attested and keep it out of provider confirmation. An attestation
+cannot replace a known candidate or override a contrary link.
+
+```quint
+pure def reelLinked(savedId: str, observedId: str, suppliedId: str, original: bool, attestation: bool): bool =
+  suppliedId != "" and (savedId == "" or savedId == suppliedId) and
+  (observedId == "" or observedId == suppliedId) and
+  (savedId == suppliedId or (original and observedId == suppliedId) or (attestation and savedId == ""))
+
+pure def lawReelNeedsLinkOrOwner(suppliedId: str): bool =
+  not(reelLinked("", "", suppliedId, false, false))
+
+pure def lawReelNeverOverridesCounterevidence(savedId: str, observedId: str, suppliedId: str, original: bool, attestation: bool): bool =
+  (observedId != "" and observedId != suppliedId) implies
+    not(reelLinked(savedId, observedId, suppliedId, original, attestation))
+```
+
+A Reel that returned IN_PROGRESS before any publication attempt may
+become ready later. Keep a digest of the original uncertain upload and
+its source. A separate owner command selects that action, fingerprint,
+container, original MP4 digest and file, reviewer and delivery intent.
+Live release requires the authorized workspace operator to confirm the
+exact public Reel at the terminal. Bind even an optional device lease to
+the credential used at submission. An interrupted or invalidated lease
+cannot turn into a submission without a lease. Preserve the reservation's UTC
+day, account and device slot. Require a provider age under 24 hours,
+an unchanged approval, current evidence and fresh device telemetry
+where applicable. Verify the approved local bytes and, live, the
+configured public media URL. Match the authenticated account, original
+rehearsal instance where applicable and exact FINISHED container.
+Refuse conflicting status or an intervening stop, even after a resume.
+
+Consume the processing proof and record publishing under an exclusive
+execution token before the only media_publish request. The action stays
+uncertain with one attempt until the provider confirms the exact Reel.
+If the local release check interrupted the operation before a provider
+write could start, retain the original upload for a fresh owner review.
+A throttled identity read is not a takeover. A refusal after starting a
+publish request consumes the attempt, including a provider rate limit.
+A missing response or interruption after that checkpoint allows only
+read-only verification or operator reconciliation. A schedule, status
+read, old hold without a processing proof, photo, failed upload or
+already attempted publication never authorizes continuation.
+
+```quint
+pure def reelWindow(sameDay: bool, reservedAt: int, at: int, submittedAt: int, providerNow: int): bool =
+  sameDay and reservedAt > 0 and reservedAt <= at and at - reservedAt < 86400000 and
+  submittedAt > 0 and submittedAt <= providerNow and providerNow - submittedAt < 86400000
+
+pure def reelContinuation(d: Dispatch, stage: str, status: str, exact: bool, approved: bool): bool =
+  d.phase == Uncertain and d.attempts == 1 and stage == "upload" and status == "FINISHED" and
+  exact and approved
+
+pure def lawReelCannotRepeatPublication(d: Dispatch, status: str): bool =
+  not(reelContinuation(d, "publishing", status, true, true)) and
+  not(reelContinuation(d, "candidate", status, true, true))
+
+pure def lawReelNeedsReadyUpload(d: Dispatch, stage: str, status: str, exact: bool, approved: bool): bool =
+  reelContinuation(d, stage, status, exact, approved) implies
+    (d.phase == Uncertain and d.attempts == 1 and stage == "upload" and
+      status == "FINISHED" and exact and approved)
+
+pure def lawReelProcessingExpires(reservedAt: int, at: int, submittedAt: int, providerNow: int): bool =
+  not(reelWindow(false, reservedAt, at, submittedAt, providerNow)) and
+    (providerNow - submittedAt >= 86400000 implies not(reelWindow(true, reservedAt, at, submittedAt, providerNow)))
+```
+
 ### YouTube and TikTok publications are confirmed by exact provider status
 
 Checkpoint the exact request: TikTok at upload, YouTube at candidate. A
@@ -2624,6 +2765,15 @@ falls between one minute before submission and one minute after now.
 YouTube is published when processed with the requested public or unlisted
 visibility, never private, and the exact video, channel, request and time.
 TikTok is published when complete with exactly one public ID.
+
+Request the provider's video creation time in seconds. Missing, stale
+or future timestamps outside the submission window hold confirmation.
+On the first TikTok confirmation retain the original inbox request,
+published video ID and creation time. On each later read, resolve the
+same request again. Keep previous measurements if it produces more
+than one video, a different ID or a different time. Never backfill a
+legacy upload association from counters alone. In a rehearsal check
+the upload digest and the original request.
 
 ```quint
 pure def youtubeCandidate(status: str, sameOwner: bool): bool =
@@ -2640,6 +2790,19 @@ pure def creatorCheckpoint(channel: str, stage: str, exact: bool): bool =
 pure def creatorTime(submitted: int, published: int, now: int): bool =
   submitted > 0 and published > 0 and submitted <= now + 60000 and
   published >= submitted - 60000 and published <= now + 60000
+
+pure def creatorTimestampPresent(provided: bool, submitted: int, published: int, now: int): bool =
+  provided and creatorTime(submitted, published, now)
+
+pure def lawNoUndatedCreatorReceipt(submitted: int, published: int, now: int): bool =
+  not(creatorTimestampPresent(false, submitted, published, now))
+
+pure def sameCreatorPublication(knownId: str, nextId: str, firstTime: int, nextTime: int): bool =
+  knownId != "" and knownId == nextId and firstTime > 0 and firstTime == nextTime
+
+pure def lawCreatorTimeStaysBound(knownId: str, nextId: str, firstTime: int, nextTime: int): bool =
+  (firstTime != nextTime or knownId != nextId) implies
+    not(sameCreatorPublication(knownId, nextId, firstTime, nextTime))
 
 pure def youtubePublished(status: str, requested: str, observed: str,
   exactVideo: bool, exactOwner: bool, exactRequest: bool, timely: bool): bool =

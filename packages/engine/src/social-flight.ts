@@ -1,22 +1,23 @@
 // spec/engine/index.md, "Story: Freeze and isolate products"
 // spec/engine/index.md, "Story: Publish social posts"
 import { Schema as S } from "effect";
-import { creatorCheckpoint, flightReady, lateCreatorReceipt } from "../gen/engine.ts";
+import { creatorCheckpoint, flightReady, lateCreatorReceipt, reelWindow } from "../gen/engine.ts";
 import { maxPlatformReportRisk } from "../gen/engine__marketingPolicy.ts";
 import { checkAsset } from "./assets.ts";
 import { active, deviceObservation, holder, identity, type reading } from "./authority.ts";
-import { ownsSender } from "./contacts.ts";
+import { counted, day, ownsSender } from "./contacts.ts";
 import type { Workspace } from "./engine.ts";
 import { fingerprint, parse, requireThat } from "./ledger.ts";
 import type { Action, Tables } from "./records.ts";
 import { currentBrief } from "./revisions.ts";
+import { reserved } from "./spending.ts";
 import type { SocialOutcome } from "./social-types.ts";
 
-type Selection = {id:string; fingerprint:string; reading?:typeof reading.Type};
+type Selection = {id:string; fingerprint:string; reading?:typeof reading.Type; reel?:string};
 const stopped = "Social write stopped. Review the reservation, workspace, account and creative before any further action.";
 export class SocialWriteStopped extends Error {}
 
-function check(tables:Tables, productId:string, row:Action, selection:Selection, claim:boolean, at:number) {
+export function checkSocial(tables:Tables, productId:string, row:Action, selection:Selection, claim:boolean, at:number) {
   const {packet} = row;
   const product = tables.products.get(productId);
   const account = tables.accounts.get(packet.accountId);
@@ -30,11 +31,22 @@ function check(tables:Tables, productId:string, row:Action, selection:Selection,
   const healthy = !account.suspended && !account.takeover && account.risk <= maxPlatformReportRisk &&
     account.warmupDay > 0 && account.dailyCap > 0;
   requireThat(flightReady(claim,current,owned,healthy,active(tables,productId)),stopped);
+  if (selection.reel) {
+    const since = row.reservedAt ?? 0;
+    const sameDay = Math.floor(since / day) === Math.floor(at / day);
+    requireThat(reelWindow(sameDay,since,at,row.providerSubmittedAt ?? since,Date.now()),
+      "The original Reel reservation day or processing window ended");
+    const others = tables.actions.list().filter(other => counted(other) && other.packet.id !== packet.id &&
+      other.packet.accountId === account.id && (reserved(other) || Math.floor((other.reservedAt ?? 0)/day) === Math.floor(at/day)));
+    requireThat(!others.some(reserved) && others.length < account.dailyCap,"Recheck the Reel publisher account cap");
+  }
   checkAsset(tables,packet);
   const lease = holder(tables,account.id,at);
   const data = selection.reading;
-  if (account.device || lease || data) {
+  const priorLease = selection.reel && (tables.devices.find(account.id)?.expires ?? 0) > (row.reservedAt ?? 0);
+  if (account.device || lease || data || priorLease) {
     requireThat(lease && data,stopped);
+    requireThat(!selection.reel || data.observed >= (row.verifiedAt ?? at),"Refresh the device reading after upload");
     deviceObservation(tables,account,data,at,true);
   }
 }
@@ -74,6 +86,37 @@ export function requireUploadCheckpoint(workspace:Workspace, row:Action) {
   requireThat(creatorCheckpoint(packet.channel,row.providerStage ?? "",exact),"Verify the original provider upload checkpoint");
 }
 
+// spec/engine/index.md, "A publication recovers only on an exact provider readback"
+function processingReel(workspace:Workspace, row:Action, submitted?:{lease?:string}) {
+  const {productId,id} = row.packet;
+  const tables = workspace.tables(productId);
+  const source = workspace.simulated ? tables.simulation.get(id) : "live";
+  const lease = submitted ? submitted.lease : holder(tables,row.packet.accountId,workspace.now())?.tokenHash;
+  return {records:workspace.store.collection(productId,"reel-processing",commitment),digest:fingerprint([row,source,lease])};
+}
+
+export function rememberProcessingReel(workspace:Workspace,row:Action,at:number,leaseToken?:string) {
+  const {records,digest} = processingReel(workspace,row,leaseToken ? {lease:fingerprint(leaseToken)} : {});
+  requireThat(!records.find(row.packet.id) && row.providerStage === "upload" && row.state.phase === "Uncertain" &&
+    row.packet.channel === "instagram" && row.packet.videoUrl && row.pendingReceipt,"Invalid processing Reel checkpoint");
+  records.put(row.packet.id,digest,at,"processing Reel observed");
+}
+
+export function requireProcessingReel(workspace:Workspace,row:Action,consumeAt?:number) {
+  const {records,digest} = processingReel(workspace,row);
+  requireThat(records.find(row.packet.id) === digest,"Select the original processing Reel without a publication attempt");
+  if (consumeAt !== undefined) records.put(row.packet.id,fingerprint(["consumed",digest]),consumeAt,"Reel publication authorized");
+}
+
+export function socialGuard(workspace:Workspace,productId:string,accountId:string,since?:number) {
+  const anchor = since ?? parse(S.Int,workspace.store.db.prepare("SELECT MAX(seq) AS seq FROM events").get()?.seq);
+  const changed = workspace.store.db.prepare(
+    "SELECT 1 FROM events WHERE seq > ? AND " +
+    "((scope='workspace' AND ((collection='control' AND key='lockdown') OR (collection='product' AND key=?))) " +
+    "OR (scope=? AND collection='account' AND key=?)) LIMIT 1");
+  return () => !changed.get(anchor,productId,productId,accountId);
+}
+
 export class SocialFlight {
   readonly #workspace:Workspace;
   readonly #verify:()=>void;
@@ -87,23 +130,22 @@ export class SocialFlight {
     this.#workspace = workspace;
     const tables = workspace.tables(productId);
     const tokenHash = fingerprint(token);
-    let anchor:number|undefined;
+    let stable:(()=>boolean)|undefined;
     let deadline:number|undefined;
-    const reserved = workspace.store.db.prepare("SELECT MAX(seq) AS seq FROM events WHERE scope=? AND collection='action' AND key=?");
-    const changed = workspace.store.db.prepare(
-      "SELECT 1 FROM events WHERE seq > ? AND " +
-      "((scope='workspace' AND ((collection='control' AND key='lockdown') OR (collection='product' AND key=?))) " +
-      "OR (scope=? AND collection='account' AND key=?)) LIMIT 1");
+    const lastAction = workspace.store.db.prepare("SELECT MAX(seq) AS seq FROM events WHERE scope=? AND collection='action' AND key=?");
+    const held = (row:Action) => selection.reel === undefined ? row.state.phase === "Reserved" :
+      row.state.phase === "Uncertain" && row.packet.channel === "instagram" && !!row.packet.videoUrl &&
+      row.providerStage === "publishing" && row.pendingReceipt === selection.reel;
     this.#verify = () => {
       const at = workspace.now();
       const row = tables.actions.get(selection.id);
-      anchor ??= parse(S.Int,reserved.get(productId,selection.id)?.seq);
+      stable ??= socialGuard(workspace,productId,row.packet.accountId,parse(S.Int,lastAction.get(productId,selection.id)?.seq));
       const clock = tables.mode.get("clock");
-      const claim = !!(row.packet.provider || row.packet.community) && row.state.phase === "Reserved" && row.state.attempts === 1 &&
+      const claim = !!(row.packet.provider || row.packet.community) && held(row) && row.state.attempts === 1 &&
         row.flight?.tokenHash === tokenHash && row.flight.until > at && clock.simulated === workspace.simulated &&
         clock.principal === workspace.store.principal &&
-        !changed.get(anchor,productId,productId,row.packet.accountId);
-      check(tables,productId,row,selection,claim,at);
+        stable() && (!selection.reel || !this.#started);
+      checkSocial(tables,productId,row,selection,claim,at);
       deadline ??= row.flight?.until;
     };
     this.#challenge = () => {
@@ -114,10 +156,11 @@ export class SocialFlight {
     this.#save = (receipt,stage) => workspace.store.transaction(() => {
       const row = tables.actions.get(selection.id);
       const creator = row.packet.channel === "youtube" || row.packet.channel === "tiktok";
-      const held = row.state.phase === "Reserved" && row.flight?.tokenHash === tokenHash;
+      const owned = held(row) && row.flight?.tokenHash === tokenHash && (!selection.reel ||
+        (this.#started && stage === "candidate" && receipt.startsWith(selection.reel+":media:")));
       const late = creator && !row.erased && lateCreatorReceipt(this.#started,deadline ?? 0,workspace.now(),
         row.state.phase === "Uncertain",!row.flight,row.state.attempts);
-      requireThat(row.packet.provider && (held || late) && row.packet.id === selection.id &&
+      requireThat(row.packet.provider && (owned || late) && row.packet.id === selection.id &&
         row.fingerprint === selection.fingerprint && row.fingerprint === fingerprint(row.packet) && row.packet.productId === productId,
         "The original social reservation is no longer held");
       if (stage === "publishing") this.#beforeWrite();
@@ -169,6 +212,15 @@ export class SocialFlight {
     },send);
   }
 
+  blockedBeforeSend() { return this.#blocked && !this.#started && !this.#challenged; }
+
+  restoreBeforeSend(row:Action,at:number) {
+    const {records,digest} = processingReel(this.#workspace,row);
+    requireThat(this.blockedBeforeSend() && records.find(row.packet.id) === fingerprint(["consumed",digest]),
+      "Processing proof changed. Check the original service and lease.");
+    records.put(row.packet.id,digest,at,"Unsent processing proof restored");
+  }
+
   outcome(result:SocialOutcome):SocialOutcome {
     if (this.#challenged) return {state:"takeover",text:"Provider authorization was challenged. Resolve the account and inspect any pending receipt before continuing.",
       ...(result.receipt ? {receipt:result.receipt} : {})};
@@ -188,6 +240,6 @@ export function creatorWrite<T>(
     const row = tables.actions.get(id);
     const claim = workspace.simulated && row.state.phase === "Uncertain" && !!row.pendingReceipt &&
       fingerprint(prior) === fingerprint(row) && fingerprint(snapshot) === fingerprint(tables.simulation.get(id));
-    check(tables,productId,row,{id,fingerprint:prior.fingerprint,reading:telemetry},claim,workspace.now());
+    checkSocial(tables,productId,row,{id,fingerprint:prior.fingerprint,reading:telemetry},claim,workspace.now());
   },send);
 }

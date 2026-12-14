@@ -22,7 +22,7 @@ jobs:
       - uses: actions/checkout@v7
         with:
           repository: lalalune/vibestack-emulators
-          ref: 5b0c74deaa0977442d4182236d7edbc3f22fee28
+          ref: bebfcd22ecdc03cfbbb797e0c94035407989ef13
           path: .cache/website-source
           persist-credentials: false
       - uses: pnpm/action-setup@v6

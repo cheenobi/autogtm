@@ -4,7 +4,7 @@ import { paidEvidenceStore } from "./paid-guard.ts";
 import { Schema as S } from "effect";
 import { browserAdEstimate, socialReceiptTrusted } from "../gen/engine.ts";
 import { actionDigest } from "./browser-surfaces.ts";
-import { type Ledger } from "./ledger.ts";
+import { fingerprint, type Ledger } from "./ledger.ts";
 
 export const id = S.String.check(S.isPattern(/^[a-zA-Z0-9][a-zA-Z0-9._-]{0,99}$/));
 export const text = S.NonEmptyString.check(S.isTrimmed(), S.isMaxLength(20000));
@@ -66,6 +66,7 @@ export const prospect = S.Struct({
   verifiedOn: opt(label), nextStep: opt(label), nextOn: opt(label),
 });
 const contact = S.Struct({
+  csvOrigin: opt(S.Struct({ receipt:id, employerDomain:opt(label) })),
   fitReview: opt(S.Struct({ preview:id, reviewerHash:id, at:amount, briefHash:id, evidence:id, sequence:amount, observedOn:label })),
   ...prospect.fields, score: amount, stage: id, cents: amount, note: opt(text), updated: amount,
 });
@@ -208,6 +209,40 @@ function placementActions(store: Ledger, scope: string) {
   };
 }
 
+// spec/engine/index.md, "Import a reviewed list of professional contacts"
+function professionalContacts(store: Ledger, scope: string) {
+  const rows = store.collection(scope, "contact", contact);
+  function read(row: Contact): Contact {
+    if (row.csvOrigin || !/^csv-[a-f0-9]{64}$/u.test(row.id)) return row;
+    const prior = store.db.prepare(`
+      WITH created AS (
+        SELECT scope,key,seq FROM events WHERE scope=? AND collection='contact' AND key=?
+          AND (reason='sourced' OR reason GLOB '* sourced') ORDER BY seq DESC LIMIT 1
+      ), batch AS (
+        SELECT e.scope,e.key,e.seq FROM events e JOIN created c ON c.scope=e.scope
+          WHERE e.collection='roster' AND e.seq>c.seq ORDER BY e.seq LIMIT 1
+      )
+      SELECT d.key FROM batch b JOIN events r ON r.seq=b.seq+1 AND r.scope=b.scope AND r.collection='prospect-import'
+        JOIN documents d ON d.scope=r.scope AND d.collection=r.collection AND d.key=r.key
+        WHERE json_extract(d.data,'$.roster')=b.key
+          AND EXISTS (SELECT 1 FROM json_each(d.data,'$.records') m JOIN created c
+            ON json_extract(m.value,'$.contactId')=c.key WHERE json_extract(m.value,'$.sourceDigest')=?)
+          AND json_extract(d.data,'$.added') >= (SELECT count(*) FROM events e JOIN created c ON e.scope=c.scope
+            WHERE e.collection='contact' AND e.seq>=c.seq AND e.seq<b.seq)
+    `).get(scope,row.id,fingerprint([row.sources[0]]));
+    return prior ? { ...row, csvOrigin:{receipt:S.decodeUnknownSync(id)(prior.key)} } : row;
+  }
+  return {
+    ...rows,
+    get:(key:string) => read(rows.get(key)),
+    find:(key:string) => {
+      const row = rows.find(key);
+      return row && read(row);
+    },
+    list:() => rows.list().map(read),
+  };
+}
+
 export function collections(store: Ledger, scope: string) {
   return {
     mode: store.collection("workspace", "mode", clock),
@@ -215,6 +250,7 @@ export function collections(store: Ledger, scope: string) {
     revisions: store.collection(scope,"brief-revision",S.Struct({ brief, version:id, revision:amount, reviewer:label, reason:text, at:amount })),
     captures: store.collection(scope,"capture",observation),
     pageReels: pageReelStorage(store,scope),
+    creatorReleases: store.collection(scope,"creator-release",S.Struct({inbox:text,publication:label,created:amount,packetHash:id})),
     simulation: store.collection(scope,"social-rehearsal",S.Struct({state:opt(S.Json),originHash:opt(id),at:amount})),
     control: store.collection("workspace", "control", S.Struct({ locked: flag, reviewer: label, at: amount, reasonDigest: id })),
     aliases: store.collection("workspace", "alias", S.Struct({ keys: list })),
@@ -229,7 +265,7 @@ export function collections(store: Ledger, scope: string) {
     accounts: store.collection(scope, "account", account),
     publishers: () => store.collection("workspace", "product", product).list().flatMap(({ brief }) =>
       store.collection(brief.id, "account", account).list()),
-    contacts: store.collection(scope, "contact", contact),
+    contacts: professionalContacts(store, scope),
     actions: placementActions(store, scope),
     actionHistory: (key: string) => actionHistory(store.db.prepare(
       "SELECT at,reason,hash FROM events WHERE scope=? AND collection='action' AND key=? ORDER BY seq"
