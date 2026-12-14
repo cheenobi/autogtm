@@ -164,6 +164,7 @@ async function commit(site: Site, state: State, access: Access, services: LabSer
   check(packet && state.entries.length < 100 && (!declined || paid(site, packet.kind)));
   check(labCommit(access.phase, packet.id === key, site.operations.includes(packet.kind), blocked(state, packet),
     state.entries.some(entry => entry.packet.id === key)));
+  if (packet.kind === "comment") targetFor(site, state, packet.kind, packet.target);
   delete access.review;
   const entry: Entry = { packet, result: { state: "uncertain", text: "Awaiting acknowledgement" }, refunded: false };
   state.entries.unshift(entry);
