@@ -6,7 +6,7 @@ import { day } from "./contacts.ts";
 import { distributionPlan } from "./distribution-check.ts";
 import { experimentPlan, experimentSample } from "./experiment.ts";
 import { interfaces } from "./interfaces.ts";
-import { sites, grace, landings, launchSites, type Site } from "./lab-catalog.ts";
+import { sites, grace, landings, launchSites, publicElements, referenceFor, type Site } from "./lab-catalog.ts";
 import { launchFixture } from "./launch-demo.ts";
 import { requireThat } from "./ledger.ts";
 import { accountInput, amount, brief, limits, defaults } from "./records.ts";
@@ -33,18 +33,19 @@ const exchange = S.Struct({
 export const traces = read("emulators/traffic", S.Struct({ records: S.Array(exchange) })).records;
 
 function plan(launch: typeof input.Type) {
-  const { brief, limits = defaults } = launch;
+  const { brief } = launch;
+  const bounds: typeof limits.Type = launch.limits ?? defaults;
   const tasks = planLaunch(brief);
   const cohorts = brief.audiences ?? [{ id: undefined, channels: brief.channels, audience: brief.audience,
     successMetric: undefined, campaign: undefined, hypothesis: undefined }];
   const page = landings.get(brief.id);
   const site = launchSites.get(brief.id);
   return {
-    product: brief.id, name: brief.name, url: brief.url, goals: brief.goals, exclusions: brief.exclusions, limits, tasks: tasks.length,
+    product: brief.id, name: brief.name, url: brief.url, goals: brief.goals, exclusions: brief.exclusions, limits: bounds, tasks: tasks.length,
     page: page && site && new URL(brief.url).href === page.source ? {
       path: "/" + site.id + "/" + site.home, provenance: page.provenance, title: page.title,
     } : undefined,
-    turnsAvailable: limits.turns, minimumDaysAtCap: limits.turns ? Math.ceil(tasks.length / limits.turns) : null,
+    turnsAvailable: bounds.turns, minimumDaysAtCap: bounds.turns ? Math.ceil(tasks.length / bounds.turns) : null,
     audiences: cohorts.map(cohort => {
       const scoped = tasks.filter(task => task.audienceId === cohort.id);
       return {
@@ -147,6 +148,7 @@ export function coverage(products: readonly (typeof input.Type)[] = launches) {
       local: "/" + site.id + "/" + site.home, operations: site.operations, assignments,
       assignment: site.title, deliverables: site.deliverables, metrics: site.metrics,
       role: output[site.id]?.role, work: output[site.id]?.work, hold: output[site.id]?.hold, api,
+      publicReference: referenceFor(site),
       graceArticles: grace.get(site.id)?.length ?? 0, exchanges: exchanges.length,
       responseEvidence: api.includes("boards") ? "anonymous GET shape" : "synthetic",
       liveWebsiteVerified: false,
@@ -168,6 +170,8 @@ export function coverage(products: readonly (typeof input.Type)[] = launches) {
       launchPages: plans.filter(row => row.page).length, exchanges: traces.length,
       missingSuccessMetrics: plansWithGaps.map(row => row.product),
       sitesWithSavedResponseShapes: contracts.filter(row => row.api.includes("boards")).length,
+      publicReferenceSites: publicElements.sites.length,
+      sitesWithPublicElements: publicElements.sites.filter(row => row.elements.length).length,
       websitesVerified: contracts.filter(row => row.liveWebsiteVerified).length,
     },
     exampleTargets: products === launches ? exampleTargets() : undefined,

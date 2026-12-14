@@ -92,6 +92,7 @@ function planSummary({ summary, plans, separateDemo, exampleTargets }: Coverage)
     <p>${summary.channels} channel briefs lead to ${summary.destinations} distinct handoff URLs. The lab also includes Apollo and three job boards. Several pitches use the same Gmail destination.</p>
     <p>Grace supplies fictional posts and selector references for Instagram, Facebook and YouTube. Other workspaces model the steps defined by each brief.</p></div>
     <div><h3>${summary.websitesVerified} exact live-site matches verified</h3>
+    <p>${summary.publicReferenceSites} public references include ${summary.sitesWithPublicElements} pages with selected element types checked locally. These are signed-out observations. Search controls on YouTube are separate from the Studio upload flow.</p>
     <p>Only the three job boards have saved anonymous GET shapes. Local contract samples check request and response structure against fixtures.</p>
     <p>Authentication, second-factor approval, inbox replies, creator approvals, checkout and refunds stay synthetic. A local receipt does not prove external delivery.</p></div></div>
     <p>Across the full library, ${summary.channelOutputs} channel outputs use ${summary.uniqueChannelOutputNames} distinct names. The launch total also includes evidence, planning, review and measurement tasks repeated for each audience.</p>
@@ -110,6 +111,8 @@ function siteRows({ contracts, metrics }: Coverage) {
       <p>${html(assigned)}</p><p>${row.operations.map(op => badge(actions[op])).join("")}</p>
       <p>${html(row.work ?? "Inspect fictional records and verify the selected item.")}</p>
       ${row.deliverables.length ? `<p><b>Outputs</b> · ${html(row.deliverables.join(" · "))}</p>` : ""}
+      ${row.publicReference ? `<p><b>Public reference</b> · ${html(row.publicReference.scope)} HTTP ${row.publicReference.status}
+        <br><small>${html(row.publicReference.url)}</small><br>${row.publicReference.elements.map(badge).join("") || "No page elements reused."}</p>` : ""}
       ${row.operator ? `<p><b>Application route</b> · ${html(row.operator.mode)} · ${html(row.operator.review)}</p>
         <p>${html(row.operator.publication ?? row.operator.checks)}</p>
         <p class="sub">Commands · ${html(row.operator.commands.join(" · "))}</p>` : ""}

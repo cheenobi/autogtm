@@ -1,6 +1,7 @@
 {
   "remote": {
     "include": [],
+    "env": ["VIBESTACK_QA_TIMEOUT_MS=1200000"],
     "commands": { "qa:sites": { "watch": true } },
     "provision": ["pnpm exec vibestack doctor --install", "sh emulators/provision.sh"],
     "provisionInputs": ["emulators/provision.sh"]

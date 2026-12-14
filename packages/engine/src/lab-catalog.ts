@@ -37,6 +37,15 @@ export type Article = typeof feed.Type;
 function load<T>(name: string, schema: S.Decoder<T>) {
   return S.decodeUnknownSync(schema)(JSON.parse(readFileSync(new URL("../../../" + name, import.meta.url), "utf8")));
 }
+export const publicElements = load("emulators/public-elements.json", S.Struct({
+  date: words, revision: words, method: words,
+  sites: S.Array(S.Struct({ id: words, url: words, status: S.Int, scope: words, elements: S.Array(words) })),
+}));
+export function referenceFor(site: Site) {
+  const key = site.section === "Mail" ? "gmail" : site.id === "research" ? "google" : site.id;
+  return publicElements.sites.find(row => row.id === key);
+}
+
 export const landings = new Map(Object.entries(load("emulators/launch-pages.json", S.Record(words, S.Struct({
   source: words, provenance: words, title: words, head: S.Array(words), content: S.optionalKey(words),
   sections: S.optionalKey(S.Array(S.Struct({

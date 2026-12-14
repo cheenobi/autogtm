@@ -66,16 +66,14 @@ async function unpack() {
   return new Response(stream).json();
 }
 function parse(html) {
-  const container = document.createElement("template");
-  container.innerHTML = html;
-  return container.content;
+  return new DOMParser().parseFromString(html, "text/html");
 }
 function setup({ workspaces, pages, media }) {
   const ids = Object.keys(workspaces).sort((a,b) => workspaces[a].label.localeCompare(workspaces[b].label));
   $("counts").textContent = pages.length + " HTML responses across " + ids.length + " workspaces · " + Object.keys(media).length + " local media files";
-  if (pages.some(row => row.site === "directory")) {
-    ids.unshift("directory");
-    workspaces.directory = { label:"Lab directory", source:"AutoGTM navigation and coverage" };
+  if (pages.some(row => row.site === "_lab")) {
+    ids.unshift("_lab");
+    workspaces._lab = { label:"Lab directory", source:"AutoGTM navigation and coverage" };
   }
   for (const id of ids) site.add(new Option(workspaces[id].label + " (" + pages.filter(row => row.site === id).length + ")", id));
   function change() {
@@ -97,12 +95,12 @@ function setup({ workspaces, pages, media }) {
         .replace(/(src|poster)="\/[a-z-]+\/media\/([a-f0-9]{64})"/g, (all,key,hash) => key + '="' + (media[hash] || "") + '"');
     } else if (mode.value === "source") code.textContent = row.html;
     else if (mode.value === "tags") {
-      const fields = [...dom.querySelectorAll("meta,link,form,button,input,select,textarea,a,summary,[role],[aria-label],[data-testid]")];
+      const fields = nodes.filter(el => el.attributes.length);
       const list = fields.map(el => "<" + el.localName + [...el.attributes].map(a => " " + a.name + "=" + JSON.stringify(a.value)).join("") + ">");
       code.textContent = [...tags].sort().map(([name,count]) => name + " × " + count).join("    ") + "\n\n" + list.join("\n");
     } else {
       for (const el of dom.querySelectorAll("style,script,title")) el.remove();
-      code.textContent = dom.textContent.trim().replace(/[ \t]+/g," ");
+      code.textContent = dom.body.textContent.trim().replace(/[ \t]+/g," ");
     }
   }
   function select() {

@@ -23,7 +23,7 @@ export function capturePages() {
 
   function record({ path, html, status }: LabDocument) {
     const id = path.split("/")[1];
-    const site = scope.has(id) ? id : "directory";
+    const site = scope.has(id) ? id : "_lab";
     const sha256 = digest(html);
     pages.set([path, status, sha256].join(" "), { path, site, status, html, sha256 });
   }

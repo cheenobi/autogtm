@@ -43,7 +43,8 @@ test("keeps the paid pilot fixture separate from the three launch plans", async 
   expect(one).not.toHaveProperty("separateDemo");
   const plans: unknown = JSON.parse((await execute(process.execPath, [runner], { env: {}, encoding: "utf8" })).stdout);
   expect(plans).toMatchObject({
-    summary: { tasks: 101, outputs: 204, assignedChannels: 18, missingSuccessMetrics: ["field-notes"] },
+    summary: { tasks: 101, outputs: 204, assignedChannels: 18, missingSuccessMetrics: ["field-notes"],
+      publicReferenceSites: 9, sitesWithPublicElements: 5, websitesVerified: 0 },
     exampleTargets: {
       synthetic: true, capacity: { days: 14, minimumTotal: 2000, requiredDaily: 143, maximumEmails: 140, minimumDays: 200, atCurrentWarmup: 5, accountCeiling: 112 },
       placements: { armed: false, newswire: { amountCents: 79900 }, ad: { amountCents: 1200 } },
@@ -116,10 +117,19 @@ test("checks the saved CLI scenario across ledger restarts and denies unlisted c
   expect(rows.find(row => row.id === "final")?.observations).toEqual({
     simulated: true, "settings.limits.armed": false, "totals.sent": 1, "totals.revenueCents": 0,
   });
+  const measurement = fileURLToPath(new URL("../../../examples/launch/qa-measurement.json", import.meta.url));
+  const output = await execute(process.execPath, [runner, measurement], { env: {}, encoding: "utf8" });
+  const evidence = S.decodeUnknownSync(S.Struct({ results: S.Array(S.JsonObject) }))(JSON.parse(output.stdout));
+  expect(evidence.results.length).toBe(13);
+  expect(evidence.results.find(row => row.id === "stale")?.state).toBe("refused");
+  expect(evidence.results.find(row => row.id === "comparison")?.observations).toMatchObject({
+    "priorities.0.changes.clicks": -24, "pages.1.current.clicks": 0, "pages.3.current.clicks": null,
+  });
   const dir = await mkdtemp(join(tmpdir(), "autogtm-denied-"));
   try {
     const invalid = join(dir, "invalid.json");
     for (const pair of [{ command: "--live" }, { command: "create", input: { $fixture: "../outside.json" } },
+      { command: "search-performance", input: { op: "import", csvFile: "../private.csv" } },
       { command: "deliver", input: { intent: "publish" } }, { command: "press-watch", input: { op: "public-read" } }]) {
       await writeFile(invalid, JSON.stringify({ product: "test", steps: [{ id: "check", ...pair }] }));
       await expect(execute(process.execPath, [runner, invalid], { env: {} })).rejects.toMatchObject({ code: 1 });

@@ -469,6 +469,7 @@
         "examples/video/page-reel.json",
         "emulators/grace.json",
         "emulators/launch-pages.json",
+        "emulators/public-elements.json",
         "emulators/traffic.json",
         "prototype/lab.html",
         "prototype/coverage.html",
@@ -481,7 +482,7 @@
         "examples/launch/apollo.json"
       ],
       "status": "unverified",
-      "contractHash": "033c27a5709bad344a6b46a127947866f5abe74c5fddb218330c184a39db6044",
+      "contractHash": "5611880316e30016e0281c7d7e93f3df431d3d354f11df73a9bde96e08d54b0c",
       "notes": "Synthetic browser journeys and in-process local services. No provider credentials. Local fixtures cannot establish current upstream parity.",
       "startCommand": "node emulators/service.mjs lab",
       "port": 47850,

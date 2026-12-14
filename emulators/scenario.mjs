@@ -22,7 +22,7 @@ const commands = [
   "simulate-publish", "social-metrics", "community-seed", "community-pull", "community-inbox",
   "community-link", "community-draft", "community-release", "ad-results",
   "press-watch", "visibility", "experiment", "opportunity", "opportunities", "agenda", "outcomes",
-  "retention", "research-review", "organization-routes", "attribute", "analytics", "lockdown", "unlock", "stage", "stage-source", "attest", "performance",
+  "search-performance", "retention", "research-review", "organization-routes", "attribute", "analytics", "lockdown", "unlock", "stage", "stage-source", "attest", "performance",
 ];
 const step = S.Struct({
   id: key, command: S.Literals(commands), input: S.optionalKey(S.Unknown), refusal: S.optionalKey(S.NonEmptyString),
@@ -57,11 +57,14 @@ function expand(input, prior) {
     return value;
   }
   if (Object.hasOwn(input, "$fixture")) {
-    assert.equal(Object.keys(input).length, 1);
     assert.match(input.$fixture, /^(?:launch|motions|targets|video)\/[a-z0-9-]+\.json$/);
     const file = join(root, "examples", input.$fixture);
     assert.equal(realpathSync(file), file);
-    return parse(file);
+    const value = parse(file);
+    if (Object.keys(input).length === 1) return value;
+    assert.match(input.$fixture, /^launch\/search-performance-(before|after)\.json$/);
+    assert.deepEqual(Object.keys(input).sort(), ["$fixture", "preview", "reviewer"]);
+    return { ...value, preview: expand(input.preview, prior), reviewer: input.reviewer };
   }
   return Object.fromEntries(Object.entries(input).map(([key, value]) => [key, expand(value, prior)]));
 }
@@ -74,6 +77,12 @@ async function invoke(product, command, input, home, env) {
   if (command === "press-watch") assert.ok(input?.op === "refresh" && Array.isArray(input.feeds), "Use inline RSS or Atom");
   if (command === "deliver") assert.equal(input?.intent, "rehearse");
   assert.ok(!Object.hasOwn(input ?? {}, "path"), "Use in-memory records and local fixtures only");
+  if (command === "search-performance" && input?.op === "import") {
+    assert.match(input.csvFile, /^examples\/launch\/search-performance-(before|after)\.csv$/);
+    const file = join(root, input.csvFile);
+    assert.equal(realpathSync(file), file);
+    input = { ...input, csvFile: file };
+  }
   if (command === "mail-draft") {
     assert.equal(input?.destination, "rehearse");
     input = { ...input, path: join(home, "draft-" + crypto.randomUUID() + ".eml") };

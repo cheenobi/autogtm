@@ -89,20 +89,38 @@ function card(site: Site, item: Article, detail: boolean, entries: Entry[]) {
   const heading = `<h3><a id="title-${html(item.slug)}" href="${href}" ${bind("labCommit")}>${html(item.title)}</a></h3>`;
   const thread = detail ? [...item.comments, ...comments].map(body => `<blockquote>${html(body)}</blockquote>`).join("") : "";
   if (site.operations.includes("rsvp")) return eventCard(site, item, entries, detail, heading, thread + controls);
-  return `<article data-post-id="${html(item.id)}" class="item">
+  const listing = site.id === "craigslist" ? ` data-site="craigslist" data-listing-id="${html(item.id)}"` : "";
+  return `<article data-post-id="${html(item.id)}" class="item"${listing}>
     <p class="eyebrow">${html(item.author)}</p>${player || (item.image ? `<img alt="${html(item.title)}" src="${html(item.image)}">` : "")}
     ${heading}<p class="copy">${html(item.body)}</p>${thread}
     <div class="row">${controls}${site.id === "apollo" ? composeLink(site, "match", item.id) : ""}</div></article>`;
 }
 
+function searchForm(site: Site, query: string) {
+  const name = site.id === "instagram" ? "Search input" : site.id === "facebook" ? "Search Facebook" : "Search";
+  const attrs = `name="q" maxlength="100" placeholder="${html(site.prompt)}" ${bind("labCommit")}`;
+  const endpoint = `action="/${site.id}/${site.home}"`;
+  if (site.id === "research") {
+    return `<form role="search" ${endpoint}><label>Search
+      <textarea role="combobox" aria-expanded="false" rows="1" ${attrs}>${html(query)}</textarea></label>
+      <input role="button" type="submit" value="Search" ${bind("labCommit")}></form>`;
+  }
+  if (site.id === "youtube") {
+    return `<ytd-masthead role="banner"><yt-searchbox role="search">
+      <form ${endpoint}><label>Search<input role="combobox" aria-expanded="false" type="text" value="${html(query)}" ${attrs}></label>
+      ${button("Search")}</form></yt-searchbox></ytd-masthead>`;
+  }
+  const kind = site.id === "craigslist" ? 'type="text" role="searchbox"' : 'type="search"';
+  return `<form role="search" ${endpoint}><label>${name}
+    <input ${kind} value="${html(query)}" ${attrs}></label>${button("Search")}</form>`;
+}
+
 export function feedPage(site: Site, articles: readonly Article[], entries: Entry[], search: string, detail: boolean) {
-  const searchLabel = site.id === "instagram" ? "Search input" : site.id === "facebook" ? "Search Facebook" : "Search";
   const matching = articles.filter(row => [row.author, row.title, row.body].join(" ").toLowerCase().includes(search.toLowerCase()));
   const tools = site.operations.filter(name => !["research", "reply", "match", "comment", "like", "save", "rsvp", "edit", "archive"].includes(name));
   const cards = matching.map(item => card(site, item, detail, entries)).join("") || '<p role="status">No matching records</p>';
   const feed = site.id === "youtube" && !detail ? `<ytd-browse page-subtype="home"><ytd-rich-grid-renderer>${cards}</ytd-rich-grid-renderer></ytd-browse>` : cards;
-  return `<form role="search" action="/${site.id}/${site.home}"><label>${searchLabel}
-    <input type="search" name="q" maxlength="100" value="${html(search)}" placeholder="${html(site.prompt)}"></label>${button("Search")}</form>
+  return `${searchForm(site, search)}
     <nav>${tools.map(name => composeLink(site, name)).join("")}</nav>
     <section role="feed" aria-label="${html(site.label)} feed">${feed}</section>`;
 }
