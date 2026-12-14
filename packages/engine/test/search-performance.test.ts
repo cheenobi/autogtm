@@ -8,7 +8,8 @@ import { expect, onTestFinished, test } from "vitest";
 import { Workspace } from "../src/engine.ts";
 import { searchExport, searchPerformance } from "../src/search-performance.ts";
 
-const example = (name: string) => readFileSync(new URL("../../../examples/launch/" + name, import.meta.url), "utf8");
+const reports = "emulators/.shared/gtm/fixtures/reports/";
+const example = (name: string) => readFileSync(new URL("../../../" + (name.endsWith(".csv") ? reports : "examples/launch/") + name, import.meta.url), "utf8");
 const product: unknown = JSON.parse(example("product.json"));
 const site = "https://field-notes.example/";
 const productId = "field-notes", reviewer = "owner-review";
@@ -26,6 +27,7 @@ function setup() {
   function sample(version: string) {
     const base = "search-performance-" + version;
     const request = S.decodeUnknownSync(searchExport)(JSON.parse(example(base + ".json")));
+    expect(request.csvFile).toBe(reports + base + ".csv");
     const csvFile = join(dir, base + ".csv");
     writeFileSync(csvFile, example(base + ".csv"));
     return { ...request, csvFile };

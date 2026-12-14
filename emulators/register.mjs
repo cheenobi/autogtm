@@ -17,17 +17,18 @@ const threads = [...filesFor("threads"),sources+"social-network.ts"];
 const apollo = filesFor("apollo");
 const community = [...filesFor("community"), sources + "social-network.ts", sources + "social-input.ts", sources + "inbound.ts"];
 const mail = [...filesFor("mail"), sources + "inbound.ts"];
-const boards = [...filesFor("boards"), sources + "vertical.ts", ...["greenhouse", "lever", "ashby"].map(name => "examples/motions/" + name + ".json")];
+const boards = [...filesFor("boards"), sources + "vertical.ts"];
 const groups = new Map();
 
 function entry(service, baseUrlEnv, contract, notes, port) {
-  const files = ["emulators/service.mjs", ...new Set(contract)];
+  const files = ["emulators/service.mjs", "emulators/shared.mjs", "emulators/gtm.lock.json", "emulators/gtm.json.gz", ...new Set(contract)];
   const prior = manifest.entries.find(item => item.service === service);
   if (prior && !managed.has(prior.baseUrlEnv)) throw new Error("Service already registered outside marketing");
-  if (prior && prior.status !== "unverified") return prior;
+  const contractHash = computeContractHash(root, files);
+  if (prior && prior.status !== "unverified" && prior.contractHash === contractHash) return prior;
   return {
     service, kind: "http", provider: "vibestack-custom", baseUrlEnv, files,
-    status: "unverified", contractHash: computeContractHash(root, files), notes,
+    status: "unverified", contractHash, notes,
     ...(port ? { startCommand: "node emulators/service.mjs " + service, port, healthPath: "/health" } : {}),
   };
 }
@@ -42,7 +43,7 @@ for (const [id, { url }] of surfaces) {
 const entries = [
   entry("lab", "LAB_BASE_URL", [...filesFor("lab"), ...filesFor("effectcraft"), ...pageReels, ...threads, ...professional, ...filesFor("pins"), ...browser, ...social, ...apollo, ...community, ...mail, ...boards,
     ...["demo-launch", "experiment", "distribution", "retention"].map(name => "examples/launch/" + name + ".json"),
-    "resources/experiment.json", sources + "interfaces.ts", sources + "launch-demo.ts", "resources/strategy/metrics.json", "examples/video/launch.json", "examples/video/page-reel.json", "emulators/grace.json", "emulators/launch-pages.json", "emulators/public-elements.json", "emulators/traffic.json", "prototype/lab.html", "prototype/coverage.html", "resources/strategy/channels.json",
+    "resources/experiment.json", sources + "interfaces.ts", sources + "launch-demo.ts", "resources/strategy/metrics.json", "examples/video/launch.json", "examples/video/page-reel.json", "prototype/lab.html", "prototype/coverage.html", "resources/strategy/channels.json",
     ...["alpha-phone", "the-network", "product", "prospect", "account", "apollo"].map(name => "examples/launch/" + name + ".json")],
     "Synthetic browser journeys and in-process local services. No provider credentials. Local fixtures cannot establish current upstream parity.", 47850),
   entry("marketing", "MARKETING_BASE_URL", browser,
@@ -65,7 +66,7 @@ const entries = [
     "Gmail profile, draft and thread rehearsal for studio@field-notes.example. Draft access alone cannot submit. A separate rehearsal capability enables synthetic Sent receipts.", 47838),
 ];
 for (const provider of ["greenhouse", "lever", "ashbyhq"]) {
-  entries.push(entry(provider, "BOARDS_BASE_URL", boards, "One anonymous jobs GET only. Refer to emulators/board-evidence.json for the observed route and known gaps."));
+  entries.push(entry(provider, "BOARDS_BASE_URL", boards, "One anonymous jobs GET only. Refer to emulators/.shared/gtm/fixtures/board-evidence.json for the observed route and known gaps."));
 }
 if (social.includes(sources + "social-emulator.ts")) {
   entries.push(entry("social", "SOCIAL_BASE_URL", social,

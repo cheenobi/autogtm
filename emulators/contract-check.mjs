@@ -86,7 +86,7 @@ async function exchange(port, path, { as, headers, body, method, status = 200, f
 
 // spec/engine/index.md, "Story: Discover open roles on a public job board"
 async function boards(call, report) {
-  const { validateBoardReplay } = await import("./board-parity.mjs");
+  const { boardCapturePath, validateBoardReplay } = await import("./board-parity.mjs");
   const { diffShapes, extractShape } = await import("vibestack/emulate");
   const options = { stripVolatileKeys: false };
   report.replayed = [];
@@ -95,7 +95,7 @@ async function boards(call, report) {
     ["lever", "/v0/postings/example?mode=json&skip=0&limit=2"],
     ["ashbyhq", "/posting-api/job-board/example"],
   ]) {
-    const capture = validateBoardReplay(provider, json("./captures/" + provider + "/public-jobs.json"));
+    const capture = validateBoardReplay(provider, json("../" + boardCapturePath(provider)));
     const response = await call(path);
     const rows = provider === "lever" ? response : response.jobs;
     requireThat(Array.isArray(rows) && rows.length && rows.every(job => text(job.text ?? job.title)), provider + " job list");

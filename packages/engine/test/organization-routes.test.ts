@@ -1,10 +1,7 @@
 // spec/engine/index.md, "Story: Research markets and search visibility"
-import { EventEmitter } from "node:events";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
-import type { RequestOptions } from "node:https";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { Readable } from "node:stream";
 import { Schema as S } from "effect";
 import { afterEach, aroundAll, beforeEach, expect, it, vi } from "vitest";
 import { Workspace } from "../src/engine.ts";
@@ -14,10 +11,11 @@ import { organizationRoutes } from "../src/organization-routes.ts";
 import { brief, limits, prospect } from "../src/records.ts";
 import type { ResearchBrowser } from "../src/research.ts";
 
-const network = vi.hoisted(() => ({
-  lookup: vi.fn<(host: string) => Promise<{ address: string }[]>>(),
-  get: vi.fn<(options: RequestOptions, respond: (body: Readable) => void) => EventEmitter>(),
-}));
+const network = await vi.hoisted(async () => {
+  const fixtures = await import("../../../emulators/.shared/gtm/fixtures/research.ts");
+  const transport = fixtures.researchTransport();
+  return { fixtures, ...transport, lookup: vi.fn(transport.lookup), get: vi.fn(transport.get) };
+});
 vi.mock("node:dns/promises", () => ({ lookup: network.lookup }));
 vi.mock("node:https", () => ({ get: network.get }));
 
@@ -27,9 +25,9 @@ const sample = parse(S.Struct({ organization: S.Struct({ name: S.String, domain:
   html: S.String, reviewer: S.String }), file("organization-routes"));
 const product = launch.brief.id;
 const page = { url: sample.url, html: sample.html };
-const heading = "<h1>Fictional Market</h1>";
+const { address, organizationHeading: heading, organizationContact, organizationUrl, pageHeaders } = network.fixtures;
 const publicRead = { organization: { name: "Fictional Market", domain: "market.example.org" },
-  url: "https://market.example.org/contact", reviewer: "editor", intent: "public-read" };
+  url: organizationUrl, reviewer: "editor", intent: "public-read" };
 let browser: ResearchBrowser;
 let w: Workspace;
 
@@ -38,8 +36,9 @@ aroundAll(run => Workspace.withResearchBrowser(shared => {
   return run();
 }));
 beforeEach(() => {
-  network.lookup.mockReset().mockRejectedValue(new Error("Unexpected DNS lookup"));
-  network.get.mockReset().mockImplementation(() => { throw new Error("Unexpected HTTPS request"); });
+  network.reset();
+  network.lookup.mockReset();
+  network.get.mockReset();
   w = new Workspace(":memory:", true, browser);
   w.create(launch);
   w.run(product, "advance", { milliseconds: 0 });
@@ -225,15 +224,8 @@ it("uses one pinned anonymous HTTPS request and no destination traffic in a live
     await expect(inspect(sample, live)).rejects.toThrow("rehearsal");
     await expect(inspect({ ...sample, intent: "public-read" }, live)).rejects.toThrow("Supply");
     expect(network.lookup).not.toHaveBeenCalled();
-    network.lookup.mockResolvedValue([{ address: "93.184.216.34" }]);
-    function respond(statusCode: number, headers: Record<string, string>) {
-      network.get.mockImplementationOnce((_, send) => {
-        const body = heading + '<a href="mailto:press@market.example.org">Contact</a><a href="/newsroom">Newsroom</a>';
-        send(Object.assign(Readable.from([Buffer.from(body)]), { statusCode, headers }));
-        return new EventEmitter();
-      });
-    }
-    respond(200, { "content-type": "text/html", "set-cookie": "ignored=value" });
+    network.lookup.mockResolvedValue([{ address }]);
+    network.reply(200, organizationContact, pageHeaders);
     const report = await inspect(publicRead, live);
     expect(report.source).toMatchObject({ origin: "page", url: publicRead.url });
     expect(report.routes).toHaveLength(2);
@@ -242,16 +234,16 @@ it("uses one pinned anonymous HTTPS request and no destination traffic in a live
     expect(network.lookup).toHaveBeenCalledTimes(1);
     expect(network.get).toHaveBeenCalledTimes(1);
     const request = network.get.mock.calls[0][0];
-    expect(request).toMatchObject({ hostname: "93.184.216.34", servername: "market.example.org",
+    expect(request).toMatchObject({ hostname: address, servername: "market.example.org",
       path: "/contact", rejectUnauthorized: true, agent: false, headers: { Host: "market.example.org" } });
     expect(JSON.stringify(request.headers)).not.toMatch(/authorization|cookie|referer/iu);
-    respond(302, { location: "/newsroom" });
+    network.reply(302, organizationContact, { location: "/newsroom" });
     await expect(inspect(publicRead, live)).rejects.toThrow("redirected");
     await expect(organizationRoutes(live, product, review)).rejects.toThrow("Inspect");
     expect(network.get).toHaveBeenCalledTimes(2);
     network.lookup.mockImplementationOnce(() => {
       live.run(product, "pause", { reason: "Pause before connection" });
-      return Promise.resolve([{ address: "93.184.216.34" }]);
+      return Promise.resolve([{ address }]);
     });
     await expect(inspect(publicRead, live)).rejects.toThrow("paused");
     expect(network.get).toHaveBeenCalledTimes(2);
@@ -261,7 +253,7 @@ it("uses one pinned anonymous HTTPS request and no destination traffic in a live
     network.lookup.mockImplementationOnce(() => {
       live.run(product, "pause", { reason: "Pause during lookup" });
       live.run(product, "resume", { reason: "Rechecked" });
-      return Promise.resolve([{ address: "93.184.216.34" }]);
+      return Promise.resolve([{ address }]);
     });
     await expect(inspect(publicRead, live)).rejects.toThrow("paused");
     expect(network.get).toHaveBeenCalledTimes(2);

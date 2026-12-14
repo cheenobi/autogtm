@@ -1,10 +1,11 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { once } from "node:events";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { createServer, request } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { saveJsonAtomic } from "vibestack/emulate";
 import { apolloEnrich, apolloSearch, startApolloEmulator } from "../packages/engine/src/apollo.ts";
 import { startBoardsEmulator } from "../packages/engine/src/boards-emulator.ts";
 import { discoverJobs } from "../packages/engine/src/boards.ts";
@@ -27,7 +28,7 @@ import { publishSocial, reelExample, socialExamples, startSocialEmulator } from 
 if (!import.meta.main || process.argv.length > 3 || ![undefined, "--write", "--examples"].includes(process.argv[2])) {
   throw new Error("Usage: pnpm qa:contracts [--write]");
 }
-const reference = new URL("./traffic.json", import.meta.url);
+const reference = new URL("./.shared/gtm/fixtures/traffic.json", import.meta.url);
 const sample = name => JSON.parse(readFileSync(new URL("../examples/launch/" + name + ".json", import.meta.url), "utf8"));
 const records = [];
 const examples = [];
@@ -341,7 +342,9 @@ try {
     records,
   };
   if (process.argv[2] === "--write") {
-    writeFileSync(reference, JSON.stringify(document, null, 2) + "\n");
+    const output = join(import.meta.dirname, "..", ".cache", "gtm", "traffic.json");
+    saveJsonAtomic(output, document);
+    process.stderr.write("Saved candidate HTTP examples to " + output + "\n");
   }
   const expected = JSON.parse(readFileSync(reference, "utf8"));
   for (const [index, row] of records.entries()) assert.deepEqual(row, expected.records[index]);

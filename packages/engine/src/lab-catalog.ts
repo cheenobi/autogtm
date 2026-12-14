@@ -21,7 +21,7 @@ const words = S.NonEmptyString;
 function load<T>(name: string, schema: S.Decoder<T>) {
   return S.decodeUnknownSync(schema)(JSON.parse(readFileSync(new URL("../../../" + name, import.meta.url), "utf8")));
 }
-export const landings = new Map(Object.entries(load("emulators/launch-pages.json", S.Record(words, S.Struct({
+export const landings = new Map(Object.entries(load("emulators/.shared/gtm/fixtures/launch-pages.json", S.Record(words, S.Struct({
   source: words, provenance: words, title: words, head: S.Array(words), content: S.optionalKey(words),
   sections: S.optionalKey(S.Array(S.Struct({
     id: words, classes: words, heading: words, text: S.String, kicker: S.String,

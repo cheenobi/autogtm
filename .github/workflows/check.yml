@@ -33,6 +33,7 @@ jobs:
           key: static-cache-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.nvmrc', 'pnpm-lock.yaml', 'eslint.config.js', 'stylelint.config.js', 'packages/design-system/tokens.json') }}-${{ github.sha }}
           restore-keys: static-cache-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.nvmrc', 'pnpm-lock.yaml', 'eslint.config.js', 'stylelint.config.js', 'packages/design-system/tokens.json') }}-
       - run: pnpm install --frozen-lockfile --ignore-scripts --prefer-offline
+      - run: node emulators/shared.mjs
       - run: pnpm run --if-present lint
       - run: pnpm exec spec tasks @autogtm/design-system#check
         if: hashFiles('packages/design-system/package.json') != ''
@@ -100,6 +101,7 @@ jobs:
             spec-cache-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('pnpm-lock.yaml', '.nvmrc') }}-
             spec-cache-${{ runner.os }}-${{ runner.arch }}-
       - run: pnpm install --frozen-lockfile --prefer-offline
+      - run: node emulators/shared.mjs --check
       - run: pnpm exec vibestack ci cache pull
         env:
           TURBO_API: ${{ vars.TURBO_API }}

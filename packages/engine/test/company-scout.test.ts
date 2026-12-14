@@ -1,10 +1,7 @@
 // spec/engine/index.md, "Story: Research markets and search visibility"
-import { EventEmitter } from "node:events";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
-import type { RequestOptions } from "node:https";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { Readable } from "node:stream";
 import { Schema as S } from "effect";
 import { afterEach, aroundAll, beforeEach, expect, it, vi } from "vitest";
 import { companyScout } from "../src/company-scout.ts";
@@ -14,10 +11,11 @@ import { parse } from "../src/ledger.ts";
 import { marketMap } from "../src/market-map.ts";
 import { brief, limits, prospect } from "../src/records.ts";
 
-const network = vi.hoisted(() => ({
-  lookup: vi.fn<(host: string) => Promise<{ address: string }[]>>(),
-  get: vi.fn<(options: RequestOptions, respond: (body: Readable) => void) => EventEmitter>(),
-}));
+const network = await vi.hoisted(async () => {
+  const fixtures = await import("../../../emulators/.shared/gtm/fixtures/research.ts");
+  const transport = fixtures.researchTransport();
+  return { fixtures, ...transport, lookup: vi.fn(transport.lookup), get: vi.fn(transport.get) };
+});
 vi.mock("node:dns/promises", () => ({ lookup: network.lookup }));
 vi.mock("node:https", () => ({ get: network.get }));
 
@@ -29,9 +27,7 @@ const resource = S.decodeUnknownSync(S.Struct({
   offlineResearch: S.Struct({ url: S.String, html: S.String }),
 }))(JSON.parse(readFileSync(new URL("../../../resources/company-scout.json", import.meta.url), "utf8")));
 const id = launch.brief.id;
-const text = "Our independent venue in Brooklyn offers guided walks.";
-const card = (host: string, name = "Demo Gallery", description = text) =>
-  '<article><a href="https://' + host + '/">' + name + '</a><p>' + description + '</p></article>';
+const { address, directoryCard: card, directoryText: text, directoryUrl, pageHeaders } = network.fixtures;
 let browser: ResearchBrowser;
 aroundAll(run => Workspace.withResearchBrowser(shared => {
   browser = shared;
@@ -39,8 +35,9 @@ aroundAll(run => Workspace.withResearchBrowser(shared => {
 }));
 let w: Workspace;
 beforeEach(() => {
-  network.lookup.mockReset().mockRejectedValue(new Error("Unexpected DNS lookup"));
-  network.get.mockReset().mockImplementation(() => { throw new Error("Unexpected HTTPS request"); });
+  network.reset();
+  network.lookup.mockReset();
+  network.get.mockReset();
   w = new Workspace(":memory:", true, browser);
   w.create(launch);
   w.run(id, "advance", { milliseconds: 0 });
@@ -253,30 +250,25 @@ it("refuses challenge pages, redirects, snippet restrictions, large structures a
 
 it("pins one explicit anonymous directory read and refuses same-origin redirects before a second request", async () => {
   const { html, ...scope } = sample;
-  const request = { ...scope, url: "https://directory.example.org/exhibitors", intent: "public-read" };
-  network.lookup.mockResolvedValue([{ address: "93.184.216.34" }]);
-  function respond(statusCode: number, headers: Record<string, string>) {
-    network.get.mockImplementationOnce((_, send) => {
-      send(Object.assign(Readable.from([Buffer.from(parse(S.String, html))]), { statusCode, headers }));
-      return new EventEmitter();
-    });
-  }
-  respond(200, { "content-type": "text/html", "set-cookie": "ignored=value" });
+  const request = { ...scope, url: directoryUrl, intent: "public-read" };
+  network.lookup.mockResolvedValue([{ address }]);
+  const body = parse(S.String, html);
+  network.reply(200, body, pageHeaders);
   const audit = w.store.verify();
   const result = await companyScout(w, id, request);
   expect(result.source).toMatchObject({ origin: "page", url: request.url });
   expect(result.leads).toHaveLength(3);
   expect(network.lookup).toHaveBeenCalledTimes(1);
   expect(network.get).toHaveBeenCalledTimes(1);
-  expect(network.get.mock.calls[0][0]).toMatchObject({ hostname: "93.184.216.34", servername: "directory.example.org",
+  expect(network.get.mock.calls[0][0]).toMatchObject({ hostname: address, servername: "directory.example.org",
     path: "/exhibitors", rejectUnauthorized: true, agent: false, headers: { Host: "directory.example.org" } });
   expect(JSON.stringify(network.get.mock.calls[0][0].headers)).not.toMatch(/authorization|cookie|referer/iu);
-  respond(302, { location: "/go?ref=private" });
+  network.reply(302, body, { location: "/go?ref=private" });
   await expect(companyScout(w, id, request)).rejects.toThrow(/redirect/);
   expect(network.get).toHaveBeenCalledTimes(2);
   network.lookup.mockImplementationOnce(() => {
     w.run(id, "pause", { reason: "Stop before connecting" });
-    return Promise.resolve([{ address: "93.184.216.34" }]);
+    return Promise.resolve([{ address }]);
   });
   await expect(companyScout(w, id, request)).rejects.toThrow(/paused/);
   expect(network.get).toHaveBeenCalledTimes(2);
@@ -286,7 +278,7 @@ it("pins one explicit anonymous directory read and refuses same-origin redirects
   network.lookup.mockImplementationOnce(() => {
     w.run(id, "lockdown", { reason: "Stop during lookup", reviewer: "Owner" });
     w.run(id, "unlock", { reason: "Reviewed", reviewer: "Owner" });
-    return Promise.resolve([{ address: "93.184.216.34" }]);
+    return Promise.resolve([{ address }]);
   });
   await expect(companyScout(w, id, request)).rejects.toThrow(/paused/);
   expect(network.get).toHaveBeenCalledTimes(2);
