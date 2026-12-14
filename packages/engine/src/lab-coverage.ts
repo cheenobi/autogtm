@@ -30,8 +30,17 @@ const exchange = S.Struct({
   service: S.NonEmptyString, scenario: S.NonEmptyString, method: S.NonEmptyString, path: S.NonEmptyString,
   request: S.NullOr(S.String), status: S.Int, response: S.NullOr(S.String), auth: S.Boolean,
   location: S.Boolean, headers: S.Array(S.String),
+  outcome: S.optionalKey(S.Literals(["rejected", "takeover", "uncertain"])),
 });
-export const traces = read("emulators/traffic", S.Struct({ records: S.Array(exchange) })).records;
+const baseline = read("emulators/traffic", S.Struct({ records: S.Array(exchange) })).records;
+const failures = read("emulators/traffic-failures", S.Struct({
+  probes: S.Array(S.Struct({ service: S.NonEmptyString, scenario: S.NonEmptyString })), records: S.Array(exchange),
+}));
+export const traces = [...baseline, ...failures.records].map(row => {
+  const probe = failures.probes.some(item => item.service === row.service && item.scenario === row.scenario);
+  const application = row.service === "assistant" || row.service === "analytics";
+  return { ...row, source: application ? "application" : probe ? "probe" : "client" };
+});
 
 function plan(launch: typeof input.Type) {
   const { brief } = launch;
@@ -171,7 +180,10 @@ export function coverage(products: readonly (typeof input.Type)[] = launches) {
       registryByStatus: Object.fromEntries([...new Set(registry.map(row => row.status))].map(key => [key, registry.filter(row => row.status === key).length])),
       launchPages: plans.filter(row => row.page).length, exchanges: traces.length,
       renderedPageStates: plans.reduce((n, row) => n + (row.page?.reference?.pages.length ?? 0), 0),
-      applicationExchanges: traces.filter(row => ["assistant", "analytics"].includes(row.service)).length,
+      applicationExchanges: traces.filter(row => row.source === "application").length,
+      clientExchanges: traces.filter(row => row.source === "client").length,
+      directProbes: traces.filter(row => row.source === "probe").length,
+      failureScenarios: new Set(failures.records.map(row => row.service + "/" + row.scenario)).size,
       missingSuccessMetrics: plansWithGaps.map(row => row.product),
       sitesWithSavedResponseShapes: contracts.filter(row => row.api.includes("boards")).length,
       publicReferenceSites: publicElements.sites.length,

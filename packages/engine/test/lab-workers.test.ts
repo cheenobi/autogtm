@@ -44,7 +44,8 @@ test("keeps the paid pilot fixture separate from the three launch plans", async 
   const plans: unknown = JSON.parse((await execute(process.execPath, [runner], { env: {}, encoding: "utf8" })).stdout);
   expect(plans).toMatchObject({
     summary: { tasks: 101, outputs: 204, assignedChannels: 18, missingSuccessMetrics: ["field-notes"],
-      publicReferenceSites: 9, sitesWithPublicElements: 5, renderedPageStates: 19, websitesVerified: 0 },
+      publicReferenceSites: 9, sitesWithPublicElements: 5, renderedPageStates: 19, websitesVerified: 0,
+      clientExchanges: 206, directProbes: 11, applicationExchanges: 33, failureScenarios: 19 },
     exampleTargets: {
       synthetic: true, capacity: { days: 14, minimumTotal: 2000, requiredDaily: 143, maximumEmails: 140, minimumDays: 200, atCurrentWarmup: 5, accountCeiling: 112 },
       placements: { armed: false, newswire: { amountCents: 79900 }, ad: { amountCents: 1200 } },
@@ -60,16 +61,26 @@ test("matches the local HTTP request and response contracts with no provider cre
   const { stdout } = await execute(process.execPath, [runner], { env: {}, encoding: "utf8" });
   const result: unknown = JSON.parse(stdout);
   expect(result).toEqual({
-    synthetic: true, exchanges: 182,
-    counts: { professional: 9, threads: 10, pinterest: 10, "page-reels": 15, social: 62, community: 15, boards: 9, apollo: 3, mail: 16, assistant: 22, analytics: 11 },
+    synthetic: true, exchanges: 250,
+    counts: { professional: 22, threads: 19, pinterest: 21, "page-reels": 30, social: 82, community: 15, boards: 9, apollo: 3, mail: 16, assistant: 22, analytics: 11 },
   });
   const output = await execute(process.execPath, [runner, "--examples"], { env: {}, encoding: "utf8" });
-  const dump = S.decodeUnknownSync(S.Struct({ examples: S.Array(S.Struct({
-    service: S.String, scenario: S.String,
+  const dump = S.decodeUnknownSync(S.Struct({
+    sources: S.Struct({ client: S.Int, probe: S.Int, application: S.Int }),
+    examples: S.Array(S.Struct({
+    service: S.String, scenario: S.String, source: S.Literals(["application", "client", "probe"]),
+    outcome: S.optionalKey(S.Literals(["takeover", "rejected", "uncertain"])),
     request: S.Struct({ method: S.String, path: S.String, authenticated: S.Boolean, body: S.Unknown }),
     response: S.Struct({ status: S.Int, body: S.Unknown }),
   })) }))(JSON.parse(output.stdout));
-  expect(dump.examples).toHaveLength(182);
+  expect(dump.examples).toHaveLength(250);
+  expect(dump.sources).toEqual({ client: 206, application: 33, probe: 11 });
+  expect(dump.examples.filter(row => row.scenario === "linkedin/read-unavailable").at(-1)).toMatchObject({
+    request: { method: "GET" }, response: { status: 503 }, outcome: "uncertain", source: "client",
+  });
+  const mismatch = dump.examples.filter(row => row.scenario === "pinterest/wrong-owner");
+  expect(mismatch).toHaveLength(2);
+  expect(mismatch.every(row => row.request.method === "GET" && row.outcome === "takeover")).toBe(true);
   const firstParty = dump.examples.filter(row => row.service === "assistant" || row.service === "analytics");
   expect(firstParty).toHaveLength(33);
   expect(firstParty.find(row => row.scenario === "chatgpt/review/gtm_submit_review")).toMatchObject({

@@ -2,6 +2,7 @@
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { gzipSync } from "node:zlib";
+import type { APIRequestContext } from "playwright";
 import type { LabDocument } from "../src/lab.ts";
 import { grace, landings, launchSites, sites } from "../src/lab-catalog.ts";
 import { sourceDetails } from "../src/lab-reference.ts";
@@ -33,6 +34,21 @@ export function capturePages() {
     assets.set(digest(bytes), "data:" + type + ";base64," + bytes.toString("base64"));
   }
 
+  async function includeMedia(origin: string, request: APIRequestContext) {
+    for (const { html } of pages.values()) {
+      for (const [, path, hash] of html.matchAll(/(?:src|poster)="(\/[a-z-]+\/media\/([a-f0-9]{64}))"/g)) {
+        if (assets.has(hash)) continue;
+        const response = await request.get(origin + path, { maxRedirects: 0 });
+        const type = response.headers()["content-type"];
+        const bytes = await response.body();
+        if (response.status() !== 200 || digest(bytes) !== hash || (type !== "video/mp4" && type !== "image/jpeg")) {
+          throw new Error("Unreviewed content for " + path);
+        }
+        media(type, bytes);
+      }
+    }
+  }
+
   function render(full: boolean) {
     const rows = [...pages.values()];
     for (const { path, html } of rows) {
@@ -56,5 +72,5 @@ export function capturePages() {
     const encoded = gzipSync(JSON.stringify(data)).toString("base64");
     return template.replace('id="payload"></script>', 'id="payload">' + encoded + "</script>");
   }
-  return { record, media, render };
+  return { record, media, includeMedia, render };
 }

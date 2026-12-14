@@ -41,7 +41,7 @@ for (const [id, { url }] of surfaces) {
 
 const entries = [
   entry("lab", "LAB_BASE_URL", [...filesFor("lab"), ...filesFor("effectcraft"), ...pageReels, ...threads, ...professional, ...filesFor("pins"), ...browser, ...social, ...apollo, ...community, ...mail, ...boards,
-    "emulators/reference-pages.json", ...readdirSync(resolve(root, "emulators/reference-scenes")).sort().filter(name => name.endsWith(".jpg")).map(name => "emulators/reference-scenes/" + name),
+    "emulators/traffic-failures.json", "emulators/reference-pages.json", ...readdirSync(resolve(root, "emulators/reference-scenes")).sort().filter(name => name.endsWith(".jpg")).map(name => "emulators/reference-scenes/" + name),
     ...["demo-launch", "experiment", "distribution", "retention"].map(name => "examples/launch/" + name + ".json"),
     "resources/experiment.json", sources + "interfaces.ts", sources + "launch-demo.ts", "resources/strategy/metrics.json", "examples/video/launch.json", "examples/video/page-reel.json", "emulators/grace.json", "emulators/launch-pages.json", "emulators/public-elements.json", "emulators/traffic.json", "prototype/lab.html", "prototype/coverage.html", "resources/strategy/channels.json",
     ...["alpha-phone", "the-network", "product", "prospect", "account", "apollo"].map(name => "examples/launch/" + name + ".json")],

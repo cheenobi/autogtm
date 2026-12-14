@@ -127,13 +127,14 @@ function exchanges(data: Coverage) {
     const rows = traces.filter(row => row.service === name);
     return `<details class="exchange"><summary ${binding}><b>${html(name)}</b><span>${rows.length} exchanges</span></summary>
       <table><thead><tr><th>Scenario and route</th><th>Request shape</th><th>Response shape</th></tr></thead>
-      <tbody>${rows.map(row => `<tr><td>${html(row.scenario)}<br><code>${html(row.method + " " + row.path)}</code></td>
+      <tbody>${rows.map(row => `<tr><td>${html(row.scenario)}<br><small>${row.source === "application" ? "App endpoint" : row.source === "probe" ? "Fixture probe" : "AutoGTM client"}${row.outcome ? " · transaction " + html(row.outcome) : ""}</small><br><code>${html(row.method + " " + row.path)}</code></td>
       <td>${row.auth ? "Fixture authorization" : "No authorization"}<br>${html(row.headers.join(" · "))}<br><code>${html(row.request ?? "Empty body")}</code></td>
       <td>HTTP ${row.status}${row.location ? " · Location" : ""}<br><code>${html(row.response ?? "Empty body")}</code></td></tr>`).join("")}</tbody></table></details>`;
   });
   return `<section id="http"><p class="eyebrow">API contracts</p><h2>Local traffic by service</h2>
     <p>Each example records the request method, route, selected headers, payload types and response. Repeated requests include ownership checks and page reads.</p>
-    <p>${data.summary.exchanges - data.summary.applicationExchanges} exchanges use provider fixtures. Another ${data.summary.applicationExchanges} reach AutoGTM’s own assistant and analytics servers. The assistant tests use a temporary key and no model. A conversion signal is counted separately from a confirmed outcome.</p>
+    <p>AutoGTM clients made ${data.summary.clientExchanges} requests to provider fixtures. Another ${data.summary.directProbes} direct probes test their refusal paths. The ${data.summary.failureScenarios} client failure cases include rate limits, ownership changes and incomplete receipts.</p>
+    <p>${data.summary.applicationExchanges} exchanges reach AutoGTM’s own assistant and analytics servers. The assistant tests use a temporary key and no model. A conversion signal is counted separately from a confirmed outcome.</p>
     <p class="sub">${data.summary.registeredContracts} registered service entries. Independent provider verification is tracked separately in the registry.</p>
     <div class="block">${groups.join("")}</div>
     <p>Test workers run through the Codex and Claude command interfaces using local fixtures. Both must return the assigned deliverables with supported evidence. Invalid output is rejected.</p>
