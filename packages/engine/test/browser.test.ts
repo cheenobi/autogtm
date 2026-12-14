@@ -1,4 +1,6 @@
 // spec/engine/index.md, "Story: Rehearse channel actions in the browser"
+import { spawnSync } from "node:child_process";
+import { fileURLToPath } from "node:url";
 import { createServer } from "node:http";
 import { once } from "node:events";
 import { chromium } from "playwright";
@@ -192,7 +194,30 @@ test("stops at account challenges, provider faults, invalid actions and Craigsli
   } finally { await session.close(); }
 });
 
+test.runIf(process.env.VIBESTACK_EMULATORS_DIR)("hands off Craigslist as research only beside scored website tasks", { timeout: 30_000 }, () => {
+  const main = fileURLToPath(new URL("../src/main.ts", import.meta.url));
+  const input = JSON.stringify({ sites: ["craigslist", "gmail"], run: "research" });
+  const result = spawnSync(process.execPath, [main, "twins", input], { encoding: "utf8" });
+  expect(result.status, result.stderr).toBe(0);
+  const report: unknown = JSON.parse(result.stdout);
+  expect(report).toMatchObject({
+    run: "research",
+    sites: [{ id: "craigslist" }, { id: "gmail" }],
+    tasks: [{ id: "gmail", requiresConfirmation: true }],
+    readOnly: [{ id: "craigslist" }],
+  });
+  expect(result.stdout).toContain("read-only research");
+  expect(result.stdout).not.toContain("Publish a listing");
+});
+
 test("refuses off-origin endpoints and redirects before submitting any copy", { timeout: 60_000 }, async () => {
+  const main = fileURLToPath(new URL("../src/main.ts", import.meta.url));
+  const twins = (args: string[], origin: string) => spawnSync(process.execPath, [main, "twins", ...args], {
+    env: { ...process.env, VIBESTACK_EMULATORS_DIR: ".", VIBESTACK_TWINS_URL: origin }, encoding: "utf8",
+  });
+  expect(twins(["--live"], "http://127.0.0.1:4319").stderr).toContain("isolated rehearsals");
+  expect(twins([], "https://example.test").stderr).toContain("loopback");
+  expect(twins([], "http://127.0.0.1:4319").stderr).toContain("absolute path");
   for (const origin of ["https://example.test", "http://127.0.0.1:47833@elsewhere.test",
     "http://localhost:47833", "http://127.0.0.1:1234/path", "http://127.0.0.1:47833?remote=1"]) {
     await expect(openRehearsal({ origin })).rejects.toThrow("loopback");
