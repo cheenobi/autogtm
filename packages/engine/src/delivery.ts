@@ -14,7 +14,7 @@ import type { Workspace } from "./engine.ts";
 import { fingerprint, parse, requireThat } from "./ledger.ts";
 import { id, label, type Action, type Tables } from "./records.ts";
 import { verifyPublicMedia } from "./research.ts";
-import { creatorWrite, SocialFlight } from "./social-flight.ts";
+import { creatorWrite, requireUploadCheckpoint, SocialFlight } from "./social-flight.ts";
 import { rehearsalIdentity } from "./social-network.ts";
 import { startSocialEmulator, type SocialOutcome } from "./social.ts";
 
@@ -99,6 +99,7 @@ export async function finishUpload(workspace:Workspace,productId:string,value:un
   requireThat(row.state.phase === "Uncertain" && row.pendingReceipt && saved.state &&
     (channel === "youtube" || channel === "tiktok"),"Select a pending local upload");
   requireThat(row.packet.privacy !== "private", "A private upload cannot be published in rehearsal");
+  requireUploadCheckpoint(workspace,row);
   const service = await startSocialEmulator(0,100000,saved.state);
   try {
     const response = await creatorWrite(workspace,productId,row,saved,() => fetch(service.origin + "/_rehearsal/publish",{ method:"POST",redirect:"error",
@@ -121,12 +122,20 @@ export async function finishUpload(workspace:Workspace,productId:string,value:un
 function finish(workspace: Workspace, tables: Tables, actionId: string, result: BrowserOutcome | SocialOutcome, token:string, originHash?:string, state?:unknown) {
   return workspace.store.transaction(() => {
     const at = workspace.now();
+    const row = tables.actions.get(actionId);
+    const creator = row.packet.provider && (row.packet.channel === "youtube" || row.packet.channel === "tiktok");
+    if (creator && row.state.phase === "Uncertain" && !row.flight) return row;
     if (state || originHash) {
       requireThat(workspace.simulated, "Cannot store a rehearsal in live mode");
       tables.simulation.put(actionId,{at,...(state ? { state:parse(S.Json,state) } : { originHash })},at,"provider rehearsal");
     }
     const confirmed = result.state === "confirmed" && result.receipt;
-    const receipt = result.receipt ?? tables.actions.get(actionId).pendingReceipt;
+    if (creator && confirmed) {
+      requireUploadCheckpoint(workspace,row);
+      requireThat(row.packet.channel === "youtube" && row.pendingReceipt === "upload:"+confirmed,
+        "Provider publication differs from the checkpoint");
+    }
+    const receipt = result.receipt ?? row.pendingReceipt;
     const pending = !!receipt && !confirmed;
     const outcome = confirmed ? "confirmed" : pending ? "uncertain" : result.state === "takeover" ? "takeover" :
       result.state === "rejected" ? "cancelled" : "uncertain";

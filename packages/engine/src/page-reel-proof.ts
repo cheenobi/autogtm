@@ -1,6 +1,6 @@
 // spec/engine/index.md, "Story: Publish reviewed social content and reconcile delivery"
 import { Schema as S } from "effect";
-import { pageReelConfirmed, pageReelPublished, pageReelTime } from "../gen/engine.ts";
+import { pageReelChallenge, pageReelConfirmed, pageReelPublished, pageReelTime } from "../gen/engine.ts";
 import { parse, requireThat } from "./ledger.ts";
 import type { PageReelReview } from "./page-reel-input.ts";
 import { pageReelPlays } from "./page-reel-store.ts";
@@ -36,6 +36,14 @@ export function pageReelMetrics(plays:number|null) {
 export type PageReelMetrics = ReturnType<typeof pageReelMetrics>;
 
 export class PageReelConflict extends Error {}
+
+const graphAccessError = S.Struct({error:S.Struct({code:S.Literals([102,190])})});
+
+// spec/engine/index.md, "Story: Lease a healthy account and resolve takeover"
+export function pageReelAccessChallenge(path:string, status:number, headers:readonly string[], body?:unknown) {
+  const challenged = headers.some(value => /^(?:Bearer|OAuth)\b/i.test(value)) || S.is(graphAccessError)(body);
+  return pageReelChallenge(path !== "/health",status,path.includes("/video_insights?"),challenged);
+}
 
 type Read = <T>(schema:S.Decoder<T>, path:string) => Promise<T>;
 export async function verifyPageReel(

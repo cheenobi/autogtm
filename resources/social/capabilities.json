@@ -116,7 +116,7 @@
       "approval": "Approved Content Posting API Upload integration, user.info.basic and video.upload grants. Require explicit creator consent, editable preview, rights and disclosure review. Respect pending share caps. Use video.list for video metrics. Check the approved app use case and creator workflow before enabling uploads.",
       "unsupported": ["Direct Post, internal Direct Post utilities, default audience selection, server-side captions for inbox uploads, URL pulls, multipart transfer and non-allowlisted upload regions"],
       "metrics": { "views": "view_count", "likes": "like_count", "comments": "comment_count", "shares": "share_count" },
-      "reconcile": "Supply a public video ID, or the inbox receipt if status is PUBLISH_COMPLETE with exactly one public ID. Select an explicit video if the creator made multiple posts.",
+      "reconcile": "Recover from the stored inbox publish ID. Require PUBLISH_COMPLETE with one matching public post and read that same video under the creator account. Keep ambiguous or conflicting results on hold. Do not upload again.",
       "docs": [
         "https://developers.tiktok.com/docs/en/content-sharing-guidelines",
         "https://developers.tiktok.com/docs/en/tiktok-api-v2-get-user-info",
@@ -135,7 +135,7 @@
       "approval": "Owner OAuth bearer with youtube.readonly and youtube.upload or appropriate equivalent grants. Review quota, OAuth verification, upload audit restrictions and YouTube terms. Explicitly collect the title, description, private/unlisted/public choice, made-for-kids designation and synthetic media declaration. Check any additional disclosures in Studio.",
       "unsupported": ["CMS delegation, automatic upload resumption, subscriber notifications, scheduling, private-video performance attribution and YouTube Analytics shares"],
       "metrics": { "views": "statistics.viewCount", "likes": "statistics.likeCount", "comments": "statistics.commentCount", "shares": null },
-      "reconcile": "Supply the video ID or upload receipt. Processing must be complete and visibility public or unlisted. Recheck the intended visibility and owner before confirming delivery.",
+      "reconcile": "Read the original upload ID independently. Require processed status, matching channel, exact approved title and description, exact unlisted or public visibility and a valid publication time. Keep private or changed uploads pending and never repeat an upload.",
       "docs": [
         "https://developers.google.com/youtube/terms/required-minimum-functionality",
         "https://developers.google.com/youtube/v3/docs/channels/list",

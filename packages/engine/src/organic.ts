@@ -6,7 +6,8 @@ import { startProfessionalEmulator } from "./professional-emulator.ts";
 import { threadsPublication, publishThreads, readThreads } from "./threads.ts";
 import { startThreadsEmulator } from "./threads-emulator.ts";
 import { xVideoPublication } from "./social-xvideo.ts";
-import { publication } from "./social-metrics.ts";
+import { publication, youtubeRequest } from "./social-metrics.ts";
+import { fingerprint, requireThat } from "./ledger.ts";
 import { readPublish } from "./social-input.ts";
 import { publishSocial, startSocialEmulator, type SocialOutcome } from "./social.ts";
 import type { SocialFlight } from "./social-flight.ts";
@@ -50,6 +51,18 @@ export function publicationStats(
   const { packet } = row;
   const lookup = { channel:packet.channel, accountId, receipt };
   const review = { text:packet.body, submittedAt:row.providerSubmittedAt ?? row.reservedAt ?? row.created };
+  // spec/engine/index.md, "Verify YouTube uploads and TikTok creator inbox publications"
+  if (packet.channel === "youtube" || packet.channel === "tiktok") {
+    requireThat(packet.assetHash && row.reservedAt,"Missing reviewed upload");
+    const upload = {assetHash:packet.assetHash, submittedAt:row.providerSubmittedAt ?? row.reservedAt};
+    if (packet.channel === "youtube") {
+      requireThat(packet.subject && packet.privacy && packet.privacy === packet.target &&
+        packet.madeForKids !== undefined && packet.synthetic !== undefined,"Missing reviewed YouTube metadata");
+      const requestHash = fingerprint(youtubeRequest(packet.subject,packet.body,packet.privacy,packet.madeForKids,packet.synthetic));
+      return publication(lookup,local,packet.privacy,{...upload,requestHash});
+    }
+    return publication(lookup,local,undefined,upload);
+  }
   if (packet.channel === "x" && packet.assetHash) return xVideoPublication(lookup,local,{...review,assetHash:packet.assetHash});
   if (packet.channel === "pinterest") return pinPublication(lookup,local,{...review,
     boardId:packet.target,title:packet.subject,altText:packet.altText,link:packet.link,assetHash:packet.assetHash});

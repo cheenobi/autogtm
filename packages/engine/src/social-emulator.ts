@@ -1,12 +1,52 @@
 // spec/engine/index.md, "Story: Publish reviewed social content and reconcile delivery"
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
-import { randomBytes } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
+import { fingerprint, parse } from "./ledger.ts";
 import { Schema as S } from "effect";
 import { socialExamples } from "./social-input.ts";
 import { nextSocialId, socialSnapshot, socialState, type State as StoredState } from "./social-snapshot.ts";
 import type { SocialChannel } from "./social-types.ts";
 
-type State = StoredState & { xText: Map<string, string> };
+// spec/engine/index.md, "Verify YouTube uploads and TikTok creator inbox publications"
+const digest = S.String.check(S.isPattern(/^[a-f0-9]{64}$/));
+const uploadProof = S.Struct({
+  id:S.NonEmptyString.check(S.isMaxLength(128)), requestHash:S.optionalKey(digest), assetHash:S.optionalKey(digest),
+  publishedAt:S.optionalKey(S.Int.check(S.isBetween({minimum:1,maximum:8_640_000_000_000_000}))),
+});
+const uploadScenario = S.Literals(["pending","processed-pending","uploaded-published","processed-published",
+  "wrong-owner","wrong-video","wrong-visibility","wrong-request","wrong-bytes","stale","read-auth","ambiguous","missing-address"]);
+type Proof = typeof uploadProof.Type;
+type State = StoredState & {
+  xText:Map<string,string>; proofs:Map<string,Proof>; scenario:typeof uploadScenario.Type;
+};
+
+function restore(sequence:number, seed:unknown, reels:unknown, x:unknown, scenario:unknown):State {
+  let snapshot = seed;
+  const proofs = new Map<string,Proof>();
+  if (seed && typeof seed === "object" && "uploadProofs" in seed) {
+    const {uploadProofs,...rest} = seed;
+    snapshot = rest;
+    for (const proof of parse(S.Array(uploadProof),uploadProofs)) {
+      if (proofs.has(proof.id)) throw new Error("Invalid social rehearsal state");
+      proofs.set(proof.id,proof);
+    }
+  }
+  const state = socialState(sequence,snapshot,reels,x);
+  if (proofs.size !== state.uploads.size) throw new Error("Invalid social rehearsal state");
+  for (const upload of state.uploads.values()) {
+    const proof = proofs.get(upload.id);
+    if (!proof || (upload.channel === "youtube") !== !!proof.requestHash || upload.received !== !!proof.assetHash ||
+      state.posts.has(upload.id) !== !!proof.publishedAt) throw new Error("Invalid social rehearsal state");
+  }
+  return {...state,proofs,scenario:parse(uploadScenario,scenario),xText:new Map()};
+}
+
+function publishUpload(state:State, id:string, channel:SocialChannel) {
+  const proof = state.proofs.get(id);
+  requireRequest(proof?.assetHash && !proof.publishedAt && !state.posts.has(id));
+  state.posts.set(id,channel);
+  state.proofs.set(id,{...proof,publishedAt:Date.now()});
+}
 const studio = { name: "Field Notes Rehearsal", username: "studio_rehearse" };
 const fictional = /^Rehearsal (?:studio|gallery|museum) (?:workshop|class|tour) [1-9]\d{0,2}\.$/;
 
@@ -87,10 +127,21 @@ function query(state: State, channel: SocialChannel, url: URL, res: ServerRespon
     const id = query.get("id");
     const upload = [...state.uploads.values()].find(entry => entry.id === id && entry.received && entry.channel === channel);
     requireRequest(upload);
+    const proof = state.proofs.get(upload.id);
+    requireRequest(proof?.assetHash);
+    const {scenario} = state;
+    if (scenario === "read-auth") return json(res,{},401);
     const published = state.posts.get(upload.id) === channel;
+    const privacy = published && upload.privacy !== "unlisted" ? "public" : upload.privacy;
+    const at = scenario === "stale" ? 1 : proof.publishedAt;
     return json(res, { items: [{
-      id, snippet: { channelId: owner },
-      status: { privacyStatus: published && upload.privacy !== "unlisted" ? "public" : upload.privacy, uploadStatus: published ? "processed" : "uploaded" },
+      id:scenario === "wrong-video" ? "wrong_00001" : id,
+      snippet: { channelId:scenario === "wrong-owner" ? "UC"+"x".repeat(22) : owner,
+        ...(at ? {publishedAt:new Date(at).toISOString()} : {}) },
+      rehearsal_request_sha256:scenario === "wrong-request" ? "0".repeat(64) : proof.requestHash,
+      rehearsal_video_sha256:scenario === "wrong-bytes" ? "0".repeat(64) : proof.assetHash,
+      status: { privacyStatus:scenario === "wrong-visibility" ? (privacy === "public" ? "unlisted" : "public") : privacy,
+        uploadStatus:published ? "processed" : "uploaded" },
       statistics: { viewCount: String(views), likeCount: String(likes), commentCount: String(comments) },
     }] });
   }
@@ -191,16 +242,24 @@ function tiktok(state: State, url: URL, input: unknown, res: ServerResponse) {
     const { publish_id } = S.decodeUnknownSync(S.Struct({ publish_id: words }))(input);
     const upload = [...state.uploads.values()].find(entry => entry.receipt === "inbox:" + publish_id);
     requireRequest(upload);
-    const published = state.posts.has(upload.id);
+    const published = state.posts.get(upload.id) === "tiktok";
     const status = published ? "PUBLISH_COMPLETE" : upload.received ? "SEND_TO_USER_INBOX" : "PROCESSING_UPLOAD";
-    return json(res, { data: { status, publicaly_available_post_id: published ? [upload.id] : [] }, error });
+    const ids = state.scenario === "ambiguous" ? [upload.id,"7400000000000100002"] : [upload.id];
+    return json(res, { data: { publish_id, status, publicaly_available_post_id: published ? ids : [] }, error });
   }
   if (url.pathname === "/v2/video/query/" && url.searchParams.get("fields") === "id,view_count,like_count,comment_count,share_count") {
     const { filters } = S.decodeUnknownSync(S.Struct({ filters: S.Struct({ video_ids: S.Array(words) }) }))(input);
     const [id] = filters.video_ids;
     requireRequest(filters.video_ids.length === 1 && state.posts.get(id) === "tiktok");
     const { views, likes, comments, shares } = counts;
-    return json(res, { data: { videos: [{ id, view_count: views, like_count: likes, comment_count: comments, share_count: shares }] }, error });
+    const proof = state.proofs.get(id);
+    const upload = [...state.uploads.values()].find(entry => entry.id === id && entry.channel === "tiktok");
+    requireRequest(upload && proof?.publishedAt && proof.assetHash);
+    return json(res, { data: { videos: [{ id, view_count: views, like_count: likes, comment_count: comments, share_count: shares,
+      create_time:state.scenario === "stale" ? 1 : Math.floor(proof.publishedAt/1000),
+      rehearsal_publish_id:state.scenario === "wrong-request" ? "v_inbox_file~other" : upload.receipt.slice(6),
+      rehearsal_video_sha256:state.scenario === "wrong-bytes" ? "0".repeat(64) : proof.assetHash,
+    }] }, error });
   }
   requireRequest(url.pathname === "/v2/post/publish/inbox/video/init/");
   const { source_info } = S.decodeUnknownSync(init)(input);
@@ -209,7 +268,10 @@ function tiktok(state: State, url: URL, input: unknown, res: ServerResponse) {
   const session = nextSocialId(state);
   const key = randomBytes(16).toString("hex");
   const publish_id = "v_inbox_file~v2." + session;
-  state.uploads.set(session, { channel: "tiktok", id: "7400000000000" + session, receipt: "inbox:" + publish_id, key, size, received: false });
+  const id = "7400000000000" + session;
+  state.uploads.set(session, { channel: "tiktok", id, receipt: "inbox:" + publish_id, key, size, received: false });
+  state.proofs.set(id,{id});
+  if (state.scenario === "missing-address") return json(res,{data:{publish_id},error});
   const upload_url = url.origin + "/video/?upload_id=" + session + "&upload_token=" + key;
   return json(res, { data: { publish_id, upload_url }, error });
 }
@@ -217,12 +279,13 @@ function tiktok(state: State, url: URL, input: unknown, res: ServerResponse) {
 function startYouTube(state: State, url: URL, input: unknown, req: IncomingMessage, res: ServerResponse) {
   requireRequest(url.pathname === "/upload/youtube/v3/videos" && url.searchParams.get("uploadType") === "resumable" &&
     url.searchParams.get("part") === "snippet,status" && url.searchParams.get("notifySubscribers") === "false");
-  const { status } = S.decodeUnknownSync(youtube)(input);
+  const metadata = parse(youtube,input);
   const size = Number(req.headers["x-upload-content-length"]);
   requireRequest(req.headers["x-upload-content-type"] === "video/mp4" && Number.isSafeInteger(size) && size >= 24 && size <= 16777216);
   const key = randomBytes(16).toString("hex");
   const id = nextSocialId(state).padStart(11, "y");
-  state.uploads.set(key, { id, size, key, privacy: status.privacyStatus, channel: "youtube", received: false, receipt: "upload:" + id });
+  state.uploads.set(key, { id, size, key, privacy: metadata.status.privacyStatus, channel: "youtube", received: false, receipt: "upload:" + id });
+  state.proofs.set(id,{id,requestHash:fingerprint(metadata)});
   res.writeHead(200, { location: url.origin + url.pathname + "?uploadType=resumable&upload_id=" + key });
   res.end();
 }
@@ -230,19 +293,26 @@ function startYouTube(state: State, url: URL, input: unknown, req: IncomingMessa
 function putVideo(state: State, url: URL, bytes: Buffer, req: IncomingMessage, res: ServerResponse) {
   const upload = state.uploads.get(url.searchParams.get("upload_id") ?? "");
   requireRequest(upload && !upload.received && upload.size === bytes.length && req.headers["content-type"] === "video/mp4");
+  const proof = state.proofs.get(upload.id);
+  requireRequest(proof && !proof.assetHash);
   if (upload.channel === "tiktok") {
     requireRequest(url.pathname === "/video/" && url.searchParams.get("upload_token") === upload.key && !req.headers.authorization &&
       req.headers["content-range"] === "bytes 0-" + (upload.size - 1) + "/" + upload.size);
-    upload.received = true;
+  } else requireRequest(url.pathname === "/upload/youtube/v3/videos" && req.headers.authorization === "Bearer rehearsal-youtube");
+  upload.received = true;
+  state.proofs.set(upload.id,{...proof,assetHash:createHash("sha256").update(bytes).digest("hex")});
+  if (upload.channel === "tiktok") {
     res.writeHead(201);
     res.end();
     return;
   }
-  requireRequest(url.pathname === "/upload/youtube/v3/videos" && req.headers.authorization === "Bearer rehearsal-youtube");
-  upload.received = true;
+  const {scenario} = state;
+  if (scenario !== "pending" && scenario !== "processed-pending" && upload.privacy !== "private") {
+    publishUpload(state,upload.id,upload.channel);
+  }
   json(res, {
     id: upload.id, snippet: { channelId: socialExamples.youtube.accountId },
-    status: { privacyStatus: upload.privacy, uploadStatus: "uploaded" },
+    status: { privacyStatus: upload.privacy, uploadStatus:scenario === "pending" || scenario === "uploaded-published" ? "uploaded" : "processed" },
   }, 201);
 }
 
@@ -283,7 +353,7 @@ async function handle(state: State, origin: string, req: IncomingMessage, res: S
     const { receipt } = S.decodeUnknownSync(S.Struct({ receipt: words }))(input);
     const upload = [...state.uploads.values()].find(entry => entry.receipt === receipt && entry.channel === channel);
     requireRequest(upload?.received && !state.posts.has(upload.id));
-    state.posts.set(upload.id, channel);
+    publishUpload(state,upload.id,channel);
     return json(res, { id: upload.id });
   }
   if (channel === "tiktok") return tiktok(state, url, input, res);
@@ -291,8 +361,10 @@ async function handle(state: State, origin: string, req: IncomingMessage, res: S
   createPost(state, channel, url.pathname, input, res);
 }
 
-export async function startSocialEmulator(port = 0, sequence = 100000, seed?: unknown, reelScenario: unknown = "success", xScenario: unknown = "success") {
-  const state: State = { ...socialState(sequence, seed, reelScenario, xScenario), xText: new Map() };
+export async function startSocialEmulator(
+  port = 0, sequence = 100000, seed?:unknown, reelScenario:unknown = "success", xScenario:unknown = "success", scenario:unknown = "pending",
+) {
+  const state = restore(sequence,seed,reelScenario,xScenario,scenario);
   let origin = "";
   const instance = randomBytes(16).toString("hex");
   const server = createServer({ requestTimeout: 10000, headersTimeout: 5000 }, (req, res) => {
@@ -311,5 +383,7 @@ export async function startSocialEmulator(port = 0, sequence = 100000, seed?: un
     server.closeAllConnections();
     state.xText.clear();
   });
-  return { origin, close, reels: () => state.reels.history(), xVideos: () => state.xVideos.history(), snapshot: () => socialSnapshot(state) };
+  const snapshot = () => ({...socialSnapshot(state),
+    ...(state.proofs.size ? {uploadProofs:structuredClone([...state.proofs.values()])} : {})});
+  return { origin, close, reels: () => state.reels.history(), xVideos: () => state.xVideos.history(), snapshot };
 }

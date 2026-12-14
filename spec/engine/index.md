@@ -1428,12 +1428,71 @@ per publication once. Completions cannot exceed starts. Never infer
 engagement, conversion or watch time from a missing measure. Store the
 creative fingerprint with the approval so edits need a new review.
 
+Only a confirmed post or advertisement may advance a creative to published
+or measured. Wire submissions and edits do not prove distribution of a
+video. Keep verified Page Reel starts, including zero, out of the missing
+measurements queue. For a human-attested release, say who verified it and
+how without exposing identity or suggesting automatic provider validation.
+Keep the provider's play signal separate from other measurements.
+
+```quint
+pure def videoPublication(kind: str, confirmed: bool, erased: bool): bool =
+  confirmed and not(erased) and (kind == "post" or kind == "ad")
+
+pure def lawSubmissionIsNotVideoPublication(confirmed: bool, erased: bool): bool =
+  not(videoPublication("submit", confirmed, erased))
+
+pure def videoReceiptRequired(provider: bool, channel: str, hasVideo: bool): bool =
+  provider and (channel == "youtube" or channel == "tiktok" or
+    (hasVideo and (channel == "instagram" or channel == "x")))
+
+pure def lawCreatorNeedsProviderProof(hasVideo: bool): bool =
+  videoReceiptRequired(true, "youtube", hasVideo) and videoReceiptRequired(true, "tiktok", hasVideo)
+```
+
 ```quint
 pure def videoSample(confirmed: bool, lastTime: int, observed: int, views: int, completions: int): bool =
   confirmed and observed > lastTime and views >= 0 and completions >= 0 and completions <= views
 
 pure def lawUnpublishedHasNoMetrics(lastTime: int, observed: int, views: int, completions: int): bool =
   not(videoSample(false, lastTime, observed, views, completions))
+```
+
+### Import creator measurements for one reviewed campaign
+
+Accept one to twenty-five different confirmed video posts from a single
+campaign, product, publisher account and channel per lifetime export.
+Each supplied platform ID must resolve to its reviewed receipt, action
+fingerprint and approved video digest. Bind each post to one owner and
+each source proof to one import. Recheck the exact preview, publisher,
+product state, UTC date and latest observations in one transaction before
+a named reviewer commits. Keep the source digest and aggregate readings,
+never the source file, viewer data or raw provider identifiers in the import.
+
+Use UTC milliseconds, at or after verification, strictly later than the
+previous observation and no later than now. Only map unambiguous fields
+and one unit of total watch time. Round totals to whole seconds. Count
+independent impressions and interaction totals without inventing views.
+Keep Page Reel plays separate. Require explicit views for playback data
+and positive views for average percentage viewed. Preserve repeat viewing
+above one hundred percent. Never infer completions from a percentage.
+Compare an original against alternate cuts only with complete matched
+completion counts under the existing creative comparison rule.
+
+```quint
+pure def insightObservation(verified: int, lastTime: int, observed: int, at: int, hasViews: bool, views: int,
+    completed: int, watched: int, average: bool, playback: bool, counted: bool): bool =
+  counted and verified > 0 and observed >= verified and observed <= at and
+  videoSample(true, lastTime, observed, views, completed) and watched >= 0 and
+  (hasViews or (not(playback) and views == 0 and completed == 0 and watched == 0)) and
+  (views > 0 or (watched == 0 and not(average)))
+
+pure def insightBatch(sizeOfBatch: int, publications: int, operating: bool, named: bool, exact: bool): bool =
+  sizeOfBatch >= 1 and sizeOfBatch <= 25 and publications == sizeOfBatch and operating and named and exact
+
+pure def lawCreatorExportNeedsExactSelection(sizeOfBatch: int, publications: int, operating: bool, named: bool, exact: bool): bool =
+  (sizeOfBatch != publications or not(operating) or not(named) or not(exact))
+    implies not(insightBatch(sizeOfBatch, publications, operating, named, exact))
 ```
 
 ### Preserve video and rights when adding sound
@@ -1750,6 +1809,91 @@ pure def lawCannotSwitchPublication(knownMedia: str, suppliedMedia: str): bool =
     not(candidateMatches(false, knownMedia, suppliedMedia))
 ```
 
+### Verify YouTube uploads and TikTok creator inbox publications
+
+Checkpoint the TikTok inbox publish ID before sending any bytes and the
+YouTube video ID before reading the video. Commit the receipt, stage and
+original rehearsal source together. Bind them to the reviewed request,
+including the product, action, account, destination, disclosures, media
+digest, reviewer and original reservation and submission times. Never
+retain a resumable session URL, upload token or media bytes. Refresh the
+private rehearsal snapshot when TikTok accepts the bytes. A late response
+can preserve progress for the original attempt without authorizing a write.
+
+Keep these identifiers through expiry and an operator's uncertain decision.
+Only the executing holder or independent provider verification of the exact
+receipt may confirm these provider posts. A reviewer cannot supply a bare
+ID or an unverified statement as proof. Recovery only reads, never uploads.
+An explicit local creator action remains separate. Use the provider clock
+for publication times, allowing one minute of skew in either direction.
+Waiting for a creator or processing does not expire the receipt.
+
+For YouTube, even a processed upload needs an independent read of the
+same video by the authenticated channel. Check the approved metadata and
+publication time. Require processed status and the exact public or unlisted
+visibility. Private approval never authorizes publication. For TikTok,
+resolve the original inbox request to exactly one public ID and read that
+video under the same creator account. An inbox notification is insufficient.
+Check the provider time when returned. In rehearsal also verify the original
+request and uploaded bytes by digest. A local digest does not attest to
+the provider's transcoded bytes.
+
+```quint
+pure def youtubeCandidate(status: str, sameOwner: bool): bool =
+  sameOwner and (status == "uploaded" or status == "processed")
+
+pure def lateCreatorReceipt(started: bool, deadline: int, now: int, uncertain: bool,
+  released: bool, attempts: int): bool =
+  started and deadline > 0 and deadline <= now and uncertain and released and attempts == 1
+
+pure def creatorCheckpoint(channel: str, stage: str, exact: bool): bool =
+  exact and ((channel == "youtube" and stage == "candidate") or
+    (channel == "tiktok" and stage == "upload"))
+
+pure def creatorTime(submitted: int, published: int, now: int): bool =
+  submitted > 0 and published > 0 and submitted <= now + 60000 and
+  published >= submitted - 60000 and published <= now + 60000
+
+pure def youtubePublished(status: str, requested: str, observed: str,
+  exactVideo: bool, exactOwner: bool, exactRequest: bool, timely: bool): bool =
+  status == "processed" and (requested == "public" or requested == "unlisted") and
+  observed == requested and exactVideo and exactOwner and exactRequest and timely
+
+pure def tiktokPublished(status: str, publicIds: int): bool =
+  status == "PUBLISH_COMPLETE" and publicIds == 1
+
+pure def lawYouTubeCandidateNeedsOwner(status: str): bool =
+  not(youtubeCandidate(status, false))
+
+pure def lawLateCreatorReceiptKeepsOneAttempt(started: bool, deadline: int, now: int,
+  uncertain: bool, released: bool, attempts: int): bool =
+  lateCreatorReceipt(started, deadline, now, uncertain, released, attempts) implies
+    (started and deadline <= now and uncertain and released and attempts == 1)
+
+pure def lawCreatorRequiresOriginalCheckpoint(channel: str, stage: str): bool =
+  not(creatorCheckpoint(channel, stage, false))
+
+pure def lawCreatorRolesStaySeparate(exact: bool): bool =
+  not(creatorCheckpoint("youtube", "upload", exact)) and
+  not(creatorCheckpoint("tiktok", "candidate", exact))
+
+pure def lawCreatorTimeBound(submitted: int, published: int, now: int): bool =
+  creatorTime(submitted, published, now) implies
+    (published >= submitted - 60000 and published <= now + 60000)
+
+pure def lawYouTubePrivateNeverPublishes(status: str, observed: str): bool =
+  not(youtubePublished(status, "private", observed, true, true, true, true))
+
+pure def lawYouTubeNeedsExactReadback(status: str, requested: str, observed: str,
+  exactVideo: bool, exactOwner: bool, exactRequest: bool, timely: bool): bool =
+  youtubePublished(status, requested, observed, exactVideo, exactOwner, exactRequest, timely) implies
+    (status == "processed" and requested == observed and observed != "private" and
+      exactVideo and exactOwner and exactRequest and timely)
+
+pure def lawTikTokNeedsSinglePublicPost(status: str, publicIds: int): bool =
+  tiktokPublished(status, publicIds) implies (status == "PUBLISH_COMPLETE" and publicIds == 1)
+```
+
 ### Publish one original Facebook Page Reel and verify its lifetime plays
 
 The operator selects an original MP4, usage rights, approved public caption
@@ -1838,6 +1982,86 @@ pure def lawPageReelCountsOnlyAfterConfirmation(prior: int, observed: int, plays
 
 pure def lawPageReelAcceptsObservedZero(prior: int, observed: int): bool =
   (observed > prior) implies pageReelSample(true, prior, observed, 0)
+```
+
+### Resolve a missing Page Reel acknowledgement without replay
+
+When a reserved Page Reel becomes uncertain, copy its exact durable checkpoint
+receipt to the action before releasing the flight, including after manual
+expiry or takeover. Never substitute reviewer text. A matched published
+readback fixes the original video and creation time even if the finish reply
+or the insight is missing. Ordinary cancellation cannot erase that evidence.
+Keep the same Page, original file digest and caption from being sent again
+under a different action. Reserve the video identity across provider, local
+and plain Facebook receipts.
+
+Only an operator who inspected that publication can close a lost finish.
+Require the original uncertain action, approval fingerprint, checkpoint,
+Page, video ID, observed creation time, explicit published attestation and
+reviewer. Refuse an active claim, conflict, changed identity, challenged or
+suspended account, missing readback or previous resolution. Close the dispatch
+as human-confirmed with a distinct local receipt, reviewer digest and time.
+Keep the original finishing checkpoint. This decision makes no provider
+request and supplies neither a finish acknowledgement, a verified provider
+receipt nor a play count. Only acknowledged verification can sample plays.
+
+On an authenticated Page request, a 401, a provider authentication challenge
+or denial of access to the Page or upload requires an account challenge.
+A bare denial of insight permission alone leaves the metric unavailable.
+Record the challenge against the current owner of the reviewed Page and
+invalidate its lease independently of delivery. Keep pending evidence and
+any prior confirmation or measurement. Resolve access separately before
+read-only verification. Never repeat a provider write.
+
+```quint
+pure def pageReelPendingReceipt(decisionCode: str, checkpoint: str): str =
+  if (decisionCode == "uncertain" or decisionCode == "takeover") checkpoint else ""
+
+pure def pageReelDispositionAllowed(decisionCode: str, published: bool): bool =
+  decisionCode != "cancelled" or not(published)
+
+pure def pageReelDuplicate(published: bool, samePage: bool, sameFile: bool, sameCaption: bool): bool =
+  published and samePage and sameFile and sameCaption
+
+pure def pageReelAttributionAllowed(reel: bool, reelReceipt: bool, taken: bool): bool =
+  (reel or not(reelReceipt)) and not(taken)
+
+pure def pageReelCanAttest(uncertain: bool, stage: str, exact: bool, published: bool,
+  held: bool, resolved: bool, eligible: bool, reviewed: bool): bool =
+  uncertain and stage == "finishing" and exact and published and not(held) and
+    not(resolved) and eligible and reviewed
+
+pure def pageReelChallenge(authenticated: bool, status: int, insights: bool, challenged: bool): bool =
+  authenticated and (status == 401 or challenged or (status == 403 and not(insights)))
+
+pure def lawPageReelNeverDropsPending(decisionCode: str, checkpoint: str): bool =
+  (decisionCode == "uncertain" or decisionCode == "takeover") implies
+    (pageReelPendingReceipt(decisionCode, checkpoint) == checkpoint)
+
+pure def lawPageReelPublishedCannotBeCancelled(decisionCode: str): bool =
+  pageReelDispositionAllowed(decisionCode, true) implies decisionCode != "cancelled"
+
+pure def lawPageReelBlocksPublishedCopy(published: bool): bool =
+  published implies pageReelDuplicate(published, true, true, true)
+
+pure def lawPageReelIdentityUsedOnce(reel: bool, reelReceipt: bool): bool =
+  not(pageReelAttributionAllowed(reel, reelReceipt, true))
+
+pure def lawPageReelAttestationIsLocal(uncertain: bool, stage: str, exact: bool, published: bool,
+  held: bool, resolved: bool, eligible: bool, reviewed: bool): bool =
+  pageReelCanAttest(uncertain, stage, exact, published, held, resolved, eligible, reviewed) implies
+    (not(pageReelConfirmed(stage == "acknowledged", exact, published, true)) and
+      uncertain and stage == "finishing" and exact and published and not(held) and not(resolved) and
+      eligible and reviewed)
+
+pure def lawPageReelChallengeSurvivesReadback(insights: bool, status: int): bool =
+  pageReelChallenge(true, 401, insights, false) and pageReelChallenge(true, status, insights, true)
+
+pure def lawPageReelInsightDenialNeedsChallenge(challenged: bool): bool =
+  pageReelChallenge(true, 403, true, challenged) == challenged
+
+pure def lawPageReelHealthIsNotAuthority(status: int, challenged: bool): bool =
+  not(pageReelChallenge(false, status, false, challenged))
 ```
 
 ## Story: Prepare a paced campaign from sourced agent work

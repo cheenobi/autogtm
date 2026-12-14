@@ -48,7 +48,7 @@
     "starting": "No trustworthy video ID. Check Page activity manually. Do not create another session.",
     "startedOrUploading": "An ID exists but the upload is unverified. Inspect that exact session. Never upload again.",
     "uploaded": "The upload was accepted. No verified publication. Never issue a deferred finish.",
-    "finishing": "A finish may have reached Facebook. A fresh read can preserve matching video evidence, but without the original successful acknowledgement this action stays unconfirmed even if Facebook shows it as published.",
+    "finishing": "A finish may have reached Facebook. Do not retry. After the claim expires, refresh the original status with social-metrics. A matching published video stays unconfirmed without the finish acknowledgement. After independent inspection on the exact Page, page-reel-attest can record a local operator decision on this finishing checkpoint only. No provider verification or play count is inferred.",
     "acknowledged": "Read the original video and its Reel insight again through social-metrics. Leave delayed evidence pending. Never search by caption, supply an alternate ID or resubmit.",
     "hold": "For a stop, identity conflict or other unresolved outcome, inspect the selected Page, original cut, caption, submission window and activity with the authorized operator. Keep the claim pending until resolved. Only verified non-delivery permits reviewed cancellation."
   },

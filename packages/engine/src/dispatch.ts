@@ -1,5 +1,5 @@
-import { audienceMatch, pageReelEligible } from "../gen/engine.ts";
-import { requirePageReelReceipt } from "./page-reel-store.ts";
+import { audienceMatch, pageReelEligible, videoReceiptRequired } from "../gen/engine.ts";
+import { isPageReel, pageReelDisposition, requireDistinctPageReel } from "./page-reel-store.ts";
 import { currentBrief, revisionHash } from "./revisions.ts";
 import { Schema as S } from "effect";
 import { apply, pinEligible, xVideoEligible, distinctSentProof, mayReconcile, decodeEvent, decodeState, initial, publishable, sameAccount } from "../gen/engine.store.ts";
@@ -170,6 +170,7 @@ export function reserve(tables: Tables, productId: string, actionId: string, at:
   requireDistributionEvidence(tables,packet,at);
   requireThat(opportunityBinding(tables,productId,packet,at) === packet.opportunityHash, "Opportunity changed after review");
   const all = tables.actions.list();
+  requireDistinctPageReel(tables,row,all);
   const used = all.filter(item => counted(item) && (reserved(item) || Math.floor((item.reservedAt ?? 0) / day) === Math.floor(at / day)));
   const onAccount = used.filter(item => item.packet.accountId === account.id);
   requireThat(!onAccount.some(reserved), "Reconcile the outstanding account claim first");
@@ -210,7 +211,7 @@ export function settle(tables: Tables, input: unknown, at: number, token?: strin
   requireThat(!row.erased && mayReconcile(row.flight?.until ?? 0, at, owned, !!answer.reviewer),
     "Active execution or missing reconciliation reviewer");
   const confirmed = answer.outcome === "confirmed";
-  if (confirmed) requirePageReelReceipt(tables.pageReels, row, answer.evidence);
+  const reelPending = pageReelDisposition(tables,row,answer,at);
   requireThat(!confirmed || !/^(?:inbox|upload|container):/i.test(answer.evidence), "A pending upload is not a publication receipt");
   if (!tables.mode.get("clock").simulated && row.packet.provider && !token) {
     if (row.packet.channel === "linkedin") answer.evidence = "local-" + fingerprint(answer.evidence);
@@ -218,8 +219,8 @@ export function settle(tables: Tables, input: unknown, at: number, token?: strin
       answer.evidence = "local-" + fingerprint(answer.evidence);
     }
   }
-  if (confirmed && row.packet.provider && ((row.packet.channel === "x" && row.packet.assetHash) ||
-    (row.packet.channel === "instagram" && row.packet.videoUrl))) {
+  if (confirmed && videoReceiptRequired(!!row.packet.provider, row.packet.channel,
+    row.packet.channel === "instagram" ? !!row.packet.videoUrl : !!row.packet.assetHash)) {
     requireThat(owned || verifiedSocial === answer.evidence,"Verify the video through social-metrics before confirmation");
   }
   if (confirmed && row.packet.provider && row.packet.channel === "x") {
@@ -245,7 +246,8 @@ export function settle(tables: Tables, input: unknown, at: number, token?: strin
   if (confirmed) publishedAsset(tables, row.packet, at);
   const completed = { ...row };
   delete completed.flight;
-  if (completed.providerStage && (confirmed || answer.outcome === "cancelled")) {
+  if (reelPending) completed.pendingReceipt = reelPending;
+  if ((completed.providerStage || isPageReel(row.packet)) && (confirmed || answer.outcome === "cancelled")) {
     delete completed.pendingReceipt;
     delete completed.providerStage;
   }

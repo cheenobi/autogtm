@@ -1,4 +1,8 @@
 // spec/engine/index.md, "Story: Publish reviewed social content and reconcile delivery"
+import { createHash } from "node:crypto";
+import { youtubeCandidate } from "../gen/engine.ts";
+import { fingerprint } from "./ledger.ts";
+import { readYouTube, youtubeRequest } from "./social-metrics.ts";
 import { SocialFlight } from "./social-flight.ts";
 import { Schema as S } from "effect";
 import { pagePostId, postUri, readPublish } from "./social-input.ts";
@@ -24,13 +28,13 @@ const confirmed = (receipt: string): SocialOutcome => ({
 });
 
 const inbox = S.Struct({
-  data: S.Struct({ publish_id: tiktokId, upload_url: S.NonEmptyString }), error: ok,
+  data: S.Struct({ publish_id: tiktokId, upload_url: S.optionalKey(S.Unknown) }), error: ok,
 });
 const status = S.Struct({ id: numberId, account: nodeId, visibility: S.Literal("public") });
 const record = S.Struct({ uri: S.NonEmptyString, cid: S.String.check(S.isPattern(/^b[a-z2-7]{20,100}$/)) });
 type Submission = ReturnType<typeof readPublish>;
 
-async function submit(client: SocialClient, data: Submission, pending: { receipt?: string }): Promise<SocialOutcome> {
+async function submit(client: SocialClient, data: Submission, pending: { receipt?: string }, local?:string): Promise<SocialOutcome> {
   const { accountId } = data;
   const { request } = client;
   switch (data.channel) {
@@ -98,32 +102,31 @@ async function submit(client: SocialClient, data: Submission, pending: { receipt
       });
       return confirmed(postUri(post.uri, accountId));
     }
+    // spec/engine/index.md, "Verify YouTube uploads and TikTok creator inbox publications"
     case "tiktok": {
       const size = data.bytes.length;
       const init = await request(inbox, "/v2/post/publish/inbox/video/init/", {
         source_info: { source: "FILE_UPLOAD", video_size: size, chunk_size: size, total_chunk_count: 1 },
       });
       pending.receipt = "inbox:" + init.data.publish_id;
-      await client.uploadTikTok(init.data.upload_url, data.bytes);
+      client.checkpoint(pending.receipt,"upload");
+      const address = S.decodeUnknownSync(S.NonEmptyString)(init.data.upload_url);
+      await client.uploadTikTok(address, data.bytes);
+      client.checkpoint(pending.receipt,"upload");
       return { state: "takeover", ...pending, text: "Upload accepted. Open the TikTok inbox notification to review, edit and publish." };
     }
     case "youtube": {
-      const uploaded = await client.uploadYouTube({
-        snippet: { title: data.title, description: data.text },
-        status: {
-          privacyStatus: data.privacyStatus, selfDeclaredMadeForKids: data.madeForKids,
-          containsSyntheticMedia: data.containsSyntheticMedia,
-        },
-      }, data.bytes);
-      sameId(accountId, uploaded.snippet.channelId);
+      const metadata = youtubeRequest(data.title,data.text,data.privacyStatus,data.madeForKids,data.containsSyntheticMedia);
+      const review = {assetHash:createHash("sha256").update(data.bytes).digest("hex"),
+        requestHash:fingerprint(metadata),submittedAt:Date.now()};
+      const uploaded = await client.uploadYouTube(metadata,data.bytes);
       pending.receipt = "upload:" + uploaded.id;
-      if (["failed", "rejected", "deleted"].includes(uploaded.status.uploadStatus)) {
-        return { state: "rejected", ...pending, text: "YouTube did not process the upload." };
-      }
-      if (uploaded.status.uploadStatus !== "processed" || uploaded.status.privacyStatus === "private" ||
-        uploaded.status.privacyStatus !== data.privacyStatus) {
-        return { state: "takeover", ...pending, text: "Check processing and visibility in YouTube Studio before recording publication." };
-      }
+      const candidate = youtubeCandidate(uploaded.status.uploadStatus,uploaded.snippet.channelId === accountId);
+      client.checkpoint(pending.receipt,candidate ? "candidate" : "upload");
+      sameId(accountId,uploaded.snippet.channelId);
+      if (!candidate) return { state: "rejected", ...pending, text: "YouTube did not process the upload." };
+      await verifyAccount(client,data);
+      await readYouTube(client,accountId,uploaded.id,data.privacyStatus,review,local);
       return confirmed(uploaded.id);
     }
   }
@@ -141,7 +144,7 @@ export async function publishSocial(input: unknown, transport?: SocialTransport,
     if (data.channel === "x" && "bytes" in data) return await postXVideo(client, data, local);
     await verifyAccount(client, data);
     attempted = true;
-    return await submit(client, data, pending);
+    return await submit(client, data, pending, local);
   } catch (error) {
     if (error instanceof SocialFailure) return { state: error.state, text: error.message, ...pending };
     if (!attempted) return { state: "rejected", text: "Invalid social request or account verification failed before submission." };

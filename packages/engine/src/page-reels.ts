@@ -4,21 +4,26 @@ import { randomUUID } from "node:crypto";
 import { request as http, type IncomingMessage } from "node:http";
 import { request as https } from "node:https";
 import { Schema as S } from "effect";
-import { mayRecover, pageReelSample, pageReelWrite } from "../gen/engine.ts";
+import { mayRecover, pageReelCanAttest, pageReelSample, pageReelWrite } from "../gen/engine.ts";
 import { measuredAsset } from "./assets.ts";
-import { reading } from "./authority.ts";
+import { identity, reading } from "./authority.ts";
+import { ownsSender } from "./contacts.ts";
 import { reserve, settle } from "./dispatch.ts";
 import type { Workspace } from "./engine.ts";
 import { fingerprint, parse, requireThat } from "./ledger.ts";
 import { pageReelReview, readPageReel, type PageReelReview } from "./page-reel-input.ts";
-import { PageReelConflict, pageReelMetrics, verifyPageReel, type PageReelMetrics } from "./page-reel-proof.ts";
-import { pageReelStorage, requirePageReelReceipt, type PageReelProgress as Progress } from "./page-reel-store.ts";
+import { pageReelAccessChallenge, PageReelConflict, pageReelMetrics, verifyPageReel, type PageReelMetrics } from "./page-reel-proof.ts";
+import { pageReelStorage, requireDistinctVideo, requirePageReelReceipt, type PageReelProgress as Progress } from "./page-reel-store.ts";
 import { startPageReelsEmulator, type PageReelsScenario } from "./page-reels-emulator.ts";
-import { id, label, type Action, type Tables } from "./records.ts";
+import { amount, id, label, type Action, type Tables } from "./records.ts";
 import { SocialFlight, SocialWriteStopped } from "./social-flight.ts";
-import { numberId, rehearsal } from "./social-network.ts";
+import { numberId, rehearsal, SocialChallenge } from "./social-network.ts";
 
 const selection = S.Struct({id,fingerprint:id});
+const attestation = S.Struct({
+  ...selection.fields, pageId:numberId, videoId:numberId, createdAt:amount, pendingReceipt:S.NonEmptyString.check(S.isMaxLength(160)),
+  reviewer:label, published:S.Literal(true),
+});
 const release = S.Struct({
   ...selection.fields, path:label, intent:S.Literals(["rehearse","publish"]), reading:S.optionalKey(reading),
 });
@@ -40,6 +45,47 @@ function pending(review:PageReelReview, submittedAt:number, size:number, phase:P
   const prefix = "upload:page-reel:"+phase+":"+(videoId ?? "0")+":";
   const pendingReceipt = prefix+fingerprint([prefix,review,submittedAt,size]);
   return {fingerprint:review.fingerprint,submittedAt,size,phase,pendingReceipt,...(videoId ? {videoId} : {})};
+}
+
+function pageOwner(tables:Tables, productId:string, pageId:string) {
+  const owner = tables.senders.get(fingerprint("facebook:provider:"+pageId));
+  requireThat(owner.productId === productId,"Page owner changed");
+  const account = tables.accounts.get(owner.accountId);
+  requireThat(account.channel === "facebook" && account.productId === productId && account.providerId === pageId &&
+    account.id === owner.accountId && ownsSender(tables,account),
+  "Page owner changed");
+  return account;
+}
+
+function canRead(tables:Tables, row:Action, pageId:string) {
+  const account = pageOwner(tables,row.packet.productId,pageId);
+  return mayRecover(account.id === row.packet.accountId && identity(account) === row.packet.accountHash,
+    !account.suspended && !account.takeover,true);
+}
+
+// spec/engine/index.md, "Story: Review one exact action before release"
+export function attestPageReel(w:Workspace, productId:string, input:unknown) {
+  const args = parse(attestation,input);
+  const tables = w.tables(productId);
+  return w.store.transaction(() => {
+    const at = w.now();
+    const row = tables.actions.get(args.id);
+    const review = pageReelReview(tables,productId,row,w.simulated);
+    const {attempt} = pageReelEvidence(w,productId,args.id);
+    const expected = pending(review,attempt.submittedAt,attempt.size,attempt.phase,attempt.videoId);
+    const exact = row.packet.id === args.id && args.fingerprint === review.fingerprint && args.pageId === review.pageId &&
+      args.videoId === attempt.videoId && args.createdAt === attempt.createdAt && args.pendingReceipt === expected.pendingReceipt &&
+      attempt.pendingReceipt === expected.pendingReceipt && row.pendingReceipt === attempt.pendingReceipt;
+    requireThat(pageReelCanAttest(row.state.phase === "Uncertain" && row.state.attempts === 1 && !row.flight,
+      attempt.phase,exact,!!attempt.createdAt,!!attempt.hold,!!(attempt.verifiedReceipt || attempt.localAttestation || row.receipt),
+      canRead(tables,row,review.pageId),!!row.reviewedBy && args.published),
+    "Inspect the exact published Page Reel after a lost finish and resolve any account challenge first");
+    const receipt = "local-page-reel:"+args.videoId;
+    const localAttestation = {receipt,reviewerHash:fingerprint(args.reviewer),at};
+    tables.pageReels.attempts.put(args.id,{...attempt,localAttestation},at,"operator attested Page Reel publication");
+    settle(tables,{id:args.id,outcome:"confirmed",evidence:receipt,reviewer:args.reviewer},at);
+    return {id:args.id,state:"locally-attested",videoId:args.videoId,createdAt:args.createdAt,receipt,acknowledged:false};
+  });
 }
 
 const graph = "https://graph.facebook.com";
@@ -72,8 +118,13 @@ function uniqueFields(raw:string) {
   }
 }
 
-async function response<T>(res:IncomingMessage, schema:S.Decoder<T>) {
-  if (res.statusCode !== 200 || res.headersDistinct["content-type"]?.length !== 1 ||
+async function response<T>(res:IncomingMessage, schema:S.Decoder<T>, path:string) {
+  const status = res.statusCode ?? 0;
+  if (pageReelAccessChallenge(path,status,res.headersDistinct["www-authenticate"] ?? [])) {
+    res.destroy();
+    throw new SocialChallenge();
+  }
+  if (res.headersDistinct["content-type"]?.length !== 1 ||
     !/^application\/json(?:\s*;|$)/i.test(res.headers["content-type"] ?? "") ||
     Number(res.headers["content-length"]) > 262144) {
     res.destroy();
@@ -95,6 +146,8 @@ async function response<T>(res:IncomingMessage, schema:S.Decoder<T>) {
     return field;
   });
   uniqueFields(raw);
+  if (pageReelAccessChallenge(path,status,[],value)) throw new SocialChallenge();
+  requireThat(status === 200,"Page Reels request not acknowledged");
   return parse(schema,value);
 }
 
@@ -131,7 +184,7 @@ function connection(token:string, local?:string) {
       }
       instance = value;
     }
-    return response(res,schema);
+    return response(res,schema,path);
   }
   async function owner(expected:string) {
     const current = await request(page,"me?fields=id,category");
@@ -182,34 +235,40 @@ async function service(w:Workspace, productId:string, key:string, local:PageReel
 type Service = Awaited<ReturnType<typeof service>>;
 const manual = "Check this Reel in the reviewed Page account. Keep the original attempt and do not resubmit.";
 const waiting = "Publication evidence is incomplete. Use read-only Page Reel tracking. Do not resubmit.";
+const challenge = "Facebook challenged Page access. Resolve the account before checking this Reel. Do not resubmit.";
+const observed = "The Page shows this Reel as published without a finish acknowledgement. Inspect page-reel-status and the original Page before using page-reel-attest. Do not resubmit.";
 
+// spec/engine/index.md, "Story: Lease a healthy account and resolve takeover"
 function record(w:Workspace, productId:string, row:Action, original:Progress, remote:Service,
-  checked:{point:Progress; plays:number|null}, token?:string):PageReelResult {
-  const {point,plays} = checked;
+  review:PageReelReview, checked:{point:Progress; plays:number|null; challenged?:boolean}, token?:string):PageReelResult {
+  const {point,plays,challenged} = checked;
   const key = row.packet.id;
   const tables = w.tables(productId);
-  const storage = pageReelStorage(w.store,productId);
+  const storage = tables.pageReels;
   const {attempts,latest,samples} = storage;
+  if (challenged) {
+    const account = pageOwner(tables,productId,review.pageId);
+    w.run(productId,"challenge",{id:account.id,evidence:"Facebook challenged access to the reviewed Page Reel"});
+  }
   return w.store.transaction(() => {
     const at = w.now();
     const current = tables.actions.get(key);
     requireThat(fingerprint(current) === fingerprint(row) && fingerprint(attempts.get(key)) === fingerprint(original),
       "Page Reel changed during verification");
-    if (!token) {
-      const account = tables.accounts.get(current.packet.accountId);
-      requireThat(mayRecover(account.productId === productId,!account.suspended && !account.takeover,true),
-        "Page account changed during verification");
+    if (!challenged && (!token || plays !== null)) {
+      requireThat(canRead(tables,current,review.pageId),"Page account changed during verification");
     }
     remote.save(at);
     const known = current.state.phase === "Confirmed";
     if (plays === null) {
       attempts.put(key,point,at,"Page Reel evidence");
-      if (known) return {action:current,state:"confirmed",text:"Prior confirmation retained. Fresh Reel plays unavailable.",
+      if (known) return {action:current,state:"confirmed",text:challenged ? challenge : "Prior confirmation retained. Fresh Reel plays unavailable.",
         metrics:pageReelMetrics(null)};
-      const message = point.hold || point.phase !== "acknowledged" ? manual : waiting;
+      const message = challenged ? challenge : point.hold ? manual : point.phase === "acknowledged" ? waiting :
+        point.createdAt ? observed : manual;
       if (current.state.phase === "Reserved") {
         const pending = settle(tables,{id:key,outcome:"uncertain",evidence:point.pendingReceipt,reviewer:"Page Reel verification"},at,token);
-        tables.actions.put(key,{...pending,pendingReceipt:point.pendingReceipt,result:message},at,"pending Page Reel");
+        tables.actions.put(key,{...pending,result:message},at,"pending Page Reel");
       }
       return {action:tables.actions.get(key),state:"uncertain",text:message,metrics:pageReelMetrics(null)};
     }
@@ -217,13 +276,8 @@ function record(w:Workspace, productId:string, row:Action, original:Progress, re
     const receipt = "page-reel:"+point.videoId;
     attempts.put(key,{...point,verifiedReceipt:receipt},at,"verified Page Reel evidence");
     requirePageReelReceipt(storage,current,receipt);
-    let published = known ? current : settle(tables,{id:key,outcome:"confirmed",evidence:receipt,reviewer:"Page Reel verification"},at,token);
-    requireThat(published.receipt === receipt,"Page Reel receipt changed");
-    if (published.pendingReceipt) {
-      const resolved = {...published};
-      delete resolved.pendingReceipt;
-      published = tables.actions.put(key,resolved,at,"resolved Page Reel");
-    }
+    const published = known ? current : settle(tables,{id:key,outcome:"confirmed",evidence:receipt,reviewer:"Page Reel verification"},at,token);
+    requireThat(published.receipt === receipt && !published.pendingReceipt,"Page Reel receipt changed");
     const prior = latest.find(key);
     if (pageReelSample(published.state.phase === "Confirmed",prior?.observed ?? 0,at,plays)) {
       const sample = {receipt,fingerprint:point.fingerprint,observed:at,plays};
@@ -248,6 +302,7 @@ async function audit(remote:Service, review:PageReelReview, attempt:Progress) {
           point = {...point,createdAt};
         });
     } catch (error) {
+      if (error instanceof SocialChallenge) return {point,plays:null,challenged:true};
       if (error instanceof PageReelConflict) point = {...point,hold:true};
     }
   }
@@ -288,6 +343,7 @@ export async function publishPageReel(w:Workspace, productId:string, input:unkno
         const at = w.now();
         requireThat(fingerprint(tables.actions.get(key)) === fingerprint(claimed) &&
           fingerprint(attempts.get(key)) === fingerprint(point),"Page Reel reservation changed");
+        if (phase === "started" && videoId) requireDistinctVideo(tables,claimed,"page-reel:"+videoId);
         const next = pending(review,submittedAt,bytes.length,phase,videoId);
         remote.save(at);
         return attempts.put(key,next,at,"Page Reel "+phase);
@@ -316,10 +372,11 @@ export async function publishPageReel(w:Workspace, productId:string, input:unkno
       save("acknowledged");
     } catch (error) {
       const hold = error instanceof SocialWriteStopped || error instanceof PageReelConflict;
-      return record(w,productId,claimed,point,remote,{point:hold ? {...point,hold:true} : point,plays:null},token);
+      return record(w,productId,claimed,point,remote,review,
+        {point:hold ? {...point,hold:true} : point,plays:null,challenged:error instanceof SocialChallenge},token);
     }
     const checked = await audit(remote,review,point);
-    return record(w,productId,claimed,point,remote,checked,token);
+    return record(w,productId,claimed,point,remote,review,checked,token);
   } finally { await remote.close(); }
 }
 
@@ -328,14 +385,14 @@ export async function pageReelPublication(w:Workspace, productId:string, input:u
   const args = parse(selection,input);
   const tables = w.tables(productId);
   const row = tables.actions.get(args.id);
-  const account = tables.accounts.get(row.packet.accountId);
   const review = pageReelReview(tables,productId,row,w.simulated);
   const {attempt} = pageReelEvidence(w,productId,args.id);
   const phase = row.state.phase;
   const saved = tables.simulation.find(args.id);
   const expected = pending(review,attempt.submittedAt,attempt.size,attempt.phase,attempt.videoId);
+  requireThat(!attempt.localAttestation,"Locally attested Page Reel. No provider finish acknowledgement or verified plays.");
   requireThat(args.fingerprint === review.fingerprint && row.reviewedBy && row.state.attempts === 1 &&
-    mayRecover(account.productId === productId,!account.suspended && !account.takeover,true) &&
+    canRead(tables,row,review.pageId) &&
     attempt.pendingReceipt === expected.pendingReceipt && w.simulated === !!saved &&
     ((phase === "Reserved" && row.flight && row.flight.until <= w.now()) ||
       (phase === "Uncertain" && row.pendingReceipt === expected.pendingReceipt) ||
@@ -345,6 +402,6 @@ export async function pageReelPublication(w:Workspace, productId:string, input:u
   const remote = await service(w,productId,args.id,local,saved);
   try {
     const checked = await audit(remote,review,attempt);
-    return record(w,productId,row,attempt,remote,checked);
+    return record(w,productId,row,attempt,remote,review,checked);
   } finally { await remote.close(); }
 }

@@ -1,7 +1,7 @@
 // spec/engine/index.md, "Story: Freeze operations and separate product accounts"
 // spec/engine/index.md, "Story: Publish reviewed social content and reconcile delivery"
 import { Schema as S } from "effect";
-import { flightReady } from "../gen/engine.ts";
+import { creatorCheckpoint, flightReady, lateCreatorReceipt } from "../gen/engine.ts";
 import { maxPlatformReportRisk } from "../gen/engine__marketingPolicy.ts";
 import { checkAsset } from "./assets.ts";
 import { active, deviceObservation, holder, identity, type reading } from "./authority.ts";
@@ -51,6 +51,29 @@ function initiate<T>(workspace:Workspace, verify:()=>void, send:()=>Promise<T>) 
 type Stage = NonNullable<Action["providerStage"]>;
 type Rehearsal = {originHash?:string; snapshot?:()=>unknown};
 
+// spec/engine/index.md, "Verify YouTube uploads and TikTok creator inbox publications"
+const commitment = S.String.check(S.isPattern(/^[a-f0-9]{64}$/));
+
+function uploadCommitment(workspace:Workspace, row:Action) {
+  const {packet, fingerprint:request, reviewedBy, reservedAt, providerSubmittedAt, pendingReceipt, providerStage} = row;
+  const saved = workspace.simulated ? workspace.tables(packet.productId).simulation.get(packet.id) : undefined;
+  const source = saved ? saved.originHash ?? "private rehearsal" : "live";
+  const records = workspace.store.collection(packet.productId,"social-upload",commitment);
+  const digest = fingerprint({request,reviewedBy,reservedAt,providerSubmittedAt,pendingReceipt,providerStage,source});
+  return {records,digest};
+}
+
+export function requireUploadCheckpoint(workspace:Workspace, row:Action) {
+  const {packet} = row;
+  if (packet.channel !== "youtube" && packet.channel !== "tiktok") return;
+  const {records,digest} = uploadCommitment(workspace,row);
+  const exact = packet.provider === true && packet.kind === "post" && !!packet.assetHash && !!row.reviewedBy &&
+    row.state.attempts === 1 && !row.erased && row.fingerprint === fingerprint(packet) && !!row.reservedAt &&
+    !!row.pendingReceipt?.startsWith(packet.channel === "youtube" ? "upload:" : "inbox:") &&
+    records.find(packet.id) === digest;
+  requireThat(creatorCheckpoint(packet.channel,row.providerStage ?? "",exact),"Verify the original provider upload checkpoint");
+}
+
 export class SocialFlight {
   readonly #workspace:Workspace;
   readonly #verify:()=>void;
@@ -65,6 +88,7 @@ export class SocialFlight {
     const tables = workspace.tables(productId);
     const tokenHash = fingerprint(token);
     let anchor:number|undefined;
+    let deadline:number|undefined;
     const reserved = workspace.store.db.prepare("SELECT MAX(seq) AS seq FROM events WHERE scope=? AND collection='action' AND key=?");
     const changed = workspace.store.db.prepare(
       "SELECT 1 FROM events WHERE seq > ? AND " +
@@ -80,6 +104,7 @@ export class SocialFlight {
         clock.principal === workspace.store.principal &&
         !changed.get(anchor,productId,productId,row.packet.accountId);
       check(tables,productId,row,selection,claim,at);
+      deadline ??= row.flight?.until;
     };
     this.#challenge = () => {
       const row = tables.actions.get(selection.id);
@@ -88,7 +113,11 @@ export class SocialFlight {
     };
     this.#save = (receipt,stage) => workspace.store.transaction(() => {
       const row = tables.actions.get(selection.id);
-      requireThat(row.packet.provider && row.state.phase === "Reserved" && row.flight?.tokenHash === tokenHash &&
+      const creator = row.packet.channel === "youtube" || row.packet.channel === "tiktok";
+      const held = row.state.phase === "Reserved" && row.flight?.tokenHash === tokenHash;
+      const late = creator && !row.erased && lateCreatorReceipt(this.#started,deadline ?? 0,workspace.now(),
+        row.state.phase === "Uncertain",!row.flight,row.state.attempts);
+      requireThat(row.packet.provider && (held || late) && row.packet.id === selection.id &&
         row.fingerprint === selection.fingerprint && row.fingerprint === fingerprint(row.packet) && row.packet.productId === productId,
         "The original social reservation is no longer held");
       if (stage === "publishing") this.#beforeWrite();
@@ -99,7 +128,14 @@ export class SocialFlight {
         tables.simulation.put(selection.id,{at,...(originHash ? {originHash} : {}),
           ...(snapshot ? {state:parse(S.Json,snapshot())} : {})},at,"social recovery source");
       }
-      tables.actions.put(selection.id,{...row,providerStage:stage,pendingReceipt:receipt},at,"provider "+stage);
+      const next = {...row,providerStage:stage,pendingReceipt:receipt};
+      if (creator) {
+        const {records,digest} = uploadCommitment(workspace,next);
+        const prior = records.find(selection.id);
+        requireThat(!prior || prior === digest,"Provider upload checkpoint changed");
+        if (!prior) records.put(selection.id,digest,at,"reviewed upload commitment");
+      }
+      tables.actions.put(selection.id,next,at,"provider "+stage);
     });
   }
 

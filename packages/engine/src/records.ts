@@ -124,6 +124,7 @@ const result = S.Struct({ ...resultInput.fields, at: amount, subject: opt(S.Stri
 const asset = S.Struct({ id, digest: id, format: label, description: text, created: amount });
 export const videoMetrics = S.Struct({
   actionId:id, views:S.NullOr(amount), completions:opt(amount), watchSeconds:opt(amount),
+  impressions:opt(amount), averageViewedBps:opt(amount),
   likes:opt(amount), comments:opt(amount), shares:opt(amount), evidence:text, observed:amount,
 });
 const opportunity = S.Struct({id, motion:id, campaign:opt(id), contactId:opt(id), revision:opt(amount), provenance:opt(S.Json), milestone:opt(S.Json), ready:flag, details:S.Json, stage:id, updated:amount, cents:amount, evidence:text});
