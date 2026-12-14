@@ -4,11 +4,10 @@ import { roleReviewAllowed, roleReviewChoice, roleReviewFinding, roleReviewResul
 import { active } from "./authority.ts";
 import type { Workspace } from "./engine.ts";
 import { findingStatus, mention, roleDescription } from "./job-excerpts.ts";
-import { safeJobText as safe } from "./job-privacy.ts";
-import { jobWatch, watchAuthority } from "./job-watch.ts";
+import { publicJobLinks, safeJobText as safe } from "./job-privacy.ts";
+import { jobWatch, watchAuthority, workplaceLabel } from "./job-watch.ts";
 import { requireThat } from "./ledger.ts";
 import { amount, id, label } from "./records.ts";
-import { publicUrl } from "./research.ts";
 import { revisionHash } from "./revisions.ts";
 
 const term = label.check(S.isBetweenLength(2, 96), S.isPattern(/^[\p{L}\p{N}][\p{L}\p{N} .,'’&()+#/-]*$/u));
@@ -27,7 +26,6 @@ type Opening = Board["openings"][number];
 
 const fold = (s: string) => s.normalize("NFKC").toLowerCase().replace(/\s+/gu, " ").trim();
 const distinct = (items: readonly string[]) => new Set(items.map(fold)).size === items.length;
-const workplace = (value: string) => /^(?:remote|hybrid|on[ -]?site)$/u.test(fold(value));
 const phrase = (s: string) => new RegExp("(?<![\\p{L}\\p{M}\\p{N}_+#])" + s.replace(/[.+()]/gu, "\\$&") + "(?![\\p{L}\\p{M}\\p{N}_+#])", "iu");
 
 function preferences(value: unknown) {
@@ -56,16 +54,15 @@ function explain(job: Opening, input: Request) {
     checks.push(finding("skill", [skill], "description", line));
   }
   if (input.locations) {
-    const location = [job.location, job.country].find(value => value && !value.split(/,\s*/u).every(workplace) &&
+    const location = [job.location, job.country].find(value => value && !value.split(/,\s*/u).every(workplaceLabel) &&
       input.locations?.some(term => fold(value) === fold(term)));
     checks.push(finding("location", input.locations, location && location === job.country ? "country" : "location", location ?? undefined));
   }
   if (input.workplaces) {
     const value = job.workplace ?? job.location;
-    const place = fold(value ?? "").replace(/^on[ -]site$/u, "onsite");
-    const known = workplace(place);
+    const place = workplaceLabel(value);
     checks.push(finding("workplace", input.workplaces, job.workplace ? "workplace" : "location",
-      known ? value ?? undefined : undefined, known && !input.workplaces.some(term => term === place)));
+      place ? value ?? undefined : undefined, !!place && !input.workplaces.some(term => term === place)));
   }
   const described = description.length >= 4;
   if (!described) checks.push(finding("description", [], "description"));
@@ -81,12 +78,6 @@ function sources(reports: Report[], authority: ReturnType<typeof watchAuthority>
   })));
 }
 
-function publicPosting(raw: string) {
-  const url = publicUrl(raw);
-  return !!url && (!url.search || /^\?gh_jid=\d+$/u.test(url.search)) &&
-    safe(decodeURIComponent(url.pathname).replace(/\/[a-f0-9-]{8,}\/?$/iu, ""));
-}
-
 function review(reports: Report[], input: Request, authority: ReturnType<typeof watchAuthority>) {
   const rows = sources(reports, authority);
   const owners = new Map<string, string>();
@@ -98,7 +89,7 @@ function review(reports: Report[], input: Request, authority: ReturnType<typeof 
   const openings = rows.flatMap(({ board, source, identity }) => board.openings.flatMap(job => {
     const { title, description, described, checks, gaps } = explain(job, input);
     const unique = owners.get(job.url) === identity && owners.get(source.watch + ":" + job.url) === identity;
-    const publicRole = publicPosting(job.url) &&
+    const publicRole = publicJobLinks(board.provider, job) &&
       [board.employer, job.fact, job.title, job.location, job.country, job.workplace].every(item => !item || safe(item));
     const result = roleReviewResult(source.status === "current", unique, publicRole, !!title, gaps);
     if (result === "omit") return [];

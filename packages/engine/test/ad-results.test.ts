@@ -427,6 +427,69 @@ test("separates delivery from a period close before and after the stop", () => {
   expect(report()).toMatchObject({ placements: [{ stopped: "reopened" }] });
 });
 
+// spec/engine/index.md, "Correct an ad delivery time without recounting spend"
+// spec/engine/index.md, "Reconcile a provider stop and the final bill for a paid placement"
+test.each(["statement", "invoice"])("reopens a stop on a later %s delivery alone and never books the same excess twice", basis => {
+  const { w, productId, first, query, preview, advance, at, submit, report, stop, invoice, commit, tables, run } = billingSession();
+  advance(35 * day);
+  const through = at + day, stoppedAt = at + day / 2;
+  const statement = { ...first, through, observed: through + 100, mediaCents: 12500, otherCents: 0 };
+  const bill = { ...invoice, through, observed: through + 200, totalCents: 12500 };
+  submit([statement]);
+  commit(bill);
+  commit({ ...stop, observed: through + 300, stoppedAt });
+  const baseline = tables.actions.get(first.actionId);
+  expect(baseline.overages).toEqual([{ at: w.now(), cents: 500 }]);
+  const inspect = (record: object) => {
+    if (basis === "statement") return preview([record]);
+    const result = paidClose(w, productId, { record });
+    if (result.op !== "preview") throw new Error("Expected a payment preview");
+    return result;
+  };
+  const save = (record: object, preview: string) => basis === "statement"
+    ? query({ rows: [record], preview, reviewer })
+    : paidClose(w, productId, { record, preview, reviewer });
+  const source = basis === "statement" ? statement : bill;
+  const correction = { ...source, proof: fingerprint("later only"), observed: through + 500, lastDeliveryAt: stoppedAt + 1 };
+  const stale = inspect(correction);
+  expect(stale.canCommit).toBe(true);
+  const boundary = { proof: fingerprint("delivery at stop"), observed: through + 400, lastDeliveryAt: stoppedAt };
+  if (basis === "statement") commit({ ...bill, ...boundary });
+  else expect(submit([{ ...statement, ...boundary }])).toMatchObject({ measuredDeltaCents: 0 });
+  expect(report()).toMatchObject({ placements: [{ stopped: "verified", lastDeliveryAt: stoppedAt }] });
+  expect(() => save(correction, stale.preview)).toThrow(/fresh/);
+  const before = w.store.verify();
+  const lower = basis === "statement" ? [{ mediaCents: 12499 }, { impressions: 1345 }, { clicks: 22 }]
+    : [{ totalCents: 12499 }, { final: false }];
+  for (const patch of [
+    { lastDeliveryAt: stoppedAt }, { lastDeliveryAt: stoppedAt - 1 }, { lastDeliveryAt: through + 1 },
+    { through: through - 1 }, { proof: boundary.proof }, { observed: source.observed }, { observed: w.now() + 1 }, ...lower,
+  ]) {
+    const record = { ...correction, ...patch };
+    const check = inspect(record);
+    expect(check.canCommit, JSON.stringify(patch)).toBe(false);
+    expect(() => save(record, check.preview)).toThrow(/holds/);
+  }
+  expect(inspect({ ...source, observed: correction.observed, proof: correction.proof }).canCommit).toBe(false);
+  expect(w.store.verify()).toEqual(before);
+  const current = inspect(correction);
+  expect(current.canCommit).toBe(true);
+  if (basis === "statement") expect(current).toMatchObject({ measuredDeltaCents: 0 });
+  expect(save(correction, current.preview)).toMatchObject({ replay: false });
+  expect(report()).toMatchObject({ placements: [{ stopped: "reopened", issue: "payment-reopened", lastDeliveryAt: stoppedAt + 1 }] });
+  expect(query()).toMatchObject({ placements: [{ providerStop: "reopened", requiredThrough: through, lastDeliveryAt: stoppedAt + 1 }] });
+  expect(agenda(w, productId, { limit: 100 }).items.find(item => item.reason === "payment-reopened")).toMatchObject({ priority: 0 });
+  expect(tables.actions.get(first.actionId)).toMatchObject({ overages: baseline.overages, metrics: baseline.metrics });
+  expect(run("status", {})).toMatchObject({ totals: { measuredSpendCents: 12500, budgetExposureCents: 12500,
+    dailyExposureCents: 500, monthlyExposureCents: 500 } });
+  commit({ ...stop, stoppedAt: stoppedAt + 1, observed: through + 600, proof: fingerprint("verified updated stop") });
+  const saved = w.store.verify();
+  expect(save(correction, current.preview)).toMatchObject({ replay: true });
+  expect(inspect({ ...correction, observed: through + 700, proof: fingerprint("same delivery again") }).canCommit).toBe(false);
+  expect(report()).toMatchObject({ placements: [{ stopped: "verified", lastDeliveryAt: stoppedAt + 1 }] });
+  expect(w.store.verify()).toEqual(saved);
+});
+
 test("asks for statements through a provider stop even when it followed the planned end", () => {
   const { w, productId, first, query, advance, at, submit, report, stop, commit } = billingSession();
   advance(4 * day);

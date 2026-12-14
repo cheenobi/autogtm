@@ -3,11 +3,12 @@ import { execution } from "./execution.ts";
 import { readFileSync } from "node:fs";
 import { Schema as S } from "effect";
 import {
-  agendaContact, agendaDiscovery, agendaOpportunity, agendaPriority, agendaTiming, agendaVisible, eligiblePermission, manualReservation, mayReconcile, motionStage, suppress,
+  agendaContact, agendaDiscovery, agendaOpportunity, agendaPriority, agendaTiming, agendaVisible, fieldAuditReminder, eligiblePermission, manualReservation, mayReconcile, motionStage, suppress,
 } from "../gen/engine.ts";
 import { maxPlatformReportRisk } from "../gen/engine__marketingPolicy.ts";
 import { openCharges } from "./agent-budget.ts";
 import { paidChecks } from "./ad-results.ts";
+import { fieldProof } from "./field-proof.ts";
 import { closeoutChecks } from "./paid-close.ts";
 import { campaignDraftId, currentResearch, queue, usableRead } from "./agents.ts";
 import { checkTracking } from "./analytics.ts";
@@ -39,7 +40,7 @@ const catalog = new Map(Object.entries(parse(S.Record(id, guidance), JSON.parse(
 const citation = S.decodeUnknownOption(S.fromJsonString(S.Struct({ taskId: id, revision: id })));
 type Group = typeof group.Type;
 type Account = ReturnType<Tables["accounts"]["get"]>;
-type Command = "status" | "schedule" | "contacts" | "opportunities" | "plan" | "credits" | "mail-review" | "agent-usage" | "ad-results" | "paid-close" | "distribution";
+type Command = "status" | "schedule" | "contacts" | "opportunities" | "plan" | "credits" | "mail-review" | "agent-usage" | "ad-results" | "paid-close" | "field-proof" | "distribution";
 type Detail = { command: "action" | "history" | "performance-history" | "opportunity-history" | "roster" | "contact-review" | "claim" |
   "job-watch" | "research" | "investor-map" | "company-scout" | "market-map" | "opportunity" | "campaign-preview"; fields: string[] };
 const locate = (command: Command, pointer: string, detail?: Detail) => ({ command, input: {}, pointer, ...(detail ? { detail } : {}) });
@@ -247,6 +248,14 @@ function snapshot(w: Workspace, productId: string, query: ReturnType<typeof inpu
   }
   recovery(w, productId, tables, actions, at, add);
   // spec/engine/index.md, "Story: Measure acquisition and guard paid distribution"
+  const field = fieldProof(w, productId);
+  if (field.op === "report") for (const [index, row] of field.reviews.entries()) {
+    const reason = fieldAuditReminder(!!row.auditDue, row.status);
+    if (reason === "none") continue;
+    const dueAt = Date.parse(row.closesAt);
+    add(reason, row.commitment, locate("field-proof", "/reviews/" + index),
+      { channel: "partners", dueAt, timing: agendaTiming(dueAt, at) });
+  }
   const monitored = new Set<string>();
   for (const [index, row] of paidChecks(w, productId, at, actions).entries()) {
     const { id, channel, gap, recommendation, ends } = row;

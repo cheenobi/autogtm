@@ -223,7 +223,7 @@ export function collections(store: Ledger, scope: string) {
     assetOwners: store.collection("workspace", "asset-owner", S.Struct({ productId: id, assetId: id })),
     creative: store.collection(scope, "creative", S.Struct({ id, productId: id, digest: id,
       stage: S.Literals(["VideoTrend","VideoScript","VideoVoiceRender","VideoQa","VideoPublished","VideoMeasured","VideoKilled"]),
-      safetyLintPass: flag, qaApproved: flag, lintEvidence: opt(text), qaEvidence: opt(text), evidence: opt(text), updated: amount })),
+      safetyLintPass: flag, qaApproved: flag, qaApprovedAt: opt(amount), lintEvidence: opt(text), qaEvidence: opt(text), evidence: opt(text), updated: amount })),
     suppressed: store.collection("workspace", "suppression", block),
     accounts: store.collection(scope, "account", account),
     publishers: () => store.collection("workspace", "product", product).list().flatMap(({ brief }) =>
@@ -253,7 +253,7 @@ export function collections(store: Ledger, scope: string) {
     attestations: store.collection(scope, "attestation", S.Struct({ url: text, observedOn: label, claim: text, reviewer: label, note: text, at: amount })),
     // spec/engine/index.md, "Story: Research markets and search visibility"
     research: store.collection(scope, "research", observation),
-    evidenceSequence(collection: "attestation" | "capture", key: string) {
+    evidenceSequence(collection: "attestation" | "capture" | "permission", key: string) {
       const latest = store.db.prepare("SELECT coalesce(max(seq), 0) AS seq FROM events WHERE scope=? AND collection=? AND key=?");
       return checkpoint(latest.get(scope, collection, key)).seq;
     },

@@ -7,7 +7,7 @@ import { discoverJobs, type BoardSnapshot } from "./boards.ts";
 import { day } from "./contacts.ts";
 import type { Workspace } from "./engine.ts";
 import { findingStatus, mention, roleDescription, roleExcerpt } from "./job-excerpts.ts";
-import { safeJobText } from "./job-privacy.ts";
+import { publicJobLink, publicJobLinks, safeJobText } from "./job-privacy.ts";
 import { fingerprint, parse, requireThat } from "./ledger.ts";
 import { watchedId, watchedOpportunity } from "./opportunities.ts";
 import { amount, id, label, text } from "./records.ts";
@@ -43,6 +43,7 @@ const entry = S.Struct({ key: id, job: posting, matched: S.Boolean, excluded: op
 const issue = S.Struct({ page: opt(amount), row: opt(amount), field: label, status: opt(amount) });
 const reading = S.Struct({
   complete: S.Boolean, observedAt: label, receivedAt: amount, digest: id, count: amount,
+  excerptVersion: opt(S.Literal(2)), withheld: opt(amount),
   pages: S.Array(S.Struct({ offset: amount, count: amount, sha256: id, url: text })),
   errors: S.Array(issue),
 });
@@ -99,10 +100,7 @@ function screening(board: Source, query: Plan, exclusions: string[]) {
 function clean(job: BoardSnapshot["jobs"][number], context?: NonNullable<BoardSnapshot["context"]>[number]): Job | undefined {
   const field = (s?: string | null) => s?.trim() && !restricted(s) ? s.trim() : null;
   const title = job.title;
-  if (restricted(title) || ![job.url, job.applyUrl].every(raw => {
-    const url = new URL(raw);
-    return !url.hash && !/@|%40/iu.test(raw) && [...url.searchParams.keys()].every(name => !/pass|auth|token|secret|email|candidate|session/iu.test(name));
-  })) return;
+  if (restricted(title)) return;
   const department = field(job.department);
   const location = field(job.location);
   const excerpt = field(context?.screening?.excerpt);
@@ -111,15 +109,22 @@ function clean(job: BoardSnapshot["jobs"][number], context?: NonNullable<BoardSn
     department, location, workplace: field(context?.workplace), employment: field(context?.employment), country: field(context?.country), fact };
 }
 
+const normalized = (value: string | null) => (value ?? "").normalize("NFKC").toLowerCase().replace(/\s+/gu, " ").trim();
+
+export function workplaceLabel(value: string | null) {
+  const place = normalized(value).replace(/^on[ -]site$/u, "onsite");
+  return place === "remote" || place === "hybrid" || place === "onsite" ? place : undefined;
+}
+
 function signals(job: Job, query: Plan, observedAt: string, excluded: boolean) {
   const match = (terms: readonly string[] | undefined, s: string) => terms?.filter(term => contains(s, term)) ?? [];
   const location = [job.location, job.country].filter(Boolean).join(" ");
-  const place = folded(job.workplace ?? location).replace(/\bon site\b/gu, "onsite");
-  const contract = folded(job.employment ?? job.title).replace(/\b(full|part)time\b/gu, "$1 time").replace(/\bintern\b/gu, "internship");
+  const place = workplaceLabel(job.workplace ?? job.location);
+  const contract = normalized(job.employment).replace(/^(full|part) ?time$/u, "$1-time").replace(/^intern$/u, "internship");
   const roles = match(query.roles, job.title);
-  const workplaces = match(query.workplaces, place);
+  const workplaces = query.workplaces?.filter(term => term === place) ?? [];
   const locations = match(query.locations, location);
-  const employment = match(query.employment, contract);
+  const employment = query.employment?.filter(term => term === contract) ?? [];
   const description = roleDescription(job);
   const skills = query.skills?.filter(skill => findingStatus(mention(description, line => contains(line, skill))) === "matched") ?? [];
   const current = [job.postedAt, job.updatedAt].every(date => !date || Date.parse(date) <= Date.parse(observedAt));
@@ -136,7 +141,14 @@ function compare(snapshot: BoardSnapshot, prior: State | undefined, board: Sourc
   }));
   const metadata = new Map(snapshot.context?.map(item => [item.id, item]));
   const jobs: Job[] = [];
+  const withheld = new Set<string>();
+  const postingId = (job: Pick<Job, "id" | "url">) => board.provider === "ashby" && job.id === job.url
+    ? URL.parse(job.url)?.pathname.split("/").filter(Boolean).at(-1) ?? job.id : job.id;
   if (snapshot.complete) for (const item of snapshot.jobs) {
+    if (!publicJobLinks(board.provider, item)) {
+      withheld.add(postingId(item));
+      continue;
+    }
     const job = clean(item, metadata.get(item.id));
     if (!job) {
       errors.push({ ...(snapshot.pages.length === 1 ? { page: 1 } : {}), field: "unsafe posting" });
@@ -145,10 +157,12 @@ function compare(snapshot: BoardSnapshot, prior: State | undefined, board: Sourc
     jobs.push(job);
   }
   const complete = snapshot.complete && !errors.length;
-  const last = { observedAt, receivedAt, digest: capture, complete, count: snapshot.jobs.length, pages: snapshot.pages, errors };
+  const last = { observedAt, receivedAt, digest: capture, complete, count: snapshot.jobs.length, pages: snapshot.pages, errors,
+    excerptVersion: 2 as const, withheld: withheld.size };
   const events: Event[] = [];
   if (watchChange(complete, !!prior, false, false, false) === "held") return { state: { ...prior, last }, events };
-  const previous = new Map(prior?.baseline?.entries.map(entry => [entry.job.id, entry]));
+  const previous = new Map(prior?.baseline?.entries.filter(row =>
+    !withheld.has(postingId(row.job)) && publicJobLinks(board.provider, row.job)).map(entry => [entry.job.id, entry]));
   const entries = jobs.map(job => {
     const old = previous.get(job.id);
     previous.delete(job.id);
@@ -201,7 +215,7 @@ export function watchAuthority(w: Workspace, productId: string, now: number) {
     const digest = capture(last);
     const candidates = scans.filter(row => row.receivedAt === newest || Date.parse(row.observedAt) === observed);
     const latest = candidates.length > 0 && candidates.every(row => row.complete && current(row) && capture(row) === digest);
-    return { identity, status: roleReviewBoard(last.complete, current(last), latest) };
+    return { identity, status: roleReviewBoard(last.complete && last.excerptVersion === 2, current(last), latest) };
   };
 }
 
@@ -213,7 +227,7 @@ function report(watch: Watch, motion: string, exclusions: string[], history: Eve
     const { status } = authority(board, last);
     const matches = baseline?.entries.filter(item => item.matched) ?? [];
     const screened = matches.filter(row => watchScreen(required, row.excluded !== undefined, row.excluded === true) &&
-      (!selection.skills || signals(row.job, selection, last.observedAt, false).matched));
+      publicJobLinks(board.provider, row.job) && signals(row.job, selection, last.observedAt, false).matched);
     const openings = status === "current" ? screened.map(({ key, job, firstSeenAt, change }) => {
       const digest = fingerprint([id, revision, key, job, last.digest]);
       return { key, digest, change, firstSeenAt, observedAt: last.observedAt, ...job,
@@ -221,16 +235,19 @@ function report(watch: Watch, motion: string, exclusions: string[], history: Eve
         select: { op: "select" as const, id, key, digest } };
     }) : [];
     return { ...board, status, last, lastCompleteAt: baseline?.reading.observedAt ?? null, lastMatched: matches.length, openings,
-      ...(matches.length !== screened.length ? { refresh: "Rescan to check exclusions and skill evidence." } : {}) };
+      ...(last.excerptVersion !== 2 || matches.length !== screened.length ? { refresh: "Rescan to check terms, links and skill evidence." } : {}) };
   });
   const employers = [...new Set(boards.map(row => row.employer))].map(employer => ({
     employer, sources: boards.filter(row => row.employer === employer),
   }));
-  const changes = history.filter(event => event.revision === revision);
+  const safeHistory = history.filter(row => publicJobLink(row.source.provider, row.url) && row.changes.every(change =>
+    !["url", "applyUrl"].includes(change.field) ||
+    [change.before, change.after].every(value => !value || publicJobLink(row.source.provider, value))));
+  const changes = safeHistory.filter(event => event.revision === revision);
   const openings = boards.flatMap(row => row.openings);
   const count = (change: string) => changes.filter(event => event.change === change).length;
   return {
-    id, revision, simulated, motion, selection, employers, changes, eventCount: history.length, recent: history.slice(-100),
+    id, revision, simulated, motion, selection, employers, changes, eventCount: safeHistory.length, recent: safeHistory.slice(-100),
     summary: { boards: boards.length, current: boards.filter(row => row.status === "current").length,
       openings: openings.length, held: boards.reduce((sum, row) => sum + row.lastMatched - row.openings.length, 0),
       seen: openings.filter(item => item.change === "seen").length, new: count("new"), changed: count("changed"),

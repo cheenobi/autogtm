@@ -1,7 +1,7 @@
 // spec/engine/index.md, "Story: Measure acquisition and guard paid distribution"
 import { readFileSync } from "node:fs";
 import { Schema as S } from "effect";
-import { adClickBps, adCoverageGap, adReportStop, adReportTotals, adReportWindow, validDelivery } from "../gen/engine.ts";
+import { adClickBps, adCoverageGap, adReportStop, adReportTotals, adReportWindow, deliveryProgress, validDelivery } from "../gen/engine.ts";
 import { active } from "./authority.ts";
 import { adReceiptKey } from "./ad-binding.ts";
 import { distributionSource } from "./distribution-check.ts";
@@ -94,8 +94,12 @@ function validate(row: Row, target: NonNullable<ReturnType<typeof mapping>>, pri
       prior?.mediaCents ?? 0, prior?.otherCents ?? 0, prior?.impressions ?? 0, prior?.clicks ?? 0)) {
       holds.push("Reconcile a cumulative decrease or clicks without impressions");
     }
+    // spec/engine/index.md, "Correct an ad delivery time without recounting spend"
     if (prior && prior.through === row.through && prior.mediaCents === row.mediaCents && prior.otherCents === row.otherCents &&
-      prior.clicks === row.clicks && prior.impressions === row.impressions) holds.push("Duplicate coverage and totals");
+      prior.clicks === row.clicks && prior.impressions === row.impressions &&
+      !deliveryProgress(target.from, row.through, row.lastDeliveryAt ?? 0, action.lastDeliveryAt ?? 0)) {
+      holds.push("Duplicate coverage and totals");
+    }
   }
   return holds;
 }
@@ -129,7 +133,8 @@ function placementState(w: Workspace, productId: string, at: number, all: Action
     const recommendation = stopped === "verified" ? "provider-stopped" : adReportStop(cost, target.ceilingCents,
       baseline.overBudget || cost > limits.perTask, at >= target.ends || stopped === "reopened", missing || !available);
     return [{ target, ...reading, gap, missing, recommendation, requiredThrough: through, measuredCents, providerStop: stopped,
-      stoppedAt: action.stop?.stoppedAt ?? null, invoiceCents: action.invoice?.totalCents ?? null }];
+      stoppedAt: action.stop?.stoppedAt ?? null, invoiceCents: action.invoice?.totalCents ?? null,
+      lastDeliveryAt: action.lastDeliveryAt ?? null }];
   });
   return { available, actions, baseline, costs, placements, proofs };
 }
@@ -225,7 +230,7 @@ export function adResults(w: Workspace, productId: string, value: unknown = {}) 
       };
     });
     const preview = fingerprint({ batch, product, available, baseline, projected, selected, utcDay: new Date(at).toISOString().slice(0, 10),
-      previous: candidates.map(({ placement }) => [placement?.prior?.proof, placement?.stoppedAt, placement?.invoiceCents]) });
+      previous: candidates.map(({ placement }) => [placement?.prior?.proof, placement?.stoppedAt, placement?.invoiceCents, placement?.lastDeliveryAt]) });
     const canCommit = !held && available;
     if (!reviewer) return {
       ...scope, op: "preview" as const, preview, canCommit, held, selected, measuredDeltaCents, budgetCents: { baseline, projected },

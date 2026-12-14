@@ -296,6 +296,8 @@ Try `pnpm -s gtm demo-job` with `BOARDS_BASE_URL` unset. This creates a private 
 
 For a repeatable watch, create a product in `job` or `recruit` mode. Run `job-watch PRODUCT @examples/motions/watch.json`. The example uses three local boards and groups roles under two employers. Refresh with `{"op":"scan","id":"engineering"}`, or inspect stored results with `{"op":"report","id":"engineering"}`. For live scans supply `intent:"public-read"` and authorized public board identifiers. A partial read retains the previous complete baseline for that board. To propose a role, pass a returned opening’s `select` object back to `job-watch`. Verify fit and sources before committing it as an opportunity. No application is submitted by scanning or selecting a role.
 
+Workplace and employment filters need explicit labels. A role about contract management cannot establish an employment type. The engine screens both the posting and application links. The `withheld` count includes entries with unsafe links. A withheld link cannot establish a closure. Refresh earlier watches to screen previously shortened text before preparing an application.
+
 A posting keeps its provider, board, region and posting ID even if the employer changes both URLs. Check the recorded opportunity before moving a watched role to a different campaign. If a prior watch has exclusions but no recorded screening result, refresh it first. Exclusions apply before the engine redacts or shortens a posting. The watch saves at most 600 characters of screened role sentences. Titles and locations cannot establish a skill. Check uncertain or conflicting language against the full job description before relying on it. Keep names, contact details and sensitive information out of examples and record labels.
 
 When comparing audiences, choose the campaign for an opening. Add its `campaign` value to the returned `select` object for `job-watch` and to the top level of the `application` input for both preview and export. A single configured campaign is selected automatically. Board scans stay shared. The resulting opportunity belongs to the selected campaign and cannot be reused for another audience.
@@ -363,6 +365,76 @@ Use `pnpm -s gtm paid-close PRODUCT` after a confirmed reviewed ad or newswire o
 Run `paid-close PRODUCT @review.json`. Check the preview and any holds. Supply the identical record with the returned `preview` and a short lowercase `reviewer` ID to commit. Use cumulative USD cents including fees and UTC milliseconds. `through` ends the period covered. Use `lastDeliveryAt` only for independently known delivery and `observed` for the time of the check. A reporting period ending after a stop does not imply more delivery. Each update needs a new SHA-256 proof of the reviewed evidence. Keep raw invoices and receipts private.
 
 The operator must stop the placement at the provider. Checking a stop is a local record of that review. Higher activity, a larger bill or delivery after a verified stop reopens the check. The original authorization stays in the reservation period. Newly recorded excess above the highest known cost and authorization counts against the current UTC day and month. For a late provider stop, collect a final statement through `requiredThrough`. Compare `ad-results`, `distribution`, `agenda` and `paid-close` to resolve discrepancies. Pausing retains inspection and blocks new imports.
+
+For a newly verified last delivery, submit fresh proof with a later observation even if the period, totals and invoice finality did not change. Compare against the latest delivery reported by either source. Only a delivery after the verified stop reopens that stop on timing evidence alone. Refresh pending ad previews before recording new evidence.
+
+### Review creator, street team and venue evidence
+
+Run `pnpm qa:offline examples/launch/qa-field.json` for the complete 22-step rehearsal. It runs in a disposable ledger and includes two expected refusals. To inspect the approvals individually, follow the steps below.
+
+Use `pnpm gtm field-proof PRODUCT` to review local field records. `resources/field-proof.json` contains a fictional rehearsal with a product, a venue partner, a creator and three example packets. Use an existing participant with recorded, reviewed adult consent for this exact campaign, segment and channel. Use the partners channel for a street shift or venue and creators for a video. Never treat a public listing, an assignment, or this review as permission to contact a person.
+
+For a rehearsal in an unused local ledger, run the commands below from the repository root. The examples use jq solely for local JSON selection. Never substitute live contact data into this fixture.
+
+```sh
+sample=resources/field-proof.json
+ledger=$(mktemp -d)/review.sqlite
+jq '.create' "$sample" | pnpm gtm --db "$ledger" create -
+jq '.contact' "$sample" | pnpm gtm --db "$ledger" contact field-maps -
+jq '.permission' "$sample" | pnpm gtm --db "$ledger" contact-review field-maps -
+```
+
+Check the contact and permission. Use the printed preview once. The following step fixes the simulation clock so each later step can refer to the same date.
+
+```sh
+permission_preview='PASTE_REVIEWED_PERMISSION_PREVIEW'
+jq --arg p "$permission_preview" '.permission + {preview:$p,reviewer:"permission-desk"}' "$sample" | pnpm gtm --db "$ledger" contact-review field-maps -
+pnpm gtm --db "$ledger" advance field-maps '{"milliseconds":0}'
+```
+
+Replace 0 in the packet's observedAt with the resulting time in UTC milliseconds. Choose .street, .venue or .creator. A creator needs .creatorContact and .creatorPermission first, plus a registered original video named demo-cut reviewed through VideoScript, VideoVoiceRender with safety lint and VideoQa with QA approval. The venue and street examples use the partner permission above.
+
+```sh
+at=PASTE_SIMULATED_TIME_IN_MILLISECONDS
+jq --argjson at "$at" '.venue + {observedAt:$at}' "$sample" | pnpm gtm --db "$ledger" field-proof field-maps -
+```
+
+Inspect the entire original packet and compare its commitment. The response lists one pending statement for the original evidence and a separate one for a venue's successful six-digit business callback. For each one, independently verify the source in the original system. Copy that pending object's exact url, observedOn and claim into a private local JSON document. Add reviewer and note. Keep notes non-sensitive. Each attester needs a different lowercase desk alias from the others and from the packet reviewer. In this rehearsal use field-desk and callback-desk with a note marking the fictional evidence. Run `pnpm gtm --db "$ledger" attest field-maps @reviewed-statement.json` separately for each checked source. Never attest an unavailable or unverified source. Run the last field-proof command again. Once the claims are supported it returns a non-null preview. The reviewer should check the exact packet and preview again before recording.
+
+```sh
+proof_preview='PASTE_REVIEWED_FIELD_PREVIEW'
+jq --argjson at "$at" --arg p "$proof_preview" '.venue + {observedAt:$at,preview:$p}' "$sample" | pnpm gtm --db "$ledger" field-proof field-maps -
+pnpm gtm --db "$ledger" field-proof field-maps
+pnpm gtm --db "$ledger" audit field-maps
+```
+
+Keep assignment names and record references opaque. Put approved record references in the brief evidence first. Use a distinct lowercase SHA-256 digest of the complete evidence package, separate from the hashes of its signed release, venue agreement, unique placement marker, callback receipt or registered video. Street and creator evidence uses an unsigned public HTTPS permalink without parameters. The engine validates its shape offline. Inspect the actual evidence yourself. Do not enter ages, names, private URLs, GPS, PINs, phone numbers, scans, signatures or contracts. The adult range is a verified bracket, never a default for unknown age. Do not substitute simulated evidence or the examples' placeholder digests in a live workspace.
+
+An intervening ledger change requires a new preview. An exact replay of the same reviewed packet is idempotent while current. Suppression, freezes, revoked permission, changed approval evidence, campaign health, brief revision or budget changes may place an earlier review on hold. Review closes at midnight UTC on day 14 after the observation's date. A venue due for audit still needs a manual follow-up, including while held. Keep a separate vetted assignment and fresh evidence for new work. Record actual disclosure failures using the existing reviewed campaign-signal workflow.
+
+This is a local review log only. The engine cannot authenticate different humans from desk aliases, validate a provider signature, determine whether a real callback succeeded, or confirm a live placement. No operator statement authorizes contact, a payout, expenditure, a shipment or activation. Each positive offer needs enough headroom after pending actions and other unexpired field offers. The field log reserves no money. Actual placements require their own approval and billing checks. Results, including reported signup counts, never enter acquisition or revenue reporting. Use the existing confirmed-outcome path for independently verified conversions.
+
+The observation must follow the video's QA approval. For a TikTok video, use the complete unsigned `https://www.tiktok.com/@HANDLE/video/VIDEO_ID` address. Use the original media link for YouTube, Instagram, Threads, X or Facebook. A YouTube watch link may carry its sole `v` identifier. Omit personal profile links, tracking parameters and fragments. The review stores a digest of its identity. If someone replaces a supporting attestation, the earlier decision goes on hold. Within the original review window, preview the same packet again and explicitly review the current evidence. Erasing contact permission breaks the link to the proof.
+
+#### Review a due venue audit
+
+At midnight UTC on day 14 the agenda points to the private `field-proof` report. A held receipt needs local investigation. Never infer permission to visit or contact a participant from a reminder. For a current venue receipt, supply a private file in this shape.
+
+```json
+{
+  "op": "audit",
+  "assignment": "field-venue-01",
+  "original": "ORIGINAL_REVIEW_COMMITMENT",
+  "simulated": true,
+  "observedAt": 0,
+  "finding": "seen",
+  "record": "record:field-register",
+  "evidenceDigest": "FRESH_SHA256_HEX",
+  "reviewer": "audit-desk"
+}
+```
+
+Use the assignment and commitment from the report and the actual follow-up time in UTC milliseconds. Use `seen` or `removed` only with evidence of that observation. Require a separate attestation for the exact pending claim. Review and resubmit the same audit file with its new `preview`. The receipt closes the local reminder. A replaced attestation reopens the hold and requires a new preview of the same observation within fourteen UTC dates. The receipt provides no independent proof of delivery, conversion or payment.
 
 ### Compare a new paid trial with the available budget
 
@@ -503,6 +575,7 @@ To update the core simulators, make changes in the shared repo and run `pnpm man
 | `pnpm qa:full` | Requires the trusted website archive and runs the engine and cross-repository browser tests with outbound networking blocked. |
 | `pnpm qa:offline` | Runs the engine suite with a fresh home, a restricted environment, one test worker and OS network isolation. Includes the browser, contract and agent journeys. |
 | `pnpm qa:offline examples/launch/qa.json` | Walks the real CLI through 20 [saved steps](examples/launch/qa.json) in isolation. It checks refusals, replay, usage, a synthetic email and persisted state between processes. |
+| `pnpm qa:offline examples/launch/qa-field.json` | Reopens a synthetic venue review, checks the deadline and clears a local reminder with separate testimony. |
 | `pnpm qa:offline examples/launch/qa-measurement.json` | Checks the sample activation experiment, empty ad and retention reports, two reviewed search exports, a stale approval and a comparison across ledger restarts. |
 | `pnpm --silent qa:pack > inspection.html` | Builds one [offline report](prototype/inspection.html) in network isolation with the launch plan, browser archive, HTTP inputs and outputs, worker results and both CLI runs. The box opens and exercises the completed file before exporting it. |
 | `pnpm --silent qa:pages > pages.html` | Runs the browser journeys in network isolation and exports a self-contained [page viewer](prototype/pages.html). Inspect each distinct HTML response, metadata, controls, text and local media. |

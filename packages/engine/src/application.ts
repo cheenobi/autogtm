@@ -7,7 +7,7 @@ import { active } from "./authority.ts";
 import { day } from "./contacts.ts";
 import type { Workspace } from "./engine.ts";
 import { findingStatus, mention, roleDescription } from "./job-excerpts.ts";
-import { safeJobText as safe } from "./job-privacy.ts";
+import { publicJobLinks, safeJobText as safe } from "./job-privacy.ts";
 import { jobWatch, watchAuthority } from "./job-watch.ts";
 import { fingerprint, requireThat } from "./ledger.ts";
 import { watchedOpportunity } from "./opportunities.ts";
@@ -129,7 +129,7 @@ export async function application(w: Workspace, productId: string, value: unknow
   const watch = await jobWatch(w, productId, { op: "report", id: input.watch });
   requireThat(watch.op === "report", "Review the current board watch");
   const openings = watch.employers.flatMap(group => group.sources.flatMap(board =>
-    board.openings.filter(row => row.url === input.posting).map(job => ({ board, job }))));
+    board.openings.filter(row => row.url === input.posting && publicJobLinks(board.provider, row)).map(job => ({ board, job }))));
   requireThat(openings.length === 1, "Choose one exact open posting from the latest complete watch scan");
   const { board, job } = openings[0];
   // spec/engine/index.md, "Story: Plan a launch from product evidence"

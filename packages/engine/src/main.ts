@@ -48,6 +48,7 @@ const help = [
   "With a product ID",
   "  analytics PRODUCT [{\"operation\":\"report\"}]   analytics-serve PRODUCT @settings.json",
   '  audiences PRODUCT   plan PRODUCT {"audienceId":"contributors"}',
+  "  field-proof PRODUCT [@packet.json | -]   Review creator, street or venue evidence locally",
   "  paid-close PRODUCT [@review.json]   allocation PRODUCT JSON",
   "  mail-send PRODUCT JSON    ad-results PRODUCT JSON    retention PRODUCT [JSON]",
   "  agent-usage PRODUCT [JSON]",
@@ -242,6 +243,13 @@ async function workspaceCommand(command: string, first: string | undefined, seco
     }
     if (command === "chat-review" && second !== undefined) {
       requireThat(second.startsWith("@") || second === "-", "Keep review details private. Use @file or stdin.");
+    }
+    // spec/engine/index.md, "Story: Measure acquisition and guard paid distribution"
+    if (command === "field-proof") {
+      requireThat(out === undefined && (second === undefined || second.startsWith("@") || second === "-"),
+        "Use field-proof PRODUCT with an optional @packet.json or stdin, without --out");
+      const { fieldProof } = await import("./field-proof.ts");
+      return fieldProof(w, key, second === undefined ? {} : json(second));
     }
     const value = second === undefined ? {} : json(second);
     switch (command) {

@@ -25,6 +25,8 @@
   "ad-stale": {"group":"receipts","blocked":true,"summary":"The latest statement leaves at least 24 hours of delivery uncovered. Review a fresh cumulative dashboard statement from launch."},
   "ad-final-missing": {"group":"receipts","blocked":true,"summary":"Coverage ends before the approved flight end. Check the final cumulative dashboard statement and separately reconcile any later charges."},
   "ad-manual": {"group":"receipts","blocked":true,"summary":"The latest measurement has no reviewed dashboard binding. Compare performance-history for the action ID against the original bill. Do not import overlapping totals."},
+  "venue-audit": {"group":"receipts","blocked":true,"summary":"Inspect the due venue review privately. Record a separate observation of the placement marker. A review grants no outreach permission."},
+  "venue-audit-held": {"group":"receipts","blocked":true,"summary":"Venue audit on hold. Check the local evidence and permissions. Do not contact the participant or change the placement."},
   "payment-owner": {"group":"receipts","blocked":true,"summary":"Resolve the ownership of the placement receipt before recording charges."},
   "payment-overrun": {"group":"safety","blocked":true,"summary":"Recorded costs exceed the approved amount. Check the provider, review the overrun and hold further spending."},
   "payment-reopened": {"group":"safety","blocked":true,"summary":"Delivery or cost changed after a stop review. Check the provider again."},

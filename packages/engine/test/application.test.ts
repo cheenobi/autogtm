@@ -178,6 +178,48 @@ it("keeps a gap explicit and declines unsourced, mismatched, protected or person
   await expect(application(w, product, input)).rejects.toThrow(/attestation/);
 }, 60_000);
 
+// spec/engine/index.md, "Keep the same watched posting private across revisions"
+it("accepts provider identifiers and gh_jid but withholds private posting and application URLs before selection", async () => {
+  const control = createEmulatorControlClient(server.origin);
+  const uuid = "12345678-b3b5-4889-a8f9-123456789012";
+  const title = "Documentation Engineer";
+  const duty = "Build tutorials & maintain code samples.";
+  for (const provider of ["greenhouse", "ashby", "lever"]) {
+    const greenhouse = provider === "greenhouse";
+    const lever = provider === "lever";
+    const posting = greenhouse ? "https://careers.example/openings?gh_jid=80123456" :
+      (lever ? "https://jobs.lever.co/example/" : "https://jobs.ashbyhq.com/example/") + uuid;
+    const applyUrl = greenhouse ? posting : posting + (lever ? "/apply" : "/application");
+    const path = greenhouse ? "/v1/boards/example/jobs" : lever ? "/v0/postings/example" : "/posting-api/job-board/example";
+    const watch = "routes-" + provider;
+    const list = { op: "scan", id: watch, boards: [{ provider, board: "example", employer: "Studio" }], roles: [title] };
+    const arm = (unsafe: boolean) => {
+      const link = applyUrl + (unsafe ? "?sig=private-proof&k=private-value" : "");
+      const row = greenhouse ? { id: 80123456, title, content: duty,
+        absolute_url: unsafe ? "https://careers.example/%74oken/80123456" : posting } :
+        lever ? { id: uuid, text: title, descriptionPlain: duty, hostedUrl: posting, applyUrl: link } :
+        { title, descriptionPlain: duty, isListed: true, jobUrl: posting, applyUrl: link };
+      return control.armFault({ path, status: 200, body: lever ? [row] : { jobs: [row], meta: { total: 1 } } });
+    };
+    await arm(false);
+    const good = await jobWatch(w, product, list);
+    if (good.op !== "scan") throw new Error("Missing board report");
+    const [opening] = good.employers[0].sources[0].openings;
+    const packet = { ...input, watch, posting };
+    expect(await application(w, product, packet)).toMatchObject({ packet: { role: { posting, applyUrl } } });
+    await arm(true);
+    const held = await jobWatch(w, product, list);
+    expect(held).toMatchObject({ changes: [], summary: { current: 1, openings: 0, closed: 0, removed: 0 },
+      employers: [{ sources: [{ last: { withheld: 1 } }] }] });
+    const audit = w.store.verify();
+    await expect(jobWatch(w, product, opening.select)).rejects.toThrow(/current exact/);
+    await expect(application(w, product, packet)).rejects.toThrow(/latest complete/);
+    expect(w.store.verify()).toEqual(audit);
+    expect(JSON.stringify([held, w.store.db.prepare("SELECT data FROM events").all()]))
+      .not.toMatch(/%74oken|private-proof|private-value/u);
+  }
+}, 60_000);
+
 it("invalidates review on an evidence edit, new scan, changed selection or different reviewer", async () => {
   const result = await application(w, product, input);
   const request = { ...input, preview: result.preview, reviewer: input.applicant };

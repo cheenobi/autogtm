@@ -124,6 +124,7 @@ test("starts every registered HTTP service independently and checks its declared
   }
 }, 120000);
 
+// spec/engine/index.md, "Close a due venue audit with separate evidence"
 test("checks the saved CLI scenario across ledger restarts and denies unlisted commands", async () => {
   const runner = fileURLToPath(new URL("../../../emulators/scenario.mjs", import.meta.url));
   const fixture = fileURLToPath(new URL("../../../examples/launch/qa.json", import.meta.url));
@@ -149,10 +150,19 @@ test("checks the saved CLI scenario across ledger restarts and denies unlisted c
   expect(evidence.results.find(row => row.id === "comparison")?.observations).toMatchObject({
     "priorities.0.changes.clicks": -24, "pages.1.current.clicks": 0, "pages.3.current.clicks": null,
   });
+  const field = fileURLToPath(new URL("../../../examples/launch/qa-field.json", import.meta.url));
+  const audited = await execute(process.execPath, [runner, field], { env: {}, encoding: "utf8" });
+  const review = S.decodeUnknownSync(S.Struct({ synthetic: S.Boolean, results: S.Array(S.JsonObject) }))(JSON.parse(audited.stdout));
+  expect(review.synthetic).toBe(true);
+  expect(review.results).toHaveLength(22);
+  expect(review.results.filter(row => row.state === "refused").map(row => row.id)).toEqual(["unattested", "early"]);
+  expect(review.results.find(row => row.id === "close")?.observations).toMatchObject({ "review.status": "audited" });
+  expect(review.results.at(-1)?.observations).toMatchObject({ "actions.length": 0, "outcomes.length": 0, "totals.sent": 0 });
   const dir = await mkdtemp(join(tmpdir(), "autogtm-denied-"));
   try {
     const invalid = join(dir, "invalid.json");
-    for (const pair of [{ command: "--live" }, { command: "create", input: { $fixture: "../outside.json" } },
+    for (const pair of [{ command: "--live" }, { command: "field-proof", input: { $field: "../outside" } },
+      { command: "field-proof", input: { $field: "venue", simulated: false } }, { command: "create", input: { $fixture: "../outside.json" } },
       { command: "search-performance", input: { op: "import", csvFile: "../private.csv" } },
       { command: "deliver", input: { intent: "publish" } }, { command: "press-watch", input: { op: "public-read" } }]) {
       await writeFile(invalid, JSON.stringify({ product: "test", steps: [{ id: "check", ...pair }] }));

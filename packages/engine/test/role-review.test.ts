@@ -164,6 +164,55 @@ it("keeps only literal HTML duties and refuses negated, heading-only or cross-se
   expect(JSON.stringify(stored)).not.toMatch(/malicious|private letters|embedded|credential|mailto|<strong>|<script>/u);
 }, 60_000);
 
+// spec/engine/index.md, "Keep the same watched posting private across revisions"
+it("keeps contractions, examples and alternatives with their context through review and application", async () => {
+  const control = createEmulatorControlClient(server.origin);
+  for (const item of rehearsal.attest) w.run(product, "attest", item);
+  const example = "We don't expect experience with every language, e.g. Kotlin, Swift, Go or Rust.";
+  const lines = [example, "Use Python instead of Java.", "You wouldn't write Ruby here.", "Use C++ rather than Scala.",
+    "You shouldn’t use Perl here.", "We haven't required Dart in this role.", "You didn't need Lua before.",
+    "This role hasn't used Erlang.", "We do not require other tools, incl. Bazel and its plugins.",
+    "Build tutorials &amp; maintain code samples."];
+  const content = "<h3>Requirements</h3>" + lines.map(line => "<p>" + line + "</p>").join("");
+  await control.armFault({ path, status: 200, body: { jobs: [{ ...job, content }], meta: { total: 1 } } });
+  await jobWatch(w, product, scan);
+  const uncertain = ["Kotlin", "Java", "Ruby", "Scala", "Perl", "Dart", "Lua", "Erlang", "Bazel"];
+  const result = await roleReview(w, product, { watches: [scan.id], roles: [job.title], skills: [...uncertain, "tutorials"] });
+  const checks = result.needsReview[0].checks;
+  expect(checks[1]).toMatchObject({ status: "unknown", excerpt: example });
+  expect(checks.slice(1, -1).every(item => item.status === "unknown" && !!item.excerpt)).toBe(true);
+  expect(checks.at(-1)).toMatchObject({ status: "matched", excerpt: "Build tutorials & maintain code samples." });
+  const packet = { ...file(rehearsal.application), watch: scan.id };
+  expect(await application(w, product, packet)).toMatchObject({ op: "preview" });
+  const { matrix } = file(rehearsal.application);
+  if (!Array.isArray(matrix)) throw new Error("Missing fixture requirements");
+  for (const requirement of ["Kotlin, Swift, Go or Rust.", "Java", "Ruby", "Scala"]) {
+    await expect(application(w, product, { ...packet, matrix: [matrix[0], { kind: "gap", requirement }] }))
+      .rejects.toThrow(/exact requirement/);
+  }
+}, 60_000);
+
+// spec/engine/index.md, "Keep the same watched posting private across revisions"
+it("keeps optional lists out of watched skills and resumes at explicit requirements", async () => {
+  const control = createEmulatorControlClient(server.origin);
+  const headings = ["Optional skills", "Not required but helpful", "Nice to haves:", "Nice-to-have:",
+    "Bonus points:", "Preferred qualifications", "A plus", "Nice-to-have skills"];
+  const content = headings.map(label => "<h3>Requirements</h3><ul><li>Experience with Go</li></ul><h3>" + label +
+    "</h3><ul><li>Experience with Kotlin coroutines</li></ul>").join("") +
+    "<h3>Responsibilities</h3><p>Build tutorials &amp; maintain code samples.</p>";
+  const arm = () => control.armFault({ path, status: 200, body: { jobs: [{ ...job, content }], meta: { total: 1 } } });
+  await arm();
+  await jobWatch(w, product, scan);
+  const result = await roleReview(w, product, { watches: [scan.id], roles: ["Engineer"], skills: ["Go", "Kotlin", "tutorials"] });
+  expect(result.needsReview[0].checks.slice(1)).toMatchObject([
+    { status: "matched", excerpt: "Experience with Go" }, { status: "unknown", excerpt: null }, { status: "matched" },
+  ]);
+  await arm();
+  const filtered = await jobWatch(w, product, { ...scan, id: "optional-only", skills: ["Kotlin"] });
+  expect(filtered).toMatchObject({ summary: { current: 1, openings: 0 } });
+  expect(JSON.stringify(w.store.db.prepare("SELECT data FROM events").all())).not.toContain("Kotlin coroutines");
+}, 60_000);
+
 it("separates board regions and checks location independently of remote work", async () => {
   await jobWatch(w, product, file("examples/motions/watch-eu.json"));
   const result = await roleReview(w, product, several);
@@ -233,7 +282,12 @@ it("keeps title, department, partial words and missing descriptions out of skill
     { ...job, id: 304, absolute_url: "https://careers.example/%74oken/304", content: "Use C++." },
   ];
   await control.armFault({ path, status: 200, body: { jobs, meta: { total: jobs.length } } });
-  await jobWatch(w, product, scan);
+  const watched = await jobWatch(w, product, scan);
+  expect(watched).toMatchObject({ summary: { current: 1, openings: 2 },
+    employers: [{ sources: [{ last: { withheld: 1 } }] }] });
+  expect(JSON.stringify([watched, w.store.db.prepare("SELECT data FROM events").all()])).not.toContain("%74oken");
+  await expect(application(w, product, { ...file(rehearsal.application), watch: scan.id, posting: jobs[2].absolute_url }))
+    .rejects.toThrow(/latest complete/);
   const input = { watches: [scan.id], roles: ["engineer"], skills: ["C++", "Documentation", "Kotlin", "Script", "Java"], workplaces: ["remote"] };
   const result = await roleReview(w, product, input);
   expect(result.suggestions).toEqual([]);

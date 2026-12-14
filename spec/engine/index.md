@@ -1003,6 +1003,12 @@ local inspection and manual preparation. Never copy identities, generated
 content, credentials or approval values, claim a task or trigger delivery.
 The private dashboard summarizes pending work, safety holds, unresolved
 receipts and experiments without embedding the operator's input packets.
+List a due venue audit as a receipt review. Point privately to the
+matching field report. During a freeze or a permission hold surface only
+the restriction. Hide assignment IDs, contact routes, findings and
+testimony. A reviewed follow-up closes that reminder only while its
+evidence remains valid.
+
 List each unresolved CLI charge that needs review, even during a freeze.
 Point to the same entry in `agent-usage`. Use the real invocation clock
 for that receipt and keep prompt text and billing references private.
@@ -1296,6 +1302,10 @@ person, where billing may occur and how to verify the result before acting.
 Show private browser handoffs separately from a linked service. A simulation
 uses local receipts even when the same workspace has read a public page or
 called an external agent. A scheduled action still needs fresh authority.
+
+Show the operator the matching review commands for creator and venue
+evidence, provider stops, final invoices and incremental ad trials.
+These commands confer no external authority.
 
 At confirmation, mark the source of evidence inside the transition. A
 reviewer's statement cannot claim service verification. Recognize a provider
@@ -2265,6 +2275,190 @@ pure def lawReopenAfterExtraDelivery(stoppedAt: int, through: int, higher: bool)
 
 pure def lawNoBillingWithoutOwner(wire: bool, exceeded: bool, stopped: str, discrepant: bool, hasBill: bool): bool =
   paidReviewIssue(wire, false, exceeded, stopped, discrepant, hasBill) == "payment-owner"
+```
+
+### Correct an ad delivery time without recounting spend
+
+An ad statement or cumulative ad invoice with unchanged coverage, amounts,
+counts and finality may establish a previously unknown last delivery or
+move it strictly later. Require a new proof and a fresh observation within
+the existing time checks. Compare the actual delivery time against the
+latest known across both sources, from launch through the covered end
+inclusive. A later check time, a new proof or an omitted, equal or earlier
+delivery time alone cannot establish progress. This exception does not
+apply to a newswire invoice. Preserve every ordinary billing, coverage,
+performance and finality check.
+
+A delivery exactly at the verified stop keeps that stop. A later delivery
+reopens the review without adding a second charge, impression or click.
+Bind the preview to the placement's latest known delivery. An exact replay
+adds nothing and cannot reopen a subsequently verified stop.
+
+```quint
+pure def deliveryProgress(launch: int, through: int, deliveredAt: int, lastKnown: int): bool =
+  deliveredAt > 0 and deliveredAt > lastKnown and validDelivery(launch, through, deliveredAt, lastKnown)
+
+pure def invoiceDelivery(wire: bool, cents: int, priorCost: int, priorThrough: int, through: int,
+    isFinal: bool, wasFinal: bool, later: bool): bool =
+  not(wire) and priorThrough > 0 and through == priorThrough and cents >= 0 and cents == priorCost and
+    isFinal == wasFinal and later
+
+pure def lawNoDuplicateDelivery(launch: int, through: int, deliveredAt: int, lastKnown: int): bool =
+  deliveryProgress(launch, through, deliveredAt, lastKnown) implies
+    (deliveredAt > lastKnown and deliveredAt >= launch and deliveredAt <= through)
+
+pure def lawNoRebillingForTiming(wire: bool, cents: int, priorCost: int, priorThrough: int, through: int,
+    isFinal: bool, wasFinal: bool, later: bool, authorized: int): bool =
+  invoiceDelivery(wire, cents, priorCost, priorThrough, through, isFinal, wasFinal, later) implies
+    (not(wire) and later and through == priorThrough and isFinal == wasFinal and cents == priorCost and
+      newlyExposed(authorized, priorCost, cents) == 0)
+```
+
+### Review field evidence without releasing funds
+
+A local operator can inspect one creator video, street shift or venue
+placement for a selected campaign, brief revision and explicitly
+consenting adult contact. Require a matching audience when configured,
+a separately reviewed permission for this exact channel and campaign,
+an active product and workspace, a healthy campaign and no exclusion,
+ban or global stop. Check those conditions again when recording and
+reporting. Never grant a permission, contact anyone, activate a venue,
+ship a kit, authorize money, or count a signup or placement as a result.
+
+Apply the F59 proof gates to the verified adult age range, evidence URL,
+disclosure, time and location checks, completed work or verified signups
+and required releases. Verify both endpoints of the certified inclusive
+18 through 120 range against the F59 adult gate without collecting an
+individual age. A creator also needs a product-owned video at passing
+safety and QA review, a signed commercial release and reviewed spoken,
+visual and native disclosures. A venue needs a signed contract, a unique
+placement marker, a separate successful business callback receipt and
+a nonnegative offer within both the reviewed venue ceiling and current
+per-task ceiling. A positive offer also requires armed limits and room
+in the daily and monthly budgets including outstanding commitments.
+Compare the full pool of unexpired field offers, drafts and approvals
+with both caps. Count each offer once even when held. An offer consumes
+room for another provisional field review until its deadline. It is not a
+reservation, expense or permission to spend. Actual placements still
+require their own authorization and receipts.
+Apply the F59 deal and kit predicates only as evidence
+screens. No PIN, personal document, phone, location, proof URL or media
+payload belongs in the field ledger. A creator observation must follow
+the video's QA approval or coincide with it. Preserve the date of the
+approval through later publication and measurement. A new QA decision
+requires a fresh review. Accept direct TikTok, YouTube, Instagram,
+Threads, X and Facebook video links by recognized post path. For those
+links, bind evidence by platform and media identifier across aliases
+and changing handles. Permit the video ID as the sole query on a
+YouTube watch URL. Require other proof links to be unsigned public
+permalinks without queries, credentials or fragments. Never fetch an
+evidence link in a field review.
+
+Require exact dated operator attestations for the complete evidence
+commitment and, for a venue, a separately reviewed six-digit DTMF
+confirmation receipt. Require distinct attester and reviewer aliases,
+with a different attester for the callback. These are local operator
+statements, without independent provider or identity verification.
+Bind the preview to current inputs, mode, permission, review evidence
+and workspace history. Reject stale changes, mismatched modes,
+conflicting assignments or reused evidence across the workspace.
+An identical review replay adds no history. A replaced attestation
+invalidates its earlier approval even if the text is unchanged. Only an
+exact new preview of the same original packet inside its review window
+may renew that decision. Keep evidence claimed and the earlier history
+intact. Bind the participant through the reviewed permission document and
+its revision. Erasing permission breaks the link. Reusing a contact ID
+cannot attach a prior receipt. Omit standalone hashes of short contact IDs
+or reviewer aliases from the receipts. Keep the rehearsal separate.
+Require the observation after permission and within the current brief.
+Close review at midnight UTC fourteen days after the observation's UTC
+date. Keep historical reviews visible, showing holds when their guards
+no longer pass and highlighting venues due for a manual follow-up audit.
+
+```quint
+pure def fieldDeadline(observedDay: int): int = observedDay + 14
+
+pure def fieldOpen(dueOn: int, today: int): bool = today < dueOn
+
+pure def fieldWindow(observedAt: int, authorizedAt: int, now: int, observedDay: int, today: int): bool =
+  observedAt >= authorizedAt and observedAt <= now and observedDay <= today and fieldOpen(fieldDeadline(observedDay), today)
+
+pure def fieldConsent(operating: bool, healthy: bool, scoped: bool, adult: bool, restricted: bool, sameAudience: bool): bool =
+  operating and healthy and scoped and adult and not(restricted) and sameAudience
+
+pure def fieldCreator(approvedVideo: bool, signedRelease: bool, spoken: bool, visible: bool, nativeLabel: bool): bool =
+  approvedVideo and signedRelease and spoken and visible and nativeLabel
+
+pure def fieldOffer(cents: int, perTask: int, armed: bool, dailyLeft: int, monthlyLeft: int): bool =
+  cents == 0 or (armed and cents > 0 and cents <= perTask and cents <= dailyLeft and cents <= monthlyLeft)
+
+pure def fieldDecision(exact: bool, separate: bool, fresh: bool, safe: bool, supported: bool, unclaimed: bool): bool =
+  exact and separate and fresh and safe and supported and unclaimed
+
+pure def fieldStatus(guarded: bool, venue: bool, observedDay: int, today: int): str =
+  if (not(guarded)) "held"
+  else if (today >= fieldDeadline(observedDay)) (if (venue) "audit-due" else "expired")
+  else "reviewed"
+
+pure def lawFieldReviewNeedsIndependentEvidence(fresh: bool, safe: bool, supported: bool, unclaimed: bool): bool =
+  not(fieldDecision(true, false, fresh, safe, supported, unclaimed)) and
+  not(fieldDecision(false, true, fresh, safe, supported, unclaimed))
+
+pure def lawFieldStopAlwaysHolds(operating: bool, healthy: bool, scoped: bool, adult: bool, sameAudience: bool): bool =
+  not(fieldConsent(operating, healthy, scoped, adult, true, sameAudience))
+
+pure def lawFieldDeadlineCloses(observedAt: int, authorizedAt: int, now: int, observedDay: int): bool =
+  not(fieldWindow(observedAt, authorizedAt, now, observedDay, observedDay + 14)) and
+  fieldStatus(true, true, observedDay, observedDay + 14) == "audit-due"
+
+pure def lawNoDuplicateFieldClaim(exact: bool, separate: bool, fresh: bool, safe: bool, supported: bool): bool =
+  not(fieldDecision(exact, separate, fresh, safe, supported, false))
+
+pure def lawFieldOfferHonorsOtherWork(cents: int, perTask: int, allowance: int, existing: int): bool =
+  (cents > 0 and fieldOffer(cents, perTask, true, allowance - existing, allowance - existing))
+    implies cents + existing <= allowance
+
+pure def lawNoDisarmedFieldOffer(cents: int, perTask: int, dailyLeft: int, monthlyLeft: int): bool =
+  fieldOffer(cents, perTask, false, dailyLeft, monthlyLeft) implies cents == 0
+```
+
+### Close a due venue audit with separate evidence
+
+After the review window closes, allow one private follow-up per venue.
+Check the exact original commitment and all current product, contact and
+evidence holds. Only accept a dated observation from the audit deadline
+onward and within fourteen UTC dates of the follow-up. Require a new,
+unclaimed evidence digest and a separate attester for the observation.
+Bind the review to the current ledger and exact observation. An identical
+replay writes nothing. Do not use an audit as permission to contact,
+activate, charge, ship or count a conversion. A local observation that
+a marker was seen or removed establishes no independent provider result.
+Reopen the hold if evidence changes. Within the follow-up window the
+same observation may be reviewed again under a new attestation. Retain
+the earlier review in the audit history. Other work cannot be audited as
+a venue. A completed audit never clears an independent restriction.
+
+```quint
+pure def fieldAuditReady(venue: bool, exact: bool, supported: bool, observedAt: int, deadline: int, nowAt: int): bool =
+  venue and exact and supported and observedAt >= deadline and observedAt <= nowAt
+
+pure def fieldAuditStatus(initialStatus: str, recorded: bool, supported: bool): str =
+  if (not(recorded) or initialStatus != "audit-due") initialStatus
+  else if (supported) "audited" else "held"
+
+pure def fieldAuditReminder(due: bool, status: str): str =
+  if (not(due) or status == "audited") "none"
+  else if (status == "audit-due") "venue-audit" else "venue-audit-held"
+
+pure def lawVenueCannotCloseBeforeDeadline(venue: bool, observedAt: int, deadline: int, nowAt: int): bool =
+  (not(venue) or observedAt < deadline or observedAt > nowAt) implies
+    not(fieldAuditReady(venue, true, true, observedAt, deadline, nowAt))
+
+pure def lawAuditCannotLiftHold(recorded: bool, supported: bool): bool =
+  fieldAuditStatus("held", recorded, supported) == "held"
+
+pure def lawAuditRequiresSupportingEvidence(supported: bool): bool =
+  (fieldAuditStatus("audit-due", true, supported) == "audited") == supported
 ```
 
 ### Review a bounded incremental campaign trial
@@ -3738,6 +3932,13 @@ produce no new event. Match published role, workplace, location, employment
 and skill terms without inferring a person's eligibility. A current exact
 selection can only propose an unqualified opportunity for human review.
 
+A workplace filter requires one explicit workplace label or, when that
+metadata is absent, a single workplace label in the location field. Use
+the same exact comparison in role review. Match employment only against
+the provider's stated employment type or commitment. Normalize the
+spelling of on-site, full-time, part-time and intern. A title or a
+substring of unrelated or negated text cannot supply these labels.
+
 Check the product operating record, workspace lockdown, explicit
 live-read intent and starting watch revision before each board and
 each page, including every Lever offset. Recheck after each response
@@ -3747,7 +3948,27 @@ previous watch, baseline and history unchanged. A stopped operation
 is never a failed board observation. A fresh attempt can begin after
 recovery. The standalone board reader has no product or saved watch.
 
+Keep a supplied application deadline as an absolute UTC timestamp on the
+watched posting. A date alone begins at midnight UTC. Record an absent
+deadline separately from a legacy reading that did not check one.
+A known deadline is exclusive. At or after that instant withhold the
+opening on every read, including after reopening the workspace, at
+selection, when finishing role review and before preparing, acknowledging
+or exporting an application. Check the selected research revision again
+before changing it. Show the current deadline with the role. Do not infer
+a closure event merely from opening an old report. Require a fresh board
+observation for a legacy reading without this check.
+
 ```quint
+pure def vacancyOpen(checked: bool, timed: bool, deadline: int, nowAt: int): bool =
+  checked and (not(timed) or nowAt < deadline)
+
+pure def lawVacancyDeadlineIsExclusive(checked: bool, deadline: int, nowAt: int): bool =
+  nowAt >= deadline implies not(vacancyOpen(checked, true, deadline, nowAt))
+
+pure def lawUncheckedDeadlineNeedsRefresh(timed: bool, deadline: int, nowAt: int): bool =
+  not(vacancyOpen(false, timed, deadline, nowAt))
+
 pure def watchChange(complete: bool, prior: bool, present: bool, closed: bool, same: bool): str =
   if (not(complete)) "held"
   else if (observedRemoval(true, complete, prior, present, 0)) (if (closed) "closed" else "removed")
@@ -3757,6 +3978,9 @@ pure def watchChange(complete: bool, prior: bool, present: bool, closed: bool, s
 
 pure def watchMatch(fresh: bool, role: bool, place: bool, location: bool, contract: bool, skills: bool, excluded: bool): bool =
   fresh and role and place and location and contract and skills and not(excluded)
+
+pure def lawWatchNeedsExplicitTerms(place: bool, contract: bool): bool =
+  watchMatch(true, true, place, true, contract, true, false) implies (place and contract)
 
 pure def lawIncompleteWatchHolds(prior: bool, present: bool, closed: bool, same: bool): bool =
   watchChange(false, prior, present, closed, same) == "held"
@@ -3810,6 +4034,9 @@ pure def roleReviewBoard(complete: bool, boardCurrent: bool, latest: bool): str 
 pure def roleReviewFinding(quoted: bool, contrary: bool, uncertain: bool): str =
   if (not(quoted) or uncertain) "unknown"
   else if (contrary) "unmet" else "matched"
+
+pure def lawUncertainRoleTextCannotMatch(quoted: bool, contrary: bool): bool =
+  roleReviewFinding(quoted, contrary, true) == "unknown"
 
 pure def roleReviewResult(boardCurrent: bool, unique: bool, safe: bool, title: bool, gaps: int): str =
   if (not(boardCurrent and unique and safe and title)) "omit"
@@ -3865,6 +4092,22 @@ the same skill appears elsewhere. An applicant must quote within
 one affirmative sentence and may not turn a negated phrase into a
 requirement.
 
+Keep examples introduced by abbreviations such as e.g., i.e., etc.,
+vs. and incl. with the sentence that qualifies them. Treat negative contractions and phrases expressing alternatives as
+uncertain evidence. Skip optional, preferred, bonus and nice-to-have lists until
+a new duties or qualifications heading. A watch captured before these
+checks requires a fresh observation before it can offer openings.
+
+Apply one public HTTPS check to both the posting and the application
+link before retaining or selecting an opening, reviewing it or preparing
+an application. Check the decoded path for private details. Preserve
+the verified provider ID and its application suffix. Permit only the
+single numeric gh_jid query matched to the Greenhouse posting.
+Withhold unsafe links and their posting, including from earlier event
+details. Count withheld rows without retaining their contents. A withheld
+link alone establishes neither closure nor removal. Preserve other
+independently verified roles on an otherwise complete board.
+
 Within one product, retain the provider, case-insensitive board, region
 (default global) and provider posting ID on a watched opportunity. A new
 posting URL, application URL, title or employer label cannot create a new
@@ -3906,7 +4149,38 @@ draft and interview prompts locally. Export only after the same applicant
 acknowledges the exact preview for this brief revision, watch capture and
 evidence. Acknowledgement never applies, contacts anyone or proves submission.
 
+When a public posting URL, application URL or title changes, the applicant
+may name the existing research opportunity explicitly for reconciliation.
+Require its exact provider, known case-insensitive board, region and
+posting identifier, the same product and campaign and a unique current
+watch selection. A URL alone cannot prove identity. Keep the existing
+opportunity ID, contact, campaign, stage, approved materials and all
+qualification history. Do not change an expired, closed, ambiguous,
+submitted, interviewed or otherwise pursued opportunity.
+
+Preview the current public posting, changed fields and prior revision
+digest. Never expose previous or private links in this review. Bind
+the preview to the applicant, approved evidence, brief, watch, revised
+public facts and exact saved revision. Only the same applicant's matching
+acknowledgement can append one rechecked research qualification. A
+replay cannot write again. An ordinary application review remains
+read-only. Reconciliation cannot export a packet, grant outreach
+permission, submit an application or contact anyone. Prepare a fresh
+application after reconciling.
+
 ```quint
+pure def postingReconciliation(sameOpening: bool, sameScope: bool, research: bool, pursued: bool, currentProof: bool, changed: bool, reviewed: bool): str =
+  if (not(sameOpening and sameScope and research and currentProof and changed) or pursued) "refuse"
+  else if (reviewed) "record"
+  else "preview"
+
+pure def lawPostingRevisionRequiresReview(sameOpening: bool, sameScope: bool, research: bool, pursued: bool, currentProof: bool, changed: bool, reviewed: bool): bool =
+  (postingReconciliation(sameOpening, sameScope, research, pursued, currentProof, changed, reviewed) == "record") implies
+    (sameOpening and sameScope and research and not(pursued) and currentProof and changed and reviewed)
+
+pure def lawPursuedPostingCannotMove(reviewed: bool): bool =
+  postingReconciliation(true, true, true, true, true, true, reviewed) == "refuse"
+
 pure def applicationEvidence(kind: str, quoted: bool, anchored: bool, approved: bool): bool =
   if (kind == "gap") quoted and not(approved)
   else quoted and (kind == "direct" or kind == "transferable") and anchored and approved
@@ -4091,6 +4365,12 @@ balance. Only a confirmed purchase can be refunded, at most once. Keep
 all results synthetic, including simulated credits and worker responses.
 Report the actual plan outputs and distinguish testing a local contract
 from matching an independently observed provider response.
+
+In the offline field exercise, only named fictional records are eligible.
+Keep the fixture file fixed. A step may reuse its approval digest, reviewer
+alias or the simulated clock. Exercise a rejected premature approval and
+premature audit, separate testimony, exact replay, the UTC due reminder and
+its closure. Finish with zero sends, revenue and external authorization.
 
 ```quint
 pure def labCommit(phase: str, freshReview: bool, allowed: bool, stopped: bool, used: bool): bool =

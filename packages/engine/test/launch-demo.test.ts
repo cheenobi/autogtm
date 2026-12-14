@@ -116,7 +116,9 @@ test("explains each available interface and its evidence without opening a works
     if (["craigslist","hackernews"].includes(row.channel)) {
       expect(row).toMatchObject({ mode:"research only", commands:["research"], privateHandoffKinds:[] });
     }
-    if (row.channel.endsWith("-ads")) expect(row.commands).toEqual(["distribution","action","reconcile","ad-results"]);
+    if (row.channel.endsWith("-ads")) expect(row.commands).toEqual(["distribution","action","reconcile","ad-results","paid-close","allocation"]);
+    if (row.channel === "newswire") expect(row.commands).toContain("paid-close");
+    if (row.channel === "partners" || row.channel === "creators") expect(row.commands).toContain("field-proof");
   }
   expect(entries.filter(row => row.mode === "reviewed provider post")).toHaveLength(10);
   expect(entries.find(row => row.channel === "linkedin")?.commands).toContain("member-share");
