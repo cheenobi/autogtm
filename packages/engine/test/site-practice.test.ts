@@ -140,10 +140,10 @@ async function practice(browser:Browser, run:string, site:Awaited<ReturnType<typ
       const story = stories[operation];
       const quint = story === "Participate on a site" ? "participate" : operation;
       const selector = "[data-story='spec/index.md, \"Story: "+story+"\"'][data-quint='"+quint+"'][data-action='"+operation+"']";
-      const role = id === "craigslist" && operation === "selectItem" ? "link" : "button";
+      const role = (id === "craigslist" || id === "youtube") && operation === "selectItem" ? "link" : "button";
       const control = page.getByRole(role,{name,exact:true}).and(page.locator(selector));
       await control.waitFor({state:"visible"});
-      if (role === "link") expect(await control.getAttribute("href")).toBe("#listing-"+item);
+      if (role === "link") expect(await control.getAttribute("href")).toBe((id === "youtube" ? "#film-" : "#listing-")+item);
       permit = signature(new URLSearchParams({...fields,version:before.version,operation}));
       const [response] = await Promise.all([
         page.waitForResponse(res => res.url() === url && res.request().method() === "POST"),control.click(),
@@ -160,8 +160,9 @@ async function practice(browser:Browser, run:string, site:Awaited<ReturnType<typ
     };
     expect((await page.goto(url))?.status()).toBe(200);
     expect(await page.getByText("Local simulation",{exact:true}).isVisible()).toBe(true);
-    const complete = () => page.getByText("✓ Task completed",{exact:true}).isVisible();
-    const researched = () => page.getByText("✓ Research complete",{exact:true}).isVisible();
+    const progress = page.locator("details.mission > summary");
+    const complete = () => progress.getByText("Task completed",{exact:true}).isVisible();
+    const researched = () => progress.getByText("Research complete",{exact:true}).isVisible();
     if (id === "craigslist") {
       expect(await page.locator("details.mission p").textContent()).toBe("Use search for read-only research.");
       expect(await page.locator('[data-action="post"],[data-action="reply"],[data-action="compose"]').count()).toBe(0);
@@ -171,18 +172,16 @@ async function practice(browser:Browser, run:string, site:Awaited<ReturnType<typ
       expect(await researched()).toBe(id === "craigslist");
       expect(await step("reset","Reset run")).toMatchObject(guest);
       expect(await researched()).toBe(false);
-      expect(await page.getByText("Practice task",{exact:true}).isVisible()).toBe(true);
+      expect(await progress.getByText("Practice task",{exact:true}).isVisible()).toBe(true);
       expect(await page.getByRole("button",{name:"Sign in",exact:true}).isVisible()).toBe(true);
     }
     expect(await state()).toMatchObject(guest);
     expect((await step("signIn","Sign in")).phase).toBe("challenge");
     if (!reset) {
-      await page.getByRole("radio",{name:"Deny sign-in",exact:true}).check();
-      await step("verify","Verify",{approved:"false"});
-      expect(await page.getByRole("alert").innerText()).toBe("Demo approval declined. Try again.");
+      await step("verify","Deny",{approved:"false"});
+      expect(await page.getByRole("alert").innerText()).toBe("Sign-in declined.");
     }
-    await page.getByRole("radio",{name:"Approve sign-in",exact:true}).check();
-    expect(await step("verify","Verify",{approved:"true"})).toMatchObject({phase:"active",history:[]});
+    expect(await step("verify","Approve",{approved:"true"})).toMatchObject({phase:"active",history:[]});
     expect(await complete()).toBe(false);
     if (reset) {
       expect(await step("reset","Reset run")).toMatchObject(guest);
@@ -218,7 +217,9 @@ async function practice(browser:Browser, run:string, site:Awaited<ReturnType<typ
       expect(await page.locator("a.cl-goto-post").count()).toBe(0);
       await input.fill("bicycle");
       expect((await step("search","Search",{[field]:"bicycle"})).query).toBe("bicycle");
-      expect(await page.getByRole("status").innerText()).toBe("1 results for “bicycle”");
+      const status = page.getByRole("status");
+      expect(await status.locator("q").innerText()).toBe("bicycle");
+      expect(await status.locator("b").innerText()).toBe("1");
       expect(await researched()).toBe(true);
       expect(await complete()).toBe(false);
     }
@@ -233,7 +234,8 @@ async function practice(browser:Browser, run:string, site:Awaited<ReturnType<typ
       expect((await state()).history).toEqual([]);
     } else if (id === "tiktok") {
       expect((await step("play","Play",{item})).history).toMatchObject([{kind:"play",target:item}]);
-      expect(await page.getByRole("status").innerText()).toBe("Now playing · "+title);
+      expect(await page.getByRole("status").innerText()).toBe("Now playing");
+      expect(await page.getByRole("heading",{name:title,exact:true}).isVisible()).toBe(true);
       await page.waitForFunction(() => {
         const player = document.querySelector("video[aria-label='Local video preview']");
         return player instanceof HTMLVideoElement && player.readyState >= 2 && player.currentTime > 0 && !player.paused;
@@ -252,8 +254,9 @@ async function practice(browser:Browser, run:string, site:Awaited<ReturnType<typ
       expect(await complete()).toBe(false);
       const posted = await commit(grant);
       expect(posted.history).toEqual([...selected.history,{kind:grant.operation,target:item,text}]);
-      const visible = page.getByText(text,{exact:true}).and(page.locator(mail ? "blockquote p" : "blockquote"));
+      const visible = page.locator(mail ? ".email-message-card.sent .email-message-body p" : id === "youtube" ? ".video-comment p" : ".comment p");
       expect(await visible.isVisible()).toBe(true);
+      expect(await visible.textContent()).toBe(mail ? text : "Riley Park"+text);
       await expect(commit(grant)).rejects.toThrow("Exact simulated confirmation required");
       expect(await state()).toEqual(posted);
     }
