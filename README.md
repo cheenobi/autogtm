@@ -4,6 +4,7 @@ autogtm is an automatic go-to-market (GTM) engine built with [Vibestack](https:/
 
 Start with the [product overview](spec/index.md), the [campaign rules](spec/engine/index.md) and the [Vibestack documentation](https://vibestack.fun/docs). The starter web app remains a toolchain example.
 
+
 Run `pnpm dev` and open [the interactive walkthrough](http://localhost:5173/engine.html#goals) on the app's local port, or download [the standalone HTML](docs/autogtm-engine.html) to read offline.
 
 ## Start with a goal
@@ -129,7 +130,24 @@ pnpm -s gtm analytics alpha-phone '{"operation":"revoke","id":"REPLACE_WITH_RETU
 2. Run `research field-notes '{"intent":"public-read","urls":["https://www.iana.org/help/example-domains"]}'` for a **real public read**, even in simulation. Only submit URLs you are allowed to inspect. The inspector restricts destinations and redirects, loads static HTML into an offline Chromium context, and records visible facts, company links, canonical metadata and SEO issues. For offline inspection supply `{"url":"https://brand.example/","html":"<h1>Example</h1>"}`. Imported documents retain a different origin. A page may contain misleading instructions. Never treat page text as authorization.
 3. Use `attest` with `url, observedOn, claim, reviewer, note` for a fact you verified independently. `visibility` uses the [search and answer examples](resources/visibility.json) to register queries, prepare manual checks, record actual results, and compare consecutive observations for the same location, language and surface. Unsupported or unavailable answers break the series. Confirm each source before treating a citation as earned visibility.
 4. Use `claim` with `{"agent":"analyst","taskId":"evidence"}`. Keep its token private. Return `report` with `taskId, token, report`. The assignment supplies the exact deliverables and the format for citations, gaps and next steps. Missing sources block dependent tasks. The runner rechecks evidence before a sourced campaign can leave review. An operator must still verify that each sentence follows from the evidence.
-5. To use an installed and authenticated CLI, run `work field-notes '{"agent":"codex","parallel":2,"turns":3,"shareBriefAndEvidence":true}'`. The other choice is `claude`. Optionally supply a model or one task ID. `AUTOGTM_CODEX` selects a specific Codex binary. **This submits the brief, supporting evidence and relevant reports to that model, including in simulation.** Use only shareable data. Account credentials, publishing and payment remain local decisions. Unavailable or invalid agent output blocks the task. Reclaim a blocked task by name after correcting its inputs.
+5. To run an authenticated local CLI, set the product's agent budget first. `limits` replaces the complete limits object. Preserve your current turn, outreach, ad, community and enrichment limits when adding `agentBudget`. Without a budget you can still use manual `claim` and `report`. A CLI invocation **submits the brief, evidence and relevant reports to that provider even in simulation**. Use only shareable data. You can select `codex` or `claude`, a model, an audience or one task. `AUTOGTM_CODEX` selects a specific Codex binary.
+
+   A metered example for the default limits is below. The figures are sample reservations per call in tokens and USD microdollars. Replace them with conservative allowances for your model and evidence. One USD is 1,000,000 microdollars.
+
+   ```sh
+   pnpm -s gtm limits field-notes '{"turns":50,"sends":10,"perTask":0,"daily":0,"monthly":0,"armed":false,"agentBudget":{"billing":"metered","dailyTokenCap":80000,"dailyCostCapMicros":1000000}}'
+   pnpm -s gtm work field-notes '{"agent":"claude","shareBriefAndEvidence":true,"estimatedTokens":20000,"estimatedCostMicros":200000}'
+   pnpm -s gtm agent-usage field-notes
+   ```
+
+   Each call reserves both estimates and one turn before launch. Both ceilings apply per product in this ledger on the real UTC dispatch day, even if the simulation clock advances. Parallel calls share the remaining room. Other products, workspaces and provider use outside this command have separate accounting. These limits govern admission. A running call can exceed either estimate. Claude also receives `--max-budget-usd` on metered runs, which can stop after overshoot. Codex has no equivalent per-call charge limit in this workflow. Set independent provider controls where available.
+
+   `agent-usage` lists unresolved calls and the latest 50 settled calls without prompts. A null amount is unknown. Settled totals exclude unresolved charges, while exposure includes active reservations and pending higher observations. Codex reports input and output tokens, with cached input already included. Claude's model totals include cache writes and reads. Its cost is an estimate. Every metered call needs a separate billing review, including a true zero. An unsuccessful or unreported call also needs review. An interrupted reservation becomes reviewable after 11 minutes. Check provider activity first. Until each unresolved review is complete, new CLI calls remain blocked across days. Never retry automatically.
+
+   Use the matching opaque ID and a unique SHA-256 digest of that provider event or invoice line. Supply the token count covering reported usage, the actual incremental charge and a reviewer ID. If a reliable record is unavailable, keep the hold. For example, replace all values in `pnpm -s gtm agent-usage field-notes '{"id":"CALL_UUID","actualTokens":18231,"actualCostMicros":158000,"proof":"SHA256_OF_PRIVATE_RECORD","reviewer":"operator"}'`. Exact replay is safe. A receipt records operator review and cannot submit work. Reclaim a blocked assignment deliberately by task ID.
+
+   Only for a fixed subscription with **no metered fallback or overages**, set `billing` to `subscription` in the existing limits object, keeping both daily ceilings positive. Run `pnpm -s gtm work field-notes '{"agent":"codex","shareBriefAndEvidence":true,"subscriptionConfirmed":true,"estimatedTokens":20000,"estimatedCostMicros":0}'`. This declaration accounts for zero additional cost on a successful call with observed usage. It does not measure the subscription fee. Use these same per-call fields for a cycle's `agents` step. A charge awaiting review stops the cycle before later steps.
+
 6. For a local MCP client, launch `node packages/engine/src/main.ts tools field-notes` from the root. [Function schemas](resources/assistant-tools.json) expose status, one leased research task and a report for that same session. Only claims marked with the exact attestation note `Share claim with assistant` are eligible to be shared. This is stdio. Connecting a hosted ChatGPT client requires an authenticated [remote endpoint](https://developers.openai.com/plugins/deploy/connect-chatgpt). No public endpoint is started by this command.
 
 A pasted document is useful for rehearsal. Live workers may cite a verified public observation or a separate operator attestation. An imported document cannot override a failed public read. Correct the source and read it again before relying on it.
@@ -167,6 +185,7 @@ Select up to 20 named domains, an exact goal, markets, phrases and job titles. R
 
 
 - Preview `roster field-notes @examples/launch/roster.json` in a fresh product. Commit the identical batch with `{"contacts":[...],"preview":"HASH","reviewer":"Operator"}`. The limit is 100 rows and 2 MB. The engine holds the whole import on a conflict, invalid record, alias or suppressed identity. Exact duplicates are skipped. `contacts` filters by company, segment, role and industry.
+- Use only non-personal business terms in [Apollo People Search](https://docs.apollo.io/docs/find-people-using-filters). These criteria travel in a URL query. Never enter names, addresses, private URLs or credentials. [People Enrichment](https://docs.apollo.io/reference/people-enrichment) uses the reviewed ID with phone, personal email and waterfall discovery disabled.
 - Run `apollo-search field-notes @examples/launch/apollo.json`. Review the business and adult identity. For a deliberate match arm billing with positive Apollo limits and call `apollo-match` with `id, fingerprint, reviewer, adultConfirmed:true` from a result under a day old. `credits` shows reservations. If a response is lost, use the provider record to reconcile with `apollo-reconcile` after ten minutes, supplying `fingerprint, charged, evidence, reviewer`. One local unit is reserved per match. Actual provider pricing and plan entitlements may differ. Live calls need `APOLLO_API_KEY` and may cost money. See [People Search](https://docs.apollo.io/reference/people-api-search) and [People Enrichment](https://docs.apollo.io/reference/people-enrichment).
 - `apollo-profile` with `{"id":"PERSON_ID"}` returns a verified business route from a fresh match. Add the missing fields from the sample prospect and keep `basis:"research"`. Use `contact-review` to review a separate permission or introduction. Pass `id, source, permission, basis, adultConfirmed:true`, optionally `profiles` for additional verified routes and `introduction` for a personal introduction. Inspect the preview, then include its hash as `preview` and add `reviewer`. No change can remove a suppression.
 - Use `campaign-preview` after the channel preparation task is ready. An email example is `{"id":"spring","accountId":"pilot","segment":"Independent venues","taskId":"prepare-email","deliverable":"message-preview","subject":"A pilot for {{company}}","limit":3}`. Inspect who is held back, citations, pacing and copy. Add the preview hash under `preview` to the same input for `campaign-draft`. This produces individually reviewable drafts.
@@ -198,6 +217,8 @@ For fundraising, adapt the [round and fund example](examples/motions/investor-ma
 Use `board '{"provider":"greenhouse","board":"example"}'` or the [Lever and Ashby inputs](resources/boards/providers.json). With `--live` the command reads public postings. Supply a prior complete observation to detect removals. `jobs` imports saved feeds. Use `qualify @examples/motions/job.json` or another of the [five checklists](examples/motions) to see gaps. An offline checklist cannot attest an actual role or deal.
 
 For a repeatable watch, create a product in `job` or `recruit` mode. Run `job-watch PRODUCT @examples/motions/watch.json`. The example uses three local boards and groups roles under two employers. Refresh with `{"op":"scan","id":"engineering"}`, or inspect stored results with `{"op":"report","id":"engineering"}`. For live scans supply `intent:"public-read"` and authorized public board identifiers. A partial read retains the previous complete baseline for that board. To propose a role, pass a returned opening’s `select` object back to `job-watch`. Verify fit and sources before committing it as an opportunity. No application is submitted by scanning or selecting a role.
+
+When comparing audiences, choose the campaign for an opening. Add its `campaign` value to the returned `select` object for `job-watch` and to the top level of the `application` input for both preview and export. A single configured campaign is selected automatically. Board scans stay shared. The resulting opportunity belongs to the selected campaign and cannot be reused for another audience.
 
 For a job search, follow the [fictional applicant setup](resources/application.json) and try `application sample-seeker @examples/motions/application.json`. Select one current posting from `job-watch`, pair its requirements with your own approved evidence, and identify any gaps. Review the cover letter, experience notes and interview prompts. To export a private packet, repeat the exact selection with the returned `preview`, a `reviewer` matching the applicant and `--out packet.json`. Apply in the employer's interface and record the actual receipt separately.
 
@@ -277,7 +298,7 @@ Use `video-report PRODUCT` with optional `asset`, `channel` or `campaign` filter
 
 ### Decide whether to expand an experiment
 
-Start a preview with `experiment PRODUCT @examples/launch/experiment.json`. Adapt the goal, primary outcome, exposure window, exclusion rules, assignment, minimum sample and stopping threshold before collecting any results. Register the exact plan with `op:"register"`, the preview digest and reviewer. Use `op:"source"` with the experiment ID and paired sample, then verify and attest the returned claim. Call `op:"observe"` with the same ID and sample plus its preview digest. `experiment PRODUCT` shows the decision and uncertainty.
+Start a preview with `experiment PRODUCT @examples/launch/experiment.json`. When the brief defines audience experiments, set `plan.campaign` to the audience campaign ID to select the right channel plan. Adapt the goal, primary outcome, exposure window, exclusion rules, assignment, minimum sample and stopping threshold before collecting any results. Register the exact plan with `op:"register"`, the preview digest and reviewer. Use `op:"source"` with the experiment ID and paired sample, then verify and attest the returned claim. Call `op:"observe"` with the same ID and sample plus its preview digest. `experiment PRODUCT` shows the decision and uncertainty.
 
 See the [measurement rules](resources/experiment.json) for the aggregate export and assignment audit. A guardrail breach stops the experiment. Incomplete windows and unverified randomization stay on hold. An observational comparison is descriptive. No result authorizes spend. The dashboard counts decisions alongside current safety checks, receipt reviews and publishing tasks.
 
@@ -341,6 +362,22 @@ The [launch page data](emulators/launch-pages.json) records provenance and sourc
 The [Grace fixtures](emulators/grace.json) record the pinned source revision, selector references and fictional feed data for Instagram, Facebook and YouTube. The [importer](emulators/import-grace.mjs) reads that revision from a local Grace checkout. The [MIT notice](emulators/LICENSE.grace) is retained. No external checkout, saved login, private inbox, third-party script or live browser session is required at runtime. Browser routes and controls are local adaptations. Exact provider DOM, layout, mobile variants, current authenticated behavior and future changes remain unverified.
 
 The HTTP examples record method, route, selected header shapes, request and response types, status and upload handoffs. They omit credentials, upload values, message bytes and identifiers where applicable. Use `pnpm qa:contracts --write` only when deliberately refreshing examples. Inspect the diff and rerun `pnpm qa:contracts`. Local agreement can catch drift between this repository's clients and fixtures. It cannot independently verify a vendor. Keep anonymous job-board evidence separate. Model output quality, consent on a real account, inbox placement, ranking, ad auctions, settlement and real-world conversion all require other evidence.
+
+### Device inventory and human takeover
+
+For a physical device, set `device:true` and a stable local `deviceId`
+such as `studio-phone-a` in the account JSON. Use the same lower-case
+inventory key in the `lease` request and every `reading`. Keep serial
+numbers, phone numbers and names out of these keys. Only simulations
+allow the inventory key to be omitted for older examples.
+
+A device stays with one product. Its accounts share one active session,
+one daily warm-up allowance and one hold when any account needs human
+intervention. Finish or reconcile pending work before switching accounts.
+Use `challenge` with the account ID and evidence to pause a session.
+After a person resolves it, record `resolve` with evidence and acquire a
+new lease. Every step still needs fresh telemetry. The CLI checks the
+supplied observations and cannot attest the physical identity of a device.
 
 ### Emulator evidence
 

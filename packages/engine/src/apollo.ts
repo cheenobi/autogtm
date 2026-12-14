@@ -34,21 +34,73 @@ const filters = S.Struct({
   per_page: S.optionalKey(S.Int.check(S.isBetween({ minimum: 1, maximum: 100 }))),
 });
 
-function searchBody(query: unknown) {
+const arrays = ["person_titles", "person_locations", "person_seniorities", "organization_locations", "q_organization_domains_list"] as const;
+const switches = ["reveal_personal_emails", "reveal_phone_number", "run_waterfall_email", "run_waterfall_phone"] as const;
+const maxQueryBytes = 4096;
+const invalid = () => new Error("Invalid Apollo search filters.");
+const secret = /(?:^|[^a-z\d])(?:bearer\b|authorization\b|(?:api|private)[ _-]?key|(?:access|refresh)[ _-]?token|client[ _-]?secret|(?:password|secret|token)[:= _-]|sk[-_]|gh[pousr]_|github_pat_|xox[baprs]-|(?:AKIA|ASIA)[A-Z0-9]{16}|AIza[\w-]{20}|eyJ[\w-]{12})/iu;
+
+export function validApolloId(value: unknown): value is string {
+  return S.is(personIdSchema)(value) && !secret.test(value) && !/^(?:[0-9]-?){7,15}$/.test(value);
+}
+
+function safeTerm(value: string) {
+  const normalized = value.normalize("NFKC");
+  return !secret.test(normalized) && !/[@＝=\\?<>|\p{Cc}\p{Cf}\p{Cs}\p{Zl}\p{Zp}\uFFFD]|%[a-f\d]{2}/iu.test(normalized) &&
+    !/(?:\p{Nd}[ .()+-]*){7}|\b(?:\d{1,3}\.){3}\d{1,3}\b|(?:mailto|tel|https?|ftp):|\/\/|\bwww\.|[\p{L}\d-]+\.[\p{L}]{2,}(?=$|[^\p{L}])/iu.test(normalized);
+}
+
+export function apolloFilters(query: unknown) {
+  if (!query || typeof query !== "object" || Array.isArray(query) ||
+    (Object.getPrototypeOf(query) !== Object.prototype && Object.getPrototypeOf(query) !== null) ||
+    Object.values(query).some(value => Array.isArray(value) && value.length > 100)) throw invalid();
   const decoded = S.decodeUnknownOption(filters, { onExcessProperty: "error" })(query);
-  if (decoded._tag === "None") throw new Error("Invalid Apollo search filters.");
+  if (decoded._tag === "None") throw invalid();
   const { page = 1, per_page = 25, ...criteria } = decoded.value;
   if (!Object.keys(criteria).length) throw new Error("Apollo search requires a filter.");
+  for (const key of arrays) {
+    const values = criteria[key] ?? [];
+    const distinct = new Set(values.map(value => value.normalize("NFKC").replace(/\s+/gu, " ").toLowerCase()));
+    if (distinct.size !== values.length ||
+      values.some(value => key === "q_organization_domains_list" ? secret.test(value) : !safeTerm(value))) throw invalid();
+  }
+  if (criteria.q_keywords && !safeTerm(criteria.q_keywords)) throw invalid();
   return { ...criteria, page, per_page };
 }
 
-const matchBody = S.Struct({
-  id: personIdSchema,
-  reveal_personal_emails: S.Literal(false),
-  reveal_phone_number: S.Literal(false),
-  run_waterfall_email: S.Literal(false),
-  run_waterfall_phone: S.Literal(false),
-});
+function searchQuery(input: ReturnType<typeof apolloFilters>) {
+  const params = new URLSearchParams();
+  for (const key of arrays) for (const value of input[key] ?? []) params.append(key + "[]", value);
+  if (input.q_keywords) params.set("q_keywords", input.q_keywords);
+  params.set("page", String(input.page));
+  params.set("per_page", String(input.per_page));
+  return params;
+}
+
+function readSearch(params: URLSearchParams) {
+  const values: Record<string, unknown> = {};
+  let seen = 0;
+  for (const key of arrays) {
+    const items = params.getAll(key + "[]");
+    if (items.length) values[key] = items;
+    seen += items.length;
+  }
+  for (const key of ["q_keywords", "page", "per_page"]) {
+    const item = params.get(key);
+    if (item === null) continue;
+    if (key !== "q_keywords" && !/^[1-9]\d{0,2}$/.test(item)) throw invalid();
+    values[key] = key === "q_keywords" ? item : Number(item);
+    seen++;
+  }
+  if (seen !== params.size) throw invalid();
+  return apolloFilters(values);
+}
+
+function wireQuery(url: URL) {
+  const raw = url.search.slice(1);
+  return !url.hash && raw.length > 0 && Buffer.byteLength(raw) <= maxQueryBytes &&
+    raw.split("&").every(pair => /^[a-z_]+(?:\[\]|%5b%5d)?=[^=]+$/i.test(pair) && !/%(?![a-f\d]{2})/i.test(pair));
+}
 
 function loopback(transport: Transport): string {
   const value = transport?.origin;
@@ -58,23 +110,27 @@ function loopback(transport: Transport): string {
   return url.origin;
 }
 
-async function post(path: typeof searchPath | typeof matchPath, payload: object, transport?: Transport): Promise<unknown> {
+async function post(path: typeof searchPath | typeof matchPath, params: URLSearchParams, transport?: Transport): Promise<unknown> {
+  const query = params.toString();
+  if (Buffer.byteLength(query) > maxQueryBytes) throw invalid();
   const live = transport === undefined;
   const origin = live ? "https://api.apollo.io" : loopback(transport);
-  const key = live ? process.env.APOLLO_API_KEY?.trim() : undefined;
+  const configured = process.env.APOLLO_API_KEY?.trim();
+  const key = live ? configured : undefined;
   if (live && (!key || key.length > 8192 || !/^[!-~]+$/.test(key))) throw new Error("Apollo API key is missing or invalid.");
-  const body = JSON.stringify(payload);
+  if (configured && [...params.values()].some(value => value.includes(configured))) throw invalid();
+  const target = origin + path + "?" + query;
   const signal = AbortSignal.timeout(live ? 15_000 : 2_000);
   const response = await new Promise<IncomingMessage>((resolve, reject) => {
     const options = { method: "POST", signal, agent: false, rejectUnauthorized: true };
-    const req = live ? httpsRequest(origin + path, options, resolve) : httpRequest(origin + path, options, resolve);
+    const req = live ? httpsRequest(target, options, resolve) : httpRequest(target, options, resolve);
     req.on("error", reject);
     req.setHeader("accept", "application/json");
     req.setHeader("cache-control", "no-cache");
     req.setHeader("content-type", "application/json");
-    req.setHeader("content-length", Buffer.byteLength(body));
+    req.setHeader("content-length", "0");
     if (key) req.setHeader("x-api-key", key);
-    req.end(body);
+    req.end();
   }).catch(() => {
     throw new Error(signal.aborted ? "Apollo request timed out. Outcome uncertain." : "Apollo connection failed. Outcome uncertain.");
   });
@@ -125,6 +181,7 @@ function label(value?: string | null): string {
 }
 
 function candidate(row: typeof profile.Type): ApolloCandidate {
+  if (!validApolloId(row.id)) throw new Error("Invalid Apollo person ID.");
   if (row.person_id != null && row.person_id !== row.id) throw new Error("Conflicting Apollo person IDs.");
   const name = label(row.name) || [label(row.first_name), label(row.last_name ?? row.last_name_obfuscated)].filter(Boolean).join(" ");
   const domain = row.organization?.primary_domain?.toLowerCase() ?? "";
@@ -172,16 +229,15 @@ export function decodeApolloMatch(personId: string, payload: unknown): ApolloCan
 }
 
 export async function apolloSearch(query: unknown, transport?: Transport): Promise<ApolloCandidate[]> {
-  const body = searchBody(query);
-  return decodeApolloSearch(await post(searchPath, body, transport), body.per_page);
+  const input = apolloFilters(query);
+  return decodeApolloSearch(await post(searchPath, searchQuery(input), transport), input.per_page);
 }
 
 export async function apolloEnrich(personId: string, transport?: Transport): Promise<ApolloCandidate> {
-  if (!S.is(personIdSchema)(personId)) throw new Error("Invalid Apollo person ID.");
-  const body: typeof matchBody.Type = {
-    id: personId, reveal_personal_emails: false, reveal_phone_number: false, run_waterfall_email: false, run_waterfall_phone: false,
-  };
-  return decodeApolloMatch(personId, await post(matchPath, body, transport));
+  if (!validApolloId(personId)) throw new Error("Invalid Apollo person ID.");
+  const params = new URLSearchParams({ id: personId });
+  for (const name of switches) params.set(name, "false");
+  return decodeApolloMatch(personId, await post(matchPath, params, transport));
 }
 
 const samples = [
@@ -202,7 +258,7 @@ const samples = [
   },
 ] as const;
 
-function searchSamples(query: ReturnType<typeof searchBody>) {
+function searchSamples(query: ReturnType<typeof apolloFilters>) {
   const matches = (value: string, choices?: readonly string[]) =>
     !choices || choices.some(item => value.toLowerCase().includes(item.toLowerCase()));
   const rows = samples.filter(row =>
@@ -239,22 +295,30 @@ export async function startApolloEmulator(port = 0): Promise<{ origin: string; c
       if (req.method === "GET" && req.pathname === "/health") return sendJson(res, 200, { service: "apollo" });
       if (req.pathname !== searchPath && req.pathname !== matchPath) return sendJson(res, 404, { error: "Unknown route" });
       if (req.method !== "POST") return sendJson(res, 405, { error: "Expected POST" });
-      if (req.headers.origin || "x-api-key" in req.headers || "authorization" in req.headers ||
-        req.url.search || req.headers["content-type"] !== "application/json") return sendJson(res, 400, { error: "Invalid test request" });
+      if ("origin" in req.headers || "cookie" in req.headers || "x-api-key" in req.headers || "authorization" in req.headers ||
+        "transfer-encoding" in req.headers || req.headers["content-type"] !== "application/json" ||
+        "http://" + req.headers.host !== "http://127.0.0.1:" + String(res.socket?.localPort)) {
+        return sendJson(res, 400, { error: "Invalid test request" });
+      }
+      if (req.rawBytes.length || !wireQuery(req.url)) {
+        return sendJson(res, req.rawBytes.length && req.url.search ? 400 : 422, { error: "Expected query parameters only" });
+      }
+      const params = req.url.searchParams;
       const state = ctx.getState();
       if (req.pathname === searchPath) {
         try {
-          const result = searchSamples(searchBody(req.body));
+          const result = searchSamples(readSearch(params));
           state.searches++;
           return sendJson(res, 200, result);
         } catch {
           return sendJson(res, 422, { error: "Invalid filters" });
         }
       }
-      const decoded = S.decodeUnknownOption(matchBody, { onExcessProperty: "error" })(req.body);
-      if (decoded._tag === "None") return sendJson(res, 422, { error: "Expected a private match by ID" });
+      const id = params.get("id");
+      if (!validApolloId(id) || params.size !== switches.length + 1 || switches.some(name => params.get(name) !== "false")) {
+        return sendJson(res, 422, { error: "Expected a private match by ID" });
+      }
       if (state.receipts.length >= 10_000) return sendJson(res, 429, { error: "Reset the test service" });
-      const id = decoded.value.id;
       const row = samples.find(item => item.id === id);
       const request_id_str = "sim-" + String(++state.matches);
       const credits = row ? 1 : 0;

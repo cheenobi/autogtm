@@ -5,7 +5,7 @@ import { randomUUID } from "node:crypto";
 import { Schema as S } from "effect";
 import { communityEligible, suppress, touchAllowed } from "../gen/engine.ts";
 import { canSendOutreach, maxPlatformReportRisk } from "../gen/engine__marketingPolicy.ts";
-import { active, identity, reading } from "./authority.ts";
+import { active, identity, invalidateDevice, reading } from "./authority.ts";
 import { communityReplyFingerprint, pullCommunity, replyCommunity,
   type CommunityComment, type CommunityPage, type CommunityPost, type CommunityTransport } from "./community.ts";
 import { seedCommunityPost } from "./community-emulator.ts";
@@ -178,6 +178,7 @@ export function conversations(workspace: Workspace, productId: string, transport
     }
     if (takeover) {
       const { account } = publication(postId, false);
+      invalidateDevice(tables, account.id, at);
       tables.accounts.put(account.id, { ...account, takeover: true }, at, "community permissions require review");
     }
   }

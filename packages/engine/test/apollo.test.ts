@@ -107,23 +107,76 @@ it("paginates and separates the professional's location from company headquarter
 });
 
 // spec/engine/index.md, "Story: Enrich a selected professional through Apollo"
-it("sends only the documented POST bodies without authentication and ignores extra contact data", async () => {
+it("sends only the documented POST query parameters without authentication and ignores extra contact data", async () => {
   const { service, control } = await rehearsal();
   const profile = { ...person, personal_emails: ["private@personal.example"], phone_numbers: ["5550100000"] };
   await control.armFault({ path: search, status: 200, body: { people: [profile] } });
   expect(await apolloSearch(query, service)).toEqual([{ ...expected, verified: false }]);
   const [request] = await control.requests();
-  expect(request).toMatchObject({ method: "POST", path: search, query: {} });
-  expect(request.body).toEqual({ ...query, page: 1, per_page: 25 });
+  expect(request).toMatchObject({ method: "POST", path: search });
+  expect(request.query).toEqual({ "person_titles[]": "Founder", "q_organization_domains_list[]": "orbit.example", page: "1", per_page: "25" });
+  expect(request.body).toBeUndefined();
   await control.armFault({ path: match, status: 200, body: { person: profile } });
   expect(await apolloEnrich(id, service)).toEqual({ ...expected, verified: true, email: "avery@orbit.example" });
   const [enrichment] = await control.requests();
-  expect(enrichment).toMatchObject({ method: "POST", path: match, query: {} });
-  expect(enrichment.body).toEqual(privateMatch);
+  expect(enrichment).toMatchObject({ method: "POST", path: match });
+  expect(enrichment.query).toEqual({ id, reveal_personal_emails: "false", reveal_phone_number: "false",
+    run_waterfall_email: "false", run_waterfall_phone: "false" });
+  expect(enrichment.body).toBeUndefined();
   for (const { headers } of [request, enrichment]) {
     expect(headers["content-type"]).toBe("application/json");
+    expect(headers["content-length"]).toBe("0");
+    expect(headers["cache-control"]).toBe("no-cache");
     expect(Object.keys(headers)).not.toContain("x-api-key");
     expect(Object.keys(headers)).not.toContain("authorization");
+  }
+});
+
+// spec/engine/index.md, "Story: Enrich a selected professional through Apollo"
+it("preserves repeated arrays and business punctuation on the wire with empty POST bodies", async () => {
+  const requests: { verb: string; url: string; size: number }[] = [];
+  const server = createServer((req, res) => {
+    let size = 0;
+    req.on("data", (chunk: Buffer) => { size += chunk.length; });
+    req.on("end", () => {
+      requests.push({ verb: req.method ?? "", url: req.url ?? "", size });
+      res.writeHead(200, { "content-type": "application/json" });
+      res.end(JSON.stringify(requests.length === 1 ? { people: [person] } : { person }));
+    });
+  });
+  server.listen(0, "127.0.0.1");
+  await once(server, "listening");
+  try {
+    const address = server.address();
+    if (!address || typeof address === "string") throw new Error("Expected test port");
+    const local = { origin: "http://127.0.0.1:" + String(address.port) };
+    const criteria = {
+      q_keywords: "C++ & R&D", per_page: 2, page: 3, person_titles: ["Head of Sales", "Founder"],
+      person_seniorities: ["founder", "head"], organization_locations: ["San Francisco", "Montréal"],
+      person_locations: ["New York", "Los Angeles"], q_organization_domains_list: ["orbit.example", "pine.example"],
+    };
+    const selected = await apolloSearch(criteria, local);
+    await apolloEnrich(selected[0].id, local);
+    expect(requests.map(row => [row.verb, row.size])).toEqual([["POST", 0], ["POST", 0]]);
+    const [first, second] = requests.map(row => new URL(row.url, local.origin));
+    expect(first.pathname).toBe(search);
+    expect([...first.searchParams]).toEqual([
+      ["person_titles[]", "Head of Sales"], ["person_titles[]", "Founder"],
+      ["person_locations[]", "New York"], ["person_locations[]", "Los Angeles"],
+      ["person_seniorities[]", "founder"], ["person_seniorities[]", "head"],
+      ["organization_locations[]", "San Francisco"], ["organization_locations[]", "Montréal"],
+      ["q_organization_domains_list[]", "orbit.example"], ["q_organization_domains_list[]", "pine.example"],
+      ["q_keywords", "C++ & R&D"], ["page", "3"], ["per_page", "2"],
+    ]);
+    expect(second.pathname).toBe(match);
+    expect([...second.searchParams]).toEqual([
+      ["id", id], ["reveal_personal_emails", "false"], ["reveal_phone_number", "false"],
+      ["run_waterfall_email", "false"], ["run_waterfall_phone", "false"],
+    ]);
+    for (const value of [person.email, person.name]) expect(decodeURIComponent(second.search)).not.toContain(value);
+  } finally {
+    server.close();
+    await once(server, "close");
   }
 });
 
@@ -136,8 +189,15 @@ it("refuses unbounded, ambiguous and reveal-capable inputs before any HTTP reque
     { ...query, per_page: 0 }, { ...query, q_organization_domains_list: ["https://orbit.example/"] },
     { ...query, api_key: "fixture" }, { ...query, reveal_personal_emails: true }, { ...query, reveal_phone_number: true },
     { ...query, run_waterfall_email: true }, { ...query, webhook_url: service.origin }, { ...query, origin: service.origin },
+    { ...query, person_titles: ["Founder", "FOUNDER"] }, { ...query, person_locations: ["New York", "New  York"] },
+    { q_organization_domains_list: ["orbit.example", "Orbit.Example"] }, { person_seniorities: ["owner", "owner"] },
+    { q_keywords: "ops%40orbit.example" }, { q_keywords: "qa&reveal_phone_number=true" },
+    { q_keywords: "Bearer synthetic" }, { q_keywords: "api-key: synthetic" }, { q_keywords: "ops＠orbit.example" },
+    { person_titles: ["+1 (555) 010-0000"] }, { organization_locations: ["https://orbit.example"] },
+    { person_locations: ["mailto:demo"] }, { person_titles: ["www.orbit.example"] },
+    { person_titles: Array.from({ length: 35 }, (_, index) => "Creative " + "studio ".repeat(20) + index) },
   ]) await expect(apolloSearch(input, service)).rejects.toThrow(/filter/);
-  for (const badId of ["", " a", "a/b", "a?reveal_phone_number=true", "a@b.example", "a".repeat(101)]) {
+  for (const badId of ["", " a", "a/b", "a?reveal_phone_number=true", "a@b.example", "a".repeat(101), "api_key_example", "555-010-0000", "sk-example"]) {
     await expect(apolloEnrich(badId, service)).rejects.toThrow("Invalid Apollo person ID");
   }
   await expect(apolloSearch(query, service)).rejects.toThrow("loopback");
@@ -280,5 +340,29 @@ it("rejects unsafe requests at the emulator boundary without recording an enrich
   expect((await post(match, { ...privateMatch, email: person.email })).status).toBe(422);
   expect((await post(match + "?reveal_phone_number=true", privateMatch)).status).toBe(400);
   expect((await post(match + "/extra", privateMatch)).status).toBe(404);
-  expect(await control.state()).toMatchObject({ matches: 0, credits: 0, receipts: [] });
+  const send = async (route: string) => {
+    const result = await fetch(service.origin + route, { method: "POST", redirect: "error", headers: {
+      "content-type": "application/json", "cache-control": "no-cache",
+    } });
+    await result.arrayBuffer();
+    return result.status;
+  };
+  const params = "id=" + id + "&reveal_personal_emails=false&reveal_phone_number=false&run_waterfall_email=false&run_waterfall_phone=false";
+  for (const wire of [
+    params + "&id=" + id, params + "&email=disabled", params.replace("id=", "name="),
+    params.replace("reveal_phone_number=false&", ""), params.replace("false", "False"),
+    ...["reveal_personal_emails", "reveal_phone_number", "run_waterfall_email", "run_waterfall_phone"].map(
+      field => params.replace(field + "=false", field + "=true")),
+  ]) expect(await send(match + "?" + wire)).toBe(422);
+  expect((await post(match + "?" + params, privateMatch)).status).toBe(400);
+  expect((await post(search, query)).status).toBe(422);
+  for (const wire of [
+    "person_titles=Founder", "person_titles[]=Founder&person_titles[]=FOUNDER", "person_titles[]=Founder&page=1&page=2",
+    "q_keywords=Studio&q_keywords=Gallery", "q_keywords=Studio&per_page=03", "page=1&per_page=10",
+    "person_titles[]=Founder&reveal_personal_emails=false", "person_titles[]=Founder&&page=1", "q_keywords=%ZZ",
+    "person_titles[]=Founder&person_titles=Director", "q_keywords=" + "x".repeat(4097),
+  ]) expect(await send(search + "?" + wire)).toBe(422);
+  expect(await control.state()).toMatchObject({ searches: 0, matches: 0, credits: 0, receipts: [] });
+  expect(await send(search + "?person_titles[]=Founder&person_titles[]=Head%20of%20Sales")).toBe(200);
+  expect(await control.requests()).toEqual([]);
 });

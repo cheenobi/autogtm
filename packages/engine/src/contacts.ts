@@ -1,6 +1,6 @@
 import { Schema as S } from "effect";
-import { aliasSuppressed, contactReview, eligiblePermission, freshObservation, eligibleLead, fitPoints, humanReply, permittedRoute, suppress, touchAllowed } from "../gen/engine.ts";
-import { effectiveGmailDailyCap, canDispatchLocalGmail, shouldSuppressFromGmailPoll } from "../gen/engine__marketingPolicy.ts";
+import { aliasSuppressed, contactReview, eligiblePermission, freshObservation, eligibleLead, fitPoints, humanReply, mayOwn, permittedRoute, suppress, touchAllowed } from "../gen/engine.ts";
+import { craigslistOutboundAllowed, effectiveGmailDailyCap, canDispatchLocalGmail, shouldSuppressFromGmailPoll } from "../gen/engine__marketingPolicy.ts";
 import { classifyReply } from "./inbound.ts";
 import { fingerprint, parse, requireThat } from "./ledger.ts";
 import { id, label, permissionScope, prospect, replyInput, type Action, type Contact, type Tables } from "./records.ts";
@@ -12,9 +12,16 @@ export function links(value:string) {
 export const day = 86_400_000;
 const postal = new Set(["email", "sales", "vc", "press", "partners", "creators", "podcast", "referral"]);
 const noSolicitation = new Set(["linkedin", "instagram", "telegram", "whatsapp", "sms", "x", "discord", "slack"]);
+const messaging = new Set([...postal, ...noSolicitation, "facebook", "threads", "bluesky", "youtube", "reddit",
+  "pinterest", "mastodon", "github", "newsletter", "community", "producthunt", "tiktok"]);
 const address = /^[^\s@,;<>]+@[a-z0-9.-]+\.[a-z]{2,}$/i;
 
-export function canonical(channel: string, raw: string): string {
+// spec/engine/marketingPolicy.md, "Story: Enforce daily LLM budgets, queue backpressure, and cross-surface contact hygiene"
+export function restrictedLine(tables: Tables) {
+  return tables.accounts.list().some(account => messaging.has(account.channel) && (account.suspended || account.takeover));
+}
+
+function priorKey(channel: string, raw: string): string {
   let value = raw.trim().normalize("NFKC").toLowerCase();
   const header = /^[^<>,;]*<([^<>]+)>$/.exec(value);
   if (header && address.test(header[1])) value = header[1];
@@ -29,18 +36,74 @@ export function canonical(channel: string, raw: string): string {
   return channel + ":" + value.replace(/^@/, "").replace(/^(?:x\.com|instagram\.com|linkedin\.com\/in)\//, "");
 }
 
+function linkedinSlug(raw: string) {
+  const value = raw.trim().normalize("NFKC").toLowerCase();
+  const url = URL.parse(/^(?:[\w-]+\.)?linkedin\.com\.?\//.test(value) ? "https://" + value : value);
+  let part = value.replace(/^(?:urn:li:person:|linkedin:)/, "");
+  if (url && /^https?:$/.test(url.protocol)) {
+    if (url.username || url.password || !/^(?:[\w-]+\.)?linkedin\.com\.?$/.test(url.hostname)) return;
+    part = /^\/in\/([^/]+)/.exec(url.pathname)?.[1] ?? "";
+  }
+  try {
+    const slug = decodeURIComponent(part).normalize("NFKC").trim().toLowerCase().replace(/^@+/, "");
+    if (/^[\p{L}\p{M}\p{N}._-]+$/u.test(slug)) return slug;
+  } catch { return; }
+}
+
+// spec/engine/index.md, "Story: Freeze operations and separate product accounts"
+export function senderKeys(channel: string, sender: string): string[] {
+  const prior = priorKey(channel, sender);
+  const slug = channel.toLowerCase() === "linkedin" && linkedinSlug(sender);
+  if (!slug) return [prior];
+  const encoded = encodeURIComponent(slug);
+  return [...new Set(["linkedin:" + slug, prior, priorKey("linkedin", "urn:li:person:" + slug),
+    "linkedin:" + encoded, "linkedin:" + encoded.toLowerCase()])];
+}
+
+export function canonical(channel: string, raw: string): string {
+  return senderKeys(channel, raw)[0];
+}
+
+// spec/engine/index.md, "Story: Freeze operations and separate product accounts"
+export function ownsSender(tables: Tables, account: ReturnType<Tables["accounts"]["get"]>) {
+  const identities = senderKeys(account.channel, account.sender);
+  const original = priorKey(account.channel, account.sender);
+  let owned = false;
+  for (const route of identities) {
+    const owner = tables.senders.find(fingerprint(route));
+    if (!owner) continue;
+    if (!mayOwn(true, owner.productId === account.productId, owner.accountId === account.id)) return false;
+    if (route === identities[0] || route === original) owned = true;
+  }
+  return owned;
+}
+
 export function routes(profiles: Record<string, string>) {
   return Object.entries(profiles).map(([channel, value]) => fingerprint(canonical(channel, value)));
 }
 
+function linkedKeys(tables: Tables, profiles: Record<string, string>) {
+  const keys = new Set<string>();
+  for (const [channel, value] of Object.entries(profiles)) {
+    const ids = senderKeys(channel, value).map(fingerprint);
+    keys.add(ids[0]);
+    for (const key of ids) {
+      const prior = tables.aliases.find(key);
+      if (prior) for (const linked of prior.keys) keys.add(linked);
+      else if (tables.suppressed.find(key)) keys.add(key);
+    }
+  }
+  return keys;
+}
+
 export function isSuppressed(tables: Tables, profiles: Record<string, string>) {
-  return routes(profiles).some(key => tables.suppressed.find(key));
+  return Object.entries(profiles).some(([channel, value]) =>
+    senderKeys(channel, value).some(route => tables.suppressed.find(fingerprint(route))));
 }
 
 // spec/engine/index.md, "Story: Freeze operations and separate product accounts"
 export function linkAliases(tables: Tables, profiles: Record<string, string>, at: number, reason?: string) {
-  const ids = routes(profiles);
-  const keys = [...new Set(ids.flatMap(key => tables.aliases.find(key)?.keys ?? [key]))].sort();
+  const keys = [...linkedKeys(tables, profiles)].sort();
   const prior = keys.map(key => tables.suppressed.find(key)).find(Boolean);
   for (const key of keys) {
     const before = tables.aliases.find(key);
@@ -61,7 +124,16 @@ export function sourceUrl(value: string) {
   return url;
 }
 
-const restricted = (value: string) => /(^|[./])craigslist\.(org|com)(?:[/:]|$)/i.test(value);
+// spec/engine/index.md, "Story: Qualify companies and manage introductions"
+const craigslist = /(?:^|[\s.@/])craigslist\.(?:org|com|(?:com?\.)?[a-z]{2})\.*(?=[/:?#\s>]|$)/i;
+function restricted(value: string) {
+  const raw = value.normalize("NFKC").replaceAll(/\p{Cf}/gu, "");
+  return craigslist.test(raw) || craigslist.test(URL.parse(raw)?.hostname ?? "");
+}
+
+function checkSources(sources: readonly string[], profiles: Record<string, string>) {
+  requireThat(craigslistOutboundAllowed([...sources, ...Object.values(profiles)].some(restricted), true), "Research-only source");
+}
 
 export function matchingContact(tables: Tables, profiles: Record<string, string>) {
   const keys = new Set(routes(profiles));
@@ -81,10 +153,12 @@ export function excluded(tables: Tables, productId:string,
     return url && /^https?:$/.test(url.protocol) ? [fold(url.hostname)] : [];
   });
   if (data.domain) domains.push(fold(data.domain));
+  const linkedin = data.profiles.linkedin && linkedinSlug(data.profiles.linkedin);
   return exclusions.some(value => {
     const rule = fold(value);
     const domain = rule.replace(/^@/, "");
-    return fields.includes(rule) || domains.some(name => name === domain || name.endsWith("." + domain));
+    return fields.includes(rule) || (!!linkedin && linkedinSlug(rule) === linkedin) ||
+      domains.some(name => name === domain || name.endsWith("." + domain));
   });
 }
 
@@ -130,9 +204,9 @@ export function reviewContact(tables: Tables, productId: string, input: unknown,
   const profiles = { ...row.profiles, ...extra };
   requireThat(Object.entries(row.profiles).every(([name,value]) => profiles[name] === value), "Preserve existing routes");
   requireThat(!row.minor && !row.banned && !isSuppressed(tables,profiles), "Suppressed or restricted contact");
-  requireThat(![source, ...row.sources, ...Object.values(profiles)].some(restricted), "Research-only source");
+  checkSources([source, ...row.sources], profiles);
   requireThat(!tables.control.find("lockdown")?.locked && !tables.products.get(productId).paused, "Review paused");
-  const hashes = new Set(routes(profiles).flatMap(key => tables.aliases.find(key)?.keys ?? [key]));
+  const hashes = linkedKeys(tables, profiles);
   for (const other of tables.contacts.list()) {
     requireThat(other.id === key || !routes(other.profiles).some(route => hashes.has(route)), "Route belongs to another contact");
   }
@@ -167,6 +241,7 @@ export function targetFor(contact: Contact, channel: string): string {
 }
 
 export function checkPermission(tables: Tables, productId:string, contact: Contact, channel: string, campaign: string, at:number) {
+  checkSources(contact.sources, contact.profiles);
   const denied = excluded(tables,productId,contact);
   const approval = tables.permissions.find(contact.id);
   requireThat(eligiblePermission(tables.mode.get("clock").simulated, !!approval && approval.contactId === contact.id, denied),
@@ -211,7 +286,7 @@ export function checkRecipient(tables: Tables, action: Action, at: number, used:
     requireThat(contact.basis === "intro" && contact.introduction, "Investor contact needs a reviewed introduction");
   }
   requireThat(!(cold && noSolicitation.has(packet.channel)), "This channel requires an invitation");
-  const keys = new Set(routes(contact.profiles).flatMap(hash => tables.aliases.find(hash)?.keys ?? [hash]));
+  const keys = linkedKeys(tables, contact.profiles);
   const history = tables.contactTouches(other => !!other.packet.contactId && counted(other) &&
     (other.packet.productId !== packet.productId || other.packet.id !== packet.id) &&
     keys.has(fingerprint(canonical(other.packet.channel,other.packet.target))));
@@ -262,8 +337,8 @@ export function receive(tables: Tables, input: unknown, at: number) {
     return prior;
   }
   if (!tracked || action.state.phase !== "Confirmed") {
-    const known = routes(contact.profiles).some(hash => hash === fingerprint(sender) ||
-      tables.aliases.find(hash)?.keys.includes(fingerprint(sender)));
+    const keys = linkedKeys(tables, contact.profiles);
+    const known = senderKeys(packet.channel, message.from).some(route => keys.has(fingerprint(route)));
     if (tracked || known) block(tables, contact.profiles, at, type);
     else block(tables, { [packet.channel]:message.from }, at, type);
     return tables.replies.put(message.id, {id:message.id,actionId:message.actionId,type,human:false,at,digest,

@@ -324,6 +324,12 @@ pure def lawNoLiveRehearsal(local: bool, craigslist: bool, outbound: bool): bool
 
 ### Suppression follows the recipient across products and channels
 
+Read the newly authored message separately from quoted history and
+opt-out instructions. Automatic response headers and explicit automated
+reply markers keep a vacation notice out of human responses. A mention
+of being away, by itself, cannot override a direct stop or abuse report
+in an otherwise verified reply.
+
 Match the thread and the sender before attributing a reply. Exclude
 autoresponders and delivery notifications from human reply counts.
 A refusal, report, known minor, hard bounce or explicit opt-out blocks
@@ -396,6 +402,63 @@ pure def lawExclusiveLease(holder: str, worker: str, leaseUntil: int, now: int):
 
 pure def lawNoPrematureAssignment(leaseUntil: int, now: int, turns: int, cap: int): bool =
   not(assignable(true, false, leaseUntil, now, turns, cap, false))
+```
+
+### Reserve a CLI agent call before submitting evidence
+
+A CLI worker in either workspace mode needs explicit sharing consent and a
+positive token estimate. The product operator sets both daily ceilings in
+tokens and USD microdollars. Each call reserves its own estimates together
+with the existing turn and lease before a process starts. Parallel workers
+share that product's ledger. The budget day is real UTC at dispatch, even
+in a simulated workspace. Manual assignments invoke no CLI and keep their
+ordinary turn quota. The agent budget cannot authorize ads or outreach.
+
+A metered call needs a positive cost estimate. Only a separately confirmed
+fixed subscription with no metered fallback may reserve zero incremental
+cost. Record provider usage separately from estimates and reconciled cost.
+An active call consumes its reservation. Until settled, hold the larger
+of reserved and observed exposure in each dimension. A missing receipt,
+failed call or overdue reservation blocks new calls, including after a day
+change. A successful subscription call with recorded usage can settle at
+zero incremental cost on the operator's declaration. A metered call always
+needs billing review, including a confirmed zero. These checks limit
+admission. A provider can exceed a reservation.
+
+A reviewer can resolve a completed or overdue call against a unique
+provider record, even while paused. Keep the actual amount if it exceeds
+the original cap. Never lower the observed token count or count the
+same evidence twice. Identical replay makes no change. A cycle stops on
+a hold. Reconciliation cannot launch a process or approve a task.
+
+```quint
+pure def agentBudgetRoom(active: bool, clear: bool, fixedPlan: bool, confirmedPlan: bool,
+    tokens: int, estimatedTokens: int, tokenCap: int, cost: int, estimatedCost: int, costCap: int): bool =
+  active and clear and estimatedTokens > 0 and fixedPlan == confirmedPlan
+    and (if (fixedPlan) estimatedCost == 0 else estimatedCost > 0)
+    and P::llmBudgetWithinCaps(tokens, estimatedTokens, tokenCap, cost, estimatedCost, costCap)
+
+pure def agentExposure(reservation: int, observed: int, reconciledCost: bool): int =
+  if (reconciledCost or observed > reservation) observed else reservation
+
+pure def agentUsageState(finished: bool, overdue: bool, fixedPlan: bool, successful: bool,
+    reportedTokens: int, reviewed: bool): str =
+  if (reviewed) "reconciled"
+  else if (not(finished) and not(overdue)) "reserved"
+  else if (finished and fixedPlan and successful and reportedTokens > 0) "subscription"
+  else "review"
+
+pure def agentReceiptAllowed(needsReview: bool, unique: bool, observed: int, tokens: int, micros: int): bool =
+  needsReview and unique and observed >= 0 and tokens >= observed and micros >= 0
+
+pure def lawNoMeteredZeroReservation(tokens: int, estimate: int, cap: int, cost: int, costCap: int): bool =
+  not(agentBudgetRoom(true, true, false, false, tokens, estimate, cap, cost, 0, costCap))
+
+pure def lawUnconfirmedChargeNeedsReview(successful: bool, tokens: int): bool =
+  agentUsageState(true, false, false, successful, tokens, false) == "review"
+
+pure def lawNoDuplicateAgentReceipt(observed: int, tokens: int, micros: int): bool =
+  not(agentReceiptAllowed(true, false, observed, tokens, micros))
 ```
 
 ### A connected assistant gets one narrow view
@@ -538,6 +601,11 @@ pure def lawNoCraigslistLead(sources: int, hasBasis: bool, hasProfile: bool): bo
 ```
 
 ### Keep professional research separate from permission
+
+A Craigslist listing, regional host or relay address remains research
+only. Check the parsed host, subdomain and mailbox domain during review
+and outreach, including encoded hosts, trailing DNS dots and URLs without
+a path. Recheck the action's own source when reserving it.
 
 Review an exact batch before import. Any conflicting route or invalid row
 keeps the whole batch out. An enrichment lookup records a source. A named
@@ -800,6 +868,49 @@ pure def lawChallengeStopsSession(online: bool, busy: bool, battery: int, temper
   not(sessionReady(online, busy, true, battery, temperature, today, day, false, false, duration, false))
 ```
 
+### Bind an inventory device to one product and one active session
+
+A physical device uses one opaque, lower-case inventory key. Do not use
+a phone number, hardware serial or a person's name. The key stays with
+one product. Accounts enrolled on that device share its UTC action count,
+warm-up clock, unresolved sessions and takeover state. Any leased account
+blocks new leases for the device. Each collaborator supplies the matching
+device key at lease acquisition and with each telemetry reading. An
+unresolved challenge or suspension invalidates every lease on the device.
+The holder must request a fresh lease after the hold clears.
+
+Allow existing account-only simulated devices. A live device cannot lease
+or act without its inventory binding. A legacy live account can record its
+first binding with no current lease or pending dispatch. Retain its usage.
+New accounts cannot raise the daily ramp originally attested for a device.
+A later account level may lower the permitted actions further.
+
+```quint
+pure def handsetBound(simulated: bool, physical: bool, enrolledUnit: bool, sameUnit: bool, sameBrand: bool): bool =
+  if (enrolledUnit) physical and sameUnit and sameBrand
+  else simulated and sameUnit
+
+pure def handsetFree(held: bool, pending: bool, needsHelp: bool): bool =
+  not(held) and not(pending) and not(needsHelp)
+
+pure def handsetDay(initialDay: int, firstDay: int, utcDay: int, reportedDay: int): int =
+  if (utcDay < firstDay) 0
+  else if (initialDay + utcDay - firstDay < reportedDay) initialDay + utcDay - firstDay
+  else reportedDay
+
+pure def lawLivePhoneNeedsBinding(physical: bool, sameUnit: bool, sameBrand: bool): bool =
+  not(handsetBound(false, physical, false, sameUnit, sameBrand))
+
+pure def lawCannotShareHandsetAcrossBrands(simulated: bool, physical: bool, sameUnit: bool): bool =
+  not(handsetBound(simulated, physical, true, sameUnit, false))
+
+pure def lawHoldBlocksSiblingLease(pending: bool, needsHelp: bool): bool =
+  not(handsetFree(true, pending, needsHelp))
+
+pure def lawNewAccountCannotAdvanceRamp(initialDay: int, firstDay: int, utcDay: int, reportedDay: int): bool =
+  (utcDay >= firstDay) implies handsetDay(initialDay, firstDay, utcDay, reportedDay) <= initialDay + utcDay - firstDay
+```
+
 ### Hold challenged accounts until resolved
 
 An authentication challenge suspends the account and invalidates device access independently of the action's delivery state. A retained pending receipt cannot defeat a challenge. Resolution and publication verification are separate operator actions. An explicit creator rehearsal may complete a held YouTube or TikTok upload with a fresh reading from its unexpired device lease. Recheck the original pending action and current account without charging another reservation.
@@ -818,6 +929,13 @@ pure def lawNoResolutionWithoutChallenge(challenge: bool): bool =
 > with uncapped, ambiguous and unsafe buys refused.
 
 ### F59 counts outstanding reservations toward positive spend caps
+
+Before reserving a paid placement or paid submission, read the product's
+messaging accounts again. A suspended line or one awaiting human takeover
+pauses paid intake across that product, including when the selected ad
+account is healthy. Check the selected account independently. Resolving
+one line does not clear another line's hold. A restriction on another
+product does not propagate through the paid intake queue.
 
 An ad buy is a paid action on an armed product with no emergency pause.
 Each audience report uses its own campaign and channel set. Count open
@@ -1134,6 +1252,19 @@ pure def lawAdFinalGap(through: int, finish: int, nowAt: int): bool =
 > credits for a single reviewed, relevant work profile.
 
 ### Search cannot grant permission or consume an enrichment reservation
+
+Use bodyless POST requests for People Search and People Enrichment.
+Search criteria must be non-personal business terms. Never enter a person’s
+name, contact details, credentials or URLs. Text validation cannot reliably
+identify a name in a free-form field. Use bare company domains only in
+the domain filter. Repeat each array key with [] in the query. Reject
+unknown fields, duplicate values, repeated scalar keys, malformed or
+sensitive-looking terms and queries exceeding 4,096 encoded bytes. Match
+only the exact provider ID from the reviewed search selection. Send it
+with reveal_personal_emails, reveal_phone_number, run_waterfall_email and
+run_waterfall_phone all explicitly false. Keep the live key in the
+x-api-key header. Redact request URLs from logs. The loopback service
+uses synthetic records without credentials or real credit consumption.
 
 Search results are research inputs. Before matching an ID, require a fresh
 selection, an explicit decision, a non-suppressed subject and credit headroom.
@@ -1846,6 +1977,15 @@ pure def lawGlobalStopOverridesResume(paused: bool, authorized: bool): bool =
 ```
 
 ### One canonical sender belongs to a single account and product
+
+Match LinkedIn person URNs, handles, prefixed handles and personal profile
+URLs by the same normalized slug. Recognize country hosts and a single
+level of valid URL encoding. A malformed escape or an encoded separator
+cannot turn a different path into the same person. Use that identity when
+checking exclusions, suppression, prior touches and account ownership.
+Keep existing route hashes linked on upgrade. Require the current or
+original sender key and reject conflicting owners on any recognized key.
+Check the provider identity separately.
 
 Canonicalize sender routes across account names and channels. Multiple
 products cannot enroll one provider account or rotate aliases to reset

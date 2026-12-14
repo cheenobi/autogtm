@@ -17,8 +17,8 @@
       ]
     },
     "apollo": {
-      "minimum": "One filtered page without contact details and a high-confidence match for the chosen person ID.",
-      "localOnly": "Keyless JSON requests. Private-field refusal, injected 429 and one credit receipt are synthetic. Match parameters are documented as query parameters. This does not verify the live JSON encoding.",
+      "minimum": "Bodyless POST. Search repeats person_titles[] in the query and returns masked profiles. Match sends the selected ID and four false reveal and waterfall parameters, then checks the returned identity.",
+      "localOnly": "Keyless synthetic data only. Use only non-personal business search criteria. AutoGTM rejects JSON bodies, duplicate scalars, ambiguous filters and private-field requests. Injected 429 recovery and the credit receipt are local checks. No provider authentication, billing or live parity was observed.",
       "sources": [
         "https://docs.apollo.io/docs/find-people-using-filters",
         "https://docs.apollo.io/reference/people-api-search",

@@ -354,7 +354,7 @@
         "cbaca8a98058"
       ],
       "Story: Attribute responses and honor opt-outs / Suppression follows the recipient across products and channels": [
-        "77b2a79eeae0",
+        "466fa1410994",
         "ad41893988bb"
       ],
       "Story: Attribute responses and honor opt-outs / Retain opt-outs when a contact is forgotten": [
@@ -368,6 +368,11 @@
         "08965e9a29d2",
         "e220bc786eac",
         "f5e181538c13"
+      ],
+      "Story: Coordinate parallel agents / Reserve a CLI agent call before submitting evidence": [
+        "3ba0e849f912",
+        "43d088e5e5b0",
+        "e1c7dc10f084"
       ],
       "Story: Coordinate parallel agents / A connected assistant gets one narrow view": [
         "1efd17d92247",
@@ -393,7 +398,7 @@
         "f2c8f419dc1f"
       ],
       "Story: Qualify companies and manage introductions / Keep professional research separate from permission": [
-        "73b7c24583d6",
+        "b4bfdcb9af3d",
         "e3c41f231f08"
       ],
       "Story: Qualify companies and manage introductions / Separate interest from commitments and realized revenue": [
@@ -441,6 +446,10 @@
         "c73da15e5e7d",
         "735aa1ec4005"
       ],
+      "Story: Lease a healthy account and resolve takeover / Bind an inventory device to one product and one active session": [
+        "b62fd1bb0f18",
+        "6f297f011809"
+      ],
       "Story: Lease a healthy account and resolve takeover / Hold challenged accounts until resolved": [
         "bdaad781a379",
         "9c97c88d509d"
@@ -449,7 +458,7 @@
         "7d00af4d266b"
       ],
       "Story: Measure acquisition and guard paid distribution / F59 counts outstanding reservations toward positive spend caps": [
-        "95080da7dda2",
+        "253ec9a4ba00",
         "664cfc775157",
         "319ab7fedd24"
       ],
@@ -489,7 +498,7 @@
         "be4d85f3a3d3"
       ],
       "Story: Enrich a selected professional through Apollo / Search cannot grant permission or consume an enrichment reservation": [
-        "80ea4bbb794a",
+        "7e5d1e03ce27",
         "b4623af2258f",
         "dc6e642e5fc7"
       ],
@@ -619,7 +628,7 @@
         "af792973cb80"
       ],
       "Story: Freeze operations and separate product accounts / One canonical sender belongs to a single account and product": [
-        "2096dfa6d61a",
+        "50194e8279ca",
         "37c194de3cd7"
       ],
       "Story: Freeze operations and separate product accounts / A leased device is rechecked at execution": [

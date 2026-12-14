@@ -4,7 +4,7 @@ import { acquisitionOwners } from "./acquisition.ts";
 import { adAllowed, capCharge, responseBase } from "../gen/engine.ts";
 import { queuePressurePaused } from "../gen/engine__marketingPolicy.ts";
 import { active } from "./authority.ts";
-import { day } from "./contacts.ts";
+import { day, restrictedLine } from "./contacts.ts";
 import { parse, requireThat } from "./ledger.ts";
 import { campaignPolicy } from "./policy.ts";
 import { amount, id, type Action, type Tables } from "./records.ts";
@@ -112,6 +112,7 @@ export function campaignHealth(tables: Tables, campaign: string, all = tables.ac
 }
 
 // spec/engine/index.md, "Story: Review one exact action before release"
+// spec/engine/marketingPolicy.md, "Story: Enforce daily LLM budgets, queue backpressure, and cross-surface contact hygiene"
 export function checkSpend(tables: Tables, row: Action, all: Action[], at: number): void {
   const { packet } = row;
   const { limits } = tables.products.get(packet.productId);
@@ -119,7 +120,7 @@ export function checkSpend(tables: Tables, row: Action, all: Action[], at: numbe
   const product = all.filter(item => item.packet.productId === packet.productId);
   const costs = summarizeCost(product, at);
   const backlog = product.filter(item => item.state.phase === "Draft");
-  const pressure = queuePressurePaused(false, backlog.filter(item => item.created < at - day).length,
+  const pressure = queuePressurePaused(restrictedLine(tables), backlog.filter(item => item.created < at - day).length,
     backlog.length, 100, product.filter(reserved).length, 20);
   const cents = packet.amountCents ?? 0;
   if (!adAllowed(cents, limits.perTask, costs.daily, limits.daily, costs.monthly, limits.monthly,
@@ -127,7 +128,7 @@ export function checkSpend(tables: Tables, row: Action, all: Action[], at: numbe
     requireThat(!paused, "Workspace lockdown or product pause blocks spend");
     requireThat(limits.armed, "Billing disarmed");
     requireThat(packet.rights && packet.review, "Paid creative needs rights and safety review");
-    requireThat(!pressure, "Review or outbound queue pressure blocks spend");
+    requireThat(!pressure, "Messaging restriction or queue pressure blocks spend");
     requireThat(cents > 0 && cents <= limits.perTask, "Spend must be positive and within the per-task cap");
     requireThat(costs.daily + cents <= limits.daily, "UTC daily spend cap exceeded including reservations");
     throw new Error("UTC monthly spend cap exceeded including reservations");

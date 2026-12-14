@@ -1,7 +1,7 @@
 // spec/engine/index.md, "Story: Enrich a selected professional through Apollo"
 import { Schema as S } from "effect";
 import { apolloEmployer, freshObservation, matchAllowed } from "../gen/engine.ts";
-import { apolloEnrich, apolloSearch, startApolloEmulator, type ApolloCandidate } from "./apollo.ts";
+import { apolloEnrich, apolloFilters, apolloSearch, startApolloEmulator, validApolloId, type ApolloCandidate } from "./apollo.ts";
 import { canonical, day, excluded, isSuppressed, linkAliases } from "./contacts.ts";
 import { fingerprint, type Ledger, parse, requireThat } from "./ledger.ts";
 import { amount, id, label, text, type Tables } from "./records.ts";
@@ -12,7 +12,6 @@ const candidate = S.Struct({
 });
 const selected = S.Struct({ id, fingerprint: id, reviewer: label, adultConfirmed: S.Literal(true) });
 const domains = S.optionalKey(S.Array(S.String));
-const scope = S.decodeUnknownSync(S.Struct({ q_organization_domains_list: domains }));
 const selection = S.Struct({ at: amount, row: candidate, fingerprint: id, domains });
 const credit = S.Struct({
   at: amount, id, fingerprint: S.optionalKey(id), status: S.Literals(["reserved", "matched", "charged", "released"]),
@@ -108,8 +107,9 @@ export function enrichment(store: Ledger, tables: Tables, productId: string, sim
   return {
     async search(query: unknown) {
       getProduct();
-      const filter = [...new Set((scope(query).q_organization_domains_list ?? []).map(value => value.toLowerCase()))].sort();
-      const results = await request(service => apolloSearch(query, service));
+      const criteria = apolloFilters(query);
+      const filter = (criteria.q_organization_domains_list ?? []).map(value => value.toLowerCase()).sort();
+      const results = await request(service => apolloSearch(criteria, service));
       return store.transaction(() => {
         getProduct();
         const at = now();
@@ -131,7 +131,10 @@ export function enrichment(store: Ledger, tables: Tables, productId: string, sim
       });
     },
     async enrich(input: unknown) {
-      const choice = parse(selected, input);
+      const decision = S.decodeUnknownOption(selected, { onExcessProperty: "error" })(input);
+      requireThat(decision._tag === "Some", "Invalid Apollo selection");
+      const choice = decision.value;
+      requireThat(validApolloId(choice.id), "Invalid Apollo person ID");
       const at = now();
       const reservation = store.transaction(() => {
         const { limits, paused } = getProduct();

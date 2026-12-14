@@ -112,8 +112,8 @@ function prepare(tables: Tables, productId: string, choice: Selection, at: numbe
   const task = queue(tables, productId, at).tasks.find(row => row.id === taskId);
   requireThat(task?.status === "ready" && task.report?.status === "ready" && task.revision,
     "Select a completed, current sourced task for this brief");
-  const audience = experimentFor(product.brief, campaign);
-  requireThat(task.audienceId === audience?.id && task.campaign === audience?.campaign, "Select a task in this campaign audience");
+  const audience = experimentFor(product.brief, campaign, task.channel ?? undefined);
+  requireThat(task.audienceId === audience?.id && task.campaign === audience?.campaign, "Choose a task from this audience campaign");
   const skill = audience ? taskId.slice(audience.id.length + 1) : taskId;
   const { report } = task;
   const item = report.deliverables.find(row => row.name === deliverable);

@@ -4,6 +4,7 @@ import { randomUUID } from "node:crypto";
 import { request as http, type IncomingMessage } from "node:http";
 import { request as https } from "node:https";
 import { Schema as S } from "effect";
+import { invalidateDevice } from "./authority.ts";
 import { settle } from "./dispatch.ts";
 import type { Workspace } from "./engine.ts";
 import { fingerprint, requireThat } from "./ledger.ts";
@@ -190,6 +191,7 @@ export async function sendMail(w: Workspace, productId: string, value: unknown, 
       }
       if (takeover) {
         const account = tables.accounts.get(row.packet.accountId);
+        invalidateDevice(tables, account.id, at);
         if (!account.takeover) tables.accounts.put(account.id, { ...account, takeover: true }, at, "Gmail identity challenge");
       }
     });

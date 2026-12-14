@@ -53,7 +53,7 @@ async function managed(name, run) {
   }
 }
 
-async function exchange(port, path, { as, headers, body, status = 200, format = "json" }) {
+async function exchange(port, path, { as, headers, body, method, status = 200, format = "json" }) {
   requireThat((path === "/" || /^\/[^/\\\s]/.test(path)) && !/[\r\n#\\]/.test(path), "invalid local route");
   const form = body instanceof URLSearchParams;
   const binary = Buffer.isBuffer(body);
@@ -61,7 +61,7 @@ async function exchange(port, path, { as, headers, body, status = 200, format = 
   const type = binary ? "application/octet-stream" : form ? "application/x-www-form-urlencoded" : "application/json";
   const response = await new Promise((resolve, reject) => {
     const req = request({
-      host, port, path, agent: false, signal: AbortSignal.timeout(5000), method: data ? "POST" : "GET",
+      host, port, path, agent: false, signal: AbortSignal.timeout(5000), method: method ?? (data ? "POST" : "GET"),
       headers: {
         ...headers, ...(as && { authorization: "Bearer rehearsal-" + as }),
         ...(data && { "content-length": Buffer.byteLength(data), "content-type": type }),
@@ -113,25 +113,37 @@ async function boards(call, report) {
 // spec/engine/index.md, "Story: Enrich a selected professional through Apollo"
 async function apollo(call) {
   const path = "/api/v1/people/match";
-  const search = await call("/api/v1/mixed_people/api_search", {
-    body: { person_titles: ["Founder"], page: 1, per_page: 1 }, headers: { "cache-control": "no-cache" },
+  const page = "/api/v1/mixed_people/api_search";
+  const post = (route, status = 200) => call(route, {
+    method: "POST", status, headers: { "content-type": "application/json", "content-length": "0", "cache-control": "no-cache" },
   });
-  const person = search.people[0];
-  requireThat(count(search.total_entries) && search.total_entries >= 1 && search.people.length === 1 &&
-    [person.id, person.title, person.first_name, person.last_name_obfuscated, person.organization.name].every(text) &&
-    typeof person.has_email === "boolean" && !("email" in person || "phone_numbers" in person), "redacted people search");
-  const body = { id: person.id, reveal_personal_emails: false, reveal_phone_number: false, run_waterfall_email: false, run_waterfall_phone: false };
-  await call(path, {body: {...body, reveal_personal_emails: true}, status: 422});
+  const query = page + "?person_titles%5B%5D=Founder&person_titles%5B%5D=Head%20of%20Sales&page=1&per_page=2";
+  await call(page, {body: {person_titles: ["Founder"]}, status: 422});
+  await post(page + "?person_titles=Founder", 422);
+  await post(query + "&page=2", 422);
+  const search = await post(query);
+  requireThat(search.total_entries === 2 && search.people.length === 2 &&
+    search.people.every(row => [row.id, row.title, row.first_name, row.last_name_obfuscated, row.organization.name].every(text) &&
+      typeof row.has_email === "boolean" && !("email" in row || "phone_numbers" in row)) &&
+    search.people.some(row => row.title === "Head of Sales"), "redacted repeated-filter search");
+  const person = search.people.find(row => row.title === "Founder");
+  requireThat(person?.id === "000000000000000000000001", "selected synthetic person ID");
+  const route = path + "?id=" + person.id +
+    "&reveal_personal_emails=false&reveal_phone_number=false&run_waterfall_email=false&run_waterfall_phone=false";
+  await post(route.replace("reveal_personal_emails=false", "reveal_personal_emails=true"), 422);
+  await post(route + "&id=" + person.id, 422);
+  await call(route, {body: {id: person.id}, status: 400});
   await call("/__control/fault", {body: {method: "POST", path, status: 429, remaining: 1}});
-  await call(path, {body, status: 429});
+  await post(route, 429);
   const state = async () => (await call("/__control/state")).state;
-  requireThat((await state()).credits === 0, "charged a refused match");
-  const match = await call(path, {body});
+  const before = await state();
+  requireThat(before.searches === 1 && before.matches === 0 && before.credits === 0 && before.receipts.length === 0, "charged a refused match");
+  const match = await post(route);
   requireThat(match.person.id === person.id && match.person.match_confidence === "high" && text(match.request_id_str) &&
     match.person.organization.name === person.organization.name && !match.person.personal_emails, "selected professional match");
   const ledger = await state();
-  requireThat(ledger.credits === 1 && ledger.receipts.length === 1 && ledger.receipts[0].request_id_str === match.request_id_str,
-    "synthetic credit attribution");
+  requireThat(ledger.matches === 1 && ledger.credits === 1 && ledger.receipts.length === 1 &&
+    ledger.receipts[0].id === person.id && ledger.receipts[0].request_id_str === match.request_id_str, "synthetic credit attribution");
 }
 
 // spec/engine/index.md, "Story: Review one exact action before release"

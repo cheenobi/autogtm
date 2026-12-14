@@ -176,6 +176,73 @@ test("rechecks the holder, fresh telemetry, takeover and global stop independent
   expect(tables.devices.get("social").used).toBe(1);
 });
 
+// spec/engine/index.md, "Story: Lease a healthy account and resolve takeover"
+// spec/engine/index.md, "Story: Freeze operations and separate product accounts"
+test("shares one handset's warm-up limit and holds across accounts, workers and restarts", () => {
+  const file = join(folder(),"studio.sqlite");
+  const { w, add, tables, run, approve } = setup(file);
+  const day = 86400000;
+  run("advance",{milliseconds:day - w.now() % day + 3600000});
+  const deviceId = "studio-phone";
+  const first = { ...account, id:"social", channel:"x", sender:"studio-one", device:true, deviceId, warmupDay:1 };
+  const second = { ...first, id:"aux", channel:"instagram", sender:"studio-two", warmupDay:90 };
+  run("account",first);
+  run("account",second);
+  add("unrelated");
+  expect(() => w.run("unrelated","account",{...first,sender:"studio-three"})).toThrow("another product");
+  expect(() => run("account",{...first,deviceId:"other-phone"})).toThrow("immutable");
+  const other = new Workspace(file);
+  onTestFinished(() => other.close());
+  const request = { id:first.id, deviceId, worker:"studio", seconds:30, online:true, battery:60, temperature:20, voip:false };
+  const sibling = { ...request, id:second.id, worker:"second" };
+  const acquire = () => parse(S.Struct({ token:S.String, worker:S.String, expires:S.Int, used:S.Int }),run("lease",request));
+  expect(() => run("lease",{...request,deviceId:"another"})).toThrow("inventory key");
+  const prior = acquire();
+  expect(() => other.run(id,"lease",sibling)).toThrow("busy");
+  const problem = { id:second.id, evidence:"Account needs a human" };
+  other.run(id,"challenge",problem);
+  expect(tables.devices.get(first.id).expires).toBe(0);
+  expect(() => run("lease",request)).toThrow("busy");
+  other.run(id,"resolve",problem);
+  const current = acquire();
+  expect(current.token).not.toBe(prior.token);
+  const telemetry = { worker:request.worker,token:current.token,deviceId,observed:w.now(),online:true,battery:60,temperature:20 };
+  for (let i=0; i<5; i++) {
+    const action = approve({...post,id:"step-"+i,body:"Original studio post "+i});
+    const claim = (reading: unknown) => w.store.transaction(() => reserve(tables,id,action.id,w.now(),action.fingerprint,{reading}));
+    if (!i) {
+      expect(() => claim({...telemetry,deviceId:"another"})).toThrow("inventory key");
+      expect(() => claim({...telemetry,token:prior.token})).toThrow("Device holder");
+    }
+    expect(claim(telemetry).state.phase).toBe("Reserved");
+    run("reconcile",{id:action.id,evidence:"Posted "+i,reviewer,outcome:"confirmed"});
+  }
+  run("advance",{milliseconds:30000});
+  expect(tables.devices.get(first.id).used).toBe(5);
+  expect(() => other.run(id,"lease",sibling)).toThrow("busy");
+  run("advance",{milliseconds:day});
+  expect(other.run(id,"lease",sibling)).toMatchObject({used:0});
+  run("account",{...second,suspended:true});
+  expect(tables.devices.get(second.id).expires).toBe(0);
+  expect(() => run("lease",request)).toThrow("busy");
+  run("account",second);
+  expect(acquire().used).toBe(0);
+});
+
+// spec/engine/index.md, "Story: Lease a healthy account and resolve takeover"
+test("requires an inventory key for a physical session in a live workspace without a network call", () => {
+  const w = new Workspace(join(folder(),"physical.sqlite"),false);
+  onTestFinished(() => w.close());
+  w.create(plan);
+  const unit = { ...account, device:true };
+  expect(() => w.run(id,"account",unit)).toThrow("inventory key");
+  const deviceId = "test-handset";
+  w.run(id,"account",{...unit,deviceId});
+  const request = { id:unit.id,worker:"operator",seconds:30,online:true,battery:60,temperature:20,voip:false };
+  expect(() => w.run(id,"lease",request)).toThrow("inventory key");
+  expect(w.run(id,"lease",{...request,deviceId})).toMatchObject({worker:"operator",used:0});
+});
+
 // spec/engine/index.md, "Story: Enrich a selected professional through Apollo"
 test("holds one credit per match, verifies the exact search, purges stopped subjects and expires stale selections", async () => {
   const {w,run} = setup();

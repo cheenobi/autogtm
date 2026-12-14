@@ -7,7 +7,7 @@ import { canSendOutreach } from "../gen/engine__marketingPolicy.ts";
 import { requireCampaignEvidence } from "./agents.ts";
 import { checkTracking } from "./analytics.ts";
 import { checkAsset, publishedAsset } from "./assets.ts";
-import { active, identity, useDevice } from "./authority.ts";
+import { active, identity, invalidateDevice, useDevice } from "./authority.ts";
 import { opportunityBinding } from "./opportunities.ts";
 import { requireDistributionEvidence } from "./distribution-check.ts";
 import { checkSpend, reserved } from "./spending.ts";
@@ -239,6 +239,7 @@ export function settle(tables: Tables, input: unknown, at: number, token?: strin
     : answer.outcome === "cancelled" ? { type: "cancel", verified: true } : { type: "loseReceipt" }, at);
   if (answer.outcome === "takeover") {
     const account = tables.accounts.get(row.packet.accountId);
+    invalidateDevice(tables, account.id, at);
     tables.accounts.put(account.id, { ...account, takeover: true }, at, "security challenge");
   }
   if (confirmed) publishedAsset(tables, row.packet, at);

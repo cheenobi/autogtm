@@ -8,7 +8,7 @@ import { forgetAnalytics } from "./analytics.ts";
 import { campaign } from "./campaign.ts";
 import { reviewAsset } from "./assets.ts";
 import { campaignHealth, campaignOutcome, campaignOutcomeClaim } from "./spending.ts";
-import { active, enroll, lease, operator } from "./authority.ts";
+import { active, enroll, invalidateDevice, lease, operator } from "./authority.ts";
 import { addContact, block, canonical, isSuppressed, receive, reviewContact, sourceUrl, stopContact } from "./contacts.ts";
 import { approve, propose, reserved, settle } from "./dispatch.ts";
 import { enrichment } from "./enrichment.ts";
@@ -188,8 +188,7 @@ export class Workspace {
         case "challenge": case "resolve": {
           const input = parse(withEvidence, value);
           const account = tables.accounts.get(input.id);
-          const device = tables.devices.find(input.id);
-          if (device) tables.devices.put(input.id, { ...device, expires:0 }, at, "invalidate device lease");
+          invalidateDevice(tables,input.id,at);
           requireThat(holdAccount(command === "challenge", account.takeover), "Account is not challenged");
           return tables.accounts.put(input.id, { ...account, takeover: command === "challenge" }, at,
             command + " " + fingerprint(input.evidence));
