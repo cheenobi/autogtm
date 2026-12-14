@@ -218,7 +218,7 @@ function select(input: unknown, local?: string) {
   return { snapshot, priorIds, limit };
 }
 
-export async function discoverJobs(input: unknown, transport?: { origin: string }): Promise<BoardSnapshot> {
+export async function discoverJobs(input: unknown, transport?: { origin: string }, verify?: () => void): Promise<BoardSnapshot> {
   const local = localOrigin(transport);
   const { snapshot, priorIds, limit } = select(input, local);
   const { pages, jobs, closed, errors, provider } = snapshot;
@@ -234,6 +234,7 @@ export async function discoverJobs(input: unknown, transport?: { origin: string 
     const page = pages.length + 1;
     const size = Math.min(pageSize, limit - jobs.length);
     const url = endpoint(snapshot, offset, size, local);
+    verify?.();
     try {
       if (page > maxPages) throw new Failure("page", "Board exceeds the scan budget");
       const { data, sha256, length } = await read(url, signal, remaining, Boolean(local) && snapshot.region === "eu");
@@ -269,7 +270,7 @@ export async function discoverJobs(input: unknown, transport?: { origin: string 
       const error = cause instanceof Failure ? cause : new Failure("http", "Could not read the public feed");
       errors.push({ page, field: error.field, message: error.message, status: error.status });
       break;
-    }
+    } finally { verify?.(); }
   }
   snapshot.jobs = jobs.filter(job => !conflicts.has(job.id)).slice(0, limit);
   const details = snapshot.jobs.flatMap(({ id }) => {

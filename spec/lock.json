@@ -698,17 +698,21 @@
         "b277de63095e"
       ],
       "Story: Discover open roles on a public job board / Compare a named board watch only against its last complete reading": [
-        "0d50f5f35969",
+        "62af7dedf0bd",
         "b67a711227f0",
         "c633b7da0fa1"
       ],
       "Story: Discover open roles on a public job board / Compare watched openings against a job seeker's preferences": [
-        "6e3543fdec93",
-        "37bb48c471f0"
+        "3858d41b808c",
+        "ceed31978c91"
       ],
       "Story: Discover open roles on a public job board / Prepare a private application from a watched opening": [
         "db0de6d49dbf",
         "ae493824b701"
+      ],
+      "Story: Discover open roles on a public job board / Rehearse one job search without applying": [
+        "7c6810c3dd87",
+        "909da21c51dd"
       ],
       "## Story: Freeze operations and separate product accounts": [
         "0cabff9230a2"

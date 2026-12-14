@@ -1,11 +1,10 @@
 // spec/engine/index.md, "Story: Discover open roles on a public job board"
 import { Schema as S } from "effect";
-import { freshObservation, roleReviewAllowed, roleReviewBoard, roleReviewChoice, roleReviewFinding, roleReviewResult } from "../gen/engine.ts";
+import { roleReviewAllowed, roleReviewChoice, roleReviewFinding, roleReviewResult } from "../gen/engine.ts";
 import { active } from "./authority.ts";
-import { day } from "./contacts.ts";
 import type { Workspace } from "./engine.ts";
-import { jobWatch } from "./job-watch.ts";
-import { fingerprint, requireThat } from "./ledger.ts";
+import { jobWatch, watchAuthority } from "./job-watch.ts";
+import { requireThat } from "./ledger.ts";
 import { amount, id, label } from "./records.ts";
 import { publicUrl } from "./research.ts";
 import { revisionHash } from "./revisions.ts";
@@ -80,24 +79,13 @@ function explain(job: Opening, input: Request) {
   return { title, description, described, checks, gaps: checks.filter(item => item.status !== "matched").length };
 }
 
-function sources(reports: Report[], now: number) {
-  const rows = reports.flatMap(({ id: watch, revision, employers }) => employers.flatMap(group => group.sources.map(board => ({
-    watch, revision, board, identity: [board.provider, board.board.toLowerCase(), board.region ?? "global"].join(":"),
-    capture: fingerprint(board.last.pages.map(page => page.sha256)),
-  }))));
-  const today = new Date(now).toISOString().slice(0, 10);
-  return rows.map(row => {
-    const { watch, revision, board, identity, capture } = row;
+function sources(reports: Report[], authority: ReturnType<typeof watchAuthority>) {
+  return reports.flatMap(({ id: watch, revision, employers }) => employers.flatMap(group => group.sources.map(board => {
     const { provider, region, last } = board;
-    const peers = rows.filter(other => other.identity === identity);
-    const newest = Math.max(...peers.map(other => other.board.last.receivedAt));
-    const observed = Math.max(...peers.map(other => Date.parse(other.board.last.observedAt)));
-    const latest = peers.filter(other => other.board.last.receivedAt === newest || Date.parse(other.board.last.observedAt) === observed)
-      .every(other => other.board.status === "current" && other.capture === capture);
-    const current = board.status === "current" && freshObservation(last.receivedAt, now, day) && last.observedAt.slice(0, 10) === today;
-    const status = roleReviewBoard(last.complete, current, latest);
+    const { identity, status } = authority(board, last);
+    requireThat(status === board.status, "Board evidence changed. Refresh the review.");
     return { identity, board, source: { watch, revision, provider, board: board.board, region: region ?? "global", observedAt: last.observedAt, status } };
-  });
+  })));
 }
 
 function publicPosting(raw: string) {
@@ -106,8 +94,8 @@ function publicPosting(raw: string) {
     safe(decodeURIComponent(url.pathname).replace(/\/[a-f0-9-]{8,}\/?$/iu, ""));
 }
 
-function review(reports: Report[], input: Request, now: number) {
-  const rows = sources(reports, now);
+function review(reports: Report[], input: Request, authority: ReturnType<typeof watchAuthority>) {
+  const rows = sources(reports, authority);
   const owners = new Map<string, string>();
   const record = (key: string, identity: string) => owners.set(key, (owners.get(key) ?? identity) === identity ? identity : "ambiguous");
   for (const { board, source, identity } of rows) for (const { url } of board.openings) {
@@ -159,7 +147,7 @@ export async function roleReview(w: Workspace, productId: string, value: unknown
     const watches = w.store.collection(productId, "job-watch", S.Json);
     requireThat(active(tables, productId) && revisionHash(latest.brief, latest.revision) === version &&
       reports.every(report => saved(watches.get(report.id)).revision === report.revision), "Brief or watch changed. Refresh the review.");
-    return { productId, simulated: w.simulated, ...review(reports, input, w.now()) };
+    return { productId, simulated: w.simulated, ...review(reports, input, watchAuthority(w, productId, w.now())) };
   };
   return w.store.db.isTransaction ? finish() : w.store.transaction(finish);
 }
