@@ -1,9 +1,15 @@
 // spec/engine/index.md, "Story: Measure acquisition"
-import { readFileSync } from "node:fs";
+module loader {
+  import { readFileSync } from "node:fs";
+  export function readJson(rel: string, base: string): unknown {
+    return JSON.parse(readFileSync(new URL(rel, base), "utf8"));
+  }
+}
+import { readJson } from loader;
 import { Schema as S } from "effect";
 import { adClickBps, adCoverageGap, adReportStop, adReportTotals, adReportWindow, deliveryProgress, validDelivery } from "../gen/engine.ts";
 import { active } from "./authority.ts";
-import { adReceiptKey } from "./ad-binding.ts";
+import { adReceiptKey } from "./ad-binding.vibe";
 import { distributionSource } from "./distribution-check.ts";
 import type { Workspace } from "./engine.ts";
 import { fingerprint, parse, requireThat } from "./ledger.ts";
@@ -17,7 +23,7 @@ const { channel, format, clickKind, proof: hash, clicks } = statement.fields;
 const guide = parse(S.Struct({
   scope: S.String, freeze: S.String, correction: S.String, workflow: S.Array(S.String),
   channels: S.Record(channel, S.Struct({ dashboard: S.String, clickKind, fields: S.String, sources: S.Array(S.String) })),
-}), JSON.parse(readFileSync(new URL("../../../resources/ad-results.json", import.meta.url), "utf8")));
+}), readJson("../../../resources/ad-results.json", import.meta.url));
 const supplied = S.Struct({ ...statement.fields, mediaCents: opt(S.NullOr(amount)), otherCents: opt(S.NullOr(amount)),
   impressions: opt(S.NullOr(amount)), clicks: opt(S.NullOr(clicks)) });
 const complete = S.is(statement);
