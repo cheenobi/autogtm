@@ -1,6 +1,7 @@
 import { pageReelStorage } from "./page-reel-store.ts";
+import { paidReceiptStore } from "./ad-binding.ts";
 import { Schema as S } from "effect";
-import { browserAdEstimate } from "../gen/engine.ts";
+import { browserAdEstimate, socialReceiptTrusted } from "../gen/engine.ts";
 import { actionDigest } from "./browser-surfaces.ts";
 import { type Ledger } from "./ledger.ts";
 
@@ -156,8 +157,21 @@ export type Opportunity = typeof opportunity.Type;
 // spec/engine/index.md, "Story: Rehearse channel actions in the browser"
 function placementActions(store: Ledger, scope: string) {
   const rows = store.collection(scope, "action", action);
+  const promotion = "independently verified social receipt";
+  const promoted = store.db.prepare(
+    "SELECT 1 FROM events WHERE scope=? AND collection='action' AND key=? AND (reason=? OR reason GLOB ?) LIMIT 1"
+  );
   function read(row: Action): Action {
     const { packet, receipt } = row;
+    // spec/engine/index.md, "Identify the execution route and evidence for each action"
+    if (packet.kind === "post" && row.confirmation === "provider") {
+      const upgraded = !row.erased && !!promoted.get(scope, packet.id, promotion, "* " + promotion);
+      if (!socialReceiptTrusted(row.state.phase, !!receipt, !!row.erased, upgraded)) {
+        const unrecorded = { ...row };
+        delete unrecorded.confirmation;
+        return unrecorded;
+      }
+    }
     if (!row.metrics || row.rehearsalEstimate || packet.kind !== "ad" || row.erased ||
       !S.is(adStatement.fields.actionId)(packet.id) || receipt !== "sim-" + packet.channel + "-" + actionDigest(packet).slice(0, 24)) return row;
     const entry = store.db.prepare(
@@ -220,14 +234,24 @@ export function collections(store: Ledger, scope: string) {
     optouts: store.collection(scope, "optout", S.Struct({ actionId:id, at:amount })),
     performance: store.collection(scope, "performance", performance),
     adReports: store.collection(scope, "ad-report", adStatement),
+    adReceipts: paidReceiptStore(store, scope),
     permissions: store.collection(scope, "permission", S.Struct({ contactId:id, reviewer:label, digest:id, at:amount })),
     attestations: store.collection(scope, "attestation", S.Struct({ url: text, observedOn: label, claim: text, reviewer: label, note: text, at: amount })),
     // spec/engine/index.md, "Story: Research markets and search visibility"
     research: store.collection(scope, "research", observation),
+    evidenceSequence(collection: "attestation" | "capture", key: string) {
+      const latest = store.db.prepare("SELECT coalesce(max(seq), 0) AS seq FROM events WHERE scope=? AND collection=? AND key=?");
+      return checkpoint(latest.get(scope, collection, key)).seq;
+    },
     researchCheckpoint() {
       const { seq } = checkpoint(store.db.prepare("SELECT coalesce(max(seq), 0) AS seq FROM events").get());
       const changed = store.db.prepare("SELECT 1 FROM events WHERE scope=? AND collection='research' AND key=? AND seq>? LIMIT 1");
-      return (key: string) => !changed.get(scope, key, seq);
+      const revision = store.db.prepare("SELECT 1 FROM events WHERE seq>? AND scope='workspace' AND " +
+        "((collection='product' AND key=?) OR (collection='control' AND key='lockdown')) LIMIT 1");
+      return {
+        unchanged: (key: string) => !changed.get(scope, key, seq),
+        uninterrupted: () => !revision.get(seq, scope),
+      };
     },
     tasks: store.collection(scope, "task", work),
     usage: store.collection(scope, "usage", usage),

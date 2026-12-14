@@ -74,6 +74,13 @@ function balance(w: Workspace, productId: string, now: number) {
   return { budget, utcDay, settledTokens, settledCostMicros, exposureTokens, exposureMicros, overCap, pending, reviews, calls };
 }
 
+const pendingCalls = (calls: ReturnType<typeof summary>[]) =>
+  calls.filter(row => row.state === "review" || row.state === "reserved");
+
+export function openCharges(w: Workspace, productId: string) {
+  return pendingCalls(balance(w, productId, Date.now()).calls);
+}
+
 export function checkAgentBudget(w: Workspace, productId: string, options: Assignment, now = Date.now()) {
   const { budget, reviews, exposureTokens, exposureMicros } = balance(w, productId, now);
   requireThat(budget, "Configure limits.agentBudget before using an external agent");
@@ -119,7 +126,7 @@ export function agentUsage(w: Workspace, productId: string, value: unknown = {})
     const now = Date.now();
     const { calls, budget, ...totals } = balance(w, productId, now);
     if (!("id" in input)) {
-      const unresolved = calls.filter(row => row.state === "review" || row.state === "reserved");
+      const unresolved = pendingCalls(calls);
       const recent = calls.filter(row => row.state === "reconciled" || row.state === "subscription").slice(-50).reverse();
       return { productId, simulated: w.simulated, currency: "USD", budget: budget ?? null, ...totals,
         actualTokens: unresolved.length ? null : totals.settledTokens,

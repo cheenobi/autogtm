@@ -4,7 +4,7 @@ import { revisionHash } from "./revisions.ts";
 // spec/engine/index.md, "Story: Freeze operations and separate product accounts"
 import { randomUUID } from "node:crypto";
 import { Schema as S } from "effect";
-import { assignable, campaignPredecessor, campaignReplacement, hasEvidence, observedOrigin, ownsWork, sourceBacked } from "../gen/engine.ts";
+import { assignable, campaignPredecessor, campaignReplacement, hasEvidence, observedOrigin, ownsWork, researchProvenance, researchRenewed, sourceBacked } from "../gen/engine.ts";
 import { active } from "./authority.ts";
 import { links } from "./contacts.ts";
 import { fingerprint, parse, requireThat } from "./ledger.ts";
@@ -37,7 +37,27 @@ type Research = ReturnType<Tables["research"]["get"]>;
 
 // spec/engine/index.md, "Story: Research markets and search visibility"
 export function usableRead(row: Research) {
-  return row.usable && hasEvidence(row.url, row.facts.length, !!row.error);
+  return row.usable && hasEvidence(row.url, row.facts.length, !!row.error) && !row.supersededBy &&
+    researchProvenance(row.origin ?? "unknown", row.requestedUrl === (row.redirectedFrom?.[0] ?? row.url), row.finalUrl === row.url);
+}
+
+function withdrawals(history: Research[], simulated: boolean) {
+  const known = new Map<string, readonly string[]>();
+  const removed = new Map<string, Map<string, Research>>();
+  for (const row of history) {
+    if (!row.origin || !observedOrigin(simulated, row.origin)) continue;
+    const update = (url: string, facts: readonly string[]) => {
+      const stale = removed.get(url) ?? new Map<string, Research>();
+      for (const claim of known.get(url) ?? []) if (!facts.includes(claim)) stale.set(claim, row);
+      for (const claim of facts) stale.delete(claim);
+      removed.set(url, stale);
+      known.set(url, facts);
+    };
+    for (const url of row.redirectedFrom ?? []) if (url !== row.url) update(url, []);
+    if (usableRead(row)) update(row.url, row.facts);
+    else if (row.usable && !row.error) known.set(row.url, [...new Set([...(known.get(row.url) ?? []), ...row.facts])]);
+  }
+  return ({ url, claim }: Pick<Source, "url" | "claim">) => removed.get(address(url))?.get(claim);
 }
 
 // spec/engine/index.md, "Story: Research markets and search visibility"
@@ -69,10 +89,16 @@ export function evidence(tables: Tables, productId: string) {
   const { brief, created, revised } = tables.products.get(productId);
   const supplied = { url: brief.url, observedOn: date(revised ?? created), claim: brief.description };
   const history = tables.captures.list();
-  const { pages } = currentResearch(tables, history);
+  const { pages, simulated } = currentResearch(tables, history);
+  const removed = withdrawals(history, simulated);
+  const suppliedCurrent = !removed(supplied);
   const rows = new Map(pages.map(row => [row.url, row]));
   const failures = new Set(pages.filter(row => !usableRead(row)).map(row => address(row.url)));
-  const external = tables.attestations.list();
+  const external = tables.attestations.list().filter(entry => {
+    const withdrawal = removed(entry);
+    return !withdrawal || researchRenewed(tables.evidenceSequence("capture", fingerprint(withdrawal)),
+      tables.evidenceSequence("attestation", reference(entry)));
+  });
   const attested = new Map(external.map(entry => [reference(entry), entry]));
   function assess(source: Source) {
     const row = rows.get(source.url);
@@ -80,7 +106,7 @@ export function evidence(tables: Tables, productId: string) {
     const observed = row && usableRead(row) && row.facts.includes(source.claim) && [ ...history, row ].find(entry =>
       entry.url === source.url && usableRead(entry) && entry.origin === row.origin && date(entry.at) === source.observedOn &&
       entry.facts.includes(source.claim));
-    const provided = supplied.url === source.url && supplied.observedOn === source.observedOn && supplied.claim === source.claim;
+    const provided = suppliedCurrent && supplied.url === source.url && supplied.observedOn === source.observedOn && supplied.claim === source.claim;
     const attestation = attested.get(reference(source));
     if (!sourceBacked(!!observed, provided, !!attestation, failed)) {
       return { ...source, supported: false, origin: failed ? "failed" : "unverified" };
@@ -93,7 +119,7 @@ export function evidence(tables: Tables, productId: string) {
     return { ...source, supported: true, origin: "attested", reviewer: attestation.reviewer, at: attestation.at, digest: fingerprint(attestation) };
   }
   const available = [
-    { ...supplied, origin: "supplied" },
+    ...(suppliedCurrent ? [{ ...supplied, origin: "supplied" }] : []),
     ...pages.filter(usableRead).slice(-12).flatMap(row =>
       row.facts.slice(0, 10).map(claim => ({ url: row.url, observedOn: date(row.at), claim, origin: "observed", capture: row.origin ?? "unknown" }))),
     ...external.slice(-24).map(({ url, observedOn, claim }) => ({ url, observedOn, claim, origin: "attested" })),

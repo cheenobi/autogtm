@@ -2,7 +2,7 @@
 import { randomBytes, randomUUID } from "node:crypto";
 import { closeSync, constants, fstatSync, openSync, readFileSync, writeFileSync } from "node:fs";
 import { Schema as S } from "effect";
-import { deviceRelease, handsetBound, handsetDay, handsetFree, mayOwn, operational, sessionReady } from "../gen/engine.ts";
+import { deviceRelease, handsetBound, handsetDay, handsetFree, mayOwn, operational, placementDevice, sessionReady } from "../gen/engine.ts";
 import { day, senderKeys } from "./contacts.ts";
 import { fingerprint, parse, requireThat } from "./ledger.ts";
 import { accountInput, amount, id, inventoryKey, type Tables } from "./records.ts";
@@ -130,13 +130,31 @@ export function lease(tables: Tables, productId: string, value: unknown, at: num
 export const reading = S.Struct({ token:id, worker:id, deviceId:S.optionalKey(inventoryKey),
   observed:amount, online:S.Boolean, battery:amount, temperature:S.Int });
 
+// spec/engine/index.md, "Story: Lease a healthy account and resolve takeover"
+// spec/engine/index.md, "Story: Measure acquisition and guard paid distribution"
+function deviceAccess(tables: Tables, account: Account, deviceId: string | undefined, at: number, pending?: ReadonlySet<string>) {
+  const { peers, used, self, utc, blocked, level } = inventory(tables, account, deviceId, at);
+  const held = peers.some(row => row.id !== account.id && !!holder(tables, row.id, at));
+  const busy = !!pending && peers.some(row => pending.has(row.id));
+  return { free: handsetFree(held, busy, blocked), used, self, utc, level };
+}
+
+// spec/engine/index.md, "Story: Coordinate parallel agents"
+export function devicePreflight(tables: Tables, account: Account, at: number, pending: ReadonlySet<string>) {
+  const leased = !!holder(tables, account.id, at);
+  if (!account.device && !leased) return;
+  try {
+    const { free, used, level } = deviceAccess(tables, account, account.deviceId, at, pending);
+    return placementDevice(leased, free, used, level);
+  } catch { return "device-held"; }
+}
+
 export function deviceObservation(tables: Tables, account: Account, data: typeof reading.Type, at: number, claimed: boolean) {
   const current = holder(tables, account.id, at);
   requireThat(current, "Device execution requires a current lease and reading");
-  const { peers, used, self, utc, blocked, level } = inventory(tables, account, data.deviceId, at);
-  const held = peers.some(row => row.id !== account.id && !!holder(tables, row.id, at));
+  const { free, used, self, utc, level } = deviceAccess(tables, account, data.deviceId, at);
   const before = claimed && self > 0 ? used - 1 : used;
-  requireThat(handsetFree(held,false,blocked) && deviceRelease(current.worker, data.worker, current.expires, at,
+  requireThat(free && deviceRelease(current.worker, data.worker, current.expires, at,
     current.tokenHash === fingerprint(data.token), data.observed, data.online, data.battery, data.temperature, before,
     level, account.takeover, !active(tables, account.productId), false), "Device holder, telemetry or warm-up check failed");
   return { current, self, utc };

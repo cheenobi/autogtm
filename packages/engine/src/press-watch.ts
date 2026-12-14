@@ -371,9 +371,10 @@ export async function pressWatch(w: Workspace, productId: string, input: unknown
     return w.store.transaction(() => ({ ...scope, op: data.op, ...report(observations.list(), key => evidence.get(key)) }));
   }
   requireThat(data.productId === productId, "Press request belongs to another product");
+  const { uninterrupted } = tables.researchCheckpoint();
   const version = tables.products.get(productId).version;
   const permitted = () => mayInspect(data.op === "read", data.op === "read" && data.intent === "public-read", !active(tables, productId))
-    && tables.products.get(productId).version === version;
+    && tables.products.get(productId).version === version && uninterrupted();
   requireThat(permitted(), "Press research paused or brief changed");
   const batch = await prepare(data, w.now(), permitted);
   const captures = session ? await readFeeds(batch, session) : await withFeedBrowser(browser => readFeeds(batch, browser));

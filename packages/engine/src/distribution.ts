@@ -8,7 +8,7 @@ import { distributionPlan, distributionSource, placementCheck, reviewDistributio
 import type { Workspace } from "./engine.ts";
 import { parse, requireThat } from "./ledger.ts";
 import { id, type Action, type Tables } from "./records.ts";
-import { adMeasurement, latestPerformance } from "./report.ts";
+import { adMeasurement, latestPerformance } from "./measurements.ts";
 import { reserved } from "./spending.ts";
 
 const command = S.Union([
@@ -86,6 +86,7 @@ function report(tables: Tables, at: number, selected?: string) {
         ...(plan.channel === "newswire" ? { syndicatedCitations: citations } :
           { goal: plan.goal, outcomes: attributed.filter(event => event.event === plan.goal).length,
             checklist: checklist(row, plan, check?.reason), measurementSource: measurement.measurementSource,
+            statementSpendCents: measurement.prior ? row.metrics?.spentCents ?? null : null,
             rehearsalEstimate: measurement.rehearsalEstimate }),
       }),
     };

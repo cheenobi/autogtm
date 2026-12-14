@@ -24,7 +24,7 @@ const proposal = {
   source: "https://studio.example/pilot", campaign: "walks", subject, body,
 };
 
-function setup(title = subject, owner = sender, recipient = target) {
+function setup(title = subject, owner = sender, recipient = target, channel = "email") {
   const directory = mkdtempSync(join(tmpdir(), "autogtm-mail-"));
   const path = join(directory, "review.eml");
   const workspace = new Workspace(":memory:");
@@ -34,11 +34,11 @@ function setup(title = subject, owner = sender, recipient = target) {
   });
   workspace.create({ brief: {
     id: product, name: "Walk", url: "https://studio.example", description: "A pilot walk",
-    audience: "Venues", markets: ["New York"], goals: ["One meeting"], channels: ["email"],
+    audience: "Venues", markets: ["New York"], goals: ["One meeting"], channels: [channel],
   } });
   const run = (command: string, input: unknown) => workspace.run(product, command, input);
   run("account", {
-    id: proposal.accountId, channel: "email", sender: owner, postalAddress: "100 Example Plaza",
+    id: proposal.accountId, channel, sender: owner, postalAddress: "100 Example Plaza",
     mail: { configured: true, enabled: true, allowlist: [recipient], verifiedAt: workspace.now() },
     dailyCap: 5, warmupDay: 3, risk: 0, linkFree: true, suspended: false,
   });
@@ -46,9 +46,10 @@ function setup(title = subject, owner = sender, recipient = target) {
     id: proposal.contactId, name: "Mira", company: "Market", segment: "Venue", role: "buyer",
     profiles: { email: recipient, instagram: "@mira" }, sources: ["https://market.example/team"],
     timeZone: "America/New_York", basis: "consent", permission: "Requested a pilot",
+    ...(channel === "vc" ? { basis: "intro", introduction: "Reviewed introduction from a mutual colleague" } : {}),
     minor: false, banned: false, fit: { audience: true, market: true, stage: true, size: true },
   });
-  run("draft", { ...proposal, subject: title });
+  run("draft", { ...proposal, channel, subject: title });
   const tables = workspace.tables(product);
   function claim(id = proposal.id) {
     const { fingerprint } = tables.actions.get(id);
@@ -636,6 +637,7 @@ test("refreshes the same identity, saves one unsent draft, confirms a distinct s
   await expect(draftMail(workspace,product,{...request,destination:"gmail"},service)).rejects.toThrow("matching");
   const saved = await draftMail(workspace,product,request,service);
   expect(saved).toMatchObject({sent:false,state:"Reserved"});
+  expect(run("status", {})).toMatchObject({ actions: [{ execution: { method: "Emulated Gmail draft" } }] });
   expect(service.drafts).toHaveLength(1);
   await expect(draftMail(workspace,product,request,service)).rejects.toThrow();
   const claim = {id:proposal.id,outcome:"confirmed",reviewer:"Operator"};
@@ -683,3 +685,16 @@ test("a workspace stop blocks outgoing mail while preserving read-only receipt a
   expect(run("contacts",{})).toMatchObject([{suppressed:true}]);
   expect(service.drafts).toHaveLength(1);
 });
+
+// spec/engine/index.md, "Identify the execution route and evidence for each action"
+// spec/engine/index.md, "Story: Review one exact action before release"
+test.each(["email","sales","vc","press","partners","creators","podcast","referral"])(
+  "reports an unsent local MIME file on the %s route", async channel => {
+    const { workspace, path, tables, run } = setup(subject, sender, target, channel);
+    const { fingerprint } = tables.actions.get(proposal.id);
+    run("approve", { id: proposal.id, fingerprint, reviewer: "Editor" });
+    const saved = await draftMail(workspace, product, { id: proposal.id, fingerprint, destination: "file", path });
+    expect(saved.sent).toBe(false);
+    expect(run("status", {})).toMatchObject({ actions: [{ phase:"Reserved", execution:{ method:"Local MIME file" } }] });
+  },
+);

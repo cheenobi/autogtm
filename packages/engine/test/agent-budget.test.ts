@@ -4,6 +4,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, onTestFinished, test, vi } from "vitest";
+import { agenda } from "../src/agenda.ts";
 import { agentUsage } from "../src/agent-budget.ts";
 import { cycle } from "../src/cycle.ts";
 import { Workspace } from "../src/engine.ts";
@@ -114,6 +115,15 @@ test("reserves in the ledger before spawning and keeps a token-only result unkno
   expect(calls()).toHaveLength(1);
   expect(calls()[0]).toContain("exec --json");
   const prior = usage(peer);
+  const billingQueue = () => agenda(peer, product, { group: "receipts" }).items.filter(item => item.reason === "agent-charge");
+  const beforeReading = peer.store.verify();
+  expect(billingQueue()).toMatchObject([{ priority: 1, blocked: true,
+    next: { command: "agent-usage", pointer: "/unresolved/0" } }]);
+  expect(JSON.stringify(billingQueue())).not.toContain(started.id);
+  expect(peer.store.verify()).toEqual(beforeReading);
+  run("pause", { reason: "Check the invoice" });
+  expect(billingQueue()).toHaveLength(1);
+  run("resume", { reason: "Review outstanding" });
   expect(prior).toMatchObject({ reviews: 1, pending: 0, exposureMicros: 500, settledCostMicros: 0, actualCostMicros: null });
   for (const secret of [brief.description, brief.url, "Private work", w.tables(product).tasks.get("evidence").token]) {
     expect(JSON.stringify(prior)).not.toContain(secret);
@@ -129,6 +139,7 @@ test("reserves in the ledger before spawning and keeps a token-only result unkno
   expect(agentUsage(peer, product, charge)).toMatchObject({ replay: true });
   expect(() => agentUsage(peer, product, { ...charge, actualCostMicros: 1 })).toThrow("conflicts");
   expect(peer.store.verify()).toEqual(head);
+  expect(billingQueue()).toEqual([]);
   expect(usage(peer)).toMatchObject({ reviews: 0, settledTokens: 15, exposureTokens: 15, exposureMicros: 0, actualCostMicros: 0 });
 });
 

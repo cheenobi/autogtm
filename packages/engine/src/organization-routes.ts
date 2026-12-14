@@ -221,10 +221,11 @@ export async function organizationRoutes(w: Workspace, productId: string, value:
   const supplied = observedOn(document ? input.observedOn : undefined, at);
   const key = fingerprint(url.href);
   const attempt = randomUUID();
+  const { uninterrupted } = tables.researchCheckpoint();
   const revision = binding(url.href);
   const permitted = () => {
     const site = standing(tables, productId, input);
-    return scoutSource(document, "intent" in input, !active(tables, productId), revision === binding(url.href),
+    return scoutSource(document, "intent" in input, !active(tables, productId), revision === binding(url.href) && uninterrupted(),
       site.restricted || site.stopped);
   };
   const held = "Organization research paused, excluded, superseded or changed";

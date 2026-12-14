@@ -257,6 +257,14 @@ it("uses one pinned anonymous HTTPS request and no destination traffic in a live
     expect(network.get).toHaveBeenCalledTimes(2);
     expect(live.tables(product).actions.list()).toEqual([]);
     expect(live.tables(product).contacts.list()).toEqual([]);
+    live.run(product, "resume", { reason: "New read" });
+    network.lookup.mockImplementationOnce(() => {
+      live.run(product, "pause", { reason: "Pause during lookup" });
+      live.run(product, "resume", { reason: "Rechecked" });
+      return Promise.resolve([{ address: "93.184.216.34" }]);
+    });
+    await expect(inspect(publicRead, live)).rejects.toThrow("paused");
+    expect(network.get).toHaveBeenCalledTimes(2);
   } finally {
     live.close();
     rmSync(directory, { recursive: true, force: true });

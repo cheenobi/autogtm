@@ -203,6 +203,45 @@ pure def lawResearchReviewFlagsHolds(verified: bool, unsupported: bool, affected
     (verified and not(unsupported) and affected <= 0)
 ```
 
+A public page needs a recorded request, a matching first hop and a
+matching final URL before its facts can support a claim. Hold legacy
+page records without that provenance until a fresh read. A supplied
+document keeps its existing separate eligibility. Withhold query
+strings inside relative links in current and historical claim text.
+Preserve the digest of the original claim.
+
+When a successful authoritative refresh withdraws a previously
+observed fact, exclude its earlier supplied and attested support,
+including claims marked for assistant sharing. Keep that hold across
+unrelated refreshes until a new authoritative observation verifies
+the fact or the operator independently verifies it again. Use ledger
+order for renewed verification, including at identical timestamps.
+A failed or redirected source stays blocked. Never transfer a hold
+to an unrelated fact or URL.
+
+Check the starting product and workspace operating records throughout
+each public research operation. Any intervening pause or lockdown
+ends the attempt permanently even if the operator resumes or unlocks
+before the next permission check. A fresh attempt can proceed after
+recovery. Use event order independently of wall time.
+
+```quint
+pure def researchProvenance(origin: str, requestMatches: bool, finalMatches: bool): bool =
+  origin == "document" or (origin == "page" and requestMatches and finalMatches)
+
+pure def lawNoLegacyPage(requestMatches: bool, finalMatches: bool): bool =
+  researchProvenance("page", requestMatches, finalMatches) implies (requestMatches and finalMatches)
+
+pure def researchRenewed(removedAt: int, attestedAt: int): bool =
+  removedAt > 0 and removedAt < attestedAt
+
+pure def lawWithdrawalNeedsNewVerification(removedAt: int, attestedAt: int): bool =
+  attestedAt <= removedAt implies not(researchRenewed(removedAt, attestedAt))
+
+pure def lawResearchStopCannotResume(publicRead: bool, requested: bool): bool =
+  not(researchPermitted(publicRead, requested, true, false))
+```
+
 ### Compare observed answers and search results under the same conditions
 
 Record immutable query text, topic, engine, language, location and target
@@ -732,6 +771,14 @@ the exact sharing attestation for its source, date and wording. Show only
 the channel, purpose, excerpts with unfilled placeholders and dated
 claims. Omit subjects, people, routes, credentials, private records,
 identifiers and URLs.
+
+Use the note `Proposal reviews only` to allow use exclusively in separately
+confirmed proposal reviews. `Share claim with assistant` also grants access
+to ordinary research sessions. Identify broader sharing in the private
+preview. Withdrawing a proposal closes that review. To revoke the standing
+designation, attest the same dated wording and source again with the note
+`Withhold from assistant`. A new designation invalidates any open review.
+
 Require the operator to inspect this exact projection for private material
 and confirm it separately before a session may read it.
 
@@ -757,6 +804,17 @@ independently approve each exact action.
 ```quint
 pure def chatReviewClaim(exact: bool, note: str, attested: int, now: int): bool =
   exact and note == "Share claim with assistant" and attested <= now
+
+pure def proposalEvidence(exact: bool, note: str, attested: int, now: int): bool =
+  chatReviewClaim(exact, note, attested, now) or
+    (exact and note == "Proposal reviews only" and attested <= now)
+
+pure def lawProposalDoesNotGrantResearch(exact: bool, attested: int, now: int): bool =
+  not(chatReviewClaim(exact, "Proposal reviews only", attested, now))
+
+pure def lawProposalRequiresCurrentPermission(exact: bool, note: str, attested: int, now: int): bool =
+  proposalEvidence(exact, note, attested, now) implies
+    (exact and attested <= now and (note == "Proposal reviews only" or note == "Share claim with assistant"))
 
 pure def chatReviewProposal(active: bool, exact: bool, eligible: int, cited: bool, shared: bool, redacted: bool): bool =
   active and exact and eligible > 0 and eligible <= 25 and cited and shared and redacted
@@ -829,6 +887,9 @@ local inspection and manual preparation. Never copy identities, generated
 content, credentials or approval values, claim a task or trigger delivery.
 The private dashboard summarizes pending work, safety holds, unresolved
 receipts and experiments without embedding the operator's input packets.
+List each unresolved CLI charge that needs review, even during a freeze.
+Point to the same entry in `agent-usage`. Use the real invocation clock
+for that receipt and keep prompt text and billing references private.
 
 ```quint
 pure def agendaVisible(operating: bool, category: str): bool =
@@ -1090,8 +1151,29 @@ when a post has a provider receipt. A verified Gmail Sent copy establishes
 the sender's copy, never inbox delivery. A missing receipt remains unknown.
 Do not infer service evidence from older records. No contact, message,
 secret, provider URL or account identifier belongs in these labels.
+Across every mail-capable channel, distinguish an unsent local file from
+a saved provider draft by its stored receipt. Only a separately confirmed
+submission or direct submission attempt can show a send route.
+
+Reading social counters cannot change the source of a confirmed receipt.
+Keep operator evidence and an unrecorded historical source as they are.
+Earlier versions could promote either source after a lookup. If the
+action history contains that promotion, withhold the provider label on
+every read, including after later observations. The audit trail cannot
+recover the prior source. Leave it intact and keep the post out of owner
+export triage. Erased posts supply no provider evidence.
 
 ```quint
+pure def socialReceiptTrusted(phase: str, receipt: bool, erased: bool, promoted: bool): bool =
+  phase == "Confirmed" and receipt and not(erased) and not(promoted)
+
+pure def lawNoHistoricalMetricsProof(phase: str, receipt: bool, erased: bool): bool =
+  not(socialReceiptTrusted(phase, receipt, erased, true))
+
+pure def lawProviderReceiptMustSurvive(phase: str, receipt: bool, erased: bool, promoted: bool): bool =
+  socialReceiptTrusted(phase, receipt, erased, promoted) implies
+    (phase == "Confirmed" and receipt and not(erased))
+
 pure def serviceChannel(network: str): bool =
   network == "x" or network == "instagram" or network == "facebook" or
   network == "bluesky" or network == "mastodon" or network == "youtube" or
@@ -1672,6 +1754,8 @@ Count purchases in USD after reviewed same-action credits by the window
 end. Require two distinct positive purchase times for a repeat buyer.
 Report later observed credits separately. Repeated purchases are evidence
 of further sales, without establishing an upgrade or recurring revenue.
+An absence means that the original campaign has no qualifying event in
+the covered interval. It makes no claim about activity in other campaigns.
 
 A reviewer can attest a complete product or billing export for one
 closed interval of one to 366 UTC days. The exact preview binds the
@@ -1794,7 +1878,21 @@ history. Label it unbound and refuse any overlapping dashboard import.
 Verify the statement, exact confirmation and measurement together before
 writing the performance record. An identical replay changes nothing.
 
+For a distribution ad, count impressions, clicks and cost toward measured
+results only when the latest cumulative reading matches an exact reviewed
+statement. Show the observation and its source in the individual placement
+history for reconciliation. Exclude unbound observations from reporting,
+creative comparisons and campaign decisions. Keep the higher of the
+authorization and any observed cost for risk assessment. Show the number
+of missing paid reports by channel so partial delivery is visible.
+
 ```quint
+pure def measurementEligible(distributionAd: bool, statementBound: bool): bool =
+  not(distributionAd) or statementBound
+
+pure def lawUnboundAdExcluded(statementBound: bool): bool =
+  measurementEligible(true, statementBound) == statementBound
+
 pure def browserAdEstimate(simulated: bool, placement: bool, confirmed: bool, matched: bool, audited: bool): bool =
   simulated and placement and confirmed and matched and audited
 
@@ -1806,6 +1904,64 @@ pure def lawNoLiveBrowserEstimate(placement: bool, confirmed: bool, matched: boo
 
 pure def lawNoManualPaidOverride(simulated: bool, estimated: bool, bound: bool): bool =
   (estimated or bound or not(simulated)) implies not(adMeasurementAllowed(simulated, estimated, bound, false))
+```
+
+### Bind a distribution ad receipt across the workspace at confirmation
+
+Reserve one channel and receipt digest for the exact product, ad action
+and approval fingerprint before a distribution ad becomes confirmed.
+Commit the binding and confirmation in the same ledger transaction,
+including browser receipts, manual reconciliation and recovery from
+uncertainty. A conflict preserves the outstanding attempt, exposure and
+prior attribution. No cancellation or failed transition can take a receipt.
+Reuse the same channel and receipt key for reviewed statements. A separate
+proof, account, ad ID or run cannot transfer ownership. Keep the existing
+product-level duplicate check for every action and keep different channels
+independent.
+
+For older placements, honor existing confirmations and statement claims
+before accepting another receipt. For an unindexed historical statement
+use the confirmed placement only if its ownership is unique. Hold an
+ambiguous historical receipt for reconciliation without modifying prior
+history. Never show another product's receipt or operator in a refusal.
+
+```quint
+pure def adReceiptAllowed(reporting: bool, occupied: bool, sameOwner: bool, billed: bool): bool =
+  if (reporting) occupied and sameOwner
+  else not(occupied) and not(billed)
+
+pure def lawNoDuplicateAdConfirmation(sameOwner: bool, billed: bool): bool =
+  not(adReceiptAllowed(false, true, sameOwner, billed))
+
+pure def lawNoForeignAdStatement(occupied: bool, billed: bool): bool =
+  not(adReceiptAllowed(true, occupied, false, billed))
+
+pure def lawNoReassignedAdBill(occupied: bool, sameOwner: bool): bool =
+  not(adReceiptAllowed(false, occupied, sameOwner, true))
+```
+
+### Check the placement device before offering a handoff
+
+For an approved placement that is due on a device, inspect its own
+unexpired lease, inventory binding, peer holds and shared UTC warm-up
+quota in the read-only agenda. Flag missing or expired leases. A current
+lease permits only a reminder to collect fresh telemetry from the holder.
+Never infer that a device is online, acquire a lease, disclose a credential
+or consume a device action during inspection. Reservation still checks the
+actual inventory key, worker, token and fresh safety reading. Leave a
+scheduled placement scheduled until due and preserve higher-priority holds.
+
+```quint
+pure def placementDevice(leased: bool, available: bool, used: int, level: int): str =
+  if (not(available) or used < 0 or used >= D::warmupDailyCap(level)) "device-held"
+  else if (not(leased)) "device-lease"
+  else "device-reading"
+
+pure def lawNoPlacementWithoutLease(available: bool, used: int, level: int): bool =
+  placementDevice(false, available, used, level) != "device-reading"
+
+pure def lawSharedDeviceQuotaHolds(leased: bool, available: bool, used: int, level: int): bool =
+  used >= D::warmupDailyCap(level) implies placementDevice(leased, available, used, level) == "device-held"
 ```
 
 ### Check the current placement before suggesting release
@@ -2502,7 +2658,28 @@ pure def lawNoXCreationReplay(processed: bool, exactUpload: bool, currentAccount
 
 The optional providerStage is upload, publishing or candidate. Publishing records intent immediately before the request because a crash can prevent knowing whether it reached the provider. Pending media or containers never count as posts. Store acknowledged X post and Instagram media identifiers before readback. Verify the reviewed account, caption, time window, audience and video identity against the original approval. An operator recovering an unacknowledged publication supplies the action ID, unchanged fingerprint, provider post ID and reviewer. A known candidate ID or attempted X attachment key cannot be substituted. Reject duplicate X post attribution across plain and structured receipts. An owner who independently re-uploaded a file after an upload-only hold must attest to the approved assetHash if the returned X media key differs. Persist mediaAttestation with the reviewer, assetHash and time and report the source as human-attested. The same explicit check can upgrade an older manually recorded X post ID. Never treat an operator's statement as provider proof of transcoded bytes.
 
+Settle an unresolved receipt only after an exact provider readback.
+Require the creator upload checkpoint for YouTube or TikTok, the checked
+member post, Pin or Threads publication, the reviewed original X video,
+the verified Reel or an Instagram photo with its returned media ID in
+the candidate checkpoint. An account and post ID with counters alone
+cannot establish that the provider published the approved copy. An
+explicit legacy X video check may still bind the attachment and record
+a human attestation without rewriting the original source.
+
 ```quint
+pure def socialRecoveryProof(network: str, originalVideo: bool, reel: bool, photo: bool): bool =
+  network == "youtube" or network == "tiktok" or network == "threads" or
+  network == "pinterest" or network == "linkedin" or
+  (network == "x" and originalVideo) or (network == "instagram" and (reel or photo))
+
+pure def lawSocialCountersCannotConfirm(network: str, reel: bool, photo: bool): bool =
+  (network == "x" or network == "facebook" or network == "mastodon" or network == "bluesky") implies
+    not(socialRecoveryProof(network, false, reel, photo))
+
+pure def lawInstagramNeedsMediaReadback(originalVideo: bool): bool =
+  not(socialRecoveryProof("instagram", originalVideo, false, false))
+
 pure def candidateMatches(uploadOnly: bool, knownMedia: str, suppliedMedia: str): bool =
   not(uploadOnly) and suppliedMedia != "" and (knownMedia == "" or knownMedia == suppliedMedia)
 

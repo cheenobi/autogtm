@@ -238,6 +238,7 @@ test.each([
   expect(tables.actions.get(release.id).state.phase).toBe("Reserved");
   expect(await syncSocial(operator,product,release,service)).toMatchObject({views});
   expect(tables.actions.get(release.id).state).toEqual({phase:"Confirmed",attempts:1});
+  expect(tables.actions.get(release.id).confirmation).toBe("provider");
   expect(tables.actions.get(release.id).pendingReceipt).toBeUndefined();
   verify();
 });
@@ -304,7 +305,7 @@ test.each([
   const before = requests.length;
   await expect(syncSocial(next,product,release,service)).resolves.toMatchObject({views:83,likes:7});
   const verified = tables.actions.get(release.id);
-  expect(verified).toMatchObject({state:{phase:"Confirmed",attempts:1},receipt:postId});
+  expect(verified).toMatchObject({state:{phase:"Confirmed",attempts:1},receipt:postId,confirmation:"provider"});
   expect(verified.pendingReceipt).toBeUndefined();
   expect(verified.providerStage).toBeUndefined();
   expect(tables.samples.list()).toMatchObject([{actionId:release.id,evidence:postId,views:83}]);
@@ -455,6 +456,7 @@ test("distinguishes a failed Instagram status read from a published Reel missing
   }
 });
 
+// spec/engine/index.md, "Triage owner exports without dispatching a response"
 test("a lost X create acknowledgement can only bind the reviewed post with the original video key",async () => {
   const {primary,send,service,run,args,tables} = await setup("x",{x:"lost-post"});
   const {action} = await send();
@@ -469,10 +471,15 @@ test("a lost X create acknowledgement can only bind the reviewed post with the o
   await expect(syncSocial(primary,product,owner,service)).resolves.toMatchObject({views:67});
   expect(tables.actions.get(release.id).receipt).toMatch(/^xvideo:100002:13_100001:/);
   expect(tables.actions.get(release.id).mediaAttestation).toBeUndefined();
+  const confirmed = tables.actions.get(release.id);
+  expect(confirmed.confirmation).toBe("provider");
   await expect(syncSocial(primary,product,release,service)).resolves.toMatchObject({views:67});
+  expect(tables.actions.get(release.id)).toEqual(confirmed);
+  expect(run("social-triage",{})).toMatchObject({total:1,items:[{selection:{postId:release.id}}]});
   verify();
 });
 
+// spec/engine/index.md, "Triage owner exports without dispatching a response"
 test("a separately uploaded X original requires a digest attestation and remains trackable under its observed key",async () => {
   const {primary,change,service,send,args,tables} = await setup("x");
   const held = interrupt(service.origin,"GET /2/media/upload",() => change("pause",reason));
@@ -494,6 +501,7 @@ test("a separately uploaded X original requires a digest attestation and remains
     creatives:[{publications:[{actionId:release.id,verification:"human-attested"}]}],
   });
   expect(primary.run(product,"status",{})).toMatchObject({actions:[{execution:{proof:"Human attestation"}}]});
+  expect(primary.run(product,"social-triage",{})).toMatchObject({total:0});
 });
 
 // spec/engine/index.md, "Story: Lease a healthy account and resolve takeover"

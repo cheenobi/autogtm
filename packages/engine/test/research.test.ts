@@ -7,6 +7,7 @@ import { join } from "node:path";
 import { Readable } from "node:stream";
 import { Schema as S } from "effect";
 import { afterEach, aroundAll, beforeEach, expect, it, vi } from "vitest";
+import { session } from "../src/assistant-tools.ts";
 import { discovery } from "../src/discovery.ts";
 import { Workspace } from "../src/engine.ts";
 import { fingerprint } from "../src/ledger.ts";
@@ -15,6 +16,7 @@ import { pressWatch, withFeedBrowser } from "../src/press-watch.ts";
 import { inspectHtml, inspectPages, type ResearchBrowser } from "../src/research.ts";
 import { planLaunch } from "../src/strategy.ts";
 import { visibility } from "../src/visibility.ts";
+import { setupReview } from "./chat-review-fixture.ts";
 
 const network = vi.hoisted(() => ({
   lookup: vi.fn<(host: string) => Promise<{ address: string }[]>>(),
@@ -51,6 +53,20 @@ function reply(statusCode: number, html: string | Buffer = "", headers: Record<s
     onResponse?.();
     return new EventEmitter();
   });
+}
+
+function assistantEvidence(w: Workspace, id: string) {
+  const call = session(w, id);
+  const jsonrpc = "2.0";
+  call({ jsonrpc, id: 1, method: "initialize", params: {
+    protocolVersion: "2025-11-25", capabilities: {}, clientInfo: { name: "local", version: "1" },
+  } });
+  call({ jsonrpc, method: "notifications/initialized" });
+  const result = S.decodeUnknownSync(S.Struct({ result: S.Struct({
+    content: S.NonEmptyArray(S.Struct({ text: S.fromJsonString(S.Struct({ sharedEvidence: S.Int })) })),
+  }) }));
+  return () => result(call({ jsonrpc, id: 2, method: "tools/call", params: { name: "gtm_status", arguments: {} } }))
+    .result.content[0].text.sharedEvidence;
 }
 
 const allowPublicRead = () => true;
@@ -334,6 +350,10 @@ it("keeps the current live page authoritative across document imports, withdrawa
     reply(200, "<p>" + claim + "</p>");
     const [page] = await workspace.research(id, read);
     expect(page).toMatchObject({ origin: "page", usable: true, facts: [claim] });
+    const shared = assistantEvidence(workspace, id);
+    const entry = { url, observedOn: new Date(page.at).toISOString().slice(0, 10), claim, reviewer: "Owner", note: "Share claim with assistant" };
+    workspace.run(id, "attest", entry);
+    expect(shared()).toBe(1);
     const [document] = await workspace.research(id, pasted);
     expect(document.usable).toBe(true);
     await workspace.research(id, { ...pasted, url: url + "/notes" });
@@ -353,10 +373,16 @@ it("keeps the current live page authoritative across document imports, withdrawa
     await workspace.research(id, { url, html: "<p>" + claim + "</p>" });
     expect(company()).toMatchObject({ decision: "gap", matchedTerms: [] });
     expect(workspace.run(id, "plan")).toContainEqual(expect.objectContaining({ id: "evidence", status: "blocked" }));
+    expect(shared()).toBe(0);
+    workspace.run(id, "attest", entry);
+    expect(shared()).toBe(1);
+    expect(workspace.run(id, "plan")).toContainEqual(expect.objectContaining({ id: "evidence", status: "ready",
+      provenance: [expect.objectContaining({ origin: "attested", supported: true })] }));
     reply(503);
     reply(200, "<p>" + claim + "</p>");
     await workspace.research(id, { ...read, urls: [url, url + "?utm_source=guide"] });
     expect(company()).toMatchObject({ decision: "refresh", observations: [{ origin: "page", status: "unavailable" }] });
+    expect(shared()).toBe(0);
     expect(visibility(workspace, id)).toMatchObject({ queries: [{ page: { status: "unavailable", topicCovered: null,
       evidence: { error: "Page unavailable (HTTP 503)." } } }] });
     reply(200, "<p>" + claim + "</p>");
@@ -395,6 +421,118 @@ const atom = '<feed xmlns="http://www.w3.org/2005/Atom"><title>Weekly</title><li
   '<updated>2025-01-06T12:00:00Z</updated></entry></feed>';
 const pressBrief = { id: productId, name: "Acme", url: publisherUrl, description: "Venue research", markets: ["Oregon"],
   goals: ["Review venues"], audience: "Owners", channels: ["research"] };
+
+// spec/engine/index.md, "Story: Prepare a paced campaign from sourced agent work"
+// spec/engine/index.md, "Story: Coordinate parallel agents"
+it("holds earlier supplied and shared claims across campaign and assistant review until an authoritative recheck", async () => {
+  const w = new Workspace(":memory:", true, browser);
+  try {
+    const { brief, consent, run, selection } = setupReview(w);
+    const read = (fact: string) => w.research(brief.id, { url: consent.url, html: "<p>" + fact + "</p>" });
+    const review = () => run("chat-review", selection);
+    const campaign = () => run("campaign-preview", selection.input);
+    await read(consent.claim);
+    expect(campaign()).toMatchObject({ preview: selection.preview });
+    expect(review()).toMatchObject({ status: "private" });
+    const [partial] = await read("Audio walks are under revision.");
+    expect(partial.usable).toBe(true);
+    expect(() => campaign()).toThrow("current sourced report");
+    expect(() => review()).toThrow(/eligibility/);
+    expect(w.tables(brief.id).actions.list()).toEqual([]);
+    const [verified] = await read(consent.claim);
+    expect(verified.at).toBe(partial.at);
+    expect(campaign()).toMatchObject({ preview: selection.preview });
+    expect(review()).toMatchObject({ status: "private" });
+    expect(network.lookup).not.toHaveBeenCalled();
+  } finally { w.close(); }
+}, 90_000);
+
+// spec/engine/index.md, "Story: Coordinate parallel agents"
+it("orders fresh independent attestations after a withdrawal on a frozen clock and retains unrelated evidence", async () => {
+  const w = new Workspace(":memory:", true, browser);
+  try {
+    w.create({ brief: pressBrief });
+    const run = (command: string, value: unknown = {}) => w.run(productId, command, value);
+    run("advance", { milliseconds: 0 });
+    const url = publisherUrl + "launch";
+    const claim = "Guided visits are open.";
+    const observedOn = new Date(w.now()).toISOString().slice(0, 10);
+    const entry = { url, claim, observedOn, reviewer: "Owner", note: "Share claim with assistant" };
+    const read = (fact: string) => w.research(productId, { url, html: "<p>" + fact + "</p>" });
+    const shared = assistantEvidence(w, productId);
+    await read(claim);
+    run("attest", entry);
+    run("attest", { ...entry, url: url + "#pilot" });
+    run("attest", { ...entry, claim: "The office opens on Monday." });
+    run("attest", { ...entry, url: publisherUrl + "independent" });
+    expect(shared()).toBe(4);
+    const [removed] = await read("A new schedule is due.");
+    expect(shared()).toBe(2);
+    expect(run("attest", entry)).toMatchObject({ at: removed.at });
+    expect(shared()).toBe(3);
+    await read("A new schedule is due.");
+    expect(shared()).toBe(3);
+    await read(claim);
+    expect(shared()).toBe(4);
+    await read("A new schedule is due.");
+    expect(shared()).toBe(2);
+  } finally { w.close(); }
+}, 90_000);
+
+it("holds a usable legacy page until a new public request records matching provenance", async () => {
+  const w = new Workspace(":memory:", true, browser);
+  try {
+    w.create({ brief: pressBrief });
+    const tables = w.tables(productId);
+    const url = publisherUrl + "legacy";
+    const fact = "Historical pilot offer.";
+    const at = w.now() - 86_400_000;
+    const legacy = { ...empty, at, url, facts: [fact], origin: "page" as const, usable: true };
+    w.store.transaction(() => {
+      tables.captures.put(fingerprint(legacy), legacy, at, "legacy capture");
+      tables.research.put(fingerprint(url), legacy, at, "legacy observation");
+    });
+    const review = () => w.run(productId, "research-review", { url });
+    expect(review()).toMatchObject({ blocked: true, sources: [{ status: "unverified", activeClaims: [],
+      history: [{ available: false, requestedUrl: null, finalUrl: null }] }] });
+    const assignment = w.claim(productId, { taskId: "evidence", agent: "researcher" });
+    expect(assignment.prompt).not.toContain(fact);
+    network.lookup.mockResolvedValue([{ address }]);
+    reply(200, "<p>" + fact + "</p>");
+    const [fresh] = await w.research(productId, { intent: "public-read", urls: [url] });
+    expect(review()).toMatchObject({ blocked: false, sources: [{ status: "current", requestedUrl: url, finalUrl: url,
+      activeClaims: [{ text: fact }], history: [{ available: false }, { available: true }] }] });
+    const submit = (task: typeof assignment, when: number) => w.run(productId, "report", {
+      taskId: task.taskId, token: task.token, report: { status: "ready", nextStep: "Review.", gaps: [],
+        sources: [{ id: "page", claim: fact, url, observedOn: new Date(when).toISOString().slice(0, 10) }],
+        deliverables: task.deliverables.map(name => ({ name, content: fact, sourceIds: ["page"] })) },
+    });
+    expect(submit(assignment, at)).toMatchObject({ report: { status: "blocked" } });
+    const renewed = w.claim(productId, { taskId: "evidence", agent: "researcher" });
+    expect(renewed.prompt).toContain(fact);
+    expect(submit(renewed, fresh.at)).toMatchObject({ report: { status: "ready" } });
+  } finally { w.close(); }
+}, 90_000);
+
+it("withholds relative queries in current and historical claims while preserving the original digest", async () => {
+  const w = new Workspace(":memory:", true, browser);
+  try {
+    w.create({ brief: pressBrief });
+    const url = publisherUrl + "guide?ref=not-displayed";
+    const hidden = "View /tour?session=sample";
+    const encoded = "Continue ../offers%3Fcode=private";
+    const safe = "Can I visit?";
+    await w.research(productId, { url, html: "<p>" + hidden + "</p><p>" + encoded + "</p><p>" + safe + "</p>" });
+    const review = () => w.run(productId, "research-review", { url });
+    const withheld = [hidden, encoded].map(value => ({ digest: fingerprint(value), text: null }));
+    const first = review();
+    expect(first).toMatchObject({ sources: [{ url: publisherUrl + "guide", activeClaims: [...withheld, { text: safe }] }] });
+    await w.research(productId, { url, html: "<p>" + safe + "</p>" });
+    const latest = review();
+    expect(latest).toMatchObject({ sources: [{ history: [{ addedClaims: [...withheld, { text: safe }] }, { removedClaims: withheld }] }] });
+    expect(JSON.stringify([first, latest])).not.toMatch(/session|sample|code=|not-displayed|private/iu);
+  } finally { w.close(); }
+}, 90_000);
 
 // spec/engine/index.md, "Story: Freeze operations and separate product accounts"
 it("stops before the first GET, the next redirect and the next batch lookup without committing a partial refresh", async () => {
@@ -447,6 +585,23 @@ it("stops before the first GET, the next redirect and the next batch lookup with
       operationsPaused: true, blocked: false, sources: [{ url: first, origin: "document", activeClaims: [{ text: "Existing observation" }] }],
     });
     expect(w.store.verify()).toEqual(audit);
+    resume();
+    const unlock = () => operator.run(productId, "unlock", { reason: "Ready", reviewer: "Owner" });
+    for (const interrupt of [() => { pause(); resume(); }, () => { lock(); unlock(); }]) {
+      const attempts = network.get.mock.calls.length;
+      const lookups = network.lookup.mock.calls.length;
+      reply(200, "<p>Withdrawn request</p>", {}, interrupt);
+      await expect(w.research(productId, read)).rejects.toThrow(/paused/);
+      expect(network.lookup).toHaveBeenCalledTimes(lookups + 1);
+      expect(network.get).toHaveBeenCalledTimes(attempts + 1);
+      expect(browser.inspections - inspected).toBe(1);
+      expect(tables.research.list()).toEqual([saved]);
+      expect(tables.captures.list()).toEqual([saved]);
+    }
+    w.create({ brief: { ...pressBrief, id: "other" } });
+    reply(200, "<p>Fresh scope</p>", {}, () => { operator.run("other", "pause", { reason: "Unrelated" }); });
+    expect(await w.research(productId, { ...read, urls: [first] })).toMatchObject([{ facts: ["Fresh scope"] }]);
+    expect(tables.captures.list()).toHaveLength(2);
   } finally {
     operator.close();
     w.close();
@@ -484,6 +639,13 @@ it("rechecks permission for discovery hops and rejects a superseded research bat
     expect(browser.inspections - inspected).toBe(1);
     expect(w.tables(productId).captures.list()).toEqual([]);
     expect(w.tables(productId).research.list()).toEqual([]);
+    reply(302, "", { location: "/never" }, () => {
+      w.run(productId, "pause", { reason: "Stop discovery" });
+      w.run(productId, "resume", { reason: "Another operation may begin" });
+    });
+    await expect(discovery(w, productId, { url, intent })).rejects.toThrow(/paused/);
+    expect(network.get).toHaveBeenCalledTimes(5);
+    expect(browser.inspections - inspected).toBe(1);
   } finally { w.close(); }
 }, 90_000);
 
@@ -751,6 +913,12 @@ it("refuses unreviewed or unsafe feeds before a request and discards changed, re
     await expect(pending).rejects.toThrow("paused");
     expect(network.get).toHaveBeenCalledTimes(calls);
     w.run(productId, "resume", { reason: "Reviewed" });
+    reply(200, rss, feedType, () => {
+      w.run(productId, "lockdown", { reason: "Freeze the feed", reviewer: "Owner" });
+      w.run(productId, "unlock", { reason: "Reviewed", reviewer: "Owner" });
+    });
+    await expect(pressWatch(w, productId, press, feed)).rejects.toThrow(/paused/);
+    expect(await pressWatch(w, productId, {}, feed)).toMatchObject({ rows: [], history: [] });
     reply(200, rss, feedType, () => {
       const amendment = { brief: { ...pressBrief, audience: "Museums" }, reason: "Change audience" };
       const { preview } = S.decodeUnknownSync(S.Struct({ preview: S.String }))(w.run(productId, "brief-review", amendment));

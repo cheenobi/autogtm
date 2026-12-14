@@ -362,12 +362,13 @@ export async function companyScout(w: Workspace, productId: string, value: unkno
   requireThat(parsed._tag === "Some", "Supply one directory URL, a segment, goal, markets, titles and either HTML or public-read intent");
   const input = parsed.value;
   const tables = w.tables(productId);
+  const { uninterrupted } = tables.researchCheckpoint();
   const product = tables.products.get(productId);
   const filter = filters(input, product);
   const url = direct(input.url, false);
   requireThat(url && url.href === input.url, "Use a direct public HTTPS directory URL without credentials, parameters or fragments");
   const permitted = () => scoutSource("html" in input, "intent" in input, !active(tables, productId),
-    tables.products.get(productId).version === product.version, suppressed(tables, url)
+    tables.products.get(productId).version === product.version && uninterrupted(), suppressed(tables, url)
       || excluded(tables, productId, { name: url.hostname, company: url.hostname, domain: url.hostname, profiles: {} }));
   requireThat(permitted(), "Directory research paused, excluded or brief changed");
   const { html, robots, origin, page } = await research.withResearchBrowser(async browser => {
