@@ -18,6 +18,7 @@
     "qa:offline": "node emulators/offline.mjs",
     "qa:examples": "node emulators/offline.mjs --examples",
     "qa:pages": "node emulators/offline.mjs --pages",
+    "qa:pack": "node emulators/offline.mjs --pack",
     "qa:sites": "node emulators/lab.mjs",
     "qa:report": "node emulators/report.mjs",
     "qa:plan": "node emulators/coverage.mjs",

@@ -10,13 +10,15 @@ if (process.argv.length > 3) throw new Error("Usage: pnpm qa:offline [scenario.j
 const root = fileURLToPath(new URL("../", import.meta.url));
 const home = mkdtempSync(join(tmpdir(), "autogtm-offline-"));
 const full = process.argv[2] === "--full";
-const archive = process.argv[2] === "--pages";
+const pack = process.argv[2] === "--pack";
+const archive = pack || process.argv[2] === "--pages";
 const program = process.argv[2] === "--examples" ? [process.execPath, join(root, "emulators/traffic.mjs"), "--examples"] :
   !archive && !full && process.argv[2] ? [process.execPath, join(root, "emulators/scenario.mjs"), resolve(process.argv[2])] :
   [process.execPath, join(root, "node_modules/vitest/vitest.mjs"), "run", ...(archive ? ["test/lab.test.ts"] : []), "--maxWorkers", "1", "--reporter", "verbose"];
 const browserCache = chromium.executablePath().split(/[/\\]chromium-\d+[/\\]/)[0];
 const env = {
   ...(archive ? { AUTOGTM_QA_PAGES: "1" } : {}),
+  ...(pack ? { AUTOGTM_QA_PACK: "1" } : {}),
   HOME: home, TMPDIR: home, CI: "true", LANG: "C.UTF-8", TZ: "UTC",
   PATH: [dirname(process.execPath), join(root, "node_modules/.bin"), "/usr/local/bin", "/opt/homebrew/bin", "/usr/bin", "/bin"].join(":"),
   PLAYWRIGHT_BROWSERS_PATH: process.env.PLAYWRIGHT_BROWSERS_PATH || browserCache,
@@ -25,7 +27,7 @@ function run(args) {
   const result = spawnSync(args[0], args.slice(1), { cwd: join(root, "packages/engine"), env, stdio: archive ? ["ignore", 2, 2] : "inherit" });
   if (result.error) throw result.error;
   process.exitCode = result.status ?? 1;
-  if (archive && result.status === 0) process.stdout.write(readFileSync(join(home, "browser-pages.html")));
+  if (archive && result.status === 0) process.stdout.write(readFileSync(join(home, pack ? "inspection.html" : "browser-pages.html")));
 }
 
 try {
