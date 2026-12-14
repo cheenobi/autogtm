@@ -4,16 +4,16 @@ import { readFileSync } from "node:fs";
 import { gzipSync } from "node:zlib";
 import type { APIRequestContext } from "playwright";
 import type { LabDocument } from "../src/lab.ts";
-import { grace, landings, launchSites, sites } from "../src/lab-catalog.ts";
+import { feeds, landings, launchSites, sites } from "../src/lab-catalog.ts";
 import { graceDetails } from "../src/lab-grace-pages.ts";
-import { sourceDetails } from "../../../emulators/.shared/gtm/web/lab-reference.ts";
+import { sourceDetails } from "../src/lab-reference.ts";
 
 const template = readFileSync(new URL("../../../prototype/pages.html", import.meta.url), "utf8");
 const digest = (bytes: string | Buffer) => createHash("sha256").update(bytes).digest("hex");
 const scope = new Map([...launchSites, ...sites]);
 type Snapshot = LabDocument & { site: string; sha256: string };
 function provenance(id: string) {
-  if (grace.has(id)) return "Grace feed data and adapted selectors";
+  if (feeds.has(id)) return "Grace feed data and adapted selectors";
   if (landings.has(id)) return landings.get(id)?.provenance;
   if (sites.get(id)?.section === "Mail" || ["events", "community", "linkedin", "x"].includes(id)) return "The Network fixture patterns with synthetic content";
   if (["greenhouse", "lever", "ashby"].includes(id)) return "Anonymous API shape with fictional jobs";

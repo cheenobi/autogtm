@@ -319,7 +319,7 @@ async function pageReels(call) {
   const graph = (path, form, status = 200) => call("/v27.0/" + path, {
     as: "page-reels", body: form && new URLSearchParams(form), status,
   });
-  const instance = async () => (await call("/health", {format: "headers"}))["x-autogtm-instance"];
+  const instance = async () => (await call("/health", {format: "headers"}))["x-emulator-instance"];
   const first = await instance();
   requireThat(first?.length === 1 && /^[a-f0-9]{32}$/.test(first[0]), "Page Reels instance");
   const page = await graph("me?fields=id,category");
@@ -404,7 +404,7 @@ async function check(name, probe, entry) {
         for (const key of fields) if (!(key in value)) report.omittedFields.push(resource + "." + key);
       };
       const health = await call("/health");
-      const identity = {marketing: "autogtm-rehearsal", pinterest: "pins"}[name] ?? name;
+      const identity = {marketing: "gtm-rehearsal", pinterest: "pins"}[name] ?? name;
       requireThat(health.service === identity, "service identity");
       const protectedRoute = {
         mail: "/gmail/v1/users/me/profile", community: "/youtube/v3/commentThreads", social: "/2/users/me",

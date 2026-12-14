@@ -6,10 +6,10 @@ import { day } from "./contacts.ts";
 import { distributionPlan } from "./distribution-check.ts";
 import { experimentPlan, experimentSample } from "./experiment.ts";
 import { interfaces } from "./interfaces.ts";
-import { sites, grace, landings, launchSites, publicElements, referenceFor, type Site } from "./lab-catalog.ts";
+import { sites, feeds, landings, launchSites, publicElements, referenceFor, type Site } from "./lab-catalog.ts";
 import { conversationRoutes } from "../../../emulators/.shared/gtm/web/lab-conversations.ts";
 import { graceDetails } from "./lab-grace-pages.ts";
-import { sourceDetails } from "../../../emulators/.shared/gtm/web/lab-reference.ts";
+import { sourceDetails } from "./lab-reference.ts";
 import { launchFixture } from "./launch-demo.ts";
 import { requireThat } from "./ledger.ts";
 import { accountInput, amount, brief, limits, defaults } from "./records.ts";
@@ -34,7 +34,8 @@ const exchange = S.Struct({
   location: S.Boolean, headers: S.Array(S.String),
   outcome: S.optionalKey(S.Literals(["rejected", "takeover", "uncertain"])),
 });
-const baseline = read("emulators/.shared/gtm/fixtures/traffic", S.Struct({ records: S.Array(exchange) })).records;
+const baseline = ["emulators/.shared/gtm/fixtures/traffic", "emulators/app-traffic"]
+  .flatMap(name => read(name, S.Struct({ records: S.Array(exchange) })).records);
 const failures = read("emulators/.shared/gtm/fixtures/traffic-failures", S.Struct({
   probes: S.Array(S.Struct({ service: S.NonEmptyString, scenario: S.NonEmptyString })), records: S.Array(exchange),
 }));
@@ -162,7 +163,7 @@ export function coverage(products: readonly (typeof input.Type)[] = launches) {
       assignment: site.title, deliverables: site.deliverables, metrics: site.metrics,
       role: output[site.id]?.role, work: output[site.id]?.work, hold: output[site.id]?.hold, api,
       publicReference: referenceFor(site), conversation: conversationRoutes(site),
-      graceArticles: grace.get(site.id)?.length ?? 0, graceLayout: graceDetails(site.id), exchanges: exchanges.length,
+      graceArticles: feeds.get(site.id)?.length ?? 0, graceLayout: graceDetails(site.id), exchanges: exchanges.length,
       responseEvidence: api.includes("boards") ? "anonymous GET shape" : "synthetic",
       liveWebsiteVerified: false,
     };

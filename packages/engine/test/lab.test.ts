@@ -1087,7 +1087,7 @@ test.each(feeds)("uses signed-in Grace %s layouts and shares approved changes wi
   async (id, frame, caption, comments, field) => {
     await visit(async page => {
       await enter(page, id);
-      const root = lab.origin + "/" + id + "/grace";
+      const root = lab.origin + "/" + id + "/views";
       await follow(page, "Open Grace layout");
       expect(page.url()).toBe(root);
       const tools = page.getByRole("navigation", { name: "Grace fixture" });
@@ -1226,8 +1226,8 @@ test.each(feeds)("uses signed-in Grace %s layouts and shares approved changes wi
 const conversationSites = [
   ["linkedin", "Open professional network", "People", "Messaging", "Professional feed"],
   ["x", "Open X search", "Builders", "Messaging", "X Search & Builders"],
-  ["github", "Open repository discussions", "Contributors", "Notifications", "studio / alpha · Discussions"],
-  ["discord", "Open build room", "Members", "Direct Messages", "Alpha · #build-room"],
+  ["github", "Open repository discussions", "Contributors", "Notifications", "studio / launch · Discussions"],
+  ["discord", "Open build room", "Members", "Direct Messages", "Launch · #build-room"],
 ] as const;
 
 test.each(conversationSites)("keeps %s conversations consistent with reviewed posts, the inbox and suppression", { timeout: 120000 },

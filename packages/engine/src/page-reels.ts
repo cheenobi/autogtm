@@ -194,7 +194,7 @@ function connection(token:string, local?:string) {
     });
     const res = await (write ? SocialFlight.write(local,write.flight,send) : send());
     if (local) {
-      const value = res.headers["x-autogtm-instance"];
+      const value = res.headers["x-emulator-instance"];
       if (typeof value !== "string" || !/^[a-f0-9]{32}$/.test(value)) {
         res.destroy();
         throw new Error("Missing rehearsal identity");

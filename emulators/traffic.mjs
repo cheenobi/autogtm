@@ -30,6 +30,8 @@ if (!import.meta.main || process.argv.length > 3 || ![undefined, "--write", "--e
   throw new Error("Usage: pnpm qa:contracts [--write]");
 }
 const reference = new URL("./.shared/gtm/fixtures/traffic.json", import.meta.url);
+const application = new URL("./app-traffic.json", import.meta.url);
+const owned = row => row.service === "assistant" || row.service === "analytics";
 const sample = name => JSON.parse(readFileSync(new URL("../examples/launch/" + name + ".json", import.meta.url), "utf8"));
 const extension = new URL("./.shared/gtm/fixtures/traffic-failures.json", import.meta.url);
 const probes = [];
@@ -142,7 +144,7 @@ async function observe(service, create) {
       });
       const rewrite = value => value.replaceAll(target.origin, origin);
       const headers = { "cache-control": "no-store" };
-      for (const key of ["content-type", "x-autogtm-instance", "x-restli-id"]) {
+      for (const key of ["content-type", "x-emulator-instance", "x-restli-id"]) {
         if (response.headers[key]) headers[key] = response.headers[key];
       }
       if (response.headers.location) {
@@ -419,8 +421,12 @@ try {
   const baseline = records.length;
   await failures();
   const document = {
-    scope: "Synthetic loopback traces of AutoGTM clients. No provider compatibility claim. Values and credentials omitted.",
-    records: records.slice(0, baseline),
+    scope: "Synthetic loopback traces of example clients. No provider compatibility claim. Values and credentials omitted.",
+    records: records.slice(0, baseline).filter(row => !owned(row)),
+  };
+  const endpoints = {
+    scope: "Synthetic loopback traces of the AutoGTM assistant and analytics endpoints. Values and credentials omitted.",
+    records: records.slice(0, baseline).filter(owned),
   };
   const additional = {
     scope: "Direct fixture probes from the baseline and additional client failure cases. Outcomes apply to the complete transaction.",
@@ -429,12 +435,14 @@ try {
   if (process.argv[2] === "--write") {
     const output = join(import.meta.dirname, "..", ".cache", "gtm");
     saveJsonAtomic(join(output, "traffic.json"), document);
+    saveJsonAtomic(join(output, "app-traffic.json"), endpoints);
     saveJsonAtomic(join(output, "traffic-failures.json"), additional);
     process.stderr.write("Saved candidate HTTP examples to " + output + "\n");
   }
-  const expected = JSON.parse(readFileSync(reference, "utf8"));
-  assert.equal(baseline, expected.records.length);
-  for (const [index, row] of document.records.entries()) assert.deepEqual(row, expected.records[index]);
+  const expected = [reference, application].flatMap(url => JSON.parse(readFileSync(url, "utf8")).records);
+  const observed = [...document.records, ...endpoints.records];
+  assert.equal(baseline, expected.length);
+  for (const [index, row] of observed.entries()) assert.deepEqual(row, expected[index]);
   const extra = JSON.parse(readFileSync(extension, "utf8"));
   assert.deepEqual(extra.probes, probes);
   assert.equal(extra.records.length, additional.records.length);

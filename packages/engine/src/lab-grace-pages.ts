@@ -17,11 +17,13 @@ const views = S.Struct({
     key: text, path: text, label: text, html: text, hash: sha, tags: S.Record(text, S.Int),
   })),
 });
+const raw = readFileSync(new URL("../../../emulators/.shared/gtm/web/social-views.json", import.meta.url), "utf8");
 const source = S.decodeUnknownSync(S.Struct({
-  revision: text, inputs: sha, products: S.Struct({ instagram: views, facebook: views, youtube: views }),
+  products: S.Struct({ instagram: views, facebook: views, youtube: views }),
   assets: S.Record(sha, S.String.check(S.isPattern(/^data:image\/svg\+xml[^<>"'\s]+$/))),
-}))(JSON.parse(readFileSync(new URL("../../../emulators/.shared/gtm/web/grace-views.json", import.meta.url), "utf8")));
+}))(JSON.parse(raw));
 const digest = (value: string) => createHash("sha256").update(value).digest("hex");
+const revision = digest(raw);
 const bind = `data-story="${html(labStory)}" data-quint="labCommit"`;
 
 function product(id: string) {
@@ -32,8 +34,8 @@ function product(id: string) {
 export function graceDetails(id: string) {
   const site = product(id);
   if (site) return {
-    evidence: "Signed-in Grace fixture with fictional records", revision: source.revision, hash: source.inputs,
-    path: "/" + id + "/grace", date: "Grace " + source.revision.slice(0, 8),
+    evidence: "Signed-in Grace fixture with fictional records", revision, hash: revision,
+    path: "/" + id + "/views", date: "Grace " + revision.slice(0, 8),
     pages: site.pages.map(item => ({
       view: item.key, path: item.path, heading: item.label, observedTags: item.tags, sha256: item.hash,
     })),
@@ -42,7 +44,7 @@ export function graceDetails(id: string) {
 
 export function graceLink(site: Site) {
   if (!product(site.id)) return "";
-  return `<p><a class="pill" href="/${site.id}/grace" ${bind}>Open Grace layout</a></p>`;
+  return `<p><a class="pill" href="/${site.id}/views" ${bind}>Open Grace layout</a></p>`;
 }
 
 function controls(site: Site, key: string) {
@@ -50,7 +52,7 @@ function controls(site: Site, key: string) {
   return `<nav id="grace-tools" aria-label="Grace fixture" ${bind}>
     <strong>Grace</strong>
     <span role="img" aria-label="Fictional data" title="Fictional data"><svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 3h6 M10 3v7L4 19q-1 2 1.5 2h13q2.5 0 1.5-2l-6-9V3 M7 15h10"/></svg></span>
-    <a href="${root}grace" ${bind}>Feed</a>
+    <a href="${root}views" ${bind}>Feed</a>
     <a href="${root}compose/post" ${bind}>Create post</a>
     <a href="${root}${inboxFor(site)}" ${bind}>Inbox</a>
     <a href="${root}saved" ${bind}>Saved</a>
@@ -65,7 +67,7 @@ export function gracePage(site: Site, articles: readonly Article[], entries: Ent
   const key = query.get("view") ?? "home";
   const row = catalog.pages.find(page => page.key === key);
   requireThat(row && digest(row.html) === row.hash && digest(catalog.style) === catalog.styleHash && !/url\(|@import|<\/style/i.test(catalog.style), "Missing Grace layout");
-  requireThat(!/<(?:script|iframe|object|embed|base|style|link)\b|\s(?:srcset|formaction|on\w+)=|\bsrc="(?!__grace_svg_)|\s(?:href|action)="(?!\/(?!\/)|#)/i.test(row.html),
+  requireThat(!/<(?:script|iframe|object|embed|base|style|link)\b|\s(?:srcset|formaction|on\w+)=|\bsrc="(?!__view_svg_)|\s(?:href|action)="(?!\/(?!\/)|#)/i.test(row.html),
     "Keep Grace navigation local");
   const style = `<meta name="robots" content="noindex,nofollow">
     <style>${catalog.style}
@@ -145,11 +147,11 @@ export function gracePage(site: Site, articles: readonly Article[], entries: Ent
       body{padding-bottom:115px!important}#grace-tools{gap:6px 12px;bottom:0;font-size:12px}
       #grace-tools strong{width:100%;text-align:center}#grace-tools span{font-size:11px}}
     </style>`;
-  const shell = row.html.replaceAll('data-grace-bind=""', () => bind)
+  const shell = row.html.replaceAll('data-view-bind=""', () => bind)
     .replace("</head>", () => style + "</head>")
     .replace("<body ", () => `<body data-reference="${row.hash}" ${bind} `)
     .replace("</body>", () => controls(site, row.key) + "</body>");
-  return shell.replace(/__grace_(\w+?)_([a-f0-9]+)__/g, (_, kind: string, value: string) => {
+  return shell.replace(/__view_(\w+?)_([a-f0-9]+)__/g, (_, kind: string, value: string) => {
     if (kind === "svg") {
       const image = source.assets[value];
       requireThat(image && digest(image) === value, "Unknown fixture image");

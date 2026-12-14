@@ -5,7 +5,7 @@
     "lab": {
       "minimum": "Public directory and report, isolated fixture identity and refused credential input.",
       "localOnly": "Synthetic profiles, consent, messages, charges and launch results. No live access or parity claim.",
-      "sources": ["spec/engine/index.md", "emulators/.shared/gtm/fixtures/launch-pages.json", "emulators/.shared/gtm/web/grace.json", "emulators/.shared/gtm/web/public-elements.json", "emulators/.shared/gtm/fixtures/traffic.json"]
+      "sources": ["spec/engine/index.md", "resources/lab/launch-pages.json", "emulators/.shared/gtm/web/social-feeds.json", "emulators/.shared/gtm/web/public-elements.json", "emulators/.shared/gtm/fixtures/traffic.json"]
     },
     "boards": {
       "minimum": "Greenhouse, Lever and Ashby public job lists, nonempty titles, stored JSON shapes, Lever pagination.",

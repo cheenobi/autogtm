@@ -67,7 +67,7 @@ export async function rehearsalIdentity(transport: SocialTransport) {
   const origin = rehearsal(transport);
   if (!origin) throw new Error("Expected a loopback service");
   const response = await fetch(origin + "/health", { redirect:"error", signal:AbortSignal.timeout(5000) });
-  const instance = response.headers.get("x-autogtm-instance");
+  const instance = response.headers.get("x-emulator-instance");
   await response.body?.cancel();
   if (!response.ok || !instance || !/^[a-f0-9]{32}$/.test(instance)) throw new Error("Cannot verify rehearsal service");
   return [origin, instance];

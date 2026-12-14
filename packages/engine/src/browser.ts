@@ -101,7 +101,7 @@ async function restrict(context: BrowserContext, origin: string) {
 
 async function press(page: Page, label: string) {
   const button = page.getByRole("button", { name: label, exact: true });
-  if (await button.getAttribute("data-story") !== story || await button.getAttribute("data-quint") !== "rehearse") {
+  if (await button.getAttribute("data-story") !== story || await button.getAttribute("data-quint") !== "participate") {
     throw new Error("Unexpected rehearsal control");
   }
   const url = page.url();
@@ -203,7 +203,7 @@ export async function openRehearsal(options: Options = {}) {
     };
     await onPage(async page => {
       const response = await page.goto(origin + "/health");
-      if (!response?.ok() || (await page.locator("body").innerText()).trim() !== '{"service":"autogtm-rehearsal","version":1}') {
+      if (!response?.ok() || (await page.locator("body").innerText()).trim() !== '{"service":"gtm-rehearsal","version":1}') {
         throw new Error("Expected an AutoGTM rehearsal service");
       }
     });

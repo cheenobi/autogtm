@@ -5,7 +5,7 @@ import { createServer, type IncomingMessage, type ServerResponse } from "node:ht
 import { labAccess, labCommit } from "../gen/engine.ts";
 import type { Attachment } from "./lab-media.ts";
 import { scenarios } from "./browser-surfaces.ts";
-import { grace, inboxFor, launchSites, sites, type Article, type Operation, type Site } from "./lab-catalog.ts";
+import { feeds, inboxFor, launchSites, ownBindings, sites, type Article, type Operation, type Site } from "./lab-catalog.ts";
 import {
   accessPage, charged, composePage, directory, documentPage, feedPage, inboxPage,
   landingPage, launchCompose, paid, resultPage, reviewPage, workspacePage,
@@ -15,7 +15,7 @@ import { activeVersion, detailPath, reaction, selected } from "./lab-feed.ts";
 import { goalFor, launchCopy } from "./lab-launch.ts";
 import { conversationLink, conversationPage, conversationReview } from "../../../emulators/.shared/gtm/web/lab-conversations.ts";
 import { graceLink, gracePage } from "./lab-grace-pages.ts";
-import { referencePage } from "../../../emulators/.shared/gtm/web/lab-reference.ts";
+import { referencePage } from "./lab-reference.ts";
 import { reportPage, reportScript } from "./lab-report.ts";
 import { startLabServices, type Entry, type LabServices, type Packet, type Result } from "./lab-services.ts";
 import { requireThat } from "./ledger.ts";
@@ -322,8 +322,8 @@ async function serve(req: IncomingMessage, res: ServerResponse, services: LabSer
     }
     if (site.section === "Launch" && route === "reference") return respond(referencePage(site.id, url.searchParams));
     if (site.section === "Launch" && route === site.home) return respond(landingPage(site, url.searchParams));
-    if (route === "grace") {
-      check(grace.has(site.id));
+    if (route === "views") {
+      check(feeds.has(site.id));
       state.articles ??= await services.articles(site);
       const clip = site.id === "youtube" && /^watch-\d$/.test(url.searchParams.get("view") ?? "")
         ? await services.media.attachment(site.id, "post") : undefined;
@@ -375,7 +375,8 @@ export async function startLab(port = 0) {
     return () => observers.delete(listener);
   };
   const server = createServer({ requestTimeout: 10000, headersTimeout: 5000 }, (req, res) => {
-    const respond: Respond = (html, status = 200, script) => {
+    const respond: Respond = (shared, status = 200, script) => {
+      const html = ownBindings(shared);
       const path = req.url;
       if (observers.size && path && req.headers["sec-fetch-dest"] === "document") {
         res.once("finish", () => {
