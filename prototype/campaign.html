@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'none'; style-src 'sha256-VuuMRRdpoB3nIZS7/NZ+5ZgWBSbczWAaKllmlBhcXac='; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'none'; style-src 'sha256-kFcCFMNQtkzAVVMv1NNdMSgKZlk5V17EWQay6e/OIzQ='; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="format-detection" content="telephone=no,email=no,address=no">
 <meta name="viewport" content="width=device-width,initial-scale=1">
@@ -126,6 +126,8 @@ td b { font-weight: 610 }
 .measure .bar { width: clamp(3rem, 8cqi, 6rem); background: var(--accent) }
 .measure b { width: 3ch; min-width: fit-content }
 #video .measure b { width: 7ch }
+.receipt { display: block; color: var(--quiet); font-size: .8125rem; margin-top: .25rem }
+#actions tr > :last-child { width: 23% }
 #channels tr > :nth-child(n+2), #video tr > :nth-child(n+3) { text-align: right }
 #channels tr > :not(:first-child, :last-child) { padding-inline: .35rem }
 #pipeline tr > :last-child { width: 34% }
@@ -197,6 +199,7 @@ footer { justify-content: space-between; padding-block: 1.25rem 2rem }
   :is(#channels, #video, #pipeline, #actions, #audiences, #analytics) thead { position: absolute; clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden }
   :is(#channels, #video, #pipeline, #actions, #audiences, #analytics) tbody tr { display: grid; grid-template-columns: 1fr 1fr; gap: .875rem .5rem; padding: 1rem var(--gutter); border-top: 1px solid var(--border) }
   #channels tbody tr { grid-template-columns: repeat(3, 1fr) }
+  #actions tr > :last-child { width: auto; grid-column: 1 / -1 }
   :is(#channels, #video, #pipeline, #actions, #audiences, #analytics) tbody tr td:nth-child(n) { padding: 0; border: 0; text-align: left; width: auto; background: none }
   :is(#channels, #video, #pipeline, #actions, #audiences, #analytics) td:first-child, #pipeline td:last-child { grid-column: 1 / -1 }
   :is(#channels, #video, #pipeline, #actions, #audiences, #analytics) .field { display: block; margin-bottom: .15rem }
@@ -350,13 +353,13 @@ footer { justify-content: space-between; padding-block: 1.25rem 2rem }
 </table>
 </section>
 </div>
-<section class="panel" id="actions" aria-labelledby="actions-title">
+<section class="panel" id="actions" aria-labelledby="actions-title" data-story='spec/engine/index.md, "Story: Review one exact action before release"' data-quint="evidenceLabel">
 <h2 id="actions-title"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M13 2L3 14h8l-1 8 11-13h-9z"/></svg>Campaign actions <span class="count">3</span></h2>
 <table aria-label="Campaign actions">
-<thead><tr><th scope="col">Action</th><th scope="col">Campaign</th><th scope="col">Channel</th><th scope="col">Kind</th><th scope="col">Phase</th></tr></thead>
-<tbody><tr><td><span class="field" aria-hidden="true">Action</span><b>boost-042</b></td><td><span class="field" aria-hidden="true">Campaign</span>studio-launch</td><td><span class="field" aria-hidden="true">Channel</span>Meta Ads</td><td><span class="field" aria-hidden="true">Kind</span>ad</td><td><span class="field" aria-hidden="true">Phase</span><span class="status warn">Uncertain</span></td></tr>
-<tr><td><span class="field" aria-hidden="true">Action</span><b>tour-021</b></td><td><span class="field" aria-hidden="true">Campaign</span>studio-launch</td><td><span class="field" aria-hidden="true">Channel</span>YouTube</td><td><span class="field" aria-hidden="true">Kind</span>post</td><td><span class="field" aria-hidden="true">Phase</span><span class="status good">Confirmed</span></td></tr>
-<tr><td><span class="field" aria-hidden="true">Action</span><b>intro-103</b></td><td><span class="field" aria-hidden="true">Campaign</span>early-access</td><td><span class="field" aria-hidden="true">Channel</span>Email</td><td><span class="field" aria-hidden="true">Kind</span>message</td><td><span class="field" aria-hidden="true">Phase</span><span class="status muted">Draft</span></td></tr></tbody>
+<thead><tr><th scope="col">Action</th><th scope="col">Campaign</th><th scope="col">Channel</th><th scope="col">Kind</th><th scope="col">Phase</th><th scope="col">Route and evidence</th></tr></thead>
+<tbody><tr><td><span class="field" aria-hidden="true">Action</span><b>boost-042</b></td><td><span class="field" aria-hidden="true">Campaign</span>studio-launch</td><td><span class="field" aria-hidden="true">Channel</span>Meta Ads</td><td><span class="field" aria-hidden="true">Kind</span>ad</td><td><span class="field" aria-hidden="true">Phase</span><span class="status warn">Uncertain</span></td><td><span class="field" aria-hidden="true">Route and evidence</span><b>Local browser</b><span class="receipt">Check provider history</span></td></tr>
+<tr><td><span class="field" aria-hidden="true">Action</span><b>tour-021</b></td><td><span class="field" aria-hidden="true">Campaign</span>studio-launch</td><td><span class="field" aria-hidden="true">Channel</span>YouTube</td><td><span class="field" aria-hidden="true">Kind</span>post</td><td><span class="field" aria-hidden="true">Phase</span><span class="status good">Confirmed</span></td><td><span class="field" aria-hidden="true">Route and evidence</span><b>Emulated social post</b><span class="receipt">Emulated receipt</span></td></tr>
+<tr><td><span class="field" aria-hidden="true">Action</span><b>intro-103</b></td><td><span class="field" aria-hidden="true">Campaign</span>early-access</td><td><span class="field" aria-hidden="true">Channel</span>Email</td><td><span class="field" aria-hidden="true">Kind</span>message</td><td><span class="field" aria-hidden="true">Phase</span><span class="status muted">Draft</span></td><td><span class="field" aria-hidden="true">Route and evidence</span><b>Local browser</b><span class="receipt">Awaiting release</span></td></tr></tbody>
 </table>
 </section>
 </main>

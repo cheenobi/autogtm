@@ -32,7 +32,7 @@ const help = [
   "Simulation is the default. Live data uses a separate ledger. Output paths must be new.",
   "Try pnpm gtm demo for a complete loopback launch and a dashboard.",
   "Without a product ID",
-  "  create @examples/launch/product.json   channels   plays motion   policy-examples   policy JSON",
+  "  create @examples/launch/product.json   channels [CHANNEL]   interfaces [CHANNEL]   plays motion   policy-examples   policy JSON",
   "  create @launch.json [@target.json]   target-test @examples/targets/contribution.json [@cases.json]",
   "  plays @target.json   qualify @details.json @target.json",
   "  examples   board JSON   qualify @examples/motions/job.json   jobs @examples/motions/lever.json   social-examples",
@@ -61,6 +61,7 @@ const help = [
   "  market-map PRODUCT @examples/launch/market-map.json   video-report PRODUCT   press-watch PRODUCT @examples/launch/press-feed.json",
   "  tools PRODUCT [REVIEW_ID]   tools-http PRODUCT @SETTINGS   chat-review PRODUCT @SELECTION",
   "  assistant-offer   assistant-offers   assistant-withdraw   plan   replan   brief-review   brief-history   research   research-history   research-review   visibility   claim   report   work   attest   campaign-preview   campaign-draft   distribution",
+  "  social-triage PRODUCT [@file]    search-performance PRODUCT [JSON]",
   "  community-seed   community-pull   community-inbox   community-link   community-draft   community-release",
   "  lockdown   unlock   account   challenge   resolve   lease   pause   resume   limits   advance",
   "  contact   contacts   contact-review   roster   stop   forget   apollo-search   apollo-match   apollo-profile   apollo-reconcile   credits",
@@ -121,7 +122,13 @@ async function execute(args: string[]) {
       validateTarget(adapter);
       return playsFor(adapter);
     }
-    case "channels": return Object.fromEntries(channels.map(name => [name, channelBrief(name)]));
+    // spec/engine/index.md, "Story: Review one exact action before release"
+    case "channels": case "interfaces": {
+      requireThat(!live && !db && !out && second === undefined, "Choose at most one channel. No workspace is required.");
+      if (command === "channels" && first === undefined) return Object.fromEntries(channels.map(name => [name, channelBrief(name)]));
+      const { interfaces } = await import("./interfaces.ts");
+      return interfaces(first);
+    }
     case "examples": return motionExamples;
     case "target-test": return testTarget(json(first), second === undefined ? undefined : json(second));
     case "qualify": return inspectOpportunity(json(first), undefined, second === undefined ? undefined : parse(target, json(second)));
@@ -188,6 +195,9 @@ async function workspaceCommand(command: string, first: string | undefined, seco
       const { serveAssistant } = await import("./assistant-tools.ts");
       await serveAssistant(w,key,process.stdin,process.stdout,second);
       return;
+    }
+    if (command === "social-triage" && second !== undefined) {
+      requireThat(second.startsWith("@"), "Keep comment text private. Use @file for social-triage.");
     }
     if (command === "chat-review" && second !== undefined) {
       requireThat(second.startsWith("@") || second === "-", "Keep review details private. Use @file or stdin.");
@@ -331,6 +341,11 @@ async function workspaceCommand(command: string, first: string | undefined, seco
       case "schedule": return schedule(w,key);
       case "run-due": return await runDue(w,key,value);
       case "roster": return roster(w,key,value);
+      // spec/engine/index.md, "Story: Research markets and search visibility"
+      case "search-performance": {
+        const { searchPerformance } = await import("./search-performance.ts");
+        return searchPerformance(w, key, value);
+      }
       case "visibility": {
         const report = visibility(w,key,value);
         return out ? save(output(out,".json"),JSON.stringify(report,null,2)) : report;

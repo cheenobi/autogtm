@@ -66,6 +66,11 @@ test("launches a single reviewed pilot, reopens the sale and refuses outreach af
       expect(() => w.apollo(product).contact(buyer.profiles.apollo)).toThrow("Expired match");
       const row = tables.actions.get(actionId);
       expect(tables.actions.list()).toHaveLength(1);
+      expect(row.confirmation).toBe("sent");
+      expect(w.run(product, "status", {})).toMatchObject({
+        actions:[{ execution:{ method:"Local Gmail", proof:"Simulated Sent copy" } }],
+      });
+      expect(readFileSync(dashboard, "utf8")).toContain("Simulated Sent copy");
       expect(row.packet).toMatchObject({ kind: "message", target: buyer.profiles.email, opportunityId: "orbit-pilot",
         campaign: "induction", subject: "Your orientation outline for Orbit Tools" });
       expect(row.packet.body).toContain("Hi Avery Rowan,");
@@ -88,3 +93,39 @@ test("launches a single reviewed pilot, reopens the sale and refuses outreach af
     rmSync(folder, { recursive: true, force: true });
   }
 }, 90_000);
+
+// spec/engine/index.md, "Identify the execution route and evidence for each action"
+// spec/engine/index.md, "Story: Rehearse channel actions in the browser"
+test("explains each available interface and its evidence without opening a workspace", async () => {
+  const read = async (...args:string[]) => {
+    const {stdout} = await execute(process.execPath, [cli, ...args]);
+    const data:unknown = JSON.parse(stdout);
+    return data;
+  };
+  const guides = S.decodeUnknownSync(S.Record(S.String,S.String))(await read("channels"));
+  const catalog = await read("interfaces");
+  const entries = S.decodeUnknownSync(S.Struct({ channels:S.Array(S.Struct({
+    channel:S.String, mode:S.String, commands:S.Array(S.String), assignment:S.String,
+    localServices:S.Array(S.String), privateHandoffKinds:S.Array(S.String),
+  })) }))(catalog).channels;
+  expect(entries.map(row => row.channel)).toEqual(Object.keys(guides));
+  expect(entries.length).toBeGreaterThanOrEqual(45);
+  for (const row of entries) {
+    expect(row.assignment).toBe(guides[row.channel]);
+    expect(row.localServices).toContain("marketing");
+    if (["craigslist","hackernews"].includes(row.channel)) {
+      expect(row).toMatchObject({ mode:"research only", commands:["research"], privateHandoffKinds:[] });
+    }
+    if (row.channel.endsWith("-ads")) expect(row.commands).toEqual(["distribution","action","reconcile","ad-results"]);
+  }
+  expect(entries.filter(row => row.mode === "reviewed provider post")).toHaveLength(10);
+  expect(entries.find(row => row.channel === "linkedin")?.commands).toContain("member-share");
+  expect(entries.find(row => row.channel === "instagram")?.commands).toContain("community-pull");
+  expect(entries.find(row => row.channel === "facebook")?.localServices).toContain("page-reels");
+  expect(entries.find(row => row.channel === "email")?.commands).toContain("mail-send");
+  expect(await read("channels","tiktok")).toMatchObject({ channels:[{
+    channel:"tiktok", review:"Creator completion required", localServices:["marketing","social"],
+  }] });
+  await expect(read("channels","imaginary")).rejects.toThrow("Choose a channel");
+  await expect(read("interfaces","x","extra")).rejects.toThrow("at most one channel");
+}, 30_000);

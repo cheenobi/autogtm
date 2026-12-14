@@ -57,6 +57,10 @@ function safe<T>(reason:string, run:()=>T) {
   catch { throw new Error(reason); }
 }
 
+export function handoffKinds(channel: string) {
+  return [...(routes.get(channel)?.[1] ?? [])];
+}
+
 function publisher(packet:Action["packet"]) {
   const path = routes.get(packet.channel);
   requireThat(path && path[1].includes(packet.kind), "Use an eligible human publisher and supported action");

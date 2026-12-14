@@ -42,7 +42,8 @@ export type Dashboard = {
   })[];
   tasks: { title: string; status: string; agent?: string }[];
   pipeline: { company: string; segment: string; stage: string; nextStep: string; score: number }[];
-  actions: { id: string; channel: string; campaign: string; kind: string; phase: string }[];
+  actions: { id: string; channel: string; campaign: string; kind: string; phase: string;
+    execution?: { method: string; proof: string } }[];
   videos: { label: string; channel: string; views: number; completionBps: number | null; watchSeconds: number | null }[];
   alerts: string[];
   audiences?: {
@@ -139,7 +140,9 @@ function panel(key: keyof typeof paths, title: string, columns: string[], rows: 
 <tbody>${rows.map(row => `<tr>${row.map((cell, i) =>
     `<td><span class="field" aria-hidden="true">${columns[i]}</span>${cell}</td>`).join("")}</tr>`).join("\n")}</tbody>
 </table>`;
-  return `<section class="panel" id="${key}" aria-labelledby="${key}-title">
+  // spec/engine/index.md, "Story: Review one exact action before release"
+  const binding = key === "actions" ? ` data-story='spec/engine/index.md, "Story: Review one exact action before release"' data-quint="evidenceLabel"` : "";
+  return `<section class="panel" id="${key}" aria-labelledby="${key}-title"${binding}>
 <h2 id="${key}-title">${icon(key)}${title} <span class="count">${count(rows.length)}</span></h2>
 ${rows.length ? table : `<p class="empty">${empty}</p>`}
 </section>`;
@@ -295,8 +298,9 @@ ${panel("tasks", "Motion tasks", ["Task", "Agent", "Status"],
 ${panel("accounts", "Accounts", ["Account", "Channel", "Status"],
     accounts.map(row => [`<b>${escape(row.id)}</b>`, channelName(row.channel), status(row.status)]), "No accounts linked.")}
 </div>
-${panel("actions", "Campaign actions", ["Action", "Campaign", "Channel", "Kind", "Phase"],
-    actions.map(row => [`<b>${escape(row.id)}</b>`, escape(row.campaign), channelName(row.channel), escape(row.kind), status(row.phase)]),
+${panel("actions", "Campaign actions", ["Action", "Campaign", "Channel", "Kind", "Phase", "Route and evidence"],
+    actions.map(row => [`<b>${escape(row.id)}</b>`, escape(row.campaign), channelName(row.channel), escape(row.kind), status(row.phase),
+      row.execution ? `<b>${escape(row.execution.method)}</b><span class="receipt">${escape(row.execution.proof)}</span>` : "Source unrecorded"]),
     "No campaign actions yet.")}
 </main>
 <footer class="wrap"><span>AutoGTM · Offline snapshot</span><a href="#top">Back to top ${icon("up")}</a></footer>
@@ -424,6 +428,8 @@ td b { font-weight: 610 }
 .measure .bar { width: clamp(3rem, 8cqi, 6rem); background: var(--accent) }
 .measure b { width: 3ch; min-width: fit-content }
 #video .measure b { width: 7ch }
+.receipt { display: block; color: var(--quiet); font-size: .8125rem; margin-top: .25rem }
+#actions tr > :last-child { width: 23% }
 #channels tr > :nth-child(n+2), #video tr > :nth-child(n+3) { text-align: right }
 #channels tr > :not(:first-child, :last-child) { padding-inline: .35rem }
 #pipeline tr > :last-child { width: 34% }
@@ -495,6 +501,7 @@ footer { justify-content: space-between; padding-block: 1.25rem 2rem }
   :is(#channels, #video, #pipeline, #actions, #audiences, #analytics) thead { position: absolute; clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden }
   :is(#channels, #video, #pipeline, #actions, #audiences, #analytics) tbody tr { display: grid; grid-template-columns: 1fr 1fr; gap: .875rem .5rem; padding: 1rem var(--gutter); border-top: 1px solid var(--border) }
   #channels tbody tr { grid-template-columns: repeat(3, 1fr) }
+  #actions tr > :last-child { width: auto; grid-column: 1 / -1 }
   :is(#channels, #video, #pipeline, #actions, #audiences, #analytics) tbody tr td:nth-child(n) { padding: 0; border: 0; text-align: left; width: auto; background: none }
   :is(#channels, #video, #pipeline, #actions, #audiences, #analytics) td:first-child, #pipeline td:last-child { grid-column: 1 / -1 }
   :is(#channels, #video, #pipeline, #actions, #audiences, #analytics) .field { display: block; margin-bottom: .15rem }
