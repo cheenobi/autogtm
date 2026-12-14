@@ -1,0 +1,5 @@
+@import "@autogtm/design-system/theme.css";
+@import "@autogtm/ui/styles.css";
+@source "./";
+@source not "./**/*.meta.tsx";
+@source not "./**/*.stories.tsx";

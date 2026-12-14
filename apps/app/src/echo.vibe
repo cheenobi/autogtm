@@ -1,0 +1,41 @@
+// spec/app/echo.md, "Story: Hear back"
+import { type Echo, Machine, machine, opaque, step, canResend } from "../gen/app__echo.effect.vibe"
+
+schema Answer { readonly id: number; readonly reply: string }
+
+effect function request(id: number) {
+  const client = HttpClient.filterStatusOk(try HttpClient.HttpClient)
+  const response = try client.get(`/echo/${id}.json`)
+  const answer = try Schema.decodeUnknownEffect(Answer)(try response.json)
+  return answer.id === id && answer.reply !== "" ? answer.reply : undefined
+}
+
+function hear(sent: Echo, reply: string) {
+  const previous = opaque.reply
+  try {
+    opaque.reply = () => reply
+    return step(sent, { type: "deliver", i: 0 })
+  } finally {
+    opaque.reply = previous
+  }
+}
+
+export effect function hearBack(name: string, previous?: Echo) {
+  const options = Layer.succeed(FetchHttpClient.RequestInit, {
+    credentials: "omit", referrerPolicy: "no-referrer", redirect: "error", cache: "no-store"
+  })
+  provide machine(previous), FetchHttpClient.layer, options {
+    const page = try Machine
+    if (!previous) try page.receive({ type: "enter", name })
+    let sent = try page.send({ type: previous ? "resend" : "ask" })
+    for (let attempt = 0; ; attempt++) {
+      const id = sent.net.at(0)
+      if (id === undefined) return sent
+      const reply = timeout(request(id), "5 seconds") catch () => undefined
+      if (reply !== undefined) return hear(sent, reply)
+      const lost = try page.send({ type: "lose", i: 0 })
+      if (attempt > 0 || !canResend(lost)) return lost
+      sent = try page.send({ type: "resend" })
+    }
+  }
+}

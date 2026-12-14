@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Greeter</title>
+<style>
+  body { margin:0; min-height:100svh; display:grid; place-items:center; background:#f2f5fa; color:#172746; font:1rem/1.5 system-ui,sans-serif }
+  main { box-sizing:border-box; width:min(25rem,94vw); padding:clamp(1rem,5vw,2rem); border:1px solid #dbe1eb; border-radius:1rem; background:white; box-shadow:0 12px 36px #1727460a }
+  h1 { margin:0; font-size:1.6rem; letter-spacing:-.03em }
+  summary { cursor:pointer; background:#264faf; padding:.75rem 1rem; border-radius:.5rem; color:white; font-weight:600 }
+  details { margin-top:.75rem }
+  details p { margin:.75rem 0 0 }
+  summary:focus-visible { outline:3px solid #ce6811; outline-offset:3px }
+  details details summary, details + details summary { color:#163d92; background:#edf2ff }
+  output { font-variant-numeric:tabular-nums; font-weight:600 }
+</style>
+<main>
+  <h1>Greeter</h1>
+  <p>Name · Ada</p>
+  <details>
+    <summary data-story='spec/app/index.md, "Story: Say hello"' data-quint="greet">Say hello</summary>
+    <p data-story='spec/app/words.md, "Story: Say something"' data-quint="hello" role="status">Hello, Ada!</p>
+    <output data-story='spec/app/tally.md, "Story: Count greetings"' data-quint="greet" aria-label="Greetings">1 greeting</output>
+    <details>
+      <summary data-story='spec/app/echo.md, "Story: Hear back"' data-quint="ask">Ask for a reply</summary>
+      <p>Only the hello number is sent. Your name stays here.</p>
+      <output data-story='spec/app/echo.md, "Story: Hear back"' data-quint="deliver" aria-label="Reply">Hello back!</output>
+      <details>
+        <summary data-story='spec/app/echo.md, "Story: Hear back"' data-quint="resend">No reply yet? Try again</summary>
+        <output data-story='spec/app/echo.md, "Story: Hear back"' data-quint="deliver" aria-label="Reply">Hello back!</output>
+      </details>
+    </details>
+    <details>
+      <summary data-story='spec/app/index.md, "Story: Say hello"' data-quint="canGreet">Open the link that greets Ada</summary>
+      <p>Ada was greeted last. The count stays at 1.</p>
+    </details>
+    <details>
+      <summary data-story='spec/app/index.md, "Story: Say hello"' data-quint="greet">Type Grace and greet again</summary>
+      <p data-story='spec/app/words.md, "Story: Say something"' data-quint="hello" role="status">Hello, Grace!</p>
+      <output data-story='spec/app/tally.md, "Story: Count greetings"' data-quint="greet" aria-label="Greetings">2 greetings</output>
+    </details>
+  </details>
+</main>
+</html>

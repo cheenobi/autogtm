@@ -1,0 +1,134 @@
+name: check
+
+on:
+  push:
+  pull_request:
+
+concurrency:
+  group: check-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+jobs:
+  static:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - id: static-cache
+        continue-on-error: true
+        uses: actions/cache/restore@v6
+        with:
+          path: &static-paths |
+            .cache/eslint
+            .cache/stylelint
+            .turbo/cache
+          key: static-cache-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.nvmrc', 'pnpm-lock.yaml', 'eslint.config.js', 'stylelint.config.js', 'packages/design-system/tokens.json') }}-${{ github.sha }}
+          restore-keys: static-cache-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.nvmrc', 'pnpm-lock.yaml', 'eslint.config.js', 'stylelint.config.js', 'packages/design-system/tokens.json') }}-
+      - run: pnpm install --frozen-lockfile --ignore-scripts --prefer-offline
+      - run: pnpm run --if-present lint
+      - run: pnpm exec spec tasks @autogtm/design-system#check
+        if: hashFiles('packages/design-system/package.json') != ''
+      - run: pnpm exec vibestack emulate status
+      - run: pnpm exec vibestack emulate audit
+      - run: pnpm exec vibestack qa status --summary
+      - if: >-
+          success() && steps.static-cache.outputs.cache-primary-key != '' && steps.static-cache.outputs.cache-hit != 'true' &&
+          (github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)))
+        continue-on-error: true
+        uses: actions/cache/save@v6
+        with:
+          path: *static-paths
+          key: ${{ steps.static-cache.outputs.cache-primary-key }}
+
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - uses: actions/cache@v6
+        continue-on-error: true
+        with:
+          path: |
+            ~/.cache/vibestack
+            ~/.quint
+          key: vibestack-formal-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('pnpm-workspace.yaml', 'pnpm-lock.yaml') }}
+          restore-keys: vibestack-formal-${{ runner.os }}-${{ runner.arch }}-
+      - id: playwright-cache
+        continue-on-error: true
+        uses: actions/cache@v6
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('pnpm-workspace.yaml', 'pnpm-lock.yaml') }}
+          restore-keys: playwright-${{ runner.os }}-${{ runner.arch }}-
+      - id: spec-cache
+        continue-on-error: true
+        uses: actions/cache/restore@v6
+        with:
+          path: &check-paths |
+            .spec-cache/*.json.zst
+            .spec-cache/*.json.gz
+            apps/*/.spec-cache/*.json.zst
+            apps/*/.spec-cache/*.json.gz
+            apps/*/*/.spec-cache/*.json.zst
+            apps/*/*/.spec-cache/*.json.gz
+            packages/*/.spec-cache/*.json.zst
+            packages/*/.spec-cache/*.json.gz
+            .cache/qa/receipts.json
+            .cache/qa/index.json
+            .cache/tsbuildinfo
+            apps/*/.cache/tsbuildinfo
+            apps/*/*/.cache/tsbuildinfo
+            packages/*/.cache/tsbuildinfo
+            .turbo/cache
+          key: spec-cache-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('pnpm-lock.yaml', '.nvmrc') }}-${{ github.sha }}
+          restore-keys: |
+            spec-cache-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('pnpm-lock.yaml', '.nvmrc') }}-
+            spec-cache-${{ runner.os }}-${{ runner.arch }}-
+      - run: pnpm install --frozen-lockfile --prefer-offline
+      - run: pnpm exec vibestack ci cache pull
+        env:
+          TURBO_API: ${{ vars.TURBO_API }}
+          TURBO_TOKEN: ${{ secrets.TURBO_TOKEN }}
+          TURBO_TEAM: ${{ vars.TURBO_TEAM }}
+      - run: pnpm exec vibestack doctor --install
+        env:
+          VIBESTACK_CHROMIUM_CACHE_HIT: ${{ steps.playwright-cache.outputs.cache-hit }}
+      - run: pnpm check --frozen
+      - run: |
+          if [[ -f turbo.json || -f turbo.jsonc ]]; then
+            pnpm exec spec tasks typecheck test test:browser test:deploy
+          else
+            pnpm run typecheck
+            pnpm test
+            for task in test:browser test:deploy; do pnpm run --if-present "$task"; done
+          fi
+      - run: pnpm exec vibestack qa run --summary
+      - if: >-
+          success() && steps.spec-cache.outputs.cache-primary-key != '' && steps.spec-cache.outputs.cache-hit != 'true' &&
+          (github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)))
+        continue-on-error: true
+        uses: actions/cache/save@v6
+        with:
+          path: *check-paths
+          key: ${{ steps.spec-cache.outputs.cache-primary-key }}
+      - if: >-
+          success() && github.event_name == 'push' &&
+          github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+        run: pnpm exec vibestack ci cache push
+        env:
+          TURBO_API: ${{ vars.TURBO_API }}
+          TURBO_TOKEN: ${{ secrets.TURBO_TOKEN }}
+          TURBO_TEAM: ${{ vars.TURBO_TEAM }}
