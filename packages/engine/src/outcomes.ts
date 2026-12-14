@@ -1,7 +1,7 @@
 // spec/engine/index.md, "Story: Measure acquisition and guard paid distribution"
 import { createHash } from "node:crypto";
 import { Schema as S } from "effect";
-import { attributable, outcomeEligible, outcomeRefund, outcomeSource, outcomeValue, responseBase, responseBps } from "../gen/engine.ts";
+import { outcomeSubject, subjectReturn, attributable, outcomeEligible, outcomeRefund, outcomeSource, outcomeValue, responseBase, responseBps } from "../gen/engine.ts";
 import { acquisitionOwners } from "./acquisition.ts";
 import { active } from "./authority.ts";
 import { day } from "./contacts.ts";
@@ -16,14 +16,14 @@ const reviewer = id.check(S.isPattern(/^[a-z][a-z0-9-]{1,63}$/u));
 const period = S.Literals(["week", "month"]);
 const entry = S.Struct({
   source: S.Literals(["product", "billing", "crm", "hiring", "finance"]),
-  ref: hash, proof: hash, subject: opt(hash), occurredAt: amount, actionId: id, fingerprint: hash, event: resultInput.fields.event,
+  ref: hash, proof: hash, subject: opt(hash), measurementConsent: opt(S.Literal(true)), occurredAt: amount, actionId: id, fingerprint: hash, event: resultInput.fields.event,
   currency: opt(S.Literal("USD")), valueCents: opt(amount.check(S.isGreaterThan(0))), originalId: opt(id),
 });
 const decode = S.decodeUnknownOption(S.Union([
   S.Struct({ period: opt(period) }),
   S.Struct({ events: S.Array(entry).check(S.isBetweenLength(1, 100)), preview: opt(hash), reviewer: opt(reviewer) }),
 ]), { onExcessProperty: "error" });
-const review = S.Struct({ batch: hash, reviewerHash: hash, refs: S.Array(hash), at: amount });
+export const outcomeReview = S.Struct({ batch: hash, reviewerHash: hash, refs: S.Array(hash), at: amount });
 type Period = typeof period.Type;
 type Event = typeof entry.Type;
 type Result = ReturnType<Tables["results"]["get"]>;
@@ -169,8 +169,11 @@ function result(event: Event, action: Action | undefined, motion: string, now: n
   requireThat(action && outcomeEligible(action.fingerprint === event.fingerprint && action.fingerprint === fingerprint(action.packet),
     !!action.reviewedBy && !!action.receipt, !!action.erased, action.verifiedAt ?? 0, occurredAt, now),
   "Expected a matching confirmed outreach or publication followed by a dated event");
-  requireThat(!event.subject || (!action.packet.contactId && event.subject !== ref && event.subject !== proof &&
-    ["signup", "activation", "sale", "hire", "funded"].includes(kind)), "Use a separate subject digest only for public acquisition events");
+  requireThat(!event.measurementConsent || event.subject && subjectReturn(kind),
+    "Confirm measurement consent only for identified public returns");
+  requireThat(!event.subject || (event.subject !== ref && event.subject !== proof &&
+    outcomeSubject(kind, !!action.packet.contactId, event.measurementConsent === true)),
+    "Use a separate subject digest for public acquisition or consented return events");
   const subject = event.subject ? fingerprint([action.packet.productId, event.subject]) : undefined;
   return { ...(subject ? { subject } : {}), ...parse(resultInput, { id: ref, actionId, event: kind, evidence: "first-party:" + source + ":" + proof,
     ...(valueCents ? { valueCents } : {}), ...(originalId ? { originalId } : {}) }), at: occurredAt };
@@ -189,7 +192,7 @@ export function outcomes(w: Workspace, productId: string, value: unknown = {}) {
     const scope = { motion, simulated: w.simulated, currency: "USD" as const };
     const actions = new Map(tables.actions.list().filter(row => row.packet.productId === productId &&
       attributable(row.packet.kind, row.state.phase === "Confirmed")).map(row => [row.packet.id, row]));
-    const reviews = w.store.collection(productId, "outcome-review", review);
+    const reviews = w.store.collection(productId, "outcome-review", outcomeReview);
     const keys = tables.outcomeKeys;
     const reviewed = new Set(reviews.list().flatMap(row => row.refs));
     const existing = tables.results.list();

@@ -67,8 +67,12 @@ for (const subnet of [
 }
 nonPublic.addAddress("168.63.129.16");
 
+export function restrictedResearchHost(host: string) {
+  return restrictedHosts.some(domain => host === domain || host.endsWith("." + domain));
+}
+
 async function pin(host: string, signal: AbortSignal): Promise<string> {
-  if (restrictedHosts.some(domain => host === domain || host.endsWith("." + domain))) {
+  if (restrictedResearchHost(host)) {
     throw new Refusal("Automated research on this host is disabled. Use the company's public site.");
   }
   if (host.endsWith(".test") || host.endsWith(".example")) throw new Refusal("Reserved host.");
@@ -301,12 +305,14 @@ export async function withResearchBrowser<T>(read: (session: ResearchBrowser) =>
   finally { await session.close(); }
 }
 
-async function observe(context: BrowserContext, html: string) {
+async function observe(context: BrowserContext, html: string, organization = false) {
   const page = await context.newPage();
   try {
     await page.setContent('<meta http-equiv="Content-Security-Policy" content="default-src \'none\'; style-src \'unsafe-inline\'; base-uri \'none\'; form-action \'none\'">');
-    return await page.evaluate(source => {
+    return await page.evaluate(({ source, routes }) => {
       const doc = new DOMParser().parseFromString(source, "text/html");
+      if (routes && (doc.querySelectorAll("*").length > 10_000 || doc.querySelectorAll("a[href]").length > 300 ||
+        doc.forms.length > 16 || doc.querySelectorAll("base[href]").length > 1)) throw new Error("Route inspection budget");
       const title = doc.querySelector("head title")?.textContent ?? "";
       const meta = (selector: string) => doc.querySelector(selector)?.getAttribute("content") ?? "";
       const description = meta('meta[name="description" i]');
@@ -320,17 +326,34 @@ async function observe(context: BrowserContext, html: string) {
         .map(script => script.textContent);
       const refresh = !!doc.querySelector('meta[http-equiv="refresh" i]');
       const gated = !!doc.querySelector('input[type="password" i]');
-      doc.querySelectorAll("script,link,base,meta,iframe,frame,object,embed,svg,math,template,noscript,form,img,picture,video,audio,source,track,[hidden],[aria-hidden=true i]").forEach(node => node.remove());
+      if (!routes) doc.querySelectorAll("form").forEach(node => node.remove());
+      doc.querySelectorAll("script,link,base,meta,iframe,frame,object,embed,svg,math,template,noscript,img,picture,video,audio,source,track,[hidden],[aria-hidden=true i]").forEach(node => node.remove());
       document.head.append(...doc.querySelectorAll("head style"));
       document.body.replaceWith(doc.body);
       const visible = (element: HTMLElement) => element.checkVisibility({ opacityProperty: true, visibilityProperty: true });
-      const links = [...document.querySelectorAll<HTMLAnchorElement>("a[href]")].filter(visible).slice(0, 300)
+      const direct = (node: HTMLElement) => !node.closest(
+        'article,aside,blockquote,[role=article],[data-nosnippet],[onclick],[ping],[download],[rel~="nofollow" i],[rel~="me" i],[rel~="sponsored" i],[rel~="ugc" i],[itemtype$="/Person" i],.byline,.author,.person,.employee,.profile-card,.sponsor,.sponsored,.advertisement,.comments'
+      ) && node.getClientRects().length > 0 && getComputedStyle(node).fontSize !== "0px";
+      const forms: string[] = [];
+      if (routes) {
+        for (const form of document.forms) {
+          const has = (selector: string) => [...form.querySelectorAll<HTMLElement>(selector)].some(visible);
+          if (direct(form) && visible(form) && form.method === "post" && !form.querySelector("[formaction],[formmethod],input[type=file]") &&
+            has("textarea:enabled") && has('input[type="email" i]:enabled') && has('button:not([type]):enabled,[type="submit" i]:enabled')) {
+            forms.push(form.getAttribute("action") ?? "");
+          }
+        }
+        document.querySelectorAll("form").forEach(node => node.remove());
+      }
+      const links = [...document.querySelectorAll<HTMLAnchorElement>("a[href]")].filter(node => visible(node) && (!routes || direct(node))).slice(0, 300)
         .map(anchor => ({
           href: anchor.getAttribute("href") ?? "",
           navigation: !!anchor.closest("header,nav,footer,[role=navigation]")
             && /^(?:follow us on )?(?:x|twitter|instagram|facebook|github|youtube|tiktok|bluesky)$/i
               .test((anchor.getAttribute("aria-label") || anchor.innerText).trim()),
         }));
+      const publicText = routes ? document.body.innerText : "";
+      if (publicText.length > 65536) throw new Error("Route inspection budget");
       const h1s = [...document.querySelectorAll("h1")].filter(visible).map(node => node.innerText);
       document.querySelectorAll("nav,footer,[role=navigation]").forEach(node => node.remove());
       const main = document.querySelector<HTMLElement>("main, [role=main]") ?? document.body;
@@ -346,9 +369,9 @@ async function observe(context: BrowserContext, html: string) {
           }
         }
       }
-      return { title, description, socialDescription, robots, base, canonicals, schemas, gated, refresh, links, h1s, blocks, adjacent,
+      return { title, description, socialDescription, robots, base, canonicals, schemas, gated, refresh, links, forms, h1s, blocks, adjacent, publicText,
         text: visible(main) ? main.innerText.slice(0, 2000) : "" };
-    }, html);
+    }, { source: html, routes: organization });
   } finally {
     await page.close();
   }
@@ -413,6 +436,14 @@ const socialPaths = new Map<string, RegExp>([
   ["bsky.app", /^\/profile\/[\w.-]+\/?$/],
 ]);
 
+export function socialProfileChannel(link: URL) {
+  const domain = link.hostname.replace(/^www\./, "");
+  if (socialPaths.get(domain)?.test(link.pathname) &&
+    !/^\/(share|intent|explore|search|home|watch|settings|help|privacy|sharer\.php|posts|reels|groups)\/?$/i.test(link.pathname)) {
+    return domain === "twitter.com" ? "x" : domain.split(".")[0];
+  }
+}
+
 function profilesFor(url: URL, base: URL | undefined, links: Observation["links"], companies: string[]) {
   const profiles = new Map<string, string>();
   const brand = url.hostname.replace(/^www\./, "").split(".")[0];
@@ -421,13 +452,13 @@ function profilesFor(url: URL, base: URL | undefined, links: Observation["links"
     if (!link || href.trim().startsWith("#")) continue;
     link.search = "";
     const path = link.pathname;
-    const domain = link.hostname.replace(/^www\./, "");
+    const social = socialProfileChannel(link);
     const section = /^\/(about|company|contact|team|careers|pricing|products?|solutions|customers|case-studies|blog|docs|faq|press|news|research)(?:-us)?\/?$/i.exec(path)?.[1];
     if (section && link.origin === url.origin) {
       const key = section.toLowerCase();
       if (!profiles.has(key)) profiles.set(key, link.href);
-    } else if (socialPaths.get(domain)?.test(path) && !/^\/(share|intent|explore|search|home|watch|settings|help|privacy|sharer\.php|posts|reels|groups)\/?$/i.test(path)) {
-      const key = domain === "twitter.com" ? "x" : domain.split(".")[0];
+    } else if (social) {
+      const key = social;
       const handle = path.split("/").filter(Boolean).at(-1)?.replace(/^@/, "").toLowerCase();
       const branded = handle === brand || (brand.length >= 3 && handle?.startsWith(brand));
       if (!profiles.has(key) && (navigation || key === "linkedin" || branded)) {
@@ -446,6 +477,14 @@ export function requirePublicPage(page: { title: string; h1s: readonly string[];
     /^(sign in|log in|login|authentication required|access denied|just a moment|verify (that )?you are human|security check|captcha|forbidden|403|404|page not found|(?:please )?enable javascript to continue)\b/i.test(text))) {
     throw new Refusal("Authentication, challenge or unavailable page. Research stopped.");
   }
+}
+
+export async function inspectOrganizationLinks(browser: ResearchBrowser, html: string) {
+  const page = await browser.withContext(context => observe(context, html, true));
+  requirePublicPage(page);
+  return { title: page.title, headings: page.h1s, text: page.publicText,
+    robots: page.robots, base: page.base, canonicals: page.canonicals, forms: page.forms,
+    links: page.links.map(link => link.href) };
 }
 
 function evidence(url: URL, page: Observation, header: string): PageEvidence {

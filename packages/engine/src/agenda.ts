@@ -2,20 +2,21 @@
 import { readFileSync } from "node:fs";
 import { Schema as S } from "effect";
 import {
-  agendaContact, agendaPriority, agendaTiming, agendaVisible, eligiblePermission, mayReconcile, motionStage, suppress,
+  agendaContact, agendaDiscovery, agendaOpportunity, agendaPriority, agendaTiming, agendaVisible, eligiblePermission, mayReconcile, motionStage, suppress,
 } from "../gen/engine.ts";
 import { maxPlatformReportRisk } from "../gen/engine__marketingPolicy.ts";
 import { paidChecks } from "./ad-results.ts";
-import { campaignDraftId, queue } from "./agents.ts";
+import { campaignDraftId, currentResearch, queue, usableRead } from "./agents.ts";
 import { checkTracking } from "./analytics.ts";
 import { checkAsset } from "./assets.ts";
 import { identity } from "./authority.ts";
+import { campaign } from "./campaign.ts";
 import { checkPermission, counted, day, excluded, isSuppressed, targetFor } from "./contacts.ts";
 import { mailReviews } from "./correspondence.ts";
 import type { Workspace } from "./engine.ts";
 import { fingerprint, parse, requireThat } from "./ledger.ts";
 import { listOpportunities } from "./opportunities.ts";
-import { amount, id, label, type Action, type Tables } from "./records.ts";
+import { amount, id, label, type Action, type Contact, type Tables } from "./records.ts";
 import { currentBrief } from "./revisions.ts";
 import { schedule } from "./schedule.ts";
 import { reserved } from "./spending.ts";
@@ -35,12 +36,14 @@ const citation = S.decodeUnknownOption(S.fromJsonString(S.Struct({ taskId: id, r
 type Group = typeof group.Type;
 type Account = ReturnType<Tables["accounts"]["get"]>;
 type Command = "status" | "schedule" | "contacts" | "opportunities" | "plan" | "credits" | "mail-review" | "ad-results";
-type Detail = { command: "action" | "history" | "performance-history" | "opportunity-history" | "roster" | "contact-review" | "claim"; fields: string[] };
+type Detail = { command: "action" | "history" | "performance-history" | "opportunity-history" | "roster" | "contact-review" | "claim" |
+  "job-watch" | "research" | "investor-map" | "company-scout" | "market-map" | "opportunity" | "campaign-preview"; fields: string[] };
 const locate = (command: Command, pointer: string, detail?: Detail) => ({ command, input: {}, pointer, ...(detail ? { detail } : {}) });
 const action = (index: number) => locate("status", "/actions/" + index, { command: "action", fields: ["id"] });
 const date = (at: number) => new Date(at).toISOString().slice(0, 10);
 type Context = {
   channel?: string; dueAt?: number; nextOn?: string; timeZone?: string; timing?: string; taskId?: string; gaps?: number;
+  account?: ReturnType<typeof locate>; segment?: ReturnType<typeof locate>;
 };
 type Item = Context & typeof guidance.Type & {
   reason: string; ref: string; priority: number; next: ReturnType<typeof locate>;
@@ -91,7 +94,72 @@ function assignment(tables: Tables, productId: string, at: number, accounts: Acc
         { command: "claim", fields: ["agent", "taskId"] }), context);
     }
   }
-  return { revisions, counts: Object.fromEntries(states) };
+  return { tasks, revisions, counts: Object.fromEntries(states) };
+}
+
+// spec/engine/index.md, "Story: Qualify a job, recruiting mandate or compute deal"
+// spec/engine/index.md, "Story: Prepare a paced campaign from sourced agent work"
+function guide(w: Workspace, tables: Tables, productId: string, at: number, add: Add,
+  tasks: ReturnType<typeof queue>["tasks"], accounts: Account[], candidates: Map<string, { row: Contact; index: number }>,
+  existing: ReturnType<typeof listOpportunities>, empty: boolean) {
+  const { brief } = tables.products.get(productId);
+  const motion = brief.target?.id ?? brief.motion ?? "product";
+  const direct = brief.audiences?.some(group => group.channels.some(outreachTemplate)) ?? brief.channels.some(outreachTemplate);
+  if (empty && (direct || ["job","recruit","fundraise"].includes(motion))) {
+    const step = agendaDiscovery(motion, currentResearch(tables).pages.some(usableRead));
+    const details = new Map<string, Detail>([
+      ["job-watch", { command: "job-watch", fields: ["op","id","boards","roles", ...(w.simulated ? [] : ["intent"])] }],
+      ["fund-research", { command: "research", fields: w.simulated ? ["url","html"] : ["intent","urls"] }],
+      ["investor-map", { command: "investor-map", fields: ["briefRevision","goal","round","funds"] }],
+      ["company-scout", { command: "company-scout", fields: ["url","segment","goal","markets","titles","html"] }],
+      ["market-map", { command: "market-map", fields: ["segment","goal","markets","titles","companies"] }],
+    ]);
+    add(step, "discovery", locate("status", "/settings/brief", details.get(step)));
+  }
+  if (!direct || !candidates.size) return;
+  const linked = new Set(existing.map(row => row.contactId));
+  const checked = new Set<string>();
+  const prepared = tasks.flatMap((task, index) => task.channel && task.status === "ready" && outreachTemplate(task.channel)
+    ? [{ task, index, channel: task.channel }] : []);
+  for (const { row, index } of candidates.values()) {
+    const group = brief.audiences?.find(item => item.id === row.segment);
+    if (brief.audiences && !group) continue;
+    const key = group?.campaign ?? row.scope?.campaign ?? "local-preview";
+    const allowed = (group?.channels ?? brief.channels).filter(channel => {
+      if (!outreachTemplate(channel)) return false;
+      try {
+        checkPermission(tables, productId, row, channel, key, at);
+        return !!targetFor(row, channel);
+      } catch { return false; }
+    });
+    if (!allowed.length) continue;
+    if (agendaOpportunity(motion, row.role, !!brief.target?.roles.includes(row.role), linked.has(row.id))) {
+      add("opportunity-needed", row.id, locate("contacts", "/" + index, { command: "opportunity",
+        fields: ["id","contactId","details","evidence", ...(group ? ["campaign"] : [])] }));
+      continue;
+    }
+    if (checked.size >= 12) continue;
+    for (const { task, channel, index: plan } of prepared) {
+      if (task.audienceId !== group?.id || !allowed.includes(channel)) continue;
+      for (const [account, sender] of accounts.entries()) {
+        if (sender.channel !== channel || unhealthy(sender)) continue;
+        const ref = fingerprint([task.id, sender.id, row.segment, key]);
+        if (checked.has(ref) || checked.size >= 12) continue;
+        checked.add(ref);
+        const mail = channel !== "sms" && channel !== "whatsapp";
+        const probe = { id: key, accountId: sender.id, segment: row.segment, taskId: task.id, limit: 1,
+          deliverable: outreachTemplate(channel), ...(mail ? { subject: "Review" } : {}) };
+        try {
+          const { eligible } = campaign(tables, productId, probe, at, w.simulated, false);
+          const first = eligible.length && candidates.get(eligible[0].contactId);
+          if (!first) continue;
+          add("campaign-preview", ref, locate("plan", "/" + plan, { command: "campaign-preview", fields: Object.keys(probe) }),
+            { channel, account: locate("status", "/accountDetails/" + account + "/id"),
+              segment: locate("contacts", "/" + first.index + "/segment") });
+        } catch { continue; }
+      }
+    }
+  }
 }
 
 function recovery(w: Workspace, productId: string, tables: Tables, actions: Action[], at: number, add: Add) {
@@ -179,6 +247,7 @@ function snapshot(w: Workspace, productId: string, query: ReturnType<typeof inpu
     if (gap !== "covered") add("ad-" + gap, id, next, context);
   }
   const contacts = tables.contacts.list().sort((a,b) => b.score - a.score);
+  const candidates = new Map<string, { row: Contact; index: number }>();
   const people = new Map(contacts.map(row => [row.id, row]));
   const restricted = new Set<string>();
   const stopped = new Set<string>();
@@ -226,6 +295,7 @@ function snapshot(w: Workspace, productId: string, query: ReturnType<typeof inpu
       add(!context.nextOn ? "invalid-date" : status === "held" ? "contact-busy" : "follow-up", id, next, context);
     }
     const reply = unresolved.get(id);
+    if (status === "none" && reply === undefined && row.fit.audience && row.fit.market) candidates.set(id, { row, index });
     if (reply !== undefined && !pending.has(id)) add("reply", id, locate("status", "/replies/" + reply));
   }
   const jobs = new Map(posts.map((row,index) => [row.id, { index, status: row.status }]));
@@ -236,7 +306,10 @@ function snapshot(w: Workspace, productId: string, query: ReturnType<typeof inpu
     if (!contacts.length && directPlan) {
       add("roster-empty", "contacts", locate("contacts", "", { command: "roster", fields: ["contacts"] }));
     }
-    for (const [index, row] of listOpportunities(tables, productId, at).entries()) {
+    const opportunities = listOpportunities(tables, productId, at);
+    if (work) guide(w, tables, productId, at, add, work.tasks, accounts, candidates, opportunities,
+      !contacts.length && !actions.length && !opportunities.length);
+    for (const [index, row] of opportunities.entries()) {
       const open = brief.target ? targetStep(brief.target, row.stage, "lost", false) : motionStage(motion, row.stage, "lost", false, 0);
       if (!open || (row.contactId && restricted.has(row.contactId))) continue;
       if (row.ready) pipeline.set(row.id, fingerprint(tables.opportunities.get(row.id)));
@@ -270,7 +343,7 @@ function snapshot(w: Workspace, productId: string, query: ReturnType<typeof inpu
       } catch { return "route-held"; }
       if ((motion === "fundraise" || packet.channel === "vc" || contact.role === "investor") &&
         (contact.basis !== "intro" || !contact.introduction)) return "route-held";
-      if (packet.id === campaignDraftId(productId, packet.campaign, packet.contactId)) {
+      if (packet.id === campaignDraftId(productId, packet.campaign, packet.contactId, packet.replaces)) {
         const source = citation(packet.source);
         if (source._tag === "None" || work?.revisions.get(source.value.taskId) !== source.value.revision) return "context-changed";
       }

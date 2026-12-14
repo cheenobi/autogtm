@@ -1,0 +1,90 @@
+// spec/engine/index.md, "Story: Prepare a paced campaign from sourced agent work"
+// spec/engine/index.md, "Story: Research markets and search visibility"
+// spec/engine/index.md, "Story: Enrich a selected professional through Apollo"
+// spec/engine/index.md, "Story: Qualify companies and manage introductions"
+// spec/engine/index.md, "Story: Coordinate parallel agents"
+// spec/engine/index.md, "Story: Review one exact action before release"
+// spec/engine/marketingPolicy.md, "Story: Send and review local-device Gmail outreach safely"
+// spec/engine/index.md, "Story: Attribute responses and honor opt-outs"
+// spec/engine/index.md, "Story: Measure acquisition and guard paid distribution"
+import { execFile } from "node:child_process";
+import { mkdtempSync, readFileSync, readdirSync, rmSync, statSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { promisify } from "node:util";
+import { Schema as S } from "effect";
+import { expect, test } from "vitest";
+import { Workspace } from "../src/engine.ts";
+import { sendMail } from "../src/mail.ts";
+import { outcomes } from "../src/outcomes.ts";
+import { amount, id } from "../src/records.ts";
+
+const execute = promisify(execFile);
+const cli = fileURLToPath(new URL("../src/main.ts", import.meta.url));
+const location = S.decodeUnknownSync(S.Struct({
+  db: S.String, dashboard: S.String, actionId: id, product: id, audit: S.Struct({ events: amount }),
+}));
+
+test("launches a single reviewed pilot, reopens the sale and refuses outreach after STOP", async () => {
+  const folder = mkdtempSync(join(tmpdir(), "launch-test-"));
+  const launch = (...args: string[]) => execute(process.execPath, [cli, "demo-launch", "--out", folder, ...args], {
+    env: { ...process.env, APOLLO_BASE_URL: "", MAIL_BASE_URL: "" },
+  });
+  try {
+    await expect(launch("--db", join(folder, "existing.sqlite"))).rejects.toMatchObject({ code: 1 });
+    expect(readdirSync(folder)).toEqual([]);
+    const { stdout } = await launch();
+    const summary: unknown = JSON.parse(stdout);
+    const { db, dashboard, actionId, product, audit } = location(summary);
+    expect(summary).toMatchObject({
+      simulated: true, product: "bench-notes", campaign: "induction", audit: { reopened: true },
+      sourcing: { directory: "document", leads: 2, gapsBeforeResearch: 2, observations: 2, shortlisted: 1, segmentContacts: 1,
+        companies: [{ name: "Orbit Tools", decision: "shortlist" }, { name: "Pine Labs", decision: "gap" }] },
+      apollo: { employer: "Orbit Tools", selected: 1, role: "Founder", basis: "research",
+        verifiedBusinessRoute: true, cachedRepeat: true, simulatedCredits: 1 },
+      readyReports: 10, delegation: { tool: "gtm_prepare_drafts", drafts: 1, confirmedByAssistant: 0 },
+      mail: { sent: false, evidence: "Gmail Sent copy", recipientDelivery: "unknown", state: "Confirmed", attempts: 1, reviewed: true },
+      holds: { beforeConsent: "Missing contact authorization", afterReply: "Review the existing conversation", afterStop: "Suppressed recipient" },
+      replies: ["positive", "stop"], suppressedRoutes: ["apollo", "email", "linkedin"],
+      opportunity: { stages: ["research", "contacted", "meeting", "proposal", "won"], stage: "won", cents: 45000, readyNow: false },
+      metrics: { contactedCount: 1, responders: 1, positiveResponders: 1, responseBps: 10000, stoppedCount: 1,
+        meetings: 1, sales: 1, acquisitions: 1, imported: 2, reviewedRevenueCents: 45000, spentCents: 0 },
+    });
+    expect(stdout).not.toMatch(/avery@|Avery Rowan|linkedin\.com|Message-ID|offerId|token|@bench-notes/i);
+    expect(dirname(dashboard)).toBe(dirname(db));
+    expect(statSync(dashboard).mode & 0o077).toBe(0);
+    expect(readFileSync(dashboard, "utf8")).toContain("Simulation");
+    const w = new Workspace(db);
+    try {
+      const tables = w.tables(product);
+      expect(w.store.verify().count).toBe(audit.events);
+      expect(tables.products.get(product).limits.armed).toBe(false);
+      const [buyer] = tables.contacts.list();
+      expect(buyer).toMatchObject({ company: "Orbit Tools", basis: "consent", profiles: { email: "avery@orbit.example" },
+        scope: { channel: "email", campaign: "induction" } });
+      expect(() => w.apollo(product).contact(buyer.profiles.apollo)).toThrow("Expired match");
+      const row = tables.actions.get(actionId);
+      expect(tables.actions.list()).toHaveLength(1);
+      expect(row.packet).toMatchObject({ kind: "message", target: buyer.profiles.email, opportunityId: "orbit-pilot",
+        campaign: "induction", subject: "Your orientation outline for Orbit Tools" });
+      expect(row.packet.body).toContain("Hi Avery Rowan,");
+      expect(row.packet.body).toContain("Bench Notes\n100 Example Plaza, San Francisco CA 94105\nReply STOP to opt out.");
+      const saved = tables.mail.get(actionId);
+      expect(saved.fingerprint).toBe(row.fingerprint);
+      expect(saved.threadId).toBeTypeOf("string");
+      expect(saved.threadId).toBeTruthy();
+      expect(outcomes(w, product)).toMatchObject({
+        totals: { events: { meeting: 1, sale: 1 }, humanReplies: 2, responders: 1, reviewedRevenueCents: 45000 },
+      });
+      await expect(sendMail(w, product, { id: actionId, fingerprint: row.fingerprint, intent: "check" })).rejects.toThrow("Never resend");
+      expect(() => w.run(product, "contact-review", { id: buyer.id, source: buyer.sources[0], basis: "consent",
+        permission: buyer.permission, adultConfirmed: true, scope: buyer.scope })).toThrow("Suppressed");
+      expect(w.store.verify().count).toBe(audit.events);
+    } finally {
+      w.close();
+    }
+  } finally {
+    rmSync(folder, { recursive: true, force: true });
+  }
+}, 90_000);

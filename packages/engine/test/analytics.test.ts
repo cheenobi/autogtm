@@ -310,3 +310,17 @@ test("a campaign with a web measurement source cannot be reassigned to a newly d
   expect(() => revise(audiences)).toThrow("new campaigns");
   expect(revise(audiences.slice(1))).toMatchObject({ committed:false });
 });
+
+// spec/engine/index.md, "Story: Attribute responses and honor opt-outs"
+// spec/engine/index.md, "Story: Measure acquisition and guard paid distribution"
+test("a bounce awaiting sender review blocks contact without subtracting a confirmed delivery", async () => {
+  const { run, prepare, confirm, report } = setup();
+  const binding = prepare();
+  await binding.render();
+  expect(run("reply", { id:"pending-bounce", actionId:"invite", from:"mira@market.example",
+    body:"550 5.1.1 User unknown" })).toMatchObject({ type:"bounce", review:true, matched:true });
+  expect(report().totals.trackedDeliveries).toBe(0);
+  confirm();
+  expect(report().totals).toMatchObject({ trackedDeliveries:1, rawHits:0 });
+  expect(run("status", {})).toMatchObject({totals:{delivered:1, bounced:0}});
+});
