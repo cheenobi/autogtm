@@ -302,6 +302,10 @@
         "265961685ce1",
         "0a8d951f1633"
       ],
+      "Story: Plan a launch from product evidence / Preview a first campaign from a short offer": [
+        "4fc7db4f9afb",
+        "abd9b52788bd"
+      ],
       "Story: Plan a launch from product evidence / Test several audience hypotheses for the same product": [
         "32600d10bfa7",
         "51a08906cdd6"
@@ -402,6 +406,10 @@
       "Story: Coordinate parallel agents / Put safety and receipts first in a read-only operator queue": [
         "2fdd123d0da6",
         "8e2ce657d052"
+      ],
+      "Story: Coordinate parallel agents / See which products need attention in a workspace": [
+        "e3bd2b2e61af",
+        "200465177f2c"
       ],
       "Story: Coordinate parallel agents / Point an operator from discovery to a first campaign preview": [
         "f92723cf9e7c",

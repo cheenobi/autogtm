@@ -1,5 +1,6 @@
 // spec/engine/index.md, "Story: Measure acquisition and guard paid distribution"
 import { createHash } from "node:crypto";
+import type { Portfolio } from "./portfolio.ts";
 
 type Measures = {
   sent: number;
@@ -261,6 +262,57 @@ ${metrics([["Stop", count(data.stop)],
     ["Review results", count(data.review)],
     ["Descriptive", count(data.descriptive)]])}
 </section>`;
+}
+
+// spec/engine/index.md, "Story: Coordinate parallel agents"
+// spec/engine/index.md, "See which products need attention in a workspace"
+export function renderPortfolio(data: Portfolio): string {
+  const { rows, counts, asOf, simulated } = data;
+  const mode = simulated ? `<span class="mode active">${icon("flask")}Simulation</span>`
+    : `<span class="mode good">${icon("live")}Live mode</span>`;
+  const key = (row: Portfolio["rows"][number]) => `<b>${escape(row.product)}</b>`;
+  return `<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'none'; style-src 'sha256-${styleHash}'; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<meta name="format-detection" content="telephone=no,email=no,address=no">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Workspace overview · AutoGTM</title>
+<style>${styles}</style>
+</head>
+<body>
+<header><div class="wrap"><div class="brand">${icon("tasks")}AutoGTM</div>
+<span class="private">${icon("lock")}Private snapshot</span></div></header>
+<main aria-label="Workspace overview" class="wrap" data-story='spec/engine/index.md, "Story: Coordinate parallel agents"' data-quint="portfolioPriority">
+<div class="intro"><div><div class="name"><h1>Workspace overview</h1>${mode}</div>
+<p>${data.selection === "all" ? "All products" : "Selected products"} · <time datetime="${asOf}">${stamp.format(new Date(asOf))}</time></p></div>
+<div class="motion"><div><strong>${count(counts.products)} products</strong><span>${count(counts.paused)} paused</span></div>
+${bar(counts.products - counts.paused, counts.products)}</div></div>
+<div class="overview">
+<section class="growth" aria-label="Priorities"><h2>${icon("warning")}Check first</h2>
+${metrics([["Products with safety checks", count(counts.safety)], ["Products with pending receipts", count(counts.receipts)]])}</section>
+<section><h2>${icon("tasks")}Review one product</h2>
+<p>Run <code>agenda PRODUCT</code> on the same ledger. Check the private record before taking action.</p></section>
+</div>
+${panel("tasks", "Review queue", ["Product", "Workflow", "State", "Pending", "Safety", "Receipts", "First check"],
+    rows.map(row => [key(row), escape(row.motion), status(row.locked ? "Locked" : row.paused ? "Paused" : "Active"),
+      count(row.pending), count(row.safety), count(row.receipts), escape(row.next?.summary ?? "No checks due.")]), "No products.")}
+${panel("pipeline", "Progress", ["Product", "Agent tasks ready", "Open", "Achieved", "Lost", "Incomplete histories"],
+    rows.map(row => [key(row), count(row.tasks.ready) + " of " + count(row.tasks.total),
+      count(row.pipeline.open), count(row.pipeline.achieved), count(row.pipeline.lost), count(row.pipeline.incompleteHistory)]), "No progress yet.")}
+${panel("channels", "Outreach", ["Product", "Recipients", "Responders", "Positive", "Replies in review", "Response rate"],
+    rows.map(row => [key(row), count(row.outreach.delivered), count(row.outreach.replies), count(row.outreach.positive),
+      count(row.outreach.ambiguousReplies), row.outreach.measuredResponseBps === null ? "Unknown" : percent(row.outreach.measuredResponseBps)]), "No outreach.")}
+${panel("analytics", "Financial records in USD", ["Product", "Measured spend", "Reserved", "Total exposure", "Net sales", "Committed", "Received funding"],
+    rows.map(({ product, finance: f }) => [`<b>${escape(product)}</b>`, reportedMoney(f.measuredSpendCents), money(f.reservedCents),
+      money(f.budgetExposureCents), money(f.revenueCents), money(f.committedCents), money(f.fundedCents)]), "No financial records.")}
+<p class="measurement-note">Each product has its own recipients and results. Exposure includes reservations. Commitments and funding can overlap. Unknown measurements stay open for review.</p>
+</main>
+</body>
+</html>
+`;
 }
 
 export function renderDashboard(snapshot: Dashboard): string {

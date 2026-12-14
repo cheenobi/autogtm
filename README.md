@@ -21,6 +21,8 @@ AutoGTM runs from the command line. Pick one goal per product brief, then give a
 
 The demos use fictional contacts and simulated receipts. None requires a provider token. The live capability matrix, supported workflows, known gaps and external account requirements are below.
 
+Use `pnpm -s gtm --db .autogtm/simulation.sqlite portfolio --out workspace.html` on an existing workspace to see which product needs attention first. To inspect only selected products, pass `portfolio '{"products":["field-notes","alpha-phone"]}'` with IDs from the **same** ledger. Omit `--out` for JSON. The [offline dashboard](prototype/portfolio.html) separates measured spend, budget exposure, sales, capital commitments and receipts. Rates use each product’s own recipients. Follow `agenda PRODUCT` on the same ledger for private details.
+
 ### Choose an interface and verify a result
 
 Run `pnpm -s gtm interfaces` for the channel catalogue, or `pnpm -s gtm channels tiktok` for one channel. The catalogue describes the supported commands, human steps and local test services. It does not inspect your accounts. Use `channels` alone for the original strategy list.
@@ -63,6 +65,12 @@ Run `pnpm -s gtm demo-launch`. It creates a fresh simulation database and dashbo
 The example supplies evidence to ten queued assignments. A local MCP session prepares one draft. The operator approves it, the Gmail emulator verifies the Sent copy and the inbox receives a positive reply. The workflow records a CRM meeting, a $450 payment and a STOP, then reopens SQLite to check that every known route is suppressed. The original sale remains in history.
 
 Use the returned database path with `pnpm -s gtm status bench-notes --db PATH` or `pnpm -s gtm outcomes bench-notes --db PATH`. All figures are synthetic, including one Apollo credit and one responder. A verified Sent copy alone cannot establish inbox delivery. The demo accepts only `--out` and needs no connected accounts.
+
+### Plan a first campaign from a short offer
+
+Run `pnpm -s gtm launch-kit @examples/launch/kit.json` to preview a first campaign offline. Supply a name, a clean HTTPS page, a short offer, an audience, one to five markets and a goal. The default motion is `product`. Use `job`, `recruit`, `gpu` or `fundraise` for a different workflow. Optionally set `id` or narrow `channels` to a nonempty subset of `review.proposedChannels`. Keep credentials and personal details out. The command reads no website, opens no ledger and writes no files.
+
+Check the offer carefully. It becomes your supplied description. Review the proposed question, success metric and both channel lists before creating the campaign. Copy only the reviewed `create` object into a private file, then run `pnpm -s gtm create @reviewed.json`. Use the resulting product ID with `plan` and `agenda`. The preview's `next.claim` describes an optional first local assignment. No assignment is claimed automatically. The proposed limits allow manual task turns and disable sends, paid work, provider credits, community reads and external agent billing.
 
 ### From a product brief to one delivery
 

@@ -1,5 +1,5 @@
 // spec/engine/index.md, "Story: Plan a launch from product evidence"
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { Schema as S } from "effect";
@@ -38,6 +38,7 @@ const help = [
   "  examples   board JSON   qualify @examples/motions/job.json   jobs @emulators/.shared/gtm/api/fixtures/lever.json   social-examples",
   "  creative JSON --out card.png   video-create @examples/video/launch.json --out launch.ecproj",
   '  twins [{"sites":["linkedin","gmail"],"run":"pilot","browse":true}]',
+  "  launch-kit @examples/launch/kit.json   Preview one campaign and its local agent queue",
   "  demo-job --out .autogtm   Rehearse a private job search with three mock boards and an editable practice draft",
   "  demo-launch --out .autogtm   demo-motions --out .autogtm   demo-video --out .autogtm",
   "  video-mix @examples/video/mix.json --out .autogtm/mix.mp4",
@@ -60,6 +61,7 @@ const help = [
   "  page-reel-status PRODUCT JSON   page-reel-attest PRODUCT JSON",
   "  video-insights PRODUCT [JSON]",
   "  release-plan PRODUCT @examples/video/release.json   track-posts PRODUCT JSON",
+  '  portfolio [{"products":["field-notes"]}] [--out workspace.html]',
   "  agenda PRODUCT   outcomes PRODUCT   job-watch PRODUCT @examples/motions/watch.json   experiment PRODUCT   review-handoff PRODUCT JSON",
   "  market-map PRODUCT @examples/launch/market-map.json   video-report PRODUCT   press-watch PRODUCT @examples/launch/press-feed.json",
   "  tools PRODUCT [REVIEW_ID]   tools-http PRODUCT @SETTINGS   chat-review PRODUCT @SELECTION",
@@ -106,6 +108,13 @@ async function execute(args: string[]) {
       return websiteTwins(parse(S.Struct({
         sites: S.optionalKey(S.Array(S.NonEmptyString)), run: S.optionalKey(S.NonEmptyString), browse: S.optionalKey(S.Boolean),
       }), first === undefined ? {} : json(first)));
+    // spec/engine/index.md, "Story: Plan a launch from product evidence"
+    case "launch-kit": {
+      requireThat(!live && db === undefined && out === undefined && positionals.length === 2,
+        "Use launch-kit JSON, @file or stdin without --live, --db or --out");
+      const { launchKit } = await import("./launch-kit.ts");
+      return launchKit(json(first));
+    }
     // spec/engine/index.md, "Story: Discover open roles on a public job board"
     case "demo-job": {
       requireThat(!live && db === undefined && positionals.length === 1, "Job examples are isolated rehearsals");
@@ -201,8 +210,17 @@ async function execute(args: string[]) {
 async function workspaceCommand(command: string, first: string | undefined, second: string | undefined,
   db: string | undefined, out: string | undefined, live: boolean) {
   const file = db ?? (live ? ".autogtm/live.sqlite" : ".autogtm/simulation.sqlite");
+  if (command === "portfolio") requireThat(existsSync(file) && second === undefined, "Use portfolio with an existing workspace and one optional selection");
   const w = new Workspace(file, !live);
   try {
+    // spec/engine/index.md, "Story: Coordinate parallel agents"
+    if (command === "portfolio") {
+      const { portfolio } = await import("./portfolio.ts");
+      const data = portfolio(w, first === undefined ? {} : json(first));
+      if (out === undefined) return data;
+      const { renderPortfolio } = await import("./dashboard.ts");
+      return { ...data, ...save(output(out, ".html"), renderPortfolio(data)) };
+    }
     if (command === "create") return w.create(json(first), second === undefined ? undefined : json(second));
     const key = parse(id, first);
     if (command === "tools") {
