@@ -5,6 +5,8 @@ autogtm is an automatic go-to-market (GTM) engine built with [Vibestack](https:/
 Start with the [product overview](spec/index.md), the [campaign rules](spec/engine/index.md) and the [Vibestack documentation](https://vibestack.fun/docs). The starter web app remains a toolchain example.
 
 
+Run `pnpm dev` and open [the interactive walkthrough](http://localhost:5173/engine.html#goals) on the app's local port, or download [the standalone HTML](docs/autogtm-engine.html) to read offline.
+
 ## Run a launch
 
 Start with Node 26, pnpm 10.24, Chromium and FFmpeg with ffprobe, libx264, drawtext and a TrueType font. On a fresh checkout run the following from the repository root.
