@@ -1,18 +1,17 @@
 // spec/engine/index.md, "Story: Coordinate parallel agents"
 // spec/engine/index.md, "Story: Prepare a paced campaign from sourced agent work"
-import { generateKeyPairSync, randomUUID, sign } from "node:crypto";
+import { randomUUID } from "node:crypto";
 import { Schema as S } from "effect";
 import { expect, test } from "vitest";
 import { startAssistantHttp } from "../src/assistant-http.ts";
 import { Workspace } from "../src/engine.ts";
 import { fingerprint } from "../src/ledger.ts";
-import { feedback, setupReview } from "./chat-review-fixture.ts";
+import { feedback, setupReview, signer } from "./chat-review-fixture.ts";
 
 const protocolVersion = "2025-11-25";
 const initialize = { jsonrpc: "2.0", id: 1, method: "initialize", params: {
   protocolVersion, clientInfo: { name: "review-test", version: "1" }, capabilities: {},
 } };
-const encode = (value: object) => Buffer.from(JSON.stringify(value)).toString("base64url");
 const uuid = S.String.check(S.isUUID(4));
 const preview = S.decodeUnknownSync(S.Struct({ reviewId: uuid, digest: S.String, packet: S.JsonObject }));
 const content = S.decodeUnknownSync(S.Struct({ result: S.Struct({
@@ -23,23 +22,6 @@ const invalid = { error: { code: -32602 } };
 const refused = { result: { isError: true } };
 const empty = { result: { tools: [] } };
 type Service = Awaited<ReturnType<typeof startAssistantHttp>>;
-
-function signer() {
-  const { privateKey, publicKey } = generateKeyPairSync("rsa", { modulusLength: 2048 });
-  const config = {
-    resource: "https://gtm.example/mcp", issuer: "https://identity.example/tenant", subject: "operator-1",
-    clientId: "chatgpt-private", keyId: "review-key", publicKey: publicKey.export({ type: "spki", format: "pem" }).toString(),
-  };
-  function issue(scope: string) {
-    const now = Math.floor(Date.now() / 1000);
-    const payload = encode({ alg: "RS256", typ: "at+jwt", kid: config.keyId }) + "." + encode({
-      iss: config.issuer, sub: config.subject, client_id: config.clientId, aud: config.resource, jti: randomUUID(),
-      iat: now - 1, exp: now + 600, scope,
-    });
-    return payload + "." + sign("RSA-SHA256", Buffer.from(payload), privateKey).toString("base64url");
-  }
-  return { config, issue };
-}
 
 async function post(server: Service, token: string, frame: object, session?: string) {
   const response = await fetch(server.endpoint, {

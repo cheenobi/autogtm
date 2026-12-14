@@ -60,8 +60,8 @@ test("matches the local HTTP request and response contracts with no provider cre
   const { stdout } = await execute(process.execPath, [runner], { env: {}, encoding: "utf8" });
   const result: unknown = JSON.parse(stdout);
   expect(result).toEqual({
-    synthetic: true, exchanges: 149,
-    counts: { professional: 9, threads: 10, pinterest: 10, "page-reels": 15, social: 62, community: 15, boards: 9, apollo: 3, mail: 16 },
+    synthetic: true, exchanges: 182,
+    counts: { professional: 9, threads: 10, pinterest: 10, "page-reels": 15, social: 62, community: 15, boards: 9, apollo: 3, mail: 16, assistant: 22, analytics: 11 },
   });
   const output = await execute(process.execPath, [runner, "--examples"], { env: {}, encoding: "utf8" });
   const dump = S.decodeUnknownSync(S.Struct({ examples: S.Array(S.Struct({
@@ -69,7 +69,20 @@ test("matches the local HTTP request and response contracts with no provider cre
     request: S.Struct({ method: S.String, path: S.String, authenticated: S.Boolean, body: S.Unknown }),
     response: S.Struct({ status: S.Int, body: S.Unknown }),
   })) }))(JSON.parse(output.stdout));
-  expect(dump.examples).toHaveLength(149);
+  expect(dump.examples).toHaveLength(182);
+  const firstParty = dump.examples.filter(row => row.service === "assistant" || row.service === "analytics");
+  expect(firstParty).toHaveLength(33);
+  expect(firstParty.find(row => row.scenario === "chatgpt/review/gtm_submit_review")).toMatchObject({
+    request: { authenticated: true, body: { json: { params: { arguments: { handle: "{id}" } } } } },
+    response: { status: 200, body: { json: { result: { content: [{ text: JSON.stringify({ status: "awaiting-operator-review" }) }] } } } },
+  });
+  expect(firstParty.find(row => row.scenario === "click")).toMatchObject({
+    request: { path: "/gtm/{source}/click" }, response: { status: 302, body: null },
+  });
+  expect(firstParty.find(row => row.scenario === "open")).toMatchObject({
+    response: { status: 200, body: { bytes: 42 } },
+  });
+  expect(JSON.stringify(firstParty)).not.toMatch(/\/gtm\/[\w-]{43}|autogtm:field:review:[a-f\d]{64}|[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}|West Hall|Jules|Restricted budget figures/i);
   const sent = dump.examples.find(row => row.request.path === "/gmail/v1/users/me/messages/send");
   const message = S.decodeUnknownSync(S.Struct({ json: S.Struct({ raw: S.NonEmptyString }) }))(sent?.request.body);
   expect(Buffer.from(message.json.raw, "base64url").toString("utf8")).toContain("@market.example");

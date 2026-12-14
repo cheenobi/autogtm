@@ -482,7 +482,7 @@
         "examples/launch/apollo.json"
       ],
       "status": "unverified",
-      "contractHash": "a67f259ea51fa8fb20e325de3a9b74d051f98a0e2423ab4ea869f90d88f3ae17",
+      "contractHash": "c1e3f59a88f1443a90ce565f120a7fe715ecac3b9e0a82ce1eac97021fef7f23",
       "notes": "Synthetic browser journeys and in-process local services. No provider credentials. Local fixtures cannot establish current upstream parity.",
       "startCommand": "node emulators/service.mjs lab",
       "port": 47850,

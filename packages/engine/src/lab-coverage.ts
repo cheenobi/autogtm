@@ -125,6 +125,7 @@ const routes = new Map(guide.channels.map(route => [route.channel, route]));
 function transport(site: Site) {
   if (site.section === "Mail") return ["mail"];
   if (site.id === "apollo") return ["apollo"];
+  if (site.id === "chatgpt") return ["assistant"];
   if (["greenhouse", "lever", "ashby"].includes(site.id)) return ["boards"];
   return routes.get(site.id)?.localServices.filter(service => service !== "marketing") ?? [];
 }
@@ -168,6 +169,7 @@ export function coverage(products: readonly (typeof input.Type)[] = launches) {
       officialSocialAdapters: guide.channels.filter(route => route.publish).length, registeredContracts: registry.length,
       registryByStatus: Object.fromEntries([...new Set(registry.map(row => row.status))].map(key => [key, registry.filter(row => row.status === key).length])),
       launchPages: plans.filter(row => row.page).length, exchanges: traces.length,
+      applicationExchanges: traces.filter(row => ["assistant", "analytics"].includes(row.service)).length,
       missingSuccessMetrics: plansWithGaps.map(row => row.product),
       sitesWithSavedResponseShapes: contracts.filter(row => row.api.includes("boards")).length,
       publicReferenceSites: publicElements.sites.length,
