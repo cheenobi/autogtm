@@ -97,7 +97,7 @@ async function practice(browser:Browser, run:string, site:Awaited<ReturnType<typ
       const request = route.request();
       const target = new URL(request.url());
       const controlScript = target.href === origin+"/controls.js" && request.resourceType() === "script" &&
-        ["craigslist","instagram","x","gmail","tiktok"].includes(id);
+        ["craigslist","instagram","x","gmail","tiktok","youtube"].includes(id);
       const read = request.method() === "GET" && (target.href === url || !target.search &&
         (controlScript || /^\/(?:styles\.css|favicon\.ico|previews\/[a-z]+\.svg|media\/sky\.webm)$/u.test(target.pathname)));
       const form = request.method() === "POST" && target.href === url && !!permit &&
@@ -189,6 +189,26 @@ async function practice(browser:Browser, run:string, site:Awaited<ReturnType<typ
       return;
     }
     const mail = id === "gmail";
+    if (id === "youtube") {
+      const {label,field} = site.search;
+      const input = page.getByRole("combobox",{name:label,exact:true});
+      const list = page.getByRole("listbox");
+      const option = list.getByRole("option",{name:title,exact:true});
+      expect(await input.getAttribute("name")).toBe(field);
+      const before = await state();
+      await input.fill("solar");
+      await option.waitFor({state:"visible"});
+      expect(await input.getAttribute("aria-expanded")).toBe("true");
+      expect(await list.getAttribute("id")).toBe(await input.getAttribute("aria-controls"));
+      await input.press("ArrowDown");
+      expect(await option.getAttribute("aria-selected")).toBe("true");
+      await input.press("Enter");
+      expect(await input.inputValue()).toBe(title);
+      expect(await input.getAttribute("aria-expanded")).toBe("false");
+      expect(await list.isVisible()).toBe(false);
+      expect(await state()).toEqual(before);
+      expect((await step("search","Search",{[field]:title})).query).toBe(title);
+    }
     if (id === "craigslist") {
       expect(await researched()).toBe(false);
       const {label,field} = site.search;
