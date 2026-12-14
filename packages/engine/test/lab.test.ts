@@ -93,14 +93,14 @@ async function visit(run: (page: Page) => Promise<void>, javaScriptEnabled = fal
   }
 }
 
-async function activate(control: Locator, action: string) {
+async function activate(control: Locator, action: string, timeout?: number) {
   expect(await control.getAttribute("data-story")).toBe(story);
   expect(await control.getAttribute("data-quint")).toBe(action);
-  await control.click();
+  await control.click(timeout === undefined ? {} : { timeout });
 }
 
-function press(page: Page, name: string, action = "labCommit") {
-  return activate(page.getByRole("button", { name, exact: true }), action);
+function press(page: Page, name: string, action = "labCommit", timeout?: number) {
+  return activate(page.getByRole("button", { name, exact: true }), action, timeout);
 }
 
 function follow(page: Page, name: string, action = "labCommit") {
@@ -305,7 +305,10 @@ test.each(workspaces)("walks the %s surface and checks stored effects after a re
       await press(page, "Review fixture");
       if (media) expect(await page.locator("figure").getAttribute("data-digest")).toBe(hash);
       const charge = name === "Place test ad" || id === "newswire";
-      await press(page, charge ? "Pay with test balance" : name === "Comment" ? "Post comment" : name, charge ? "labCharge" : "labCommit");
+      // The video response waits for the local FFmpeg encode to finish.
+      const encode = id === "video" && name === "Generate preview";
+      await press(page, charge ? "Pay with test balance" : name === "Comment" ? "Post comment" : name,
+        charge ? "labCharge" : "labCommit", encode ? 60_000 : undefined);
       const status = page.locator("article[data-state]");
       if (name === "Publish post" && ["youtube", "tiktok"].includes(id)) {
         expect(await status.getAttribute("data-state")).toBe("pending");
