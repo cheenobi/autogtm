@@ -7,29 +7,12 @@ import { numberId, rehearsal, SocialChallenge, SocialFailure } from "./social-ne
 import { SocialFlight } from "./social-flight.ts";
 import type { SocialMetrics, SocialOutcome, SocialTransport } from "./social-types.ts";
 
-const maxBytes = 8 * 1024 * 1024;
-const sha = (value:Uint8Array | string) => createHash("sha256").update(value).digest("hex");
-const imageBase64 = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+kvYsAAAAASUVORK5CYII=";
-export const pinsExample = Object.freeze({
-  channel:"pinterest", accountId:"106", boardId:"501", title:"Field Notes studio palette",
-  altText:"White sample from the Field Notes studio palette.", text:"An original color sample for our market walk.",
-  link:"https://field-notes.example/", original:true, imageBase64, assetHash:sha(Buffer.from(imageBase64, "base64")),
-} as const);
+import { pinsExample } from "../../../emulators/.shared/gtm/api/social-fixtures.ts";
+import { account, content, hash, image, packet, PinContentError, pinDigest, publicLink, reviewed, type Review } from "../../../emulators/.shared/gtm/api/pins-content.ts";
+export { pinsExample, pinDigest };
 
-const hash = S.String.check(S.isPattern(/^[a-f0-9]{64}$/));
-const plain = (limit:number, multiline = false) => S.NonEmptyString.check(S.isTrimmed(), S.isMaxLength(limit), S.makeFilter(value =>
-  !/[\p{Cc}\p{Cs}\u202a-\u202e\u2066-\u2069]|https?:\/\/|www\.|@|\bbearer\s|\bpin[acr][a-z0-9._~-]{12,}|(?:password|token|secret|api[_ -]?key)\s*[:=]/iu
-    .test(multiline ? value.replaceAll("\n", "") : value) && /[\p{L}\p{N}]/u.test(value)));
-const account = { channel:S.Literal("pinterest"), accountId:numberId };
-const content = {
-  boardId:numberId, title:plain(100), altText:plain(500), text:plain(800, true),
-  link:S.NonEmptyString.check(S.isMaxLength(2048)), assetHash:hash,
-};
-const packet = S.Struct({ ...account, ...content, original:S.Literal(true),
-  imageBase64:S.NonEmptyString.check(S.isMaxLength(Math.ceil(maxBytes / 3) * 4)) });
+const sha = (value:Uint8Array | string) => createHash("sha256").update(value).digest("hex");
 const lookup = S.Struct({ ...account, receipt:S.NonEmptyString.check(S.isMaxLength(68)) });
-const reviewed = S.Struct({ ...content, submittedAt:S.Int.check(S.isBetween({minimum:1, maximum:Number.MAX_SAFE_INTEGER})) });
-type Review = typeof reviewed.Type;
 const owner = S.Struct({ username:S.String.check(S.isPattern(/^[a-zA-Z0-9_-]{1,64}$/)) });
 const user = S.Struct({ id:numberId, ...owner.fields });
 const board = S.Struct({ id:numberId, owner, privacy:S.Literal("PUBLIC"), is_ads_only:S.Literal(false) });
@@ -50,61 +33,17 @@ function exact<T>(schema:S.Decoder<T>, input:unknown) {
   return S.decodeUnknownSync(schema, {onExcessProperty:"error"})(input);
 }
 
-export function pinDigest(data:Pick<Review, keyof typeof content>) {
-  return sha(JSON.stringify([data.boardId, data.title, data.altText, data.text, data.link, data.assetHash]));
-}
-
 function commitment(accountId:string, pinId:string, data:Pick<Review, keyof typeof content>) {
   return "pin-" + sha(JSON.stringify([accountId, pinId, pinDigest(data)]));
 }
 
 function check(accountId:string, data:Pick<Review, keyof typeof content>, local?:string) {
   if (local !== undefined && local !== "local") rehearsal({ origin:local });
-  const url = URL.parse(data.link);
-  if (!url || url.protocol !== "https:" || url.username || url.password || url.port ||
-    (url.href !== data.link && url.origin !== data.link) || !/^[a-z0-9.-]+\.[a-z]{2,63}$/.test(url.hostname) ||
-    url.hostname.split(".").some(label => !/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(label)) ||
-    /[?#@%\\=]/.test(data.link) || /\.(?:localhost|local|localdomain|internal|lan|home|arpa|onion|invalid|test)$/.test(url.hostname) ||
-    /(?:^|[./_-])(?:admin|auth|login|logout|oauth|password|reset|session|token)(?:[./_-]|$)/i.test(data.link)) {
-    throw new SocialFailure("rejected", "Review the public HTTPS product page without parameters or credentials.");
-  }
+  const url = publicLink(data.link);
   if (!local && (accountId === pinsExample.accountId || data.boardId === pinsExample.boardId ||
     data.assetHash === pinsExample.assetHash || /(?:^|\.)example(?:\.com|\.org|\.net)?$/.test(url.hostname))) {
     throw new SocialFailure("rejected", "Example images, accounts, boards and destinations are for rehearsal only.");
   }
-}
-
-function image(data:typeof packet.Type) {
-  const bytes = Buffer.from(data.imageBase64, "base64");
-  if (bytes.length > maxBytes || bytes.length < 32 || bytes.toString("base64") !== data.imageBase64 || sha(bytes) !== data.assetHash) {
-    throw new SocialFailure("rejected", "Provide the exact approved image of up to 8 MiB in canonical base64.");
-  }
-  if (bytes.toString("hex", 0, 16) === "89504e470d0a1a0a0000000d49484452" && bytes.readUInt32BE(16) && bytes.readUInt32BE(20)) {
-    let pixels = false;
-    for (let at = 33; at + 12 <= bytes.length;) {
-      const size = bytes.readUInt32BE(at);
-      const type = bytes.toString("latin1", at + 4, at + 8);
-      at += 12 + size;
-      if (type === "IDAT" && size) pixels = true;
-      if (type === "acTL" || type === "IHDR") break;
-      if (type === "IEND") {
-        if (pixels && !size && at === bytes.length) return "image/png";
-        break;
-      }
-    }
-  }
-  if (bytes.readUInt16BE(0) === 0xffd8 && bytes.readUInt16BE(bytes.length - 2) === 0xffd9) {
-    let frame = false;
-    for (let at = 2; at + 4 < bytes.length && bytes[at] === 0xff;) {
-      const marker = bytes[at + 1];
-      const size = bytes.readUInt16BE(at + 2);
-      if (size < 2 || at + 2 + size > bytes.length - 2) break;
-      if (marker === 0xc0 || marker === 0xc2) frame = size >= 11 && !!bytes.readUInt16BE(at + 5) && !!bytes.readUInt16BE(at + 7);
-      if (marker === 0xda && frame && size >= 8 && at + size + 4 < bytes.length) return "image/jpeg";
-      at += size + 2;
-    }
-  }
-  throw new SocialFailure("rejected", "Use one reviewed static PNG or baseline or progressive JPEG.");
 }
 
 export function readPin(input:unknown, local?:string) {
@@ -115,6 +54,7 @@ export function readPin(input:unknown, local?:string) {
     return data;
   } catch (error) {
     if (error instanceof SocialFailure) throw error;
+    if (error instanceof PinContentError) throw new SocialFailure("rejected", error.message);
     throw new SocialFailure("rejected", "Expected one original Pin, board ID, account, accessible description and approved image.");
   }
 }

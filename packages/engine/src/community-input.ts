@@ -3,8 +3,10 @@
 import { Schema as S } from "effect";
 import type { CommunityClaim, CommunityPost, CommunityReplyInput, CommunityReserve, CommunityTransport } from "./community-types.ts";
 import { fingerprint, parse, requireThat } from "./ledger.ts";
-import { readMetrics } from "./social-input.ts";
-import { numberId, rehearsal, sameId, SocialFailure, videoId } from "./social-network.ts";
+import { readMetrics, socialExamples } from "./social-input.ts";
+import { connect, numberId, rehearsal, sameId, SocialFailure, videoId } from "./social-network.ts";
+
+import { seedPath } from "../../../emulators/.shared/gtm/api/community-emulator.ts";
 
 export const pageLimit = 25;
 export const youtubeId = S.String.check(S.isPattern(/^[A-Za-z0-9_-][A-Za-z0-9_.-]{0,159}$/));
@@ -52,6 +54,17 @@ function validatePost({ channel, accountId, receipt }: CommunityPost, transport:
 export function readPull(input: unknown, transport: CommunityTransport) {
   const { post, limit = pageLimit, seen = [] } = structuredClone(parse(pull, input));
   return { post, limit, seen: new Set(seen), local: validatePost(post, transport) };
+}
+
+const seeded = S.Struct({ channel: S.String, receipt: S.String, seeded: S.Boolean, comments: S.Literal(2) });
+
+export async function seedCommunityPost(input: unknown, transport: { origin: string }) {
+  const { post, local } = readPull({ post: input }, transport);
+  const { channel, receipt, accountId } = post;
+  requireThat(local && accountId === socialExamples[channel].accountId, "Bad community rehearsal request");
+  const result = await connect(channel, local).request(seeded, seedPath, { channel, receipt });
+  requireThat(result.channel === channel && result.receipt === receipt, "Bad community rehearsal request");
+  return { post, seeded: result.seeded, comments: result.comments };
 }
 
 export function readReply(input: unknown, transport: CommunityTransport) {

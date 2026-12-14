@@ -4,7 +4,8 @@ import { Schema as S } from "effect";
 import { numberId, sameId, single, type SocialClient } from "./social-network.ts";
 import type { SocialMetrics } from "./social-types.ts";
 
-export const xId = S.String.check(S.isPattern(/^[1-9]\d{0,18}$/));
+import { xId } from "../../../emulators/.shared/gtm/api/social-ids.ts";
+export { xId };
 export const xKey = S.String.check(S.isPattern(/^13_[1-9]\d{0,18}$/));
 const hash = S.String.check(S.isPattern(/^[a-f0-9]{64}$/));
 const time = S.Int.check(S.isBetween({minimum:1, maximum:Number.MAX_SAFE_INTEGER}));

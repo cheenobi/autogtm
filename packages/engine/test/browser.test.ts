@@ -1,11 +1,14 @@
 // spec/engine/index.md, "Story: Rehearse channel actions in the browser"
-import { spawnSync } from "node:child_process";
-import { fileURLToPath } from "node:url";
+import { execFile, spawnSync } from "node:child_process";
+import { randomUUID } from "node:crypto";
+import { isAbsolute, join } from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
+import { promisify } from "node:util";
 import { createServer } from "node:http";
 import { once } from "node:events";
 import { chromium } from "playwright";
 import { createEmulatorControlClient } from "vibestack/emulate";
-import { expect, test } from "vitest";
+import { expect, onTestFinished, test } from "vitest";
 import { handoff, openRehearsal, type BrowserAction, type Creative } from "../src/browser.ts";
 import { channels } from "../src/strategy.ts";
 
@@ -194,20 +197,82 @@ test("stops at account challenges, provider faults, invalid actions and Craigsli
   } finally { await session.close(); }
 });
 
-test.runIf(process.env.VIBESTACK_EMULATORS_DIR)("hands off Craigslist as research only beside scored website tasks", { timeout: 30_000 }, () => {
+function hasTwinsServer(value: unknown): value is {
+  startTwins(options: { port: number }): Promise<{ origin: string; close(): Promise<void> }>;
+} {
+  return typeof value === "object" && value !== null && "startTwins" in value && typeof value.startTwins === "function";
+}
+
+async function twinOrigin() {
+  const configured = process.env.VIBESTACK_TWINS_URL;
+  if (configured) return configured;
+  const checkout = process.env.VIBESTACK_EMULATORS_DIR;
+  if (!checkout || !isAbsolute(checkout)) throw new Error("Expected an absolute path to the shared emulator checkout");
+  const client: unknown = await import(pathToFileURL(join(checkout, "src/server.ts")).href);
+  if (!hasTwinsServer(client)) throw new Error("Missing shared website server");
+  const server = await client.startTwins({ port: 0 });
+  onTestFinished(() => server.close());
+  return server.origin;
+}
+
+async function runTwins(origin: string, options: { run: string; sites?: string[]; browse?: boolean }) {
   const main = fileURLToPath(new URL("../src/main.ts", import.meta.url));
-  const input = JSON.stringify({ sites: ["craigslist", "gmail"], run: "research" });
-  const result = spawnSync(process.execPath, [main, "twins", input], { encoding: "utf8" });
-  expect(result.status, result.stderr).toBe(0);
+  return promisify(execFile)(process.execPath, [main, "twins", JSON.stringify(options)], {
+    env: { ...process.env, VIBESTACK_TWINS_URL: origin }, encoding: "utf8", timeout: 150_000,
+  });
+}
+
+test.runIf(process.env.VIBESTACK_EMULATORS_DIR)("hands off Craigslist as research only beside scored website tasks", { timeout: 30_000 }, async () => {
+  const origin = await twinOrigin();
+  const run = "research-" + randomUUID();
+  const result = await runTwins(origin, { sites: ["craigslist", "gmail"], run });
   const report: unknown = JSON.parse(result.stdout);
   expect(report).toMatchObject({
-    run: "research",
-    sites: [{ id: "craigslist" }, { id: "gmail" }],
+    run,
+    sites: [{ id: "craigslist", readOnly: true }, { id: "gmail" }],
     tasks: [{ id: "gmail", requiresConfirmation: true }],
     readOnly: [{ id: "craigslist" }],
   });
   expect(result.stdout).toContain("read-only research");
   expect(result.stdout).not.toContain("Publish a listing");
+  const endpoint = (path: string) => new URL(path + "?run=" + run, origin);
+  const action = (command: string, fields: Record<string, string | boolean> = {}) =>
+    fetch(endpoint("/api/craigslist/actions"), {
+      method: "POST", redirect: "error", headers: { "content-type": "application/json" },
+      body: JSON.stringify({ action: command, ...fields }),
+    });
+  const state = async () => (await fetch(endpoint("/api/craigslist/state"), { redirect: "error" })).json();
+  try {
+    expect((await action("signIn")).status).toBe(200);
+    expect((await action("verify", { approved: true })).status).toBe(200);
+    expect((await action("search", { q: "bicycle" })).status).toBe(200);
+    const before: unknown = await state();
+    expect(before).toMatchObject({ query: "bicycle", history: [], actions: expect.arrayContaining(["search", "selectItem"]) });
+    const html = await (await fetch(endpoint("/sites/craigslist/"), { redirect: "error" })).text();
+    expect(html).toContain("bicycle");
+    expect(html).not.toMatch(/Post listing|Publish a listing|Compose/);
+    for (const command of ["post", "reply", "writeMessage"]) {
+      expect((await action(command, { text: "Unapproved" })).status).toBe(403);
+    }
+    expect(await state()).toEqual(before);
+  } finally {
+    expect((await action("reset")).status).toBe(200);
+  }
+});
+
+test.runIf(process.env.VIBESTACK_EMULATORS_DIR)("checks all seventeen websites in isolated headless runs without touching the handoff", { timeout: 180_000 }, async () => {
+  const origin = await twinOrigin();
+  const run = "handoff-" + randomUUID();
+  const sites = ["craigslist", "linkedin", "x", "tiktok", "instagram", "facebook", "chase", "youtube", "spotify",
+    "instacart", "uber", "taskrabbit", "wikipedia", "google", "cloudflare", "gmail", "gcal"];
+  const { stdout } = await runTwins(origin, { run, sites, browse: true });
+  const report: unknown = JSON.parse(stdout);
+  expect(report).toMatchObject({ run, verified: sites, readOnly: [{ id: "craigslist" }] });
+  for (const site of sites) {
+    const url = new URL("/api/" + site + "/state?run=" + run, origin);
+    const response = await fetch(url, { redirect: "error" });
+    expect(await response.json()).toMatchObject({ run, site, phase: "guest", query: "", history: [] });
+  }
 });
 
 test("refuses off-origin endpoints and redirects before submitting any copy", { timeout: 60_000 }, async () => {
@@ -218,6 +283,11 @@ test("refuses off-origin endpoints and redirects before submitting any copy", { 
   expect(twins(["--live"], "http://127.0.0.1:4319").stderr).toContain("isolated rehearsals");
   expect(twins([], "https://example.test").stderr).toContain("loopback");
   expect(twins([], "http://127.0.0.1:4319").stderr).toContain("absolute path");
+  const withoutTwins = { ...process.env };
+  delete withoutTwins.VIBESTACK_EMULATORS_DIR;
+  expect(spawnSync(process.execPath, [main, "twins"], {
+    env: { ...withoutTwins, VIBESTACK_TWINS_URL: "http://127.0.0.1:4319" }, encoding: "utf8",
+  }).stderr).toContain("VIBESTACK_EMULATORS_DIR");
   for (const origin of ["https://example.test", "http://127.0.0.1:47833@elsewhere.test",
     "http://localhost:47833", "http://127.0.0.1:1234/path", "http://127.0.0.1:47833?remote=1"]) {
     await expect(openRehearsal({ origin })).rejects.toThrow("loopback");

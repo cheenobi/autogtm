@@ -24,7 +24,10 @@ function localOrigin(input: string): string {
   return url.origin;
 }
 
-async function searchTwin(page: Page, { query }: { query: string }) {
+async function searchTwin(page: Page, { id, query }: { id: string; query: string }) {
+  if (id === "craigslist" && await page.locator('[data-action="post"], [data-action="compose"], [data-action="reply"]').count()) {
+    throw new Error("Craigslist requires a read-only website run");
+  }
   const form = page.getByRole("search");
   const submit = form.getByRole("button", { name: "Search", exact: true });
   if (await submit.getAttribute("data-story") !== 'spec/index.md, "Story: Find and select"' ||
@@ -40,13 +43,15 @@ async function searchTwin(page: Page, { query }: { query: string }) {
 type WebsiteOptions = { readonly sites?: readonly string[]; readonly run?: string; readonly browse?: boolean };
 
 function isWebsiteClient(value: unknown): value is {
+  runPolicyVersion: 1;
   websiteAgentCommand(input: WebsiteOptions & {
     baseUrl: string;
     readOnlySites: readonly string[];
     driver?: () => { chromium: typeof chromium; search: typeof searchTwin };
   }): Promise<{ data: unknown }>;
 } {
-  return typeof value === "object" && value !== null && "websiteAgentCommand" in value && typeof value.websiteAgentCommand === "function";
+  return typeof value === "object" && value !== null && "runPolicyVersion" in value && value.runPolicyVersion === 1 &&
+    "websiteAgentCommand" in value && typeof value.websiteAgentCommand === "function";
 }
 
 export async function websiteTwins(options: WebsiteOptions) {
@@ -55,7 +60,7 @@ export async function websiteTwins(options: WebsiteOptions) {
   if (!checkout || !isAbsolute(checkout)) throw new Error("Set VIBESTACK_EMULATORS_DIR to the absolute path of a trusted vibestack-emulators checkout.");
   const driver = () => ({ chromium, search: searchTwin });
   const client: unknown = await import(pathToFileURL(join(checkout, "qa/agent.mjs")).href);
-  if (!isWebsiteClient(client)) throw new Error("The emulator checkout is missing websiteAgentCommand.");
+  if (!isWebsiteClient(client)) throw new Error("Update the emulator checkout and restart the server to enforce read-only website runs.");
   const { data } = await client.websiteAgentCommand({
     baseUrl, sites: options.sites, run: options.run, driver: options.browse ? driver : undefined, readOnlySites: ["craigslist"],
   });

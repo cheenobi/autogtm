@@ -7,18 +7,11 @@ import { canonical } from "./contacts.ts";
 import { fingerprint, requireThat } from "./ledger.ts";
 import { amount, id, label, text, tracking, type Action } from "./records.ts";
 
+import { mailbox, messageId } from "../../../emulators/.shared/gtm/api/mail-address.ts";
+export { mailbox, messageId };
+
 const channels = new Set(["email", "sales", "vc", "press", "partners", "creators", "podcast", "referral"]);
-const domain = /^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/i;
-const local = /^[a-z0-9_+'%-]+(?:\.[a-z0-9_+'%-]+)*$/i;
-
-export function mailbox(address: string) {
-  if (typeof address !== "string" || address.length > 254) return false;
-  const [name, host, extra] = address.split("@");
-  return !!host && extra === undefined && name.length <= 64 && local.test(name) && domain.test(host);
-}
-
 export const providerId = S.String.check(S.isPattern(/^[a-zA-Z0-9_-]{1,128}$/));
-export const messageId = S.String.check(S.isMaxLength(512), S.isPattern(/^<[a-zA-Z0-9!#$%&'*+/=?^_\x60{|}~-]+(?:\.[a-zA-Z0-9!#$%&'*+/=?^_\x60{|}~-]+)*@[a-zA-Z0-9-]+(?:\.[a-zA-Z0-9-]+)*>$/));
 export const threadSchema = S.Struct({
   actionId: id, fingerprint: id, sender: label, target: label, subject: label, messageId, threadId: providerId,
 });
