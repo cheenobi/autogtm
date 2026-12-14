@@ -15,7 +15,7 @@ export type Goal = keyof typeof outcomeActions;
 export const actions = {
   ...outcomeActions,
   like: "Like", save: "Save",
-  post: "Publish post", reel: "Share Reel", comment: "Post comment", message: "Send message",
+  post: "Publish post", clip: "Publish video", send: "Submit test email", reel: "Share Reel", comment: "Post comment", message: "Send message",
   reply: "Send reply", draft: "Save draft", submit: "Submit for review", ad: "Place test ad",
   record: "Save record", generate: "Generate preview", match: "Match person", research: "Search",
 };
@@ -74,14 +74,14 @@ function add(section: string, id: string, home: string, prompt: string, ...opera
     title: brief?.title ?? prompt, deliverables: brief?.deliverables ?? [], metrics: brief?.metrics ?? [] });
 }
 
-add("Mail", "email", "mail/u/0", "Subject", "draft", "message", "reply");
+add("Mail", "email", "mail/u/0", "Subject", "draft", "message", "reply", "send");
 for (const channel of ["press", "podcast", "partners", "referral", "creators", "vc", "sales"]) {
   add("Mail", channel, "mail/u/0", "Subject", "draft", "message", "reply");
 }
 add("Social", "linkedin", "feed", "Start a post", "post", "comment", "message", "reply");
-add("Social", "x", "home", "What’s happening?", "post", "comment", "message", "reply");
+add("Social", "x", "home", "What’s happening?", "post", "clip", "comment", "message", "reply");
 add("Social", "instagram", "feed", "Write a caption…", "post", "reel", "comment", "message", "reply");
-add("Social", "facebook", "home", "What’s on your mind?", "post", "comment", "message", "reply");
+add("Social", "facebook", "home", "What’s on your mind?", "post", "reel", "comment", "message", "reply");
 add("Social", "threads", "following", "What’s new?", "post", "comment", "message", "reply");
 add("Social", "bluesky", "home", "What’s up?", "post", "comment", "message", "reply");
 add("Social", "tiktok", "studio", "Video description", "post", "comment", "message", "reply");

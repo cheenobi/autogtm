@@ -21,7 +21,7 @@ test("checks all launch deliverables through both local CLI protocols, including
       { id: "the-network", tasks: 27, outputs: 56, actions: 0 },
       { id: "field-notes", tasks: 29, outputs: 58, actions: 0 },
     ],
-    summary: { channels: 45, websiteWorkspaces: 49, channelOutputs: 90, tasks: 101, outputs: 204, officialSocialAdapters: 7 },
+    summary: { channels: 45, websiteWorkspaces: 49, channelOutputs: 90, tasks: 101, outputs: 204, officialSocialAdapters: 10 },
   });
 }, 120000);
 
@@ -30,7 +30,18 @@ test("matches the local HTTP request and response contracts with no provider cre
   const { stdout } = await execute(process.execPath, [runner], { env: {}, encoding: "utf8" });
   const result: unknown = JSON.parse(stdout);
   expect(result).toEqual({
-    synthetic: true, exchanges: 78,
-    counts: { social: 44, community: 15, boards: 9, apollo: 3, mail: 7 },
+    synthetic: true, exchanges: 141,
+    counts: { professional: 9, threads: 10, pinterest: 10, "page-reels": 15, social: 54, community: 15, boards: 9, apollo: 3, mail: 16 },
   });
 }, 60000);
+
+test("starts every registered HTTP service independently and checks its declared minimum contract", async () => {
+  const runner = fileURLToPath(new URL("../../../emulators/contract-check.mjs", import.meta.url));
+  const { stdout } = await execute(process.execPath, [runner], { env: {}, encoding: "utf8" });
+  const result: unknown = JSON.parse(stdout);
+  const services = ["lab", "boards", "apollo", "mail", "community", "social", "professional", "threads", "pinterest", "page-reels", "marketing"];
+  expect(result).toMatchObject({
+    pass: true, registryUpdated: false, registryMatchesPlan: true, transport: "IPv4 loopback",
+    results: expect.arrayContaining(services.map(service => expect.objectContaining({ service, pass: true, omittedFields: [] }))),
+  });
+}, 120000);

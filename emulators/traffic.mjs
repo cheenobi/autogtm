@@ -10,6 +10,13 @@ import { discoverJobs } from "../packages/engine/src/boards.ts";
 import { seedCommunityPost, startCommunityEmulator } from "../packages/engine/src/community-emulator.ts";
 import { pullCommunity, replyCommunity } from "../packages/engine/src/community.ts";
 import { draftMail, pollMail, verifyMail } from "../packages/engine/src/correspondence.ts";
+import { reviewedMail, reviewedPost } from "../packages/engine/src/lab-channels.ts";
+import { startProfessionalEmulator } from "../packages/engine/src/professional-emulator.ts";
+import { startPinsEmulator } from "../packages/engine/src/pins-emulator.ts";
+import { pinsExample } from "../packages/engine/src/pins.ts";
+import { startPageReelsEmulator } from "../packages/engine/src/page-reels-emulator.ts";
+import { startThreadsEmulator } from "../packages/engine/src/threads-emulator.ts";
+import { xVideoExample } from "../packages/engine/src/social.ts";
 import { Workspace } from "../packages/engine/src/engine.ts";
 import { demoSender, startMailEmulator } from "../packages/engine/src/mail-emulator.ts";
 import { publication } from "../packages/engine/src/social-metrics.ts";
@@ -33,18 +40,19 @@ function payload(data, headers) {
   const type = headers["content-type"]?.split(";")[0];
   if (!data.length) return null;
   if (type === "application/json") return shape(JSON.parse(data.toString("utf-8")));
-  assert.equal(type, "video/mp4");
+  if (type === "application/x-www-form-urlencoded") return "form " + shape(Object.fromEntries(new URLSearchParams(data.toString("utf-8"))));
+  assert.ok(type === "video/mp4" || type === "application/octet-stream");
   assert.equal(data.subarray(4, 8).toString(), "ftyp");
   return "video/mp4";
 }
-const selected = ["content-type", "content-range", "x-upload-content-type", "x-upload-content-length", "x-local-site"];
+const selected = ["content-type", "content-range", "x-upload-content-type", "x-upload-content-length", "x-local-site", "x-restli-protocol-version", "linkedin-version", "offset", "file_size"];
 function describe(req, input, response, output) {
   const url = new URL(req.url, "http://127.0.0.1");
   const constants = new Set(["fields", "part", "metric", "tweet.fields", "mode", "format", "uploadType", "notifySubscribers", "content"]);
   const query = [...url.searchParams].map(([key, value]) => key + "=" + (constants.has(key) ? value : "<value>")).sort();
-  const path = url.pathname.replace(/\/(?:\d{3,}(?:_\d+)?|[0-9a-f]{16})(?=\/|$)/g, "/{id}");
+  const path = url.pathname.replace(/(urn%3Ali%3A(?:share|ugcPost)%3A)\d+/gi, "$1{id}").replace(/\/(?:\d{3,}(?:_\d+)?|[0-9a-f]{16})(?=\/|$)/g, "/{id}");
   const headers = selected.filter(key => req.headers[key]).map(key => key + "=" +
-    (["content-range", "x-upload-content-length"].includes(key) ? "<value>" : req.headers[key]));
+    (["content-range", "x-upload-content-length", "file_size"].includes(key) ? "<value>" : req.headers[key]));
   return {
     method: req.method, path: path + (query.length ? "?" + query.join("&") : ""),
     auth: Boolean(req.headers.authorization), headers, request: payload(input, req.headers),
@@ -77,7 +85,8 @@ async function observe(service, create) {
       const auth = req.headers.authorization;
       assert.equal("http://" + req.headers.host, origin);
       assert.ok(!req.headers.origin && !req.headers.cookie && !req.headers["x-api-key"]);
-      assert.ok(!auth || /^Bearer rehearsal-(gmail|youtube|tiktok|x|bluesky|facebook|instagram|mastodon)$/.test(auth));
+      assert.ok(!auth || auth === "OAuth rehearsal-page-reels" ||
+        /^Bearer rehearsal-(gmail|gmail-send|youtube|tiktok|x|bluesky|facebook|instagram|mastodon|linkedin|threads|pinterest|page-reels)$/.test(auth));
       assert.ok(/^\/[^/]/.test(req.url) && new URL(req.url, origin).origin === origin);
       assert.ok(scenario);
       const input = await read(req);
@@ -92,7 +101,9 @@ async function observe(service, create) {
       records.push({ service, scenario, ...describe(req, input, response, output) });
       const rewrite = value => value.replaceAll(target.origin, origin);
       const headers = { "cache-control": "no-store" };
-      if (response.headers["content-type"]) headers["content-type"] = response.headers["content-type"];
+      for (const key of ["content-type", "x-autogtm-instance", "x-restli-id"]) {
+        if (response.headers[key]) headers[key] = response.headers[key];
+      }
       if (response.headers.location) {
         assert.equal(new URL(response.headers.location).origin, target.origin);
         headers.location = rewrite(response.headers.location);
@@ -143,6 +154,26 @@ async function refused(service, scenario, path, expected, body, channel) {
 async function publish() {
   const social = await observe("social", startSocialEmulator);
   const community = await observe("community", startCommunityEmulator);
+  for (const [channel, name, create, path] of [
+    ["linkedin", "professional", startProfessionalEmulator, "/v2/me?projection=(id)"],
+    ["threads", "threads", startThreadsEmulator, "/v1.0/me?fields=id"],
+    ["pinterest", "pinterest", startPinsEmulator, "/v5/user_account"],
+    ["facebook", "page-reels", startPageReelsEmulator, "/v27.0/me?fields=id,category"],
+    ["x", "social"],
+  ]) {
+    const service = create ? await observe(name, create) : social;
+    if (path) await refused(service, channel + "/denied", path, 401);
+    const video = channel === "x" || channel === "facebook";
+    const kind = channel === "facebook" ? "reel" : video ? "clip" : "post";
+    const body = socialExamples.x.text;
+    const data = video ? xVideoExample.videoBase64 : channel === "pinterest" ? pinsExample.imageBase64 : undefined;
+    const bytes = data ? Buffer.from(data, "base64") : undefined;
+    const asset = bytes ? { name: "Protocol fixture", hash: video ? xVideoExample.assetHash : pinsExample.assetHash } : undefined;
+    const result = await service.run(channel + "/" + kind, transport =>
+      reviewedPost({ channel, kind, body, subject: "Workshop invitation", asset }, transport, bytes));
+    assert.equal(result.state, "confirmed", result.text);
+    assert.ok(result.receipt && (result.metrics || result.reel));
+  }
   await refused(social, "x/denied", "/2/users/me", 401);
   await refused(social, "x/malformed", "/2/tweets", 400, { text: 7 }, "x");
   await refused(community, "youtube/denied", "/youtube/v3/commentThreads?part=snippet", 401);
@@ -240,6 +271,12 @@ async function mail() {
     const poll = await service.run("thread", transport => pollMail(workspace, id, { id: key }, transport));
     assert.equal(poll.replies.length, 1);
     assert.deepEqual(poll.review, []);
+    const sent = await service.run("send", transport =>
+      reviewedMail({ ...sample("message"), id: "send", target, kind: "send", scenario: "stop",
+        body: "Your requested pilot is available.\n\nField Notes\n" + sample("account").postalAddress + "\nReply STOP to opt out." }, transport, service.target));
+    assert.equal(sent.state, "confirmed");
+    assert.ok(sent.receipt);
+    assert.equal(sent.reply, "STOP");
     await refused(service, "denied", "/gmail/v1/users/me/profile", 401);
   } finally {
     workspace.close();

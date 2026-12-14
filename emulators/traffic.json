@@ -2,6 +2,697 @@
   "scope": "Synthetic loopback traces of AutoGTM clients. No provider compatibility claim. Values and credentials omitted.",
   "records": [
     {
+      "service": "professional",
+      "scenario": "linkedin/denied",
+      "method": "GET",
+      "path": "/v2/me?projection=<value>",
+      "auth": false,
+      "headers": [],
+      "request": null,
+      "status": 401,
+      "location": false,
+      "response": "{}"
+    },
+    {
+      "service": "professional",
+      "scenario": "linkedin/post",
+      "method": "GET",
+      "path": "/v2/me?projection=<value>",
+      "auth": true,
+      "headers": [
+        "x-restli-protocol-version=2.0.0"
+      ],
+      "request": null,
+      "status": 200,
+      "location": false,
+      "response": "{\"id\":string}"
+    },
+    {
+      "service": "professional",
+      "scenario": "linkedin/post",
+      "method": "GET",
+      "path": "/rest/posts?author=<value>&count=<value>&fields=id,author&q=<value>",
+      "auth": true,
+      "headers": [
+        "x-restli-protocol-version=2.0.0",
+        "linkedin-version=202611"
+      ],
+      "request": null,
+      "status": 200,
+      "location": false,
+      "response": "{\"elements\":[]}"
+    },
+    {
+      "service": "professional",
+      "scenario": "linkedin/post",
+      "method": "POST",
+      "path": "/rest/posts",
+      "auth": true,
+      "headers": [
+        "content-type=application/json",
+        "x-restli-protocol-version=2.0.0",
+        "linkedin-version=202611"
+      ],
+      "request": "{\"author\":string,\"commentary\":string,\"distribution\":{\"feedDistribution\":string,\"targetEntities\":[],\"thirdPartyDistributionChannels\":[]},\"isReshareDisabledByAuthor\":boolean,\"lifecycleState\":string,\"visibility\":string}",
+      "status": 201,
+      "location": false,
+      "response": null
+    },
+    {
+      "service": "professional",
+      "scenario": "linkedin/post",
+      "method": "GET",
+      "path": "/rest/posts/urn%3Ali%3Ashare%3A{id}?viewContext=<value>",
+      "auth": true,
+      "headers": [
+        "x-restli-protocol-version=2.0.0",
+        "linkedin-version=202611"
+      ],
+      "request": null,
+      "status": 200,
+      "location": false,
+      "response": "{\"author\":string,\"commentary\":string,\"createdAt\":number,\"distribution\":{\"feedDistribution\":string,\"targetEntities\":[],\"thirdPartyDistributionChannels\":[]},\"id\":string,\"isReshareDisabledByAuthor\":boolean,\"lastModifiedAt\":number,\"lifecycleState\":string,\"lifecycleStateInfo\":{\"isEditedByAuthor\":boolean},\"publishedAt\":number,\"visibility\":string}"
+    },
+    {
+      "service": "professional",
+      "scenario": "linkedin/post",
+      "method": "GET",
+      "path": "/v2/me?projection=<value>",
+      "auth": true,
+      "headers": [
+        "x-restli-protocol-version=2.0.0"
+      ],
+      "request": null,
+      "status": 200,
+      "location": false,
+      "response": "{\"id\":string}"
+    },
+    {
+      "service": "professional",
+      "scenario": "linkedin/post",
+      "method": "GET",
+      "path": "/rest/posts/urn%3Ali%3Ashare%3A{id}?viewContext=<value>",
+      "auth": true,
+      "headers": [
+        "x-restli-protocol-version=2.0.0",
+        "linkedin-version=202611"
+      ],
+      "request": null,
+      "status": 200,
+      "location": false,
+      "response": "{\"author\":string,\"commentary\":string,\"createdAt\":number,\"distribution\":{\"feedDistribution\":string,\"targetEntities\":[],\"thirdPartyDistributionChannels\":[]},\"id\":string,\"isReshareDisabledByAuthor\":boolean,\"lastModifiedAt\":number,\"lifecycleState\":string,\"lifecycleStateInfo\":{\"isEditedByAuthor\":boolean},\"publishedAt\":number,\"visibility\":string}"
+    },
+    {
+      "service": "professional",
+      "scenario": "linkedin/post",
+      "method": "GET",
+      "path": "/rest/memberCreatorPostAnalytics?aggregation=<value>&entity=<value>&q=<value>&queryType=<value>",
+      "auth": true,
+      "headers": [
+        "x-restli-protocol-version=2.0.0",
+        "linkedin-version=202611"
+      ],
+      "request": null,
+      "status": 200,
+      "location": false,
+      "response": "{\"elements\":[{\"count\":number,\"metricType\":{\"com.linkedin.adsexternalapi.memberanalytics.v1.CreatorPostAnalyticsMetricTypeV1\":string},\"targetEntity\":{\"share\":string}}],\"paging\":{\"count\":number,\"links\":[],\"start\":number}}"
+    },
+    {
+      "service": "professional",
+      "scenario": "linkedin/post",
+      "method": "GET",
+      "path": "/rest/memberCreatorPostAnalytics?aggregation=<value>&entity=<value>&q=<value>&queryType=<value>",
+      "auth": true,
+      "headers": [
+        "x-restli-protocol-version=2.0.0",
+        "linkedin-version=202611"
+      ],
+      "request": null,
+      "status": 200,
+      "location": false,
+      "response": "{\"elements\":[{\"count\":number,\"metricType\":string,\"targetEntity\":{\"share\":string}}],\"paging\":{\"count\":number,\"links\":[],\"start\":number}}"
+    },
+    {
+      "service": "threads",
+      "scenario": "threads/denied",
+      "method": "GET",
+      "path": "/v1.0/me?fields=id",
+      "auth": false,
+      "headers": [],
+      "request": null,
+      "status": 401,
+      "location": false,
+      "response": "{}"
+    },
+    {
+      "service": "threads",
+      "scenario": "threads/post",
+      "method": "GET",
+      "path": "/v1.0/me?fields=id",
+      "auth": true,
+      "headers": [],
+      "request": null,
+      "status": 200,
+      "location": false,
+      "response": "{\"id\":string}"
+    },
+    {
+      "service": "threads",
+      "scenario": "threads/post",
+      "method": "POST",
+      "path": "/v1.0/{id}/threads",
+      "auth": true,
+      "headers": [
+        "content-type=application/x-www-form-urlencoded;charset=UTF-8"
+      ],
+      "request": "form {\"media_type\":string,\"text\":string}",
+      "status": 200,
+      "location": false,
+      "response": "{\"id\":string}"
+    },
+    {
+      "service": "threads",
+      "scenario": "threads/post",
+      "method": "GET",
+      "path": "/v1.0/{id}?fields=id,status",
+      "auth": true,
+      "headers": [],
+      "request": null,
+      "status": 200,
+      "location": false,
+      "response": "{\"id\":string,\"status\":string}"
+    },
+    {
+      "service": "threads",
+      "scenario": "threads/post",
+      "method": "GET",
+      "path": "/v1.0/me?fields=id",
+      "auth": true,
+      "headers": [],
+      "request": null,
+      "status": 200,
+      "location": false,
+      "response": "{\"id\":string}"
+    },
+    {
+      "service": "threads",
+      "scenario": "threads/post",
+      "method": "POST",
+      "path": "/v1.0/{id}/threads_publish",
+      "auth": true,
+      "headers": [
+        "content-type=application/x-www-form-urlencoded;charset=UTF-8"
+      ],
+      "request": "form {\"creation_id\":string}",
+      "status": 200,
+      "location": false,
+      "response": "{\"id\":string}"
+    },
+    {
+      "service": "threads",
+      "scenario": "threads/post",
+      "method": "GET",
+      "path": "/v1.0/{id}?fields=id,owner,text,media_type,timestamp",
+      "auth": true,
+      "headers": [],
+      "request": null,
+      "status": 200,
+      "location": false,
+      "response": "{\"id\":string,\"media_type\":string,\"owner\":{\"id\":string},\"text\":string,\"timestamp\":string}"
+    },
+    {
+      "service": "threads",
+      "scenario": "threads/post",
+      "method": "GET",
+      "path": "/v1.0/me?fields=id",
+      "auth": true,
+      "headers": [],
+      "request": null,
+      "status": 200,
+      "location": false,
+      "response": "{\"id\":string}"
+    },
+    {
+      "service": "threads",
+      "scenario": "threads/post",
+      "method": "GET",
+      "path": "/v1.0/{id}?fields=id,owner,text,media_type,timestamp",
+      "auth": true,
+      "headers": [],
+      "request": null,
+      "status": 200,
+      "location": false,
+      "response": "{\"id\":string,\"media_type\":string,\"owner\":{\"id\":string},\"text\":string,\"timestamp\":string}"
+    },
+    {
+      "service": "threads",
+      "scenario": "threads/post",
+      "method": "GET",
+      "path": "/v1.0/{id}/insights?metric=views,likes,replies,shares",
+      "auth": true,
+      "headers": [],
+      "request": null,
+      "status": 200,
+      "location": false,
+      "response": "{\"data\":[{\"id\":string,\"name\":string,\"period\":string,\"values\":[{\"value\":number}]}]}"
+    },
+    {
+      "service": "pinterest",
+      "scenario": "pinterest/denied",
+      "method": "GET",
+      "path": "/v5/user_account",
+      "auth": false,
+      "headers": [],
+      "request": null,
+      "status": 401,
+      "location": false,
+      "response": "{}"
+    },
+    {
+      "service": "pinterest",
+      "scenario": "pinterest/post",
+      "method": "GET",
+      "path": "/v5/user_account",
+      "auth": true,
+      "headers": [],
+      "request": null,
+      "status": 200,
+      "location": false,
+      "response": "{\"id\":string,\"username\":string}"
+    },
+    {
+      "service": "pinterest",
+      "scenario": "pinterest/post",
+      "method": "GET",
+      "path": "/v5/boards/{id}",
+      "auth": true,
+      "headers": [],
+      "request": null,
+      "status": 200,
+      "location": false,
+      "response": "{\"id\":string,\"is_ads_only\":boolean,\"name\":string,\"owner\":{\"username\":string},\"privacy\":string}"
+    },
+    {
+      "service": "pinterest",
+      "scenario": "pinterest/post",
+      "method": "POST",
+      "path": "/v5/pins",
+      "auth": true,
+      "headers": [
+        "content-type=application/json"
+      ],
+      "request": "{\"alt_text\":string,\"board_id\":string,\"description\":string,\"link\":string,\"media_source\":{\"content_type\":string,\"data\":string,\"source_type\":string},\"title\":string}",
+      "status": 201,
+      "location": false,
+      "response": "{\"id\":string}"
+    },
+    {
+      "service": "pinterest",
+      "scenario": "pinterest/post",
+      "method": "GET",
+      "path": "/v5/user_account",
+      "auth": true,
+      "headers": [],
+      "request": null,
+      "status": 200,
+      "location": false,
+      "response": "{\"id\":string,\"username\":string}"
+    },
+    {
+      "service": "pinterest",
+      "scenario": "pinterest/post",
+      "method": "GET",
+      "path": "/v5/boards/{id}",
+      "auth": true,
+      "headers": [],
+      "request": null,
+      "status": 200,
+      "location": false,
+      "response": "{\"id\":string,\"is_ads_only\":boolean,\"name\":string,\"owner\":{\"username\":string},\"privacy\":string}"
+    },
+    {
+      "service": "pinterest",
+      "scenario": "pinterest/post",
+      "method": "GET",
+      "path": "/v5/pins/{id}",
+      "auth": true,
+      "headers": [],
+      "request": null,
+      "status": 200,
+      "location": false,
+      "response": "{\"board_id\":string,\"board_owner\":{\"username\":string},\"created_at\":string,\"has_been_promoted\":boolean,\"id\":string,\"is_owner\":boolean,\"is_removable\":boolean,\"is_standard\":boolean,\"media\":{\"media_type\":string},\"parent_pin_id\":null,\"rehearsal_sha256\":string}"
+    },
+    {
+      "service": "pinterest",
+      "scenario": "pinterest/post",
+      "method": "GET",
+      "path": "/v5/user_account",
+      "auth": true,
+      "headers": [],
+      "request": null,
+      "status": 200,
+      "location": false,
+      "response": "{\"id\":string,\"username\":string}"
+    },
+    {
+      "service": "pinterest",
+      "scenario": "pinterest/post",
+      "method": "GET",
+      "path": "/v5/boards/{id}",
+      "auth": true,
+      "headers": [],
+      "request": null,
+      "status": 200,
+      "location": false,
+      "response": "{\"id\":string,\"is_ads_only\":boolean,\"name\":string,\"owner\":{\"username\":string},\"privacy\":string}"
+    },
+    {
+      "service": "pinterest",
+      "scenario": "pinterest/post",
+      "method": "GET",
+      "path": "/v5/pins/{id}?pin_metrics=<value>",
+      "auth": true,
+      "headers": [],
+      "request": null,
+      "status": 200,
+      "location": false,
+      "response": "{\"board_id\":string,\"board_owner\":{\"username\":string},\"created_at\":string,\"has_been_promoted\":boolean,\"id\":string,\"is_owner\":boolean,\"is_removable\":boolean,\"is_standard\":boolean,\"media\":{\"media_type\":string},\"parent_pin_id\":null,\"pin_metrics\":{\"90d\":{\"comment\":number,\"impression\":number,\"pin_click\":number},\"lifetime_metrics\":{\"clickthrough\":number,\"comment\":number,\"impression\":number,\"reaction\":number,\"save\":number}},\"rehearsal_sha256\":string}"
+    },
+    {
+      "service": "page-reels",
+      "scenario": "facebook/denied",
+      "method": "GET",
+      "path": "/v27.0/me?fields=id,category",
+      "auth": false,
+      "headers": [],
+      "request": null,
+      "status": 401,
+      "location": false,
+      "response": "{}"
+    },
+    {
+      "service": "page-reels",
+      "scenario": "facebook/reel",
+      "method": "GET",
+      "path": "/health",
+      "auth": false,
+      "headers": [],
+      "request": null,
+      "status": 200,
+      "location": false,
+      "response": "{\"service\":string}"
+    },
+    {
+      "service": "page-reels",
+      "scenario": "facebook/reel",
+      "method": "GET",
+      "path": "/v27.0/me?fields=id,category",
+      "auth": true,
+      "headers": [],
+      "request": null,
+      "status": 200,
+      "location": false,
+      "response": "{\"category\":string,\"id\":string}"
+    },
+    {
+      "service": "page-reels",
+      "scenario": "facebook/reel",
+      "method": "POST",
+      "path": "/v27.0/me/video_reels",
+      "auth": true,
+      "headers": [
+        "content-type=application/x-www-form-urlencoded"
+      ],
+      "request": "form {\"upload_phase\":string}",
+      "status": 200,
+      "location": false,
+      "response": "{\"upload_url\":string,\"video_id\":string}"
+    },
+    {
+      "service": "page-reels",
+      "scenario": "facebook/reel",
+      "method": "GET",
+      "path": "/v27.0/me?fields=id,category",
+      "auth": true,
+      "headers": [],
+      "request": null,
+      "status": 200,
+      "location": false,
+      "response": "{\"category\":string,\"id\":string}"
+    },
+    {
+      "service": "page-reels",
+      "scenario": "facebook/reel",
+      "method": "POST",
+      "path": "/video-upload/v27.0/{id}",
+      "auth": true,
+      "headers": [
+        "content-type=application/octet-stream",
+        "offset=0",
+        "file_size=<value>"
+      ],
+      "request": "video/mp4",
+      "status": 200,
+      "location": false,
+      "response": "{\"success\":boolean}"
+    },
+    {
+      "service": "page-reels",
+      "scenario": "facebook/reel",
+      "method": "GET",
+      "path": "/v27.0/me?fields=id,category",
+      "auth": true,
+      "headers": [],
+      "request": null,
+      "status": 200,
+      "location": false,
+      "response": "{\"category\":string,\"id\":string}"
+    },
+    {
+      "service": "page-reels",
+      "scenario": "facebook/reel",
+      "method": "POST",
+      "path": "/v27.0/me/video_reels",
+      "auth": true,
+      "headers": [
+        "content-type=application/x-www-form-urlencoded"
+      ],
+      "request": "form {\"description\":string,\"upload_phase\":string,\"video_id\":string,\"video_state\":string}",
+      "status": 200,
+      "location": false,
+      "response": "{\"success\":boolean}"
+    },
+    {
+      "service": "page-reels",
+      "scenario": "facebook/reel",
+      "method": "GET",
+      "path": "/v27.0/me?fields=id,category",
+      "auth": true,
+      "headers": [],
+      "request": null,
+      "status": 200,
+      "location": false,
+      "response": "{\"category\":string,\"id\":string}"
+    },
+    {
+      "service": "page-reels",
+      "scenario": "facebook/reel",
+      "method": "GET",
+      "path": "/v27.0/{id}?fields=status,created_time,from,id,description",
+      "auth": true,
+      "headers": [],
+      "request": null,
+      "status": 200,
+      "location": false,
+      "response": "{\"created_time\":string,\"description\":string,\"from\":{\"id\":string},\"id\":string,\"rehearsal_video_sha256\":string,\"status\":{\"publishing_phase\":{\"publish_status\":string,\"status\":string},\"video_status\":string}}"
+    },
+    {
+      "service": "page-reels",
+      "scenario": "facebook/reel",
+      "method": "GET",
+      "path": "/v27.0/{id}/video_insights?metric=blue_reels_play_count",
+      "auth": true,
+      "headers": [],
+      "request": null,
+      "status": 200,
+      "location": false,
+      "response": "{\"data\":[{\"id\":string,\"name\":string,\"period\":string,\"values\":[{\"value\":number}]}]}"
+    },
+    {
+      "service": "page-reels",
+      "scenario": "facebook/reel",
+      "method": "GET",
+      "path": "/health",
+      "auth": false,
+      "headers": [],
+      "request": null,
+      "status": 200,
+      "location": false,
+      "response": "{\"service\":string}"
+    },
+    {
+      "service": "page-reels",
+      "scenario": "facebook/reel",
+      "method": "GET",
+      "path": "/v27.0/me?fields=id,category",
+      "auth": true,
+      "headers": [],
+      "request": null,
+      "status": 200,
+      "location": false,
+      "response": "{\"category\":string,\"id\":string}"
+    },
+    {
+      "service": "page-reels",
+      "scenario": "facebook/reel",
+      "method": "GET",
+      "path": "/v27.0/{id}?fields=status,created_time,from,id,description",
+      "auth": true,
+      "headers": [],
+      "request": null,
+      "status": 200,
+      "location": false,
+      "response": "{\"created_time\":string,\"description\":string,\"from\":{\"id\":string},\"id\":string,\"rehearsal_video_sha256\":string,\"status\":{\"publishing_phase\":{\"publish_status\":string,\"status\":string},\"video_status\":string}}"
+    },
+    {
+      "service": "page-reels",
+      "scenario": "facebook/reel",
+      "method": "GET",
+      "path": "/v27.0/{id}/video_insights?metric=blue_reels_play_count",
+      "auth": true,
+      "headers": [],
+      "request": null,
+      "status": 200,
+      "location": false,
+      "response": "{\"data\":[{\"id\":string,\"name\":string,\"period\":string,\"values\":[{\"value\":number}]}]}"
+    },
+    {
+      "service": "social",
+      "scenario": "x/clip",
+      "method": "GET",
+      "path": "/2/users/me?user.fields=<value>",
+      "auth": true,
+      "headers": [],
+      "request": null,
+      "status": 200,
+      "location": false,
+      "response": "{\"data\":{\"id\":string,\"name\":string,\"protected\":boolean,\"username\":string}}"
+    },
+    {
+      "service": "social",
+      "scenario": "x/clip",
+      "method": "POST",
+      "path": "/2/media/upload/initialize",
+      "auth": true,
+      "headers": [
+        "content-type=application/json; charset=UTF-8"
+      ],
+      "request": "{\"media_category\":string,\"media_type\":string,\"total_bytes\":number}",
+      "status": 200,
+      "location": false,
+      "response": "{\"data\":{\"expires_after_secs\":number,\"id\":string,\"media_key\":string}}"
+    },
+    {
+      "service": "social",
+      "scenario": "x/clip",
+      "method": "POST",
+      "path": "/2/media/upload/{id}/append",
+      "auth": true,
+      "headers": [
+        "content-type=application/json; charset=UTF-8"
+      ],
+      "request": "{\"media\":string,\"segment_index\":number}",
+      "status": 200,
+      "location": false,
+      "response": "{\"data\":{\"expires_at\":number}}"
+    },
+    {
+      "service": "social",
+      "scenario": "x/clip",
+      "method": "POST",
+      "path": "/2/media/upload/{id}/finalize",
+      "auth": true,
+      "headers": [],
+      "request": null,
+      "status": 200,
+      "location": false,
+      "response": "{\"data\":{\"expires_after_secs\":number,\"id\":string,\"media_key\":string,\"processing_info\":{\"check_after_secs\":number,\"state\":string},\"size\":number}}"
+    },
+    {
+      "service": "social",
+      "scenario": "x/clip",
+      "method": "GET",
+      "path": "/2/media/upload?command=<value>&media_id=<value>",
+      "auth": true,
+      "headers": [],
+      "request": null,
+      "status": 200,
+      "location": false,
+      "response": "{\"data\":{\"expires_after_secs\":number,\"id\":string,\"media_key\":string,\"processing_info\":{\"check_after_secs\":number,\"state\":string},\"size\":number}}"
+    },
+    {
+      "service": "social",
+      "scenario": "x/clip",
+      "method": "GET",
+      "path": "/2/users/me?user.fields=<value>",
+      "auth": true,
+      "headers": [],
+      "request": null,
+      "status": 200,
+      "location": false,
+      "response": "{\"data\":{\"id\":string,\"name\":string,\"protected\":boolean,\"username\":string}}"
+    },
+    {
+      "service": "social",
+      "scenario": "x/clip",
+      "method": "POST",
+      "path": "/2/tweets",
+      "auth": true,
+      "headers": [
+        "content-type=application/json; charset=UTF-8"
+      ],
+      "request": "{\"media\":{\"media_ids\":[string]},\"text\":string}",
+      "status": 201,
+      "location": false,
+      "response": "{\"data\":{\"edit_history_tweet_ids\":[string],\"id\":string,\"text\":string}}"
+    },
+    {
+      "service": "social",
+      "scenario": "x/clip",
+      "method": "GET",
+      "path": "/2/tweets/{id}?expansions=<value>&media.fields=<value>&tweet.fields=attachments,author_id,created_at,entities,public_metrics",
+      "auth": true,
+      "headers": [],
+      "request": null,
+      "status": 200,
+      "location": false,
+      "response": "{\"data\":{\"attachments\":{\"media_keys\":[string]},\"author_id\":string,\"created_at\":string,\"edit_history_tweet_ids\":[string],\"entities\":{\"urls\":[{\"media_key\":string,\"url\":string}]},\"id\":string,\"public_metrics\":{\"impression_count\":number,\"like_count\":number,\"quote_count\":number,\"reply_count\":number,\"retweet_count\":number},\"text\":string},\"includes\":{\"media\":[{\"media_key\":string,\"public_metrics\":{\"view_count\":number},\"rehearsal_video_sha256\":string,\"type\":string}]}}"
+    },
+    {
+      "service": "social",
+      "scenario": "x/clip",
+      "method": "GET",
+      "path": "/2/users/me?user.fields=<value>",
+      "auth": true,
+      "headers": [],
+      "request": null,
+      "status": 200,
+      "location": false,
+      "response": "{\"data\":{\"id\":string,\"name\":string,\"protected\":boolean,\"username\":string}}"
+    },
+    {
+      "service": "social",
+      "scenario": "x/clip",
+      "method": "GET",
+      "path": "/2/tweets/{id}?expansions=<value>&media.fields=<value>&tweet.fields=attachments,author_id,created_at,entities,public_metrics",
+      "auth": true,
+      "headers": [],
+      "request": null,
+      "status": 200,
+      "location": false,
+      "response": "{\"data\":{\"attachments\":{\"media_keys\":[string]},\"author_id\":string,\"created_at\":string,\"edit_history_tweet_ids\":[string],\"entities\":{\"urls\":[{\"media_key\":string,\"url\":string}]},\"id\":string,\"public_metrics\":{\"impression_count\":number,\"like_count\":number,\"quote_count\":number,\"reply_count\":number,\"retweet_count\":number},\"text\":string},\"includes\":{\"media\":[{\"media_key\":string,\"public_metrics\":{\"view_count\":number},\"rehearsal_video_sha256\":string,\"type\":string}]}}"
+    },
+    {
       "service": "social",
       "scenario": "x/denied",
       "method": "GET",
@@ -49,7 +740,7 @@
       "request": null,
       "status": 200,
       "location": false,
-      "response": "{\"data\":{\"id\":string}}"
+      "response": "{\"data\":{\"id\":string,\"name\":string,\"username\":string}}"
     },
     {
       "service": "social",
@@ -63,7 +754,7 @@
       "request": "{\"text\":string}",
       "status": 201,
       "location": false,
-      "response": "{\"data\":{\"id\":string,\"text\":string}}"
+      "response": "{\"data\":{\"edit_history_tweet_ids\":[string],\"id\":string,\"text\":string}}"
     },
     {
       "service": "social",
@@ -75,7 +766,7 @@
       "request": null,
       "status": 200,
       "location": false,
-      "response": "{\"data\":{\"id\":string}}"
+      "response": "{\"data\":{\"id\":string,\"name\":string,\"username\":string}}"
     },
     {
       "service": "social",
@@ -87,7 +778,7 @@
       "request": null,
       "status": 200,
       "location": false,
-      "response": "{\"data\":{\"author_id\":string,\"id\":string,\"public_metrics\":{\"impression_count\":number,\"like_count\":number,\"reply_count\":number,\"retweet_count\":number}}}"
+      "response": "{\"data\":{\"author_id\":string,\"edit_history_tweet_ids\":[string],\"id\":string,\"public_metrics\":{\"impression_count\":number,\"like_count\":number,\"reply_count\":number,\"retweet_count\":number},\"text\":string}}"
     },
     {
       "service": "social",
@@ -594,7 +1285,7 @@
       "request": null,
       "status": 200,
       "location": false,
-      "response": "{\"items\":[{\"id\":string,\"snippet\":{\"canReply\":boolean,\"channelId\":string,\"isPublic\":boolean,\"topLevelComment\":{\"id\":string,\"snippet\":{\"authorChannelId\":{\"value\":string},\"channelId\":string,\"textDisplay\":string,\"updatedAt\":string,\"videoId\":string}},\"totalReplyCount\":number,\"videoId\":string}}]}"
+      "response": "{\"etag\":string,\"items\":[{\"id\":string,\"snippet\":{\"canReply\":boolean,\"channelId\":string,\"isPublic\":boolean,\"topLevelComment\":{\"id\":string,\"snippet\":{\"authorChannelId\":{\"value\":string},\"channelId\":string,\"textDisplay\":string,\"updatedAt\":string,\"videoId\":string}},\"totalReplyCount\":number,\"videoId\":string}}],\"kind\":string,\"pageInfo\":{\"resultsPerPage\":number,\"totalResults\":number}}"
     },
     {
       "service": "community",
@@ -630,7 +1321,7 @@
       "request": null,
       "status": 200,
       "location": false,
-      "response": "{\"items\":[{\"id\":string,\"snippet\":{\"canReply\":boolean,\"channelId\":string,\"isPublic\":boolean,\"topLevelComment\":{\"id\":string,\"snippet\":{\"authorChannelId\":{\"value\":string},\"channelId\":string,\"textDisplay\":string,\"updatedAt\":string,\"videoId\":string}},\"totalReplyCount\":number,\"videoId\":string}}]}"
+      "response": "{\"etag\":string,\"items\":[{\"id\":string,\"snippet\":{\"canReply\":boolean,\"channelId\":string,\"isPublic\":boolean,\"topLevelComment\":{\"id\":string,\"snippet\":{\"authorChannelId\":{\"value\":string},\"channelId\":string,\"textDisplay\":string,\"updatedAt\":string,\"videoId\":string}},\"totalReplyCount\":number,\"videoId\":string}}],\"kind\":string,\"pageInfo\":{\"resultsPerPage\":number,\"totalResults\":number}}"
     },
     {
       "service": "community",
@@ -971,6 +1662,116 @@
       "scenario": "thread",
       "method": "GET",
       "path": "/gmail/v1/users/me/messages/reply1?format=full",
+      "auth": true,
+      "headers": [],
+      "request": null,
+      "status": 200,
+      "location": false,
+      "response": "{\"id\":string,\"labelIds\":[string],\"payload\":{\"body\":{\"data\":string},\"headers\":[{\"name\":string,\"value\":string}],\"mimeType\":string},\"threadId\":string}"
+    },
+    {
+      "service": "mail",
+      "scenario": "send",
+      "method": "GET",
+      "path": "/gmail/v1/users/me/profile?fields=emailAddress",
+      "auth": true,
+      "headers": [],
+      "request": null,
+      "status": 200,
+      "location": false,
+      "response": "{\"emailAddress\":string}"
+    },
+    {
+      "service": "mail",
+      "scenario": "send",
+      "method": "GET",
+      "path": "/gmail/v1/users/me/profile?fields=emailAddress",
+      "auth": true,
+      "headers": [],
+      "request": null,
+      "status": 200,
+      "location": false,
+      "response": "{\"emailAddress\":string}"
+    },
+    {
+      "service": "mail",
+      "scenario": "send",
+      "method": "POST",
+      "path": "/gmail/v1/users/me/messages/send",
+      "auth": true,
+      "headers": [
+        "content-type=application/json"
+      ],
+      "request": "{\"raw\":string}",
+      "status": 200,
+      "location": false,
+      "response": "{\"id\":string,\"labelIds\":[string],\"threadId\":string}"
+    },
+    {
+      "service": "mail",
+      "scenario": "send",
+      "method": "GET",
+      "path": "/gmail/v1/users/me/messages/{id}?format=metadata",
+      "auth": true,
+      "headers": [],
+      "request": null,
+      "status": 200,
+      "location": false,
+      "response": "{\"id\":string,\"labelIds\":[string],\"payload\":{\"headers\":[{\"name\":string,\"value\":string}]},\"threadId\":string}"
+    },
+    {
+      "service": "mail",
+      "scenario": "send",
+      "method": "GET",
+      "path": "/gmail/v1/users/me/threads/{id}?format=metadata",
+      "auth": true,
+      "headers": [],
+      "request": null,
+      "status": 200,
+      "location": false,
+      "response": "{\"id\":string,\"messages\":[{\"id\":string,\"labelIds\":[string],\"payload\":{\"headers\":[{\"name\":string,\"value\":string}]},\"threadId\":string}]}"
+    },
+    {
+      "service": "mail",
+      "scenario": "send",
+      "method": "GET",
+      "path": "/gmail/v1/users/me/messages/{id}?format=full",
+      "auth": true,
+      "headers": [],
+      "request": null,
+      "status": 200,
+      "location": false,
+      "response": "{\"id\":string,\"labelIds\":[string],\"payload\":{\"body\":{\"data\":string},\"headers\":[{\"name\":string,\"value\":string}],\"mimeType\":string},\"threadId\":string}"
+    },
+    {
+      "service": "mail",
+      "scenario": "send",
+      "method": "GET",
+      "path": "/gmail/v1/users/me/profile?fields=emailAddress",
+      "auth": true,
+      "headers": [],
+      "request": null,
+      "status": 200,
+      "location": false,
+      "response": "{\"emailAddress\":string}"
+    },
+    {
+      "service": "mail",
+      "scenario": "send",
+      "method": "GET",
+      "path": "/gmail/v1/users/me/threads/{id}?format=metadata",
+      "auth": true,
+      "headers": [],
+      "request": null,
+      "status": 200,
+      "location": false,
+      "response": "{\"id\":string,\"messages\":[{\"id\":string,\"labelIds\":[string],\"payload\":{\"headers\":[{\"name\":string,\"value\":string}]},\"threadId\":string}]}"
+    },
+    {
+      "service": "mail",
+      "scenario": "send",
+      "method": "GET",
+      "path": "/gmail/v1/users/me/messages/{id}?format=full",
       "auth": true,
       "headers": [],
       "request": null,

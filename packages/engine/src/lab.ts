@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import { once } from "node:events";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { labAccess, labCommit } from "../gen/engine.ts";
+import type { Attachment } from "./lab-media.ts";
 import { scenarios } from "./browser-surfaces.ts";
 import { inboxFor, launchSites, sites, type Article, type Operation, type Site } from "./lab-catalog.ts";
 import {
@@ -51,7 +52,7 @@ function fixtureSession(req: IncomingMessage, res: ServerResponse, site: Site, s
 function send(res: ServerResponse, body: string, status = 200, script?: string) {
   res.writeHead(status, {
     "content-type": "text/html; charset=utf-8", "cache-control": "no-store",
-    "content-security-policy": (script ? "script-src '" + script + "'; " : "") + "default-src 'none'; style-src 'unsafe-inline'; img-src data:; media-src data:; form-action 'self'; base-uri 'none'; frame-ancestors 'none'",
+    "content-security-policy": (script ? "script-src '" + script + "'; " : "") + "default-src 'none'; style-src 'unsafe-inline'; img-src 'self' data:; media-src 'self' data:; form-action 'self'; base-uri 'none'; frame-ancestors 'none'",
     "referrer-policy": "same-origin", "x-content-type-options": "nosniff",
   });
   res.end(body);
@@ -101,7 +102,7 @@ function targetFor(site: Site, state: State, kind: Operation, target: string) {
   check(target === destination(site, kind));
 }
 
-function readPacket(site: Site, state: State, kind: Operation, data: URLSearchParams): Packet {
+function readPacket(site: Site, state: State, kind: Operation, data: URLSearchParams, asset?: Attachment): Packet {
   if (site.section === "Launch") {
     const goal = goalFor(site.id, kind);
     const network = site.id === "the-network";
@@ -115,9 +116,11 @@ function readPacket(site: Site, state: State, kind: Operation, data: URLSearchPa
   const target = data.get("target") ?? "";
   const comment = targetFor(site, state, kind, target);
   const payment = paid(site, kind);
-  const title = site.section === "Mail" || (site.id === "youtube" && kind === "post");
+  const title = site.section === "Mail" || (["youtube", "pinterest"].includes(site.id) && kind === "post");
   const fields = ["target", ...(kind === "match" ? [] : ["body"]), ...(title ? ["subject"] : []),
-    ...(payment ? ["amount"] : []), ...(payment || kind === "message" ? ["scenario"] : [])];
+    ...(asset ? ["asset"] : []), ...(payment ? ["amount"] : []),
+    ...(payment || kind === "message" || kind === "send" ? ["scenario"] : [])];
+  check(!asset || data.get("asset") === asset.hash);
   check(fields.length === data.size && fields.every(name => data.has(name)));
   const body = kind === "match" ? "Match one fictional business profile" : data.get("body")?.replaceAll("\r\n", "\n").trim();
   const subject = data.get("subject")?.trim();
@@ -127,14 +130,15 @@ function readPacket(site: Site, state: State, kind: Operation, data: URLSearchPa
   check(body && body.length <= 5000 && !body.includes("\0") && (!title || (subject && subject.length <= 100 && !/[\p{Cc}]/u.test(subject))));
   if (kind === "like" || kind === "save") check(body === reaction(state.entries, target, kind));
   check(!payment || (amount && /^[1-9]\d{0,5}$/.test(amount) && amountCents <= 100000));
+  if (kind === "send") check(scenario === "silent" || scenario === "positive" || scenario === "stop");
   check(scenario && scenario !== "takeover" && (!payment || scenario === "silent" || scenario === "timeout"));
   return { id: randomUUID(), productId: "lab", accountId: site.id, channel: site.id, kind, body, target, scenario,
-    ...(comment ? { comment } : {}), ...(title ? { subject } : {}), ...(payment ? { amountCents } : {}) };
+    ...(asset ? { asset } : {}), ...(comment ? { comment } : {}), ...(title ? { subject } : {}), ...(payment ? { amountCents } : {}) };
 }
 
 function blocked(state: State, packet: Packet) {
   if (packet.kind === "like" || packet.kind === "save") return packet.body !== reaction(state.entries, packet.target, packet.kind);
-  return (["message", "reply", "draft"].includes(packet.kind) && state.stopped.has(packet.target)) ||
+  return (["message", "reply", "draft", "send"].includes(packet.kind) && state.stopped.has(packet.target)) ||
     Boolean(packet.comment && (!packet.comment.canReply || packet.comment.suppressed));
 }
 
@@ -168,9 +172,9 @@ async function commit(site: Site, state: State, access: Access, services: LabSer
 
 function publishToFeed(state: State, entry: Entry) {
   const { id, kind, body, subject } = entry.packet;
-  if (kind !== "post" && kind !== "reel" && kind !== "record") return;
+  if (kind !== "post" && kind !== "reel" && kind !== "clip" && kind !== "record") return;
   const article = { id, slug: id, title: subject ?? (kind === "record" ? "Saved record" : "Studio update"), body,
-    author: "Studio", comments: [], image: "" };
+    author: "Studio", comments: [], image: entry.packet.asset ? "/" + entry.packet.channel + "/media/" + entry.packet.asset.poster : "" };
   state.articles = [article, ...(state.articles ?? [])];
 }
 
@@ -235,7 +239,7 @@ async function view(site: Site, state: State, access: Access, route: string, que
     check(kind && (query.size === 0 || (query.size === 1 && query.has("target"))));
     const target = query.get("target") ?? destination(site, kind);
     targetFor(site, state, kind, target);
-    return composePage(site, kind, target);
+    return composePage(site, kind, target, await services.media.attachment(site.id, kind));
   }
   if (route === "saved" && site.operations.includes("save")) {
     return feedPage(site, state.articles.filter(item => selected(entries, item.id, "save")), entries, "", false);
@@ -280,6 +284,10 @@ async function serve(req: IncomingMessage, res: ServerResponse, services: LabSer
   const { access, rotate } = fixtureSession(req, res, site, state);
   if (req.method === "GET") {
     if (access.phase !== "ready") return send(res, accessPage(site, access.phase, route === "denied"));
+    if (route.startsWith("media/")) {
+      check(!url.search && ["youtube", "instagram", "tiktok", "x", "facebook", "pinterest"].includes(site.id));
+      return services.media.serve(res, route.slice(6), req.headers.range);
+    }
     if (site.section === "Launch" && route === site.home) return send(res, landingPage(site, url.searchParams));
     return send(res, workspacePage(site, state.entries, await view(site, state, access, route, url.searchParams, services)));
   }
@@ -301,7 +309,7 @@ async function serve(req: IncomingMessage, res: ServerResponse, services: LabSer
     if (route.startsWith("review/")) {
       const kind = site.operations.find(name => route === "review/" + name && name !== "research");
       check(kind);
-      const packet = readPacket(site, state, kind, data);
+      const packet = readPacket(site, state, kind, data, await services.media.attachment(site.id, kind));
       if (blocked(state, packet) && (kind === "like" || kind === "save")) return send(res, documentPage("Changed", '<h1 role="alert">Review the current reaction</h1>'), 409);
       if (blocked(state, packet)) return send(res, documentPage("Stopped", '<h1 role="alert">Recipient unsubscribed</h1>'), 403);
       access.review = packet;

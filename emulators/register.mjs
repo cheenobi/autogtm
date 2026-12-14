@@ -40,8 +40,8 @@ for (const [id, { url }] of surfaces) {
 }
 
 const entries = [
-  entry("lab", "LAB_BASE_URL", [...filesFor("lab"), ...pageReels, ...threads, ...professional, ...filesFor("pins"), ...browser, ...social, ...apollo, ...community, ...mail, ...boards,
-    "emulators/grace.json", "emulators/launch-pages.json", "emulators/traffic.json", "prototype/lab.html", "prototype/coverage.html", "resources/strategy/channels.json",
+  entry("lab", "LAB_BASE_URL", [...filesFor("lab"), ...filesFor("effectcraft"), ...pageReels, ...threads, ...professional, ...filesFor("pins"), ...browser, ...social, ...apollo, ...community, ...mail, ...boards,
+    "examples/video/launch.json", "examples/video/page-reel.json", "emulators/grace.json", "emulators/launch-pages.json", "emulators/traffic.json", "prototype/lab.html", "prototype/coverage.html", "resources/strategy/channels.json",
     ...["alpha-phone", "the-network", "product", "prospect", "account", "apollo"].map(name => "examples/launch/" + name + ".json")],
     "Synthetic browser journeys and in-process local services. No provider credentials. Local fixtures cannot establish current upstream parity.", 47850),
   entry("marketing", "MARKETING_BASE_URL", browser,

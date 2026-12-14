@@ -53,10 +53,13 @@ function plan(launch: typeof input.Type) {
   };
 }
 
+const specialized = new Map([["linkedin", "professional"], ["threads", "threads"], ["pinterest", "pinterest"]]);
 function transport(site: Site) {
   const official = Object.hasOwn(socialExamples, site.id);
   const comments = ["instagram", "youtube"].includes(site.id);
-  if (official) return ["social", ...(comments ? ["community"] : [])];
+  const service = specialized.get(site.id);
+  if (service) return [service];
+  if (official) return ["social", ...(comments ? ["community"] : []), ...(site.id === "facebook" ? ["page-reels"] : [])];
   if (site.section === "Mail") return ["mail"];
   if (site.id === "apollo") return ["apollo"];
   if (["greenhouse", "lever", "ashby"].includes(site.id)) return ["boards"];
@@ -70,7 +73,7 @@ export function coverage(products: readonly (typeof input.Type)[] = launches) {
     const assignments = plans.flatMap(product => product.audiences.filter(group => group.channels.includes(site.id))
       .map(group => ({ product: product.product, audience: group.id, campaign: group.campaign })));
     const exchanges = traces.filter(row => api.includes(row.service) &&
-      (["mail", "apollo"].includes(row.service) || row.scenario.split("/")[0].split("-")[0] === site.id));
+      ((row.service === "mail" && (site.id === "email" || row.scenario !== "send")) || row.service === "apollo" || row.scenario.split("/")[0].split("-")[0] === site.id));
     requireThat(!api.length || exchanges.length, "No example traffic for " + site.id);
     return {
       channel: site.id, site: site.label, section: site.section, destination: surfaces.get(site.id)?.url ?? null,
@@ -93,7 +96,7 @@ export function coverage(products: readonly (typeof input.Type)[] = launches) {
       assignedChannels: contracts.filter(site => site.assignments.length).length,
       tasks: plans.reduce((count, item) => count + item.tasks, 0),
       outputs: plans.flatMap(item => item.audiences).reduce((sum, audience) => sum + audience.outputs, 0),
-      officialSocialAdapters: Object.keys(socialExamples).length, registeredContracts: registry.length,
+      officialSocialAdapters: Object.keys(socialExamples).length + specialized.size, registeredContracts: registry.length,
       registryByStatus: Object.fromEntries([...new Set(registry.map(row => row.status))].map(key => [key, registry.filter(row => row.status === key).length])),
       launchPages: plans.filter(row => row.page).length, exchanges: traces.length,
       missingSuccessMetrics: plansWithGaps.map(row => row.product),

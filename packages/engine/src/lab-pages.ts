@@ -3,6 +3,8 @@ import { readFileSync } from "node:fs";
 import { escapeHtml as html } from "vibestack/emulate";
 import { labCharge } from "../gen/engine.ts";
 import { actions, inboxFor, labStory, landings, launchSites, sites, type Article, type Operation, type Site } from "./lab-catalog.ts";
+import { pinAlt } from "./lab-channels.ts";
+import type { Attachment } from "./lab-media.ts";
 import { detailPath, graceCard } from "./lab-feed.ts";
 import { goalFor, launchCopy } from "./lab-launch.ts";
 import { requireThat } from "./ledger.ts";
@@ -100,22 +102,35 @@ export function feedPage(site: Site, articles: readonly Article[], entries: Entr
 }
 
 export const paid = (site: Site, kind: Operation) => kind === "ad" || kind === "walk" || (site.id === "newswire" && kind === "submit");
-export function composePage(site: Site, kind: Operation, target: string) {
+function showAsset(site: Site, file?: Attachment) {
+  if (!file) return "";
+  const root = "/" + site.id + "/media/";
+  const media = file.type === "image/jpeg"
+    ? `<img alt="${html(pinAlt)}" src="${root + file.hash}">`
+    : `<video aria-label="Field Notes preview" preload="metadata" controls muted playsinline poster="${root + file.poster}" src="${root + file.hash}"></video>`;
+  return `<figure class="attachment" data-digest="${file.hash}">${media}<figcaption>${html(file.name)} · ${file.bytes} bytes<br>
+    <small>SHA-256 ${file.hash}</small></figcaption></figure>`;
+}
+
+export function composePage(site: Site, kind: Operation, target: string, asset?: Attachment) {
   const mail = site.section === "Mail";
   const heading = kind === "comment" ? (site.id === "instagram" ? "Add a comment…" : "Add a comment") :
-    kind === "reply" ? "Reply" : kind === "message" ? "Message" : site.prompt;
-  const copy = "The workshop starts at 10 on Saturday." + (mail ? "\n\nField Notes · 100 Example Plaza, Brooklyn NY 11201\nReply STOP to opt out." : "");
-  const title = mail || (kind === "post" && site.id === "youtube");
-  const upload = ["youtube", "tiktok", "instagram"].includes(site.id) && ["post", "reel"].includes(kind);
-  const media = site.id === "instagram" && kind !== "reel" ? "Workshop JPEG" : "Workshop MP4";
+    kind === "reply" ? "Reply" : kind === "message" || kind === "send" ? "Message" : site.prompt;
+  const copy = "The workshop starts at 10 on Saturday." + (mail ? "\n\nField Notes\n100 Example Plaza, Brooklyn NY 11201\nReply STOP to opt out." : "");
+  const title = mail || (kind === "post" && ["youtube", "pinterest"].includes(site.id));
+  const options = kind === "message" ? ["positive", "stop", "negative", "bounce", "silent", "reject", "timeout"] :
+    kind === "send" ? ["silent", "positive", "stop"] : ["silent", "timeout"];
   const field = kind === "match" ? "<p>One simulated credit. No personal email or phone enrichment.</p>" :
     `<label>${html(heading)}<textarea name="body" id="${site.id === "youtube" && kind === "comment" ? "comment-input" : "copy"}" maxlength="5000" required>${html(copy)}</textarea></label>`;
   const fields = `${hidden("target", target)}<p>Destination · ${html(target)}</p>
     ${title ? `<label>${mail ? "Subject" : "Title"}<input name="subject" maxlength="100" value="Market workshop" required></label>` : ""}
-    ${upload ? `<p>Fixture media · ${media} · Creator review required for video uploads</p>` : ""}
+    ${asset ? hidden("asset", asset.hash) + showAsset(site, asset) : ""}
+    ${asset && site.id === "pinterest" ? `<p>Board 501 · Field Notes · ${pinAlt}</p>` : ""}
+    ${asset && site.id === "tiktok" ? "<p>Only the video goes to the simulated creator inbox. Add the caption during creator review.</p>" : ""}
+    ${kind === "send" ? "<p>One requested pilot email to a fictional, opted-in adult. Uses the local Gmail service only.</p>" : ""}
     ${field}${paid(site, kind) ? '<label>Maximum USD cents<input name="amount" value="500" type="number" min="1" max="100000" required></label>' : ""}
-    ${kind === "message" || paid(site, kind) ? `<label>Test response<select name="scenario">
-    ${(kind === "message" ? ["positive", "stop", "negative", "bounce", "silent", "reject", "timeout"] : ["silent", "timeout"]).map(name => "<option>" + name + "</option>").join("")}</select></label>` : ""}`;
+    ${kind === "message" || kind === "send" || paid(site, kind) ? `<label>Test response<select name="scenario">
+    ${options.map(name => "<option>" + name + "</option>").join("")}</select></label>` : ""}`;
   return `<article><h2>${actions[kind]}</h2>${form(site, "review/" + kind, "Review fixture", "labCommit", fields)}</article>`;
 }
 
@@ -124,7 +139,7 @@ export function reviewPage(site: Site, packet: Packet) {
   const key = hidden("id", packet.id);
   const name = packet.kind === "like" || packet.kind === "save" ? packet.body : actions[packet.kind];
   return `<article><h2>Review · ${html(name)}</h2><p>${html(packet.target)} · ${html(packet.subject ?? "")}</p>
-    <p class="copy">${html(packet.body)}</p>
+    ${showAsset(site, packet.asset)}<p class="copy">${html(packet.body)}</p>
     ${amount ? `<p class="warn">Fixture wallet · ${amount} USD cents · No money will move.</p>` : ""}
     <div class="row">${form(site, "commit", amount ? "Pay with test balance" : name, amount ? "labCharge" : "labCommit", key)}
     ${amount ? form(site, "decline", "Simulate decline", "labCharge", key) : ""}
@@ -139,8 +154,8 @@ export function resultPage(site: Site, entry: Entry) {
   return `<article data-id="${html(packet.id)}" data-state="${result.state}"><h2>${actions[packet.kind]}</h2>
     <p role="status">${refunded ? "Refunded" : result.state} · ${html(result.text)}</p><p class="copy">${html(packet.body)}</p>
     ${result.outcome ? outcomeTable(result.outcome) : ""}
-    ${preview}<output aria-label="Receipt">${html(result.receipt ?? "")}</output>
-    ${result.metrics || result.spend ? `<p>${html(JSON.stringify(result.metrics ?? result.spend))}</p>` : ""}
+    ${showAsset(site, packet.asset)}${preview}<output aria-label="Receipt">${html(result.receipt ?? "")}</output>
+    ${result.metrics || result.spend || result.reel ? `<p>${html(JSON.stringify(result.metrics ?? result.spend ?? result.reel))}</p>` : ""}
     ${result.state === "pending" ? form(site, "finish", "Confirm creator publication", "labCommit", key) : ""}
     ${result.state === "uncertain" && packet.scenario === "timeout" ? form(site, "lookup", "Look up receipt", "labCommit", key) : ""}
     ${charged(entry) ? form(site, "refund", "Refund test purchase", "labCharge", key) : ""}</article>`;

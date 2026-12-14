@@ -1,4 +1,5 @@
 // spec/engine/index.md, "Story: Test the marketing plan without provider credits"
+import { createHash } from "node:crypto";
 import { chromium, type Browser, type Locator, type Page } from "playwright";
 import { afterAll, beforeAll, expect, test } from "vitest";
 import { startLab } from "../src/lab.ts";
@@ -84,7 +85,9 @@ test("the standalone prototype previews account, review and checkout", async () 
 const operations = new Map([
   ["Save draft", "email press podcast partners referral creators vc sales"],
   ["Publish post", "x linkedin instagram facebook threads bluesky youtube tiktok mastodon pinterest reddit newsletter telegram github"],
-  ["Share Reel", "instagram"],
+  ["Share Reel", "instagram facebook"],
+  ["Publish video", "x"],
+  ["Submit test email", "email"],
   ["Comment", "linkedin x instagram facebook threads bluesky youtube tiktok pinterest mastodon reddit github newsletter community producthunt"],
   ["Send message", "email press podcast partners referral creators vc sales linkedin x instagram facebook threads bluesky tiktok mastodon pinterest reddit discord slack whatsapp sms telegram events"],
   ["Submit for review", "producthunt newswire directory community events"],
@@ -117,7 +120,15 @@ test.each(workspaces)("walks the %s surface and checks stored effects after a re
     for (const name of names) {
       if (name === "Comment") await follow(page, heading);
       await follow(page, name);
+      const media = name === "Share Reel" || name === "Publish video" ||
+        (name === "Publish post" && ["instagram", "pinterest", "tiktok", "youtube"].includes(id));
+      const hash = media ? await page.locator("input[name=asset]").inputValue() : "";
+      if (media) {
+        expect(hash).toMatch(/^[a-f0-9]{64}$/);
+        expect(await page.locator("figure").getAttribute("data-digest")).toBe(hash);
+      }
       await press(page, "Review fixture");
+      if (media) expect(await page.locator("figure").getAttribute("data-digest")).toBe(hash);
       const charge = name === "Place test ad" || id === "newswire";
       await press(page, charge ? "Pay with test balance" : name === "Comment" ? "Post comment" : name, charge ? "labCharge" : "labCommit");
       const status = page.locator("article[data-state]");
@@ -129,6 +140,9 @@ test.each(workspaces)("walks the %s surface and checks stored effects after a re
       expect(await status.getAttribute("data-state"), id + " " + name + " " + await status.innerText()).toBe(expected);
       const receipt = await status.getByLabel("Receipt", { exact: true }).innerText();
       expect(receipt.length).toBeGreaterThan(0);
+      if (media) expect(await status.locator("figure").getAttribute("data-digest")).toBe(hash);
+      if (name === "Submit test email") expect(await status.innerText()).toContain("Gmail Sent copy");
+      if (name === "Share Reel" && id === "facebook") expect(await status.innerText()).toContain('"excludesReplays":true');
       await page.reload();
       expect(await status.getByLabel("Receipt", { exact: true }).innerText()).toBe(receipt);
       if (charge) {
@@ -136,7 +150,7 @@ test.each(workspaces)("walks the %s surface and checks stored effects after a re
         await press(page, "Refund test purchase", "labCharge");
         expect(await page.getByLabel("Net test spend").innerText()).toBe("0 cents");
       }
-      if (["Publish post", "Share Reel", "Save record"].includes(name)) {
+      if (["Publish post", "Share Reel", "Publish video", "Save record"].includes(name)) {
         await page.goto(home);
         expect(await page.getByRole("feed").getByRole("article").first().innerText()).toContain("10 on Saturday");
       }
@@ -413,6 +427,7 @@ test("the plan review links audience outputs and API examples and filters its st
       expect(await rows.count()).toBe(3);
       await scope.selectOption("api");
       const api = await rows.count();
+      expect(api).toBe(22);
       await scope.selectOption("browser");
       expect(await rows.count()).toBe(total - api);
       await follow(page, "Plan");
@@ -422,10 +437,75 @@ test("the plan review links audience outputs and API examples and filters its st
       expect(await page.getByText("reproduction-guide · release-note", { exact: true }).count()).toBe(1);
       await follow(page, "API contracts");
       await activate(page.locator(".exchange summary").filter({ hasText: "mail" }), "labCommit");
-      expect(await page.locator(".exchange tbody tr").count()).toBe(78);
+      expect(await page.locator(".exchange tbody tr").count()).toBe(141);
+      expect(await page.locator(".exchange[open]").innerText()).toContain("/gmail/v1/users/me/messages/send");
       expect(await page.locator(".exchange[open]").innerText()).toContain("/gmail/v1/users/me/drafts");
       await page.setViewportSize({ width: 375, height: 812 });
       expect(await page.locator("body").evaluate(el => el.scrollWidth <= window.innerWidth)).toBe(true);
     }
   }, true);
+});
+
+test("serves the reviewed MP4 and JPEG by digest, rejects substitutions and stops access on sign out", { timeout: 90000 }, async () => {
+  await visit(async page => {
+    await enter(page, "instagram");
+    await follow(page, "Share Reel");
+    const hash = await page.locator("input[name=asset]").inputValue();
+    const video = page.getByLabel("Field Notes preview", { exact: true });
+    const source = lab.origin + "/instagram/media/" + hash;
+    expect(await video.getAttribute("src")).toBe("/instagram/media/" + hash);
+    const poster = await video.getAttribute("poster");
+    expect(poster).toMatch(/^\/instagram\/media\/[0-9a-f]{64}$/);
+    const movie = await page.request.get(source);
+    expect(movie.status()).toBe(200);
+    expect(movie.headers()["content-type"]).toBe("video/mp4");
+    const bytes = await movie.body();
+    expect(bytes.length).toBeGreaterThan(4096);
+    expect(createHash("sha256").update(bytes).digest("hex")).toBe(hash);
+    const image = await page.request.get(lab.origin + poster);
+    expect(image.headers()["content-type"]).toBe("image/jpeg");
+    expect((await image.body()).readUInt16BE()).toBe(0xffd8);
+    expect(poster).toBe("/instagram/media/" + createHash("sha256").update(await image.body()).digest("hex"));
+    const peek = await page.request.get(source, { headers: { range: "bytes=0-23" } });
+    expect(peek.status()).toBe(206);
+    expect(peek.headers()["content-range"]).toBe("bytes 0-23/" + bytes.length);
+    expect(await peek.body()).toEqual(bytes.subarray(0, 24));
+    expect(bytes.subarray(4, 8).toString("ascii")).toBe("ftyp");
+    const invalid = await page.request.get(source, { headers: { range: "bytes=" + bytes.length + "-" } });
+    expect(invalid.status()).toBe(416);
+    const swapped = await page.request.post(lab.origin + "/instagram/review/reel", {
+      form: { target: "Field Notes", body: "My video", asset: poster?.split("/").at(-1) ?? "" }, headers: { origin: lab.origin },
+    });
+    expect(swapped.status()).toBe(400);
+    await press(page, "Review fixture");
+    expect(await video.getAttribute("src")).toBe("/instagram/media/" + hash);
+    await press(page, "Cancel");
+    await press(page, "Sign out", "labAccess");
+    const denied = await page.request.get(source);
+    expect(denied.headers()["content-type"]).toContain("text/html");
+    expect(await denied.text()).toContain("Sign in to the lab");
+  });
+});
+
+test("verifies a local Gmail Sent thread and enforces STOP across drafts and browser messages", { timeout: 60000 }, async () => {
+  await visit(async page => {
+    await enter(page, "email");
+    const home = page.url();
+    for (const option of ["positive", "stop"]) {
+      await page.goto(home);
+      await follow(page, "Submit test email");
+      await page.getByRole("combobox").selectOption(option);
+      await press(page, "Review fixture");
+      await press(page, "Submit test email");
+      expect(await page.locator("article[data-state]").getAttribute("data-state")).toBe("confirmed");
+      await follow(page, "Inbox");
+      expect(await page.locator(".chat").innerText()).toContain(option === "positive" ? "please send the pilot" : "STOP");
+    }
+    for (const name of ["Submit test email", "Save draft", "Send message"]) {
+      await page.goto(home);
+      await follow(page, name);
+      await press(page, "Review fixture");
+      expect(await page.getByRole("alert").innerText()).toContain("unsubscribed");
+    }
+  });
 });

@@ -58,7 +58,7 @@ function invitation(workspace: Workspace, id: string, campaign: string, observed
   };
 }
 
-export function launchJourneys(browser: Awaited<ReturnType<typeof openRehearsal>>) {
+export function launchJourneys(browser: () => ReturnType<typeof openRehearsal>) {
   const purchases = new Map<string, Workspace>();
   function close() {
     for (const workspace of purchases.values()) workspace.close();
@@ -104,7 +104,7 @@ export function launchJourneys(browser: Awaited<ReturnType<typeof openRehearsal>
       const { fingerprint } = workspace.tables(id).actions.get(actionId);
       const selection = { id: actionId, fingerprint };
       run("approve", { ...selection, reviewer: "Fixture editor" });
-      const { action } = await deliver(workspace, id, { ...selection, intent: "rehearse" }, { browser });
+      const { action } = await deliver(workspace, id, { ...selection, intent: "rehearse" }, { browser: await browser() });
       requireThat(action.state.phase === "Confirmed" && action.receipt, "Delivery not confirmed");
       advance?.("invited");
       const before = status(run("status"));
