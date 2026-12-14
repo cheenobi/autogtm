@@ -1,80 +1,60 @@
 # App
 
-The app in `apps/app` greets a person by name and counts the greetings. What
-it says is in [Words](./words.md), its count is a [Tally](./tally.md), and
-[Echo](./echo.md) asks for a reply without sending the name.
+The app in `apps/app` shows the workspace overview and each product's
+dashboard, as the engine renders them.
 
-## Story: Say hello
+## Story: Browse the workspace
 
-> As a visitor, I want to be greeted by the name I type or open a link with.
+> As an operator, I want to open any product's dashboard from the workspace overview and return to it.
 
-### A greeter holds the last name it greeted and how many greetings it gave
+### The app shows the overview or one product's dashboard
 
-It starts with no name and no greetings. A name is typed or comes in the
-link.
+It opens on the overview, and a reload shows the page it showed last.
 
 ```quint
-import tally as T from "./tally"
-import words.* from "./words"
+type View = { open: str }
+type Moved = { state: View, out: List[str] }
 
-type Via = Typed | Linked
-type Greeter = { name: str, count: int }
-type Greeted = { state: Greeter, out: List[Said] }
-
-pure val initial: Greeter = { name: "", count: 0 }
-pure val nameValues = Set("", "Ada", "Grace")
+pure val initial: View = { open: "" }
+pure val productValues = Set("", "field-notes", "summit-compute")
 ```
 
-### Only a name that is not empty can be greeted, and a link greets only a name not greeted last
-
-Greeting remembers the name, counts one more greeting and says hello.
-Reopening the same link, as a reload does, greets no one.
+### A product opens only when it is named and not already shown
 
 ```quint
-pure def canGreet(g: Greeter, name: str, by: Via): bool = name != "" and (by == Typed or name != g.name)
+pure def canOpen(v: View, product: str): bool = product != "" and product != v.open
 
-pure def greet(g: Greeter, name: str, by: Via): Greeted =
-  { state: { name: name, count: g.count + 1 }, out: List(hello(name)) }
+pure def open(v: View, product: str): Moved = { state: { open: product }, out: List(product) }
 ```
 
-### Once someone has been greeted, the greeter holds a name
+### The overview returns only from a product
 
 ```quint
-pure def alwaysGreetedHasName(g: Greeter): bool = g.count > 0 implies g.name != ""
+pure def canHome(v: View): bool = v.open != ""
+
+pure def home(v: View): Moved = { state: { open: "" }, out: List("") }
 ```
 
-### The number of greetings is never negative
+### Every step shows another page
 
 ```quint
-pure def alwaysCountIsNonnegative(g: Greeter): bool = g.count >= 0
+pure def stepShowsAnotherPage(before: View, after: View): bool = after.open != before.open
 ```
 
-### Every step adds exactly one greeting
+### Every step announces the page it shows, once
 
 ```quint
-pure def stepCountsOne(before: Greeter, after: Greeter): bool = after.count == before.count + 1
+pure def stepAnnouncesThePage(before: View, after: View, out: List[str]): bool = out == List(after.open)
 ```
 
-### Every step says hello to the name it greeted, once
+### Opening shows the product given
 
 ```quint
-pure def stepSaysHello(before: Greeter, after: Greeter, out: List[Said]): bool = out == List(hello(after.name))
+pure def lawOpensTheProductGiven(v: View, product: str): bool = open(v, product).state.open == product
 ```
 
-### A greeting is for the name it was given
+### The app can show a product
 
 ```quint
-pure def lawGreetsTheNameGiven(g: Greeter, name: str, by: Via): bool = greet(g, name, by).state.name == name
-```
-
-### The greeter can give a second greeting
-
-```quint
-pure def sometimesGreetedTwice(g: Greeter): bool = g.count >= 2
-```
-
-### As a tally, a greeter is its count
-
-```quint
-pure def refinesT(g: Greeter): T::Tally = { greetings: g.count }
+pure def sometimesProductShown(v: View): bool = v.open != ""
 ```

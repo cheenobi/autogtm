@@ -4,6 +4,7 @@ import react from "@vitejs/plugin-react";
 import vibelang from "vibelang-vite";
 import { vibestackVite } from "vibestack/vite";
 import { defineConfig, type Plugin } from "vite";
+import { workspace } from "./workspace.ts";
 
 const walkthrough: Plugin = {
   name: "autogtm-walkthrough",
@@ -23,4 +24,4 @@ const walkthrough: Plugin = {
   },
 };
 
-export default defineConfig({ plugins: [walkthrough, vibelang(), react(), tailwindcss(), ...vibestackVite()] });
+export default defineConfig({ plugins: [workspace, walkthrough, vibelang(), react(), tailwindcss(), ...vibestackVite()] });

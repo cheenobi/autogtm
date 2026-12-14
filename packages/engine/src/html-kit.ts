@@ -133,7 +133,7 @@ export const prototypes = {
   inspection: ["core", "table", "stat", "bar", "buttons", "fields"],
   pages: ["core", "fields"],
   lab: ["core", "table", "buttons", "fields"],
-  index: ["core", "buttons", "fields"],
+  index: ["core"],
 } as const satisfies Record<string, (keyof typeof groups)[]>;
 
 type Prototype = keyof typeof prototypes;
