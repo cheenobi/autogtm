@@ -34,13 +34,8 @@
         "packages/engine/src/boards.ts",
         "packages/engine/src/vertical.ts"
       ],
-      "status": "verified",
-      "contractHash": "35d6114007fea42f17d03fca11cfb4c9d38822b9921e2c27673d5f1a7d3c3593",
-      "verifiedAt": "2026-12-14T17:48:31.603Z",
-      "verifiedEndpoints": [
-        "GET /posting-api/job-board/example"
-      ],
-      "capturesDir": "emulators/.shared/gtm/fixtures/captures/ashbyhq",
+      "status": "unverified",
+      "contractHash": "65b095a71578923d8d7828ab96f62718a315bac94d23dbce0dcaf4cdd396afaa",
       "notes": "One anonymous jobs GET only. Refer to emulators/.shared/gtm/fixtures/board-evidence.json for the observed route and known gaps."
     },
     {
@@ -58,7 +53,7 @@
         "packages/engine/src/vertical.ts"
       ],
       "status": "unverified",
-      "contractHash": "35d6114007fea42f17d03fca11cfb4c9d38822b9921e2c27673d5f1a7d3c3593",
+      "contractHash": "65b095a71578923d8d7828ab96f62718a315bac94d23dbce0dcaf4cdd396afaa",
       "notes": "Public job board feeds for the example board. Use paged for multiple Lever pages. No submissions.",
       "startCommand": "node emulators/service.mjs boards",
       "port": 47836,
@@ -342,13 +337,8 @@
         "packages/engine/src/boards.ts",
         "packages/engine/src/vertical.ts"
       ],
-      "status": "verified",
-      "contractHash": "35d6114007fea42f17d03fca11cfb4c9d38822b9921e2c27673d5f1a7d3c3593",
-      "verifiedAt": "2026-12-14T17:48:31.052Z",
-      "verifiedEndpoints": [
-        "GET /v1/boards/open/jobs"
-      ],
-      "capturesDir": "emulators/.shared/gtm/fixtures/captures/greenhouse",
+      "status": "unverified",
+      "contractHash": "65b095a71578923d8d7828ab96f62718a315bac94d23dbce0dcaf4cdd396afaa",
       "notes": "One anonymous jobs GET only. Refer to emulators/.shared/gtm/fixtures/board-evidence.json for the observed route and known gaps."
     },
     {
@@ -521,7 +511,7 @@
         "examples/launch/apollo.json"
       ],
       "status": "unverified",
-      "contractHash": "a9185f1d296948f9b28046aef5b79156608eb07af93040111a31265206f1df14",
+      "contractHash": "755f0a2f6128093571358d04bbf6bb9b15799d02cd645d55bdabc3864b2823d5",
       "notes": "Synthetic browser journeys and in-process local services. No provider credentials. Local fixtures cannot establish current upstream parity.",
       "startCommand": "node emulators/service.mjs lab",
       "port": 47850,
@@ -541,13 +531,8 @@
         "packages/engine/src/boards.ts",
         "packages/engine/src/vertical.ts"
       ],
-      "status": "verified",
-      "contractHash": "35d6114007fea42f17d03fca11cfb4c9d38822b9921e2c27673d5f1a7d3c3593",
-      "verifiedAt": "2026-12-14T17:48:31.323Z",
-      "verifiedEndpoints": [
-        "GET /v0/postings/example"
-      ],
-      "capturesDir": "emulators/.shared/gtm/fixtures/captures/lever",
+      "status": "unverified",
+      "contractHash": "65b095a71578923d8d7828ab96f62718a315bac94d23dbce0dcaf4cdd396afaa",
       "notes": "One anonymous jobs GET only. Refer to emulators/.shared/gtm/fixtures/board-evidence.json for the observed route and known gaps."
     },
     {

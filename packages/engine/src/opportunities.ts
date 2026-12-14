@@ -123,7 +123,7 @@ function recordedProcess(tables: Tables, row: Opportunity, details: Hiring, at: 
     fingerprint([details.role, receipt(details)]) === fingerprint([initial.role, receipt(initial)]);
   const watch = watchBinding(first.provenance);
   const deadline = earlierDeadline(initial.role?.applicationDeadline, watch?.deadline);
-  const verified = first.ready && assess({ id: "milestone", ...parse(proof, first.milestone) }).supported;
+  const verified = (!!watch || !!deadline) && first.ready && assess({ id: "milestone", ...parse(proof, first.milestone) }).supported;
   if (hiringProcessRecorded(outbound, verified, matches, beforeApplicationDeadline(deadline, first.updated), first.updated, at)) {
     return { recorded: first.updated, watch };
   }

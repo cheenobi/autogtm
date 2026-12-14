@@ -408,8 +408,8 @@
         "fb2675ce5c8d"
       ],
       "Story: Coordinate parallel agents / Put safety and receipts first in a read-only operator queue": [
-        "2fdd123d0da6",
-        "8e2ce657d052"
+        "c7d5ea2a18e2",
+        "ed5934a14fcd"
       ],
       "Story: Coordinate parallel agents / See which products need attention in a workspace": [
         "e3bd2b2e61af",
@@ -450,7 +450,7 @@
         "851c8e6d8673"
       ],
       "Story: Review one exact action before release / Identify the execution route and evidence for each action": [
-        "6684dc437f3a",
+        "9ce526c59e2a",
         "843b1e54e79b"
       ],
       "Story: Review one exact action before release / Review a reserved packet in a private browser": [
@@ -554,9 +554,22 @@
         "8382b2ee0206",
         "5bb437cd01ca"
       ],
+      "Story: Measure acquisition and guard paid distribution / Correct an ad delivery time without recounting spend": [
+        "e84d3f63c4cb",
+        "db9e9eb4475f",
+        "e79a9ef60d6b"
+      ],
+      "Story: Measure acquisition and guard paid distribution / Review field evidence without releasing funds": [
+        "6f2a48edbe25",
+        "389ce4895640"
+      ],
+      "Story: Measure acquisition and guard paid distribution / Close a due venue audit with separate evidence": [
+        "5092623ec0f8",
+        "8369f8f1bc62"
+      ],
       "Story: Measure acquisition and guard paid distribution / Review a bounded incremental campaign trial": [
-        "d15dc9b02cc6",
-        "5ed32c729dc1"
+        "71c380a705da",
+        "91e2d1cf9cc7"
       ],
       "Story: Measure acquisition and guard paid distribution / Check the placement device before offering a handoff": [
         "b263e0d72cde",
@@ -596,8 +609,8 @@
         "ee73db2963a8"
       ],
       "Story: Qualify a job, recruiting mandate or compute deal / Review the current qualification before contacting a candidate or customer": [
-        "cc12898ba2ae",
-        "4a739c4cd53f"
+        "509534689dd7",
+        "e24f57efdebe"
       ],
       "Story: Qualify a job, recruiting mandate or compute deal / Inspect pipeline progress from stored opportunities": [
         "d85fbb180345",
@@ -725,25 +738,25 @@
         "2ae263fdcd67"
       ],
       "Story: Discover open roles on a public job board / Infer removals only after a complete observation of the same board": [
-        "5ad1b25250a0",
+        "942a7be30f09",
         "b277de63095e"
       ],
       "Story: Discover open roles on a public job board / Compare a named board watch only against its last complete reading": [
-        "62af7dedf0bd",
-        "b67a711227f0",
+        "cf08d65bcefe",
+        "60db66ef80fd",
         "c633b7da0fa1"
       ],
       "Story: Discover open roles on a public job board / Compare watched openings against a job seeker's preferences": [
         "3858d41b808c",
-        "ceed31978c91"
+        "2a9856683fdc"
       ],
       "Story: Discover open roles on a public job board / Keep the same watched posting private across revisions": [
-        "fcfdd9f1be39",
+        "f56bbc3dc303",
         "3f5f470b5ff0"
       ],
       "Story: Discover open roles on a public job board / Prepare a private application from a watched opening": [
-        "db0de6d49dbf",
-        "ae493824b701"
+        "132f8fb9ee63",
+        "7e5aede59154"
       ],
       "Story: Discover open roles on a public job board / Rehearse one job search without applying": [
         "7c6810c3dd87",
@@ -781,7 +794,7 @@
         "bd8ffda7eeb3"
       ],
       "Story: Test the marketing plan without provider credits / Commit one reviewed fixture at a time and count simulated charges once": [
-        "e70c3853ab40",
+        "0b03d96533a6",
         "6217aee70a87"
       ]
     },

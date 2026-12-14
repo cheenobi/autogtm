@@ -2817,13 +2817,16 @@ destination. A new, earlier cutoff invalidates the previous review
 immediately. A later reading cannot extend the saved deadline. A held
 reading never deletes an earlier qualification.
 
-A verified initial application or introduction entered before the
-exclusive cutoff can support subsequent evidenced milestones on the same
+A verified initial application or introduction recorded for a watched
+role or a role with a documented deadline, before the exclusive cutoff,
+can support subsequent evidenced milestones on the same
 opportunity, contact, campaign, role and receipt. Use the recorded instant
 and historical opening and mandate validity only for that process. Check
 the current attestations and later event chronology. A backdated receipt
 or a research revision alone cannot establish a timely submission. Never
 use this historical exception to qualify outreach or a new submission.
+A validity window on a standalone qualification is not a posting deadline.
+Require fresh evidence when such a window ends.
 
 For an unsubmitted recruiting search the operator can refresh the
 opportunity by its ID, the exact digest of a current selected opening
