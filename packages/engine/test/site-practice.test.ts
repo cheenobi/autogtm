@@ -157,9 +157,12 @@ async function practice(browser:Browser, run:string, site:{fixture:Fixture; url:
     expect((await page.goto(url))?.status()).toBe(200);
     expect(await page.getByText("Local simulation",{exact:true}).isVisible()).toBe(true);
     const complete = () => page.getByText("✓ Task completed",{exact:true}).isVisible();
+    const researched = () => page.getByText("✓ Research complete",{exact:true}).isVisible();
     if (reset) {
       expect(await complete()).toBe(id !== "craigslist");
+      expect(await researched()).toBe(id === "craigslist");
       expect(await step("reset","Reset run")).toMatchObject(guest);
+      expect(await researched()).toBe(false);
       expect(await page.getByText("Practice task",{exact:true}).isVisible()).toBe(true);
       expect(await page.getByRole("button",{name:"Sign in",exact:true}).isVisible()).toBe(true);
     }
@@ -179,14 +182,18 @@ async function practice(browser:Browser, run:string, site:{fixture:Fixture; url:
     }
     const mail = id === "gmail";
     if (id === "craigslist") {
+      expect(await researched()).toBe(false);
       await page.getByRole("search").getByLabel("Search",{exact:true}).fill("bicycle");
       expect((await step("search","Search",{q:"bicycle"})).query).toBe("bicycle");
       expect(await page.getByRole("status").innerText()).toBe("1 results for “bicycle”");
+      expect(await researched()).toBe(true);
+      expect(await complete()).toBe(false);
     }
     const selected = await step(mail ? "readMessage" : "selectItem",title,{item});
     expect(selected.selected).toBe(item);
     expect(await page.getByRole("heading",{name:title,exact:true}).isVisible()).toBe(true);
     if (id === "craigslist") {
+      expect(await page.getByRole("button",{name:"Reply to listing",exact:true}).count()).toBe(0);
       await expect(step("reply","Reply")).rejects.toThrow("Research only");
       expect((await state()).history).toEqual([]);
     } else if (id === "tiktok") {
