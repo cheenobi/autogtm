@@ -23,6 +23,49 @@ pure def lawNoChannelNoLaunch(product: str, audience: str, markets: int, goals: 
   not(launchReady(product, audience, markets, goals, 0))
 ```
 
+### Preview a first campaign from a short offer
+
+A launch kit takes a name, clean HTTPS page, operator-written offer, one
+audience, one to five distinct markets and one goal. Use a stable local ID
+when the operator omits it. Default to product. Propose one pilot campaign,
+a question to test and an editable measure for the chosen motion. Allow a
+nonempty subset of its proposed channels. A channel proposes planning work
+only. A direct channel permits proposing a confirmed-action measure. With
+no direct route, use the campaign's documented terminal opportunity stage.
+
+Use the same tasks and prerequisites as the full brief. The offer becomes
+the operator-supplied description on creation. Preserve it as data. Keep the
+hypothesis and goal separate from supplied evidence. No page was visited.
+The preview opens no ledger and creates no assignments, people, permissions
+or approvals. Its proposed limits allow local work with zero sends, spend,
+provider credits and community reads. Omit external agent billing.
+
+```quint
+pure def kitChannel(motion: str, channel: str): bool =
+  channel == "research" or channel == "email"
+    or ((motion == "product" or motion == "gpu") and channel == "sales")
+    or (motion == "product" and (channel == "seo" or channel == "aeo"))
+    or (motion == "recruit" and channel == "linkedin")
+    or (motion == "fundraise" and channel == "vc")
+
+pure def kitMetric(motion: str, direct: bool): str =
+  if (not(direct)) "outcome"
+  else if (motion == "job") "interview"
+  else if (motion == "recruit") "hire"
+  else if (motion == "gpu") "sale"
+  else if (motion == "fundraise") "funded"
+  else "meeting"
+
+pure def kitReady(distinct: bool, subset: bool, armed: bool, exposure: int): bool =
+  distinct and subset and not(armed) and exposure == 0
+
+pure def lawKitStartsClosed(distinct: bool, subset: bool, armed: bool, exposure: int): bool =
+  kitReady(distinct, subset, armed, exposure) implies (subset and not(armed) and exposure == 0)
+
+pure def lawKitNeedsNoOutreach(motion: str): bool =
+  kitChannel(motion, "research") and kitMetric(motion, false) == "outcome"
+```
+
 ### Test several audience hypotheses for the same product
 
 A brief can define independent audiences. Give each audience its own ID,
@@ -929,6 +972,44 @@ pure def lawOnlyFrozenRecovery(category: str): bool =
 
 pure def lawNoRestrictedFollowUp(authorized: bool, busy: bool, dated: bool): bool =
   agendaContact(true, authorized, busy, dated) == "restricted"
+```
+
+### See which products need attention in a workspace
+
+An operator can read one private ledger and compare its product queues,
+or select distinct existing product IDs. Reject unknown or duplicate IDs
+without producing a partial snapshot. Keep simulated and live workspaces
+separate. Take the selection, operating state and counts in one transaction.
+Prioritize safety checks, then unresolved receipts, then the first item in
+each product's own agenda. Break ties by product ID. Preserve the freeze
+when choosing the next inspection. Show the first local review step without
+claiming work, relaying a message or making a network request.
+
+Show per-product response denominators, open and achieved opportunities,
+measured spend, held exposure, net sales, commitments and funds received.
+Keep unknown measurements unknown. Count products across the selection.
+Never pool recipients, response rates or money across products. Show IDs
+and built-in workflow labels, never private names, campaigns, task reports,
+profiles, credentials, approval references or message bodies. Create a new
+private, offline HTML file only when requested.
+
+```quint
+pure def portfolioSelection(chosen: int, distinct: int, found: int): bool =
+  chosen > 0 and chosen == distinct and chosen == found
+
+pure def portfolioPriority(safety: int, receipts: int, first: int): int =
+  if (safety > 0) 0
+  else if (receipts > 0) 1
+  else if (first >= 2 and first <= 8) first else 9
+
+pure def lawPortfolioRequiresExactSelection(chosen: int, distinct: int, found: int): bool =
+  portfolioSelection(chosen, distinct, found) implies (distinct == found and found > 0)
+
+pure def lawPortfolioSafetyFirst(safety: int, receipts: int, first: int): bool =
+  (safety > 0) implies (portfolioPriority(safety, receipts, first) == 0)
+
+pure def lawPortfolioReceiptsNext(safety: int, receipts: int, first: int): bool =
+  (safety == 0 and receipts > 0) implies (portfolioPriority(safety, receipts, first) == 1)
 ```
 
 ### Point an operator from discovery to a first campaign preview
