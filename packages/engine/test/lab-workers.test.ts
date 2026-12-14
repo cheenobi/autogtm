@@ -8,6 +8,7 @@ import { join } from "node:path";
 import { execFile } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
+import { Schema as S } from "effect";
 import { chromium } from "playwright";
 import { expect, test } from "vitest";
 
@@ -47,8 +48,11 @@ test("starts every registered HTTP service independently and checks its declared
   const services = ["lab", "boards", "apollo", "mail", "community", "social", "professional", "threads", "pinterest", "page-reels", "marketing"];
   expect(result).toMatchObject({
     pass: true, registryUpdated: false, registryMatchesPlan: true, transport: "IPv4 loopback",
-    results: expect.arrayContaining(services.map(service => expect.objectContaining({ service, pass: true, omittedFields: [] }))),
   });
+  const rows = S.decodeUnknownSync(S.Struct({ results: S.Array(S.JsonObject) }))(result).results;
+  for (const service of services) {
+    expect(rows.find(row => row.service === service)).toMatchObject({ service, pass: true, omittedFields: [] });
+  }
 }, 120000);
 
 test("checks the saved CLI scenario across ledger restarts and denies unlisted commands", async () => {
@@ -60,14 +64,13 @@ test("checks the saved CLI scenario across ledger restarts and denies unlisted c
   const result: unknown = JSON.parse(stdout);
   expect(result).toMatchObject({
     synthetic: true, product: "field-notes", steps: 20,
-    results: expect.arrayContaining([
-      expect.objectContaining({ id: "cap", state: "refused" }),
-      expect.objectContaining({ id: "unarmed", state: "refused" }),
-      expect.objectContaining({ id: "duplicate", state: "refused" }),
-      expect.objectContaining({ id: "final", observations: {
-        simulated: true, "settings.limits.armed": false, "totals.sent": 1, "totals.revenueCents": 0,
-      } }),
-    ]),
+  });
+  const rows = S.decodeUnknownSync(S.Struct({ results: S.Array(S.JsonObject) }))(result).results;
+  for (const id of ["cap", "unarmed", "duplicate"]) {
+    expect(rows.find(row => row.id === id)).toMatchObject({ id, state: "refused" });
+  }
+  expect(rows.find(row => row.id === "final")?.observations).toEqual({
+    simulated: true, "settings.limits.armed": false, "totals.sent": 1, "totals.revenueCents": 0,
   });
   const dir = await mkdtemp(join(tmpdir(), "autogtm-denied-"));
   try {

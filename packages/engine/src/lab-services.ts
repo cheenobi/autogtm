@@ -63,7 +63,7 @@ export async function startLabServices() {
     const social = await startSocialEmulator();
     cleanup.push(social.close);
     const marketing = await startBrowserEmulator();
-    cleanup.push(marketing.stop);
+    cleanup.push(() => marketing.stop());
     let instance: ReturnType<typeof openRehearsal> | undefined;
     function getBrowser() {
       instance ??= openRehearsal({ origin: marketing.origin }).catch((error: unknown) => {
