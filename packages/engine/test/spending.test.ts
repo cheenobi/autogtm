@@ -4,7 +4,11 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Schema as S } from "effect";
 import { expect, onTestFinished, test } from "vitest";
-import { reserve } from "../src/dispatch.ts";
+import { agenda } from "../src/agenda.ts";
+import { deliver } from "../src/delivery.ts";
+import { recordTransition, reserve } from "../src/dispatch.ts";
+import { distribution } from "../src/distribution.ts";
+import { fingerprint as digest } from "../src/ledger.ts";
 import { Workspace } from "../src/engine.ts";
 import type { Action, draft } from "../src/records.ts";
 import { campaignHealth, checkSpend, summarizeCost } from "../src/spending.ts";
@@ -41,8 +45,15 @@ function rehearsal(file = ":memory:") {
   const claim = (row: Action) => workspace.store.transaction(() =>
     reserve(tables, product, row.packet.id, workspace.now(), row.fingerprint));
   function finish(row: Action, outcome = "confirmed") {
-    claim(row);
-    return run("reconcile", { id: row.packet.id, outcome, reviewer: "Operator", evidence: "Synthetic receipt " + row.packet.id });
+    const held = claim(row);
+    const input = { id: row.packet.id, outcome, reviewer: "Operator", evidence: "Synthetic receipt " + row.packet.id };
+    if (outcome !== "cancelled" || !row.packet.amountCents) return run("reconcile", input);
+    expect(() => run("reconcile", input)).toThrow("nonSubmission");
+    return run("reconcile", { ...input, nonSubmission: {
+      fingerprint: row.fingerprint, accountId: row.packet.accountId, phase: held.state.phase,
+      checkedAt: workspace.now(), reservedAt: held.reservedAt, neverSubmitted: true, neverBilled: true,
+      submissionProof: digest(["order history", row.fingerprint]), billingProof: digest(["billing", row.fingerprint]),
+    } });
   }
   const check = (row: Action) => workspace.store.transaction(() =>
     checkSpend(tables, tables.actions.get(row.packet.id), tables.actions.list(), workspace.now()));
@@ -261,7 +272,9 @@ test("matches verified recipients, manual stops, net acquisitions and recorded s
 });
 
 // spec/engine/index.md, "Story: Measure acquisition and guard paid distribution"
-test.each([false,true])("a hand-entered ad or wire needs a verified plan even with live billing set to %s", armed => {
+// spec/engine/index.md, "Story: Review one exact action before release"
+// spec/engine/index.md, "Story: Coordinate parallel agents"
+test.each([false,true])("a hand-entered ad or wire needs a verified plan even with live billing set to %s", async armed => {
   const dir = mkdtempSync(join(tmpdir(),"autogtm-live-placement-"));
   const w = new Workspace(join(dir,"workspace.sqlite"),false);
   onTestFinished(() => {w.close(); rmSync(dir,{recursive:true,force:true});});
@@ -277,6 +290,44 @@ test.each([false,true])("a hand-entered ad or wire needs a verified plan even wi
     expect(() => w.store.transaction(()=> reserve(tables,product,channel,w.now(),fingerprint))).toThrow("through distribution");
     expect(tables.actions.get(channel).state).toEqual({phase:"Draft",attempts:0});
   }
+  const tables = w.tables(product);
+  const seed = tables.actions.get("newswire");
+  const { amountCents, ...base } = seed.packet;
+  expect(amountCents).toBe(200);
+  for (const price of [{}, { amountCents: 0 }]) {
+    const id = "amountCents" in price ? "zero-wire" : "missing-wire";
+    const raw = { ...copy, id, accountId: "newswire", channel: "newswire", kind: "submit", ...price };
+    expect(() => w.run(product, "draft", raw)).toThrow("positive budget");
+    expect(() => w.run(product, "draft", { ...raw, kind: "post" })).toThrow("positive budget");
+    expect(tables.actions.find(id)).toBeUndefined();
+    const packet = "amountCents" in price ? { ...base, id, amountCents: 0 } : { ...base, id };
+    const selection = { id, fingerprint: digest(packet) };
+    const legacy = w.store.transaction(() => tables.actions.put(id, { ...seed, packet, fingerprint: selection.fingerprint },
+      w.now(), "historical wire draft"));
+    expect(() => w.run(product, "approve", { ...selection, reviewer: "Operator" })).toThrow("through distribution");
+    const approved = w.store.transaction(() => tables.actions.put(id, { ...legacy, reviewedBy: "Operator",
+      state: { phase: "Approved", attempts: 0 } }, w.now(), "historical wire approval"));
+    const before = w.store.verify();
+    expect(distribution(w, product, { id })).toMatchObject({ actions: [], invalid: [{ actionId: id }], held: 1 });
+    const report = distribution(w, product);
+    if (report.op !== "report") throw new Error("Missing distribution report");
+    const index = report.invalid.findIndex(item => item.actionId === id);
+    expect(index).toBeGreaterThanOrEqual(0);
+    const issue = agenda(w, product, { group: "publishing" }).items.find(item =>
+      item.reason === "placement-held" && item.next.pointer === "/invalid/" + index);
+    expect(issue).toMatchObject({ reason: "placement-held", blocked: true, next: { command: "distribution", pointer: "/invalid/" + index } });
+    expect(() => w.store.transaction(() => reserve(tables, product, id, w.now(), selection.fingerprint)))
+      .toThrow("through distribution");
+    expect(() => w.store.transaction(() => recordTransition(tables, approved, { type: "reserve", allowed: true }, w.now())))
+      .toThrow("through distribution");
+    await expect(deliver(w, product, { ...selection, intent: "handoff" })).rejects.toThrow("through distribution");
+    expect(tables.actions.get(id)).toEqual(approved);
+    expect(w.store.verify()).toEqual(before);
+  }
+  w.run(product, "draft", { ...copy, id: "wire-research", channel: "newswire", accountId: "newswire", kind: "research" });
+  const research = tables.actions.get("wire-research");
+  w.run(product, "approve", { id: research.packet.id, fingerprint: research.fingerprint, reviewer: "Operator" });
+  expect(tables.actions.get(research.packet.id).state.phase).toBe("Approved");
 });
 
 // spec/engine/index.md, "Story: Measure acquisition and guard paid distribution"

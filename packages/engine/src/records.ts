@@ -1,5 +1,6 @@
 import { pageReelStorage } from "./page-reel-store.ts";
 import { paidReceiptStore } from "./ad-binding.ts";
+import { paidEvidenceStore } from "./paid-guard.ts";
 import { Schema as S } from "effect";
 import { browserAdEstimate, socialReceiptTrusted } from "../gen/engine.ts";
 import { actionDigest } from "./browser-surfaces.ts";
@@ -235,6 +236,7 @@ export function collections(store: Ledger, scope: string) {
     performance: store.collection(scope, "performance", performance),
     adReports: store.collection(scope, "ad-report", adStatement),
     adReceipts: paidReceiptStore(store, scope),
+    paidEvidence: paidEvidenceStore(store, scope),
     permissions: store.collection(scope, "permission", S.Struct({ contactId:id, reviewer:label, digest:id, at:amount })),
     attestations: store.collection(scope, "attestation", S.Struct({ url: text, observedOn: label, claim: text, reviewer: label, note: text, at: amount })),
     // spec/engine/index.md, "Story: Research markets and search visibility"

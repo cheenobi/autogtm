@@ -12,7 +12,7 @@ import { reserve } from "../src/dispatch.ts";
 import { distribution } from "../src/distribution.ts";
 import { distributionPlan } from "../src/distribution-check.ts";
 import { Workspace } from "../src/engine.ts";
-import { parse } from "../src/ledger.ts";
+import { fingerprint, parse } from "../src/ledger.ts";
 import { brief, limits, type Action } from "../src/records.ts";
 import { socialExamples } from "../src/social-input.ts";
 
@@ -305,4 +305,34 @@ test("distinguishes capped, reserved and measured spend and counts the selected 
   run("attribute", { id: "verified-signup", actionId, event: "signup", evidence: "Synthetic conversion" });
   expect(query({})).toMatchObject({ held: 0, actions: [{ phase: "Confirmed", heldCents: 0, amountCents: imageAd.amountCents,
     authorizedCents: imageAd.authorizedCents, goal: "visit", outcomes: 1, measuredSpendCents: 900, impressions: 130, clicks: 6 }] });
+});
+
+test.each([false, true])("an uncertain wire keeps its quote until orders and billing are checked, simulation %s", simulated => {
+  const folder = mkdtempSync(join(tmpdir(), "autogtm-wire-check-"));
+  onTestFinished(() => rmSync(folder, { recursive: true, force: true }));
+  const { workspace, run, tables, preview, authorize, draft, approve, claim, query, at } =
+    setup("product", new Workspace(join(folder, "desk.sqlite"), simulated));
+  const release = { ...wire, embargoUntil: at, publishAt: at + day, quote: { ...wire.quote, expiresAt: at + day } };
+  const ready = authorize(release);
+  const row = draft(release, ready.preview);
+  approve(row);
+  const held = claim(row);
+  const id = row.packet.id;
+  const decision = { id, reviewer: "Wire desk", evidence: "No receipt in this workspace" };
+  run("reconcile", { ...decision, outcome: "uncertain" });
+  expect(() => run("reconcile", { ...decision, outcome: "cancelled" })).toThrow("nonSubmission");
+  const replacement = { ...release, id: "replacement" };
+  expect(preview(replacement).action).toBeNull();
+  expect(query({ id })).toMatchObject({ actions: [{ phase: "Uncertain", heldCents: release.amountCents }] });
+  run("pause", { reason: "Verify the outstanding release" });
+  run("reconcile", { ...decision, outcome: "cancelled", evidence: "Provider order and billing checks complete", nonSubmission: {
+    accountId: row.packet.accountId, phase: "Uncertain", fingerprint: row.fingerprint,
+    reservedAt: held.reservedAt, checkedAt: workspace.now(), neverSubmitted: true, neverBilled: true,
+    submissionProof: fingerprint(["orders", id]), billingProof: fingerprint(["charges", id]),
+  } });
+  expect(tables.paidEvidence.cancellations.get(id).phase).toBe("Uncertain");
+  expect(query({ id })).toMatchObject({ actions: [{ phase: "Cancelled", heldCents: 0 }] });
+  run("resume", { reason: "Review a fresh placement" });
+  expect(authorize(replacement).holds).toEqual([]);
+  expect(draft(replacement).state.phase).toBe("Draft");
 });

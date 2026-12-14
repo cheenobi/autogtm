@@ -63,6 +63,7 @@ const help = [
   "  release-plan PRODUCT @examples/video/release.json   track-posts PRODUCT JSON",
   '  portfolio [{"products":["field-notes"]}] [--out workspace.html]',
   "  agenda PRODUCT   outcomes PRODUCT   job-watch PRODUCT @examples/motions/watch.json   experiment PRODUCT   review-handoff PRODUCT JSON",
+  "  signal-watch PRODUCT @examples/launch/signal-watch.json",
   "  market-map PRODUCT @examples/launch/market-map.json   video-report PRODUCT   press-watch PRODUCT @examples/launch/press-feed.json",
   "  tools PRODUCT [REVIEW_ID]   tools-http PRODUCT @SETTINGS   chat-review PRODUCT @SELECTION",
   "  assistant-offer   assistant-offers   assistant-withdraw   plan   replan   brief-review   brief-history   research   research-history   research-review   visibility   claim   report   work   attest   campaign-preview   campaign-draft   distribution",
@@ -348,6 +349,12 @@ async function workspaceCommand(command: string, first: string | undefined, seco
       case "video-report": {
         const {creativeReport} = await import("./creative-report.ts");
         return w.store.transaction(() => creativeReport(w.tables(key),w.now(),value));
+      }
+      // spec/engine/index.md, "Story: Research markets and search visibility"
+      case "signal-watch": {
+        requireThat(out === undefined, "Signal review prints a local report without --out");
+        const { signalWatch } = await import("./signal-watch.ts");
+        return signalWatch(w, key, value);
       }
       case "market-map": {
         const {marketMap} = await import("./market-map.ts");

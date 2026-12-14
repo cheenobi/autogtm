@@ -1,4 +1,4 @@
-import { audienceMatch, pageReelEligible, videoReceiptRequired, confirmationOrigin, serviceChannel } from "../gen/engine.ts";
+import { newswireBudget, audienceMatch, pageReelEligible, videoReceiptRequired, confirmationOrigin, serviceChannel } from "../gen/engine.ts";
 import { isPageReel, pageReelDisposition, requireDistinctPageReel } from "./page-reel-store.ts";
 import { currentBrief, revisionHash } from "./revisions.ts";
 import { Schema as S } from "effect";
@@ -11,6 +11,7 @@ import { active, identity, invalidateDevice, useDevice } from "./authority.ts";
 import { opportunityBinding } from "./opportunities.ts";
 import { distributionSource, requireDistributionEvidence } from "./distribution-check.ts";
 import { checkSpend, reserved } from "./spending.ts";
+import { nonSubmission, reviewCancellation, type CancellationReview } from "./paid-guard.ts";
 import { validateAction } from "./browser-surfaces.ts";
 import { checkPermission, checkRecipient, counted, day, targetFor } from "./contacts.ts";
 import { fingerprint, parse, requireThat } from "./ledger.ts";
@@ -20,20 +21,31 @@ export { reserved, summarizeCost } from "./spending.ts";
 
 export class Refusal extends Error {}
 
+function dispatchEvent(input: unknown) {
+  const decoded = decodeEvent(input);
+  if (!decoded.ok) throw new Refusal("Unknown dispatch event");
+  return decoded.value;
+}
+
 export function recordTransition(tables: Tables, row: Action, input: unknown, at: number) {
-  return transition(tables, row, input, at);
+  const event = dispatchEvent(input);
+  if (event.type === "approve" || event.type === "reserve") {
+    requireThat(fingerprint(tables.actions.get(row.packet.id)) === fingerprint(row), "Refresh the action before release");
+    requireDistributionEvidence(tables, row.packet, at);
+  }
+  return transition(tables, row, event, at);
 }
 
 // spec/engine/index.md, "Story: Review one exact action before release"
 // spec/engine/index.md, "Story: Measure acquisition and guard paid distribution"
-function transition(tables: Tables, row: Action, input: unknown, at: number, receipt?: string) {
-  const decoded = decodeEvent(input);
-  if (!decoded.ok) throw new Refusal("Unknown dispatch event");
-  const event = decoded.value;
+function transition(tables: Tables, row: Action, event: ReturnType<typeof dispatchEvent>, at: number,
+  receipt?: string, review?: CancellationReview) {
   const state = decodeState(row.state);
   requireThat(state.ok, "Invalid dispatch state");
   const next = apply(state.value, event);
   if (!next.ok) throw new Refusal("Refused " + event.type + " from " + row.state.phase);
+  if (event.type === "cancel") reviewCancellation(tables, row, at, review,
+    review?.nonSubmission ? identity(tables.accounts.get(row.packet.accountId)) : undefined);
   if (event.type === "confirm" && row.packet.kind === "ad" && distributionSource(row.packet)) {
     requireThat(receipt, "Reconcile the distribution ad with its confirmation receipt");
     tables.adReceipts.bind(row, receipt, at);
@@ -57,6 +69,7 @@ function checkOriginal(tables: Tables, packet: Action["packet"]) {
 }
 
 // spec/engine/index.md, "Story: Review one exact action before release"
+// spec/engine/index.md, "Story: Measure acquisition and guard paid distribution"
 export function previewAction(tables: Tables, productId: string, value: unknown, at: number, simulated: boolean, community?:typeof communityBinding.Type) {
   const input = parse(draft, value);
   requireThat(!tables.actions.find(input.id), "Action ID already used");
@@ -74,6 +87,8 @@ export function previewAction(tables: Tables, productId: string, value: unknown,
   requireThat(input.kind !== "ad" || input.amountCents, "Ad budget is missing");
   requireThat(!input.channel.endsWith("-ads") || ["ad","research","archive"].includes(input.kind), "Use a capped ad buy");
   requireThat(!input.amountCents || input.kind === "ad" || input.kind === "submit", "Unexpected charge");
+  requireThat(newswireBudget(simulated, input.channel, input.kind, input.amountCents ?? 0),
+    "Prepare a paid newswire submission through distribution with a positive budget");
   const pin = input.provider && input.channel === "pinterest";
   const pageReel = !!(input.provider && input.channel === "facebook" && input.asset);
   const xVideo = !!(input.provider && input.channel === "x" && input.asset);
@@ -162,7 +177,7 @@ export function approve(tables: Tables, input: unknown, at: number) {
   requireCampaignEvidence(tables, row.packet, at);
   requireDistributionEvidence(tables,row.packet,at);
   requireThat(opportunityBinding(tables,row.packet.productId,row.packet,at) === row.packet.opportunityHash, "Opportunity changed after drafting");
-  const state = recordTransition(tables, row, { type: "approve", exact: row.fingerprint === decision.fingerprint && row.fingerprint === fingerprint(row.packet) }, at);
+  const state = transition(tables, row, { type: "approve", exact: row.fingerprint === decision.fingerprint && row.fingerprint === fingerprint(row.packet) }, at);
   return tables.actions.put(decision.id, { ...row, reviewedBy: decision.reviewer, state }, at, "approved");
 }
 
@@ -203,7 +218,7 @@ export function reserve(tables: Tables, productId: string, actionId: string, at:
   if (packet.amountCents) checkSpend(tables, row, all, at);
   checkAsset(tables, packet);
   useDevice(tables, packet.accountId, options.reading, at);
-  const state = recordTransition(tables, row, { type: "reserve", allowed: true }, at);
+  const state = transition(tables, row, { type: "reserve", allowed: true }, at);
   return tables.actions.put(actionId, { ...row, state, reservedAt: at,
     ...(options.token ? { flight:{tokenHash:fingerprint(options.token), until:at + 600000} } : {}) }, at, "claimed");
 }
@@ -220,13 +235,16 @@ export function distinctXPost(tables:Tables, actionId:string, postId:string) {
 }
 
 // spec/engine/index.md, "Story: Freeze operations and separate product accounts"
+// spec/engine/index.md, "Story: Measure acquisition and guard paid distribution"
 export function settle(tables: Tables, input: unknown, at: number, token?: string, verifiedMail?: string, verifiedSocial?:string) {
-  const disposition = parse(S.Struct({ id, outcome: S.Literals(["confirmed","cancelled","uncertain","takeover"]), evidence: text, reviewer:S.optionalKey(label) }), input);
+  const disposition = parse(S.Struct({ id, outcome: S.Literals(["confirmed","cancelled","uncertain","takeover"]), evidence: text,
+    reviewer:S.optionalKey(label), nonSubmission: S.optionalKey(nonSubmission) }), input);
   const answer = { ...disposition };
   const row = tables.actions.get(answer.id);
   const owned = !!token && row.flight?.tokenHash === fingerprint(token);
   requireThat(!row.erased && mayReconcile(row.flight?.until ?? 0, at, owned, !!answer.reviewer),
     "Active execution or missing reconciliation reviewer");
+  requireThat(!answer.nonSubmission || answer.outcome === "cancelled", "Non-submission evidence requires cancellation");
   const confirmed = answer.outcome === "confirmed";
   const reelPending = pageReelDisposition(tables,row,answer,at);
   requireThat(!confirmed || !/^(?:inbox|upload|container):/i.test(answer.evidence), "A pending upload is not a publication receipt");
@@ -254,7 +272,9 @@ export function settle(tables: Tables, input: unknown, at: number, token?: strin
   if (confirmed) requireThat(!tables.actions.list().some(other => (other.receipt === answer.evidence || other.receiptHash === fingerprint(answer.evidence)) && other.packet.channel === row.packet.channel),
     "Receipt already attributed");
   const state = transition(tables, row, confirmed ? { type: "confirm", evidence: true }
-    : answer.outcome === "cancelled" ? { type: "cancel", verified: true } : { type: "loseReceipt" }, at, answer.evidence);
+    : answer.outcome === "cancelled" ? { type: "cancel", verified: true } : { type: "loseReceipt" }, at, answer.evidence,
+    { reviewer: answer.reviewer, nonSubmission: answer.nonSubmission, owned, evidence: answer.evidence });
+  if (answer.nonSubmission) answer.evidence = "Reviewed paid non-submission " + fingerprint(answer.nonSubmission);
   if (answer.outcome === "takeover") {
     const account = tables.accounts.get(row.packet.accountId);
     invalidateDevice(tables, account.id, at);

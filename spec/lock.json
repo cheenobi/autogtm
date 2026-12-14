@@ -342,6 +342,10 @@
         "73ed786a8a60",
         "87a2963fc156"
       ],
+      "Story: Research markets and search visibility / Compare dated first-party signals before proposing further research": [
+        "c5406b183129",
+        "83adae097346"
+      ],
       "Story: Research markets and search visibility / Follow published bylines by topic": [
         "ac1c4c21217f",
         "318acddc8ac7"
@@ -506,6 +510,16 @@
       "Story: Measure acquisition and guard paid distribution / Do not use internal work to justify more spending": [
         "c1a827957bbf",
         "fda83e911649"
+      ],
+      "Story: Measure acquisition and guard paid distribution / Treat a live newswire as a paid placement": [
+        "73dc275b48e3",
+        "343028474ee6",
+        "f3c5501b509a"
+      ],
+      "Story: Measure acquisition and guard paid distribution / Keep paid reservations until submission and billing are checked": [
+        "3ad21297ea0f",
+        "184bb725c1e3",
+        "93336dd99efe"
       ],
       "Story: Measure acquisition and guard paid distribution / Authorize a bounded placement against verified claims": [
         "2f08fc941a92",

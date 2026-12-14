@@ -13,6 +13,7 @@ import { validateAction } from "./browser-surfaces.ts";
 import { checkRecipient, counted, day, isSuppressed, links, sourceUrl, targetFor } from "./contacts.ts";
 import { fingerprint, parse, requireThat } from "./ledger.ts";
 import { placementPacket } from "./measurements.ts";
+import { chargeable } from "./paid-guard.ts";
 import { opportunityBinding } from "./opportunities.ts";
 import { amount, draft, id, label, text, type Action, type Tables } from "./records.ts";
 import { checkSpend, reserved, summarizeCost } from "./spending.ts";
@@ -322,7 +323,8 @@ export function placementCheck(tables: Tables, packet: Packet, plan: Distributio
 
 export function requireDistributionEvidence(tables: Tables, packet: Packet, at: number) {
   const source = distributionSource(packet);
-  requireThat(placementRequired(tables.mode.get("clock").simulated,!!packet.amountCents,!!source),
+  const simulated = tables.mode.get("clock").simulated;
+  requireThat(placementRequired(simulated, chargeable(simulated, packet), !!source),
     "Prepare and verify the live placement through distribution");
   if (!source) return;
   const check = placementCheck(tables, packet, source.plan, at);
