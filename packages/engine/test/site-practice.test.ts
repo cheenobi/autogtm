@@ -156,7 +156,7 @@ async function practice(browser:Browser, run:string, site:Awaited<ReturnType<typ
     };
     expect((await page.goto(url))?.status()).toBe(200);
     expect(await page.getByText("Local simulation",{exact:true}).isVisible()).toBe(true);
-    const complete = () => page.getByText("✓ Task completed",{exact:true}).isVisible();
+    const complete = () => page.getByText(id === "craigslist" ? "✓ Research complete" : "✓ Task completed",{exact:true}).isVisible();
     if (id === "craigslist") {
       expect(await page.locator("details.mission p").textContent()).toBe("Use search for read-only research.");
       expect(await page.locator('[data-action="post"],[data-action="reply"],[data-action="compose"]').count()).toBe(0);
@@ -195,6 +195,7 @@ async function practice(browser:Browser, run:string, site:Awaited<ReturnType<typ
     expect(await page.getByRole("heading",{name:title,exact:true}).isVisible()).toBe(true);
     if (id === "craigslist") {
       expect(await page.locator('[data-action="post"],[data-action="reply"],[data-action="compose"]').count()).toBe(0);
+      expect(await page.getByText("✓ Task completed",{exact:true}).count()).toBe(0);
       expect((await state()).query).toBe("bicycle");
       await expect(step("reply","Reply")).rejects.toThrow("Research only");
       expect((await state()).history).toEqual([]);
