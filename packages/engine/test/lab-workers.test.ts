@@ -44,7 +44,7 @@ test("keeps the paid pilot fixture separate from the three launch plans", async 
   const plans: unknown = JSON.parse((await execute(process.execPath, [runner], { env: {}, encoding: "utf8" })).stdout);
   expect(plans).toMatchObject({
     summary: { tasks: 101, outputs: 204, assignedChannels: 18, missingSuccessMetrics: ["field-notes"],
-      publicReferenceSites: 9, sitesWithPublicElements: 5, websitesVerified: 0 },
+      publicReferenceSites: 9, sitesWithPublicElements: 5, renderedPageStates: 19, websitesVerified: 0 },
     exampleTargets: {
       synthetic: true, capacity: { days: 14, minimumTotal: 2000, requiredDaily: 143, maximumEmails: 140, minimumDays: 200, atCurrentWarmup: 5, accountCeiling: 112 },
       placements: { armed: false, newswire: { amountCents: 79900 }, ad: { amountCents: 1200 } },

@@ -7,6 +7,7 @@ import { distributionPlan } from "./distribution-check.ts";
 import { experimentPlan, experimentSample } from "./experiment.ts";
 import { interfaces } from "./interfaces.ts";
 import { sites, grace, landings, launchSites, publicElements, referenceFor, type Site } from "./lab-catalog.ts";
+import { sourceDetails } from "./lab-reference.ts";
 import { launchFixture } from "./launch-demo.ts";
 import { requireThat } from "./ledger.ts";
 import { accountInput, amount, brief, limits, defaults } from "./records.ts";
@@ -43,7 +44,7 @@ function plan(launch: typeof input.Type) {
   return {
     product: brief.id, name: brief.name, url: brief.url, goals: brief.goals, exclusions: brief.exclusions, limits: bounds, tasks: tasks.length,
     page: page && site && new URL(brief.url).href === page.source ? {
-      path: "/" + site.id + "/" + site.home, provenance: page.provenance, title: page.title,
+      path: "/" + site.id + "/" + site.home, provenance: page.provenance, title: page.title, reference: sourceDetails(site.id),
     } : undefined,
     turnsAvailable: bounds.turns, minimumDaysAtCap: bounds.turns ? Math.ceil(tasks.length / bounds.turns) : null,
     audiences: cohorts.map(cohort => {
@@ -169,6 +170,7 @@ export function coverage(products: readonly (typeof input.Type)[] = launches) {
       officialSocialAdapters: guide.channels.filter(route => route.publish).length, registeredContracts: registry.length,
       registryByStatus: Object.fromEntries([...new Set(registry.map(row => row.status))].map(key => [key, registry.filter(row => row.status === key).length])),
       launchPages: plans.filter(row => row.page).length, exchanges: traces.length,
+      renderedPageStates: plans.reduce((n, row) => n + (row.page?.reference?.pages.length ?? 0), 0),
       applicationExchanges: traces.filter(row => ["assistant", "analytics"].includes(row.service)).length,
       missingSuccessMetrics: plansWithGaps.map(row => row.product),
       sitesWithSavedResponseShapes: contracts.filter(row => row.api.includes("boards")).length,

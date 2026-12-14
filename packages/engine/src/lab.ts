@@ -13,6 +13,7 @@ import {
 import { booking, mailFolder } from "./lab-listings.ts";
 import { activeVersion, detailPath, reaction, selected } from "./lab-feed.ts";
 import { goalFor, launchCopy } from "./lab-launch.ts";
+import { referencePage } from "./lab-reference.ts";
 import { reportPage, reportScript } from "./lab-report.ts";
 import { startLabServices, type Entry, type LabServices, type Packet, type Result } from "./lab-services.ts";
 import { requireThat } from "./ledger.ts";
@@ -313,6 +314,7 @@ async function serve(req: IncomingMessage, res: ServerResponse, services: LabSer
       check(!url.search && ["youtube", "instagram", "tiktok", "x", "facebook", "pinterest"].includes(site.id));
       return services.media.serve(res, route.slice(6), req.headers.range);
     }
+    if (site.section === "Launch" && route === "reference") return respond(referencePage(site.id, url.searchParams));
     if (site.section === "Launch" && route === site.home) return respond(landingPage(site, url.searchParams));
     return respond(workspacePage(site, state.entries, await view(site, state, access, route, url.searchParams, services)));
   }

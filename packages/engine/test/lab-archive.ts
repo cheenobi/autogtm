@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs";
 import { gzipSync } from "node:zlib";
 import type { LabDocument } from "../src/lab.ts";
 import { grace, landings, launchSites, sites } from "../src/lab-catalog.ts";
+import { sourceDetails } from "../src/lab-reference.ts";
 
 const template = readFileSync(new URL("../../../prototype/pages.html", import.meta.url), "utf8");
 const digest = (bytes: string | Buffer) => createHash("sha256").update(bytes).digest("hex");
@@ -50,7 +51,7 @@ export function capturePages() {
         }
       }
     }
-    const workspaces = Object.fromEntries(included.map(id => [id, { label: scope.get(id)?.label, source: provenance(id) }]));
+    const workspaces = Object.fromEntries(included.map(id => [id, { label: scope.get(id)?.label, source: provenance(id), reference: sourceDetails(id) }]));
     const data = { workspaces, pages: rows, media: Object.fromEntries(assets) };
     const encoded = gzipSync(JSON.stringify(data)).toString("base64");
     return template.replace('id="payload"></script>', 'id="payload">' + encoded + "</script>");
