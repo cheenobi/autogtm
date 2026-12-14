@@ -238,6 +238,8 @@ AutoGTM owns its engine, rules, storage, CLI and emulators. The Network is an op
 
 ## Research and validation plan
 
+Open the [interactive engine walkthrough](docs/autogtm-engine.html) locally or [read the PDF](docs/autogtm-engine.pdf). The walkthrough includes simulated reports, a target adapter exercise and a comparison of Alpha Phone audiences. See the [implementation plan and source index](docs/implementation-plan.md) for the underlying work.
+
 | Question | Evidence to inspect | Validation and delivery |
 | --- | --- | --- |
 | Can a new product use the engine independently? | Review its public brief, goals and audience hypotheses. | Start a clean ledger and exercise a complete campaign with local services alone. |
