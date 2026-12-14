@@ -12,6 +12,7 @@ import { deliver } from "./delivery.ts";
 import { Workspace } from "./engine.ts";
 import { parse, requireThat } from "./ledger.ts";
 import { accountInput, brief, draft, limits, prospect } from "./records.ts";
+import { pipeline } from "./pipeline.ts";
 import { snapshot } from "./report.ts";
 import { socialExamples } from "./social.ts";
 
@@ -21,13 +22,14 @@ function example(name: string): unknown {
 
 // spec/engine/index.md, "Story: Coordinate parallel agents"
 // spec/engine/index.md, "Story: Measure acquisition and guard paid distribution"
+// spec/engine/index.md, "Story: Qualify a job, recruiting mandate or compute deal"
 export function dashboard(workspace: Workspace, productId: string, output: string) {
   requireThat(output.endsWith(".html"), "Use a new .html path");
   const view = workspace.store.transaction(() => {
     const report = snapshot(workspace.tables(productId), productId, workspace.now(), workspace.simulated);
     const work = agenda(workspace,productId,{limit:1});
     const {stop,hold,review,descriptive} = experimentSummary(workspace,productId);
-    return { ...report, operations: {
+    return { ...report, progress: pipeline(workspace, productId), operations: {
       pending:work.total, safety:work.groups.safety ?? 0, receipts:work.groups.receipts ?? 0, publishing:work.groups.publishing ?? 0,
       stop,hold,review,descriptive,
     } };

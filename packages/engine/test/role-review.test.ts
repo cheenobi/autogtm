@@ -1,0 +1,191 @@
+// spec/engine/index.md, "Story: Discover open roles on a public job board"
+import { readFileSync } from "node:fs";
+import { Schema as S } from "effect";
+import { createEmulatorControlClient } from "vibestack/emulate";
+import { afterEach, beforeEach, expect, it } from "vitest";
+import { application } from "../src/application.ts";
+import { startBoardsEmulator } from "../src/boards-emulator.ts";
+import { day } from "../src/contacts.ts";
+import { Workspace } from "../src/engine.ts";
+import { jobWatch } from "../src/job-watch.ts";
+import { brief } from "../src/records.ts";
+import { roleReview } from "../src/role-review.ts";
+
+const file = (path: string) => {
+  const value: unknown = JSON.parse(readFileSync(new URL("../../../" + path, import.meta.url), "utf8"));
+  return S.decodeUnknownSync(S.JsonObject)(value);
+};
+const { rehearsal } = S.decodeUnknownSync(S.Struct({
+  rehearsal: S.Struct({ create: S.Struct({ brief }), attest: S.Array(S.JsonObject), watch: S.String, application: S.String }),
+}))(file("resources/application.json"));
+const query = file("examples/motions/role-review.json");
+const several = file("examples/motions/role-review-boards.json");
+const product = rehearsal.create.brief.id;
+const board = { employer: "Example Studio", provider: "greenhouse", board: "example" };
+const scan = { op: "scan", id: "writing", boards: [board], roles: ["Engineer"] };
+const path = "/v1/boards/example/jobs";
+const posting = "https://careers.example/jobs/301";
+const job = { id: 301, title: "Documentation Engineer", absolute_url: posting };
+const original = process.env.BOARDS_BASE_URL;
+let w: Workspace;
+let server: Awaited<ReturnType<typeof startBoardsEmulator>>;
+
+beforeEach(async () => {
+  server = await startBoardsEmulator();
+  process.env.BOARDS_BASE_URL = server.origin;
+  w = new Workspace(":memory:");
+  w.create(rehearsal.create);
+  await jobWatch(w, product, file(rehearsal.watch));
+});
+
+afterEach(async () => {
+  if (original === undefined) delete process.env.BOARDS_BASE_URL;
+  else process.env.BOARDS_BASE_URL = original;
+  w.close();
+  await server.close();
+});
+
+// spec/engine/index.md, "Story: Qualify a job, recruiting mandate or compute deal"
+it("quotes the saved description, waits for a choice and passes only its identifiers to application", async () => {
+  const control = createEmulatorControlClient(server.origin);
+  for (const item of rehearsal.attest) w.run(product, "attest", item);
+  const audit = w.store.verify();
+  const reads = await control.state();
+  const result = await roleReview(w, product, query);
+  expect(result.application).toBeNull();
+  expect(result.boards.map(row => row.provider)).toEqual(["greenhouse", "lever", "ashby"]);
+  expect(result.suggestions).toHaveLength(1);
+  const [role] = result.suggestions;
+  const excerpt = "Build tutorials & maintain code samples.";
+  expect(role).toMatchObject({
+    watch: "engineering", revision: 1, posting, employerLabel: "Example Studio",
+    checks: [
+      { preference: "role", field: "title", status: "matched", excerpt: job.title },
+      { preference: "skill", requested: ["tutorials"], field: "description", status: "matched", excerpt },
+      { preference: "skill", requested: ["code samples"], field: "description", status: "matched", excerpt },
+      { preference: "workplace", field: "location", status: "matched", excerpt: "Remote" },
+    ],
+  });
+  expect(result.needsReview.map(row => row.title)).toEqual(["Test Infrastructure Engineer", "Release Manager"]);
+  expect(result.needsReview[0].checks[1]).toMatchObject({ requested: ["tutorials"], status: "unknown", excerpt: null });
+  expect(JSON.stringify(result)).not.toMatch(/record:|example-applicant|I wrote|"score"|"candidate"|"applyUrl"|"fact"/u);
+  const picked = await roleReview(w, product, { ...query, choose: role.digest });
+  expect(picked.application).toEqual({ watch: "engineering", posting });
+  expect(picked.suggestions[0].descriptionExcerpt).toBe(excerpt);
+  const alternate = result.needsReview[1];
+  expect((await roleReview(w, product, { ...query, choose: alternate.digest })).application)
+    .toEqual({ watch: "engineering", posting: "https://jobs.ashbyhq.com/example/release" });
+  const { applicant, matrix } = file(rehearsal.application);
+  const prepared = await application(w, product, { ...picked.application, applicant, matrix });
+  expect(prepared).toMatchObject({ op: "preview", acknowledged: false, packet: { role: { posting, digest: role.digest } } });
+  expect(await control.state()).toEqual(reads);
+  expect(w.store.verify()).toEqual(audit);
+  expect(w.tables(product).opportunities.list()).toEqual([]);
+  expect(w.tables(product).contacts.list()).toEqual([]);
+  expect(w.tables(product).actions.list()).toEqual([]);
+}, 60_000);
+
+it("separates board regions and checks location independently of remote work", async () => {
+  await jobWatch(w, product, file("examples/motions/watch-eu.json"));
+  const result = await roleReview(w, product, several);
+  expect(result.suggestions).toHaveLength(1);
+  const [eu] = result.suggestions;
+  expect(eu).toMatchObject({ watch: "engineering-eu", region: "eu", posting: "https://jobs.eu.lever.co/example/role-27" });
+  expect(eu.checks).toContainEqual({ preference: "location", requested: ["DE"], field: "country", status: "matched", excerpt: "DE" });
+  expect(eu.checks[1].excerpt).toBe("Maintain a browser test suite and diagnose build failures.");
+  expect(result.needsReview).toHaveLength(1);
+  expect(result.needsReview[0]).toMatchObject({ country: "US", workplace: "remote" });
+  expect(result.needsReview[0].checks[3]).toMatchObject({ status: "unknown", excerpt: null });
+  const other = await roleReview(w, product, { ...several, locations: ["Germany"], workplaces: ["hybrid"] });
+  expect(other.suggestions).toEqual([]);
+  expect(other.needsReview).toHaveLength(2);
+  for (const row of other.needsReview) {
+    expect(row.checks.slice(-2).map(check => check.status)).toEqual(["unknown", "unmet"]);
+    expect(row.checks.at(-1)?.excerpt).toBe("remote");
+  }
+  const remote = await roleReview(w, product, { ...query, roles: [job.title], locations: ["Remote"] });
+  expect(remote.suggestions).toEqual([]);
+  expect(remote.needsReview[0].checks.at(-2)).toMatchObject({ preference: "location", status: "unknown" });
+}, 60_000);
+
+it("never revives an older match through an overlapping watch after a partial read or closure", async () => {
+  await jobWatch(w, product, scan);
+  const input = { watches: ["engineering", "writing"], roles: [job.title, "Release Manager"] };
+  const initial = await roleReview(w, product, input);
+  expect(initial.suggestions.map(row => row.title)).toEqual([job.title, "Release Manager"]);
+  const choose = initial.suggestions[0].digest;
+  const refresh = { op: "scan", id: scan.id };
+  await jobWatch(w, product, { ...refresh, limit: 1 });
+  const held = await roleReview(w, product, input);
+  expect(held.boards.map(row => row.status)).toEqual(["superseded", "current", "current", "held"]);
+  expect(held.suggestions.map(row => row.title)).toEqual(["Release Manager"]);
+  expect(held.needsReview).toEqual([]);
+  await expect(roleReview(w, product, { ...input, choose })).rejects.toThrow(/current digest/);
+  const control = createEmulatorControlClient(server.origin);
+  await control.armFault({ path, status: 200, body: { jobs: [{ ...job, status: "closed" }], meta: { total: 1 } } });
+  await jobWatch(w, product, refresh);
+  const closed = await roleReview(w, product, { ...input, watches: ["writing", "engineering"] });
+  expect(closed.suggestions.map(row => row.title)).toEqual(["Release Manager"]);
+  expect(closed.needsReview).toEqual([]);
+  await jobWatch(w, product, { op: "scan", id: "engineering" });
+  await expect(roleReview(w, product, { ...query, choose })).rejects.toThrow(/current digest/);
+  w.run(product, "advance", { milliseconds: day });
+  const reads = await control.state();
+  const stale = await roleReview(w, product, input);
+  expect(stale.boards.every(row => row.status === "stale")).toBe(true);
+  expect(stale).toMatchObject({ suggestions: [], needsReview: [], application: null });
+  expect(await control.state()).toEqual(reads);
+}, 60_000);
+
+it("keeps title, department, partial words and missing descriptions out of skill evidence", async () => {
+  const control = createEmulatorControlClient(server.origin);
+  const jobs = [
+    { ...job, departments: [{ name: "Kotlin" }], location: { name: "Not remote" }, content: "Use C++ and TypeScript. No Java required." },
+    { ...job, id: 302, absolute_url: "https://careers.example/jobs/302", content: "Contact private@example.test." },
+    { ...job, id: 304, absolute_url: "https://careers.example/%74oken/304", content: "Use C++." },
+  ];
+  await control.armFault({ path, status: 200, body: { jobs, meta: { total: jobs.length } } });
+  await jobWatch(w, product, scan);
+  const input = { watches: [scan.id], roles: ["engineer"], skills: ["C++", "Documentation", "Kotlin", "Script", "Java"], workplaces: ["remote"] };
+  const result = await roleReview(w, product, input);
+  expect(result.suggestions).toEqual([]);
+  expect(result.needsReview).toHaveLength(2);
+  const [first, withheld] = result.needsReview;
+  expect(first.checks.map(item => item.status)).toEqual(["matched", "matched", "unknown", "unknown", "unknown", "unknown", "unknown"]);
+  expect(first.checks[1].excerpt).toBe("Use C++ and TypeScript.");
+  expect(first.checks[5]).toMatchObject({ status: "unknown", excerpt: "No Java required." });
+  expect(JSON.stringify(result)).not.toMatch(/private@|%74oken/u);
+  expect(withheld.described).toBe(false);
+  await expect(roleReview(w, product, { ...input, choose: withheld.digest })).rejects.toThrow(/description/);
+  expect(await roleReview(w, product, { ...input, roles: ["Engineering"] })).toMatchObject({ suggestions: [], needsReview: [] });
+}, 60_000);
+
+it("withholds ambiguous URLs and refuses pasted data, protected criteria, duplicate watches and unrecognized choices", async () => {
+  await jobWatch(w, product, { ...scan, boards: [board, { ...board, board: "open" }] });
+  const result = await roleReview(w, product, { ...query, watches: [scan.id] });
+  expect(result).toMatchObject({ suggestions: [], needsReview: [], application: null });
+  const before = w.store.verify();
+  for (const change of [
+    { watches: [] }, { watches: ["engineering", "engineering"] }, { watches: ["missing"] },
+    { roles: [] }, { roles: ["*"] }, { roles: ["Engineer", "engineer"] }, { locations: ["citizenship"] },
+    { skills: ["35 years old"] }, { roles: ["Ｆｅｍａｌｅ Engineer"] }, { locations: ["white only"] }, { skills: ["private@example.test"] },
+    { workplaces: ["anywhere"] }, { applicant: "alias" }, { jobs: [job] }, { posting }, { op: "scan" },
+    { choose: "f".repeat(64) }, { send: true }, { out: "roles.json" },
+  ]) await expect(roleReview(w, product, { ...query, ...change })).rejects.toThrow();
+  expect(w.store.verify()).toEqual(before);
+}, 60_000);
+
+// spec/engine/index.md, "Story: Freeze operations and separate product accounts"
+it("refuses recruiting, cross-product watches, a pause during review and a workspace freeze", async () => {
+  w.create({ brief: { ...rehearsal.create.brief, id: "agency", motion: "recruit" } });
+  await expect(roleReview(w, "agency", query)).rejects.toThrow(/job-seeker/);
+  w.create({ brief: { ...rehearsal.create.brief, id: "other" } });
+  await expect(roleReview(w, "other", query)).rejects.toThrow(/Scan this watch first/);
+  const pending = roleReview(w, product, query);
+  w.run(product, "pause", { reason: "Recheck scope" });
+  await expect(pending).rejects.toThrow(/changed/);
+  await expect(roleReview(w, product, query)).rejects.toThrow(/active/);
+  w.run(product, "resume", { reason: "Reviewed" });
+  w.run(product, "lockdown", { reviewer: "operator", reason: "Stop all work" });
+  await expect(roleReview(w, product, query)).rejects.toThrow(/active/);
+}, 60_000);

@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'none'; style-src 'sha256-kFcCFMNQtkzAVVMv1NNdMSgKZlk5V17EWQay6e/OIzQ='; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'none'; style-src 'sha256-/eHOwkcQ3wANz4EnHXxBkb6QJPBctbyt34RI/jCX5t0='; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="format-detection" content="telephone=no,email=no,address=no">
 <meta name="viewport" content="width=device-width,initial-scale=1">
@@ -102,6 +102,13 @@ dd { font-size: clamp(1.3rem, 2.15vw, 1.75rem); line-height: 1.2; font-weight: 6
 .finance dl div:nth-child(-n+2) { border-bottom: 1px solid var(--border); padding-bottom: .95rem }
 .finance dl div:nth-child(n+3) { padding-top: .95rem }
 .panel { container-type: inline-size; align-self: start }
+.progress-summary p { padding: 0 var(--gutter) 1rem; color: var(--quiet); font-size: .875rem }
+.progress-summary ol { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(8rem,100%),1fr)); gap: 1.25rem; padding: 1.125rem var(--gutter); margin: 0; border-top: 1px solid var(--border); list-style: none }
+.progress-summary li { min-width: 0; display: grid; gap: .35rem }
+.progress-summary h3 { margin: 0; text-transform: capitalize; font-size: .9375rem; font-weight: 600 }
+.progress-summary strong { font-size: 1.25rem; font-weight: 650; letter-spacing: -.04em }
+.progress-summary li span { font-size: .8125rem; color: var(--quiet) }
+.progress-summary .bar { margin-top: .35rem }
 .measurement-note { color: var(--quiet); font-size: .82rem; margin-top: -.5rem }
 nav { flex-wrap: wrap }
 #audiences td:first-child { width: 30% }
@@ -318,6 +325,12 @@ footer { justify-content: space-between; padding-block: 1.25rem 2rem }
 <tr><td><span class="field" aria-hidden="true">Video</span><b>From sketch to launch</b></td><td><span class="field" aria-hidden="true">Channel</span>YouTube</td><td><span class="field" aria-hidden="true">Views</span>2,640</td><td><span class="field" aria-hidden="true">Completion</span><div class="measure"><svg class="bar" aria-hidden="true" width="100%" height="6"><rect width="49.3%" height="6" rx="3" fill="currentColor"/></svg><b>49.3%</b></div></td><td><span class="field" aria-hidden="true">Watch time</span>30,962 s</td></tr>
 <tr><td><span class="field" aria-hidden="true">Video</span><b>Meet your workspace</b></td><td><span class="field" aria-hidden="true">Channel</span>Meta Ads</td><td><span class="field" aria-hidden="true">Views</span>1,420</td><td><span class="field" aria-hidden="true">Completion</span><span class="missing">Not reported</span></td><td><span class="field" aria-hidden="true">Watch time</span><span class="missing">Not reported</span></td></tr></tbody>
 </table>
+</section>
+<section class="panel progress-summary" aria-label="Opportunity progress" data-story='spec/engine/index.md, "Story: Qualify a job, recruiting mandate or compute deal"' data-quint="pipelineHistory">
+<h2>Opportunity progress</h2>
+<p>3 total · 3 open · 0 achieved · 0 lost</p>
+<ol><li><h3>Research</h3><strong>0 now</strong><span>3 of 3 reached</span><svg class="bar" aria-hidden="true" width="100%" height="6"><rect width="100.0%" height="6" rx="3" fill="currentColor"/></svg></li><li><h3>Intro</h3><strong>1 now</strong><span>2 of 3 reached</span><svg class="bar" aria-hidden="true" width="100%" height="6"><rect width="66.66666666666667%" height="6" rx="3" fill="currentColor"/></svg></li><li><h3>Contacted</h3><strong>0 now</strong><span>2 of 3 reached</span><svg class="bar" aria-hidden="true" width="100%" height="6"><rect width="66.66666666666667%" height="6" rx="3" fill="currentColor"/></svg></li><li><h3>Meeting</h3><strong>1 now</strong><span>2 of 3 reached</span><svg class="bar" aria-hidden="true" width="100%" height="6"><rect width="66.66666666666667%" height="6" rx="3" fill="currentColor"/></svg></li><li><h3>Proposal</h3><strong>1 now</strong><span>1 of 3 reached</span><svg class="bar" aria-hidden="true" width="100%" height="6"><rect width="33.333333333333336%" height="6" rx="3" fill="currentColor"/></svg></li><li><h3>Won</h3><strong>0 now</strong><span>0 of 3 reached</span><svg class="bar" aria-hidden="true" width="100%" height="6"><rect width="0.0%" height="6" rx="3" fill="currentColor"/></svg></li><li><h3>Lost</h3><strong>0 now</strong><span>0 of 3 reached</span><svg class="bar" aria-hidden="true" width="100%" height="6"><rect width="0.0%" height="6" rx="3" fill="currentColor"/></svg></li></ol>
+<p>Reach counts each opportunity once per stage, using complete histories. Incomplete histories excluded from reach · 0</p>
 </section>
 <section class="panel" id="pipeline" aria-labelledby="pipeline-title">
 <h2 id="pipeline-title"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 4h18v3H3z M6 11h12v3H6z M10 18h4v2h-4z"/></svg>Pipeline <span class="count">3</span></h2>

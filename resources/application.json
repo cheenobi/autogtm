@@ -41,12 +41,14 @@
       }
     ],
     "watch": "examples/motions/watch.json",
+    "review": "examples/motions/role-review.json",
     "application": "examples/motions/application.json"
   },
   "steps": [
     "Use a new simulation ledger for this fictional example. From the project root, pass each JSON object below through standard input using the trailing dash.",
     "Run pnpm gtm create - with rehearsal.create, then pnpm gtm attest sample-seeker - once per object in rehearsal.attest.",
     "Run pnpm gtm job-watch sample-seeker @examples/motions/watch.json. Select the Example Studio Documentation Engineer posting with ID 301.",
+    "Compare the observed skill excerpts with pnpm gtm role-review sample-seeker @examples/motions/role-review.json. Copy a chosen digest into the choose field of a private review file. Check the returned watch and posting before proceeding.",
     "Run pnpm gtm application sample-seeker @examples/motions/application.json. Review the matrix and the source posting in the normal interface. No application is submitted.",
     "Copy the input into a private file. Add the returned preview digest and the reviewer alias example-applicant only after personally reviewing the exact packet. Then run pnpm gtm application sample-seeker @reviewed.json --out packet.json with a new local output path.",
     "The editable JSON contains private evidence and preparation notes. Copy only independently checked passages into the application interface. Never upload the whole packet. A changed fact needs an updated personal record, fresh attestation and new preview.",

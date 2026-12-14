@@ -51,6 +51,7 @@ const help = [
   "  cycle PRODUCT JSON   prospect-import PRODUCT @examples/launch/prospect-import.json",
   "  company-scout PRODUCT @examples/launch/company-scout.json",
   "  organization-routes PRODUCT @examples/launch/organization-routes.json",
+  "  role-review PRODUCT @examples/motions/role-review.json   pipeline PRODUCT [JSON]",
   "  application PRODUCT @examples/motions/application.json [--out packet.json]",
   "  discovery PRODUCT @examples/launch/discovery.json   investor-map PRODUCT @examples/motions/investor-map.json",
   "  video-produce PRODUCT @examples/video/production.json --out NEW_DIR",
@@ -203,6 +204,12 @@ async function workspaceCommand(command: string, first: string | undefined, seco
       await serveAssistant(w,key,process.stdin,process.stdout,second);
       return;
     }
+    // spec/engine/index.md, "Story: Discover open roles on a public job board"
+    if (command === "role-review") {
+      requireThat(out === undefined && second?.startsWith("@"), "Use role-review PRODUCT @review.json without --out");
+      const { roleReview } = await import("./role-review.ts");
+      return await roleReview(w, key, json(second));
+    }
     if (command === "social-triage" && second !== undefined) {
       requireThat(second.startsWith("@"), "Keep comment text private. Use @file for social-triage.");
     }
@@ -226,6 +233,11 @@ async function workspaceCommand(command: string, first: string | undefined, seco
       case "company-scout": {
         const { companyScout } = await import("./company-scout.ts");
         return await companyScout(w,key,value);
+      }
+      // spec/engine/index.md, "Story: Qualify a job, recruiting mandate or compute deal"
+      case "pipeline": {
+        const { pipeline } = await import("./pipeline.ts");
+        return pipeline(w, key, value);
       }
       case "application": {
         const { application } = await import("./application.ts");

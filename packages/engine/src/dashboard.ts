@@ -11,6 +11,10 @@ type Measures = {
 };
 
 export type Dashboard = {
+  progress?: {
+    total: number; open: number; achieved: number; lost: number; incompleteHistory: number;
+    stages: { stage: string; current: number; reached: number; eligible: number }[];
+  };
   product: string;
   motion: string;
   simulated: boolean;
@@ -145,6 +149,21 @@ function panel(key: keyof typeof paths, title: string, columns: string[], rows: 
   return `<section class="panel" id="${key}" aria-labelledby="${key}-title"${binding}>
 <h2 id="${key}-title">${icon(key)}${title} <span class="count">${count(rows.length)}</span></h2>
 ${rows.length ? table : `<p class="empty">${empty}</p>`}
+</section>`;
+}
+
+// spec/engine/index.md, "Story: Qualify a job, recruiting mandate or compute deal"
+function opportunityProgress(progress: Dashboard["progress"]) {
+  if (!progress?.total) return "";
+  const { total, open, achieved, lost, stages, incompleteHistory } = progress;
+  const items = stages.map(row => `<li><h3>${escape(row.stage.replaceAll("-", " "))}</h3><strong>${count(row.current)} now</strong><span>${
+    row.eligible ? count(row.reached) + " of " + count(row.eligible) + " reached" : "No complete history"
+  }</span>${bar(row.reached, row.eligible)}</li>`);
+  return `<section class="panel progress-summary" aria-label="Opportunity progress" data-story='spec/engine/index.md, "Story: Qualify a job, recruiting mandate or compute deal"' data-quint="pipelineHistory">
+<h2>Opportunity progress</h2>
+<p>${count(total)} total · ${count(open)} open · ${count(achieved)} achieved · ${count(lost)} lost</p>
+<ol>${items.join("")}</ol>
+<p>Reach counts each opportunity once per stage, using complete histories. Incomplete histories excluded from reach · ${count(incompleteHistory)}</p>
 </section>`;
 }
 
@@ -288,6 +307,7 @@ ${panel("video", "Video performance", ["Video", "Channel", "Views", "Completion"
       row.completionBps === null ? missing : `<div class="measure">${bar(row.completionBps, 10000)}<b>${percent(row.completionBps)}</b></div>`,
       row.watchSeconds === null ? missing : count(row.watchSeconds) + " s"]),
     channels.some(row => row.latestVideo) ? "No video view counts reported yet." : "No video measurements yet.")}
+${opportunityProgress(snapshot.progress)}
 ${panel("pipeline", "Pipeline", ["Company", "Segment", "Score", "Stage", "Next step"],
     pipeline.map(row => [`<b>${escape(row.company)}</b>`, escape(row.segment), count(row.score), status(row.stage), escape(row.nextStep)]),
     "No opportunities yet.")}
@@ -404,6 +424,13 @@ dd { font-size: clamp(1.3rem, 2.15vw, 1.75rem); line-height: 1.2; font-weight: 6
 .finance dl div:nth-child(-n+2) { border-bottom: 1px solid var(--border); padding-bottom: .95rem }
 .finance dl div:nth-child(n+3) { padding-top: .95rem }
 .panel { container-type: inline-size; align-self: start }
+.progress-summary p { padding: 0 var(--gutter) 1rem; color: var(--quiet); font-size: .875rem }
+.progress-summary ol { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(8rem,100%),1fr)); gap: 1.25rem; padding: 1.125rem var(--gutter); margin: 0; border-top: 1px solid var(--border); list-style: none }
+.progress-summary li { min-width: 0; display: grid; gap: .35rem }
+.progress-summary h3 { margin: 0; text-transform: capitalize; font-size: .9375rem; font-weight: 600 }
+.progress-summary strong { font-size: 1.25rem; font-weight: 650; letter-spacing: -.04em }
+.progress-summary li span { font-size: .8125rem; color: var(--quiet) }
+.progress-summary .bar { margin-top: .35rem }
 .measurement-note { color: var(--quiet); font-size: .82rem; margin-top: -.5rem }
 nav { flex-wrap: wrap }
 #audiences td:first-child { width: 30% }

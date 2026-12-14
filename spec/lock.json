@@ -359,7 +359,7 @@
         "a5f37480ac26"
       ],
       "Story: Rehearse channel actions in the browser / Only a local simulation may submit to the rehearsal service": [
-        "c864e9fd0db5",
+        "40fa16772508",
         "4f3df96817fd",
         "1604696c698d"
       ],
@@ -568,6 +568,11 @@
         "cc12898ba2ae",
         "4a739c4cd53f"
       ],
+      "Story: Qualify a job, recruiting mandate or compute deal / Inspect pipeline progress from stored opportunities": [
+        "d85fbb180345",
+        "697570fa113a",
+        "f3c5501b509a"
+      ],
       "Story: Qualify a job, recruiting mandate or compute deal / Shortlist funds from current, reviewed mandates": [
         "0eea920015f4",
         "23a6796c9738",
@@ -696,6 +701,10 @@
         "0d50f5f35969",
         "b67a711227f0",
         "c633b7da0fa1"
+      ],
+      "Story: Discover open roles on a public job board / Compare watched openings against a job seeker's preferences": [
+        "6e3543fdec93",
+        "37bb48c471f0"
       ],
       "Story: Discover open roles on a public job board / Prepare a private application from a watched opening": [
         "db0de6d49dbf",
