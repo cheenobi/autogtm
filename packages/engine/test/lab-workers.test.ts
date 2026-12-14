@@ -1,5 +1,6 @@
 // spec/engine/index.md, "Story: Test the marketing plan without provider credits"
 // spec/engine/index.md, "Story: Coordinate parallel agents"
+// spec/engine/marketingPolicy.md, "Story: Enforce daily LLM budgets, queue backpressure, and cross-surface contact hygiene"
 // spec/engine/index.md, "Story: Plan a launch from product evidence"
 import { execFile } from "node:child_process";
 import { fileURLToPath } from "node:url";
@@ -15,11 +16,11 @@ test("checks all launch deliverables through both local CLI protocols, including
   });
   const result: unknown = JSON.parse(stdout);
   expect(result).toMatchObject({
-    synthetic: true, agents: ["codex", "claude"], refused: 4,
+    synthetic: true, agents: ["codex", "claude"], refused: 6, simulatedMeteredReceipts: 2,
     results: [
-      { id: "alpha-phone", tasks: 45, outputs: 90, actions: 0 },
-      { id: "the-network", tasks: 27, outputs: 56, actions: 0 },
-      { id: "field-notes", tasks: 29, outputs: 58, actions: 0 },
+      { id: "alpha-phone", tasks: 45, outputs: 90, actions: 0, simulatedTokens: 900, providerCalls: 0 },
+      { id: "the-network", tasks: 27, outputs: 56, actions: 0, simulatedTokens: 540, providerCalls: 0 },
+      { id: "field-notes", tasks: 29, outputs: 58, actions: 0, simulatedTokens: 580, providerCalls: 0 },
     ],
     summary: { channels: 45, websiteWorkspaces: 49, channelOutputs: 90, tasks: 101, outputs: 204, officialSocialAdapters: 10 },
   });
