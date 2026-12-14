@@ -1,0 +1,26 @@
+// spec/engine/index.md, "Story: Test the marketing plan without provider credits"
+// spec/engine/index.md, "Story: Coordinate parallel agents"
+// spec/engine/index.md, "Story: Plan a launch from product evidence"
+import { execFile } from "node:child_process";
+import { fileURLToPath } from "node:url";
+import { promisify } from "node:util";
+import { expect, test } from "vitest";
+
+const execute = promisify(execFile);
+
+test("checks all launch deliverables through both local CLI protocols, including invalid reports", async () => {
+  const runner = fileURLToPath(new URL("../../../emulators/workers.mjs", import.meta.url));
+  const { stdout } = await execute(process.execPath, [runner], {
+    env: { AUTOGTM_CODEX: "/unavailable", PATH: "/unavailable" }, encoding: "utf8",
+  });
+  const result: unknown = JSON.parse(stdout);
+  expect(result).toMatchObject({
+    synthetic: true, agents: ["codex", "claude"], refused: 4,
+    results: [
+      { id: "alpha-phone", tasks: 45, outputs: 90, actions: 0 },
+      { id: "the-network", tasks: 27, outputs: 56, actions: 0 },
+      { id: "field-notes", tasks: 29, outputs: 58, actions: 0 },
+    ],
+    summary: { channels: 45, websiteWorkspaces: 49, channelOutputs: 90, tasks: 101, outputs: 204, officialSocialAdapters: 7 },
+  });
+}, 120000);

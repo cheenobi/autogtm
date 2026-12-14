@@ -1,0 +1,271 @@
+// spec/engine/index.md, "Story: Test the marketing plan without provider credits"
+import { randomUUID } from "node:crypto";
+import { once } from "node:events";
+import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
+import { labAccess, labCommit } from "../gen/engine.ts";
+import { scenarios } from "./browser-surfaces.ts";
+import { inboxFor, sites, type Article, type Operation, type Site } from "./lab-catalog.ts";
+import {
+  accessPage, charged, composePage, directory, documentPage, feedPage, inboxPage,
+  paid, resultPage, reviewPage, workspacePage,
+} from "./lab-pages.ts";
+import { startLabServices, type Entry, type LabServices, type Packet, type Result } from "./lab-services.ts";
+import { requireThat } from "./ledger.ts";
+
+type State = {
+  phase: string; review?: Packet; entries: Entry[]; busy: boolean; stopped: Set<string>;
+  articles?: readonly Article[];
+};
+
+function check(value: unknown): asserts value {
+  requireThat(value, "Invalid fixture request");
+}
+
+function send(res: ServerResponse, body: string, status = 200) {
+  res.writeHead(status, {
+    "content-type": "text/html; charset=utf-8", "cache-control": "no-store",
+    "content-security-policy": "default-src 'none'; style-src 'unsafe-inline'; img-src data:; media-src data:; form-action 'self'; base-uri 'none'; frame-ancestors 'none'",
+    "referrer-policy": "same-origin", "x-content-type-options": "nosniff",
+  });
+  res.end(body);
+}
+
+function redirect(res: ServerResponse, site: Site, page = site.home) {
+  res.writeHead(303, { location: "/" + site.id + "/" + page, "cache-control": "no-store" });
+  res.end();
+}
+
+async function readFields(req: IncomingMessage) {
+  const length = Number(req.headers["content-length"]);
+  check(req.headers["content-type"] === "application/x-www-form-urlencoded" && !req.headers["transfer-encoding"] &&
+    Number.isSafeInteger(length) && length >= 0 && length <= 65536);
+  const buffers: Buffer[] = [];
+  let size = 0;
+  for await (const block of req) {
+    check(Buffer.isBuffer(block));
+    size += block.length;
+    check(size <= length);
+    buffers.push(block);
+  }
+  check(size === length);
+  const data = new URLSearchParams(Buffer.concat(buffers).toString("utf8"));
+  check(new Set(data.keys()).size === data.size);
+  return data;
+}
+
+function destination(site: Site, kind: Operation) {
+  if (site.section === "Mail") return "mira@market.example";
+  if (kind === "message" || kind === "reply") return "maya@example.test";
+  if (kind === "record") return "Maya Ortiz";
+  if (kind === "ad") return "Brooklyn · Adult workshop audience";
+  return "Field Notes";
+}
+
+function targetFor(site: Site, state: State, kind: Operation, target: string) {
+  if (kind === "match" || kind === "comment") {
+    check(state.articles?.some(row => row.id === target));
+    return;
+  }
+  if (kind === "reply" && target !== destination(site, kind)) {
+    const comment = state.entries.flatMap(row => row.result.comments ?? []).find(row => row.key === target);
+    check(comment?.canReply && !comment.suppressed);
+    return comment;
+  }
+  check(target === destination(site, kind));
+}
+
+function readPacket(site: Site, state: State, kind: Operation, data: URLSearchParams): Packet {
+  const target = data.get("target") ?? "";
+  const comment = targetFor(site, state, kind, target);
+  const payment = paid(site, kind);
+  const title = site.section === "Mail" || (site.id === "youtube" && kind === "post");
+  const fields = ["target", ...(kind === "match" ? [] : ["body"]), ...(title ? ["subject"] : []),
+    ...(payment ? ["amount"] : []), ...(payment || kind === "message" ? ["scenario"] : [])];
+  check(fields.length === data.size && fields.every(name => data.has(name)));
+  const body = kind === "match" ? "Match one fictional business profile" : data.get("body")?.replaceAll("\r\n", "\n").trim();
+  const subject = data.get("subject")?.trim();
+  const amount = data.get("amount");
+  const amountCents = Number(amount);
+  const scenario = scenarios.find(name => name === (data.get("scenario") ?? "silent"));
+  check(body && body.length <= 5000 && !body.includes("\0") && (!title || (subject && subject.length <= 100 && !/[\p{Cc}]/u.test(subject))));
+  check(!payment || (amount && /^[1-9]\d{0,5}$/.test(amount) && amountCents <= 100000));
+  check(scenario && scenario !== "takeover" && (!payment || scenario === "silent" || scenario === "timeout"));
+  return { id: randomUUID(), productId: "lab", accountId: site.id, channel: site.id, kind, body, target, scenario,
+    ...(comment ? { comment } : {}), ...(title ? { subject } : {}), ...(payment ? { amountCents } : {}) };
+}
+
+function blocked(state: State, packet: Packet) {
+  return ["message", "reply", "draft"].includes(packet.kind) && state.stopped.has(packet.target);
+}
+
+async function commit(site: Site, state: State, services: LabServices, key: string, declined: boolean) {
+  const packet = state.review;
+  check(packet && state.entries.length < 100 && (!declined || paid(site, packet.kind)));
+  check(labCommit(state.phase, packet.id === key, site.operations.includes(packet.kind), blocked(state, packet),
+    state.entries.some(entry => entry.packet.id === key)));
+  delete state.review;
+  const entry: Entry = { packet, result: { state: "uncertain", text: "Awaiting acknowledgement" }, refunded: false };
+  state.entries.unshift(entry);
+  if (declined) {
+    entry.result = { state: "rejected", text: "Payment declined" };
+    return;
+  }
+  try {
+    entry.result = await services.perform(packet);
+    if (entry.result.state === "confirmed") {
+      publishToFeed(state, entry);
+      if (packet.scenario === "stop" || packet.scenario === "bounce") state.stopped.add(packet.target);
+      if (packet.comment) packet.comment.canReply = false;
+    }
+  } catch {
+    entry.result = { state: "uncertain", text: "Unable to confirm the fixture result. Inspect activity before continuing." };
+  }
+}
+
+function publishToFeed(state: State, entry: Entry) {
+  const { id, kind, body, subject } = entry.packet;
+  if (kind !== "post" && kind !== "reel" && kind !== "record") return;
+  const article = { id, slug: id, title: subject ?? (kind === "record" ? "Saved record" : "Studio update"), body,
+    author: "Studio", comments: [], image: "" };
+  state.articles = [article, ...(state.articles ?? [])];
+}
+
+async function change(site: Site, state: State, services: LabServices, route: string, data: URLSearchParams) {
+  const id = data.get("id");
+  check(id && data.size === 1);
+  if (route === "cancel") {
+    check(state.review?.id === id);
+    delete state.review;
+    return site.home;
+  }
+  if (route === "commit" || route === "decline") {
+    await commit(site, state, services, id, route === "decline");
+  } else {
+    const entry = state.entries.find(item => item.packet.id === id);
+    check(entry);
+    if (route === "refund") {
+      check(charged(entry) > 0);
+      entry.refunded = true;
+    } else if (route === "finish") {
+      check(entry.result.state === "pending");
+      const prior: Result = entry.result;
+      entry.result = { ...prior, state: "uncertain", text: "Creator confirmation pending reconciliation" };
+      entry.result = await services.finish({ ...entry, result: prior });
+      publishToFeed(state, entry);
+    } else {
+      check(route === "lookup" && entry.result.state === "uncertain" && entry.packet.scenario === "timeout");
+      entry.result = await services.reconcile(entry.packet);
+    }
+  }
+  return "activity/" + id;
+}
+
+async function view(site: Site, state: State, route: string, query: URLSearchParams, services: LabServices) {
+  const { entries } = state;
+  if (route === "review") {
+    check(state.review);
+    return reviewPage(site, state.review);
+  }
+  if (route === inboxFor(site) && site.operations.includes("reply")) return inboxPage(site, entries);
+  if (route.startsWith("activity/")) {
+    const row = entries.find(entry => "activity/" + entry.packet.id === route);
+    check(row);
+    return resultPage(site, row);
+  }
+  if (route === "activity" || (route === "drafts" && site.section === "Mail") ||
+    (route === "billing" && (site.section === "Ads" || site.id === "newswire"))) {
+    const rows = entries.filter(row => route === "activity" || (route === "drafts" ? row.result.state === "draft" : row.packet.amountCents));
+    return rows.map(row => resultPage(site, row)).join("") || "<p>No activity yet</p>";
+  }
+  state.articles ??= await services.articles(site);
+  if (route.startsWith("compose/")) {
+    const kind = site.operations.find(name => route === "compose/" + name && name !== "research");
+    check(kind && (query.size === 0 || (query.size === 1 && query.has("target"))));
+    const target = query.get("target") ?? destination(site, kind);
+    targetFor(site, state, kind, target);
+    return composePage(site, kind, target);
+  }
+  const search = query.get("q") ?? "";
+  check(search.length <= 100 && (query.size === 0 || (query.size === 1 && query.has("q"))));
+  const articles = state.articles.filter(item => route === site.home ||
+    (site.id === "instagram" ? "p/" : site.id === "youtube" ? "watch/" : "posts/") + encodeURIComponent(item.slug) === route);
+  check(articles.length);
+  return feedPage(site, articles, entries, search, route !== site.home);
+}
+
+async function serve(req: IncomingMessage, res: ServerResponse, services: LabServices, states: Map<string, State>) {
+  const origin = "http://127.0.0.1:" + String(res.socket?.localPort);
+  check(req.headersDistinct.host?.length === 1 && "http://" + req.headers.host === origin && !req.headers.authorization &&
+    !req.headers.cookie && req.url && req.url.length < 2048 && req.url.startsWith("/") && (!req.headers.origin || req.headers.origin === origin));
+  const url = new URL(req.url, origin);
+  check(url.origin === origin && url.pathname + url.search === req.url);
+  if (req.method === "GET" && req.url === "/") return send(res, directory());
+  if (req.method === "GET" && req.url === "/health") {
+    res.writeHead(200, { "content-type": "application/json" });
+    return res.end('{"service":"autogtm-lab","synthetic":true}');
+  }
+  const [, id, ...parts] = url.pathname.split("/");
+  const site = sites.get(id);
+  if (!site) return send(res, documentPage("Unknown", "<h1>Unknown workspace</h1>"), 404);
+  const route = parts.join("/");
+  const state: State = states.get(id) ?? { phase: "out", entries: [], busy: false, stopped: new Set<string>() };
+  states.set(id, state);
+  if (req.method === "GET") {
+    if (state.phase !== "ready") return send(res, accessPage(site, state.phase, route === "denied"));
+    return send(res, workspacePage(site, state.entries, await view(site, state, route, url.searchParams, services)));
+  }
+  check(req.method === "POST" && req.headers.origin === origin && !url.search);
+  const data = await readFields(req);
+  check(!state.busy);
+  state.busy = true;
+  try {
+    if (route.startsWith("access/")) {
+      const step = route.slice(7);
+      const next = labAccess(state.phase, step);
+      check(data.size === 0 && next !== state.phase);
+      state.phase = next;
+      delete state.review;
+      return redirect(res, site, next === "out" ? "denied" : site.home);
+    }
+    check(state.phase === "ready");
+    if (route.startsWith("review/")) {
+      const kind = site.operations.find(name => route === "review/" + name && name !== "research");
+      check(kind);
+      const packet = readPacket(site, state, kind, data);
+      if (blocked(state, packet)) return send(res, documentPage("Stopped", '<h1 role="alert">Recipient unsubscribed</h1>'), 403);
+      state.review = packet;
+      return redirect(res, site, "review");
+    }
+    return redirect(res, site, await change(site, state, services, route, data));
+  } finally {
+    state.busy = false;
+  }
+}
+
+export async function startLab(port = 0) {
+  check(port === 0 || (Number.isInteger(port) && port >= 1024 && port <= 65535));
+  const services = await startLabServices();
+  const states = new Map<string, State>();
+  const server = createServer({ requestTimeout: 10000, headersTimeout: 5000 }, (req, res) => {
+    void serve(req, res, services, states).catch(() => {
+      if (!res.headersSent) send(res, documentPage("Refused", '<h1 role="alert">Invalid or stale fixture request</h1>'), 400);
+    });
+  });
+  try {
+    server.listen(port, "127.0.0.1");
+    await once(server, "listening");
+    const address = server.address();
+    check(address && typeof address !== "string");
+    const close = async () => {
+      const done = once(server, "close");
+      server.close();
+      server.closeAllConnections();
+      await done;
+      await services.close();
+    };
+    return { origin: "http://127.0.0.1:" + address.port, close, endpoints: services.endpoints };
+  } catch (error) {
+    await services.close();
+    throw error;
+  }
+}

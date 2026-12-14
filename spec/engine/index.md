@@ -907,3 +907,53 @@ pure def mayReconcile(activeUntil: int, now: int, owns: bool, reviewed: bool): b
 pure def lawActiveAttemptCannotBeCancelled(activeUntil: int, now: int, reviewed: bool): bool =
   (activeUntil > now) implies not(mayReconcile(activeUntil, now, false, reviewed))
 ```
+
+## Story: Test the marketing plan without provider credits
+
+> As a campaign operator, I want a disposable local box with fictional
+> identities, messages, publications, purchases and measurements so I can
+> exercise the launch plan without a provider account.
+
+### A fictional account grants access only after the local challenge and consent
+
+Start signed out. A fixture identity, second factor and app consent are
+separate steps. Refusal or expiry returns to signed out. Each channel
+has its own state in this run. Never request or retain a real credential,
+verification code, cookie, card number or payment token. Public listings
+and research are read only. Real delivery remains outside this test box.
+
+```quint
+pure def labAccess(previous: str, stepName: str): str =
+  if (stepName == "deny" or stepName == "expire") "out"
+  else if (previous == "out" and stepName == "login") "challenge"
+  else if (previous == "challenge" and stepName == "verify") "consent"
+  else if (previous == "consent" and stepName == "allow") "ready"
+  else previous
+
+pure def lawChallengeCannotGrantAccess(stepName: str): bool =
+  labAccess("challenge", stepName) != "ready"
+```
+
+### Commit one reviewed fixture at a time and count simulated charges once
+
+Review the exact local input before committing. Reject a stale review,
+a disallowed operation, a stopped recipient or a second attempt. A pending
+upload needs a separate creator decision. A declined checkout changes no
+balance. Only a confirmed purchase can be refunded, at most once. Keep
+all results synthetic, including simulated credits and worker responses.
+Report the actual plan outputs and distinguish testing a local contract
+from matching an independently observed provider response.
+
+```quint
+pure def labCommit(phase: str, freshReview: bool, allowed: bool, stopped: bool, used: bool): bool =
+  phase == "ready" and freshReview and allowed and not(stopped) and not(used)
+
+pure def lawNoLabReplay(phase: str, freshReview: bool, allowed: bool, stopped: bool): bool =
+  not(labCommit(phase, freshReview, allowed, stopped, true))
+
+pure def labCharge(cents: int, authorized: bool, refunded: bool): int =
+  if (authorized and not(refunded) and cents > 0) cents else 0
+
+pure def lawNoDeclinedCharge(cents: int, refunded: bool): bool =
+  labCharge(cents, false, refunded) == 0
+```
