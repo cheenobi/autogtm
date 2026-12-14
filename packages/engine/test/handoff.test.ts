@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { Schema as S } from "effect";
 import { chromium, type Page } from "playwright";
 import { expect, onTestFinished, test, vi } from "vitest";
+import { agenda } from "../src/agenda.ts";
 import { surfaces } from "../src/browser-surfaces.ts";
 import { deliver } from "../src/delivery.ts";
 import { Workspace } from "../src/engine.ts";
@@ -24,7 +25,8 @@ const reviewer = "Demo operator";
 function setup(simulation = false) {
   vi.stubEnv("AUTOGTM_OPERATOR_KEY_FILE", undefined);
   const folder = mkdtempSync(join(tmpdir(), "review-"));
-  const workspace = new Workspace(join(folder, "pilot.db"), simulation);
+  const db = join(folder, "pilot.db");
+  const workspace = new Workspace(db, simulation);
   onTestFinished(() => {
     workspace.close();
     rmSync(folder, { recursive:true, force:true });
@@ -45,13 +47,17 @@ function setup(simulation = false) {
     await deliver(workspace, product, { ...key, intent:"handoff" });
     return key;
   };
-  return { workspace, run, approve, reserve };
+  return { workspace, run, approve, reserve, db };
 }
 
-async function controls(page:Page) {
+async function checklist(page:Page) {
   page.setDefaultTimeout(8000);
   const main = page.getByRole("main");
   await main.waitFor({ state:"visible" });
+  const notice = main.getByRole("region", { name:"No receipt recorded. Check the provider before continuing.", exact:true });
+  const match = main.getByRole("radio", { name:"I found a matching item.", exact:true });
+  const unclear = main.getByRole("radio", { name:"I cannot verify the outcome.", exact:true });
+  const absent = main.getByRole("radio", { name:"I verified no submission or pending item. I am the only operator.", exact:true });
   const sender = main.getByRole("checkbox", { name:"I checked the sender and destination.", exact:true });
   const rights = main.getByRole("checkbox", { name:"I verified permissions, rights and exact text.", exact:true });
   const copy = main.getByRole("button", { name:"Copy body", exact:true });
@@ -59,15 +65,38 @@ async function controls(page:Page) {
   const open = main.getByRole("button", { name:"Open publisher", exact:true });
   const banner = page.getByRole("banner", { name:"Private handoff", exact:true });
   expect(await banner.isVisible()).toBe(true);
-  for (const item of [banner, main, sender, rights, copy, subject, open]) {
+  expect(await notice.isVisible()).toBe(true);
+  expect(await notice.innerText()).toContain("Attempt 1 of 1. A submission may already exist.");
+  expect(await main.innerText()).toContain("Reserved · Manual handoff");
+  expect(await main.innerText()).not.toContain("Nothing has been sent.");
+  const instructions = main.getByRole("region", { name:"Record the outcome separately", exact:true });
+  expect(await instructions.innerText()).toContain("verified non-delivery");
+  expect(await instructions.innerText()).toContain("unique receipt");
+  expect(await instructions.innerText()).toContain("Do not retry.");
+  for (const item of [banner, main, notice]) {
     expect(await item.getAttribute("data-story")).toBe(story);
     expect(await item.getAttribute("data-quint")).toBe("handoffAvailable");
   }
+  for (const item of [match, unclear, absent, sender, rights, copy, subject, open]) {
+    expect(await item.getAttribute("data-story")).toBe(story);
+    expect(await item.getAttribute("data-quint")).toBe("handoffProceed");
+  }
+  for (const field of [match, unclear, absent, sender, rights]) expect(await field.isChecked()).toBe(false);
   expect(await open.isDisabled()).toBe(true);
   expect(await copy.isDisabled()).toBe(true);
+  expect(await subject.isDisabled()).toBe(true);
+  return { main, match, unclear, absent, sender, rights, copy, subject, open };
+}
+
+async function controls(page:Page) {
+  const { main, absent, sender, rights, copy, subject, open } = await checklist(page);
   await sender.check();
   expect(await open.isDisabled()).toBe(true);
   await rights.check();
+  await expect.poll(() => absent.isEnabled()).toBe(true);
+  expect(await open.isDisabled()).toBe(true);
+  expect(await copy.isDisabled()).toBe(true);
+  await absent.check();
   await expect.poll(() => copy.isEnabled()).toBe(true);
   await rights.uncheck();
   await expect.poll(() => copy.isDisabled()).toBe(true);
@@ -101,6 +130,16 @@ test("the standalone review checks its exact controls at both widths without ope
       expect(await open.isDisabled()).toBe(true);
       expect(page.url()).toBe(url);
       expect(page.context().pages()).toHaveLength(1);
+      expect(await copy.isDisabled()).toBe(true);
+      expect(await subject.isDisabled()).toBe(true);
+      await page.reload();
+      const hold = await checklist(page);
+      await (width === 360 ? hold.match : hold.unclear).check();
+      await expect.poll(() => page.getByRole("status").innerText()).toContain(width === 360 ? "Do not repeat" : "Do not retry");
+      expect(await hold.absent.isDisabled()).toBe(true);
+      expect(await hold.open.isDisabled()).toBe(true);
+      expect(await hold.copy.isDisabled()).toBe(true);
+      expect(await hold.subject.isDisabled()).toBe(true);
     }
     expect(requests.filter(request => request !== url)).toEqual([]);
   } finally { await browser.close(); }
@@ -143,6 +182,7 @@ test("the live reservation renders once as inert text and only an independent re
   expect(run("action", { id:key.id })).toMatchObject({ state:{ phase:"Reserved", attempts:1 } });
   run("reconcile", { id:key.id, reviewer, outcome:"cancelled", evidence:"Operator verified no submission" });
   await expect(reviewHandoff(workspace, product, key)).rejects.toThrow("pending");
+  await expect(previewHandoff(workspace, product, key)).rejects.toThrow("reservation was cancelled");
   expect(run("action", { id:key.id })).toMatchObject({ state:{ phase:"Cancelled", attempts:1 } });
 });
 
@@ -225,4 +265,59 @@ test("requires the one exact outstanding operator reservation, never caller cont
   run("account", { ...account, channel:"hackernews", id:"hn" });
   const restricted = await reserve({ ...post, id:"observe", accountId:"hn", channel:"hackernews", kind:"research" });
   await expect(previewHandoff(workspace, product, restricted)).rejects.toThrow("eligible human publisher");
+});
+
+// spec/engine/index.md, "Story: Coordinate parallel agents"
+// spec/engine/index.md, "Story: Review one exact action before release"
+test("a second operator sees the original reservation and cannot treat missing evidence as permission to repeat", { timeout:90000 }, async () => {
+  const { workspace, run, db, reserve } = setup();
+  const key = await reserve(post);
+  const at = workspace.tables(product).actions.get(key.id).reservedAt;
+  if (!at) throw new Error("Expected a dated reservation");
+  const original = run("audit");
+  const first = await previewHandoff(workspace, product, key);
+  try {
+    const { open, copy, subject } = await controls(first.page);
+    await open.click();
+    await expect.poll(() => first.page.getByRole("status").innerText()).toContain("publisher stayed closed");
+    for (const button of [open, copy, subject]) expect(await button.isDisabled()).toBe(true);
+  } finally { await first.page.close(); }
+  expect(await first.closed).toEqual({ id:key.id, opened:false });
+  const peer = new Workspace(db, false);
+  try {
+    const receipts = () => agenda(peer, product, { group:"receipts" }).items;
+    expect(receipts()).toMatchObject([{ reason:"manual-handoff", blocked:true, channel:"x" }]);
+    expect(receipts()[0].summary).toContain("No receipt recorded");
+    expect(JSON.stringify(receipts())).not.toContain(account.sender);
+    expect(JSON.stringify(receipts())).not.toContain(key.fingerprint);
+    await expect(deliver(peer, product, { ...key, intent:"handoff" })).rejects.toThrow();
+    const reopened = await previewHandoff(peer, product, key);
+    try {
+      const { main, match, absent, open, copy, subject } = await checklist(reopened.page);
+      expect(await main.locator("#reserved").textContent()).toBe(new Date(at).toISOString().slice(0, 19).replace("T", " ") + " UTC");
+      expect(await main.locator("#fingerprint").textContent()).toBe(key.fingerprint);
+      await match.check();
+      await expect.poll(() => reopened.page.getByRole("status").innerText()).toContain("Do not repeat");
+      for (const field of [absent, open, copy, subject]) expect(await field.isDisabled()).toBe(true);
+      expect(reopened.page.url()).toBe("https://handoff.invalid/review");
+    } finally { await reopened.page.close(); }
+    expect(await reopened.closed).toEqual({ id:key.id, opened:false });
+    expect(run("audit")).toEqual(original);
+    expect(run("action", { id:key.id })).toMatchObject({ state:{ phase:"Reserved", attempts:1 }, reservedAt:at });
+    const pending = await previewHandoff(peer, product, key);
+    try {
+      const { open } = await controls(pending.page);
+      run("reconcile", { id:key.id, reviewer, outcome:"uncertain", evidence:"Possible scheduled item. Checking history." });
+      expect(receipts()).toMatchObject([{ reason:"receipt-missing", blocked:true }]);
+      await open.click();
+      await pending.page.getByRole("alert").waitFor();
+      expect(await pending.page.locator("main").textContent()).toBe("");
+      await expect(previewHandoff(peer, product, key)).rejects.toThrow("Outcome uncertain");
+    } finally { await pending.page.close(); }
+    expect(await pending.closed).toEqual({ id:key.id, opened:false });
+    run("reconcile", { id:key.id, reviewer, outcome:"confirmed", evidence:"demo-verified-provider-entry-1" });
+    expect(receipts()).toEqual([]);
+    await expect(previewHandoff(peer, product, key)).rejects.toThrow("Already confirmed");
+    expect(run("action", { id:key.id })).toMatchObject({ state:{ phase:"Confirmed", attempts:1 }, receipt:"demo-verified-provider-entry-1" });
+  } finally { peer.close(); }
 });

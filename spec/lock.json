@@ -321,6 +321,11 @@
         "aadd672b733d",
         "20e771fd35e7"
       ],
+      "Story: Research markets and search visibility / Recheck every public request and retire redirected sources": [
+        "7504d61e5996",
+        "77c3b9d87466",
+        "f109203cfda6"
+      ],
       "Story: Research markets and search visibility / Compare observed answers and search results under the same conditions": [
         "2135fe56fc6c",
         "2df9bae41945"
@@ -386,6 +391,10 @@
         "3a8c8d13f2f0",
         "bf724b293d8c"
       ],
+      "Story: Coordinate parallel agents / Review one redacted campaign proposal with ChatGPT": [
+        "ead93c83e9aa",
+        "7c4b0af0930c"
+      ],
       "Story: Coordinate parallel agents / Put safety and receipts first in a read-only operator queue": [
         "fba7a1b95832",
         "8e2ce657d052"
@@ -425,8 +434,8 @@
         "851c8e6d8673"
       ],
       "Story: Review one exact action before release / Review a reserved packet in a private browser": [
-        "ecb8bf7c0d3e",
-        "abd9a4f3a147",
+        "0bf9d9364d9b",
+        "c1b73bf3a3c1",
         "93336dd99efe"
       ],
       "Story: Review one exact action before release / Product boundaries and the contact fence apply at dispatch": [
@@ -494,9 +503,21 @@
         "0bdc0e2068c3",
         "b2413c4198a0"
       ],
+      "Story: Measure acquisition and guard paid distribution / Measure returns and repeat purchases after reviewed signups": [
+        "78f6aaad91ce",
+        "e41505840888"
+      ],
       "Story: Measure acquisition and guard paid distribution / Reconcile cumulative paid placement reports": [
         "0a6d9ebe9838",
         "505975df6ddf"
+      ],
+      "Story: Measure acquisition and guard paid distribution / Keep browser estimates separate from paid statements": [
+        "7b8c90e63977",
+        "6a685b067e3f"
+      ],
+      "Story: Measure acquisition and guard paid distribution / Check the current placement before suggesting release": [
+        "b2b84fe3cd65",
+        "2d734e45dec7"
       ],
       "Story: Measure acquisition and guard paid distribution / Keep paid placement stops and coverage gaps visible": [
         "db25d43e5702",
@@ -546,6 +567,10 @@
         "13e9a4b9264f",
         "76349bbbd4fb",
         "be33a945ead0"
+      ],
+      "Story: Produce and track marketing videos / Require provider confirmation for Page Reel insight imports": [
+        "02e9f5eac489",
+        "e207099feb9c"
       ],
       "Story: Produce and track marketing videos / Preserve video and rights when adding sound": [
         "bf02d4f04f86",
@@ -618,6 +643,10 @@
         "44e277a2a9b4",
         "1205051fb112",
         "d9fad3ef4c64"
+      ],
+      "Story: Publish reviewed social content and reconcile delivery / Bound each Page Reel request and distinguish missing proof from conflicting identity": [
+        "cc76f657a4df",
+        "6c5c4d590e78"
       ],
       "## Story: Prepare a paced campaign from sourced agent work": [
         "cebe63f29004"

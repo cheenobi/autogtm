@@ -6,28 +6,17 @@ import { active } from "./authority.ts";
 import { distributionSource } from "./distribution-check.ts";
 import type { Workspace } from "./engine.ts";
 import { fingerprint, parse, requireThat } from "./ledger.ts";
-import { amount, id, type Action } from "./records.ts";
-import { observePerformance } from "./report.ts";
+import { adStatement as statement, amount, id, type Action } from "./records.ts";
+import { adMeasurement, latestPerformance, observePerformance } from "./report.ts";
 import { summarizeCost } from "./spending.ts";
 
 const opt = S.optionalKey;
-const hash = S.String.check(S.isPattern(/^[a-f0-9]{64}$/u));
-const channel = S.Literals(["meta-ads", "x-ads", "linkedin-ads", "google-ads", "tiktok-ads"]);
-const format = S.Literals(["instagram-feed", "instagram-reels", "facebook-feed", "promoted-post",
-  "single-image", "responsive-search", "non-spark-vertical"]);
-const clickKind = S.Literals(["link-clicks", "clicks", "destination-clicks", "landing-page-clicks"]);
+const { channel, format, clickKind, proof: hash, clicks } = statement.fields;
 const guide = parse(S.Struct({
   scope: S.String, freeze: S.String, correction: S.String, workflow: S.Array(S.String),
   channels: S.Record(channel, S.Struct({ dashboard: S.String, clickKind, fields: S.String, sources: S.Array(S.String) })),
 }), JSON.parse(readFileSync(new URL("../../../resources/ad-results.json", import.meta.url), "utf8")));
-const fields = {
-  actionId: id.check(S.isPattern(/^distribution-[a-f0-9]{64}$/u)), fingerprint: hash, receipt: hash, channel, format,
-  level: S.Literal("ad"), currency: S.Literal("USD"), runRef: hash, adRef: hash, proof: hash,
-  from: amount, through: amount, observed: amount, clickKind,
-};
-const clicks = amount.check(S.isLessThanOrEqualTo(900_000_000_000));
-const statement = S.Struct({ ...fields, mediaCents: amount, otherCents: amount, impressions: amount, clicks });
-const supplied = S.Struct({ ...fields, mediaCents: opt(S.NullOr(amount)), otherCents: opt(S.NullOr(amount)),
+const supplied = S.Struct({ ...statement.fields, mediaCents: opt(S.NullOr(amount)), otherCents: opt(S.NullOr(amount)),
   impressions: opt(S.NullOr(amount)), clicks: opt(S.NullOr(clicks)) });
 const complete = S.is(statement);
 const decode = S.decodeUnknownOption(S.Struct({
@@ -108,15 +97,10 @@ function validate(row: Row, target: NonNullable<ReturnType<typeof mapping>>, pri
 function placementState(w: Workspace, productId: string, at: number, all: Action[]) {
   const tables = w.tables(productId);
   const { limits } = tables.products.get(productId);
-  const records = w.store.collection(productId, "ad-report", statement);
   const available = active(tables, productId);
   const actions = all.filter(row => row.packet.productId === productId);
   const history = tables.performance.list();
-  const latest = new Map<string, (typeof history)[number]>();
-  for (const entry of history) {
-    const previous = latest.get(entry.actionId);
-    if (!previous || entry.observed > previous.observed) latest.set(entry.actionId, entry);
-  }
+  const latest = latestPerformance(history);
   const proofs = new Set(history.map(row => row.evidence));
   const costs = (list: Action[]) => {
     const { daily, monthly, held } = summarizeCost(list, at);
@@ -127,20 +111,17 @@ function placementState(w: Workspace, productId: string, at: number, all: Action
   const placements = actions.flatMap(action => {
     const target = mapping(action);
     if (!target) return [];
-    const previous = latest.get(target.actionId);
-    const record = previous && records.find(previous.evidence);
-    const prior = record && action.metrics && record.actionId === target.actionId && record.observed === previous?.observed &&
-      fingerprint(metrics(record)) === fingerprint(action.metrics) ? record : undefined;
-    const manual = !prior && !!(previous || action.metrics);
+    const reading = adMeasurement(tables, action, latest.get(target.actionId));
+    const { prior, manual } = reading;
     const measuredCents = action.metrics?.spentCents ?? null;
     const ended = at >= target.ends;
     const gap = adCoverageGap(prior?.through ?? 0, target.ends, at, manual);
     const missing = gap !== "covered";
     const recommendation = adReportStop(measuredCents ?? 0, target.ceilingCents,
       baseline.overBudget || (measuredCents ?? 0) > limits.perTask, ended, missing || !available);
-    return [{ target, prior, manual, gap, missing, recommendation, measuredCents }];
+    return [{ target, ...reading, gap, missing, recommendation, measuredCents }];
   });
-  return { available, actions, baseline, costs, placements, proofs, records };
+  return { available, actions, baseline, costs, placements, proofs };
 }
 
 // spec/engine/index.md, "Story: Coordinate parallel agents"
@@ -171,7 +152,7 @@ export function adResults(w: Workspace, productId: string, value: unknown = {}) 
       requireThat(old.batch === batch && old.reviewerHash === fingerprint(reviewer), "Review belongs to another selection or reviewer");
       return { ...scope, op: "import" as const, preview: expected, replay: true, added: 0, measuredDeltaCents: 0, proofs: old.proofs };
     }
-    const { available, actions, baseline, costs, placements, proofs, records } =
+    const { available, actions, baseline, costs, placements, proofs } =
       placementState(w, productId, at, tables.actions.list());
     if (!rows) {
       const outcomes = new Map<string, number>();
@@ -181,8 +162,8 @@ export function adResults(w: Workspace, productId: string, value: unknown = {}) 
       }
       return {
         ...scope, op: "report" as const, asOf: at, budgetCents: baseline, active: available,
-        placements: placements.map(({ target, prior, manual, gap, missing, recommendation, measuredCents }) => ({
-          ...target, manual, gap, missing, recommendation, measuredCents, source: guide.channels[target.channel],
+        placements: placements.map(({ target, prior, ...status }) => ({
+          ...target, ...status, source: guide.channels[target.channel],
           lifetimeGoalEvents: outcomes.get(target.actionId + "/" + target.goal) ?? 0,
           last: prior ? { ...prior, clicksPerImpressionBps: rate(prior) } : null,
         })),
@@ -240,8 +221,8 @@ export function adResults(w: Workspace, productId: string, value: unknown = {}) 
     for (const { sample: reading, owner } of candidates) {
       requireThat(reading, "Incomplete placement measurement");
       const { actionId, observed, proof } = reading;
+      tables.adReports.put(proof, reading, at, "reviewed dashboard statement");
       observePerformance(tables, { actionId, observed, evidence: proof, ...metrics(reading) }, at);
-      records.put(proof, reading, at, "reviewed dashboard statement");
       for (const key of Object.values(keys(reading))) {
         if (!claims.find(key)) claims.put(key, owner, at, "paid ad reference bound");
       }

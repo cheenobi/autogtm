@@ -10,6 +10,7 @@ import { memberRelease, rehearse } from "../gen/engine.ts";
 import { handoff, openRehearsal, type BrowserOutcome } from "./browser.ts";
 import { readSocial, socialLookup } from "./social-recovery.ts";
 import { reserve, settle } from "./dispatch.ts";
+import { distributionSource } from "./distribution-check.ts";
 import type { Workspace } from "./engine.ts";
 import { fingerprint, parse, requireThat } from "./ledger.ts";
 import { id, label, type Action, type Tables } from "./records.ts";
@@ -119,6 +120,8 @@ export async function finishUpload(workspace:Workspace,productId:string,value:un
 }
 
 // spec/engine/index.md, "Story: Publish reviewed social content and reconcile delivery"
+// spec/engine/index.md, "Story: Measure acquisition and guard paid distribution"
+// spec/engine/index.md, "Story: Rehearse channel actions in the browser"
 function finish(workspace: Workspace, tables: Tables, actionId: string, result: BrowserOutcome | SocialOutcome, token:string, originHash?:string, state?:unknown) {
   return workspace.store.transaction(() => {
     const at = workspace.now();
@@ -140,8 +143,10 @@ function finish(workspace: Workspace, tables: Tables, actionId: string, result: 
     const outcome = confirmed ? "confirmed" : pending ? "uncertain" : result.state === "takeover" ? "takeover" :
       result.state === "rejected" ? "cancelled" : "uncertain";
     const next = settle(tables, { id: actionId, outcome, evidence: receipt ?? result.text }, at, token);
+    const measurements = "metrics" in result ? result.metrics : undefined;
+    const estimate = workspace.simulated && confirmed && row.packet.kind === "ad" && distributionSource(row.packet);
     return tables.actions.put(actionId, { ...next, ...(pending && receipt ? {pendingReceipt:receipt} : {}), result: pending ? receipt + " " + result.text : result.text,
-      ...("metrics" in result && result.metrics ? { metrics: result.metrics } : {}) }, at, "provider outcome");
+      ...(measurements && (estimate ? { rehearsalEstimate: measurements } : { metrics: measurements })) }, at, "provider outcome");
   });
 }
 

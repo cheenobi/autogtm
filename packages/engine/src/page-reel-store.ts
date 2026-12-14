@@ -44,6 +44,7 @@ export function requirePageReelReceipt(storage:ReturnType<typeof pageReelStorage
     attempt.phase === "acknowledged" && !attempt.localAttestation && !attempt.hold && attempt.videoId && attempt.createdAt &&
     attempt.verifiedReceipt === evidence && evidence === "page-reel:"+attempt.videoId,
   "Use read-only Page Reel verification for this approved upload");
+  return attempt.videoId;
 }
 
 export function requireDistinctPageReel(tables:Tables, row:Action, actions:readonly Action[]) {

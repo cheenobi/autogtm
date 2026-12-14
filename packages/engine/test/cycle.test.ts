@@ -91,6 +91,7 @@ test("rejects altered or unapproved actions, implicit external sharing, other pr
   expect(tables.actions.get(item.id).state.attempts).toBe(0);
 });
 
+// spec/engine/index.md, "Recheck every public request and retire redirected sources"
 test("stops a run at an unavailable public source and never tries the later publication", async () => {
   const {run,tables,invoke,select,preview} = setup();
   const item = select("later");
@@ -100,6 +101,11 @@ test("stops a run at an unavailable public source and never tries the later publ
   const request = await preview(plan);
   expect(await invoke(request)).toMatchObject({status:"review",progress:[{name:"pages",completed:0,held:1}]});
   expect(await invoke(request)).toMatchObject({status:"review",replay:true});
+  expect(tables.actions.get(item.id).state.attempts).toBe(0);
+  const mixed = { ...plan, id:"mixed", pages:{...plan.pages,urls:["https://example.org/", ...plan.pages.urls]} };
+  const checked = await preview(mixed);
+  expect(await invoke(checked)).toMatchObject({status:"review",progress:[{name:"pages",completed:0,held:2}]});
+  expect(tables.captures.list()).toHaveLength(0);
   expect(tables.actions.get(item.id).state.attempts).toBe(0);
 });
 
