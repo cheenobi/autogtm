@@ -504,8 +504,19 @@ test.each(journeys)("follows the %s page from %s through a synthetic receipt", {
         expect(await activity.innerText()).toContain("No audience success metric");
         if (audience === "walk") {
           expect(await page.getByLabel("Net test revenue").innerText()).toBe("500 cents");
+          const id = await activity.getAttribute("data-id");
+          if (!id) throw new Error("Missing test purchase ID");
           await press(page, "Refund test purchase", "labCharge");
+          await activity.getByRole("status").filter({ hasText: /^Refunded/ }).waitFor();
+          expect(await page.getByRole("button", { name: "Refund test purchase" }).count()).toBe(0);
+          const duplicate = await page.request.post(lab.origin + "/field-notes/refund", {
+            headers: { origin: lab.origin }, form: { id }, maxRedirects: 0,
+          });
+          expect(duplicate.status()).toBe(400);
+          await duplicate.dispose();
           await page.reload();
+          expect(await activity.getAttribute("data-id")).toBe(id);
+          expect(await activity.innerText()).toContain("Refunded");
           expect(await page.getByLabel("Net test revenue").innerText()).toBe("0 cents");
           expect(await page.getByLabel("Net test spend").innerText()).toBe("0 cents");
         }
@@ -615,7 +626,7 @@ test("the plan review links audience outputs and API examples and filters its st
       expect(await rows.count()).toBe(3);
       await scope.selectOption("api");
       const api = await rows.count();
-      expect(api).toBe(22);
+      expect(api).toBe(23);
       await scope.selectOption("browser");
       expect(await rows.count()).toBe(total - api);
       await follow(page, "Plan");
@@ -635,7 +646,13 @@ test("the plan review links audience outputs and API examples and filters its st
       expect(await page.getByText("reproduction-guide · release-note", { exact: true }).count()).toBe(1);
       await follow(page, "API contracts");
       await activate(page.locator(".exchange summary").filter({ hasText: "mail" }), "labCommit");
-      expect(await page.locator(".exchange tbody tr").count()).toBe(149);
+      expect(await page.locator(".exchange tbody tr").count()).toBe(182);
+      for (const [name, expected] of [["assistant", "gtm_submit_review"], ["analytics", "/gtm/{source}/conversion/{id}"]]) {
+        const group = page.locator(".exchange").filter({ has: page.getByText(name, { exact: true }) });
+        await activate(group.locator("summary"), "labCommit");
+        expect(await group.innerText()).toContain(expected);
+        await activate(group.locator("summary"), "labCommit");
+      }
       expect(await page.locator(".exchange[open]").innerText()).toContain("/gmail/v1/users/me/messages/send");
       expect(await page.locator(".exchange[open]").innerText()).toContain("/gmail/v1/users/me/drafts");
       await page.setViewportSize({ width: 375, height: 812 });
@@ -732,8 +749,9 @@ test("opens a distinct Gmail draft, sees it after reload and keeps it outside Se
     await press(page, "Save draft");
     const id = await page.locator("article[data-state=draft]").getAttribute("data-id");
     await activate(page.getByRole("link", { name: /^Drafts \(\d+\)$/ }), "labCommit");
-    await page.reload();
     const saved = page.locator('tr[data-legacy-thread-id="' + id + '"]');
+    await saved.waitFor();
+    await page.reload();
     expect(await saved.locator(".bog").innerText()).toBe("Arts column reporting sample");
     await follow(page, "Arts column reporting sample");
     expect(await page.locator("[data-state=draft]").innerText()).toContain("Unsent Gmail draft");

@@ -1,8 +1,28 @@
 // spec/engine/index.md, "Story: Coordinate parallel agents"
 // spec/engine/index.md, "Story: Prepare a paced campaign from sourced agent work"
+import { generateKeyPairSync, randomUUID, sign } from "node:crypto";
 import { Schema as S } from "effect";
 import type { Workspace } from "../src/engine.ts";
 import { planLaunch } from "../src/strategy.ts";
+
+const encode = (value: object) => Buffer.from(JSON.stringify(value)).toString("base64url");
+
+export function signer() {
+  const { privateKey, publicKey } = generateKeyPairSync("rsa", { modulusLength: 2048 });
+  const config = {
+    resource: "https://gtm.example/mcp", issuer: "https://identity.example/tenant", subject: "operator-1",
+    clientId: "chatgpt-private", keyId: "review-key", publicKey: publicKey.export({ type: "spki", format: "pem" }).toString(),
+  };
+  function issue(scope: string) {
+    const now = Math.floor(Date.now() / 1000);
+    const payload = encode({ alg: "RS256", typ: "at+jwt", kid: config.keyId }) + "." + encode({
+      iss: config.issuer, sub: config.subject, client_id: config.clientId, aud: config.resource, jti: randomUUID(),
+      iat: now - 1, exp: now + 600, scope,
+    });
+    return payload + "." + sign("RSA-SHA256", Buffer.from(payload), privateKey).toString("base64url");
+  }
+  return { config, issue };
+}
 
 const brief = {
   id: "field", name: "Private Studio", url: "https://studio.example/", description: "Audio walks are available for a pilot.",

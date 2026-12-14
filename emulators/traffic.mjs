@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { appTraffic } from "./app-traffic.mjs";
 import { createHash } from "node:crypto";
 import { once } from "node:events";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
@@ -46,6 +47,10 @@ function payload(data, headers) {
   if (!data.length) return null;
   if (type === "application/json") return shape(JSON.parse(data.toString("utf-8")));
   if (type === "application/x-www-form-urlencoded") return "form " + shape(Object.fromEntries(new URLSearchParams(data.toString("utf-8"))));
+  if (type === "image/gif") {
+    assert.equal(data.subarray(0, 6).toString(), "GIF89a");
+    return type;
+  }
   assert.ok(type === "video/mp4" || type === "application/octet-stream");
   assert.equal(data.subarray(4, 8).toString(), "ftyp");
   return "video/mp4";
@@ -64,7 +69,7 @@ function exampleBody(bytes, headers) {
     const form = new URLSearchParams(bytes.toString("utf8"));
     return { form: [...form].map(([key, value]) => [key, fixtureValue(value)]) };
   }
-  assert.ok(["video/mp4", "application/octet-stream"].includes(type));
+  assert.ok(["video/mp4", "application/octet-stream", "image/gif"].includes(type));
   return { base64: bytes.toString("base64"), bytes: bytes.length, sha256: createHash("sha256").update(bytes).digest("hex") };
 }
 
@@ -337,6 +342,22 @@ try {
   await publish();
   await research();
   await mail();
+  await appTraffic(row => {
+    const { service, scenario, method, path, authenticated, headers, input, responseHeaders, status, output } = row;
+    const names = ["accept", "content-type", "mcp-protocol-version", "mcp-session-id", "origin", "x-autogtm-consent", "sec-gpc", "user-agent"];
+    const selected = exampleHeaders(headers, names);
+    records.push({
+      service, scenario, method, path, auth: authenticated,
+      headers: Object.entries(selected).map(([name, value]) => name + "=" + value), request: payload(input, headers),
+      status, location: Boolean(responseHeaders.location), response: payload(output, responseHeaders),
+    });
+    if (exporting) examples.push({
+      service, scenario,
+      request: { method, path, authenticated, headers: selected, body: exampleBody(input, headers) },
+      response: { status, headers: exampleHeaders(responseHeaders, ["content-type", "location", "mcp-session-id"]),
+        body: exampleBody(output, responseHeaders) },
+    });
+  }, sample);
   const document = {
     scope: "Synthetic loopback traces of AutoGTM clients. No provider compatibility claim. Values and credentials omitted.",
     records,

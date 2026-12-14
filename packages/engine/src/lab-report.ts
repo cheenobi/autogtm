@@ -102,7 +102,7 @@ function siteRows({ contracts, metrics }: Coverage) {
   return contracts.map(row => {
     const boards = row.api.includes("boards");
     const groups = [row.assignments.length ? "assigned" : "", row.api.length ? "api" : "browser", row.graceArticles ? "grace" : "", boards ? "shape" : ""];
-    const evidence = boards ? "Public GET shape" : row.graceArticles ? "Grace + local API" : row.api.length ? "Local API" : "Browser workflow";
+    const evidence = boards ? "Public GET shape" : row.api.includes("assistant") ? "AutoGTM API" : row.graceArticles ? "Grace + local API" : row.api.length ? "Local API" : "Browser workflow";
     const assigned = row.assignments.map(item => item.product + (item.audience ? " / " + item.audience : "")).join(" · ") || "Library only";
     const measures = row.metrics.map(key => `<p><b>${html(key)}</b> · ${html(metrics[key])}</p>`).join("");
     const api = row.api.length ? row.api.join(" + ") + " · " + row.exchanges + " example exchanges" : "No specific provider client for this workspace";
@@ -132,6 +132,7 @@ function exchanges(data: Coverage) {
   });
   return `<section id="http"><p class="eyebrow">API contracts</p><h2>Local traffic by service</h2>
     <p>Each example records the request method, route, selected headers, payload types and response. Repeated requests include ownership checks and page reads.</p>
+    <p>${data.summary.exchanges - data.summary.applicationExchanges} exchanges use provider fixtures. Another ${data.summary.applicationExchanges} reach AutoGTM’s own assistant and analytics servers. The assistant tests use a temporary key and no model. A conversion signal is counted separately from a confirmed outcome.</p>
     <p class="sub">${data.summary.registeredContracts} registered service entries. Independent provider verification is tracked separately in the registry.</p>
     <div class="block">${groups.join("")}</div>
     <p>Test workers run through the Codex and Claude command interfaces using local fixtures. Both must return the assigned deliverables with supported evidence. Invalid output is rejected.</p>
