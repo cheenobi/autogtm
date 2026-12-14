@@ -52,7 +52,7 @@ pnpm -s gtm twins
 pnpm -s gtm twins '{"sites":["linkedin","gmail","craigslist"],"run":"pilot","browse":true}'
 ```
 
-Give a browser agent a returned `url` and a synthetic task. Use a distinct run name for each agent. Keep Craigslist read-only. With `browse`, AutoGTM opens Chromium on a separate run, searches each selected site by its visible controls, checks the result against that site's API and resets the check. The named run stays available. This command rejects live mode, ledger paths and file outputs. No campaign data, real credentials, provider calls or LLM are needed.
+Give a browser agent a returned `url` and the corresponding `tasks[].prompt`. Use a distinct run name for each agent. AutoGTM keeps Craigslist research-only even in rehearsal. Its separate `readOnly` prompt supports reading and search without a publishing task. With `browse`, AutoGTM opens Chromium on a separate run, searches each selected site by its visible controls, checks the result against that site's API and resets the check. The named run stays available. This command rejects live mode, ledger paths and file outputs. No campaign data, real credentials, provider calls or LLM are needed.
 
 ### Rehearse a sale from a sourced company list
 
