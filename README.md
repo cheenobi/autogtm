@@ -388,6 +388,8 @@ Before a pilot, set a denominator, target value, time window and stop condition 
 
 #### What the evidence establishes
 
+Event pages use `https://schema.org` as the JSON-LD vocabulary for local event data. The lab makes no request to that host, so the service audit excludes that exact hostname.
+
 The [launch page data](emulators/launch-pages.json) records provenance and source hashes where available. The observed [Alpha homepage](https://alphaphone.dev/) led with Enterprise Edition and exposed an open source route and a project inquiry. The trial signup in the lab is a proposed test path. Count a first build and a booked meeting only with separate evidence. The Network page uses a sanitized local prerender with assistant and SMS links redirected to the lab. Invitation tests require fictional adult eligibility in NYC and current permission, then walk through requested, invited and confirmed. Field Notes is fictional.
 
 The [Grace fixtures](emulators/grace.json) record the pinned source revision, selector references and fictional feed data for Instagram, Facebook and YouTube. The [importer](emulators/import-grace.mjs) reads that revision from a local Grace checkout. The [Grace MIT notice](emulators/LICENSE.grace) is retained. The mail and event markup also adapts fictional Gmail and event fixtures from The Network at `6ebc064c7baeeb648bf6e16cba290ab13761fc37` under its [MIT license](emulators/LICENSE.thenetwork). No external checkout, saved login, private inbox, third-party script or live browser session is required at runtime. Browser routes and controls are local adaptations. Exact provider DOM, layout, mobile variants, current authenticated behavior and future changes remain unverified.

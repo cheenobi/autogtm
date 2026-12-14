@@ -1,5 +1,8 @@
 {
   "version": 1,
+  "ignoreHosts": [
+    "schema.org"
+  ],
   "entries": [
     {
       "service": "apollo",
