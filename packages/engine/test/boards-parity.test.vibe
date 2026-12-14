@@ -1,0 +1,30 @@
+// spec/engine/index.md, "Story: Find open roles"
+module t {
+  import { execFile } from "node:child_process";
+  import { fileURLToPath } from "node:url";
+  import { promisify } from "node:util";
+  import { expect, test } from "vitest";
+
+  const execute = promisify(execFile);
+
+  export function register(metaUrl: string) {
+    const runner = fileURLToPath(new URL("../../../emulators/board-parity.mjs", metaUrl));
+
+    test("replays public job response contracts against a fresh loopback server without refreshing or stamping the registry", async () => {
+      const { stdout } = await execute(process.execPath, [runner], { env: {}, encoding: "utf8" });
+      const report: unknown = JSON.parse(stdout);
+      expect(report).toMatchObject({
+        credentialed: false, registryUpdated: false,
+        results: ["greenhouse", "lever", "ashbyhq"].map(service => ({
+          service, evidence: "offline-shape-replay", match: true, issues: [],
+        })),
+      });
+      await expect(execute(process.execPath, [runner, "--capture-public", "unsupported"], { env: {} }))
+        .rejects.toThrow("Usage: node emulators/board-parity.mjs");
+    }, 30000);
+  }
+}
+
+import { register } from t;
+
+register(import.meta.url);

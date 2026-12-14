@@ -1,7 +1,7 @@
 // spec/engine/index.md, "Story: Find open roles"
 // spec/engine/index.md, "An excluded posting stays excluded and keeps its opening across revisions"
 import { roleReviewFinding } from "../gen/engine.ts";
-import { safeJobText } from "./job-privacy.ts";
+import { safeJobText } from "./job-privacy.vibe";
 
 const uncertain = /\b(?:no|never|not|without|excluding|none|neither|nor|optional|unnecessary|\w+n['’]t|cannot|instead of|rather than|nice[ \p{Pd}]to[ \p{Pd}]haves?|bonus|preferred|a plus)\b/iu;
 const contact = /\b(?:contact|reach out|e[ -]?mail|telephone|phone|call me|call us|address|postcode|zip code|P\.?O\.? box|whatsapp|telegram|linkedin|slack|https?|url|link|website|fax|authorization|credential\w*|signature|passphrase|access key|session id)\b|\b\d{1,6}\s+(?:[\p{L}\d.-]+\s+){1,5}(?:st|street|avenue|ave|road|rd|drive|dr|blvd|boulevard|lane|way|place|plaza)\b|(?:\p{N}[\s().+-]*){7}|(?:[a-z0-9-]+\.)+(?:com|org|io|net|co|test|example)\b|(?:sk-|gh[pousr]_|xox[baprs]-)[a-z0-9_-]{8,}/iu;
@@ -30,7 +30,7 @@ export function findingStatus(excerpt?: string) {
 
 function paragraphs(text: string) {
   const visible = text.replace(/<!--[\s\S]*?-->/gu, "\0")
-    .replace(/<(script|style|template|noscript|a)\b[^>]*>[\s\S]*?<\/\1\s*>/giu, "\0")
+    .replace(/<(script|style|template|noscript|a)\b[^>]*>[\s\S]*?<\/\1\s*>/giu, "\0");
   if (/<(?:script|style|template|noscript|a)\b/iu.test(visible)) return [];
   return visible.replace(/<\/?(?:p|ul|ol|li|div|section|h[1-6]|br|hr)\s*\/?>/giu, "\n")
     .replace(/<\/?(?:strong|em|b|i|u|span|code)>/giu, "")

@@ -1,5 +1,5 @@
 import type { ComponentProps } from "react";
-import { cn, field } from "../lib/cn.ts";
+import { cn, field } from "../lib/cn.vibe";
 
 export type InputProps = Omit<ComponentProps<"input">, "children"> & {
   /** Marks the value as refused, visibly and through `aria-invalid`. */

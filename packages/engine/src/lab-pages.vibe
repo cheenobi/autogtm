@@ -2,12 +2,12 @@
 import { icon as mark, tip, type LabIcon } from "../../../emulators/.shared/gtm/web/lab-icons.ts";
 import { bind, createLabPages, form, hidden, labStyles, link } from "../../../emulators/.shared/gtm/web/lab-pages.ts";
 import { labCharge } from "../gen/engine.ts";
-import { escape as html, icon as glyph, money, prototype, type Icon } from "./html-kit.ts";
-import { actions, labStory, landings, launchSites, ownBindings, sites, type Site } from "./lab-catalog.ts";
-import { pinAlt } from "./lab-channels.ts";
-import { goalFor, launchCopy } from "./lab-launch.ts";
+import { escape as html, icon as glyph, money, prototype, type Icon } from "./html-kit.vibe";
+import { actions, labStory, landings, launchSites, ownBindings, sites, type Site } from "./lab-catalog.vibe";
+import { pinAlt } from "./lab-channels.vibe";
+import { goalFor, launchCopy } from "./lab-launch.vibe";
 import { requireThat } from "./ledger.ts";
-import type { Entry } from "./lab-services.ts";
+import type { Entry } from "./lab-services.vibe";
 
 export const labStyle = "<style>" + labStyles.replaceAll("var(--quiet,", "var(--muted-foreground,").replaceAll("var(--bad-wash,", "var(--destructive-wash,") + "</style>";
 const template = prototype("lab").html;

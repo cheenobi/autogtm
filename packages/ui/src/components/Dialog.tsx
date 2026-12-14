@@ -1,6 +1,6 @@
 import type { ComponentProps } from "react";
 import * as DialogPrimitive from "@radix-ui/react-dialog";
-import { cn } from "../lib/cn.ts";
+import { cn } from "../lib/cn.vibe";
 import { Button } from "./Button.tsx";
 
 export type DialogProps = ComponentProps<typeof DialogPrimitive.Root>;
