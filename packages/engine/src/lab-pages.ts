@@ -79,6 +79,7 @@ export function landingPage(site: Site, query: URLSearchParams) {
   const page = landings.get(site.id);
   requireThat(page && (site.id === "alpha-phone" || !query.size), "Unknown launch page");
   const nav = `<nav aria-label="Test controls">${link("/" + site.id + "/activity", "Activity")}
+    ${site.id === "field-notes" ? "" : link("/" + site.id + "/reference", "Open page reference")}
     ${form(site, "access/expire", "Sign out", "labAccess")}<small>${html(page.provenance)} · Adapted for offline QA</small></nav>`;
   const story = bind("labCommit");
   const content = site.id === "alpha-phone" ? alphaPage(site, query) : site.id === "the-network" ?

@@ -96,8 +96,10 @@ async function practice(browser:Browser, run:string, site:Awaited<ReturnType<typ
     await context.route("**/*",async route => {
       const request = route.request();
       const target = new URL(request.url());
+      const controlScript = target.pathname === "/controls.js" && request.resourceType() === "script" &&
+        (id === "craigslist" || id === "instagram" || id === "x");
       const read = request.method() === "GET" && (target.href === url || !target.search &&
-        /^\/(?:styles\.css|favicon\.ico|previews\/[a-z]+\.svg|media\/sky\.webm)$/u.test(target.pathname));
+        (controlScript || /^\/(?:styles\.css|favicon\.ico|previews\/[a-z]+\.svg|media\/sky\.webm)$/u.test(target.pathname)));
       const form = request.method() === "POST" && target.href === url && !!permit &&
         request.headers()["content-type"]?.startsWith("application/x-www-form-urlencoded") &&
         signature(new URLSearchParams(request.postData() ?? "")) === permit;
@@ -138,11 +140,13 @@ async function practice(browser:Browser, run:string, site:Awaited<ReturnType<typ
       const story = stories[operation];
       const quint = story === "Participate on a site" ? "participate" : operation;
       const selector = "[data-story='spec/index.md, \"Story: "+story+"\"'][data-quint='"+quint+"'][data-action='"+operation+"']";
-      const button = page.getByRole("button",{name,exact:true}).and(page.locator(selector));
-      await button.waitFor({state:"visible"});
+      const role = id === "craigslist" && operation === "selectItem" ? "link" : "button";
+      const control = page.getByRole(role,{name,exact:true}).and(page.locator(selector));
+      await control.waitFor({state:"visible"});
+      if (role === "link") expect(await control.getAttribute("href")).toBe("#listing-"+item);
       permit = signature(new URLSearchParams({...fields,version:before.version,operation}));
       const [response] = await Promise.all([
-        page.waitForResponse(res => res.url() === url && res.request().method() === "POST"),button.click(),
+        page.waitForResponse(res => res.url() === url && res.request().method() === "POST"),control.click(),
       ]);
       await page.waitForLoadState("load");
       expect(permit).toBeUndefined();

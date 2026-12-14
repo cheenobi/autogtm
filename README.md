@@ -419,7 +419,7 @@ The [offline lab](prototype/lab.html) runs a disposable campaign with synthetic 
 
 [The GTM subtree in vibestack-emulators](https://github.com/SlopDotCash/vibestack-emulators/tree/main/emulators/gtm) owns the provider implementations, website controls, recorded shapes, synthetic research responses, report bytes and worker doubles. AutoGTM owns the business rules, client calls and test assertions. The pinned `emulators/gtm.json.gz` is a generated export of that subtree. `pnpm install` checks its digest and every file against [the lock](emulators/gtm.lock.json), then installs it into ignored `emulators/.shared/gtm`. Use `pnpm qa:sync` after changing pins. No registry login or provider key is needed to unpack it.
 
-For the full set of shared websites, build the private, standalone website bundle once in a trusted sibling checkout. Use [the tested website revision](https://github.com/SlopDotCash/vibestack-emulators/commit/71168994351c0128d4cedfca947eeced866db977) or a compatible successor with the separate research completion label. Copy the archive and checksum together. Treat this as executable code. The checksum guards against a mismatched download, so verify its source before copying.
+For the full set of shared websites, build the private, standalone website bundle once in a trusted sibling checkout. Use [the tested website revision](https://github.com/SlopDotCash/vibestack-emulators/commit/c03d39244d7b3d6d6e44c178091875a6c46358ea) or a compatible successor with the separate research completion label. Copy the archive and checksum together. Treat this as executable code. The checksum guards against a mismatched download, so verify its source before copying.
 
 ```sh
 (cd ../vibestack-emulators && pnpm install --frozen-lockfile && pnpm bundle)
