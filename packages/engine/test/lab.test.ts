@@ -6,6 +6,7 @@ import { inspectHtml } from "../src/research.ts";
 import { channels } from "../src/strategy.ts";
 
 const story = 'spec/engine/index.md, "Story: Test the marketing plan without provider credits"';
+const coveragePrototype = new URL("../../../prototype/coverage.html", import.meta.url).href;
 const prototype = new URL("../../../prototype/lab.html", import.meta.url).href;
 let browser: Browser;
 let lab: Awaited<ReturnType<typeof startLab>>;
@@ -17,14 +18,14 @@ afterAll(async () => {
   try { await browser?.close(); } finally { await lab?.close(); }
 }, 30000);
 
-async function visit(run: (page: Page) => Promise<void>) {
-  const context = await browser.newContext({ serviceWorkers: "block", acceptDownloads: false, javaScriptEnabled: false });
+async function visit(run: (page: Page) => Promise<void>, javaScriptEnabled = false) {
+  const context = await browser.newContext({ serviceWorkers: "block", acceptDownloads: false, javaScriptEnabled });
   context.setDefaultTimeout(15000);
   const unexpected: string[] = [];
   await context.routeWebSocket("**/*", socket => socket.close());
   await context.route("**/*", route => {
     const url = new URL(route.request().url());
-    if (url.origin === lab.origin || url.href === prototype) return route.continue();
+    if (url.origin === lab.origin || url.href === prototype || url.href === coveragePrototype) return route.continue();
     unexpected.push(url.origin);
     return route.abort();
   });
@@ -330,4 +331,101 @@ test("the research client can inspect the offline launch metadata without fetchi
       expect(result.facts.length).toBeGreaterThan(0);
     }
   });
+});
+
+const feeds = [
+  ["instagram", ".ig-post .ig-media-frame", ".ig-caption", ".ig-comments-list", "Add a comment…", "sarah.holloway"],
+  ["facebook", ".fb-card .fb-post-header", ".fb-post-body", ".fb-comment-input-box", "Write a comment…", "Sarah Holloway"],
+  ["youtube", "ytd-browse ytd-rich-grid-renderer ytd-rich-item-renderer", ".yt-card-sub", "ytd-watch-flexy ytd-comments", "Add a comment", "Quiet Hearth Music"],
+] as const;
+
+test.each(feeds)("retains the Grace %s feed selectors, reactions, bookmarks and conversation state", { timeout: 60000 },
+  async (id, frame, caption, comments, field, profile) => {
+    await visit(async page => {
+      await enter(page, id);
+      await follow(page, profile);
+      expect(await page.locator(frame).count()).toBe(1);
+      expect(await page.locator(caption).first().isVisible()).toBe(true);
+      const card = page.getByRole("article").first();
+      const title = await card.getByRole("heading").innerText();
+      await follow(page, title);
+      const detail = page.url();
+      if (id === "youtube") expect(new URL(detail).searchParams.get("v")).toBe("piano-rain-01");
+      expect(await page.locator(comments).isVisible()).toBe(true);
+      const initial = Number.parseInt(await page.locator("[data-like-count]").innerText(), 10);
+      await press(page, "Like");
+      await press(page, "Like");
+      await page.goto(detail);
+      expect(Number.parseInt(await page.locator("[data-like-count]").innerText(), 10)).toBe(initial + 1);
+      expect(await page.getByRole("button", { name: "Remove Like" }).getAttribute("aria-pressed")).toBe("true");
+      await press(page, "Save");
+      await press(page, "Save");
+      await follow(page, "Saved");
+      expect(await page.getByRole("article").count()).toBe(1);
+      await follow(page, title);
+      const copy = "Is there a public schedule? <b>Fixture</b>";
+      await page.getByLabel(field, { exact: true }).fill(copy);
+      await press(page, "Review comment");
+      await press(page, "Post comment");
+      await page.goto(detail);
+      expect(await page.locator("blockquote").last().innerText()).toBe(copy);
+      expect(await page.locator("blockquote b").count()).toBe(0);
+      for (const label of ["Remove Like", "Remove from saved"]) {
+        await press(page, label);
+        await press(page, label);
+        await page.goto(detail);
+      }
+      expect(Number.parseInt(await page.locator("[data-like-count]").innerText(), 10)).toBe(initial);
+      await follow(page, "Saved");
+      expect(await page.getByRole("feed").innerText()).toContain("No matching records");
+    });
+  });
+
+test("the plan review links audience outputs and API examples and filters its standalone and running forms", { timeout: 50000 }, async () => {
+  await visit(async page => {
+    for (const preview of [true, false]) {
+      if (preview) await page.goto(coveragePrototype);
+      else {
+        await page.goto(lab.origin);
+        await follow(page, "Launch coverage");
+      }
+      const total = preview ? 2 : 49;
+      const rows = page.locator(".workspace:visible");
+      const search = page.getByRole("searchbox", { name: "Search sites, actions or outputs" });
+      const scope = page.getByRole("combobox", { name: "Show workspaces" });
+      for (const element of [search, scope]) {
+        expect(await element.getAttribute("data-story")).toBe(story);
+        expect(await element.getAttribute("data-quint")).toBe("labCommit");
+      }
+      await follow(page, "Sites");
+      expect(await rows.count()).toBe(total);
+      await scope.selectOption("grace");
+      expect(await rows.count()).toBe(preview ? 1 : 3);
+      await search.fill("Instagram");
+      expect(await rows.count()).toBe(1);
+      await activate(rows.locator("summary").filter({ hasText: "Instagram" }), "labCommit");
+      expect(await rows.innerText()).toContain(preview ? "Photo" : "reel-storyboard");
+      await search.fill("");
+      if (preview) continue;
+      await scope.selectOption("assigned");
+      expect(await rows.count()).toBe(18);
+      await scope.selectOption("shape");
+      expect(await rows.count()).toBe(3);
+      await scope.selectOption("api");
+      const api = await rows.count();
+      await scope.selectOption("browser");
+      expect(await rows.count()).toBe(total - api);
+      await follow(page, "Plan");
+      expect(await page.locator(".audience").count()).toBe(6);
+      expect(await page.locator(".audience tbody tr").count()).toBe(101);
+      await activate(page.locator(".audience summary").filter({ hasText: "contributors" }), "labCommit");
+      expect(await page.getByText("reproduction-guide · release-note", { exact: true }).count()).toBe(1);
+      await follow(page, "API contracts");
+      await activate(page.locator(".exchange summary").filter({ hasText: "mail" }), "labCommit");
+      expect(await page.locator(".exchange tbody tr").count()).toBe(78);
+      expect(await page.locator(".exchange[open]").innerText()).toContain("/gmail/v1/users/me/drafts");
+      await page.setViewportSize({ width: 375, height: 812 });
+      expect(await page.locator("body").evaluate(el => el.scrollWidth <= window.innerWidth)).toBe(true);
+    }
+  }, true);
 });

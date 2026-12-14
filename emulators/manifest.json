@@ -355,8 +355,11 @@
       "files": [
         "emulators/lab.mjs",
         "packages/engine/src/lab-catalog.ts",
+        "packages/engine/src/lab-coverage.ts",
+        "packages/engine/src/lab-feed.ts",
         "packages/engine/src/lab-launch.ts",
         "packages/engine/src/lab-pages.ts",
+        "packages/engine/src/lab-report.ts",
         "packages/engine/src/lab-services.ts",
         "packages/engine/src/lab.ts",
         "packages/engine/src/browser-creative.ts",
@@ -393,6 +396,7 @@
         "emulators/launch-pages.json",
         "emulators/contracts.json",
         "prototype/lab.html",
+        "prototype/coverage.html",
         "resources/strategy/channels.json",
         "examples/launch/alpha-phone.json",
         "examples/launch/the-network.json",
@@ -402,7 +406,7 @@
         "examples/launch/apollo.json"
       ],
       "status": "unverified",
-      "contractHash": "3cf155ca2200a4a57a56cd1275fa662c9b5fb923521f74259b2d2ffd06b4d732",
+      "contractHash": "c7ece1b0f75d9cda73e5a6d2b150fdf39550964321dfe767c5bd1acae84f7512",
       "notes": "Synthetic browser journeys and in-process local services. No provider credentials. Local fixtures cannot establish current upstream parity.",
       "startCommand": "node emulators/lab.mjs",
       "port": 47850,

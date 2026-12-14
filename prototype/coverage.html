@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>Launch coverage · AutoGTM</title>
+<style>
+*{box-sizing:border-box}html{--sea:#104e4a;--ink:#122f31;--line:#d7e2de;--shade:#526665;--paper:#f7f9f7}
+body{margin:0;background:var(--paper);font:16px/1.52 system-ui,sans-serif;color:var(--ink);overflow-wrap:anywhere}
+header{color:#fbfffe;background:#102e30}.bar,main{max-width:76rem;margin:auto;padding:1.4rem clamp(1rem,4vw,3.4rem)}
+.bar,.flex,nav,footer,.bar p{display:flex;align-items:center;gap:1.1rem;flex-wrap:wrap}.bar,footer,.flex{justify-content:space-between}
+.bar p{margin:0}.bar p b{font-size:1.1rem;letter-spacing:-.045em}.tag{display:inline-block;font-size:.78rem;font-weight:700;background:#d8f7c3;color:#16482e;padding:.21rem .62rem;border-radius:2rem}
+nav a{color:white;text-decoration:none}nav a:hover{text-decoration:underline}a{color:var(--sea);text-underline-offset:.23rem}
+main{padding-top:clamp(1.25rem,4vw,3.4rem);padding-bottom:5rem}h1,h2,h3,p{margin:0 0 .75rem}h1{font-size:clamp(2.25rem,6.3vw,4.7rem);line-height:1.02;letter-spacing:-.066em}
+h2{font-size:clamp(1.5rem,3.2vw,2.2rem);line-height:1.16;letter-spacing:-.046em}h3{font-size:1.3rem;letter-spacing:-.03em}
+p{max-width:73ch}.sub,small,footer{color:var(--shade)}.eyebrow{color:var(--sea);font-size:.79rem;text-transform:uppercase;letter-spacing:.14em;font-weight:700}
+section{margin:3.2rem 0;scroll-margin:1rem}.numbers,.cols{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:1rem;margin:1.6rem 0}
+.numbers div{border-top:2px solid var(--sea);padding-top:.75rem}.numbers strong{font-size:clamp(1.9rem,4vw,3.2rem);letter-spacing:-.065em;display:block;font-weight:620;line-height:1.12}
+.numbers span{color:var(--shade)}.note{padding:1rem 1.25rem;background:#fff3d9;color:#693f0b;border-left:4px solid #cc862d;margin:1.1rem 0;border-radius:0 .5rem .5rem 0}
+.product,.block{padding:clamp(1rem,2.4vw,1.6rem);background:white;border:1px solid var(--line);border-radius:1rem;margin:1.05rem 0}
+.cols{grid-template-columns:repeat(2,minmax(0,1fr));margin:1rem 0;gap:1rem 2rem}
+.rail{display:flex;border-radius:.3rem;overflow:hidden;min-height:.55rem;margin:1rem 0}.rail span{background:#14706b}.rail span:nth-child(2){background:#e09840}.rail span:nth-child(3){background:#51659e}
+summary{cursor:pointer;padding:.9rem 0;list-style:none;display:flex;align-items:center;gap:.7rem}summary::-webkit-details-marker{display:none}
+summary::before{content:"+";font:1.35rem/1 ui-monospace,monospace;color:var(--sea)}details[open]>summary::before{content:"−"}
+summary:hover{background:#eff8f2}summary b{flex:1}summary span{font-size:.91rem;font-variant-numeric:tabular-nums;color:var(--shade)}
+details{border-top:1px solid var(--line)}details[open]{padding-bottom:1rem}.workspace summary{display:grid;grid-template-columns:1rem minmax(8rem,1.1fr) minmax(7rem,2fr) minmax(7rem,1fr)}
+.badge{background:#edf4f2;border-radius:.45rem;color:#145751;display:inline-block;padding:.2rem .55rem;margin:.15rem .15rem .15rem 0;font-size:.87rem}
+table{border-collapse:collapse;width:100%;font-size:.9rem;text-align:left;table-layout:fixed}th,td{padding:.65rem .5rem;border-bottom:1px solid var(--line);vertical-align:top}th{font-weight:600}
+label{display:grid;gap:.4rem;font-size:.88rem;font-weight:600}input,select{font:1rem system-ui,sans-serif;display:block;border:1px solid #a1b6b0;padding:.68rem .85rem;border-radius:.5rem;color:var(--ink);background:white;width:100%;min-width:0}
+.filters{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr);gap:.8rem;margin:1rem 0}output{display:block;font-size:.88rem;color:var(--shade);margin:.8rem 0}
+code{font: .86rem/1.55 ui-monospace,monospace;overflow-wrap:anywhere;background:#f0f4f2;padding:.1rem .22rem;border-radius:.15rem;white-space:pre-wrap}
+td code{padding:0;background:none}footer{border-top:1px solid var(--line);padding-top:1rem}a:focus-visible,summary:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid #cc8025;outline-offset:.15rem}
+@media(max-width:720px){.numbers{grid-template-columns:repeat(2,minmax(0,1fr))}.cols,.filters{grid-template-columns:minmax(0,1fr)}.workspace summary{grid-template-columns:1rem 1fr}.workspace summary span{grid-column:2}
+summary{align-items:start;gap:.45rem;flex-wrap:wrap}summary span{font-size:.85rem}.bar{gap:.7rem}nav{font-size:.9rem}
+td,th{padding:.55rem .25rem;font-size:.82rem}.exchange table,.exchange tbody,.exchange tr,.exchange td{display:block}table code{font-size:.8rem}.exchange tr{border-bottom:1.5px solid var(--sea)}.exchange thead{display:none}}
+@media print{.filters,nav,script{display:none}.product,.block{border:none;padding:0}.workspace[hidden]{display:block}details{break-inside:avoid}body{background:white;font-size:10pt}}
+</style>
+</head>
+<body>
+<header><div class="bar"><p><b>AutoGTM</b><span class="tag">Offline QA</span></p>
+<nav aria-label="Sections" data-story='spec/engine/index.md, "Story: Test the marketing plan without provider credits"' data-quint="labCommit">
+<a href="#plan" data-story='spec/engine/index.md, "Story: Test the marketing plan without provider credits"' data-quint="labCommit">Plan</a><a href="#sites" data-story='spec/engine/index.md, "Story: Test the marketing plan without provider credits"' data-quint="labCommit">Sites</a><a href="#http" data-story='spec/engine/index.md, "Story: Test the marketing plan without provider credits"' data-quint="labCommit">API contracts</a></nav></div></header>
+<main data-story='spec/engine/index.md, "Story: Test the marketing plan without provider credits"' data-quint="labCommit">
+<p class="eyebrow">Campaign review</p><h1>Launch coverage</h1>
+<div id="plan"><p>Expand an audience to inspect its deliverables. Choose a workspace to see the local actions and limitations.</p></div>
+<section id="sites">
+<p class="eyebrow">Browser journeys</p><h2>Find a test workspace</h2>
+<div class="filters">
+<label>Search sites, actions or outputs<input type="search" id="search" placeholder="Try Gmail, Instagram or a metric" data-story='spec/engine/index.md, "Story: Test the marketing plan without provider credits"' data-quint="labCommit"></label>
+<label>Show workspaces<select id="scope" data-story='spec/engine/index.md, "Story: Test the marketing plan without provider credits"' data-quint="labCommit">
+<option value="all">All workspaces</option><option value="assigned">Assigned to launch plans</option>
+<option value="api">Provider API client</option><option value="browser">Browser workflow only</option>
+<option value="grace">Grace fixtures</option><option value="shape">Public response shape</option></select></label></div>
+<output id="count" aria-live="polite"></output>
+<div id="sites-list" class="block">
+<details class="workspace" data-groups="api grace"><summary data-story='spec/engine/index.md, "Story: Test the marketing plan without provider credits"' data-quint="labCommit"><b>Instagram</b><span>Reel storyboard</span><span>Grace fixture</span></summary>Photo, Reel, comments and replies</details>
+<details class="workspace" data-groups="browser"><summary data-story='spec/engine/index.md, "Story: Test the marketing plan without provider credits"' data-quint="labCommit"><b>Discord</b><span>Invited channels</span><span>Browser workflow</span></summary>Test inbox</details>
+</div>
+</section>
+<section id="http"><h2>API contracts</h2><p>Compare local requests with their recorded response shapes.</p></section>
+<footer><span>AutoGTM · Fictional data only</span><span>Regenerate with <code>pnpm qa:report</code></span></footer>
+</main>
+<script>
+const search = document.getElementById("search")
+const scope = document.getElementById("scope")
+const rows = [...document.querySelectorAll(".workspace")]
+function filter() {
+  let count = 0
+  const words = search.value.trim().toLowerCase().split(/\s+/)
+  for (const row of rows) {
+    const group = scope.value === "all" || row.dataset.groups.split(" ").includes(scope.value)
+    row.hidden = !group || !words.every(word => row.textContent.toLowerCase().includes(word))
+    if (!row.hidden) count += 1
+  }
+  document.getElementById("count").textContent = count + " of " + rows.length + " workspaces"
+}
+search.addEventListener("input", filter)
+scope.addEventListener("change", filter)
+filter()
+</script>
+</body>
+</html>

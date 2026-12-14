@@ -125,9 +125,27 @@ async function observe(service, create) {
   };
 }
 
+async function refused(service, scenario, path, expected, body, channel) {
+  const before = records.length;
+  await service.run(scenario, async ({ origin }) => {
+    const response = await fetch(origin + path, {
+      method: body ? "POST" : "GET", redirect: "error", signal: AbortSignal.timeout(5000),
+      headers: { ...(body ? { "content-type": "application/json" } : {}),
+        ...(channel ? { authorization: "Bearer rehearsal-" + channel } : {}) },
+      body: body ? JSON.stringify(body) : undefined,
+    });
+    assert.equal(response.status, expected);
+    await response.arrayBuffer();
+  });
+  assert.equal(records.length, before + 1);
+}
+
 async function publish() {
   const social = await observe("social", startSocialEmulator);
   const community = await observe("community", startCommunityEmulator);
+  await refused(social, "x/denied", "/2/users/me", 401);
+  await refused(social, "x/malformed", "/2/tweets", 400, { text: 7 }, "x");
+  await refused(community, "youtube/denied", "/youtube/v3/commentThreads?part=snippet", 401);
   for (const example of [...Object.values(socialExamples), reelExample]) {
     const { channel, accountId } = example;
     const input = channel === "youtube" ? { ...example, privacyStatus: "public" } : example;
@@ -166,6 +184,8 @@ async function publish() {
 
 async function research() {
   const boards = await observe("boards", startBoardsEmulator);
+  await refused(boards, "greenhouse/read-only", "/v1/boards/example/jobs?content=true", 405, {});
+  await refused(boards, "ashby/missing", "/posting-api/job-board/unknown", 404);
   for (const provider of ["greenhouse", "lever", "ashby"]) {
     const result = await boards.run(provider, transport => discoverJobs({ provider, board: "example" }, transport));
     assert.ok(result.complete && result.mode === "emulated" && result.jobs.length);
@@ -176,6 +196,7 @@ async function research() {
   assert.equal(paged.jobs.length, 53);
   assert.ok(paged.complete);
   const apollo = await observe("apollo", startApolloEmulator);
+  await refused(apollo, "match/invalid", "/api/v1/people/match", 422, { id: "no-such-fixture" });
   const [person] = await apollo.run("search", transport => apolloSearch(sample("apollo"), transport));
   assert.ok(person && !person.email);
   const match = await apollo.run("match", transport => apolloEnrich(person.id, transport));
@@ -219,11 +240,7 @@ async function mail() {
     const poll = await service.run("thread", transport => pollMail(workspace, id, { id: key }, transport));
     assert.equal(poll.replies.length, 1);
     assert.deepEqual(poll.review, []);
-    await service.run("denied", async ({ origin }) => {
-      const denied = await fetch(origin + "/gmail/v1/users/me/profile", { redirect: "error", signal: AbortSignal.timeout(5000) });
-      assert.equal(denied.status, 401);
-      await denied.arrayBuffer();
-    });
+    await refused(service, "denied", "/gmail/v1/users/me/profile", 401);
   } finally {
     workspace.close();
     rmSync(directory, { force: true, recursive: true });

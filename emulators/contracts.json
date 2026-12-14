@@ -3,6 +3,44 @@
   "records": [
     {
       "service": "social",
+      "scenario": "x/denied",
+      "method": "GET",
+      "path": "/2/users/me",
+      "auth": false,
+      "headers": [],
+      "request": null,
+      "status": 401,
+      "location": false,
+      "response": "{}"
+    },
+    {
+      "service": "social",
+      "scenario": "x/malformed",
+      "method": "POST",
+      "path": "/2/tweets",
+      "auth": true,
+      "headers": [
+        "content-type=application/json"
+      ],
+      "request": "{\"text\":number}",
+      "status": 400,
+      "location": false,
+      "response": "{}"
+    },
+    {
+      "service": "community",
+      "scenario": "youtube/denied",
+      "method": "GET",
+      "path": "/youtube/v3/commentThreads?part=snippet",
+      "auth": false,
+      "headers": [],
+      "request": null,
+      "status": 401,
+      "location": false,
+      "response": "{}"
+    },
+    {
+      "service": "social",
       "scenario": "x",
       "method": "GET",
       "path": "/2/users/me",
@@ -710,6 +748,32 @@
     },
     {
       "service": "boards",
+      "scenario": "greenhouse/read-only",
+      "method": "POST",
+      "path": "/v1/boards/example/jobs?content=true",
+      "auth": false,
+      "headers": [
+        "content-type=application/json"
+      ],
+      "request": "{}",
+      "status": 405,
+      "location": false,
+      "response": "{\"error\":string}"
+    },
+    {
+      "service": "boards",
+      "scenario": "ashby/missing",
+      "method": "GET",
+      "path": "/posting-api/job-board/unknown",
+      "auth": false,
+      "headers": [],
+      "request": null,
+      "status": 404,
+      "location": false,
+      "response": "{\"error\":string}"
+    },
+    {
+      "service": "boards",
       "scenario": "greenhouse",
       "method": "GET",
       "path": "/v1/boards/example/jobs?content=true",
@@ -797,6 +861,20 @@
       "status": 200,
       "location": false,
       "response": "[]"
+    },
+    {
+      "service": "apollo",
+      "scenario": "match/invalid",
+      "method": "POST",
+      "path": "/api/v1/people/match",
+      "auth": false,
+      "headers": [
+        "content-type=application/json"
+      ],
+      "request": "{\"id\":string}",
+      "status": 422,
+      "location": false,
+      "response": "{\"error\":string}"
     },
     {
       "service": "apollo",

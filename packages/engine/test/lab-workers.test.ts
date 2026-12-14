@@ -30,7 +30,7 @@ test("matches the local HTTP request and response contracts with no provider cre
   const { stdout } = await execute(process.execPath, [runner], { env: {}, encoding: "utf8" });
   const result: unknown = JSON.parse(stdout);
   expect(result).toEqual({
-    synthetic: true, exchanges: 72,
-    counts: { social: 42, community: 14, boards: 7, apollo: 2, mail: 7 },
+    synthetic: true, exchanges: 78,
+    counts: { social: 44, community: 15, boards: 9, apollo: 3, mail: 7 },
   });
 }, 60000);

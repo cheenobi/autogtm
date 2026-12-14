@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { escapeHtml as html } from "vibestack/emulate";
 import { labCharge } from "../gen/engine.ts";
 import { actions, inboxFor, labStory, landings, launchSites, sites, type Article, type Operation, type Site } from "./lab-catalog.ts";
+import { detailPath, graceCard } from "./lab-feed.ts";
 import { goalFor, launchCopy } from "./lab-launch.ts";
 import { requireThat } from "./ledger.ts";
 import type { Entry, Packet } from "./lab-services.ts";
@@ -28,7 +29,7 @@ export function directory() {
     groups.set(site.section, cards);
   }
   return documentPage("Sites", `<h1>Choose a test workspace</h1><p>${launchSites.size} launch pages and ${sites.size} local workspaces. Each has its own fictional account. Restart the lab to discard all activity.</p>
-    <nav>${[...groups.keys()].map(name => link("#" + name, name, "labAccess")).join("")}</nav>
+    <nav>${link("/coverage", "Launch coverage")}${[...groups.keys()].map(name => link("#" + name, name, "labAccess")).join("")}</nav>
     ${[...groups].map(([name, cards]) => `<section id="${name}"><h2>${name}</h2><div class="grid">${cards.join("")}</div></section>`).join("")}`);
 }
 
@@ -57,6 +58,7 @@ export function workspacePage(site: Site, entries: Entry[], content: string) {
   return documentPage(site.label, `<div class="${site.id}"><p class="eyebrow">${site.section} / Studio account</p>
     <h1>${html(site.label)}</h1><nav aria-label="Workspace">
     ${link(root + site.home, "Home")}${inbox}${link(root + "activity", "Activity")}
+    ${site.operations.includes("save") ? link(root + "saved", "Saved") : ""}
     ${site.section === "Mail" ? link(root + "drafts", "Drafts (" + drafts + ")") : ""}
     ${site.section === "Ads" || site.id === "newswire" || site.id === "field-notes" ? link(root + "billing", "Billing", "labCharge") : ""}
     ${form(site, "access/expire", "Sign out", "labAccess")}</nav>
@@ -73,27 +75,28 @@ export function composeLink(site: Site, kind: Operation, target = "", label = ac
 }
 function card(site: Site, item: Article, detail: boolean, entries: Entry[]) {
   const base = "/" + site.id + "/";
-  const href = base + (site.id === "instagram" ? "p/" : site.id === "youtube" ? "watch/" : "posts/") + encodeURIComponent(item.slug);
+  const href = base + detailPath(site, item);
   const controls = site.operations.includes("comment") ? composeLink(site, "comment", item.id, "Comment") : "";
-  const comments = entries.filter(entry => entry.packet.kind === "comment" && entry.packet.target === item.id && entry.result.state === "confirmed")
+  const comments = entries.toReversed().filter(entry => entry.packet.kind === "comment" && entry.packet.target === item.id && entry.result.state === "confirmed")
     .map(entry => entry.packet.body);
-  const text = `<article data-post-id="${html(item.id)}" class="${site.id === "instagram" ? "ig-post" : site.id === "facebook" ? "fb-post" : "item"}">
+  if (site.operations.includes("save")) return graceCard(site, item, detail, entries, comments);
+  return `<article data-post-id="${html(item.id)}" class="item">
     <p class="eyebrow">${html(item.author)}</p>${item.image ? `<img alt="${html(item.title)}" src="${html(item.image)}">` : ""}
     <h3><a id="title-${html(item.slug)}" href="${href}" ${bind("labCommit")}>${html(item.title)}</a></h3>
     <p class="copy">${html(item.body)}</p>${detail ? [...item.comments, ...comments].map(body => `<blockquote>${html(body)}</blockquote>`).join("") : ""}
     <div class="row">${controls}${site.id === "apollo" ? composeLink(site, "match", item.id) : ""}</div></article>`;
-  return site.id === "youtube" ? "<ytd-rich-item-renderer>" + text + "</ytd-rich-item-renderer>" : text;
 }
 
 export function feedPage(site: Site, articles: readonly Article[], entries: Entry[], search: string, detail: boolean) {
   const searchLabel = site.id === "instagram" ? "Search input" : site.id === "facebook" ? "Search Facebook" : "Search";
   const matching = articles.filter(row => [row.author, row.title, row.body].join(" ").toLowerCase().includes(search.toLowerCase()));
-  const tools = site.operations.filter(name => !["research", "reply", "match", "comment"].includes(name));
+  const tools = site.operations.filter(name => !["research", "reply", "match", "comment", "like", "save"].includes(name));
+  const cards = matching.map(item => card(site, item, detail, entries)).join("") || '<p role="status">No matching records</p>';
+  const feed = site.id === "youtube" && !detail ? `<ytd-browse page-subtype="home"><ytd-rich-grid-renderer>${cards}</ytd-rich-grid-renderer></ytd-browse>` : cards;
   return `<form role="search" action="/${site.id}/${site.home}"><label>${searchLabel}
     <input type="search" name="q" maxlength="100" value="${html(search)}" placeholder="${html(site.prompt)}"></label>${button("Search")}</form>
     <nav>${tools.map(name => composeLink(site, name)).join("")}</nav>
-    <section role="feed" aria-label="${html(site.label)} feed">${matching.map(item => card(site, item, detail, entries)).join("") ||
-      '<p role="status">No matching records</p>'}</section>`;
+    <section role="feed" aria-label="${html(site.label)} feed">${feed}</section>`;
 }
 
 export const paid = (site: Site, kind: Operation) => kind === "ad" || kind === "walk" || (site.id === "newswire" && kind === "submit");
@@ -119,10 +122,11 @@ export function composePage(site: Site, kind: Operation, target: string) {
 export function reviewPage(site: Site, packet: Packet) {
   const amount = packet.amountCents ?? 0;
   const key = hidden("id", packet.id);
-  return `<article><h2>Review · ${actions[packet.kind]}</h2><p>${html(packet.target)} · ${html(packet.subject ?? "")}</p>
+  const name = packet.kind === "like" || packet.kind === "save" ? packet.body : actions[packet.kind];
+  return `<article><h2>Review · ${html(name)}</h2><p>${html(packet.target)} · ${html(packet.subject ?? "")}</p>
     <p class="copy">${html(packet.body)}</p>
     ${amount ? `<p class="warn">Fixture wallet · ${amount} USD cents · No money will move.</p>` : ""}
-    <div class="row">${form(site, "commit", amount ? "Pay with test balance" : actions[packet.kind], amount ? "labCharge" : "labCommit", key)}
+    <div class="row">${form(site, "commit", amount ? "Pay with test balance" : name, amount ? "labCharge" : "labCommit", key)}
     ${amount ? form(site, "decline", "Simulate decline", "labCharge", key) : ""}
     ${form(site, "cancel", "Cancel", "labCommit", key)}</div></article>`;
 }

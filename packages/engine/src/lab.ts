@@ -9,7 +9,9 @@ import {
   accessPage, charged, composePage, directory, documentPage, feedPage, inboxPage,
   landingPage, launchCompose, paid, resultPage, reviewPage, workspacePage,
 } from "./lab-pages.ts";
+import { detailPath, reaction, selected } from "./lab-feed.ts";
 import { goalFor, launchCopy } from "./lab-launch.ts";
+import { reportPage, reportScript } from "./lab-report.ts";
 import { startLabServices, type Entry, type LabServices, type Packet, type Result } from "./lab-services.ts";
 import { requireThat } from "./ledger.ts";
 
@@ -46,10 +48,10 @@ function fixtureSession(req: IncomingMessage, res: ServerResponse, site: Site, s
   return { access, rotate };
 }
 
-function send(res: ServerResponse, body: string, status = 200) {
+function send(res: ServerResponse, body: string, status = 200, script?: string) {
   res.writeHead(status, {
     "content-type": "text/html; charset=utf-8", "cache-control": "no-store",
-    "content-security-policy": "default-src 'none'; style-src 'unsafe-inline'; img-src data:; media-src data:; form-action 'self'; base-uri 'none'; frame-ancestors 'none'",
+    "content-security-policy": (script ? "script-src '" + script + "'; " : "") + "default-src 'none'; style-src 'unsafe-inline'; img-src data:; media-src data:; form-action 'self'; base-uri 'none'; frame-ancestors 'none'",
     "referrer-policy": "same-origin", "x-content-type-options": "nosniff",
   });
   res.end(body);
@@ -87,7 +89,7 @@ function destination(site: Site, kind: Operation) {
 }
 
 function targetFor(site: Site, state: State, kind: Operation, target: string) {
-  if (kind === "match" || kind === "comment") {
+  if (kind === "match" || kind === "comment" || kind === "like" || kind === "save") {
     check(state.articles?.some(row => row.id === target));
     return;
   }
@@ -123,6 +125,7 @@ function readPacket(site: Site, state: State, kind: Operation, data: URLSearchPa
   const amountCents = Number(amount);
   const scenario = scenarios.find(name => name === (data.get("scenario") ?? "silent"));
   check(body && body.length <= 5000 && !body.includes("\0") && (!title || (subject && subject.length <= 100 && !/[\p{Cc}]/u.test(subject))));
+  if (kind === "like" || kind === "save") check(body === reaction(state.entries, target, kind));
   check(!payment || (amount && /^[1-9]\d{0,5}$/.test(amount) && amountCents <= 100000));
   check(scenario && scenario !== "takeover" && (!payment || scenario === "silent" || scenario === "timeout"));
   return { id: randomUUID(), productId: "lab", accountId: site.id, channel: site.id, kind, body, target, scenario,
@@ -130,6 +133,7 @@ function readPacket(site: Site, state: State, kind: Operation, data: URLSearchPa
 }
 
 function blocked(state: State, packet: Packet) {
+  if (packet.kind === "like" || packet.kind === "save") return packet.body !== reaction(state.entries, packet.target, packet.kind);
   return (["message", "reply", "draft"].includes(packet.kind) && state.stopped.has(packet.target)) ||
     Boolean(packet.comment && (!packet.comment.canReply || packet.comment.suppressed));
 }
@@ -142,6 +146,10 @@ async function commit(site: Site, state: State, access: Access, services: LabSer
   delete access.review;
   const entry: Entry = { packet, result: { state: "uncertain", text: "Awaiting acknowledgement" }, refunded: false };
   state.entries.unshift(entry);
+  if (packet.kind === "like" || packet.kind === "save") {
+    entry.result = { state: "confirmed", text: packet.body + " · local feed only", receipt: "fixture-" + key };
+    return;
+  }
   if (declined) {
     entry.result = { state: "rejected", text: "Payment declined" };
     return;
@@ -223,16 +231,29 @@ async function view(site: Site, state: State, access: Access, route: string, que
   }
   state.articles ??= await services.articles(site);
   if (route.startsWith("compose/")) {
-    const kind = site.operations.find(name => route === "compose/" + name && name !== "research");
+    const kind = site.operations.find(name => route === "compose/" + name && !["research", "like", "save"].includes(name));
     check(kind && (query.size === 0 || (query.size === 1 && query.has("target"))));
     const target = query.get("target") ?? destination(site, kind);
     targetFor(site, state, kind, target);
     return composePage(site, kind, target);
   }
+  if (route === "saved" && site.operations.includes("save")) {
+    return feedPage(site, state.articles.filter(item => selected(entries, item.id, "save")), entries, "", false);
+  }
+  if (route.startsWith("profile/") && site.operations.includes("like")) {
+    const posts = state.articles.filter(item => "profile/" + encodeURIComponent(item.info?.byline ?? item.author) === route);
+    check(posts.length && query.size === 0);
+    return feedPage(site, posts, entries, "", false);
+  }
+  if (route === "watch" && site.id === "youtube") {
+    const video = state.articles.find(item => item.slug === query.get("v"));
+    check(video && query.size === 1);
+    return feedPage(site, [video], entries, "", true);
+  }
   const search = query.get("q") ?? "";
   check(search.length <= 100 && (query.size === 0 || (query.size === 1 && query.has("q"))));
   const articles = state.articles.filter(item => route === site.home ||
-    (site.id === "instagram" ? "p/" : site.id === "youtube" ? "watch/" : "posts/") + encodeURIComponent(item.slug) === route);
+    detailPath(site, item) === route);
   check(articles.length);
   return feedPage(site, articles, entries, search, route !== site.home);
 }
@@ -245,6 +266,7 @@ async function serve(req: IncomingMessage, res: ServerResponse, services: LabSer
   const url = new URL(req.url, origin);
   check(url.origin === origin && url.pathname + url.search === req.url);
   if (req.method === "GET" && req.url === "/") return send(res, directory());
+  if (req.method === "GET" && req.url === "/coverage") return send(res, reportPage(), 200, reportScript);
   if (req.method === "GET" && req.url === "/health") {
     res.writeHead(200, { "content-type": "application/json" });
     return res.end('{"service":"lab","synthetic":true}');
@@ -280,6 +302,7 @@ async function serve(req: IncomingMessage, res: ServerResponse, services: LabSer
       const kind = site.operations.find(name => route === "review/" + name && name !== "research");
       check(kind);
       const packet = readPacket(site, state, kind, data);
+      if (blocked(state, packet) && (kind === "like" || kind === "save")) return send(res, documentPage("Changed", '<h1 role="alert">Review the current reaction</h1>'), 409);
       if (blocked(state, packet)) return send(res, documentPage("Stopped", '<h1 role="alert">Recipient unsubscribed</h1>'), 403);
       access.review = packet;
       return redirect(res, site, "review");

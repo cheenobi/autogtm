@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { chmodSync, copyFileSync, mkdtempSync, rmSync, symlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { coverage, launches } from "./coverage.mjs";
+import { coverage, launches } from "../packages/engine/src/lab-coverage.ts";
 import { Workspace } from "../packages/engine/src/engine.ts";
 import { work } from "../packages/engine/src/worker.ts";
 

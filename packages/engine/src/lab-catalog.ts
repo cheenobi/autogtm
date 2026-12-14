@@ -14,6 +14,7 @@ export const outcomeActions = {
 export type Goal = keyof typeof outcomeActions;
 export const actions = {
   ...outcomeActions,
+  like: "Like", save: "Save",
   post: "Publish post", reel: "Share Reel", comment: "Post comment", message: "Send message",
   reply: "Send reply", draft: "Save draft", submit: "Submit for review", ad: "Place test ad",
   record: "Save record", generate: "Generate preview", match: "Match person", research: "Search",
@@ -26,6 +27,10 @@ export type Site = {
 const words = S.NonEmptyString;
 const feed = S.Struct({
   id: words, slug: words, author: words, title: words, body: words, image: words, comments: S.Array(words),
+  info: S.optionalKey(S.Struct({
+    byline: words, age: words, likes: S.Int, shares: S.optionalKey(S.Int), location: S.optionalKey(words),
+    duration: S.optionalKey(words), views: S.optionalKey(words), category: S.optionalKey(words),
+  })),
 });
 export type Article = typeof feed.Type;
 function load<T>(name: string, schema: S.Decoder<T>) {
@@ -64,6 +69,7 @@ function add(section: string, id: string, home: string, prompt: string, ...opera
     ["greenhouse", "Greenhouse"], ["lever", "Lever"], ["ashby", "Ashby"], ["apollo", "Apollo"],
   ]).get(id);
   requireThat(label && !sites.has(id) && operations.length > 0, "Unexpected lab surface " + id);
+  if (grace.has(id)) operations.push("like", "save");
   sites.set(id, { id, label, home, prompt, section, operations,
     title: brief?.title ?? prompt, deliverables: brief?.deliverables ?? [], metrics: brief?.metrics ?? [] });
 }

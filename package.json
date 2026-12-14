@@ -15,6 +15,7 @@
     "gtm": "node packages/engine/src/main.ts",
     "qa:offline": "node emulators/offline.mjs",
     "qa:sites": "node emulators/lab.mjs",
+    "qa:report": "node emulators/report.mjs",
     "qa:plan": "node emulators/coverage.mjs",
     "qa:contracts": "node emulators/contracts.mjs",
     "qa:workers": "node emulators/workers.mjs",
