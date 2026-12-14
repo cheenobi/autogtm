@@ -93,14 +93,14 @@ async function visit(run: (page: Page) => Promise<void>, javaScriptEnabled = fal
   }
 }
 
-async function activate(control: Locator, action: string) {
+async function activate(control: Locator, action: string, timeout?: number) {
   expect(await control.getAttribute("data-story")).toBe(story);
   expect(await control.getAttribute("data-quint")).toBe(action);
-  await control.click();
+  await control.click(timeout === undefined ? {} : { timeout });
 }
 
-function press(page: Page, name: string, action = "labCommit") {
-  return activate(page.getByRole("button", { name, exact: true }), action);
+function press(page: Page, name: string, action = "labCommit", timeout?: number) {
+  return activate(page.getByRole("button", { name, exact: true }), action, timeout);
 }
 
 function follow(page: Page, name: string, action = "labCommit") {
@@ -220,6 +220,15 @@ test("the standalone prototype previews account, review and checkout", async () 
     expect(await page.getByRole("region", { name: "Offline reference" }).innerText()).toContain("Enterprise Edition");
     await follow(page, "Return to workspace");
     expect(new URL(page.url()).hash).toBe("#workspace-preview");
+    await activate(page.getByText("Preview conversations", { exact: true }), "labCommit");
+    const conversations = page.locator("#conversation-preview");
+    for (const [name, target] of [["People", "#preview-people"], ["Maya Ortiz", "#preview-message"], ["Messaging", "#preview-message"]]) {
+      await activate(conversations.getByRole("link", { name, exact: true }), "labCommit");
+      expect(new URL(page.url()).hash).toBe(target);
+    }
+    await activate(conversations.getByRole("button", { name: "Send Message" }), "labCommit");
+    expect(await page.locator("#preview-review").isVisible()).toBe(true);
+    expect(await page.locator("#preview-review").innerText()).toContain("Review the exact local message");
     await activate(page.getByText("Open Grace layout", { exact: true }), "labCommit");
     const toolbar = page.getByRole("navigation", { name: "Grace fixture" });
     await activate(toolbar.getByRole("link", { name: "Feed" }), "labCommit");
@@ -296,7 +305,9 @@ test.each(workspaces)("walks the %s surface and checks stored effects after a re
       await press(page, "Review fixture");
       if (media) expect(await page.locator("figure").getAttribute("data-digest")).toBe(hash);
       const charge = name === "Place test ad" || id === "newswire";
-      await press(page, charge ? "Pay with test balance" : name === "Comment" ? "Post comment" : name, charge ? "labCharge" : "labCommit");
+      const encode = id === "video" && name === "Generate preview";
+      await press(page, charge ? "Pay with test balance" : name === "Comment" ? "Post comment" : name,
+        charge ? "labCharge" : "labCommit", encode ? 60_000 : undefined);
       const status = page.locator("article[data-state]");
       if (name === "Publish post" && ["youtube", "tiktok"].includes(id)) {
         expect(await status.getAttribute("data-state")).toBe("pending");
@@ -1200,5 +1211,161 @@ test.each(feeds)("uses signed-in Grace %s layouts and shares approved changes wi
       await enter(page, id);
       await page.goto(detail);
       expect(await page.locator(".qa-response").last().innerText()).toContain(text);
+    });
+  });
+
+const conversationSites = [
+  ["linkedin", "Open professional network", "People", "Messaging", "Professional feed"],
+  ["x", "Open X search", "Builders", "Messaging", "X Search & Builders"],
+  ["github", "Open repository discussions", "Contributors", "Notifications", "studio / alpha · Discussions"],
+  ["discord", "Open build room", "Members", "Direct Messages", "Alpha · #build-room"],
+] as const;
+
+test.each(conversationSites)("keeps %s conversations consistent with reviewed posts, the inbox and suppression", { timeout: 120000 },
+  async (id, entry, people, mail, feed) => {
+    await visit(async page => {
+      await enter(page, id);
+      await follow(page, entry);
+      const home = page.url();
+      const path = "/" + id + "/web/" + id + "/";
+      const view = page.locator(".thread-view");
+      const nav = view.getByRole("navigation", { name: "Channel views" });
+      const checkForm = async (control: Locator) => {
+        expect(await control.getAttribute("data-story")).toBe(story);
+        expect(await control.getAttribute("data-quint")).toBe("labCommit");
+        return control;
+      };
+      const tab = (name: string) => activate(nav.getByRole("link", { name, exact: true }), "labCommit");
+      const checkWidth = async () => {
+        expect(await view.getAttribute("data-channel")).toBe(id);
+        for (const [width, height] of [[360, 780], [1280, 820]]) {
+          await page.setViewportSize({ width, height });
+          expect(await page.locator("body").evaluate(el => el.scrollWidth <= innerWidth + 1), page.url()).toBe(true);
+        }
+      };
+      expect(home.startsWith(lab.origin + path)).toBe(true);
+      await checkWidth();
+      const search = await checkForm(view.getByRole("searchbox"));
+      await search.fill("no-match-campaign-54");
+      await press(page, "Search");
+      expect(await view.innerText()).toContain("No results");
+      await tab(feed);
+      if (id === "discord") {
+        expect(await view.getByRole("log", { name: "Build room messages" }).innerText()).toContain("reproduce the build");
+        await follow(page, "Open Maya’s conversation");
+        expect(await view.getByRole("log").innerText()).toContain("workshop time");
+        await tab(feed);
+      } else {
+        const draft = "Reviewed build notes for " + id + ".";
+        const form = await checkForm(view.getByRole("form", { name: "Compose post" }));
+        await (await checkForm(form.getByRole("textbox"))).fill(draft);
+        await press(page, id === "github" ? "Start discussion" : "Post");
+        expect(await page.locator("p.copy").innerText()).toBe(draft);
+        await press(page, "Cancel");
+        await page.goto(home);
+        const post = view.locator("[data-post-id]").filter({ hasText: draft });
+        expect(await post.count()).toBe(0);
+        await form.getByRole("textbox").fill(draft);
+        await press(page, id === "github" ? "Start discussion" : "Post");
+        await press(page, "Publish post");
+        expect(await page.locator("article[data-state]").getAttribute("data-state")).toBe("confirmed");
+        await page.goto(home);
+        expect(await post.count()).toBe(1);
+        const key = await post.getAttribute("data-post-id");
+        await activate(post.getByRole("link", { name: "Studio update" }), "labCommit");
+        expect(new URL(page.url()).pathname).toBe(path + "post/" + key);
+        const thread = page.url();
+        const body = "Thanks for sharing. Can you verify <b>this build</b>?";
+        const response = view.getByRole("form", { name: "Reply to post" });
+        await (await checkForm(response.getByRole("textbox"))).fill(body);
+        await press(page, id === "x" ? "Reply" : "Comment");
+        expect(await page.locator("p.copy").innerText()).toBe(body);
+        await press(page, "Post comment");
+        await page.goto(thread);
+        await page.reload();
+        expect(await view.locator("[data-comment-id] p").innerText()).toBe(body);
+        expect(await view.locator("[data-comment-id] b").count()).toBe(0);
+        await checkWidth();
+        await follow(page, "Home");
+        expect(await page.getByRole("article").filter({ hasText: draft }).count()).toBe(1);
+        await page.goto(thread);
+        if (id === "github") {
+          await follow(page, "Edit discussion");
+          await page.locator("textarea[name=body]").fill("Updated build notes.");
+          await press(page, "Review fixture");
+          await press(page, "Save changes");
+          await page.goto(thread);
+          expect(await view.innerText()).toContain("Updated build notes.");
+          expect(await view.locator("[data-comment-id] p").innerText()).toBe(body);
+          await follow(page, "Archive discussion");
+          await (await checkForm(page.getByLabel("Reason for archive"))).fill("This build was superseded.");
+          await press(page, "Review fixture");
+          await press(page, "Archive item");
+          expect((await page.goto(thread))?.status()).toBe(400);
+          await page.goto(home);
+          expect(await view.innerText()).not.toContain("Updated build notes.");
+        }
+      }
+      await tab(people);
+      const directory = page.url();
+      const rows = view.locator("article[data-citizen-id]");
+      expect(await rows.count()).toBe(3);
+      await (await checkForm(view.getByRole("combobox", { name: "City", exact: true }))).selectOption("Queens");
+      await press(page, "Search People");
+      expect(await rows.count()).toBe(1);
+      await follow(page, "Morgan Avery");
+      expect(await view.innerText()).toContain("No direct message requested");
+      expect(await view.getByRole("form").count()).toBe(0);
+      await tab(people);
+      await (await checkForm(view.getByRole("searchbox", { name: "Keywords" }))).fill("Maya");
+      await press(page, "Search People");
+      expect(await rows.count()).toBe(1);
+      await follow(page, "Maya Ortiz");
+      expect(await view.locator("article").getAttribute("data-profile-handle")).toBe("maya_ortiz");
+      const message = "The local " + id + " workshop starts at 10.";
+      await (await checkForm(view.getByRole("textbox"))).fill(message);
+      const send = id === "github" ? "Review reply" : id === "x" ? "Send DM" : "Send Message";
+      const final = id === "github" ? "Send reply" : "Send message";
+      await press(page, send);
+      expect(await page.locator("article").innerText()).toContain("maya@example.test");
+      expect(await page.locator("p.copy").innerText()).toBe(message);
+      await press(page, final);
+      expect(await page.locator("article[data-state]").getAttribute("data-state")).toBe("confirmed");
+      await page.goto(home);
+      await tab(mail);
+      const inbox = page.url();
+      await page.reload();
+      expect(await view.getByRole("log").getByText(message, { exact: true }).count()).toBe(1);
+      await checkWidth();
+      if (id !== "github") {
+        const compose = view.getByRole("form", { name: id === "x" ? "Send DM" : "Compose message" });
+        const request = (handle: string) => page.request.post(inbox, {
+          headers: { origin: lab.origin }, maxRedirects: 0, form: { toHandle: handle, text: message, scenario: "positive" },
+        });
+        expect((await request("morgan_avery")).status()).toBe(400);
+        expect((await request("wrong@example.test")).status()).toBe(400);
+        if (id !== "discord") {
+          const handle = await checkForm(compose.locator("input[name=toHandle]"));
+          expect(await handle.inputValue()).toBe("maya_ortiz");
+        }
+        await (await checkForm(compose.getByLabel("Message", { exact: true }))).fill("One update for this request.");
+        await (await checkForm(compose.getByRole("combobox", { name: "Fixture response" }))).selectOption("stop");
+        await press(page, send);
+        await press(page, final);
+        await page.goto(inbox);
+        expect(await view.getByRole("status").innerText()).toContain("opted out");
+        expect(await compose.count()).toBe(0);
+        expect((await request("maya_ortiz")).status()).toBe(403);
+        await follow(page, "Inbox");
+        expect(await page.getByRole("link", { name: "Reply to Maya" }).count()).toBe(0);
+      }
+      for (const suffix of ["?q=a&q=b", "?city=Unknown", "?go=elsewhere"]) {
+        expect((await page.goto(directory + suffix))?.status()).toBe(400);
+      }
+      await page.goto(home);
+      await press(page, "Sign out", "labAccess");
+      await page.goto(inbox);
+      expect(await page.locator("h1").innerText()).toBe("Sign in to the lab");
+      expect(await page.locator("[data-dm-id]").count()).toBe(0);
     });
   });

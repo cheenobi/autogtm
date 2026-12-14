@@ -7,6 +7,7 @@ import { distributionPlan } from "./distribution-check.ts";
 import { experimentPlan, experimentSample } from "./experiment.ts";
 import { interfaces } from "./interfaces.ts";
 import { sites, grace, landings, launchSites, publicElements, referenceFor, type Site } from "./lab-catalog.ts";
+import { conversationRoutes } from "../../../emulators/.shared/gtm/web/lab-conversations.ts";
 import { graceDetails } from "./lab-grace-pages.ts";
 import { sourceDetails } from "../../../emulators/.shared/gtm/web/lab-reference.ts";
 import { launchFixture } from "./launch-demo.ts";
@@ -160,7 +161,7 @@ export function coverage(products: readonly (typeof input.Type)[] = launches) {
       local: "/" + site.id + "/" + site.home, operations: site.operations, assignments,
       assignment: site.title, deliverables: site.deliverables, metrics: site.metrics,
       role: output[site.id]?.role, work: output[site.id]?.work, hold: output[site.id]?.hold, api,
-      publicReference: referenceFor(site),
+      publicReference: referenceFor(site), conversation: conversationRoutes(site),
       graceArticles: grace.get(site.id)?.length ?? 0, graceLayout: graceDetails(site.id), exchanges: exchanges.length,
       responseEvidence: api.includes("boards") ? "anonymous GET shape" : "synthetic",
       liveWebsiteVerified: false,

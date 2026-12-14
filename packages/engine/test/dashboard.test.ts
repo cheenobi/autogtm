@@ -464,7 +464,11 @@ test.each(["rendered", "prototype"])("%s dashboard stays readable and navigable 
           ["Channels", "Meta Ads"], ["Video", "Studio tour"], ["Pipeline", prototype ? "Confirm pilot scope" : "Review milestone"],
           ["Tasks", "Check ad placements"], ["Accounts", "paid-social"], ["Actions", "Uncertain"],
         ]) {
-          await page.getByRole("link", { name, exact: true }).click();
+          await page.evaluate(() => window.scrollTo({ top: 0, behavior: "instant" }));
+          const destination = page.getByRole("navigation", { name: "Dashboard sections" })
+            .getByRole("link", { name, exact: true });
+          expect(await destination.isVisible()).toBe(true);
+          await destination.click();
           await page.waitForURL(url + "#" + name.toLowerCase());
           const section = main.locator(":target");
           expect(await section.getByText(content).isVisible()).toBe(true);
