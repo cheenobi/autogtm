@@ -107,6 +107,102 @@ pure def lawNoImplicitRead(paused: bool): bool =
   not(mayInspect(true, false, paused))
 ```
 
+### Recheck every public request and retire redirected sources
+
+Check the product pause, workspace lockdown, explicit read intent and
+starting brief before each public lookup, after resolution and before
+every HTTPS request, including same-origin redirect hops. Recheck before
+inspecting the result and committing the batch or returning a discovery
+report. A stop ends the batch without saving partial results. An ordinary
+page failure remains an unavailable observation and does not stop an
+otherwise permitted batch. Reject malformed or sensitive inputs before any
+lookup. In a cycle, an invalid target holds the entire page step and
+prevents the subsequent publication. A replay keeps that same result.
+If another batch updated any of the same source records since this
+one started, discard this batch before writing. Use ledger event order to
+detect conflicts even when both readings have the same timestamp. Keep
+one vetted address per redirect chain, verified HTTPS and the existing
+redirect bounds and offline isolation.
+
+Retain one dated capture per page read. Record the normalized requested
+URL, the URLs followed from and the last HTTPS URL attempted, if any.
+Never record a refused redirect target. A redirected URL, including an
+intermediate hop, loses its own current evidence. Only the last attempted
+URL can supply new facts. A failed lookup blocks the requested source.
+A failure after a redirect also blocks the attempted destination. Do not
+transfer claims, dates or capture origins between URLs. Keep earlier
+captures intact and current redirect markers out of capture history.
+A later direct observation can verify a source again. Supplied documents
+retain their separate origin and cannot revive a live page.
+
+The private research review remains available during a stop. Show each
+source's current claims, capture provenance and additions and removals
+against the preceding observation of the same URL and origin. A changed
+claim is a removal and an addition. A redirect removes support at the old
+URL. If the destination could not be inspected, label its previous claims
+unverified. For the selected research sources, flag unsupported report
+citations and count each open campaign draft or approval with stale source
+work once. Withhold query strings, sensitive paths and sensitive claim
+text. Keep a digest to distinguish sources.
+Separate operating holds from evidence holds. Review creates no observation,
+outreach, approval or external request.
+
+```quint
+pure def researchPermitted(publicRead: bool, requested: bool, operating: bool, stable: bool): bool =
+  stable and mayInspect(publicRead, requested, not(operating))
+
+pure def lawResearchStop(publicRead: bool, requested: bool, stable: bool): bool =
+  not(researchPermitted(publicRead, requested, false, stable))
+
+pure def lawResearchScope(operating: bool, requested: bool, stable: bool): bool =
+  researchPermitted(true, requested, operating, stable) implies
+    (requested and operating and stable)
+
+pure def researchCommit(permitted: bool, unchanged: bool): bool =
+  permitted and unchanged
+
+pure def lawResearchNoStaleWrite(permitted: bool): bool =
+  not(researchCommit(permitted, false))
+
+pure def researchSuperseded(page: bool, visited: str, destination: str): bool =
+  page and visited != "" and destination != "" and visited != destination
+
+pure def lawResearchKeepsDestination(page: bool, url: str): bool =
+  not(researchSuperseded(page, url, url))
+
+pure def lawResearchRetiresRedirect(visited: str, destination: str): bool =
+  (visited != "" and destination != "" and visited != destination) implies
+    researchSuperseded(true, visited, destination)
+
+pure def lawDocumentCannotRetirePage(visited: str, destination: str): bool =
+  not(researchSuperseded(false, visited, destination))
+
+pure def researchClaimChange(prior: bool, observed: bool, available: bool, redirected: bool): str =
+  if (prior and not(observed)) (if (available or redirected) "removed" else "unverified")
+  else if (not(prior) and observed) "added"
+  else "unchanged"
+
+pure def lawResearchFailureDoesNotProveRemoval(prior: bool): bool =
+  researchClaimChange(prior, false, false, false) != "removed"
+
+pure def lawResearchRedirectRemovesSupport(available: bool): bool =
+  researchClaimChange(true, false, available, true) == "removed"
+
+pure def researchDraftAffected(phase: str, related: bool, stillCurrent: bool): bool =
+  (phase == "Draft" or phase == "Approved") and related and not(stillCurrent)
+
+pure def lawResearchDraftNeedsStaleWork(phase: str, related: bool, stillCurrent: bool): bool =
+  researchDraftAffected(phase, related, stillCurrent) implies
+    (related and not(stillCurrent) and (phase == "Draft" or phase == "Approved"))
+
+pure def researchReviewBlocked(verified: bool, unsupported: bool, affected: int): bool =
+  not(verified) or unsupported or affected > 0
+
+pure def lawResearchReviewFlagsHolds(verified: bool, unsupported: bool, affected: int): bool =
+  not(researchReviewBlocked(verified, unsupported, affected)) implies
+    (verified and not(unsupported) and affected <= 0)
+```
+
 ### Compare observed answers and search results under the same conditions
 
 Record immutable query text, topic, engine, language, location and target
@@ -559,6 +655,107 @@ pure def lawWithdrawnOfferCannotDraft(reviewed: bool, now: int, expires: int, co
   not(assistantMayPrepare(false, reviewed, now, expires, count))
 ```
 
+### Review one redacted campaign proposal with ChatGPT
+
+An operator can request advice on one current campaign preview with one
+to twenty-five eligible recipients. This is optional. Keep the existing
+research tasks, draft offers and delivery permissions separate. A review
+cannot complete an agent task or authorize a draft, approval, release,
+purchase, evidence change or contact edit.
+
+Select ordered excerpts from the unrendered channel template, a purpose
+and exact cited claims. Require current support for each HTTPS claim and
+the exact sharing attestation for its source, date and wording. Show only
+the channel, purpose, excerpts with unfilled placeholders and dated
+claims. Omit subjects, people, routes, credentials, private records,
+identifiers and URLs.
+Require the operator to inspect this exact projection for private material
+and confirm it separately before a session may read it.
+
+Seal the preview, operator, assistant identity, original task revision,
+account, projection and consent versions together. Recheck the seal and
+campaign eligibility before sharing, disclosure and submission. A stop,
+withdrawal, changed consent, changed proposal or expired window blocks
+access. End access within one hour of preview on both clocks and by the
+next workspace UTC day. Use a dedicated local stream or a pinned HTTP
+identity with only the exact product and review scope. Give the first
+reader exclusive use of the packet. Accept at most one response, on that
+session, quoting only the reviewed material. Discard the private selection
+on withdrawal or completion. Remove unfinished selections at the next
+cleanup after expiry or when a contact in that segment is forgotten.
+
+Keep objections, unsupported claims, proposed edits and a verification
+checklist privately beside the exact original excerpts. Withhold personal
+details in returned advice locally without revealing whether a name or
+account is known. Treat advice as untrusted and pending human review.
+An operator who adopts a suggestion must review a fresh proposal and
+independently approve each exact action.
+
+```quint
+pure def chatReviewClaim(exact: bool, note: str, attested: int, now: int): bool =
+  exact and note == "Share claim with assistant" and attested <= now
+
+pure def chatReviewProposal(active: bool, exact: bool, eligible: int, cited: bool, shared: bool, redacted: bool): bool =
+  active and exact and eligible > 0 and eligible <= 25 and cited and shared and redacted
+
+pure def chatReviewWindow(start: int, now: int, midnight: int, wallStart: int, wallNow: int): bool =
+  now >= start and now < start + 3600000 and now < midnight
+    and wallNow >= wallStart and wallNow < wallStart + 3600000
+
+pure def chatReviewRetire(pending: bool, withinWindow: bool, forgottenSegment: bool): bool =
+  pending and (not(withinWindow) or forgottenSegment)
+
+pure def chatReviewShare(stillCurrent: bool, confirmed: bool, sealed: bool, pending: bool): bool =
+  stillCurrent and confirmed and sealed and pending
+
+pure def chatReviewAccess(stillCurrent: bool, consent: bool, sameIdentity: bool, opened: bool,
+    sameSession: bool, submitting: bool, answered: bool): bool =
+  stillCurrent and consent and sameIdentity and not(answered)
+    and (if (opened) sameSession else not(submitting))
+
+pure def chatReviewFeedback(quoted: bool, revisions: int, checks: int): bool =
+  quoted and revisions > 0 and revisions <= 6 and checks > 0 and checks <= 6
+
+pure def chatReviewStatus(stillCurrent: bool, consent: bool, opened: bool, answered: bool): str =
+  if (answered) "awaiting-operator-review"
+  else if (not(stillCurrent)) "unavailable"
+  else if (opened) "opened"
+  else if (consent) "shared"
+  else "private"
+
+pure def lawChatReviewNoImplicitSharing(exact: bool, note: str, attested: int, now: int): bool =
+  chatReviewClaim(exact, note, attested, now) implies (exact and note == "Share claim with assistant")
+
+pure def lawChatReviewNeedsConsent(active: bool, exact: bool, eligible: int, cited: bool, redacted: bool): bool =
+  not(chatReviewProposal(active, exact, eligible, cited, false, redacted))
+
+pure def lawChatReviewNoEdits(stillCurrent: bool, confirmed: bool, pending: bool): bool =
+  not(chatReviewShare(stillCurrent, confirmed, false, pending))
+
+pure def lawChatReviewForgetSelection(withinWindow: bool): bool =
+  chatReviewRetire(true, withinWindow, true)
+
+pure def lawChatReviewNoExtension(start: int, now: int, midnight: int, wallStart: int, wallNow: int): bool =
+  chatReviewWindow(start, now, midnight, wallStart, wallNow)
+    implies (now < midnight and now - start < 3600000 and wallNow - wallStart < 3600000)
+
+pure def lawChatReviewNeedsCurrentIdentity(stillCurrent: bool, consent: bool, sameIdentity: bool,
+    opened: bool, sameSession: bool, submitting: bool, answered: bool): bool =
+  chatReviewAccess(stillCurrent, consent, sameIdentity, opened, sameSession, submitting, answered)
+    implies (stillCurrent and consent and sameIdentity and not(answered))
+
+pure def lawChatReviewOnlyReader(stillCurrent: bool, consent: bool, sameIdentity: bool,
+    opened: bool, sameSession: bool, answered: bool): bool =
+  chatReviewAccess(stillCurrent, consent, sameIdentity, opened, sameSession, true, answered)
+    implies (opened and sameSession and not(answered))
+
+pure def lawChatReviewNoInventedQuote(revisions: int, checks: int): bool =
+  not(chatReviewFeedback(false, revisions, checks))
+
+pure def lawChatReviewRemainsAdvice(stillCurrent: bool, consent: bool, opened: bool): bool =
+  chatReviewStatus(stillCurrent, consent, opened, true) == "awaiting-operator-review"
+```
+
 ### Put safety and receipts first in a read-only operator queue
 
 Show only the selected product's current work. During a freeze show only
@@ -820,6 +1017,41 @@ A private browser review is available only for a single exact, outstanding super
 ```quint
 pure def handoffAvailable(d: Dispatch, exact: bool, supervised: bool, healthy: bool): bool =
   d.phase == Reserved and d.attempts == 1 and exact and supervised and healthy
+```
+
+A manual reservation records one attempt. It cannot establish that a
+person has or has not submitted the packet. The agenda distinguishes a
+live manual handoff without a recorded result from an uncertain delivery.
+Keep both blocked for independent reconciliation. On every open, show
+the original reservation time and the missing receipt. The operator
+must inspect the exact account, destination, content, provider history,
+drafts, scheduled or pending items and coordinate with other operators.
+
+Keep copying and publisher launch disabled until the sole operator checks
+for earlier activity and verifies no submission or pending item, identity,
+rights and the exact text. A possible match or an unclear result locks
+those controls for this view. Request the publisher at most once per
+view and lock copying afterwards. Recheck the actual reservation on each
+interaction. The checks are transient and never settle or renew the
+reservation. Reopening starts with all checks empty. Reconcile confirmed
+only with a matching receipt, cancelled only with verified non-delivery
+and no pending work, or uncertain while the outcome remains ambiguous.
+
+```quint
+pure def manualReservation(d: Dispatch, live: bool, manual: bool): bool =
+  live and manual and d.phase == Reserved and d.attempts == 1
+
+pure def handoffProceed(inspection: str, identityChecked: bool, rightsChecked: bool, opened: bool): bool =
+  inspection == "absent" and identityChecked and rightsChecked and not(opened)
+
+pure def lawUncertainIsNotAManualReservation(d: Dispatch, live: bool, manual: bool): bool =
+  (d.phase == Uncertain) implies not(manualReservation(d, live, manual))
+
+pure def lawHandoffNeedsFreshInspection(inspection: str, opened: bool): bool =
+  handoffProceed(inspection, true, true, opened) implies (inspection == "absent" and not(opened))
+
+pure def lawHandoffNeedsBothChecks(identityChecked: bool, rightsChecked: bool): bool =
+  handoffProceed("absent", identityChecked, rightsChecked, false) implies (identityChecked and rightsChecked)
 ```
 
 ### Product boundaries and the contact fence apply at dispatch
@@ -1293,6 +1525,87 @@ pure def lawNoExcessRefund(sold: int, refunded: int, amount: int, saleAt: int, o
   outcomeRefund(true, sold, refunded, amount, saleAt, occurred) implies refunded + amount <= sold
 ```
 
+### Measure returns and repeat purchases after reviewed signups
+
+Use the earliest dated, identified, reviewed first-party signup per
+product and identity namespace, before filtering the report. A public
+subject and an opted-in recipient are distinct units. Never join by a
+publication, view, device, alias or time alone. Exclude ambiguous signup
+ties between channels or campaigns, anonymous outcomes, manual events,
+erased actions, invalid evidence, revoked tracking and out-of-scope
+audiences. A direct recipient requires an exact measurement binding when
+the event occurred. Its observation window must fit the authorization.
+Honor later suppression or revocation. A public return or referral needs
+the separately reviewed first-party subject consent.
+
+Group registrations by UTC week or month, original campaign, signup
+channel and identity namespace. Count each later signal only within that
+campaign. Measure a return on elapsed day 7, 30 or 90, from the start
+of that day through the instant before the next. Count unique activations,
+referrers, paying customers and repeat buyers strictly after registration
+through the same exclusive end. Exclude unsettled windows from rates.
+Count purchases in USD after reviewed same-action credits by the window
+end. Require two distinct positive purchase times for a repeat buyer.
+Report later observed credits separately. Repeated purchases are evidence
+of further sales, without establishing an upgrade or recurring revenue.
+
+A reviewer can attest a complete product or billing export for one
+closed interval of one to 366 UTC days. The exact preview binds the
+product, evidence, eligible registrations, source, interval and proof.
+A conflicting or incomplete review cannot certify coverage. A late
+in-range event, backfilled signup or loss of authorization invalidates
+affected coverage. Do not stitch partial exports or extend a review
+to an unobserved day. A complete interval must include registration
+and the whole window. Billing rates require both sources.
+
+Separate pending, still open, unauthorized and mature samples. Missing
+evidence cannot establish inactivity. Distinguish observed positives,
+covered absence and unknowns. Withhold rates without a nonempty fully
+covered mature sample. Compare only against an explicit operator goal
+and minimum sample. Offer aggregate measurement or product decisions,
+never personal recommendations, automated contact or causal claims.
+
+```quint
+pure def retentionWindow(opens: int, closes: int, now: int, authorized: bool): str =
+  if (not(authorized) or opens >= closes) "outside"
+  else if (now < opens) "pending"
+  else if (now < closes) "open"
+  else "mature"
+
+pure def lawOnlyClosedRetentionWindow(opens: int, closes: int, now: int, authorized: bool): bool =
+  (retentionWindow(opens, closes, now, authorized) == "mature") implies
+    (authorized and opens < closes and closes <= now)
+
+pure def retentionCovered(begins: int, ends: int, joined: int, closes: int): bool =
+  begins <= joined and joined < closes and closes <= ends
+
+pure def lawNoPartialRetentionExport(begins: int, ends: int, joined: int, closes: int): bool =
+  (begins > joined or ends < closes) implies not(retentionCovered(begins, ends, joined, closes))
+
+pure def retentionSignal(sameCampaign: bool, joined: int, occurred: int): bool =
+  sameCampaign and joined < occurred
+
+pure def lawNoEarlyReturn(sameCampaign: bool, joined: int, occurred: int): bool =
+  occurred <= joined implies not(retentionSignal(sameCampaign, joined, occurred))
+
+pure def retentionReview(active: bool, registrations: int, gaps: int, days: int): bool =
+  active and registrations > 0 and gaps == 0 and days > 0 and days <= 366
+
+pure def lawIncompleteExportOnHold(active: bool, registrations: int, gaps: int, days: int): bool =
+  (gaps > 0) implies not(retentionReview(active, registrations, gaps, days))
+
+pure def retentionDecision(mature: int, complete: bool, enough: bool, belowGoal: bool, refunds: bool): str =
+  if (mature <= 0) "wait-for-window"
+  else if (not(complete)) "verify-coverage"
+  else if (not(enough)) "wait-for-sample"
+  else if (belowGoal) "investigate-gap"
+  else if (refunds) "review-refunds"
+  else "compare-cohorts"
+
+pure def lawNoGapClaimWithoutCoverage(mature: int, enough: bool, belowGoal: bool, refunds: bool): bool =
+  retentionDecision(mature, false, enough, belowGoal, refunds) != "investigate-gap"
+```
+
 ### Reconcile cumulative paid placement reports
 
 Use operator-reviewed dashboard rows for a confirmed distribution ad in
@@ -1332,6 +1645,73 @@ pure def lawAdOverspendVisible(spent: int, ceiling: int, overBudget: bool, ended
 
 pure def lawAdNoRegressingClicks(media: int, views: int, clicks: int, prior: int): bool =
   (clicks < prior) implies not(adReportTotals(media, 0, views, clicks, 0, 0, 0, prior))
+```
+
+### Keep browser estimates separate from paid statements
+
+A confirmed distribution ad in the browser lab has a synthetic estimate
+and a simulated receipt. Preserve that estimate for comparison. It cannot
+supply measured cost, impressions, clicks or coverage. Retain the full
+approved placement exposure until a statement establishes a higher cost.
+The first reviewed statement records its entire cumulative amount. Later
+statements add only the increase. Never blend a synthetic estimate into
+statement history or treat it as a limit on the first observation.
+
+For earlier ledgers, separate a legacy estimate only in simulation, for
+the exact distribution ad and matching browser receipt, with a confirmed
+full-budget result and a matching final provider-outcome audit entry at
+confirmation. This read leaves prior records and history untouched.
+Keep ambiguous or manually measured history on hold for reconciliation.
+
+Use ad-results for all live distribution ads, browser rehearsals and ads
+with an existing reviewed binding. A manual observation may still exercise
+a separately reconciled simulation without a browser estimate or reviewed
+history. Label it unbound and refuse any overlapping dashboard import.
+Verify the statement, exact confirmation and measurement together before
+writing the performance record. An identical replay changes nothing.
+
+```quint
+pure def browserAdEstimate(simulated: bool, placement: bool, confirmed: bool, matched: bool, audited: bool): bool =
+  simulated and placement and confirmed and matched and audited
+
+pure def adMeasurementAllowed(simulated: bool, estimated: bool, bound: bool, reviewed: bool): bool =
+  reviewed or (simulated and not(estimated) and not(bound))
+
+pure def lawNoLiveBrowserEstimate(placement: bool, confirmed: bool, matched: bool, audited: bool): bool =
+  not(browserAdEstimate(false, placement, confirmed, matched, audited))
+
+pure def lawNoManualPaidOverride(simulated: bool, estimated: bool, bound: bool): bool =
+  (estimated or bound or not(simulated)) implies not(adMeasurementAllowed(simulated, estimated, bound, false))
+```
+
+### Check the current placement before suggesting release
+
+For pending distribution actions, repeat the same read-only evidence,
+account, budget, creative, timing and authority checks used by approval
+and reservation. Compare the complete approved packet to the newly
+prepared one. An expired flight, quote or publication window stays blocked,
+even with prior approval. Any changed or unverified plan stays on hold.
+Do not expose audience, copy, authority or financial details in the agenda.
+Point to the private distribution report for the exact action.
+
+For a paid ad, provide a read-only checklist with the creative, audience
+limits, destination, currency, full payable ceiling, approval and flight.
+Require the operator to check the provider preview, delivery stop and
+charges independently. A local check, elapsed deadline, confirmation or
+billing statement cannot verify provider-side settings or a stop. These
+checks neither reserve nor operate an account.
+
+```quint
+pure def placementReadiness(timed: bool, deadline: int, nowAt: int, exact: bool): str =
+  if (timed and nowAt >= deadline) "placement-expired"
+  else if (not(exact)) "placement-held"
+  else "current"
+
+pure def lawExpiredPlacementHeld(deadline: int, nowAt: int, exact: bool): bool =
+  nowAt >= deadline implies placementReadiness(true, deadline, nowAt, exact) == "placement-expired"
+
+pure def lawChangedPlacementHeld(timed: bool, deadline: int, nowAt: int): bool =
+  placementReadiness(timed, deadline, nowAt, false) != "current"
 ```
 
 ### Keep paid placement stops and coverage gaps visible
@@ -1605,6 +1985,24 @@ pure def insightBatch(sizeOfBatch: int, publications: int, operating: bool, name
 pure def lawCreatorExportNeedsExactSelection(sizeOfBatch: int, publications: int, operating: bool, named: bool, exact: bool): bool =
   (sizeOfBatch != publications or not(operating) or not(named) or not(exact))
     implies not(insightBatch(sizeOfBatch, publications, operating, named, exact))
+```
+
+### Require provider confirmation for Page Reel insight imports
+
+List only verified provider publications as eligible Page Reel targets.
+Use the video ID bound to the exact verified receipt. Never derive a
+publication ID by dropping arbitrary receipt text. Refuse preview and
+commit explicitly for a locally attested Page Reel. No row in that batch
+may acquire a claim or write a measurement. Keep local verification distinct
+in creative reporting. This rule grants no conversion to a provider receipt.
+
+```quint
+pure def pageReelInsightImport(providerConfirmed: bool, locallyAttested: bool): bool =
+  providerConfirmed and not(locallyAttested)
+
+pure def lawPageReelLocalProofCannotImport(providerConfirmed: bool, locallyAttested: bool): bool =
+  not(pageReelInsightImport(providerConfirmed, true)) and
+  not(pageReelInsightImport(false, locallyAttested)) and pageReelInsightImport(true, false)
 ```
 
 ### Preserve video and rights when adding sound
@@ -2174,6 +2572,111 @@ pure def lawPageReelInsightDenialNeedsChallenge(challenged: bool): bool =
 
 pure def lawPageReelHealthIsNotAuthority(status: int, challenged: bool): bool =
   not(pageReelChallenge(false, status, false, challenged))
+```
+
+### Bound each Page Reel request and distinguish missing proof from conflicting identity
+
+Give each request a fresh deadline through the last response byte. Allow
+30 seconds live or five seconds on loopback. For the single binary upload,
+add one millisecond per started 64 bytes live or 1,024 bytes on loopback,
+up to the approved 16 MiB limit. Keep five seconds of the original flight
+for recording the result. If no request time remains, send nothing. Never
+extend the reservation, repeat a write or resume an interrupted upload.
+A separate read-only recovery has its own bounded reads after the existing
+recovery checks.
+
+Compare every known identifier and caption even while the Reel processes.
+A different Page, video, supplied caption or digest, changed established
+publication timestamp, different rehearsal instance or mismatched insight
+identity is a conflict. Keep that hold and any prior operator stop. Missing
+evidence, a first timestamp outside the existing window, processing, errors
+and incomplete transfer counts cannot establish an identity conflict or
+a publication. Wait for a fresh exact read. Preserve earlier durable proof.
+
+Use “same”, “different” or “missing” for each compared field. Only a local
+rehearsal may substitute a matching caption digest for absent text, and
+it must also provide the matching media digest. Live reads require the
+exact text and no rehearsal fields. Require every reported upload and
+processing phase to be complete. An absent phase is encoded as the empty
+string. A reported transfer count must be unambiguous and match the
+reviewed size. Pass bytes_transferred and bytes_transfered separately,
+using -1 only for an absent count.
+Record creation time only on an exact, explicitly published read. Neither
+a waiting read nor a conflict authorizes attestation, cancellation, another
+attempt, an insight request or a sample. Keep the existing confirmation,
+manual resolution and reservation rules.
+
+```quint
+pure def pageReelCallMs(local: bool, uploadBytes: int): int =
+  if (uploadBytes < 0 or uploadBytes > 16777216) 0
+  else if (local) 5000 + (uploadBytes + 1023) / 1024
+  else 30000 + (uploadBytes + 63) / 64
+
+pure def pageReelFlightMs(budget: int, remaining: int): int =
+  if (budget <= 0 or remaining <= 5000) 0
+  else if (budget > remaining - 5000) remaining - 5000
+  else budget
+
+pure def pageReelTransfer(upload: str, processing: str, reported: int, alternate: int, fileBytes: int): bool =
+  (upload == "" or upload == "complete") and (processing == "" or processing == "complete") and
+  ((reported == -1 and alternate == -1) or
+    (upload == "complete" and ((reported == fileBytes and alternate == -1) or
+      (reported == -1 and alternate == fileBytes))))
+
+pure def pageReelReadback(local: bool, video: str, owner: str, caption: str, copyHash: str,
+  mediaHash: str, changedTime: bool, within: bool, transfer: bool, published: bool): str =
+  if (video == "different" or owner == "different" or caption == "different" or
+      copyHash == "different" or mediaHash == "different" or changedTime) "conflict"
+  else if (video == "same" and owner == "same" and within and transfer and published and
+      ((caption == "same" and copyHash == "missing") or
+        (local and caption == "missing" and copyHash == "same")) and
+      ((local and mediaHash == "same") or (not(local) and mediaHash == "missing"))) "matched"
+  else "waiting"
+
+pure def lawPageReelBudgetsFitFlight(fileBytes: int): bool =
+  (fileBytes >= 24 and fileBytes <= 16777216) implies
+    (pageReelCallMs(false, fileBytes) > 30000 and
+      8 * pageReelCallMs(false, 0) + pageReelCallMs(false, fileBytes) + 5000 <= 600000 and
+      pageReelCallMs(true, fileBytes) > 5000 and
+      8 * pageReelCallMs(true, 0) + pageReelCallMs(true, fileBytes) + 5000 <= 600000)
+
+pure def lawPageReelCallCannotExtendFlight(budget: int, remaining: int): bool =
+  pageReelFlightMs(budget, remaining) == 0 or
+    (pageReelFlightMs(budget, remaining) > 0 and pageReelFlightMs(budget, remaining) <= budget and
+      pageReelFlightMs(budget, remaining) + 5000 <= remaining)
+
+pure def lawPageReelFlightKeepsAvailableBudget(budget: int, remaining: int): bool =
+  (budget > 0 and remaining > 5000) implies
+    (pageReelFlightMs(budget, remaining) > 0 and
+      (pageReelFlightMs(budget, remaining) == budget or pageReelFlightMs(budget, remaining) == remaining - 5000))
+
+pure def lawPageReelNoPartialTransfer(upload: str, processing: str, reported: int, alternate: int, fileBytes: int): bool =
+  pageReelTransfer(upload, processing, reported, alternate, fileBytes) implies
+    ((reported == -1 or reported == fileBytes) and (alternate == -1 or alternate == fileBytes) and
+      (reported == -1 or alternate == -1) and (upload == "" or upload == "complete") and
+      (processing == "" or processing == "complete"))
+
+pure def lawPageReelOnlyIdentityConflicts(local: bool, video: str, owner: str, caption: str, copyHash: str,
+  mediaHash: str, changedTime: bool, within: bool, transfer: bool, published: bool): bool =
+  (pageReelReadback(local, video, owner, caption, copyHash, mediaHash, changedTime, within, transfer, published) == "conflict") ==
+    (video == "different" or owner == "different" or caption == "different" or
+      copyHash == "different" or mediaHash == "different" or changedTime)
+
+pure def lawPageReelMissingCaptionWaits(local: bool, within: bool, transfer: bool, published: bool): bool =
+  pageReelReadback(local, "same", "same", "missing", "missing", "missing", false, within, transfer, published) == "waiting" and
+  pageReelReadback(true, "same", "same", "missing", "missing", "same", false, within, transfer, published) == "waiting"
+
+pure def lawPageReelMatchNeedsFullProof(local: bool, video: str, owner: str, caption: str, copyHash: str,
+  mediaHash: str, changedTime: bool, within: bool, transfer: bool, published: bool): bool =
+  (pageReelReadback(local, video, owner, caption, copyHash, mediaHash, changedTime, within, transfer, published) == "matched") implies
+    (video == "same" and owner == "same" and not(changedTime) and within and transfer and published and
+      ((caption == "same" and copyHash == "missing") or (local and caption == "missing" and copyHash == "same")) and
+      ((local and mediaHash == "same") or (not(local) and mediaHash == "missing")))
+
+pure def lawPageReelExactReadMatches(local: bool): bool =
+  pageReelReadback(false, "same", "same", "same", "missing", "missing", false, true, true, true) == "matched" and
+  pageReelReadback(true, "same", "same", "missing", "same", "same", false, true, true, true) == "matched" and
+  pageReelReadback(local, "same", "same", "different", "missing", "missing", false, true, false, false) == "conflict"
 ```
 
 ## Story: Prepare a paced campaign from sourced agent work

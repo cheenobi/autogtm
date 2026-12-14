@@ -1,11 +1,13 @@
+import { randomUUID } from "node:crypto";
 import { Schema as S } from "effect";
-import { hasEvidence, holdAccount, launchReady, mayInspect } from "../gen/engine.ts";
+import { hasEvidence, holdAccount, launchReady, researchCommit, researchPermitted, researchSuperseded } from "../gen/engine.ts";
 import { assistantCampaigns } from "./assistant-outreach.ts";
 import { attest, queue } from "./agents.ts";
 import { reviewBrief, revisionHash, verifyReferences } from "./revisions.ts";
 import { forgetCommunity } from "./conversations.ts";
 import { forgetAnalytics } from "./analytics.ts";
 import { campaign } from "./campaign.ts";
+import { chatReview, purgeReviewSelections } from "./chat-review.ts";
 import { reviewAsset } from "./assets.ts";
 import { campaignHealth, campaignOutcome, campaignOutcomeClaim } from "./spending.ts";
 import { active, enroll, invalidateDevice, lease, operator } from "./authority.ts";
@@ -13,9 +15,10 @@ import { addContact, block, canonical, isSuppressed, receive, reviewContact, sou
 import { approve, propose, reserved, settle } from "./dispatch.ts";
 import { enrichment } from "./enrichment.ts";
 import { fingerprint, Ledger, parse, requireThat } from "./ledger.ts";
-import { amount, brief, clock, collections, defaults, id, label, limits, target, text, product as productRecord, type Tables } from "./records.ts";
+import { amount, brief, clock, collections, defaults, id, label, limits, researchUrl, target, text, product as productRecord, type Tables } from "./records.ts";
 import { attribute, measure, observePerformance, snapshot } from "./report.ts";
-import { inspectHtml, inspectPages, withResearchBrowser, type PageEvidence, type ResearchBrowser } from "./research.ts";
+import { researchReview } from "./research-review.ts";
+import { inspectHtml, inspectPages, publicUrl, withResearchBrowser, type PageEvidence, type ResearchBrowser } from "./research.ts";
 import { planLaunch } from "./strategy.ts";
 import { advance, forgetQualifications, listOpportunities, qualify, stageSource } from "./opportunities.ts";
 
@@ -23,6 +26,11 @@ const key = S.Struct({ id });
 const withEvidence = S.Struct({ id, evidence: text });
 
 // spec/engine/index.md, "Story: Plan a launch from product evidence"
+// spec/engine/index.md, "Story: Research markets and search visibility"
+export function validResearchUrl(raw: string) {
+  return S.is(researchUrl)(raw) && S.is(researchUrl)(publicUrl(raw)?.href);
+}
+
 export class Workspace {
   readonly store: Ledger;
   readonly simulated: boolean;
@@ -92,35 +100,65 @@ export class Workspace {
     return enrichment(this.store, this.tables(productId), productId, this.simulated, () => this.now());
   }
 
-  purge(at: number) {
+  // spec/engine/index.md, "Story: Coordinate parallel agents"
+  purge(at: number, forgotten?: { productId: string; segment: string }) {
     for (const product of this.store.collection("workspace", "product", productRecord).list()) {
       this.apollo(product.brief.id).purge(at);
+      purgeReviewSelections(this, product.brief.id, at, forgotten?.productId === product.brief.id ? forgotten.segment : undefined);
     }
   }
 
   // spec/engine/index.md, "Story: Research markets and search visibility"
   async research(productId: string, value: unknown) {
     const tables = this.tables(productId);
-    const input = parse(S.Union([S.Struct({ intent:S.Literal("public-read"), urls: S.mutable(S.Array(label)).check(S.isMinLength(1), S.isMaxLength(20)) }),
-      S.Struct({ url: label, html: S.NonEmptyString.check(S.isMaxLength(2_000_000)) })]), value);
-    requireThat(mayInspect("urls" in input,"intent" in input && input.intent === "public-read",!active(tables,productId)), "Research paused or missing public read intent");
-    const observations = "urls" in input ? await inspectPages(input.urls, this.researchBrowser)
+    const input = parse(S.Union([S.Struct({ intent:S.Literal("public-read"), urls: S.mutable(S.Array(researchUrl)).check(S.isMinLength(1), S.isMaxLength(20)) }),
+      S.Struct({ url: researchUrl, html: S.NonEmptyString.check(S.isMaxLength(2_000_000)) })]), value);
+    const { version } = tables.products.get(productId);
+    const permitted = () => researchPermitted("urls" in input, "intent" in input && input.intent === "public-read",
+      active(tables, productId), tables.products.get(productId).version === version);
+    requireThat(permitted(), "Research paused or missing public read intent");
+    requireThat(("urls" in input ? input.urls : [input.url]).every(validResearchUrl),
+      "Expected public HTTPS research URLs");
+    const unchanged = tables.researchCheckpoint();
+    const origin = "urls" in input ? "page" : "document";
+    const observations = "urls" in input ? await inspectPages(input.urls, this.researchBrowser, permitted, () => this.now())
       : [await inspectHtml(input.url, input.html, this.researchBrowser)];
     return this.store.transaction(() => {
-      requireThat(active(tables, productId), "Research paused");
-      return observations.map(row => this.observe(tables, row, "urls" in input ? "page" : "document"));
+      const current = observations.every(row => [row.url, ...(row.redirectedFrom ?? [])]
+        .every(url => unchanged(this.researchKey(url, origin))));
+      requireThat(researchCommit(permitted(), current), "Research paused, brief changed or a newer refresh was saved");
+      return observations.map(row => this.observe(tables, row, origin));
     });
   }
 
+  private researchKey(url: string, origin: "page" | "document") {
+    return fingerprint(!this.simulated && origin === "document" ? ["document", url] : url);
+  }
+
   private observe(tables: Tables, row: PageEvidence, origin: "page" | "document") {
-    const at = this.now();
+    const at = row.at ?? this.now();
     const usable = hasEvidence(row.url, row.facts.length, !!row.error);
+    const archive = (key: string) => {
+      const prior = tables.research.find(key);
+      if (prior && !prior.supersededBy && !tables.captures.find(fingerprint(prior))) {
+        tables.captures.put(fingerprint(prior), prior, at, "previous evidence");
+      }
+    };
+    const key = this.researchKey(row.url, origin);
+    const retired = [...new Set(row.redirectedFrom)].filter(url => researchSuperseded(origin === "page", url, row.url));
+    archive(key);
+    for (const url of retired) archive(fingerprint(url));
     const entry = { ...row, at, usable, origin };
-    const key = fingerprint(!this.simulated && origin === "document" ? ["document",row.url] : row.url);
-    const prior = tables.research.find(key);
-    if (prior && !tables.captures.find(fingerprint(prior))) tables.captures.put(fingerprint(prior),prior,at,"previous evidence");
-    if (!tables.captures.find(fingerprint(entry))) tables.captures.put(fingerprint(entry),entry,at,"evidence capture");
-    return tables.research.put(key,entry,at,usable ? "evidence" : "unavailable");
+    const capture = tables.captures.find(fingerprint(entry)) ? { ...entry, captureId: randomUUID() } : entry;
+    const digest = fingerprint(capture);
+    tables.captures.put(digest, capture, at, "evidence capture");
+    for (const url of retired) {
+      tables.research.put(fingerprint(url), {
+        url, requestedUrl: row.requestedUrl ?? url, finalUrl: row.url, supersededBy: digest, origin, at, usable: false,
+        title: "", summary: "", facts: [], profiles: {}, recommendations: [], error: "Source redirected. Review the final URL separately.",
+      }, at, "source redirected");
+    }
+    return tables.research.put(key, capture, at, usable ? "evidence" : "unavailable");
   }
 
   // spec/engine/index.md, "Story: Coordinate parallel agents"
@@ -153,9 +191,12 @@ export class Workspace {
           return result;
         }
         case "brief-history": return tables.revisions.list();
+        // spec/engine/index.md, "Story: Research markets and search visibility"
+        case "research-review": return researchReview(tables, productId, value, at);
         case "research-history": {
-          const {url} = parse(S.Struct({url:label}),value);
-          return tables.captures.list().filter(entry => entry.url === url);
+          const { url } = parse(S.Struct({ url: researchUrl }), value);
+          const source = publicUrl(url)?.href ?? url;
+          return tables.captures.list().filter(entry => entry.url === source || entry.requestedUrl === source || entry.redirectedFrom?.includes(source));
         }
         case "audiences": return product.brief.audiences ?? [];
         case "plan": {
@@ -169,6 +210,9 @@ export class Workspace {
           requireThat(parse(S.Struct({ version: id }), value).version === version, "Review the current plan version first");
           return tables.products.put(productId, { ...product, version }, at, "plan reviewed");
         }
+        // spec/engine/index.md, "Story: Coordinate parallel agents"
+        // spec/engine/index.md, "Story: Prepare a paced campaign from sourced agent work"
+        case "chat-review": return chatReview(this, productId, value);
         case "assistant-offer": return assistantCampaigns(this,productId).offer(value);
         case "assistant-withdraw": return assistantCampaigns(this,productId).withdraw(value);
         case "assistant-offers": return assistantCampaigns(this,productId).list();
@@ -234,7 +278,7 @@ export class Workspace {
           forgetQualifications(tables, contactId, at);
           if (tables.permissions.find(contactId)) tables.permissions.erase(contactId,at);
           tables.contacts.erase(contactId, at);
-          this.purge(at);
+          this.purge(at, { productId, segment: contact.segment });
           return { erased: true };
         }
         // spec/engine/index.md, "Story: Qualify a job, recruiting mandate or compute deal"

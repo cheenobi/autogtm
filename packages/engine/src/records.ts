@@ -1,5 +1,7 @@
 import { pageReelStorage } from "./page-reel-store.ts";
 import { Schema as S } from "effect";
+import { browserAdEstimate } from "../gen/engine.ts";
+import { actionDigest } from "./browser-surfaces.ts";
 import { type Ledger } from "./ledger.ts";
 
 export const id = S.String.check(S.isPattern(/^[a-zA-Z0-9][a-zA-Z0-9._-]{0,99}$/));
@@ -94,10 +96,21 @@ const packet = S.Struct({ ...draft.fields, replaces:opt(replaces), community:opt
 const dispatch = S.Struct({ phase: S.Literals(["Draft", "Approved", "Reserved", "Uncertain", "Confirmed", "Cancelled"]), attempts: amount });
 export const metrics = S.Struct({ spentCents: amount, impressions: amount, clicks: amount });
 export const performance = S.Struct({ actionId:id, observed:amount, evidence:text, ...metrics.fields });
+const digest = S.String.check(S.isPattern(/^[a-f0-9]{64}$/u));
+export const adStatement = S.Struct({
+  actionId: id.check(S.isPattern(/^distribution-[a-f0-9]{64}$/u)), fingerprint: digest, receipt: digest,
+  channel: S.Literals(["meta-ads", "x-ads", "linkedin-ads", "google-ads", "tiktok-ads"]),
+  format: S.Literals(["instagram-feed", "instagram-reels", "facebook-feed", "promoted-post",
+    "single-image", "responsive-search", "non-spark-vertical"]),
+  level: S.Literal("ad"), currency: S.Literal("USD"), runRef: digest, adRef: digest, proof: digest,
+  from: amount, through: amount, observed: amount,
+  clickKind: S.Literals(["link-clicks", "clicks", "destination-clicks", "landing-page-clicks"]),
+  mediaCents: amount, otherCents: amount, impressions: amount, clicks: amount.check(S.isLessThanOrEqualTo(900_000_000_000)),
+});
 const action = S.Struct({
   packet, fingerprint: id, state: dispatch, created: amount, reviewedBy: opt(label), reservedAt: opt(amount), providerSubmittedAt: opt(amount),
   flight: opt(S.Struct({ tokenHash: id, until: amount })), erased: opt(flag), receiptHash: opt(id),
-  pendingReceipt: opt(text), receipt: opt(text), result: opt(text), metrics: opt(metrics), verifiedAt: opt(amount),
+  pendingReceipt: opt(text), receipt: opt(text), result: opt(text), metrics: opt(metrics), rehearsalEstimate: opt(metrics), verifiedAt: opt(amount),
   providerStage: opt(S.Literals(["upload","publishing","candidate"])),
   mediaAttestation: opt(S.Struct({reviewer:label,assetHash:id,at:amount})),
 });
@@ -106,8 +119,13 @@ export const replyInput = S.Struct({
   id, actionId: id, from: label, body: text, subject: opt(label), headers: opt(S.Record(S.String, S.String)),
 });
 const reply = S.Struct({ id, actionId: id, review:opt(flag), matched:opt(flag), type: S.Literals(["positive", "objection", "decline", "stop", "bounce", "delay", "away", "minor", "report", "neutral"]), human: flag, at: amount, digest: id, nextStep: label });
+// spec/engine/index.md, "Story: Research markets and search visibility"
+export const researchUrl = text.check(S.isMaxLength(2048), S.isPattern(/^[^\p{Cc}]+$/u));
+const checkpoint = S.decodeUnknownSync(S.Struct({ seq: S.Int }));
 const observation = S.Struct({
-  url: label, title: S.String, summary: S.String, facts: strings, profiles: S.Record(S.String, S.String),
+  url: researchUrl, requestedUrl: opt(researchUrl), finalUrl: opt(S.NullOr(researchUrl)),
+  redirectedFrom: opt(S.Array(researchUrl).check(S.isBetweenLength(1, 3))), supersededBy: opt(id), captureId: opt(id),
+  title: S.String, summary: S.String, facts: strings, profiles: S.Record(S.String, S.String),
   recommendations: strings, origin: opt(S.Literals(["page", "document"])), error: opt(text), at: amount, usable: flag,
 });
 
@@ -132,6 +150,35 @@ export const videoMetrics = S.Struct({
 const opportunity = S.Struct({id, motion:id, campaign:opt(id), contactId:opt(id), revision:opt(amount), provenance:opt(S.Json), milestone:opt(S.Json), ready:flag, details:S.Json, stage:id, updated:amount, cents:amount, evidence:text});
 export type Opportunity = typeof opportunity.Type;
 
+// spec/engine/index.md, "Story: Measure acquisition and guard paid distribution"
+// spec/engine/index.md, "Story: Rehearse channel actions in the browser"
+function placementActions(store: Ledger, scope: string) {
+  const rows = store.collection(scope, "action", action);
+  function read(row: Action): Action {
+    const { packet, receipt } = row;
+    if (!row.metrics || row.rehearsalEstimate || packet.kind !== "ad" || row.erased ||
+      !S.is(adStatement.fields.actionId)(packet.id) || receipt !== "sim-" + packet.channel + "-" + actionDigest(packet).slice(0, 24)) return row;
+    const entry = store.db.prepare(
+      "SELECT reason,at FROM events WHERE scope=? AND collection='action' AND key=? ORDER BY seq DESC LIMIT 1"
+    ).get(scope, packet.id);
+    const audited = entry?.reason === "simulation provider outcome" && entry.at === row.verifiedAt;
+    if (!browserAdEstimate(store.principal === "simulation", packet.productId === scope && packet.source.startsWith('{"distribution":1,'),
+      row.state.phase === "Confirmed", row.metrics.spentCents === packet.amountCents, audited)) return row;
+    const estimate = { ...row, rehearsalEstimate: row.metrics };
+    delete estimate.metrics;
+    return estimate;
+  }
+  return {
+    ...rows,
+    get: (key: string) => read(rows.get(key)),
+    find: (key: string) => {
+      const row = rows.find(key);
+      return row && read(row);
+    },
+    list: () => rows.list().map(read),
+  };
+}
+
 export function collections(store: Ledger, scope: string) {
   return {
     mode: store.collection("workspace", "mode", clock),
@@ -154,7 +201,7 @@ export function collections(store: Ledger, scope: string) {
     publishers: () => store.collection("workspace", "product", product).list().flatMap(({ brief }) =>
       store.collection(brief.id, "account", account).list()),
     contacts: store.collection(scope, "contact", contact),
-    actions: store.collection(scope, "action", action),
+    actions: placementActions(store, scope),
     actionHistory: (key: string) => actionHistory(store.db.prepare(
       "SELECT at,reason,hash FROM events WHERE scope=? AND collection='action' AND key=? ORDER BY seq"
     ).all(scope, key)),
@@ -170,9 +217,16 @@ export function collections(store: Ledger, scope: string) {
       }),
     optouts: store.collection(scope, "optout", S.Struct({ actionId:id, at:amount })),
     performance: store.collection(scope, "performance", performance),
+    adReports: store.collection(scope, "ad-report", adStatement),
     permissions: store.collection(scope, "permission", S.Struct({ contactId:id, reviewer:label, digest:id, at:amount })),
     attestations: store.collection(scope, "attestation", S.Struct({ url: text, observedOn: label, claim: text, reviewer: label, note: text, at: amount })),
+    // spec/engine/index.md, "Story: Research markets and search visibility"
     research: store.collection(scope, "research", observation),
+    researchCheckpoint() {
+      const { seq } = checkpoint(store.db.prepare("SELECT coalesce(max(seq), 0) AS seq FROM events").get());
+      const changed = store.db.prepare("SELECT 1 FROM events WHERE scope=? AND collection='research' AND key=? AND seq>? LIMIT 1");
+      return (key: string) => !changed.get(scope, key, seq);
+    },
     tasks: store.collection(scope, "task", work),
     usage: store.collection(scope, "usage", usage),
     media: store.collection(scope, "media", asset),

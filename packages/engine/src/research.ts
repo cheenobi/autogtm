@@ -10,6 +10,10 @@ import { chromium, type Browser, type BrowserContext } from "playwright";
 
 export type PageEvidence = {
   url: string;
+  requestedUrl?: string;
+  finalUrl?: string | null;
+  redirectedFrom?: string[];
+  at?: number;
   title: string;
   summary: string;
   facts: string[];
@@ -168,6 +172,7 @@ export async function readPublicFeed(value: string, permitted: () => boolean) {
   if (!url || url.href !== value || /[?#]/u.test(value)) throw new Refusal("Expected a direct public HTTPS feed.");
   const signal = AbortSignal.timeout(12_000);
   try {
+    if (!permitted()) throw new Refusal("Press research paused or brief changed");
     const address = await pin(url.hostname, signal);
     if (!permitted()) throw new Refusal("Press research paused or brief changed");
     const response = await request(url, address, signal, "application/rss+xml, application/atom+xml, application/xml, text/xml");
@@ -195,6 +200,7 @@ export async function readPublicDirectory(source: URL, permitted: () => boolean)
   const url = publicUrl(source.href);
   if (!url || url.href !== source.href || /[?#]/u.test(source.href)) throw new Refusal("Use a direct public HTTPS directory");
   const signal = AbortSignal.timeout(12_000);
+  if (!permitted()) throw new Refusal("Directory research paused or brief changed");
   const address = await pin(url.hostname, signal);
   if (!permitted()) throw new Refusal("Directory research paused or brief changed");
   const response = await request(url, address, signal);
@@ -206,17 +212,36 @@ export async function readPublicDirectory(source: URL, permitted: () => boolean)
   }
 }
 
-export async function download(source: URL) {
+// spec/engine/index.md, "Story: Freeze operations and separate product accounts"
+export class ResearchStopped extends Error {
+  constructor() { super("Research paused or brief changed"); }
+}
+
+function checkResearch(permitted: () => boolean) {
+  try {
+    if (permitted()) return;
+  } catch {
+    throw new ResearchStopped();
+  }
+  throw new ResearchStopped();
+}
+
+export async function download(source: URL, permitted: () => boolean, attempts: string[] = []) {
+  const start = publicUrl(source.href);
+  if (!start || start.href !== source.href) throw new Refusal("Expected a public HTTPS page.");
   const signal = AbortSignal.timeout(12_000);
-  const address = await pin(source.hostname, signal);
-  let url = source;
+  checkResearch(permitted);
+  const address = await pin(start.hostname, signal);
+  let url = start;
   for (let hop = 0; hop <= 3; hop++) {
+    checkResearch(permitted);
+    attempts.push(url.href);
     const response = await request(url, address, signal);
     try {
       const status = response.statusCode ?? 0;
       if ([301, 302, 303, 307, 308].includes(status)) {
         const target = publicUrl(response.headers.location ?? "", url);
-        if (target?.origin !== source.origin) throw new Refusal("Blocked unsafe or cross-origin redirect.");
+        if (target?.origin !== start.origin || target.href.length > 2048) throw new Refusal("Blocked unsafe or cross-origin redirect.");
         url = target;
         continue;
       }
@@ -532,11 +557,17 @@ function evidence(url: URL, page: Observation, header: string): PageEvidence {
   return { url: url.href, title, summary, facts, profiles: profilesFor(url, base, page.links, schema.companies), recommendations };
 }
 
-function inspect(inputs: { url: string; html?: string }[], shared?: ResearchBrowser): Promise<PageEvidence[]> {
+type Inspection = { url: string; html: string } | { url: string; permitted: () => boolean; now: () => number };
+
+function inspect(inputs: Inspection[], shared?: ResearchBrowser): Promise<PageEvidence[]> {
   return withResearchBrowser(async session => {
     const results: PageEvidence[] = [];
     for (const input of inputs) {
+      if ("permitted" in input) checkResearch(input.permitted);
+      const attempts: string[] = [];
       let source = "";
+      let at: number | undefined;
+      let result: PageEvidence;
       let failure = "Could not retrieve this page over public HTTPS.";
       try {
         const url = publicUrl(input.url);
@@ -546,7 +577,11 @@ function inspect(inputs: { url: string; html?: string }[], shared?: ResearchBrow
           throw new Refusal("Expected a public HTTPS URL without credentials, private addresses or authentication paths.");
         }
         source = url.href;
-        const page = "html" in input ? { url, html: input.html, robots: "" } : await download(url);
+        const page = "html" in input ? { url, html: input.html, robots: "" } : await download(url, input.permitted, attempts);
+        if ("permitted" in input) {
+          checkResearch(input.permitted);
+          at = input.now();
+        }
         const { html } = page;
         if (!html) throw new Refusal("Empty HTML page.");
         if (Buffer.byteLength(html) > maxBytes) throw new Refusal("HTML exceeds 2 MiB.");
@@ -555,20 +590,30 @@ function inspect(inputs: { url: string; html?: string }[], shared?: ResearchBrow
           failure = "Could not inspect the static HTML in Playwright Chromium.";
           return observe(context, html);
         });
-        results.push(evidence(page.url, observation, page.robots));
+        result = evidence(page.url, observation, page.robots);
       } catch (error) {
-        results.push({
-          url: source, title: "", summary: "", facts: [], profiles: {}, recommendations: [],
+        if (error instanceof ResearchStopped) throw error;
+        result = {
+          url: attempts.at(-1) ?? source, title: "", summary: "", facts: [], profiles: {}, recommendations: [],
           error: error instanceof Refusal ? error.message : failure,
-        });
+        };
       }
+      if ("permitted" in input) {
+        checkResearch(input.permitted);
+        result.at = at ?? input.now();
+        result.requestedUrl = source;
+        result.finalUrl = attempts.at(-1) ?? null;
+        if (attempts.length > 1) result.redirectedFrom = attempts.slice(0, -1);
+      }
+      results.push(result);
     }
     return results;
   }, shared);
 }
 
-export async function inspectPages(urls: string[], shared?: ResearchBrowser): Promise<PageEvidence[]> {
-  return inspect(urls.map(url => ({ url })), shared);
+export async function inspectPages(urls: string[], shared: ResearchBrowser | undefined, permitted: () => boolean,
+  now: () => number = Date.now): Promise<PageEvidence[]> {
+  return inspect(urls.map(url => ({ url, permitted, now })), shared);
 }
 
 export async function inspectHtml(url: string, html: string, shared?: ResearchBrowser): Promise<PageEvidence> {

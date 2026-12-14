@@ -45,7 +45,7 @@ const help = [
   "With a product ID",
   "  analytics PRODUCT [{\"operation\":\"report\"}]   analytics-serve PRODUCT @settings.json",
   '  audiences PRODUCT   plan PRODUCT {"audienceId":"contributors"}',
-  "  mail-send PRODUCT JSON    ad-results PRODUCT JSON",
+  "  mail-send PRODUCT JSON    ad-results PRODUCT JSON    retention PRODUCT [JSON]",
   "  agent-usage PRODUCT [JSON]",
   "  cycle PRODUCT JSON   prospect-import PRODUCT @examples/launch/prospect-import.json",
   "  company-scout PRODUCT @examples/launch/company-scout.json",
@@ -59,7 +59,8 @@ const help = [
   "  release-plan PRODUCT @examples/video/release.json   track-posts PRODUCT JSON",
   "  agenda PRODUCT   outcomes PRODUCT   job-watch PRODUCT @examples/motions/watch.json   experiment PRODUCT   review-handoff PRODUCT JSON",
   "  market-map PRODUCT @examples/launch/market-map.json   video-report PRODUCT   press-watch PRODUCT @examples/launch/press-feed.json",
-  "  tools   tools-http   assistant-offer   assistant-offers   assistant-withdraw   plan   replan   brief-review   brief-history   research   research-history   visibility   claim   report   work   attest   campaign-preview   campaign-draft   distribution",
+  "  tools PRODUCT [REVIEW_ID]   tools-http PRODUCT @SETTINGS   chat-review PRODUCT @SELECTION",
+  "  assistant-offer   assistant-offers   assistant-withdraw   plan   replan   brief-review   brief-history   research   research-history   research-review   visibility   claim   report   work   attest   campaign-preview   campaign-draft   distribution",
   "  community-seed   community-pull   community-inbox   community-link   community-draft   community-release",
   "  lockdown   unlock   account   challenge   resolve   lease   pause   resume   limits   advance",
   "  contact   contacts   contact-review   roster   stop   forget   apollo-search   apollo-match   apollo-profile   apollo-reconcile   credits",
@@ -183,10 +184,13 @@ async function workspaceCommand(command: string, first: string | undefined, seco
     if (command === "create") return w.create(json(first), second === undefined ? undefined : json(second));
     const key = parse(id, first);
     if (command === "tools") {
-      requireThat(!second && !out, "Start the tool server with one product ID");
+      requireThat(out === undefined, "Start the tool server with one product ID and an optional review ID");
       const { serveAssistant } = await import("./assistant-tools.ts");
-      await serveAssistant(w,key);
+      await serveAssistant(w,key,process.stdin,process.stdout,second);
       return;
+    }
+    if (command === "chat-review" && second !== undefined) {
+      requireThat(second.startsWith("@") || second === "-", "Keep review details private. Use @file or stdin.");
     }
     const value = second === undefined ? {} : json(second);
     switch (command) {
@@ -268,6 +272,11 @@ async function workspaceCommand(command: string, first: string | undefined, seco
       case "agenda": {
         const { agenda } = await import("./agenda.ts");
         return agenda(w,key,value);
+      }
+      // spec/engine/index.md, "Story: Measure acquisition and guard paid distribution"
+      case "retention": {
+        const { retention } = await import("./retention.ts");
+        return retention(w, key, value);
       }
       case "outcomes": {
         const { outcomes } = await import("./outcomes.ts");
