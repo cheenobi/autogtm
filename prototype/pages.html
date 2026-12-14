@@ -13,7 +13,7 @@ header div,.line{display:flex;justify-content:space-between;align-items:center;g
 header span{color:#d6f4bd;font-weight:700;font-size:.9rem}
 h1{font-size:clamp(1.6rem,4vw,2.1rem);letter-spacing:-.05em;margin:.3rem 0}
 p{margin:.3rem 0 .8rem}small,.sub{color:#4b6565;font-size:.9rem;overflow-wrap:anywhere}
-form{display:grid;grid-template-columns:1fr 2fr 1fr;gap:1rem;margin:1rem 0}
+form{display:grid;grid-template-columns:1fr 2fr 1fr 1fr;gap:1rem;margin:1rem 0}
 label{font-size:.86rem;letter-spacing:.02em;color:#36595a;font-weight:650;min-width:0}
 select{display:block;background:white;border:1px solid #b7caca;font:inherit;width:100%;border-radius:.6rem;padding:.7rem;margin-top:.25rem;color:#122d2f}
 :focus-visible{outline:3px solid #96613c;outline-offset:2px}
@@ -21,9 +21,11 @@ section{background:white;border:1px solid #c4d6d3;border-radius:1rem;overflow:hi
 .line{padding:.7rem 1rem;border-bottom:1px solid #c4d6d3;font:14px/1.55 ui-monospace,monospace}
 #path{overflow-wrap:anywhere;min-width:0;flex:1}#size{color:#305b5a}
 iframe,pre{margin:0;width:100%;height:61vh;min-height:22rem;border:0;display:block}
+#viewport{overflow:auto;background:#e9efed}iframe{margin:auto;background:white}
+iframe[data-size=mobile]{width:390px;height:844px}iframe[data-size=desktop]{width:1344px;height:870px}
 pre{padding:1.3rem;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;font:14px/1.6 ui-monospace,monospace;background:#142f31;color:#ecf8ef}
 [hidden]{display:none}footer{margin:.6rem 0 1rem;font:12px/1.7 ui-monospace,monospace;overflow-wrap:anywhere;color:#465e61}
-@media(max-width:760px){form{grid-template-columns:1fr 1fr;gap:.7rem}label:nth-child(2){grid-column:1/-1;grid-row:2}.line{font-size:.8rem}}
+@media(max-width:760px){form{grid-template-columns:1fr 1fr;gap:.7rem}label:nth-child(-n+2){grid-column:1/-1}.line{font-size:.8rem}}
 </style>
 </head>
 <body>
@@ -38,11 +40,14 @@ pre{padding:1.3rem;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;fon
 <label>Inspect<select id="view" data-story='spec/engine/index.md, "Story: Test the marketing plan without provider credits"' data-quint="labCommit">
 <option value="preview">Rendered page</option><option value="source">HTML response</option><option value="tags">Tags and controls</option><option value="text">Page text</option>
 </select></label>
+<label>Preview size<select id="device" data-story='spec/engine/index.md, "Story: Test the marketing plan without provider credits"' data-quint="labCommit">
+<option value="auto">Fit to window</option><option value="mobile">390 × 844</option><option value="desktop">1344 × 870</option>
+</select></label>
 </form>
 <p class="sub" id="source"></p>
 <section aria-label="Captured response">
 <div class="line"><b id="path"></b><span id="size"></span></div>
-<iframe title="Read only page" sandbox="" referrerpolicy="no-referrer"></iframe>
+<div id="viewport"><iframe title="Read only page" sandbox="" referrerpolicy="no-referrer"></iframe></div>
 <pre hidden tabindex="0"></pre>
 </section>
 <footer id="hash"></footer>
@@ -85,7 +90,13 @@ function setup({ workspaces, pages, media }) {
     $("path").textContent = row.status + " · " + row.path;
     $("hash").textContent = row.sha256 ? "SHA-256  " + row.sha256 : "Prototype";
     $("size").textContent = new TextEncoder().encode(row.html).byteLength.toLocaleString() + " bytes · " + nodes.length + " elements";
-    $("source").textContent = workspaces[row.site].source + ". Preview links, forms and scripts are disabled. HTML shows the original lab response.";
+    const workspace = workspaces[row.site];
+    const reference = workspace.reference;
+    const pageHash = dom.querySelector("[data-reference]")?.getAttribute("data-reference");
+    const capture = reference?.pages.find(view => view.sha256 === pageHash);
+    const origin = capture ? reference.evidence + " · " + reference.date + ". Local handoffs, static imagery and fallback fonts" : workspace.source;
+    $("source").textContent = origin + ". Preview links, forms and scripts are disabled. HTML shows the original lab response.";
+    $("device").disabled = mode.value !== "preview";
     preview.hidden = mode.value !== "preview";
     code.hidden = !preview.hidden;
     code.textContent = "";
@@ -97,7 +108,17 @@ function setup({ workspaces, pages, media }) {
     else if (mode.value === "tags") {
       const fields = nodes.filter(el => el.attributes.length);
       const list = fields.map(el => "<" + el.localName + [...el.attributes].map(a => " " + a.name + "=" + JSON.stringify(a.value)).join("") + ">");
-      code.textContent = [...tags].sort().map(([name,count]) => name + " × " + count).join("    ") + "\n\n" + list.join("\n");
+      let evidence = "";
+      if (capture) {
+        const observed = capture.observedTags;
+        const all = [...new Set([...Object.keys(observed),...tags.keys()])].sort().filter(key => key !== "html");
+        const changes = all.filter(key => (observed[key] || 0) !== (tags.get(key) || 0));
+        evidence = "Source → lab tag counts for " + capture.view + " · " + changes.length + " differences excluding the root element\n" +
+          changes.map(key => key + "  " + (observed[key] || 0) + " → " + (tags.get(key) || 0)).join("\n") +
+          "\nSource SHA-256  " + reference.hash + "\nSanitized markup SHA-256  " + capture.sha256 +
+          "\nCounts include local controls and inline styles. Embedded scripts and external resources were removed.\n\n";
+      }
+      code.textContent = evidence + [...tags].sort().map(([name,count]) => name + " × " + count).join("    ") + "\n\n" + list.join("\n");
     } else {
       for (const el of dom.querySelectorAll("style,script,title")) el.remove();
       code.textContent = dom.body.textContent.trim().replace(/[ \t]+/g," ");
@@ -108,7 +129,7 @@ function setup({ workspaces, pages, media }) {
     pages.forEach((row,index) => {
       if (row.site !== site.value) return;
       const doc = parse(row.html);
-      const state = doc.querySelector("[data-phase] h1, [role=alert], article[data-state] [role=status], article h2, h1");
+      const state = doc.querySelector("dialog[open] h2, section.story.active h1, section.story.active h2") ?? doc.querySelector("[data-phase] h1, [role=alert], article[data-state] [role=status], article h2, h1");
       const title = state?.textContent.trim().slice(0,60) || "";
       const path = row.path.replace(/\/[0-9a-f-]{36}$/, "");
       page.add(new Option((page.length + 1) + " · " + title + " · " + path,index));
@@ -118,6 +139,7 @@ function setup({ workspaces, pages, media }) {
   page.addEventListener("change", change);
   site.addEventListener("change", select);
   mode.addEventListener("change", change);
+  $("device").addEventListener("change", () => { preview.dataset.size = $("device").value; });
   select();
 }
 unpack().then(setup).catch(() => { $("counts").textContent = "Could not open this archive. Use a browser with gzip stream support."; });
