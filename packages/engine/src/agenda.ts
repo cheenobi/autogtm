@@ -201,8 +201,16 @@ function snapshot(w: Workspace, productId: string, query: ReturnType<typeof inpu
     const withheld = row.minor || row.banned || isSuppressed(tables, row.profiles) || excluded(tables, productId, row);
     if (withheld) restricted.add(id);
     const intro = (motion === "fundraise" || row.role === "investor") && (basis !== "intro" || !row.introduction);
+    // spec/engine/index.md, "Story: Plan a launch from product evidence"
+    const audience = brief.audiences?.find(item => item.id === row.segment);
     const authorized = basis !== "research" && !!row.permission && !intro && (scope?.expiresAt === undefined || scope.expiresAt > at) &&
-      eligiblePermission(w.simulated, tables.permissions.find(id)?.contactId === id, withheld);
+      eligiblePermission(w.simulated, tables.permissions.find(id)?.contactId === id, withheld) &&
+      (!brief.audiences || !!audience?.channels.some(channel => {
+        try {
+          checkPermission(tables, productId, row, channel, audience.campaign, at);
+          return !!targetFor(row, channel);
+        } catch { return false; }
+      }));
     const status = agendaContact(withheld, authorized, pending.has(id), !!row.nextOn);
     const next = locate("contacts", "/" + index);
     if (status === "restricted") {
@@ -224,7 +232,8 @@ function snapshot(w: Workspace, productId: string, query: ReturnType<typeof inpu
   const work = paused ? undefined : assignment(tables, productId, at, accounts, add);
   const pipeline = new Map<string, string>();
   if (!paused) {
-    if (!contacts.length && brief.channels.some(outreachTemplate)) {
+    const directPlan = brief.audiences?.some(audience => audience.channels.some(outreachTemplate)) ?? brief.channels.some(outreachTemplate);
+    if (!contacts.length && directPlan) {
       add("roster-empty", "contacts", locate("contacts", "", { command: "roster", fields: ["contacts"] }));
     }
     for (const [index, row] of listOpportunities(tables, productId, at).entries()) {

@@ -4,6 +4,7 @@ autogtm is an automatic go-to-market (GTM) engine built with [Vibestack](https:/
 
 Start with the [product overview](spec/index.md), the [campaign rules](spec/engine/index.md) and the [Vibestack documentation](https://vibestack.fun/docs). The starter web app remains a toolchain example.
 
+
 Run `pnpm dev` and open [the interactive walkthrough](http://localhost:5173/engine.html#goals) on the app's local port, or download [the standalone HTML](docs/autogtm-engine.html) to read offline.
 
 ## Start with a goal
@@ -199,6 +200,8 @@ Use `board '{"provider":"greenhouse","board":"example"}'` or the [Lever and Ashb
 
 For a repeatable watch, create a product in `job` or `recruit` mode. Run `job-watch PRODUCT @examples/motions/watch.json`. The example uses three local boards and groups roles under two employers. Refresh with `{"op":"scan","id":"engineering"}`, or inspect stored results with `{"op":"report","id":"engineering"}`. For live scans supply `intent:"public-read"` and authorized public board identifiers. A partial read retains the previous complete baseline for that board. To propose a role, pass a returned opening’s `select` object back to `job-watch`. Verify fit and sources before committing it as an opportunity. No application is submitted by scanning or selecting a role.
 
+When comparing audiences, choose the campaign for an opening. Add its `campaign` value to the returned `select` object for `job-watch` and to the top level of the `application` input for both preview and export. A single configured campaign is selected automatically. Board scans stay shared. The resulting opportunity belongs to the selected campaign and cannot be reused for another audience.
+
 For a job search, follow the [fictional applicant setup](resources/application.json) and try `application sample-seeker @examples/motions/application.json`. Select one current posting from `job-watch`, pair its requirements with your own approved evidence, and identify any gaps. Review the cover letter, experience notes and interview prompts. To export a private packet, repeat the exact selection with the returned `preview`, a `reviewer` matching the applicant and `--out packet.json`. Apply in the employer's interface and record the actual receipt separately.
 
 A role or mandate without an explicit `through` date is current only through its observation day in UTC. Inspect `validThrough` in the source review. A null value denotes no fixed end date.
@@ -277,7 +280,7 @@ Use `video-report PRODUCT` with optional `asset`, `channel` or `campaign` filter
 
 ### Decide whether to expand an experiment
 
-Start a preview with `experiment PRODUCT @examples/launch/experiment.json`. Adapt the goal, primary outcome, exposure window, exclusion rules, assignment, minimum sample and stopping threshold before collecting any results. Register the exact plan with `op:"register"`, the preview digest and reviewer. Use `op:"source"` with the experiment ID and paired sample, then verify and attest the returned claim. Call `op:"observe"` with the same ID and sample plus its preview digest. `experiment PRODUCT` shows the decision and uncertainty.
+Start a preview with `experiment PRODUCT @examples/launch/experiment.json`. When the brief defines audience experiments, set `plan.campaign` to the audience campaign ID to select the right channel plan. Adapt the goal, primary outcome, exposure window, exclusion rules, assignment, minimum sample and stopping threshold before collecting any results. Register the exact plan with `op:"register"`, the preview digest and reviewer. Use `op:"source"` with the experiment ID and paired sample, then verify and attest the returned claim. Call `op:"observe"` with the same ID and sample plus its preview digest. `experiment PRODUCT` shows the decision and uncertainty.
 
 See the [measurement rules](resources/experiment.json) for the aggregate export and assignment audit. A guardrail breach stops the experiment. Incomplete windows and unverified randomization stay on hold. An observational comparison is descriptive. No result authorizes spend. The dashboard counts decisions alongside current safety checks, receipt reviews and publishing tasks.
 
