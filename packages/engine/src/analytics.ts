@@ -23,9 +23,13 @@ const command = S.Union([
 function snippet(endpoint: string) {
   return `<script>
 (() => {
+  const blocked = () => window.autoGtmConsent !== true || navigator.globalPrivacyControl || navigator.doNotTrack === "1";
+  const installed = Symbol.for("autogtm.analytics");
+  if (blocked() || document[installed]) return;
   const view = crypto.randomUUID();
+  document[installed] = true;
   function signal(event) {
-    if (window.autoGtmConsent !== true || navigator.globalPrivacyControl || navigator.doNotTrack === "1") return;
+    if (blocked()) return;
     fetch("${endpoint}/" + event + "/" + view, {
       method: "POST", mode: "same-origin", headers: {"X-AutoGTM-Consent": "1"},
       credentials: "omit", referrerPolicy: "origin", keepalive: true
@@ -92,6 +96,8 @@ export function checkTracking(tables: Tables, packet: Action["packet"], at: numb
   const source = tables.analyticsSources.get(fingerprint(token));
   requireThat(packet.kind === "message" && packet.channel === "email" && packet.contactId && !tables.accounts.get(packet.accountId).linkFree,
   "Tracking requires opted-in email and a link-enabled account");
+  requireThat(packet.subject && !packet.parent && !packet.asset && !packet.imageUrl && !packet.videoUrl,
+    "Tracked email needs a subject and a new message without attachments");
   requireThat(!source.revoked && source.expiresAt > at && source.actionId === packet.id && source.campaign === packet.campaign &&
     source.recipientHash === measurementRecipient(tables, packet.contactId, packet.campaign, source.audience, at) &&
     source.origin === origin && source.destination === destination && (!destination || packet.body.split(/\r?\n/).includes(destination)),

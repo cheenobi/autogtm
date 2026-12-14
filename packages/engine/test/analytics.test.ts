@@ -3,9 +3,11 @@ import { randomUUID } from "node:crypto";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { chromium } from "playwright";
 import { expect, onTestFinished, test, vi } from "vitest";
 import { analyticsCommand, analyticsReport, startCollector } from "../src/analytics.ts";
 import { draftMail } from "../src/correspondence.ts";
+import { deliver } from "../src/delivery.ts";
 import { Workspace } from "../src/engine.ts";
 
 const origin = "https://studio.example";
@@ -128,9 +130,49 @@ test("same-origin web events are consented, per page, scoped, revocable and neve
   expect(documents).not.toContain(issue.evidence);
 });
 
+test("a remounted tag measures each page for the first consented campaign only", { timeout:30_000 }, async () => {
+  const { analytics, serve, report } = setup();
+  const selected = analytics(issue);
+  const other = analytics({ ...issue, campaign:"pilots" });
+  if (!("snippet" in selected && "snippet" in other)) throw new Error("Missing web tags");
+  const base = await serve();
+  const browser = await chromium.launch({ headless:true });
+  try {
+    const page = await browser.newPage({ serviceWorkers:"block", userAgent:agent });
+    await page.route("**/*", async route => {
+      const url = new URL(route.request().url());
+      if (url.href === destination) return route.fulfill({ contentType:"text/html", body:
+        other.snippet + "<script>window.autoGtmConsent = true</script>" +
+        selected.snippet + selected.snippet + other.snippet + "<button data-gtm-cta>Try it</button>" });
+      if (url.origin !== origin || !url.pathname.startsWith("/gtm/")) return route.abort();
+      return route.fulfill({ response:await route.fetch({ url:base + url.pathname }) });
+    });
+    for (const views of [1, 2]) {
+      await page.goto(destination);
+      await page.getByRole("button", { name:"Try it" }).click();
+      await page.evaluate(() => {
+        document.dispatchEvent(new Event("autogtm:conversion"));
+        Reflect.set(window, "autoGtmConsent", false);
+        document.dispatchEvent(new Event("autogtm:conversion"));
+      });
+      await page.waitForLoadState("networkidle");
+      expect(report().campaigns).toMatchObject([
+        { campaign:"walks", rawHits:views * 3, pageViews:views, ctaClicks:views, conversionSignals:views },
+        { campaign:"pilots", rawHits:0 },
+      ]);
+    }
+  } finally { await browser.close(); }
+});
+
+// spec/engine/index.md, "Story: Review one exact action before release"
 test("tracked mail stays bound to the approved bytes and counts only after a distinct delivery receipt", async () => {
-  const { prepare, run, confirm, serve, report, analytics } = setup();
+  const { w, tables, prepare, run, confirm, serve, report, analytics } = setup();
   const binding = prepare();
+  const { fingerprint } = tables.actions.get("invite");
+  for (const intent of ["handoff", "rehearse"]) {
+    await expect(deliver(w, "walk", { id:"invite", fingerprint, intent })).rejects.toThrow("mail-draft");
+    expect(tables.actions.get("invite").state.phase).toBe("Approved");
+  }
   const base = await serve();
   const url = base + new URL(binding.endpoint).pathname;
   const hit = (event:string, headers:Record<string,string> = {}) => fetch(url + "/" + event,
@@ -236,6 +278,9 @@ test("refuse unapproved destinations, reused tokens, link-free accounts, changed
   const binding = analytics(email);
   if (!("tracking" in binding)) throw new Error("Missing binding");
   const draft = { ...proposal, tracking:binding.tracking };
+  const { subject, ...noSubject } = draft;
+  expect(() => run("draft", noSubject)).toThrow("subject");
+  expect(() => run("draft", { ...noSubject, subject, imageUrl:origin + "/asset.jpg" })).toThrow("attachments");
   expect(() => run("draft", { ...draft, contactId:"other" })).toThrow("Tracking");
   expect(() => run("draft", { ...draft, id:"other" })).toThrow();
   expect(() => run("draft", { ...draft, campaign:"pilots" })).toThrow();

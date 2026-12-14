@@ -78,6 +78,47 @@ test("rejects ambiguous campaigns and prevents retroactive changes to a hypothes
   expect(revise({})).toMatchObject({ canCommit: true });
 });
 
+// spec/engine/index.md, "Story: Plan a launch from product evidence"
+// spec/engine/index.md, "Story: Review one exact action before release"
+// spec/engine/index.md, "Story: Measure acquisition and guard paid distribution"
+test("keeps legacy outcomes and shared-account edits in their original campaigns across successive revisions", () => {
+  const { audiences, ...original } = alpha;
+  if (!audiences) throw new Error("Expected Alpha Phone audiences");
+  const { workspace, run, tables } = setup({ brief: original });
+  const first = { ...audiences[0], channels: ["x"], successMetric: "signup" };
+  const second = { ...audiences[1], channels: ["x"], successMetric: "signup" };
+  run("account", { ...account, channel: "x", sender: "@studio" });
+  const post = { kind: "post", accountId: account.id, channel: "x", target: "public", source: alpha.url,
+    body: "Try the new build.", rights: "Owned by studio", review: "Checked locally" };
+  function publish(id: string, campaign: string) {
+    run("draft", { ...post, id, campaign });
+    const { fingerprint } = tables.actions.get(id);
+    run("approve", { id, fingerprint, reviewer: "Editor" });
+    workspace.store.transaction(() => reserve(tables, alpha.id, id, workspace.now(), fingerprint));
+    run("reconcile", { id, outcome: "confirmed", evidence: "Simulated receipt " + id, reviewer: "Operator" });
+    run("attribute", { id: id + "-signup", actionId: id, event: "signup", evidence: "Simulated signup" });
+  }
+  function append(next: typeof first[]) {
+    const input = { brief: { ...original, audiences: next }, reason: "Test a new audience" };
+    const { preview } = S.decodeUnknownSync(S.Struct({ preview: S.String }))(run("brief-review", input));
+    return run("brief-review", { ...input, preview, reviewer: "Editor" });
+  }
+  publish("old", "legacy");
+  expect(append([first])).toMatchObject({ committed: true });
+  publish("pilot", first.campaign);
+  expect(() => append([first, { ...second, campaign: "legacy" }])).toThrow("new campaigns");
+  expect(append([first, second])).toMatchObject({ committed: true });
+  expect(run("status")).toMatchObject({ audiences: [
+    { campaign: first.campaign, successes: 1 }, { campaign: second.campaign, successes: 0 },
+  ] });
+  for (const kind of ["edit", "archive"]) {
+    const change = { ...post, id: kind, target: "pilot", kind };
+    expect(() => run("draft", { ...change, campaign: second.campaign })).toThrow("original campaign");
+    expect(tables.actions.find(kind)).toBeUndefined();
+    expect(run("draft", { ...change, campaign: first.campaign })).toMatchObject({ state: { phase: "Draft" } });
+  }
+});
+
 // spec/engine/index.md, "Story: Prepare a paced campaign from sourced agent work"
 // spec/engine/index.md, "Story: Measure acquisition and guard paid distribution"
 test("uses only the independently sourced email template and contact segment of the selected campaign", { timeout: 60000 }, () => {

@@ -41,6 +41,7 @@ test("embeds the same authorized stylesheet, local section links and story in bo
   for (const html of [rendered, prototypeHtml]) {
     expect(html).toContain(`<style>${sheet}</style>`);
     expect(html).toContain(`style-src 'sha256-${hash}'`);
+    expect(html).toContain("Tracked recipients");
     expect(html).toContain(`<main aria-label="Campaign dashboard" data-story='spec/engine/index.md, "Story: Measure acquisition and guard paid distribution"' data-quint="responseBps"`);
     expect(html).not.toMatch(/<script|<iframe|<form|\ssrc=|\sstyle=|url\(/iu);
     const links = [...html.matchAll(/href="([^"]*)"/gu)].map(match => match[1]);

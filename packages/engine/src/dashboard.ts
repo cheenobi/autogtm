@@ -197,7 +197,7 @@ ${panel("audiences", "Audience experiments", ["Audience", "Campaign", "Recipient
     (snapshot.audiences ?? []).map(row => [`<b>${escape(row.audience)}</b><br>${escape(row.hypothesis)}`, escape(row.campaign),
       count(row.delivered), count(row.replies), count(row.positive), money(row.spendCents), escape(row.goal), count(row.successes)]),
     "This brief has no audience experiments.")}
-${panel("analytics", "Email and web analytics", ["Campaign", "Tracked deliveries", "Estimated opens", "Email clicks", "Filtered", "Page views", "CTA clicks", "Conversion signals"],
+${panel("analytics", "Email and web analytics", ["Campaign", "Tracked recipients", "Estimated opens", "Email clicks", "Filtered", "Page views", "CTA clicks", "Conversion signals"],
     (snapshot.analytics?.campaigns ?? []).map(row => [`<b>${escape(row.campaign)}</b>`, count(row.trackedDeliveries),
       row.openBps === null ? "—" : count(row.opens) + " · " + percent(row.openBps), count(row.clicks), count(row.filteredHits),
       count(row.pageViews), count(row.ctaClicks), count(row.conversionSignals)]), "No tracking data for this product.")}

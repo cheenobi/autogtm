@@ -145,6 +145,7 @@ export async function deliver(workspace: Workspace, productId: string, input: un
   const tables = workspace.tables(productId);
   const action = tables.actions.get(args.id);
   const { packet } = action;
+  requireThat(!packet.tracking, "Use mail-draft to render the approved tracked email");
   requireThat(!packet.community, "Community replies have a dedicated release path");
   const provider = !!packet.provider;
   requireThat(workspace.simulated === (args.intent === "rehearse") &&
