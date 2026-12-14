@@ -39,6 +39,16 @@ textarea{resize:vertical;min-height:9rem}textarea[role=combobox]{min-height:2.85
 [data-event-id]{border-top:.3rem solid #df8648}
 fieldset{border:1px solid var(--line);border-radius:.6rem}fieldset label{display:flex;align-items:center;gap:.7rem}input[type=checkbox]{width:1.3rem;height:1.3rem}
 table{width:100%;margin:.7rem 0}th,td{text-align:left;padding:.3rem;border-bottom:1px solid var(--line)}
+.thread-view{min-width:0;--ink:#185a9b}.thread-view[data-channel=x]{--ink:#142435}
+.thread-view[data-channel=github]{--ink:#1f663c}.thread-view[data-channel=discord]{--ink:#4940a8}
+.thread-view>nav{padding:.7rem;background:#e6eeef;border-radius:.8rem;gap:.45rem;margin:0 0 1.25rem}
+.thread-view>nav a{line-height:1.4;font-size:.92rem}.thread-view form{min-width:0;margin:1rem 0;padding:1rem;background:#fff;border:1px solid var(--line);border-radius:.75rem}
+.thread-search{display:flex;gap:.65rem;align-items:flex-end;flex-wrap:wrap}.thread-search label{flex:1 1 9rem;margin:0;min-width:0}
+.thread-view :is(h3,.copy,.pill,blockquote,li){overflow-wrap:anywhere}.thread-view textarea{min-height:5rem}
+.thread-view [data-dm-id] blockquote{margin:1rem 0 0 12%;background:#edf3fb;border-radius:12px;padding:.8rem}
+.thread-view ol{list-style:none;padding:1rem 1.2rem;border-radius:.75rem;background:#282a37;color:#f6f7fb}
+.thread-view ol strong{color:#b6ceff}.thread-view ol li{padding:.5rem 0}
+#preview-review:not(:target){display:none}
 </style>
 </head>
 <body>
@@ -75,6 +85,20 @@ table{width:100%;margin:.7rem 0}th,td{text-align:left;padding:.3rem;border-botto
 <p>Explore product views. The inquiry fields stay disabled and all active links lead to local pages.</p>
 <a href="#workspace-preview" data-story='spec/engine/index.md, "Story: Test the marketing plan without provider credits"' data-quint="labCommit">Return to workspace</a>
 </div></details>
+<details id="conversation-preview"><summary data-story='spec/engine/index.md, "Story: Test the marketing plan without provider credits"' data-quint="labCommit">Preview conversations</summary>
+<section class="thread-view" data-channel="linkedin" data-story='spec/engine/index.md, "Story: Test the marketing plan without provider credits"' data-quint="labCommit">
+<nav aria-label="Channel views" data-story='spec/engine/index.md, "Story: Test the marketing plan without provider credits"' data-quint="labCommit">
+<a href="#preview-people" class="pill" data-story='spec/engine/index.md, "Story: Test the marketing plan without provider credits"' data-quint="labCommit">People</a>
+<a href="#preview-message" class="pill" data-story='spec/engine/index.md, "Story: Test the marketing plan without provider credits"' data-quint="labCommit">Messaging</a></nav>
+<article id="preview-people" data-citizen-id="maya_ortiz" data-linkedin-handle="maya_ortiz">
+<h3><a href="#preview-message" data-story='spec/engine/index.md, "Story: Test the marketing plan without provider credits"' data-quint="labCommit">Maya Ortiz</a></h3>
+<p>Brooklyn · Requested workshop details</p></article>
+<form id="preview-message" aria-label="Compose message" action="#preview-review" data-story='spec/engine/index.md, "Story: Test the marketing plan without provider credits"' data-quint="labCommit">
+<label>Recipient handle<input name="toHandle" value="maya_ortiz" readonly data-story='spec/engine/index.md, "Story: Test the marketing plan without provider credits"' data-quint="labCommit"></label>
+<label>Message<textarea name="text" readonly data-story='spec/engine/index.md, "Story: Test the marketing plan without provider credits"' data-quint="labCommit">The workshop starts at ten.</textarea></label>
+<a href="#preview-review" role="button" class="primary" data-story='spec/engine/index.md, "Story: Test the marketing plan without provider credits"' data-quint="labCommit">Send Message</a></form>
+<p id="preview-review" class="warn">Review the exact local message for Maya before sending.</p>
+</section></details>
 <details id="grace-preview"><summary data-story='spec/engine/index.md, "Story: Test the marketing plan without provider credits"' data-quint="labCommit">Open Grace layout</summary>
 <nav aria-label="Grace fixture" data-story='spec/engine/index.md, "Story: Test the marketing plan without provider credits"' data-quint="labCommit"><strong>AutoGTM QA · Grace · Fictional data</strong>
 <a href="#grace-preview" data-story='spec/engine/index.md, "Story: Test the marketing plan without provider credits"' data-quint="labCommit">Feed</a>

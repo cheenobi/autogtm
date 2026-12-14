@@ -13,6 +13,7 @@ import {
 import { booking, mailFolder } from "./lab-listings.ts";
 import { activeVersion, detailPath, reaction, selected } from "./lab-feed.ts";
 import { goalFor, launchCopy } from "./lab-launch.ts";
+import { conversationLink, conversationPage, conversationReview } from "../../../emulators/.shared/gtm/web/lab-conversations.ts";
 import { graceLink, gracePage } from "./lab-grace-pages.ts";
 import { referencePage } from "../../../emulators/.shared/gtm/web/lab-reference.ts";
 import { reportPage, reportScript } from "./lab-report.ts";
@@ -260,6 +261,9 @@ async function view(site: Site, state: State, access: Access, route: string, que
     return launchCompose(site, route);
   }
   state.articles ??= await services.articles(site);
+  if (route.startsWith("web/" + site.id + "/")) {
+    return conversationPage(site, route, query, state.articles, entries, state.stopped.has(destination(site, "reply")));
+  }
   if (route.startsWith("compose/")) {
     const kind = site.operations.find(name => route === "compose/" + name && !["research", "like", "save", "rsvp"].includes(name));
     check(kind && (query.size === 0 || (query.size === 1 && query.has("target"))));
@@ -325,7 +329,7 @@ async function serve(req: IncomingMessage, res: ServerResponse, services: LabSer
       return respond(gracePage(site, state.articles, state.entries, url.searchParams, clip));
     }
     const content = await view(site, state, access, route, url.searchParams, services);
-    return respond(workspacePage(site, state.entries, (route === site.home ? graceLink(site) : "") + content));
+    return respond(workspacePage(site, state.entries, (route === site.home ? graceLink(site) + conversationLink(site) : "") + content));
   }
   check(req.method === "POST" && req.headers.origin === origin && !url.search);
   const data = await readFields(req);
@@ -342,10 +346,13 @@ async function serve(req: IncomingMessage, res: ServerResponse, services: LabSer
       return redirect(res, site, next === "out" ? "denied" : site.home);
     }
     check(access.phase === "ready");
-    if (route.startsWith("review/")) {
-      const kind = site.operations.find(name => route === "review/" + name && name !== "research");
+    const conversation = route.startsWith("web/" + site.id + "/") ?
+      conversationReview(site, route, data, destination(site, "message")) : undefined;
+    if (route.startsWith("review/") || conversation) {
+      const review = conversation ? "review/" + conversation.kind : route;
+      const kind = site.operations.find(name => review === "review/" + name && name !== "research");
       check(kind);
-      const packet = readPacket(site, state, kind, data, await services.media.attachment(site.id, kind));
+      const packet = readPacket(site, state, kind, conversation?.data ?? data, await services.media.attachment(site.id, kind));
       if (blocked(state, packet) && (kind === "like" || kind === "save" || kind === "rsvp")) return respond(documentPage("Changed", '<h1 role="alert">Review the current reaction</h1>'), 409);
       if (blocked(state, packet)) return respond(documentPage("Stopped", '<h1 role="alert">Recipient unsubscribed</h1>'), 403);
       access.review = packet;
