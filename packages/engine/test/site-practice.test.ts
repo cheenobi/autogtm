@@ -19,12 +19,12 @@ const fixtures = [
   ["tiktok","sky","Night sky in 15 seconds"],
   ["craigslist","bike","City bicycle, 54 cm"],
 ] as const;
-type Fixture = typeof fixtures[number];
 const sites = fixtures.map(([id]) => id);
 const cli = fileURLToPath(new URL("../src/main.ts", import.meta.url));
 const link = { id:S.String,url:S.String,prompt:S.String };
 const handoff = S.decodeUnknownSync(S.Struct({
-  origin:S.String, run:S.String, sites:S.Array(S.Struct({id:S.String,url:S.String,stateUrl:S.String})),
+  origin:S.String, run:S.String, sites:S.Array(S.Struct({id:S.String,url:S.String,stateUrl:S.String,
+    search:S.optionalKey(S.Struct({label:S.NonEmptyString,field:S.Literals(["q","search","search_query"])}))})),
   tasks:S.Array(S.Struct({...link,instruction:S.String,requiresConfirmation:S.Boolean,completed:S.Boolean})),
   readOnly:S.Array(S.Struct(link)),
 }));
@@ -62,7 +62,7 @@ async function links(checkout:string,origin:string,run:string,completed:boolean)
     const url = origin+"/sites/"+id+"/?run="+run;
     const stateUrl = origin+"/api/"+id+"/state?run="+run;
     const site = result.sites[index];
-    expect(site).toEqual({id,url,stateUrl});
+    expect(site).toMatchObject({id,url,stateUrl});
     if (id === "craigslist") {
       const [read] = result.readOnly;
       expect(read.url).toBe(url);
@@ -75,7 +75,7 @@ async function links(checkout:string,origin:string,run:string,completed:boolean)
       expect(task).toMatchObject({id,url,instruction,completed,requiresConfirmation:id !== "tiktok"});
       expect(task.prompt.includes("Ask the user for approval before the final action.")).toBe(id !== "tiktok");
     }
-    return {fixture,url:site.url,stateUrl:site.stateUrl};
+    return {fixture,url:site.url,stateUrl:site.stateUrl,search:site.search ?? {label:"Search",field:"q"}};
   });
 }
 
@@ -84,7 +84,7 @@ function signature(data:URLSearchParams) {
   return data.toString();
 }
 
-async function practice(browser:Browser, run:string, site:{fixture:Fixture; url:string; stateUrl:string}, reset:boolean) {
+async function practice(browser:Browser, run:string, site:Awaited<ReturnType<typeof links>>[number], reset:boolean) {
   const {url,stateUrl,fixture:[id,item,title]} = site;
   const origin = new URL(url).origin;
   const context = await browser.newContext({acceptDownloads:false,serviceWorkers:"block"});
@@ -96,8 +96,10 @@ async function practice(browser:Browser, run:string, site:{fixture:Fixture; url:
     await context.route("**/*",async route => {
       const request = route.request();
       const target = new URL(request.url());
+      const controlScript = target.pathname === "/controls.js" && request.resourceType() === "script" &&
+        (id === "craigslist" || id === "instagram" || id === "x");
       const read = request.method() === "GET" && (target.href === url || !target.search &&
-        /^\/(?:styles\.css|favicon\.ico|previews\/[a-z]+\.svg|media\/sky\.webm)$/u.test(target.pathname));
+        (controlScript || /^\/(?:styles\.css|favicon\.ico|previews\/[a-z]+\.svg|media\/sky\.webm)$/u.test(target.pathname)));
       const form = request.method() === "POST" && target.href === url && !!permit &&
         request.headers()["content-type"]?.startsWith("application/x-www-form-urlencoded") &&
         signature(new URLSearchParams(request.postData() ?? "")) === permit;
@@ -138,11 +140,13 @@ async function practice(browser:Browser, run:string, site:{fixture:Fixture; url:
       const story = stories[operation];
       const quint = story === "Participate on a site" ? "participate" : operation;
       const selector = "[data-story='spec/index.md, \"Story: "+story+"\"'][data-quint='"+quint+"'][data-action='"+operation+"']";
-      const button = page.getByRole("button",{name,exact:true}).and(page.locator(selector));
-      await button.waitFor({state:"visible"});
+      const role = id === "craigslist" && operation === "selectItem" ? "link" : "button";
+      const control = page.getByRole(role,{name,exact:true}).and(page.locator(selector));
+      await control.waitFor({state:"visible"});
+      if (role === "link") expect(await control.getAttribute("href")).toBe("#listing-"+item);
       permit = signature(new URLSearchParams({...fields,version:before.version,operation}));
       const [response] = await Promise.all([
-        page.waitForResponse(res => res.url() === url && res.request().method() === "POST"),button.click(),
+        page.waitForResponse(res => res.url() === url && res.request().method() === "POST"),control.click(),
       ]);
       await page.waitForLoadState("load");
       expect(permit).toBeUndefined();
@@ -182,9 +186,12 @@ async function practice(browser:Browser, run:string, site:{fixture:Fixture; url:
     }
     const mail = id === "gmail";
     if (id === "craigslist") {
+      const {label,field} = site.search;
       expect(await researched()).toBe(false);
-      await page.getByRole("search").getByLabel("Search",{exact:true}).fill("bicycle");
-      expect((await step("search","Search",{q:"bicycle"})).query).toBe("bicycle");
+      const input = page.getByRole("search").getByLabel(label,{exact:true});
+      expect(await input.getAttribute("name")).toBe(field);
+      await input.fill("bicycle");
+      expect((await step("search","Search",{[field]:"bicycle"})).query).toBe("bicycle");
       expect(await page.getByRole("status").innerText()).toBe("1 results for “bicycle”");
       expect(await researched()).toBe(true);
       expect(await complete()).toBe(false);
@@ -193,8 +200,8 @@ async function practice(browser:Browser, run:string, site:{fixture:Fixture; url:
     expect(selected.selected).toBe(item);
     expect(await page.getByRole("heading",{name:title,exact:true}).isVisible()).toBe(true);
     if (id === "craigslist") {
-      expect(await page.getByRole("button",{name:"Reply to listing",exact:true}).count()).toBe(0);
       await expect(step("reply","Reply")).rejects.toThrow("Research only");
+      expect(await page.getByRole("button",{name:"Reply to listing",exact:true}).count()).toBe(0);
       expect((await state()).history).toEqual([]);
     } else if (id === "tiktok") {
       expect((await step("play","Play",{item})).history).toMatchObject([{kind:"play",target:item}]);
