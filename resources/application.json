@@ -1,5 +1,6 @@
 {
   "scope": "A private writing exercise for one job seeker and one current watched posting. No email, profile lookup, form submission, status change or external contact. Applicant review is a local declaration. Independently verify every fact before sharing.",
+  "practice": "pnpm -s gtm demo-job --out .autogtm",
   "rehearsal": {
     "create": {
       "brief": {

@@ -6,7 +6,7 @@ import { evidence } from "./agents.ts";
 import { active } from "./authority.ts";
 import { day } from "./contacts.ts";
 import type { Workspace } from "./engine.ts";
-import { jobWatch } from "./job-watch.ts";
+import { jobWatch, watchAuthority } from "./job-watch.ts";
 import { fingerprint, requireThat } from "./ledger.ts";
 import { id, label, type Tables } from "./records.ts";
 import { revisionHash } from "./revisions.ts";
@@ -147,8 +147,9 @@ export async function application(w: Workspace, productId: string, value: unknow
     const items = matrix(tables, productId, input, job.fact.slice(heading.length), now);
     const facts = items.flatMap(item => item.experience ? [item.experience] : []);
     const prior = tracked(tables, job.url, job.applyUrl, job.title, today, selected.campaign);
+    const current = watchAuthority(w, productId, now)(board, board.last);
     const ready = applicationReady(latest.brief.motion === "job", active(tables, productId), openings.length,
-      board.status === "current" && board.last.complete && selected.digest === job.digest, facts.length);
+      current.status === "current" && board.status === "current" && board.last.complete && selected.digest === job.digest, facts.length);
     requireThat(ready, "Review an active opening and supply at least one approved example");
     const materials = items.find(item => item.kind === "direct")?.experience ?? facts[0];
     const proposed = selected.opportunity;

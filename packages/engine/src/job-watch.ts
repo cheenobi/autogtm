@@ -1,6 +1,6 @@
 // spec/engine/index.md, "Story: Discover open roles on a public job board"
 import { Schema as S } from "effect";
-import { freshObservation, mayInspect, watchChange, watchMatch } from "../gen/engine.ts";
+import { freshObservation, researchPermitted, roleReviewBoard, watchChange, watchMatch } from "../gen/engine.ts";
 import { active } from "./authority.ts";
 import { startBoardsEmulator } from "./boards-emulator.ts";
 import { discoverJobs, type BoardSnapshot } from "./boards.ts";
@@ -62,11 +62,13 @@ const privateText = /@|%40|(?:\d[\s().+-]*){9}|(?:password|token|authorization|a
 const sensitive = /\b(?:gender|sex|sexual orientation|male|female|women|men|age|ethnicity|ethnic|race|religion|pregnancy|disability|disabled|veteran|nationality|citizenship|marital status|date of birth)\b/iu;
 const restricted = (value: string) => privateText.test(value) || sensitive.test(folded(value));
 
+const boardIdentity = (board: Source) => fingerprint([board.provider, board.board.toLowerCase(), board.region ?? "global"]);
+
 function plan(input: Plan) {
   const value = S.decodeUnknownSync(selection)(input);
   const keys = new Set<string>();
   for (const board of value.boards) {
-    const key = fingerprint([board.provider, board.board.toLowerCase(), board.region ?? "global"]);
+    const key = boardIdentity(board);
     requireThat(!keys.has(key) && (!board.region || board.region === "global" || board.provider === "lever"),
       "Select each provider, board and region once. Only Lever supports EU.");
     keys.add(key);
@@ -160,12 +162,38 @@ function compare(snapshot: BoardSnapshot, prior: State | undefined, board: Sourc
   return { state: { last, baseline: { reading: last, entries } }, events };
 }
 
-function report(watch: Watch, motion: string, exclusions: string[], history: Event[], now: number, simulated: boolean) {
+export function watchAuthority(w: Workspace, productId: string, now: number) {
+  const version = fingerprint(w.tables(productId).products.get(productId).brief);
+  const peers = new Map<string, State["last"][]>();
+  for (const watch of w.store.collection(productId, "job-watch", record).list()) {
+    if (watch.brief !== version) continue;
+    for (const [index, board] of watch.selection.boards.entries()) {
+      const key = boardIdentity(board);
+      const scans = peers.get(key) ?? [];
+      scans.push(watch.sources[index].last);
+      peers.set(key, scans);
+    }
+  }
+  const today = new Date(now).toISOString().slice(0, 10);
+  const current = (row: State["last"]) => freshObservation(row.receivedAt, now, day) && row.observedAt.slice(0, 10) === today;
+  const capture = (row: State["last"]) => fingerprint(row.pages.map(page => page.sha256));
+  return (board: Source, last: State["last"]) => {
+    const identity = boardIdentity(board);
+    const scans = peers.get(identity) ?? [];
+    const newest = Math.max(...scans.map(row => row.receivedAt));
+    const observed = Math.max(...scans.map(row => Date.parse(row.observedAt)));
+    const digest = capture(last);
+    const candidates = scans.filter(row => row.receivedAt === newest || Date.parse(row.observedAt) === observed);
+    const latest = candidates.length > 0 && candidates.every(row => row.complete && current(row) && capture(row) === digest);
+    return { identity, status: roleReviewBoard(last.complete, current(last), latest) };
+  };
+}
+
+function report(watch: Watch, motion: string, exclusions: string[], history: Event[], authority: ReturnType<typeof watchAuthority>, simulated: boolean) {
   const { id, revision, selection } = watch;
   const boards = selection.boards.map((board, i) => {
     const { last, baseline } = watch.sources[i];
-    const fresh = freshObservation(last.receivedAt, now, day) && new Date(now).toISOString().slice(0, 10) === last.observedAt.slice(0, 10);
-    const status = !last.complete ? "held" : !fresh ? "stale" : "current";
+    const { status } = authority(board, last);
     const matches = baseline?.entries.filter(item => item.matched) ?? [];
     const openings = status === "current" ? matches.map(({ key, job, firstSeenAt, change }) => {
       const digest = fingerprint([id, revision, key, job, last.digest]);
@@ -231,6 +259,7 @@ export async function jobWatch(w: Workspace, productId: string, value: unknown) 
   requireThat(decoded._tag === "Some", "Specify a bounded watch scan, report or exact selection");
   const input = decoded.value;
   const tables = w.tables(productId);
+  const { uninterrupted } = tables.researchCheckpoint();
   const { brief } = tables.products.get(productId);
   const { motion, exclusions = [] } = brief;
   requireThat(motion === "job" || motion === "recruit", "Use a job or recruiting product");
@@ -241,7 +270,7 @@ export async function jobWatch(w: Workspace, productId: string, value: unknown) 
   requireThat(!prior || prior.brief === version, "Use a new watch ID for the revised product");
   if (input.op !== "scan") {
     requireThat(prior, "Scan this watch first");
-    const view = report(prior, motion, exclusions, history.list(), w.now(), w.simulated);
+    const view = report(prior, motion, exclusions, history.list(), watchAuthority(w, productId, w.now()), w.simulated);
     if (input.op === "report") return { op: "report" as const, ...view };
     requireThat(active(tables, productId), "Job watch paused");
     // spec/engine/index.md, "Story: Plan a launch from product evidence"
@@ -252,8 +281,10 @@ export async function jobWatch(w: Workspace, productId: string, value: unknown) 
   }
   const criteria = "boards" in input ? plan(input) : prior?.selection;
   requireThat(criteria && (!prior || fingerprint(criteria) === fingerprint(prior.selection)), "Specify boards and roles for a new watch ID");
+  // spec/engine/index.md, "Story: Freeze operations and separate product accounts"
   const verify = () => {
-    requireThat(mayInspect(!w.simulated, input.intent === "public-read", !active(tables, productId)), "Job watch paused or missing public-read intent");
+    requireThat(researchPermitted(!w.simulated, input.intent === "public-read", active(tables, productId), uninterrupted()),
+      "Job watch paused or missing public-read intent");
     requireThat(fingerprint(tables.products.get(productId).brief) === version &&
       watches.find(input.id)?.revision === prior?.revision, "Watch changed during scan. Review the latest report.");
   };
@@ -272,7 +303,7 @@ export async function jobWatch(w: Workspace, productId: string, value: unknown) 
       const request = { provider, board: slug, ...(region ? { region } : {}) };
       const previous = base?.baseline ? { ...request, mode: w.simulated ? "emulated" : "live",
         jobs: base.baseline.entries.map(row => ({ id: row.job.id })) } : undefined;
-      const snapshot = await discoverJobs({ ...request, limit: input.limit ?? 1000, ...(previous ? { previous } : {}) }, transport);
+      const snapshot = await discoverJobs({ ...request, limit: input.limit ?? 1000, ...(previous ? { previous } : {}) }, transport, verify);
       const update = compare(snapshot, base, board, criteria, exclusions, revision, w.now());
       sources.push(update.state);
       events.push(...update.events);
@@ -283,6 +314,6 @@ export async function jobWatch(w: Workspace, productId: string, value: unknown) 
     const at = w.now();
     const watch = watches.put(input.id, { id: input.id, revision, selection: criteria, brief: version, sources }, at, "job watch observed");
     for (const item of events) history.put(fingerprint([revision, item.key]), item, at, "posting " + item.change);
-    return { op: "scan" as const, ...report(watch, motion, exclusions, history.list(), at, w.simulated) };
+    return { op: "scan" as const, ...report(watch, motion, exclusions, history.list(), watchAuthority(w, productId, at), w.simulated) };
   });
 }

@@ -3312,6 +3312,15 @@ produce no new event. Match published role, workplace, location, employment
 and skill terms without inferring a person's eligibility. A current exact
 selection can only propose an unqualified opportunity for human review.
 
+Check the product operating record, workspace lockdown, explicit
+live-read intent and starting watch revision before each board and
+each page, including every Lever offset. Recheck after each response
+and before the atomic commit. Any intervening pause or lockdown ends
+the entire attempt even when cleared before the next check. Keep the
+previous watch, baseline and history unchanged. A stopped operation
+is never a failed board observation. A fresh attempt can begin after
+recovery. The standalone board reader has no product or saved watch.
+
 ```quint
 pure def watchChange(complete: bool, prior: bool, present: bool, closed: bool, same: bool): str =
   if (not(complete)) "held"
@@ -3331,11 +3340,9 @@ pure def lawIncompleteWatchHolds(prior: bool, present: bool, closed: bool, same:
 
 For an active job brief, review one to five distinct saved watches locally.
 Use only openings returned by their latest reports for the current brief.
-Keep boards separate by provider, board and region. A newer partial read or
-different capture of a board in the selection supersedes the older results,
-even when the new report has no openings. Hold conflicting ties. Show each
-unambiguous posting once in watch report order. Withhold unsafe text and refuse
-personal details, protected traits and supplied posting data as filters.
+Keep boards separate by provider, board and region. Show each unambiguous
+posting once in watch report order. Withhold unsafe text and refuse personal
+details, protected traits and supplied posting data as filters.
 
 Match a requested role in the title. Look for each requested skill in the
 saved description only. Quote the observed wording. For place preferences
@@ -3352,6 +3359,17 @@ with a usable description, show the saved excerpt and the watch ID and
 exact posting URL for application preparation. Leave evidence, campaign
 and history checks to application.
 Never rank people, score suitability, fetch, save, export or contact anyone.
+
+Use the selected watches for openings, filters, labels and order.
+For each selected board check all saved watches for the same product,
+brief, provider, case-insensitive board slug and region. A newer partial
+reading or different set of page digests supersedes the older board
+even if the newer watch is omitted or has no matching roles. Hold
+conflicting latest receipt or observation times. Identical complete
+page evidence can support different filters. Apply this check to watch
+selection, role review and application preparation, including the
+final local check. An unselected watch contributes no job suggestions
+or events to the selected watch. A superseded posting is neither evidence of closure nor removal.
 
 ```quint
 pure def roleReviewAllowed(motion: str, operating: bool, safe: bool): bool =
@@ -3379,6 +3397,9 @@ pure def lawRoleReviewOnlyForSeekers(motion: str, operating: bool, safe: bool): 
 
 pure def lawRoleReviewHoldsOldBoards(complete: bool, boardCurrent: bool, latest: bool): bool =
   (roleReviewBoard(complete, boardCurrent, latest) == "current") implies (complete and boardCurrent and latest)
+
+pure def lawSupersededBoardCannotSuggest(complete: bool, boardCurrent: bool): bool =
+  roleReviewBoard(complete, boardCurrent, false) != "current"
 
 pure def lawRoleReviewNeedsQuote(quoted: bool, contrary: bool, uncertain: bool): bool =
   (roleReviewFinding(quoted, contrary, uncertain) == "matched") implies
@@ -3424,6 +3445,28 @@ pure def lawApplicationNeedsExamples(job: bool, operating: bool, matches: int, a
 
 pure def lawApplicationNeedsReview(ready: bool, owner: bool, exact: bool): bool =
   applicationExport(ready, owner, exact) implies (ready and owner and exact)
+```
+
+### Rehearse one job search without applying
+
+Use only the fictional applicant and built-in Greenhouse, Lever and Ashby
+boards in a fresh simulation. Match the sample posting by its watch and
+URL, then select its exact current digest. Keep a single research entry.
+Reopen the ledger, compare the direct and transferable examples with a
+version that leaves the unsupported requirement open, and offer a practice
+interview prompt. Save editable exercise inputs, the dashboard and a dated
+audit. Show the draft in preview only. No applicant acknowledgement,
+packet export, account, permission, contact, action or outcome is created.
+
+```quint
+pure def jobRehearsal(simulated: bool, builtIn: bool, freshBoards: int, matched: bool,
+    previewOnly: bool, researchOnly: bool, activity: int): bool =
+  simulated and builtIn and freshBoards == 3 and matched and previewOnly and researchOnly and activity == 0
+
+pure def lawJobRehearsalIsPrivate(simulated: bool, builtIn: bool, freshBoards: int, matched: bool,
+    previewOnly: bool, researchOnly: bool, activity: int): bool =
+  jobRehearsal(simulated, builtIn, freshBoards, matched, previewOnly, researchOnly, activity) implies
+    (simulated and builtIn and previewOnly and researchOnly and activity == 0)
 ```
 
 ## Story: Freeze operations and separate product accounts

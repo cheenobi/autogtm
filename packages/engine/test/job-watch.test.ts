@@ -1,5 +1,7 @@
 // spec/engine/index.md, "Story: Discover open roles on a public job board"
+import { once } from "node:events";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { createServer, get } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createEmulatorControlClient } from "vibestack/emulate";
@@ -140,6 +142,65 @@ it("keeps an incomplete board on hold and records each changed fact, closure and
   w.run("job", "advance", { milliseconds: 86_400_000 });
   expect((await view(request)).summary).toMatchObject({ held: 1, openings: 0 });
   await expect(jobWatch(w, "job", reopened.employers[0].sources[0].openings[0].select)).rejects.toThrow(/current exact/);
+}, 60_000);
+
+// spec/engine/index.md, "Story: Freeze operations and separate product accounts"
+it("stops between boards, Lever offsets and the final commit even when another operator resumes immediately", async () => {
+  const job = { ...initial, boards: [greenhouse, { ...greenhouse, provider: "lever", board: "paged" },
+    { ...greenhouse, provider: "ashby" }] };
+  await view(job);
+  const saved = await view(request);
+  const peer = new Workspace(join(dir, "simulation.sqlite"));
+  const paths: string[] = [];
+  let stopAt = 0;
+  const gateway = createServer((incoming, outgoing) => {
+    const path = incoming.url ?? "/";
+    paths.push(path);
+    if (paths.length === stopAt) {
+      if (stopAt === 1 || stopAt === 3) {
+        peer.run("job", "pause", { reason: "Pause during the scan" });
+        peer.run("job", "resume", { reason: "Permit a new scan" });
+      } else {
+        peer.run("job", "lockdown", { reviewer: "Owner", reason: "Stop the scan" });
+        peer.run("job", "unlock", { reviewer: "Owner", reason: "Permit a new scan" });
+      }
+    }
+    if (stopAt === 3 && paths.length === stopAt) {
+      outgoing.writeHead(503).end();
+      return;
+    }
+    get(server.origin + path, response => {
+      outgoing.writeHead(response.statusCode ?? 502, { "content-type": "application/json" });
+      response.pipe(outgoing);
+    }).once("error", () => outgoing.destroy());
+  });
+  try {
+    gateway.listen(0, "127.0.0.1");
+    await once(gateway, "listening");
+    const address = gateway.address();
+    if (!address || typeof address === "string") throw new Error("Missing loopback address");
+    process.env.BOARDS_BASE_URL = "http://127.0.0.1:" + address.port;
+    const expected = ["/v1/boards/example/jobs?content=true",
+      ...[0, 50, 53].map(offset => "/v0/postings/paged?mode=json&skip=" + offset + "&limit=50"),
+      "/posting-api/job-board/example"];
+    for (const interrupted of [1, 2, 3, 5]) {
+      paths.length = 0;
+      stopAt = interrupted;
+      const audit = w.store.verify();
+      await expect(view(scan)).rejects.toThrow(/paused/);
+      expect(paths).toEqual(expected.slice(0, interrupted));
+      expect(w.store.verify().count).toBe(audit.count + 2);
+      expect(await view(request)).toEqual(saved);
+    }
+    paths.length = 0;
+    stopAt = 0;
+    expect(await view(scan)).toMatchObject({ revision: 2, changes: [], summary: { current: 3 } });
+    expect(paths).toEqual(expected);
+  } finally {
+    process.env.BOARDS_BASE_URL = server.origin;
+    peer.close();
+    await new Promise<void>(resolve => gateway.close(() => resolve()));
+  }
 }, 60_000);
 
 it("commits a single revision across concurrent readers and holds an unsafe listing on its own board", async () => {

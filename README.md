@@ -13,7 +13,7 @@ AutoGTM runs from the command line. Pick one goal per product brief, then give a
 
 | Goal | First rehearsal | Follow the result |
 | --- | --- | --- |
-| Find a job or recruit | `pnpm -s gtm demo-motions` | Use `job-watch` to choose an open role and track application or mandate evidence through interview and offer. |
+| Find a job or recruit | `pnpm -s gtm demo-job` and `demo-motions` | Use `job-watch` to choose an open role and track application or mandate evidence through interview and offer. |
 | Sell a product or GPU capacity | `pnpm -s gtm demo-launch` and `demo-motions` | Qualify the buying problem and terms, prepare a sourced campaign, then record responses, milestones and refunds. |
 | Fundraise | `pnpm -s gtm demo-motions` | Check investor fit, warm introductions, diligence, commitments and actual receipts separately. |
 | Produce a video and measure it | `pnpm -s gtm demo-video` | Open the editable project, final MP4, channel report and dashboard. The demo rehearses a TikTok inbox upload, an unlisted YouTube upload, an Instagram Reel, an original X video and a Facebook Page Reel. |
@@ -268,9 +268,13 @@ For fundraising, adapt the [round and fund example](examples/motions/investor-ma
 
 Use `board '{"provider":"greenhouse","board":"example"}'` or the [Lever and Ashby inputs](resources/boards/providers.json). With `--live` the command reads public postings. Supply a prior complete observation to detect removals. `jobs` imports saved feeds. Use `qualify @examples/motions/job.json` or another of the [five checklists](examples/motions) to see gaps. An offline checklist cannot attest an actual role or deal.
 
+Try `pnpm -s gtm demo-job` with `BOARDS_BASE_URL` unset. This creates a private `job-*` folder and compares the same fictional applicant against three simulated boards. Open `dashboard.html` to see the one role saved for research. The CLI previews a letter and interview questions. Run the argument list in `next.argv` to see how that draft changes when the applicant lacks one example. Edit `application.json` or `gap.json` to practice with the saved posting. Both previews leave `audit.json` and the ledger unchanged. The exercise grants no permission to export or submit an application.
+
 For a repeatable watch, create a product in `job` or `recruit` mode. Run `job-watch PRODUCT @examples/motions/watch.json`. The example uses three local boards and groups roles under two employers. Refresh with `{"op":"scan","id":"engineering"}`, or inspect stored results with `{"op":"report","id":"engineering"}`. For live scans supply `intent:"public-read"` and authorized public board identifiers. A partial read retains the previous complete baseline for that board. To propose a role, pass a returned opening’s `select` object back to `job-watch`. Verify fit and sources before committing it as an opportunity. No application is submitted by scanning or selecting a role.
 
 When comparing audiences, choose the campaign for an opening. Add its `campaign` value to the returned `select` object for `job-watch` and to the top level of the `application` input for both preview and export. A single configured campaign is selected automatically. Board scans stay shared. The resulting opportunity belongs to the selected campaign and cannot be reused for another audience.
+
+A pause or lockdown during a scan stops the entire watch, even if cleared before the next page arrives. The previous result remains intact. If another watch on this brief has newer, conflicting or incomplete evidence for the same board and region, refresh the old watch before choosing a role or preparing an application.
 
 A job seeker can compare saved openings locally. After the sample scan, run `pnpm -s gtm role-review sample-seeker @examples/motions/role-review.json`. Include up to five saved watch IDs and describe your preferred job titles, skills, places and workplace arrangements. `suggestions` includes supporting excerpts. `needsReview` flags missing or conflicting evidence. The tool only compares postings to your requested terms. You decide whether to apply.
 

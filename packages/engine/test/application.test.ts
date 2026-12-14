@@ -145,6 +145,34 @@ it("invalidates review on an evidence edit, new scan, changed selection or diffe
   await expect(application(w, product, input)).rejects.toThrow(/revised product/);
 }, 60_000);
 
+it("withholds an older application and exact role when another watch sees a closure outside its role filter", async () => {
+  const control = createEmulatorControlClient(server.origin);
+  const proposal = await application(w, product, input);
+  const report = { op: "report", id: input.watch };
+  const prior = await jobWatch(w, product, report);
+  if (prior.op !== "report") throw new Error("Missing watch");
+  const original = prior.employers.flatMap(group => group.sources.flatMap(source => source.openings))
+    .find(role => role.url === input.posting);
+  if (!original) throw new Error("Missing initial role");
+  const independent = { op: "scan", id: "different-criteria", roles: ["Designer"],
+    boards: [{ provider: "greenhouse", board: "example", employer: "Separate editorial label" }] };
+  await jobWatch(w, product, independent);
+  expect((await application(w, product, input)).preview).toBe(proposal.preview);
+  await control.armFault({ path: "/v1/boards/example/jobs", status: 200, body: {
+    jobs: [{ id: 301, title: original.title, absolute_url: input.posting, status: "closed" }], meta: { total: 1 },
+  } });
+  expect(await jobWatch(w, product, independent)).toMatchObject({ summary: { current: 1, openings: 0 } });
+  const audit = w.store.verify();
+  const reads = await control.state();
+  await expect(jobWatch(w, product, original.select)).rejects.toThrow(/current exact/);
+  await expect(application(w, product, input)).rejects.toThrow(/latest complete/);
+  await expect(application(w, product, { ...input, preview: proposal.preview, reviewer: input.applicant })).rejects.toThrow(/latest complete/);
+  expect(await jobWatch(w, product, report)).toMatchObject({ revision: prior.revision, eventCount: prior.eventCount,
+    summary: { closed: 0, removed: 0 } });
+  expect(w.store.verify()).toEqual(audit);
+  expect(await control.state()).toEqual(reads);
+}, 60_000);
+
 it("refuses incomplete, closed and stale watched roles without a new fetch", async () => {
   const control = createEmulatorControlClient(server.origin);
   await jobWatch(w, product, { ...scan, limit: 1 });

@@ -114,12 +114,16 @@ it("never revives an older match through an overlapping watch after a partial re
   const initial = await roleReview(w, product, input);
   expect(initial.suggestions.map(row => row.title)).toEqual([job.title, "Release Manager"]);
   const choose = initial.suggestions[0].digest;
+  const selected = { ...input, watches: ["engineering"] };
+  expect((await roleReview(w, product, selected)).suggestions.map(row => row.title)).toEqual([job.title, "Release Manager"]);
   const refresh = { op: "scan", id: scan.id };
   await jobWatch(w, product, { ...refresh, limit: 1 });
   const held = await roleReview(w, product, input);
   expect(held.boards.map(row => row.status)).toEqual(["superseded", "current", "current", "held"]);
   expect(held.suggestions.map(row => row.title)).toEqual(["Release Manager"]);
   expect(held.needsReview).toEqual([]);
+  expect((await roleReview(w, product, selected)).suggestions.map(row => row.title)).toEqual(["Release Manager"]);
+  await expect(roleReview(w, product, { ...selected, choose })).rejects.toThrow(/current digest/);
   await expect(roleReview(w, product, { ...input, choose })).rejects.toThrow(/current digest/);
   const control = createEmulatorControlClient(server.origin);
   await control.armFault({ path, status: 200, body: { jobs: [{ ...job, status: "closed" }], meta: { total: 1 } } });
@@ -127,6 +131,11 @@ it("never revives an older match through an overlapping watch after a partial re
   const closed = await roleReview(w, product, { ...input, watches: ["writing", "engineering"] });
   expect(closed.suggestions.map(row => row.title)).toEqual(["Release Manager"]);
   expect(closed.needsReview).toEqual([]);
+  const onlyOlder = await roleReview(w, product, selected);
+  expect(onlyOlder.suggestions.map(row => row.title)).toEqual(["Release Manager"]);
+  expect(onlyOlder.boards.map(row => row.status)).toEqual(["superseded", "current", "current"]);
+  expect(onlyOlder.boards.every(row => row.watch === "engineering")).toBe(true);
+  await expect(roleReview(w, product, { ...selected, choose })).rejects.toThrow(/current digest/);
   await jobWatch(w, product, { op: "scan", id: "engineering" });
   await expect(roleReview(w, product, { ...query, choose })).rejects.toThrow(/current digest/);
   w.run(product, "advance", { milliseconds: day });

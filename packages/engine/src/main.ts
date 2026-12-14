@@ -38,6 +38,7 @@ const help = [
   "  examples   board JSON   qualify @examples/motions/job.json   jobs @emulators/.shared/gtm/api/fixtures/lever.json   social-examples",
   "  creative JSON --out card.png   video-create @examples/video/launch.json --out launch.ecproj",
   '  twins [{"sites":["linkedin","gmail"],"run":"pilot","browse":true}]',
+  "  demo-job --out .autogtm   Rehearse a private job search with three mock boards and an editable practice draft",
   "  demo-launch --out .autogtm   demo-motions --out .autogtm   demo-video --out .autogtm",
   "  video-mix @examples/video/mix.json --out .autogtm/mix.mp4",
   "  video-montage @examples/video/montage.json --out reel.mp4",
@@ -105,6 +106,12 @@ async function execute(args: string[]) {
       return websiteTwins(parse(S.Struct({
         sites: S.optionalKey(S.Array(S.NonEmptyString)), run: S.optionalKey(S.NonEmptyString), browse: S.optionalKey(S.Boolean),
       }), first === undefined ? {} : json(first)));
+    // spec/engine/index.md, "Story: Discover open roles on a public job board"
+    case "demo-job": {
+      requireThat(!live && db === undefined && positionals.length === 1, "Job examples are isolated rehearsals");
+      const { demoJob } = await import("./seek-demo.ts");
+      return demoJob(out ?? ".autogtm");
+    }
     // spec/engine/index.md, "Story: Prepare a paced campaign from sourced agent work"
     case "demo-launch": {
       requireThat(!live && db === undefined && positionals.length === 1, "Sales examples are isolated rehearsals");
