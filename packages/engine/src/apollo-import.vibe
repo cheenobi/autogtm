@@ -47,6 +47,17 @@ module impl {
     }));
   }
 
+  // spec/engine/index.md, "Check employer evidence for a saved shortlist before enrichment"
+  export function restrictedEmployerSite(tables: Tables, productId: string, company: string, domain: string, url: string) {
+    const sites = [url, ...[domain, "www." + domain].map(host => "https://" + host + "/")];
+    return !professional(company) || sites.some(site => isSuppressed(tables, { website: site, site, url: site }) ||
+      excluded(tables, productId, { name: company, company, domain, profiles: { website: site } }));
+  }
+
+  export function namesEmployer(company: string, claim: string) {
+    return professional(claim) && [fold(company), "about " + fold(company)].includes(fold(claim));
+  }
+
   // spec/engine/index.md, "Unknown fit earns no credit and evidence comes before outreach"
   function member(tables: Tables, productId: string, api: ReturnType<Workspace["apollo"]>, owned: Set<string>,
     input: typeof selection.Type, target: Destination, at: number) {
@@ -58,13 +69,11 @@ module impl {
     const keys = routes(profiles).sort();
     const contactId = "apollo-" + fingerprint([productId, row.id]);
     const inUse = keys.some(key => owned.has(key)) || !!tables.contacts.find(contactId) || !!tables.permissions.find(contactId);
-    const sites = [url, ...[domain, "www." + domain].map(host => "https://" + host + "/")];
-    const restricted = ![name, company, claim, ...(title ? [title] : [])].every(professional) ||
+    const restricted = ![name, ...(title ? [title] : [])].every(professional) ||
       isSuppressed(tables, profiles) || excluded(tables, productId, { ...row, profiles, segment: target.segment }) ||
-      sites.some(site => isSuppressed(tables, { website: site, site, url: site }) ||
-        excluded(tables, productId, { name: company, company, domain, profiles: { website: site } }));
+      restrictedEmployerSite(tables, productId, company, domain, url);
     const proof = publicEmployerPage(domain, url) && employerCapture(tables, domain, input.source, at);
-    const employer = !!proof && proof.captured > 0 && [fold(company), "about " + fold(company)].includes(fold(claim));
+    const employer = !!proof && proof.captured > 0 && namesEmployer(company, claim);
     const verified = row.verified && !!row.email && row.email.endsWith("@" + domain);
     if (!apolloImportMember(verified, employer, exactLinks(tables, profiles, keys), inUse, restricted)) return;
     const contact: typeof prospect.Type = {
@@ -116,4 +125,4 @@ module impl {
     });
   }
 }
-export { apolloImport } from impl;
+export { apolloImport, namesEmployer, restrictedEmployerSite } from impl;

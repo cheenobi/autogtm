@@ -47,7 +47,7 @@ module t {
         expect(stdout).toContain("once per approved `taskId`");
         expect(stdout).toContain("`parallel: 2` and `turns: 2`");
         const commands = ["launch-kit", "market-run", "job-watch", "apollo-import", "investor-map", "investor-evidence",
-          "robots-audit", "rights-audit", "growth"];
+          "robots-audit", "rights-audit", "growth", "funnel", "employer-evidence", "shortlist-match"];
         const help = await execute(process.execPath, ["--import", __vibeReg, cli, "--help"], { cwd: root });
         for (const command of commands) {
           expect(stdout).toContain(command);

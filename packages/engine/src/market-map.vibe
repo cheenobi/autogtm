@@ -210,7 +210,9 @@ function assess(target: Company, filter: Query, pages: Page[], owners: Map<strin
   };
 }
 
-function build(workspace: Workspace, productId: string, input: unknown, preferred?: ReadonlySet<string>) {
+export type MarketReader = Pick<Workspace, "store" | "tables" | "now">;
+
+function build(workspace: MarketReader, productId: string, input: unknown, preferred?: ReadonlySet<string>) {
   const tables = workspace.tables(productId);
   const { brief, version } = tables.products.get(productId);
   requireThat(active(tables, productId), "Market research paused");
@@ -271,7 +273,7 @@ export function marketMap(workspace: Workspace, productId: string, input: unknow
 }
 
 // spec/engine/index.md, "Resume a reviewed market shortlist without making requests"
-export function selectedMarketMap(workspace: Workspace, productId: string, input: unknown, urls: readonly string[]) {
+export function selectedMarketMap(workspace: MarketReader, productId: string, input: unknown, urls: readonly string[]) {
   requireThat(workspace.store.db.isTransaction, "Review selected evidence in a single transaction");
   return build(workspace, productId, input, new Set(urls));
 }

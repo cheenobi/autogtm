@@ -14,6 +14,7 @@ module t {
   import { startApolloEmulator } from "../src/apollo.vibe";
   import { apolloImport } from "../src/apollo-import.vibe";
   import { marketMap } from "../src/market-map.vibe";
+  import { employerEvidence, marketRun, marketSources, matchShortlist } from "../src/market-run.vibe";
   import { roster } from "../src/roster.vibe";
   import { day } from "../src/contacts.vibe";
   import { Workspace } from "../src/engine.vibe";
@@ -273,6 +274,164 @@ module t {
       await api.enrich(choice);
       return { ...sample, productId: product, matches: [{ id: choice.id, fingerprint: choice.fingerprint, source }] };
     }
+
+    // spec/engine/index.md, "Match one reviewed shortlist employer without losing the evidence"
+    function currentBinding(view: ReturnType<typeof employerEvidence>) {
+      const row = view.rows[0];
+      if (!row || !("binding" in row)) throw new Error("Missing current employer evidence");
+      return row.binding;
+    }
+
+    async function employerSetup() {
+      const folder = mkdtempSync(join(tmpdir(), "employer-evidence-"));
+      onTestFinished(() => rmSync(folder, { recursive: true, force: true }));
+      const db = join(folder, "campaign.sqlite");
+      const context = await setup(db);
+      const { w } = context;
+      w.create({ brief: { ...brief, id: "elsewhere" } });
+      const packet = marketSources(w, product, { op: "discover", id: "pilot", productId: product,
+        titles: ["Founder"], matchTerms: ["independent venues"] });
+      if (packet.op !== "discover") throw new Error("Missing buyer search");
+      const company = { name: "Orbit Tools", url: "https://orbit.example/products" };
+      const preview = marketSources(w, product, { ...packet.next.input, results: [company] });
+      if (preview.op !== "preview") throw new Error("Missing source review");
+      const selected = marketSources(w, product, { ...preview.next.input, reviewer: "operator" });
+      if (selected.op !== "companies") throw new Error("Missing market run");
+      const resume = selected.next.resume.input;
+      const inspect = () => employerEvidence(db, true, product, resume);
+      const save = async () => {
+        const ready = await marketRun(w, product, resume);
+        if (!ready.next.save) throw new Error("Missing shortlist review");
+        return marketRun(w, product, { ...ready.next.save.input, reviewer: "operator" });
+      };
+      return { ...context, folder, db, company, resume, inspect, save };
+    }
+
+    // spec/engine/index.md, "Match one reviewed shortlist employer without losing the evidence"
+    test("refuse a different name, unscoped search, wrong binding and changed or expired employer before a credit", async () => {
+      const { w, api, control, select, company, inspect, save, advance } = await employerSetup();
+      await w.research(product, { ...page, url: company.url });
+      await w.research(product, page);
+      const saved = await save();
+      const binding = currentBinding(inspect());
+      const request = { productId: product, maximumCredits: 1, binding };
+      const approved = saved.shortlist[0].apolloSearch;
+      await control.armFault({ path: search, status: 200, body: { people: [
+        { ...profile, organization: { name: "Orbit Tools", primary_domain: "https://orbit.example/" } },
+      ] } });
+      await expect(select(approved)).rejects.toThrow(/employer domain/u);
+      await control.armFault({ path: search, status: 200, body: { people: [
+        { ...profile, organization: { name: "Orbit Tools LLC", primary_domain: "orbit.example" } },
+      ] } });
+      await expect(matchShortlist(w, product, { ...request, selection: await select(approved) })).rejects.toThrow(/match held/u);
+      await expect(matchShortlist(w, product, { ...request, selection: await select({ person_titles: ["Founder"] }) }))
+        .rejects.toThrow(/match held/u);
+      const selection = await select(approved);
+      for (const change of [
+        { maximumCredits: 2 }, { productId: "elsewhere" }, { binding: { ...binding, position: 2 } },
+        { binding: { ...binding, review: "stale" } }, { selection: { ...selection, adultConfirmed: false } },
+      ]) await expect(matchShortlist(w, product, { ...request, selection, ...change })).rejects.toThrow();
+      await w.research(product, { ...page, html: page.html + "<p>Changed product.</p>" });
+      await expect(matchShortlist(w, product, { ...request, selection })).rejects.toThrow(/match held/u);
+      await save();
+      const renewed = currentBinding(inspect());
+      expect(renewed).toBeDefined();
+      expect(renewed).not.toEqual(binding);
+      await expect(matchShortlist(w, product, { ...request, selection })).rejects.toThrow(/match held/u);
+      advance(30 * day);
+      await expect(matchShortlist(w, product, { ...request, binding: renewed, selection: await select(approved) }))
+        .rejects.toThrow(/match held/u);
+      expect(api.usage()).toEqual([]);
+      expect(await control.state()).toMatchObject({ matches: 0, credits: 0 });
+    });
+
+    // spec/engine/index.md, "Match one reviewed shortlist employer without losing the evidence"
+    test("carry a credit to reconciliation if the employer is suppressed during a match", async () => {
+      const { w, api, run, control, select, company, inspect, save } = await employerSetup();
+      await w.research(product, { ...page, url: company.url });
+      await w.research(product, page);
+      const saved = await save();
+      const selection = await select(saved.shortlist[0].apolloSearch);
+      const request = { productId: product, selection, maximumCredits: 1, binding: currentBinding(inspect()) };
+      const pending = matchShortlist(w, product, request);
+      expect(api.usage()).toMatchObject([{ status: "reserved" }]);
+      run("contact", { ...lead, id: "hold", profiles: { website: "https://orbit.example/" } });
+      run("forget", { id: "hold" });
+      await expect(pending).rejects.toThrow(/match held/u);
+      expect(api.usage()).toMatchObject([{ status: "reserved" }]);
+      expect(() => api.contact(selection.id)).toThrow();
+      expect(await control.state()).toMatchObject({ matches: 1, credits: 1 });
+    });
+
+    // spec/engine/index.md, "Match one reviewed shortlist employer without losing the evidence"
+    // spec/engine/index.md, "Check employer evidence for a saved shortlist before enrichment"
+    // spec/engine/index.md, "Start a market run with reviewed browser results"
+    // spec/engine/index.md, "Save reviewed Apollo matches as research contacts"
+    test("reviews the same company before a match and uses only the saved identity fact for import", { timeout: 120_000 }, async () => {
+      const { w, api, control, select, run, company, resume, inspect, save, db, folder } = await employerSetup();
+      expect(() => inspect()).toThrow(/save a shortlist/u);
+      await w.research(product, { ...page, url: company.url });
+      expect((await save()).shortlist).toHaveLength(1);
+      expect(inspect()).toMatchObject({ ready: 0, rows: [{ status: "needs-page" }] });
+      expect(JSON.stringify(inspect())).not.toContain(company.url);
+      await w.research(product, { url: page.url, html: "<h1>About our work</h1><p>Orbit Tools serves venues.</p>" });
+      expect(inspect()).toMatchObject({ rows: [{ status: "withdrawn" }] });
+      await save();
+      expect(inspect()).toMatchObject({ rows: [{ status: "needs-name" }] });
+      await w.research(product, { ...page, html: '<link rel="canonical" href="https://other.example/">' + page.html });
+      await save();
+      expect(inspect()).toMatchObject({ rows: [{ status: "unverified" }] });
+      const [observation] = await w.research(product, page);
+      expect(inspect()).toMatchObject({ rows: [{ status: "withdrawn" }] });
+      const saved = await save();
+      const input = join(folder, "review.json");
+      writeFileSync(input, JSON.stringify(resume), { mode: 0o600 });
+      const command = (...args: string[]) => promisify(execFile)(process.execPath, ["--import", __vibeReg,
+        fileURLToPath(new URL("../src/main.vibe", __metaUrl)), "--db", db, "employer-evidence", product, ...args]);
+      const before = w.store.verify();
+      await expect(command(JSON.stringify(resume))).rejects.toMatchObject({ stdout: "", stderr: expect.stringContaining("private.json") });
+      await expect(command("@" + input, "--out", input + ".out")).rejects.toMatchObject({ stdout: "", stderr: expect.stringContaining("no --out") });
+      const { stdout } = await command("@" + input);
+      const result = S.decodeUnknownSync(S.Struct({ rows: S.NonEmptyArray(S.Struct({
+        source: S.Struct({ url: S.String, observedOn: S.String, claim: S.String }),
+      })) }))(JSON.parse(stdout));
+      expect(JSON.parse(stdout)).toEqual(inspect());
+      expect(inspect()).toMatchObject({ ready: 1, matchCredits: 0, outreachPermission: false, rows: [{ position: 1, status: "ready",
+        domain: "orbit.example", shortlistCapture: saved.shortlist[0].capture,
+        source: { url: page.url, observedOn: new Date(observation.at).toISOString().slice(0, 10), claim: company.name } }] });
+      expect(stdout).not.toMatch(/Avery|@|independent venues|apolloSearch|operator|fingerprint/u);
+      expect(() => employerEvidence(db, false, product, resume)).toThrow(/mix simulated/u);
+      expect(() => employerEvidence(db, true, product, { ...resume, reviewer })).toThrow(/resume/u);
+      expect(() => employerEvidence(db, true, "elsewhere", resume)).toThrow(/resume/u);
+      expect(() => employerEvidence(db, true, "elsewhere", { ...resume, productId: "elsewhere" })).toThrow(/save a shortlist/u);
+      expect(w.store.verify()).toEqual(before);
+      expect(await control.state()).toMatchObject({ searches: 0, matches: 0, credits: 0 });
+      expect(w.tables(product).contacts.list()).toEqual([]);
+      const choice = await select(saved.shortlist[0].apolloSearch);
+      const authorized = { productId: product, maximumCredits: 1, binding: currentBinding(inspect()), selection: choice };
+      const match = join(folder, "approved.json");
+      writeFileSync(match, JSON.stringify(authorized), { mode: 0o600 });
+      const receipt = await promisify(execFile)(process.execPath, ["--import", __vibeReg,
+        fileURLToPath(new URL("../src/main.vibe", __metaUrl)), "--db", db, "shortlist-match", product, "@" + match]);
+      expect(JSON.parse(receipt.stdout)).toMatchObject({ cached: false, person: { id: choice.id, verified: true } });
+      expect(await matchShortlist(w, product, authorized)).toMatchObject({ cached: true, person: { id: choice.id } });
+      await api.enrich(choice);
+      const batch = { ...sample, productId: product, segment: saved.crmSelection.segment,
+        matches: [{ id: choice.id, fingerprint: choice.fingerprint, source: result.rows[0].source }] };
+      const approval = { ...batch, preview: apolloImport(w, product, batch).preview, reviewer };
+      expect(apolloImport(w, product, approval)).toMatchObject({ added: 1, permissionGranted: false, needsFitReview: true });
+      expect(w.tables(product).contacts.list()).toMatchObject([{ sources: [page.url], segment: saved.crmSelection.segment }]);
+      expect(w.tables(product).permissions.list()).toEqual([]);
+      expect(w.tables(product).actions.list()).toEqual([]);
+      run("contact", { ...lead, id: "website", profiles: { website: "https://www.orbit.example/" } });
+      run("forget", { id: "website" });
+      expect(inspect()).toMatchObject({ ready: 0, rows: [{ status: "withheld" }] });
+      await expect(matchShortlist(w, product, authorized)).rejects.toThrow(/match held/u);
+      expect(JSON.stringify(inspect())).not.toMatch(/orbit\.example|Orbit Tools|observedOn|shortlistCapture/u);
+      run("pause", { reason: "Stop market work" });
+      expect(() => inspect()).toThrow(/paused/u);
+      expect(await control.state()).toMatchObject({ searches: 1, matches: 1, credits: 1 });
+    });
 
     // spec/engine/index.md, "Save reviewed Apollo matches as research contacts"
     // spec/engine/index.md, "Unknown fit earns no credit and evidence comes before outreach"

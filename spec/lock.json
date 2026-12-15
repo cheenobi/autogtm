@@ -261,6 +261,11 @@
         "3d0509fd5198",
         "22e9244c282b"
       ],
+      "Story: Research markets / Check employer evidence for a saved shortlist before enrichment": [
+        "f12ed874eb9d",
+        "f83fc6fac6a3",
+        "d70f9469962f"
+      ],
       "Story: Research markets / Start a market run with reviewed browser results": [
         "dcbf6f79b306",
         "07a50c7ad69f"
@@ -504,6 +509,10 @@
         "7c2b89a0dd37",
         "75246756370c"
       ],
+      "Story: Measure acquisition / Review an ordered first-party funnel before testing a change": [
+        "9a5ad83738a0",
+        "c42e9d7d35e9"
+      ],
       "Story: Measure acquisition / Review distinct editorial coverage and republication": [
         "7d0eb5eb1da0",
         "10c0324a19a2",
@@ -575,6 +584,10 @@
       "Story: Enrich a contact / A match must keep the selected employer": [
         "cdb1e31cd6ee",
         "d9912a0560a5"
+      ],
+      "Story: Enrich a contact / Match one reviewed shortlist employer without losing the evidence": [
+        "933af1ccff27",
+        "7cb9389d3621"
       ],
       "Story: Enrich a contact / Save reviewed Apollo matches as research contacts": [
         "3c2319b0ce1c",

@@ -258,11 +258,23 @@ module t {
     const readOnly = ["greenhouse", "lever", "ashby", "hackernews", "craigslist", "research", "seo", "aeo"];
     const workspaces = [...channels, "greenhouse", "lever", "ashby", "apollo"];
 
+    async function reopen(page: Page, label: "Activity" | "Billing" | "Inbox" | "Sent") {
+      const menu = page.getByRole("navigation", { name: "Workspace", exact: true });
+      const item = menu.getByRole("link", { name: label, exact: true });
+      const href = await item.getAttribute("href");
+      if (!href || new URL(href, lab.origin).origin !== lab.origin) throw new Error("Missing local " + label + " destination");
+      const url = new URL(href, lab.origin).href;
+      await activate(item, label === "Billing" ? "labCharge" : "labCommit");
+      await page.waitForURL(url, { waitUntil: "load" });
+      await item.waitFor({ state: "visible" });
+      expect((await page.reload())?.status()).toBe(200);
+      expect(page.url()).toBe(url);
+    }
+
     async function checkHistory(page: Page, label: "Billing" | "Activity", id: string, receipt: string, state: string) {
       const detail = page.url();
-      await follow(page, label, label === "Billing" ? "labCharge" : "labCommit");
+      await reopen(page, label);
       expect(new URL(page.url()).pathname).toBe(new URL(detail).pathname.replace(/activity\/[^/]+$/, label.toLowerCase()));
-      await page.reload();
       const entry = page.locator('article[data-id="' + id + '"]');
       expect(await entry.count()).toBe(1);
       expect(await entry.getByLabel("Receipt", { exact: true }).innerText()).toBe(receipt);
@@ -280,8 +292,7 @@ module t {
       expect(await page.getByRole("table", { name: "drafts threads" }).count()).toBe(1);
       expect(await thread(draft).count()).toBe(1);
       expect(await thread(sent).count()).toBe(0);
-      await follow(page, "Sent");
-      await page.reload();
+      await reopen(page, "Sent");
       expect(await page.getByRole("table", { name: "sent threads" }).count()).toBe(1);
       expect(await thread(draft).count()).toBe(0);
       const subject = await thread(sent).locator(".bog").innerText();
@@ -448,13 +459,11 @@ module t {
           await press(page, "Review fixture");
           await press(page, "Send reply");
           expect(await page.locator("article[data-state]").getAttribute("data-state")).toBe("confirmed");
-          await follow(page, "Inbox");
-          await page.reload();
+          await reopen(page, "Inbox");
           expect(await page.getByRole("article", { name: "Direct reply" }).last().innerText()).toContain("10 on Saturday");
         }
-        await follow(page, "Activity");
+        await reopen(page, "Activity");
         expect(page.url()).toBe(lab.origin + "/" + id + "/activity");
-        await page.reload();
         if (readOnly.includes(id)) {
           expect(await page.getByText("No activity yet", { exact: true }).count()).toBe(1);
           expect(await page.locator("article[data-state]").count()).toBe(0);

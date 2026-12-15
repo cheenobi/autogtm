@@ -47,13 +47,19 @@ module impl {
 
   // spec/engine/index.md, "Preview qualification without changing the opportunity"
   export function previewOpportunity(path: string, simulated: boolean, productId: string, input: unknown) {
+    return withSnapshot(path, simulated, productId, (tables, at) => qualify(tables, productId, input, at, true));
+  }
+
+  // spec/engine/index.md, "Review an ordered first-party funnel before testing a change"
+  export function withSnapshot<A>(path: string, simulated: boolean, productId: string,
+    read: (tables: Tables, at: number, store: Ledger) => A): A {
     const store = new Ledger(path, "snapshot");
     try {
       const tables = collections(store, parse(id, productId));
       const prior = tables.mode.get("clock");
       workspaceOperator(path, simulated, prior);
       requireThat(simulated || prior.time === 0, "The live clock cannot be changed");
-      return qualify(tables, productId, input, prior.time || Date.now(), true);
+      return read(tables, prior.time || Date.now(), store);
     } finally { store.close(); }
   }
 
@@ -374,4 +380,4 @@ module impl {
   }
 
 }
-export { previewOpportunity, validResearchUrl, Workspace } from impl;
+export { previewOpportunity, validResearchUrl, withSnapshot, Workspace } from impl;

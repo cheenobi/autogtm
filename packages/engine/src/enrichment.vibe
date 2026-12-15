@@ -141,7 +141,8 @@ module impl {
           return accepted;
         });
       },
-      async enrich(input: unknown) {
+      // spec/engine/index.md, "Match one reviewed shortlist employer without losing the evidence"
+      async enrich(input: unknown, verify?: (row: ApolloCandidate, domains: readonly string[], at: number, phase: "search" | "profile") => void) {
         const decision = S.decodeUnknownOption(selected, { onExcessProperty: "error" })(input);
         requireThat(decision._tag === "Some", "Invalid Apollo selection");
         const choice = decision.value;
@@ -154,9 +155,11 @@ module impl {
             "Select a fresh exact search result");
           const allowed = available(prior.row, prior.domains);
           requireThat(allowed, "Suppressed or restricted profile");
+          verify?.(prior.row, prior.domains ?? [], at, "search");
           const cached = find(matches, choice.id);
           if (cached && freshObservation(cached.at, at, 30 * day)) {
             requireThat(available(cached.row) && agrees(prior, cached.row), "Suppressed or mismatched cache entry");
+            verify?.(cached.row, prior.domains ?? [], at, "profile");
             return { cached: cached.row };
           }
           const history = credits.list().filter(row => row.status !== "released");
@@ -190,6 +193,7 @@ module impl {
             purge(finished);
             return false;
           }
+          verify?.(row, prior.domains ?? [], finished, "profile");
           linkAliases(tables, profiles(row), finished);
           credits.put(choice.fingerprint, { ...reserved, status: "matched" }, finished, "one match counted");
           remove(matches, choice.id, finished);

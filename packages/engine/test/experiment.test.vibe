@@ -1,14 +1,22 @@
 // spec/engine/index.md, "Story: Measure acquisition"
 module t {
-  import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+  import { execFile } from "node:child_process";
+  import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+  import { createRequire } from "node:module";
   import { tmpdir } from "node:os";
   import { join } from "node:path";
+  import { fileURLToPath, pathToFileURL } from "node:url";
+  import { promisify } from "node:util";
   import { Schema as S } from "effect";
   import { expect, onTestFinished, test } from "vitest";
+  import { agenda } from "../src/agenda.vibe";
   import { day } from "../src/contacts.vibe";
-  import { Workspace } from "../src/engine.vibe";
+  import { withSnapshot, Workspace } from "../src/engine.vibe";
+  import { funnel } from "../src/funnel.vibe";
   import { experiment, experimentPlan, experimentSample, experimentSummary } from "../src/experiment.vibe";
+  import { growth } from "../src/growth.vibe";
   import { fingerprint, parse } from "../src/ledger.vibe";
+  import { portfolio } from "../src/portfolio.vibe";
 
   export function run(baseUrl: string) {
     const file = (path: string): unknown => JSON.parse(readFileSync(new URL("../../../" + path, baseUrl), "utf8"));
@@ -59,6 +67,116 @@ module t {
       }
       return { w, plan, sample, preview, source, submit, run, report, begins, ends, until: (at: number) => clock(at - w.now()) };
     }
+
+    // spec/engine/index.md, "Review an ordered first-party funnel before testing a change"
+    function funnelFixture() {
+      const dir = mkdtempSync(join(tmpdir(), "autogtm-funnel-"));
+      onTestFinished(() => rmSync(dir, { recursive: true, force: true }));
+      const db = join(dir, "review.sqlite");
+      const { w, report, run, plan, begins } = setup(db);
+      const { id, startsOn, through, minimumPerArm, minimumLiftBps, guardrail, ceilingBps } = plan;
+      const body = {
+        productId: brief.id, channel: "email", unit: "account", measurementConsent: true,
+        startsOn: iso(begins - 22 * day), through: iso(begins - 9 * day), completeThrough: iso(begins - 2 * day),
+        windowDays: 7, minimumSample: 100, steps: ["signup", "route-created", "activation"],
+        proof: fingerprint("Reviewed first-party export"), source: { kind: "aggregate", orderedDistinct: true, reached: [400,245,130], convertedElsewhere: [0,0] },
+        pilot: { id, startsOn, through, minimumPerArm, minimumLiftBps, guardrail, ceilingBps },
+      };
+      const review = (changes: object = {}) => withSnapshot(db, true, brief.id, (tables, at, store) =>
+        funnel(tables, at, store, brief.id, { ...body, ...changes }));
+      return { dir, db, w, body, report, run, begins, review };
+    }
+
+    // spec/engine/index.md, "Review an ordered first-party funnel before testing a change"
+    test("propose only a fresh zero-budget preview from the largest eligible loss on a private cohort", { timeout: 60_000 }, async () => {
+      const { dir, db, w, body, report, run, begins, review } = funnelFixture();
+      const before = w.store.verify();
+      const file = join(dir, "input.json");
+      writeFileSync(file, JSON.stringify(body), { mode: 0o600 });
+      const main = fileURLToPath(new URL("../src/main.vibe", baseUrl));
+      const loader = pathToFileURL(createRequire(baseUrl).resolve("vibelang/register")).href;
+      const read = () => promisify(execFile)(process.execPath, ["--import", loader, main, "--db", db, "funnel", brief.id, "@" + file]);
+      const { stdout } = await read();
+      const result = review();
+      expect(JSON.parse(stdout)).toEqual(result);
+      expect(result).toMatchObject({
+        coverage: "covered", evidence: "operator-reported", simulated: true, authorizesSpend: false, grantsPermission: false,
+        transitions: [{ lost: 155, conversionBps: 6125 }, { lost: 115, conversionBps: 5306 }],
+        largestLoss: { from: "signup", to: "route-created", lost: 155 },
+        next: { command: "experiment", productId: brief.id, input: { op: "preview",
+          plan: { primary: "activation", channel: "email", design: "randomized", variantShareBps: 5000, budgetCents: 0 } } },
+      });
+      expect(stdout).not.toContain(body.proof);
+      expect(review({ proof: fingerprint("different export") }).basis).not.toBe(result.basis);
+      expect(review({ source: { kind: "aggregate", orderedDistinct: true, reached: [400,245,130] } }))
+        .toMatchObject({ transitions: [{ lost: null }, { lost: null }], largestLoss: null, next: null });
+      expect(review({ source: { ...body.source, convertedElsewhere: [45,0] } }))
+        .toMatchObject({ largestLoss: { from: "route-created", lost: 115 } });
+      chmodSync(file, 0o644);
+      await expect(read()).rejects.toMatchObject({ stderr: expect.stringContaining("owner-only"), stdout: "" });
+      expect(review({ completeThrough: iso(begins - 3 * day) })).toMatchObject({ coverage: "incomplete",
+        transitions: [{ status: "incomplete", conversionBps: null, lost: null }, { lost: null }], largestLoss: null, next: null });
+      expect(review({ through: iso(begins - 8 * day) })).toMatchObject({ coverage: "immature", largestLoss: null, next: null });
+      expect(review({ minimumSample: 401 })).toMatchObject({ largestLoss: null, next: null,
+        transitions: [{ status: "small-sample", lost: null }, { status: "small-sample", conversionBps: null }] });
+      expect(review({ source: { ...body.source, reached: [400,300,200] } }).largestLoss).toMatchObject({ from: "signup" });
+      expect(review({ source: { ...body.source, reached: [400,400,400] } })).toMatchObject({ largestLoss: null, next: null });
+      expect(review({ source: { ...body.source, reached: [400,0,0] } }).transitions)
+        .toMatchObject([{ conversionBps: 0, lost: 400 }, { status: "empty", lost: null, conversionBps: null }]);
+      for (const change of [
+        { channel: "linkedin" }, { productId: "other" }, { measurementConsent: false },
+        { startsOn: "2026-02-31" }, { completeThrough: iso(begins) }, { windowDays: 0 }, { windowDays: 91 },
+        { pilot: { ...body.pilot, through: iso(begins + 6 * day) } },
+        { source: { ...body.source, convertedElsewhere: [156,0] } },
+        { pilot: { ...body.pilot, startsOn: iso(begins-day) } }, { minimumSample: 0 }, { steps: ["signup", "signup", "sale"] },
+        { source: { ...body.source, reached: [9,3,4] } }, { source: { ...body.source, orderedDistinct: false } },
+      ]) expect(() => review(change)).toThrow();
+      expect(report().experiments).toEqual([]);
+      expect(w.store.verify()).toEqual(before);
+      if (!result.next) throw new Error("Missing ordered funnel preview");
+      const proposed = run(result.next.input);
+      if (proposed.op !== "preview") throw new Error("Expected a preview");
+      expect(w.store.verify()).toEqual(before);
+      run({ ...result.next.input, op: "register", preview: proposed.preview, reviewer });
+      expect(() => review()).toThrow("fresh experiment ID");
+      w.run(brief.id, "pause", { reason: "Investigate a guardrail" });
+      expect(review({ pilot: { ...body.pilot, id: "another" } })).toMatchObject({ paused: true, next: null });
+    });
+
+    // spec/engine/index.md, "Review an ordered first-party funnel before testing a change"
+    test("order each subject once inside its own observation window and refuse ambiguous exports", () => {
+      const { review, begins, w } = funnelFixture();
+      const before = w.store.verify();
+      const entry = begins - 10 * day;
+      const event = (subject: number, step: string, elapsed: number) => ({
+        subject: fingerprint([brief.id, subject]), ref: fingerprint([subject, step, elapsed]), step,
+        at: new Date(entry + elapsed).toISOString(),
+      });
+      const events = [
+        event(1,"activation",day * 7), event(1,"signup",0), event(1,"route-created",1), event(1,"signup",0),
+        event(2,"signup",0), event(2,"activation",1), event(2,"route-created",2),
+        event(3,"signup",0), event(3,"signup",day), event(3,"route-created",1), event(3,"activation",day * 7 + 1),
+        event(4,"route-created",-2), event(4,"signup",0), event(4,"activation",2),
+        event(5,"signup",day * 2), event(5,"route-created",day * 3), event(5,"activation",day * 4),
+      ];
+      const read = (rows: typeof events) => review({ source: { kind: "events", productKeyed: true, events: rows }, minimumSample: 1 });
+      const result = read(events);
+      expect(result).toMatchObject({ retries: 1,
+        transitions: [{ reached: 4, continued: 3, convertedElsewhere: 1, lost: 0 },
+          { reached: 3, continued: 1, convertedElsewhere: 1, lost: 1 }],
+        largestLoss: { from: "route-created", to: "activation", lost: 1 } });
+      expect(read([...events].reverse())).toEqual(result);
+      for (const row of events) {
+        expect(JSON.stringify(result)).not.toContain(row.subject);
+        expect(JSON.stringify(result)).not.toContain(row.ref);
+      }
+      expect(() => read([...events, { ...events[0], step: "signup" }])).toThrow("conflicting");
+      expect(() => read([...events, event(1,"activation",0)])).toThrow("simultaneous");
+      expect(() => read([event(1,"signup",day * 9)])).toThrow("timestamps");
+      expect(() => read([{ ...events[0], subject: "personal@example.com" }])).toThrow("consented");
+      expect(read([])).toMatchObject({ transitions: [{ status: "empty" }, { status: "empty" }], next: null });
+      expect(w.store.verify()).toEqual(before);
+    });
 
     test("bind an immutable pre-flight review to the product and strategy before the first UTC day", () => {
       const { w, preview, plan, run, report, until, begins } = setup();
@@ -152,20 +270,48 @@ module t {
       } finally { reopened.close(); }
     });
 
-    test("retain early harm despite later dilution and require a reviewed correction of the exact export", () => {
-      const { run, source, submit, preview, report, sample, until, ends } = setup();
+    // spec/engine/index.md, "Story: Work the operator agenda"
+    // spec/engine/index.md, "Put safety and receipts first in a read-only operator queue"
+    // spec/engine/index.md, "Review a preregistered growth experiment"
+    // spec/engine/index.md, "Compare growth checkpoints within one product brief"
+    test("retain early harm despite later dilution and require a reviewed correction of the exact export", async () => {
+      const dir = mkdtempSync(join(tmpdir(), "autogtm-experiment-stop-"));
+      onTestFinished(() => rmSync(dir, { recursive: true, force: true }));
+      const db = join(dir, "pilot.sqlite");
+      const { w, plan, run, source, submit, preview, report, sample, until, ends } = setup(db);
+      const safety = () => agenda(w, brief.id, { group: "safety" });
       run(preview());
+      expect(safety().items).toEqual([]);
       until(ends - day);
       const early = { ...sample, through: iso(ends - 2 * day), observedOn: iso(ends - day),
         control: { ...sample.control, harmed: 11 } };
       const first = submit(early);
       expect(report().stop).toBe(1);
+      const warning = safety();
+      expect(warning).toMatchObject({ groups: { safety: 1 }, blockers: [{ reason: "experiment-stop", count: 1 }],
+        items: [{ reason: "experiment-stop", priority: 0, blocked: true, channel: "email",
+          next: { command: "experiment", input: {}, pointer: "/experiments/0" } }] });
       expect(() => source({ ...early, control: { ...early.control, harmed: 10 } })).toThrow(/correction/u);
       until(ends);
       const final = { ...sample, control: { ...sample.control, harmed: 11, eligible: 2000 },
         variant: { ...sample.variant, eligible: 2000 } };
       submit(final);
       expect(report().experiments[0]).toMatchObject({ decision: "stop", estimate: null, breaches: [{ through: early.through }] });
+      const before = w.store.verify();
+      expect(safety().items).toEqual(warning.items);
+      const summary = portfolio(w);
+      expect(summary).toMatchObject({ counts: { safety: 1 }, rows: [{ safety: 1, next: { reason: "experiment-stop" } }] });
+      expect(growth(w, brief.id)).toMatchObject({ focus: { reason: "safety", command: "pnpm -s gtm agenda PRODUCT" } });
+      const shared = JSON.stringify([warning, summary]);
+      for (const value of [plan.id, plan.hypothesis, reviewer, sample.url]) expect(shared).not.toContain(value);
+      const { next } = warning.items[0];
+      const main = fileURLToPath(new URL("../src/main.vibe", baseUrl));
+      const loader = pathToFileURL(createRequire(baseUrl).resolve("vibelang/register")).href;
+      const { stdout } = await promisify(execFile)(process.execPath,
+        ["--import", loader, main, "--db", db, next.command, brief.id, JSON.stringify(next.input)]);
+      expect(JSON.parse(stdout)).toMatchObject({ op: "report", authorizesSpend: false,
+        experiments: [{ id: plan.id, decision: "stop", breaches: [{ through: early.through }] }] });
+      expect(w.store.verify()).toEqual(before);
       const fix: Sample = { ...early, control: { ...early.control, harmed: 10 },
         correction: { replaces: first.preview, reason: "counting" } };
       submit(fix);
@@ -173,6 +319,9 @@ module t {
       expect(run(first)).toMatchObject({ duplicate: true });
       expect(report()).toMatchObject({ review: 1, stop: 0, experiments: [{ breaches: [] }] });
       expect(report().history).toHaveLength(3);
+      expect(safety()).toMatchObject({ items: [], blockers: [] });
+      expect(portfolio(w).counts.safety).toBe(0);
+      expect(growth(w, brief.id)).toMatchObject({ focus: { reason: "agenda" } });
     });
 
     test("missing denominators, absent audits, tiny samples and unknown acquisition costs never imply zero or a lift", () => {
