@@ -100,6 +100,8 @@ module t {
       expect(html).toContain("exclude recognized automated");
       expect(html).toContain("<dt>Measured spend</dt><dd>$173.41</dd>");
       expect(html).toContain("<dt>Budget exposure</dt><dd>$223.09</dd>");
+      expect(html).toContain('<td data-label="Measured spend"><div class="measure" title="Budget exposure $223.09">');
+      expect(html).toContain('<dt><i class="dot bad"></i>Stopped</dt><dd>3</dd>');
       const empty = renderDashboard({
         ...campaign, audiences:[], analytics:{ campaigns:[] }, channels: [], tasks: [], pipeline: [], accounts: [], actions: [], alerts: [], videos: [],
         totals: {
@@ -456,7 +458,7 @@ module t {
             expect(await main.getByText("18.75%", { exact: true }).isVisible()).toBe(true);
             expect(await main.getByTitle(prototype ? "As of Dec 13, 2026, 16:24:00 UTC" : "As of Nov 24, 2026, 10:00:00 UTC", { exact: true }).isVisible()).toBe(true);
             // spec/engine/index.md, "Label each action's evidence"
-            const receipts = main.getByRole("region", {name:/^Campaign actions/u}).and(
+            const receipts = main.getByRole("region", {name:/^Actions/u}).and(
               page.locator(`[data-story='spec/engine/index.md, "Story: Review an action before release"'][data-quint="evidenceLabel"]`));
             expect(await receipts.locator("thead").getByText("Route and evidence", {exact:true}).count()).toBe(1);
             expect(await receipts.getByText("Check provider history", {exact:true}).isVisible()).toBe(true);
@@ -468,6 +470,7 @@ module t {
             expect(await growth.getByText(prototype ? "234" : "75", { exact: true }).isVisible()).toBe(true);
             expect(await growth.getByText(prototype ? "251" : "91", { exact: true }).isVisible()).toBe(true);
             expect(await growth.getByText("Replies in review", { exact: true }).isVisible()).toBe(true);
+            expect(await growth.getByText("Positive", { exact: true }).isVisible()).toBe(true);
             const finance = main.getByRole("region", { name: "Spend and revenue", exact: true }).and(
               page.locator(`[data-story='spec/engine/index.md, "Story: Measure acquisition"'][data-quint="capCharge"]`));
             for (const label of ["Measured spend", "Budget exposure", prototype ? "$842.50" : "$173.41",
@@ -492,7 +495,7 @@ module t {
             expect(await progress.getByRole("heading", { name: "Lost", exact: true }).isVisible()).toBe(true);
             expect(await progress.locator("li").last().locator("svg.bar.bad").count()).toBe(1);
             expect(await pipeline.getByRole("img", { name: "1 incomplete history", exact: true }).count()).toBe(prototype ? 0 : 1);
-            const channels = main.getByRole("table", { name: "Channel performance" });
+            const channels = main.getByRole("table", { name: "Channels", exact: true });
             const summary = main.locator("#video").getByRole("list", { name: "Latest video by channel", exact: true }).and(
               page.locator(`[data-story='spec/engine/index.md, "Story: Produce videos"'][data-quint="videoHighlight"]`));
             const spot = summary.getByRole("listitem").filter({ hasText: "Meta Ads" });
@@ -507,7 +510,7 @@ module t {
             if (prototype) expect(await paid.getByRole("img", { name: "34 Likes", exact: true }).isVisible()).toBe(true);
             const email = channels.getByRole("row").filter({ hasText: "Email" });
             expect(await email.getByText("Unknown", { exact: true }).isVisible()).toBe(true);
-            const videos = main.getByRole("table", { name: "Video performance" });
+            const videos = main.getByRole("table", { name: "Video", exact: true });
             expect(await videos.getByText("74.25%").isVisible()).toBe(true);
             expect(await videos.getByTitle("Not reported", { exact: true }).count()).toBe(2);
             expect(await page.locator("script, [style], iframe, img, form, button").count()).toBe(0);
@@ -574,7 +577,7 @@ module t {
             }
             if (width === 1440) expect(finance.x).toBeGreaterThan(growth.x + growth.width);
             else expect(finance.y).toBeGreaterThan(growth.y + growth.height);
-            const row = page.getByRole("table", { name: "Channel performance" }).getByRole("row").filter({ hasText: "Meta Ads" });
+            const row = page.getByRole("table", { name: "Channels", exact: true }).getByRole("row").filter({ hasText: "Meta Ads" });
             expect(await row.evaluate(node => getComputedStyle(node).display)).toBe(width === 1440 ? "table-row" : "grid");
             expect(await page.getByRole("main", { name: "Campaign dashboard" }).isVisible()).toBe(true);
             await page.close();

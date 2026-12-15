@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="referrer" content="no-referrer">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; base-uri 'none'; form-action 'none'; style-src 'sha256-TpzL/jw17B3l7IM5l7XVvvdU5z/67ihJgzWH8bIHYr8=';">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; base-uri 'none'; form-action 'none'; style-src 'sha256-6qp8vDusUqMptskTgGnPIy67zW4XGXXSuc4nB7OdFkQ=';">
 <title>Unsubscribe from emails · Local simulation</title>
 <style>:root {
   --background: oklch(0.976 0.001 286.4);
@@ -13,6 +13,7 @@
   --card-foreground: var(--foreground);
   --primary: oklch(0.511 0.23 277);
   --primary-foreground: var(--card);
+  --accent: oklch(0.958 0.02 279.9);
   --ring: var(--primary);
   --border: oklch(0.92 0.004 286.3);
   --radius: 0.5rem;
@@ -25,22 +26,21 @@ h1 { margin: 0; font-size: 1.75rem; line-height: 1.2; letter-spacing: -.04em }
 p { margin: .75rem 0 0 }
 button { margin-top: 1.5rem; width: 100%; padding: .75rem 1rem; border: 0; border-radius: var(--radius); background: var(--primary); color: var(--primary-foreground); font: inherit; font-weight: 600; cursor: pointer }
 button:focus-visible { outline: 2px solid var(--ring); outline-offset: 3px }
-small { display: block; margin-bottom: .75rem; font-weight: 600; color: var(--primary) }
+.mode { float: right; display: flex; margin-left: .75rem; padding: .35rem; border-radius: 2rem; background: var(--accent); color: var(--primary); cursor: help }
 body:has(:popover-open) main { display: none }
 #result { max-width: calc(100% - 2rem) }
 </style>
 </head>
 <body>
 <main class="card">
-  <small>Local simulation</small>
+  <span class="mode" role="img" aria-label="Local simulation" title="Local simulation"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 3h6 M10 3v7L4 19q-1 2 1.5 2h13q2.5 0 1.5-2l-6-9V3 M7 15h10"/></svg></span>
   <h1>Unsubscribe from emails</h1>
   <p>Stop receiving marketing emails from this sender.</p>
   <button type="button" popovertarget="result" popovertargetaction="show" data-story='spec/engine/index.md, "Story: Review an action before release"' data-quint="unsubscribeAllowed">Unsubscribe</button>
 </main>
 <section class="card" id="result" popover="manual" aria-labelledby="recorded">
-  <small>Local simulation</small>
+  <span class="mode" role="img" aria-label="Local simulation" title="Local simulation · No real preferences changed"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 3h6 M10 3v7L4 19q-1 2 1.5 2h13q2.5 0 1.5-2l-6-9V3 M7 15h10"/></svg></span>
   <h1 id="recorded" tabindex="-1" autofocus>Unsubscribed</h1>
-  <p>No real preferences changed.</p>
 </section>
 </body>
 </html>

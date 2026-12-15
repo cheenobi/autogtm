@@ -165,6 +165,9 @@ section { scroll-margin-top: 1rem }
 .panel { background: var(--card); border: 1px solid var(--border); border-radius: var(--radius-panel); box-shadow: var(--shadow-sm) }
 .panel > h2, .panel > .head { padding: 1.25rem var(--gutter) }
 .head, .row { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem }
+.top { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem .75rem }
+.top > time { display: inline-flex; color: var(--muted-foreground) }
+.top svg { width: 1.125rem; height: 1.125rem }
 .pill { display: inline-flex; align-items: center; gap: .35rem; width: fit-content; padding: .2rem .6rem; white-space: nowrap; overflow-wrap: normal; border-radius: 2rem; background: var(--accent); color: var(--primary); font-size: .78rem; font-weight: 600; letter-spacing: 0 }
 .pill.ok { background: var(--ok-wash); color: var(--ok) }
 .pill.warn { background: var(--warn-wash); color: var(--warn) }
@@ -172,7 +175,7 @@ section { scroll-margin-top: 1rem }
 .pill.muted { background: var(--muted); color: var(--muted-foreground) }
 :is(.pill, .info, .n) svg { width: 1rem; height: 1rem }
 .dot { display: inline-block; width: .6rem; height: .6rem; border-radius: 50%; background: currentColor }
-.dot.ok { color: var(--ok) } .dot.warn { color: var(--warn) } .dot.bad { color: var(--destructive) }
+.dot.ok { color: var(--ok) } .dot.warn { color: var(--warn) } .dot.bad { color: var(--destructive) } .dot.active { color: var(--primary) } .dot.muted { color: var(--muted-foreground) }
 .quiet { color: var(--muted-foreground); font-size: .8125rem }
 :is(td, dd, .measure b) > .quiet:only-child { display: inline; margin: 0; font-size: inherit; font-weight: 400 }
 .info { display: inline-flex; color: var(--muted-foreground) }
@@ -184,6 +187,7 @@ section { scroll-margin-top: 1rem }
 .n.zero { opacity: .55 }
 .alert { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem; padding: .75rem 1.25rem; border-radius: var(--radius-panel); background: var(--warn-wash); color: var(--warn); font-weight: 600 }
 .alert.bad { background: var(--destructive-wash); color: var(--destructive) }
+.alert.ok { background: var(--ok-wash); color: var(--ok) }
 .alert > svg { width: 1.25rem; height: 1.25rem }
 svg.tile-icon { width: 2rem; height: 2rem; padding: .375rem; border-radius: var(--radius); background: var(--accent); color: var(--primary) }
 
@@ -232,6 +236,11 @@ svg.bar { display: block; width: 100%; height: .4rem; border-radius: 1rem; backg
 
 input, select, textarea { width: 100%; padding: .5rem .8rem; border: 1px solid var(--input); border-radius: var(--radius); background: var(--card); color: var(--foreground); font: inherit }
 input:is([type="checkbox"], [type="radio"]) { flex: none; width: 1.05rem; height: 1.05rem; padding: 0; accent-color: var(--primary) }
+
+summary { cursor: pointer; list-style: none }
+summary::-webkit-details-marker { display: none }
+summary::before { content: ""; flex: none; width: .45rem; height: .45rem; border: solid var(--primary); border-width: 0 2px 2px 0; rotate: -45deg; transition: rotate var(--duration-base) var(--ease-standard) }
+details[open] > summary::before { rotate: 45deg }
 </style>
 <style>
 #plan { display: grid; gap: var(--space) }
@@ -243,11 +252,8 @@ svg.split { height: .6rem }
 #targets { display: grid; gap: 1rem; padding-bottom: var(--gutter) }
 #targets > :not(h2) { margin-inline: var(--gutter) }
 details { border-top: 1px solid var(--border) }
-summary { cursor: pointer; list-style: none; display: grid; grid-template-columns: 1rem minmax(7rem, 1fr) minmax(7rem, 2fr) 11rem; align-items: center; gap: .75rem; padding: .8rem .25rem }
-summary::-webkit-details-marker { display: none }
-summary::before { content: ""; width: .45rem; height: .45rem; border: solid var(--primary); border-width: 0 2px 2px 0; rotate: -45deg; transition: rotate var(--duration-base) var(--ease-standard) }
+summary { display: grid; grid-template-columns: 1rem minmax(7rem, 1fr) minmax(7rem, 2fr) 11rem; align-items: center; gap: .75rem; padding: .8rem .25rem }
 summary > :last-child { justify-self: end; flex-wrap: nowrap }
-details[open] > summary::before { rotate: 45deg }
 summary:hover { background: var(--background) }
 .body { display: grid; gap: .75rem; padding: 0 .25rem 1.25rem 2rem }
 dl { display: grid; grid-template-columns: max-content 1fr; gap: .5rem 1rem; align-items: center }
@@ -317,11 +323,11 @@ td { vertical-align: top } td code { display: block; margin-top: .2rem }
       <div class="arms" role="img" aria-label="Example arms">
         <span>Control activation</span><svg class="bar" aria-hidden="true" width="100%" height="6"><rect width="66.66666666666667%" height="6" rx="3" fill="currentColor"/></svg><b>10.0%</b><span>Variant activation</span><svg class="bar" aria-hidden="true" width="100%" height="6"><rect width="100%" height="6" rx="3" fill="currentColor"/></svg><b>15.0%</b>
         <span>Control opt-out</span><svg class="bar warn" aria-hidden="true" width="100%" height="6"><rect width="50%" height="6" rx="3" fill="currentColor"/></svg><b>0.5%</b><span>Variant opt-out</span><svg class="bar warn" aria-hidden="true" width="100%" height="6"><rect width="30%" height="6" rx="3" fill="currentColor"/></svg><b>0.3%</b></div>
-      <div class="row"><span class="pill warn">No assignment audit</span>
+      <div class="row"><span class="n on warn" role="img" aria-label="No assignment audit" title="No assignment audit"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z M9 12l2 2 4-4"/></svg></span>
+        <span class="n on ok" role="img" aria-label="Spend disarmed" title="Spend disarmed"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z M15 9h-4a1.5 1.5 0 0 0 0 3h2a1.5 1.5 0 0 1 0 3H9 M12 7v2 M12 15v2"/></svg></span>
         <span class="pill" title="At least 100 mature registrations per month">30% retention on day 7</span>
         <span class="pill bad" title="Monthly cap $50.00">$799.00 wire quote &gt; $15.00 task cap</span>
-        <span class="pill">$12.00 instagram-feed · visit</span>
-        <span class="pill ok">Spend disarmed</span></div>
+        <span class="pill">$12.00 instagram-feed · visit</span></div>
       </section>
       </section>
 <section id="sites" class="panel">
@@ -333,13 +339,13 @@ td { vertical-align: top } td code { display: block; margin-top: .2rem }
 <option value="api">Provider API</option><option value="browser">Browser only</option>
 <option value="grace">Grace</option><option value="shape">Public shape</option></select></div>
 <div id="sites-list" class="list"><details class="workspace" data-groups="assigned api grace ">
-        <summary data-story="spec/engine/index.md, &quot;Story: Rehearse the plan offline&quot;"><b>Instagram</b><span>Storyboard an Instagram Reel and carousel</span><span class="row"><span class="n on warn" role="img" aria-label="Held" title="Hold for missing usage rights or a misleading before-and-after. No follower scraping, automated DMs or engagement exchanges."><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M8 5v14 M16 5v14"/></svg></span><span class="pill">Grace + local API</span></span></summary>
-        <div class="body"><div class="row"><span class="pill ok"><i class="dot"></i>field-notes</span></div>
+        <summary data-story="spec/engine/index.md, &quot;Story: Rehearse the plan offline&quot;"><b>Instagram</b><span>Storyboard an Instagram Reel and carousel</span><span class="row"><span class="n on warn" role="img" aria-label="Held" title="Hold for missing usage rights or a misleading before-and-after. No follower scraping, automated DMs or engagement exchanges."><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M8 5v14 M16 5v14"/></svg></span><span class="n on" role="img" aria-label="Grace + local API" title="Grace + local API"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 3h6 M10 3v7L4 19q-1 2 1.5 2h13q2.5 0 1.5-2l-6-9V3 M7 15h10"/></svg></span></span></summary>
+        <div class="body"><div class="row"><span class="pill ok">field-notes</span></div>
         <div class="row"><span class="pill">Publish post</span><span class="pill">Share Reel</span><span class="pill">Post comment</span><span class="pill">Send message</span><span class="pill">Send reply</span><span class="pill">Like</span><span class="pill">Save</span></div>
         <dl><dt>Outputs</dt><dd><div class="row"><span class="pill">reel-storyboard</span><span class="pill">carousel-copy</span></div></dd><dt>Measures</dt><dd><div class="row"><span class="pill" title="Use the platform&#39;s observed save count per asset and period. Separate paid from organic.">saves</span><span class="pill" title="Use observed shares per asset and period. Exclude brand reposts and known artificial engagement.">shares</span><span class="pill" title="Count distinct new users reaching the predefined first-value event within the attribution window, credited once by the agreed rule. Report unattributed activations separately.">referred-activations</span></div></dd><dt>Route</dt><dd><div class="row" title="Publish reviewed images and Reels. Verify public media and ownership before release. Only the owner can continue a processed Reel before its first publish attempt."><span class="pill" title="Exact approval and an authorized provider account">reviewed provider post</span></div>
           <code>deliver · social-metrics · community-pull · community-release · continue-reel · review-handoff · inbox-import</code></dd><dt>API</dt><dd><div class="row"><span class="pill">social + community</span><span class="n on" role="img" aria-label="32 exchanges" title="32 exchanges"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h15l-4-4 M20 16H5l4 4"/></svg>32</span></div></dd><dt>Local</dt><dd><a href="/instagram/feed" data-story="spec/engine/index.md, &quot;Story: Rehearse the plan offline&quot;"><code>/instagram/feed</code></a></dd><dt>Handoff</dt><dd><code>https://www.instagram.com/</code></dd><dt>Reference</dt><dd><div class="row" title="Public sign-in page."><span class="pill ok">HTTP 200</span><code>https://www.instagram.com</code></div></dd></dl></div></details><details class="workspace" data-groups="assigned browser  ">
-        <summary data-story="spec/engine/index.md, &quot;Story: Rehearse the plan offline&quot;"><b>Discord</b><span>Plan an invited Discord office hour</span><span class="row"><span class="n on warn" role="img" aria-label="Held" title="No personal account bots, member exports, private log collection, unsolicited invites or mass direct messages."><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M8 5v14 M16 5v14"/></svg></span><span class="pill warn">Browser</span></span></summary>
-        <div class="body"><div class="row"><span class="pill ok"><i class="dot"></i>alpha-phone / contributors</span></div>
+        <summary data-story="spec/engine/index.md, &quot;Story: Rehearse the plan offline&quot;"><b>Discord</b><span>Plan an invited Discord office hour</span><span class="row"><span class="n on warn" role="img" aria-label="Held" title="No personal account bots, member exports, private log collection, unsolicited invites or mass direct messages."><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M8 5v14 M16 5v14"/></svg></span><span class="n on warn" role="img" aria-label="Browser only" title="Browser only"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18z M3 12h18 M12 3q4 4.5 0 18 M12 3q-4 4.5 0 18"/></svg></span></span></summary>
+        <div class="body"><div class="row"><span class="pill ok">alpha-phone / contributors</span></div>
         <div class="row"><span class="pill">Send message</span><span class="pill">Send reply</span></div>
         <dl><dt>Outputs</dt><dd><div class="row"><span class="pill">moderator-brief</span><span class="pill">session-agenda</span></div></dd><dt>Measures</dt><dd><div class="row"><span class="pill" title="Divide distinct attendees by confirmed registrations for one event. Report walk-ins separately.">attendance-rate</span><span class="pill" title="Count distinct new users reaching the predefined first-value event within the attribution window, credited once by the agreed rule. Report unattributed activations separately.">referred-activations</span></div></dd><dt>Route</dt><dd><div class="row" title="Check server permissions. Use only an invited channel and respect moderator decisions."><span class="pill" title="Human completion where supported">operator interface</span></div>
           <code>plan · action · review-handoff · inbox-import</code></dd><dt>Local</dt><dd><a href="/discord/channels/studio/workshops" data-story="spec/engine/index.md, &quot;Story: Rehearse the plan offline&quot;"><code>/discord/channels/studio/workshops</code></a></dd><dt>Handoff</dt><dd><code>https://discord.com/channels/@me</code></dd><dt>Conversation</dt><dd><code title="Workspace fixture">/discord/web/discord/channels/launch/build-room
@@ -354,9 +360,9 @@ td { vertical-align: top } td code { display: block; margin-top: .2rem }
         <span role="img" aria-label="2 accepted, 0 refused" title="2 accepted · 0 refused"><svg class="bar" aria-hidden="true" width="100%" height="6"><rect width="100%" height="6" rx="3" fill="currentColor"/></svg></span><span class="n on" role="img" aria-label="2 exchanges" title="2 exchanges"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h15l-4-4 M20 16H5l4 4"/></svg>2</span></summary>
         <table><thead><tr><th>Scenario</th><th>Request</th><th>Response</th></tr></thead>
         <tbody><tr><td><span class="row"><span class="info" role="img" aria-label="AutoGTM client" title="AutoGTM client"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M22 2 11 13 M22 2l-7 20-4-9-9-4z"/></svg></span>verify</span></td>
-        <td data-label="Request"><code>GET /gmail/v1/users/me/profile?fields=emailAddress</code><span class="quiet row"><span role="img" aria-label="Fixture authorization" title="Fixture authorization"><svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 10h14v11H5z M8 10V7a4 4 0 0 1 8 0v3"/></svg></span></span><code>Empty body</code></td>
+        <td data-label="Request"><code>GET /gmail/v1/users/me/profile?fields=emailAddress</code><span class="quiet row"><span role="img" aria-label="Fixture authorization" title="Fixture authorization"><svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 10h14v11H5z M8 10V7a4 4 0 0 1 8 0v3"/></svg></span></span></td>
         <td data-label="Response"><span class="pill ok">HTTP 200</span><code>{&quot;emailAddress&quot;:string}</code></td></tr><tr><td><span class="row"><span class="info" role="img" aria-label="AutoGTM client" title="AutoGTM client"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M22 2 11 13 M22 2l-7 20-4-9-9-4z"/></svg></span>draft</span></td>
-        <td data-label="Request"><code>GET /gmail/v1/users/me/profile?fields=emailAddress</code><span class="quiet row"><span role="img" aria-label="Fixture authorization" title="Fixture authorization"><svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 10h14v11H5z M8 10V7a4 4 0 0 1 8 0v3"/></svg></span></span><code>Empty body</code></td>
+        <td data-label="Request"><code>GET /gmail/v1/users/me/profile?fields=emailAddress</code><span class="quiet row"><span role="img" aria-label="Fixture authorization" title="Fixture authorization"><svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 10h14v11H5z M8 10V7a4 4 0 0 1 8 0v3"/></svg></span></span></td>
         <td data-label="Response"><span class="pill ok">HTTP 200</span><code>{&quot;emailAddress&quot;:string}</code></td></tr></tbody></table></details></div>
     </section>
 </main>

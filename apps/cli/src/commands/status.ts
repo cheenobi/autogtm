@@ -85,24 +85,23 @@ function formatStatus(status: WorkspaceStatus): readonly string[] {
   const nameWidth = Math.max(7, ...status.packages.map((pkg) => pkg.name.length)) + 2;
   const pathWidth = Math.max(4, ...status.packages.map((pkg) => pkg.path.length)) + 2;
   const lines = [
-    `${status.project}  specs:${String(status.specs.length)}  packages:${String(status.packages.length)}  gen:${status.rootGen ? "present" : "absent"}`,
+    `${status.project}  ${String(status.specs.length)} specs  ${String(status.packages.length)} packages  gen ${status.rootGen ? "✓" : "✗"}`,
   ];
   for (const pkg of status.packages) {
-    const scripts = pkg.scripts.length > 0 ? pkg.scripts.join(", ") : "-";
-    lines.push(`  ${pkg.name.padEnd(nameWidth)}${pkg.path.padEnd(pathWidth)}[${scripts}]`);
+    lines.push(`  ${pkg.name.padEnd(nameWidth)}${pkg.path.padEnd(pathWidth)}${(pkg.hasGen ? "gen ✓" : "").padEnd(7)}${pkg.scripts.join(" ")}`);
   }
   return lines;
 }
 
 export const statusCommand = defineCommand({
   name: "status",
-  summary: "Inspect workspace packages, specs, and generated outputs",
+  summary: "Workspace packages, specs and generated code",
   usage: "pnpm cli status [--package <name|path>] [--json]",
   flags: {
     package: {
       kind: "string",
       short: "p",
-      description: "Filter to one workspace package by name or relative path",
+      description: "One package, by name or path",
     },
   },
   run: ({ flags }, ctx) => {
@@ -117,7 +116,7 @@ export const statusCommand = defineCommand({
       const available = allPackages.map((pkg) => pkg.name).join(", ") || "none";
       return {
         ok: false,
-        message: `Unknown workspace package "${flags.package}". Available: ${available}.`,
+        message: `Unknown package "${flags.package}". Known: ${available}.`,
       };
     }
 

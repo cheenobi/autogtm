@@ -93,7 +93,6 @@ module impl {
       unassigned, totals:metrics({ sessions:total("sessions"), leadSessions:total("leadSessions"), outcomeSessions:total("outcomeSessions") }),
       taggedShareBps:rate(totalSessions,unassigned.sessions === null ? null : totalSessions-unassigned.sessions),
       grantsPermission:false, authorizesSpend:false, publishes:false,
-      note:"Entry sessions only. Inquiry and outcome sessions may overlap. Include ads and ambiguous entries in unassigned. No unique people, causal lift or revenue inferred.",
     };
     return { result, digest, links:output.links, campaign:parsed.value.campaign };
   }

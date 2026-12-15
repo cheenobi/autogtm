@@ -1129,7 +1129,7 @@ module t {
       await select("Source").selectOption("probe");
       await select("Response").selectOption("401");
       expect(await list.locator("option").count()).toBe(1);
-      expect(await page.locator("#source").innerText()).toBe("Fixture probe");
+      expect(await page.locator("#source").getAttribute("aria-label")).toBe("Fixture probe");
       expect(await page.locator("#output").innerText()).toContain('"status": 401');
       await search.fill("absent-route");
       expect(await list.isDisabled()).toBe(true);

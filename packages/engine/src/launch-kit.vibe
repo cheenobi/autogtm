@@ -73,27 +73,17 @@ export function launchKit(value: unknown) {
   requireThat(first, "The proposed campaign has no starting task");
   return {
     op: "preview", create, crmSelection: crmSelection(create.brief, audience, pilot.id),
-    review: {
-      proposedChannels: proposed,
-      supplied: "Only the operator's offer and URL become the supplied claim on creation. No page was visited.",
-      editable: "Check the audience, markets, channels, hypothesis and success metric before creation. A proposed question is not evidence.",
-      measure: pilot.successMetric === "outcome"
-        ? "Count opportunities at the campaign's terminal success stage with documented progress."
-        : "Count recorded events attributed to this campaign's confirmed actions. No conversion is assumed.",
-      investigate,
-      contacts: "Use descriptive terms for company research. Use the reviewed audience ID as the exact CRM segment and its campaign for qualification. Verify fit and permission separately.",
-    },
+    review: { proposedChannels: proposed, investigate },
     queue,
     next: {
-      create: "After review, pass only the create object to the create command in a simulation workspace.",
+      create: { command: "create", simulated: true },
       inspect: [{ command: "plan", product, input: { audienceId: pilot.id } }, { command: "agenda", product, input: {} }],
       // spec/engine/index.md, "Start a market run with reviewed browser results"
       ...(mode === "fundraise" ? {} : { discovery: {
         command: "market-run", product, input: { op: "discover", productId: product, id: "search-" + suffix, audienceId: pilot.id },
         requires: ["titles", ...(["job", "recruit"].includes(mode) ? [] : ["matchTerms"]), ...(markets.length === 1 ? [] : ["market"])],
       } }),
-      claim: { command: "claim", product, input: { agent: "operator", audienceId: pilot.id, taskId: first.id },
-        when: "When ready to work locally, claim the first task. Keep its token private and report unsupported work as blocked." },
+      claim: { command: "claim", product, input: { agent: "operator", audienceId: pilot.id, taskId: first.id } },
     },
   };
 }

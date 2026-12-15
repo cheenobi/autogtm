@@ -166,6 +166,9 @@ section { scroll-margin-top: 1rem }
 .panel { background: var(--card); border: 1px solid var(--border); border-radius: var(--radius-panel); box-shadow: var(--shadow-sm) }
 .panel > h2, .panel > .head { padding: 1.25rem var(--gutter) }
 .head, .row { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem }
+.top { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem .75rem }
+.top > time { display: inline-flex; color: var(--muted-foreground) }
+.top svg { width: 1.125rem; height: 1.125rem }
 .pill { display: inline-flex; align-items: center; gap: .35rem; width: fit-content; padding: .2rem .6rem; white-space: nowrap; overflow-wrap: normal; border-radius: 2rem; background: var(--accent); color: var(--primary); font-size: .78rem; font-weight: 600; letter-spacing: 0 }
 .pill.ok { background: var(--ok-wash); color: var(--ok) }
 .pill.warn { background: var(--warn-wash); color: var(--warn) }
@@ -173,7 +176,7 @@ section { scroll-margin-top: 1rem }
 .pill.muted { background: var(--muted); color: var(--muted-foreground) }
 :is(.pill, .info, .n) svg { width: 1rem; height: 1rem }
 .dot { display: inline-block; width: .6rem; height: .6rem; border-radius: 50%; background: currentColor }
-.dot.ok { color: var(--ok) } .dot.warn { color: var(--warn) } .dot.bad { color: var(--destructive) }
+.dot.ok { color: var(--ok) } .dot.warn { color: var(--warn) } .dot.bad { color: var(--destructive) } .dot.active { color: var(--primary) } .dot.muted { color: var(--muted-foreground) }
 .quiet { color: var(--muted-foreground); font-size: .8125rem }
 :is(td, dd, .measure b) > .quiet:only-child { display: inline; margin: 0; font-size: inherit; font-weight: 400 }
 .info { display: inline-flex; color: var(--muted-foreground) }
@@ -185,6 +188,7 @@ section { scroll-margin-top: 1rem }
 .n.zero { opacity: .55 }
 .alert { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem; padding: .75rem 1.25rem; border-radius: var(--radius-panel); background: var(--warn-wash); color: var(--warn); font-weight: 600 }
 .alert.bad { background: var(--destructive-wash); color: var(--destructive) }
+.alert.ok { background: var(--ok-wash); color: var(--ok) }
 .alert > svg { width: 1.25rem; height: 1.25rem }
 svg.tile-icon { width: 2rem; height: 2rem; padding: .375rem; border-radius: var(--radius); background: var(--accent); color: var(--primary) }
 
@@ -239,6 +243,11 @@ button:disabled { opacity: .5; cursor: default }
 
 input, select, textarea { width: 100%; padding: .5rem .8rem; border: 1px solid var(--input); border-radius: var(--radius); background: var(--card); color: var(--foreground); font: inherit }
 input:is([type="checkbox"], [type="radio"]) { flex: none; width: 1.05rem; height: 1.05rem; padding: 0; accent-color: var(--primary) }
+
+summary { cursor: pointer; list-style: none }
+summary::-webkit-details-marker { display: none }
+summary::before { content: ""; flex: none; width: .45rem; height: .45rem; border: solid var(--primary); border-width: 0 2px 2px 0; rotate: -45deg; transition: rotate var(--duration-base) var(--ease-standard) }
+details[open] > summary::before { rotate: 45deg }
 </style>
 <style>
 main[data-story] { padding-block: 0 }
@@ -249,10 +258,7 @@ header nav { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none }
 .rows { overflow-x: auto }
 .rows tr > :first-child { padding-left: var(--gutter) } .rows tr > :last-child { padding-right: var(--gutter) } .rows td:first-child { font-weight: 600 }
 .rows :is(th, td) { white-space: nowrap }
-.card details summary { display: flex; align-items: center; gap: .6rem; padding: .75rem var(--gutter); border-top: 1px solid var(--border); cursor: pointer; font-size: .8125rem; font-weight: 600; list-style: none }
-.card summary::-webkit-details-marker { display: none }
-.card summary::before { content: ""; width: .45rem; height: .45rem; border: solid var(--primary); border-width: 0 2px 2px 0; rotate: -45deg; transition: rotate var(--duration-base) var(--ease-standard) }
-.card details[open] > summary::before { rotate: 45deg }
+.card details summary { display: flex; align-items: center; gap: .6rem; padding: .75rem var(--gutter); border-top: 1px solid var(--border); font-size: .8125rem; font-weight: 600 }
 .filters { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)) minmax(0, 2fr); gap: .75rem }
 #detail { padding: var(--gutter); display: grid; gap: 1rem }
 .route { display: flex; align-items: center; gap: .6rem; font-size: .85rem }
@@ -289,7 +295,7 @@ pre { margin: 0; max-height: 55vh; overflow: auto; padding: 1rem var(--gutter); 
 <iframe hidden id="plan" title="Launch coverage" sandbox="allow-scripts" referrerpolicy="no-referrer"></iframe>
 <iframe hidden id="pages" title="Browser archive" sandbox="allow-scripts" referrerpolicy="no-referrer"></iframe>
 <article id="api" class="wrap" aria-label="API contracts" hidden>
-<h1>API contracts</h1>
+<h1 class="sr-only">API contracts</h1>
 <div class="filters">
 <select id="service" aria-label="Service" title="Service" data-story='spec/engine/index.md, "Story: Rehearse the plan offline"'><option value="">All services</option></select>
 <select id="origin" aria-label="Source" title="Source" data-story='spec/engine/index.md, "Story: Rehearse the plan offline"'><option value="">All sources</option>
@@ -309,7 +315,7 @@ pre { margin: 0; max-height: 55vh; overflow: auto; padding: 1rem var(--gutter); 
 </div>
 <p id="empty" class="pill warn" hidden>No matching requests</p>
 <section id="detail" class="panel" aria-label="Request detail">
-<div class="row"><b id="scenario"></b><span class="pill" id="source"></span><span class="pill bad" id="outcome" title="Transaction outcome" hidden></span></div>
+<div class="row"><b id="scenario"></b><span class="info" id="source" role="img"></span><span class="pill bad" id="outcome" title="Transaction outcome" hidden></span></div>
 <div class="route"><span class="pill" id="status-code"></span><span id="route"></span></div>
 <div class="panes">
 <div class="panel card"><h2><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M7 17 17 7 M8 7h9v9"/></svg>Request</h2><pre id="request" tabindex="0"></pre></div>
@@ -318,12 +324,12 @@ pre { margin: 0; max-height: 55vh; overflow: auto; padding: 1rem var(--gutter); 
 </section>
 </article>
 <article id="jobs" class="wrap" aria-label="Workers" hidden>
-<h1>Workers</h1>
+<h1 class="sr-only">Workers</h1>
 <select id="job" aria-label="Run" title="Run" data-story='spec/engine/index.md, "Story: Rehearse the plan offline"'>
 <option value="agents">Worker assignments</option><option value="delivery">Delivery scenario</option><option value="measurement">Measurement scenario</option>
 </select>
 <div class="stats" id="jobSummary"></div>
-<div class="panel card"><h2><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M8 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8z M2 20a6 6 0 0 1 12 0 M15 4a4 4 0 0 1 0 8 M17 15q5 1 5 5"/></svg><span id="jobName"></span></h2><div class="rows"><table id="jobRows"></table></div><details><summary>JSON</summary><pre tabindex="0" id="jobData"></pre></details></div>
+<div class="panel card"><div class="rows"><table id="jobRows"></table></div><details><summary>JSON</summary><pre tabindex="0" id="jobData"></pre></details></div>
 </article>
 </main>
 <script type="application/octet-stream" id="payload"></script>
@@ -340,7 +346,7 @@ const preview = (title, body) => '<!doctype html><meta charset="utf-8">' + [...d
 async function load() {
   const encoded = $("payload").textContent;
   if (!encoded) return {
-    plan: preview("Launch coverage", '<div class="stats">' + stat("layers", 204, "Deliverables") + stat("tasks", 101, "Tasks") + stat("network", "18 / 45", "Channels", "", '<svg class="bar" aria-hidden="true" width="100%" height="6"><rect width="40%" height="6" rx="3" fill="currentColor"/></svg>') + stat("swap", 250, "Exchanges") + '</div>'),
+    plan: preview("Launch coverage", '<div class="stats">' + stat("layers", 204, "Deliverables") + stat("tasks", 101, "Tasks") + stat("network", "18 / 45", "Channels", "", '<svg class="bar" aria-hidden="true" width="100%" height="6"><rect width="40%" height="6" rx="3" fill="currentColor"/></svg>') + stat("swap", 251, "Exchanges") + '</div>'),
     api:{examples:[
       {service:"mail",scenario:"verify",source:"client",request:{method:"GET",path:"/profile",authenticated:true,headers:{},body:null},response:{status:200,headers:{},body:{json:{emailAddress:"studio@field-notes.example"}}}},
       {service:"mail",scenario:"denied",source:"probe",request:{method:"GET",path:"/profile",authenticated:false,headers:{},body:null},response:{status:401,headers:{},body:null}},
@@ -374,9 +380,9 @@ function openRun(data) {
   for (const name of [...services].sort()) $("service").add(new Option(name,name));
   for (const code of [...codes].sort()) $("response").add(new Option("HTTP " + code, code));
   const description = {
-    client:["AutoGTM client","Production client to a local fixture"],
-    probe:["Fixture probe","Boundary check sent directly to a fixture"],
-    application:["App endpoint","AutoGTM assistant or analytics server"],
+    client:["AutoGTM client","send"],
+    probe:["Fixture probe","target"],
+    application:["App endpoint","bolt"],
   };
   const tone = code => code >= 400 ? "pill bad" : code >= 300 ? "pill warn" : "pill ok";
   const select = $("exchange");
@@ -394,8 +400,10 @@ function openRun(data) {
     const code = row.response.status;
     $("route").textContent = row.request.method + "  " + row.request.path;
     $("scenario").textContent = row.service + " · " + row.scenario;
-    $("source").textContent = description[row.source][0];
-    $("source").title = description[row.source][1];
+    const [origin, symbol] = description[row.source];
+    $("source").innerHTML = glyph(glyphs[symbol]);
+    $("source").title = origin;
+    $("source").setAttribute("aria-label", origin);
     $("outcome").hidden = !row.outcome;
     $("outcome").textContent = row.outcome || "";
     $("status-code").textContent = "HTTP " + code;
@@ -426,7 +434,6 @@ function openRun(data) {
   function selectRun() {
     const row = data[job.value];
     const refused = row.results.filter(step => step.state === "refused").length;
-    $("jobName").textContent = job.selectedOptions[0].textContent;
     $("jobSummary").innerHTML = row.agents ? stat("accounts", row.agents.length, "Agents", "", '<div class="row">' + row.agents.map(name => pill(heading(name), "Agent")).join("") + '</div>') + stat("bolt", row.results.length, "Launches") + stat("ban", row.refused, "Refused", row.refused ? "warn" : "") :
       stat("tasks", row.steps, "Steps") + stat("ban", refused, "Refused", refused ? "warn" : "");
     const columns = [...new Set(row.results.flatMap(step => Object.keys(step).filter(key => step[key] === null || typeof step[key] !== "object")))];

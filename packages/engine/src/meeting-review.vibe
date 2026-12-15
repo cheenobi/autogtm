@@ -124,8 +124,7 @@ module impl {
       cancelled: count("cancelled"), noShow: count("no-show"), completed: count("completed"), qualifiedMeetings, completedInterviews,
       attendanceBps: resolved ? responseBps(count("completed"), resolved) : null,
       opportunities: { bookedFromReply: answered.size, completedFromReply: completedFromReply.size,
-        completed: completed.size, recordedAfterCompletion: stages },
-      reading: "Each appointment counts once. Attendance excludes cancellations and unresolved bookings. Recorded stages are independent of attributed outcomes." };
+        completed: completed.size, recordedAfterCompletion: stages } };
   }
 
   export function meetingReview(w: Workspace, productId: string, value?: unknown) {

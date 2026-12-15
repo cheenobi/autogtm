@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'none'; style-src 'sha256-+cPqiFW+NCWAcGr4PoWwHPKJJ0GMP5wv1HDKpq/aPX8=' 'sha256-NQ32w4nNa5wcoaYMJofoUhuq6IyCmIiNsw+GBGOFHoI='; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'none'; style-src 'sha256-KUUIsRrjPPcxMUWtBO4++9pU+EJWGSIE3/LtVdwtN80=' 'sha256-zwlfkzeNztxqXaME+B9AqLpo7pLY3ZKZ4rWcMGtv2eQ='; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="format-detection" content="telephone=no,email=no,address=no">
 <meta name="viewport" content="width=device-width,initial-scale=1">
@@ -167,6 +167,9 @@ section { scroll-margin-top: 1rem }
 .panel { background: var(--card); border: 1px solid var(--border); border-radius: var(--radius-panel); box-shadow: var(--shadow-sm) }
 .panel > h2, .panel > .head { padding: 1.25rem var(--gutter) }
 .head, .row { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem }
+.top { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem .75rem }
+.top > time { display: inline-flex; color: var(--muted-foreground) }
+.top svg { width: 1.125rem; height: 1.125rem }
 .pill { display: inline-flex; align-items: center; gap: .35rem; width: fit-content; padding: .2rem .6rem; white-space: nowrap; overflow-wrap: normal; border-radius: 2rem; background: var(--accent); color: var(--primary); font-size: .78rem; font-weight: 600; letter-spacing: 0 }
 .pill.ok { background: var(--ok-wash); color: var(--ok) }
 .pill.warn { background: var(--warn-wash); color: var(--warn) }
@@ -174,7 +177,7 @@ section { scroll-margin-top: 1rem }
 .pill.muted { background: var(--muted); color: var(--muted-foreground) }
 :is(.pill, .info, .n) svg { width: 1rem; height: 1rem }
 .dot { display: inline-block; width: .6rem; height: .6rem; border-radius: 50%; background: currentColor }
-.dot.ok { color: var(--ok) } .dot.warn { color: var(--warn) } .dot.bad { color: var(--destructive) }
+.dot.ok { color: var(--ok) } .dot.warn { color: var(--warn) } .dot.bad { color: var(--destructive) } .dot.active { color: var(--primary) } .dot.muted { color: var(--muted-foreground) }
 .quiet { color: var(--muted-foreground); font-size: .8125rem }
 :is(td, dd, .measure b) > .quiet:only-child { display: inline; margin: 0; font-size: inherit; font-weight: 400 }
 .info { display: inline-flex; color: var(--muted-foreground) }
@@ -186,6 +189,7 @@ section { scroll-margin-top: 1rem }
 .n.zero { opacity: .55 }
 .alert { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem; padding: .75rem 1.25rem; border-radius: var(--radius-panel); background: var(--warn-wash); color: var(--warn); font-weight: 600 }
 .alert.bad { background: var(--destructive-wash); color: var(--destructive) }
+.alert.ok { background: var(--ok-wash); color: var(--ok) }
 .alert > svg { width: 1.25rem; height: 1.25rem }
 svg.tile-icon { width: 2rem; height: 2rem; padding: .375rem; border-radius: var(--radius); background: var(--accent); color: var(--primary) }
 
@@ -222,14 +226,10 @@ svg.bar { display: block; width: 100%; height: .4rem; border-radius: 1rem; backg
 </style>
 <style>
 .intro { display: flex; align-items: center; justify-content: space-between; gap: 1.5rem; margin: .75rem 0 .3rem }
-.intro time { display: inline-flex; color: var(--muted-foreground) }
-.intro time svg { width: 1rem; height: 1rem }
-.name { display: flex; align-items: center; gap: .65rem 1rem }
 .motion { display: flex; align-items: center; gap: .6rem; width: min(100%, 19rem); flex: none; color: var(--muted-foreground); font-size: .875rem }
 .motion > svg:first-child { width: 1.25rem; height: 1.25rem; color: var(--primary) }
 .motion svg.bar { flex: 1; width: auto }
 .motion b { min-width: 3ch; text-align: right }
-.missing { color: var(--muted-foreground) }
 .alert ul { flex: 1; display: grid; gap: .35rem; padding: 0; list-style: none }
 .overview, .work { display: grid; grid-template-columns: 1.35fr 1fr; gap: var(--space) }
 .work:has(tbody tr:nth-child(10)) { grid-template-columns: 1fr }
@@ -329,7 +329,7 @@ footer svg { width: 1.25rem; height: 1.25rem }
 </div></header>
 <main aria-label="Campaign dashboard" data-story='spec/engine/index.md, "Story: Measure acquisition"' data-quint="responseBps" class="wrap">
 <div class="intro">
-<div class="name"><h1>Orbitvale Studio</h1><span class="pill" role="img" aria-label="Simulation" title="Simulation"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 3h6 M10 3v7L4 19q-1 2 1.5 2h13q2.5 0 1.5-2l-6-9V3 M7 15h10"/></svg></span><time datetime="2026-12-13T16:24:00.000Z" title="As of Dec 13, 2026, 16:24:00 UTC" aria-label="As of Dec 13, 2026, 16:24:00 UTC"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z M12 7v5l3 2"/></svg></time></div>
+<div class="top"><h1>Orbitvale Studio</h1><span class="pill" role="img" aria-label="Simulation" title="Simulation"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 3h6 M10 3v7L4 19q-1 2 1.5 2h13q2.5 0 1.5-2l-6-9V3 M7 15h10"/></svg></span><i class="dot ok" role="img" aria-label="Active" title="Active" data-story='spec/engine/index.md, "Story: Freeze and isolate products"' data-quint="operational"></i><time datetime="2026-12-13T16:24:00.000Z" title="As of Dec 13, 2026, 16:24:00 UTC" aria-label="As of Dec 13, 2026, 16:24:00 UTC"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z M12 7v5l3 2"/></svg></time></div>
 <div class="motion" title="4 of 6 tasks ready"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2 6l2 2 4-5 M11 6h10 M2 16l2 2 4-5 M11 16h10"/></svg><svg class="bar" aria-hidden="true" width="100%" height="6"><rect width="66.66666666666666%" height="6" rx="3" fill="currentColor"/></svg><b>4/6</b></div>
 </div>
 <section class="alert" aria-label="Alerts"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M10.3 4a2 2 0 0 1 3.4 0l8 14a2 2 0 0 1-1.7 3H4a2 2 0 0 1-1.7-3z M12 9v4 M12 17h.01"/></svg>
@@ -343,7 +343,7 @@ footer svg { width: 1.25rem; height: 1.25rem }
 <circle cx="54" cy="54" r="49" stroke="currentColor" opacity=".2"/>
 <circle cx="54" cy="54" r="49" stroke="currentColor" transform="rotate(-90 54 54)" pathLength="10000" stroke-dasharray="1875 10000"/>
 </svg><strong>18.75%</strong><span>Response rate</span></div>
-<dl><div><dt>Recipients</dt><dd>1,248</dd></div><div><dt>Responders</dt><dd>234</dd></div><div><dt>Positive responders</dt><dd>86</dd></div><div><dt>Stopped</dt><dd>12</dd></div><div><dt>Human replies</dt><dd>251</dd></div><div><dt>Replies in review</dt><dd>0</dd></div></dl>
+<dl><div><dt>Recipients</dt><dd>1,248</dd></div><div><dt>Responders</dt><dd>234</dd></div><div><dt>Positive</dt><dd>86</dd></div><div><dt><i class="dot bad"></i>Stopped</dt><dd>12</dd></div><div><dt>Human replies</dt><dd>251</dd></div><div><dt>Replies in review</dt><dd>0</dd></div></dl>
 </div>
 </section>
 <section class="panel finance" aria-label="Spend and revenue" data-story='spec/engine/index.md, "Story: Measure acquisition"' data-quint="capCharge">
@@ -352,7 +352,7 @@ footer svg { width: 1.25rem; height: 1.25rem }
 </section>
 <section class="panel" aria-label="Work queue" data-story='spec/engine/index.md, "Story: Work the operator agenda"' data-quint="agendaPriority">
 <h2><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2 6l2 2 4-5 M11 6h10 M2 16l2 2 4-5 M11 16h10"/></svg>Work queue</h2>
-<dl><div><dt>Queue items</dt><dd>12</dd></div><div><dt><i class="dot bad"></i>Safety checks</dt><dd>1</dd></div><div><dt><i class="dot warn"></i>Check receipts</dt><dd>2</dd></div><div><dt><i class="dot active"></i>Publishing</dt><dd>3</dd></div></dl>
+<dl><div><dt>Queue items</dt><dd>12</dd></div><div><dt><i class="dot bad"></i>Safety checks</dt><dd>1</dd></div><div><dt><i class="dot warn"></i>Check receipts</dt><dd>2</dd></div><div data-story='spec/engine/index.md, "Story: Publish social posts"' data-quint="publishable"><dt><i class="dot active"></i>Publishing</dt><dd>3</dd></div></dl>
 </section>
 <section class="panel" aria-label="Growth experiments" data-story='spec/engine/index.md, "Story: Measure acquisition"' data-quint="experimentDecision">
 <h2><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 3h6 M10 3v7L4 19q-1 2 1.5 2h13q2.5 0 1.5-2l-6-9V3 M7 15h10"/></svg>Growth experiments</h2>
@@ -360,24 +360,24 @@ footer svg { width: 1.25rem; height: 1.25rem }
 </section>
 </div>
 <section class="panel" id="audiences" aria-labelledby="audiences-title" data-story='spec/engine/index.md, "Story: Plan a launch"' data-quint="audienceMatch">
-<h2 id="audiences-title"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 18v-1a5 5 0 0 1 10 0v1 M5 7a3 3 0 1 0 6 0 3 3 0 1 0-6 0 M15 5a3 3 0 0 1 0 6 M16 13q5 0 5 5"/></svg>Audience experiments</h2>
-<table aria-label="Audience experiments">
-<thead><tr><th scope="col">Audience</th><th scope="col">Campaign</th><th scope="col">Recipients</th><th scope="col">Replies</th><th scope="col">Positive</th><th scope="col">Measured spend</th><th scope="col">Budget exposure</th><th scope="col">Goal</th><th scope="col">Results</th></tr></thead>
-<tbody><tr><td><b title="A sample edit helps creators publish their first clip.">Independent creators</b></td><td data-label="Campaign">studio-trial</td><td data-label="Recipients">848</td><td data-label="Replies">179</td><td data-label="Positive">68</td><td data-label="Measured spend">$512.50</td><td data-label="Budget exposure">$640.00</td><td data-label="Goal">Activation</td><td data-label="Results">37</td></tr>
-<tr><td><b title="A shared review helps teams request a trial.">Agency editors</b></td><td data-label="Campaign">team-review</td><td data-label="Recipients">400</td><td data-label="Replies">55</td><td data-label="Positive">18</td><td data-label="Measured spend">$330.00</td><td data-label="Budget exposure">$380.00</td><td data-label="Goal">Meeting</td><td data-label="Results">8</td></tr></tbody>
+<h2 id="audiences-title"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 18v-1a5 5 0 0 1 10 0v1 M5 7a3 3 0 1 0 6 0 3 3 0 1 0-6 0 M15 5a3 3 0 0 1 0 6 M16 13q5 0 5 5"/></svg>Audiences</h2>
+<table aria-label="Audiences">
+<thead><tr><th scope="col">Audience</th><th scope="col">Campaign</th><th scope="col">Recipients</th><th scope="col">Replies</th><th scope="col">Positive</th><th scope="col">Measured spend</th><th scope="col">Goal</th><th scope="col">Results</th></tr></thead>
+<tbody><tr><td><b title="A sample edit helps creators publish their first clip.">Independent creators</b></td><td data-label="Campaign">studio-trial</td><td data-label="Recipients">848</td><td data-label="Replies">179</td><td data-label="Positive">68</td><td data-label="Measured spend"><div class="measure" title="Budget exposure $640.00"><svg class="bar" aria-hidden="true" width="100%" height="6"><rect width="80.078125%" height="6" rx="3" fill="currentColor"/></svg><b>$512.50</b></div></td><td data-label="Goal">Activation</td><td data-label="Results">37</td></tr>
+<tr><td><b title="A shared review helps teams request a trial.">Agency editors</b></td><td data-label="Campaign">team-review</td><td data-label="Recipients">400</td><td data-label="Replies">55</td><td data-label="Positive">18</td><td data-label="Measured spend"><div class="measure" title="Budget exposure $380.00"><svg class="bar" aria-hidden="true" width="100%" height="6"><rect width="86.8421052631579%" height="6" rx="3" fill="currentColor"/></svg><b>$330.00</b></div></td><td data-label="Goal">Meeting</td><td data-label="Results">8</td></tr></tbody>
 </table>
 </section>
 <section class="panel" id="analytics" aria-labelledby="analytics-title" data-story='spec/engine/index.md, "Story: Measure acquisition"' data-quint="countSignal">
-<div class="head"><h2 id="analytics-title"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12h5l3-8 4 16 3-8h5"/></svg>Email and web analytics</h2><span class="info" role="img" aria-label="Open estimates exclude recognized automated and proxy loads. Web signals are observations. Only recorded outcomes count toward audience goals" title="Open estimates exclude recognized automated and proxy loads. Web signals are observations. Only recorded outcomes count toward audience goals"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z M12 16v-4 M12 8h.01"/></svg></span></div>
-<table aria-label="Email and web analytics">
+<div class="head"><h2 id="analytics-title"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12h5l3-8 4 16 3-8h5"/></svg>Analytics</h2><span class="info" role="img" aria-label="Open estimates exclude recognized automated and proxy loads. Only recorded outcomes count toward audience goals" title="Open estimates exclude recognized automated and proxy loads. Only recorded outcomes count toward audience goals"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z M12 16v-4 M12 8h.01"/></svg></span></div>
+<table aria-label="Analytics">
 <thead><tr><th scope="col">Campaign</th><th scope="col">Tracked recipients</th><th scope="col">Estimated opens</th><th scope="col">Email clicks</th><th scope="col">Filtered</th><th scope="col">Page views</th><th scope="col">CTA clicks</th><th scope="col">Conversion signals</th></tr></thead>
-<tbody><tr><td><b>studio-trial</b></td><td data-label="Tracked recipients">400</td><td data-label="Estimated opens">104 · 26%</td><td data-label="Email clicks">52</td><td data-label="Filtered">131</td><td data-label="Page views">332</td><td data-label="CTA clicks">81</td><td data-label="Conversion signals">43</td></tr>
-<tr><td><b>team-review</b></td><td data-label="Tracked recipients">96</td><td data-label="Estimated opens">18 · 18.75%</td><td data-label="Email clicks">11</td><td data-label="Filtered">54</td><td data-label="Page views">109</td><td data-label="CTA clicks">23</td><td data-label="Conversion signals">11</td></tr></tbody>
+<tbody><tr><td><b>studio-trial</b></td><td data-label="Tracked recipients">400</td><td data-label="Estimated opens"><div class="measure"><svg class="bar" aria-hidden="true" width="100%" height="6"><rect width="26%" height="6" rx="3" fill="currentColor"/></svg><b>104 · 26%</b></div></td><td data-label="Email clicks">52</td><td data-label="Filtered">131</td><td data-label="Page views">332</td><td data-label="CTA clicks">81</td><td data-label="Conversion signals">43</td></tr>
+<tr><td><b>team-review</b></td><td data-label="Tracked recipients">96</td><td data-label="Estimated opens"><div class="measure"><svg class="bar" aria-hidden="true" width="100%" height="6"><rect width="18.75%" height="6" rx="3" fill="currentColor"/></svg><b>18 · 18.75%</b></div></td><td data-label="Email clicks">11</td><td data-label="Filtered">54</td><td data-label="Page views">109</td><td data-label="CTA clicks">23</td><td data-label="Conversion signals">11</td></tr></tbody>
 </table>
 </section>
 <section class="panel" id="channels" aria-labelledby="channels-title" data-story='spec/engine/index.md, "Story: Measure acquisition"' data-quint="attributable">
-<h2 id="channels-title"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20v-6h3v6z M11 20V4h3v16z M18 20V9h3v11z"/></svg>Channel performance</h2>
-<table aria-label="Channel performance">
+<h2 id="channels-title"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20v-6h3v6z M11 20V4h3v16z M18 20V9h3v11z"/></svg>Channels</h2>
+<table aria-label="Channels">
 <thead><tr><th scope="col">Channel</th><th scope="col">Confirmed</th><th scope="col">Responders</th><th scope="col">Impressions</th><th scope="col">Engagement</th><th scope="col">Clicks</th><th scope="col">Conversions</th><th scope="col">Measured spend</th></tr></thead>
 <tbody><tr><td><div class="channel"><svg class="tile-icon" aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 5h18v14H3z M3 6l9 7 9-7"/></svg><b>Email</b></div></td><td data-label="Confirmed">912</td><td data-label="Responders">172</td><td data-label="Impressions">—</td><td data-label="Engagement">—</td><td data-label="Clicks">0</td><td data-label="Conversions"><div class="measure"><svg class="bar" aria-hidden="true" width="100%" height="6"><rect width="58.536585365853654%" height="6" rx="3" fill="currentColor"/></svg><b>48</b></div></td><td data-label="Measured spend"><div class="measure" title="Budget exposure $0.00"><b><span class="quiet">Unknown</span></b></div></td></tr>
 <tr><td><div class="channel"><svg class="tile-icon" aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 3 5 21 M19 3l-4 18 M4 9h18 M2 15h18"/></svg><b>LinkedIn</b></div></td><td data-label="Confirmed">336</td><td data-label="Responders">62</td><td data-label="Impressions">—</td><td data-label="Engagement"><span class="engagement"><span class="n" role="img" aria-label="162 Likes" title="Likes"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20s-7-4.5-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.5-7 10-7 10z"/></svg>162</span><span class="n" role="img" aria-label="47 Comments" title="Comments"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h16v11H9l-5 4z"/></svg>47</span><span class="n" role="img" aria-label="9 Shares" title="Shares"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M17 2l4 4-4 4 M3 11V9a3 3 0 0 1 3-3h15 M7 22l-4-4 4-4 M21 13v2a3 3 0 0 1-3 3H3"/></svg>9</span></span></td><td data-label="Clicks">0</td><td data-label="Conversions"><div class="measure"><svg class="bar" aria-hidden="true" width="100%" height="6"><rect width="35.36585365853659%" height="6" rx="3" fill="currentColor"/></svg><b>29</b></div></td><td data-label="Measured spend"><div class="measure" title="Budget exposure $0.00"><b><span class="quiet">Unknown</span></b></div></td></tr>
@@ -387,7 +387,7 @@ footer svg { width: 1.25rem; height: 1.25rem }
 </table>
 </section>
 <section class="panel" id="video" aria-labelledby="video-title" data-story='spec/engine/index.md, "Story: Produce videos"' data-quint="videoSample">
-<h2 id="video-title"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 4h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z M10 9l5 3-5 3z"/></svg>Video performance</h2>
+<h2 id="video-title"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 4h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z M10 9l5 3-5 3z"/></svg>Video</h2>
 <ul class="highlights" aria-label="Latest video by channel" data-story='spec/engine/index.md, "Story: Produce videos"' data-quint="videoHighlight"><li>
 <div><h3>Meta Ads</h3><time datetime="2026-12-13T16:20:00.000Z" title="Dec 13, 2026, 16:20:00 UTC">Dec 13, 2026</time></div>
 <strong title="Reported video views" aria-label="1,420 Reported video views">1,420</strong>
@@ -397,26 +397,26 @@ footer svg { width: 1.25rem; height: 1.25rem }
 <div><h3>YouTube</h3><time datetime="2026-12-13T16:22:00.000Z" title="Dec 13, 2026, 16:22:00 UTC">Dec 13, 2026</time></div>
 <strong title="Video views" aria-label="6,780 Video views">6,780</strong>
 <span class="engagement"><span class="n" role="img" aria-label="52 Likes" title="Likes"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20s-7-4.5-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.5-7 10-7 10z"/></svg>52</span><span class="n" role="img" aria-label="3 Comments" title="Comments"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h16v11H9l-5 4z"/></svg>3</span><span class="n" role="img" aria-label="— Shares" title="Shares"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M17 2l4 4-4 4 M3 11V9a3 3 0 0 1 3-3h15 M7 22l-4-4 4-4 M21 13v2a3 3 0 0 1-3 3H3"/></svg>—</span></span>
-</li></ul><table aria-label="Video performance">
+</li></ul><table aria-label="Video">
 <thead><tr><th scope="col">Video</th><th scope="col">Channel</th><th scope="col">Views</th><th scope="col">Completion</th><th scope="col">Watch time</th></tr></thead>
 <tbody><tr><td><b>Studio tour</b></td><td data-label="Channel">YouTube</td><td data-label="Views">6,780</td><td data-label="Completion"><div class="measure"><svg class="bar" aria-hidden="true" width="100%" height="6"><rect width="74.25%" height="6" rx="3" fill="currentColor"/></svg><b>74.25%</b></div></td><td data-label="Watch time">28h 27m</td></tr>
 <tr><td><b>From sketch to launch</b></td><td data-label="Channel">YouTube</td><td data-label="Views">2,640</td><td data-label="Completion"><div class="measure"><svg class="bar" aria-hidden="true" width="100%" height="6"><rect width="49.3%" height="6" rx="3" fill="currentColor"/></svg><b>49.3%</b></div></td><td data-label="Watch time">8h 36m</td></tr>
-<tr><td><b>Meet your workspace</b></td><td data-label="Channel">Meta Ads</td><td data-label="Views">1,420</td><td data-label="Completion"><span class="missing" title="Not reported">—</span></td><td data-label="Watch time"><span class="missing" title="Not reported">—</span></td></tr></tbody>
+<tr><td><b>Meet your workspace</b></td><td data-label="Channel">Meta Ads</td><td data-label="Views">1,420</td><td data-label="Completion"><span class="quiet" role="img" aria-label="Not reported" title="Not reported">—</span></td><td data-label="Watch time"><span class="quiet" role="img" aria-label="Not reported" title="Not reported">—</span></td></tr></tbody>
 </table>
 </section>
 <section class="panel" id="pipeline" aria-labelledby="pipeline-title" data-story='spec/engine/index.md, "Story: Qualify companies and introductions"' data-quint="fitPoints">
 <h2 id="pipeline-title"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 4h18v3H3z M6 11h12v3H6z M10 18h4v2h-4z"/></svg>Pipeline</h2>
 <ol class="stages" aria-label="Opportunity progress" data-story='spec/engine/index.md, "Story: Qualify a deal"' data-quint="pipelineHistory"><li><h3>Research</h3><strong>3</strong><span title="3 of 3 reached"><svg class="bar" aria-hidden="true" width="100%" height="6"><rect width="100%" height="6" rx="3" fill="currentColor"/></svg></span></li><li><h3>Intro</h3><strong>2</strong><span title="2 of 3 reached"><svg class="bar" aria-hidden="true" width="100%" height="6"><rect width="66.66666666666666%" height="6" rx="3" fill="currentColor"/></svg></span></li><li><h3>Contacted</h3><strong>2</strong><span title="2 of 3 reached"><svg class="bar" aria-hidden="true" width="100%" height="6"><rect width="66.66666666666666%" height="6" rx="3" fill="currentColor"/></svg></span></li><li><h3>Meeting</h3><strong>2</strong><span title="2 of 3 reached"><svg class="bar" aria-hidden="true" width="100%" height="6"><rect width="66.66666666666666%" height="6" rx="3" fill="currentColor"/></svg></span></li><li><h3>Proposal</h3><strong>1</strong><span title="1 of 3 reached"><svg class="bar" aria-hidden="true" width="100%" height="6"><rect width="33.33333333333333%" height="6" rx="3" fill="currentColor"/></svg></span></li><li><h3>Won</h3><strong>0</strong><span title="0 of 3 reached"><svg class="bar ok" aria-hidden="true" width="100%" height="6"><rect width="0%" height="6" rx="3" fill="currentColor"/></svg></span></li><li><h3>Lost</h3><strong>0</strong><span title="0 of 3 reached"><svg class="bar bad" aria-hidden="true" width="100%" height="6"><rect width="0%" height="6" rx="3" fill="currentColor"/></svg></span></li></ol><table aria-label="Pipeline">
 <thead><tr><th scope="col">Company</th><th scope="col">Segment</th><th scope="col">Score</th><th scope="col">Stage</th><th scope="col">Next step</th></tr></thead>
-<tbody><tr><td><b>Kitefern</b></td><td data-label="Segment">Design agency</td><td data-label="Score">95</td><td data-label="Stage"><span class="pill">Proposal</span></td><td data-label="Next step">Confirm pilot scope</td></tr>
-<tr><td><b>Lacuna Grove</b></td><td data-label="Segment">Media studio</td><td data-label="Score">80</td><td data-label="Stage"><span class="pill">Meeting</span></td><td data-label="Next step">Schedule a team walkthrough</td></tr>
-<tr><td><b>Daybreak Finch</b></td><td data-label="Segment">Publisher</td><td data-label="Score">70</td><td data-label="Stage"><span class="pill">Intro</span></td><td data-label="Next step">Review the introduction</td></tr></tbody>
+<tbody><tr><td><b>Kitefern</b></td><td data-label="Segment">Design agency</td><td data-label="Score"><div class="measure"><svg class="bar" aria-hidden="true" width="100%" height="6"><rect width="95%" height="6" rx="3" fill="currentColor"/></svg><b>95</b></div></td><td data-label="Stage"><span class="pill">Proposal</span></td><td data-label="Next step">Confirm pilot scope</td></tr>
+<tr><td><b>Lacuna Grove</b></td><td data-label="Segment">Media studio</td><td data-label="Score"><div class="measure"><svg class="bar" aria-hidden="true" width="100%" height="6"><rect width="80%" height="6" rx="3" fill="currentColor"/></svg><b>80</b></div></td><td data-label="Stage"><span class="pill">Meeting</span></td><td data-label="Next step">Schedule a team walkthrough</td></tr>
+<tr><td><b>Daybreak Finch</b></td><td data-label="Segment">Publisher</td><td data-label="Score"><div class="measure"><svg class="bar" aria-hidden="true" width="100%" height="6"><rect width="70%" height="6" rx="3" fill="currentColor"/></svg><b>70</b></div></td><td data-label="Stage"><span class="pill">Intro</span></td><td data-label="Next step">Review the introduction</td></tr></tbody>
 </table>
 </section>
 <div class="work">
 <section class="panel" id="tasks" aria-labelledby="tasks-title" data-story='spec/engine/index.md, "Story: Coordinate parallel agents"' data-quint="assignable">
-<h2 id="tasks-title"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2 6l2 2 4-5 M11 6h10 M2 16l2 2 4-5 M11 16h10"/></svg>Motion tasks</h2>
-<table aria-label="Motion tasks">
+<h2 id="tasks-title"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2 6l2 2 4-5 M11 6h10 M2 16l2 2 4-5 M11 16h10"/></svg>Tasks</h2>
+<table aria-label="Tasks">
 <thead><tr><th scope="col">Task</th><th scope="col">Agent</th><th scope="col">Status</th></tr></thead>
 <tbody><tr><td><b>Map the audience</b></td><td>Research</td><td><span class="pill ok">Ready</span></td></tr>
 <tr><td><b>Review channel fit</b></td><td>Strategy</td><td><span class="pill ok">Ready</span></td></tr>
@@ -439,12 +439,12 @@ footer svg { width: 1.25rem; height: 1.25rem }
 </section>
 </div>
 <section class="panel" id="actions" aria-labelledby="actions-title" data-story='spec/engine/index.md, "Story: Review an action before release"' data-quint="evidenceLabel">
-<h2 id="actions-title"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M13 2 3 14h8l-1 8 11-13h-9z"/></svg>Campaign actions</h2>
-<table aria-label="Campaign actions">
-<thead><tr><th scope="col">Action</th><th scope="col">Campaign</th><th scope="col">Channel</th><th scope="col">Kind</th><th scope="col">Phase</th><th scope="col">Route and evidence</th></tr></thead>
-<tbody><tr><td><b>boost-042</b></td><td data-label="Campaign">studio-launch</td><td data-label="Channel">Meta Ads</td><td data-label="Kind">Ad</td><td data-label="Phase"><span class="pill warn">Uncertain</span></td><td data-label="Route and evidence"><b>Local browser</b><span class="quiet">Check provider history</span></td></tr>
-<tr><td><b>tour-021</b></td><td data-label="Campaign">studio-launch</td><td data-label="Channel">YouTube</td><td data-label="Kind">Post</td><td data-label="Phase"><span class="pill ok">Confirmed</span></td><td data-label="Route and evidence"><b>Emulated social post</b><span class="quiet">Emulated receipt</span></td></tr>
-<tr><td><b>intro-103</b></td><td data-label="Campaign">early-access</td><td data-label="Channel">Email</td><td data-label="Kind">Message</td><td data-label="Phase"><span class="pill muted">Draft</span></td><td data-label="Route and evidence"><b>Local browser</b><span class="quiet">Awaiting release</span></td></tr></tbody>
+<h2 id="actions-title"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M13 2 3 14h8l-1 8 11-13h-9z"/></svg>Actions</h2>
+<table aria-label="Actions">
+<thead><tr><th scope="col">Action</th><th scope="col">Campaign</th><th scope="col">Channel</th><th scope="col">Phase</th><th scope="col">Route and evidence</th></tr></thead>
+<tbody><tr><td><b>boost-042</b><span class="quiet">Ad</span></td><td data-label="Campaign">studio-launch</td><td data-label="Channel">Meta Ads</td><td data-label="Phase"><span class="pill warn">Uncertain</span></td><td data-label="Route and evidence"><b>Local browser</b><span class="quiet">Check provider history</span></td></tr>
+<tr><td><b>tour-021</b><span class="quiet">Post</span></td><td data-label="Campaign">studio-launch</td><td data-label="Channel">YouTube</td><td data-label="Phase"><span class="pill ok">Confirmed</span></td><td data-label="Route and evidence"><b>Emulated social post</b><span class="quiet">Emulated receipt</span></td></tr>
+<tr><td><b>intro-103</b><span class="quiet">Message</span></td><td data-label="Campaign">early-access</td><td data-label="Channel">Email</td><td data-label="Phase"><span class="pill muted">Draft</span></td><td data-label="Route and evidence"><b>Local browser</b><span class="quiet">Awaiting release</span></td></tr></tbody>
 </table>
 </section>
 </main>

@@ -109,7 +109,7 @@ module t {
           const rows = page.getByRole("list", { name: "Review queue" }).locator(":scope > li");
           expect(await rows.count()).toBe(3);
           for (const row of await rows.all()) {
-            const state = row.getByText("Locked", { exact: true });
+            const state = row.getByRole("img", { name: "Locked", exact: true });
             expect(await state.isVisible()).toBe(true);
             expect(await state.getAttribute("data-quint")).toBe("operational");
             expect(await row.getByRole("img", { name: "Safety", exact: true }).getAttribute("title")).toContain("Workspace locked");
@@ -145,8 +145,9 @@ module t {
           const first = queue.first();
           expect(await first.innerText()).toContain(proto ? "summit-compute" : "zeta");
           expect(await first.getByRole("link", { name: proto ? "summit-compute" : "zeta", exact: true }).getAttribute("href")).toBe(proto ? "campaign.html" : "zeta.html");
-          const state = first.getByText(proto ? "Locked" : "Paused", { exact: true });
+          const state = first.getByRole("img", { name: proto ? "Locked" : "Paused", exact: true });
           expect(await state.isVisible()).toBe(true);
+          expect(await state.getAttribute("title")).toBe(proto ? "Locked" : "Paused");
           expect(await state.getAttribute("data-story")).toBe('spec/engine/index.md, "Story: Freeze and isolate products"');
           expect(await state.getAttribute("data-quint")).toBe("operational");
           for (const [table, story, action] of [["Pipeline", "Qualify a deal", "pipelineHistory"],

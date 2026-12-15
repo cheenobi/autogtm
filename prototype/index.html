@@ -163,6 +163,9 @@ section { scroll-margin-top: 1rem }
 .panel { background: var(--card); border: 1px solid var(--border); border-radius: var(--radius-panel); box-shadow: var(--shadow-sm) }
 .panel > h2, .panel > .head { padding: 1.25rem var(--gutter) }
 .head, .row { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem }
+.top { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem .75rem }
+.top > time { display: inline-flex; color: var(--muted-foreground) }
+.top svg { width: 1.125rem; height: 1.125rem }
 .pill { display: inline-flex; align-items: center; gap: .35rem; width: fit-content; padding: .2rem .6rem; white-space: nowrap; overflow-wrap: normal; border-radius: 2rem; background: var(--accent); color: var(--primary); font-size: .78rem; font-weight: 600; letter-spacing: 0 }
 .pill.ok { background: var(--ok-wash); color: var(--ok) }
 .pill.warn { background: var(--warn-wash); color: var(--warn) }
@@ -170,7 +173,7 @@ section { scroll-margin-top: 1rem }
 .pill.muted { background: var(--muted); color: var(--muted-foreground) }
 :is(.pill, .info, .n) svg { width: 1rem; height: 1rem }
 .dot { display: inline-block; width: .6rem; height: .6rem; border-radius: 50%; background: currentColor }
-.dot.ok { color: var(--ok) } .dot.warn { color: var(--warn) } .dot.bad { color: var(--destructive) }
+.dot.ok { color: var(--ok) } .dot.warn { color: var(--warn) } .dot.bad { color: var(--destructive) } .dot.active { color: var(--primary) } .dot.muted { color: var(--muted-foreground) }
 .quiet { color: var(--muted-foreground); font-size: .8125rem }
 :is(td, dd, .measure b) > .quiet:only-child { display: inline; margin: 0; font-size: inherit; font-weight: 400 }
 .info { display: inline-flex; color: var(--muted-foreground) }
@@ -182,14 +185,13 @@ section { scroll-margin-top: 1rem }
 .n.zero { opacity: .55 }
 .alert { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem; padding: .75rem 1.25rem; border-radius: var(--radius-panel); background: var(--warn-wash); color: var(--warn); font-weight: 600 }
 .alert.bad { background: var(--destructive-wash); color: var(--destructive) }
+.alert.ok { background: var(--ok-wash); color: var(--ok) }
 .alert > svg { width: 1.25rem; height: 1.25rem }
 svg.tile-icon { width: 2rem; height: 2rem; padding: .375rem; border-radius: var(--radius); background: var(--accent); color: var(--primary) }
 </style>
 <style>
-body { margin: 0 }
 .shell { height: 100dvh }
 iframe { display: block; width: 100%; height: 100%; border: 0 }
-.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap }
 </style>
 <div class="shell" data-story='spec/app/index.md, "Story: Browse the workspace"' data-quint="open">
 <iframe src="portfolio.html" title="Workspace"></iframe>

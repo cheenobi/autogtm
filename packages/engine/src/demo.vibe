@@ -32,7 +32,7 @@ module impl {
         const work = agenda(workspace,productId,{limit:1});
         const {stop,hold,review,descriptive} = experimentSummary(workspace,productId);
         return { ...report, progress: pipeline(workspace, productId), operations: {
-          pending:work.total, safety:work.groups.safety ?? 0, receipts:work.groups.receipts ?? 0, publishing:work.groups.publishing ?? 0,
+          locked:work.locked, paused:work.paused, pending:work.total, safety:work.groups.safety ?? 0, receipts:work.groups.receipts ?? 0, publishing:work.groups.publishing ?? 0,
           stop,hold,review,descriptive,
         } };
       });

@@ -134,7 +134,7 @@ export async function runDeploy(
       receipt,
     };
     return receipt.ok
-      ? { ok: true, data, lines: [`verified ${flags.url} (${String(receipt.probes.length)} probe(s) ok)`] }
+      ? { ok: true, data, lines: [`✓ ${flags.url} (${String(receipt.probes.length)}/${String(receipt.probes.length)} probes)`] }
       : { ok: false, message: `Verification failed for ${flags.url}.`, exitCode: 1, data };
   }
 
@@ -215,6 +215,6 @@ export async function runDeploy(
   return {
     ok: true,
     data,
-    lines: [`alchemy ${action} succeeded for stage ${target.stage}${detectedUrl ? ` (${detectedUrl})` : ""}`],
+    lines: [`✓ ${action} ${target.stage}${detectedUrl ? ` ${detectedUrl}` : ""}`],
   };
 }

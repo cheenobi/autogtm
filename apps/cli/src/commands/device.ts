@@ -642,15 +642,14 @@ function formatDevice(server: DeviceServer, shown: Shown): readonly string[] {
     shown.qr,
     "",
     ...server.urls,
-    ...(server.bonjour === undefined ? [] : [`By this computer's name: ${server.bonjour}`]),
-    server.warning === undefined ? "Only this computer, its simulators and emulators, and a phone adb forwards to can open it." : "Open it on a phone on this Wi-Fi.",
-    ...(server.warning === undefined ? [] : [server.warning]),
-    ...(server.forwarded ?? []).map((forwarded) => `adb forwards ${forwarded.serial}: open ${forwarded.url} on it`),
-    ...(server.usb ? [`Android over USB: ${server.usb.command}, then ${server.usb.url}`] : []),
-    ...(server.opened ?? []).map((opened) => `Opened in ${opened.name}${opened.booted ? ", which this run booted" : ""}: ${opened.url}`),
+    ...(server.bonjour === undefined ? [] : [server.bonjour]),
+    server.warning === undefined ? "Local only: this computer, its simulators and adb-forwarded phones" : `⚠ ${server.warning}`,
+    ...(server.forwarded ?? []).map((forwarded) => `${forwarded.serial} via adb: ${forwarded.url}`),
+    ...(server.usb ? [`USB: ${server.usb.command} → ${server.usb.url}`] : []),
+    ...(server.opened ?? []).map((opened) => `✓ ${opened.name}${opened.booted ? " (booted)" : ""}: ${opened.url}`),
     ...hinted.map((platform) => `${PLATFORM_NAMES[platform]}: pnpm cli device --${platform} ${shown.again}`),
-    ...(shown.watched === undefined ? [] : [`Saving a spec under ${shown.watched}/ regenerates its code.`]),
-    server.reused ? `Already serving on port ${String(server.port)}.` : "Serving until Ctrl+C.",
+    ...(shown.watched === undefined ? [] : [`Watching ${shown.watched}/`]),
+    server.reused ? `Already serving on port ${String(server.port)}` : "Serving until Ctrl+C",
   ];
 }
 
@@ -719,9 +718,9 @@ async function serve(flags: DeviceFlags, ctx: CliContext): Promise<CommandResult
   let secured: Certificate | undefined;
   if (!chosen.reused) {
     secured = flags.https ? await certificate(ctx.rootDir, [...new Set(["localhost", "127.0.0.1", ...hosts, ...(bonjour === undefined ? [] : [bonjour])])]) : undefined;
-    if (!ctx.json) ctx.io.writeErr(`Building what ${app} uses...\n`);
+    if (!ctx.json) ctx.io.writeErr(`Building ${app} dependencies…\n`);
     const failed = await buildDependencies(ctx.rootDir, name);
-    if (failed !== undefined) return { ok: false, message: `Building what ${app} uses failed:\n${failed}`, exitCode: 1 };
+    if (failed !== undefined) return { ok: false, message: `Building ${app} dependencies failed:\n${failed}`, exitCode: 1 };
   }
   const devices: Booted[] = [];
   for (const choice of choices) devices.push(await boot(choice));

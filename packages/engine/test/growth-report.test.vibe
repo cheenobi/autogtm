@@ -65,7 +65,7 @@ module t {
     const main = page.getByRole("main", { name: "Growth checkpoints", exact: true }).and(bindings("growthComparison"));
     const focus = main.getByRole("region", { name: "Next review", exact: true }).and(bindings("growthFocus"));
     expect(await main.isVisible()).toBe(true);
-    expect(await main.innerText()).toContain("Figures include earlier briefs for this product. Rates are cumulative.");
+    expect(await main.getByRole("img", { name: /^Figures include earlier briefs for this product\. Rates are cumulative\./u }).isVisible()).toBe(true);
     expect(await focus.isVisible()).toBe(true);
     expect(await page.getByRole("img", { name: "Simulation", exact: true }).isVisible()).toBe(true);
     expect(await focus.locator("code").textContent()).toBe(data?.focus.command ?? "pnpm -s gtm ad-results PRODUCT");
@@ -84,7 +84,8 @@ module t {
       const name = data?.rows.find(row => row.key === key)?.label ?? sample;
       const row = main.getByRole("row").filter({ has: page.getByRole("cell", { name, exact: true }) });
       expect(await row.count()).toBe(1);
-      return (await row.locator("td").allTextContents()).slice(1);
+      return (await row.locator("td").evaluateAll(cells => cells.map(cell =>
+        cell.querySelector("[role=img]")?.getAttribute("aria-label") ?? cell.textContent))).slice(1);
     };
     const missing = ["Unavailable", "Unavailable", "Unavailable"];
     expect(await values("responseRate", "Response rate")).toEqual(data ? missing : ["17.5%", "20%", "−250 bp"]);

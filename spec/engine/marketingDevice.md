@@ -5,8 +5,8 @@ Rules for phones attached to the local host.
 ## Story: Protect attached phones
 
 > As an operator, I want each phone action to keep battery and temperature
-> safe, follow a daily warm-up ramp, hold an exclusive lease, pause for any
-> login challenge and never reach a STOPped contact.
+> safe, follow a daily warm-up ramp, hold an exclusive lease, pause for human
+> takeover and never reach an unsafe contact or run under lockdown.
 
 ### A phone runs between 35 and 80 percent battery and 0 and 41 °C
 
@@ -110,13 +110,13 @@ pure val batteryPctValues = Set(20, 34, 35, 55, 80, 81, 92)
 pure val tempCValues = Set(-1, 0, 32, 41, 42, 45)
 pure val actionsTodayValues = Set(-1, 0, 4, 5, 12, 80)
 pure val warmupDayValues = Set(0, 1, 3, 4, 7, 8, 14, 15, 30, 31)
-pure val dayAValues = Set(0, 1, 3, 4, 7, 8, 14, 15, 30, 31)
-pure val dayBValues = Set(0, 1, 3, 4, 7, 8, 14, 15, 30, 31)
+pure val dayAValues = warmupDayValues
+pure val dayBValues = warmupDayValues
 ```
 
 ### A lease lasts at most 300 seconds and never uses a VoIP SIM
 
-It also needs everything a device step needs.
+It lasts at least 1 second and also needs everything a phone step needs.
 
 ```quint
 pure val deviceLeaseMaxSeconds: int = 300

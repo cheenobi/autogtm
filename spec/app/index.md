@@ -1,7 +1,6 @@
 # App
 
-The app in `apps/app` shows the workspace overview and each product's
-dashboard, as the engine renders them.
+The app in `apps/app` shows the workspace overview and each product's dashboard.
 
 ## Story: Browse the workspace
 
@@ -9,7 +8,7 @@ dashboard, as the engine renders them.
 
 ### The app shows the overview or one product's dashboard
 
-It opens on the overview, and a reload shows the page it showed last.
+It opens on the overview, and a reload shows the page it showed last, or the overview if that product is gone.
 
 ```quint
 type View = { open: str }

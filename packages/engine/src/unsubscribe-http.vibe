@@ -22,15 +22,14 @@ module impl {
 
   function page(res: ServerResponse, recorded: boolean) {
     const title = recorded ? "Unsubscribed" : "Unsubscribe from emails";
-    const message = recorded ? "Your request has been recorded." : "Stop receiving marketing emails from this sender.";
-    const form = recorded ? "" : `<form method="post" aria-labelledby="title">
+    const form = recorded ? "" : `<p>Stop receiving marketing emails from this sender.</p><form method="post" aria-labelledby="title">
     <input type="hidden" name="List-Unsubscribe" value="One-Click">
     <button type="submit" data-story='spec/engine/index.md, "Story: Review an action before release"' data-quint="unsubscribeAllowed">Unsubscribe</button>
   </form>`;
     return res.writeHead(200, { "Content-Type":"text/html; charset=utf-8" }).end(`<!doctype html>
   <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
   <title>${title}</title><style>${css}</style></head>
-  <body><main class="card"><h1 id="title">${title}</h1><p>${message}</p>${form}</main></body></html>`);
+  <body><main class="card"><h1 id="title">${title}</h1>${form}</main></body></html>`);
   }
 
   function oneClick(body: string, boundary: string | undefined) {

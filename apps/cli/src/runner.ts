@@ -236,11 +236,11 @@ function formatGlobalHelp(commands: readonly RegisteredCommand[]): string {
     "Usage: pnpm cli <command> [options]",
     "",
     "Commands:",
-    `  ${"help".padEnd(width)}List commands or show help for one command`,
+    `  ${"help".padEnd(width)}Help for every command, or one`,
     ...commands.map((cmd) => `  ${cmd.name.padEnd(width)}${cmd.summary}`),
     "",
     "Global options:",
-    "      --json             Emit structured JSON output",
+    "      --json             JSON output",
     "  -h, --help             Show help",
     "",
   ];
@@ -251,7 +251,7 @@ function formatCommandHelp(command: RegisteredCommand): string {
   const flagEntries = Object.entries(command.flags);
   const flagRows: readonly [string, string][] = [
     ...flagEntries.map(([name, spec]): [string, string] => [describeFlag(name, spec), spec.description]),
-    ["      --json", "Emit structured JSON output"],
+    ["      --json", "JSON output"],
     ["  -h, --help", "Show help"],
   ];
   const width = Math.max(...flagRows.map(([label]) => label.length)) + 2;

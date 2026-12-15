@@ -1,7 +1,7 @@
 // spec/engine/index.md, "Story: Rehearse the plan offline"
 module impl {
   import { createHash } from "node:crypto";
-  import { bar, brand, count, counter, escape as html, icon, money, pill, plural, prototype, split, stat, type Icon } from "./html-kit.vibe";
+  import { badge as glyph, bar, brand, count, counter, escape as html, hint as info, icon, money, pill, plural, prototype, split, stat, type Icon } from "./html-kit.vibe";
   import { actions, labStory } from "./lab-catalog.vibe";
   import { coverage, traces } from "./lab-coverage.vibe";
   import { requireThat } from "./ledger.vibe";
@@ -14,7 +14,7 @@ module impl {
   const pills = (items: readonly string[], tone = "") => `<div class="row">${items.map(item => pill(item, tone)).join("")}</div>`;
   const mark = (name: string, title: string, body: string, className = "") =>
     `<span${className ? ` class="${className}"` : ""} role="img" aria-label="${html(name)}" title="${html(title)}">${body}</span>`;
-  const info = (title: string) => mark(title, title, icon("info"), "info");
+  const badge = (name: string, symbol: Icon, tone = "") => glyph(symbol, name, "n on" + (tone ? " " + tone : ""));
   const percentage = (rate: number | null) => rate === null ? "unknown" : (rate * 100).toFixed(1) + "%";
   type Coverage = ReturnType<typeof coverage>;
   type Plan = Coverage["plans"][number];
@@ -39,8 +39,8 @@ module impl {
     const exclusions = row.exclusions ?? [];
     return `<article class="product"><div class="head"><h3>${html(row.name)}</h3>${info(row.goals.join(" · "))}
       <span class="row">${counter("tasks", row.tasks, "tasks")}${counter("layers", total, "outputs")}${counter("repeat", limits.turns, "worker turns", "", "per day")}${counter("send", limits.sends, "direct sends", "", "per day")}
-      ${mark(spend, spend, icon("dollar"), "n on " + (limits.armed ? "warn" : "ok"))}
-      ${limits.agentBudget ? mark("Agent budget", "Agent budget", icon("verified"), "n on ok") : mark("No agent budget", "No agent budget", icon("verified"), "n on warn")}
+      ${badge(spend, "dollar", limits.armed ? "warn" : "ok")}
+      ${badge(limits.agentBudget ? "Agent budget" : "No agent budget", "verified", limits.agentBudget ? "ok" : "warn")}
       ${exclusions.length ? mark(plural(exclusions.length, "exclusions"), "Excluded: " + exclusions.join("; "), icon("ban") + count(exclusions.length), "n on bad") : ""}</span></div>
       ${split("Outputs by audience", row.audiences.map(audience => ({ value: audience.outputs, title: (audience.id ?? row.name) + " · " + audience.outputs })))}
       ${row.audiences.map(audience => audienceTable(audience, row.name, metrics)).join("")}</article>`;
@@ -62,11 +62,11 @@ module impl {
       <div class="arms" role="img" aria-label="Example arms">
         ${arm("Control activation", control.activationRate, "", top)}${arm("Variant activation", variant.activationRate, "", top)}
         ${arm("Control opt-out", control.optOutRate, "warn", optOut)}${arm("Variant opt-out", variant.optOutRate, "warn", optOut)}</div>
-      <div class="row">${illustration.assignmentAuditSupplied ? pill("Assignment audit", "ok") : pill("No assignment audit", "warn")}
+      <div class="row">${badge(illustration.assignmentAuditSupplied ? "Assignment audit" : "No assignment audit", "verified", illustration.assignmentAuditSupplied ? "ok" : "warn")}
+        ${badge(placements.armed ? "Spend armed" : "Spend disarmed", "dollar", placements.armed ? "warn" : "ok")}
         ${pill(`${retention.goal.rateBps / 100}% retention on day ${retention.window}`, "", `At least ${retention.goal.minimumSample} mature registrations per ${retention.period}`)}
         ${pill(`${money(placements.newswire.amountCents)} wire quote > ${money(placements.perTask)} task cap`, "bad", `Monthly cap ${money(placements.monthly)}`)}
-        ${pill(`${money(placement.amountCents)} ${placement.placement} · ${placement.goal}`)}
-        ${placements.armed ? pill("Spend armed", "warn") : pill("Spend disarmed", "ok")}</div>
+        ${pill(`${money(placement.amountCents)} ${placement.placement} · ${placement.goal}`)}</div>
       </section>`;
   }
 
@@ -92,7 +92,8 @@ module impl {
     return contracts.map(row => {
       const boards = row.api.includes("boards");
       const groups = [row.assignments.length ? "assigned" : "", row.api.length ? "api" : "browser", row.graceArticles ? "grace" : "", boards ? "shape" : ""];
-      const evidence = boards ? pill("Public GET shape", "ok") : row.api.includes("assistant") ? pill("AutoGTM API") : row.graceArticles ? pill("Grace + local API") : row.api.length ? pill("Local API") : pill("Browser", "warn");
+      const evidence = boards ? badge("Public GET shape", "verified", "ok") : row.api.includes("assistant") ? badge("AutoGTM API", "bolt") :
+        row.graceArticles ? badge("Grace + local API", "flask") : row.api.length ? badge("Local API", "swap") : badge("Browser only", "globe", "warn");
       const assigned = row.assignments.map(item => item.product + (item.audience ? " / " + item.audience : ""));
       const local = `<code>${html(row.local)}</code>`;
       const facts = [
@@ -108,7 +109,7 @@ module impl {
       ].filter(([, value]) => value).map(([name, value]) => `<dt>${name}</dt><dd>${value}</dd>`).join("");
       return `<details class="workspace" data-groups="${groups.join(" ")}">
         <summary ${binding}><b>${html(row.site)}</b><span>${html(row.assignment)}</span><span class="row">${row.hold ? mark("Held", row.hold, icon("pause", 16), "n on warn") : ""}${evidence}</span></summary>
-        <div class="body">${assigned.length ? `<div class="row">${assigned.map(item => `<span class="pill ok"><i class="dot"></i>${html(item)}</span>`).join("")}</div>` : ""}
+        <div class="body">${assigned.length ? pills(assigned, "ok") : ""}
         <div class="row">${row.operations.map(op => pill(actions[op])).join("")}</div>
         <dl>${facts}</dl></div></details>`;
     }).join("");
@@ -126,8 +127,8 @@ module impl {
         <tbody>${rows.map(row => {
           const [source, symbol] = origin[row.source as keyof typeof origin];
           return `<tr><td><span class="row">${mark(source, source, icon(symbol, 16), "info")}${html(row.scenario)}${row.outcome ? pill(row.outcome, "bad", "Transaction outcome") : ""}</span></td>
-        <td data-label="Request"><code>${html(row.method + " " + row.path)}</code><span class="quiet row">${row.auth ? mark("Fixture authorization", "Fixture authorization", icon("lock", 14)) : ""}${html(row.headers.join(" · "))}</span><code>${html(row.request ?? "Empty body")}</code></td>
-        <td data-label="Response">${pill("HTTP " + row.status, tone(row.status))}${row.location ? " " + pill("Location") : ""}<code>${html(row.response ?? "Empty body")}</code></td></tr>`;
+        <td data-label="Request"><code>${html(row.method + " " + row.path)}</code><span class="quiet row">${row.auth ? mark("Fixture authorization", "Fixture authorization", icon("lock", 14)) : ""}${html(row.headers.join(" · "))}</span>${row.request ? `<code>${html(row.request)}</code>` : ""}</td>
+        <td data-label="Response">${pill("HTTP " + row.status, tone(row.status))}${row.location ? " " + pill("Location") : ""}${row.response ? `<code>${html(row.response)}</code>` : ""}</td></tr>`;
         }).join("")}</tbody></table></details>`;
     });
     return `<section id="http" class="panel"><div class="head"><h2>${icon("swap")}API contracts</h2>

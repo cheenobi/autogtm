@@ -16,13 +16,16 @@ One accent on quiet neutrals. Color carries meaning; position and weight carry h
   panel. Three shadows, by elevation.
 - **Motion.** `fast` for hover and press, `base` for most changes, `slow` for entering and leaving.
 - **Dark.** Follows the system; a `.dark` or `.light` class on an ancestor overrides it.
+- **Pages.** Show a state as an icon, a dot, a bar or a ring in its state color, never as a sentence. Each
+  one carries its words as an accessible name and a tooltip: `badge`, `dot`, `counter`, `hint`, `missing`
+  and `mode` in the page kit. A title row is `.top`: the `h1`, then the mode, then the as-of clock.
 
 Name a value by its token (`bg-primary`, `var(--primary)`), never by its value. Where a literal color
 is unavoidable, such as a chart series or third-party markup, say why on the line above:
 `// eslint-disable-next-line design-system/no-literal-colors -- chart series`.
 
 Pages rendered without Tailwind (every `prototype/*.html` and the reports built from them) open with
-`generated/tokens.css` and the shared rules in `packages/engine/src/html-kit.ts`; `pnpm prototypes`
+`generated/tokens.css` and the shared rules in `packages/engine/src/html-kit.vibe`; `pnpm prototypes`
 rewrites that first `<style>` after a token change.
 
 ## Changing it

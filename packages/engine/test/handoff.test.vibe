@@ -71,7 +71,11 @@ module t {
       expect(await main.innerText()).not.toContain("Nothing has been sent.");
       const instructions = main.getByRole("region", { name:"Reconcile", exact:true });
       for (const [outcome, title] of [["confirmed", "Unique matching receipt"], ["cancelled", "Verified non-delivery, nothing pending"],
-        ["uncertain", "Hold. Do not retry."]]) expect(await instructions.getByTitle(title, { exact:true }).innerText()).toBe(outcome);
+        ["uncertain", "Hold. Do not retry."]]) {
+        const legend = instructions.getByRole("img", { name:outcome, exact:true });
+        expect(await legend.isVisible()).toBe(true);
+        expect(await legend.getAttribute("title")).toBe(outcome + " · " + title);
+      }
       for (const item of [banner, main, notice]) {
         expect(await item.getAttribute("data-story")).toBe(story);
         expect(await item.getAttribute("data-quint")).toBe("handoffAvailable");
@@ -135,6 +139,7 @@ module t {
           const hold = await checklist(page);
           await (width === 360 ? hold.match : hold.unclear).check();
           await expect.poll(() => page.getByRole("status").innerText()).toContain(width === 360 ? "Do not repeat" : "Do not retry");
+          expect(await page.getByRole("status").getAttribute("class")).toBe("alert bad");
           expect(await hold.absent.isDisabled()).toBe(true);
           expect(await hold.open.isDisabled()).toBe(true);
           expect(await hold.copy.isDisabled()).toBe(true);

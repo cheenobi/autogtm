@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'none'; style-src 'sha256-weRwxS6hB3l5bFem6cqC00vo0WXt58xzA+5Kqszc6PQ=' 'sha256-SoDGnUvbg7/MvmfdqjKxy+vUvCzgZ4L8f55SX/BAtYs='; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'none'; style-src 'sha256-KUUIsRrjPPcxMUWtBO4++9pU+EJWGSIE3/LtVdwtN80=' 'sha256-HUAr/3SSpQVC0mlj82AHmDAF5UuHgowEMqgeqeSucp0='; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="format-detection" content="telephone=no,email=no,address=no">
 <meta name="viewport" content="width=device-width,initial-scale=1">
@@ -167,6 +167,9 @@ section { scroll-margin-top: 1rem }
 .panel { background: var(--card); border: 1px solid var(--border); border-radius: var(--radius-panel); box-shadow: var(--shadow-sm) }
 .panel > h2, .panel > .head { padding: 1.25rem var(--gutter) }
 .head, .row { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem }
+.top { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem .75rem }
+.top > time { display: inline-flex; color: var(--muted-foreground) }
+.top svg { width: 1.125rem; height: 1.125rem }
 .pill { display: inline-flex; align-items: center; gap: .35rem; width: fit-content; padding: .2rem .6rem; white-space: nowrap; overflow-wrap: normal; border-radius: 2rem; background: var(--accent); color: var(--primary); font-size: .78rem; font-weight: 600; letter-spacing: 0 }
 .pill.ok { background: var(--ok-wash); color: var(--ok) }
 .pill.warn { background: var(--warn-wash); color: var(--warn) }
@@ -174,7 +177,7 @@ section { scroll-margin-top: 1rem }
 .pill.muted { background: var(--muted); color: var(--muted-foreground) }
 :is(.pill, .info, .n) svg { width: 1rem; height: 1rem }
 .dot { display: inline-block; width: .6rem; height: .6rem; border-radius: 50%; background: currentColor }
-.dot.ok { color: var(--ok) } .dot.warn { color: var(--warn) } .dot.bad { color: var(--destructive) }
+.dot.ok { color: var(--ok) } .dot.warn { color: var(--warn) } .dot.bad { color: var(--destructive) } .dot.active { color: var(--primary) } .dot.muted { color: var(--muted-foreground) }
 .quiet { color: var(--muted-foreground); font-size: .8125rem }
 :is(td, dd, .measure b) > .quiet:only-child { display: inline; margin: 0; font-size: inherit; font-weight: 400 }
 .info { display: inline-flex; color: var(--muted-foreground) }
@@ -186,6 +189,7 @@ section { scroll-margin-top: 1rem }
 .n.zero { opacity: .55 }
 .alert { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem; padding: .75rem 1.25rem; border-radius: var(--radius-panel); background: var(--warn-wash); color: var(--warn); font-weight: 600 }
 .alert.bad { background: var(--destructive-wash); color: var(--destructive) }
+.alert.ok { background: var(--ok-wash); color: var(--ok) }
 .alert > svg { width: 1.25rem; height: 1.25rem }
 svg.tile-icon { width: 2rem; height: 2rem; padding: .375rem; border-radius: var(--radius); background: var(--accent); color: var(--primary) }
 
@@ -213,43 +217,48 @@ td[data-label]::before { content: attr(data-label); display: none; margin-bottom
   .panel > table .measure { display: grid; justify-content: start; gap: .35rem }
   .panel > table .measure .bar { order: 1; width: 100%; max-width: 5rem }
 }
+
+svg.bar { display: block; width: 100%; height: .4rem; border-radius: 1rem; background: var(--border); color: var(--primary); overflow: hidden }
+.bar :is(.ok), .bar.ok { color: var(--ok) }
+.bar :is(.warn), .bar.warn { color: var(--warn) }
+.bar :is(.bad), .bar.bad { color: var(--destructive) }
+.bar :is(.muted) { color: var(--muted-foreground) }
 </style>
 <style>
-header .wrap { justify-content: space-between; gap: .5rem; min-height: 4rem }
 .brand { cursor: default }
-header .row { font-weight: 600; font-size: .8125rem }
-main { grid-template-columns: minmax(16rem, 18.5rem) minmax(0, 1fr); align-items: start; gap: clamp(1.5rem, 4vw, 3.5rem); padding-block: clamp(1.5rem, 3vw, 2.75rem) }
-.context, .measures { display: grid; gap: var(--space); align-content: start }
-.eyebrow { display: flex; align-items: center; gap: .5rem; margin-bottom: .55rem; color: var(--primary); font-size: .75rem; font-weight: 700; text-transform: uppercase; letter-spacing: .08em }
-dl { display: grid; gap: .9rem; margin-top: 1.25rem }
+main { padding-block: clamp(1.5rem, 3vw, 2.5rem) }
+.context { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.6fr); gap: var(--space); align-items: center }
+.context dl { display: grid; gap: .7rem }
+.context dl > div { display: flex; align-items: center; gap: .6rem }
+.context dt svg { width: 1.125rem; height: 1.125rem }
 dd { font-weight: 600 }
-.focus { padding: 1.125rem; border-top: .2rem solid var(--primary) }
+.focus { padding: 1.125rem var(--gutter); border-top: .2rem solid var(--primary) }
+.focus.warn { border-top-color: var(--warn) }
+.focus.bad { border-top-color: var(--destructive) }
+.focus.warn > h2 svg { color: var(--warn) }
+.focus.bad > h2 svg { color: var(--destructive) }
 .focus > h2 { padding: 0 }
-.focus p { margin-top: .625rem }
-.focus code { display: block; padding: .55rem .75rem; margin-top: .875rem; background: var(--accent); color: var(--accent-foreground); border-radius: var(--radius); overflow-wrap: anywhere }
-.measures h2 { padding-block: .9rem }
+.focus p { margin-top: .5rem }
+.focus code { display: block; padding: .55rem .75rem; margin-top: .75rem; background: var(--accent); color: var(--accent-foreground); border-radius: var(--radius); overflow-wrap: anywhere }
+.panel:not(.focus) > h2 { padding-block: .9rem }
 table { table-layout: fixed }
 th, td { padding-block: .58rem; overflow-wrap: anywhere }
-th:first-child { width: 38% }
+th:first-child { width: 40% }
 :is(th, td):not(:first-child) { text-align: right }
 td:nth-child(2) { font-weight: 680 }
+td:nth-child(3) { color: var(--muted-foreground) }
+.measure { justify-content: flex-end }
 .difference { color: var(--primary); font-weight: 620 }
-@media screen and (min-width: 72rem) and (min-height: 45rem) {
-  .context { position: sticky; top: 1.5rem }
-}
-@media screen and (max-width: 72rem) {
-  main { grid-template-columns: minmax(0, 1fr) }
-  .context { grid-template-columns: 1fr 1fr; align-items: start }
-  .context > .quiet { grid-column: 1 / -1 }
-  dl { gap: .45rem; margin-top: .75rem }
-}
-@media screen and (max-width: 42rem) {
+@media screen and (max-width: 48rem) {
   .context { grid-template-columns: minmax(0, 1fr) }
-  .context, main { gap: 1rem }
   .focus { padding: .9rem }
-  .intro dl > div { display: flex; flex-wrap: wrap; column-gap: .5rem; justify-content: space-between; align-items: baseline; font-size: .8125rem }
 }
-@container (max-width: 44rem) {
+@container (max-width: 60rem) {
+  .panel table:has(td[data-label]) > thead { position: static; display: block; width: auto; height: auto; overflow: visible; clip-path: none }
+  .panel table:has(td[data-label]) > thead > tr { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .5rem; padding-inline: var(--gutter); background: var(--background) }
+  .panel table:has(td[data-label]) > thead th { padding: .4rem 0; border: 0; text-align: left }
+  .panel table:has(td[data-label]) > thead th:first-child { display: none }
+  td[data-label]::before { display: none }
   .panel table:has(td[data-label]) > tbody > tr { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .35rem .5rem; padding-block: .75rem }
   td:first-child { font-weight: 630 }
   td:not(:first-child) { font-size: .8125rem }
@@ -261,43 +270,38 @@ td:nth-child(2) { font-weight: 680 }
   header .wrap { min-height: 0; padding-bottom: 4pt }
   .brand { font-size: 12pt }
   .brand svg { width: 18pt; height: 16pt }
-  main, .measures { display: block; padding: 0 }
-  .context { display: grid; grid-template-columns: 1fr 1fr; gap: 5pt 12pt; padding-block: 7pt; break-inside: avoid }
-  .context > .quiet { grid-column: 1 / -1; font-size: 8pt }
+  main { display: block; padding: 0 }
+  .top { padding-block: 6pt 4pt }
   h1 { font-size: 18pt }
-  .eyebrow { margin-bottom: 1pt; font-size: 8pt }
-  dl { margin-top: 4pt; gap: 1pt }
-  dt, dd { display: inline; font-size: 8pt; margin-right: 4pt }
-  .panel { box-shadow: none; break-inside: avoid; border-radius: 0 }
+  .context { grid-template-columns: 1fr 1.6fr; gap: 5pt 12pt; padding-bottom: 6pt; break-inside: avoid }
+  .context dl { gap: 2pt }
+  dt, dd { font-size: 8pt }
+  .panel { box-shadow: none; break-inside: avoid; border-radius: 0; container-type: normal; margin-bottom: 6pt; --gutter: 6pt }
   .focus { padding: 6pt }
   .focus p, .focus code { margin-top: 3pt }
   .focus code { padding: 2pt; font-size: 8pt }
   .panel > h2 { font-size: 10pt }
-  .measures .panel { container-type: normal; margin-bottom: 6pt; --gutter: 6pt }
-  .measures h2 { padding-block: 3pt }
-  .measures td, .measures th { padding-block: 1.5pt; font-size: 8pt }
+  .panel:not(.focus) > h2 { padding-block: 3pt }
+  td, th { padding-block: 1.5pt; font-size: 8pt }
   tr { break-inside: avoid }
 }
 </style>
 </head>
 <body>
-<header><div class="wrap"><div class="brand"><svg aria-hidden="true" viewBox="0 0 36 32" width="36" height="32" fill="currentColor"><path d="M0 29 15 3h7L7 29zm11 0 13-22 4 7-9 15zm12 0 7-12 6 12z"/></svg>AutoGTM</div><div class="row"><span class="pill" role="img" aria-label="Simulation" title="Simulation"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 3h6 M10 3v7L4 19q-1 2 1.5 2h13q2.5 0 1.5-2l-6-9V3 M7 15h10"/></svg></span><span aria-hidden="true">Simulation</span></div></div></header>
+<header><div class="wrap"><div class="brand"><svg aria-hidden="true" viewBox="0 0 36 32" width="36" height="32" fill="currentColor"><path d="M0 29 15 3h7L7 29zm11 0 13-22 4 7-9 15zm12 0 7-12 6 12z"/></svg>AutoGTM</div></div></header>
 <main class="wrap" aria-labelledby="title" data-story='spec/engine/index.md, "Story: Measure acquisition"' data-quint="growthComparison">
+<div class="top"><h1 id="title">Growth checkpoints</h1><span class="pill" role="img" aria-label="Simulation" title="Simulation"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 3h6 M10 3v7L4 19q-1 2 1.5 2h13q2.5 0 1.5-2l-6-9V3 M7 15h10"/></svg></span><span class="pill" role="img" aria-label="Product motion" title="Product motion"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12h5l3-8 4 16 3-8h5"/></svg></span><span class="info" role="img" aria-label="Figures include earlier briefs for this product. Rates are cumulative. Change is the current reading minus the selected baseline, with rate changes in basis points (100 bp is one percentage point). Unavailable means there is no comparable reading." title="Figures include earlier briefs for this product. Rates are cumulative. Change is the current reading minus the selected baseline, with rate changes in basis points (100 bp is one percentage point). Unavailable means there is no comparable reading."><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z M12 16v-4 M12 8h.01"/></svg></span></div>
 <div class="context">
-<div class="intro"><p class="eyebrow"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12h5l3-8 4 16 3-8h5"/></svg>Product</p>
-<h1 id="title">Growth checkpoints</h1>
-<dl><div><dt>Current</dt><dd><time datetime="2026-12-14T13:00:00.000Z" title="2026-12-14T13:00:00.000Z">Dec 14, 2026, 13:00:00 UTC</time></dd></div>
-<div><dt>Baseline</dt><dd><time datetime="2026-12-07T13:00:00.000Z" title="2026-12-07T13:00:00.000Z">Dec 7, 2026, 13:00:00 UTC</time></dd></div>
-<div><dt>Saved checkpoints</dt><dd>4</dd></div></dl></div>
-<section class="panel focus" aria-labelledby="focus-title" data-story='spec/engine/index.md, "Story: Measure acquisition"' data-quint="growthFocus">
-<h2 id="focus-title"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18z M12 7a5 5 0 1 0 0 10 5 5 0 0 0 0-10z M12 11a1 1 0 1 0 0 2 1 1 0 0 0 0-2z"/></svg>Next review</h2>
+<dl><div title="Current"><dt><span class="sr-only">Current</span><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z M12 7v5l3 2"/></svg></dt><dd><time datetime="2026-12-14T13:00:00.000Z" title="2026-12-14T13:00:00.000Z">Dec 14, 2026, 13:00:00 UTC</time></dd></div>
+<div title="Baseline"><dt><span class="sr-only">Baseline</span><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z M8 12l3 3 5-6"/></svg></dt><dd><time datetime="2026-12-07T13:00:00.000Z" title="2026-12-07T13:00:00.000Z">Dec 7, 2026, 13:00:00 UTC</time></dd></div>
+<div title="Saved checkpoints"><dt><span class="sr-only">Saved checkpoints</span><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7l9-4 9 4-9 4z M3 12l9 4 9-4 M3 17l9 4 9-4"/></svg></dt><dd>4</dd></div></dl>
+<section class="panel focus warn" aria-labelledby="focus-title" data-story='spec/engine/index.md, "Story: Measure acquisition"' data-quint="growthFocus">
+<h2><span role="img" aria-label="Cost" title="Cost"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 8H5a2 2 0 0 1 0-4h12v4 M3 6v12a2 2 0 0 0 2 2h15V8 M21 12h-5a2 2 0 0 0 0 4h5z"/></svg></span><span id="focus-title">Next review</span></h2>
 <p>Check outstanding placement statements before comparing spend.</p>
 <code>pnpm -s gtm ad-results PRODUCT</code>
 </section>
-<p class="quiet">Figures include earlier briefs for this product. Rates are cumulative. Change is the current reading minus the selected baseline. Rate changes use basis points (bp). 100 bp equals one percentage point. Unavailable means there is no comparable reading.</p>
 </div>
-<div class="measures">
-<section class="panel" id="metrics-0" aria-labelledby="metrics-0-title">
+<section class="panel" id="metrics-0" aria-labelledby="metrics-0-title" data-story='spec/engine/index.md, "Story: Measure acquisition"' data-quint="growthChange">
 <h2 id="metrics-0-title"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 18v-1a5 5 0 0 1 10 0v1 M5 7a3 3 0 1 0 6 0 3 3 0 1 0-6 0 M15 5a3 3 0 0 1 0 6 M16 13q5 0 5 5"/></svg>Prospects</h2>
 <table aria-label="Prospects">
 <thead><tr><th scope="col">Metric</th><th scope="col">Current</th><th scope="col">Baseline</th><th scope="col">Change</th></tr></thead>
@@ -308,20 +312,20 @@ td:nth-child(2) { font-weight: 680 }
 <tr><td>Withdrawals</td><td data-label="Current">2</td><td data-label="Baseline">1</td><td data-label="Change"><b class="difference">+1</b></td></tr></tbody>
 </table>
 </section>
-<section class="panel" id="metrics-1" aria-labelledby="metrics-1-title">
+<section class="panel" id="metrics-1" aria-labelledby="metrics-1-title" data-story='spec/engine/index.md, "Story: Measure acquisition"' data-quint="growthChange">
 <h2 id="metrics-1-title"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 5h18v14H3z M3 6l9 7 9-7"/></svg>Outreach</h2>
 <table aria-label="Outreach">
 <thead><tr><th scope="col">Metric</th><th scope="col">Current</th><th scope="col">Baseline</th><th scope="col">Change</th></tr></thead>
 <tbody><tr><td>Recipients reached</td><td data-label="Current">120</td><td data-label="Baseline">80</td><td data-label="Change"><b class="difference">+40</b></td></tr>
 <tr><td>People who replied</td><td data-label="Current">21</td><td data-label="Baseline">16</td><td data-label="Change"><b class="difference">+5</b></td></tr>
-<tr><td>Response rate</td><td data-label="Current">17.5%</td><td data-label="Baseline">20%</td><td data-label="Change"><b class="difference">−250 bp</b></td></tr>
+<tr><td>Response rate</td><td data-label="Current"><span class="measure"><svg class="bar" aria-hidden="true" width="100%" height="6"><rect width="17.5%" height="6" rx="3" fill="currentColor"/></svg><b>17.5%</b></span></td><td data-label="Baseline">20%</td><td data-label="Change"><b class="difference">−250 bp</b></td></tr>
 <tr><td>Positive responders</td><td data-label="Current">12</td><td data-label="Baseline">9</td><td data-label="Change"><b class="difference">+3</b></td></tr>
-<tr><td>Positive response rate</td><td data-label="Current">10%</td><td data-label="Baseline">11.25%</td><td data-label="Change"><b class="difference">−125 bp</b></td></tr>
+<tr><td>Positive response rate</td><td data-label="Current"><span class="measure"><svg class="bar" aria-hidden="true" width="100%" height="6"><rect width="10%" height="6" rx="3" fill="currentColor"/></svg><b>10%</b></span></td><td data-label="Baseline">11.25%</td><td data-label="Change"><b class="difference">−125 bp</b></td></tr>
 <tr><td>Hard bounces</td><td data-label="Current">1</td><td data-label="Baseline">1</td><td data-label="Change">0</td></tr>
 <tr><td>Suppressed contacts</td><td data-label="Current">4</td><td data-label="Baseline">2</td><td data-label="Change"><b class="difference">+2</b></td></tr></tbody>
 </table>
 </section>
-<section class="panel" id="metrics-2" aria-labelledby="metrics-2-title">
+<section class="panel" id="metrics-2" aria-labelledby="metrics-2-title" data-story='spec/engine/index.md, "Story: Measure acquisition"' data-quint="growthChange">
 <h2 id="metrics-2-title"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 4h18v3H3z M6 11h12v3H6z M10 18h4v2h-4z"/></svg>Pipeline</h2>
 <table aria-label="Pipeline">
 <thead><tr><th scope="col">Metric</th><th scope="col">Current</th><th scope="col">Baseline</th><th scope="col">Change</th></tr></thead>
@@ -331,11 +335,11 @@ td:nth-child(2) { font-weight: 680 }
 <tr><td>Appointments completed</td><td data-label="Current">6</td><td data-label="Baseline">4</td><td data-label="Change"><b class="difference">+2</b></td></tr>
 <tr><td>Qualified meetings</td><td data-label="Current">4</td><td data-label="Baseline">3</td><td data-label="Change"><b class="difference">+1</b></td></tr>
 <tr><td>Interviews completed</td><td data-label="Current">0</td><td data-label="Baseline">0</td><td data-label="Change">0</td></tr>
-<tr><td>Attendance rate</td><td data-label="Current">75%</td><td data-label="Baseline">80%</td><td data-label="Change"><b class="difference">−500 bp</b></td></tr>
+<tr><td>Attendance rate</td><td data-label="Current"><span class="measure"><svg class="bar" aria-hidden="true" width="100%" height="6"><rect width="75%" height="6" rx="3" fill="currentColor"/></svg><b>75%</b></span></td><td data-label="Baseline">80%</td><td data-label="Change"><b class="difference">−500 bp</b></td></tr>
 <tr><td>Opportunities reaching the goal</td><td data-label="Current">3</td><td data-label="Baseline">2</td><td data-label="Change"><b class="difference">+1</b></td></tr></tbody>
 </table>
 </section>
-<section class="panel" id="metrics-3" aria-labelledby="metrics-3-title">
+<section class="panel" id="metrics-3" aria-labelledby="metrics-3-title" data-story='spec/engine/index.md, "Story: Measure acquisition"' data-quint="growthChange">
 <h2 id="metrics-3-title"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 4h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z M10 9l5 3-5 3z"/></svg>Media</h2>
 <table aria-label="Media">
 <thead><tr><th scope="col">Metric</th><th scope="col">Current</th><th scope="col">Baseline</th><th scope="col">Change</th></tr></thead>
@@ -346,18 +350,17 @@ td:nth-child(2) { font-weight: 680 }
 <tr><td>Unverified press reports</td><td data-label="Current">0</td><td data-label="Baseline">0</td><td data-label="Change">0</td></tr></tbody>
 </table>
 </section>
-<section class="panel" id="metrics-4" aria-labelledby="metrics-4-title">
+<section class="panel" id="metrics-4" aria-labelledby="metrics-4-title" data-story='spec/engine/index.md, "Story: Measure acquisition"' data-quint="growthChange">
 <h2 id="metrics-4-title"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 8H5a2 2 0 0 1 0-4h12v4 M3 6v12a2 2 0 0 0 2 2h15V8 M21 12h-5a2 2 0 0 0 0 4h5z"/></svg>Finance</h2>
 <table aria-label="Finance">
 <thead><tr><th scope="col">Metric</th><th scope="col">Current</th><th scope="col">Baseline</th><th scope="col">Change</th></tr></thead>
-<tbody><tr><td>Measured spend</td><td data-label="Current"><span class="quiet">Unavailable</span></td><td data-label="Baseline">$125.47</td><td data-label="Change"><span class="quiet">Unavailable</span></td></tr>
+<tbody><tr><td>Measured spend</td><td data-label="Current"><span class="quiet" role="img" aria-label="Unavailable" title="Unavailable">—</span></td><td data-label="Baseline">$125.47</td><td data-label="Change"><span class="quiet" role="img" aria-label="Unavailable" title="Unavailable">—</span></td></tr>
 <tr><td>Budget exposure</td><td data-label="Current">$365.47</td><td data-label="Baseline">$125.47</td><td data-label="Change"><b class="difference">+$240.00</b></td></tr>
 <tr><td>Sales after refunds</td><td data-label="Current">$1,245.80</td><td data-label="Baseline">$970.25</td><td data-label="Change"><b class="difference">+$275.55</b></td></tr>
 <tr><td>Recorded commitments</td><td data-label="Current">$0.00</td><td data-label="Baseline">$0.00</td><td data-label="Change">$0.00</td></tr>
 <tr><td>Funding received</td><td data-label="Current">$0.00</td><td data-label="Baseline">$0.00</td><td data-label="Change">$0.00</td></tr></tbody>
 </table>
 </section>
-</div>
 </main>
 </body>
 </html>

@@ -1,33 +1,40 @@
 // spec/engine/index.md, "Story: Measure acquisition"
 // spec/engine/index.md, "Compare growth checkpoints within one product brief"
 import type { GrowthReport } from "./growth.vibe";
-import { brand, count, escape, icon, label, mode, money, panel, percent, prototype, stamp, type Icon } from "./html-kit.vibe";
+import { badge, bar, brand, count, escape, hint, icon, label, missing, mode, money, panel, percent, prototype, stamp, type Icon } from "./html-kit.vibe";
 
 const page = prototype("growth");
 const symbols = new Map<string, Icon>([
   ["Prospects", "users"], ["Outreach", "mail"], ["Pipeline", "pipeline"], ["Media", "video"], ["Finance", "wallet"],
 ]);
-const unavailable = '<span class="quiet">Unavailable</span>';
+const focusMarks = new Map<string, [Icon, string]>([
+  ["freeze", ["lock", "bad"]], ["safety", ["shield", "bad"]], ["receipts", ["receipt", "warn"]], ["overdue", ["clock", "warn"]],
+  ["attendance", ["users", "warn"]], ["ambiguity", ["chat", "warn"]], ["cost", ["wallet", "warn"]], ["coverage", ["doc", "warn"]],
+  ["inquiry", ["mail", ""]], ["agenda", ["tasks", ""]],
+]);
+const note = "Figures include earlier briefs for this product. Rates are cumulative. Change is the current reading minus the selected baseline, with rate changes in basis points (100 bp is one percentage point). Unavailable means there is no comparable reading.";
+const unavailable = missing("Unavailable");
 
-function reading(value: number | null, unit: GrowthReport["rows"][number]["unit"], change = false) {
+function reading(value: number | null, unit: GrowthReport["rows"][number]["unit"], change = false, gauge = false) {
   if (value === null) return unavailable;
   const amount = Math.abs(value);
   const sign = value < 0 ? "−" : change && value > 0 ? "+" : "";
   const text = unit === "usd" ? money(amount) : unit === "count" ? count(amount)
     : change ? count(amount) + " bp" : percent(amount);
-  return sign && change ? `<b class="difference">${sign}${text}</b>` : sign + text;
+  if (sign && change) return `<b class="difference">${sign}${text}</b>`;
+  return unit === "bps" && gauge ? `<span class="measure">${bar(value, 10000)}<b>${sign}${text}</b></span>` : sign + text;
 }
 
 function tables(rows: GrowthReport["rows"]) {
   const groups = new Map<string, string[][]>();
   for (const row of rows) {
-    const cells = [escape(row.label), reading(row.value, row.unit), reading(row.before, row.unit), reading(row.change, row.unit, true)];
+    const cells = [escape(row.label), reading(row.value, row.unit, false, true), reading(row.before, row.unit), reading(row.change, row.unit, true)];
     const entries = groups.get(row.group);
     if (entries) entries.push(cells);
     else groups.set(row.group, [cells]);
   }
   return Array.from(groups, ([name, values], index) =>
-    panel("metrics-" + index, symbols.get(name) ?? "rows", "", escape(name), ["Metric", "Current", "Baseline", "Change"], values))
+    panel("metrics-" + index, symbols.get(name) ?? "rows", `data-story='spec/engine/index.md, "Story: Measure acquisition"' data-quint="growthChange"`, escape(name), ["Metric", "Current", "Baseline", "Change"], values))
     .join("\n") || "<p>No measurements available.</p>";
 }
 
@@ -37,8 +44,12 @@ function checkpoint(at: number | null) {
   return `<time datetime="${date.toISOString()}" title="${date.toISOString()}">${stamp.format(date)}</time>`;
 }
 
+const term = (symbol: Icon, name: string, value: string) =>
+  `<div title="${name}"><dt><span class="sr-only">${name}</span>${icon(symbol)}</dt><dd>${value}</dd></div>`;
+
 export function renderGrowth(report: GrowthReport): string {
   const { simulated, asOf, baselineAt, motion, saved, focus, rows } = report;
+  const [symbol, tone] = focusMarks.get(focus.reason) ?? ["target", ""];
   return `<!doctype html>
 <html lang="en">
 <head>
@@ -51,24 +62,20 @@ export function renderGrowth(report: GrowthReport): string {
 ${page.styles}
 </head>
 <body>
-<header><div class="wrap">${brand()}<div class="row">${mode(simulated)}<span aria-hidden="true">${simulated ? "Simulation" : "Live"}</span></div></div></header>
+<header><div class="wrap">${brand()}</div></header>
 <main class="wrap" aria-labelledby="title" data-story='spec/engine/index.md, "Story: Measure acquisition"' data-quint="growthComparison">
+<div class="top"><h1 id="title">Growth checkpoints</h1>${mode(simulated)}${badge("pulse", label(motion) + " motion")}${hint(note)}</div>
 <div class="context">
-<div class="intro"><p class="eyebrow">${icon("pulse")}${escape(label(motion))}</p>
-<h1 id="title">Growth checkpoints</h1>
-<dl><div><dt>Current</dt><dd>${checkpoint(asOf)}</dd></div>
-<div><dt>Baseline</dt><dd>${checkpoint(baselineAt)}</dd></div>
-<div><dt>Saved checkpoints</dt><dd>${count(saved)}</dd></div></dl></div>
-<section class="panel focus" aria-labelledby="focus-title" data-story='spec/engine/index.md, "Story: Measure acquisition"' data-quint="growthFocus">
-<h2 id="focus-title">${icon("target")}Next review</h2>
+<dl>${term("clock", "Current", checkpoint(asOf))}
+${term("check", "Baseline", checkpoint(baselineAt))}
+${term("layers", "Saved checkpoints", count(saved))}</dl>
+<section class="panel focus${tone ? " " + tone : ""}" aria-labelledby="focus-title" data-story='spec/engine/index.md, "Story: Measure acquisition"' data-quint="growthFocus">
+<h2><span role="img" aria-label="${label(focus.reason)}" title="${label(focus.reason)}">${icon(symbol)}</span><span id="focus-title">Next review</span></h2>
 <p>${escape(focus.summary)}</p>
 ${focus.command ? `<code>${escape(focus.command)}</code>` : ""}
 </section>
-<p class="quiet">Figures include earlier briefs for this product. Rates are cumulative. Change is the current reading minus the selected baseline. Rate changes use basis points (bp). 100 bp equals one percentage point. Unavailable means there is no comparable reading.</p>
 </div>
-<div class="measures">
 ${tables(rows)}
-</div>
 </main>
 </body>
 </html>

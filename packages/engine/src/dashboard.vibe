@@ -1,6 +1,6 @@
 // spec/engine/index.md, "Story: Measure acquisition"
-import { asOfMark, bar, brand, count, duration, escape as escapeHtml, icon, label, mode, money, panel as table, percent, plural, prototype,
-  reportedMoney, stamp, type Icon } from "./html-kit.vibe";
+import { asOfMark, bar, brand, count, dot, duration, escape as escapeHtml, held, hint, icon, label, missing, mode, money, panel as table, percent,
+  plural, prototype, reportedMoney, spend, stamp, type Icon } from "./html-kit.vibe";
 
 type Measures = {
   sent: number;
@@ -58,7 +58,7 @@ export type Dashboard = {
     filteredHits: number; pageViews: number; ctaClicks: number; conversionSignals: number;
   }[] };
   operations?: {
-    pending:number; safety:number; receipts:number; publishing:number;
+    locked?:boolean; paused?:boolean; pending:number; safety:number; receipts:number; publishing:number;
     stop:number; hold:number; review:number; descriptive:number;
   };
   accounts: { id: string; channel: string; status: string }[];
@@ -66,12 +66,7 @@ export type Dashboard = {
 
 const noted = (value: number | null | undefined) => value === null || value === undefined ? "—" : count(value);
 const escape = (value: string) => escapeHtml(value.replace(/https?:\/\/[^\s<>"']+/giu, "[link]").replace(/[^\s<>@"']+@[^\s<>@"']+/gu, "[email]"));
-const missing = '<span class="missing" title="Not reported">—</span>';
 const page = prototype("campaign");
-
-function hint(text: string): string {
-  return `<span class="info" role="img" aria-label="${text}" title="${text}">${icon("info")}</span>`;
-}
 
 const networks = new Map([
   ["linkedin", "LinkedIn"], ["youtube", "YouTube"], ["tiktok", "TikTok"], ["github", "GitHub"],
@@ -142,9 +137,9 @@ function stages(progress: Dashboard["progress"]) {
 
 type Tone = "ok" | "warn" | "bad" | "active";
 
-function metrics(entries: ([string, string] | [string, string, Tone] | [string, string, Tone, string])[]): string {
-  return `<dl>${entries.map(([name, value, tone, title]) =>
-    `<div><dt>${tone ? `<i class="dot ${tone}"${title ? ` role="img" aria-label="${title}" title="${title}"` : ""}></i>` : ""}${name}</dt><dd>${value}</dd></div>`).join("")}</dl>`;
+function metrics(entries: ([string, string] | [string, string, Tone] | [string, string, Tone, string] | [string, string, Tone, string, string])[]): string {
+  return `<dl>${entries.map(([name, value, tone, title, binding]) =>
+    `<div${binding ? " " + binding : ""}><dt>${tone ? title ? dot(tone, title) : `<i class="dot ${tone}"></i>` : ""}${name}</dt><dd>${value}</dd></div>`).join("")}</dl>`;
 }
 
 // spec/engine/index.md, "Story: Produce videos"
@@ -178,7 +173,7 @@ function growth(totals: Dashboard["totals"]) {
 ${rate === null ? "" : `<circle cx="54" cy="54" r="49" stroke="currentColor" transform="rotate(-90 54 54)" pathLength="10000" stroke-dasharray="${Math.max(0, Math.min(10000, rate))} 10000"/>`}
 </svg>${rate === null ? `<strong title="${withheld}">—</strong>` : `<strong>${percent(rate)}</strong>`}<span>Response rate</span></div>
 ${metrics([["Recipients", noted(totals.delivered)], ["Responders", count(totals.replies)],
-    ["Positive responders", count(totals.positive)], ["Stopped", count(totals.stopped)],
+    ["Positive", count(totals.positive)], totals.stopped ? ["Stopped", count(totals.stopped), "bad"] : ["Stopped", "0"],
     ["Human replies", noted(totals.humanReplies)], ["Replies in review", noted(totals.ambiguousReplies)]])}
 </div>
 </section>`;
@@ -204,7 +199,8 @@ function overview({ motion, product, simulated, asOf, tasks, alerts, totals, ope
   const ready = tasks.filter(task => task.status === "ready").length;
   const progress = tasks.length ? `${count(ready)} of ${count(tasks.length)} tasks ready` : "No tasks yet";
   return `<div class="intro">
-<div class="name"><h1>${escape(product)}</h1>${mode(simulated)}${asOfMark(asOf)}</div>
+<div class="top"><h1>${escape(product)}</h1>${mode(simulated)}${progressData ? held(!!progressData.locked, !!progressData.paused,
+  `data-story='spec/engine/index.md, "Story: Freeze and isolate products"' data-quint="operational"`) : ""}${asOfMark(asOf)}</div>
 <div class="motion" title="${progress}">${icon("tasks")}${bar(ready, tasks.length)}<b>${tasks.length ? count(ready) + "/" + count(tasks.length) : "—"}</b></div>
 </div>
 ${alerts.length ? `<section class="alert" aria-label="Alerts">${icon("warn")}
@@ -225,7 +221,7 @@ function operations(data:Dashboard["operations"]) {
 ${metrics([["Queue items", count(data.pending)],
     ["Safety checks", count(data.safety), "bad"],
     ["Check receipts", count(data.receipts), "warn"],
-    ["Publishing", count(data.publishing), "active"]])}
+    ["Publishing", count(data.publishing), "active", "", `data-story='spec/engine/index.md, "Story: Publish social posts"' data-quint="publishable"`]])}
 </section>
 <section class="panel" aria-label="Growth experiments" data-story='spec/engine/index.md, "Story: Measure acquisition"' data-quint="experimentDecision">
 <h2>${icon("flask")}Growth experiments</h2>
@@ -258,40 +254,40 @@ ${brand(home)}
 </div></header>
 <main aria-label="Campaign dashboard" data-story='spec/engine/index.md, "Story: Measure acquisition"' data-quint="responseBps" class="wrap">
 ${overview(snapshot)}
-${panel("audiences", "Audience experiments", ["Audience", "Campaign", "Recipients", "Replies", "Positive", "Measured spend", "Budget exposure", "Goal", "Results"],
+${panel("audiences", "Audiences", ["Audience", "Campaign", "Recipients", "Replies", "Positive", "Measured spend", "Goal", "Results"],
     (snapshot.audiences ?? []).map(row => [`<b title="${escape(row.hypothesis)}">${escape(row.audience)}</b>`, escape(row.campaign),
-      count(row.delivered), count(row.replies), count(row.positive), reportedMoney(row.measuredSpendCents),
-      reportedMoney(row.budgetExposureCents), escape(row.goal), count(row.successes)]),
+      count(row.delivered), count(row.replies), count(row.positive), spend(row.measuredSpendCents, row.budgetExposureCents),
+      escape(row.goal), count(row.successes)]),
     { empty: "No audience experiments." })}
-${panel("analytics", "Email and web analytics", ["Campaign", "Tracked recipients", "Estimated opens", "Email clicks", "Filtered", "Page views", "CTA clicks", "Conversion signals"],
+${panel("analytics", "Analytics", ["Campaign", "Tracked recipients", "Estimated opens", "Email clicks", "Filtered", "Page views", "CTA clicks", "Conversion signals"],
     (snapshot.analytics?.campaigns ?? []).map(row => [`<b>${escape(row.campaign)}</b>`, count(row.trackedDeliveries),
-      row.openBps === null ? "—" : count(row.opens) + " · " + percent(row.openBps), count(row.clicks), count(row.filteredHits),
+      row.openBps === null ? "—" : `<div class="measure">${bar(row.openBps, 10000)}<b>${count(row.opens)} · ${percent(row.openBps)}</b></div>`, count(row.clicks), count(row.filteredHits),
       count(row.pageViews), count(row.ctaClicks), count(row.conversionSignals)]), { empty: "No tracking data.",
-    head: hint("Open estimates exclude recognized automated and proxy loads. Web signals are observations. Only recorded outcomes count toward audience goals") })}
-${panel("channels", "Channel performance", ["Channel", "Confirmed", "Responders", "Impressions", "Engagement", "Clicks", "Conversions", "Measured spend"],
+    head: hint("Open estimates exclude recognized automated and proxy loads. Only recorded outcomes count toward audience goals") })}
+${panel("channels", "Channels", ["Channel", "Confirmed", "Responders", "Impressions", "Engagement", "Clicks", "Conversions", "Measured spend"],
     channels.map(row => [channelLabel(row.channel), count(row.sent), count(row.replies), noted(row.impressions),
       engagement(row.channel, [row.likes, row.comments, row.shares]), noted(row.clicks),
       `<div class="measure">${row.conversions ? bar(row.conversions, peak) : ""}<b>${count(row.conversions)}</b></div>`,
-      `<div class="measure" title="Budget exposure ${money(row.budgetExposureCents ?? 0)}">${typeof row.measuredSpendCents === "number" ? bar(row.measuredSpendCents, row.budgetExposureCents ?? 0) : ""}<b>${reportedMoney(row.measuredSpendCents)}</b></div>`]),
+      spend(row.measuredSpendCents, row.budgetExposureCents)]),
     { empty: "No channels selected." })}
-${panel("video", "Video performance", ["Video", "Channel", "Views", "Completion", "Watch time"],
+${panel("video", "Video", ["Video", "Channel", "Views", "Completion", "Watch time"],
     videos.map(row => [`<b>${escape(row.label)}</b>`, channelName(row.channel), count(row.views),
-      row.completionBps === null ? missing : `<div class="measure">${bar(row.completionBps, 10000)}<b>${percent(row.completionBps)}</b></div>`,
-      row.watchSeconds === null ? missing : duration(row.watchSeconds)]),
+      row.completionBps === null ? missing() : `<div class="measure">${bar(row.completionBps, 10000)}<b>${percent(row.completionBps)}</b></div>`,
+      row.watchSeconds === null ? missing() : duration(row.watchSeconds)]),
     { empty: channels.some(row => row.latestVideo) ? "No video view counts reported yet." : "No video measurements yet.", lead: videoStrip(channels) })}
 ${panel("pipeline", "Pipeline", ["Company", "Segment", "Score", "Stage", "Next step"],
-    pipeline.map(row => [`<b>${escape(row.company)}</b>`, escape(row.segment), count(row.score), status(row.stage), escape(row.nextStep)]),
+    pipeline.map(row => [`<b>${escape(row.company)}</b>`, escape(row.segment), `<div class="measure">${bar(row.score, 100)}<b>${count(row.score)}</b></div>`, status(row.stage), escape(row.nextStep)]),
     { empty: "No opportunities yet.", lead: stages(progress), head: progress?.incompleteHistory
-      ? `<i class="dot warn" role="img" aria-label="${plural(progress.incompleteHistory, "incomplete histories")}" title="${plural(progress.incompleteHistory, "incomplete histories")}"></i>` : "" })}
+      ? dot("warn", plural(progress.incompleteHistory, "incomplete histories")) : "" })}
 <div class="work">
-${panel("tasks", "Motion tasks", agents ? ["Task", "Agent", "Status"] : ["Task", "Status"],
+${panel("tasks", "Tasks", agents ? ["Task", "Agent", "Status"] : ["Task", "Status"],
     tasks.map(row => [`<b>${escape(row.title)}</b>`, ...agents ? [row.agent ? escape(row.agent) : "Unassigned"] : [], status(row.status)]),
     { empty: "No tasks planned." })}
 ${panel("accounts", "Accounts", ["Account", "Channel", "Status"],
     accounts.map(row => [`<b>${escape(row.id)}</b>`, channelName(row.channel), status(row.status)]), { empty: "No accounts linked." })}
 </div>
-${panel("actions", "Campaign actions", ["Action", "Campaign", "Channel", "Kind", "Phase", "Route and evidence"],
-    actions.map(row => [`<b>${escape(row.id)}</b>`, escape(row.campaign), channelName(row.channel), escape(label(row.kind)), status(row.phase),
+${panel("actions", "Actions", ["Action", "Campaign", "Channel", "Phase", "Route and evidence"],
+    actions.map(row => [`<b>${escape(row.id)}</b><span class="quiet">${escape(label(row.kind))}</span>`, escape(row.campaign), channelName(row.channel), status(row.phase),
       row.execution ? `<b>${escape(row.execution.method)}</b><span class="quiet">${escape(row.execution.proof)}</span>` : "Source unrecorded"]),
     { empty: "No campaign actions yet." })}
 </main>

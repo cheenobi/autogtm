@@ -121,7 +121,6 @@ module impl {
         const row = byPosition.get(position);
         return {position,channel,entry,publication:row?.reference ?? null,recorded:row?.recorded ?? null};
       }),
-      note:"Entry sessions and independently recorded outcomes can overlap. CRM meetings do not establish qualification. Net USD includes later refunds on these sales. The ledger cannot establish completeness, identity across sources or causal lift.",
     };
   }
 }

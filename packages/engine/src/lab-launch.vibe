@@ -115,7 +115,7 @@ module impl {
           purchases.set(actionId, workspace);
         }
         const outcome = advance ? "requested → invited → confirmed" : event;
-        return { state: "confirmed", text: "Simulated " + outcome + " · " + campaign + " · 1 recorded outcome",
+        return { state: "confirmed", text: "Simulated " + outcome,
           receipt: action.receipt, outcome: { event, campaign, revenueCents: totals.totals.revenueCents, audiences: totals.audiences } };
       } finally {
         if (!purchases.has(actionId)) workspace.close();

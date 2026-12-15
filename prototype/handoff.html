@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-VdTbLg5zq5gu+RFergfO7R6ubKJb+76oQuXBEbXtPGI='; style-src 'sha256-ot7Z20IuncZE4dy+ScKq0USzugGNCWI47f+V0QmfUB4=' 'sha256-mkFCN8LTyNgjVAJxsDw1+T9LFARqlAAKFdkdfeOnvrY='; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-oYkJMqlWschy5HDTG9wqP/P5e43M6BzuMV6mD5tAGWs='; style-src 'sha256-L+Xlj/NNc/dEIEKyued5fmvlV0DdQFDztg8JYZa0XPs=' 'sha256-+DwskhlXggY/YkCzu4iKSzyrXsmMWUlBespjH8TrXBU='; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="format-detection" content="telephone=no,email=no,address=no">
 <meta name="viewport" content="width=device-width,initial-scale=1">
@@ -167,6 +167,9 @@ section { scroll-margin-top: 1rem }
 .panel { background: var(--card); border: 1px solid var(--border); border-radius: var(--radius-panel); box-shadow: var(--shadow-sm) }
 .panel > h2, .panel > .head { padding: 1.25rem var(--gutter) }
 .head, .row { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem }
+.top { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem .75rem }
+.top > time { display: inline-flex; color: var(--muted-foreground) }
+.top svg { width: 1.125rem; height: 1.125rem }
 .pill { display: inline-flex; align-items: center; gap: .35rem; width: fit-content; padding: .2rem .6rem; white-space: nowrap; overflow-wrap: normal; border-radius: 2rem; background: var(--accent); color: var(--primary); font-size: .78rem; font-weight: 600; letter-spacing: 0 }
 .pill.ok { background: var(--ok-wash); color: var(--ok) }
 .pill.warn { background: var(--warn-wash); color: var(--warn) }
@@ -174,7 +177,7 @@ section { scroll-margin-top: 1rem }
 .pill.muted { background: var(--muted); color: var(--muted-foreground) }
 :is(.pill, .info, .n) svg { width: 1rem; height: 1rem }
 .dot { display: inline-block; width: .6rem; height: .6rem; border-radius: 50%; background: currentColor }
-.dot.ok { color: var(--ok) } .dot.warn { color: var(--warn) } .dot.bad { color: var(--destructive) }
+.dot.ok { color: var(--ok) } .dot.warn { color: var(--warn) } .dot.bad { color: var(--destructive) } .dot.active { color: var(--primary) } .dot.muted { color: var(--muted-foreground) }
 .quiet { color: var(--muted-foreground); font-size: .8125rem }
 :is(td, dd, .measure b) > .quiet:only-child { display: inline; margin: 0; font-size: inherit; font-weight: 400 }
 .info { display: inline-flex; color: var(--muted-foreground) }
@@ -186,6 +189,7 @@ section { scroll-margin-top: 1rem }
 .n.zero { opacity: .55 }
 .alert { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem; padding: .75rem 1.25rem; border-radius: var(--radius-panel); background: var(--warn-wash); color: var(--warn); font-weight: 600 }
 .alert.bad { background: var(--destructive-wash); color: var(--destructive) }
+.alert.ok { background: var(--ok-wash); color: var(--ok) }
 .alert > svg { width: 1.25rem; height: 1.25rem }
 svg.tile-icon { width: 2rem; height: 2rem; padding: .375rem; border-radius: var(--radius); background: var(--accent); color: var(--primary) }
 
@@ -199,8 +203,7 @@ input, select, textarea { width: 100%; padding: .5rem .8rem; border: 1px solid v
 input:is([type="checkbox"], [type="radio"]) { flex: none; width: 1.05rem; height: 1.05rem; padding: 0; accent-color: var(--primary) }
 </style>
 <style>
-.title, .tools, .alert p, .meta div, label, #open { display: flex; align-items: center; gap: .625rem }
-.title { flex-wrap: wrap }
+.tools, .alert p, .meta div, label, #open { display: flex; align-items: center; gap: .625rem }
 .alert p { gap: 1rem; flex-wrap: wrap; margin-left: auto; font-size: .8125rem }
 .alert p span { display: inline-flex; align-items: center; gap: .35rem }
 .alert p svg, .meta svg { width: 1rem; height: 1rem }
@@ -210,7 +213,8 @@ input:is([type="checkbox"], [type="radio"]) { flex: none; width: 1.05rem; height
 .meta { display: grid; grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr)); gap: .5rem 1rem }
 .meta svg { color: var(--muted-foreground) }
 .line { padding-top: 1rem; border-top: 1px solid var(--border); display: grid; gap: .6rem }
-.tools { justify-content: space-between }
+.tools { justify-content: space-between; align-items: flex-start }
+label .dot { margin-top: .45rem }
 dd, [data-copy] { white-space: pre-wrap; unicode-bidi: plaintext }
 dd { font-weight: 550 }
 [data-copy] { font-size: 1rem; line-height: 1.6 }
@@ -238,7 +242,7 @@ h2 #route { margin-left: 0 }
 </div></header>
 <p class="wrap alert bad" id="blocked" role="alert" hidden><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M10.3 4a2 2 0 0 1 3.4 0l8 14a2 2 0 0 1-1.7 3H4a2 2 0 0 1-1.7-3z M12 9v4 M12 17h.01"/></svg><span></span></p>
 <main class="wrap" data-story='spec/engine/index.md, "Story: Review an action before release"' data-quint="handoffAvailable" hidden>
-<div class="title"><h1>Review handoff</h1><span class="pill" id="mode" role="img" aria-label="Simulation" title="Simulation"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 3h6 M10 3v7L4 19q-1 2 1.5 2h13q2.5 0 1.5-2l-6-9V3 M7 15h10"/></svg></span></div>
+<div class="top"><h1>Review handoff</h1><span class="pill" id="mode" role="img" aria-label="Simulation" title="Simulation"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 3h6 M10 3v7L4 19q-1 2 1.5 2h13q2.5 0 1.5-2l-6-9V3 M7 15h10"/></svg></span></div>
 <section class="alert" aria-labelledby="receipt" data-story='spec/engine/index.md, "Story: Review an action before release"' data-quint="handoffAvailable">
 <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M10.3 4a2 2 0 0 1 3.4 0l8 14a2 2 0 0 1-1.7 3H4a2 2 0 0 1-1.7-3z M12 9v4 M12 17h.01"/></svg>
 <strong id="receipt" title="Check the provider before continuing">No receipt recorded</strong>
@@ -246,30 +250,28 @@ h2 #route { margin-left: 0 }
 </section>
 <div class="grid">
 <section class="panel" aria-labelledby="source">
-<div><h2><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M22 2 11 13 M22 2l-7 20-4-9-9-4z"/></svg><span id="source">Gmail · Message</span><span class="info" id="route" role="img" aria-label="Field Notes · Spring pilot" title="Field Notes · Spring pilot"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12V4h8l10 10-8 8z M7.5 7.5h.01"/></svg></span></h2></div>
+<h2><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18z M3 12h18 M12 3q4 4.5 0 18 M12 3q-4 4.5 0 18"/></svg><span id="source">Gmail · Message</span><span class="info" id="route" role="img" aria-label="Field Notes · Spring pilot" title="Field Notes · Spring pilot"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18z M12 7a5 5 0 1 0 0 10 5 5 0 0 0 0-10z M12 11a1 1 0 1 0 0 2 1 1 0 0 0 0-2z"/></svg></span></h2>
 <dl class="meta">
 <div title="Sender"><dt><svg role="img" aria-label="Sender" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M22 2 11 13 M22 2l-7 20-4-9-9-4z"/></svg></dt><dd id="sender">studio@field-notes.example</dd></div>
 <div title="Destination"><dt><svg role="img" aria-label="Destination" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M7 17 17 7 M8 7h9v9"/></svg></dt><dd id="target">mira@market.example</dd></div>
 <div title="Account"><dt><svg role="img" aria-label="Account" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M8 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8z M2 20a6 6 0 0 1 12 0 M15 4a4 4 0 0 1 0 8 M17 15q5 1 5 5"/></svg></dt><dd id="account">pilot</dd></div>
 </dl>
 <section class="line" id="subject-wrap">
-<div class="tools"><h3>Subject</h3><button class="icon" id="copy-subject" type="button" aria-label="Copy subject" title="Copy subject" disabled data-story='spec/engine/index.md, "Story: Review an action before release"' data-quint="handoffProceed"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 3h6v4H9z M16 5h2a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1h2"/></svg></button></div>
-<p id="subject" data-copy>The market walk pilot you asked about</p>
+<div class="tools"><strong id="subject" data-copy>The market walk pilot you asked about</strong><button class="icon" id="copy-subject" type="button" aria-label="Copy subject" title="Copy subject" disabled data-story='spec/engine/index.md, "Story: Review an action before release"' data-quint="handoffProceed"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 3h6v4H9z M16 5h2a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1h2"/></svg></button></div>
 </section>
 <section class="line">
-<div class="tools"><h3>Body</h3><button class="icon" id="copy-body" type="button" aria-label="Copy body" title="Copy body" disabled data-story='spec/engine/index.md, "Story: Review an action before release"' data-quint="handoffProceed"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 3h6v4H9z M16 5h2a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1h2"/></svg></button></div>
-<p id="body" data-copy>Mira, which stall would you like us to feature in our first three-minute recording? We can share a private cut before you decide.
+<div class="tools"><p id="body" data-copy>Mira, which stall would you like us to feature in our first three-minute recording? We can share a private cut before you decide.
 
 Field Notes · 100 Example Plaza, Brooklyn NY 11201
-Reply STOP to opt out.</p>
+Reply STOP to opt out.</p><button class="icon" id="copy-body" type="button" aria-label="Copy body" title="Copy body" disabled data-story='spec/engine/index.md, "Story: Review an action before release"' data-quint="handoffProceed"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 3h6v4H9z M16 5h2a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1h2"/></svg></button></div>
 </section>
 </section>
 <aside class="panel" aria-labelledby="checks">
 <h2 id="checks" title="Sign in separately in your regular browser. Check sent and published history, drafts, queues and scheduled items since the reservation, and ask other operators."><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M10.5 17a6.5 6.5 0 1 0 0-13 6.5 6.5 0 0 0 0 13z M15.5 15.5 21 21"/></svg>Check provider history</h2>
 <fieldset aria-labelledby="checks">
-<label><input type="radio" name="history" id="match" autocomplete="off" data-story='spec/engine/index.md, "Story: Review an action before release"' data-quint="handoffProceed">Found a matching item</label>
-<label><input type="radio" name="history" id="unclear" autocomplete="off" data-story='spec/engine/index.md, "Story: Review an action before release"' data-quint="handoffProceed">Cannot verify the outcome</label>
-<label><input type="radio" name="history" id="absent" autocomplete="off" data-story='spec/engine/index.md, "Story: Review an action before release"' data-quint="handoffProceed">No submission or pending item, and I am the only operator</label>
+<label><input type="radio" name="history" id="match" autocomplete="off" data-story='spec/engine/index.md, "Story: Review an action before release"' data-quint="handoffProceed"><span class="dot bad" aria-hidden="true"></span>Found a matching item</label>
+<label><input type="radio" name="history" id="unclear" autocomplete="off" data-story='spec/engine/index.md, "Story: Review an action before release"' data-quint="handoffProceed"><span class="dot warn" aria-hidden="true"></span>Cannot verify the outcome</label>
+<label><input type="radio" name="history" id="absent" autocomplete="off" data-story='spec/engine/index.md, "Story: Review an action before release"' data-quint="handoffProceed"><span class="dot ok" aria-hidden="true"></span>No submission or pending item, and I am the only operator</label>
 </fieldset>
 <p id="status" class="alert" role="status" aria-live="polite"></p>
 <section class="line" aria-labelledby="approval">
@@ -285,8 +287,8 @@ Reply STOP to opt out.</p>
 </section>
 <button class="primary" id="open" type="button" title="https://mail.google.com/mail/#drafts" disabled data-story='spec/engine/index.md, "Story: Review an action before release"' data-quint="handoffProceed">Open publisher<svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M7 17 17 7 M8 7h9v9"/></svg></button>
 <section class="line" id="outcome" aria-labelledby="reconcile">
-<h2 id="reconcile" title="Closing this review changes nothing. Reconcile with the action ID, outcome, reviewer and evidence."><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z M8 12l3 3 5-6"/></svg>Reconcile</h2>
-<div class="row"><span class="pill ok" title="Unique matching receipt">confirmed</span><span class="pill muted" title="Verified non-delivery, nothing pending">cancelled</span><span class="pill warn" title="Hold. Do not retry.">uncertain</span></div>
+<h2 id="reconcile" title="Closing this review changes nothing. Reconcile with the action ID, outcome, reviewer and evidence."><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3h12v18l-3-2-3 2-3-2-3 2z M9 8h6 M9 12h6"/></svg>Reconcile</h2>
+<div class="row"><span class="pill ok" role="img" aria-label="confirmed" title="confirmed · Unique matching receipt"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z M8 12l3 3 5-6"/></svg></span><span class="pill muted" role="img" aria-label="cancelled" title="cancelled · Verified non-delivery, nothing pending"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18z M6 6l12 12"/></svg></span><span class="pill warn" role="img" aria-label="uncertain" title="uncertain · Hold. Do not retry."><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M10.3 4a2 2 0 0 1 3.4 0l8 14a2 2 0 0 1-1.7 3H4a2 2 0 0 1-1.7-3z M12 9v4 M12 17h.01"/></svg></span></div>
 <dl class="meta">
 <div title="Action"><dt><svg role="img" aria-label="Action" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12V4h8l10 10-8 8z M7.5 7.5h.01"/></svg></dt><dd><code id="action">invite</code></dd></div>
 <div title="Fingerprint"><dt><svg role="img" aria-label="Fingerprint" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 9h14 M5 15h14 M10 3 8 21 M16 3l-2 18"/></svg></dt><dd><code id="fingerprint" title="a41f09c27be3d58e16c94f20b7ad3e85c61f0d2947b8ea53c1d6f08e24a97b3c">a41f09c27be3d58e16c94f20b7ad3e85c61f0d2947b8ea53c1d6f08e24a97b3c</code></dd></div>
@@ -300,11 +302,11 @@ Reply STOP to opt out.</p>
   const byId = id => document.getElementById(id);
   const card = document.querySelector("main");
   const warning = byId("blocked");
-  const tell = text => { byId("status").textContent = text };
+  const tell = (text, tone = "") => { byId("status").textContent = text; byId("status").className = "alert" + tone };
   const invalidate = () => {
     card.hidden = true;
     card.replaceChildren();
-    warning.lastElementChild.textContent = "Review stopped. Check the action and provider history. Do not repeat the submission.";
+    warning.lastElementChild.textContent = "Review stopped. Do not repeat the submission.";
     warning.hidden = false;
   };
   try {
@@ -356,8 +358,8 @@ Reply STOP to opt out.</p>
         if (!await verify(box.checked ? box.id : "remove-" + box.id)) return;
         if (box.type === "radio") {
           inspection = box.id;
-          if (inspection === "match") tell("Stop. Do not repeat the submission.");
-          if (inspection === "unclear") tell("Stop. Reconcile as uncertain. Do not retry.");
+          if (inspection === "match") tell("Stop. Do not repeat the submission.", " bad");
+          if (inspection === "unclear") tell("Stop. Reconcile as uncertain. Do not retry.", " bad");
         } else if (box.checked) checked.add(box);
         else checked.delete(box);
         pending = false;
@@ -378,7 +380,7 @@ Reply STOP to opt out.</p>
           try {
             if (!info?.interactive) throw new Error();
             await navigator.clipboard.writeText(info.fields[field]);
-            tell(field === "body" ? "Body copied." : "Subject copied.");
+            tell(field === "body" ? "Body copied." : "Subject copied.", " ok");
           } catch {
             const range = document.createRange();
             range.selectNodeContents(byId(field));
