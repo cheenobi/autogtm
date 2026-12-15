@@ -31,7 +31,8 @@ module impl {
   const contains = (s: string, term: string) => (" " + folded(s) + " ").includes(" " + folded(term) + " ");
   const restricted = (value: string) => !safeJobText(value) || /(?:password|token|authorization|api[ _-]?key|secret)\s*[:=]/iu.test(value);
 
-  function plan(input: Plan) {
+  // spec/engine/index.md, "Start a market run with reviewed browser results"
+  export function watchPlan(input: Plan) {
     const value = S.decodeUnknownSync(selection)(input);
     const keys = new Set<string>();
     for (const board of value.boards) {
@@ -253,7 +254,7 @@ module impl {
       const audience = experimentFor(brief, campaign);
       return propose(w, productId, view, input.key, input.digest, audience?.campaign);
     }
-    const criteria = "boards" in input ? plan(input) : prior?.selection;
+    const criteria = "boards" in input ? watchPlan(input) : prior?.selection;
     requireThat(criteria && (!prior || fingerprint(criteria) === fingerprint(prior.selection)), "Specify boards and roles for a new watch ID");
     requireThat(exclusions.every(safeJobText), "Use exclusions without personal attributes");
     // spec/engine/index.md, "Story: Freeze and isolate products"
@@ -295,4 +296,4 @@ module impl {
   }
 
 }
-export { watchedRole, workplaceLabel, watchAuthority, jobWatch } from impl;
+export { watchedRole, workplaceLabel, watchAuthority, watchPlan, jobWatch } from impl;

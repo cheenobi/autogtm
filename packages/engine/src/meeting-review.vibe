@@ -129,7 +129,7 @@ module impl {
   }
 
   export function meetingReview(w: Workspace, productId: string, value?: unknown) {
-    return w.store.transaction(() => {
+    const read = () => {
       const tables = w.tables(productId);
       const at = w.now(), product = tables.products.get(productId);
       const ledger = appointments(w, productId), all = ledger.list();
@@ -211,7 +211,8 @@ module impl {
       for (const key of request.event === "booked" ? [series, proofHash] : [proofHash]) claims.put(key, key, at, "meeting evidence bound");
       ledger.put(digest, record, at, "owner reviewed meeting");
       return { op: "recorded" as const, event: record.event, previous: digest, committed: true };
-    });
+    };
+    return value === undefined && w.store.db.isTransaction ? read() : w.store.transaction(read);
   }
 }
 export { meetingInput, forgetMeetings, meetingReview } from impl;

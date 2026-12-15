@@ -14,6 +14,7 @@ module t {
   import { day } from "../src/contacts.vibe";
   import { Workspace } from "../src/engine.vibe";
   import { jobWatch } from "../src/job-watch.vibe";
+  import { marketSources } from "../src/market-run.vibe";
   import { inspectOpportunity, motionExamples } from "../src/vertical.vibe";
 
   export function register(__metaUrl: string) {
@@ -53,6 +54,45 @@ module t {
       if (result.op === "select") throw new Error("Expected the board report");
       return result;
     }
+
+    // spec/engine/index.md, "Start a market run with reviewed browser results"
+    it("turns published employer links into a separate watch and selects a current opening without applying", async () => {
+      const path = new URL("../../../examples/motions/board-discovery.json", __metaUrl);
+      const search = S.decodeUnknownSync(S.JsonObject)(JSON.parse(readFileSync(path, "utf8")));
+      const seeker = "sample-seeker";
+      w.create({ brief: { ...product("job").brief, id: seeker } });
+      const audit = w.store.verify();
+      const packet = marketSources(w, seeker, search);
+      if (packet.op !== "discover") throw new Error("Missing board template");
+      expect(packet.browser.queries).toContain('site:jobs.eu.lever.co ("Engineer") "Remote"');
+      const company = { name: "Example Studio", url: "https://job-boards.greenhouse.io/example/jobs/301" };
+      const collect = (results: unknown[]) => marketSources(w, seeker, { ...packet.next.input, results });
+      for (const url of ["https://jobs.lever.co.impostor.org/example", "https://jobs.lever.co/example/private/apply",
+        "https://jobs.ashbyhq.com/example?token=secret", "https://user@jobs.lever.co/example", "http://jobs.lever.co/example"]) {
+        expect(() => collect([{ ...company, url }])).toThrow();
+      }
+      expect(() => collect([company, { ...company, url: "https://boards.greenhouse.io/EXAMPLE" }])).toThrow();
+      expect(() => marketSources(w, seeker, { ...search, titles: ["Female Engineer"] })).toThrow();
+      expect(() => marketSources(w, "recruit", { ...packet.next.input, productId: "recruit", results: [company] })).toThrow();
+      const selected = collect([company, { name: "Sample Test Lab", url: "https://jobs.eu.lever.co/example" },
+        { name: "Sample Test Lab", url: "https://jobs.ashbyhq.com/example/" }]);
+      if (selected.op !== "preview") throw new Error("Missing board review");
+      const approved = marketSources(w, seeker, { ...selected.next.input, reviewer: "operator" });
+      if (approved.op !== "boards") throw new Error("Missing watch handoff");
+      expect(approved.next).toMatchObject({ command: "job-watch", realPublicReads: false,
+        input: { op: "scan", workplaces: ["remote"], roles: ["Engineer"], boards: [greenhouse,
+          { provider: "lever", board: "example", region: "eu" }, { provider: "ashby", board: "example" }] } });
+      expect(approved.next.input).not.toHaveProperty("intent");
+      expect(w.store.verify()).toEqual(audit);
+      const watched = await view(approved.next.input, seeker);
+      expect(watched.summary).toMatchObject({ boards: 3, current: 3 });
+      const opening = watched.employers[0].sources[0].openings[0];
+      const proposal = await jobWatch(w, seeker, opening.select);
+      expect(proposal).toMatchObject({ op: "select", review: { ready: false }, opportunity: { details: { motion: "job" } } });
+      expect(w.tables(seeker).opportunities.list()).toEqual([]);
+      expect(w.tables(seeker).contacts.list()).toEqual([]);
+      expect(w.tables(seeker).actions.list()).toEqual([]);
+    });
 
     it("keeps the same watch across restarts, groups by declared employer, and hands a single opening to qualification for review", async () => {
       const control = createEmulatorControlClient(server.origin);

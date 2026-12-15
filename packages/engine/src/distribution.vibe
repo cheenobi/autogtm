@@ -80,6 +80,9 @@ function report(tables: Tables, at: number, selected?: string) {
     return {
       id: plan.id, actionId: packet.id, campaign: packet.campaign, channel: packet.channel, phase: state.phase,
       fingerprint: row.fingerprint, settings, holds,
+      // spec/engine/index.md, "Review distinct editorial coverage and republication"
+      ...(plan.channel === "press" || plan.channel === "newswire"
+        ? { citationBasis: "raw-reports", reviewedCoverageCommand: "coverage" } : {}),
       ...(plan.channel === "press" ? {
         earnedCitations: citations,
         humanReplies: messages.filter(reply => reply.actionId === packet.id && reply.human && reply.matched !== false).length,

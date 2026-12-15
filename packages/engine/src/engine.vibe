@@ -9,6 +9,7 @@ module impl {
   import { inboxImport, forgetInbox } from "./inbox-import.vibe";
   import { socialTriage, forgetSocialTriage } from "./social-triage.vibe";
   import { forgetAnalytics } from "./analytics.vibe";
+  import { forgetCoverage } from "./coverage.vibe";
   import { forgetInquiries } from "./inquiries.vibe";
   import { forgetMeetings } from "./meeting-review.vibe";
   import { campaign } from "./campaign.vibe";
@@ -279,6 +280,8 @@ module impl {
             forgetCommunity(this,productId,contactId,at);
             forgetSocialTriage(this,productId,contactId,at);
             forgetInbox(this,productId,related,at);
+            // spec/engine/index.md, "Review distinct editorial coverage and republication"
+            forgetCoverage(this, productId, related, at);
             forgetAnalytics(tables,contactId,at);
             // spec/engine/index.md, "Review first-party inquiries without granting permission"
             forgetInquiries(this, productId, contactId, at);

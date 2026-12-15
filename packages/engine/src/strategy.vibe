@@ -62,6 +62,19 @@ module impl {
       return S.decodeUnknownSync(schema, { onExcessProperty: "error" })(JSON.parse(readFileSync(path, "utf8")));
     }
 
+    // spec/engine/index.md, "Story: Coordinate parallel agents"
+    // spec/engine/index.md, "Export a portable operator skill without opening a workspace"
+    function operatorSkill() {
+      const content = resource("operator.json", S.Struct({
+        description: S.NonEmptyString.check(S.isPattern(/^[^\r\n]+$/u)),
+        intro: S.NonEmptyString,
+        sections: S.NonEmptyArray(S.Struct({ title: S.NonEmptyString, paragraphs: S.NonEmptyArray(S.NonEmptyString) })),
+      }));
+      const headings = content.sections.map(section => ["## " + section.title, ...section.paragraphs].join("\n\n"));
+      return ["---\nname: autogtm\ndescription: " + content.description + "\n---", "# AutoGTM operator",
+        content.intro, ...headings].join("\n\n");
+    }
+
     const catalog = S.Record(S.NonEmptyString, skillSchema);
     const surfaces = new Map(Object.entries(resource("channels.json", catalog)));
     const skills = new Map(Object.entries(resource("skills.json", catalog)));
@@ -299,10 +312,10 @@ module impl {
       });
       return task.prompt + "\n<prerequisites>" + asData(inputs) + "</prerequisites>";
     }
-    return { channels, channelBrief, asData, outreachTemplate, planLaunch, parseSource, parseTaskReport, assignment };
+    return { operatorSkill, channels, channelBrief, asData, outreachTemplate, planLaunch, parseSource, parseTaskReport, assignment };
   }
 }
 
 import { init } from impl;
 export type { ProductBrief, AgentTask, TaskReport } from impl;
-export const { channels, channelBrief, asData, outreachTemplate, planLaunch, parseSource, parseTaskReport, assignment } = init(moduleUrl);
+export const { operatorSkill, channels, channelBrief, asData, outreachTemplate, planLaunch, parseSource, parseTaskReport, assignment } = init(moduleUrl);

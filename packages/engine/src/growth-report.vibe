@@ -1,0 +1,76 @@
+// spec/engine/index.md, "Story: Measure acquisition"
+// spec/engine/index.md, "Compare growth checkpoints within one product brief"
+import type { GrowthReport } from "./growth.vibe";
+import { brand, count, escape, icon, label, mode, money, panel, percent, prototype, stamp, type Icon } from "./html-kit.vibe";
+
+const page = prototype("growth");
+const symbols = new Map<string, Icon>([
+  ["Prospects", "users"], ["Outreach", "mail"], ["Pipeline", "pipeline"], ["Media", "video"], ["Finance", "wallet"],
+]);
+const unavailable = '<span class="quiet">Unavailable</span>';
+
+function reading(value: number | null, unit: GrowthReport["rows"][number]["unit"], change = false) {
+  if (value === null) return unavailable;
+  const amount = Math.abs(value);
+  const sign = value < 0 ? "−" : change && value > 0 ? "+" : "";
+  const text = unit === "usd" ? money(amount) : unit === "count" ? count(amount)
+    : change ? count(amount) + " bp" : percent(amount);
+  return sign && change ? `<b class="difference">${sign}${text}</b>` : sign + text;
+}
+
+function tables(rows: GrowthReport["rows"]) {
+  const groups = new Map<string, string[][]>();
+  for (const row of rows) {
+    const cells = [escape(row.label), reading(row.value, row.unit), reading(row.before, row.unit), reading(row.change, row.unit, true)];
+    const entries = groups.get(row.group);
+    if (entries) entries.push(cells);
+    else groups.set(row.group, [cells]);
+  }
+  return Array.from(groups, ([name, values], index) =>
+    panel("metrics-" + index, symbols.get(name) ?? "rows", "", escape(name), ["Metric", "Current", "Baseline", "Change"], values))
+    .join("\n") || "<p>No measurements available.</p>";
+}
+
+function checkpoint(at: number | null) {
+  if (at === null) return unavailable;
+  const date = new Date(at);
+  return `<time datetime="${date.toISOString()}" title="${date.toISOString()}">${stamp.format(date)}</time>`;
+}
+
+export function renderGrowth(report: GrowthReport): string {
+  const { simulated, asOf, baselineAt, motion, saved, focus, rows } = report;
+  return `<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'none'; style-src ${page.policy}; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<meta name="format-detection" content="telephone=no,email=no,address=no">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Growth checkpoints · AutoGTM</title>
+${page.styles}
+</head>
+<body>
+<header><div class="wrap">${brand()}<div class="row">${mode(simulated)}<span aria-hidden="true">${simulated ? "Simulation" : "Live"}</span></div></div></header>
+<main class="wrap" aria-labelledby="title" data-story='spec/engine/index.md, "Story: Measure acquisition"' data-quint="growthComparison">
+<div class="context">
+<div class="intro"><p class="eyebrow">${icon("pulse")}${escape(label(motion))}</p>
+<h1 id="title">Growth checkpoints</h1>
+<dl><div><dt>Current</dt><dd>${checkpoint(asOf)}</dd></div>
+<div><dt>Baseline</dt><dd>${checkpoint(baselineAt)}</dd></div>
+<div><dt>Saved checkpoints</dt><dd>${count(saved)}</dd></div></dl></div>
+<section class="panel focus" aria-labelledby="focus-title" data-story='spec/engine/index.md, "Story: Measure acquisition"' data-quint="growthFocus">
+<h2 id="focus-title">${icon("target")}Next review</h2>
+<p>${escape(focus.summary)}</p>
+${focus.command ? `<code>${escape(focus.command)}</code>` : ""}
+</section>
+<p class="quiet">Figures include earlier briefs for this product. Rates are cumulative. Change is the current reading minus the selected baseline. Rate changes use basis points (bp). 100 bp equals one percentage point. Unavailable means there is no comparable reading.</p>
+</div>
+<div class="measures">
+${tables(rows)}
+</div>
+</main>
+</body>
+</html>
+`;
+}

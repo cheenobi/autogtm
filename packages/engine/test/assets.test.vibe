@@ -11,6 +11,7 @@ module t {
   import { Workspace } from "../src/engine.vibe";
   import type { Action } from "../src/records.vibe";
   import { socialExamples } from "../src/social-input.vibe";
+  import { rightsAudit } from "../src/rights-audit.vibe";
 
   const slop = "slop.date";
   const peon = "peon.biz";
@@ -139,6 +140,7 @@ module t {
     expect(() => review(qa)).toThrow(/stage/);
   });
 
+  // spec/engine/index.md, "Audit current creative approval for each published copy"
   test.each([kill, { stage: "VideoQa", safetyLintPass: false, evidence: "Isolation lint failed" },
     { stage: "VideoQa", qaApproved: false, evidence: "Approval withdrawn" }])(
     "keeps a late receipt from reviving a creative after $evidence", decision => {
@@ -169,6 +171,9 @@ module t {
         expect(saved.video.get("first").views).toBe(1);
         expect(saved.actions.get("queued").state).toEqual({ phase: "Approved", attempts: 0 });
         expect(saved.creative.get(input.id)).toEqual(revoked);
+        expect(rightsAudit(reopened, slop)).toMatchObject({ checked: 1, postsToCheck: 1,
+          publications: [{ channel: "youtube", approved: false, advice: "review-archive" }] });
+        expect(rightsAudit(reopened, peon)).toMatchObject({ checked: 0, publications: [] });
         expect(() => checkAsset(saved, saved.actions.get("queued").packet)).toThrow(refusal);
         expect(() => registerAsset(reopened, slop, { ...input, id: "reupload" })).toThrow(/original asset ID/);
         if (decision === kill) {

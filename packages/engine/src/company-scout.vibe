@@ -68,7 +68,18 @@ module impl {
     return url;
   }
 
-  function filters(input: Input, { brief }: Product) {
+  // spec/engine/index.md, "Start a market run with reviewed browser results"
+  const validBusinessName = S.is(phrase);
+  export function businessName(name: string, labeled: boolean) {
+    return (business.test(name) || (labeled && !personName.test(name))) && validBusinessName(name)
+      && precise(name) && !personal.test(name.normalize("NFKC"));
+  }
+
+  export function externalCompany(host: string, own: string) {
+    return !related(key(host), key(new URL(own).hostname));
+  }
+
+  export function filters(input: Omit<Input, "url">, { brief }: Product) {
     const { segment, goal, markets, titles, matchTerms = [segment], exclusions = [], maxAgeDays = 30,
       minTerms = 1, requireMarket = false, limit = 20, excludeDomains = [], selectedUrls = [] } = input;
     requireThat(brief.goals.includes(goal) && markets.every(item => brief.markets.includes(item)), "Select the exact brief goal and markets");
@@ -262,7 +273,6 @@ module impl {
     const own = key(new URL(product.brief.url).hostname);
     type Group = { blocked: boolean; name: string; entries: { item: Listing; target: URL }[] };
     const groups = new Map<string, Group>();
-    const validName = S.is(phrase);
     for (const item of rows) {
       const target = direct(item.href, true);
       if (!target) continue;
@@ -271,8 +281,7 @@ module impl {
       const group: Group = groups.get(host) ?? { blocked: filter.blocked, name: fold(item.name), entries: [] };
       groups.set(host, group);
       const evidence = item.name + " " + item.excerpt;
-      const organization = business.test(item.name) || (item.labeled && !personName.test(item.name));
-      const unsafe = !organization || !validName(item.name) || !precise(item.name) || !safeText(item.excerpt)
+      const unsafe = !businessName(item.name, item.labeled) || !safeText(item.excerpt)
         || personal.test(evidence.normalize("NFKC"));
       const conflict = group.name !== fold(item.name) || negative.test(fold(item.excerpt));
       const withheld = filter.excludes(evidence) || filter.excludes(target.hostname)
@@ -413,4 +422,4 @@ module impl {
   }
 
 }
-export { directoryDocument, terms, words, safeText, precise, direct, directoryData, suppressed, inspectDirectory, companyScout } from impl;
+export { businessName, externalCompany, filters, directoryDocument, terms, words, safeText, precise, direct, directoryData, suppressed, inspectDirectory, companyScout } from impl;

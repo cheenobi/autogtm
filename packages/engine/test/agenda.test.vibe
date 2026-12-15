@@ -15,6 +15,7 @@ module t {
   import { Workspace } from "../src/engine.vibe";
   import { fingerprint } from "../src/ledger.vibe";
   import { socialExamples } from "../src/social-input.vibe";
+  import { rightsAudit } from "../src/rights-audit.vibe";
   import { motionExamples } from "../src/vertical.vibe";
 
   const product = "private-product";
@@ -437,6 +438,7 @@ module t {
     expect(paid()).toMatchObject([{ reason: "ad-verify-stop", priority: 0 }]);
   });
 
+  // spec/engine/index.md, "Audit current creative approval for each published copy"
   test("keeps a missing video sample distinct from missing views and a measured zero", () => {
     const { w, tables, run, next, approve } = setup();
     const dir = mkdtempSync(join(tmpdir(), "agenda-"));
@@ -464,6 +466,41 @@ module t {
     run("measure", { actionId: post.id, views: 0, observed: w.now(), evidence });
     expect(metrics().items).toEqual([]);
     expect(tables.samples.list()).toHaveLength(2);
+
+    const accountId = "private-x";
+    run("account", { ...account, id: accountId, sender: "private-alternate" });
+    const reserveX = (id: string, change: object) => {
+      run("draft", { ...post, ...change, accountId, id });
+      const expected = approve(id);
+      w.store.transaction(() => reserve(tables, product, id, w.now(), expected));
+    };
+    const checks = () => next({ group: "safety" }).items.filter(item => item.reason === "creative-review-archive");
+    reserveX("private-copy", { asset, body: "Another caption" });
+    expect(rightsAudit(w, product)).toMatchObject({ checked: 1, postsToCheck: 0 });
+    run("reconcile", { id: "private-copy", reviewer, outcome: "confirmed", evidence: "private-copy-receipt" });
+    expect(checks()).toEqual([]);
+    run("asset-review", { id: asset, stage: "VideoMeasured", qaApproved: false, evidence: "Private QA withdrawal" });
+    run("pause", { reason: "Private review" });
+    const before = w.store.verify();
+    expect(checks()).toMatchObject([
+      { priority: 0, channel: "youtube", next: { command: "status", pointer: "/actions/0" } },
+      { priority: 0, channel: "x", next: { command: "status", pointer: "/actions/1" } },
+    ]);
+    const audit = rightsAudit(w, product);
+    expect(audit).toMatchObject({ checked: 2, postsToCheck: 2, adsToStop: 0 });
+    expect(JSON.stringify([checks(), audit])).not.toMatch(/private|https:|[a-f0-9]{64}/iu);
+    expect(w.store.verify()).toEqual(before);
+    run("resume", { reason: "Review the affected post" });
+    reserveX("private-archive", { kind: "archive", target: "private-copy", body: "Withdraw this exact post" });
+    expect(checks()).toHaveLength(2);
+    run("reconcile", { id: "private-archive", reviewer, outcome: "confirmed", evidence: "private-archive-receipt" });
+    expect(checks()).toMatchObject([{ channel: "youtube" }]);
+    expect(rightsAudit(w, product)).toMatchObject({ checked: 2, postsToCheck: 1, publications: [
+      { statusPointer: "/actions/0", advice: "review-archive", archived: false, approved: false },
+      { statusPointer: "/actions/1", advice: "none", archived: true, approved: false },
+    ] });
+    expect(tables.samples.list()).toHaveLength(2);
+    expect(tables.actions.get(post.id).receipt).toBe(evidence);
   });
 
   // spec/engine/index.md, "Story: Qualify a deal"

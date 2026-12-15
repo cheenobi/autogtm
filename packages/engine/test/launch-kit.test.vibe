@@ -29,6 +29,37 @@ module t {
     }));
 
     // spec/engine/index.md, "Story: Coordinate parallel agents"
+    // spec/engine/index.md, "Export a portable operator skill without opening a workspace"
+    test("exports one public skill from an empty directory and refuses workspace arguments before any file access", async () => {
+      const root = mkdtempSync(join(tmpdir(), "operator skill-"));
+      const path = join(root, "private.db");
+      const cache = mkdtempSync(join(tmpdir(), "op-cache-"));
+      const run = (...flags: string[]) => execute(process.execPath, ["--import", __vibeReg, cli, "agent-skill", ...flags],
+        { cwd: root, env: { AUTOGTM_CODEX: "private-worker-name", AUTOGTM_OPERATOR: "private-owner-name", NODE_COMPILE_CACHE: cache } });
+      try {
+        const { stdout } = await run();
+        expect(stdout.split("\n---\n")).toHaveLength(2);
+        expect(stdout.startsWith("---\nname: autogtm\ndescription: ")).toBe(true);
+        expect(stdout).not.toContain(root);
+        expect(stdout).not.toContain("private-worker-name");
+        expect(stdout).not.toContain("private-owner-name");
+        const commands = ["launch-kit", "market-run", "job-watch", "apollo-import", "investor-map", "rights-audit", "growth"];
+        const help = await execute(process.execPath, ["--import", __vibeReg, cli, "--help"], { cwd: root });
+        for (const command of commands) {
+          expect(stdout).toContain(command);
+          expect(help.stdout).toContain(command);
+        }
+        for (const flags of [["secret-product"], ["@missing"], ["--live"], ["--db", path], ["--out", path]]) {
+          await expect(run(...flags)).rejects.toMatchObject({ code: 1, stdout: "", stderr: expect.stringContaining("agent-skill alone") });
+        }
+        expect(readdirSync(root)).toEqual([]);
+      } finally {
+        rmSync(root, { recursive: true, force: true });
+        rmSync(cache, { recursive: true, force: true });
+      }
+    }, 60000);
+
+    // spec/engine/index.md, "Story: Coordinate parallel agents"
     test("previews without a workspace, then creates the reviewed pilot and claims its real first task", async () => {
       const root = mkdtempSync(join(tmpdir(), "launch kit-"));
       const db = join(root, "pilot.sqlite");

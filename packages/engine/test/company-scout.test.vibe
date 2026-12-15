@@ -17,7 +17,7 @@ module t {
   import { parse } from "../src/ledger.vibe";
   import { launchKit } from "../src/launch-kit.vibe";
   import { marketMap } from "../src/market-map.vibe";
-  import { marketRun } from "../src/market-run.vibe";
+  import { marketRun, marketSources } from "../src/market-run.vibe";
   import { cycle } from "../src/cycle.vibe";
   import { brief, limits, prospect } from "../src/records.vibe";
   const __metaUrl = __pathToFileURL(__existsSync(__join(process.cwd(), "packages/engine/test")) ? __join(process.cwd(), "packages/engine/test/index.vibe") : __join(process.cwd(), "test/index.vibe")).href;
@@ -178,6 +178,64 @@ module t {
     expect(network.get).toHaveBeenCalledTimes(2);
   }, 120_000);
 
+  // spec/engine/index.md, "Start a market run with reviewed browser results"
+  it("starts with just a pilot and terms, then requires selected sources, a page read and independent shortlist review", async () => {
+    const kit = launchKit(file("kit"));
+    const task = kit.next.discovery;
+    if (!task) throw new Error("Expected browser discovery");
+    const productId = kit.create.brief.id;
+    w.create(kit.create);
+    const initial = { ...task.input, titles: ["Director"], matchTerms: ["independent venue", "guided walks"] };
+    const audit = w.store.verify();
+    const packet = marketSources(w, productId, initial);
+    if (packet.op !== "discover") throw new Error("Missing discovery template");
+    expect(packet.browser.queries).toContain('"Brooklyn" "independent venue" "guided walks"');
+    expect(JSON.stringify(packet.browser)).not.toMatch(/Field Notes|aud-|pilot-|Director|@/u);
+    const company = { name: "Fictional Market", url: "https://example.org/about" };
+    const collect = { ...packet.next.input, results: [company] };
+    for (const invalid of [
+      { ...initial, market: "Atlantis" }, { ...initial, audienceId: "unauthorized" }, { ...initial, matchTerms: [] },
+      { ...collect, titles: ["Founder"] }, { ...collect, results: [{ ...company, name: "Mira Demo" }] },
+      { ...collect, results: [{ ...company, url: "https://field-notes.example/" }] },
+      { ...collect, results: [{ ...company, url: "https://example.org/about?token=secret" }] },
+      { ...collect, results: [company, { name: "Second Studio", url: "https://www.example.org/" }] },
+    ]) expect(() => marketSources(w, productId, invalid)).toThrow();
+    const preview = marketSources(w, productId, collect);
+    if (preview.op !== "preview") throw new Error("Missing source review");
+    const approve = { ...preview.next.input, reviewer: "operator" };
+    expect(() => marketSources(w, productId, preview.next.input)).toThrow(/reviewer/);
+    expect(() => marketSources(w, productId, { ...approve, results: [{ ...company, url: "https://example.org/" }] })).toThrow();
+    expect(w.store.verify()).toEqual(audit);
+    const selected = marketSources(w, productId, approve);
+    if (selected.op !== "companies" || !selected.next.cycle) throw new Error("Missing public page plan");
+    const saved = w.store.verify();
+    expect(marketSources(w, productId, approve)).toEqual(selected);
+    expect(selected).toMatchObject({ crmSelection: kit.crmSelection, source: { kind: "browser" },
+      companies: [{ state: "missing" }], shortlist: [], next: { save: null } });
+    const proposal = selected.next.cycle.input;
+    expect(proposal.plan.pages.urls).toEqual([company.url]);
+    const pending = await cycle(w, productId, proposal);
+    if (pending.op !== "preview") throw new Error("Missing read preview");
+    expect(w.store.verify()).toEqual(saved);
+    expect(network.lookup).not.toHaveBeenCalled();
+    network.lookup.mockResolvedValue([{ address }]);
+    network.reply(200, resource.offlineResearch.html, pageHeaders);
+    expect(await cycle(w, productId, { ...proposal, preview: pending.preview, reviewer: "operator" })).toMatchObject({ status: "complete" });
+    const observed = await marketRun(w, productId, selected.next.resume.input);
+    if (!observed.next.save) throw new Error("Missing shortlist review");
+    expect(observed.shortlist).toEqual([]);
+    const list = await marketRun(w, productId, { ...observed.next.save.input, reviewer: "operator" });
+    expect(list.shortlist).toMatchObject([{ domain: "example.org", apolloSearch: { person_titles: ["Director"] } }]);
+    expect(network.get).toHaveBeenCalledTimes(1);
+    expect(w.apollo(productId).usage()).toEqual([]);
+    expect(w.tables(productId).actions.list()).toEqual([]);
+    expect(w.tables(productId).permissions.list()).toEqual([]);
+    expect(w.tables(productId).contacts.list()).toEqual([]);
+    w.run(productId, "advance", { milliseconds: 86_400_000 });
+    expect(() => marketSources(w, productId, approve)).toThrow(/current/);
+    expect((await marketRun(w, productId, selected.next.resume.input)).shortlist).toEqual(list.shortlist);
+  }, 120_000);
+
   // spec/engine/index.md, "Resume a reviewed market shortlist without making requests"
   it("keeps a private rehearsal on disk, rechecks captures on resume and withholds a forgotten company", async () => {
     const folder = mkdtempSync(join(tmpdir(), "market-run-"));
@@ -190,6 +248,10 @@ module t {
     try {
       disk.create(launch);
       disk.run(id, "advance", { milliseconds: 0 });
+      // spec/engine/index.md, "Start a market run with reviewed browser results"
+      const discovery = cli(file("market-discovery"), "-");
+      expect(discovery.status).toBe(0);
+      expect(JSON.parse(discovery.stdout)).toMatchObject({ op: "discover", next: { input: { op: "sources", results: [] } } });
       const started = await marketRun(disk, id, file("market-run"));
       expect(started.companies).toHaveLength(1);
       const resume = started.next.resume.input;
@@ -218,8 +280,16 @@ module t {
       const withheld = await marketRun(disk, id, resume);
       expect(withheld.companies).toEqual([{ state: "withheld" }]);
       expect(JSON.stringify(withheld)).not.toContain("market.example");
+      // spec/engine/index.md, "Start a market run with reviewed browser results"
+      const search = marketSources(disk, id, file("market-discovery"));
+      if (search.op !== "discover") throw new Error("Missing company search");
+      for (const entry of [
+        { name: "Fictional Market", url: resource.offlineResearch.url },
+        { name: "School Groups Studio", url: "https://example.org/" },
+      ]) expect(() => marketSources(disk, id, { ...search.next.input, results: [entry] })).toThrow(/available business sources/);
       disk.run(id, "pause", { reason: "Stop market research" });
       await expect(marketRun(disk, id, resume)).rejects.toThrow(/paused/);
+      expect(() => marketSources(disk, id, file("market-discovery"))).toThrow(/active/);
       expect(network.lookup).not.toHaveBeenCalled();
     } finally {
       disk.close();

@@ -13,6 +13,7 @@ module impl {
   import { paidChecks } from "./ad-results.vibe";
   import { fieldProof } from "./field-proof.vibe";
   import { closeoutChecks } from "./paid-close.vibe";
+  import { publicationChecks } from "./rights-audit.vibe";
   import { campaignDraftId, currentResearch, queue, requireCampaignEvidence, usableRead } from "./agents.vibe";
   import { checkTracking } from "./analytics.vibe";
   import { checkAsset } from "./assets.vibe";
@@ -230,6 +231,10 @@ module impl {
       const dueAt = Date.parse(row.closesAt);
       add(reason, row.commitment, locate("field-proof", "/reviews/" + index),
         { channel: "partners", dueAt, timing: agendaTiming(dueAt, at) });
+    }
+    // spec/engine/index.md, "Audit current creative approval for each published copy"
+    for (const { index, advice, channel } of publicationChecks(tables, productId, at, actions)) {
+      if (advice !== "none") add("creative-" + advice, actions[index].packet.id, action(index), { channel });
     }
     const monitored = new Set<string>();
     for (const [index, row] of paidChecks(w, productId, at, actions).entries()) {

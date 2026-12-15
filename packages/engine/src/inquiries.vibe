@@ -131,7 +131,7 @@ module impl {
   }
 
   export function inquiry(w: Workspace, productId: string, value?: unknown) {
-    return w.store.transaction(() => {
+    const read = () => {
       const at = w.now(), tables = w.tables(productId), ledger = entries(w, productId);
       const product = tables.products.get(productId);
       const history = ledger.list();
@@ -191,7 +191,8 @@ module impl {
       at, "reviewed first-party inquiry");
       return { op: "recorded" as const, event: op, committed: true, inquiry: series, created,
         matched: !!row, suppressed: op === "withdraw", permissionGranted: false };
-    });
+    };
+    return value === undefined && w.store.db.isTransaction ? read() : w.store.transaction(read);
   }
 }
 export { forgetInquiries, inquiry, inquiryInput } from impl;

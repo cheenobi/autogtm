@@ -261,6 +261,10 @@
         "3d0509fd5198",
         "22e9244c282b"
       ],
+      "Story: Research markets / Start a market run with reviewed browser results": [
+        "dcbf6f79b306",
+        "07a50c7ad69f"
+      ],
       "Story: Research markets / Classify company signals before proposing research": [
         "719526ca402f",
         "83adae097346"
@@ -330,6 +334,10 @@
         "61f52a792a41",
         "43d088e5e5b0",
         "5890076eae59"
+      ],
+      "Story: Coordinate parallel agents / Export a portable operator skill without opening a workspace": [
+        "4afdb2140b72",
+        "b3753da8cfb8"
       ],
       "Story: Coordinate parallel agents / A connected assistant gets one narrow view": [
         "ada881533c03",
@@ -491,6 +499,11 @@
         "7c2b89a0dd37",
         "75246756370c"
       ],
+      "Story: Measure acquisition / Review distinct editorial coverage and republication": [
+        "7d0eb5eb1da0",
+        "10c0324a19a2",
+        "145eb88a0d35"
+      ],
       "Story: Measure acquisition / Review first-party outcomes against confirmed delivery": [
         "180670eddc9e",
         "b2413c4198a0"
@@ -532,6 +545,10 @@
       "Story: Measure acquisition / Size a trial budget from mature, independent results": [
         "11f37149a6a4",
         "7aa4ff987bb7"
+      ],
+      "Story: Measure acquisition / Compare growth checkpoints within one product brief": [
+        "779eaa51de59",
+        "d3f24263231e"
       ],
       "Story: Measure acquisition / Compare acquisition targets against paid results": [
         "5ab5b17d1c1f",
@@ -616,6 +633,11 @@
       "Story: Produce videos / A measurement belongs to one confirmed publication": [
         "09ddc8ec56eb",
         "8257a46eabde"
+      ],
+      "Story: Produce videos / Audit current creative approval for each published copy": [
+        "29d72a75c07c",
+        "2d503029ae14",
+        "87364d8f4322"
       ],
       "Story: Produce videos / A creator import holds 1 to 25 reviewed publications with ordered readings": [
         "89d8f23200b3",

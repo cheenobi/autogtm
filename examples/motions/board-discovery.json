@@ -1,0 +1,6 @@
+{
+  "op": "discover",
+  "id": "browser",
+  "productId": "sample-seeker",
+  "titles": ["Engineer"]
+}

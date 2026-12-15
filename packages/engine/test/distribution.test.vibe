@@ -19,6 +19,7 @@ module t {
   import { registerAsset } from "../src/assets.vibe";
   import { day } from "../src/contacts.vibe";
   import { reserve } from "../src/dispatch.vibe";
+  import { coverage, coverageCounts } from "../src/coverage.vibe";
   import { distribution } from "../src/distribution.vibe";
   import { distributionPlan } from "../src/distribution-check.vibe";
   import { Workspace } from "../src/engine.vibe";
@@ -46,17 +47,23 @@ module t {
   const productId = product.brief.id;
   const budget = { ...product.limits, armed: true, perTask: 100_000, daily: 200_000, monthly: 300_000 };
 
-  function setup(motion = "product", workspace = new Workspace(":memory:")) {
-    onTestFinished(() => workspace.close());
+  function setup(motion = "product", workspace = new Workspace(":memory:"), productId = product.brief.id) {
+    const extraEdition = productId !== product.brief.id;
+    if (!extraEdition) onTestFinished(() => workspace.close());
     const extras = ["google-ads", "linkedin-ads", "tiktok-ads", "x-ads"];
-    workspace.create({ brief: { ...product.brief, motion, channels: [...product.brief.channels, ...extras] }, limits: budget });
+    const url = extraEdition ? "http://field-notes.example/" : product.brief.url;
+    workspace.create({ brief: { ...product.brief, id: productId, url, motion, channels: [...product.brief.channels, ...extras] }, limits: budget });
     const run = (command: string, value: unknown) => workspace.run(productId, command, value);
     if (workspace.simulated) run("advance", { milliseconds: 0 });
-    for (const account of scenario.accounts) run("account", account);
+    for (const account of scenario.accounts) {
+      const details = parse(S.JsonObject, account);
+      if (!extraEdition) run("account", details);
+      else if (details.id === "press") run("account", { ...details, sender: "desk@field-notes.example" });
+    }
     for (const channel of extras) run("account", {
-      id: channel, channel, sender: "Test " + channel, dailyCap: 10, warmupDay: 15, risk: 0, linkFree: false, suspended: false,
+      id: channel, channel, sender: (extraEdition ? "Editorial " : "Test ") + channel, dailyCap: 10, warmupDay: 15, risk: 0, linkFree: false, suspended: false,
     });
-    run("contact", scenario.reporter);
+    run("contact", extraEdition ? { ...scenario.reporter, profiles: { email: "edition@gazette.example" } } : scenario.reporter);
     for (const source of scenario.observations) run("attest", source);
     const tables = workspace.tables(productId);
     const at = workspace.now();
@@ -100,6 +107,31 @@ module t {
     return row;
   }
 
+  // spec/engine/index.md, "Review distinct editorial coverage and republication"
+  function reported(workspace: Workspace, pointer: string) {
+    const report = coverage(workspace, productId);
+    if (report.op !== "report") throw new Error("Missing coverage report");
+    const found = report.items.find(item => item.pointer === pointer);
+    if (!found) throw new Error("Missing reported article");
+    return found;
+  }
+
+  function inspection(workspace: Workspace, pointer: string, canonicalUrl: string) {
+    return { productId, simulated: true, op: "verify", selection: reported(workspace, pointer).selection, canonicalUrl,
+      publisherOrigin: new URL(canonicalUrl).origin, publishedAt: workspace.now(), observedAt: workspace.now(),
+      productMention: true, disclosuresChecked: true, relationship: "independent", reporting: "original",
+      proof: fingerprint("private inspection " + canonicalUrl), contentSha256: fingerprint("article " + canonicalUrl) };
+  }
+
+  function confirmCoverage(workspace: Workspace, input: object) {
+    const before = workspace.store.verify();
+    const result = coverage(workspace, productId, input);
+    if (result.op !== "preview") throw new Error("Expected a review preview");
+    expect(workspace.store.verify()).toEqual(before);
+    return { ...input, preview: result.preview, reviewer: "press-owner" };
+  }
+
+  // spec/engine/index.md, "Review distinct editorial coverage and republication"
   test("a named editorial pitch waits for its embargo and uses the normal approved contact route", () => {
     const { workspace, query, at, preview, draft, approve, claim, advance, run } = setup();
     const plan = { ...press, embargoUntil: at + 1000 };
@@ -126,7 +158,153 @@ module t {
     run("attribute", { id: "article", actionId: action.packet.id, event: "citation", evidence: "https://gazette.example/article" });
     expect(query({ op: "report", id: plan.id })).toMatchObject({ actions: [{ earnedCitations: 1 }] });
     expect(() => draft(plan)).toThrow("already exists");
+
+    expect(coverageCounts(workspace, productId)).toMatchObject({ reported: 1, unverified: 1, independentOriginals: 0 });
+    const cite = (id: string, evidence: string) => run("attribute", { id, actionId: action.packet.id, event: "citation", evidence });
+    cite("alias", "https://www.gazette.example/%61rticle/?utm_source=brief#part");
+    cite("tracked", "https://gazette.example/article?fbclid=abc");
+    for (const [index, suffix] of ["?article=2", "?%75tm_source=first", "?utm_source=one&utm_source=two",
+      "%3Fsecret", "%252Fother", "/../different"].entries()) {
+      cite("invalid-" + index, "https://gazette.example/article" + suffix);
+    }
+    const read = (value?: unknown) => coverage(workspace, productId, value);
+    expect(read()).toMatchObject({ reported: 9, duplicateReports: 2, unavailable: 6, unverified: 1,
+      items: [{ kind: "unverified", reports: 3, previous: null }] });
+    expect(query(scenario.report)).toMatchObject({ actions: [{ earnedCitations: 9, citationBasis: "raw-reports" }] });
+    const input = inspection(workspace, "/outcomes/0", "https://gazette.example/article");
+    for (const changes of [{ productId: "other" }, { simulated: false }, { selection: fingerprint("other") },
+      { canonicalUrl: "https://gazette.example/another" }, { publisherOrigin: "https://other.example" },
+      { publishedAt: at }, { observedAt: workspace.now() + 1 }, { productMention: false }, { disclosuresChecked: false },
+      { contentSha256: input.proof }, { author: "Private" }, { reviewer: "desk" }]) {
+      expect(() => read({ ...input, ...changes })).toThrow();
+    }
+    const ready = confirmCoverage(workspace, input);
+    expect(() => read({ ...ready, reporting: "reprint" })).toThrow();
+    expect(read(ready)).toMatchObject({ committed: true, kind: "independent" });
+    expect(() => read(ready)).toThrow();
+    expect(read()).toMatchObject({ independentOriginals: 1, unverified: 0, duplicateReports: 2 });
+    const original = reported(workspace, "/outcomes/0");
+    const update = { ...input, previous: original.previous, op: "correct", relationship: "sponsored", proof: fingerprint("correction") };
+    expect(() => read(update)).toThrow();
+    advance(1);
+    const correction = { ...update, observedAt: workspace.now() };
+    expect(() => read({ ...correction, previous: fingerprint("stale") })).toThrow();
+    expect(read(confirmCoverage(workspace, correction))).toMatchObject({ kind: "paid" });
+    expect(read()).toMatchObject({ independentOriginals: 0, paidPlacements: 1 });
+    advance(1);
+    const withdrawn = { op: "retract", productId, simulated: true, selection: input.selection, canonicalUrl: input.canonicalUrl,
+      withdrawn: true, previous: reported(workspace, original.pointer).previous, observedAt: workspace.now(), proof: fingerprint("removed") };
+    expect(() => read({ ...withdrawn, proof: input.proof })).toThrow();
+    expect(read(confirmCoverage(workspace, withdrawn))).toMatchObject({ kind: "retracted" });
+    expect(read()).toMatchObject({ retracted: 1, paidPlacements: 0 });
+    expect(() => read({ ...input, proof: fingerprint("restore") })).toThrow();
+    expect(JSON.stringify(read())).not.toMatch(/gazette|example|press-owner|Alex|https:|@/iu);
+    run("forget", { id: press.contactId });
+    expect(read()).toMatchObject({ reported: 0, retracted: 0, unverified: 0, items: [] });
+    expect(() => read(withdrawn)).toThrow();
   });
+
+  // spec/engine/index.md, "Review distinct editorial coverage and republication"
+  test("one editorial observation survives repeated reports from a pitch and a wire in either order", () => {
+    const { workspace, run, approve, claim, advance, draft, authorize, release } = setup();
+    const url = "https://culture.example/a-story";
+    const pitch = draft(press);
+    approve(pitch);
+    claim(pitch);
+    run("reconcile", { id: pitch.packet.id, outcome: "confirmed", reviewer: "Desk", evidence: "Confirmed pitch" });
+    const cite = (id: string, action: Action) =>
+      run("attribute", { id, actionId: action.packet.id, event: "citation", evidence: url });
+    cite("placeholder", pitch);
+    authorize(release);
+    const wire = draft(release);
+    approve(wire);
+    advance(1000);
+    claim(wire);
+    run("reconcile", { id: wire.packet.id, outcome: "confirmed", reviewer: "Desk", evidence: "Wire release receipt" });
+    advance(9100);
+    cite("published", wire);
+    cite("published-again", pitch);
+    const tooEarly = inspection(workspace, "/outcomes/0", url);
+    expect(() => coverage(workspace, productId, tooEarly)).toThrow();
+    const options = reported(workspace, "/outcomes/0").alternatives;
+    expect(options.map(item => item.pointer)).toEqual(["/outcomes/1", "/outcomes/2"]);
+    const valid = { ...tooEarly, selection: options[0].selection };
+    expect(coverage(workspace, productId, confirmCoverage(workspace, valid))).toMatchObject({ kind: "independent" });
+    cite("reported-later", pitch);
+    expect(coverage(workspace, productId)).toMatchObject({ reported: 4, unverified: 0, duplicateReports: 3,
+      independentOriginals: 1, items: [{ pointer: "/outcomes/1", reports: 4, alternatives: [] }] });
+    expect(() => coverage(workspace, productId, { ...valid, selection: options[1].selection })).toThrow();
+  });
+
+  // spec/engine/index.md, "Review distinct editorial coverage and republication"
+  test("keeps article bodies distinct from reviews across products and uses the host of an HTTP product", () => {
+    const first = setup();
+    const { workspace } = first;
+    const other = "field-notes-west";
+    const second = setup("product", workspace, other);
+    const report = (edition: ReturnType<typeof setup>, id: string, url: string) => {
+      const action = edition.draft(press);
+      edition.approve(action);
+      edition.claim(action);
+      edition.run("reconcile", { id: action.packet.id, outcome: "confirmed", reviewer: "Desk", evidence: "Private receipt" });
+      edition.run("attribute", { id, actionId: action.packet.id, event: "citation", evidence: url });
+    };
+    const url = "https://culture.example/east", west = "https://culture.example/west";
+    report(first, "news-east", url);
+    report(second, "news-west", west);
+    const a = inspection(workspace, "/outcomes/0", url);
+    const b = coverage(workspace, other);
+    if (b.op !== "report") throw new Error("Missing report");
+    const proposal = { ...a, productId: other, selection: b.items[0].selection, canonicalUrl: west,
+      proof: fingerprint("inspection west"), contentSha256: fingerprint("west") };
+    coverage(workspace, productId, confirmCoverage(workspace, a));
+    expect(() => coverage(workspace, other, { ...proposal, proof: a.contentSha256 })).toThrow();
+    expect(() => coverage(workspace, other, { ...proposal, contentSha256: a.proof })).toThrow();
+    const preview = coverage(workspace, other, proposal);
+    if (preview.op !== "preview") throw new Error("Missing second review");
+    expect(coverage(workspace, other, { ...proposal, preview: preview.preview, reviewer: "west" })).toMatchObject({ committed: true });
+    first.advance(1);
+    const correction = { ...a, op: "correct", observedAt: workspace.now(), proof: fingerprint("later inspection"),
+      previous: reported(workspace, "/outcomes/0").previous, relationship: "sponsored" };
+    expect(coverage(workspace, productId, confirmCoverage(workspace, correction))).toMatchObject({ kind: "paid" });
+  });
+
+  // spec/engine/index.md, "Review distinct editorial coverage and republication"
+  test("the coverage CLI binds a private review to the confirmed report and preserves counts after reopen", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "press-coverage-"));
+    onTestFinished(() => rmSync(dir, { recursive: true, force: true }));
+    const db = join(dir, "private.sqlite"), file = join(dir, "review.json");
+    const cli = fileURLToPath(new URL("../src/main.vibe", __baseUrl));
+    const loader = __pathToFileURL(createRequire(__baseUrl).resolve("vibelang/register")).href;
+    const command = (...args: string[]) => promisify(execFile)(process.execPath, ["--import", loader, cli, "--db", db, "coverage", productId, ...args]);
+    await expect(command()).rejects.toMatchObject({ code: 1 });
+    expect(__existsSync(db)).toBe(false);
+    const { workspace, run, draft, approve, claim } = setup("product", new Workspace(db));
+    const action = draft(press);
+    approve(action);
+    claim(action);
+    const citation = { id: "mention", actionId: action.packet.id, event: "citation", evidence: "https://gazette.example/article" };
+    expect(() => run("attribute", citation)).toThrow();
+    run("reconcile", { id: action.packet.id, outcome: "confirmed", reviewer: "Desk", evidence: "Private receipt" });
+    run("attribute", citation);
+    const example = S.decodeUnknownSync(S.JsonObject)(JSON.parse(readFileSync(
+      new URL("../../../examples/launch/coverage.json", __baseUrl), "utf8")));
+    const request = { ...example, selection: reported(workspace, "/outcomes/0").selection,
+      publishedAt: workspace.now(), observedAt: workspace.now() };
+    writeFileSync(file, JSON.stringify(request), { mode: 0o600 });
+    await expect(command(JSON.stringify(request))).rejects.toMatchObject({ code: 1 });
+    await expect(command("@" + file, "--out", join(dir, "report"))).rejects.toMatchObject({ code: 1 });
+    const review = (await command("@" + file)).stdout;
+    const { preview } = parse(S.Struct({ preview: S.String, op: S.Literal("preview"), kind: S.Literal("independent"),
+      prior: S.Literal("unverified"), observedAt: S.Int, committed: S.Literal(false) }), JSON.parse(review));
+    expect(coverageCounts(workspace, productId).unverified).toBe(1);
+    writeFileSync(file, JSON.stringify({ ...request, preview, reviewer: "desk" }));
+    expect(JSON.parse((await command("@" + file)).stdout)).toMatchObject({ kind: "independent", committed: true });
+    expect(coverageCounts(workspace, productId).independentOriginals).toBe(1);
+    const summary = (await command()).stdout;
+    expect(JSON.parse(summary)).toMatchObject({ reported: 1, independentOriginals: 1, unverified: 0 });
+    expect(summary).not.toMatch(/gazette|example|desk|https:|@/iu);
+  }, 45_000);
 
   test("rejects unnamed, ungrounded and suppressed routes and invalidates changed evidence before approval", () => {
     const { preview, draft, approve, run, attest, query } = setup();
@@ -299,8 +477,9 @@ module t {
     expect(tables.actions.get(action.packet.id).state.phase).toBe("Draft");
   }, 90_000);
 
+  // spec/engine/index.md, "Review distinct editorial coverage and republication"
   test("requires a separate quote and signed-off purchase amount, holds paid syndication apart from earned pickup", () => {
-    const { preview, draft, attest, approve, claim, run, query, release, advance, tables } = setup();
+    const { workspace, preview, draft, attest, approve, claim, run, query, release, advance, tables } = setup();
     const pending = preview(release);
     expect(pending.required).toHaveLength(2);
     expect(pending.action).toBeNull();
@@ -328,6 +507,32 @@ module t {
     const history = query({ op: "report", id: action.packet.id });
     expect(history).toMatchObject({ actions: [{ phase: "Confirmed", syndicatedCitations: 1, heldCents: 0 }] });
     expect(JSON.stringify(history)).not.toContain("earnedCitations");
+
+    expect(coverageCounts(workspace, productId)).toMatchObject({ reported: 1, unavailable: 1, syndicatedCopies: 0 });
+    advance(9001);
+    const add = (id: string, url: string, index: number) => {
+      run("attribute", { id, actionId: action.packet.id, event: "citation", evidence: url });
+      return inspection(workspace, "/outcomes/" + index, url);
+    };
+    const read = (value?: unknown) => coverage(workspace, productId, value);
+    const story = add("reporting", "https://culture.example/independent", 1);
+    expect(read(confirmCoverage(workspace, story))).toMatchObject({ kind: "independent" });
+    const copy = { ...add("wire-copy", "https://mirror.example/story", 2), contentSha256: story.contentSha256 };
+    expect(() => read(copy)).toThrow();
+    expect(() => read({ ...copy, reporting: "reprint", proof: story.proof })).toThrow();
+    expect(read(confirmCoverage(workspace, { ...copy, reporting: "reprint" }))).toMatchObject({ kind: "syndicated" });
+    const duplicate = add("same-publisher", "https://www.mirror.example/copy", 3);
+    expect(() => read({ ...duplicate, reporting: "reprint", contentSha256: copy.contentSha256 })).toThrow();
+    const own = add("issuer", "https://news.field-notes.example/launch", 4);
+    expect(() => read(own)).toThrow();
+    expect(read(confirmCoverage(workspace, { ...own, relationship: "issuer" }))).toMatchObject({ kind: "owned" });
+    const before = workspace.store.verify();
+    expect(workspace.store.transaction(() => coverageCounts(workspace, productId))).toEqual({
+      reported: 5, unavailable: 1, duplicateReports: 0, unverified: 1, retracted: 0,
+      independentOriginals: 1, syndicatedCopies: 1, paidPlacements: 0, ownedPlacements: 1,
+    });
+    expect(workspace.store.verify()).toEqual(before);
+    expect(tables.results.list()).toHaveLength(5);
   });
 
   test("refuses stale quotes at reservation and stale claims at preview", async () => {

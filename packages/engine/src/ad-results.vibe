@@ -16,6 +16,7 @@ import { fingerprint, parse, requireThat } from "./ledger.vibe";
 import { adStatement as statement, amount, id, type Action } from "./records.vibe";
 import { adMeasurement, bookCost, coverageEnd, latestPerformance, observedCharge, providerStop } from "./measurements.vibe";
 import { observePerformance } from "./report.vibe";
+import { paidCreativeAdvice } from "./rights-audit.vibe";
 import { summarizeCost } from "./spending.vibe";
 
 const opt = S.optionalKey;
@@ -186,6 +187,9 @@ export function adResults(w: Workspace, productId: string, value: unknown = {}) 
         ...scope, op: "report" as const, asOf: at, budgetCents: baseline, active: available,
         placements: placements.map(({ target, prior, ...status }) => ({
           ...target, ...status, source: guide.channels[target.channel],
+          // spec/engine/index.md, "Audit current creative approval for each published copy"
+          ...paidCreativeAdvice(tables, tables.actions.get(target.actionId), at,
+            status.gap === "receipt-conflict" ? "unverified" : status.providerStop),
           lifetimeGoalEvents: outcomes.get(target.actionId + "/" + target.goal) ?? 0,
           last: prior ? { ...prior, clicksPerImpressionBps: rate(prior) } : null,
         })),
@@ -218,6 +222,8 @@ export function adResults(w: Workspace, productId: string, value: unknown = {}) 
       return next ? bookCost(row, { ...row, metrics: next }, at) : row;
     }));
     const measuredDeltaCents = held ? null : candidates.reduce((sum, candidate) => sum + (candidate.delta ?? 0), 0);
+    // spec/engine/index.md, "Audit current creative approval for each published copy"
+    const notices = new Map<number, ReturnType<typeof paidCreativeAdvice>>();
     const selected = candidates.map(({ row, placement, holds, sample, delta }, i) => {
       const target = placement?.target;
       const lowerBound = (row.mediaCents ?? 0) + (row.otherCents ?? 0);
@@ -226,6 +232,8 @@ export function adResults(w: Workspace, productId: string, value: unknown = {}) 
       const through = target && action && stopped ? coverageEnd(action, target.ends, stopped, row.lastDeliveryAt) : target?.ends;
       const gap = placement?.gap === "receipt-conflict" ? placement.gap :
         through !== undefined ? adCoverageGap(row.through, through, at, !!placement?.manual) : null;
+      if (target && action) notices.set(i, paidCreativeAdvice(tables, action, at,
+        gap === "receipt-conflict" ? "unverified" : stopped ?? "unverified"));
       const cost = Math.max(placement?.measuredCents ?? 0, placement?.invoiceCents ?? 0, lowerBound);
       const recommendation = stopped === "verified" ? "provider-stopped" : target ? adReportStop(cost, target.ceilingCents,
         (projected ?? baseline).overBudget || cost > limits.perTask, at >= target.ends || stopped === "reopened", !!held || !available || gap !== "covered") : "hold-for-review";
@@ -238,9 +246,10 @@ export function adResults(w: Workspace, productId: string, value: unknown = {}) 
     });
     const preview = fingerprint({ batch, product, available, baseline, projected, selected, utcDay: new Date(at).toISOString().slice(0, 10),
       previous: candidates.map(({ placement }) => [placement?.prior?.proof, placement?.stoppedAt, placement?.invoiceCents, placement?.lastDeliveryAt]) });
+    const advised = selected.map((entry, i) => ({ ...entry, ...notices.get(i) }));
     const canCommit = !held && available;
     if (!reviewer) return {
-      ...scope, op: "preview" as const, preview, canCommit, held, selected, measuredDeltaCents, budgetCents: { baseline, projected },
+      ...scope, op: "preview" as const, preview, canCommit, held, selected: advised, measuredDeltaCents, budgetCents: { baseline, projected },
       ...(!available ? { freeze: guide.freeze } : {}),
       ...(held ? { historyReview: guide.correction } : {}),
       note: "The first report adds its entire measured cost. Subsequent reports add only the increase. Budget exposure retains the authorized floor. Review stop notices in the provider. No account changes occur here.",
@@ -258,6 +267,6 @@ export function adResults(w: Workspace, productId: string, value: unknown = {}) 
     const references = rows.map(row => row.proof);
     reviews.put(preview, { batch, reviewerHash: fingerprint(reviewer), proofs: references, at }, at, "paid dashboard import");
     return { ...scope, op: "import" as const, preview, added: rows.length, replay: false, measuredDeltaCents,
-      proofs: references, selected, budgetCents: projected };
+      proofs: references, selected: advised, budgetCents: projected };
   });
 }

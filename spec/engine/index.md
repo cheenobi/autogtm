@@ -397,6 +397,57 @@ pure def lawMarketRunWithdrawsChangedEvidence(marketStatus: str, reviewed: bool)
   not(marketRunSuggestion(marketStatus, reviewed, false))
 ```
 
+### Start a market run with reviewed browser results
+
+For a product or GPU sale, use one brief market, one audience and the
+operator's exact business terms and titles. For a job or recruiting goal
+use job titles and optional skills. Give a browser agent only the approved
+search terms and result format. Never include the whole brief in a search.
+A query, company name, snippet or board link proves no claim.
+
+Return a public business name and its direct company page, or the
+published employer name and a supported public board or posting link.
+Do not guess names, slugs, domains or personal profiles. Reject unsafe,
+suppressed, ambiguous, repeated or excluded selections. Review up to ten
+company sites or five distinct Greenhouse, Lever or Ashby boards. Keep EU
+Lever boards separate. Require the same product, audience, brief, mode,
+operator, UTC day and exact results for named review.
+
+The review creates a company selection in the existing market run or
+returns a proposed job watch. Only a separate authorized read can inspect
+a real page or board. Apply the usual first-party evidence and shortlist
+review or the usual job watch and role review. No search, read, application,
+enrichment, contact, permission, credit use or message happens in this step.
+
+```quint
+pure def browserSourceKind(motion: str, titles: int, terms: int): str =
+  if (titles < 1 or titles > 8 or terms < 0 or terms > 8) "hold"
+  else if (motion == "job" or motion == "recruit") "boards"
+  else if ((motion == "product" or motion == "gpu") and terms > 0) "companies"
+  else "hold"
+
+pure def lawCompanySearchNeedsTerms(motion: str, titles: int, terms: int): bool =
+  (browserSourceKind(motion, titles, terms) == "companies") implies
+    ((motion == "product" or motion == "gpu") and terms > 0 and terms <= 8 and titles > 0 and titles <= 8)
+
+pure def browserHandoff(kind: str, count: int, freshTicket: bool, submitted: bool, named: bool, exact: bool): str =
+  if (not(freshTicket) or count < 1 or
+      not((kind == "companies" and count <= 10) or (kind == "boards" and count <= 5))) "hold"
+  else if (not(submitted or named)) "review"
+  else if (submitted and named and exact) kind
+  else "hold"
+
+pure def lawBrowserResultNeedsReview(kind: str, count: int, freshTicket: bool, submitted: bool, named: bool, exact: bool): bool =
+  ((browserHandoff(kind, count, freshTicket, submitted, named, exact) == "companies") or
+    (browserHandoff(kind, count, freshTicket, submitted, named, exact) == "boards")) implies
+    (freshTicket and submitted and named and exact and count > 0 and
+      ((kind == "boards" and count <= 5) or (kind == "companies" and count <= 10)))
+
+pure def lawBrowserPreviewDoesNotRead(kind: str, count: int, freshTicket: bool): bool =
+  browserHandoff(kind, count, freshTicket, false, false, false) != "companies" and
+    browserHandoff(kind, count, freshTicket, false, false, false) != "boards"
+```
+
 ### Classify company signals before proposing research
 
 Classify each company signal, first match wins: excluded, missing, held,
@@ -966,6 +1017,26 @@ pure def lawUnconfirmedChargeNeedsReview(successful: bool, tokens: int): bool =
 
 pure def lawNoDuplicateAgentReceipt(observed: int, tokens: int, micros: int): bool =
   not(agentReceiptAllowed(true, false, observed, tokens, micros))
+```
+
+### Export a portable operator skill without opening a workspace
+
+An operator can take one reusable AutoGTM skill to another agent.
+`agent-skill` prints a single skill with its name, purpose, routes from a
+brief to a reviewed outcome, approval boundaries and recovery instructions.
+Use the published playbooks only. No product facts, private paths,
+credentials, prices, permission or customer data belong in this export.
+Do not read a database, run workers, install anything, contact a service
+or create files. Refuse a product, input, database, live flag or output path.
+The agent receiving the skill gains no additional authority.
+
+```quint
+pure def portableSkill(noInputs: bool, database: bool, liveMode: bool, fileOutput: bool): bool =
+  noInputs and not(database or liveMode or fileOutput)
+
+pure def lawPortableSkillIsIsolated(noInputs: bool, database: bool, liveMode: bool, fileOutput: bool): bool =
+  portableSkill(noInputs, database, liveMode, fileOutput) implies
+    (not(database) and not(liveMode) and not(fileOutput) and noInputs)
 ```
 
 ### A connected assistant gets one narrow view
@@ -2278,6 +2349,80 @@ pure def lawNoUnverifiedIncrementality(closed: bool, complete: bool, control: in
   experimentDecision(false, closed, complete, control, treatment, minimum, randomized, false) != "review"
 ```
 
+### Review distinct editorial coverage and republication
+
+A reported citation alone is unverified. Select one exact citation and its
+confirmed, receipted press pitch or wire submission in the same product and
+mode. Review the canonical public HTTPS article, publisher, publication time,
+actual product mention, original reporting or republication, ownership and
+sponsorship. Preserve separate evidence digests for the observed article
+body and the owner's inspection. Outbound channel never determines credit.
+
+Count a canonical article once across aliases, trackers and reported IDs.
+Before review let the owner choose an eligible report. A wire and a pitch
+can both report one story. Neither establishes attribution. Keep the
+selected report for corrections and retraction. Count unavailable reports
+individually. Evidence of inspection and article bodies cannot substitute
+for one another anywhere in the workspace. Compare publisher ownership
+by host even if the product homepage itself uses HTTP.
+Reject ambiguous URLs, proof reuse and duplicate content. Only a verified
+republication at a distinct outlet can repeat an already counted body.
+Record one current classification per article. Require an exact named review
+and new proof for a later correction or terminal retraction. Preserve the
+audit trail, exclude erased placements and retain one-way replay guards.
+Keep these product-level observations separate from conversions, payments
+and any inference that the pitch caused coverage.
+
+```quint
+pure def mediaSource(exact: bool, confirmed: bool, receipt: bool, erased: bool,
+    verified: int, reported: int, nowAt: int): bool =
+  exact and confirmed and receipt and not(erased) and verified > 0 and
+    verified <= reported and reported <= nowAt
+
+pure def mediaKind(relationship: str, reporting: str, ownHost: bool): str =
+  if (relationship == "issuer") "owned"
+  else if (ownHost) "hold"
+  else if (relationship == "sponsored") "paid"
+  else if (relationship != "independent") "hold"
+  else if (reporting == "original") "independent"
+  else if (reporting == "reprint") "syndicated"
+  else "hold"
+
+pure def mediaUnique(proofFree: bool, sameArticle: bool, newOutlet: bool, knownBody: bool, kind: str): bool =
+  proofFree and sameArticle and newOutlet and (not(knownBody) or kind == "syndicated")
+
+pure def mediaObservation(releaseAt: int, published: int, reported: int, seen: int, nowAt: int): bool =
+  releaseAt > 0 and releaseAt <= published and published <= reported and
+    reported <= seen and freshObservation(seen, nowAt, 2592000000)
+
+pure def mediaRevision(changeKind: str, priorKind: str, exact: bool, priorAt: int, seen: int): bool =
+  exact and seen > priorAt and
+    (if (changeKind == "verify") priorKind == ""
+      else (changeKind == "correct" or changeKind == "retract") and priorKind != "" and priorKind != "retracted")
+
+pure def mediaDecision(valid: bool, owner: bool, supplied: bool, exact: bool): str =
+  if (not(valid)) "refuse"
+  else if (not(owner) and not(supplied)) "preview"
+  else if (owner and supplied and exact) "record"
+  else "refuse"
+
+pure def lawErasedMediaGetsNoCredit(verified: int, reported: int, nowAt: int): bool =
+  not(mediaSource(true, true, true, true, verified, reported, nowAt))
+
+pure def lawNoEarnedIssuer(reporting: str, ownHost: bool): bool =
+  mediaKind("issuer", reporting, ownHost) == "owned" and
+    mediaKind("sponsored", reporting, ownHost) != "independent"
+
+pure def lawNoDuplicateOriginal(proofFree: bool, newOutlet: bool): bool =
+  not(mediaUnique(proofFree, true, newOutlet, true, "independent"))
+
+pure def lawMediaRetractionFinal(changeKind: str, priorAt: int, seen: int): bool =
+  not(mediaRevision(changeKind, "retracted", true, priorAt, seen))
+
+pure def lawMediaRequiresOwner(exact: bool): bool =
+  mediaDecision(true, false, true, exact) == "refuse" and mediaDecision(true, true, true, false) == "refuse"
+```
+
 ### Review first-party outcomes against confirmed delivery
 
 Sources report only their own outcomes: product events, CRM meetings, billing
@@ -2762,6 +2907,83 @@ pure def lawTrialBounded(ready: bool, portion: int, perTask: int, largest: int):
     (ready and trialBudget(ready, portion, perTask, largest) <= portion
       and trialBudget(ready, portion, perTask, largest) <= perTask
       and trialBudget(ready, portion, perTask, largest) <= largest)
+```
+
+### Compare growth checkpoints within one product brief
+
+An operator can inspect progress, save the exact aggregate they reviewed
+and compare it with an earlier checkpoint. Keep the product, operator,
+simulation mode, brief revision and metric definitions fixed. Begin a
+separate history after a brief revision. Never pool results across products.
+Use the latest checkpoint by default. Refuse an unknown or future selection.
+A checkpoint reads the whole product ledger, including earlier revisions.
+Explain that rates are cumulative. Beginning a new comparison history never
+resets the underlying product totals.
+
+Save an aggregate only on an explicit capture of the current preview,
+never from a report, export or history read. A capture uses UTC days.
+With the same measurements on the same day, replay the last receipt
+without writing. A change or a new day can produce a new checkpoint.
+Require an active product and a fresh preview for each new receipt.
+Keep counts, dates, missing values, scope and integrity digests only.
+Do not store contact or company details, message copy or provider
+identifiers in a checkpoint.
+
+Show the current and prior values together. A change is the signed
+difference of comparable, observed values, never a projection or an
+event count for the time between snapshots. Missing evidence is unknown,
+including a response rate without an unambiguous base, attendance without
+an outcome or spend with an outstanding paid statement. A measured zero
+is known. Rates change in basis points, money in US cents. Report only
+observed video views, distinct from impressions. Show inquiries,
+appointments, pipeline outcomes, independent stories and reprints as
+separate measures. Never add pipeline values to receipts.
+
+Offer one read-only next check. A freeze, safety issue or pending receipt
+takes precedence over an overdue inquiry, meeting outcome or missing
+measurement. A report does not contact anyone, change a provider, or
+confer permission.
+
+```quint
+pure def growthComparison(sameScope: bool, savedAt: int, reportAt: int,
+    priorKnown: bool, measured: bool): bool =
+  sameScope and savedAt > 0 and savedAt <= reportAt and priorKnown and measured
+
+pure def growthChange(earlier: int, later: int): int = later - earlier
+
+pure def growthCapture(operating: bool, existsAlready: bool, exact: bool, ordered: bool): str =
+  if (not(exact) or not(ordered)) "refuse"
+  else if (existsAlready) "replay"
+  else if (operating) "record" else "refuse"
+
+pure def growthFocus(frozen: bool, risks: int, receipts: int, overdue: int,
+    meetingsDue: int, ambiguous: int, unmeasured: int, awaitingReview: int, pending: int): str =
+  if (frozen) "freeze"
+  else if (risks > 0) "safety"
+  else if (receipts > 0) "receipts"
+  else if (overdue > 0) "overdue"
+  else if (meetingsDue > 0) "attendance"
+  else if (ambiguous > 0) "ambiguity"
+  else if (unmeasured > 0) "cost"
+  else if (awaitingReview > 0) "coverage"
+  else if (pending > 0) "inquiry"
+  else "agenda"
+
+pure def lawGrowthOnlyKnownMeasures(savedAt: int, reportAt: int, priorKnown: bool, measured: bool): bool =
+  not(growthComparison(false, savedAt, reportAt, priorKnown, measured)) and
+  (growthComparison(true, savedAt, reportAt, priorKnown, measured) implies
+    (savedAt > 0 and savedAt <= reportAt and priorKnown and measured))
+
+pure def lawGrowthPreservesSign(earlier: int, later: int): bool =
+  growthChange(earlier, later) + earlier == later
+
+pure def lawGrowthCaptureNeedsReview(operating: bool, existsAlready: bool, exact: bool, ordered: bool): bool =
+  (growthCapture(operating, existsAlready, exact, ordered) == "record") implies
+    (operating and not(existsAlready) and exact and ordered)
+
+pure def lawGrowthNeverActsWhenFrozen(risks: int, receipts: int, overdue: int, meetingsDue: int,
+    ambiguous: int, unmeasured: int, awaitingReview: int, pending: int): bool =
+  growthFocus(true, risks, receipts, overdue, meetingsDue, ambiguous, unmeasured, awaitingReview, pending) == "freeze"
 ```
 
 ### Compare acquisition targets against paid results
@@ -3368,6 +3590,49 @@ pure def videoSample(confirmed: bool, lastTime: int, observed: int, views: int, 
 
 pure def lawUnpublishedHasNoMetrics(lastTime: int, observed: int, views: int, completions: int): bool =
   not(videoSample(false, lastTime, observed, views, completions))
+```
+
+### Audit current creative approval for each published copy
+
+For every confirmed, unerased post or ad with registered media, check
+the original action, rights evidence, asset digest, product ownership,
+safety and QA again. Report each copy separately. A missing match, a
+killed asset or withdrawn approval calls for an immediate check of the
+post or a stop at the ad provider, even while paused. Add this advice
+alongside existing spend and receipt warnings. A budget reading cannot
+settle a rights issue.
+
+For an organic post, only a confirmed archive of that original on the
+same product, channel and account closes the alert. For a paid ad,
+only a verified provider stop for that placement closes it. Reopen it
+if the stop reopens. Preserve publication, engagement, measurements
+and billing history. No audit contacts a service, issues an archive,
+stops an ad or authorizes use of the material.
+
+```quint
+pure def creativeAuditTarget(kind: str, confirmed: bool, erased: bool, linked: bool): bool =
+  linked and videoPublication(kind, confirmed, erased)
+
+pure def archivedCopy(confirmed: bool, matched: bool, receipt: bool, published: int, archived: int, nowAt: int): bool =
+  confirmed and matched and receipt and published > 0 and published <= archived and archived <= nowAt
+
+pure def creativeAdvice(paid: bool, approved: bool, archived: bool, stopState: str): str =
+  if (approved) "none"
+  else if (paid) (if (stopState == "verified") "none" else "stop-at-provider")
+  else if (archived) "none"
+  else "review-archive"
+
+pure def lawNoAuditForErasedCopy(kind: str, confirmed: bool, linked: bool): bool =
+  not(creativeAuditTarget(kind, confirmed, true, linked))
+
+pure def lawArchiveMatchesPublication(confirmed: bool, receipt: bool, published: int, archived: int, nowAt: int): bool =
+  not(archivedCopy(confirmed, false, receipt, published, archived, nowAt))
+
+pure def lawArchiveCannotStopAd(archived: bool, stopState: str): bool =
+  (stopState != "verified") implies (creativeAdvice(true, false, archived, stopState) == "stop-at-provider")
+
+pure def lawOpenPostNeedsReview(stopState: str): bool =
+  creativeAdvice(false, false, false, stopState) == "review-archive"
 ```
 
 ### A creator import holds 1 to 25 reviewed publications with ordered readings

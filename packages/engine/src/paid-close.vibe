@@ -35,7 +35,7 @@ function identify(row: Action, productId: string) {
   };
 }
 
-function placements(tables: Tables, productId: string, actions: Action[]) {
+export function placements(tables: Tables, productId: string, actions: Action[]) {
   const owns = tables.adReceipts.verifier();
   const latest = latestPerformance(tables.performance.list());
   return actions.toSorted((a, b) => a.packet.id.localeCompare(b.packet.id)).flatMap(row => {
