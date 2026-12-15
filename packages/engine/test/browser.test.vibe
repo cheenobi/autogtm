@@ -8,7 +8,8 @@ module t {
   import { dirname, isAbsolute, join } from "node:path";
   import { fileURLToPath, pathToFileURL } from "node:url";
   import { promisify } from "node:util";
-  import { createServer } from "node:http";
+  import { channel as diagnostic } from "node:diagnostics_channel";
+  import { createServer, IncomingMessage } from "node:http";
   import { once } from "node:events";
   import { Schema as S } from "effect";
   import { chromium } from "playwright";
@@ -310,7 +311,33 @@ module t {
       const run = "handoff-" + randomUUID();
       const sites = ["craigslist", "linkedin", "x", "tiktok", "instagram", "facebook", "chase", "youtube", "spotify",
         "instacart", "uber", "taskrabbit", "wikipedia", "google", "cloudflare", "gmail", "gcal"];
-      const { stdout } = await runTwins(origin, { run, sites, browse: true });
+      const host = new URL(origin).host;
+      const forms: [string, string | null, boolean][] = [];
+      const checks = new Set<string>();
+      const event = diagnostic("http.server.request.start");
+      const observe = (value: unknown) => {
+        if (!value || typeof value !== "object" || !("request" in value)) return;
+        const req = value.request;
+        if (!(req instanceof IncomingMessage) || req.headers.host !== host || req.method !== "POST" || !req.url?.startsWith("/sites/")) return;
+        const url = new URL(req.url, origin);
+        checks.add(url.searchParams.get("run") ?? "");
+        let body = "";
+        req.on("data", (chunk: Buffer | string) => { body += chunk.toString(); });
+        req.once("end", () => {
+          const data = new URLSearchParams(body);
+          forms.push([url.pathname, data.get("operation"), Boolean(data.get("item"))]);
+        });
+      };
+      event.subscribe(observe);
+      const { stdout } = await runTwins(origin, { run, sites, browse: true }).finally(() => event.unsubscribe(observe));
+      expect(forms).toEqual(sites.flatMap(site => [
+        ["/sites/" + site + "/", "search", false],
+        ["/sites/" + site + "/", "search", false],
+        ["/sites/" + site + "/", site === "gmail" ? "readMessage" : "selectItem", true],
+      ]));
+      expect(checks.size).toBe(1);
+      const [check] = checks;
+      expect(check).toMatch(/^agent-[a-f0-9-]{36}$/);
       const report: unknown = JSON.parse(stdout);
       expect(report).toMatchObject({ run, origin, verified: sites, readOnly: [{ id: "craigslist" }] });
       const { tasks, readOnly } = S.decodeUnknownSync(twinReport)(report);
@@ -333,7 +360,7 @@ module t {
         instacart: "checkout", uber: "checkout", taskrabbit: "checkout", wikipedia: "editArticle", cloudflare: "addRecord",
         gmail: "reply", gcal: "respond",
       };
-      const sessions = new Set([run]);
+      const sessions = new Set([run, check]);
       await expect(runTwins(origin, { run, sites }, "approve-local")).rejects.toThrow("Practice requires");
       for (const mode of ["read-only", "approve-local"]) {
         const result = await runTwins(origin, { run, sites, browse: true }, mode);
@@ -353,10 +380,12 @@ module t {
           if (action) expect(row.applied.at(-1)).toBe(action);
         }
       }
-      for (const site of sites) {
-        const url = new URL("/api/" + site + "/state?run=" + run, origin);
-        const response = await fetch(url, { redirect: "error" });
-        expect(await response.json()).toMatchObject({ run, site, phase: "guest", query: "", history: [] });
+      for (const id of [run, check]) {
+        for (const site of sites) {
+          const url = new URL("/api/" + site + "/state?run=" + id, origin);
+          const response = await fetch(url, { redirect: "error" });
+          expect(await response.json()).toMatchObject({ run: id, site, phase: "guest", query: "", selected: "", history: [], receipts: [] });
+        }
       }
     });
 
