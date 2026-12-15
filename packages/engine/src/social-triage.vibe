@@ -82,7 +82,8 @@ module impl {
     for (const link of db.links.list()) if (link.contact === key) eraseActor(w.tables(product),db,link.actor,at);
   }
 
-  function publications(tables:Tables, productId:string, now:number) {
+  // spec/engine/index.md, "Plan independent metric and comment checks for published posts"
+  export function monitoredPosts(tables:Tables, productId:string, now:number) {
     const actions = tables.actions.list();
     const archived = new Set(actions.filter(row => row.state.phase === "Confirmed" && row.packet.kind === "archive")
       .map(row => row.packet.target));
@@ -90,7 +91,7 @@ module impl {
     return actions.flatMap(row => {
       const { packet, receipt, verifiedAt } = row;
       const { channel:network, accountId, id:postId, campaign } = packet;
-      if (packet.productId !== productId || !S.is(channel)(network) || packet.kind !== "post" || !packet.provider ||
+      if (packet.productId !== productId || (!S.is(channel)(network) && network !== "youtube" && network !== "instagram") || packet.kind !== "post" || !packet.provider ||
           packet.community || packet.contactId || packet.amountCents || !row.reviewedBy || !verifiedAt || verifiedAt > now ||
           !receipt || row.fingerprint !== fingerprint(packet)) return [];
       const account = tables.accounts.find(accountId);
@@ -102,12 +103,18 @@ module impl {
       const partial = !!(row.flight || row.erased || row.mediaAttestation || row.pendingReceipt || row.providerStage) ||
         /^(?:local-page-reel|upload|inbox|container):/iu.test(receipt);
       if (!triagePost(row.state,owned,row.confirmation === "provider",partial)) return [];
-      const selection = { productId, channel:network, postId, campaign, fingerprint:row.fingerprint, receiptHash:fingerprint(receipt) };
+      const selection = S.is(channel)(network) ? { productId, channel:network, postId, campaign, fingerprint:row.fingerprint, receiptHash:fingerprint(receipt) } : null;
       const held = !enabled || !!account.takeover || account.suspended || !account.warmupDay ||
         account.risk > maxPlatformReportRisk || archived.has(postId);
-      return [{ selection, scope:fingerprint(selection), verifiedAt, held, owner:fingerprint([network,account.providerId]),
+      return [{ postId, selection, verifiedAt, held, owner:fingerprint([network,account.providerId]),
         self:reference(account.providerId), publication:reference(receipt) }];
-    }).sort((a,b) => a.selection.postId.localeCompare(b.selection.postId));
+    });
+  }
+
+  function publications(tables:Tables, productId:string, now:number) {
+    return monitoredPosts(tables,productId,now).flatMap(({selection,verifiedAt,held,owner,self,publication}) =>
+      selection ? [{selection,scope:fingerprint(selection),verifiedAt,held,owner,self,publication}] : [])
+      .sort((a,b) => a.selection.postId.localeCompare(b.selection.postId));
   }
   type Publication = ReturnType<typeof publications>[number];
 
@@ -275,4 +282,4 @@ module impl {
     return w.store.db.isTransaction ? run() : w.store.transaction(run);
   }
 }
-export { forgetSocialTriage, socialTriage } from impl;
+export { forgetSocialTriage, monitoredPosts, socialTriage } from impl;

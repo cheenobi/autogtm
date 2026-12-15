@@ -125,6 +125,8 @@ pnpm -s gtm launch-run PRODUCT @step.json
 
 `launch-run` can also resume an existing live ledger with `--live` and its operator key. A run is scoped to the current ledger path, product revision, mode and audience. Keep its inputs, prompts, lease tokens, recipient preview and reports private. No run step can approve a draft, authorize delivery, buy an ad, spend a provider credit or change a contact's permission.
 
+After confirming companies or scanning reviewed employer boards, reopen the pilot with `pnpm -s gtm launch-run PRODUCT` in the same ledger, mode and audience. The newest saved selection appears in `research.resume`. Up to four older selections appear in `research.earlier`, newest first. Save only the chosen packet’s `input` as a private `review.json` and use its `command`. For product or GPU sales run `pnpm -s gtm market-run PRODUCT @review.json`. For job search or recruiting run `pnpm -s gtm job-watch PRODUCT @review.json` to view the existing report. Neither command fetches pages or rescans a board. Check freshness and approve any new reads separately. Use `research.input` for a fresh discovery. Keep your own review or report inputs for custom IDs and older selections.
+
 ### From a product brief to one delivery
 
 ```sh
@@ -835,6 +837,34 @@ In a private simulation the provider state follows the action in SQLite. Run `si
 Use `video-insights PRODUCT` to list eligible publications. Map one private creator export to the [review format](resources/video-insights.json), using the fictional [YouTube](examples/video/insights-youtube.json) or [Facebook](examples/video/insights-facebook.json) example. Preview with `video-insights PRODUCT @INPUT`. Check the source digest, corrected totals, observed time, account and media matches. Repeat with the exact preview and a reviewer alias to record all rows together. Impressions, plays, views, completions, watch time and average percentage viewed remain separate. Replays can take the average above 100%. The reviewer attests to the source export.
 
 Use `video-report PRODUCT` with optional `asset`, `channel` or `campaign` filters. Compare actual reviewed digests across publications. The report preserves signed changes, unknown metrics, corrected totals, costs and attributable revenue after refunds. It compares rates only for matching contexts with sufficient known denominators. A high observed rate alone cannot prove the edit caused an improvement.
+
+### Plan a campaign check
+
+Run `pnpm -s gtm social-plan PRODUCT` on an existing ledger. Pick a campaign
+from the list. Save only the returned `input`, for example
+`{"campaign":"market"}`, in an owner-only file. Run
+`pnpm -s gtm social-plan PRODUCT @selection.json`. Repeat with `next` for
+the next ten posts. If the list has changed, start with the campaign again.
+The planner uses stored data and makes no requests.
+
+Review the post IDs, sample ages in milliseconds, and any holds. A missing
+age means there is no usable reading. If the clock still matches the last
+sample, wait for the next reading or use `advance` in a simulation. Comment
+checks remain independent. For each proposed check, put the
+corresponding `plans.measure.input` or `plans.comments.input` in a private
+file and preview it with `pnpm -s gtm cycle PRODUCT @check.json`. Review
+and run [one cycle at a time](#run-a-reviewed-cycle). These reads may use
+real accounts and their quotas in live mode. In rehearsal use the original
+services, including the community service for native comment reads.
+
+A partial Instagram or YouTube scan leaves the separate metric proposal
+available. Resolve the incomplete inbox before preparing any reply. For
+`comments: "export"` use the returned `ownerExport` as the exact
+[owner export selection](#review-a-comment-export). Review LinkedIn member
+analytics on LinkedIn in live mode. A check cannot publish, reply or change
+a post. Reopen the plan after a cycle. Check `video-report PRODUCT` before
+choosing another edit and use a separate [entry report](#compare-inquiries-and-outcomes-by-entry-placement)
+to compare site outcomes.
 
 ### Review a comment export
 

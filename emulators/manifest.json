@@ -37,7 +37,7 @@
       ],
       "status": "verified",
       "contractHash": "6e082c16c8ea2c6eee34f5bc20272389aefce5040b778f7fd214e3e782d78244",
-      "verifiedAt": "2026-12-15T04:02:02.527Z",
+      "verifiedAt": "2026-12-15T04:33:13.846Z",
       "verifiedEndpoints": [
         "GET /posting-api/job-board/example"
       ],
@@ -85,6 +85,7 @@
         "packages/engine/src/social-input.vibe",
         "packages/engine/src/social-metrics.vibe",
         "packages/engine/src/social-network.vibe",
+        "packages/engine/src/social-plan.vibe",
         "packages/engine/src/social-recovery.vibe",
         "packages/engine/src/social-reels.vibe",
         "packages/engine/src/social-triage.vibe",
@@ -94,7 +95,7 @@
         "packages/engine/src/social.vibe"
       ],
       "status": "unverified",
-      "contractHash": "4b52838c3ad33b404484aab4e968897aec995d2997b269596429a8e286548373",
+      "contractHash": "c753e9f34ff74c16919f493cea02767ba1258c60901f5a976f8d029ba9a7b832",
       "notes": "Rehearse bluesky via marketing at /action/{channel}/{kind}. Use social for API simulations."
     },
     {
@@ -243,6 +244,7 @@
         "packages/engine/src/social-emulator.vibe",
         "packages/engine/src/social-input.vibe",
         "packages/engine/src/social-metrics.vibe",
+        "packages/engine/src/social-plan.vibe",
         "packages/engine/src/social-recovery.vibe",
         "packages/engine/src/social-reels.vibe",
         "packages/engine/src/social-triage.vibe",
@@ -258,7 +260,7 @@
         "packages/engine/src/inbound.vibe"
       ],
       "status": "unverified",
-      "contractHash": "e2f82b7057e64c08c4a60070bb61c0cfc3e5058a411e1904af1390c52136773b",
+      "contractHash": "46e33e9162a0b02e16fc8d7c03b91d1c789ea2cfa52cccb195422f95df09cead",
       "notes": "Rehearse facebook, meta-ads via marketing at /action/{channel}/{kind}. Use social for API simulations. Use community for Instagram and YouTube comments. Use page-reels for Page video uploads."
     },
     {
@@ -300,6 +302,7 @@
         "packages/engine/src/social-input.vibe",
         "packages/engine/src/social-metrics.vibe",
         "packages/engine/src/social-network.vibe",
+        "packages/engine/src/social-plan.vibe",
         "packages/engine/src/social-recovery.vibe",
         "packages/engine/src/social-reels.vibe",
         "packages/engine/src/social-triage.vibe",
@@ -320,7 +323,7 @@
         "packages/engine/src/mail.vibe"
       ],
       "status": "unverified",
-      "contractHash": "51b5a7f8e9c3cd19e252488715708de9c158cc4362295971188e5540799da856",
+      "contractHash": "d76d8d0df79f8eec571a2817a3c6061e2ebb6f4b71663b26836ff7241f49dd90",
       "notes": "Rehearse email, sms, podcast, press, partners, referral, creators, vc, sales, seo, google-ads, research via marketing at /action/{channel}/{kind}. Use social for API simulations. Use community for Instagram and YouTube comments. Use mail for Gmail draft and thread rehearsal."
     },
     {
@@ -339,7 +342,7 @@
       ],
       "status": "verified",
       "contractHash": "6e082c16c8ea2c6eee34f5bc20272389aefce5040b778f7fd214e3e782d78244",
-      "verifiedAt": "2026-12-15T04:02:00.895Z",
+      "verifiedAt": "2026-12-15T04:33:13.009Z",
       "verifiedEndpoints": [
         "GET /v1/boards/open/jobs"
       ],
@@ -385,6 +388,7 @@
         "packages/engine/src/social-input.vibe",
         "packages/engine/src/social-metrics.vibe",
         "packages/engine/src/social-network.vibe",
+        "packages/engine/src/social-plan.vibe",
         "packages/engine/src/social-recovery.vibe",
         "packages/engine/src/social-reels.vibe",
         "packages/engine/src/social-triage.vibe",
@@ -400,7 +404,7 @@
         "packages/engine/src/inbound.vibe"
       ],
       "status": "unverified",
-      "contractHash": "107b948f14d26e32e04ef1c22bc0040078514c6a48e142620f5bbee7df154bf7",
+      "contractHash": "3af3818ef7949609c578ab36386681a7180c9ee45bb31e6c91dfc9815ecc0885",
       "notes": "Rehearse instagram via marketing at /action/{channel}/{kind}. Use social for API simulations. Use community for Instagram and YouTube comments."
     },
     {
@@ -470,6 +474,7 @@
         "packages/engine/src/social-emulator.vibe",
         "packages/engine/src/social-input.vibe",
         "packages/engine/src/social-metrics.vibe",
+        "packages/engine/src/social-plan.vibe",
         "packages/engine/src/social-recovery.vibe",
         "packages/engine/src/social-reels.vibe",
         "packages/engine/src/social-triage.vibe",
@@ -514,7 +519,7 @@
         "examples/launch/apollo.json"
       ],
       "status": "unverified",
-      "contractHash": "3551f0617d08be400d7a95fbc8ade615752ac2a45694d55ba14468b482d1e6c3",
+      "contractHash": "24c7a0820c3ce8bf990a446d888f584a15fb7cf70df393fb19db10e38b625e98",
       "notes": "Synthetic browser journeys and in-process local services. No provider credentials. Local fixtures cannot establish current upstream parity.",
       "startCommand": "node emulators/service.mjs lab",
       "port": 47850,
@@ -536,7 +541,7 @@
       ],
       "status": "verified",
       "contractHash": "6e082c16c8ea2c6eee34f5bc20272389aefce5040b778f7fd214e3e782d78244",
-      "verifiedAt": "2026-12-15T04:02:01.758Z",
+      "verifiedAt": "2026-12-15T04:33:13.420Z",
       "verifiedEndpoints": [
         "GET /v0/postings/example"
       ],
@@ -627,6 +632,7 @@
         "packages/engine/src/social-input.vibe",
         "packages/engine/src/social-metrics.vibe",
         "packages/engine/src/social-network.vibe",
+        "packages/engine/src/social-plan.vibe",
         "packages/engine/src/social-recovery.vibe",
         "packages/engine/src/social-reels.vibe",
         "packages/engine/src/social-triage.vibe",
@@ -636,7 +642,7 @@
         "packages/engine/src/social.vibe"
       ],
       "status": "unverified",
-      "contractHash": "afb9324d3adbe96f26486c9f155c25701319035ee6f277d7bdb5368ec517852e",
+      "contractHash": "8698bbc6cfe8063d8c310c7f1db1d97b88a46020675fd8228f2059772df1e602",
       "notes": "Use social for API simulations."
     },
     {
@@ -821,6 +827,7 @@
         "packages/engine/src/social-input.vibe",
         "packages/engine/src/social-metrics.vibe",
         "packages/engine/src/social-network.vibe",
+        "packages/engine/src/social-plan.vibe",
         "packages/engine/src/social-recovery.vibe",
         "packages/engine/src/social-reels.vibe",
         "packages/engine/src/social-triage.vibe",
@@ -830,7 +837,7 @@
         "packages/engine/src/social.vibe"
       ],
       "status": "unverified",
-      "contractHash": "afb9324d3adbe96f26486c9f155c25701319035ee6f277d7bdb5368ec517852e",
+      "contractHash": "8698bbc6cfe8063d8c310c7f1db1d97b88a46020675fd8228f2059772df1e602",
       "notes": "Provider-specific account checks, posts, uploads and metrics against local API simulations.",
       "startCommand": "node emulators/service.mjs social",
       "port": 47835,
@@ -871,6 +878,7 @@
         "packages/engine/src/social-input.vibe",
         "packages/engine/src/social-metrics.vibe",
         "packages/engine/src/social-network.vibe",
+        "packages/engine/src/social-plan.vibe",
         "packages/engine/src/social-recovery.vibe",
         "packages/engine/src/social-reels.vibe",
         "packages/engine/src/social-triage.vibe",
@@ -880,7 +888,7 @@
         "packages/engine/src/social.vibe"
       ],
       "status": "unverified",
-      "contractHash": "afb9324d3adbe96f26486c9f155c25701319035ee6f277d7bdb5368ec517852e",
+      "contractHash": "8698bbc6cfe8063d8c310c7f1db1d97b88a46020675fd8228f2059772df1e602",
       "notes": "Use social for API simulations. The X emulator attaches a synthetic t.co media link to video post text. No link resolution or redirect is requested."
     },
     {
@@ -947,6 +955,7 @@
         "packages/engine/src/social-input.vibe",
         "packages/engine/src/social-metrics.vibe",
         "packages/engine/src/social-network.vibe",
+        "packages/engine/src/social-plan.vibe",
         "packages/engine/src/social-recovery.vibe",
         "packages/engine/src/social-reels.vibe",
         "packages/engine/src/social-triage.vibe",
@@ -956,7 +965,7 @@
         "packages/engine/src/social.vibe"
       ],
       "status": "unverified",
-      "contractHash": "4b52838c3ad33b404484aab4e968897aec995d2997b269596429a8e286548373",
+      "contractHash": "c753e9f34ff74c16919f493cea02767ba1258c60901f5a976f8d029ba9a7b832",
       "notes": "Rehearse tiktok, tiktok-ads via marketing at /action/{channel}/{kind}. Use social for API simulations."
     },
     {
@@ -975,6 +984,7 @@
         "packages/engine/src/social-input.vibe",
         "packages/engine/src/social-metrics.vibe",
         "packages/engine/src/social-network.vibe",
+        "packages/engine/src/social-plan.vibe",
         "packages/engine/src/social-recovery.vibe",
         "packages/engine/src/social-reels.vibe",
         "packages/engine/src/social-triage.vibe",
@@ -984,7 +994,7 @@
         "packages/engine/src/social.vibe"
       ],
       "status": "unverified",
-      "contractHash": "afb9324d3adbe96f26486c9f155c25701319035ee6f277d7bdb5368ec517852e",
+      "contractHash": "8698bbc6cfe8063d8c310c7f1db1d97b88a46020675fd8228f2059772df1e602",
       "notes": "Use social for API simulations."
     },
     {
@@ -1026,6 +1036,7 @@
         "packages/engine/src/social-input.vibe",
         "packages/engine/src/social-metrics.vibe",
         "packages/engine/src/social-network.vibe",
+        "packages/engine/src/social-plan.vibe",
         "packages/engine/src/social-recovery.vibe",
         "packages/engine/src/social-reels.vibe",
         "packages/engine/src/social-triage.vibe",
@@ -1035,7 +1046,7 @@
         "packages/engine/src/social.vibe"
       ],
       "status": "unverified",
-      "contractHash": "4b52838c3ad33b404484aab4e968897aec995d2997b269596429a8e286548373",
+      "contractHash": "c753e9f34ff74c16919f493cea02767ba1258c60901f5a976f8d029ba9a7b832",
       "notes": "Rehearse x, x-ads via marketing at /action/{channel}/{kind}. Use social for API simulations."
     },
     {
@@ -1077,6 +1088,7 @@
         "packages/engine/src/social-input.vibe",
         "packages/engine/src/social-metrics.vibe",
         "packages/engine/src/social-network.vibe",
+        "packages/engine/src/social-plan.vibe",
         "packages/engine/src/social-recovery.vibe",
         "packages/engine/src/social-reels.vibe",
         "packages/engine/src/social-triage.vibe",
@@ -1092,7 +1104,7 @@
         "packages/engine/src/inbound.vibe"
       ],
       "status": "unverified",
-      "contractHash": "107b948f14d26e32e04ef1c22bc0040078514c6a48e142620f5bbee7df154bf7",
+      "contractHash": "3af3818ef7949609c578ab36386681a7180c9ee45bb31e6c91dfc9815ecc0885",
       "notes": "Rehearse youtube via marketing at /action/{channel}/{kind}. Use social for API simulations. Use community for Instagram and YouTube comments."
     }
   ],

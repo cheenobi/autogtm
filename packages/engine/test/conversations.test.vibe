@@ -6,7 +6,9 @@ module t {
   import { join } from "node:path";
   import { Schema as S } from "effect";
   import { chromium } from "playwright";
-  import { beforeAll, expect, test } from "vitest";
+  import { beforeAll, expect, test, vi } from "vitest";
+  import { cycle } from "../src/cycle.vibe";
+  import { socialPlan } from "../src/social-plan.vibe";
   import { registerAsset } from "../src/assets.vibe";
   import { startCommunityEmulator, type CommunityPost } from "../src/community.vibe";
   import { conversations } from "../src/conversations.vibe";
@@ -116,7 +118,7 @@ module t {
           expect(api.inbox(parent).post.receipt).toBe(id);
         }
         const post = api.inbox(parent).post;
-        return { workspace, database, service, api, run, post, account, limits: product.limits, close };
+        return { workspace, database, service, social, api, run, post, account, limits: product.limits, close };
       } catch (error) {
         await close();
         throw error;
@@ -389,6 +391,41 @@ module t {
         expect(() => api.draft(draft(last, "repeat"))).toThrow("already answered");
         expect(service.replies()).toMatchObject([{ commentId: last.commentId, text: copy }]);
       } finally { await close(); }
+    });
+
+    // spec/engine/index.md, "Story: Work the operator agenda"
+    // spec/engine/index.md, "Plan independent metric and comment checks for published posts"
+    test.each(["youtube","instagram"] as const)("a partial %s comment cycle leaves an independent measurement plan", async channel => {
+      const { workspace, service, social, run, post, close } = await setup(channel);
+      try {
+        vi.stubEnv("SOCIAL_BASE_URL",social.origin);
+        vi.stubEnv("COMMUNITY_BASE_URL",service.origin);
+        service.seed(post,questions(channel,51));
+        run("advance",{milliseconds:3600000});
+        const before = workspace.store.verify();
+        const tables = workspace.tables(brief.id);
+        const view = socialPlan(tables,workspace.now(),workspace.store,brief.id,{campaign:"opening"});
+        if (!("plans" in view && view.plans?.measure && view.plans.comments)) throw new Error("Expected both social plans");
+        const { comments, measure } = view.plans;
+        expect(comments.input.plan.id).not.toBe(measure.input.plan.id);
+        expect(view.posts).toMatchObject([{postId:parent.postId,comments:"native",measure:true}]);
+        expect(workspace.store.verify()).toEqual(before);
+        const execute = async (input:object) => {
+          const review = await cycle(workspace,brief.id,input);
+          if (review.op !== "preview") throw new Error("Expected exact read preview");
+          return cycle(workspace,brief.id,{...input,preview:review.preview,reviewer:"curator"});
+        };
+        expect(await execute(comments.input)).toMatchObject({status:"review",progress:[{name:"comments",held:1}]});
+        expect(await execute(measure.input)).toMatchObject({status:"complete",progress:[{name:"measure",completed:1}]});
+        expect(socialPlan(tables,workspace.now(),workspace.store,brief.id,{campaign:"opening"})).toMatchObject({
+          posts:[{measure:false,metricHold:"wait-for-later-reading",comments:"native",commentHold:null}],
+        });
+        expect(tables.actions.get(parent.postId).state.attempts).toBe(1);
+        expect(service.replies()).toEqual([]);
+      } finally {
+        vi.unstubAllEnvs();
+        await close();
+      }
     });
 
     // spec/engine/index.md, "Bound a comment scan and recheck before replying"

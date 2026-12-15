@@ -1,7 +1,7 @@
 // spec/engine/index.md, "Story: Find open roles"
 module t {
   import { once } from "node:events";
-  import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+  import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
   import { createServer, get } from "node:http";
   import { tmpdir } from "node:os";
   import { join } from "node:path";
@@ -14,7 +14,9 @@ module t {
   import { day } from "../src/contacts.vibe";
   import { Workspace } from "../src/engine.vibe";
   import { jobWatch } from "../src/job-watch.vibe";
+  import { launchRun } from "../src/launch-run.vibe";
   import { marketSources } from "../src/market-run.vibe";
+  import { id as identifier } from "../src/records.vibe";
   import { inspectOpportunity, motionExamples } from "../src/vertical.vibe";
 
   export function register(__metaUrl: string) {
@@ -55,6 +57,15 @@ module t {
       return result;
     }
 
+    function pilot(productId: string, audienceId?: string) {
+      const file = join(dir,"resume.json");
+      if (audienceId) writeFileSync(file,JSON.stringify({op:"resume",audienceId}),{mode:0o600});
+      const state = launchRun(join(dir,"simulation.sqlite"),true,productId,audienceId ? "@"+file : undefined);
+      return S.decodeUnknownSync(S.Struct({research:S.JsonObject}))(state).research;
+    }
+    const inputId = (step: unknown) => S.decodeUnknownSync(S.Struct({input:S.Struct({id:identifier})}))(step).input.id;
+
+    // spec/engine/index.md, "Resume a reviewed pilot from its offer through campaign preparation"
     // spec/engine/index.md, "Start a market run with reviewed browser results"
     it("turns published employer links into a separate watch and selects a current opening without applying", async () => {
       const path = new URL("../../../examples/motions/board-discovery.json", __metaUrl);
@@ -95,8 +106,32 @@ module t {
       expect(w.tables(seeker).opportunities.list()).toEqual([]);
       expect(w.tables(seeker).contacts.list()).toEqual([]);
       expect(w.tables(seeker).actions.list()).toEqual([]);
+      const start = pilot(seeker);
+      expect(start).not.toHaveProperty("resume");
+      const detail = S.decodeUnknownSync(S.JsonObject)(start.input);
+      const browser = marketSources(w,seeker,{...detail,titles:search.titles});
+      if (browser.op !== "discover") throw new Error("Missing launch discovery");
+      const preview = marketSources(w,seeker,{...browser.next.input,results:[company]});
+      if (preview.op !== "preview") throw new Error("Missing watch preview");
+      const watch = marketSources(w,seeker,{...preview.next.input,reviewer:"operator"});
+      if (watch.op !== "boards") throw new Error("Missing launch watch");
+      expect(pilot(seeker)).toEqual(start);
+      await view(watch.next.input,seeker);
+      w.run(seeker,"advance",{milliseconds:day});
+      const control = createEmulatorControlClient(server.origin);
+      const prior = await control.state();
+      const saved = w.store.verify();
+      const recovered = pilot(seeker);
+      expect(recovered.resume).toEqual({command:"job-watch",productId:seeker,input:{op:"report",id:detail.id}});
+      expect(inputId(recovered)).not.toBe(detail.id);
+      expect(JSON.stringify(recovered)).not.toMatch(/Engineer|Example Studio|greenhouse|discovery|digest/u);
+      const link = S.decodeUnknownSync(S.JsonObject)(recovered.resume);
+      expect(await view(link.input,seeker)).toMatchObject({op:"report",revision:1,summary:{current:0,openings:0}});
+      expect(await control.state()).toEqual(prior);
+      expect(w.store.verify()).toEqual(saved);
     });
 
+    // spec/engine/index.md, "Resume a reviewed pilot from its offer through campaign preparation"
     // spec/engine/index.md, "Start a market run with reviewed browser results"
     // spec/engine/index.md, "Test several audience hypotheses for the same product"
     it("keeps a recruiting goal and its audience across scans without disclosing the brief or accepting a changed handoff", async () => {
@@ -152,6 +187,25 @@ module t {
       await expect(view(legacy, productId)).rejects.toThrow(/new watch ID/);
       expect(() => handoff(goals[1], "studios", "shared")).toThrow(/new watch ID/);
       expect(await view({ ...scan, id: "shared" }, productId)).not.toHaveProperty("discovery");
+      const occupied = inputId(pilot(productId,"teams"));
+      await view(handoff(goals[0],"studios",occupied),productId);
+      const separate = pilot(productId,"teams");
+      expect(separate).not.toHaveProperty("resume");
+      expect(inputId(separate)).not.toBe(occupied);
+      const current = handoff(goals[1],"teams",inputId(separate));
+      await view(current,productId);
+      const restored = pilot(productId,"teams");
+      expect(restored.resume).toEqual({command:"job-watch",productId,input:{op:"report",id:current.id}});
+      expect(restored).not.toHaveProperty("earlier");
+      expect(pilot(productId,"studios")).not.toHaveProperty("resume");
+      expect(inputId(restored)).not.toBe(current.id);
+      expect(() => handoff(goals[0],"teams",current.id)).toThrow(/new watch ID/);
+      expect(handoff(goals[0],"teams",inputId(restored)).discovery).toMatchObject({goalIndex:0,audienceId:"teams"});
+      const brief = w.tables(productId).products.get(productId).brief;
+      const edit = { brief:{...brief,description:"Review a new placement mandate."},reason:"Updated hiring focus" };
+      const { preview } = S.decodeUnknownSync(S.Struct({preview:identifier}))(w.run(productId,"brief-review",edit));
+      w.run(productId,"brief-review",{...edit,preview,reviewer:"agency-reviewer"});
+      expect(pilot(productId,"teams")).not.toHaveProperty("resume");
       expect(w.tables(productId).opportunities.list()).toEqual([]);
       expect(w.tables(productId).actions.list()).toEqual([]);
     }, 60_000);

@@ -10,7 +10,7 @@ module impl {
   import { pollMail } from "./correspondence.vibe";
   import { validResearchUrl, type Workspace } from "./engine.vibe";
   import { jobWatch } from "./job-watch.vibe";
-  import { fingerprint, parse, requireThat } from "./ledger.vibe";
+  import { fingerprint, parse, requireThat, type Ledger } from "./ledger.vibe";
   import { pressWatch } from "./press-watch.vibe";
   import { amount, id, label, type Tables } from "./records.vibe";
   import { trackPosts } from "./release-plan.vibe";
@@ -183,6 +183,14 @@ module impl {
     return prefix + (previous.length + 1);
   }
 
+  // spec/engine/index.md, "Plan independent metric and comment checks for published posts"
+  export function monitoringCycles(store:Ledger, productId:string) {
+    const existing = store.collection(productId,"cycle",receipt).list();
+    const now = Date.now();
+    return { free:!existing.some(item => item.status === "running" && item.leaseUntil > now),
+      used:new Set(existing.map(item => item.id)) };
+  }
+
   export async function cycle(w:Workspace, productId:string, input:unknown) {
     const data = parse(request,input);
     const runs = w.store.collection(productId,"cycle",receipt);
@@ -253,4 +261,4 @@ module impl {
   }
 }
 
-export { cycle, nextMarketCycle } from impl;
+export { cycle, monitoringCycles, nextMarketCycle } from impl;

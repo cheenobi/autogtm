@@ -2,7 +2,12 @@
 // spec/engine/index.md, "Story: Publish social posts"
 
 module t {
-  import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+  import { execFile } from "node:child_process";
+  import { createRequire } from "node:module";
+  import { fileURLToPath, pathToFileURL } from "node:url";
+  import { promisify } from "node:util";
+  import { Schema as S } from "effect";
+  import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
   import { tmpdir } from "node:os";
   import { join } from "node:path";
   import { expect, onTestFinished, test } from "vitest";
@@ -44,6 +49,57 @@ module t {
       }
       return {w,db,tables,run,invoke,select,preview};
     }
+
+    // spec/engine/index.md, "Story: Work the operator agenda"
+    // spec/engine/index.md, "Plan independent metric and comment checks for published posts"
+    test("social-plan reopens an exact publication, separates exports and refreshes metrics without sending", async () => {
+      const {w,db,tables,run,select,invoke,preview} = setup();
+      const cli = fileURLToPath(new URL("../src/main.vibe",baseUrl));
+      const loader = pathToFileURL(createRequire(baseUrl).resolve("vibelang/register")).href;
+      const execute = promisify(execFile);
+      const request = async (value?:unknown) => {
+        const path = db+".json";
+        if (value !== undefined) writeFileSync(path,JSON.stringify(value),{mode:0o600});
+        const result = await execute(process.execPath,["--import",loader,cli,"--db",db,"social-plan",productId,
+          ...(value === undefined ? [] : ["@"+path])],{env:{NODE_COMPILE_CACHE:db+".cache"}});
+        return S.decodeUnknownSync(S.JsonObject)(JSON.parse(result.stdout));
+      };
+      const item = select("week-one");
+      run("advance",{milliseconds:2000});
+      expect(await request()).toMatchObject({campaigns:[]});
+      await invoke(await preview({id:"first",productId,publish:[item]}));
+      run("advance",{milliseconds:3600000});
+      const prior = w.store.verify();
+      const index = await request();
+      expect(index).toMatchObject({campaigns:[{input:{campaign:"market"},posts:1}]});
+      const open = () => request({campaign:"market"});
+      const page = await open();
+      const measure = S.decodeUnknownSync(S.Struct({plans:S.Struct({measure:S.Struct({input:S.Struct({plan:S.JsonObject})})})}))(page)
+        .plans.measure.input.plan;
+      expect(page).toMatchObject({productId,simulated:true,providerReads:0,approvals:0,sends:0,total:1,next:null,
+        posts:[{postId:item.id,channel:"x",measure:true,comments:"export",ownerExport:{fingerprint:item.fingerprint}}],
+        plans:{comments:null}});
+      expect(measure).toMatchObject({productId,measure:{intent:"read-metrics",items:[{id:item.id,fingerprint:item.fingerprint}]}});
+      expect(JSON.stringify(page)).not.toMatch(/hidden market|studio-manager|field-notes[.]example|"receipt"|"providerId"|"reviewer"|"preview"/);
+      await expect(request({campaign:"market",after:"other"})).rejects.toThrow("cursor");
+      await expect(request({campaign:"market",reviewer})).rejects.toThrow("campaign");
+      expect(w.store.verify()).toEqual(prior);
+      const stale = {...measure,measure:{intent:"read-metrics",items:[{id:item.id,fingerprint:"changed"}]}};
+      await expect(invoke({plan:stale})).rejects.toThrow("changed");
+      expect(await invoke(await preview(measure))).toMatchObject({status:"complete",progress:[{name:"measure",completed:1}]});
+      expect(tables.samples.list().at(-1)).toMatchObject({actionId:item.id,views:83});
+      expect(await open()).toMatchObject({plans:{measure:null},posts:[
+        {sampleAgeMs:0,measure:false,metricHold:"wait-for-later-reading",comments:"export"},
+      ]});
+      run("advance",{milliseconds:1000});
+      const next = await open();
+      expect(next).toMatchObject({posts:[{sampleAgeMs:1000,measure:true,metricHold:null}]});
+      expect(next).not.toMatchObject({plans:{measure:{input:{plan:{id:measure.id}}}}});
+      run("pause",{reason:"Stop for review"});
+      expect(await open()).toMatchObject({active:false,plans:{measure:null,comments:null},
+        posts:[{held:"paused",comments:"hold",measure:false}]});
+      expect(tables.actions.get(item.id).state.attempts).toBe(1);
+    },90000);
 
     test("an exact cycle releases a due post once, survives a second operator and refreshes metrics without another send", async () => {
       const {db,tables,run,invoke,select,preview} = setup();

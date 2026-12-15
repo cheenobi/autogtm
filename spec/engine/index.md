@@ -1574,6 +1574,63 @@ pure def lawStoppedCycleCannotProceed(currentRevision: bool, held: bool, clean: 
   not(cycleCanContinue(false, currentRevision, held, clean))
 ```
 
+### Plan independent metric and comment checks for published posts
+
+Show the current product's published provider posts by campaign. Offer one
+private page of at most ten posts at a time. Keep the exact action identifiers
+and fingerprints. Omit erased actions, recipients, post text, provider identifiers
+and raw receipts. Reject a cursor when its ordered selection changes.
+
+Only an active product with the same healthy owner and a complete provider
+receipt may propose a check. Keep archived, changed, partial or attested
+receipts on hold. Show the last recorded sample age, leaving unseen counts
+unknown. Only propose a metric read if the clock can advance the prior
+sample. A same-time sample still permits an eligible comment check.
+A running cycle holds the next provider plan. Use a separate, unused
+cycle ID for each metrics or comment proposal. A partial comment page cannot
+consume a metrics cycle. Never offer live LinkedIn member analytics.
+
+Native comment plans cover eligible Instagram and YouTube publications only.
+For the other supported channels show the existing exact owner export selection.
+Neither a private nor a made-for-kids upload can enter a native comment plan.
+A proposal requests no reads, grants no approvals, publishes no content and
+cannot reply. Preview and review each cycle normally before it can run.
+
+```quint
+pure def monitorRoute(eligible: bool, free: bool, native: bool, restricted: bool, manual: bool): str =
+  if (not(eligible)) "hold"
+  else if (native) (if (free and not(restricted)) "native" else "hold")
+  else if (manual) "export"
+  else "hold"
+
+pure def monitorMetrics(eligible: bool, free: bool, simulated: bool, member: bool, advances: bool): bool =
+  eligible and free and advances and (simulated or not(member))
+
+pure def monitorBatch(count: int, distinct: int, unused: bool): bool =
+  count > 0 and count <= 10 and count == distinct and unused
+
+pure def lawMonitorHold(free: bool, native: bool, restricted: bool, manual: bool, sim: bool, member: bool): bool =
+  monitorRoute(false, free, native, restricted, manual) == "hold" and
+    not(monitorMetrics(false, free, sim, member, true))
+
+pure def lawMonitorNative(eligible: bool, free: bool, native: bool, restricted: bool, manual: bool): bool =
+  (monitorRoute(eligible, free, native, restricted, manual) == "native") implies
+    (eligible and free and native and not(restricted))
+
+pure def lawMonitorExport(eligible: bool, free: bool, native: bool, restricted: bool, manual: bool): bool =
+  (monitorRoute(eligible, free, native, restricted, manual) == "export") implies
+    (eligible and not(native) and manual)
+
+pure def lawMonitorPrivate(eligible: bool, free: bool): bool =
+  not(monitorMetrics(eligible, free, false, true, true))
+
+pure def lawMonitorFresh(eligible: bool, free: bool, sim: bool, member: bool): bool =
+  not(monitorMetrics(eligible, free, sim, member, false))
+
+pure def lawMonitorBound(count: int, distinct: int, unused: bool): bool =
+  monitorBatch(count, distinct, unused) implies (count >= 1 and count <= 10 and count == distinct and unused)
+```
+
 ## Story: Qualify companies and introductions
 
 > As a founder, I want to group buyers, partners, media and investors by

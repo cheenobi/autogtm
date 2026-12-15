@@ -8,6 +8,8 @@ import { companyScout, directoryDocument, suppressed } from "./company-scout.vib
 import { nextMarketCycle } from "./cycle.vibe";
 import { employerCapture, publicEmployerPage } from "./contacts.vibe";
 import { withSnapshot, type Workspace } from "./engine.vibe";
+import { record as watchRecord } from "./job-history.vibe";
+import { watchDiscovery } from "./job-watch.vibe";
 import { fingerprint, requireThat, type Ledger } from "./ledger.vibe";
 import { marketQuery, selectedMarketMap, type MarketReader } from "./market-map.vibe";
 import { browserRequest, browserSources } from "./market-sources.vibe";
@@ -55,8 +57,10 @@ function candidate(tables: Tables, company: MapResult["companies"][number], url:
   const hidden = state === "withheld";
   const page = hidden ? { state } : { name, domain, url, source, state, markets: has("market"), terms: has("term") };
   const search = state === "eligible" && source && apolloSearch ? { domain, seal, capture: source.capture, apolloSearch } : null;
-  const retryable = direct && row?.origin === "page" && source?.status === "unavailable" &&
-    (row.error === "Could not retrieve this page over public HTTPS." || /^Page unavailable \(HTTP (?:408|429|5\d\d)\)\.$/u.test(row.error ?? ""));
+  const lookupOnly = row?.requestedUrl === url && row.url === url && row.finalUrl === null && !row.redirectedFrom && !row.supersededBy;
+  const retryable = row?.origin === "page" && source?.status === "unavailable" &&
+    (((direct || lookupOnly) && row.error === "Could not retrieve this page over public HTTPS.") ||
+      (direct && /^Page unavailable \(HTTP (?:408|429|5\d\d)\)\.$/u.test(row.error ?? "")));
   const pending = state === "missing" || (state === "refresh" && (source?.status === "stale" || source?.status === "unverified" || retryable));
   return { page, seal, search, request: pending ? url : null };
 }
@@ -176,10 +180,58 @@ export async function matchShortlist(w: Workspace, productId: string, value: unk
   });
 }
 
+function reviewPacket({ productId, id }: Run) {
+  return { command: "market-run", productId, input: { op: "review", productId, id } };
+}
+
+type Product = ReturnType<Tables["products"]["get"]>;
+
+// spec/engine/index.md, "Story: Find open roles"
+// spec/engine/index.md, "Start a market run with reviewed browser results"
+function pilotWatch(w: Workspace, { brief }: Product, key: string, audienceId?: string) {
+  const productId = brief.id;
+  const row = w.store.collection(productId, "job-watch", watchRecord).find(key);
+  const binding = row?.discovery;
+  const current = row && row.id === key && binding && binding.audienceId === audienceId &&
+    row.brief === fingerprint(brief) && brief.goals[binding.goalIndex] &&
+    fingerprint(binding) === fingerprint(watchDiscovery(w, productId, key, row.selection, binding.goalIndex, audienceId));
+  const resume = current ? { command: "job-watch", productId, input: { op: "report", id: key } } : undefined;
+  return { used: !!row, resume };
+}
+
+// spec/engine/index.md, "Resume a reviewed pilot from its offer through campaign preparation"
+export function pilotSearch(w: Workspace, product: Product, first: string, audienceId?: string) {
+  const { brief: { id: productId, motion }, version } = product;
+  const boards = motion === "job" || motion === "recruit";
+  const runs = w.store.collection(productId, "market-run", run);
+  function inspect(key: string) {
+    if (boards) return pilotWatch(w, product, key, audienceId);
+    const row = runs.find(key);
+    const resume = row && row.id === key && row.productId === productId && row.version === version &&
+      row.query.audienceId === audienceId && "kind" in row.source ? reviewPacket(row) : undefined;
+    return { used: !!row, resume };
+  }
+  const kit = /^aud-([a-f0-9]{12})$/u.exec(audienceId ?? "");
+  const fallback = kit && "search-" + kit[1];
+  const original = fallback && fallback !== first ? inspect(fallback).resume : undefined;
+  const choices = original ? [original] : [];
+  let search = first;
+  let current = inspect(search);
+  for (let index = 2; current.used; index++) {
+    if (current.resume) choices.push(current.resume);
+    search = first + "-" + String(index);
+    current = inspect(search);
+  }
+  const [resume, ...earlier] = choices.map(item => ({
+    item, order: w.store.firstEvent(productId, item.command, item.input.id),
+  })).sort((a, b) => b.order - a.order).slice(0, 5).map(row => row.item);
+  return { search, boards, ...(resume ? { resume } : {}), ...(earlier.length ? { earlier } : {}) };
+}
+
 function proposals(w: Workspace, data: Run, rows: Candidate[]) {
   const urls = rows.flatMap(row => row.request ?? []).filter(url => !/\.(?:example|test)$/u.test(new URL(url).hostname));
-  const { productId, id } = data;
-  const resume = { command: "market-run", productId, input: { op: "review", productId, id } };
+  const { productId } = data;
+  const resume = reviewPacket(data);
   if (!urls.length) return { cycle: null, resume };
   const key = fingerprint([data.selection, urls, rows.filter(row => row.request).map(row => row.seal)]);
   const plan = { id: nextMarketCycle(w, productId, key), productId, pages: { intent: "public-read", urls } };

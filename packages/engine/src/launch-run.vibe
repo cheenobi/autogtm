@@ -13,6 +13,7 @@ module impl {
   import { withSnapshot, Workspace } from "./engine.vibe";
   import { launchKit } from "./launch-kit.vibe";
   import { fingerprint, requireThat } from "./ledger.vibe";
+  import { pilotSearch } from "./market-run.vibe";
   import { privateJson } from "./private-input.vibe";
   import { id, label, type Experiment, type Tables } from "./records.vibe";
   import { outreachTemplate } from "./strategy.vibe";
@@ -57,7 +58,9 @@ module impl {
     return { run, selected };
   }
 
-  function research(product: Product, selected?: Experiment) {
+  // spec/engine/index.md, "Resume a reviewed market shortlist without making requests"
+  // spec/engine/index.md, "Story: Find open roles"
+  function research(w: Workspace, product: Product, selected?: Experiment) {
     const { brief } = product;
     const { id:productId, markets, goals, motion } = brief;
     if (brief.target) return { command:"plays", requires:["target"] };
@@ -67,11 +70,12 @@ module impl {
       command:"investor-scout", product:productId, input:{ op:"discover", productId, briefRevision:product.revision ?? 0, ...goal },
       requires:[...chooseGoal, "round"], fields:["targetUsd","checkUsd","stage","sectors","geographies"],
     };
-    const search = "search-" + fingerprint([brief,selected?.id,product.revision ?? 0]).slice(0,12);
-    return { command:"market-run", product:productId,
+    const first = "search-" + fingerprint([brief,selected?.id,product.revision ?? 0]).slice(0,12);
+    const { search, boards, ...saved } = pilotSearch(w,product,first,selected?.id);
+    return { command:"market-run", product:productId, ...saved,
       input:{ op:"discover", productId, id:search, ...goal, ...(markets.length === 1 ? {market:markets[0]} : {}),
         ...(selected ? {audienceId:selected.id} : {}) },
-      requires:["titles", ...(motion === "job" || motion === "recruit" ? [] : ["matchTerms"]),
+      requires:["titles", ...(boards ? [] : ["matchTerms"]),
         ...(markets.length === 1 ? [] : ["market"]), ...chooseGoal] };
   }
 
@@ -98,7 +102,7 @@ module impl {
           { hold:"No direct drafts fit a zero send limit. Review settings, sender capacity and permissions separately." } : {}) },
       work:{ total:tasks.length, ready:tasks.filter(task => task.status === "ready").length, available,
         blocked:options("blocked"), leased:tasks.filter(task => task.status === "leased").length },
-      ...(next ? { research:research(product,selected) } : {}),
+      ...(next ? { research:research(w,product,selected) } : {}),
       ...(next && !holds && claims.length ? { claim:{ op:"claim", run, workers:claims } } : {}),
       guidance:"Inspect safety holds and receipts first. Choose only the assignments you want. Keep run files and lease tokens private. Save only the requested report. Confirm permission and inspect each packet before drafting.",
     };

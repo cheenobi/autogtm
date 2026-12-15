@@ -30,8 +30,63 @@ module t {
       next: S.Struct({ claim: S.Struct({ command: S.Literal("claim"), product: id, input: S.Struct({ agent: id, audienceId: id, taskId: id }) }) }),
     }));
 
+    const company = {name:"Fictional Market",url:"https://example.org/about"};
+    const terms = {titles:["Director"],matchTerms:["guided walks"]};
+    const discovery = S.decodeUnknownSync(S.Struct({research:S.Struct({input:S.JsonObject})}));
+
+    function selectCompany(w: Workspace, productId: string, input: object) {
+      const packet = marketSources(w,productId,{...input,...terms});
+      if (packet.op !== "discover") throw new Error("Missing browser request");
+      const review = marketSources(w,productId,{...packet.next.input,results:[company]});
+      if (review.op !== "preview") throw new Error("Missing selection review");
+      const saved = marketSources(w,productId,{...review.next.input,reviewer:"operator"});
+      if (saved.op !== "companies") throw new Error("Missing market selection");
+      return saved.next.resume;
+    }
+
+    async function recover(w: Workspace, kit: unknown, command: (name:string,value?:unknown) => Promise<unknown>) {
+      const next = S.decodeUnknownSync(S.Struct({next:S.Struct({input:S.JsonObject})}));
+      await command("advance",{milliseconds:1});
+      const initial = await command("launch-run");
+      expect(initial).not.toHaveProperty("research.resume");
+      const search = discovery(initial).research.input;
+      const packet = next(await command("market-run",{...search,...terms}));
+      const review = next(await command("market-run",{...packet.next.input,results:[company]}));
+      const approved = {...review.next.input,reviewer:"market-reviewer"};
+      const saved = S.decodeUnknownSync(S.Struct({next:S.Struct({resume:S.JsonObject,cycle:S.JsonObject})}))(
+        await command("market-run",approved));
+      expect(saved.next.cycle).toMatchObject({command:"cycle",realPublicReads:true,input:{plan:{pages:{urls:[company.url]}}}});
+      await command("advance",{milliseconds:86_400_000});
+      const before = w.store.verify();
+      await expect(command("market-run",approved)).rejects.toMatchObject({code:1,stdout:"",
+        stderr:expect.stringContaining("Review an exact, current source selection")});
+      const resumed = await command("launch-run");
+      const {research} = S.decodeUnknownSync(S.Struct({research:S.Struct({
+        input:S.JsonObject,resume:S.Struct({command:id,productId:id,input:S.JsonObject}),
+      })}))(resumed);
+      expect(research.resume).toEqual(saved.next.resume);
+      expect(research.input.id).not.toBe(search.id);
+      expect(JSON.stringify(resumed)).not.toMatch(/guided walks|Director|market-reviewer|Fictional Market|example\.org/u);
+      const check = await command(research.resume.command,research.resume.input);
+      expect(check).toMatchObject({id:search.id,companies:[{state:"missing"}],shortlist:[],outreachPermission:false,
+        matchCredits:0,next:{...saved.next,save:null}});
+      expect(await command("market-run",{...research.input,...terms})).toMatchObject({op:"discover",kind:"companies"});
+      expect(w.store.verify()).toEqual(before);
+      const original = S.decodeUnknownSync(S.Struct({
+        next:S.Struct({discovery:S.Struct({product:id,input:S.JsonObject})}),
+      }))(kit).next.discovery;
+      const latest = selectCompany(w,original.product,original.input);
+      const checkpoint = w.store.verify();
+      const both = await command("launch-run");
+      expect(both).toMatchObject({research:{resume:latest,earlier:[saved.next.resume],input:research.input}});
+      expect(await command(latest.command,latest.input)).toMatchObject({id:original.input.id,next:{resume:latest}});
+      expect(w.store.verify()).toEqual(checkpoint);
+    }
+
     // spec/engine/index.md, "Story: Coordinate parallel agents"
     // spec/engine/index.md, "Resume a reviewed pilot from its offer through campaign preparation"
+    // spec/engine/index.md, "Start a market run with reviewed browser results"
+    // spec/engine/index.md, "Resume a reviewed market shortlist without making requests"
     test("starts only the reviewed offer and resumes one worker with fresh evidence in a new CLI process", async () => {
       const dir = mkdtempSync(join(tmpdir(), "pilot-"));
       const db = join(dir,"demo.sqlite");
@@ -41,8 +96,8 @@ module t {
         writeFileSync(join(dir,name),JSON.stringify(data),{mode:0o600});
         return "@"+name;
       };
-      const run = (first:string,value?:unknown,path=db) => execute(process.execPath,
-        ["--import",__vibeReg,cli,"--db",path,"launch-run",first,...(value === undefined ? [] : [save("step.json",value)])],
+      const run = (first:string,value?:unknown,path=db,command="launch-run") => execute(process.execPath,
+        ["--import",__vibeReg,cli,"--db",path,command,first,...(value === undefined ? [] : [save("step.json",value)])],
         {cwd:dir,env:{NODE_COMPILE_CACHE:join(dir,"modules")}});
       const data = async (first:string,value?:unknown) => S.decodeUnknownSync(S.JsonObject)(JSON.parse((await run(first,value)).stdout));
       const failure = {code:1,stdout:""};
@@ -88,6 +143,9 @@ module t {
         try {
           const tables = workspace.tables(product);
           expect(tables.tasks.list()).toHaveLength(2);
+          await recover(workspace,result.kit,async (name,value) => S.decodeUnknownSync(S.JsonObject)(
+            JSON.parse((await run(product,value,db,name)).stdout)));
+          expect(tables.research.list()).toEqual([]);
           expect(tables.actions.list()).toEqual([]);
           expect(tables.contacts.list()).toEqual([]);
           expect(tables.accounts.list()).toEqual([]);
@@ -99,6 +157,7 @@ module t {
     // spec/engine/index.md, "Story: Coordinate parallel agents"
     // spec/engine/index.md, "Resume a reviewed pilot from its offer through campaign preparation"
     // spec/engine/index.md, "Test several audience hypotheses for the same product"
+    // spec/engine/index.md, "Start a market run with reviewed browser results"
     test("respects the pilot revision, audience, mode and the last two turns of a parallel handoff", () => {
       const dir = mkdtempSync(join(tmpdir(),"two-pilots-"));
       const db = join(dir,"demo.sqlite");
@@ -120,11 +179,30 @@ module t {
         const {product} = w.create({brief:info,limits:{...ref.create.limits,turns:4}});
         expect(launchRun(db,true,key)).toMatchObject({op:"choose",choices:[{campaign:pilot.campaign},{campaign:other.campaign}]});
         expect(() => perform(resume,true)).toThrow("mix simulated and live");
+        const source = ref.next.discovery;
+        if (!source) throw new Error("Missing launch kit discovery");
+        const saved = selectCompany(w,key,source.input);
+        expect(perform(resume)).toMatchObject({research:{resume:saved}});
+        const second = {op:"resume",audienceId:other.id};
+        const occupied = discovery(perform(second)).research.input;
+        selectCompany(w,key,{...occupied,audienceId:pilot.id});
+        const separate = perform(second);
+        expect(separate).not.toHaveProperty("research.resume");
+        const available = discovery(separate).research.input;
+        expect(available.id).not.toEqual(occupied.id);
+        const own = selectCompany(w,key,available);
+        expect(perform(second)).toMatchObject({research:{resume:own}});
+        expect(perform(resume)).toMatchObject({research:{resume:saved}});
+        const recent = Array.from({length:5},() => selectCompany(w,key,discovery(perform(resume)).research.input)).reverse();
+        expect(perform(resume)).toMatchObject({research:{resume:recent[0],earlier:recent.slice(1)}});
+        expect(perform(second)).not.toHaveProperty("research.earlier");
         const stale = claim(perform(resume)).claim;
         const edit = {brief:{...info,description:"A revised walk for independent venues."},reason:"Clarify the offer"};
         const prior = S.decodeUnknownSync(S.Struct({preview:id}))(w.run(key,"brief-review",edit));
         w.run(key,"brief-review",{...edit,preview:prior.preview,reviewer:"pilot-owner"});
         expect(() => perform(stale)).toThrow("current revision");
+        expect(perform(resume)).not.toHaveProperty("research.resume");
+        expect(perform(resume)).not.toHaveProperty("research.earlier");
         const assignment = claim(perform(resume)).claim;
         const foreign = claim(perform({op:"resume",audienceId:other.id})).claim;
         expect(() => perform({...assignment,workers:foreign.workers})).toThrow("task from this pilot");
@@ -141,6 +219,7 @@ module t {
           expect(response).toMatchObject({lease:null,result:{status:"ready"}});
           if (pause) {
             expect(perform(resume)).not.toHaveProperty("claim");
+            expect(perform(resume)).not.toHaveProperty("research");
             expect(() => perform(foreign)).toThrow("safety and receipt");
             w.run(key,"resume",{reason:"Receipt checked"});
           }
