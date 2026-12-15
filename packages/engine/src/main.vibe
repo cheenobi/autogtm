@@ -43,6 +43,7 @@ module impl {
     "  creative JSON --out card.png   video-create @examples/video/launch.json --out launch.ecproj",
     '  twins [{"sites":["linkedin","gmail"],"run":"pilot","browse":true}]',
     "  launch-kit @examples/launch/kit.json   Preview one campaign and its local agent queue",
+    "  launch-run @offer.json [@start.json]   launch-run PRODUCT [@step.json]   Resume private local work",
     "  demo-job --out .autogtm   Rehearse a private job search with three mock boards and an editable practice draft",
     "  demo-launch --out .autogtm   demo-motions --out .autogtm   demo-video --out .autogtm",
     "  video-mix @examples/video/mix.json --out .autogtm/mix.mp4",
@@ -93,6 +94,7 @@ module impl {
     "  market-map PRODUCT @examples/launch/market-map.json   video-report PRODUCT   press-watch PRODUCT @examples/launch/press-feed.json",
     "  tools PRODUCT [REVIEW_ID]   tools-http PRODUCT @SETTINGS   chat-review PRODUCT @SELECTION",
     "  assistant-offer   assistant-offers   assistant-withdraw   plan   replan   brief-review   brief-history   research   research-history   research-review   visibility   claim   report   work   attest   campaign-preview   campaign-draft   distribution",
+    "  social-plan PRODUCT [@selection.json]   Prepare separate post metric and comment checks",
     "  social-triage PRODUCT [@file]    search-performance PRODUCT [JSON]",
     "  contact-review PRODUCT @review.json   Review employer, fit, audience or permission separately",
     "  suppression-import PRODUCT @private.json    Preview prior opt-outs across this workspace. Use the same private file for approval.",
@@ -191,6 +193,12 @@ module impl {
           sites: S.optionalKey(S.Array(S.NonEmptyString)), run: S.optionalKey(S.NonEmptyString), browse: S.optionalKey(S.Boolean),
         }), first === undefined ? {} : json(first)));
       // spec/engine/index.md, "Story: Plan a launch"
+      // spec/engine/index.md, "Resume a reviewed pilot from its offer through campaign preparation"
+      case "launch-run": {
+        requireThat(first && out === undefined && db !== ":memory:", "Use launch-run @offer.json [@start.json] or launch-run PRODUCT [@step.json] without --out");
+        const { launchRun } = await import("./launch-run.vibe");
+        return launchRun(db ?? (live ? ".autogtm/live.sqlite" : ".autogtm/simulation.sqlite"), !live, first, second);
+      }
       case "launch-kit": {
         requireThat(!live && db === undefined && out === undefined && positionals.length === 2,
           "Use launch-kit JSON, @file or stdin without --live, --db or --out");
@@ -297,6 +305,18 @@ module impl {
       case "employer-evidence": case "shortlist-match":
         return employerCommand(command, first, second, db, out, !!live);
       // spec/engine/index.md, "Story: Measure acquisition"
+      // spec/engine/index.md, "Plan independent metric and comment checks for published posts"
+      case "social-plan": {
+        const path = db ?? (live ? ".autogtm/live.sqlite" : ".autogtm/simulation.sqlite");
+        requireThat(existsSync(path) && out === undefined && (second === undefined || (second.startsWith("@") && second.length > 1)),
+          "Use social-plan PRODUCT with an optional @private.json on an existing ledger without --out");
+        const productId = parse(id,first);
+        const { withSnapshot } = await import("./engine.vibe");
+        const { privateJson } = await import("./private-input.vibe");
+        const { socialPlan } = await import("./social-plan.vibe");
+        const input = second === undefined ? undefined : privateJson(second.slice(1),16384,"Use an owner-only selection file of at most 16 KiB");
+        return withSnapshot(path,!live,productId,(tables,at,store) => socialPlan(tables,at,store,productId,input));
+      }
       // spec/engine/index.md, "Compare session exports with tagged campaign links"
       case "campaign-links": {
         const path = db ?? (live ? ".autogtm/live.sqlite" : ".autogtm/simulation.sqlite");

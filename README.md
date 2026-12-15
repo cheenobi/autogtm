@@ -5,7 +5,7 @@ autogtm is an automatic go-to-market (GTM) engine built with [Vibestack](https:/
 Start with the [product overview](spec/index.md), the [campaign rules](spec/engine/index.md) and the [Vibestack documentation](https://vibestack.fun/docs). The workspace opens on the portfolio. Choose a product to inspect its dashboard and return to the overview.
 
 
-Run `pnpm dev` and open [the interactive walkthrough](http://localhost:5173/engine.html#goals) on the app's local port, or download [the standalone HTML](docs/autogtm-engine.html) to read offline.
+Run `pnpm dev` and open [the interactive walkthrough](http://localhost:5173/engine.html#goals) on the app's local port, or read the [standalone HTML](docs/autogtm-engine.html) or [PDF](docs/autogtm-engine.pdf) offline.
 
 ## Start with a goal
 
@@ -24,6 +24,32 @@ AutoGTM runs from the command line. Pick one goal per product brief, then give a
 The demos use fictional contacts and simulated receipts. None requires a provider token. The live capability matrix, supported workflows, known gaps and external account requirements are below.
 
 Use `pnpm -s gtm --db .autogtm/simulation.sqlite portfolio --out workspace.html` on an existing workspace to see which product needs attention first. Each product name opens its [campaign dashboard](prototype/campaign.html), written beside it as `PRODUCT.html`. To inspect only selected products, pass `portfolio '{"products":["field-notes","alpha-phone"]}'` with IDs from the **same** ledger. Omit `--out` for JSON. The [offline dashboard](prototype/portfolio.html) separates measured spend, budget exposure, sales, capital commitments and receipts. Rates use each product’s own recipients. Follow `agenda PRODUCT` on the same ledger for private details.
+
+### Try a brief for your goal
+
+Each starting file describes a fictional offer. After [setting up the checkout](#run-a-launch),
+preview one from the repository root. The preview needs no account or database.
+
+```sh
+pnpm -s gtm launch-kit @examples/launch/pilots/job.json
+```
+
+| Starting brief | First question | Add to the discovery input |
+| --- | --- | --- |
+| [Find work](examples/launch/pilots/job.json) | Which open role asks for a work sample like mine? | `titles` such as Technical Writer or Documentation Engineer |
+| [Recruit](examples/launch/pilots/recruit.json) | Which openings warrant a conversation about a search mandate? | `titles` such as Data Researcher or Research Scientist |
+| [Sell a product](examples/launch/pilots/product.json) | Which Brooklyn markets could host an audio walk? | `titles` such as Market Manager and `matchTerms` such as market |
+| [Sell GPU capacity](examples/launch/pilots/gpu.json) | Which rendering teams could evaluate reserved capacity? | `titles` such as Head of Infrastructure and `matchTerms` including rendering and GPU |
+| [Raise a round](examples/launch/pilots/fundraise.json) | Which funds publish a compatible thesis and check size? | A [round object](examples/motions/investor-scout.json) with stage, sector, geography, target and check size |
+
+To work on your own campaign, copy **one** file into a private directory.
+Set its permissions to `600`, give it a fresh ID and replace the sample details.
+Never put credentials, private correspondence or a contact list in the offer.
+Follow [the pilot steps](#start-and-resume-a-pilot-with-local-agents). Once
+you resume, take `research.input` and add the indicated fields. Use arrays
+of strings for `titles` and `matchTerms`. Save that input privately and
+use the command in `research.command`. This step only prepares search
+queries. Website reads, outreach and purchases require separate decisions.
 
 ### Use AutoGTM from Codex or Claude
 
@@ -76,6 +102,15 @@ pnpm -s qa:handoff '{"sites":["linkedin","gmail","craigslist"],"run":"pilot","br
 
 Give a browser agent a returned `url` and the corresponding `tasks[].prompt`. Use a distinct run name for each agent. AutoGTM keeps Craigslist research-only even in rehearsal. Its separate `readOnly` prompt supports reading and search without a publishing task. With `browse`, AutoGTM opens Chromium on a separate run, searches each selected site by its visible controls, checks the result against that site's API and resets the check. The named run stays available. This command rejects live mode, ledger paths and file outputs. No campaign data, real credentials, provider calls or LLM are needed.
 
+To run the shared browser tasks through AutoGTM with the catalogue open, use either of these commands on the box. With remote shims, prefix a command with `vsr` so the mode is set in the box.
+
+```sh
+env VIBESTACK_TWINS_PRACTICE=read-only pnpm -s qa:handoff '{"run":"pilot","browse":true}'
+env VIBESTACK_TWINS_PRACTICE=approve-local pnpm -s qa:handoff '{"run":"pilot","browse":true}'
+```
+
+Each command reads the attached catalogue, starts a fresh simulator, completes the tasks and clears its data. Both modes keep `pilot` unchanged. `read-only` stops after sign-in, the fictional challenge and search. `approve-local` allows one specific simulated action for each eligible site, such as a reply, comment or checkout. Craigslist stays read-only. Inspect `practice.results[]` for the actions, approvals and completion status. The [full check](#run-the-launch-plan-without-provider-credits) runs both modes on all 17 sites.
+
 ### Rehearse a sale from a sourced company list
 
 Run `pnpm -s gtm demo-launch`. It creates a fresh simulation database and dashboard. Follow the [fictional Bench Notes brief](examples/launch/demo-launch.json) through a local Chromium review of two workshop pages. Orbit Tools meets both selection terms. Pine Labs stays on hold. The Apollo emulator returns a masked founder and verifies a business address. The contact stays research-only until the operator reviews separate consent for one campaign.
@@ -104,6 +139,27 @@ Run `pnpm -s gtm launch-kit @examples/launch/kit.json` to preview a first campai
 Check the offer carefully. It becomes your supplied description. Review the proposed question, success metric and both channel lists before creating the campaign. Copy only the reviewed `create` object into a private file, then run `pnpm -s gtm create @reviewed.json`. Use the resulting product ID with `plan` and `agenda`. The preview's `next.claim` describes an optional first local assignment. No assignment is claimed automatically. The proposed limits allow manual task turns and disable sends, paid work, provider credits, community reads and external agent billing.
 
 New kits use a stable audience ID such as `aud-19056bbbbc21`. Use `crmSelection.segment` and `crmSelection.campaign` for that kit. For an existing product, read `audiences PRODUCT` and `plan PRODUCT` from its ledger. Keep its original segment and task IDs, including `pilot` and `pilot.prepare-email`.
+
+### Start and resume a pilot with local agents
+
+For a new product, copy [the short offer](examples/launch/kit.json) into a private directory and describe the real offer, market, audience and goal. Use `chmod 600` for JSON inputs. Keep private output outside source control. Start in a simulation.
+
+```sh
+pnpm -s gtm launch-run @offer.json
+pnpm -s gtm launch-run @offer.json @start.json
+pnpm -s gtm launch-run PRODUCT
+pnpm -s gtm launch-run PRODUCT @step.json
+```
+
+1. Read the proposed brief, limits, channels, exclusions and queue. The first command does not create a database. If satisfied, save only the returned `start` object as `start.json` and set `reviewed` to true. Use the same offer and ledger in the second command. Creation never enables spending or sends. Use the returned product ID for PRODUCT.
+2. Resume after any interruption. Use the same ledger, mode and product. For an existing multi-audience product choose one returned `choices[].input`. Review `attention` for safety and receipt work first. The research instruction names the fields to add for discovery. It makes no request. A kit's zero send limit also blocks direct drafts. Keep that limit until the owner has chosen an account, reviewed capacity and separately authorized a change.
+3. For manual agent work, save the returned `claim` as a step. Keep only the assignments you want, up to four. Give each agent a distinct ID. Run the last command. Either all the requested leases succeed or none does. Each costs a local task turn. The CLI starts no model. Share only the corresponding `assignment` with each authorized worker. Review the prompt for private data before sharing.
+4. Store the matching `submit` locally, add the worker's `report` to it, and run the last command again. With explicit `takeNext: true`, the same worker can take one more available assignment on the same pilot after a ready report when there are no safety or receipt items. Inspect `lease`. A null lease consumes no additional turn. When blocked, correct the evidence before deliberately reclaiming that task. Use a fresh resume after revising the brief.
+5. After research, qualification, sender setup and permission review, supply `{"op":"preview","run":RUN,"accountId":"SENDER","contactId":"CONTACT","subject":"Reviewed subject"}`, replacing RUN with the returned object. For an unscoped brief add a `campaign` ID. A prepared template for that channel is required. The preview selects only that person. Review the packet and evidence, save `afterReview` as the next private step and change `reviewed` to true to create exactly one local draft. The command refuses a stale preview. Each approval and release is separate.
+
+`launch-run` can also resume an existing live ledger with `--live` and its operator key. A run is scoped to the current ledger path, product revision, mode and audience. Keep its inputs, prompts, lease tokens, recipient preview and reports private. No run step can approve a draft, authorize delivery, buy an ad, spend a provider credit or change a contact's permission.
+
+After confirming companies or scanning reviewed employer boards, reopen the pilot with `pnpm -s gtm launch-run PRODUCT` in the same ledger, mode and audience. The newest saved selection appears in `research.resume`. Up to four older selections appear in `research.earlier`, newest first. Save only the chosen packet’s `input` as a private `review.json` and use its `command`. For product or GPU sales run `pnpm -s gtm market-run PRODUCT @review.json`. For job search or recruiting run `pnpm -s gtm job-watch PRODUCT @review.json` to view the existing report. Neither command fetches pages or rescans a board. Check freshness and approve any new reads separately. Use `research.input` for a fresh discovery. Keep your own review or report inputs for custom IDs and older selections.
 
 ### From a product brief to one delivery
 
@@ -816,6 +872,34 @@ Use `video-insights PRODUCT` to list eligible publications. Map one private crea
 
 Use `video-report PRODUCT` with optional `asset`, `channel` or `campaign` filters. Compare actual reviewed digests across publications. The report preserves signed changes, unknown metrics, corrected totals, costs and attributable revenue after refunds. It compares rates only for matching contexts with sufficient known denominators. A high observed rate alone cannot prove the edit caused an improvement.
 
+### Plan a campaign check
+
+Run `pnpm -s gtm social-plan PRODUCT` on an existing ledger. Pick a campaign
+from the list. Save only the returned `input`, for example
+`{"campaign":"market"}`, in an owner-only file. Run
+`pnpm -s gtm social-plan PRODUCT @selection.json`. Repeat with `next` for
+the next ten posts. If the list has changed, start with the campaign again.
+The planner uses stored data and makes no requests.
+
+Review the post IDs, sample ages in milliseconds, and any holds. A missing
+age means there is no usable reading. If the clock still matches the last
+sample, wait for the next reading or use `advance` in a simulation. Comment
+checks remain independent. For each proposed check, put the
+corresponding `plans.measure.input` or `plans.comments.input` in a private
+file and preview it with `pnpm -s gtm cycle PRODUCT @check.json`. Review
+and run [one cycle at a time](#run-a-reviewed-cycle). These reads may use
+real accounts and their quotas in live mode. In rehearsal use the original
+services, including the community service for native comment reads.
+
+A partial Instagram or YouTube scan leaves the separate metric proposal
+available. Resolve the incomplete inbox before preparing any reply. For
+`comments: "export"` use the returned `ownerExport` as the exact
+[owner export selection](#review-a-comment-export). Review LinkedIn member
+analytics on LinkedIn in live mode. A check cannot publish, reply or change
+a post. Reopen the plan after a cycle. Check `video-report PRODUCT` before
+choosing another edit and use a separate [entry report](#compare-inquiries-and-outcomes-by-entry-placement)
+to compare site outcomes.
+
 ### Review a comment export
 
 Use `social-triage PRODUCT` for eligible confirmed posts. For [private owner exports](resources/social/triage.json) from X, TikTok, Facebook, Threads, LinkedIn, Mastodon, Bluesky or Pinterest, pass the exact selection in `social-triage PRODUCT @private.json`. Preview the batch and confirm the scope, counts and digest before committing. Review edits and refusals before replying on the original service. Record a reply or dismissal with its own evidence. Link an existing profile only after checking the author separately. This queue creates no outbound requests or contacts.
@@ -1175,6 +1259,8 @@ supplied observations and cannot attest the physical identity of a device.
 | lab | LAB_BASE_URL | 47850 |
 
 Run `node emulators/contract-check.mjs` to exercise the [local service contracts](emulators/contracts.json) against isolated instances. A managed service keeps synthetic state in memory until stopped. The CLI can create disposable services for single calls. Local journeys prove behavior against these contracts. They cannot establish live API parity, actual inbox placement, ranking, auction results or customer demand. See the [emulator review](emulators/research.json).
+
+Run `node emulators/mastodon-compat.mjs` offline to replay the pinned counters in `emulators/.shared/emulators/gtm/fixtures/mastodon-receipt.json` from one [public organizational status](https://mastodon.social/api/v1/statuses/117762358651459689). It checks the real metric reader against a local projection, rejects a different owner, post or invalid counter, then publishes and reads a fictional post solely on the local emulator. `node emulators/mastodon-compat.mjs --public` makes one anonymous GET to that fixed URL without following redirects. It prints a candidate receipt only after the checks pass. Review the one-line JSON in the shared repository before updating its receipt. Pin the reviewed revision with `pnpm qa:sync pin <commit>` and run the offline command again. This checks three public counters. It establishes no account access, publication or service verification.
 
 Run `node --import vibelang/register emulators/board-parity.mjs` to replay the saved anonymous job listing response shapes. The default replay reads `emulators/.shared/emulators/gtm/fixtures/captures/`. Only the explicit `--capture-public` option requests new public responses. Add `greenhouse`, `lever` or `ashbyhq` after that option for a single provider. Only matching shapes are saved in `.cache/gtm/captures/` for review. Pinned fixtures stay unchanged. See `emulators/.shared/emulators/gtm/fixtures/board-evidence.json` for route details and limitations. The fixtures contain fictional jobs. Run `node emulators/verify-boards.mjs` from a pnpm environment to update the three Vibestack verification records against the stored captures. This replays the exact local paths without new provider traffic. Use the capture time to date the observation. A matching response structure says nothing about successful applications, authenticated access or missing roles.
 

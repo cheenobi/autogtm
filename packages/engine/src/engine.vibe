@@ -72,12 +72,19 @@ module impl {
     static readonly withResearchBrowser = withResearchBrowser;
     readonly researchBrowser?: ResearchBrowser;
 
-    constructor(path: string, simulated = true, researchBrowser?: ResearchBrowser) {
+    // spec/engine/index.md, "Resume a reviewed pilot from its offer through campaign preparation"
+    constructor(path: string, simulated = true, researchBrowser?: ResearchBrowser, access?: "snapshot") {
       this.researchBrowser = researchBrowser;
-      this.store = new Ledger(path);
+      this.store = new Ledger(path,access);
       this.simulated = simulated;
       this.meta = this.metadata();
       try {
+        if (access === "snapshot") {
+          const prior = this.meta.get("clock");
+          this.store.principal = workspaceOperator(path,simulated,prior);
+          requireThat(simulated || prior.time === 0, "The live clock cannot be changed");
+          return;
+        }
         this.store.transaction(() => {
           const prior = this.meta.find("clock");
           const principal = workspaceOperator(path, simulated, prior);

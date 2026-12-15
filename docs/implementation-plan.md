@@ -39,6 +39,36 @@ All three reads completed, and all seven suggestions had descriptions. Reopening
 
 **Investor research.** A fictional US seed round tested the [fund workflow](../README.md#work-a-job-recruiting-search-sale-or-funding-round). Direct reads reached the [EnterpriseTech 34](https://www.e34.vc/thesis), [Cerulean Ventures](https://cerulean.vc/thesis/) and [Allied Venture Partners](https://www.allied.vc/thesis) thesis pages. Without a reviewed mandate the map returned two evidence gaps and a possible restriction to inspect. That flag identifies language for review. It makes no claim about the fund’s actual eligibility. The exercise opened no opportunity, contacted nobody and made no investment decision.
 
+**From one offer to a research decision.** The [Daybreak brief](../examples/launch/pilots/product.json)
+describes a fictional eight-minute walk. A public read of
+[Smorgasburg](https://smorgasburg.com/) supported the type of business.
+Its [New York page](https://smorgasburg.com/new-york) added evidence of a
+Brooklyn location. The company review could then propose a title search.
+The original single-page selection still lacked location evidence.
+For [Brooklyn Flea](https://www.brooklynflea.com/), the browser intake held
+the ambiguous two-word name. A separate review using its first-party
+[BQ Flea page](https://www.brooklynflea.com/bqflea) supported the venue and
+location. A geographic match leaves ownership, interest and permission open.
+
+Claude Fable 5.2 and Codex GPT-6.3 Astra ran as external CLI workers on
+private assignments from `launch-run`. The coordinating agent returned their
+reports through the CLI. The measurement proposal advanced after a dated read of
+[Google’s conversion lift guidance](https://support.google.com/google-ads/answer/12003020?hl=en).
+An outreach review stayed blocked for missing identity and permission.
+Nine of thirteen tasks were ready. Three depended on the blocked work.
+All 37 citation references matched supplied evidence across eleven reports,
+including the measurement retry. Each duplicate submission was refused.
+These checks establish source matching. A person still needs to verify the
+conclusions. No messages, applications or enrichment requests were sent.
+
+**Choosing the next read.** A separate video rehearsal used three original
+eight-second EffectCraft renders. After verifying each publication, the
+[monitoring plan](../README.md#plan-a-campaign-check) offered a metrics
+cycle covering three posts, a native comment cycle for YouTube and Instagram,
+and a TikTok owner export selection. A same-time YouTube reading was held
+until the clock advanced. The two previews left the audit history unchanged.
+All receipts and counts in this example were simulated.
+
 ## Moving a campaign between systems
 
 1. Identify the source revision and preserve the history needed to honor opt-outs. Keep existing unsubscribe routes and monitored inboxes available for their original users.

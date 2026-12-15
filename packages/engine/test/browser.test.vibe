@@ -225,11 +225,21 @@ module t {
       tasks: S.Array(S.Struct({ ...twinItem, instruction: S.String, completed: S.Boolean, requiresConfirmation: S.Boolean })),
     });
 
-    async function runTwins(origin: string, options: { run: string; sites?: string[]; browse?: boolean }) {
+    const practiceReport = S.Struct({
+      practice: S.Struct({
+        run: S.String, mode: S.String, driver: S.String,
+        results: S.Array(S.Struct({
+          id: S.String, completed: S.Boolean, readOnly: S.Boolean, approved: S.NullOr(S.String), applied: S.Array(S.String),
+        })),
+      }),
+    });
+
+    async function runTwins(origin: string, options: { run: string; sites?: string[]; browse?: boolean }, practice?: string) {
       const main = fileURLToPath(new URL("../src/main.vibe", baseUrl));
       const vibelangRegister = pathToFileURL(createRequire(baseUrl).resolve("vibelang/register")).href;
       return promisify(execFile)(process.execPath, ["--import", vibelangRegister, main, "twins", JSON.stringify(options)], {
-        env: { ...process.env, VIBESTACK_EMULATORS_DIR: sharedWebsites, VIBESTACK_TWINS_URL: origin }, encoding: "utf8", timeout: 150_000,
+        env: { ...process.env, VIBESTACK_EMULATORS_DIR: sharedWebsites, VIBESTACK_TWINS_URL: origin, VIBESTACK_TWINS_PRACTICE: practice },
+        encoding: "utf8", timeout: 150_000,
       });
     }
 
@@ -317,6 +327,31 @@ module t {
         expect(task.completed).toBe(false);
         expect(task.requiresConfirmation, task.id).toBe(!localOnly);
         expect(task.prompt.includes("Ask the user for approval before the final action."), task.id).toBe(!localOnly);
+      }
+      const actions: Record<string, string> = {
+        linkedin: "friend", x: "comment", instagram: "comment", facebook: "friend", chase: "checkout", youtube: "comment",
+        instacart: "checkout", uber: "checkout", taskrabbit: "checkout", wikipedia: "editArticle", cloudflare: "addRecord",
+        gmail: "reply", gcal: "respond",
+      };
+      const sessions = new Set([run]);
+      await expect(runTwins(origin, { run, sites }, "approve-local")).rejects.toThrow("Practice requires");
+      for (const mode of ["read-only", "approve-local"]) {
+        const result = await runTwins(origin, { run, sites, browse: true }, mode);
+        const { practice } = S.decodeUnknownSync(S.fromJsonString(practiceReport))(result.stdout);
+        expect(practice.mode).toBe(mode);
+        expect(practice.driver).toBe("playwright-search");
+        expect(practice.run).toMatch(/^practice-[a-f0-9-]{36}$/);
+        expect(sessions.has(practice.run)).toBe(false);
+        sessions.add(practice.run);
+        expect(practice.results.map(row => row.id)).toEqual(sites);
+        for (const row of practice.results) {
+          const restricted = mode === "read-only" || row.id === "craigslist";
+          const action = restricted ? null : actions[row.id] ?? null;
+          expect(row).toMatchObject({ completed: true, readOnly: restricted, approved: action });
+          expect(row.applied.slice(0, 3)).toEqual(["signIn", "verify", "search"]);
+          if (restricted) expect(row.applied).toHaveLength(3);
+          if (action) expect(row.applied.at(-1)).toBe(action);
+        }
       }
       for (const site of sites) {
         const url = new URL("/api/" + site + "/state?run=" + run, origin);

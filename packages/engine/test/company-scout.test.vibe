@@ -109,9 +109,28 @@ module t {
     if (!initial) throw new Error("Expected an unapproved research cycle");
     const preview = await cycle(w, id, initial.input);
     if (preview.op !== "preview") throw new Error("Missing page preview");
+    network.lookup.mockRejectedValueOnce(new Error("private resolver detail"));
+    const failed = { ...initial.input, preview: preview.preview, reviewer: "operator" };
+    expect(await cycle(w, id, failed)).toMatchObject({ status: "review", replay: false });
+    expect(await cycle(w, id, failed)).toMatchObject({ status: "review", replay: true });
+    expect(w.tables(id).research.list()).toMatchObject([{ url, requestedUrl: url, finalUrl: null, usable: false,
+      error: "Could not retrieve this page over public HTTPS." }]);
+    const interrupted = await review();
+    expect(interrupted).toMatchObject({ companies: [{ state: "refresh", source: { status: "unavailable" } }],
+      shortlist: [], matchCredits: 0, outreachPermission: false, next: { save: null } });
+    const retry = interrupted.next.cycle;
+    if (!retry) throw new Error("Missing fresh review after an interrupted lookup");
+    expect(retry.input.plan.pages).toEqual(initial.input.plan.pages);
+    expect(retry.input.plan.id).not.toBe(initial.input.plan.id);
+    expect(await review()).toEqual(interrupted);
+    await expect(cycle(w, id, { ...failed, ...retry.input })).rejects.toThrow(/fresh/);
+    const retryPreview = await cycle(w, id, retry.input);
+    if (retryPreview.op !== "preview") throw new Error("Missing fresh page preview");
+    expect(network.lookup).toHaveBeenCalledTimes(1);
+    expect(network.get).not.toHaveBeenCalled();
     network.lookup.mockResolvedValue([{ address }]);
     network.reply(503, "Unavailable", pageHeaders);
-    const run = { ...initial.input, preview: preview.preview, reviewer: "operator" };
+    const run = { ...retry.input, preview: retryPreview.preview, reviewer: "operator" };
     await cycle(w, id, run);
     expect(await cycle(w, id, run)).toMatchObject({ replay: true });
     const unavailable = await review();
@@ -120,6 +139,7 @@ module t {
     if (!next) throw new Error("The failed direct read needs a new plan");
     expect(next.input.plan.pages).toEqual(initial.input.plan.pages);
     expect(next.input.plan.id).not.toBe(initial.input.plan.id);
+    expect(next.input.plan.id).not.toBe(retry.input.plan.id);
     expect(await review()).toEqual(unavailable);
     await expect(cycle(w, id, { ...run, ...next.input })).rejects.toThrow(/fresh/);
     const fresh = await cycle(w, id, next.input);
@@ -146,6 +166,12 @@ module t {
     network.reply(200, resource.offlineResearch.html, pageHeaders);
     await w.research(id, { intent: "public-read", urls: [url] });
     expect(await review()).toMatchObject({ companies: [{ state: "refresh" }], next: { save: null, cycle: null } });
+    const requests = network.get.mock.calls.length;
+    network.lookup.mockResolvedValueOnce([{ address: "10.0.0.2" }]);
+    const [refused] = await w.research(id, { intent: "public-read", urls: [url] });
+    expect(refused).toMatchObject({ requestedUrl: url, finalUrl: null, error: "DNS returned a private, local or reserved address." });
+    expect(await review()).toMatchObject({ companies: [{ state: "refresh" }], shortlist: [], next: { save: null, cycle: null } });
+    expect(network.get).toHaveBeenCalledTimes(requests);
     expect(w.apollo(id).usage()).toEqual([]);
   }, 90_000);
 

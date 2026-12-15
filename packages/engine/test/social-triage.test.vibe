@@ -9,6 +9,7 @@ module t {
   import { join } from "node:path";
   import { Schema as S } from "effect";
   import { expect, onTestFinished, test, vi } from "vitest";
+  import { socialPlan } from "../src/social-plan.vibe";
   import { registerAsset } from "../src/assets.vibe";
   import { deliver, finishUpload, syncSocial } from "../src/delivery.vibe";
   import { reserve } from "../src/dispatch.vibe";
@@ -101,12 +102,19 @@ module t {
       return { w, file, run, tables, triage, selection, event, batch, prepare, save, queue, post };
     }
 
+    // spec/engine/index.md, "Story: Work the operator agenda"
+    // spec/engine/index.md, "Plan independent metric and comment checks for published posts"
     test.each(["x","facebook","threads","linkedin","mastodon","bluesky","tiktok","pinterest"] as const)(
       "links private operator evidence to one actual emulated %s post without a provider reply", async channel => {
         const {w,run,triage,tables,selection,event,batch,prepare,queue} = await setup(channel);
         const row = event("example-comment","example-author","Yes, let's meet at the fictional studio.");
         const input = batch("operator-export",row,row);
         expect(selection).toMatchObject({productId,channel,postId:"weekend",campaign:"classes"});
+        const beforePlan = w.store.verify();
+        expect(socialPlan(tables,w.now(),w.store,productId,{campaign:"classes"})).toMatchObject({
+          plans:{comments:null},posts:[{channel,comments:"export",ownerExport:selection,commentHold:null,measure:true,metricHold:null}],
+        });
+        expect(w.store.verify()).toEqual(beforePlan);
         const commit = prepare(input);
         expect(triage(commit)).toMatchObject({committed:true,outbound:false,summary:{changes:1,duplicate:1}});
         const head = w.store.verify();

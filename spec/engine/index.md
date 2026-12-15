@@ -57,6 +57,81 @@ pure def lawKitNeedsNoOutreach(motion: str): bool =
   kitChannel(motion, "research") and kitMetric(motion, false) == "outcome"
 ```
 
+### Resume a reviewed pilot from its offer through campaign preparation
+
+An owner can review one kit and start it in a simulation. Bind the preview to
+the full proposal, offer and chosen ledger. Require an exact review before
+creating a product. A preview opens no database. A resume reads an existing
+product in its own mode. Choose one audience for a multi-audience brief. Keep
+the ledger, operator, mode, product, brief revision, plan and audience together
+on every continuation. Recheck the current state inside each transaction.
+
+Show the current agenda, sender and turn capacity, the applicable research
+entry point and available assignments. Preserve higher priority safety and
+receipt work. A paused product cannot start new work. Lease one to four
+different tasks to distinct local workers atomically. Each lease consumes an
+ordinary turn. Let the same worker explicitly ask for the next available task
+after reporting a sourced, ready result. Never automatically retry blocked
+work, advance past a hold or return another worker's lease. Report failures
+and superseded leases cannot reserve a new turn.
+
+For a direct campaign, review a single named account and contact. Bind the
+audience and campaign, apply the normal template, sender, evidence, consent,
+suppression and capacity rules, and return a draft instruction only for that
+exact eligible recipient. A hold cannot select a substitute. A separate step with
+the exact preview and explicit review may create one local draft for that
+recipient. A safety or pending receipt item holds new pilot assignments and
+drafts. Reporting existing work stays available. Every step leaves approvals,
+contacts, permissions, spending, provider requests and delivery untouched.
+
+```quint
+pure def pilotStart(simulated: bool, reviewed: bool, expected: str, proposed: str): bool =
+  simulated and reviewed and expected != "" and expected == proposed
+
+pure def pilotWorkers(sameRun: bool, active: bool, requested: int, taskCount: int, agentCount: int, turns: int): bool =
+  sameRun and active and requested > 0 and requested <= 4 and requested <= turns
+    and requested == taskCount and requested == agentCount
+
+pure def pilotNext(requested: bool, ready: bool, active: bool, holdCount: int, available: int): bool =
+  requested and ready and active and holdCount == 0 and available > 0
+
+pure def pilotRecipient(active: bool, suppressed: bool, requested: str, chosen: str, eligible: int): bool =
+  active and not(suppressed) and requested != "" and requested == chosen and eligible == 1
+
+pure def pilotDraft(sameRun: bool, holdCount: int, reviewed: bool, expected: str, pilotCurrent: str, exact: bool): bool =
+  sameRun and holdCount == 0 and reviewed and exact and expected != "" and expected == pilotCurrent
+
+pure def lawPilotCannotSwitchContact(intended: str, otherId: str): bool =
+  intended != otherId implies
+    not(pilotDraft(true, 0, true, "seen", "seen", pilotRecipient(true, false, intended, otherId, 1)))
+
+pure def lawPilotStaleCannotDraft(holdCount: int, first: str, later: str): bool =
+  (first != later or holdCount > 0) implies not(pilotDraft(true, holdCount, true, first, later, true))
+
+pure def lawPilotTurnExhaustion(taskCount: int, remaining: int): bool =
+  taskCount > remaining implies not(pilotWorkers(true, true, taskCount, taskCount, taskCount, remaining))
+
+pure def lawPilotAvailableStarts(batchCount: int, approvedDigest: str): bool =
+  (batchCount >= 1 and batchCount <= 4 and approvedDigest != "") implies
+    (pilotStart(true, true, approvedDigest, approvedDigest) and pilotWorkers(true, true, batchCount, batchCount, batchCount, batchCount)
+      and pilotNext(true, true, true, 0, batchCount)
+      and pilotDraft(true, 0, true, approvedDigest, approvedDigest, pilotRecipient(true, false, "one", "one", 1)))
+
+pure def lawPilotStartRequiresReview(simulated: bool, reviewed: bool, firstDigest: str, latestDigest: str): bool =
+  pilotStart(simulated, reviewed, firstDigest, latestDigest) implies (simulated and reviewed and firstDigest == latestDigest)
+
+pure def lawPilotBatchIsBounded(pilotCurrent: bool, active: bool, workerCount: int, taskCount: int, agentCount: int, turns: int): bool =
+  pilotWorkers(pilotCurrent, active, workerCount, taskCount, agentCount, turns) implies
+    (pilotCurrent and active and workerCount == taskCount and workerCount == agentCount and workerCount <= turns and workerCount <= 4)
+
+pure def lawNoPilotChainThroughHold(wanted: bool, ready: bool, active: bool, holdCount: int, count: int): bool =
+  pilotNext(wanted, ready, active, holdCount, count) implies (wanted and ready and active and holdCount == 0)
+
+pure def lawNoPilotReplacement(active: bool, suppressed: bool, intended: str, chosen: str, eligible: int): bool =
+  pilotRecipient(active, suppressed, intended, chosen, eligible) implies
+    (active and not(suppressed) and intended == chosen and eligible == 1)
+```
+
 ### Test several audience hypotheses for the same product
 
 Each audience has its own campaign. Work and results count only for the
@@ -1497,6 +1572,63 @@ pure def lawFaultHoldsCycle(active: bool, currentRevision: bool, held: bool): bo
 
 pure def lawStoppedCycleCannotProceed(currentRevision: bool, held: bool, clean: bool): bool =
   not(cycleCanContinue(false, currentRevision, held, clean))
+```
+
+### Plan independent metric and comment checks for published posts
+
+Show the current product's published provider posts by campaign. Offer one
+private page of at most ten posts at a time. Keep the exact action identifiers
+and fingerprints. Omit erased actions, recipients, post text, provider identifiers
+and raw receipts. Reject a cursor when its ordered selection changes.
+
+Only an active product with the same healthy owner and a complete provider
+receipt may propose a check. Keep archived, changed, partial or attested
+receipts on hold. Show the last recorded sample age, leaving unseen counts
+unknown. Only propose a metric read if the clock can advance the prior
+sample. A same-time sample still permits an eligible comment check.
+A running cycle holds the next provider plan. Use a separate, unused
+cycle ID for each metrics or comment proposal. A partial comment page cannot
+consume a metrics cycle. Never offer live LinkedIn member analytics.
+
+Native comment plans cover eligible Instagram and YouTube publications only.
+For the other supported channels show the existing exact owner export selection.
+Neither a private nor a made-for-kids upload can enter a native comment plan.
+A proposal requests no reads, grants no approvals, publishes no content and
+cannot reply. Preview and review each cycle normally before it can run.
+
+```quint
+pure def monitorRoute(eligible: bool, free: bool, native: bool, restricted: bool, manual: bool): str =
+  if (not(eligible)) "hold"
+  else if (native) (if (free and not(restricted)) "native" else "hold")
+  else if (manual) "export"
+  else "hold"
+
+pure def monitorMetrics(eligible: bool, free: bool, simulated: bool, member: bool, advances: bool): bool =
+  eligible and free and advances and (simulated or not(member))
+
+pure def monitorBatch(count: int, distinct: int, unused: bool): bool =
+  count > 0 and count <= 10 and count == distinct and unused
+
+pure def lawMonitorHold(free: bool, native: bool, restricted: bool, manual: bool, sim: bool, member: bool): bool =
+  monitorRoute(false, free, native, restricted, manual) == "hold" and
+    not(monitorMetrics(false, free, sim, member, true))
+
+pure def lawMonitorNative(eligible: bool, free: bool, native: bool, restricted: bool, manual: bool): bool =
+  (monitorRoute(eligible, free, native, restricted, manual) == "native") implies
+    (eligible and free and native and not(restricted))
+
+pure def lawMonitorExport(eligible: bool, free: bool, native: bool, restricted: bool, manual: bool): bool =
+  (monitorRoute(eligible, free, native, restricted, manual) == "export") implies
+    (eligible and not(native) and manual)
+
+pure def lawMonitorPrivate(eligible: bool, free: bool): bool =
+  not(monitorMetrics(eligible, free, false, true, true))
+
+pure def lawMonitorFresh(eligible: bool, free: bool, sim: bool, member: bool): bool =
+  not(monitorMetrics(eligible, free, sim, member, false))
+
+pure def lawMonitorBound(count: int, distinct: int, unused: bool): bool =
+  monitorBatch(count, distinct, unused) implies (count >= 1 and count <= 10 and count == distinct and unused)
 ```
 
 ## Story: Qualify companies and introductions
