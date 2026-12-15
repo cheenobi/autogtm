@@ -5,7 +5,7 @@ autogtm is an automatic go-to-market (GTM) engine built with [Vibestack](https:/
 Start with the [product overview](spec/index.md), the [campaign rules](spec/engine/index.md) and the [Vibestack documentation](https://vibestack.fun/docs). The workspace opens on the portfolio. Choose a product to inspect its dashboard and return to the overview.
 
 
-Run `pnpm dev` and open [the interactive walkthrough](http://localhost:5173/engine.html#goals) on the app's local port, or download [the standalone HTML](docs/autogtm-engine.html) to read offline.
+Run `pnpm dev` and open [the interactive walkthrough](http://localhost:5173/engine.html#goals) on the app's local port, or read the [standalone HTML](docs/autogtm-engine.html) or [PDF](docs/autogtm-engine.pdf) offline.
 
 ## Start with a goal
 
@@ -24,6 +24,32 @@ AutoGTM runs from the command line. Pick one goal per product brief, then give a
 The demos use fictional contacts and simulated receipts. None requires a provider token. The live capability matrix, supported workflows, known gaps and external account requirements are below.
 
 Use `pnpm -s gtm --db .autogtm/simulation.sqlite portfolio --out workspace.html` on an existing workspace to see which product needs attention first. Each product name opens its [campaign dashboard](prototype/campaign.html), written beside it as `PRODUCT.html`. To inspect only selected products, pass `portfolio '{"products":["field-notes","alpha-phone"]}'` with IDs from the **same** ledger. Omit `--out` for JSON. The [offline dashboard](prototype/portfolio.html) separates measured spend, budget exposure, sales, capital commitments and receipts. Rates use each product’s own recipients. Follow `agenda PRODUCT` on the same ledger for private details.
+
+### Try a brief for your goal
+
+Each starting file describes a fictional offer. After [setting up the checkout](#run-a-launch),
+preview one from the repository root. The preview needs no account or database.
+
+```sh
+pnpm -s gtm launch-kit @examples/launch/pilots/job.json
+```
+
+| Starting brief | First question | Add to the discovery input |
+| --- | --- | --- |
+| [Find work](examples/launch/pilots/job.json) | Which open role asks for a work sample like mine? | `titles` such as Technical Writer or Documentation Engineer |
+| [Recruit](examples/launch/pilots/recruit.json) | Which openings warrant a conversation about a search mandate? | `titles` such as Data Researcher or Research Scientist |
+| [Sell a product](examples/launch/pilots/product.json) | Which Brooklyn markets could host an audio walk? | `titles` such as Market Manager and `matchTerms` such as market |
+| [Sell GPU capacity](examples/launch/pilots/gpu.json) | Which rendering teams could evaluate reserved capacity? | `titles` such as Head of Infrastructure and `matchTerms` including rendering and GPU |
+| [Raise a round](examples/launch/pilots/fundraise.json) | Which funds publish a compatible thesis and check size? | A [round object](examples/motions/investor-scout.json) with stage, sector, geography, target and check size |
+
+To work on your own campaign, copy **one** file into a private directory.
+Set its permissions to `600`, give it a fresh ID and replace the sample details.
+Never put credentials, private correspondence or a contact list in the offer.
+Follow [the pilot steps](#start-and-resume-a-pilot-with-local-agents). Once
+you resume, take `research.input` and add the indicated fields. Use arrays
+of strings for `titles` and `matchTerms`. Save that input privately and
+use the command in `research.command`. This step only prepares search
+queries. Website reads, outreach and purchases require separate decisions.
 
 ### Use AutoGTM from Codex or Claude
 
