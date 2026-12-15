@@ -116,9 +116,10 @@ module impl {
     }
     const threads = new Map<string, Reply[]>();
     for (const reply of replies) {
-      const thread = threads.get(reply.actionId) ?? [];
+      const delivery = reply.review ? reply.actionId : reply.deliveryId ?? reply.actionId;
+      const thread = threads.get(delivery) ?? [];
       thread.push(reply);
-      threads.set(reply.actionId, thread);
+      threads.set(delivery, thread);
     }
     for (const row of actions.values()) {
       const { packet, verifiedAt } = row;
@@ -188,7 +189,7 @@ module impl {
       const keys = tables.outcomeKeys;
       const reviewed = new Set(reviews.list().flatMap(row => row.refs));
       const existing = tables.results.list();
-      const replies = tables.replies.list().filter(row => row.at <= at && actions.has(row.actionId));
+      const replies = tables.deliveryHistory().filter(row => row.at <= at && actions.has(row.actionId));
       const included = existing.filter(row => actions.has(row.actionId));
       if (!("events" in input)) {
         const period = input.period ?? "week";

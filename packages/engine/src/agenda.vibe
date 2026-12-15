@@ -280,17 +280,18 @@ module impl {
   function conversationQueue(tables: Tables, actions: Action[], add: Add) {
     const byAction = new Map(actions.map(row => [row.packet.id, row]));
     const stopped = new Set<string>();
-    const replies = tables.replies.list();
+    const replies = tables.deliveryHistory();
     const answers = conversationState(tables, actions, replies);
-    const activity = new Set(replies.map(row => row.actionId));
+    const activity = new Set(replies.flatMap(row => row.deliveryId ? [row.actionId,row.deliveryId] : [row.actionId]));
     const unresolved = new Map<string, number[]>();
     for (const [index, reply] of replies.entries()) {
-      const original = byAction.get(reply.actionId);
+      const delivery = reply.deliveryId ?? reply.actionId;
+      const original = byAction.get(delivery);
       if (!original || original.erased || !original.packet.contactId) continue;
       if (reply.review) add(suppress(reply.type) ? "suppression-review" : "mail-review", reply.id, locate("status", "/replies/" + index));
       // spec/engine/index.md, "Suppression follows the recipient across products and channels"
       if (replyOptOut(reply.type, !!reply.minorOptOut, reply.matched !== false, !!reply.review)) stopped.add(original.packet.contactId);
-      if (reply.matched === false || !answers.unanswered(reply.actionId, reply.id)) continue;
+      if (reply.matched === false || !answers.unanswered(delivery, reply.id)) continue;
       const indices = unresolved.get(original.packet.contactId) ?? [];
       indices.push(index);
       unresolved.set(original.packet.contactId, indices);

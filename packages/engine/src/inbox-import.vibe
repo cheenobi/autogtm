@@ -7,7 +7,7 @@ module impl {
   import { block, canonical, counted, day, inboundDisposition, isSuppressed, ownsSender, receive, targetFor } from "./contacts.vibe";
   import type { Workspace } from "./engine.vibe";
   import { fingerprint, requireThat } from "./ledger.vibe";
-  import { amount, id, inboxCredit, inboxWithdrawal, label, text, type Action, type Tables } from "./records.vibe";
+  import { amount, id, inboxCredit, inboxWithdrawal, type ownerMessage, label, text, type Action, type Tables } from "./records.vibe";
 
   const hash = S.String.check(S.isPattern(/^[a-f0-9]{64}$/u));
   const opt = S.optionalKey;
@@ -30,15 +30,11 @@ module impl {
     batch,
   ]), { onExcessProperty:"error" });
 
-  const entry = S.Struct({
-    id, scope:hash, root:hash, thread:hash, binding:hash, digest:hash, proof:hash, reviewerHash:hash,
-    receivedAt:amount, parent:opt(id), matched:S.Boolean, disputed:opt(S.Boolean), uncredited:opt(S.Boolean), content:opt(hash),
-  });
   const claim = S.Union([hash, S.Struct({ commitment:hash, evidence:hash, reviewerHash:hash })]);
-  type Entry = typeof entry.Type;
+  type Entry = typeof ownerMessage.Type;
   function records(w:Workspace, product:string) {
     return {
-      messages:w.store.collection(product,"inbox-message",entry),
+      messages:w.tables(product).inboxMessages,
       claims:w.store.collection("workspace","inbox-proof",claim),
     };
   }
@@ -49,34 +45,66 @@ module impl {
     return !!mail && (mail.fingerprint !== row.fingerprint || !!mail.threadId || !!mail.draftId || !!mail.draftMessageId);
   }
 
-  function target(tables:Tables, productId:string, row:Action, simulated:boolean) {
+  function manualDelivery(tables:Tables, productId:string, row:Action, simulated:boolean) {
     const { packet, reservedAt, verifiedAt, receipt } = row;
-    const { contactId, channel, campaign, accountHash } = packet;
-    if (!contactId || (packet.kind !== "message" && packet.kind !== "reply") || packet.community || packet.provider ||
+    if (!packet.contactId || (packet.kind !== "message" && packet.kind !== "reply") || packet.community || packet.provider ||
       packet.productId !== productId || row.erased || row.flight || row.providerSubmittedAt !== undefined || row.pendingReceipt ||
       !counted(row) || !row.reviewedBy || row.state.attempts !== 1 || reservedAt === undefined ||
       row.fingerprint !== fingerprint(packet) || nativeMail(tables,row)) return;
+    const manual = row.confirmation === "operator" || (simulated && row.confirmation === "emulator");
+    if (row.confirmation && !manual) return;
+    const ready = inboxReady(row.state.phase, manual, !!receipt && S.is(token)(receipt), verifiedAt !== undefined);
+    return { reservedAt, ready, confirmed:manual && row.state.phase === "Confirmed" };
+  }
+
+  function originalMessage(tables:Tables, row:Action, simulated:boolean) {
+    const { packet } = row;
+    const seen = new Set([packet.id]);
+    const receipts = new Set<string>();
+    if (row.receipt) receipts.add(row.receipt);
+    let safetyOnly = false;
+    let current = row;
+    while (current.packet.kind === "reply") {
+      const key = current.packet.parent;
+      if (!key || seen.has(key)) return;
+      seen.add(key);
+      const parent = tables.actions.find(key);
+      if (!parent || parent.packet.id !== key) return;
+      const delivery = manualDelivery(tables,packet.productId,parent,simulated);
+      if (!delivery?.confirmed) return;
+      if (!delivery.ready) safetyOnly = true;
+      if (parent.receipt) receipts.add(parent.receipt);
+      const prior = parent.packet;
+      if (prior.contactId !== packet.contactId || prior.accountId !== packet.accountId || prior.accountHash !== packet.accountHash ||
+        prior.campaign !== packet.campaign || prior.channel !== packet.channel || prior.sender !== packet.sender ||
+        prior.target !== packet.target || prior.opportunityId !== packet.opportunityId) return;
+      current = parent;
+    }
+    if (current.packet.kind !== "message" || current.packet.parent) return;
+    return { root:current, receipts, safetyOnly };
+  }
+
+  function target(tables:Tables, productId:string, row:Action, simulated:boolean) {
+    const { packet, verifiedAt, receipt } = row;
+    const { contactId, channel, campaign, accountHash } = packet;
+    const delivery = manualDelivery(tables,productId,row,simulated);
+    if (!delivery || !contactId) return;
+    const { reservedAt, ready } = delivery;
     const account = tables.accounts.find(packet.accountId);
     const contact = tables.contacts.find(contactId);
     if (!contact || !account || account.productId !== productId || account.channel !== channel || account.sender !== packet.sender ||
       accountHash !== identity(account) || !ownsSender(tables,account) || targetFor(contact,channel) !== packet.target) return;
-    const manual = row.confirmation === "operator" || (simulated && row.confirmation === "emulator");
-    if (row.confirmation && !manual) return;
-    const ready = inboxReady(row.state.phase, manual, !!receipt && S.is(token)(receipt), verifiedAt !== undefined);
     const selection = { productId, actionId:packet.id, channel, campaign, accountHash, fingerprint:row.fingerprint,
       receiptHash:receipt ? fingerprint(receipt) : null };
-    const root = packet.kind === "message" ? row : packet.parent && tables.actions.find(packet.parent);
-    if (!root || root.packet.kind !== "message" || root.erased || root.packet.campaign !== campaign ||
-      root.packet.contactId !== contactId || root.packet.accountHash !== accountHash || root.packet.target !== packet.target ||
-      root.packet.productId !== productId || root.fingerprint !== fingerprint(root.packet) || nativeMail(tables,root) ||
-      (root !== row && (root.state.phase !== "Confirmed" || !(root.confirmation === "operator" ||
-        (simulated && root.confirmation === "emulator"))))) return;
-    return { row, root, contact, card:{ selection, reservedAt, verifiedAt:verifiedAt ?? null, safetyOnly:!ready } };
+    const path = originalMessage(tables,row,simulated);
+    if (!path) return;
+    return { row, root:path.root, receipts:path.receipts, contact,
+      card:{ selection, reservedAt, verifiedAt:verifiedAt ?? null, safetyOnly:!ready || path.safetyOnly } };
   }
   type Target = NonNullable<ReturnType<typeof target>>;
 
   function plan(tables:Tables, db:Records, selected:Target, input:typeof batch.Type, now:number) {
-    const { row, root, contact, card } = selected;
+    const { row, root, contact, card, receipts } = selected;
     const { channel, sender, target:recipient } = row.packet;
     const { from, to, threadId, sentAt, observedAt, events, proof } = input;
     const owner = canonical(channel,sender);
@@ -132,6 +160,10 @@ module impl {
       }
     }
 
+    for (const receipt of receipts) {
+      const overlap = known.get(key(receipt));
+      if (overlap?.matched && overlap.scope === row.fingerprint && overlap.root === root.fingerprint) withdraw(overlap.id);
+    }
     const ordered = events.map((item,index) => ({item,line:index+1})).sort((a,b) => a.item.receivedAt - b.item.receivedAt);
     while (ordered.length) {
       const next = ordered.findIndex(({item}) => item.receivedAt === ordered[0].item.receivedAt &&
@@ -161,14 +193,15 @@ module impl {
       const heldReply = existing && saved && !existing.matched && saved.origin === "owner-export" &&
         saved.actionId === root.packet.id && saved.simulated === input.simulated && saved.review && !saved.human &&
         saved.matched === false && saved.digest === existing.digest && saved.type === type && saved.receivedAt === receivedAt;
-      const unsafe = messageId === row.receipt || type === "bounce" || (automatic && stopped);
+      const collision = receipts.has(messageId);
+      const unsafe = collision || type === "bounce" || (automatic && stopped);
       const evaluate = (conflict:boolean) => inboxDecision(!card.safetyOnly, from === recipient, threadBound && linked, timely,
         conflict || unsafe, stopped);
       const repaired = inboxRepair(!!heldReply && sameDelivery && sameRoot, unchanged, evaluate(false) === "match",
         humanReply(type) && !automatic, blocked || stopped, !!existing?.disputed || held.has(id));
-      const conflict = !repaired && (!!existing || !!saved || messageId === row.receipt);
+      const conflict = !repaired && (!!existing || !!saved || collision);
       const decision = evaluate(conflict);
-      if (!repaired && unchanged) {
+      if (!repaired && unchanged && !collision) {
         summary.push({ line, decision:"duplicate", type });
         continue;
       }
@@ -186,10 +219,10 @@ module impl {
         if (accepted) latest = receivedAt;
         writes.push(() => {
           db.messages.put(id,record,now,"reviewed owner message");
-          if (repaired && saved) tables.replies.put(id,{ ...saved, at:now, digest:fingerprint(incoming), review:false,
+          if (repaired && saved) tables.replies.put(id,{ ...saved, deliveryId:row.packet.id, at:now, digest:fingerprint(incoming), review:false,
             matched:true, human:true, nextStep:"Review the recovered owner reply before following up" },now,inboxCredit);
-          else if (accepted) receive(tables,incoming,now,"owner-export",receivedAt);
-          else tables.replies.put(id,{ id, actionId:root.packet.id, origin:"owner-export", simulated:input.simulated,
+          else if (accepted) receive(tables,incoming,now,"owner-export",receivedAt,row.packet.id);
+          else tables.replies.put(id,{ id, actionId:root.packet.id, deliveryId:row.packet.id, origin:"owner-export", simulated:input.simulated,
             receivedAt, at:now, digest, type, matched:false, human:false, review:true,
             nextStep:stopped ? "Keep the sender suppressed." : "Verify the private thread. No response credit." },
           now,"owner message held");
@@ -256,10 +289,11 @@ module impl {
   export function forgetInbox(w:Workspace, productId:string, related:readonly Action[], at:number) {
     const { messages } = records(w,productId);
     const tables = w.tables(productId);
-    const scopes = new Set(related.map(row => row.fingerprint));
+    const scopes = new Map(related.map(row => [row.fingerprint,row.packet.id]));
     for (const item of messages.list()) {
-      if (!scopes.has(item.scope)) continue;
-      const reply = { ...tables.replies.get(item.id), digest:fingerprint(["withheld",item.id]), nextStep:"Withheld" };
+      const deliveryId = scopes.get(item.scope);
+      if (!deliveryId) continue;
+      const reply = { ...tables.replies.get(item.id), deliveryId, digest:fingerprint(["withheld",item.id]), nextStep:"Withheld" };
       delete reply.receivedAt;
       tables.replies.put(item.id,reply,at,"erased inbox evidence");
       messages.erase(item.id,at);

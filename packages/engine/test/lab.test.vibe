@@ -258,6 +258,14 @@ module t {
     const readOnly = ["greenhouse", "lever", "ashby", "hackernews", "craigslist", "research", "seo", "aeo"];
     const workspaces = [...channels, "greenhouse", "lever", "ashby", "apollo"];
 
+    async function reloadPage(page: Page, ready: Locator, url = page.url()) {
+      await page.waitForURL(url, { waitUntil: "load" });
+      await ready.waitFor({ state: "visible" });
+      expect((await page.reload())?.status()).toBe(200);
+      expect(page.url()).toBe(url);
+      await ready.waitFor({ state: "visible" });
+    }
+
     async function reopen(page: Page, label: "Activity" | "Billing" | "Inbox" | "Sent") {
       const menu = page.getByRole("navigation", { name: "Workspace", exact: true });
       const item = menu.getByRole("link", { name: label, exact: true });
@@ -265,10 +273,7 @@ module t {
       if (!href || new URL(href, lab.origin).origin !== lab.origin) throw new Error("Missing local " + label + " destination");
       const url = new URL(href, lab.origin).href;
       await activate(item, label === "Billing" ? "labCharge" : "labCommit");
-      await page.waitForURL(url, { waitUntil: "load" });
-      await item.waitFor({ state: "visible" });
-      expect((await page.reload())?.status()).toBe(200);
-      expect(page.url()).toBe(url);
+      await reloadPage(page, item, url);
     }
 
     async function checkHistory(page: Page, label: "Billing" | "Activity", id: string, receipt: string, state: string) {
@@ -354,12 +359,16 @@ module t {
           }
           const expected = name === "Save draft" ? "draft" : "confirmed";
           expect(await status.getAttribute("data-state"), id + " " + name + " " + await status.innerText()).toBe(expected);
-          const receipt = await status.getByLabel("Receipt", { exact: true }).innerText();
+          const proof = status.getByLabel("Receipt", { exact: true });
+          await proof.waitFor({ state:"visible" });
+          await page.waitForLoadState("domcontentloaded");
+          const receipt = await proof.innerText();
           expect(receipt.length).toBeGreaterThan(0);
+          if (encode) expect(receipt).toMatch(/^sim-video-[a-f0-9]{24}$/u);
           if (media) expect(await status.locator("figure").getAttribute("data-digest")).toBe(hash);
           if (name === "Submit test email") expect(await status.innerText()).toContain("Gmail Sent copy");
           if (name === "Share Reel" && id === "facebook") expect(await status.locator("dl.metric").getAttribute("data-metrics")).toContain('"excludesReplays":true');
-          await page.reload();
+          await reloadPage(page, proof);
           expect(await status.getByLabel("Receipt", { exact: true }).innerText()).toBe(receipt);
           const transaction = await status.getAttribute("data-id");
           if (!transaction) throw new Error("Missing activity ID");
@@ -406,7 +415,7 @@ module t {
               await press(page, "Save changes");
               expect(await status.getAttribute("data-state")).toBe("confirmed");
               await page.goto(home);
-              await page.reload();
+              await reloadPage(page, current, home);
               expect(await current.innerText()).toContain(replacement);
               await page.goto(original);
               expect(await status.getByLabel("Receipt", { exact: true }).innerText()).toBe(receipt);
@@ -656,7 +665,7 @@ module t {
           const activity = page.locator("article[data-state]");
           expect(await activity.getAttribute("data-state"), await activity.innerText()).toBe("confirmed");
           expect(await status.innerText()).toContain(success);
-          await page.reload();
+          await reloadPage(page, activity);
           const key = await activity.getAttribute("data-id");
           if (!key) throw new Error("Missing launch receipt ID");
           const receipt = await activity.getByLabel("Receipt", { exact: true }).innerText();
@@ -677,7 +686,7 @@ module t {
               });
               expect(duplicate.status()).toBe(400);
               await duplicate.dispose();
-              await page.reload();
+              await reloadPage(page, activity);
               expect(await activity.getAttribute("data-id")).toBe(id);
               await checkHistory(page, "Billing", id, receipt, "Refunded");
               expect(await activity.innerText()).toContain("Refunded");
@@ -924,7 +933,7 @@ module t {
         await activate(page.getByRole("link", { name: /^Drafts \(\d+\)$/ }), "labCommit");
         const saved = page.locator('tr[data-legacy-thread-id="' + id + '"]');
         await saved.waitFor();
-        await page.reload();
+        await reloadPage(page, saved);
         expect(await saved.locator(".bog").innerText()).toBe("Arts column reporting sample");
         await follow(page, "Arts column reporting sample");
         expect(await page.locator("[data-state=draft]").innerText()).toContain("Unsent Gmail draft");
@@ -952,7 +961,7 @@ module t {
           await press(page, label);
           expect(await page.locator("article[data-state]").getAttribute("data-state")).toBe("confirmed");
           await page.goto(detail);
-          await page.reload();
+          await reloadPage(page, event, detail);
           expect(await event.innerText()).toContain(count);
           expect(await event.locator('script[type="application/ld+json"]').textContent()).toBe(data);
         }
@@ -1388,7 +1397,7 @@ module t {
             expect(await page.locator("p.copy").innerText()).toBe(body);
             await press(page, "Post comment");
             await page.goto(thread);
-            await page.reload();
+            await reloadPage(page, view.getByRole("form", { name: "Reply to post" }), thread);
             expect(await view.locator("[data-comment-id] p").innerText()).toBe(body);
             expect(await view.locator("[data-comment-id] b").count()).toBe(0);
             await checkWidth();
@@ -1457,7 +1466,7 @@ module t {
           await page.goto(home);
           await tab(mail);
           const inbox = page.url();
-          await page.reload();
+          await reloadPage(page, view.getByRole("log"), inbox);
           expect(await view.getByRole("log").getByText(message, { exact: true }).count()).toBe(1);
           await checkWidth();
           if (id !== "github") {

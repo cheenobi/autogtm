@@ -509,6 +509,11 @@
         "7c2b89a0dd37",
         "75246756370c"
       ],
+      "Story: Measure acquisition / Compare session exports with tagged campaign links": [
+        "4a712dff49ec",
+        "40d8d355bd5d",
+        "6cb8335bede3"
+      ],
       "Story: Measure acquisition / Review an ordered first-party funnel before testing a change": [
         "9a5ad83738a0",
         "c42e9d7d35e9"
@@ -716,6 +721,11 @@
       "Story: Publish social posts / A release has one captioned post per channel, at least one video and an exact reviewed preview": [
         "ed8f8ede3c2c",
         "694779eafdba"
+      ],
+      "Story: Publish social posts / Draft channel-specific video cuts together": [
+        "caf02a64aba6",
+        "4736757f1e42",
+        "6ad85716d05e"
       ],
       "Story: Publish social posts / A scheduled run releases only exact, authorized, unpaid posts": [
         "214de8ab0c61",

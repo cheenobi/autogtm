@@ -1,8 +1,8 @@
 // spec/engine/index.md, "Story: Measure acquisition"
 module t {
   import { execFile } from "node:child_process";
-  import { randomUUID } from "node:crypto";
-  import { lstatSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
+  import { createHash, randomUUID } from "node:crypto";
+  import { chmodSync, lstatSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
   import { createRequire } from "node:module";
   import { tmpdir } from "node:os";
   import { join } from "node:path";
@@ -14,7 +14,8 @@ module t {
   import { analyticsCommand, analyticsReport, startCollector } from "../src/analytics.vibe";
   import { draftMail } from "../src/correspondence.vibe";
   import { deliver } from "../src/delivery.vibe";
-  import { Workspace } from "../src/engine.vibe";
+  import { withSnapshot, Workspace } from "../src/engine.vibe";
+  import { campaignLinks } from "../src/campaign-links.vibe";
 
   export function register(baseUrl: string) {
     const origin = "https://studio.example";
@@ -38,6 +39,200 @@ module t {
       id:"studio", channel:"email", sender:"pilot@studio.example", postalAddress:"100 Example Plaza",
       dailyCap:5, warmupDay:3, risk:0, linkFree:false, suspended:false,
     };
+
+    // spec/engine/index.md, "Compare session exports with tagged campaign links"
+    function linkFixture() {
+      const dir = mkdtempSync(join(tmpdir(), "autogtm-campaign-"));
+      const db = join(dir, "launch.sqlite");
+      const w = new Workspace(db);
+      onTestFinished(() => {
+        w.close();
+        rmSync(dir, { recursive:true, force:true });
+      });
+      const channels = ["email","youtube","instagram","press","craigslist"];
+      const original = { ...brief, channels, audiences:brief.audiences.map((row,i) => ({ ...row, channels:i ? ["press"] : channels })) };
+      w.create({ brief:original });
+      w.create({ brief:{ ...original, id:"other" } });
+      const day = 86_400_000;
+      const at = w.now();
+      const date = (offset:number) => new Date(at + day*offset).toISOString().slice(0,10);
+      w.run(brief.id, "advance", { milliseconds:5*day });
+      const campaign = "walks";
+      const plan = { productId:brief.id, campaign, ownedSite:true, landing:destination, placements:[
+        { id:"internal-code", channel:"youtube" }, { id:"private-cut", channel:"instagram" }, { id:"invite", channel:"press" },
+      ] };
+      const read = (request:unknown, key = brief.id) => withSnapshot(db, true, key,
+        (tables, at) => campaignLinks(tables, at, key, request));
+      const preview = read(plan);
+      const csvFile = join(dir, "sessions.csv");
+      const report = { preview:preview.preview, csvFile, timeZone:"UTC", measurementConsent:true,
+        startsOn:date(0), through:date(2), exportedOn:date(3) };
+      const columns = ["Session manual campaign ID","Session manual campaign name","Session manual source",
+        "Session manual medium","Session manual ad content","Sessions","Engaged sessions"];
+      const row = (index:number,sessions:string,engaged:string) => {
+        const tags = preview.links[index].tags;
+        return [tags.campaignId,tags.campaignName,tags.source,tags.medium,tags.content,sessions,engaged];
+      };
+      function write(rows:string[][], headers=columns) {
+        writeFileSync(csvFile, "\uFEFF" + [headers, ...rows].map(cells => cells.map(cell =>
+          '"' + cell.replaceAll('"','""') + '"').join(",")).join("\r\n") + "\r\n", { mode:0o600 });
+      }
+      return { dir, db, w, original, plan, read, preview, report, csvFile, columns, row, write };
+    }
+
+    // spec/engine/index.md, "Compare session exports with tagged campaign links"
+    test("match an owner export to public links in any row order without issuing a contact token", { timeout:60_000 }, async () => {
+      const { dir, db, w, plan, preview, read, report, row, write } = linkFixture();
+      const ledger = w.store.verify();
+      const packet = join(dir, "review.json");
+      const cli = fileURLToPath(new URL("../src/main.vibe", baseUrl));
+      const loader = pathToFileURL(createRequire(baseUrl).resolve("vibelang/register")).href;
+      const run = (...args:string[]) => promisify(execFile)(process.execPath, ["--import",loader,cli,"--db",db,"campaign-links",brief.id,...args]);
+      writeFileSync(packet,JSON.stringify(plan),{mode:0o600});
+      const { stdout } = await run("@"+packet);
+      expect(JSON.parse(stdout)).toEqual(preview);
+      expect(preview).toMatchObject({ op:"plan", revision:0, historical:false, manualOnly:true,
+        publishes:false, authorizesSpend:false, simulated:true });
+      expect(preview.links).toHaveLength(3);
+      expect(stdout).not.toMatch(/walks|internal-code|private-cut|invite|@|contactId|recipientHash/u);
+      for (const { url, tags, position } of preview.links) {
+        const page = new URL(url);
+        expect(page.origin + page.pathname).toBe(destination);
+        expect(Object.fromEntries(page.searchParams)).toEqual({ utm_id:tags.campaignId, utm_source:tags.source, utm_medium:tags.medium,
+          utm_campaign:tags.campaignName, utm_content:tags.content });
+        expect(tags.source).toBe(plan.placements[position-1].channel);
+        expect(tags.medium).toBe(position === 3 ? "referral" : "social");
+      }
+      write([row(2,"0","0"), row(0,"400","120"), row(1,"100","80")]);
+      writeFileSync(packet,JSON.stringify({ ...plan,report }));
+      const result = JSON.parse((await run("@"+packet)).stdout);
+      expect(result).toMatchObject({ op:"report", matched:3, missing:0, evidence:"operator-export",
+        totals:{ sessions:500, engaged:200, engagementBps:4000 }, comparisons:[
+          { position:1, engagementBps:3000 }, { position:2, engagementBps:8000 },
+          { position:3, sessions:0, engaged:0, engagementBps:null },
+        ] });
+      expect(result.digest).toBe(createHash("sha256").update(readFileSync(report.csvFile)).digest("hex"));
+      expect(JSON.stringify(result)).not.toContain(dir);
+      const narrower = read({ ...plan,report:{ ...report,startsOn:report.through } });
+      if (narrower.op !== "report") throw new Error("Session review missing");
+      expect(narrower.digest).toBe(result.digest);
+      expect(narrower.review).not.toBe(result.review);
+      expect(result.review).toMatch(/^[a-f0-9]{64}$/u);
+      const moved = { ...plan,placements:[...plan.placements].reverse() };
+      const reordered = read(moved);
+      expect(reordered.links.map(link => link.url)).toEqual(preview.links.map(link => link.url).reverse());
+      expect(reordered.preview).not.toEqual(preview.preview);
+      expect(() => read({ ...moved,report })).toThrow("exact plan");
+      expect(read({ ...plan,productId:"other" }, "other").links[0].url).not.toEqual(preview.links[0].url);
+      expect(() => read({ ...plan,productId:"other",report }, "other")).toThrow("exact plan");
+      await expect(run(JSON.stringify(plan))).rejects.toMatchObject({ stdout:"", stderr:expect.stringContaining("@private.json") });
+      await expect(run("@"+packet, "--out",packet+".out")).rejects.toMatchObject({ stdout:"", stderr:expect.stringContaining("--out") });
+      chmodSync(packet,0o644);
+      await expect(run("@"+packet)).rejects.toMatchObject({ stdout:"", stderr:expect.stringContaining("owner-only") });
+      expect(w.store.verify()).toEqual(ledger);
+      expect(w.tables(brief.id).analyticsSources.list()).toEqual([]);
+      expect(w.tables(brief.id).actions.list()).toEqual([]);
+    });
+
+    // spec/engine/index.md, "Compare session exports with tagged campaign links"
+    test("distinguish missing placements, withheld metrics and actual zero session counts", () => {
+      const { w, read, plan, report, row, write, columns, csvFile } = linkFixture();
+      const ledger=w.store.verify();
+      const load = () => read({ ...plan,report });
+      write([]);
+      expect(load()).toMatchObject({ matched:0,missing:3,totals:{ sessions:null,engaged:null,engagementBps:null } });
+      write([row(1,"0","0"),row(0,"150","—")]);
+      expect(load()).toMatchObject({ matched:2, missing:1, totals:{ sessions:null, engaged:null, engagementBps:null },
+        comparisons:[{ matched:true, sessions:150, engaged:null },{ sessions:0, engaged:0 },{ matched:false,sessions:null,engaged:null }] });
+      write([row(0,"0","0"),row(1,"100",""),row(2,"12","4")]);
+      expect(load()).toMatchObject({ totals:{ sessions:112, engaged:null, engagementBps:null } });
+      const fields=["sessions","sessionManualSource","sessionManualMedium","sessionManualCampaignId","sessionManualCampaignName",
+        "sessionManualAdContent","engagedSessions"];
+      write([row(0,"N/A","4")].map(r=>[r[5],r[2],r[3],r[0],r[1],r[4],r[6]]),fields);
+      expect(load()).toMatchObject({ matched:1, comparisons:[{ sessions:null, engaged:4, engagementBps:null },{},{}] });
+      const first = row(0,"3","1");
+      const cases = [[first,first],[row(0,"1","2")],[row(0,"1.2","1")],[row(0,"-1","0")],[row(0,"1000000001","0")],
+        [first.slice(1)],[first.concat("unexpected")]];
+      for (let i=0;i<5;i++) cases.push([first.map((value,index) => index===i ? "unrelated" : value)]);
+      for (const rows of cases) {
+        write(rows);
+        expect(load).toThrow();
+      }
+      write([first], [...columns.slice(0,6),"Sessions"]);
+      expect(load).toThrow();
+      write([first]);
+      chmodSync(csvFile,0o644);
+      expect(load).toThrow();
+      expect(w.store.verify()).toEqual(ledger);
+    });
+
+    // spec/engine/index.md, "Compare session exports with tagged campaign links"
+    test("refuse off-site links, private routes, mixed revisions and future exports", () => {
+      const { w, read, plan, report, original, row, write, preview } = linkFixture();
+      write([row(0,"3","1")]);
+      const ledger=w.store.verify();
+      for (const landing of ["https://other.example/",destination+"?id=123",destination+"#name",origin+"/gtm/opaque",
+        origin+"/private/trial",origin+"//other.example",origin+"/%2575sers/mira",origin+"/users/mira",
+        origin+"/%67tm/opaque",origin+"/catalog/%47%54%4D",origin+"/%70rivate/path",origin+"/%E2%80%8Bpublic"]) {
+        expect(() => read({ ...plan,landing })).toThrow();
+      }
+      for (const channel of ["email","craigslist","x","sms","tiktok-ads"]) {
+        expect(() => read({ ...plan,placements:[{ id:"tag",channel }] })).toThrow();
+      }
+      const placements = Array.from({length:25},(_,i) => ({ id:"slot-"+String(i),channel:"instagram" }));
+      expect(read({ ...plan,placements }).links).toHaveLength(25);
+      for (const changes of [
+        { placements:[] }, { placements:[...placements,{id:"last",channel:"instagram"}] },
+        { placements:[placements[0],placements[0]] }, { productId:"other" }, { campaign:"pilots" }, { contactId:"private" }, { ownedSite:false },
+      ]) expect(() => read({ ...plan,...changes })).toThrow();
+      for (const changes of [
+        {measurementConsent:false},{ startsOn:"2025-02-31" },{ exportedOn:report.through },{ through:"2024-01-01" },
+        { exportedOn:"2099-01-01" },{ timeZone:"unknown" },{ timeZone:"+05:00" },{ startsOn:"2000-01-01" },{ revision:1 },
+      ]) expect(() => read({ ...plan,report:{ ...report,...changes } })).toThrow();
+      expect(w.store.verify()).toEqual(ledger);
+      const update = { brief:{ ...original,goals:["Book a trial"] },reason:"Change the offer" };
+      const review = S.decodeUnknownSync(S.Struct({ preview:S.String }))(w.run(brief.id,"brief-review",update));
+      w.run(brief.id,"brief-review",{ ...update,preview:review.preview,reviewer:"operator" });
+      expect(read(plan).links[0].url).not.toBe(preview.links[0].url);
+      expect(() => read({ ...plan,report })).toThrow("exact plan");
+      const historical = { ...plan,report:{ ...report,revision:0 } };
+      expect(read(historical)).toMatchObject({ op:"report", historical:true, revision:0, links:[], preview:preview.preview,matched:1 });
+      expect(() => read({ ...plan,revision:0 })).toThrow("ownedSite");
+      expect(() => read({ ...plan,report:{ ...report,revision:0,preview:read(plan).preview } })).toThrow("exact plan");
+      w.run(brief.id,"pause",{reason:"Hold all placements"});
+      expect(() => read(plan)).toThrow("active product");
+    });
+
+    // spec/engine/index.md, "Compare session exports with tagged campaign links"
+    test("scope live links to one operator and reject a shared site or query-based tenant", () => {
+      const dir=mkdtempSync(join(tmpdir(),"autogtm-live-links-"));
+      onTestFinished(() => rmSync(dir,{recursive:true,force:true}));
+      const plan={ productId:brief.id, campaign:"pilot",ownedSite:true,placements:[{ id:"first-cut",channel:"youtube" }] };
+      function onSite(id:string,site:string,landing:string) {
+        const db=join(dir,id+".sqlite");
+        const w=new Workspace(db,false);
+        try {
+          const { audiences:_audiences, ...product } = brief;
+          w.create({brief:{ ...product, url:site,channels:["youtube"] }});
+          const before=w.store.verify();
+          const read = () => withSnapshot(db,false,brief.id,(tables,at) => campaignLinks(tables,at,brief.id,{...plan,landing}));
+          const result = read();
+          expect(result).toEqual(read());
+          expect(result.simulated).toBe(false);
+          expect(JSON.stringify(result)).not.toContain(w.store.principal);
+          expect(w.store.verify()).toEqual(before);
+          return result;
+        } finally { w.close(); }
+      }
+      const url="https://example.com/venue";
+      const first=onSite("a",url,url+"/new");
+      const next=onSite("b",url,url+"/new");
+      expect(first.preview).not.toBe(next.preview);
+      expect(first.links[0].tags.campaignId).not.toBe(next.links[0].tags.campaignId);
+      expect(() => onSite("c","https://sfbay.craigslist.org/","https://sfbay.craigslist.org/listing")).toThrow("first-party");
+      expect(() => onSite("e","https://craigslist.ca/","https://craigslist.ca/listing")).toThrow("first-party");
+      expect(() => onSite("d",url+"?tenant=one",url+"/new")).toThrow("first-party");
+    });
 
     function setup(database?: string) {
       const dir = mkdtempSync(join(tmpdir(), "autogtm-signals-"));

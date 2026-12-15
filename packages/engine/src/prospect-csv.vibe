@@ -17,13 +17,14 @@ module impl {
       for (const value of fields[key]) columns.set(header(value), key);
     }
 
-    function read(path: string) {
+    function read(path: string, ownerOnly: boolean) {
       requireThat(/\.csv$/iu.test(path), "Name one local .csv file");
       try {
         const fd = openSync(path, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
         try {
           const before = fstatSync(fd);
           if (!before.isFile() || before.size > 2_000_000) throw new Error();
+          if (ownerOnly && (before.nlink !== 1 || (before.mode & 0o077) || (process.getuid && before.uid !== process.getuid()))) throw new Error();
           const bytes = Buffer.alloc(before.size + 1);
           let used = 0;
           while (used < bytes.length) {
@@ -32,15 +33,17 @@ module impl {
             used += count;
           }
           const after = fstatSync(fd);
-          if (used !== before.size || used !== after.size || before.mtimeMs !== after.mtimeMs) throw new Error();
+          if (used !== before.size || used !== after.size || before.mtimeMs !== after.mtimeMs ||
+            (ownerOnly && before.ctimeMs !== after.ctimeMs)) throw new Error();
           return new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(bytes.subarray(0, used));
         } finally { closeSync(fd); }
       } catch {
+        if (ownerOnly) throw new Error("Use one stable owner-only UTF-8 .csv file of at most 2,000,000 bytes without links");
         throw new Error("Use one stable, regular, non-symlink UTF-8 .csv file of at most 2,000,000 bytes");
       }
     }
 
-    function split(csv: string, limit: 100 | 1000) {
+    function split(csv: string, limit: 100 | 1000, exact: boolean) {
       const rows: string[][] = [];
       let row: string[] = [];
       let field = "";
@@ -56,7 +59,7 @@ module impl {
         } else if (c === "," || c === "\r" || c === "\n" || i === csv.length) {
           if (i === csv.length && !row.length && !field && !closed) break;
           requireThat(row.length < 120, "Use at most 120 CSV columns");
-          row.push(field.trim());
+          row.push(exact ? field : field.trim());
           field = "";
           closed = false;
           if (c === ",") continue;
@@ -70,13 +73,14 @@ module impl {
           else field += c;
         }
       }
-      requireThat(rows.length > 1, "Supply a CSV header and at least one record");
+      requireThat(rows.length >= (exact ? 1 : 2), exact ? "Supply the session CSV header" : "Supply a CSV header and at least one record");
       return rows;
     }
 
-    function boundedCsv(path: string, limit: 100 | 1000) {
-      const raw = read(path);
-      const [head, ...data] = split(raw, limit);
+    // spec/engine/index.md, "Compare session exports with tagged campaign links"
+    function boundedCsv(path: string, limit: 100 | 1000, privateTable = false) {
+      const raw = read(path, privateTable);
+      const [head, ...data] = split(raw, limit, privateTable);
       return { raw, head, data };
     }
 
