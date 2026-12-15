@@ -3,6 +3,7 @@
 // spec/engine/index.md, "Story: Review an action before release"
 module t {
   import { agenda } from "../src/agenda.vibe";
+  import { cycle } from "../src/cycle.vibe";
   import { deliver, syncSocial } from "../src/delivery.vibe";
   import { reserve } from "../src/dispatch.vibe";
   import { creativeReport } from "../src/creative-report.vibe";
@@ -398,6 +399,20 @@ module t {
       expect(sent.metrics).toMatchObject({plays:0,available:true});
       expect(job.evidence().latest?.plays).toBe(0);
       expect(agenda(c.workspace,product).items.some(item => item.reason === "video-missing")).toBe(false);
+      // spec/engine/index.md, "Execute one bounded campaign cycle"
+      // spec/engine/index.md, "A Page Reel writes start, upload and finish once and is confirmed by an exact read"
+      async function refresh(id:string) {
+        const plan = {id,productId:product,measure:{intent:"read-metrics",items:[job.selection]}};
+        const ticket = await cycle(c.workspace,product,{plan});
+        if (ticket.op !== "preview") throw new Error("Missing cycle preview");
+        return cycle(c.workspace,product,{plan,preview:ticket.preview,reviewer:"Operator"});
+      }
+      c.run("advance",{milliseconds:60000});
+      expect(await refresh("fresh-zero")).toMatchObject({status:"complete",progress:[{name:"measure",completed:1,held:0}]});
+      expect(job.evidence().latest).toMatchObject({observed:c.workspace.now(),plays:0});
+      expect(await refresh("same-clock")).toMatchObject({status:"review",progress:[{name:"measure",completed:0,held:1}]});
+      expect(c.operator.tables(product).pageReels.samples.list()).toHaveLength(2);
+      expect(job.action().state).toMatchObject({phase:"Confirmed",attempts:1});
     });
 
     it("preserves the last observation and confirmed receipt when access to plays later disappears",async() => {

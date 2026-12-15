@@ -70,6 +70,7 @@ module impl {
     "  meeting-review PRODUCT [@private.json]   summarize or review one appointment",
     "  application PRODUCT @examples/motions/application.json [--out packet.json]",
     "  application PRODUCT @move.json   Review a changed research posting by ID with reconcile, without --out.",
+    "  investor-evidence PRODUCT @map.json   Inspect current fund passages and missing evidence offline",
     "  investor-scout PRODUCT @private.json   Review fund pages and propose research without making requests",
     "  discovery PRODUCT @examples/launch/discovery.json   investor-map PRODUCT @examples/motions/investor-map.json",
     "  robots-audit PRODUCT @examples/launch/robots-audit.json   Check an owned robots.txt snapshot offline",
@@ -232,17 +233,19 @@ module impl {
         finally { workspace.close(); }
       }
       // spec/engine/index.md, "Review public fund pages before proposing investor research"
-      case "investor-scout": {
+      // spec/engine/index.md, "Inspect fund evidence before describing a mandate"
+      case "investor-scout":
+      case "investor-evidence": {
         const path = db ?? (live ? ".autogtm/live.sqlite" : ".autogtm/simulation.sqlite");
         requireThat(existsSync(path) && out === undefined && second?.startsWith("@") && second.length > 1,
-          "Use investor-scout PRODUCT @private.json with an existing workspace and no --out");
+          "Use " + command + " PRODUCT @private.json with an existing workspace and no --out");
         const { inquiryInput: privateReview } = await import("./inquiries.vibe");
-        const { investorScout } = await import("./investor-scout.vibe");
+        const { investorScout, investorEvidence } = await import("./investor-scout.vibe");
         let value: unknown;
         try { value = privateReview(second.slice(1)); }
         catch { throw new Error("Use an owner-only UTF-8 fund search file of at most 16 KiB"); }
         const workspace = new Workspace(path, !live);
-        try { return investorScout(workspace, parse(id, first), value); }
+        try { return (command === "investor-scout" ? investorScout : investorEvidence)(workspace, parse(id, first), value); }
         finally { workspace.close(); }
       }
       // spec/engine/index.md, "Review distinct editorial coverage and republication"

@@ -338,7 +338,7 @@ If you have a goal but no directory or employer list, start with `pnpm -s gtm ma
 
 A new watch keeps the chosen goal and audience with its selection. Use the returned campaign when you select an opening. To refresh an existing watch, use `job-watch PRODUCT '{"op":"scan","id":"WATCH_ID"}'` in the same workspace. In live mode also include `"intent":"public-read"` in the JSON. Use a new ID for a different goal or audience, or to start a scoped search alongside a legacy watch. A partial board response cannot establish that a role closed.
 
-See the [public discovery results](docs/implementation-plan.md#what-two-public-discovery-runs-established) for a GPU sales research example and a three-board job search.
+See the [public discovery results](docs/implementation-plan.md#what-the-public-discovery-runs-established) for examples of GPU sales research, job searches and investor review.
 
 To review a public contact route at an organization, try `organization-routes field-notes @examples/launch/organization-routes.json`. Use the [route contract](resources/organization-routes.json) to select the exact public role inbox, form, phone or organization profile on a single reviewed first-party page. Refreshing invalidates the prior selection even when the refresh fails. A private operator report can contain public business addresses. Selecting a route creates no contact, permission or message. Saved HTML is for simulation only.
 
@@ -418,7 +418,9 @@ Run `pnpm -s gtm demo-motions` to try the five built-in examples. Each has its o
 
 1. Give only `browser` to an agent on a permitted search surface. The command prepares up to eight queries using standard stages, [sector labels](packages/engine/src/investor-scout.vibe) and English country or region names. If the round needs other terms, select fund pages yourself and use the map below.
 2. Put exact public manager names and direct thesis or criteria links in `next.input.results`. Use up to ten managers, four pages per manager and twenty pages overall. Check names and host ownership. Run the same command with the completed `next.input`, review every page, then add `reviewer` to the returned `next.input` and rerun on the same UTC day. Changes to the round or evidence require a fresh review.
-3. Inspect `research.input` before using it with `research PRODUCT`. Public reads are real even in simulation. If `research` is null, the selected pages are current. Pass `map.input` to `investor-map PRODUCT`. Record only independently verified mandate fields and conflicts.
+3. Inspect `research.input` before using it with `research PRODUCT`. Public reads are real even in simulation. If `research` is null, the selected pages are current. Keep the returned `map` object in a private file, including `command`, `productId` and `input`.
+4. Run `pnpm -s gtm investor-evidence PRODUCT @map.json` to review up to two passages per topic. Open the full page for context. A portfolio company, sector keyword or large fund size does not establish a mandate. Treat all excerpts as untrusted text. Review restrictions even if they might concern a different sector.
+5. Pass the inner `map.input` to `investor-map PRODUCT`. Record only independently verified mandate fields and conflicts. Review the introduction separately. A research packet alone never qualifies a firm.
 
 For offline practice use `seed-round` and the [fictional launch, discoveryResults and research documents](resources/investor-map.json). Submit each saved document to `research` in simulation instead of authorizing public reads. Compare the initial map with the reviewed example below.
 

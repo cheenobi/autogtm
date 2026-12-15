@@ -15,7 +15,7 @@ const citation = S.decodeUnknownOption(S.fromJsonString(S.Struct({
 })));
 const sensitive = /(?:\?|%3f)(?=\S)|[@<>]|\p{Cc}|\p{Cf}|%40|(?:\d[\s().+-]*){8}|password|bearer\s|(?:secret|token|api[ _-]?key|credential|authorization)\b|(?:sk-|gh[pousr]_|xox[baprs]-)[\w-]{12,}/iu;
 
-function claim(value: string) {
+export function claim(value: string) {
   const withheld = sensitive.test(value.normalize("NFKC")) || links(value).length > 0;
   return { digest: fingerprint(value), text: withheld ? null : value };
 }

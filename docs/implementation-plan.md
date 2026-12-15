@@ -20,9 +20,9 @@ Start with an outcome and the evidence that would prove it. One product can run 
 - [Engine requirements and executable rules](../spec/engine/index.md), [implementation](../packages/engine/src/) and [tests](../packages/engine/test/)
 - [Operating instructions](../README.md) and [offline dashboard prototype](../prototype/campaign.html)
 
-## What two public discovery runs established
+## What the public discovery runs established
 
-Both reads took place on December 15, 2026 UTC. The examples show how to check the quality of a shortlist before asking a person to review it. Results change as pages and listings change.
+The reads took place on December 15, 2026 UTC. The examples show how to check the quality of a shortlist before asking a person to review it. Results change as pages and listings change.
 
 **GPU sales research.** A fictional seller chose render farms and required the term GPU. The [browser discovery workflow](../README.md#build-a-qualified-list) ran in a simulation workspace with three explicit public reads. [iRender](https://irendering.net/) and [RenderGlitch](https://render-glitch.com/) met those criteria. [Sky Render Farm](https://www.skyrenderfarm.com/) triggered the selected exclusion for decentralized nodes. A fourth site was left out after reviewing its [terms](https://render.st/terms/). No saved shortlist, Apollo queries, paid matches, contacts, permissions or outreach resulted. The matches establish topical relevance only. Confirm demand for inference or training, location, capacity, timing and economics separately before qualifying a GPU opportunity.
 
@@ -36,6 +36,8 @@ Both reads took place on December 15, 2026 UTC. The examples show how to check t
 | **Total** | **1,074** | **7** |
 
 All three reads completed, and all seven suggestions had descriptions. Reopening the report preserved the summary and audit history. The filters describe a search. An applicant still needs to compare the full posting, location restrictions and role requirements with their own evidence. The run created no contacts and submitted no applications.
+
+**Investor research.** A fictional US seed round tested the [fund workflow](../README.md#work-a-job-recruiting-search-sale-or-funding-round). Direct reads reached the [EnterpriseTech 34](https://www.e34.vc/thesis), [Cerulean Ventures](https://cerulean.vc/thesis/) and [Allied Venture Partners](https://www.allied.vc/thesis) thesis pages. Without a reviewed mandate the map returned two evidence gaps and a possible restriction to inspect. That flag identifies language for review. It makes no claim about the fund’s actual eligibility. The exercise opened no opportunity, contacted nobody and made no investment decision.
 
 ## Moving a campaign between systems
 

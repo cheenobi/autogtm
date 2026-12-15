@@ -4,7 +4,7 @@ module impl {
   import { Schema as S } from "effect";
   import { creativeComparable } from "../gen/engine.ts";
   import { acquisitionOwners } from "./acquisition.vibe";
-  import { distributionSource } from "./distribution-check.vibe";
+  import { distributionSource, type DistributionPlan } from "./distribution-check.vibe";
   import { fingerprint, parse, requireThat } from "./ledger.vibe";
   import { amount, id, type Action, type Tables } from "./records.vibe";
   import { placementPacket, reportingMetrics, reviewedStatement } from "./measurements.vibe";
@@ -83,6 +83,7 @@ module impl {
     return { outcomes: Object.fromEntries(counts), salesCents, refundCents, revenueCents: salesCents - refundCents };
   }
 
+  // spec/engine/index.md, "Keep browser estimates separate from paid statements"
   function observations(tables: Tables, at: number) {
     const samples = group(tables.samples.list(), row => row.actionId);
     const readings = tables.performance.list();
@@ -110,15 +111,15 @@ module impl {
       const acquired = new Set(acquisitionOwners(new Map([[actionId, row]]), events).values());
       return {
         history, latest: history.at(-1) ?? null, performanceHistory, latestPerformance,
-        authorizedCents: amountCents, measuredSpendCents: observed?.spentCents ?? null,
-        spendCents: observed?.spentCents ?? amountCents, spendBasis: observed ? "observed" : amountCents ? "authorized" : "unpaid",
+        ceilingCents: amountCents, measuredSpendCents: observed?.spentCents ?? null,
+        spendCents: observed?.spentCents ?? (amountCents ? null : 0),
+        spendBasis: observed ? "observed" : amountCents ? "unmeasured" : "unpaid",
         ...attributed, acquired,
       };
     };
   }
 
-  function context(packet: Action["packet"]) {
-    const plan = distributionSource(packet)?.plan;
+  function context(packet: Action["packet"], plan: DistributionPlan | undefined) {
     if (packet.kind === "ad" && (!plan || !("asset" in plan))) return;
     const placement = plan && "asset" in plan ? [
       plan.goal, plan.market, plan.begins, plan.ends, "placement" in plan ? plan.placement : null,
@@ -155,10 +156,13 @@ module impl {
         .filter(sample => sample.receipt === row.receipt && sample.observed >= verifiedAt && sample.observed <= at)
         .sort((a,b) => a.observed - b.observed).map(({observed,plays}) => ({observed,plays}));
       const { acquired, ...metrics } = read(row, verifiedAt);
-      const publication = { actionId: packet.id, asset, campaign, channel, kind, verifiedAt, ...metrics, acquisitions: acquired.size,
+      // spec/engine/index.md, "Authorize a bounded placement against verified claims"
+      const plan = distributionSource(packet)?.plan;
+      const authorizedCents = plan && "asset" in plan ? plan.authorizedCents : metrics.ceilingCents;
+      const publication = { actionId: packet.id, asset, campaign, channel, kind, verifiedAt, authorizedCents, ...metrics, acquisitions: acquired.size,
         ...(row.mediaAttestation || row.receipt.startsWith("local-page-reel:") ? {verification:"human-attested"} : {}),
         ...(reelPlays.length ? {facebook:{metric:"blue_reels_play_count",period:"lifetime",excludesReplays:true,history:reelPlays}} : {}) };
-      return [{ key, digest: assetHash, context: context(packet), publication, acquired }];
+      return [{ key, digest: assetHash, context: context(packet, plan), publication, acquired }];
     });
     confirmed.sort((a, b) => a.publication.verifiedAt - b.publication.verifiedAt ||
       a.publication.actionId.localeCompare(b.publication.actionId));
@@ -166,6 +170,14 @@ module impl {
   }
 
   type Copy = ReturnType<typeof publications>["confirmed"][number];
+  function costs(rows: Pick<Copy["publication"], "authorizedCents" | "ceilingCents" | "spendCents">[]) {
+    return {
+      authorizedCents: sum(rows.map(row => row.authorizedCents)),
+      ceilingCents: sum(rows.map(row => row.ceilingCents)),
+      spendCents: rows.length ? complete(rows.map(row => row.spendCents)) : 0,
+    };
+  }
+
   // spec/engine/index.md, "Review first-party outcomes against confirmed delivery"
   function summarize(copies: Copy[], reservedCents: number) {
     const rows = copies.map(copy => copy.publication);
@@ -185,8 +197,7 @@ module impl {
       ...playback(views, completions, watchSeconds), likes: complete(latest.map(row => row?.likes)),
       comments: complete(latest.map(row => row?.comments)), shares: complete(latest.map(row => row?.shares)),
       impressions, clicks, clickThroughBps: bps(clicks, impressions),
-      authorizedCents: sum(rows.map(row => row.authorizedCents)), measuredSpendCents: complete(rows.map(row => row.measuredSpendCents)),
-      spendCents: sum(rows.map(row => row.spendCents)), reservedCents,
+      ...costs(rows), measuredSpendCents: complete(rows.map(row => row.measuredSpendCents)), reservedCents,
       outcomes: Object.fromEntries(outcomes), acquisitions: new Set(copies.flatMap(copy => [...copy.acquired])).size,
       salesCents: sum(rows.map(row => row.salesCents)), refundCents: sum(rows.map(row => row.refundCents)),
       revenueCents: sum(rows.map(row => row.revenueCents)), publications: rows,
@@ -244,8 +255,8 @@ module impl {
     ] : []);
     return {
       asOf: at, simulated: tables.mode.get("clock").simulated,
-      spendCents: sum(creatives.map(row => row.spendCents)), authorizedCents: sum(creatives.map(row => row.authorizedCents)),
-      measuredSpendCents: complete(creatives.filter(row => row.authorizedCents > 0).map(row => row.measuredSpendCents)),
+      ...costs(creatives),
+      measuredSpendCents: complete(creatives.filter(row => row.ceilingCents > 0).map(row => row.measuredSpendCents)),
       reservedCents: sum([...holds.values()]), creatives, comparisons,
     };
   }

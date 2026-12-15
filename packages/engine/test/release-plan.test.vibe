@@ -5,8 +5,9 @@ module t {
   import { tmpdir } from "node:os";
   import { join } from "node:path";
   import { Schema as S } from "effect";
-  import { expect, onTestFinished, test } from "vitest";
+  import { expect, onTestFinished, test, vi } from "vitest";
   import { registerAsset } from "../src/assets.vibe";
+  import { cycle } from "../src/cycle.vibe";
   import { finishUpload, syncSocial } from "../src/delivery.vibe";
   import { Workspace } from "../src/engine.vibe";
   import { releasePlan, trackPosts } from "../src/release-plan.vibe";
@@ -144,6 +145,53 @@ module t {
       expect(reopened.tables(product).actions.get(id).state.attempts).toBe(1);
     } finally { reopened.close(); }
   });
+
+  // spec/engine/index.md, "Execute one bounded campaign cycle"
+  // spec/engine/index.md, "A measurement belongs to one confirmed publication"
+  test("holds just the unmeasured X video in a four-channel cycle despite exact publication proof or a prior sample", async () => {
+    vi.stubEnv("SOCIAL_BASE_URL",undefined);
+    onTestFinished(() => { vi.unstubAllEnvs(); });
+    const {w,plan,input,review,run,path,posts} = xVideoSelection();
+    review();
+    const release = {...input,posts:[...posts.slice(0,3),input.posts[0]]};
+    const drafts = plan({...release,preview:plan(release).preview});
+    const items = drafts.posts.map(({id,fingerprint}) => ({id,fingerprint}));
+    for (const item of items) run("approve",{...item,reviewer:"Operator"});
+    run("advance",{milliseconds:360000});
+    const due = items.map(item => ({...item,path,intent:"rehearse"}));
+    const initial = await runDue(w,product,{items:due.slice(0,3)});
+    expect(initial.results.map(row => row.status)).toEqual(["Uncertain","Uncertain","Confirmed"]);
+    for (const {id} of items.slice(0,2)) await finishUpload(w,product,{id});
+    const service = await startSocialEmulator(0,100000,undefined,"success","missing-metrics");
+    onTestFinished(service.close);
+    vi.stubEnv("SOCIAL_BASE_URL",service.origin);
+    expect((await runDue(w,product,{items:[due[3]]})).results[0].status).toBe("Confirmed");
+    const x = items[3], tables = w.tables(product);
+    const result = await trackPosts(w,product,{items:[x]});
+    expect(result.updates).toMatchObject([{id:x.id,state:"verified",metrics:{views:null,likes:null,comments:null,shares:null}}]);
+    const receipt = tables.actions.get(x.id).receipt;
+    expect(receipt).toBeTruthy();
+    async function preview(id:string) {
+      const selection = {id,productId:product,measure:{intent:"read-metrics",items}};
+      const ticket = await cycle(w,product,{plan:selection});
+      if (ticket.op !== "preview") throw new Error("Missing cycle preview");
+      return {plan:selection,preview:ticket.preview,reviewer:"Operator"};
+    }
+    run("advance",{milliseconds:3000});
+    const request = await preview("four-platforms");
+    const held = {status:"review",progress:[{name:"measure",completed:3,held:1}]};
+    expect(await cycle(w,product,request)).toMatchObject({...held,replay:false});
+    expect(await cycle(w,product,request)).toMatchObject({...held,replay:true});
+    for (const {id} of items.slice(0,3)) expect(tables.video.get(id)).toMatchObject({observed:w.now(),views:83});
+    expect(tables.video.find(x.id)).toBeUndefined();
+    const prior = run("measure",{actionId:x.id,views:14,observed:w.now(),evidence:"Operator checked earlier X video views"});
+    run("advance",{milliseconds:3000});
+    expect(await cycle(w,product,await preview("repeat-counts"))).toMatchObject(held);
+    expect(tables.samples.list().filter(row => row.actionId === x.id)).toEqual([prior]);
+    expect(tables.video.get(x.id)).toEqual(prior);
+    expect(tables.actions.get(x.id)).toMatchObject({receipt,state:{phase:"Confirmed",attempts:1}});
+    expect(service.snapshot().posts).toHaveLength(1);
+  },60000);
 
   test.each(["ready-later","lost-post","delayed"])("X tracking never creates another post after %s", async scenario => {
     const {w,plan,input,review,run,path} = xVideoSelection();

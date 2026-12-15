@@ -17,6 +17,7 @@ module t {
   import { agenda } from "../src/agenda.vibe";
   import { registerAsset } from "../src/assets.vibe";
   import { day } from "../src/contacts.vibe";
+  import { creativeReport } from "../src/creative-report.vibe";
   import { reserve } from "../src/dispatch.vibe";
   import { distribution } from "../src/distribution.vibe";
   import { distributionPlan } from "../src/distribution-check.vibe";
@@ -116,6 +117,16 @@ module t {
       return { w, productId, run, launch, query, preview, submit, tables, advance, at };
     }
 
+    function checkVideo(tables: ReturnType<typeof setup>["tables"], at: number, spendCents: number | null) {
+      const costs = { authorizedCents: 15_000, ceilingCents: 12_000, spendCents, measuredSpendCents: spendCents };
+      const report = creativeReport(tables, at, { channel: "tiktok-ads" });
+      expect(report).toMatchObject({ ...costs, reservedCents: 0, creatives: [{ ...costs,
+        publications: [{ ...costs, spendBasis: spendCents === null ? "unmeasured" : "observed" }] }] });
+      expect(JSON.stringify(report)).not.toContain("Private synthetic receipt");
+    }
+
+    // spec/engine/index.md, "Authorize a bounded placement against verified claims"
+    // spec/engine/index.md, "Keep browser estimates separate from paid statements"
     test.each(["google-ads", "meta-ads", "linkedin-ads", "x-ads", "tiktok-ads"] as const)(
       "records a reviewed %s placement without creating a response or leaking its receipt", channel => {
         const { w, launch, query, run, preview, tables, advance } = setup(channel);
@@ -123,6 +134,7 @@ module t {
         advance(1500);
         expect(query()).toMatchObject({ placements: [{ measuredCents: null, missing: true, receipt: row.receipt, last: null }] });
         const before = w.store.verify();
+        if (channel === "tiktok-ads") checkVideo(tables, w.now(), null);
         const check = preview([row]);
         expect(check).toMatchObject({ canCommit: true, held: 0, measuredDeltaCents: 657,
           selected: [{ channel, spentCents: 657, clicksPerImpressionBps: 170, recommendation: "monitor" }],
@@ -133,6 +145,7 @@ module t {
         expect(tables.performance.list()).toEqual([{ actionId: row.actionId, observed: row.observed, spentCents: 657,
           impressions: 1346, clicks: 23, evidence: row.proof }]);
         const committed = w.store.verify();
+        if (channel === "tiktok-ads") checkVideo(tables, w.now(), 657);
         expect(query(input)).toMatchObject({ replay: true, added: 0, measuredDeltaCents: 0 });
         expect(() => query({ ...input, reviewer: "somebody-else" })).toThrow(/reviewer/);
         expect(w.store.verify()).toEqual(committed);
@@ -454,8 +467,8 @@ module t {
     });
 
     // spec/engine/index.md, "Reconcile a provider stop and the final bill for a paid placement"
-    function billingSession() {
-      const context = setup();
+    function billingSession(channel: Channel = "google-ads") {
+      const context = setup(channel);
       const { w, productId, launch } = context;
       const first = launch();
       const report = () => paidClose(w, productId);
@@ -473,6 +486,26 @@ module t {
         proof: fingerprint("ad cost"), final: true };
       return { ...context, stop, invoice, commit, first, report };
     }
+
+    // spec/engine/index.md, "Story: Produce videos"
+    // spec/engine/index.md, "Reconcile a provider stop and the final bill for a paid placement"
+    test("keeps pooled video costs unknown until every placement is measured and counts a higher invoice once", () => {
+      const { w, tables, launch, first, submit, advance, at, invoice, commit } = billingSession("tiktok-ads");
+      const second = launch("second");
+      const video = (filter: object = {}) => creativeReport(tables, w.now(), filter);
+      advance(3000);
+      submit([first]);
+      const partial = { authorizedCents: 30_000, ceilingCents: 24_000, spendCents: null, measuredSpendCents: null };
+      expect(video()).toMatchObject({ ...partial, creatives: [{ ...partial, publicationCount: 2 }] });
+      expect(video({ campaign: "first" })).toMatchObject({ spendCents: 657 });
+      expect(video({ campaign: "second" })).toMatchObject({ spendCents: null });
+      submit([{ ...second, mediaCents: 0, otherCents: 0, impressions: 0, clicks: 0 }]);
+      expect(video({ campaign: "second" })).toMatchObject({ spendCents: 0, measuredSpendCents: 0,
+        creatives: [{ publications: [{ spendBasis: "observed" }] }] });
+      expect(video()).toMatchObject({ spendCents: 657, measuredSpendCents: 657 });
+      commit({ ...invoice, totalCents: 820, through: first.through, observed: at + 2000, final: false });
+      expect(video()).toMatchObject({ spendCents: 820, measuredSpendCents: 820, creatives: [{ spendCents: 820 }] });
+    });
 
     test("separates delivery from a period close before and after the stop", () => {
       const { first, query, preview, advance, at, submit, report, stop, invoice, commit } = billingSession();

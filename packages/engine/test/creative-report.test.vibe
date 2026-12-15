@@ -74,10 +74,13 @@ module t {
       run("reconcile", { id: actionId, reviewer, outcome: "uncertain", evidence: "Waiting for delivery" });
       const pending = report();
       expect(pending).toMatchObject({ creatives: [], spendCents: 0, reservedCents: 500 });
+      expect(pending).toMatchObject({ authorizedCents: 0, ceilingCents: 0, measuredSpendCents: null });
       run("advance", { milliseconds: 1000 });
       confirm(actionId);
       expect(creativeReport(tables, pending.asOf, {})).toEqual(pending);
       expect(report().creatives[0]).toMatchObject({ views: null, measuredSpendCents: null, authorizedCents: 500 });
+      expect(report()).toMatchObject({ reservedCents: 0, ceilingCents: 500, spendCents: null,
+        creatives: [{ spendCents: null, publications: [{ spendCents: null, spendBasis: "unmeasured" }] }] });
       measure(actionId, { views: 120, completions: 60, watchSeconds: 300, likes: 7, comments: 0 });
       run("performance", { actionId, observed: workspace.now(), evidence, impressions: 800, clicks: 12, spentCents: 210 });
       run("attribute", { actionId, event: "sale", id: "order", valueCents: 2400, evidence });
@@ -149,6 +152,8 @@ module t {
       expect(run("status",{})).toMatchObject({videos:[]});
       claim("paid", "sunrise", "meta-ads");
       confirm("paid");
+      expect(report({ channel: "youtube" })).toMatchObject({ authorizedCents: 0, ceilingCents: 0, spendCents: 0 });
+      expect(report()).toMatchObject({ authorizedCents: 500, ceilingCents: 500, spendCents: null, measuredSpendCents: null });
       measure("late", { views: 0, completions: 0 });
       expect(report({ asset: "sunset" }).creatives[0]).toMatchObject({ views: 0, completionBps: null });
       expect(report().comparisons).toEqual([]);

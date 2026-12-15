@@ -145,8 +145,21 @@ module impl {
         completed++;
       }
     } else if (step === "measure" && measure) {
+      // spec/engine/index.md, "Execute one bounded campaign cycle"
+      // spec/engine/index.md, "A measurement belongs to one confirmed publication"
+      const tables = w.tables(productId);
+      const previous = new Map(measure.items.map(({id}) => [id,{
+        post:tables.video.find(id)?.observed ?? 0, reel:tables.pageReels.latest.find(id)?.observed ?? 0,
+      }]));
       const view = await trackPosts(w,productId,{items:measure.items});
-      completed = view.updates.filter(item => item.state === "verified").length;
+      completed = view.updates.filter(({id,state,metrics}) => {
+        const prior = previous.get(id);
+        if (state !== "verified" || !metrics || !prior) return false;
+        // spec/engine/index.md, "A Page Reel writes start, upload and finish once and is confirmed by an exact read"
+        if ("plays" in metrics) return metrics.available && (tables.pageReels.latest.find(id)?.observed ?? 0) > prior.reel;
+        return [metrics.views,metrics.likes,metrics.comments,metrics.shares].some(count => typeof count === "number") &&
+          (tables.video.find(id)?.observed ?? 0) > prior.post;
+      }).length;
       held = view.updates.length - completed;
     } else throw new Error("Missing selected step");
     return {name:step,completed,held};
