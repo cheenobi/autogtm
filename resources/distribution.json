@@ -1,10 +1,11 @@
 {
   "story": "spec/engine/index.md, \"Story: Measure acquisition\"",
-  "module": "packages/engine/src/distribution.ts",
+  "module": "packages/engine/src/distribution.vibe",
   "fixture": "examples/launch/distribution.json",
   "purpose": "Prepare one named editorial pitch, one quoted PR Newswire submission or one capped ad. The planner reads evidence, previews exact copy and proposes a Draft. It never signs in, uploads an audience, buys, submits, sends or approves.",
   "inputs": [
     "All campaign timestamps are integer UTC milliseconds. Each cited fact uses a YYYY-MM-DD observedOn, a source URL and an exact claim. IDs are local to the product. Provide a distinct ID for each revision.",
+    "For an article seen by press-watch, copy the selected row's pitch.byline and pitch.watch into the plan. Match the exact contact name, outlet and cited URL. Verify the headline independently. A missing selection, conflicting writer, changed or withdrawn observation or one aged 30 days holds the pitch. A live selection needs a public feed read.",
     "Use a plan from the fixture with op preview. Every headline, description and byline must match an observed page fact or a dated operator attestation. Check the source yourself. A failed observation, an invented link or a product description alone cannot clear the evidence check.",
     "A registered media ID binds to the reviewed bytes. Check the placement, captions, accessibility, music and commercial reuse permissions before approving those bytes. Recheck in the provider preview.",
     "For paid plans, verify each required statement against the actual approval or quote before recording it through attest with the real reviewer and note. A generated statement is a request for evidence. It has no authority by itself. Use a record reference listed in the brief for a private approval. Keep sensitive material out of the URL and note.",

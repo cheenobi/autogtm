@@ -27,6 +27,14 @@ module t {
       expect(sent.state).toBe("confirmed");
       expect(sent.receipt).toMatch(/^xvideo:100002:13_100001:[a-f0-9]{64}$/);
       expect(service.xVideos()).toMatchObject([{segments:2,received:bytes.length,assetHash,statusReads:1,lookups:1,postId:"100002"}]);
+      const generic = await fetch(service.origin + "/2/tweets/100002?tweet.fields=attachments,author_id,public_metrics", {
+        headers: { authorization: "Bearer rehearsal-x" }, redirect: "error",
+      });
+      expect(generic.status).toBe(200);
+      const post: unknown = await generic.json();
+      expect(post).toMatchObject({ data: { id: "100002", attachments: { media_keys: ["13_100001"] } } });
+      expect(post).not.toHaveProperty("data.text");
+      await expect(socialMetrics(lookup("100002"), service)).rejects.toThrow();
       const snapshot = service.snapshot();
       const serialized = JSON.stringify(snapshot);
       for (const part of ["Bearer","127.0.0.1",input.text,input.videoBase64.slice(0,36)]) expect(serialized).not.toContain(part);

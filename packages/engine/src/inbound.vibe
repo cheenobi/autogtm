@@ -17,6 +17,7 @@ function normalize(text: string): string {
     .replace(/\r\n?/g, "\n").replace(/[^\S\n]+/g, " ").trim();
 }
 
+// spec/engine/index.md, "Honor one-click unsubscribe on a reviewed email"
 function stripHistory(text: string): string {
   return text
     .replace(/\bon (?:(?!\bon |\n\n).){1,320}?\bwrote:.*/s, "")
@@ -27,6 +28,7 @@ function stripHistory(text: string): string {
     .replace(/^ *-- *\n.*|(?:^| )-{3,} *(?:sent by|unsubscribe|reply stop|powered by)\b.*/ms, "")
     .replace(/^ *>[^\n]*/gm, "")
     .replace(/\bsent by [^.\n]{1,80}\bai assistant\b[^.\n]*\.?/g, "")
+    .replace(/^ *unsubscribe: *\[link withheld\] *$/gm, "")
     .replace(/\bunsubscribe(?: instantly)?: *https?:\/\/\S+(?: or reply stop)?/g, "")
     .replace(/\breply stop (?:(?:to|or) (?:opt[ -]?out|unsubscribe)|(?:at )?any ?time)(?: or unsubscribe: *\S+)?/g, "");
 }

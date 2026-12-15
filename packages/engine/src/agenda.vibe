@@ -30,6 +30,7 @@ module impl {
   import { checkSpend, reserved } from "./spending.vibe";
   import { outreachTemplate } from "./strategy.vibe";
   import { targetStep } from "./targets.vibe";
+  import { requireList } from "./unsubscribe.vibe";
   import { opportunityDetails } from "./vertical.vibe";
 
   const group = S.Literals(["safety", "receipts", "contacts", "publishing", "measurement", "pipeline", "agents", "setup"]);
@@ -455,6 +456,8 @@ module impl {
         try {
           checkPermission(tables, productId, contact, packet.channel, packet.campaign, at, packet);
           checkTracking(tables, packet, at);
+          // spec/engine/index.md, "Honor one-click unsubscribe on a reviewed email"
+          if (row.state.phase !== "Confirmed") requireList(tables, packet, at, true);
           if (targetFor(contact, packet.channel) !== packet.target) return "route-held";
         } catch { return "route-held"; }
         if ((motion === "fundraise" || packet.channel === "vc" || contact.role === "investor") &&

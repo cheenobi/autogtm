@@ -50,7 +50,7 @@ module t {
       expect(plans).toMatchObject({
         summary: { tasks: 101, outputs: 204, assignedChannels: 18, missingSuccessMetrics: ["field-notes"],
           publicReferenceSites: 9, sitesWithPublicElements: 5, renderedPageStates: 19, graceViews: 32,
-          clientExchanges: 206, directProbes: 11, applicationExchanges: 33, failureScenarios: 19 },
+          clientExchanges: 206, directProbes: 12, applicationExchanges: 33, failureScenarios: 19 },
         exampleTargets: {
           synthetic: true, capacity: { days: 14, minimumTotal: 2000, requiredDaily: 143, maximumEmails: 140, minimumDays: 200, atCurrentWarmup: 5, accountCeiling: 112 },
           placements: { armed: false, newswire: { amountCents: 79900 }, ad: { amountCents: 1200 } },
@@ -66,8 +66,8 @@ module t {
       const { stdout } = await execute(process.execPath, ["--import", __vibeReg, runner], { env: {}, encoding: "utf8" });
       const result: unknown = JSON.parse(stdout);
       expect(result).toEqual({
-        synthetic: true, exchanges: 250,
-        counts: { professional: 22, threads: 19, pinterest: 21, "page-reels": 30, social: 82, community: 15, boards: 9, apollo: 3, mail: 16, assistant: 22, analytics: 11 },
+        synthetic: true, exchanges: 251,
+        counts: { professional: 22, threads: 19, pinterest: 21, "page-reels": 30, social: 82, community: 15, boards: 9, apollo: 4, mail: 16, assistant: 22, analytics: 11 },
       });
       const output = await execute(process.execPath, ["--import", __vibeReg, runner, "--examples"], { env: {}, encoding: "utf8" });
       const dump = S.decodeUnknownSync(S.Struct({
@@ -78,8 +78,8 @@ module t {
         request: S.Struct({ method: S.String, path: S.String, authenticated: S.Boolean, body: S.Unknown }),
         response: S.Struct({ status: S.Int, body: S.Unknown }),
       })) }))(JSON.parse(output.stdout));
-      expect(dump.examples).toHaveLength(250);
-      expect(dump.sources).toEqual({ client: 206, application: 33, probe: 11 });
+      expect(dump.examples).toHaveLength(251);
+      expect(dump.sources).toEqual({ client: 206, application: 33, probe: 12 });
       expect(dump.examples.filter(row => row.scenario === "linkedin/read-unavailable").at(-1)).toMatchObject({
         request: { method: "GET" }, response: { status: 503 }, outcome: "uncertain", source: "client",
       });
@@ -109,15 +109,18 @@ module t {
       expect(dump.examples.find(row => row.request.path.startsWith("/video/?"))).toMatchObject({
         request: { path: "/video/?upload_id={fixture}&upload_token={fixture}" },
       });
+      expect(dump.examples.find(row => row.scenario === "match/denied")).toMatchObject({
+        request: { authenticated: false, body: { json: { id: "no-such-fixture" } } }, response: { status: 401 },
+      });
       expect(dump.examples.find(row => row.scenario === "match/invalid")).toMatchObject({
-        request: { body: { json: { id: "no-such-fixture" } } }, response: { status: 422 },
+        request: { authenticated: true, body: { json: ["invalid"] } }, response: { status: 422 },
       });
       expect(output.stdout).not.toMatch(/Bearer |OAuth rehearsal-|127\.0\.0\.1:\d+|"(authorization|cookie|password|access_token)"\s*:/i);
     }, 60000);
 
     test("starts every registered HTTP service independently and checks its declared minimum contract", async () => {
       const runner = fileURLToPath(new URL("../../../emulators/contract-check.mjs", __metaUrl));
-      const { stdout } = await execute(process.execPath, ["--import", __vibeReg, runner], { env: {}, encoding: "utf8" });
+      const { stdout } = await execute(process.execPath, [runner], { env: {}, encoding: "utf8" });
       const result: unknown = JSON.parse(stdout);
       const services = ["lab", "boards", "apollo", "mail", "community", "social", "professional", "threads", "pinterest", "page-reels", "marketing"];
       expect(result).toMatchObject({

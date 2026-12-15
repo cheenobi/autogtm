@@ -22,8 +22,9 @@ module impl {
     excludeDomains: S.optionalKey(S.Array(label).check(S.isBetweenLength(1, 60))),
     selectedUrls: S.optionalKey(S.Array(label).check(S.isBetweenLength(1, 60))),
   };
+  export const directoryDocument = S.Struct({ ...scope, html: S.NonEmptyString.check(S.isMaxLength(1_000_000)) });
   const command = S.Union([
-    S.Struct({ ...scope, html: S.NonEmptyString.check(S.isMaxLength(1_000_000)) }),
+    directoryDocument,
     S.Struct({ ...scope, intent: S.Literal("public-read") }),
   ]);
   type Input = typeof command.Type;
@@ -412,4 +413,4 @@ module impl {
   }
 
 }
-export { terms, words, safeText, precise, direct, directoryData, suppressed, inspectDirectory, companyScout } from impl;
+export { directoryDocument, terms, words, safeText, precise, direct, directoryData, suppressed, inspectDirectory, companyScout } from impl;

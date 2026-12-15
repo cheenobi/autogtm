@@ -42,18 +42,23 @@ module impl {
     readonly db: DatabaseSync;
     principal = "";
 
-    constructor(path: string) {
+    // spec/engine/index.md, "Preview qualification without changing the opportunity"
+    constructor(path: string, access?: "snapshot") {
+      const readOnly = access === "snapshot";
+      requireThat(!readOnly || path !== ":memory:", "Use an existing ledger");
       if (path !== ":memory:") {
-        mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
-        const fd = openSync(path, constants.O_CREAT | constants.O_RDWR | constants.O_NOFOLLOW | constants.O_NONBLOCK, 0o600);
+        if (!readOnly) mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
+        const flags = readOnly ? constants.O_RDONLY : constants.O_CREAT | constants.O_RDWR;
+        const fd = openSync(path, flags | constants.O_NOFOLLOW | constants.O_NONBLOCK, 0o600);
         try {
           const info = fstatSync(fd);
           requireThat(info.isFile() && (info.mode & 0o077) === 0 && info.nlink === 1 &&
             (!process.getuid || process.getuid() === info.uid), "Use a private ledger file owned by the current operator");
         } finally { closeSync(fd); }
       }
-      this.db = new DatabaseSync(path, { timeout: 5000 });
-      this.db.exec(`
+      this.db = new DatabaseSync(path, { timeout: 5000, readOnly });
+      try {
+        this.db.exec(readOnly ? "PRAGMA trusted_schema=OFF; PRAGMA query_only=ON; BEGIN" : `
         PRAGMA trusted_schema=OFF;
         PRAGMA journal_mode=WAL;
         PRAGMA synchronous=FULL;
@@ -70,10 +75,11 @@ module impl {
         CREATE INDEX IF NOT EXISTS history ON events(scope,collection,key,seq DESC);
         CREATE TRIGGER IF NOT EXISTS no_delete BEFORE DELETE ON events BEGIN SELECT raise(ABORT,'append only'); END;
         CREATE TRIGGER IF NOT EXISTS no_update BEFORE UPDATE ON events BEGIN SELECT raise(ABORT,'append only'); END;
-      `);
-      requireThat(!this.db.prepare("SELECT 1 FROM documents WHERE version<>1 LIMIT 1").get(), "Campaign database requires a schema upgrade");
-      try { this.transaction(() => this.verify()); }
-      catch (error) { this.db.close(); throw error; }
+        `);
+        requireThat(!this.db.prepare("SELECT 1 FROM documents WHERE version<>1 LIMIT 1").get(), "Campaign database requires a schema upgrade");
+        if (readOnly) this.verify();
+        else this.transaction(() => this.verify());
+      } catch (error) { this.db.close(); throw error; }
     }
 
     close(): void { this.db.close(); }

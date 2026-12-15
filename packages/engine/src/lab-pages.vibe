@@ -38,7 +38,7 @@ export const noticePage = (title: string, text: string, site?: Site, alert = tru
     <h1${alert ? ' role="alert"' : ""}>${mark("alert")}${html(text)}</h1><div class="row">${backLink(site)}</div></section>`);
 
 export const backLink = (site?: Site) => site
-  ? `<a class="pill" href="/${site.id}/${site.home}" ${bind("participate")}>${mark("home")}Return to workspace</a>` : link("/", "All sites");
+  ? `<a class="pill" href="/${site.id}/${site.home}" ${bind("participate")}>${mark("home")}Return to workspace</a>` : link("/", "All sites", "participate");
 
 export const charged = (row: Entry) => labCharge(row.packet.amountCents ?? 0, row.result.state === "confirmed", row.refunded);
 export const paid = (site: Pick<Site, "id">, kind: string) => kind === "ad" || kind === "walk" || (site.id === "newswire" && kind === "submit");
@@ -63,13 +63,13 @@ function alphaPage(site: Site, query: URLSearchParams) {
   const selected = query.get("screen");
   requireThat(!query.size || (query.size === 1 && sections.some(row => row.options.some(option => option.value === selected))), "Unknown screen");
   const header = `<nav id="navigation" aria-label="Main">${["Alpha home", "Alpha OS", "Integrations", "Security", "Hardware", "Make it yours"]
-    .map((name, index) => link("#" + sections[index].id, name)).join("")}${composeLink(site, "enterprise", "", "Contact us")}</nav>`;
+    .map((name, index) => link("#" + sections[index].id, name, "participate")).join("")}${composeLink(site, "enterprise", "", "Contact us")}</nav>`;
   const body = sections.map(row => {
     const tag = row.id === "alpha" ? "h1" : "h2";
     const selection = row.options.find(option => option.value === selected) ?? row.options.find(option => option.pressed);
     const controls = row.options.map(option =>
       `<button name="screen" value="${html(option.value)}" data-${option.key}="${html(option.value)}" aria-pressed="${option === selection}" ${bind("labCommit")}>${html(option.label)}</button>`);
-    const extra = row.id === "alpha" ? link("#alpha-os", "Enterprise Edition") + composeLink(site, "contributors", "", "Open Source") + composeLink(site, "enthusiasts") :
+    const extra = row.id === "alpha" ? link("#alpha-os", "Enterprise Edition", "participate") + composeLink(site, "contributors", "", "Open Source") + composeLink(site, "enthusiasts") :
       row.id === "project" ? composeLink(site, "enterprise", "", "Discuss your project") :
       row.id === "hardware" ? composeLink(site, "enterprise", "", "Discuss this design") : "";
     const choices = selection ? `<form class="switch row" action="/alpha-phone/home#${row.id}">${controls.join("")}</form>` : "";

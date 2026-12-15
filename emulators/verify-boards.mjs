@@ -2,8 +2,10 @@
 import { execFile } from "node:child_process";
 import { resolve } from "node:path";
 import { promisify } from "node:util";
-import { startBoardsEmulator } from "../packages/engine/src/boards-emulator.vibe";
+import "vibelang/register";
 import { boardCapturePath, boardParity } from "./board-parity.mjs";
+
+const { startBoardsEmulator } = await import("../packages/engine/src/boards-emulator.vibe");
 
 if (process.argv.length !== 2) throw new Error("Usage: node emulators/verify-boards.mjs");
 const { results } = await boardParity();

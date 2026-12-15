@@ -12,6 +12,7 @@ module impl {
   import type { Workspace } from "./engine.vibe";
   import { fingerprint, parse, requireThat } from "./ledger.vibe";
   import { label, type Tables } from "./records.vibe";
+  import { unsubscribeHttp } from "./unsubscribe-http.vibe";
 
   const settings = S.Struct({
     port:S.optionalKey(S.Int), trustedProxy:S.optionalKey(S.Boolean),
@@ -99,7 +100,7 @@ module impl {
     requireThat(port === 0 || port >= 1024 && port <= 65535, "Invalid local collector port");
     const classify = filter(config);
 
-    function route(req: IncomingMessage, res: ServerResponse) {
+    async function route(req: IncomingMessage, res: ServerResponse) {
       res.setHeader("Cache-Control", "no-store, private");
       res.setHeader("Referrer-Policy", "no-referrer");
       res.setHeader("X-Content-Type-Options", "nosniff");
@@ -111,7 +112,10 @@ module impl {
       const name = key ? headers["x-autogtm-client-host"] : undefined;
       if (typeof ip !== "string" || !isIP(ip) || name !== undefined && (typeof name !== "string" || !hostPattern.test(name)) ||
         Object.values(req.headersDistinct).some(items => items && items.length > 1) ||
-        Number(headers["content-length"] ?? 0) !== 0 || "transfer-encoding" in headers) return res.writeHead(400).end();
+        "transfer-encoding" in headers) return res.writeHead(400).end();
+      // spec/engine/index.md, "Honor one-click unsubscribe on a reviewed email"
+      if (req.url?.startsWith("/gtm/unsubscribe/")) return await unsubscribeHttp(workspace, productId, req, res, !!key);
+      if (Number(headers["content-length"] ?? 0) !== 0) return res.writeHead(400).end();
       const match = req.method === "GET" ? mail.exec(req.url ?? "") : req.method === "POST" ? web.exec(req.url ?? "") : null;
       if (!match) return res.writeHead(404).end();
       const [, token, event, nonce] = match;
@@ -131,12 +135,19 @@ module impl {
       return res.writeHead(204).end();
     }
 
-    const server = createServer({ requestTimeout:10000, headersTimeout:5000, maxHeaderSize:16384 }, (request, response) => {
-      try { route(request, response); }
-      catch { response.writeHead(500).end(); }
+    const server = createServer({
+      requestTimeout:10000, headersTimeout:5000, connectionsCheckingInterval:1000, maxHeaderSize:16384, keepAliveTimeout:1000,
+    }, (request, response) => {
+      void route(request, response).catch(() => {
+        if (response.destroyed) return;
+        if (response.headersSent) response.destroy();
+        else response.writeHead(500).end();
+      });
     });
     server.maxConnections = 32;
+    server.maxHeadersCount = 0;
     server.maxRequestsPerSocket = 1;
+    server.on("checkContinue", (_req, res) => res.writeHead(417).end());
     server.listen(port, "127.0.0.1");
     await once(server, "listening");
     const address = server.address();

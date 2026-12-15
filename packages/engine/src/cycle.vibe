@@ -160,6 +160,16 @@ module impl {
         row.status === "running" ? "Read this cycle again." : "Open agenda and outcomes." };
   }
 
+  // spec/engine/index.md, "Resume a reviewed market shortlist without making requests"
+  export function nextMarketCycle(w: Workspace, productId: string, selection: string) {
+    const runs = w.store.collection(productId, "cycle", receipt);
+    const prefix = "market-" + selection + "-";
+    const previous = runs.list().filter(row => row.id.startsWith(prefix));
+    const last = previous.at(-1);
+    if (last?.status === "running" && last.leaseUntil > Date.now()) return last.id;
+    return prefix + (previous.length + 1);
+  }
+
   export async function cycle(w:Workspace, productId:string, input:unknown) {
     const data = parse(request,input);
     const runs = w.store.collection(productId,"cycle",receipt);
@@ -230,4 +240,4 @@ module impl {
   }
 }
 
-export { cycle } from impl;
+export { cycle, nextMarketCycle } from impl;

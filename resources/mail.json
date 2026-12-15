@@ -4,7 +4,7 @@
     "spec/engine/index.md, \"Story: Attribute replies and honor opt-outs\""
   ],
   "scope": "One reviewed plain-text email at a time. Manual draft release and the operator-only opt-in command are separate paths. No batch submission, mailbox search, automatic retry or delivery schedule.",
-  "module": "packages/engine/src/mail.ts",
+  "module": "packages/engine/src/mail.vibe",
   "local": {
     "operation": "saveMailDraft(reservedAction, path, parent?) returns a MailDraft with an absolute path, SHA-256, RFC Message-ID, action ID, fingerprint, sender, target and subject. No network or token is needed.",
     "file": "Use a new .eml path inside a private directory outside version control. Keep the file private and erase it and its saved binding when retention ends or the contact is forgotten. Review replies and draft files as private correspondence.",
@@ -41,7 +41,7 @@
   "responses": {
     "binding": "MailThread includes actionId, fingerprint, sender, target, subject, threadId and messageId. Require one matching SENT message for the confirmed action. Match the exact recipient as author and the sending mailbox as the only destination in that provider thread. Exclude drafts, self-authored inbound mail, bulk mail, unrelated authors, conflicting addresses and explicit DMARC failures.",
     "ancestry": "In-Reply-To or the final References ID must identify the sent anchor or an already verified recipient reply. When both headers exist they must agree. Check the ordered ancestry from the anchor and recheck full-message identity before extending the chain. Provider order does not matter. Ambiguous IDs, cycles, missing parents and conflicting references cannot establish a human reply.",
-    "operation": "Use pollMail(workspace, productId, { id }) in packages/engine/src/correspondence.ts for the complete mail-poll workflow. It returns replies and review, an array of provider message IDs for inspection in Gmail. Verify unresolved items before further contact. The lower-level readGmailReplies(action, thread, transport, onReview?) returns verified replies and review IDs. Providing the review callback enables additional safety checks for unresolved parents. It receives only digests and a reason. Keep reply bodies transient.",
+    "operation": "Use pollMail(workspace, productId, { id }) in packages/engine/src/correspondence.vibe for the complete mail-poll workflow. It returns replies and review, an array of provider message IDs for inspection in Gmail. Verify unresolved items before further contact. The lower-level readGmailReplies(action, thread, transport, onReview?) returns verified replies and review IDs. Providing the review callback enables additional safety checks for unresolved parents. It receives only digests and a reason. Keep reply bodies transient.",
     "review": "mailReviews(workspace, productId) lists unresolved mail for retained bindings. Each record contains only id, actionDigest and reason. The id is the fingerprint of [sender, provider message ID]. The actionDigest is the reviewed packet fingerprint. Repeat polls leave identical records unchanged. A verified reply clears its review.",
     "safety": "Unresolved mail never counts as a human reply. Recheck the author, destination, thread and full message before classifying an orphan. An opt-out, complaint, refusal, minor signal or matched hard bounce suppresses the known recipient and linked routes immediately. Hold unreadable mail for review without inferring intent.",
     "content": "Read one inline UTF-8 text/plain part, excluding attachments, forwarded message parts, HTML and snippets. Auto-response headers travel to the engine classifier. For delivery notices, require the matching failed recipient, a consistent delivery action and enhanced status. Preserve the daemon in headers.from and bind from to the failed contact so permanent failures suppress and delays stay nonhuman."
@@ -76,6 +76,16 @@
     "recoveryInstructions": "Do not resend. If Gmail accepted the message but access expired during verification, resolve the account hold first. After an interrupted process wait for its claim to expire. Only the original approving reviewer can recover a direct send. Recovery makes read-only Gmail requests. If no provider acknowledgement survived, inspect Sent and add messageId with the Gmail message resource ID. Recovery then requires the original RFC Message-ID too. A mismatch stays uncertain. Only independently confirmed non-submission permits cancellation.",
     "rehearsalRetention": "A temporary loopback instance ends with the command. For multi-command recovery and reply rehearsal, keep the same local Gmail emulator running with MAIL_BASE_URL. Use synthetic identities only. Rehearsals never use a Google credential."
   },
+  "unsubscribe": {
+    "command": "pnpm -s gtm mail-list PRODUCT @private.json",
+    "example": "examples/launch/mail-list.json",
+    "before": "An operator must first verify that the product's first-party HTTPS endpoint works and the outbound DKIM signature includes both list headers. This record captures an attestation. AutoGTM does not test public routing, DNS or DKIM.",
+    "registration": "Choose an active email account with a postal address that permits links. One registration covers only that sender, campaign and product. Use a private file or stdin with no --out. A new registration requires a new preview. Previous submitted links stay usable.",
+    "release": "Review one consenting contact for this exact email campaign. Generate a new campaign-preview, check the recipient-specific link and approve its exact fingerprint. Use mail-send for the expected operational message. There is no generic release, manual export or batch send.",
+    "receipt": "Both headers and the reviewed body must match the Sent copy. Keep an unclear submission on hold. Use recover and never submit it again.",
+    "service": "Use analytics-serve with the same workspace and product behind your first-party HTTPS proxy. Keep the endpoint reachable during pauses. Protect the loopback connection with the configured proxy key. Never record tokenized URLs or request bodies.",
+    "effect": "GET only displays the form. A single List-Unsubscribe=One-Click POST suppresses that recipient and linked aliases across this workspace. The POST requires no cookies or tracking permission. Repeated requests have no further effect. Erasure removes the binding but retains the suppression."
+  },
   "sources": [
     "https://developers.google.com/workspace/gmail/api/auth/scopes",
     "https://developers.google.com/workspace/gmail/api/reference/rest/v1/users/getProfile",
@@ -90,6 +100,8 @@
     "https://developers.google.com/workspace/gmail/api/reference/rest/v1/users.messages/send",
     "https://developers.google.com/workspace/gmail/api/guides/sending",
     "https://developers.google.com/workspace/gmail/api/reference/rest/v1/Format",
-    "https://developers.google.com/workspace/workspace-api-user-data-developer-policy"
+    "https://developers.google.com/workspace/workspace-api-user-data-developer-policy",
+    "https://www.rfc-editor.org/rfc/rfc8058",
+    "https://support.google.com/a/answer/81126?hl=en"
   ]
 }

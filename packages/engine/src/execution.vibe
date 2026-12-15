@@ -14,7 +14,7 @@ export function execution(row: Action, simulated: boolean, saved?: ReturnType<Ta
   const draft = saved?.draftId ? (simulated ? "Emulated Gmail draft" : "Gmail draft") : saved ? "Local MIME file" :
     packet.tracking ? "Mail draft review" : undefined;
   const method = row.erased ? "Withheld" : packet.kind === "research" ? "Research" :
-    mail ? local + "Gmail" : draft ? draft :
+    mail ? local + "Gmail" : packet.unsubscribe ? local + "Gmail via mail-send" : draft ? draft :
       social ? (simulated ? "Emulated " : "Provider ") + service :
         simulated ? "Local browser" : packet.channel === "email" && !row.reservedAt ? "Email review" :
           packet.amountCents ? "Paid handoff" : "Manual handoff";

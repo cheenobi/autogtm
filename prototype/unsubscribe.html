@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; base-uri 'none'; form-action 'none'; style-src 'sha256-TpzL/jw17B3l7IM5l7XVvvdU5z/67ihJgzWH8bIHYr8=';">
+<title>Unsubscribe from emails · Local simulation</title>
+<style>:root {
+  --background: oklch(0.976 0.001 286.4);
+  --foreground: oklch(0.21 0.006 285.9);
+  --card: oklch(1 0 0);
+  --card-foreground: var(--foreground);
+  --primary: oklch(0.511 0.23 277);
+  --primary-foreground: var(--card);
+  --ring: var(--primary);
+  --border: oklch(0.92 0.004 286.3);
+  --radius: 0.5rem;
+  --font-sans: ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, sans-serif;
+}
+* { box-sizing: border-box }
+body { min-height: 100svh; display: grid; place-items: center; margin: 0; padding: 1rem; background: var(--background); color: var(--foreground); font: 1rem/1.5 var(--font-sans) }
+.card { width: min(28rem, 100%); padding: clamp(1.25rem, 6vw, 2rem); border: 1px solid var(--border); border-radius: 1rem; background: var(--card); color: var(--card-foreground) }
+h1 { margin: 0; font-size: 1.75rem; line-height: 1.2; letter-spacing: -.04em }
+p { margin: .75rem 0 0 }
+button { margin-top: 1.5rem; width: 100%; padding: .75rem 1rem; border: 0; border-radius: var(--radius); background: var(--primary); color: var(--primary-foreground); font: inherit; font-weight: 600; cursor: pointer }
+button:focus-visible { outline: 2px solid var(--ring); outline-offset: 3px }
+small { display: block; margin-bottom: .75rem; font-weight: 600; color: var(--primary) }
+body:has(:popover-open) main { display: none }
+#result { max-width: calc(100% - 2rem) }
+</style>
+</head>
+<body>
+<main class="card">
+  <small>Local simulation</small>
+  <h1>Unsubscribe from emails</h1>
+  <p>Stop receiving marketing emails from this sender.</p>
+  <button type="button" popovertarget="result" popovertargetaction="show" data-story='spec/engine/index.md, "Story: Review an action before release"' data-quint="unsubscribeAllowed">Unsubscribe</button>
+</main>
+<section class="card" id="result" popover="manual" aria-labelledby="recorded">
+  <small>Local simulation</small>
+  <h1 id="recorded" tabindex="-1" autofocus>Unsubscribed</h1>
+  <p>No real preferences changed.</p>
+</section>
+</body>
+</html>

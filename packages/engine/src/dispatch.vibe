@@ -8,6 +8,7 @@ module impl {
   import { campaignDraftId, requireCampaignEvidence } from "./agents.vibe";
   import { checkTracking } from "./analytics.vibe";
   import { checkAsset, publishedAsset } from "./assets.vibe";
+  import { requireList } from "./unsubscribe.vibe";
   import { active, identity, invalidateDevice, useDevice } from "./authority.vibe";
   import { opportunityBinding } from "./opportunities.vibe";
   import { distributionSource, requireDistributionEvidence } from "./distribution-check.vibe";
@@ -164,9 +165,11 @@ module impl {
   // spec/engine/index.md, "Story: Review an action before release"
   // spec/engine/index.md, "Story: Prepare campaign drafts"
   export function propose(tables: Tables, productId:string, value:unknown, at:number, simulated:boolean,
-    community?:typeof communityBinding.Type, prepared?: Pick<Action["packet"], "replaces">) {
+    community?:typeof communityBinding.Type, prepared?: Pick<Action["packet"], "replaces" | "unsubscribe">) {
     const row = previewAction(tables,productId,value,at,simulated,community);
-    const packet = prepared?.replaces ? { ...row.packet, replaces: prepared.replaces } : row.packet;
+    const packet = { ...row.packet, ...(prepared?.replaces ? { replaces: prepared.replaces } : {}),
+      ...(prepared?.unsubscribe ? { unsubscribe: prepared.unsubscribe } : {}) };
+    requireList(tables, packet, at, true);
     const derived = packet.contactId && campaignDraftId(productId, packet.campaign, packet.contactId, prepared?.replaces);
     requireThat(prepared ? packet.kind === "message" && packet.id === derived :
       packet.id !== derived && !/^campaign-revision-[a-f0-9]{64}$/u.test(packet.id),
@@ -235,6 +238,7 @@ module impl {
     requireThat(replyIsCurrent(tables, row), replyHold);
     checkOriginal(tables, row.packet);
     checkTracking(tables, row.packet, at);
+    requireList(tables, row.packet, at, true);
     requireThat(currentBrief(tables.products.get(row.packet.productId),row.packet.briefHash), "Product brief changed after drafting");
     if (row.packet.contactId) checkPermission(tables,row.packet.productId,tables.contacts.get(row.packet.contactId),row.packet.channel,row.packet.campaign,at,row.packet);
     requireCampaignEvidence(tables, row.packet, at);
@@ -248,12 +252,13 @@ module impl {
   // spec/engine/index.md, "Story: Review an action before release"
   // spec/engine/index.md, "Story: Publish social posts"
   export function reserve(tables: Tables, productId: string, actionId: string, at: number, expected: string,
-    options: {token?:string; reading?: unknown; community?:string} = {}) {
+    options: {token?:string; reading?: unknown; community?:string; directEmail?:true} = {}) {
     const row = tables.actions.get(actionId);
     const { packet } = row;
     requireThat(replyIsCurrent(tables, row), replyHold);
     checkOriginal(tables, packet);
     checkTracking(tables, packet, at);
+    requireList(tables, packet, at, !!options.directEmail && !!options.token);
     const account = tables.accounts.get(packet.accountId);
     const product = tables.products.get(productId);
     requireThat(!packet.community || (options.token && options.community === packet.community.fingerprint), "Community approval required");

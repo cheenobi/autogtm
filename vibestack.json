@@ -10,7 +10,7 @@
   },
   "spec": {
     "owners": {
-      "engine": { "dir": "packages/engine", "lang": "ts", "runtime": "plain" }
+      "engine": { "dir": "packages/engine", "lang": "ts", "runtime": "plain", "stages": { "types": "vibelang" } }
     }
   }
 }

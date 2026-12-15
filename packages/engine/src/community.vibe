@@ -3,7 +3,7 @@
 module impl {
   import { Schema as S } from "effect";
   import { pageLimit, readPull, readReceipt, readReply, reserveReply } from "./community-input.vibe";
-  import { readCommunityPage } from "./community-read.vibe";
+  import { readCommunityPage, type CommunityScan } from "./community-read.vibe";
   import type {
     CommunityPage, CommunityPullInput, CommunityReplyInput, CommunityReserve, CommunityTransport,
   } from "./community-types.vibe";
@@ -20,10 +20,10 @@ module impl {
   } from "./community-types.vibe";
 
   // spec/engine/index.md, "Story: Attribute replies and honor opt-outs"
-  export async function pullCommunity(input: CommunityPullInput, transport: CommunityTransport): Promise<CommunityPage> {
+  export async function pullCommunity(input: CommunityPullInput, transport: CommunityTransport, scan?: CommunityScan): Promise<CommunityPage> {
     try {
       const { post, limit, seen, local } = readPull(input, transport);
-      const page = await readCommunityPage(connect(post.channel, local), post, limit);
+      const page = await readCommunityPage(connect(post.channel, local), post, limit, scan);
       return { comments: page.comments.filter(row => !seen.has(row.digest)), hasMore: page.hasMore };
     } catch (error) {
       if (error instanceof SocialFailure) throw error;
@@ -36,7 +36,7 @@ module impl {
   // spec/engine/index.md, "Story: Freeze and isolate products"
   export async function replyCommunity(
     input: CommunityReplyInput, reserve: CommunityReserve, transport: CommunityTransport, observe?: (page: CommunityPage) => void,
-    flight?:SocialFlight,
+    flight?:SocialFlight, scan?: CommunityScan,
   ): Promise<SocialOutcome> {
     let attempted = false;
     try {
@@ -44,10 +44,10 @@ module impl {
       const { post, key, digest, authorId, commentId } = data.comment;
       SocialFlight.require(local,flight);
       const client = connect(post.channel, local, flight);
-      const page = await readCommunityPage(client, post, pageLimit);
+      const page = await readCommunityPage(client, post, pageLimit, scan);
       observe?.(structuredClone(page));
       const current = page.comments.find(row => row.key === key);
-      requireThat(current?.canReply && !current.suppressed && fingerprint(current) === fingerprint(data.comment),
+      requireThat(!page.hasMore && current?.canReply && !current.suppressed && fingerprint(current) === fingerprint(data.comment),
         "Comment no longer matches the review.");
       reserveReply(reserve, { ...post, key, digest, authorId, commentId, fingerprint: reviewed });
       attempted = true;

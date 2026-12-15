@@ -20,6 +20,7 @@ module impl {
   import { opportunityBinding } from "./opportunities.vibe";
   import { id, type Action } from "./records.vibe";
   import { currentBrief } from "./revisions.vibe";
+  import { requireList } from "./unsubscribe.vibe";
   import { reserved } from "./spending.vibe";
 
   const reviewUrl = "https://handoff.invalid/review";
@@ -108,6 +109,8 @@ module impl {
             "Select a single pending, unpaid handoff without a provider, device, mail draft or prior result");
       // spec/engine/index.md, "Story: Attribute replies and honor opt-outs"
       requireThat(replyIsCurrent(tables, row), "Recheck the conversation and reconcile this reservation before preparing another reply");
+      // spec/engine/index.md, "Honor one-click unsubscribe on a reviewed email"
+      safe("Check the current list registration before using a manual handoff", () => requireList(tables, packet, at, false));
       const service = publisher(packet);
       const used = tables.actions.list().filter(other => other.packet.id !== packet.id && counted(other)
         && (reserved(other) || Math.floor((other.reservedAt ?? 0) / day) === Math.floor(at / day)));

@@ -1,7 +1,8 @@
 // spec/engine/index.md, "Story: Qualify a deal"
 // spec/engine/index.md, "Story: Qualify companies and introductions"
 import { Schema as S } from "effect";
-import { audienceMatch, currentEvidence, hiringProcessRecorded, motionStage, postingReconciliation, qualifiedOutreach, recruitingRefresh } from "../gen/engine.ts";
+import { affectedApproval, audienceMatch, currentEvidence, hiringProcessRecorded, motionStage, postingReconciliation,
+  qualificationDecision, qualifiedOutreach, recruitingRefresh } from "../gen/engine.ts";
 import { evidence } from "./agents.vibe";
 import { active } from "./authority.vibe";
 import { day, isSuppressed } from "./contacts.vibe";
@@ -15,6 +16,7 @@ import { beforeApplicationDeadline, inspectOpportunity, motionExamples, opportun
 const opt = S.optionalKey;
 const refresh = S.Struct({ id, refresh: id, evidence: text });
 const qualification = S.Union([S.Struct({ id, contactId: opt(id), campaign: opt(id), details: S.Json, evidence: text }), refresh]);
+const proposed = S.decodeUnknownOption(qualification, { onExcessProperty: "error" });
 const struct = S.Struct;
 const proof = struct({ url: text, observedOn: label, claim: text });
 const progress = S.Struct({
@@ -292,7 +294,7 @@ export function forgetQualifications(tables: Tables, contactId: string, at: numb
 }
 
 // spec/engine/index.md, "An excluded posting stays excluded and keeps its opening across revisions"
-function save(tables: Tables, row: Opportunity, prior: Opportunity | undefined, why: string) {
+function checkRevision(tables: Tables, row: Opportunity, prior: Opportunity | undefined) {
   if ((row.motion === "job" || row.motion === "recruit") && (!prior || !roleKey(opportunityDetails(prior.details)) ||
     (watchBinding(row.provenance) && !watchBinding(prior.provenance)))) {
     const details = opportunityDetails(row.details);
@@ -300,11 +302,16 @@ function save(tables: Tables, row: Opportunity, prior: Opportunity | undefined, 
       requireThat(!watchedOpportunity(tables, row.motion, details.role, row.campaign, row), "Review the existing watched opportunity");
     }
   }
+  const key = historyKey(row);
+  requireThat(!tables.qualifications.find(key), "Qualification revision already exists");
+  return key;
+}
+
+function save(tables: Tables, row: Opportunity, prior: Opportunity | undefined, why: string) {
+  const key = checkRevision(tables, row, prior);
   if (prior && prior.revision === undefined) {
     tables.qualifications.put(historyKey(prior), prior, row.updated, "prior qualification");
   }
-  const key = historyKey(row);
-  requireThat(!tables.qualifications.find(key), "Qualification revision already exists");
   tables.qualifications.put(key, row, row.updated, why);
   return tables.opportunities.put(row.id, row, row.updated, why);
 }
@@ -401,9 +408,29 @@ function refreshSearch(tables: Tables, product: string, input: typeof refresh.Ty
   return { row, review: { ...result, ready: false, gaps: [nextStep, ...result.gaps], nextStep } };
 }
 
-export function qualify(tables: Tables, product: string, value: unknown, at: number) {
-  const data = parse(qualification, value);
-  if ("refresh" in data) return refreshSearch(tables, product, data, at);
+// spec/engine/index.md, "Preview qualification without changing the opportunity"
+function previewInput(value: unknown) {
+  const parsed = proposed(value);
+  requireThat(parsed._tag === "Some", "Supply one qualification with details and evidence, without refresh");
+  return parsed.value;
+}
+
+function previousQualification(tables: Tables, product: string, row: Opportunity, at: number) {
+  const assessment = current(tables, product, row, at);
+  const status = qualificationDecision(true, false, assessment.ready, !!assessment.progressionOnly);
+  const digest = fingerprint(row);
+  const affectedApprovals = tables.actions.list().filter(({ packet, state, reviewedBy }) =>
+    affectedApproval(packet.opportunityId === row.id && packet.opportunityHash === digest, state.phase, !!reviewedBy)).length;
+  return { revision: row.revision ?? 0, status, affectedApprovals };
+}
+
+// spec/engine/index.md, "Preview qualification without changing the opportunity"
+export function qualify(tables: Tables, product: string, value: unknown, at: number, preview = false) {
+  const data = preview ? previewInput(value) : parse(qualification, value);
+  if ("refresh" in data) {
+    requireThat(qualificationDecision(preview, true, false, false) === "record", "A preview cannot refresh a posting");
+    return refreshSearch(tables, product, data, at);
+  }
   const old = tables.opportunities.find(data.id);
   const { brief } = tables.products.get(product);
   const details = opportunityDetails(data.details);
@@ -415,8 +442,20 @@ export function qualify(tables: Tables, product: string, value: unknown, at: num
     ready: false, revision: (old?.revision ?? 0) + 1, cents: old?.cents ?? 0,
   }, old, brief.target);
   const result = review(tables, product, candidate, at);
-  const row = save(tables, { ...candidate, ready: result.ready, provenance: result.provenance }, old, "qualification reviewed");
-  return { row, review: result };
+  const row = { ...candidate, ready: result.ready, provenance: result.provenance };
+  const status = qualificationDecision(preview, false, result.ready, !!result.progressionOnly);
+  if (status === "record") return { row: save(tables, row, old, "qualification reviewed"), review: result };
+  checkRevision(tables, row, old);
+  const previous = old ? previousQualification(tables, product, old, at) : null;
+  const { scope, motion: workflow, ready, gaps, nextStep, checklist, sample } = result;
+  const sources = result.sources.map(({ id, url, observedOn, claim, origin, supported, current, validThrough }) =>
+    ({ id, url, observedOn, claim, origin, supported, current, validThrough }));
+  return {
+    id: row.id, simulated: tables.mode.get("clock").simulated, stage: row.stage, recorded: false, permissionGranted: false,
+    previousRevision: previous?.revision ?? null, previousStatus: previous?.status ?? null, proposedRevision: row.revision,
+    status, affectedApprovals: previous?.affectedApprovals ?? 0,
+    review: { scope, motion: workflow, ready, sample, progressionOnly: !!result.progressionOnly, gaps, nextStep, checklist, sources },
+  };
 }
 
 function current(tables: Tables, product: string, row: Opportunity, at: number, assess?: ReturnType<typeof evidence>["assess"],

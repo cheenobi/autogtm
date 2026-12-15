@@ -59,6 +59,7 @@ module t {
     });
 
     // spec/engine/index.md, "Story: Attribute replies and honor opt-outs"
+    // spec/engine/index.md, "Bound a comment scan and recheck before replying"
     test("binds YouTube continuations to one video and page size while preserving reply visibility", async () => {
       const service = await startCommunityEmulator();
       onTestFinished(service.close);
@@ -96,6 +97,7 @@ module t {
       expect(second.items[0].id).not.toBe(first.items[0].id);
       expect(second.items[0].snippet.topLevelComment.snippet.textDisplay).toBe("STOP");
       expect(second.nextPageToken).toBeUndefined();
+      expect(await page(token)).toEqual(second);
       for (const res of [await request("workshop456", token), await request("workshop123", token, 2),
         await request("workshop123", token + "x")]) {
         expect(res.status).toBe(400);
@@ -109,7 +111,14 @@ module t {
       const after = await page();
       expect(after.etag).not.toBe(first.etag);
       expect(after.items[0].snippet.totalReplyCount).toBe(1);
-      expect(await page(token)).toEqual(second);
+      const stale = await request(post.receipt, token);
+      expect(stale.status).toBe(400);
+      await stale.arrayBuffer();
+      const fresh = after.nextPageToken ?? "";
+      expect(fresh).not.toBe("");
+      expect(fresh).not.toBe(token);
+      expect(await page(fresh)).toEqual(second);
+      expect(service.replies()).toMatchObject([{ receipt: post.receipt, commentId: question.commentId }]);
     });
 
     // spec/engine/index.md, "Story: Attribute replies and honor opt-outs"

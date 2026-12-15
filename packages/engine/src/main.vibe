@@ -14,7 +14,7 @@ module impl {
   import { conversations } from "./conversations.vibe";
   import { dashboard, demo } from "./demo.vibe";
   import { editVideo, makeVideo, renderVideo } from "./effectcraft.vibe";
-  import { Workspace } from "./engine.vibe";
+  import { previewOpportunity, Workspace } from "./engine.vibe";
   import { parse, requireThat } from "./ledger.vibe";
   import { playsFor } from "./plays.vibe";
   import { evaluatePolicy, policyExamples } from "./policy.vibe";
@@ -53,13 +53,16 @@ module impl {
     "  field-proof PRODUCT [@packet.json | -]   Review creator, street or venue evidence locally",
     "  paid-close PRODUCT [@review.json]   allocation PRODUCT JSON",
     "  economics PRODUCT @assumptions.json   Compare a reviewed target with settled ad results on an existing ledger",
-    "  mail-send PRODUCT JSON    ad-results PRODUCT JSON    retention PRODUCT [JSON]",
+    "  mail-list PRODUCT @private.json    mail-send PRODUCT JSON    ad-results PRODUCT JSON    retention PRODUCT [JSON]",
     "  agent-usage PRODUCT [JSON]",
     "  cycle PRODUCT JSON   prospect-import PRODUCT @examples/launch/prospect-import.json",
     "  company-scout PRODUCT @examples/launch/company-scout.json",
+    "  market-run PRODUCT @examples/launch/market-run.json    save or review a directory selection",
     "  event-watch field-notes @examples/launch/event-watch.json   Review a saved calendar in simulation",
+    "  inquiry PRODUCT [@private.json]   first-party response queue or one owner review",
     "  organization-routes PRODUCT @examples/launch/organization-routes.json",
     "  role-review PRODUCT @examples/motions/role-review.json   pipeline PRODUCT [JSON]",
+    "  meeting-review PRODUCT [@private.json]   summarize or review one appointment",
     "  application PRODUCT @examples/motions/application.json [--out packet.json]",
     "  application PRODUCT @move.json   Review a changed research posting by ID with reconcile, without --out.",
     "  discovery PRODUCT @examples/launch/discovery.json   investor-map PRODUCT @examples/motions/investor-map.json",
@@ -82,6 +85,8 @@ module impl {
     "  community-seed   community-pull   community-inbox   community-link   community-draft   community-release",
     "  lockdown   unlock   account   challenge   resolve   lease   pause   resume   limits   advance",
     "  contact   contacts   roster   stop   forget   apollo-search   apollo-match   apollo-profile   apollo-reconcile   credits",
+    "  apollo-import PRODUCT @private.json   Preview or save verified research contacts with no outreach permission",
+    "  opportunity-preview PRODUCT @private.json | -   Check evidence on an existing ledger without saving or --out",
     "  opportunity   opportunities   opportunity-history   stage-source   stage   asset   asset-review   draft   action   approve   deliver   schedule   run-due   reconcile",
     "  mail-verify   mail-draft   mail-poll   mail-review   history   performance   performance-history   campaign-health   campaign-signal   lookup   reply   measure   simulate-publish   social-metrics   member-share   attribute   audit   status   dashboard --out report.html",
     "See README.md for inputs, service settings, review and recovery.",
@@ -177,6 +182,18 @@ module impl {
           return out ? save(output(out, ".json"), JSON.stringify(result)) : result;
         } finally { await local?.close(); }
       }
+      // spec/engine/index.md, "Review first-party inquiries without granting permission"
+      case "inquiry": {
+        const path = db ?? (live ? ".autogtm/live.sqlite" : ".autogtm/simulation.sqlite");
+        requireThat(existsSync(path) && out === undefined && (second === undefined || second.startsWith("@") && second.length > 1),
+          "Use inquiry PRODUCT with an existing workspace, an optional @private.json and no --out");
+        const productId = parse(id, first);
+        const { inquiry, inquiryInput } = await import("./inquiries.vibe");
+        const value = second === undefined ? undefined : inquiryInput(second.slice(1));
+        const workspace = new Workspace(path, !live);
+        try { return inquiry(workspace, productId, value); }
+        finally { workspace.close(); }
+      }
       case "policy-examples": return policyExamples;
       case "policy": return evaluatePolicy(json(first));
       // spec/engine/index.md, "Honor prior opt-outs before importing contacts"
@@ -259,7 +276,29 @@ module impl {
     return { ...data, ...saved, dashboards };
   }
 
-  function checkPrivateInput(command: string, second?: string, out?: string) {
+  function checkPrivateInput(file: string, command: string, second?: string, out?: string) {
+    // spec/engine/index.md, "Preview qualification without changing the opportunity"
+    // spec/engine/index.md, "Resume a reviewed market shortlist without making requests"
+    if (["opportunity-preview", "market-run"].includes(command)) requireThat(existsSync(file) && out === undefined &&
+      (second === "-" || second?.startsWith("@") && second.length > 1),
+    "Use " + command + " PRODUCT @private.json or stdin with an existing workspace and no --out");
+    // spec/engine/index.md, "Distinguish a booking from a completed conversation"
+    if (command === "meeting-review") requireThat(existsSync(file) && out === undefined &&
+      (second === undefined || second.startsWith("@") && second.length > 1),
+    "Use meeting-review PRODUCT with an existing workspace, optional @private.json and no --out");
+    // spec/engine/index.md, "Honor one-click unsubscribe on a reviewed email"
+    if (command === "mail-list") requireThat(existsSync(file) && out === undefined &&
+      (second === "-" || second?.startsWith("@") && second.length > 1),
+    "Use mail-list PRODUCT @private.json or stdin with an existing workspace and no --out");
+    if (command === "portfolio") requireThat(existsSync(file) && second === undefined, "Use portfolio with an existing workspace and one optional selection");
+    // spec/engine/index.md, "Compare acquisition targets against paid results"
+    if (command === "economics") requireThat(existsSync(file) && out === undefined && second?.startsWith("@") && second.length > 1,
+      "Use economics PRODUCT @assumptions.json with an existing workspace and no --out");
+    // spec/engine/index.md, "Save reviewed Apollo matches as research contacts"
+    if (command === "apollo-import") {
+      requireThat(out === undefined && (second === "-" || (second?.startsWith("@") && second.length > 1)),
+        "Use apollo-import PRODUCT @private.json or stdin without --out");
+    }
     // spec/engine/index.md, "Story: Attribute replies and honor opt-outs"
     if (command === "inbox-import") {
       requireThat(out === undefined && (second === undefined || second.startsWith("@")),
@@ -273,31 +312,41 @@ module impl {
     }
   }
 
+  // spec/engine/index.md, "Story: Coordinate parallel agents"
+  async function assistantCommand(w: Workspace, key: string, second?: string, out?: string) {
+    requireThat(out === undefined, "Start the tool server with one product ID and an optional review ID");
+    const { serveAssistant } = await import("./assistant-tools.vibe");
+    await serveAssistant(w, key, process.stdin, process.stdout, second);
+  }
+
+  // spec/engine/index.md, "Story: Research markets"
+  async function directoryCommand(w: Workspace, key: string, command: string, value: unknown) {
+    // spec/engine/index.md, "Resume a reviewed market shortlist without making requests"
+    if (command === "market-run") {
+      const { marketRun } = await import("./market-run.vibe");
+      return await marketRun(w, key, value);
+    }
+    const { companyScout } = await import("./company-scout.vibe");
+    return await companyScout(w, key, value);
+  }
+
   async function workspaceCommand(command: string, first: string | undefined, second: string | undefined,
     db: string | undefined, out: string | undefined, live: boolean) {
     const file = db ?? (live ? ".autogtm/live.sqlite" : ".autogtm/simulation.sqlite");
-    if (command === "portfolio") requireThat(existsSync(file) && second === undefined, "Use portfolio with an existing workspace and one optional selection");
-    // spec/engine/index.md, "Compare acquisition targets against paid results"
-    if (command === "economics") requireThat(existsSync(file) && out === undefined && second?.startsWith("@") && second.length > 1,
-      "Use economics PRODUCT @assumptions.json with an existing workspace and no --out");
+    checkPrivateInput(file, command, second, out);
+    if (command === "opportunity-preview") return previewOpportunity(file, !live, parse(id, first), json(second));
     const w = new Workspace(file, !live);
     try {
       if (command === "portfolio") return await portfolioCommand(w, first, out);
       if (command === "create") return w.create(json(first), second === undefined ? undefined : json(second));
       const key = parse(id, first);
-      if (command === "tools") {
-        requireThat(out === undefined, "Start the tool server with one product ID and an optional review ID");
-        const { serveAssistant } = await import("./assistant-tools.vibe");
-        await serveAssistant(w,key,process.stdin,process.stdout,second);
-        return;
-      }
+      if (command === "tools") return await assistantCommand(w, key, second, out);
       // spec/engine/index.md, "Story: Find open roles"
       if (command === "role-review") {
         requireThat(out === undefined && second?.startsWith("@"), "Use role-review PRODUCT @review.json without --out");
         const { roleReview } = await import("./role-review.vibe");
         return await roleReview(w, key, json(second));
       }
-      checkPrivateInput(command, second, out);
       // spec/engine/index.md, "Story: Measure acquisition"
       if (command === "field-proof") {
         requireThat(out === undefined && (second === undefined || second.startsWith("@") || second === "-"),
@@ -310,6 +359,11 @@ module impl {
         requireThat(out === undefined && second?.startsWith("@"), "Use continue-reel PRODUCT @review.json without --out");
         const { continueReel } = await import("./social-continuation.vibe");
         return await continueReel(w, key, json(second));
+      }
+      // spec/engine/index.md, "Distinguish a booking from a completed conversation"
+      if (command === "meeting-review") {
+        const { meetingInput, meetingReview } = await import("./meeting-review.vibe");
+        return meetingReview(w, key, second === undefined ? undefined : meetingInput(second.slice(1)));
       }
       const value = second === undefined ? {} : json(second);
       switch (command) {
@@ -341,10 +395,8 @@ module impl {
           const { organizationRoutes } = await import("./organization-routes.vibe");
           return await organizationRoutes(w, key, value);
         }
-        case "company-scout": {
-          const { companyScout } = await import("./company-scout.vibe");
-          return await companyScout(w,key,value);
-        }
+        case "company-scout": case "market-run":
+          return await directoryCommand(w, key, command, value);
         // spec/engine/index.md, "Story: Research markets"
         case "event-watch": {
           requireThat(out === undefined, "Review one public calendar without --out");
@@ -506,6 +558,11 @@ module impl {
         case "work": return await work(w, key, value);
         case "claim": return w.claim(key, value);
         case "research": return await w.research(key, value);
+        // spec/engine/index.md, "Save reviewed Apollo matches as research contacts"
+        case "apollo-import": {
+          const { apolloImport } = await import("./apollo-import.vibe");
+          return apolloImport(w, key, value);
+        }
         case "apollo-search": return await w.apollo(key).search(value);
         case "apollo-match": return await w.apollo(key).enrich(value);
         case "apollo-reconcile": return w.apollo(key).reconcile(value);

@@ -7,6 +7,7 @@ import { createServer, request } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { saveJsonAtomic } from "vibestack/emulate";
+import { apolloApiKey } from "./.shared/gtm/api/apollo-query.ts";
 import { apolloEnrich, apolloSearch, startApolloEmulator } from "../packages/engine/src/apollo.vibe";
 import { startBoardsEmulator } from "../packages/engine/src/boards-emulator.vibe";
 import { discoverJobs } from "../packages/engine/src/boards.vibe";
@@ -90,7 +91,7 @@ function describe(req, input, response, output) {
     (["content-range", "x-upload-content-length", "file_size"].includes(key) ? "<value>" : req.headers[key]));
   return {
     method: req.method, path: path + (query.length ? "?" + query.join("&") : ""),
-    auth: Boolean(req.headers.authorization), headers, request: payload(input, req.headers),
+    auth: Boolean(req.headers.authorization || req.headers["x-api-key"]), headers, request: payload(input, req.headers),
     status: response.statusCode, location: Boolean(response.headers.location), response: payload(output, response.headers),
   };
 }
@@ -120,7 +121,9 @@ async function observe(service, create) {
     async function relay() {
       const auth = req.headers.authorization;
       assert.equal("http://" + req.headers.host, origin);
-      assert.ok(!req.headers.origin && !req.headers.cookie && !req.headers["x-api-key"]);
+      assert.ok(!req.headers.origin && !req.headers.cookie);
+      assert.equal(req.headers["x-api-key"], service === "apollo" && scenario !== "match/denied" ? apolloApiKey : undefined);
+      if (service === "apollo") assert.equal(auth, undefined);
       assert.ok(!auth || auth === "OAuth rehearsal-page-reels" ||
         /^Bearer rehearsal-(gmail|gmail-send|youtube|tiktok|x|bluesky|facebook|instagram|mastodon|linkedin|threads|pinterest|page-reels)$/.test(auth));
       assert.ok(/^\/[^/]/.test(req.url) && new URL(req.url, origin).origin === origin);
@@ -137,7 +140,7 @@ async function observe(service, create) {
       records.push({ service, scenario, ...describe(req, input, response, output) });
       if (exporting) examples.push({
         service, scenario, source,
-        request: { method: req.method, path: fixtureValue(req.url), authenticated: Boolean(auth),
+        request: { method: req.method, path: fixtureValue(req.url), authenticated: Boolean(auth || req.headers["x-api-key"]),
           headers: exampleHeaders(req.headers, selected), body: exampleBody(input, req.headers) },
         response: { status: response.statusCode,
           headers: exampleHeaders(response.headers, ["content-type", "location", "x-restli-id"]), body: exampleBody(output, response.headers) },
@@ -186,7 +189,8 @@ async function refused(service, scenario, path, expected, body, channel) {
     const response = await fetch(origin + path, {
       method: body ? "POST" : "GET", redirect: "error", signal: AbortSignal.timeout(5000),
       headers: { ...(body ? { "content-type": "application/json" } : {}),
-        ...(channel ? { authorization: "Bearer rehearsal-" + channel } : {}) },
+        ...(channel === "apollo" ? { "x-api-key": apolloApiKey } :
+          channel ? { authorization: "Bearer rehearsal-" + channel } : {}) },
       body: body ? JSON.stringify(body) : undefined,
     });
     assert.equal(response.status, expected);
@@ -248,7 +252,7 @@ async function failures() {
 function reviewedExample(channel, transport) {
   const video = channel === "x" || channel === "facebook";
   const kind = channel === "facebook" ? "reel" : video ? "clip" : "post";
-  const body = socialExamples.x.text;
+  const body = channel === "x" ? "Rehearsal gallery tour 23." : socialExamples.x.text;
   const data = video ? xVideoExample.videoBase64 : channel === "pinterest" ? pinsExample.imageBase64 : undefined;
   const bytes = data ? Buffer.from(data, "base64") : undefined;
   const asset = bytes ? { name: "Protocol fixture", hash: video ? xVideoExample.assetHash : pinsExample.assetHash } : undefined;
@@ -341,7 +345,8 @@ async function research() {
   assert.equal(paged.jobs.length, 53);
   assert.ok(paged.complete);
   const apollo = await observe("apollo", startApolloEmulator);
-  await refused(apollo, "match/invalid", "/api/v1/people/match", 422, { id: "no-such-fixture" });
+  await refused(apollo, "match/denied", "/api/v1/people/match", 401, { id: "no-such-fixture" });
+  await refused(apollo, "match/invalid", "/api/v1/people/match", 422, ["invalid"], "apollo");
   const [person] = await apollo.run("search", transport => apolloSearch(sample("apollo"), transport));
   assert.ok(person && !person.email);
   const match = await apollo.run("match", transport => apolloEnrich(person.id, transport));
@@ -458,6 +463,7 @@ try {
       examples,
     }, null, 2);
     assert.doesNotMatch(json, /(?:Bearer |OAuth rehearsal-|127\.0\.0\.1:\d+|"(?:authorization|cookie|password|x-api-key|access_token|refresh_token)"\s*:)/i);
+    assert.ok(!json.includes(apolloApiKey));
     process.stdout.write(json + "\n");
   } else process.stdout.write(JSON.stringify(summary) + "\n");
 } finally {

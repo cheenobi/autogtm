@@ -6,7 +6,9 @@ import { isDeepStrictEqual } from "node:util";
 import {
   assertNoSecrets, captureExchange, saveCapture, validateCapturedExchange, verifyEmulatorParity,
 } from "vibestack/emulate";
-import { startBoardsEmulator } from "../packages/engine/src/boards-emulator.vibe";
+import "vibelang/register";
+
+const { startBoardsEmulator } = await import("../packages/engine/src/boards-emulator.vibe");
 
 const probes = [
   {

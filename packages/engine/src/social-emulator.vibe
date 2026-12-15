@@ -1,3 +1,13 @@
 // spec/engine/index.md, "Story: Publish social posts"
 // spec/engine/index.md, "YouTube and TikTok publications are confirmed by exact provider status"
-export { startSocialEmulator } from "../../../emulators/.shared/gtm/api/social-emulator.ts";
+import { startSocialEmulator as startShared } from "../../../emulators/.shared/gtm/api/social-emulator.ts";
+import { socialExamples } from "../../../emulators/.shared/gtm/api/social-fixtures.ts";
+
+const fictional = /^Rehearsal (?:studio|gallery|museum) (?:workshop|class|tour) [1-9]\d{0,2}\.$/u;
+const retainXText = (text: string) => text === socialExamples.x.text || fictional.test(text);
+
+export function startSocialEmulator(
+  port?: number, sequence?: number, seed?: unknown, reelScenario?: unknown, xScenario?: unknown, scenario?: unknown,
+) {
+  return startShared(port, sequence, seed, reelScenario, xScenario, scenario, retainXText);
+}

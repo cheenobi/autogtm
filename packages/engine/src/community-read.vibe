@@ -1,7 +1,7 @@
 // spec/engine/index.md, "Story: Attribute replies and honor opt-outs"
 // spec/engine/index.md, "Story: Publish social posts"
 import { Schema as S } from "effect";
-import { humanReply, suppress } from "../gen/engine.ts";
+import { communityScanStep, humanReply, suppress } from "../gen/engine.ts";
 import { incomingText, timestamp, youtubeAuthor, youtubeId } from "./community-input.vibe";
 import type { CommunityComment, CommunityPage, CommunityPost } from "./community-types.vibe";
 import { classifyReply } from "./inbound.vibe";
@@ -29,7 +29,10 @@ export const threadPage = S.Struct({
   })),
 });
 const media = S.Struct({ id: numberId, owner: nodeId, username: S.NonEmptyString, is_comment_enabled: S.Boolean });
-const paging = S.optionalKey(S.Struct({ next: S.optionalKey(S.NonEmptyString) }));
+const paging = S.optionalKey(S.Struct({
+  next: S.optionalKey(S.NonEmptyString),
+  cursors: S.optionalKey(S.Struct({ after: S.optionalKey(S.NonEmptyString) })),
+}));
 export const mediaPage = S.Struct({
   paging, data: S.Array(S.Struct({
     id: numberId, from: S.Struct({ id: numberId, username: S.NonEmptyString }),
@@ -41,16 +44,47 @@ export const mediaPage = S.Struct({
 
 type Incoming = Pick<CommunityComment, "commentId" | "threadId" | "authorId" | "text" | "updatedAt" | "canReply">;
 
-async function youtube({ request }: SocialClient, post: CommunityPost, limit: number) {
+export type CommunityScan = { maxPages: number; reserve: (observed: CommunityPage) => boolean };
+
+type Slice = { page: CommunityPage; cursor: string | undefined; count: number };
+
+// spec/engine/index.md, "Bound a comment scan and recheck before replying"
+async function scanPages(scan: CommunityScan | undefined, parameter: "pageToken" | "after",
+  read: (suffix: string) => Promise<Slice>): Promise<CommunityPage> {
+  const tokens = new Set<string>();
+  const rows: CommunityComment[] = [];
+  let suffix = "";
+  for (;;) {
+    const { page, cursor, count } = await read(suffix);
+    if (suffix && (!count || page.comments.some(item => rows.some(prior =>
+      item.threadId === prior.threadId || item.key === prior.key)))) {
+      const combined = restrict([...rows, ...page.comments]);
+      const unique = new Map(combined.map(item => [item.key, item]));
+      return { ...page, comments: [...unique.values()], hasMore: true };
+    }
+    rows.push(...page.comments);
+    const observed = suffix ? { ...page, comments: restrict(rows) } : page;
+    if (!page.hasMore || !cursor || !scan) return observed;
+    const fresh = count > 0 && !tokens.has(cursor) && /^[A-Za-z0-9._~+/-]{1,1024}={0,2}$/u.test(cursor);
+    if (!communityScanStep(scan.maxPages, tokens.size + 1, fresh) || !scan.reserve(structuredClone(observed))) return observed;
+    tokens.add(cursor);
+    suffix = "&" + parameter + "=" + encodeURIComponent(cursor);
+  }
+}
+
+async function youtube({ request }: SocialClient, post: CommunityPost, limit: number, scan?: CommunityScan) {
   const { receipt, accountId } = post;
   const videos = await request(S.Struct({ items: S.Array(youtubeVideo) }), "/youtube/v3/videos?part=snippet,status&id=" + receipt);
   const video = single(videos.items);
   sameId(receipt, video.id);
   sameId(accountId, video.snippet.channelId);
   requireThat(video.status.uploadStatus === "processed" && video.status.privacyStatus !== "private", "Video unavailable.");
-  const result = await request(threadPage, "/youtube/v3/commentThreads?part=snippet&videoId=" + receipt +
-    "&maxResults=" + limit + "&order=time&textFormat=plainText");
-  return readThreads(post, limit, result);
+  const path = "/youtube/v3/commentThreads?part=snippet&videoId=" + receipt +
+    "&maxResults=" + limit + "&order=time&textFormat=plainText";
+  return scanPages(scan, "pageToken", async suffix => {
+    const result = await request(threadPage, path + suffix);
+    return { page: readThreads(post, limit, result), cursor: result.nextPageToken, count: result.items.length };
+  });
 }
 
 export function readThreads(post: CommunityPost, limit: number, result: typeof threadPage.Type): CommunityPage {
@@ -70,14 +104,16 @@ export function readThreads(post: CommunityPost, limit: number, result: typeof t
   return { comments: attribute(post, rows), hasMore: !!result.nextPageToken };
 }
 
-async function instagram({ request }: SocialClient, post: CommunityPost, limit: number) {
+async function instagram({ request }: SocialClient, post: CommunityPost, limit: number, scan?: CommunityScan) {
   const path = graph + post.receipt;
   const item = await request(media, path + "?fields=id,owner,username,is_comment_enabled");
   sameId(post.receipt, item.id);
   sameId(post.accountId, item.owner.id);
   const fields = "id,from,user,text,timestamp,media,hidden,parent_id,replies.limit(1)%7Bid%7D";
-  const result = await request(mediaPage, path + "/comments?fields=" + fields + "&limit=" + limit);
-  return readMediaComments(post, limit, item, result);
+  return scanPages(scan, "after", async suffix => {
+    const result = await request(mediaPage, path + "/comments?fields=" + fields + "&limit=" + limit + suffix);
+    return { page: readMediaComments(post, limit, item, result), cursor: result.paging?.cursors?.after, count: result.data.length };
+  });
 }
 
 export function readMediaComments(
@@ -107,7 +143,6 @@ export function classifyPublicComment(channel: string, text: string) {
 function attribute(post: CommunityPost, rows: Incoming[]) {
   const comments = new Map<string, CommunityComment>();
   const threads = new Map<string, string>();
-  const blocked = new Set<string>();
   for (const row of rows) {
     const { authorId, commentId, threadId, text, updatedAt } = row;
     requireThat(Number.isFinite(Date.parse(updatedAt)) && text.trim() && !/[\p{Cs}]/u.test(text), "Unreadable comment.");
@@ -123,17 +158,22 @@ function attribute(post: CommunityPost, rows: Incoming[]) {
     }
     const kind = classifyPublicComment(post.channel, text);
     const suppressed = suppress(kind);
-    if (suppressed) blocked.add(authorId);
     comments.set(key, { post, ...row, key, digest, kind, suppressed });
   }
-  return [...comments.values()].filter(row => row.authorId !== post.accountId).map(row => ({
+  return restrict([...comments.values()].filter(row => row.authorId !== post.accountId));
+}
+
+function restrict(rows: CommunityComment[]) {
+  const blocked = new Set(rows.filter(row => row.suppressed).map(row => row.authorId));
+  return rows.map(row => ({
     ...row, suppressed: blocked.has(row.authorId),
     canReply: row.canReply && !blocked.has(row.authorId) && humanReply(row.kind),
   }));
 }
 
-export async function readCommunityPage(client: SocialClient, post: CommunityPost, limit: number): Promise<CommunityPage> {
+export async function readCommunityPage(client: SocialClient, post: CommunityPost, limit: number, scan?: CommunityScan): Promise<CommunityPage> {
+  requireThat(communityScanStep(scan?.maxPages ?? 1, 0, false), "Invalid comment scan");
   await verifyAccount(client, post);
   const read = post.channel === "youtube" ? youtube : instagram;
-  return read(client, post, limit);
+  return read(client, post, limit, scan);
 }

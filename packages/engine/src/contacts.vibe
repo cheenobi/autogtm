@@ -173,10 +173,11 @@ export function excludesEmployer(employer: string, value: string) {
 
 export function excluded(tables: Tables, productId:string,
   data:Pick<typeof prospect.Type, "company"|"name"|"profiles"> &
-    Partial<Pick<Contact,"segment"|"industry"|"title"|"csvOrigin"|"audienceRepair">> & {domain?:string}) {
+    Partial<Pick<Contact,"segment"|"industry"|"title"|"csvOrigin"|"apolloOrigin"|"audienceRepair">> & {domain?:string}) {
   const { exclusions } = tables.products.get(productId).brief;
   if (!exclusions?.length) return false;
-  const employer = data.csvOrigin ? data.csvOrigin.employerDomain : data.domain;
+  // spec/engine/index.md, "Save reviewed Apollo matches as research contacts"
+  const employer = data.csvOrigin ? data.csvOrigin.employerDomain : data.apolloOrigin?.employerDomain ?? data.domain;
   if (!employerCheckable(!!data.csvOrigin, !!employer, domainRules(exclusions))) return true;
   const fields = [data.company, data.name, data.segment, data.industry, data.title, employer, ...Object.values(data.profiles)].map(v => v && fold(v));
   const domains = Object.values(data.profiles).flatMap(value => {
@@ -317,6 +318,34 @@ const employerRequest = S.decodeUnknownOption(S.Struct({
 const sharedEmployer = /(?:^|\.)(?:google\.com|forms\.gle|medium\.com|linktr\.ee|bit\.ly|tinyurl\.com|notion\.site|github\.io|vercel\.app|apollo\.io|substack\.com|typeform\.com)$/iu;
 const firm = (value: string) => fold(value).replace(/[^\p{L}\p{M}\p{N}+#&]+/gu, " ").trim();
 
+// spec/engine/index.md, "Save reviewed Apollo matches as research contacts"
+export function publicEmployerPage(host: string, url: string) {
+  const page = publicUrl(url);
+  return host === fold(host) && !host.startsWith("www.") && employerDomain.test(host) &&
+    !personalMail.test(host) && !privateEmployerHost.test(host) && !sharedEmployer.test(host) && !restrictedResearchHost(host) &&
+    page && page.href === url && page.hostname.replace(/^www\./u, "") === host && !/[?#@]/u.test(url) &&
+    /^\/(?:(?:about(?:-us)?|company|careers|press|newsroom|overview)\/?)?$/iu.test(page.pathname);
+}
+
+// spec/engine/index.md, "Import a reviewed list of professional contacts"
+// spec/engine/index.md, "Save reviewed Apollo matches as research contacts"
+export function employerCapture(tables: Tables, host: string, source: { url: string; observedOn: string; claim: string }, at: number) {
+  const { url, observedOn, claim } = source;
+  const simulated = tables.mode.get("clock").simulated;
+  const latest = tables.research.find(fingerprint(url));
+  const canonicalPrefix = "Canonical URL declared as ";
+  if (!(latest && latest.url === url && latest.usable && !latest.error && !latest.supersededBy && !latest.redirectedFrom?.length &&
+    observedOrigin(simulated, latest.origin ?? "unknown") &&
+    researchProvenance(latest.origin ?? "unknown", latest.requestedUrl === url, latest.finalUrl === url) &&
+    latest.facts.includes(claim) && !latest.facts.some(fact => fact.startsWith("Robots directives") ||
+      (fact.startsWith(canonicalPrefix) && publicUrl(fact.slice(canonicalPrefix.length))?.hostname.replace(/^www\./u,"") !== host)) &&
+    new Date(latest.at).toISOString().slice(0,10) === observedOn && latest.at <= at && freshFit(observedOn, at))) return;
+  const capture = fingerprint(latest);
+  const captured = tables.evidenceSequence("capture", capture);
+  return { capture, captured, observedAt: latest.at };
+}
+
+// spec/engine/index.md, "Import a reviewed list of professional contacts"
 function reviewEmployer(tables: Tables, productId: string, value: unknown, at: number) {
   const parsed = employerRequest(value);
   requireThat(parsed._tag === "Some", "Give the existing CSV contact, adult confirmation, employer domain and exact dated public evidence");
@@ -327,12 +356,7 @@ function reviewEmployer(tables: Tables, productId: string, value: unknown, at: n
   requireThat(origin && origin.employerDomain === undefined && !row.employerReview, "Only a missing employer on a reviewed CSV origin can be verified");
   const { brief, revision, paused } = tables.products.get(productId);
   const { url, observedOn, claim } = source;
-  const page = publicUrl(url);
-  requireThat(host === fold(host) && !host.startsWith("www.") && employerDomain.test(host) &&
-    !personalMail.test(host) && !privateEmployerHost.test(host) && !sharedEmployer.test(host) && !restrictedResearchHost(host) &&
-    page && page.href === url && page.hostname.replace(/^www\./u, "") === host && !/[?#@]/u.test(url) &&
-    /^\/(?:(?:about(?:-us)?|company|careers|press|newsroom|overview)\/?)?$/iu.test(page.pathname),
-    "Use a direct public employer homepage or company page on the exact declared domain");
+  requireThat(publicEmployerPage(host, url), "Use a direct public employer homepage or company page on the exact declared domain");
   checkSources([...row.sources, url], row.profiles);
   const csvOrigin = { receipt:origin.receipt, employerDomain:host };
   const roots = [host, "www." + host].map(domain => new URL("https://" + domain).href);
@@ -356,17 +380,9 @@ function reviewEmployer(tables: Tables, productId: string, value: unknown, at: n
   requireThat(employerCorrection(!!origin, origin.employerDomain !== undefined, matches, compatible, eligible, outstanding),
     "Verify the exact employer name and work address. Resolve pauses, exclusions, restrictions or outstanding delivery first");
   const simulated = tables.mode.get("clock").simulated;
-  const latest = tables.research.find(fingerprint(url));
-  const canonicalPrefix = "Canonical URL declared as ";
-  requireThat(latest && latest.url === url && latest.usable && !latest.error && !latest.supersededBy && !latest.redirectedFrom?.length &&
-    observedOrigin(simulated, latest.origin ?? "unknown") &&
-    researchProvenance(latest.origin ?? "unknown", latest.requestedUrl === url, latest.finalUrl === url) &&
-    latest.facts.includes(claim) && !latest.facts.some(fact => fact.startsWith("Robots directives") ||
-      (fact.startsWith(canonicalPrefix) && publicUrl(fact.slice(canonicalPrefix.length))?.hostname.replace(/^www\./u,"") !== host)) &&
-    new Date(latest.at).toISOString().slice(0,10) === observedOn && latest.at <= at && freshFit(observedOn, at),
-    "Use a fresh, direct public observation with the exact dated employer fact");
-  const capture = fingerprint(latest);
-  const captured = tables.evidenceSequence("capture", capture);
+  const proof = employerCapture(tables, host, source, at);
+  requireThat(proof, "Use a fresh, direct public observation with the exact dated employer fact");
+  const { capture, captured } = proof;
   requireThat(captured > 0, "Record a fresh employer observation");
   const decision = fingerprint(["employer", productId, revisionHash(brief, revision), simulated, row, csvOrigin,
     tables.evidenceSequence("permission", key), source, capture, captured, pending.map(item => [item.fingerprint,item.state])]);
@@ -374,7 +390,7 @@ function reviewEmployer(tables: Tables, productId: string, value: unknown, at: n
   const evidence = fingerprint([url,observedOn,required.claim]);
   const sequence = tables.evidenceSequence("attestation", evidence);
   const witness = tables.attestations.find(evidence);
-  const supported = !!witness && professionalLabel(witness.reviewer) && witness.at <= at && witness.at >= latest.at;
+  const supported = !!witness && professionalLabel(witness.reviewer) && witness.at <= at && witness.at >= proof.observedAt;
   const canCommit = employerProof(supported, freshFit(observedOn, at), captured, sequence, true, true);
   const fit = { audience:false, market:false, stage:false, size:false };
   const score = fitPoints(false,false,false,false,!!row.introduction,new Set(row.sources).size);
@@ -522,10 +538,12 @@ export function checkPermission(tables: Tables, productId:string, contact: Conta
   if (packet?.kind === "reply") requireThat(!contact.minor && !contact.banned && !isSuppressed(tables,contact.profiles),
     "Suppressed or restricted contact");
   if (packet?.kind === "message") {
-    if (contact.csvOrigin) requireThat(!contact.minor && !contact.banned && !isSuppressed(tables,contact.profiles),
+    // spec/engine/index.md, "Save reviewed Apollo matches as research contacts"
+    const imported = !!(contact.csvOrigin ?? contact.apolloOrigin);
+    if (imported) requireThat(!contact.minor && !contact.banned && !isSuppressed(tables,contact.profiles),
       "Suppressed or restricted contact");
     requireThat(correctedFit(!!contact.audienceRepair, !!contact.fitReview) &&
-      messageFit(!!contact.csvOrigin, !!contact.fitReview, packet.fitHash === contact.fitReview?.preview,
+      messageFit(imported, !!contact.fitReview, packet.fitHash === contact.fitReview?.preview,
       currentFit(tables, productId, contact, at)), "Contact fit missing, changed or expired. Review fit and prepare a new draft");
   }
 }

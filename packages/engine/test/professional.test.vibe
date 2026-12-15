@@ -133,9 +133,15 @@ module t {
       expect((await fetch(service.origin + "/health", { headers: { Origin: "https://example.com" } })).status).toBe(400);
       expect((await fetch(service.origin + "/rest/posts", { headers, method: "DELETE" })).status).toBe(405);
       expect((await fetch(service.origin + "/rest/messages", { headers, method: "POST" })).status).toBe(405);
-      expect((await fetch(service.origin + "/rest/posts", {
-        method: "POST", headers: { ...headers, "content-type": "application/json" }, body: JSON.stringify({ ...post, visibility: "PUBLIC" }),
-      })).status).toBe(400);
+      const submit = (body: object) => fetch(service.origin + "/rest/posts", {
+        method: "POST", headers: { ...headers, "content-type": "application/json" }, body: JSON.stringify(body),
+      });
+      const denied = await submit({ ...post, visibility: "PUBLIC" });
+      expect(denied.status).toBe(403);
+      const failure: unknown = await denied.json();
+      expect(failure).toMatchObject({ serviceErrorCode: 100 });
+      expect(failure).toHaveProperty("message", expect.stringContaining("Unpermitted fields"));
+      expect((await submit({ visibility: "PUBLIC" })).status).toBe(400);
       expect(service.history()).toEqual([]);
     });
   }

@@ -1,0 +1,127 @@
+// spec/engine/index.md, "Story: Research markets"
+// spec/engine/index.md, "Resume a reviewed market shortlist without making requests"
+import { Schema as S } from "effect";
+import { marketFit, marketRunReview, marketRunState, marketRunSuggestion } from "../gen/engine.ts";
+import { active } from "./authority.vibe";
+import { companyScout, directoryDocument, suppressed } from "./company-scout.vibe";
+import { nextMarketCycle } from "./cycle.vibe";
+import type { Workspace } from "./engine.vibe";
+import { fingerprint, requireThat } from "./ledger.vibe";
+import { marketQuery, selectedMarketMap } from "./market-map.vibe";
+import { id, label, type Tables } from "./records.vibe";
+
+const scope = { id, productId: id };
+const start = S.Struct({ ...scope, op: S.Literal("start"), directory: directoryDocument });
+const review = S.Struct({ ...scope, op: S.Literal("review"), preview: S.optionalKey(id), reviewer: S.optionalKey(id) });
+const decode = S.decodeUnknownOption(S.Union([start, review]), { onExcessProperty: "error" });
+const searches = S.Array(S.Struct({
+  seal: id, domain: label, capture: id,
+  apolloSearch: S.Struct({
+    q_organization_domains_list: S.Array(label), person_titles: S.Array(label), page: S.Int, per_page: S.Int,
+  }),
+})).check(S.isBetweenLength(1, 10));
+const run = S.Struct({
+  ...scope, selection: id, version: id, source: S.Struct({ url: label, digest: id }),
+  urls: S.Array(label).check(S.isBetweenLength(1, 10)), query: marketQuery, saved: S.optionalKey(S.Struct({ preview: id, reviewer: id, searches })),
+});
+type Run = typeof run.Type;
+type MapResult = ReturnType<typeof selectedMarketMap>;
+
+async function prepare(w: Workspace, data: typeof start.Type, selection: string): Promise<Run> {
+  const { id, productId, directory } = data;
+  requireThat(directory.selectedUrls?.length && directory.selectedUrls.length <= 10, "Choose one to ten exact directory pages");
+  const result = await companyScout(w, productId, directory);
+  const { url, digest } = result.source;
+  return { id, productId, selection, version: result.briefVersion, source: { url, digest },
+    urls: result.researchRequests[0].urls, query: result.marketMapRequests[0] };
+}
+
+function candidate(tables: Tables, company: MapResult["companies"][number], url: string, terms: number) {
+  const source = company.observations.find(item => item.url === url);
+  const row = tables.research.find(fingerprint(url));
+  const direct = !!row && (row.origin === "document" ||
+    (row.requestedUrl === url && row.finalUrl === url && !row.redirectedFrom));
+  const signals = company.signals.filter(hit => hit.url === url && !hit.negative);
+  const has = (kind: string) => signals.filter(item => item.kind === kind).map(hit => hit.phrase);
+  const fit = marketFit(has("company").length > 0, has("market").length, terms, has("term").length, false, false, false);
+  const state = marketRunState(suppressed(tables, new URL(url)), company.decision, !!source,
+    direct && source?.status === "current", fit === "shortlist");
+  const { name, domain, apolloSearch } = company;
+  const seal = fingerprint([domain, state, company.observations, apolloSearch]);
+  const hidden = state === "withheld";
+  const page = hidden ? { state } : { name, domain, url, source, state, markets: has("market"), terms: has("term") };
+  const search = state === "eligible" && source && apolloSearch ? { domain, seal, capture: source.capture, apolloSearch } : null;
+  const pending = state === "missing" || (state === "refresh" && (source?.status === "stale" || source?.status === "unverified"));
+  return { page, seal, search, request: pending ? url : null };
+}
+type Candidate = ReturnType<typeof candidate>;
+
+function snapshot(w: Workspace, data: Run) {
+  const tables = w.tables(data.productId);
+  requireThat(active(tables, data.productId) && tables.products.get(data.productId).version === data.version &&
+    !suppressed(tables, new URL(data.source.url)), "Research paused, source unavailable or brief changed");
+  const map = selectedMarketMap(w, data.productId, data.query, data.urls);
+  const rows = map.companies.map((company, index) => candidate(tables, company, data.urls[index], map.query.matchTerms.length));
+  const preview = fingerprint([data.selection, data.version, rows.map(row => row.seal)]);
+  return { rows, preview, crmSelection: map.crmSelection };
+}
+type Snapshot = ReturnType<typeof snapshot>;
+
+function proposals(w: Workspace, data: Run, rows: Candidate[]) {
+  const urls = rows.flatMap(row => row.request ?? []).filter(url => !/\.(?:example|test)$/u.test(new URL(url).hostname));
+  const { productId, id } = data;
+  const resume = { command: "market-run", productId, input: { op: "review", productId, id } };
+  if (!urls.length) return { cycle: null, resume };
+  const key = fingerprint([data.selection, urls, rows.filter(row => row.request).map(row => row.seal)]);
+  const plan = { id: nextMarketCycle(w, productId, key), productId, pages: { intent: "public-read", urls } };
+  return { cycle: { command: "cycle", productId, input: { plan }, realPublicReads: true }, resume };
+}
+
+function report(w: Workspace, data: Run, current: Snapshot) {
+  const { preview, rows, crmSelection } = current;
+  const previously = data.saved?.searches ?? [];
+  const shortlist = previously.flatMap(({ domain, capture, seal, apolloSearch }) => {
+    const match = rows.find(row => row.search?.domain === domain);
+    return marketRunSuggestion(match?.page.state ?? "missing", !!data.saved, match?.seal === seal)
+      ? [{ domain, capture, apolloSearch }] : [];
+  });
+  const { id, productId, source, query } = data;
+  const next = proposals(w, data, rows);
+  const needed = rows.some(row => row.search) && data.saved?.preview !== preview;
+  const save = needed ? { ...next.resume, input: { ...next.resume.input, preview }, requires: "reviewer" } : null;
+  return {
+    id, productId, simulated: w.simulated, source, segment: query.segment, goal: query.goal, titles: query.titles, crmSelection,
+    companies: rows.map(row => row.page), shortlist, withdrawn: previously.length - shortlist.length,
+    next: { ...next, save }, review: "Review the selected evidence before saving. Approve any real page reads separately in cycle.",
+    matchCredits: 0, outreachPermission: false,
+  };
+}
+
+function confirm(data: Run, current: Snapshot, request: typeof review.Type) {
+  const { preview, reviewer } = request;
+  const replay = preview === data.saved?.preview;
+  const matches = current.rows.flatMap(row => row.search ?? []);
+  const operator = fingerprint(reviewer ?? "");
+  requireThat(marketRunReview(matches.length, preview === current.preview, !!reviewer, replay, operator === data.saved?.reviewer),
+    "Review current eligible evidence with its exact preview and named reviewer");
+  if (replay) return data;
+  return { ...data, saved: { preview: current.preview, reviewer: operator, searches: matches } };
+}
+
+export async function marketRun(w: Workspace, productId: string, input: unknown) {
+  const result = decode(input);
+  requireThat(result._tag === "Some" && result.value.productId === productId, "Use one supplied directory or review this product's run");
+  const request = result.value;
+  const runs = w.store.collection(productId, "market-run", run);
+  const selection = fingerprint([request, w.simulated, w.store.principal]);
+  const draft = request.op === "start" && !runs.find(request.id) ? await prepare(w, request, selection) : undefined;
+  return w.store.transaction(() => {
+    const prior = runs.find(request.id);
+    const data = prior ?? draft;
+    requireThat(data && (request.op === "review" || data.selection === selection), "Use the original selection or a new run ID");
+    const current = snapshot(w, data);
+    const next = request.op === "review" && (request.preview || request.reviewer) ? confirm(data, current, request) : data;
+    const saved = next === prior ? next : runs.put(request.id, next, w.now(), prior ? "shortlist reviewed" : "market selection saved");
+    return report(w, saved, current);
+  });
+}

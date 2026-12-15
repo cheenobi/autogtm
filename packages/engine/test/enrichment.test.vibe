@@ -1,252 +1,448 @@
 // spec/engine/index.md, "Story: Enrich a contact"
 module t {
-  import { mkdtempSync, rmSync } from "node:fs";
+  import { createRequire as __createRequire } from "node:module";
+  import { pathToFileURL as __pathToFileURL } from "node:url";
+  import { execFile } from "node:child_process";
+  import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
   import { tmpdir } from "node:os";
   import { join } from "node:path";
+  import { fileURLToPath } from "node:url";
+  import { promisify } from "node:util";
   import { Schema as S } from "effect";
   import { createEmulatorControlClient } from "vibestack/emulate";
   import { expect, onTestFinished, test, vi } from "vitest";
   import { startApolloEmulator } from "../src/apollo.vibe";
+  import { apolloImport } from "../src/apollo-import.vibe";
+  import { marketMap } from "../src/market-map.vibe";
+  import { roster } from "../src/roster.vibe";
   import { day } from "../src/contacts.vibe";
   import { Workspace } from "../src/engine.vibe";
   import { fingerprint } from "../src/ledger.vibe";
 
-  const product = "walk";
-  const reviewer = "Research desk";
-  const subject = "000000000000000000000001";
-  const query = { person_titles: ["Founder"], q_organization_domains_list: ["orbit.example"] };
-  const search = "/api/v1/mixed_people/api_search";
-  const brief = { id: product, name: "Walk", description: "An audio guide.", audience: "Venues",
-    url: "https://walk.example/", channels: ["email"], goals: ["Pilot"], markets: ["London"] };
-  const limits = { armed: true, turns: 4, sends: 1, perTask: 0, daily: 0, monthly: 0, apolloDaily: 3, apolloMonthly: 4 };
-  const profile = { id: subject, name: "Avery Rowan", title: "Founder", email: "avery@orbit.example",
-    email_status: "verified", match_confidence: "high", organization: { name: "Orbit Tools", primary_domain: "orbit.example" } };
-  const lead = { id: "lead", name: "Avery", company: "Orbit Tools", segment: "Tools", role: "buyer",
-    basis: "research", profiles: { email: profile.email }, sources: ["https://orbit.example/team"], timeZone: "UTC",
-    minor: false, banned: false, fit: { audience: true, market: true, stage: true, size: true } };
+  export function register(__metaUrl: string) {
+    const __vibeReg = __pathToFileURL(__createRequire(__metaUrl).resolve("vibelang/register")).href;
+    const product = "walk";
+    const reviewer = "Research desk";
+    const subject = "000000000000000000000001";
+    const query = { person_titles: ["Founder"], q_organization_domains_list: ["orbit.example"] };
+    const search = "/api/v1/mixed_people/api_search";
+    const brief = { id: product, name: "Walk", description: "An audio guide.", audience: "Venues",
+      url: "https://walk.example/", channels: ["email"], goals: ["Pilot"], markets: ["London"] };
+    const limits = { armed: true, turns: 4, sends: 1, perTask: 0, daily: 0, monthly: 0, apolloDaily: 3, apolloMonthly: 4 };
+    const profile = { id: subject, name: "Avery Rowan", title: "Founder", email: "avery@orbit.example",
+      email_status: "verified", match_confidence: "high", organization: { name: "Orbit Tools", primary_domain: "orbit.example" } };
+    const lead = { id: "lead", name: "Avery", company: "Orbit Tools", segment: "Tools", role: "buyer",
+      basis: "research", profiles: { email: profile.email }, sources: ["https://orbit.example/team"], timeZone: "UTC",
+      minor: false, banned: false, fit: { audience: true, market: true, stage: true, size: true } };
 
-  async function setup() {
-    const service = await startApolloEmulator();
-    onTestFinished(service.close);
-    vi.stubEnv("APOLLO_BASE_URL", service.origin);
-    onTestFinished(() => { vi.unstubAllEnvs(); });
-    const control = createEmulatorControlClient(service.origin);
-    const w = new Workspace(":memory:");
-    onTestFinished(() => w.close());
-    w.create({ brief, limits });
-    const run = (command: string, value: unknown) => w.run(product, command, value);
-    const advance = (milliseconds: number) => run("advance", { milliseconds });
-    advance(0);
-    const api = w.apollo(product);
-    async function select(filters: unknown = query) {
-      const [result] = await api.search(filters);
-      return { id: result.row.id, fingerprint: result.fingerprint, adultConfirmed: true, reviewer };
+    async function setup(path = ":memory:") {
+      const service = await startApolloEmulator();
+      onTestFinished(service.close);
+      vi.stubEnv("APOLLO_BASE_URL", service.origin);
+      onTestFinished(() => { vi.unstubAllEnvs(); });
+      const control = createEmulatorControlClient(service.origin);
+      const w = new Workspace(path);
+      onTestFinished(() => w.close());
+      w.create({ brief, limits });
+      const run = (command: string, value: unknown) => w.run(product, command, value);
+      const advance = (milliseconds: number) => run("advance", { milliseconds });
+      advance(0);
+      const api = w.apollo(product);
+      async function select(filters: unknown = query) {
+        const [result] = await api.search(filters);
+        return { id: result.row.id, fingerprint: result.fingerprint, adultConfirmed: true, reviewer };
+      }
+      function exclude(exclusions: string[]) {
+        const data = { brief: { ...brief, exclusions }, reason: "Reviewed audience" };
+        const { preview } = S.decodeUnknownSync(S.Struct({ preview: S.String }))(run("brief-review", data));
+        run("brief-review", { ...data, preview, reviewer });
+      }
+      return { w, api, run, control, advance, select, exclude };
     }
-    function exclude(exclusions: string[]) {
-      const data = { brief: { ...brief, exclusions }, reason: "Reviewed audience" };
-      const { preview } = S.decodeUnknownSync(S.Struct({ preview: S.String }))(run("brief-review", data));
-      run("brief-review", { ...data, preview, reviewer });
-    }
-    return { w, api, run, control, advance, select, exclude };
-  }
 
-  test("bind a reviewed match to one masked ID after a multi-value query and decline unsafe input before reservation", async () => {
-    const { api, control } = await setup();
-    vi.stubEnv("APOLLO_API_KEY", "SyntheticFixtureOnly");
-    for (const value of [
-      { q_keywords: "SyntheticFixtureOnly" }, { q_keywords: "Bearer synthetic" }, { ...query, q_organization_domains_list: ["https://orbit.example/"] },
-      { ...query, person_titles: ["Founder", "FOUNDER"] }, { person_locations: ["+1 (555) 010-0000"] },
-      { person_titles: Array.from({ length: 35 }, (_, index) => "Creative " + "studio ".repeat(20) + index) },
-    ]) await expect(api.search(value)).rejects.toThrow(/filters/);
-    expect(await control.state()).toMatchObject({ searches: 0, matches: 0, credits: 0 });
-    const [first, second] = await api.search({
-      person_titles: ["Founder", "Marketing Director"], person_seniorities: ["founder", "director"],
-      q_organization_domains_list: ["pine.example", "Orbit.Example"],
+    test("bind a reviewed match to one masked ID after a multi-value query and decline unsafe input before reservation", async () => {
+      const { api, control } = await setup();
+      vi.stubEnv("APOLLO_API_KEY", "SyntheticFixtureOnly");
+      for (const value of [
+        { q_keywords: "SyntheticFixtureOnly" }, { q_keywords: "Bearer synthetic" }, { ...query, q_organization_domains_list: ["https://orbit.example/"] },
+        { ...query, person_titles: ["Founder", "FOUNDER"] }, { person_locations: ["+1 (555) 010-0000"] },
+        { person_titles: Array.from({ length: 35 }, (_, index) => "Creative " + "studio ".repeat(20) + index) },
+      ]) await expect(api.search(value)).rejects.toThrow(/filters/);
+      expect(await control.state()).toMatchObject({ searches: 0, matches: 0, credits: 0 });
+      const [first, second] = await api.search({
+        person_titles: ["Founder", "Marketing Director"], person_seniorities: ["founder", "director"],
+        q_organization_domains_list: ["pine.example", "Orbit.Example"],
+      });
+      expect([first.row.title, second.row.title]).toEqual(["Founder", "Marketing Director"]);
+      const selected = { id: first.row.id, fingerprint: first.fingerprint, reviewer, adultConfirmed: true };
+      await expect(api.enrich({ ...selected, id: "sk-example" })).rejects.toThrow("Invalid Apollo person ID");
+      await expect(api.enrich({ ...selected, email: profile.email })).rejects.toThrow(new Error("Invalid Apollo selection"));
+      await expect(api.enrich({ ...selected, id: second.row.id })).rejects.toThrow("Select a fresh exact search result");
+      expect(api.usage()).toEqual([]);
+      expect(await control.state()).toMatchObject({ searches: 1, matches: 0, credits: 0 });
+      expect(await api.enrich(selected)).toMatchObject({ cached: false, person: { id: subject, email: profile.email } });
+      expect(await api.enrich(selected)).toMatchObject({ cached: true, person: { id: subject, email: profile.email } });
+      expect(await control.state()).toMatchObject({ searches: 1, matches: 1, credits: 1, receipts: [{ id: subject }] });
+      expect(api.usage()).toHaveLength(1);
     });
-    expect([first.row.title, second.row.title]).toEqual(["Founder", "Marketing Director"]);
-    const selected = { id: first.row.id, fingerprint: first.fingerprint, reviewer, adultConfirmed: true };
-    await expect(api.enrich({ ...selected, id: "sk-example" })).rejects.toThrow("Invalid Apollo person ID");
-    await expect(api.enrich({ ...selected, email: profile.email })).rejects.toThrow(new Error("Invalid Apollo selection"));
-    await expect(api.enrich({ ...selected, id: second.row.id })).rejects.toThrow("Select a fresh exact search result");
-    expect(api.usage()).toEqual([]);
-    expect(await control.state()).toMatchObject({ searches: 1, matches: 0, credits: 0 });
-    expect(await api.enrich(selected)).toMatchObject({ cached: false, person: { id: subject, email: profile.email } });
-    expect(await api.enrich(selected)).toMatchObject({ cached: true, person: { id: subject, email: profile.email } });
-    expect(await control.state()).toMatchObject({ searches: 1, matches: 1, credits: 1, receipts: [{ id: subject }] });
-    expect(api.usage()).toHaveLength(1);
-  });
 
-  test("recheck brief exclusions before spending, on cache reads and after the provider first reveals a route", async () => {
-    const { api, select, exclude, control } = await setup();
-    const first = await select();
-    exclude(["ORBIT TOOLS"]);
-    await expect(api.enrich(first)).rejects.toThrow();
-    expect(await api.search(query)).toEqual([]);
-    exclude(["@Orbit.Example"]);
-    expect(await api.search(query)).toEqual([]);
-    await control.armFault({ path: search, status: 200, body: { people: [
-      { ...profile, organization: { name: "Other", primary_domain: "lab.orbit.example" } },
-    ] } });
-    expect(await api.search({ person_titles: ["Founder"] })).toEqual([]);
-    expect(await control.state()).toMatchObject({ matches: 0, credits: 0 });
-    exclude([]);
-    const approved = await select();
-    expect(await api.enrich(approved)).toMatchObject({ cached: false, person: { email: profile.email } });
-    expect(await api.enrich(approved)).toMatchObject({ cached: true });
-    exclude(["AVERY@ORBIT.EXAMPLE"]);
-    expect(() => api.contact(subject)).toThrow();
-    await expect(api.enrich(approved)).rejects.toThrow();
-    expect(await api.search(query)).toEqual([]);
-    expect(await control.state()).toMatchObject({ matches: 1, credits: 1 });
-    expect(api.usage()[0].id).not.toBe(subject);
-  });
-
-  test("a newly excluded title on the latest search also retires the older profile", async () => {
-    const { api, select, exclude, control, w } = await setup();
-    await api.enrich(await select());
-    await control.armFault({ path: search, status: 200, body: { people: [{ ...profile, title: "Board Advisor" }] } });
-    const current = await select({ q_organization_domains_list: ["orbit.example"] });
-    exclude(["board advisor"]);
-    expect(() => api.contact(subject)).toThrow();
-    await expect(api.enrich(current)).rejects.toThrow();
-    expect(w.store.collection(product, "match", S.Json).list()).toEqual([]);
-    expect(api.usage()[0].id).not.toBe(subject);
-    expect(await control.state()).toMatchObject({ matches: 1, credits: 1 });
-  });
-
-  test("discard out-of-filter and underage rows before reserving any credit", async () => {
-    const { api, control } = await setup();
-    await control.armFault({ path: search, status: 200, body: { people: [
-      { ...profile, organization: { name: "Orbit Tools", primary_domain: "other.example" } },
-      { ...profile, id: "second", title: "High School Student" },
-    ] } });
-    expect(await api.search(query)).toEqual([]);
-    expect(api.usage()).toEqual([]);
-    expect(await control.state()).toMatchObject({ matches: 0, credits: 0 });
-  });
-
-  test.each([
-    { company: "Another company", domain: "orbit.example" },
-    { company: "Orbit Tools", domain: "unrelated.example" },
-  ])("a fresh search at $company on $domain invalidates cached employment and rejects the prior employer response",
-    async ({ company, domain }) => {
-      const { api, select, control, advance } = await setup();
-      const old = await select();
-      await api.enrich(old);
-      const organization = { name: company, primary_domain: domain };
-      await control.armFault({ path: search, status: 200, body: { people: [{ ...profile, organization }] } });
-      const changed = await select({ q_organization_domains_list: [domain] });
-      expect(changed.fingerprint).not.toBe(old.fingerprint);
+    test("recheck brief exclusions before spending, on cache reads and after the provider first reveals a route", async () => {
+      const { api, select, exclude, control } = await setup();
+      const first = await select();
+      exclude(["ORBIT TOOLS"]);
+      await expect(api.enrich(first)).rejects.toThrow();
+      expect(await api.search(query)).toEqual([]);
+      exclude(["@Orbit.Example"]);
+      expect(await api.search(query)).toEqual([]);
+      await control.armFault({ path: search, status: 200, body: { people: [
+        { ...profile, organization: { name: "Other", primary_domain: "lab.orbit.example" } },
+      ] } });
+      expect(await api.search({ person_titles: ["Founder"] })).toEqual([]);
+      expect(await control.state()).toMatchObject({ matches: 0, credits: 0 });
+      exclude([]);
+      const approved = await select();
+      expect(await api.enrich(approved)).toMatchObject({ cached: false, person: { email: profile.email } });
+      expect(await api.enrich(approved)).toMatchObject({ cached: true });
+      exclude(["AVERY@ORBIT.EXAMPLE"]);
       expect(() => api.contact(subject)).toThrow();
-      await expect(api.enrich(old)).rejects.toThrow(/fresh exact/u);
-      await expect(api.enrich(changed)).rejects.toThrow(/mismatched/u);
-      expect(api.usage().map(item => item.status)).toEqual(["matched", "reserved"]);
+      await expect(api.enrich(approved)).rejects.toThrow();
+      expect(await api.search(query)).toEqual([]);
+      expect(await control.state()).toMatchObject({ matches: 1, credits: 1 });
+      expect(api.usage()[0].id).not.toBe(subject);
+    });
+
+    test("a newly excluded title on the latest search also retires the older profile", async () => {
+      const { api, select, exclude, control, w } = await setup();
+      await api.enrich(await select());
+      await control.armFault({ path: search, status: 200, body: { people: [{ ...profile, title: "Board Advisor" }] } });
+      const current = await select({ q_organization_domains_list: ["orbit.example"] });
+      exclude(["board advisor"]);
       expect(() => api.contact(subject)).toThrow();
+      await expect(api.enrich(current)).rejects.toThrow();
+      expect(w.store.collection(product, "match", S.Json).list()).toEqual([]);
+      expect(api.usage()[0].id).not.toBe(subject);
+      expect(await control.state()).toMatchObject({ matches: 1, credits: 1 });
+    });
+
+    test("discard out-of-filter and underage rows before reserving any credit", async () => {
+      const { api, control } = await setup();
+      await control.armFault({ path: search, status: 200, body: { people: [
+        { ...profile, organization: { name: "Orbit Tools", primary_domain: "other.example" } },
+        { ...profile, id: "second", title: "High School Student" },
+      ] } });
+      expect(await api.search(query)).toEqual([]);
+      expect(api.usage()).toEqual([]);
+      expect(await control.state()).toMatchObject({ matches: 0, credits: 0 });
+    });
+
+    test.each([
+      { company: "Another company", domain: "orbit.example" },
+      { company: "Orbit Tools", domain: "unrelated.example" },
+    ])("a fresh search at $company on $domain invalidates cached employment and rejects the prior employer response",
+      async ({ company, domain }) => {
+        const { api, select, control, advance } = await setup();
+        const old = await select();
+        await api.enrich(old);
+        const organization = { name: company, primary_domain: domain };
+        await control.armFault({ path: search, status: 200, body: { people: [{ ...profile, organization }] } });
+        const changed = await select({ q_organization_domains_list: [domain] });
+        expect(changed.fingerprint).not.toBe(old.fingerprint);
+        expect(() => api.contact(subject)).toThrow();
+        await expect(api.enrich(old)).rejects.toThrow(/fresh exact/u);
+        await expect(api.enrich(changed)).rejects.toThrow(/mismatched/u);
+        expect(api.usage().map(item => item.status)).toEqual(["matched", "reserved"]);
+        expect(() => api.contact(subject)).toThrow();
+        advance(day);
+        const again = await select();
+        await expect(api.enrich(again)).rejects.toThrow(/Unresolved/u);
+        expect(await control.state()).toMatchObject({ matches: 2, credits: 2 });
+        const evidence = "Provider confirmed a second charge";
+        expect(api.reconcile({ fingerprint: changed.fingerprint, charged: true, reviewer, evidence }))
+          .toMatchObject({ status: "charged", evidenceHash: fingerprint(evidence) });
+      });
+
+    test("bind the domain filter even when a masked search omits its domain", async () => {
+      const { api, select, control } = await setup();
+      await control.armFault({ path: search, status: 200, body: { people: [
+        { ...profile, organization: { name: "Orbit Tools" } },
+      ] } });
+      const selected = await select({ q_organization_domains_list: ["unrelated.example"] });
+      await expect(api.enrich(selected)).rejects.toThrow(/mismatched/u);
+      expect(api.usage()).toMatchObject([{ status: "reserved", fingerprint: selected.fingerprint }]);
+      expect(() => api.contact(subject)).toThrow();
+    });
+
+    test("hold an in-flight charge through a brief change and block duplicate reservations after cache expiry", async () => {
+      const { api, select, exclude, advance, control } = await setup();
+      const selected = await select();
+      const pending = api.enrich(selected);
+      exclude(["Founder"]);
+      await expect(pending).rejects.toThrow(/changed/u);
+      expect(() => api.contact(subject)).toThrow();
+      const settlement = { fingerprint: selected.fingerprint, reviewer, charged: false, evidence: "No credit billed" };
+      expect(() => api.reconcile(settlement)).toThrow(/Wait/u);
       advance(day);
+      exclude([]);
       const again = await select();
       await expect(api.enrich(again)).rejects.toThrow(/Unresolved/u);
-      expect(await control.state()).toMatchObject({ matches: 2, credits: 2 });
-      const evidence = "Provider confirmed a second charge";
-      expect(api.reconcile({ fingerprint: changed.fingerprint, charged: true, reviewer, evidence }))
-        .toMatchObject({ status: "charged", evidenceHash: fingerprint(evidence) });
+      expect(await control.state()).toMatchObject({ matches: 1 });
+      expect(api.reconcile(settlement).status).toBe("released");
+      expect(await api.enrich(again)).toMatchObject({ cached: false, person: { verified: true } });
     });
 
-  test("bind the domain filter even when a masked search omits its domain", async () => {
-    const { api, select, control } = await setup();
-    await control.armFault({ path: search, status: 200, body: { people: [
-      { ...profile, organization: { name: "Orbit Tools" } },
-    ] } });
-    const selected = await select({ q_organization_domains_list: ["unrelated.example"] });
-    await expect(api.enrich(selected)).rejects.toThrow(/mismatched/u);
-    expect(api.usage()).toMatchObject([{ status: "reserved", fingerprint: selected.fingerprint }]);
-    expect(() => api.contact(subject)).toThrow();
-  });
+    test("a hidden suppressed email cannot be reattached through an unseen provider alias", async () => {
+      const { w, run, api, select } = await setup();
+      run("contact", lead);
+      run("stop", { contactId: lead.id, reason: "Stop requested" });
+      const choice = await select();
+      await expect(api.enrich(choice)).rejects.toThrow(/Suppressed/u);
+      expect(await api.search(query)).toEqual([]);
+      expect(w.store.collection(product, "match", S.Json).list()).toEqual([]);
+      expect(api.usage()).toMatchObject([{ status: "reserved", fingerprint: choice.fingerprint }]);
+      expect(api.usage()[0].id).not.toBe(subject);
+    });
 
-  test("hold an in-flight charge through a brief change and block duplicate reservations after cache expiry", async () => {
-    const { api, select, exclude, advance, control } = await setup();
-    const selected = await select();
-    const pending = api.enrich(selected);
-    exclude(["Founder"]);
-    await expect(pending).rejects.toThrow(/changed/u);
-    expect(() => api.contact(subject)).toThrow();
-    const settlement = { fingerprint: selected.fingerprint, reviewer, charged: false, evidence: "No credit billed" };
-    expect(() => api.reconcile(settlement)).toThrow(/Wait/u);
-    advance(day);
-    exclude([]);
-    const again = await select();
-    await expect(api.enrich(again)).rejects.toThrow(/Unresolved/u);
-    expect(await control.state()).toMatchObject({ matches: 1 });
-    expect(api.reconcile(settlement).status).toBe("released");
-    expect(await api.enrich(again)).toMatchObject({ cached: false, person: { verified: true } });
-  });
+    test("forgetting a verified route erases both caches, keeps credit counts and leaves only digests in new audit keys", async () => {
+      const { w, run, api, select } = await setup();
+      const chosen = await select();
+      await api.enrich(chosen);
+      run("contact", { ...lead, ...api.contact(subject) });
+      run("forget", { id: lead.id });
+      expect(await api.search(query)).toEqual([]);
+      expect(api.usage()).toMatchObject([{ status: "matched" }]);
+      for (const name of ["search", "match", "credit"]) {
+        const records = w.store.collection(product, name, S.Json).list();
+        expect(JSON.stringify(records)).not.toContain(subject);
+        expect(JSON.stringify(records)).not.toContain(profile.email);
+      }
+      expect(w.store.activity(product).some(row => row.key === subject)).toBe(false);
+      expect(w.store.verify().count).toBeGreaterThan(0);
+    });
 
-  test("a hidden suppressed email cannot be reattached through an unseen provider alias", async () => {
-    const { w, run, api, select } = await setup();
-    run("contact", lead);
-    run("stop", { contactId: lead.id, reason: "Stop requested" });
-    const choice = await select();
-    await expect(api.enrich(choice)).rejects.toThrow(/Suppressed/u);
-    expect(await api.search(query)).toEqual([]);
-    expect(w.store.collection(product, "match", S.Json).list()).toEqual([]);
-    expect(api.usage()).toMatchObject([{ status: "reserved", fingerprint: choice.fingerprint }]);
-    expect(api.usage()[0].id).not.toBe(subject);
-  });
+    test("recover legacy credit references on reopen and expire legacy keys at the one and thirty day boundaries", () => {
+      const folder = mkdtempSync(join(tmpdir(), "apollo-legacy-"));
+      onTestFinished(() => rmSync(folder, { recursive: true, force: true }));
+      const path = join(folder, "history.sqlite");
+      const old = new Workspace(path);
+      const key = fingerprint("legacy selection");
+      const pending = fingerprint("legacy timeout");
+      try {
+        old.create({ brief, limits });
+        old.run(product, "advance", { milliseconds: 0 });
+        const at = old.now();
+        const row = { id: subject, name: profile.name, company: "Orbit Tools", title: profile.title, domain: "orbit.example" };
+        old.store.transaction(() => {
+          old.store.collection(product, "search", S.Json).put(subject, { row: { ...row, verified: false }, at, fingerprint: key }, at, "legacy search");
+          old.store.collection(product, "match", S.Json).put(subject, { row: { ...row, verified: true, email: profile.email }, at }, at, "legacy match");
+          const credits = old.store.collection(product, "credit", S.Json);
+          credits.put(key, { at, id: subject, status: "matched", reviewer }, at, "legacy credit");
+          credits.put(pending, { at, id: "second", status: "reserved", reviewer }, at, "legacy timeout");
+        });
+      } finally { old.close(); }
+      const reopened = new Workspace(path);
+      try {
+        const api = reopened.apollo(product);
+        expect(api.contact(subject).company).toBe("Orbit Tools");
+        expect(api.usage()).toMatchObject([{ id: subject, status: "matched" }, { status: "reserved", fingerprint: pending }]);
+        reopened.run(product, "advance", { milliseconds: day });
+        expect(reopened.store.collection(product, "search", S.Json).list()).toEqual([]);
+        expect(api.contact(subject).profiles.email).toBe(profile.email);
+        reopened.run(product, "advance", { milliseconds: 29 * day });
+        expect(() => api.contact(subject)).toThrow(/Expired/u);
+        expect(reopened.store.collection(product, "match", S.Json).list()).toEqual([]);
+        expect(api.reconcile({ fingerprint: pending, reviewer, charged: true, evidence: "Ledger statement" }).status).toBe("charged");
+        expect(JSON.stringify(api.usage())).not.toContain(subject);
+        expect(reopened.store.verify().count).toBeGreaterThan(0);
+      } finally { reopened.close(); }
+    });
 
-  test("forgetting a verified route erases both caches, keeps credit counts and leaves only digests in new audit keys", async () => {
-    const { w, run, api, select } = await setup();
-    const chosen = await select();
-    await api.enrich(chosen);
-    run("contact", { ...lead, ...api.contact(subject) });
-    run("forget", { id: lead.id });
-    expect(await api.search(query)).toEqual([]);
-    expect(api.usage()).toMatchObject([{ status: "matched" }]);
-    for (const name of ["search", "match", "credit"]) {
-      const records = w.store.collection(product, name, S.Json).list();
-      expect(JSON.stringify(records)).not.toContain(subject);
-      expect(JSON.stringify(records)).not.toContain(profile.email);
+    const sample = S.decodeUnknownSync(S.Struct({
+      segment: S.String, role: S.String, timeZone: S.String, adultConfirmed: S.Literal(true),
+      matches: S.NonEmptyArray(S.Struct({ id: S.String, source: S.Struct({ url: S.String, claim: S.String }) })),
+    }))(JSON.parse(readFileSync(new URL("../../../examples/launch/apollo-import.json", __metaUrl), "utf8")));
+    const page = { url: sample.matches[0].source.url, html: "<main><h1>Orbit Tools</h1><p>We supply independent venues in London.</p></main>" };
+    const previewOf = S.decodeUnknownSync(S.Struct({ preview: S.String }));
+    const requiredOf = S.decodeUnknownSync(S.Struct({ required: S.Struct({ url: S.String, observedOn: S.String, claim: S.String }) }));
+
+    async function matchedBatch({ w, api, select }: Awaited<ReturnType<typeof setup>>) {
+      const [capture] = await w.research(product, page);
+      const observedOn = new Date(capture.at).toISOString().slice(0, 10);
+      const source = { ...sample.matches[0].source, observedOn };
+      const choice = await select();
+      expect(choice.id).toBe(sample.matches[0].id);
+      await api.enrich(choice);
+      return { ...sample, productId: product, matches: [{ id: choice.id, fingerprint: choice.fingerprint, source }] };
     }
-    expect(w.store.activity(product).some(row => row.key === subject)).toBe(false);
-    expect(w.store.verify().count).toBeGreaterThan(0);
-  });
 
-  test("recover legacy credit references on reopen and expire legacy keys at the one and thirty day boundaries", () => {
-    const folder = mkdtempSync(join(tmpdir(), "apollo-legacy-"));
-    onTestFinished(() => rmSync(folder, { recursive: true, force: true }));
-    const path = join(folder, "history.sqlite");
-    const old = new Workspace(path);
-    const key = fingerprint("legacy selection");
-    const pending = fingerprint("legacy timeout");
-    try {
-      old.create({ brief, limits });
-      old.run(product, "advance", { milliseconds: 0 });
-      const at = old.now();
-      const row = { id: subject, name: profile.name, company: "Orbit Tools", title: profile.title, domain: "orbit.example" };
-      old.store.transaction(() => {
-        old.store.collection(product, "search", S.Json).put(subject, { row: { ...row, verified: false }, at, fingerprint: key }, at, "legacy search");
-        old.store.collection(product, "match", S.Json).put(subject, { row: { ...row, verified: true, email: profile.email }, at }, at, "legacy match");
-        const credits = old.store.collection(product, "credit", S.Json);
-        credits.put(key, { at, id: subject, status: "matched", reviewer }, at, "legacy credit");
-        credits.put(pending, { at, id: "second", status: "reserved", reviewer }, at, "legacy timeout");
-      });
-    } finally { old.close(); }
-    const reopened = new Workspace(path);
-    try {
-      const api = reopened.apollo(product);
-      expect(api.contact(subject).company).toBe("Orbit Tools");
-      expect(api.usage()).toMatchObject([{ id: subject, status: "matched" }, { status: "reserved", fingerprint: pending }]);
-      reopened.run(product, "advance", { milliseconds: day });
-      expect(reopened.store.collection(product, "search", S.Json).list()).toEqual([]);
-      expect(api.contact(subject).profiles.email).toBe(profile.email);
-      reopened.run(product, "advance", { milliseconds: 29 * day });
-      expect(() => api.contact(subject)).toThrow(/Expired/u);
-      expect(reopened.store.collection(product, "match", S.Json).list()).toEqual([]);
-      expect(api.reconcile({ fingerprint: pending, reviewer, charged: true, evidence: "Ledger statement" }).status).toBe("charged");
-      expect(JSON.stringify(api.usage())).not.toContain(subject);
-      expect(reopened.store.verify().count).toBeGreaterThan(0);
-    } finally { reopened.close(); }
-  });
-  export const loaded = true;
+    // spec/engine/index.md, "Save reviewed Apollo matches as research contacts"
+    // spec/engine/index.md, "Unknown fit earns no credit and evidence comes before outreach"
+    // spec/engine/index.md, "Keep professional research separate from permission"
+    test("takes a verified match through private CLI review, independent permission and fit to a draft", { timeout: 90_000 }, async () => {
+      const folder = mkdtempSync(join(tmpdir(), "apollo-private-"));
+      onTestFinished(() => rmSync(folder, { recursive: true, force: true }));
+      const db = join(folder, "workspace.sqlite");
+      const context = await setup(db);
+      const { w, api, run, control, exclude } = context;
+      const batch = await matchedBatch(context);
+      const tables = w.tables(product);
+      const input = join(folder, "private.json");
+      const command = (arg: string, ...flags: string[]) => promisify(execFile)(process.execPath, ["--import", __vibeReg,
+        fileURLToPath(new URL("../src/main.vibe", __metaUrl)), "--db", db, "apollo-import", product, arg, ...flags,
+      ]);
+      const before = w.store.verify();
+      expect(roster(w, product, { contacts: [{ ...lead, ...api.contact(subject) }] }).rows).toMatchObject([{ status: "alias" }]);
+      writeFileSync(input, JSON.stringify(batch), { mode: 0o600 });
+      await expect(command(JSON.stringify(batch))).rejects.toHaveProperty("stderr", expect.stringContaining("private.json"));
+      await expect(command("@" + input, "--out", input + ".out")).rejects.toHaveProperty("stderr", expect.stringContaining("without --out"));
+      const { stdout } = await command("@" + input);
+      const preview = apolloImport(w, product, batch);
+      expect(JSON.parse(stdout)).toEqual(preview);
+      expect(preview).toMatchObject({ committed: false, added: 0, selected: 1, canCommit: true, permissionGranted: false });
+      expect(stdout).not.toMatch(/Avery|orbit\.example|fixture-|@|000000000000000000000001|https:/iu);
+      expect(stdout).not.toContain(batch.matches[0].fingerprint);
+      expect(w.store.verify()).toEqual(before);
+      writeFileSync(input, JSON.stringify({ ...batch, preview: preview.preview, reviewer }));
+      const committed = await command("@" + input);
+      expect(JSON.parse(committed.stdout)).toMatchObject({ committed: true, added: 1, needsFitReview: true, permissionGranted: false });
+      expect(await control.state()).toMatchObject({ searches: 1, matches: 1, credits: 1 });
+      const [person] = tables.contacts.list();
+      expect(person).toMatchObject({ name: profile.name, profiles: { apollo: subject, email: profile.email },
+        basis: "research", role: "buyer", sources: [page.url], score: 5,
+        fit: { audience: false, market: false, stage: false, size: false },
+        apolloOrigin: { receipt: preview.preview, employerDomain: "orbit.example" } });
+      expect(tables.permissions.list()).toEqual([]);
+      expect(tables.actions.list()).toEqual([]);
+      expect(() => apolloImport(w, product, batch)).toThrow("Import held");
+      const mapped = marketMap(w, product, { segment: batch.segment, goal: "Pilot", markets: ["London"], titles: ["Founder"],
+        matchTerms: ["independent venues"], companies: [{ name: "Orbit Tools", domain: "orbit.example" }] });
+      expect(mapped.rollup.segmentContacts).toBe(1);
+      run("account", { id: "pilot", channel: "email", sender: "team@walk.example", postalAddress: "1 Studio Lane",
+        dailyCap: 1, warmupDay: 10, risk: 0, suspended: false, linkFree: false });
+      const message = { id: "invite", accountId: "pilot", contactId: person.id, channel: "email", campaign: "walks",
+        kind: "message", subject: "Audio guide", source: page.url, body: "Review our pilot? 1 Studio Lane. Reply STOP to opt out." };
+      const review = (input: object) => run("contact-review", input);
+      expect(() => run("draft", message)).toThrow(/permission/iu);
+      const consent = { id: person.id, adultConfirmed: true, source: page.url, basis: "consent", permission: "Requested a pilot",
+        scope: { channel: "email", campaign: message.campaign } };
+      review({ ...consent, ...previewOf(review(consent)), reviewer });
+      expect(() => run("draft", message)).toThrow("Contact fit");
+      const fit = { operation: "fit", id: person.id, adultConfirmed: true, fit: lead.fit,
+        source: { url: page.url, observedOn: batch.matches[0].source.observedOn } };
+      run("attest", { ...requiredOf(review(fit)).required, reviewer, note: "Independently checked the buyer and market." });
+      review({ ...fit, ...previewOf(review(fit)), reviewer });
+      run("draft", message);
+      const action = tables.actions.get(message.id);
+      expect(action).toMatchObject({ state: { phase: "Draft" }, packet: { target: profile.email, contactId: person.id } });
+      expect(action.packet.fitHash).toBe(tables.contacts.get(person.id).fitReview?.preview);
+      exclude(["@www.orbit.example"]);
+      expect(() => review(consent)).toThrow("Excluded by brief");
+      expect(() => run("draft", { ...message, id: "another" })).toThrow();
+    });
+
+    // spec/engine/index.md, "Save reviewed Apollo matches as research contacts"
+    test("refuses the whole batch on stale evidence, overlap, changed employment or unresolved routes without identifying the person",
+      { timeout: 90_000 }, async () => {
+        const context = await setup();
+        const { w, control, api, select, advance, run } = context;
+        const batch = await matchedBatch(context);
+        const [first] = batch.matches;
+        const inspect = (data: unknown) => apolloImport(w, product, data);
+        const decision = () => ({ ...batch, ...previewOf(inspect(batch)), reviewer });
+        const approved = decision();
+        const other = await select({ person_titles: ["Head of Sales"] });
+        await api.enrich(other);
+        const denied = (value: unknown) => {
+          const before = w.store.verify();
+          expect(() => inspect(value)).toThrow(new Error(
+            "Import held. Recheck the selected matches, employer evidence, audience, route restrictions and exact private preview."));
+          expect(w.store.verify()).toEqual(before);
+          expect(w.tables(product).contacts.list()).toEqual([]);
+        };
+        denied({ ...approved, role: "writer" });
+        denied({ ...approved, matches: [first, first] });
+        denied({ ...batch, matches: [first, { ...first, id: other.id, fingerprint: other.fingerprint }] });
+        denied({ ...batch, matches: [{ ...first, fingerprint: other.fingerprint }] });
+        denied({ ...batch, matches: [{ ...first, source: { ...first.source, url: "https://other.example/" } }] });
+        expect(() => inspect({ ...batch, adultConfirmed: false })).toThrow();
+        expect(() => inspect({ ...batch, profiles: { email: profile.email } })).toThrow();
+        await w.research(product, page);
+        denied(approved);
+        const refreshed = decision();
+        expect(refreshed.preview).not.toBe(approved.preview);
+        run("pause", { reason: "Evidence change" });
+        denied(refreshed);
+        run("resume", { reason: "Resume review" });
+        advance(day);
+        expect(decision().preview).toBe(refreshed.preview);
+        const organization = { name: "Other Organization", primary_domain: "orbit.example" };
+        await control.armFault({ path: search, status: 200, body: { people: [{ ...profile, organization }] } });
+        await select();
+        denied(refreshed);
+      },
+    );
+
+    // spec/engine/index.md, "Save reviewed Apollo matches as research contacts"
+    // spec/engine/index.md, "Suppression follows the recipient across products and channels"
+    test.each(["owner", "expanded", "expired"])("rechecks a match held by %s before saving anything",
+      { timeout: 90_000 }, async reason => {
+        const context = await setup();
+        const { w, advance, api, control, select } = context;
+        const batch = await matchedBatch(context);
+        const approval = { ...batch, ...previewOf(apolloImport(w, product, batch)), reviewer };
+        if (reason === "expired") {
+          advance(30 * day);
+        } else if (reason === "expanded") {
+          const other = await select({ person_titles: ["Head of Sales"] });
+          await control.armFault({ path: "/api/v1/people/match", status: 200, body: { person: { ...profile, id: other.id } } });
+          await api.enrich(other);
+          expect(w.tables(product).contacts.list()).toEqual([]);
+        } else {
+          w.create({ brief: { ...brief, id: "second" } });
+          w.run("second", "contact", lead);
+        }
+        const held = () => apolloImport(w, product, approval);
+        const before = w.store.verify();
+        expect(held).toThrow("Import held");
+        expect(w.store.verify()).toEqual(before);
+        if (reason === "owner") {
+          w.run("second", "stop", { contactId: lead.id, reason: "No further contact" });
+          w.run("second", "forget", { id: lead.id });
+          expect(held).toThrow("Import held");
+        }
+        expect(w.tables(product).contacts.list()).toEqual([]);
+        expect(w.tables(product).permissions.list()).toEqual([]);
+      },
+    );
+
+    // spec/engine/index.md, "Save reviewed Apollo matches as research contacts"
+    test("binds a reviewed two-person list to its order and keeps both research contacts after cache expiry", { timeout: 90_000 }, async () => {
+      const context = await setup();
+      const { api, w, control, select, advance, run } = context;
+      const batch = await matchedBatch(context);
+      const [first] = batch.matches;
+      const next = await select({ person_titles: ["Head of Sales"] });
+      const person = { ...profile, id: next.id, name: "Sam Reed", title: "Head of Sales", email: "sam@orbit.example" };
+      await control.armFault({ path: "/api/v1/people/match", status: 200, body: { person } });
+      await api.enrich(next);
+      const second = { ...first, id: next.id, fingerprint: next.fingerprint };
+      const request = { ...batch, matches: [first, second] };
+      const { preview } = apolloImport(w, product, request);
+      const approved = { ...request, reviewer, preview };
+      expect(() => apolloImport(w, product, { ...approved, matches: [second, first] })).toThrow("Import held");
+      expect(w.tables(product).contacts.list()).toEqual([]);
+      expect(apolloImport(w, product, approved)).toMatchObject({ committed: true, added: 2, permissionGranted: false });
+      advance(30 * day);
+      expect(() => api.contact(first.id)).toThrow("Expired match");
+      const rows = w.tables(product).contacts.list();
+      expect(rows.map(row => row.profiles.email)).toEqual([profile.email, person.email]);
+      expect(rows.every(row => row.basis === "research" && !row.permission && !row.fitReview)).toBe(true);
+      run("forget", { id: rows[0].id });
+      expect(w.tables(product).contacts.list()).toEqual([rows[1]]);
+      expect(JSON.stringify(w.store.activity(product))).not.toContain(profile.email);
+      expect(w.tables(product).actions.list()).toEqual([]);
+    });
+  }
 }
 
-import { loaded } from t;
-void loaded;
+import { register } from t;
+register(import.meta.url);

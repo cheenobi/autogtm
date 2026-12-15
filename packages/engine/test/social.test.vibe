@@ -50,8 +50,9 @@ module t {
         expect(await read(service.origin, "users/me")).toEqual({ data: account });
         expect(await read(service.origin, "users/me?user.fields=protected")).toEqual({ data: { ...account, protected: false } });
         for (const text of [copy, other]) expect((await publishSocial({ ...socialExamples.x, text }, service)).state).toBe("confirmed");
-        const blocked = await fetch(service.origin + "/2/tweets", { method: "POST", redirect: "error",
+        const postHidden = () => fetch(service.origin + "/2/tweets", { method: "POST", redirect: "error",
           headers: { ...headers, "content-type": "application/json" }, body: JSON.stringify({ text: hidden }) });
+        const blocked = await postHidden();
         expect(blocked.status).toBe(201);
         expect(await blocked.json()).toEqual({ data: { id: "100003", edit_history_tweet_ids: ["100003"] } });
         for (const [id, text] of [["100001", copy], ["100002", other]] as const) {
@@ -62,6 +63,10 @@ module t {
           });
         }
         expect(await read(service.origin, "tweets/100003")).toEqual({ data: { id: "100003", edit_history_tweet_ids: ["100003"] } });
+        expect(await read(service.origin, "tweets/search/recent?query=Fictional")).toEqual({ meta: { result_count: 0 } });
+        const duplicate = await postHidden();
+        expect(duplicate.status).toBe(403);
+        expect(await duplicate.text()).not.toContain(hidden);
         const snapshot = service.snapshot();
         for (const value of [copy, other, hidden]) expect(JSON.stringify(snapshot)).not.toContain(value);
         const restored = await startSocialEmulator(0, 100000, snapshot);
@@ -249,14 +254,18 @@ module t {
     it("rejects invalid metrics, wrong authors and mismatched post IDs without exposing response data", async () => {
       const valid = xPost;
       let data: unknown = valid;
+      let path: string | undefined;
       const service = await serve((req, res) => {
+        path = req.url;
         res.setHeader("content-type", "application/json");
         res.end(JSON.stringify({ data: req.url === "/2/users/me" ? xUser : data }));
       });
       try {
         const lookup = { channel: "x", accountId: "101", receipt: "123" };
         expect(await socialMetrics(lookup, service)).toEqual({ likes: 1, comments: 2, shares: 3, views: null });
+        expect(path).toBe("/2/tweets/123?tweet.fields=attachments,author_id,public_metrics");
         for (data of [{ ...valid, id: "456" }, { ...valid, author_id: "102" }, { id: "123" },
+          { ...valid, attachments: { media_keys: ["13_123"] } }, { ...valid, attachments: null },
           ...[-1, 0.5, Number.MAX_SAFE_INTEGER + 1, "sensitive"].map(like_count => ({
             ...valid, public_metrics: { ...valid.public_metrics, like_count },
           }))]) {

@@ -4,7 +4,7 @@
 module impl {
   import { randomUUID } from "node:crypto";
   import { Schema as S } from "effect";
-  import { communityEligible, suppress, touchAllowed } from "../gen/engine.ts";
+  import { communityEligible, communityReadRoom, communityScanStep, suppress, touchAllowed } from "../gen/engine.ts";
   import { canSendOutreach, contactSafetyEligible, maxPlatformReportRisk } from "../gen/engine__marketingPolicy.ts";
   import { active, identity, invalidateDevice, reading } from "./authority.vibe";
   import { communityReplyFingerprint, pullCommunity, replyCommunity,
@@ -15,15 +15,17 @@ module impl {
   import { propose, reserve, reserved, settle } from "./dispatch.vibe";
   import type { Workspace } from "./engine.vibe";
   import { fingerprint, parse, requireThat } from "./ledger.vibe";
-  import { amount, id, label, text } from "./records.vibe";
+  import { amount, id, label, text, type Tables } from "./records.vibe";
   import { rehearsal, SocialFailure } from "./social-network.vibe";
   import { SocialFlight } from "./social-flight.vibe";
   import type { SocialOutcome } from "./social-types.vibe";
 
   const postInput = S.Struct({ postId: id });
+  const maxPages = S.optionalKey(S.Int);
+  const pullInput = S.Struct({ postId: id, maxPages });
   const matchInput = S.Struct({ postId: id, key: id, contactId: id, reviewer: label, evidence: text });
   const message = S.Struct({ postId: id, key: id, digest: id, id, text });
-  const approval = S.Struct({ id, fingerprint: id, reading: S.optionalKey(reading) });
+  const approval = S.Struct({ id, fingerprint: id, reading: S.optionalKey(reading), maxPages });
   const observation = S.Struct({
     post: S.Struct({ channel: S.Literals(["youtube", "instagram"]), accountId: label, receipt: label, state: S.Literal("confirmed") }),
     key: id, digest: id, commentId: label, threadId: label, authorId: label, text: incomingText, updatedAt: timestamp,
@@ -125,14 +127,9 @@ module impl {
     }
   }
 
-  export function conversations(workspace: Workspace, productId: string, transport: CommunityTransport) {
+  function commentReader(workspace: Workspace, productId: string, endpoint: string, tables: Tables,
+    { comments, pages, redactions }: ReturnType<typeof communityTables>) {
     const { store } = workspace;
-    const tables = workspace.tables(productId);
-    const origin = transport === "live" ? undefined : rehearsal(transport);
-    requireThat((origin || transport === "live") && !!origin === workspace.simulated, "Select the workspace's community transport");
-    const endpoint = origin ?? "live";
-    const service = origin ? { origin } : "live";
-    const { comments, pages, links, redactions, claims } = communityTables(workspace, productId);
     const reads = store.collection(productId, "community-usage", S.Struct({ pages: amount }));
 
     function publication(postId: string, checkHealth: boolean) {
@@ -156,19 +153,45 @@ module impl {
       return { post, parent, account };
     }
 
-    function begin(postId: string) {
-      const { post } = publication(postId, true);
-      const at = workspace.now();
-      const current = pages.find(postId);
-      requireThat(current?.state !== "pending" || at >= current.at + 120000, "Community observation already in progress");
+    // spec/engine/index.md, "Bound a comment scan and recheck before replying"
+    function reservePage(at: number) {
       const today = String(Math.floor(at / day));
       const used = reads.find(today)?.pages ?? 0;
       const { limits } = tables.products.get(productId);
-      requireThat(used < (limits.communityReads ?? limits.turns), "Daily community read allowance reached");
+      if (!communityReadRoom(used, limits.communityReads ?? limits.turns)) return false;
       reads.put(today, { pages: used + 1 }, at, "community read reserved");
+      return true;
+    }
+
+    function refusals(page: CommunityPage, at: number) {
+      let stopped = false;
+      for (const row of page.comments) {
+        if (!(row.suppressed || suppress(row.kind)) || isSuppressed(tables, route(row))) continue;
+        block(tables, route(row), at, "public refusal");
+        stopped = true;
+      }
+      if (stopped) workspace.purge(at);
+    }
+
+    function begin(postId: string, maximum = 1) {
+      const { post } = publication(postId, true);
+      requireThat(communityScanStep(maximum, 0, false), "Choose one to four comment pages");
+      const at = workspace.now();
+      const current = pages.find(postId);
+      requireThat(current?.state !== "pending" || at >= current.at + 120000, "Community observation already in progress");
+      requireThat(reservePage(at), "Daily community read allowance reached");
       const token = randomUUID();
       pages.put(postId, { token, transport: endpoint, at, state: "pending", keys: [], hasMore: true }, at, "community preflight");
-      return { post, token };
+      const next = (page: CommunityPage) => store.transaction(() => {
+        const now = workspace.now();
+        const pending = pages.get(postId);
+        requireThat(pending.token === token && pending.state === "pending" && pending.transport === endpoint &&
+          now >= at && now < at + 120000 && fingerprint(publication(postId, true).post) === fingerprint(post),
+          "Expired community observation");
+        refusals(page, now);
+        return reservePage(now);
+      });
+      return { post, token, scan: { maxPages: maximum, reserve: next } };
     }
 
     function failed(postId: string, token: string, takeover: boolean) {
@@ -189,14 +212,10 @@ module impl {
       const current = pages.get(postId);
       requireThat(current.token === token && current.state === "pending", "Expired community observation");
       const { post } = publication(postId, false);
-      let changed = 0, conflict = false, stopped = false;
+      let changed = 0, conflict = false;
       const keys: string[] = [];
       for (const row of page.comments) {
         requireThat(fingerprint(row.post) === fingerprint(post), "Comment belongs to another publication");
-        if (row.suppressed || suppress(row.kind)) {
-          if (!isSuppressed(tables, route(row))) block(tables, route(row), at, "public refusal");
-          stopped = true;
-        }
         if (redactions.find(row.key)) continue;
         if (redactions.find(author(row))) {
           redactions.put(row.key, { at }, at, "community comment erased");
@@ -216,11 +235,25 @@ module impl {
           changed++;
         }
       }
-      if (stopped) workspace.purge(at);
+      refusals(page, at);
       const state = conflict ? "conflict" : page.hasMore ? "partial" : "complete";
       pages.put(postId, { ...current, at, state, keys, hasMore: page.hasMore }, at, "community page ingested");
       return changed;
     }
+
+    return { publication, begin, failed, observe };
+  }
+
+  export function conversations(workspace: Workspace, productId: string, transport: CommunityTransport) {
+    const { store } = workspace;
+    const tables = workspace.tables(productId);
+    const origin = transport === "live" ? undefined : rehearsal(transport);
+    requireThat((origin || transport === "live") && !!origin === workspace.simulated, "Select the workspace's community transport");
+    const endpoint = origin ?? "live";
+    const service = origin ? { origin } : "live";
+    const community = communityTables(workspace, productId);
+    const { comments, pages, links, claims } = community;
+    const { publication, begin, failed, observe } = commentReader(workspace, productId, endpoint, tables, community);
 
     function status(row: ReturnType<typeof comments.get>, page: typeof snapshot.Type | undefined) {
       const { comment } = row;
@@ -293,10 +326,10 @@ module impl {
         return seedCommunityPost(post, service);
       },
       async pull(value: unknown) {
-        const { postId } = parse(postInput, value);
-        const { post, token } = store.transaction(() => begin(postId));
+        const { postId, maxPages: maximum } = parse(pullInput, value);
+        const { post, token, scan } = store.transaction(() => begin(postId, maximum));
         try {
-          const page = await pullCommunity({ post }, service);
+          const page = await pullCommunity({ post }, service, scan);
           return store.transaction(() => {
             const changed = observe(postId, token, page);
             return { ...list(postId), changed };
@@ -347,9 +380,9 @@ module impl {
       },
       async release(value: unknown) {
         const input = parse(approval, value);
-        const { parent, reply, token } = store.transaction(() => {
+        const { parent, reply, token, scan } = store.transaction(() => {
           const authorized = approved(input);
-          return { ...authorized, ...begin(authorized.parent) };
+          return { ...authorized, ...begin(authorized.parent, input.maxPages) };
         });
         const flight = randomUUID();
         const guard = new SocialFlight(workspace,productId,input,flight);
@@ -365,7 +398,7 @@ module impl {
           claims.put(key, { productId, postId: parent, actionId: row.packet.id, author: author(reply.comment), digest,
             fingerprint: community.fingerprint, at }, at, "public reply reserved");
           return { state: "reserved", fingerprint: community.fingerprint, suppressed: false, reviewedBy };
-        }), service, page => store.transaction(() => observe(parent, token, page)), guard));
+        }), service, page => store.transaction(() => observe(parent, token, page)), guard, scan));
         return store.transaction(() => {
           const row = tables.actions.get(input.id);
           if (row.flight?.tokenHash !== fingerprint(flight)) {

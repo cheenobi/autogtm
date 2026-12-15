@@ -8,8 +8,10 @@ module impl {
   import { SocialFlight } from "./social-flight.vibe";
   import type { SocialMetrics, SocialOutcome, SocialTransport } from "./social-types.vibe";
 
-  import { linkedinExample } from "../../../emulators/.shared/gtm/api/social-fixtures.ts";
-  export { linkedinExample };
+  import { linkedinExample as memberExample } from "../../../emulators/.shared/gtm/api/social-fixtures.ts";
+  export const linkedinExample = Object.freeze({
+    channel: memberExample.channel, accountId: memberExample.accountId, text: memberExample.text,
+  });
 
   const member = S.String.check(S.isPattern(/^[A-Za-z0-9_-]{1,128}$/));
   const author = S.String.check(S.isPattern(/^urn:li:person:[A-Za-z0-9_-]{1,128}$/));

@@ -112,7 +112,7 @@ module impl {
         history, latest: history.at(-1) ?? null, performanceHistory, latestPerformance,
         authorizedCents: amountCents, measuredSpendCents: observed?.spentCents ?? null,
         spendCents: observed?.spentCents ?? amountCents, spendBasis: observed ? "observed" : amountCents ? "authorized" : "unpaid",
-        ...attributed, acquisitions: acquired.size,
+        ...attributed, acquired,
       };
     };
   }
@@ -154,10 +154,11 @@ module impl {
       const reelPlays = (reelSamples.get(row.fingerprint) ?? [])
         .filter(sample => sample.receipt === row.receipt && sample.observed >= verifiedAt && sample.observed <= at)
         .sort((a,b) => a.observed - b.observed).map(({observed,plays}) => ({observed,plays}));
-      const publication = { actionId: packet.id, asset, campaign, channel, kind, verifiedAt, ...read(row, verifiedAt),
+      const { acquired, ...metrics } = read(row, verifiedAt);
+      const publication = { actionId: packet.id, asset, campaign, channel, kind, verifiedAt, ...metrics, acquisitions: acquired.size,
         ...(row.mediaAttestation || row.receipt.startsWith("local-page-reel:") ? {verification:"human-attested"} : {}),
         ...(reelPlays.length ? {facebook:{metric:"blue_reels_play_count",period:"lifetime",excludesReplays:true,history:reelPlays}} : {}) };
-      return [{ key, digest: assetHash, context: context(packet), publication }];
+      return [{ key, digest: assetHash, context: context(packet), publication, acquired }];
     });
     confirmed.sort((a, b) => a.publication.verifiedAt - b.publication.verifiedAt ||
       a.publication.actionId.localeCompare(b.publication.actionId));
@@ -165,7 +166,7 @@ module impl {
   }
 
   type Copy = ReturnType<typeof publications>["confirmed"][number];
-
+  // spec/engine/index.md, "Review first-party outcomes against confirmed delivery"
   function summarize(copies: Copy[], reservedCents: number) {
     const rows = copies.map(copy => copy.publication);
     const latest = rows.map(row => row.latest);
@@ -186,7 +187,7 @@ module impl {
       impressions, clicks, clickThroughBps: bps(clicks, impressions),
       authorizedCents: sum(rows.map(row => row.authorizedCents)), measuredSpendCents: complete(rows.map(row => row.measuredSpendCents)),
       spendCents: sum(rows.map(row => row.spendCents)), reservedCents,
-      outcomes: Object.fromEntries(outcomes), acquisitions: sum(rows.map(row => row.acquisitions)),
+      outcomes: Object.fromEntries(outcomes), acquisitions: new Set(copies.flatMap(copy => [...copy.acquired])).size,
       salesCents: sum(rows.map(row => row.salesCents)), refundCents: sum(rows.map(row => row.refundCents)),
       revenueCents: sum(rows.map(row => row.revenueCents)), publications: rows,
     };

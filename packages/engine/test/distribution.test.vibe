@@ -23,7 +23,8 @@ module t {
   import { distributionPlan } from "../src/distribution-check.vibe";
   import { Workspace } from "../src/engine.vibe";
   import { fingerprint, parse } from "../src/ledger.vibe";
-  import { brief, limits, type Action } from "../src/records.vibe";
+  import { pressWatch, withFeedBrowser } from "../src/press-watch.vibe";
+  import { brief, limits, prospect, type Action } from "../src/records.vibe";
   import { socialExamples } from "../src/social-input.vibe";
 
   const __baseUrl = __pathToFileURL(__existsSync(__join(process.cwd(), "packages/engine/test")) ? __join(process.cwd(), "packages/engine/test/index.vibe") : __join(process.cwd(), "test/index.vibe")).href;
@@ -142,6 +143,161 @@ module t {
     run("stop", { contactId: press.contactId, reason: "Requested no further contact" });
     expect(preview({ ...press, id: "after-stop" }).holds.join(" ")).toContain("suppression");
   });
+
+  const issue = parse(S.Struct({
+    op: S.Literal("refresh"), productId: S.String, observedAt: S.String, topics: S.Array(S.String),
+    feeds: S.Array(S.Struct({ publisherUrl: S.String, xml: S.String })),
+  }), JSON.parse(readFileSync(new URL("../../../examples/launch/press-feed.json", __baseUrl), "utf8")));
+  const writer = parse(prospect, JSON.parse(readFileSync(new URL("../../../examples/launch/press-reporter.json", __baseUrl), "utf8")));
+
+  async function article(workspace: Workspace) {
+    const view = await pressWatch(workspace, productId, {});
+    if (view.op !== "report") throw new Error("Expected a press report");
+    return view.rows.find(row => row.canonicalUrl === writer.sources[0] && row.topic === "audio walks");
+  }
+
+  // spec/engine/index.md, "Bind a watched pitch to the current writer and topic"
+  // spec/engine/index.md, "Story: Review an action before release"
+  test("takes a selected article through independent evidence, permission, embargo and approval", async () => {
+    const { workspace, at, run, preview, attest, draft, approve, claim, advance, tables } = setup();
+    await pressWatch(workspace, productId, { ...issue, observedAt: new Date(at).toISOString() });
+    const row = await article(workspace);
+    if (!row?.pitch) throw new Error("Missing watch selection");
+    const { byline, watch } = row.pitch;
+    expect(byline).toEqual({ url: writer.sources[0], claim: row.title, observedOn: row.observedAt.slice(0, 10) });
+    expect(tables.contacts.list().map(contact => contact.id)).toEqual(["alex"]);
+    run("contact", writer);
+    const plan = { ...press, ...row.pitch, contactId: writer.id, embargoUntil: at + 1000 };
+    expect(preview(plan).holds).toContain("Verify the exact byline claim, date and source");
+    attest(byline);
+    const alias = { ...byline, url: byline.url + "?utm_source=other#story" };
+    attest(alias);
+    const encoded = { ...byline, url: byline.url.replace("walks", "%77alks") };
+    const independent = { ...byline, url: byline.url.replace("walks", "guides"), claim: "Local guides welcome visitors" };
+    attest(encoded);
+    attest(independent);
+    const alternate = { ...byline, claim: "Market stories" };
+    attest(alternate);
+    const other = { ...writer, id: "other", profiles: { email: "other@borough-desk.example" },
+      name: "Unrelated Reporter", sources: [byline.url, alias.url, encoded.url, independent.url] };
+    run("contact", other);
+    run("contact", { ...writer, id: "outlet", company: "Another Desk", profiles: { email: "writer@another.example" } });
+    const before = workspace.store.verify();
+    const manual = { ...press, contactId: writer.id, byline };
+    const variants = [
+      { contactId: "other" }, { contactId: "outlet" }, { byline: alternate },
+      { watch: { ...watch, topic: "local markets" } }, { watch: { ...watch, revision: "0".repeat(64) } },
+      { watch: { ...watch, selection: "0".repeat(64) } }, { contactId: "alex", byline: press.byline },
+    ].map(change => ({ ...plan, ...change }));
+    const unchecked = [alias, encoded].map(citation => ({ ...manual, contactId: "other", byline: citation }));
+    for (const invalid of [manual, ...unchecked, ...variants]) {
+      expect(preview(invalid).holds.join(" ")).toContain("current press-watch pitch");
+    }
+    expect(preview({ ...manual, contactId: "other", byline: independent }).holds).toEqual([]);
+    expect(preview({ ...plan, campaign: "other" }).action).toBeNull();
+    const ready = preview(plan);
+    expect(ready.holds).toEqual([]);
+    expect(ready.settings).toMatchObject({ watch });
+    expect(workspace.store.verify()).toEqual(before);
+    const action = draft(plan, ready.preview);
+    expect(action.packet.body).toContain("Hi Mira Vale,");
+    expect(action.packet.body).toContain(byline.claim);
+    expect(action.packet.target).toBe(writer.profiles.email);
+    expect(() => claim(action)).toThrow("Unapproved");
+    approve(action);
+    expect(() => claim(action)).toThrow("pending schedule");
+    advance(1000);
+    expect(claim(action).state.phase).toBe("Reserved");
+  }, 90_000);
+
+  // spec/engine/index.md, "Bind a watched pitch to the current writer and topic"
+  // spec/engine/index.md, "Check the current placement before suggesting release"
+  test("a corrected or withdrawn watch stops the approved pitch until the operator selects again", async () => {
+    const { workspace, run, query, preview, attest, draft, approve, claim, advance, tables } = setup();
+    run("contact", writer);
+    const [feed] = issue.feeds;
+    await withFeedBrowser(async browser => {
+      const scan = (xml: string) => pressWatch(workspace, productId, { ...issue,
+        observedAt: new Date(workspace.now()).toISOString(), feeds: [{ ...feed, xml }] }, browser);
+      await scan(feed.xml);
+      const initial = await article(workspace);
+      if (!initial?.pitch) throw new Error("Missing article");
+      const plan = { ...press, contactId: writer.id, ...initial.pitch };
+      attest(plan.byline);
+      const action = draft(plan);
+      approve(action);
+      const prior = tables.actions.get(action.packet.id);
+      const original = writer.sources[0];
+      const replacement = original.replace("arts/walks", "arts/other");
+      const both = ["audio walks", "local markets"];
+      for (const [xml, url, author, topics] of [
+        [feed.xml.replace("Mira Vale", "Robin Lake"), original, "Robin Lake", both],
+        [feed.xml.replace("arts/walks", "arts/other"), replacement, writer.name, both],
+        [feed.xml.replace("<dc:creator>Mira Vale</dc:creator>", ""), original, writer.name, []],
+        [feed.xml.replace("bring local markets to life", "return this summer"), original, writer.name, ["audio walks"]],
+        [feed.xml, original, writer.name, both],
+      ] as const) {
+        advance(1);
+        await scan(xml);
+        const before = workspace.store.verify();
+        const view = await pressWatch(workspace, productId, {});
+        if (view.op !== "report") throw new Error("Expected a press report");
+        expect(view.rows.map(row => [row.canonicalUrl, row.byline, row.topic, !!row.pitch]))
+          .toEqual(topics.map(topic => [url, author, topic, true]));
+        expect(view.publications[0].authors).toEqual(topics.length ? [{ byline: author, articles: 1, topics }] : []);
+        expect(() => claim(action)).toThrow("current press-watch pitch");
+        expect(query({ op: "report", id: plan.id })).toMatchObject({ held: 1, actions: [{ phase: "Approved" }] });
+        expect(tables.actions.get(action.packet.id)).toEqual(prior);
+        expect(workspace.store.verify()).toEqual(before);
+      }
+      const restored = await pressWatch(workspace, productId, {});
+      if (restored.op !== "report") throw new Error("Expected a press report");
+      expect(restored.history).toHaveLength(6);
+      expect(restored.history.flatMap(row => row.articles.map(item => item.canonicalUrl)))
+        .toEqual([original, original, replacement, original, original]);
+      const latest = await article(workspace);
+      if (!latest?.pitch) throw new Error("Missing restored article");
+      expect(latest.pitch.watch.revision).toBe(plan.watch.revision);
+      expect(latest.pitch.watch.selection).not.toBe(plan.watch.selection);
+      run("reconcile", { id: action.packet.id, outcome: "cancelled", reviewer: "Editor", evidence: "Prior pitch discarded" });
+      expect(preview({ ...plan, id: "renewed" }).action).toBeNull();
+      const current = { ...plan, ...latest.pitch, id: "renewed" };
+      attest(current.byline);
+      const fresh = draft(current);
+      approve(fresh);
+      advance(30 * day - 1);
+      expect(query({ op: "report", id: current.id })).toMatchObject({ held: 0 });
+      advance(1);
+      expect((await article(workspace))?.pitch).toBeNull();
+      expect(() => claim(fresh)).toThrow("current press-watch pitch");
+      expect(tables.actions.get(fresh.packet.id).state.attempts).toBe(0);
+    });
+  }, 90_000);
+
+  // spec/engine/index.md, "Bind a watched pitch to the current writer and topic"
+  // spec/engine/index.md, "Story: Research markets"
+  test("keeps supplied press documents out of live selections and holds a conflicting manual draft", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "distribution-watch-"));
+    onTestFinished(() => rmSync(dir, { recursive: true, force: true }));
+    const live = setup("product", new Workspace(join(dir, "live.sqlite"), false));
+    const { workspace, at, run, attest, draft, approve, tables } = setup();
+    const observedAt = new Date(at).toISOString();
+    const byline = { url: writer.sources[0], observedOn: observedAt.slice(0, 10), claim: "Audio walks bring local markets to life" };
+    run("contact", { ...writer, name: "Another Writer" });
+    attest(byline);
+    const action = draft({ ...press, contactId: writer.id, byline });
+    await withFeedBrowser(async browser => {
+      for (const target of [workspace, live.workspace]) await pressWatch(target, productId, { ...issue, observedAt }, browser);
+    });
+    expect(await article(live.workspace)).toMatchObject({ origin: "document", pitch: null });
+    const current = await article(workspace);
+    if (!current?.pitch) throw new Error("Missing rehearsal selection");
+    live.run("contact", writer);
+    live.attest(byline);
+    expect(live.preview({ ...press, contactId: writer.id, ...current.pitch }).holds.join(" ")).toContain("current press-watch pitch");
+    expect(() => approve(action)).toThrow("current press-watch pitch");
+    expect(tables.actions.get(action.packet.id).state.phase).toBe("Draft");
+  }, 90_000);
 
   test("requires a separate quote and signed-off purchase amount, holds paid syndication apart from earned pickup", () => {
     const { preview, draft, attest, approve, claim, run, query, release, advance, tables } = setup();

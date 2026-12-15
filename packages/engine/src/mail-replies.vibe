@@ -4,7 +4,7 @@ module impl {
   import { canonical } from "./contacts.vibe";
   import { classifyReply } from "./inbound.vibe";
   import { fingerprint, requireThat } from "./ledger.vibe";
-  import { mailbox, messageId, providerId, type MailThread } from "./mail-mime.vibe";
+  import { mailbox, messageId, oneClick, providerId, type MailThread } from "./mail-mime.vibe";
   import { label, replyInput } from "./records.vibe";
 
   const fields = S.Array(S.Struct({ name: S.NonEmptyString, value: S.String }));
@@ -135,16 +135,23 @@ module impl {
     return { id: item.id, headers: data, daemon, reviewOnly };
   }
 
-  function boundMessages(inbox: typeof inboxThread.Type, thread: MailThread, review: boolean) {
+  // spec/engine/index.md, "Honor one-click unsubscribe on a reviewed email"
+  type Anchor = MailThread & { unsubscribeDigest?: string; receipt?: string };
+
+  function boundMessages(inbox: typeof inboxThread.Type, thread: Anchor, review: boolean) {
     const { messages } = inbox;
     requireThat(inbox.id === thread.threadId && messages.every(row => row.threadId === inbox.id) &&
       new Set(messages.map(row => row.id)).size === messages.length, "Gmail returned inconsistent thread metadata");
     const sent = messages.filter(item => {
       if (!item.labelIds?.includes("SENT") || item.labelIds.includes("DRAFT")) return false;
+      if (thread.unsubscribeDigest) return item.payload.headers.some(field =>
+        field.name.toLowerCase() === "message-id" && field.value.trim() === thread.messageId);
       const data = headers(item.payload.headers);
       return data && data["message-id"] === thread.messageId && pair(data, thread.sender, thread.target);
     });
-    requireThat(sent.length === 1, "No unique sent message matches the saved thread and recipient");
+    requireThat(sent.length === 1 && (!thread.unsubscribeDigest ||
+      (sent[0].id === thread.receipt && sentIdentity(sent[0], thread) === thread.messageId)),
+      "No unique sent message matches the saved thread and recipient");
     const matches = new Map<Candidate, string[] | undefined>();
     const safety: Candidate[] = [];
     const seen = new Set([thread.messageId]);
@@ -191,9 +198,19 @@ module impl {
     } catch { return; }
   }
 
+  // spec/engine/index.md, "Honor one-click unsubscribe on a reviewed email"
+  function sentHeaders(entries: typeof fields.Type, expected?: string) {
+    if (!expected) return headers(entries);
+    const list = entries.filter(field => /^list-/iu.test(field.name));
+    const link = list.find(field => field.name.toLowerCase() === "list-unsubscribe");
+    const post = list.find(field => field.name.toLowerCase() === "list-unsubscribe-post");
+    if (list.length !== 2 || !link || fingerprint(link.value) !== expected || post?.value !== oneClick) return;
+    return headers(entries.filter(field => !/^list-/iu.test(field.name)));
+  }
+
   // spec/engine/index.md, "Story: Review an action before release"
-  export function sentIdentity(item: typeof metadata.Type, expected: Pick<MailThread, "sender" | "target" | "subject">) {
-    const data = headers(item.payload.headers);
+  export function sentIdentity(item: typeof metadata.Type, expected: Pick<Anchor, "sender" | "target" | "subject" | "unsubscribeDigest">) {
+    const data = sentHeaders(item.payload.headers, expected.unsubscribeDigest);
     requireThat(item.labelIds?.includes("SENT") && !item.labelIds.includes("DRAFT") && data &&
       pair(data, expected.sender, expected.target) && S.is(messageId)(data["message-id"]) &&
       replySubject(data.subject) === expected.subject && !("references" in data || "in-reply-to" in data) &&
@@ -204,6 +221,7 @@ module impl {
 
   function collect(node: typeof part.Type, type: string, results: string[], depth = 0) {
     if (depth > 8 || node.filename || node.body?.attachmentId || node.headers?.some(field =>
+      (depth > 0 && /^list-/iu.test(field.name.trim())) ||
       /^content-disposition$/i.test(field.name) && /^\s*attachment\b/i.test(field.value))) return;
     if (node.mimeType.toLowerCase() === type && node.body?.data) {
       const value = decode(node.body.data);
@@ -234,6 +252,16 @@ module impl {
     return { headers: status, body: "Delivery " + status.action + " (" + status.status + ")" };
   }
 
+  // spec/engine/index.md, "Honor one-click unsubscribe on a reviewed email"
+  function nestedList(node: typeof part.Type, depth = 0): boolean {
+    if (!node.parts?.length) return false;
+    return depth >= 8 || node.parts.some(raw => {
+      const parsed = S.decodeUnknownOption(part)(raw);
+      return parsed._tag !== "Some" || !!parsed.value.headers?.some(field => /^list-/iu.test(field.name.trim())) ||
+        nestedList(parsed.value, depth + 1);
+    });
+  }
+
   function readReply(thread: MailThread, expected: Candidate, message: typeof fullMessage.Type) {
     const actual = candidate(message, thread, expected.reviewOnly);
     if (!actual || fingerprint(actual) !== fingerprint(expected)) return;
@@ -247,11 +275,16 @@ module impl {
       id: fingerprint([thread.sender, actual.id]), actionId: thread.actionId, from: thread.target, ...content,
       ...(subject ? { subject } : {}),
     });
-    if (decoded._tag === "Some") return decoded.value;
+    if (decoded._tag !== "Some") return;
+    if (!nestedList(message.payload)) return decoded.value;
+    if (actual.daemon) return;
+    const kind = classifyReply({ ...decoded.value, channel: "email", text: decoded.value.body });
+    const hold: MailReview["reason"] = kind === "stop" || kind === "report" || kind === "minor" ? kind : "unreadable";
+    return { hold };
   }
 
   export async function readThread(
-    inbox: typeof inboxThread.Type, thread: MailThread, fetchMessage: (id: string) => Promise<typeof fullMessage.Type>,
+    inbox: typeof inboxThread.Type, thread: Anchor, fetchMessage: (id: string) => Promise<typeof fullMessage.Type>,
     onReview?: (entry: MailReview) => void,
   ) {
     const { matches, ambiguous, safety } = boundMessages(inbox, thread, !!onReview);
@@ -272,8 +305,8 @@ module impl {
         if (!ids || !path || !S.is(messageId)(id) || ambiguous.has(id) || !follows(ids, path)) continue;
         matches.delete(item);
         const reply = readReply(thread, item, await fetchMessage(item.id));
-        if (!reply) {
-          skip(item, "unreadable");
+        if (!reply || "hold" in reply) {
+          skip(item, reply?.hold ?? "unreadable");
           continue;
         }
         replies.push(reply);
@@ -290,8 +323,8 @@ module impl {
           continue;
         }
         const reply = readReply(thread, item, await fetchMessage(item.id));
-        if (!reply) {
-          skip(item, "unreadable");
+        if (!reply || "hold" in reply) {
+          skip(item, reply?.hold ?? "unreadable");
           continue;
         }
         const kind = classifyReply({ ...reply, channel: "email", text: reply.body });

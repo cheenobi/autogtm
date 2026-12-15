@@ -257,6 +257,10 @@
         "29392408ed0e",
         "87e9bc97939d"
       ],
+      "Story: Research markets / Resume a reviewed market shortlist without making requests": [
+        "3d0509fd5198",
+        "22e9244c282b"
+      ],
       "Story: Research markets / Classify company signals before proposing research": [
         "719526ca402f",
         "83adae097346"
@@ -264,6 +268,11 @@
       "Story: Research markets / Follow published bylines by topic": [
         "55c095524f46",
         "318acddc8ac7"
+      ],
+      "Story: Research markets / Bind a watched pitch to the current writer and topic": [
+        "49f3e10a45d5",
+        "2b7125315aa0",
+        "145eb88a0d35"
       ],
       "Story: Research markets / Audit the product page and compare supplied revisions": [
         "520f8c055495",
@@ -373,6 +382,11 @@
         "7116f24a2083",
         "2256af644b3d"
       ],
+      "Story: Qualify companies and introductions / Review first-party inquiries without granting permission": [
+        "cf0e461a5d57",
+        "e893f5150a3f",
+        "145eb88a0d35"
+      ],
       "## Story: Review an action before release": [
         "0b04600dd906"
       ],
@@ -405,6 +419,10 @@
       "Story: Review an action before release / Release one expected email with verified consent": [
         "07307e5f45ba",
         "19f05e317f6c"
+      ],
+      "Story: Review an action before release / Honor one-click unsubscribe on a reviewed email": [
+        "3d216c0ce472",
+        "56eddd9b295e"
       ],
       "Story: Review an action before release / Check the current placement before suggesting release": [
         "47958716fed6",
@@ -536,6 +554,10 @@
         "cdb1e31cd6ee",
         "d9912a0560a5"
       ],
+      "Story: Enrich a contact / Save reviewed Apollo matches as research contacts": [
+        "3c2319b0ce1c",
+        "2f44d4fbf80b"
+      ],
       "## Story: Qualify a deal": [
         "611ee054b3ec"
       ],
@@ -548,6 +570,10 @@
         "33e54c97dec3",
         "fcbb65d563e4"
       ],
+      "Story: Qualify a deal / Preview qualification without changing the opportunity": [
+        "65d86bfb7944",
+        "673fe8d9bc1a"
+      ],
       "Story: Qualify a deal / Outreach needs current evidence and a ready, matched, open opportunity": [
         "410214821b97",
         "08ec2823c399",
@@ -556,6 +582,15 @@
       "Story: Qualify a deal / A hiring step needs current watch evidence and never authorizes outreach": [
         "c33a50241cec",
         "6e09f2f8d3c0"
+      ],
+      "Story: Qualify a deal / Distinguish a booking from a completed conversation": [
+        "fadc1613d547",
+        "42a37089bb3f"
+      ],
+      "Story: Qualify a deal / Complete an existing appointment after a milestone": [
+        "10af2aa1a87b",
+        "aef522e1a0c8",
+        "9ddcbb0f9180"
       ],
       "Story: Qualify a deal / A pipeline history starts at research and keeps every revision in order": [
         "9f8f936b5f5f",
@@ -641,6 +676,10 @@
       "Story: Publish social posts / Reply once to a fresh comment on a confirmed publication": [
         "470abb3272cb",
         "028fb0193e60"
+      ],
+      "Story: Publish social posts / Bound a comment scan and recheck before replying": [
+        "d4fc698c8595",
+        "768d9c03b72b"
       ],
       "Story: Publish social posts / Triage covers only a confirmed, receipted post from a complete export": [
         "e3978119f156",

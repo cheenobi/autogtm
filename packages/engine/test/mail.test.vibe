@@ -9,6 +9,7 @@ module t {
   import { reserve } from "../src/dispatch.vibe";
   import { Workspace } from "../src/engine.vibe";
   import { fingerprint } from "../src/ledger.vibe";
+  import { submission } from "../src/mail-mime.vibe";
   import {
     createGmailDraft, readGmailReplies, saveMailDraft, startMailEmulator, verifyGmailSender, type MailThread,
   } from "../src/mail.vibe";
@@ -195,6 +196,89 @@ module t {
     };
   }
 
+  // spec/engine/index.md, "Honor one-click unsubscribe on a reviewed email"
+  function reviewedListMessage() {
+    const { path, claim } = setup();
+    const action = claim();
+    const token = createHash("sha256").update(action.fingerprint).digest("base64url");
+    const unsubscribe = new URL("/gtm/unsubscribe/" + token, proposal.source).href;
+    const packet = { ...action.packet, unsubscribe, body: [
+      "Your requested outline.", "Unsubscribe: " + unsubscribe, "Walk", "100 Example Plaza", "Reply STOP to opt out.",
+    ].join("\n") };
+    const exact = { ...action, packet, fingerprint: fingerprint(packet) };
+    const { raw, messageId } = submission(exact);
+    const [head] = Buffer.from(raw, "base64url").toString().split("\r\n\r\n");
+    const headers = head.split("\r\n").map(line => {
+      const colon = line.indexOf(": ");
+      return { name: line.slice(0, colon), value: line.slice(colon + 2) };
+    });
+    const thread = { actionId: packet.id, fingerprint: exact.fingerprint, sender, target, subject, messageId, threadId: "threadOne" };
+    return { path, token, exact, headers, thread };
+  }
+
+  // spec/engine/index.md, "Honor one-click unsubscribe on a reviewed email"
+  test("emits one exact header pair only on submission and refuses changed links or unsent copies", () => {
+    const { path, exact, headers } = reviewedListMessage();
+    const { unsubscribe } = exact.packet;
+    const list = headers.filter(header => /^list-/iu.test(header.name));
+    expect(list.map(row => row.name)).toEqual(["List-Unsubscribe", "List-Unsubscribe-Post"]);
+    expect(list[0].value === "<" + unsubscribe + ">").toBe(true);
+    expect(list[1].value).toBe("List-Unsubscribe=One-Click");
+    expect(headers.some(row => row.name === "X-Unsent")).toBe(false);
+    expect(() => saveMailDraft(exact, path)).toThrow("mail-send");
+    const unbound = { ...exact.packet, unsubscribe: undefined };
+    for (const packet of [unbound, { ...unbound, body, subject: unsubscribe },
+      { ...exact.packet, body: exact.packet.body + "\nhttps://other.example" + new URL(unsubscribe).pathname }]) {
+      const copied = { ...exact, packet, fingerprint: fingerprint(packet) };
+      expect(() => submission(copied)).toThrow();
+      expect(() => saveMailDraft(copied, path)).toThrow();
+    }
+    for (const extra of ["?altered", "#changed", "\r\nBcc: other@market.example", "/"]) {
+      const changed = unsubscribe + extra;
+      const packet = { ...exact.packet, unsubscribe: changed, body: exact.packet.body.replace(unsubscribe, changed) };
+      expect(() => submission({ ...exact, packet, fingerprint: fingerprint(packet) })).toThrow();
+    }
+    for (const text of [body, unsubscribe + "\n" + exact.packet.body, exact.packet.body + "\nExtra"]) {
+      const packet = { ...exact.packet, body: text };
+      expect(() => submission({ ...exact, packet, fingerprint: fingerprint(packet) })).toThrow();
+    }
+  });
+
+  // spec/engine/index.md, "Honor one-click unsubscribe on a reviewed email"
+  // spec/engine/index.md, "Story: Attribute replies and honor opt-outs"
+  test("accepts list headers only on the exact one-click Sent anchor and keeps inbound copies out of attribution", async () => {
+    const { exact, thread, headers, token } = reviewedListMessage();
+    const confirmed = { ...exact, receipt: "proof", state: { phase: "Confirmed" as const, attempts: 1 } };
+    const service = await emulator();
+    const sent: Message = { id: confirmed.receipt, threadId: thread.threadId, labelIds: ["SENT"],
+      payload: { mimeType: "text/plain", headers } };
+    service.messages.push(sent);
+    const read = () => readGmailReplies(confirmed, thread, service);
+    expect(await read()).toEqual({ replies: [], review: [] });
+    const regular = headers.filter(row => !/^list-/iu.test(row.name));
+    const [link, post] = headers.filter(row => /^list-/iu.test(row.name));
+    for (const changed of [
+      [], [link], [post], [link, post, { ...link, name: link.name.toLowerCase() }], [link, post, post],
+      [link, { ...post, value: "List-Unsubscribe=Other" }], [{ ...link, value: link.value.replace(token, "other") }, post],
+      [link, post, { name: "List-Id", value: "other" }], [link, post, { name: "Cc", value: "other@market.example" }],
+    ]) {
+      sent.payload.headers = [...regular, ...changed];
+      await expect(read()).rejects.toThrow();
+    }
+    sent.payload.headers = [...regular, post, { ...link, name: link.name.toLowerCase() }];
+    sent.id = "unrelated";
+    await expect(read()).rejects.toThrow();
+    sent.id = confirmed.receipt;
+    const nested = incoming(thread, "nested", "Yes");
+    nested.payload.parts = [{ mimeType: "message/rfc822", parts: [{ mimeType: "text/plain", headers: [link, post] }] }];
+    service.messages.push(incoming(thread, "direct", "Yes\n\n> Unsubscribe: " + exact.packet.unsubscribe), nested,
+      incoming(thread, "copied", "Yes", { [link.name]: link.value, [post.name]: post.value }));
+    const result = await read();
+    expect(result.replies.map(row => row.body)).toEqual(["Yes\n\n> Unsubscribe: [link withheld]"]);
+    expect(result.review).toEqual(["nested"]);
+    expect(JSON.stringify(result).includes(token)).toBe(false);
+  });
+
   async function inbox(owner = sender, recipient = target) {
     const fixture = setup(subject, owner, recipient);
     const { workspace, path, run, tables } = fixture;
@@ -219,6 +303,33 @@ module t {
     const poll = () => pollMail(workspace, product, { id: proposal.id }, service);
     return { ...fixture, confirmed, service, sent, thread, record, poll };
   }
+
+  // spec/engine/index.md, "Honor one-click unsubscribe on a reviewed email"
+  // spec/engine/index.md, "Story: Attribute replies and honor opt-outs"
+  test("withholds a copied link on a separate thread without turning a quoted footer into a stop", async () => {
+    const { exact, token } = reviewedListMessage();
+    const { service, thread, record, tables, run } = await inbox();
+    const footer = "\n\nUnsubscribe: " + exact.packet.unsubscribe;
+    service.messages.push(incoming(thread, "forwarded", "Yes, let's meet." + footer, {
+      Subject: "Re: " + subject + " " + exact.packet.unsubscribe,
+    }));
+    const result = await record();
+    expect(result.replies).toMatchObject([{ body: "Yes, let's meet.\n\nUnsubscribe: [link withheld]" }]);
+    expect(JSON.stringify(result)).not.toContain(token);
+    expect(tables.replies.list()).toMatchObject([{ type: "positive", human: true }]);
+    expect(tables.suppressed.list()).toHaveLength(0);
+    const before = tables.actions.list();
+    for (const change of [{ body: body + footer }, { subject: exact.packet.unsubscribe }]) {
+      expect(() => run("draft", { ...proposal, ...change, id: "copy", campaign: "other" })).toThrow("unsubscribe link");
+      expect(() => run("draft", { ...proposal, ...change, id: "answer", kind: "reply", parent: proposal.id }))
+        .toThrow("unsubscribe link");
+    }
+    expect(tables.actions.list()).toEqual(before);
+    service.messages.push(incoming(thread, "stop", "Please unsubscribe me." + footer));
+    expect(JSON.stringify(await record())).not.toContain(token);
+    expect(tables.replies.list().at(-1)).toMatchObject({ type: "stop" });
+    expect(tables.suppressed.list()).toHaveLength(2);
+  });
 
   // spec/engine/index.md, "Story: Attribute replies and honor opt-outs"
   // spec/engine/index.md, "Story: Review an action before release"
@@ -383,6 +494,37 @@ module t {
     expect(workspace.store.verify()).toEqual(audit);
     run("forget", { id: proposal.contactId });
     expect(mailReviews(workspace, product)).toEqual([]);
+  });
+
+  // spec/engine/index.md, "Suppression follows the recipient across products and channels"
+  // spec/engine/index.md, "Honor one-click unsubscribe on a reviewed email"
+  test("separates a direct refusal from a forwarded list message without crediting either as engagement", async () => {
+    const { workspace, service, thread, tables, poll, run } = await inbox();
+    const fields = [{ name: "List-Id", value: "Weekly" }];
+    function forwarded(id: string, own: string, quoted: string) {
+      const message = incoming(thread, id, own);
+      message.payload = { ...message.payload, mimeType: "multipart/mixed", body: {}, parts: [
+        { mimeType: "text/plain", body: data(own) },
+        { mimeType: "message/rfc822", filename: "newsletter.eml", headers: fields, parts: [
+          { mimeType: "text/plain", body: data(quoted) },
+        ] },
+        { mimeType: "text/plain", headers: fields, body: data(quoted) },
+      ] };
+      return message;
+    }
+    service.messages.push(forwarded("fromlist", "Yes, thanks", "STOP"));
+    expect(await poll()).toEqual({ replies: [], review: ["fromlist"] });
+    expect(tables.suppressed.list()).toEqual([]);
+    service.messages.push(forwarded("fromowner", "STOP", "Yes, thanks"));
+    const held = { replies: [], review: ["fromlist", "fromowner"] };
+    expect(await poll()).toEqual(held);
+    expect(mailReviews(workspace, product).map(row => row.reason)).toEqual(["unreadable", "stop"]);
+    expect(tables.suppressed.list()).toMatchObject([{ reason: "stop" }, { reason: "stop" }]);
+    expect(tables.replies.list()).toEqual([]);
+    expect(run("status", {})).toMatchObject({ totals: { stopped: 1, positive: 0, replies: 0 } });
+    const before = workspace.store.verify();
+    expect(await poll()).toEqual(held);
+    expect(workspace.store.verify()).toEqual(before);
   });
 
   const envelopes: { name: string; headers: Record<string, string>; text: string; reason: string }[] = [
