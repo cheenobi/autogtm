@@ -3706,10 +3706,120 @@ pure def lawApolloImportIsAtomic(count: int, eligible: int, operating: bool,
       operating and mapped and distinct and exact and reviewed)
 ```
 
+### Select imported buyers for one reviewed shortlist employer
+
+Review one current product or GPU employer binding, its committed Apollo
+import receipt, campaign and contact route. Choose 1 to 25 distinct Apollo
+person IDs. Resolve each to one distinct local buyer in that audience and
+input order. Check the exact receipt, professional identity, employer name
+and domain, audience and route together. Similar company names, higher lead
+scores and membership in another audience never substitute for that match.
+Require the current verified match and exact linked identities again.
+Refuse the whole selection if any buyer is missing, ambiguous, restricted or
+stale. Do not return another contact as a fallback.
+
+Privately show the matched local IDs and first unresolved review for each
+buyer. Check fit, permission and qualification in that order. For a
+configured campaign require explicit campaign permission and a single
+ready open opportunity in that campaign. GPU sales always require an
+opportunity. An unscoped product sale can proceed without one.
+Only then suggest a pilot preview. This read grants no permission, creates
+no draft, spends no credit and never contacts a person or a provider.
+
+```quint
+pure def shortlistBuyer(currentEmployer: bool, salesMotion: bool, exactImport: bool,
+  sameCompany: bool, sameAudience: bool, buyer: bool, restricted: bool): bool =
+  currentEmployer and salesMotion and exactImport and sameCompany and sameAudience and buyer and not(restricted)
+
+pure def shortlistBuyerSelection(total: int, uniquePeople: int, matched: int, localIds: int): bool =
+  total >= 1 and total <= 25 and total == uniquePeople and matched == total and localIds == total
+
+pure def shortlistBuyerStep(fit: bool, permission: bool, qualified: bool): str =
+  if (not(fit)) "fit-review" else if (not(permission)) "permission-review"
+  else if (not(qualified)) "qualification-review" else "pilot-review"
+
+pure def lawShortlistBuyerRequiresExactEmployer(currentEmployer: bool, exactImport: bool,
+  sameCompany: bool, sameAudience: bool, restricted: bool): bool =
+  shortlistBuyer(currentEmployer, true, exactImport, sameCompany, sameAudience, true, restricted) implies
+    (currentEmployer and exactImport and sameCompany and sameAudience and not(restricted))
+
+pure def lawNoPartialBuyerSelection(total: int, uniquePeople: int, matched: int, localIds: int): bool =
+  shortlistBuyerSelection(total, uniquePeople, matched, localIds) implies
+    (total > 0 and total <= 25 and uniquePeople == total and matched == total and localIds == total)
+
+pure def lawPilotBuyerNeedsAllReviews(fit: bool, permission: bool, qualified: bool): bool =
+  (shortlistBuyerStep(fit, permission, qualified) == "pilot-review") implies (fit and permission and qualified)
+```
+
 ## Story: Qualify a deal
 
 > As a job seeker, recruiter or seller, I want a next action tied to
 > evidence of an open role, hiring mandate or actual compute requirements.
+
+### Plan private record references before discovery
+
+For an active built-in pilot, preview the local labels the owner can reserve
+for evidence before opening a saved search. Preserve existing references.
+Separate audiences, keep their identifiers stable on reordering, and offer
+distinct milestone references, including a lost opportunity. The plan
+includes contact fit and the possible evidence for this type of work. A job
+seeker can cite a work example and materials. A recruiter can check a
+mandate, specialty and introduction route. Sales teams can document the buyer,
+need, fit, timeline and proof. GPU sales can also distinguish training from
+inference requirements, check capacity and terms and document proof.
+Fundraising needs separate checks for thesis, stage, investment size and an
+introduction.
+
+With additions, return the proposed brief for a separate review. When the
+labels already exist, omit that edit. Hold paused and custom work. Never
+change the brief, fetch a record, attest a claim, grant permission, move a
+deal or run discovery. A label is a place to cite evidence the owner has
+checked. It establishes no fact on its own.
+
+Provide different references for an application or introduction receipt,
+an interview record and the corresponding pipeline milestones. Keep a
+manual label separate even if it appears in a later revision. Recover a
+slot only from a complete previously reviewed registration. Bind the
+review preview to the current revision. A new revision can invalidate
+searches, assignments or previous evidence and needs its own review.
+
+```quint
+pure def recordPlanMotion(motion: str): bool =
+  motion == "job" or motion == "recruit" or motion == "product" or motion == "gpu" or motion == "fundraise"
+
+pure def recordPlanStep(motion: str, operating: bool, custom: bool, added: int): str =
+  if (not(operating) or custom or not(recordPlanMotion(motion)) or added < 0) "hold"
+  else if (added == 0) "registered" else "review"
+
+pure def recordPlanField(motion: str, itemKey: str): bool =
+  (recordPlanMotion(motion) and itemKey == "contactFit") or
+    (motion == "job" and (itemKey == "materials" or itemKey == "example")) or
+    (motion == "recruit" and (itemKey == "mandate" or itemKey == "agencyFit" or itemKey == "route")) or
+    (motion == "product" and (itemKey == "buyer" or itemKey == "need" or itemKey == "fit" or itemKey == "timeline" or itemKey == "proof")) or
+    (motion == "gpu" and (itemKey == "model" or itemKey == "latency" or itemKey == "throughput" or
+      itemKey == "interconnect" or itemKey == "checkpointing" or itemKey == "request" or itemKey == "availability" or
+      itemKey == "terms" or itemKey == "proof")) or
+    (motion == "fundraise" and (itemKey == "thesisFit" or itemKey == "stageFit" or itemKey == "checkFit" or itemKey == "introduction"))
+
+pure def recordPlanEvent(motion: str, itemKey: str): bool =
+  (motion == "job" and itemKey == "application") or
+    (motion == "recruit" and itemKey == "introduction") or
+    ((motion == "job" or motion == "recruit") and itemKey == "interview")
+
+pure def lawRecordPlanEventScope(motion: str, itemKey: str): bool =
+  recordPlanEvent(motion, itemKey) implies (motion == "job" or motion == "recruit")
+
+pure def lawRecordPlanReview(motion: str, operating: bool, custom: bool, added: int): bool =
+  (recordPlanStep(motion, operating, custom, added) == "review") implies
+    (operating and not(custom) and recordPlanMotion(motion) and added > 0)
+
+pure def lawRecordPlanNoEditWithoutAdditions(motion: str): bool =
+  recordPlanStep(motion, true, false, 0) != "review"
+
+pure def lawRecordPlanHiringEvidence(motion: str): bool =
+  (recordPlanField(motion, "materials") implies motion == "job") and
+    (recordPlanField(motion, "mandate") implies motion == "recruit")
+```
 
 ### A target adapter defines what counts as a win
 
@@ -4317,6 +4427,110 @@ pure def creativeComparable(variants: int, copies: int, paired: int, smallestBas
 
 pure def lawNoCreativeRankAcrossGaps(variants: int, copies: int, paired: int, smallestBase: int, sameWindow: bool): bool =
   (paired < copies or smallestBase <= 0) implies not(creativeComparable(variants, copies, paired, smallestBase, sameWindow))
+```
+
+### Compare an explicit set of measured video cuts
+
+The operator chooses a baseline and 1 to 11 other distinct publication IDs
+in one campaign, a rate, a positive minimum denominator per publication
+and a minimum age in whole hours. Keep every requested cut visible, even
+when a publication or a reading is absent. A comparison needs a different
+approved video digest for every entry, confirmed delivery and a current
+rights review. An archived post is ineligible.
+
+Compare completion per view, shares per view or clicks per impression.
+Use both counts from the latest corresponding reading. Do not replace
+missing values with zero or borrow an earlier or more favorable result.
+Show the base and age that actually qualified each reading. For TikTok,
+require its saved creation second bound to the exact packet and post.
+For other services show elapsed time since verification. This is a
+measurement window. The actual release time may differ.
+
+Require the same channel, campaign, publisher, audience, copy, placement
+context, clock basis, UTC observation day and completed hour of age.
+Explain holds for the entire chosen set. Compare by exact fractions and
+leave ties at the top unresolved. A descriptive lead is a reason to
+test an edit on a matched audience. It proves no causal lift, revenue
+or permission to repeat an action. Never read a provider or change a
+campaign from this comparison.
+
+A confirmed or unresolved edit can mix exposures to different messages,
+so withhold the comparison. For TikTok the upload only proposes a
+caption. Require the owner's check of the unchanged published caption
+for the exact post, packet and reading, and compare those private
+captions. Never echo or save them. Match verification methods. For
+click-through, require an explicit dated performance report. Paid ads
+also need matching reviewed coverage endpoints and click definitions.
+
+```quint
+pure def cutReviewSelection(total: int, distinctIds: int, minimum: int, age: int): bool =
+  total >= 2 and total <= 12 and distinctIds == total and minimum > 0 and age >= 0
+
+pure def cutReviewEvidence(edited: bool, creator: bool, captionChecked: bool, clickRate: bool,
+  reported: bool, paid: bool, coverage: bool): str =
+  if (edited) "edited"
+  else if (creator and not(captionChecked)) "creator-caption"
+  else if (clickRate and not(reported)) "performance"
+  else if (clickRate and paid and not(coverage)) "coverage"
+  else "ready"
+
+pure def lawCutReviewMessage(edited: bool, creator: bool, captionChecked: bool, clickRate: bool,
+  reported: bool, paid: bool, coverage: bool): bool =
+  (cutReviewEvidence(edited, creator, captionChecked, clickRate, reported, paid, coverage) == "ready") implies
+    (not(edited) and (not(creator) or captionChecked) and (not(clickRate) or (reported and (not(paid) or coverage))))
+
+pure def cutReviewSource(confirmed: bool, archived: bool, approved: bool, repeated: bool): str =
+  if (not(confirmed)) "publication"
+  else if (archived) "archived"
+  else if (not(approved)) "approval"
+  else if (repeated) "duplicate-video"
+  else "ready"
+
+pure def cutReviewClock(creator: bool, bound: bool, created: int, verified: int): str =
+  if (verified <= 0) "unknown"
+  else if (not(creator)) "verification"
+  else if (bound and created > 0 and created <= verified) "creation"
+  else "unknown"
+
+pure def cutReviewMetrics(known: bool, base: int, minimum: int, age: int, requiredAge: int): str =
+  if (not(known)) "missing-reading"
+  else if (base < minimum or base <= 0) "base"
+  else if (age < requiredAge or age < 0) "age"
+  else "ready"
+
+pure def cutReviewPair(sameChannel: bool, sameContext: bool, sameCopy: bool, sameClock: bool,
+  sameCoverage: bool, sameWindow: bool): str =
+  if (not(sameChannel)) "channel"
+  else if (not(sameContext)) "context"
+  else if (not(sameCopy)) "copy"
+  else if (not(sameClock)) "clock"
+  else if (not(sameCoverage)) "coverage"
+  else if (not(sameWindow)) "window"
+  else "ready"
+
+pure def cutReviewDecision(total: int, qualified: int, leaders: int): str =
+  if (total < 2 or total > 12 or qualified != total or leaders < 1 or leaders > total) "hold"
+  else if (leaders > 1) "tie" else "compare"
+
+pure def lawCutReviewNeverDropsMissing(total: int, qualified: int, leaders: int): bool =
+  (cutReviewDecision(total, qualified, leaders) == "compare") implies
+    (total >= 2 and total <= 12 and qualified == total and leaders == 1)
+
+pure def lawCutReviewCreatorClock(bound: bool, created: int, verified: int): bool =
+  (cutReviewClock(true, bound, created, verified) != "unknown") implies
+    (bound and created > 0 and created <= verified)
+
+pure def lawCutReviewRequiresKnownBase(known: bool, base: int, minimum: int, age: int, requiredAge: int): bool =
+  (cutReviewMetrics(known, base, minimum, age, requiredAge) == "ready") implies
+    (known and base > 0 and base >= minimum and age >= requiredAge)
+
+pure def lawCutReviewNoMixedWindow(channel: bool, context: bool, copy: bool, clock: bool, covered: bool, matched: bool): bool =
+  (cutReviewPair(channel, context, copy, clock, covered, matched) == "ready") implies
+    (channel and context and copy and clock and covered and matched)
+
+pure def lawCutReviewNeedsApproval(confirmed: bool, archived: bool, approved: bool, repeated: bool): bool =
+  (cutReviewSource(confirmed, archived, approved, repeated) == "ready") implies
+    (confirmed and not(archived) and approved and not(repeated))
 ```
 
 ### A video brief has sourced excerpts and one cut per hook

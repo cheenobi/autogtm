@@ -19,6 +19,8 @@ module t {
   import { pinsExample } from "../src/pins.vibe";
   import { linkedinExample } from "../src/professional.vibe";
   import { publishSocial, socialExamples, startSocialEmulator, xVideoExample } from "../src/social.vibe";
+  import { fingerprint } from "../src/ledger.vibe";
+  import { videoCompare } from "../src/video-compare.vibe";
   import { threadsExample } from "../src/threads.vibe";
 
   const examples = {...socialExamples,threads:threadsExample,linkedin:linkedinExample,pinterest:pinsExample};
@@ -678,6 +680,81 @@ module t {
     await expect(continueReel(primary,product,{...input,reading:fresh},service)).rejects.toThrow();
     expect(() => change("lease",{id:account.id,worker:"desk",seconds:300,battery:55,temperature:22,online:true,voip:false})).toThrow("busy device");
     expect(writes).toHaveLength(1);
+  });
+
+  // spec/engine/index.md, "Compare an explicit set of measured video cuts"
+  async function creatorPair() {
+    const {primary,service,run,send,file,tables,account} = await setup("tiktok",{upload:"pending"});
+    async function publish({action}:Awaited<ReturnType<typeof send>>) {
+      if (!action.pendingReceipt) throw new Error("Missing TikTok inbox");
+      const {id} = action.packet;
+      const publication = await creatorPublish(service.origin,"tiktok",action.pendingReceipt);
+      run("advance",{milliseconds:60000});
+      await syncSocial(primary,product,{id},service);
+      const bound = tables.creatorReleases.get(id);
+      expect(bound).toMatchObject({publication,inbox:action.pendingReceipt,packetHash:action.fingerprint});
+      expect(tables.actions.get(id).verifiedAt).toBeGreaterThan(bound.created*1000);
+      return bound.created*1000;
+    }
+    const first = await publish(await send());
+    const path = file+".mp4", id = "alternate", asset = "second-cut";
+    const bytes = Buffer.from(socialExamples.tiktok.videoBase64,"base64");
+    bytes.write("mp42",8);
+    writeFileSync(path,bytes);
+    registerAsset(primary,product,{id:asset,path,description:"Second workshop cut"});
+    const review = {id:asset,evidence:"Studio original"};
+    run("asset-review",{...review,stage:"VideoScript"});
+    run("asset-review",{...review,stage:"VideoVoiceRender",safetyLintPass:true});
+    run("asset-review",{...review,stage:"VideoQa",qaApproved:true});
+    run("draft",{id,asset,channel:"tiktok",accountId:account.id,kind:"post",provider:true,campaign:"launch",
+      target:"creator-inbox",source:pinsExample.link,body:"Saturday workshop.",rights:"Original studio material",review:"Reviewed copy"});
+    const input = {id,fingerprint:tables.actions.get(id).fingerprint};
+    run("approve",{...input,reviewer:"Rehearsal operator"});
+    const second = await publish(await deliver(primary,product,{...input,path,intent:"rehearse"},{social:service}));
+    return {primary,service,run,tables,first,second,id};
+  }
+
+  // spec/engine/index.md, "Story: Produce videos"
+  // spec/engine/index.md, "Compare an explicit set of measured video cuts"
+  // spec/engine/index.md, "YouTube and TikTok publications are confirmed by exact provider status"
+  test("compares TikTok cuts at their original creation age only with exact private caption checks",async () => {
+    const {primary,service,run,tables,first,second,id} = await creatorPair();
+    const plan = {campaign:"launch",baseline:release.id,variants:[id],metric:"shares-per-view",minBase:83,minAgeHours:1};
+    const caption = "Meet the maker.\nBefore the doors open.";
+    async function read(actionId:string,at:number) {
+      run("advance",{milliseconds:at-primary.now()});
+      await syncSocial(primary,product,{id:actionId},service);
+      const action = tables.actions.get(actionId);
+      const observed = tables.video.get(actionId).observed;
+      return {actionId,observed,caption,reviewer:"studio-editor",unchanged:true,fingerprint:action.fingerprint,
+        receiptHash:fingerprint(action.receipt),proof:fingerprint(["creator-check",actionId,observed,caption])};
+    }
+    const compare = (creatorReviews:unknown[]) => videoCompare(tables,primary.now(),product,{...plan,creatorReviews});
+    const early = await read(release.id,first+3599999);
+    const at = Math.max(first,second)+3600000;
+    const other = await read(id,at);
+    expect(compare([early,other])).toMatchObject({decision:"hold",leadingId:null,reasons:expect.arrayContaining(["age","window"]),
+      rows:[{sample:{basis:"creation",since:first,ageHours:0}},{sample:{basis:"creation",since:second,ageHours:1}}]});
+    const current = await read(release.id,at);
+    const before = primary.store.verify();
+    const calls:string[] = [];
+    observe(service.origin,path => calls.push(path));
+    const paired = compare([current,other]);
+    expect(paired).toMatchObject({decision:"tie",leadingId:null,reasons:[],
+      rows:[{sample:{since:first,ageHours:1,denominator:83}},{sample:{since:second,ageHours:1,denominator:83}}]});
+    const changed = compare([current,{...other,caption:caption.replace("\n"," "),proof:fingerprint("new-caption-check")}]);
+    expect(changed).toMatchObject({decision:"hold",leadingId:null,reasons:["copy"]});
+    for (const reviews of [[other],[early,other],[current,{...other,receiptHash:current.receiptHash}],
+      [{...current,fingerprint:other.fingerprint},other]]) {
+      expect(compare(reviews)).toMatchObject({decision:"hold",leadingId:null,reasons:["creator-caption"]});
+    }
+    expect(() => compare([current,current])).toThrow();
+    expect(() => compare([current,{...other,unchanged:false}])).toThrow();
+    for (const hidden of ["Meet the maker","studio-editor",current.proof,other.proof]) {
+      expect(JSON.stringify([paired,changed])).not.toContain(hidden);
+    }
+    expect(primary.store.verify()).toEqual(before);
+    expect(calls).toEqual([]);
   });
 
   // spec/engine/index.md, "YouTube and TikTok publications are confirmed by exact provider status"

@@ -129,7 +129,8 @@ module impl {
       packet.briefHash, packet.privacy, packet.madeForKids, packet.provider, packet.amountCents, placement]);
   }
 
-  function publications(tables: Tables, at: number, filter: typeof filters.Type) {
+  // spec/engine/index.md, "Compare an explicit set of measured video cuts"
+  export function publications(tables: Tables, at: number, filter: typeof filters.Type) {
     const read = observations(tables, at);
     const reelSamples = group(tables.pageReels.samples.list(), sample => sample.fingerprint);
     const holds = new Map<string, number>();
@@ -206,7 +207,8 @@ module impl {
 
   type Cohort = { digest: string; actionIds: string[]; numerator: number; denominator: number; valueBps: number | null };
 
-  function compareRates(left: Cohort, right: Cohort) {
+  type Rate = Pick<Cohort, "numerator" | "denominator">;
+  export function compareRates(left: Rate, right: Rate) {
     return BigInt(left.numerator) * BigInt(right.denominator) - BigInt(right.numerator) * BigInt(left.denominator);
   }
 
@@ -261,4 +263,4 @@ module impl {
     };
   }
 }
-export { creativeReport } from impl;
+export { creativeReport, publications, compareRates } from impl;

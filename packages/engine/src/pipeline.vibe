@@ -22,7 +22,7 @@ const decode = S.decodeUnknownOption(selection, { onExcessProperty: "error" });
 type Selection = typeof selection.Type;
 type Deal = { row: Opportunity; trail: Opportunity[]; complete: boolean; open: boolean };
 const sales = ["research", "intro", "contacted", "meeting", "proposal", "won"];
-const columns = {
+export const pipelineStages = {
   product: sales, gpu: sales, fundraise: ["research", "intro", "contacted", "meeting", "diligence", "soft", "committed"],
   job: ["research", "applied", "interview", "offer", "accepted"],
   recruit: ["research", "introduced", "interview", "offer", "accepted"],
@@ -195,7 +195,7 @@ export function pipeline(w: Workspace, productId: string, value: unknown = {}) {
       total: deals.length, open: open.length, readyOpen: open.filter(deal => deal.row.ready).length,
       closed: deals.length - open.length, achieved: deals.length - open.length - lost, lost,
       incompleteHistory: deals.filter(deal => !deal.complete).length,
-      ...stages(deals, target?.stages ?? columns[motion], !!target, now), dates: dates(open, now),
+      ...stages(deals, target?.stages ?? pipelineStages[motion], !!target, now), dates: dates(open, now),
       amounts: amounts(w, productId, tables, workflow, deals, now),
       note: "UTC opening cohort. Only complete histories contribute to reach and timing. Open dates are for review. " +
         "Realized amounts are recorded net sales and funding. Refunds follow the original sale's source. " +

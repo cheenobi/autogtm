@@ -612,8 +612,16 @@
         "3c2319b0ce1c",
         "2f44d4fbf80b"
       ],
+      "Story: Enrich a contact / Select imported buyers for one reviewed shortlist employer": [
+        "a475b45e2016",
+        "4090e8f068cb"
+      ],
       "## Story: Qualify a deal": [
         "611ee054b3ec"
+      ],
+      "Story: Qualify a deal / Plan private record references before discovery": [
+        "ae237162fdfb",
+        "6e32b2212b61"
       ],
       "Story: Qualify a deal / A target adapter defines what counts as a win": [
         "f0a52d7ad8f4",
@@ -700,6 +708,10 @@
       "Story: Produce videos / Creatives rank only on paired rates from the same window": [
         "65d7bbcf3dc6",
         "ab3e99a47c95"
+      ],
+      "Story: Produce videos / Compare an explicit set of measured video cuts": [
+        "3f1a734ac4ff",
+        "198ef28bb7c2"
       ],
       "Story: Produce videos / A video brief has sourced excerpts and one cut per hook": [
         "0089db3bad7e",

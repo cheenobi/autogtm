@@ -140,6 +140,39 @@ Check the offer carefully. It becomes your supplied description. Review the prop
 
 New kits use a stable audience ID such as `aud-19056bbbbc21`. Use `crmSelection.segment` and `crmSelection.campaign` for that kit. For an existing product, read `audiences PRODUCT` and `plan PRODUCT` from its ledger. Keep its original segment and task IDs, including `pilot` and `pilot.prepare-email`.
 
+### Reserve private evidence labels before discovery
+
+After creating a pilot, run `pnpm -s gtm record-plan PRODUCT` **before**
+searches or agent assignments if you expect to cite private evidence.
+This read-only step works for all five built-in goals. Its output includes
+the brief. Keep the output private and use neutral labels. Agents can see
+registered references and attested claims in their assignments.
+
+1. If `op` is `review`, check `added` and the entire `review.input.brief`.
+   Save only `review.input` in a private file, keeping the reason unchanged.
+   Preview with `pnpm -s gtm brief-review PRODUCT @labels.json`. Confirm
+   that `preview` equals `review.preview`, `canCommit` is true and
+   `busy` is false. Check `staleActions`. If anything changed, rerun
+   `record-plan`. A revision can invalidate searches, applications,
+   drafts and earlier attestations.
+2. To confirm, add that exact `preview` and the reviewing operator's
+   `reviewer` to the input and rerun `brief-review` with the reviewed
+   file. Rerun `record-plan`. At `registered`, choose the correct
+   `scopes[]` entry and use its `resume.input` with
+   `pnpm -s gtm launch-run PRODUCT @resume.json`.
+3. Treat these labels as references for separate, dated claims. For
+   [Paper Trail](examples/launch/pilots/job.json), use
+   `qualification.materials` as the source of an applicant's own verified
+   example. For [Civic Lab](examples/launch/pilots/recruit.json), check
+   the actual mandate, specialty and introduction route. The field names
+   identify where to look. Never paste the entire map into an opportunity.
+4. For a hiring event, use the appropriate `events.application`,
+   `events.introduction` or `events.interview` as the event source.
+   Verify the event and its date. Keep the separate `milestones.applied`,
+   `milestones.introduced` and `milestones.interview` references for
+   `stage-source`. A saved job, export or meeting booking alone cannot
+   establish an application, introduction or interview.
+
 ### Start and resume a pilot with local agents
 
 For a new product, copy [the short offer](examples/launch/kit.json) into a private directory and describe the real offer, market, audience and goal. Use `chmod 600` for JSON inputs. Keep private output outside source control. Start in a simulation.
@@ -152,7 +185,7 @@ pnpm -s gtm launch-run PRODUCT @step.json
 ```
 
 1. Read the proposed brief, limits, channels, exclusions and queue. The first command does not create a database. If satisfied, save only the returned `start` object as `start.json` and set `reviewed` to true. Use the same offer and ledger in the second command. Creation never enables spending or sends. Use the returned product ID for PRODUCT.
-2. Resume after any interruption. Use the same ledger, mode and product. For an existing multi-audience product choose one returned `choices[].input`. Review `attention` for safety and receipt work first. The research instruction names the fields to add for discovery. It makes no request. A kit's zero send limit also blocks direct drafts. Keep that limit until the owner has chosen an account, reviewed capacity and separately authorized a change.
+2. If you need private evidence, [plan the references](#reserve-private-evidence-labels-before-discovery) before research or delegation. To resume, use the same ledger, mode and product. For an existing multi-audience product choose one returned `choices[].input`. Review `attention` for safety and receipt work first. The research instruction names the fields to add for discovery. It makes no request. A kit's zero send limit also blocks direct drafts. Keep that limit until the owner has chosen an account, reviewed capacity and separately authorized a change.
 3. For manual agent work, save the returned `claim` as a step. Keep only the assignments you want, up to four. Give each agent a distinct ID. Run the last command. Either all the requested leases succeed or none does. Each costs a local task turn. The CLI starts no model. Share only the corresponding `assignment` with each authorized worker. Review the prompt for private data before sharing.
 4. Store the matching `submit` locally, add the worker's `report` to it, and run the last command again. With explicit `takeNext: true`, the same worker can take one more available assignment on the same pilot after a ready report when there are no safety or receipt items. Inspect `lease`. A null lease consumes no additional turn. When blocked, correct the evidence before deliberately reclaiming that task. Use a fresh resume after revising the brief.
 5. After research, qualification, sender setup and permission review, supply `{"op":"preview","run":RUN,"accountId":"SENDER","contactId":"CONTACT","subject":"Reviewed subject"}`, replacing RUN with the returned object. For an unscoped brief add a `campaign` ID. A prepared template for that channel is required. The preview selects only that person. Review the packet and evidence, save `afterReview` as the next private step and change `reviewed` to true to create exactly one local draft. The command refuses a stale preview. Each approval and release is separate.
@@ -476,7 +509,7 @@ To save verified Apollo results together, copy the [Apollo import example](examp
 
 Run `pnpm -s gtm apollo-import field-notes @private.json` to preview. The command also accepts `-` for stdin. It reads the local ledger without making a request or spending credits. Review the ordered selection, add the returned `preview` and a named `reviewer` to that same private file, then repeat the command. A stale or changed match, replaced capture, shared or owned route, exclusion or opt-out holds the whole batch. Inspect the original sources privately. An import refusal does not identify the affected person. Refresh the preview after any change.
 
-Committed contacts remain in the private CRM after the match cache expires. Use `contacts` to find their IDs. Complete the separate `contact-review` fit and permission steps below before preparing a message. Use `forget` to erase an imported contact and retain suppression. Keep the selection file and any exports private.
+Committed contacts remain in the private CRM after the match cache expires. For buyers connected to a saved employer, [recheck the exact Apollo IDs](#select-exact-buyers-after-an-apollo-import). Use `contacts` for general CRM browsing. Complete the separate `contact-review` fit and permission steps below before preparing a message. Use `forget` to erase an imported contact and retain suppression. Keep the selection file and any exports private.
 
 For operator-supplied CSV data, inspect [the professional import contract](resources/prospect-import.json). Run `prospect-import field-notes @examples/launch/prospect-import.json` from the repository root. Replace the fictional rows with your own permitted data and set the actual observation date. Use exact companies, segments or role filters. A preview groups matching routes and flags contradictory or incomplete rows. Repeat with the returned `preview` and a `reviewer`. Imported research contacts have no permission to receive outreach. A company LinkedIn URL cannot be used as a person's profile.
 
@@ -504,6 +537,47 @@ Review fit again after a source refresh, attestation change, brief revision or 3
 Search results expire after one day and matched profiles after 30 days. AutoGTM checks the employer and requested domain before reusing a match. Reopening the workspace, advancing simulation time and committing a new brief trigger cleanup. Review any reserved credits against Apollo even after a profile expires. Historical audit entries from older ledgers can contain the original provider key.
 
 `scope` on a contact or `contact-review` binds a permission to `channel` and optionally `campaign` and `expiresAt` in Unix milliseconds. The default is the reviewed email or the only available route. SMS and WhatsApp require consent. Adding a profile does not authorize that route. `mail-poll` checks nested Gmail replies against the original sent message. `mail-review` returns pending digests and reasons. Unresolved replies cannot count as matched responses. A pause allows read-only recovery on a healthy account.
+
+### Select exact buyers after an Apollo import
+
+For a product sale or GPU offer, use `shortlist-contacts` to go from a
+committed import to one or more exact local buyers. Names and lead scores
+alone can pick the wrong company. Keep each selection in a private file.
+
+```sh
+pnpm -s gtm shortlist-contacts PRODUCT @buyers.json
+```
+
+Use your product ID in both places. Replace the example values with the
+current ready employer's `binding`, the committed `apollo-import` preview
+in `receipt`, and one to 25 distinct Apollo IDs from that import. Use one
+employer, the matching `campaign` and either `email` or `sales` on the
+verified work address.
+
+```json
+{
+  "productId": "daybreak",
+  "binding": { "runId": "company-search", "position": 1, "review": "replace-with-current-review" },
+  "receipt": "replace-with-the-64-character-import-preview",
+  "personIds": ["000000000000000000000001"],
+  "campaign": "replace-with-the-reviewed-campaign",
+  "channel": "email"
+}
+```
+
+The command reads a snapshot and uses zero credits. An expired match, a
+different employer, changed linked identities, suppression or one missing
+buyer holds the entire selection. Review stale evidence before considering
+another paid match. A saved CRM contact can outlive its verified match.
+
+Read `buyers` in the order requested. Follow `fit-review` and
+`permission-review` with `contact-review`, and `qualification-review`
+with `opportunity-preview`. For a configured audience check the exact
+campaign permission and a ready, open opportunity. GPU sales also need
+an opportunity on an unscoped brief. At `pilot-review`, use only that
+`contactId` in a separate [pilot preview](#start-and-resume-a-pilot-with-local-agents).
+Recheck this selection before preparing a draft and again before release.
+A selection never authorizes outreach or reserves a recipient.
 
 ### Work a job, recruiting search, sale or funding round
 
@@ -871,6 +945,50 @@ In a private simulation the provider state follows the action in SQLite. Run `si
 Use `video-insights PRODUCT` to list eligible publications. Map one private creator export to the [review format](resources/video-insights.json), using the fictional [YouTube](examples/video/insights-youtube.json) or [Facebook](examples/video/insights-facebook.json) example. Preview with `video-insights PRODUCT @INPUT`. Check the source digest, corrected totals, observed time, account and media matches. Repeat with the exact preview and a reviewer alias to record all rows together. Impressions, plays, views, completions, watch time and average percentage viewed remain separate. Replays can take the average above 100%. The reviewer attests to the source export.
 
 Use `video-report PRODUCT` with optional `asset`, `channel` or `campaign` filters. Compare actual reviewed digests across publications. The report preserves signed changes, unknown metrics, corrected totals, costs and attributable revenue after refunds. It compares rates only for matching contexts with sufficient known denominators. A high observed rate alone cannot prove the edit caused an improvement.
+
+### Compare two or more video edits
+
+Choose a baseline and 1 to 11 other **publication IDs** from
+`video-report PRODUCT`. Decide on the rate, minimum base for each cut
+and minimum age before looking at results. Save the selection privately
+and run `pnpm -s gtm video-compare PRODUCT @compare.json`.
+
+```json
+{
+  "campaign": "walks",
+  "baseline": "first",
+  "variants": ["alternate"],
+  "metric": "completion",
+  "minBase": 200,
+  "minAgeHours": 24
+}
+```
+
+- `completion` uses completed plays per view. `shares-per-view` uses
+  shares per view. Both need explicit counts in the latest reading.
+  `click-through` uses a dated clicks and impressions pair. Paid reports
+  must cover the same delivery window and use the same click definition.
+- Each cut must have its own approved video digest and confirmed receipt.
+  Keep the channel, campaign, publisher, audience and copy fixed. Compare
+  at the same completed hour of age on the same UTC observation day.
+  Inspect each `sample` for the time basis and exact counts. Outside
+  TikTok, age measures time since verification. A confirmed or pending
+  edit can mix different messages and holds the comparison.
+- TikTok uses the verified creation second. To review the creator's
+  published caption, add `creatorReviews` with one entry per TikTok post.
+  Copy `actionId`, `fingerprint` and `receiptHash` from the current
+  `video-insights` inventory. Include the sample's exact `observed`
+  timestamp, the published `caption`, a `reviewer` alias and the
+  lowercase SHA-256 digest of your evidence as `proof`. Use
+  `unchanged: true` only if the owner verified that caption throughout
+  the reading. These declarations stay in your private file.
+
+Review all `rows[].issues` before acting. `hold` keeps every requested
+post in view. `tie` has no leader. `compare` identifies the strongest
+observed fraction even when rounded basis points look equal. No provider
+call, posting or budget change follows. A lead on one channel warrants a
+controlled follow-up. Changing the channel, format and opening together
+cannot isolate the effect of a hook.
 
 ### Plan a campaign check
 

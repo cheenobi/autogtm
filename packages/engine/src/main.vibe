@@ -51,6 +51,7 @@ module impl {
     "  video-versions @examples/video/versions.json --out cuts",
     "  video-edit @launch.ecproj JSON --out edit.ecproj   video-render @edit.ecproj --out edit.mp4",
     "With a product ID",
+    "  record-plan PRODUCT   Prepare private qualification and milestone references before discovery",
     "  analytics PRODUCT [{\"operation\":\"report\"}]   analytics-serve PRODUCT @settings.json",
     '  audiences PRODUCT   plan PRODUCT {"audienceId":"contributors"}',
     "  field-proof PRODUCT [@packet.json | -]   Review creator, street or venue evidence locally",
@@ -63,6 +64,7 @@ module impl {
     "  market-run PRODUCT @examples/launch/market-discovery.json    prepare a browser search and review results",
     "  market-run PRODUCT @examples/launch/market-run.json    save or review a directory selection",
     "  shortlist-match PRODUCT @private.json    match one approved selection on a reviewed employer",
+    "  shortlist-contacts PRODUCT @private.json    inspect exact imported buyers for one reviewed employer",
     "  employer-evidence PRODUCT @private.json | -    check a saved shortlist before enrichment",
     "  event-watch field-notes @examples/launch/event-watch.json   Review a saved calendar in simulation",
     "  growth PRODUCT [JSON] [--out report.html]   inspect or save aggregate checkpoints",
@@ -84,6 +86,7 @@ module impl {
     "  rights-audit PRODUCT   Check each published copy for withdrawn creative approval",
     "  release-plan PRODUCT @examples/video/release.json   track-posts PRODUCT JSON",
     "  cut-setup PRODUCT @review.json --out new-plan.json   pair approved videos with reviewed posts",
+    "  video-compare PRODUCT @private.json   Compare matched, measured cuts and explain holds",
     "  cut-plan PRODUCT @private.json   draft different reviewed videos for two to five channels",
     '  portfolio [{"products":["field-notes"]}] [--out workspace.html]',
     "  campaign-links PRODUCT @private.json   Plan public links and inspect one private GA4 session export",
@@ -175,6 +178,19 @@ module impl {
       if (error instanceof Error && "path" in error) throw new Error("Check the version directory, MP4 files and new output path",{cause:error});
       throw error;
     }
+  }
+
+  // spec/engine/index.md, "Compare an explicit set of measured video cuts"
+  async function compareCuts(first:string|undefined, second:string|undefined, db:string|undefined, out:string|undefined, live:boolean) {
+    const path = db ?? (live ? ".autogtm/live.sqlite" : ".autogtm/simulation.sqlite");
+    requireThat(existsSync(path) && out === undefined && second !== undefined && second.startsWith("@") && second.length > 1,
+      "Use video-compare PRODUCT @private.json with an existing workspace and no --out");
+    const productId = parse(id,first);
+    const { withSnapshot } = await import("./engine.vibe");
+    const { privateJson } = await import("./private-input.vibe");
+    const { videoCompare } = await import("./video-compare.vibe");
+    const input = privateJson(second.slice(1),16384,"Use an owner-only UTF-8 video selection of at most 16 KiB");
+    return withSnapshot(path,!live,productId,(tables,at) => videoCompare(tables,at,productId,input));
   }
 
   async function execute(args: string[]) {
@@ -302,7 +318,8 @@ module impl {
       // spec/engine/index.md, "Check employer evidence for a saved shortlist before enrichment"
       // spec/engine/index.md, "Story: Enrich a contact"
       // spec/engine/index.md, "Match one reviewed shortlist employer without losing the evidence"
-      case "employer-evidence": case "shortlist-match":
+      // spec/engine/index.md, "Select imported buyers for one reviewed shortlist employer"
+      case "employer-evidence": case "shortlist-match": case "shortlist-contacts":
         return employerCommand(command, first, second, db, out, !!live);
       // spec/engine/index.md, "Story: Measure acquisition"
       // spec/engine/index.md, "Plan independent metric and comment checks for published posts"
@@ -388,6 +405,15 @@ module impl {
         try { return suppressionImport(workspace,productId,second.slice(1)); }
         finally { workspace.close(); }
       }
+      // spec/engine/index.md, "Story: Qualify a deal"
+      // spec/engine/index.md, "Plan private record references before discovery"
+      case "record-plan": {
+        const file = db ?? (live ? ".autogtm/live.sqlite" : ".autogtm/simulation.sqlite");
+        requireThat(existsSync(file) && second === undefined && out === undefined,
+          "Use record-plan PRODUCT with an existing workspace, no input and no --out");
+        const { recordPlan } = await import("./record-plan.vibe");
+        return recordPlan(file, !live, parse(id, first));
+      }
       case "social-examples": {
         const {linkedinExample:linkedin} = await import("./professional.vibe");
         const {threadsExample:threads} = await import("./threads.vibe");
@@ -426,6 +452,9 @@ module impl {
           throw error;
         }
       }
+      // spec/engine/index.md, "Story: Produce videos"
+      // spec/engine/index.md, "Compare an explicit set of measured video cuts"
+      case "video-compare": return compareCuts(first,second,db,out,!!live);
       case "video-versions": {
         const directory = output(out);
         const batch = versions(json(first));
@@ -536,7 +565,7 @@ module impl {
     return await companyScout(w, key, value);
   }
 
-  async function employerCommand(command: "employer-evidence" | "shortlist-match", first: string | undefined,
+  async function employerCommand(command: "employer-evidence" | "shortlist-match" | "shortlist-contacts", first: string | undefined,
     second: string | undefined, db: string | undefined, out: string | undefined, live: boolean) {
     const path = db ?? (live ? ".autogtm/live.sqlite" : ".autogtm/simulation.sqlite");
     const stdin = command === "employer-evidence" && second === "-";
@@ -547,6 +576,10 @@ module impl {
     const { privateJson } = await import("./private-input.vibe");
     const value = stdin ? json(second) : privateJson(second.slice(1), 16384, "Use an owner-only UTF-8 review file of at most 16 KiB");
     if (command === "employer-evidence") return employerEvidence(path, !live, productId, value);
+    if (command === "shortlist-contacts") {
+      const { shortlistContacts } = await import("./shortlist-contacts.vibe");
+      return shortlistContacts(path, !live, productId, value);
+    }
     const w = new Workspace(path, !live);
     try { return await matchShortlist(w, productId, value); }
     finally { w.close(); }

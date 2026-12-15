@@ -133,30 +133,33 @@ export function employerEvidence(path: string, simulated: boolean, productId: st
   requireThat(parsed._tag === "Some" && parsed.value.productId === productId, "Use the exact next.resume.input from this product’s market run");
   const key = parsed.value.id;
   return withSnapshot(path, simulated, productId, (tables, at, store) => {
-    const rows = employerRows(store, tables, productId, key, at);
+    const { rows } = reviewedEmployers(store, tables, productId, key, at);
     return { op: "employer-evidence", productId, id: key, simulated, rows, ready: rows.filter(row => row.status === "ready").length,
       matchCredits: 0, outreachPermission: false };
   });
 }
 
-function employerRows(store: Ledger, tables: Tables, productId: string, key: string, at: number) {
+// spec/engine/index.md, "Select imported buyers for one reviewed shortlist employer"
+export function reviewedEmployers(store: Ledger, tables: Tables, productId: string, key: string, at: number) {
   const data = store.collection(productId, "market-run", run).find(key);
   requireThat(data?.saved && data.id === key && data.productId === productId, "Review and save a shortlist for this product first");
   const current = snapshot({ store, tables: () => tables, now: () => at }, data);
   const { preview, searches } = data.saved;
-  return searches.map((item, index) => {
+  const rows = searches.map((item, index) => {
     const position = index + 1;
     const result = checkEmployer(tables, at, productId, current, item);
     if (!result.source) return { position, ...result };
     const review = fingerprint([productId, key, data.version, preview, position, item, result.source]);
     return { position, ...result, binding: { runId: key, position, review } };
   });
+  return { rows, crmSelection: current.crmSelection };
 }
 
 // spec/engine/index.md, "Story: Enrich a contact"
 // spec/engine/index.md, "Match one reviewed shortlist employer without losing the evidence"
+export const employerBinding = S.Struct({ runId: id, position: S.Int.check(S.isBetween({ minimum: 1, maximum: 10 })), review: id });
 const matchInput = S.decodeUnknownOption(S.Struct({
-  productId: id, binding: S.Struct({ runId: id, position: S.Int.check(S.isBetween({ minimum: 1, maximum: 10 })), review: id }),
+  productId: id, binding: employerBinding,
   maximumCredits: S.Literal(1), selection: S.Struct({ id, fingerprint: id, reviewer: label, adultConfirmed: S.Literal(true) }),
 }), { onExcessProperty: "error" });
 
@@ -167,7 +170,7 @@ export async function matchShortlist(w: Workspace, productId: string, value: unk
   const { binding, selection, maximumCredits } = input.value;
   return w.apollo(productId).enrich(selection, (row, domains, at, phase) => {
     const tables = w.tables(productId);
-    const review = employerRows(w.store, tables, productId, binding.runId, at)[binding.position - 1];
+    const review = reviewedEmployers(w.store, tables, productId, binding.runId, at).rows[binding.position - 1];
     const source = review?.source;
     const host = review?.domain?.replace(/^www\./u, "");
     const aligned = domains.length === 1 && domains[0] === host;

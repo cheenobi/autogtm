@@ -17,6 +17,7 @@ module t {
   import { agenda } from "../src/agenda.vibe";
   import { registerAsset } from "../src/assets.vibe";
   import { day } from "../src/contacts.vibe";
+  import { videoCompare } from "../src/video-compare.vibe";
   import { creativeReport } from "../src/creative-report.vibe";
   import { reserve } from "../src/dispatch.vibe";
   import { distribution } from "../src/distribution.vibe";
@@ -83,8 +84,8 @@ module t {
         : channel === "linkedin-ads" ? { asset, members: 500, jobFunction: "marketing" }
         : channel === "tiktok-ads" ? { asset, sound: "original" }
         : channel === "x-ads" ? { asset, keyword } : { asset, placement };
-      function launch(id = "first", confirm = true) {
-        const plan = { ...base, ...variant, id, campaign: id, channel, accountId: channel, begins: at, ends: at + day,
+      function launch(id = "first", confirm = true, cut?:{ campaign:string;asset:string }) {
+        const plan = { ...base, ...variant, id, campaign: id, ...cut, channel, accountId: channel, begins: at, ends: at + day,
           amountCents: 12_000, authorizedCents: 15_000 };
         const preview = () => {
           const result = distribution(w, productId, { op: "preview", plan });
@@ -116,6 +117,38 @@ module t {
       const submit = (rows: unknown[]) => query({ rows, preview: preview(rows).preview, reviewer });
       return { w, productId, run, launch, query, preview, submit, tables, advance, at };
     }
+
+    // spec/engine/index.md, "Story: Produce videos"
+    // spec/engine/index.md, "Compare an explicit set of measured video cuts"
+    test("requires the same reviewed paid coverage before comparing click-through for video ads", () => {
+      const {w, productId, tables, run, launch, advance, at, submit} = setup("tiktok-ads");
+      const dir = mkdtempSync(join(tmpdir(),"paid-cuts-"));
+      onTestFinished(() => rmSync(dir,{recursive:true,force:true}));
+      const path = join(dir,"alternative.mp4");
+      const bytes = Buffer.from(socialExamples.youtube.videoBase64,"base64");
+      bytes.write("mp42",8);
+      writeFileSync(path,bytes);
+      const asset = "second-ad-cut";
+      registerAsset(w,productId,{id:asset,path,description:"Original second cut"});
+      const review = {id:asset,evidence:"Reviewed second cut"};
+      run("asset-review",{...review,stage:"VideoScript"});
+      run("asset-review",{...review,stage:"VideoVoiceRender",safetyLintPass:true});
+      run("asset-review",{...review,stage:"VideoQa",qaApproved:true});
+      const primary = launch();
+      const variant = launch("second",true,{campaign:"first",asset});
+      const compare = () => videoCompare(tables,w.now(),productId,{campaign:"first",baseline:primary.actionId,
+        variants:[variant.actionId],metric:"click-through",minBase:1,minAgeHours:0});
+      advance(1500);
+      const cut = {...variant,clicks:35,through:at+900};
+      expect(submit([primary,cut])).toMatchObject({added:2});
+      expect(compare()).toMatchObject({decision:"hold",leadingId:null,reasons:["coverage"]});
+      advance(2000);
+      const refresh = [primary,cut].map(row => ({...row,proof:fingerprint(row.proof),observed:at+3000,through:at+2000}));
+      expect(submit(refresh)).toMatchObject({added:2});
+      const prior = w.store.verify();
+      expect(compare()).toMatchObject({decision:"compare",leadingId:variant.actionId,reasons:[]});
+      expect(w.store.verify()).toEqual(prior);
+    });
 
     function checkVideo(tables: ReturnType<typeof setup>["tables"], at: number, spendCents: number | null) {
       const costs = { authorizedCents: 15_000, ceilingCents: 12_000, spendCents, measuredSpendCents: spendCents };

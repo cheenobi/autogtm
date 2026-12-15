@@ -13,6 +13,9 @@ module t {
   import { expect, onTestFinished, test, vi } from "vitest";
   import { startApolloEmulator } from "../src/apollo.vibe";
   import { apolloImport } from "../src/apollo-import.vibe";
+  import { launchRun } from "../src/launch-run.vibe";
+  import { shortlistContacts } from "../src/shortlist-contacts.vibe";
+  import { planLaunch } from "../src/strategy.vibe";
   import { marketMap } from "../src/market-map.vibe";
   import { employerEvidence, marketRun, marketSources, matchShortlist } from "../src/market-run.vibe";
   import { roster } from "../src/roster.vibe";
@@ -36,7 +39,7 @@ module t {
       basis: "research", profiles: { email: profile.email }, sources: ["https://orbit.example/team"], timeZone: "UTC",
       minor: false, banned: false, fit: { audience: true, market: true, stage: true, size: true } };
 
-    async function setup(path = ":memory:") {
+    async function setup(path = ":memory:", sales?: "gpu" | "product") {
       const service = await startApolloEmulator();
       onTestFinished(service.close);
       vi.stubEnv("APOLLO_BASE_URL", service.origin);
@@ -44,7 +47,10 @@ module t {
       const control = createEmulatorControlClient(service.origin);
       const w = new Workspace(path);
       onTestFinished(() => w.close());
-      w.create({ brief, limits });
+      const capacity = { ...brief, motion: sales, channels: ["sales"],
+        audiences: [{ id: "capacity", campaign: "lease", audience: "Venues", hypothesis: "Venues need rendering capacity.",
+          channels: ["sales"], successMetric: "sale" }] };
+      w.create({ brief: sales ? capacity : brief, limits });
       const run = (command: string, value: unknown) => w.run(product, command, value);
       const advance = (milliseconds: number) => run("advance", { milliseconds });
       advance(0);
@@ -263,7 +269,8 @@ module t {
     }))(JSON.parse(readFileSync(new URL("../../../examples/launch/apollo-import.json", __metaUrl), "utf8")));
     const page = { url: sample.matches[0].source.url, html: "<main><h1>Orbit Tools</h1><p>We supply independent venues in London.</p></main>" };
     const previewOf = S.decodeUnknownSync(S.Struct({ preview: S.String }));
-    const requiredOf = S.decodeUnknownSync(S.Struct({ required: S.Struct({ url: S.String, observedOn: S.String, claim: S.String }) }));
+    const reviewSource = S.Struct({ url: S.String, observedOn: S.String, claim: S.String });
+    const requiredOf = S.decodeUnknownSync(S.Struct({ required: reviewSource }));
 
     async function matchedBatch({ w, api, select }: Awaited<ReturnType<typeof setup>>) {
       const [capture] = await w.research(product, page);
@@ -282,11 +289,35 @@ module t {
       return row.binding;
     }
 
-    async function employerSetup() {
+    // spec/engine/index.md, "Resume a reviewed pilot from its offer through campaign preparation"
+    // spec/engine/index.md, "Select imported buyers for one reviewed shortlist employer"
+    function previewBuyer(w: Workspace, db: string, file: string, contactId: string) {
+      const tables = w.tables(product);
+      const settings = tables.products.get(product);
+      const supplied = { id: "s", url: brief.url, observedOn: new Date(settings.created).toISOString().slice(0, 10), claim: brief.description };
+      w.run(product, "limits", { ...limits, turns: 50 });
+      w.run(product, "account", { id: "pilot", channel: "email", sender: "team@walk.example", postalAddress: "1 Studio Lane",
+        dailyCap: 1, warmupDay: 10, risk: 0, suspended: false, linkFree: false });
+      for (const task of planLaunch(settings.brief)) {
+        if (task.id === "review") break;
+        const { taskId, token, deliverables } = w.claim(product, { agent: "research", taskId: task.id });
+        const items = deliverables.map(name => ({ name, content: "Hello {{name}} at {{company}}. Shall we discuss a pilot?", sourceIds: ["s"] }));
+        w.run(product, "report", { taskId, token, report: { status: "ready", deliverables: items, sources: [supplied],
+          gaps: [], nextStep: "Review the exact buyer." } });
+      }
+      const { run } = S.decodeUnknownSync(S.Struct({ run: S.JsonObject }))(launchRun(db, true, product));
+      writeFileSync(file, JSON.stringify({ op: "preview", run, accountId: "pilot", contactId, campaign: "walks", subject: "Audio guide" }));
+      const result = launchRun(db, true, product, "@" + file);
+      expect(result).toMatchObject({ status: "review", eligible: { contactId, target: profile.email }, afterReview: { reviewed: false } });
+      expect(JSON.stringify(result)).not.toContain("avery@other.example");
+      expect(tables.actions.list()).toEqual([]);
+    }
+
+    async function employerSetup(sales?: "gpu" | "product") {
       const folder = mkdtempSync(join(tmpdir(), "employer-evidence-"));
       onTestFinished(() => rmSync(folder, { recursive: true, force: true }));
       const db = join(folder, "campaign.sqlite");
-      const context = await setup(db);
+      const context = await setup(db, sales);
       const { w } = context;
       w.create({ brief: { ...brief, id: "elsewhere" } });
       const packet = marketSources(w, product, { op: "discover", id: "pilot", productId: product,
@@ -367,6 +398,8 @@ module t {
     // spec/engine/index.md, "Check employer evidence for a saved shortlist before enrichment"
     // spec/engine/index.md, "Start a market run with reviewed browser results"
     // spec/engine/index.md, "Save reviewed Apollo matches as research contacts"
+    // spec/engine/index.md, "Select imported buyers for one reviewed shortlist employer"
+    // spec/engine/index.md, "Resume a reviewed pilot from its offer through campaign preparation"
     test("reviews the same company before a match and uses only the saved identity fact for import", { timeout: 120_000 }, async () => {
       const { w, api, control, select, run, company, resume, inspect, save, db, folder } = await employerSetup();
       expect(() => inspect()).toThrow(/save a shortlist/u);
@@ -423,14 +456,187 @@ module t {
       expect(w.tables(product).contacts.list()).toMatchObject([{ sources: [page.url], segment: saved.crmSelection.segment }]);
       expect(w.tables(product).permissions.list()).toEqual([]);
       expect(w.tables(product).actions.list()).toEqual([]);
+      const selected = { productId: product, binding: authorized.binding, receipt: approval.preview,
+        personIds: [choice.id], channel: "email", campaign: "walks" };
+      const buyers = (change: object = {}) => shortlistContacts(db, true, product, { ...selected, ...change });
+      const [person] = w.tables(product).contacts.list();
+      run("contact", { ...lead, id: "namesake", segment: batch.segment, profiles: { email: "avery@other.example" },
+        sources: ["https://other.example/about"], basis: "consent", permission: "Requested a pilot" });
+      expect(run("contacts", { company: company.name })).toMatchObject([{ id: "namesake" }, { id: person.id }]);
+      const cli = (file: string, ...flags: string[]) => promisify(execFile)(process.execPath, ["--import", __vibeReg,
+        fileURLToPath(new URL("../src/main.vibe", __metaUrl)), "--db", db, "shortlist-contacts", product, file, ...flags]);
+      const stable = w.store.verify();
+      writeFileSync(input, JSON.stringify(selected));
+      await expect(cli(JSON.stringify(selected))).rejects.toMatchObject({ stdout: "", stderr: expect.stringContaining("private.json") });
+      await expect(cli("@" + input, "--out", input + ".out")).rejects.toMatchObject({ stdout: "", stderr: expect.stringContaining("no --out") });
+      const resultText = (await cli("@" + input)).stdout;
+      expect(JSON.parse(resultText)).toEqual(buyers());
+      expect(buyers()).toMatchObject({ buyers: [{ contactId: person.id, step: "fit-review" }], matchCredits: 0, outreachPermission: false });
+      expect(resultText).not.toMatch(/Avery|@|\.example|Orbit Tools|namesake|Founder|reviewer|fingerprint/u);
+      for (const secret of [selected.receipt, choice.id, selected.binding.review]) expect(resultText).not.toContain(secret);
+      for (const change of [{ personIds: [] }, { personIds: [choice.id, choice.id] }, { personIds: Array.from({ length: 26 }, () => choice.id) },
+        { personIds: [choice.id, "unknown"] }, { receipt: "a".repeat(64) }, { campaign: "" }, { channel: "sales" },
+        { binding: { ...selected.binding, review: "wrong" } }, { productId: "elsewhere" }, { reviewer }]) {
+        expect(() => buyers(change)).toThrow("Selection held");
+      }
+      expect(() => shortlistContacts(db, false, product, selected)).toThrow("Cannot mix");
+      expect(() => shortlistContacts(db, true, "elsewhere", { ...selected, productId: "elsewhere" })).toThrow(/save a shortlist/u);
+      expect(w.store.verify()).toEqual(stable);
+      writeFileSync(input, JSON.stringify({ ...selected, personIds: [choice.id, "unknown"] }));
+      await expect(cli("@" + input)).rejects.toMatchObject({ stdout: "", stderr: expect.stringContaining("Selection held") });
+      const contactId = buyers().buyers[0].contactId;
+      const review = (value: object) => run("contact-review", value);
+      const fit = { operation: "fit", id: contactId, adultConfirmed: true, fit: lead.fit,
+        source: { url: page.url, observedOn: batch.matches[0].source.observedOn } };
+      run("attest", { ...requiredOf(review(fit)).required, reviewer, note: "Verified the correct employer and audience." });
+      review({ ...fit, ...previewOf(review(fit)), reviewer });
+      expect(buyers().buyers).toEqual([{ contactId, step: "permission-review" }]);
+      const consent = { id: contactId, adultConfirmed: true, source: page.url, basis: "consent", permission: "Requested a pilot",
+        scope: { channel: selected.channel, campaign: selected.campaign } };
+      review({ ...consent, ...previewOf(review(consent)), reviewer });
+      expect(buyers({ campaign: "other" }).buyers).toEqual([{ contactId, step: "permission-review" }]);
+      expect(buyers().buyers).toEqual([{ contactId, step: "pilot-review" }]);
+      previewBuyer(w, db, input, contactId);
+      await w.research(product, { ...page, html: page.html + "<p>Revised company page.</p>" });
+      expect(() => buyers()).toThrow("Selection held");
+      await save();
+      const refreshed = currentBinding(inspect());
+      expect(() => buyers()).toThrow("Selection held");
+      expect(buyers({ binding: refreshed }).buyers).toEqual([{ contactId, step: "fit-review" }]);
       run("contact", { ...lead, id: "website", profiles: { website: "https://www.orbit.example/" } });
       run("forget", { id: "website" });
       expect(inspect()).toMatchObject({ ready: 0, rows: [{ status: "withheld" }] });
+      expect(() => buyers({ binding: refreshed })).toThrow("Selection held");
       await expect(matchShortlist(w, product, authorized)).rejects.toThrow(/match held/u);
       expect(JSON.stringify(inspect())).not.toMatch(/orbit\.example|Orbit Tools|observedOn|shortlistCapture/u);
       run("pause", { reason: "Stop market work" });
       expect(() => inspect()).toThrow(/paused/u);
       expect(await control.state()).toMatchObject({ searches: 1, matches: 1, credits: 1 });
+    });
+
+    // spec/engine/index.md, "Select imported buyers for one reviewed shortlist employer"
+    // spec/engine/index.md, "A match must keep the selected employer"
+    // spec/engine/index.md, "Save reviewed Apollo matches as research contacts"
+    // spec/engine/index.md, "Outreach needs current evidence and a ready, matched, open opportunity"
+    test.each(["employer", "identity"])("rechecks the imported buyer after a later Apollo %s change",
+      { timeout: 90_000 }, async change => {
+        const context = await employerSetup("product");
+        const { w, api, control, run, db, select, inspect, save, company, advance } = context;
+        await w.research(product, { ...page, url: company.url });
+        const matched = await matchedBatch(context);
+        const saved = await save();
+        const batch = { ...matched, segment: saved.crmSelection.segment };
+        const receipt = apolloImport(w, product, batch).preview;
+        apolloImport(w, product, { ...batch, reviewer, preview: receipt });
+        const [person] = w.tables(product).contacts.list();
+        const input = { productId: product, binding: currentBinding(inspect()), receipt, personIds: [subject],
+          channel: "sales", campaign: "lease" };
+        const review = () => shortlistContacts(db, true, product, input).buyers;
+        const verify = (value: object) => run("contact-review", value);
+        const fit = { operation: "fit", id: person.id, adultConfirmed: true, fit: lead.fit,
+          source: { url: page.url, observedOn: matched.matches[0].source.observedOn } };
+        run("attest", { ...requiredOf(verify(fit)).required, reviewer, note: "Checked the venue buyer." });
+        verify({ ...fit, ...previewOf(verify(fit)), reviewer });
+        const generic = { id: person.id, adultConfirmed: true, source: page.url, basis: "consent",
+          permission: "Requested a quote", scope: { channel: input.channel } };
+        verify({ ...generic, ...previewOf(verify(generic)), reviewer });
+        expect(review()).toEqual([{ contactId: person.id, step: "permission-review" }]);
+        const consent = { ...generic, scope: { ...generic.scope, campaign: input.campaign } };
+        verify({ ...consent, ...previewOf(verify(consent)), reviewer });
+        expect(review()).toEqual([{ contactId: person.id, step: "qualification-review" }]);
+        const fact = (text: string) => ({ source: page.url, fact: text });
+        const details = { motion: "product", buyer: fact("Operations owns venue tours."), need: fact("Tour staff are unavailable on Sundays."),
+          fit: { ...fact("A self-guided walk covers the route."), confirmed: true }, timeline: fact("Pilot this season."),
+          proof: fact("The sample walk covers three stops.") };
+        const deal = { id: "pilot", campaign: input.campaign, contactId: person.id, details, evidence: "Reviewed venue plan." };
+        const sources = S.decodeUnknownSync(S.Struct({ review: S.Struct({ sources: S.Array(reviewSource) }) }));
+        for (const source of sources(run("opportunity", deal)).review.sources) run("attest", { ...source, reviewer, note: deal.evidence });
+        expect(run("opportunity", deal)).toMatchObject({ review: { ready: true } });
+        expect(review()).toEqual([{ contactId: person.id, step: "pilot-review" }]);
+        advance(day);
+        expect(review()).toEqual([{ contactId: person.id, step: "pilot-review" }]);
+        if (change === "employer") {
+          const moved = { ...profile, linkedin_url: person.profiles.linkedin,
+            organization: { name: "Different Employer", primary_domain: "orbit.example" } };
+          await control.armFault({ path: search, status: 200, body: { people: [moved] } });
+          const fresh = await select();
+          expect(() => api.contact(subject)).toThrow("Expired match");
+          expect(review).toThrow("Selection held");
+          await control.armFault({ path: "/api/v1/people/match", status: 200, body: { person: moved } });
+          await api.enrich(fresh);
+          expect(api.contact(subject).company).toBe(moved.organization.name);
+        } else {
+          const other = await select({ person_titles: ["Head of Sales"] });
+          await control.armFault({ path: "/api/v1/people/match", status: 200, body: { person: { ...profile, id: other.id } } });
+          await api.enrich(other);
+          expect(api.contact(subject).profiles.email).toBe(api.contact(other.id).profiles.email);
+        }
+        expect(inspect().ready).toBe(1);
+        const before = w.store.verify();
+        const calls = await control.state();
+        expect(review).toThrow("Selection held");
+        expect(w.store.verify()).toEqual(before);
+        expect(await control.state()).toEqual(calls);
+        expect(w.tables(product).contacts.get(person.id).company).toBe(company.name);
+        expect(w.tables(product).actions.list()).toEqual([]);
+      });
+
+    // spec/engine/index.md, "Select imported buyers for one reviewed shortlist employer"
+    // spec/engine/index.md, "Save reviewed Apollo matches as research contacts"
+    // spec/engine/index.md, "Outreach needs current evidence and a ready, matched, open opportunity"
+    test("holds other employers, withdrawn buyers and conflicting routes while a GPU sale awaits qualification", async () => {
+      const { w, api, run, company, inspect, save, select, control, db } = await employerSetup("gpu");
+      await w.research(product, { ...page, url: company.url });
+      const [seen] = await w.research(product, page);
+      const saved = await save();
+      const binding = currentBinding(inspect());
+      const first = await select(saved.shortlist[0].apolloSearch);
+      await matchShortlist(w, product, { productId: product, binding, selection: first, maximumCredits: 1 });
+      const source = { url: page.url, observedOn: new Date(seen.at).toISOString().slice(0, 10), claim: company.name };
+      const matches = [{ id: first.id, fingerprint: first.fingerprint, source }];
+      for (const [id, name, email, domain] of [
+        ["000000000000000000000082", "Sam Reed", "sam@orbit.example", "orbit.example"],
+        ["000000000000000000000083", "Sam Reed", "sam@rival.example", "rival.example"],
+      ]) {
+        const person = { ...profile, id, name, email, organization: { name: company.name, primary_domain: domain } };
+        await control.armFault({ path: search, status: 200, body: { people: [person] } });
+        const choice = await select({ ...query, q_organization_domains_list: [domain] });
+        await control.armFault({ path: "/api/v1/people/match", status: 200, body: { person } });
+        await api.enrich(choice);
+        const url = "https://" + domain + "/about";
+        if (url !== page.url) await w.research(product, { ...page, url });
+        matches.push({ id, fingerprint: choice.fingerprint, source: { ...source, url } });
+      }
+      const batch = { ...sample, matches, productId: product, segment: saved.crmSelection.segment };
+      const receipt = apolloImport(w, product, batch).preview;
+      expect(apolloImport(w, product, { ...batch, reviewer, preview: receipt }).added).toBe(3);
+      const tables = w.tables(product);
+      const [a, b, rival] = tables.contacts.list();
+      const input = { productId: product, binding, receipt, campaign: "lease", channel: "sales", personIds: [matches[1].id, first.id] };
+      const review = (change: object = {}) => shortlistContacts(db, true, product, { ...input, ...change }).buyers;
+      expect(review()).toEqual([{ contactId: b.id, step: "fit-review" }, { contactId: a.id, step: "fit-review" }]);
+      expect(() => review({ personIds: [first.id, rival.profiles.apollo] })).toThrow("Selection held");
+      expect(() => review({ campaign: "elsewhere" })).toThrow("Selection held");
+      expect(() => review({ channel: "email" })).toThrow("Selection held");
+      const verify = (value: object) => run("contact-review", value);
+      const fit = { operation: "fit", id: a.id, adultConfirmed: true, fit: lead.fit, source: { url: page.url, observedOn: source.observedOn } };
+      run("attest", { ...requiredOf(verify(fit)).required, reviewer, note: "Verified the compute buyer." });
+      verify({ ...fit, ...previewOf(verify(fit)), reviewer });
+      const consent = { id: a.id, adultConfirmed: true, source: page.url, basis: "consent", permission: "Requested a quote",
+        scope: { channel: input.channel, campaign: input.campaign } };
+      verify({ ...consent, ...previewOf(verify(consent)), reviewer });
+      expect(review()[1]).toEqual({ contactId: a.id, step: "qualification-review" });
+      w.run("elsewhere", "contact", { ...lead, profiles: { email: b.profiles.email } });
+      w.run("elsewhere", "stop", { contactId: lead.id, reason: "Do not contact" });
+      expect(() => review()).toThrow("Selection held");
+      expect(review({ personIds: [first.id] })).toEqual([{ contactId: a.id, step: "qualification-review" }]);
+      const changed = { ...consent, profiles: { sales: "new@other.example" } };
+      verify({ ...changed, ...previewOf(verify(changed)), reviewer });
+      expect(() => review({ personIds: [first.id] })).toThrow("Selection held");
+      run("forget", { id: a.id });
+      expect(() => review({ personIds: [first.id] })).toThrow("Selection held");
+      expect(tables.actions.list()).toEqual([]);
+      expect(tables.opportunities.list()).toEqual([]);
     });
 
     // spec/engine/index.md, "Save reviewed Apollo matches as research contacts"

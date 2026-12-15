@@ -1,6 +1,11 @@
 // spec/engine/index.md, "Story: Produce videos"
 // spec/engine/index.md, "Story: Measure acquisition"
 module t {
+  import { execFile } from "node:child_process";
+  import { createRequire } from "node:module";
+  import { fileURLToPath, pathToFileURL } from "node:url";
+  import { promisify } from "node:util";
+  import { videoCompare } from "../src/video-compare.vibe";
   import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
   import { tmpdir } from "node:os";
   import { join } from "node:path";
@@ -13,13 +18,14 @@ module t {
   import { outcomes } from "../src/outcomes.vibe";
   import { socialExamples } from "../src/social-input.vibe";
 
-  export function run() {
+  export function run(url:string) {
     const product = "studio", campaign = "launch", reviewer = "editor@example.com";
     const evidence = "https://private.example/analytics";
 
-    function studio() {
-      const workspace = new Workspace(":memory:");
+    function studio(saved = false) {
       const dir = mkdtempSync(join(tmpdir(), "autogtm-creative-"));
+      const db = saved ? join(dir,"session.sqlite") : ":memory:";
+      const workspace = new Workspace(db);
       onTestFinished(() => {
         workspace.close();
         rmSync(dir, { recursive: true, force: true });
@@ -48,11 +54,11 @@ module t {
         run("asset-review", { id, stage: "VideoQa", qaApproved: true, evidence });
         return asset.digest;
       }
-      function claim(id: string, asset: string, channel = "youtube") {
+      function claim(id: string, asset: string, channel = "youtube", body = "Book a walk") {
         const purchase = channel === "meta-ads" ? { kind: "ad", amountCents: 500 } :
           { kind: channel === "newswire" ? "submit" : "post" };
         run("draft", { id, asset, campaign, channel, accountId: channel, ...purchase, target: "Visitors",
-          body: "Book a walk", source: evidence, rights: "Original footage", review: reviewer });
+          body, source: evidence, rights: "Original footage", review: reviewer });
         const { fingerprint } = tables.actions.get(id);
         run("approve", { id, fingerprint, reviewer });
         workspace.store.transaction(() => reserve(tables, product, id, workspace.now(), fingerprint));
@@ -61,7 +67,7 @@ module t {
       const measure = (actionId: string, counts: object) =>
         run("measure", { actionId, observed: workspace.now(), evidence, ...counts });
       const report = (filter: unknown = {}) => creativeReport(tables, workspace.now(), filter);
-      return { workspace, tables, run, review, claim, confirm, measure, report, dir };
+      return { workspace, tables, run, review, claim, confirm, measure, report, dir, db };
     }
 
     test("keeps an unverified ad out of delivery and preserves corrections, gaps and refunded revenue", () => {
@@ -137,6 +143,92 @@ module t {
       expect(workspace.store.verify()).toEqual(before);
     }
 
+    // spec/engine/index.md, "Compare an explicit set of measured video cuts"
+    test("reopens a private cut selection, explains missing peers and compares exact ratios at one age",async () => {
+      const { workspace, db, tables, run, review, claim, confirm, measure } = studio(true);
+      const plan = { campaign, baseline:"first", variants:["second"], metric:"completion", minBase:100, minAgeHours:1 };
+      const compare = (overrides:object = {}) => videoCompare(tables,workspace.now(),product,{...plan,...overrides});
+      const cli = fileURLToPath(new URL("../src/main.vibe",url));
+      const loader = pathToFileURL(createRequire(url).resolve("vibelang/register")).href;
+      const request = (input:string,...flags:string[]) => promisify(execFile)(process.execPath,
+        ["--import",loader,cli,"--db",db,"video-compare",product,input,...flags],{env:{ NODE_COMPILE_CACHE:db+".cache" }});
+      for (const change of [{variants:[]},{variants:["first"]},{minBase:0},{minAgeHours:-1},{metric:"sales"},{extra:1},
+        {variants:Array.from({length:12},(_,i) => "alt-"+i)}]) expect(() => compare(change)).toThrow();
+      review("sunrise");
+      review("sunset");
+      claim("first","sunrise");
+      confirm("first");
+      claim("second","sunset");
+      expect(compare()).toMatchObject({decision:"hold",leadingId:null,reasons:expect.arrayContaining(["publication","missing-reading"])});
+      confirm("second");
+      measure("first",{views:99,completions:12});
+      measure("second",{views:100,completions:25});
+      expect(compare().reasons.sort()).toEqual(["age","base"]);
+      run("advance",{milliseconds:3600000});
+      measure("first",{views:120,completions:60,shares:4});
+      measure("second",{views:240,completions:120,shares:2});
+      expect(compare()).toMatchObject({decision:"tie",leadingId:null,reasons:[]});
+      expect(compare({metric:"shares-per-view"})).toMatchObject({decision:"compare",leadingId:"first"});
+      const click = {metric:"click-through"};
+      expect(compare(click).reasons).toContain("performance");
+      for (const actionId of ["first","second"]) run("performance",{actionId,observed:workspace.now(),evidence,
+        impressions:10001, clicks:actionId === "first" ? 0 : 1, spentCents:0});
+      expect(compare(click)).toMatchObject({decision:"compare",leadingId:"second",
+        rows:[{sample:{numerator:0,rateBps:0}},{sample:{numerator:1,rateBps:0}}]});
+      expect(compare({variants:["second","missing"]})).toMatchObject({decision:"hold",leadingId:null});
+      expect(compare({campaign:"unrelated"})).toMatchObject({decision:"hold",reasons:["publication"]});
+      run("advance",{milliseconds:3600000});
+      measure("second",{views:250,completions:150});
+      expect(compare().reasons).toContain("window");
+      measure("first",{views:200,completions:112});
+      expect(compare()).toMatchObject({decision:"compare",leadingId:"second",
+        rows:[{id:"first",sample:{ageHours:2,basis:"verification",rateBps:5600}},
+          {id:"second",sample:{ageHours:2,rateBps:6000}}]});
+      const file = db+".json";
+      writeFileSync(file,JSON.stringify(plan),{mode:0o600});
+      const before = workspace.store.verify();
+      const response = await request("@"+file);
+      expect(JSON.parse(response.stdout)).toEqual(compare());
+      expect(response.stdout).not.toMatch(/Book a walk|@|private\.example|Studio youtube|Original footage/u);
+      await expect(request(JSON.stringify(plan))).rejects.toMatchObject({stdout:"",stderr:expect.stringContaining("private.json")});
+      await expect(request("@"+file,"--out",file+".out")).rejects.toMatchObject({stdout:"",stderr:expect.stringContaining("no --out")});
+      expect(workspace.store.verify()).toEqual(before);
+      claim("repeat","sunrise");
+      confirm("repeat");
+      expect(compare({variants:["repeat"]}).reasons).toContain("duplicate-video");
+      run("advance",{milliseconds:1000});
+      measure("first",{views:195});
+      expect(compare()).toMatchObject({decision:"hold",leadingId:null,reasons:["missing-reading"]});
+      run("asset-review",{id:"sunrise",stage:"VideoMeasured",qaApproved:false,evidence});
+      expect(compare().reasons).toContain("approval");
+    });
+
+    // spec/engine/index.md, "Compare an explicit set of measured video cuts"
+    test("holds a different message and separates an edit from an unchanged control",() => {
+      const {workspace, tables, run, review, claim, confirm, measure} = studio();
+      review("sunrise");
+      review("sunset");
+      const compare = (id:string) => videoCompare(tables,workspace.now(),product,{campaign,baseline:"first",
+        variants:[id],metric:"completion",minBase:1,minAgeHours:0});
+      const copy = (id:string) => {confirm(id);measure(id,{views:100,completions:id === "first" ? 40 : 50});};
+      claim("first","sunrise");
+      copy("first");
+      claim("other","sunset","youtube","Try the walking tour");
+      copy("other");
+      expect(compare("other").reasons).toContain("copy");
+      claim("same","sunset");
+      copy("same");
+      expect(compare("same").decision).toBe("compare");
+      run("draft",{id:"revision",channel:"youtube",kind:"edit",accountId:"youtube",campaign,target:"same",
+        body:"New booking link",source:evidence,review:reviewer,rights:"Original footage"});
+      const {fingerprint} = tables.actions.get("revision");
+      run("approve",{id:"revision",fingerprint,reviewer});
+      workspace.store.transaction(() => reserve(tables,product,"revision",workspace.now(),fingerprint));
+      expect(compare("same")).toMatchObject({decision:"hold",reasons:["edited"],leadingId:null});
+      confirm("revision");
+      expect(compare("same").reasons).toContain("edited");
+    });
+
     // spec/engine/index.md, "Review first-party outcomes against confirmed delivery"
     test("pools copies by digest within a channel and compares only complete, matched cohorts", () => {
       const session = studio();
@@ -184,4 +276,4 @@ module t {
   }
 }
 import { run } from t;
-run();
+run(import.meta.url);
