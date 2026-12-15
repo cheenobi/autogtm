@@ -1,7 +1,7 @@
 // spec/engine/index.md, "Story: Publish social posts"
 module t {
   import { createHash } from "node:crypto";
-  import { createServer } from "node:http";
+  import { startThreadsProbe } from "../../../emulators/.shared/emulators/gtm/fixtures/provider-http.ts";
   import { Schema as S } from "effect";
   import { expect, it, onTestFinished } from "vitest";
   import { reserve } from "../src/dispatch.vibe";
@@ -197,40 +197,16 @@ module t {
     });
 
     it("stops at a redirected, misdirected, oversized or contradictory create response and redacts the failure", async () => {
-      const calls: string[] = [];
-      let mode = "";
-      const server = createServer((req, res) => {
-        req.resume();
-        calls.push((req.method ?? "") + " " + (req.url ?? ""));
-        if (req.headers.authorization !== headers.authorization) {
-          res.writeHead(401);
-          res.end();
-          return;
-        }
-        res.setHeader("content-type", "application/json");
-        if (req.url === "/v1.0/me?fields=id") return res.end(JSON.stringify({ id: accountId }));
-        if (mode === "redirect") res.writeHead(307, { location: "/private-value" });
-        if (mode === "misdirected") res.writeHead(421);
-        if (mode === "oversize") res.write(" ".repeat(262144));
-        res.end(JSON.stringify(mode === "conflict" ? { id: "12", error: { message: "private-value" } } : { id: "12" }));
-      });
-      await new Promise<void>((resolve, reject) => {
-        server.once("error", reject);
-        server.listen(0, "127.0.0.1", resolve);
-      });
-      onTestFinished(() => new Promise<void>(resolve => {
-        server.close(() => resolve());
-        server.closeAllConnections();
-      }));
-      const address = server.address();
-      if (!address || typeof address === "string") throw new Error("Missing test address");
-      const local = { origin: "http://127.0.0.1:" + address.port };
-      for (mode of ["redirect", "misdirected", "oversize", "conflict"]) {
-        calls.length = 0;
+      const local = await startThreadsProbe();
+      onTestFinished(local.close);
+      for (const mode of ["redirect", "misdirected", "oversize", "conflict"] as const) {
+        local.select(mode);
         const outcome = await publishThreads(threadsExample, local);
         expect(outcome.state).toBe("uncertain");
         expect(outcome.receipt).toBeUndefined();
         expect(JSON.stringify(outcome)).not.toContain("private-value");
+        expect(local.attempts).toBe(2);
+        const calls = local.requests.map(({ verb, url }) => verb + " " + url);
         expect(calls).toEqual(["GET /v1.0/me?fields=id", "POST /v1.0/" + accountId + "/threads"]);
       }
     });

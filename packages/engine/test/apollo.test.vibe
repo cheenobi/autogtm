@@ -1,6 +1,5 @@
 module t {
-  import { once } from "node:events";
-  import { createServer, type IncomingHttpHeaders } from "node:http";
+  import { startApolloProbe } from "../../../emulators/.shared/emulators/gtm/fixtures/provider-http.ts";
   import { createEmulatorControlClient } from "vibestack/emulate";
   import { expect, it, onTestFinished, vi } from "vitest";
   import { apolloApiKey } from "../../../emulators/.shared/emulators/gtm/api/apollo-query.ts";
@@ -126,22 +125,8 @@ module t {
     const configured = "FictionalConfiguredCredential";
     vi.stubEnv("APOLLO_API_KEY", configured);
     onTestFinished(() => { vi.unstubAllEnvs(); });
-    const requests: { verb: string; url: string; size: number; headers: IncomingHttpHeaders }[] = [];
-    const server = createServer((req, res) => {
-      let size = 0;
-      req.on("data", (chunk: Buffer) => { size += chunk.length; });
-      req.on("end", () => {
-        requests.push({ verb: req.method ?? "", url: req.url ?? "", size, headers: req.headers });
-        res.writeHead(200, { "content-type": "application/json" });
-        res.end(JSON.stringify(req.url?.startsWith(search + "?") ? { people: [person] } : { person }));
-      });
-    });
-    server.listen(0, "127.0.0.1");
-    await once(server, "listening");
+    const local = await startApolloProbe();
     try {
-      const address = server.address();
-      if (!address || typeof address === "string") throw new Error("Expected test port");
-      const local = { origin: "http://127.0.0.1:" + String(address.port) };
       const criteria = {
         q_keywords: "C++ & R&D", per_page: 2, page: 3, person_titles: ["Head of Sales", "Founder"],
         person_seniorities: ["founder", "head"], organization_locations: ["San Francisco", "Montréal"],
@@ -149,6 +134,7 @@ module t {
       };
       const selected = await apolloSearch(criteria, local);
       await apolloEnrich(selected[0].id, local);
+      const requests = local.requests;
       expect(requests.map(row => [row.verb, row.size])).toEqual([["POST", 0], ["POST", 0]]);
       const [first, second] = requests.map(row => new URL(row.url, local.origin));
       expect(first.pathname).toBe(search);
@@ -167,13 +153,14 @@ module t {
       ]);
       for (const value of [person.email, person.name]) expect(decodeURIComponent(second.search)).not.toContain(value);
       await apolloSearch(query, local);
-      const defaults = new URL(requests[2].url, local.origin);
-      expect(requests[2]).toMatchObject({ verb: "POST", size: 0 });
+      expect(local.attempts).toBe(3);
+      const defaults = new URL(local.requests[2].url, local.origin);
+      expect(local.requests[2]).toMatchObject({ verb: "POST", size: 0 });
       expect(defaults.pathname).toBe(search);
       expect([...defaults.searchParams]).toEqual([
         ["person_titles[]", "Founder"], ["q_organization_domains_list[]", "orbit.example"], ["page", "1"], ["per_page", "25"],
       ]);
-      for (const { headers } of requests) {
+      for (const { headers } of local.requests) {
         expect(headers["content-type"]).toBe("application/json");
         expect(headers["content-length"]).toBe("0");
         expect(headers["cache-control"]).toBe("no-cache");
@@ -182,8 +169,7 @@ module t {
         expect(Object.keys(headers)).not.toContain("authorization");
       }
     } finally {
-      server.close();
-      await once(server, "close");
+      await local.close();
     }
   });
 
@@ -309,24 +295,17 @@ module t {
 
   // spec/engine/index.md, "Story: Enrich a contact"
   it("rejects malformed, oversized and non-JSON responses without exposing their contents", async () => {
-    const replies = ["{private", JSON.stringify({ person, padding: "a".repeat(2 * 1024 * 1024) })];
-    const server = createServer((req, res) => {
-      req.resume();
-      res.setHeader("content-type", replies.length ? "application/json" : "text/html");
-      res.end(replies.shift() ?? "private");
-    });
-    server.listen(0, "127.0.0.1");
-    await once(server, "listening");
+    const local = await startApolloProbe();
     try {
-      const address = server.address();
-      if (!address || typeof address === "string") throw new Error("Expected test port");
-      const local = { origin: "http://127.0.0.1:" + String(address.port) };
-      await expect(apolloEnrich(id, local)).rejects.toThrow(new Error("Invalid or incomplete Apollo response."));
-      await expect(apolloEnrich(id, local)).rejects.toThrow(new Error("Invalid or incomplete Apollo response."));
-      await expect(apolloEnrich(id, local)).rejects.toThrow(new Error("Expected Apollo JSON."));
+      for (const variant of ["malformed", "oversize", "html"] as const) {
+        local.select(variant);
+        const reason = variant === "html" ? "Expected Apollo JSON." : "Invalid or incomplete Apollo response.";
+        await expect(apolloEnrich(id, local)).rejects.toThrow(new Error(reason));
+        expect(local.attempts).toBe(1);
+        expect(local.requests).toHaveLength(1);
+      }
     } finally {
-      server.close();
-      await once(server, "close");
+      await local.close();
     }
   });
 
