@@ -1,11 +1,11 @@
 // spec/engine/index.md, "Story: Publish social posts"
 // spec/engine/index.md, "A publication recovers only on an exact provider readback"
+import "./shared.mjs";
 import { startMastodonReplay } from "./.shared/emulators/gtm/api/mastodon-replay.ts";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { publicJSON, checkDecoder, checkEmulator } from "./public-status.mjs";
 
-const { socialMetrics } = await import("../packages/engine/src/social.vibe");
 const accountId = "13179";
 const receipt = "117762358651459689";
 const status = "/api/v1/statuses/" + receipt;
@@ -39,37 +39,16 @@ function replay() {
   return sample;
 }
 
-async function checkSharedReplay(post) {
-  const identity = "/api/v1/accounts/verify_credentials";
-  const service = await startMastodonReplay(post);
-  try {
-    assert.deepEqual(await socialMetrics(lookup, service), {
-      views: null, likes: post.favourites_count, comments: post.replies_count, shares: post.reblogs_count,
-    });
-    assert.deepEqual(service.routes, [identity, status]);
-    for (const scenario of ["owner", "receipt", "count"]) {
-      service.select(scenario);
-      await assert.rejects(socialMetrics(lookup, service), { message: "No verified metrics for this social account and receipt." });
-      assert.deepEqual(service.routes, [identity, status]);
-    }
-  } finally {
-    await service.close();
-  }
-}
-
 async function verify(post) {
   return checkDecoder({
-    lookup, identity: "/api/v1/accounts/verify_credentials", profile: { id: accountId }, status,
+    lookup, service: await startMastodonReplay(post), identity: "/api/v1/accounts/verify_credentials", status,
     accepts: {
-      exactMetrics: [post, { views: null, likes: post.favourites_count, comments: post.replies_count, shares: post.reblogs_count }],
-      zeroCounters: [{ ...post, favourites_count: 0, replies_count: 0, reblogs_count: 0 }, { views: null, likes: 0, comments: 0, shares: 0 }],
+      exactMetrics: ["exact", { views: null, likes: post.favourites_count, comments: post.replies_count, shares: post.reblogs_count }],
+      zeroCounters: ["zero", { views: null, likes: 0, comments: 0, shares: 0 }],
     },
     rejects: {
-      rejectedOtherOwner: { ...post, account: { id: "13178" } },
-      rejectedOtherPost: { ...post, id: "117762358651459688" },
-      rejectedNegative: { ...post, replies_count: -1 },
-      rejectedMissing: { ...post, favourites_count: undefined },
-      rejectedText: { ...post, favourites_count: "843" },
+      rejectedOtherOwner: "owner", rejectedOtherPost: "receipt", rejectedNegative: "count",
+      rejectedMissing: "missing", rejectedText: "text",
     },
   });
 }
@@ -81,7 +60,6 @@ let stage = live ? "anonymous public read" : "pinned receipt";
 try {
   const sample = live ? await capture() : replay();
   stage = "status decoder and binding";
-  await checkSharedReplay(sample.projection);
   const checks = await verify(sample.projection);
   stage = "synthetic emulator";
   await checkEmulator("mastodon", "987");

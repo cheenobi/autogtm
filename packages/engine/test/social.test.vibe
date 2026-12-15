@@ -1,15 +1,14 @@
 // spec/engine/index.md, "Story: Publish social posts"
 module t {
   import { execFile } from "node:child_process";
-  import { createServer, type RequestListener } from "node:http";
   import { createRequire } from "node:module";
   import { fileURLToPath, pathToFileURL } from "node:url";
   import { promisify } from "node:util";
   import { loadManifest } from "vibestack/emulate";
   import { expect, it } from "vitest";
   import {
-    instagramAccount, instagramContainer, instagramProcessing, tiktokCreator, xPost, xUser, youtubeChannels,
-  } from "../../../emulators/.shared/emulators/gtm/fixtures/provider-responses.ts";
+    startContainerProbe, startUploadProbe, startXMetricsProbe, startXPostProbe,
+  } from "../../../emulators/.shared/emulators/gtm/fixtures/provider-http.ts";
   import { publishSocial, socialExamples, socialMetrics, startSocialEmulator } from "../src/social.vibe";
 
   export function run(__metaUrl: string) {
@@ -142,50 +141,22 @@ module t {
       }
     });
 
-    async function serve(listener: RequestListener) {
-      const server = createServer(listener);
-      await new Promise<void>((resolve, reject) => {
-        server.once("error", reject);
-        server.listen(0, "127.0.0.1", resolve);
-      });
-      const address = server.address();
-      if (!address || typeof address === "string") throw new Error("Missing test origin");
-      const close = () => new Promise<void>(resolve => {
-        server.close(() => resolve());
-        server.closeAllConnections();
-      });
-      return { origin: "http://127.0.0.1:" + address.port, close };
-    }
-
     // spec/engine/index.md, "Story: Publish social posts"
     it("does not repeat uncertain posts or follow redirects and suppresses provider response details", async () => {
-      let status = 201;
-      let body = "";
-      const requests: string[] = [];
-      const service = await serve((req, res) => {
-        requests.push(req.method + " " + req.url + " " + req.headers.authorization);
-        res.setHeader("content-type", "application/json");
-        if (req.url === "/2/users/me") return res.end(JSON.stringify({ data: xUser }));
-        if (status === 0) return res.destroy();
-        if (status === 307) res.setHeader("location", "/unapproved");
-        res.writeHead(status);
-        return res.end(body);
-      });
+      const service = await startXPostProbe();
       try {
-        for (const [code, data, state] of [
-          [0, "", "uncertain"], [307, "", "uncertain"], [401, "", "takeover"], [403, "", "takeover"],
-          [429, "", "rejected"], [422, "", "rejected"], [408, "", "uncertain"], [503, "", "uncertain"],
-          [201, "partial", "uncertain"], [201, JSON.stringify({ data: { id: "123" }, errors: ["private"] }), "uncertain"],
-          [201, JSON.stringify({ data: { id: "private" } }), "uncertain"],
-          [201, JSON.stringify({ data: { id: "123" }, extra: "x".repeat(262144) }), "uncertain"],
+        for (const [variant, state] of [
+          ["disconnect", "uncertain"], ["redirect", "uncertain"], ["unauthorized", "takeover"], ["forbidden", "takeover"],
+          ["limited", "rejected"], ["invalid", "rejected"], ["timeout", "uncertain"], ["unavailable", "uncertain"],
+          ["partial", "uncertain"], ["conflict", "uncertain"], ["malformedId", "uncertain"], ["oversize", "uncertain"],
         ] as const) {
-          status = code;
-          body = data || "private";
-          requests.length = 0;
+          service.select(variant);
           const outcome = await publishSocial(socialExamples.x, service);
           expect(outcome.state).toBe(state);
           expect(outcome.receipt).toBeUndefined();
           expect(outcome.text).not.toContain("private");
+          expect(service.attempts).toBe(2);
+          const requests = service.requests.map(({ verb, url, headers }) => verb + " " + url + " " + headers.authorization);
           expect(requests).toEqual(["GET /2/users/me Bearer rehearsal-x", "POST /2/tweets Bearer rehearsal-x"]);
         }
       } finally {
@@ -195,60 +166,34 @@ module t {
 
     // spec/engine/index.md, "Story: Publish social posts"
     it("blocks upload credentials and bytes from crossing loopback origins, including through redirects", async () => {
-      let escaped = 0;
-      const other = await serve((_, res) => {
-        escaped++;
-        res.end();
-      });
-      let destination = other.origin;
-      const calls: string[] = [];
-      const service = await serve((req, res) => {
-        calls.push(req.method + " " + req.url?.split("?")[0]);
-        res.setHeader("content-type", "application/json");
-        if (req.method === "PUT") {
-          res.writeHead(307, { location: other.origin + "/redirect" });
-          return res.end();
-        }
-        if (req.url?.startsWith("/youtube/v3/channels")) return res.end(JSON.stringify(youtubeChannels));
-        if (req.url?.startsWith("/upload/youtube/")) {
-          res.setHeader("location", destination + "/upload/youtube/v3/videos?uploadType=resumable&upload_id=secret-part");
-          return res.end();
-        }
-        const data = req.url?.startsWith("/v2/user/") ? tiktokCreator :
-          { upload_url: destination + "/video/?upload_id=555&upload_token=secret-part", publish_id: "v_inbox_file~v2.555" };
-        return res.end(JSON.stringify({ data, error: { code: "ok" } }));
-      });
+      const service = await startUploadProbe();
       try {
         for (const input of [socialExamples.youtube, socialExamples.tiktok]) {
-          for (const target of [other.origin, service.origin + "/wrong", service.origin.replace("http://", "http://user@"), service.origin]) {
-            destination = target;
-            calls.length = 0;
+          for (const variant of ["crossOrigin", "wrongPath", "credentials", "redirect"] as const) {
+            service.select(variant);
             const result = await publishSocial(input, service);
-            expect(result.state).toBe(target === service.origin ? "uncertain" : "takeover");
+            expect(result.state).toBe(variant === "redirect" ? "uncertain" : "takeover");
             expect(JSON.stringify(result)).not.toContain("secret-part");
-            expect(calls.filter(request => request.startsWith("PUT"))).toHaveLength(target === service.origin ? 1 : 0);
+            expect(service.attempts).toBe(variant === "redirect" ? 3 : 2);
+            const uploads = service.requests.filter(request => request.verb === "PUT");
+            expect(uploads).toHaveLength(variant === "redirect" ? 1 : 0);
+            expect(service.escaped).toBe(0);
           }
         }
-        expect(escaped).toBe(0);
       } finally {
-        await Promise.all([service.close(), other.close()]);
+        await service.close();
       }
     });
 
     // spec/engine/index.md, "Story: Publish social posts"
     it("keeps an Instagram container distinct from media and never publishes before ready", async () => {
-      const requests: string[] = [];
-      const service = await serve((req, res) => {
-        requests.push(req.method + " " + req.url);
-        res.setHeader("content-type", "application/json");
-        if (req.url?.includes("/me?")) return res.end(JSON.stringify(instagramAccount));
-        if (req.method === "POST") return res.end(JSON.stringify(instagramContainer));
-        return res.end(JSON.stringify(instagramProcessing));
-      });
+      const service = await startContainerProbe();
       try {
         const result = await publishSocial(socialExamples.instagram, service);
         expect(result).toMatchObject({ state: "takeover", receipt: "container:100" });
         await expect(socialMetrics({ channel: "instagram", accountId: "103", receipt: result.receipt }, service)).rejects.toThrow();
+        expect(service.attempts).toBe(3);
+        const requests = service.requests.map(({ verb, url }) => verb + " " + url);
         expect(requests).toEqual(["GET /v27.0/me?fields=instagram_business_account", "POST /v27.0/103/media", "GET /v27.0/100?fields=status_code"]);
       } finally {
         await service.close();
@@ -296,26 +241,18 @@ module t {
 
     // spec/engine/index.md, "Story: Publish social posts"
     it("rejects invalid metrics, wrong authors and mismatched post IDs without exposing response data", async () => {
-      const valid = xPost;
-      let data: unknown = valid;
-      let path: string | undefined;
-      const service = await serve((req, res) => {
-        path = req.url;
-        res.setHeader("content-type", "application/json");
-        res.end(JSON.stringify({ data: req.url === "/2/users/me" ? xUser : data }));
-      });
+      const service = await startXMetricsProbe();
       try {
         const lookup = { channel: "x", accountId: "101", receipt: "123" };
         expect(await socialMetrics(lookup, service)).toEqual({ likes: 1, comments: 2, shares: 3, views: null });
-        expect(path).toBe("/2/tweets/123?tweet.fields=attachments,author_id,public_metrics");
-        for (data of [{ ...valid, id: "456" }, { ...valid, author_id: "102" }, { id: "123" },
-          { ...valid, attachments: { media_keys: ["13_123"] } }, { ...valid, attachments: null },
-          ...[-1, 0.5, Number.MAX_SAFE_INTEGER + 1, "sensitive"].map(like_count => ({
-            ...valid, public_metrics: { ...valid.public_metrics, like_count },
-          }))]) {
+        expect(service.requests.at(-1)?.url).toBe("/2/tweets/123?tweet.fields=attachments,author_id,public_metrics");
+        for (const variant of ["otherPost", "otherAuthor", "missing", "video", "nullMedia",
+          "negative", "fraction", "overflow", "text"] as const) {
+          service.select(variant);
           await expect(socialMetrics(lookup, service)).rejects.toThrow(
             /^No verified metrics for this social account and receipt\. For X videos, use the reviewed media receipt\.$/,
           );
+          expect(service.attempts).toBe(2);
         }
       } finally {
         await service.close();

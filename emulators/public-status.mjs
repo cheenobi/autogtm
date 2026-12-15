@@ -2,8 +2,6 @@
 // spec/engine/index.md, "A publication recovers only on an exact provider readback"
 import "./shared.mjs";
 import assert from "node:assert/strict";
-import { once } from "node:events";
-import { createServer } from "node:http";
 import { get } from "node:https";
 import "vibelang/register";
 
@@ -41,38 +39,26 @@ export async function publicJSON(endpoint) {
   }
 }
 
-export async function checkDecoder({ lookup, identity, profile, status, accepts, rejects }) {
-  const routes = [];
-  let body;
-  const server = createServer((req, res) => {
-    routes.push(req.url);
-    if (req.method !== "GET" || req.headers.authorization !== "Bearer rehearsal-" + lookup.channel ||
-        ![identity, status].includes(req.url)) return res.writeHead(404).end();
-    res.writeHead(200, { "content-type": "application/json" });
-    res.end(JSON.stringify(req.url === identity ? profile : body));
-  });
-  server.listen(0, "127.0.0.1");
-  await once(server, "listening");
+export async function checkDecoder({ lookup, service, identity, status, accepts, rejects }) {
   try {
-    const service = { origin: "http://127.0.0.1:" + server.address().port };
     const verified = {};
-    for (const [name, [payload, metrics]] of Object.entries(accepts)) {
-      routes.length = 0;
-      body = payload;
+    for (const [name, [scenario, metrics]] of Object.entries(accepts)) {
+      service.select(scenario);
       try {
         assert.deepEqual(await socialMetrics(lookup, service), metrics);
-        assert.deepEqual(routes, [identity, status]);
+        assert.deepEqual(service.routes, [identity, status]);
+        assert.equal(service.attempts, 2);
       } catch {
         throw new Error("Unexpected result for " + name);
       }
       verified[name] = true;
     }
-    for (const [name, payload] of Object.entries(rejects)) {
-      routes.length = 0;
-      body = payload;
+    for (const [name, scenario] of Object.entries(rejects)) {
+      service.select(scenario);
       try {
         await assert.rejects(socialMetrics(lookup, service), { message: "No verified metrics for this social account and receipt." });
-        assert.deepEqual(routes, [identity, status]);
+        assert.deepEqual(service.routes, [identity, status]);
+        assert.equal(service.attempts, 2);
       } catch {
         throw new Error("Unexpected result for " + name);
       }
@@ -80,7 +66,7 @@ export async function checkDecoder({ lookup, identity, profile, status, accepts,
     }
     return verified;
   } finally {
-    await new Promise(resolve => server.close(resolve));
+    await service.close();
   }
 }
 

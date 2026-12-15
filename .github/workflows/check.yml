@@ -43,6 +43,19 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
+      - name: Check that site and provider listeners live in Vibestack Emulators
+        run: |
+          if git grep -nE '(^|[^[:alnum:]_])(createServer|createSecureServer|new (http\.|https\.)?Server|Bun\.serve|Deno\.serve)[[:space:]]*\(|\.listen[[:space:]]*\(' -- \
+            'emulators/*.*js' 'emulators/*.ts' 'packages/engine/src/*.vibe' 'packages/engine/test/*.vibe' 'packages/engine/*.ts' 'packages/engine/*.*js' \
+            ':(exclude)emulators/contract-check.mjs' ':(exclude)emulators/traffic.mjs' \
+            ':(exclude)packages/engine/src/analytics-http.vibe' ':(exclude)packages/engine/src/assistant-http.vibe' \
+            ':(exclude)packages/engine/test/browser.test.vibe' ':(exclude)packages/engine/test/dashboard.test.vibe'
+          then
+            echo 'Move provider fixtures to lalalune/vibestack-emulators. Review any new AutoGTM-owned listener separately.'
+            exit 1
+          else
+            test "$?" = 1
+          fi
       - uses: pnpm/action-setup@v6
       - uses: actions/setup-node@v7
         with:

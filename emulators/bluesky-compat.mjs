@@ -1,5 +1,7 @@
 // spec/engine/index.md, "Story: Publish social posts"
 // spec/engine/index.md, "A publication recovers only on an exact provider readback"
+import "./shared.mjs";
+import { startBlueskyReplay } from "./.shared/emulators/gtm/api/bluesky-replay.ts";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { publicJSON, checkDecoder, checkEmulator } from "./public-status.mjs";
@@ -29,7 +31,7 @@ function measure(data, observedAt) {
 }
 
 function replay() {
-  const raw = readFileSync(new URL("./bluesky-receipt.json", import.meta.url), "utf8");
+  const raw = readFileSync(new URL("./.shared/emulators/gtm/fixtures/bluesky-receipt.json", import.meta.url), "utf8");
   const saved = JSON.parse(raw);
   const sample = measure(saved.projection, saved.observedAt);
   assert.equal(raw, JSON.stringify(sample) + "\n");
@@ -38,24 +40,17 @@ function replay() {
 
 async function verify(sample) {
   const [post] = sample.projection.posts;
-  const binding = { uri: receipt, author: post.author };
-  const payload = row => ({ posts: [row] });
   return checkDecoder({
-    lookup, identity: "/xrpc/com.atproto.server.getSession", profile: { did: accountId, handle: "bsky.app" }, status,
+    lookup, service: await startBlueskyReplay(sample.projection), identity: "/xrpc/com.atproto.server.getSession", status,
     accepts: {
-      exactMetrics: [sample.projection, { views: null, likes: post.likeCount ?? null, comments: post.replyCount ?? null, shares: post.repostCount ?? null }],
-      missingCountersAreNull: [payload({ ...binding, replyCount: 0 }), { views: null, comments: 0, likes: null, shares: null }],
-      zeroLikes: [payload({ ...binding, likeCount: 0 }), { views: null, comments: null, likes: 0, shares: null }],
-      zeroReposts: [payload({ ...binding, repostCount: 0 }), { views: null, comments: null, likes: null, shares: 0 }],
+      exactMetrics: ["exact", { views: null, likes: post.likeCount ?? null, comments: post.replyCount ?? null, shares: post.repostCount ?? null }],
+      missingCountersAreNull: ["reply", { views: null, comments: 0, likes: null, shares: null }],
+      zeroLikes: ["like", { views: null, comments: null, likes: 0, shares: null }],
+      zeroReposts: ["repost", { views: null, comments: null, likes: null, shares: 0 }],
     },
     rejects: {
-      rejectedOtherOwner: payload({ ...post, author: { did: other } }),
-      rejectedOtherPost: payload({ ...post, uri: receipt.slice(0, -1) + "w" }),
-      rejectedNegative: payload({ ...post, repostCount: -1 }),
-      rejectedText: payload({ ...post, likeCount: "843" }),
-      rejectedNoCounts: payload(binding),
-      rejectedMissingPost: { posts: [] },
-      rejectedAmbiguousPost: { posts: [post, post] },
+      rejectedOtherOwner: "owner", rejectedOtherPost: "receipt", rejectedNegative: "count", rejectedText: "text",
+      rejectedNoCounts: "missing", rejectedMissingPost: "empty", rejectedAmbiguousPost: "ambiguous",
     },
   });
 }

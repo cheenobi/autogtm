@@ -1,8 +1,5 @@
 module t {
-  import { type EventEmitter, once } from "node:events";
-  import { createServer, get } from "node:http";
-  import { duplexPair } from "node:stream";
-  import { json } from "node:stream/consumers";
+  import { startFeedProbe } from "../../../emulators/.shared/emulators/gtm/fixtures/provider-http.ts";
   import { expect, test } from "vitest";
   import { importJobs, inspectOpportunity, jobFeedExamples, motionExamples } from "../src/vertical.vibe";
 
@@ -18,37 +15,13 @@ module t {
     return gaps.map(item => item.key);
   }
 
-  function localRequest(server: EventEmitter, path: string) {
-    const [client, service] = duplexPair();
-    server.emit("connection", service);
-    return new Promise<unknown>((resolve, reject) => {
-      get({ host: "127.0.0.1", path, createConnection: () => client }, response => {
-        resolve(json(response));
-      }).on("error", reject);
-    });
-  }
-
   export function register() {
     // spec/engine/index.md, "Story: Qualify a deal"
     test("normalizes public board JSON over local HTTP into evidence a job seeker or agency can review", async () => {
-      const feeds = new Map<string, unknown>(Object.entries(jobFeedExamples));
-      const server = createServer((request, response) => {
-        const feed = feeds.get(request.url?.slice(1) ?? "");
-        response.writeHead(feed ? 200 : 404, { "Content-Type": "application/json" });
-        response.end(JSON.stringify(feed));
-      });
-      server.listen(0, "127.0.0.1");
+      const service = await startFeedProbe();
       try {
-        await once(server, "listening");
-      } catch (error) {
-        if (!(error instanceof Error && "code" in error && error.code === "EPERM")) throw error;
-      }
-      try {
-        const address = server.address();
         async function load(name: string) {
-          if (!address) return localRequest(server, "/" + name);
-          if (typeof address === "string") throw new Error("Expected a loopback port");
-          const response = await fetch("http://127.0.0.1:" + address.port + "/" + name);
+          const response = await fetch(service.origin + "/" + name, { redirect: "error" });
           expect(response.ok).toBe(true);
           const data: unknown = await response.json();
           return data;
@@ -81,7 +54,7 @@ module t {
         });
         expect(release.evidence.fact).toContain("Coordinate release reviews.");
       } finally {
-        if (server.listening) await server[Symbol.asyncDispose]();
+        await service.close();
       }
     });
 

@@ -1,8 +1,7 @@
 // spec/engine/index.md, "Story: Find open roles"
 module t {
-  import { once } from "node:events";
   import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-  import { createServer, get } from "node:http";
+  import { startBoardScanProbe } from "../../../emulators/.shared/emulators/gtm/api/boards-emulator.ts";
   import { tmpdir } from "node:os";
   import { join } from "node:path";
   import { Schema as S } from "effect";
@@ -454,8 +453,7 @@ module t {
       const peer = new Workspace(join(dir, "simulation.sqlite"));
       const paths: string[] = [];
       let stopAt = 0;
-      const gateway = createServer((incoming, outgoing) => {
-        const path = incoming.url ?? "/";
+      const gateway = await startBoardScanProbe(path => {
         paths.push(path);
         if (paths.length === stopAt) {
           if (stopAt === 1 || stopAt === 3) {
@@ -466,21 +464,10 @@ module t {
             peer.run("job", "unlock", { reviewer: "Owner", reason: "Permit a new scan" });
           }
         }
-        if (stopAt === 3 && paths.length === stopAt) {
-          outgoing.writeHead(503).end();
-          return;
-        }
-        get(server.origin + path, response => {
-          outgoing.writeHead(response.statusCode ?? 502, { "content-type": "application/json" });
-          response.pipe(outgoing);
-        }).once("error", () => outgoing.destroy());
+        return stopAt !== 3 || paths.length !== stopAt;
       });
       try {
-        gateway.listen(0, "127.0.0.1");
-        await once(gateway, "listening");
-        const address = gateway.address();
-        if (!address || typeof address === "string") throw new Error("Missing loopback address");
-        process.env.BOARDS_BASE_URL = "http://127.0.0.1:" + address.port;
+        process.env.BOARDS_BASE_URL = gateway.origin;
         const expected = ["/v1/boards/example/jobs?content=true",
           ...[0, 50, 53].map(offset => "/v0/postings/paged?mode=json&skip=" + offset + "&limit=50"),
           "/posting-api/job-board/example"];
@@ -500,7 +487,7 @@ module t {
       } finally {
         process.env.BOARDS_BASE_URL = server.origin;
         peer.close();
-        await new Promise<void>(resolve => gateway.close(() => resolve()));
+        await gateway.close();
       }
     }, 60_000);
 
