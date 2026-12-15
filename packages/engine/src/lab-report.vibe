@@ -1,36 +1,37 @@
 // spec/engine/index.md, "Story: Rehearse the plan offline"
+// spec/engine/index.md, "An evidence view narrows what it shows and keeps each response once"
 module impl {
   import { createHash } from "node:crypto";
-  import { badge as glyph, bar, brand, count, counter, escape as html, hint as info, icon, money, pill, plural, prototype, split, stat, type Icon } from "./html-kit.vibe";
-  import { actions, labStory } from "./lab-catalog.vibe";
+  import { badge, bar, brand, count, counter, escape, hint, icon, label, missing, money, pill, prototype, split, type Icon } from "./html-kit.vibe";
+  import { actions, inlineModel, labStory } from "./lab-catalog.vibe";
   import { coverage, traces } from "./lab-coverage.vibe";
   import { requireThat } from "./ledger.vibe";
 
   const template = prototype("coverage").html;
   const script = template.match(/<script>([\s\S]*?)<\/script>/)?.[1];
   requireThat(script, "Missing coverage filter");
+  requireThat(inlineModel(template) === template, "prototype/coverage.html has a stale model. Run pnpm prototypes");
   export const reportScript = "sha256-" + createHash("sha256").update(script).digest("base64");
-  const binding = `data-story="${html(labStory)}"`;
+  const binding = (action: string) => `data-story="${escape(labStory)}" data-quint="${action}"`;
   const pills = (items: readonly string[], tone = "") => `<div class="row">${items.map(item => pill(item, tone)).join("")}</div>`;
-  const words = (key: string) => key.charAt(0).toUpperCase() + key.slice(1).replaceAll("-", " ");
-  const outputs = (keys: readonly string[]) => pills(keys.map(words));
+  const outputs = (keys: readonly string[]) => pills(keys.map(label));
   const measures = (keys: readonly string[], metrics: Readonly<Record<string, string>>) =>
-    `<div class="row">${keys.map(key => pill(words(key), "", metrics[key])).join("")}</div>`;
-  const mark = (name: string, title: string, body: string, className = "") =>
-    `<span${className ? ` class="${className}"` : ""} role="img" aria-label="${html(name)}" title="${html(title)}">${body}</span>`;
-  const badge = (name: string, symbol: Icon, tone = "") => glyph(symbol, name, "n on" + (tone ? " " + tone : ""));
-  const percentage = (rate: number | null) => rate === null ? "unknown" : (rate * 100).toFixed(1) + "%";
+    `<div class="row">${keys.map(key => pill(label(key), "", metrics[key])).join("")}</div>`;
+  const tag = (tone: string) => "n on" + (tone ? " " + tone : "");
+  const figure = (symbol: Icon, value: string, noun: string, tone = "", detail = "") =>
+    `<span class="${tag(tone)}" role="img" aria-label="${escape(value + " " + noun)}" title="${escape(value + " " + noun + (detail ? " " + detail : ""))}">${icon(symbol)}${escape(value)}</span>`;
+  const percentage = (rate: number | null) => rate === null ? missing("Rate not reported") : (rate * 100).toFixed(1) + "%";
   type Coverage = ReturnType<typeof coverage>;
   type Plan = Coverage["plans"][number];
   function audienceTable(row: Plan["audiences"][number], name: string, metrics: Coverage["metrics"]) {
     const titles = new Map(row.work.map(task => [task.id, task.title.replace(row.id + " · ", "")]));
-    const tasks = row.work.map(task => `<tr id="task-${html(task.id)}"><th scope="row">${html(titles.get(task.id) ?? task.id)}</th>
+    const tasks = row.work.map(task => `<tr id="task-${escape(task.id)}"><th scope="row">${escape(titles.get(task.id) ?? task.id)}</th>
       <td data-label="Outputs">${outputs(task.deliverables)}</td><td data-label="Measures">${measures(task.metrics, metrics)}</td>
-      <td data-label="Needs">${task.dependsOn.map(dep => `<a href="#task-${html(dep)}">${html(titles.get(dep) ?? dep)}</a>`).join(" · ")}</td></tr>`).join("");
+      <td data-label="Needs">${task.dependsOn.map(dep => `<a href="#task-${escape(dep)}">${escape(titles.get(dep) ?? dep)}</a>`).join(" · ")}</td></tr>`).join("");
     const goal = row.successMetric === "outcome" ? row.terminal + " invitation" : row.successMetric;
-    return `<details class="audience"><summary ${binding}><b>${html(row.id ?? name)}</b>
-      ${goal ? pill(words(goal), "ok", metrics[row.successMetric ?? ""] ?? "Success metric") : pill("No metric", "warn", "No audience success metric")}<span class="row">${counter("tasks", row.tasks, "tasks")}${counter("layers", row.outputs, "outputs")}</span></summary>
-      <div class="body"><p class="row">${html(row.audience)}${row.hypothesis ? info(row.hypothesis) : ""}</p>
+    return `<details class="audience"><summary ${binding("labShows")}><b>${escape(row.id ?? name)}</b>
+      ${goal ? pill(label(goal), "ok", metrics[row.successMetric ?? ""] ?? "Success metric") : pill("No metric", "warn", "No audience success metric")}<span class="row">${counter("tasks", row.tasks, "tasks")}${counter("layers", row.outputs, "outputs")}</span></summary>
+      <div class="body"><p class="row">${escape(row.audience)}${row.hypothesis ? hint(row.hypothesis) : ""}</p>
       ${pills(row.channels)}
       <table><thead><tr><th>Task</th><th>Outputs</th><th>Measures</th><th>Needs</th></tr></thead><tbody>${tasks}</tbody></table></div>
     </details>`;
@@ -41,54 +42,57 @@ module impl {
     const cap = limits.monthly ? "Spend cap " + [limits.perTask, limits.daily, limits.monthly].map(money).join(" / ") + " per task / day / month" : "No paid spend";
     const spend = cap + (limits.armed ? " · armed" : " · disarmed");
     const exclusions = row.exclusions ?? [];
-    return `<article class="product"><div class="head"><h3>${html(row.name)}</h3>${info(row.goals.join(" · "))}
+    return `<article class="product"><div class="head"><h3>${escape(row.name)}</h3>${hint(row.goals.join(" · "))}
       <span class="row">${counter("tasks", row.tasks, "tasks")}${counter("layers", total, "outputs")}${counter("repeat", limits.turns, "worker turns", "", "per day")}${counter("send", limits.sends, "direct sends", "", "per day")}
-      ${badge(spend, "dollar", limits.armed ? "warn" : "ok")}
-      ${badge(limits.agentBudget ? "Agent budget" : "No agent budget", "verified", limits.agentBudget ? "ok" : "warn")}
-      ${exclusions.length ? mark(plural(exclusions.length, "exclusions"), "Excluded: " + exclusions.join("; "), icon("ban") + count(exclusions.length), "n on bad") : ""}</span></div>
+      ${badge("dollar", spend, tag(limits.armed ? "warn" : "ok"))}
+      ${badge("verified", limits.agentBudget ? "Agent budget" : "No agent budget", tag(limits.agentBudget ? "ok" : "warn"))}
+      ${counter("ban", exclusions.length, "exclusions", "bad", exclusions.length ? "(" + exclusions.join("; ") + ")" : "")}</span></div>
       ${split("Outputs by audience", row.audiences.map(audience => ({ value: audience.outputs, title: (audience.id ?? row.name) + " · " + audience.outputs })))}
       ${row.audiences.map(audience => audienceTable(audience, row.name, metrics)).join("")}</article>`;
   }
 
+  const meter = (value: string, limit: string, fill: string, title: string) =>
+    `<div class="meter" title="${escape(title)}"><div><span>${value}</span><span class="quiet">${limit}</span></div>${fill}</div>`;
   function exampleTable({ plan, capacity, illustration, retention, placements }: NonNullable<Coverage["exampleTargets"]>) {
     const { control, variant } = illustration;
     const placement = placements.ad;
     const arm = (name: string, rate: number | null, tone: string, max: number) =>
-      `<span>${html(name)}</span>${bar(rate ?? 0, max, tone)}<b>${percentage(rate)}</b>`;
+      `<li title="${escape(name + " " + (rate === null ? "not reported" : (rate * 100).toFixed(1) + "%"))}"><span>${escape(name)}</span>${bar(rate ?? 0, max, tone)}<b>${percentage(rate)}</b></li>`;
     const top = Math.max(control.activationRate ?? 0, variant.activationRate ?? 0);
     const optOut = Math.max(control.optOutRate ?? 0, variant.optOutRate ?? 0, plan.ceilingBps / 10000);
     return `<section id="targets" class="panel"><h2>${icon("target")}Sample check</h2>
-      <div class="row">${pill(plan.startsOn + " → " + plan.through, "", count(capacity.days) + " days")}
-        ${pill("+" + plan.minimumLiftBps / 100 + " pts", "", "Minimum lift in first walks")}${pill("Opt-outs ≤ " + plan.ceilingBps / 100 + "%", "", "Guardrail per arm")}${plan.budgetCents ? pill(money(plan.budgetCents), "", "Budget") : ""}</div>
-      <div class="meter" title="${html(`${count(plan.minimumPerArm)} per arm · product cap ${capacity.productDaily}/day · ${capacity.minimumDays} days needed · mailbox ${capacity.accountDaily}/day, ${capacity.atCurrentWarmup} at warm-up day ${capacity.warmupDay}`)}">
-        <div><span>At most ${count(capacity.maximumEmails)} sends</span><span class="quiet">${count(capacity.minimumTotal)} needed</span></div>
-        ${bar(capacity.maximumEmails, capacity.minimumTotal, "bad")}</div>
-      <div class="arms" role="img" aria-label="Example arms">
+      <div class="row">${counter("clock", capacity.days, "days", "", "from " + plan.startsOn + " to " + plan.through)}
+        ${figure("growth", "+" + plan.minimumLiftBps / 100 + " pts", "minimum lift", "", "in first walks")}${figure("ban", "≤ " + plan.ceilingBps / 100 + "%", "opt-outs per arm", "warn")}
+        ${figure("repeat", retention.goal.rateBps / 100 + "%", "retention on day " + retention.window, "", `· at least ${retention.goal.minimumSample} mature registrations per ${retention.period}`)}
+        ${plan.budgetCents ? figure("wallet", money(plan.budgetCents), "budget") : ""}
+        ${badge("verified", illustration.assignmentAuditSupplied ? "Assignment audit" : "No assignment audit", tag(illustration.assignmentAuditSupplied ? "ok" : "warn"))}
+        ${badge("dollar", placements.armed ? "Spend armed" : "Spend disarmed", tag(placements.armed ? "warn" : "ok"))}
+        ${figure("ads", money(placement.amountCents), label(placement.placement) + " " + placement.goal)}</div>
+      ${meter("At most " + count(capacity.maximumEmails) + " sends", count(capacity.minimumTotal) + " needed", bar(capacity.maximumEmails, capacity.minimumTotal, "bad"),
+        `${count(plan.minimumPerArm)} per arm · product cap ${capacity.productDaily}/day · ${capacity.minimumDays} days needed · mailbox ${capacity.accountDaily}/day, ${capacity.atCurrentWarmup} at warm-up day ${capacity.warmupDay}`)}
+      ${meter(money(placements.newswire.amountCents) + " wire quote", money(placements.perTask) + " task cap", bar(placements.perTask, placements.newswire.amountCents, "bad"),
+        "Monthly cap " + money(placements.monthly))}
+      <ul class="arms" aria-label="Example arms">
         ${arm("Control activation", control.activationRate, "", top)}${arm("Variant activation", variant.activationRate, "", top)}
-        ${arm("Control opt-out", control.optOutRate, "warn", optOut)}${arm("Variant opt-out", variant.optOutRate, "warn", optOut)}</div>
-      <div class="row">${badge(illustration.assignmentAuditSupplied ? "Assignment audit" : "No assignment audit", "verified", illustration.assignmentAuditSupplied ? "ok" : "warn")}
-        ${badge(placements.armed ? "Spend armed" : "Spend disarmed", "dollar", placements.armed ? "warn" : "ok")}
-        ${pill(`${retention.goal.rateBps / 100}% retention on day ${retention.window}`, "", `At least ${retention.goal.minimumSample} mature registrations per ${retention.period}`)}
-        ${pill(`${money(placements.newswire.amountCents)} wire quote > ${money(placements.perTask)} task cap`, "bad", `Monthly cap ${money(placements.monthly)}`)}
-        ${pill(`${money(placement.amountCents)} ${placement.placement} · ${placement.goal}`)}</div>
+        ${arm("Control opt-out", control.optOutRate, "warn", optOut)}${arm("Variant opt-out", variant.optOutRate, "warn", optOut)}</ul>
       </section>`;
   }
 
   function planSummary({ summary, plans, separateDemo, exampleTargets, metrics }: Coverage) {
     const gaps = summary.missingSuccessMetrics;
     return `<section id="plan">
-      <div class="stats">
-        ${stat("layers", "Deliverables", summary.outputs)}${stat("tasks", "Tasks", summary.tasks, gaps.length ? "warn" : "", "", gaps.length ? "No numeric goal: " + gaps.join(", ") : "")}
-        ${stat("network", "Channels", summary.assignedChannels + " / " + summary.channels, "", bar(summary.assignedChannels, summary.channels), "Channels assigned")}
-        ${stat("swap", "Exchanges", summary.exchanges)}${stat("globe", "Workspaces", summary.websiteWorkspaces)}${stat("outgoing", "Handoffs", summary.destinations)}
-        ${stat("video", "Views", summary.graceViews, "", "", "Signed-in fixture layouts")}
-        ${stat("search", "References", summary.publicReferenceSites, "", "", summary.sitesWithPublicElements + " with page elements")}
-      </div>
+      <section class="panel" aria-label="Launch totals"><div class="head">
+        ${counter("layers", summary.outputs, "deliverables")}${counter("tasks", summary.tasks, "tasks")}${gaps.length ? badge("warn", "No numeric goal: " + gaps.join(", "), tag("warn")) : ""}
+        <span class="gauge" title="${escape(count(summary.assignedChannels) + " of " + count(summary.channels) + " channels assigned")}">${counter("network", summary.assignedChannels, "assigned channels", "", "of " + count(summary.channels))}${bar(summary.assignedChannels, summary.channels)}</span>
+        ${counter("swap", summary.exchanges, "exchanges")}${counter("globe", summary.websiteWorkspaces, "workspaces")}${counter("outgoing", summary.destinations, "handoffs")}
+        ${counter("video", summary.graceViews, "views", "", "· signed-in fixture layouts")}
+        ${counter("search", summary.publicReferenceSites, "references", "", "· " + count(summary.sitesWithPublicElements) + " with page elements")}
+      </div></section>
       <section class="panel" aria-labelledby="audiences-title"><h2 id="audiences-title">${icon("users")}Audiences</h2>
       ${plans.map(plan => productTable(plan, metrics)).join("")}</section>
-      ${separateDemo ? `<aside class="panel demo" aria-label="Separate demo" title="Excluded from launch totals"><div class="head"><h2>${icon("flask")}${html(separateDemo.name)}</h2>
+      ${separateDemo ? `<aside class="panel demo" aria-label="Separate demo" title="Excluded from launch totals"><div class="head"><h2>${icon("flask")}${escape(separateDemo.name)}</h2>
         <span class="row">${counter("tasks", separateDemo.tasks, "tasks")}${counter("layers", separateDemo.outputs, "outputs")}${counter("search", separateDemo.dailyCredits ?? 0, "Apollo credits")}${counter("mail", separateDemo.sends, "emails")}
-        ${mark(money(separateDemo.pilotCents) + " test pilot", money(separateDemo.pilotCents) + " test pilot", icon("dollar") + money(separateDemo.pilotCents), "n on")}</span></div></aside>` : ""}
+        ${figure("dollar", money(separateDemo.pilotCents), "test pilot")}</span></div></aside>` : ""}
       ${exampleTargets ? exampleTable(exampleTargets) : ""}
       </section>`;
   }
@@ -96,23 +100,23 @@ module impl {
     return contracts.map(row => {
       const boards = row.api.includes("boards");
       const groups = [row.assignments.length ? "assigned" : "", row.api.length ? "api" : "browser", row.graceArticles ? "grace" : "", boards ? "shape" : ""];
-      const evidence = boards ? badge("Public GET shape", "verified", "ok") : row.api.includes("assistant") ? badge("AutoGTM API", "bolt") :
-        row.graceArticles ? badge("Grace + local API", "flask") : row.api.length ? badge("Local API", "swap") : badge("Browser only", "globe", "warn");
+      const evidence = boards ? badge("verified", "Public GET shape", tag("ok")) : row.api.includes("assistant") ? badge("bolt", "AutoGTM API", tag("")) :
+        row.graceArticles ? badge("flask", "Grace + local API", tag("")) : row.api.length ? badge("swap", "Local API", tag("")) : badge("globe", "Browser only", tag("warn"));
       const assigned = row.assignments.map(item => item.product + (item.audience ? " / " + item.audience : ""));
-      const local = `<code>${html(row.local)}</code>`;
+      const local = `<code>${escape(row.local)}</code>`;
       const facts = [
         ["Outputs", row.deliverables.length ? outputs(row.deliverables) : ""],
         ["Measures", row.metrics.length ? measures(row.metrics, metrics) : ""],
-        ["Route", row.operator ? `<div class="row" title="${html(row.operator.publication ?? row.operator.checks)}">${pill(row.operator.mode, "", row.operator.review)}</div>
-          <code>${html(row.operator.commands.join(" · "))}</code>` : ""],
+        ["Route", row.operator ? `<div class="row" title="${escape(row.operator.publication ?? row.operator.checks)}">${pill(row.operator.mode, "", row.operator.review)}</div>
+          <code>${escape(row.operator.commands.join(" · "))}</code>` : ""],
         ["API", row.api.length ? `<div class="row">${pill(row.api.join(" + "))}${counter("swap", row.exchanges, "exchanges")}</div>` : ""],
-        ["Local", served ? `<a href="${html(row.local)}" ${binding}>${local}</a>` : local],
-        ["Handoff", row.destination ? `<code>${html(row.destination)}</code>` : ""],
-        ["Reference", row.publicReference ? `<div class="row" title="${html(row.publicReference.scope)}">${pill("HTTP " + row.publicReference.status, row.publicReference.status < 400 ? "ok" : "bad")}<code>${html(row.publicReference.url)}</code>${row.publicReference.elements.map(item => pill(item)).join("")}</div>` : ""],
-        ["Conversation", row.conversation ? `<code title="${html(row.conversation.source)}">${html([row.conversation.entry, row.conversation.directory, row.conversation.messages].join("\n"))}</code>` : ""],
+        ["Local", served ? `<a href="${escape(row.local)}" ${binding("labAccess")}>${local}</a>` : local],
+        ["Handoff", row.destination ? `<code>${escape(row.destination)}</code>` : ""],
+        ["Reference", row.publicReference ? `<div class="row" title="${escape(row.publicReference.scope)}">${pill("HTTP " + row.publicReference.status, row.publicReference.status < 400 ? "ok" : "bad")}<code>${escape(row.publicReference.url)}</code>${row.publicReference.elements.map(item => pill(item)).join("")}</div>` : ""],
+        ["Conversation", row.conversation ? `<code title="${escape(row.conversation.source)}">${escape([row.conversation.entry, row.conversation.directory, row.conversation.messages].join("\n"))}</code>` : ""],
       ].filter(([, value]) => value).map(([name, value]) => `<dt>${name}</dt><dd>${value}</dd>`).join("");
-      return `<details class="workspace" data-groups="${groups.join(" ")}">
-        <summary ${binding}><b>${html(row.site)}</b><span>${html(row.assignment)}</span><span class="row">${row.hold ? mark("Held", row.hold, icon("pause", 16), "n on warn") : ""}${evidence}</span></summary>
+      return `<details class="workspace" data-groups="${groups.filter(Boolean).join(" ")}">
+        <summary ${binding("labShows")}><b>${escape(row.site)}</b><span>${escape(row.assignment)}</span><span class="row">${row.hold ? badge("pause", "Held", tag("warn"), row.hold) : ""}${evidence}</span></summary>
         <div class="body">${assigned.length ? pills(assigned, "ok") : ""}
         <div class="row">${row.operations.map(op => pill(actions[op])).join("")}</div>
         <dl>${facts}</dl></div></details>`;
@@ -125,14 +129,14 @@ module impl {
     const groups = [...new Set(sample.map(row => row.service))].map(name => {
       const rows = sample.filter(row => row.service === name);
       const failed = rows.filter(row => row.status >= 400).length;
-      return `<details class="exchange"><summary ${binding}><b title="${html(name)}">${html(names.get(name) ?? name)}</b>
-        ${mark(`${rows.length - failed} accepted, ${failed} refused`, `${rows.length - failed} accepted · ${failed} refused`, bar(rows.length - failed, rows.length))}${counter("swap", rows.length, "exchanges")}</summary>
+      return `<details class="exchange"><summary ${binding("labShows")}><b title="${escape(name)}">${escape(names.get(name) ?? name)}</b>
+        ${split(`${rows.length - failed} accepted, ${failed} refused`, [{ value: rows.length - failed, title: `${rows.length - failed} accepted`, tone: "ok" }, { value: failed, title: `${failed} refused`, tone: "bad" }])}${counter("swap", rows.length, "exchanges")}</summary>
         <table><thead><tr><th>Scenario</th><th>Request</th><th>Response</th></tr></thead>
         <tbody>${rows.map(row => {
           const [source, symbol] = origin[row.source as keyof typeof origin];
-          return `<tr><td><span class="row">${mark(source, source, icon(symbol, 16), "info")}${html(row.scenario)}${row.outcome ? pill(row.outcome, "bad", "Transaction outcome") : ""}</span></td>
-        <td data-label="Request"><code>${html(row.method + " " + row.path)}</code><span class="quiet row">${row.auth ? mark("Fixture authorization", "Fixture authorization", icon("lock", 14)) : ""}${html(row.headers.join(" · "))}</span>${row.request ? `<code>${html(row.request)}</code>` : ""}</td>
-        <td data-label="Response">${pill("HTTP " + row.status, tone(row.status))}${row.location ? " " + pill("Location") : ""}${row.response ? `<code>${html(row.response)}</code>` : ""}</td></tr>`;
+          return `<tr><td><span class="row">${badge(symbol, source, "info")}${escape(row.scenario)}${row.outcome ? pill(row.outcome, "bad", "Transaction outcome") : ""}</span></td>
+        <td data-label="Request"><code>${escape(row.method + " " + row.path)}</code><span class="quiet row">${row.auth ? badge("lock", "Fixture authorization", "info") : ""}${escape(row.headers.join(" · "))}</span>${row.request ? `<code>${escape(row.request)}</code>` : ""}</td>
+        <td data-label="Response">${pill("HTTP " + row.status, tone(row.status))}${row.location ? " " + pill("Location") : ""}${row.response ? `<code>${escape(row.response)}</code>` : ""}</td></tr>`;
         }).join("")}</tbody></table></details>`;
     });
     return `<section id="http" class="panel"><div class="head"><h2>${icon("swap")}API contracts</h2>

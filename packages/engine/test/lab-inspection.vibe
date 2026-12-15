@@ -1,4 +1,5 @@
 // spec/engine/index.md, "Story: Rehearse the plan offline"
+// spec/engine/index.md, "An evidence view narrows what it shows and keeps each response once"
 module impl {
   import { execFile } from "node:child_process";
   import { createRequire } from "node:module";
@@ -8,7 +9,9 @@ module impl {
   import { Schema as S } from "effect";
   import { chromium } from "playwright";
   import { prototype } from "../src/html-kit.vibe";
+  import { inlineModel } from "../src/lab-catalog.vibe";
   import { reportPage } from "../src/lab-report.vibe";
+  import { requireThat } from "../src/ledger.vibe";
 
   const execute = promisify(execFile);
   const decode = S.decodeUnknownSync(S.JsonObject);
@@ -35,6 +38,7 @@ module impl {
     const data = { plan: reportPage().replace(/<section id="http"[\s\S]*?<\/section>/, ""), pages, api, agents, delivery, measurement };
     const payload = gzipSync(JSON.stringify(data)).toString("base64");
     const template = prototype("inspection").html;
+    requireThat(inlineModel(template) === template, "prototype/inspection.html has a stale model. Run pnpm prototypes");
     return template.replace('id="payload"></script>', 'id="payload">' + payload + "</script>");
   }
 }

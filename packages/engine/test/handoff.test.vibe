@@ -70,8 +70,8 @@ module t {
       expect(await notice.isVisible()).toBe(true);
       expect(await main.innerText()).not.toContain("Nothing has been sent.");
       const instructions = main.getByRole("region", { name:"Reconcile", exact:true });
-      for (const [outcome, title] of [["confirmed", "Unique matching receipt"], ["cancelled", "Verified non-delivery, nothing pending"],
-        ["uncertain", "Hold. Do not retry."]]) {
+      for (const [outcome, title] of [["Confirmed", "Unique matching receipt"], ["Cancelled", "Verified non-delivery, nothing pending"],
+        ["Uncertain", "Hold. Do not retry."]]) {
         const legend = instructions.getByRole("img", { name:outcome, exact:true });
         expect(await legend.isVisible()).toBe(true);
         expect(await legend.getAttribute("title")).toBe(outcome + " · " + title);

@@ -64,7 +64,7 @@ function rehearse() {
       { stage: "VideoQa", qaApproved: true }]) cli("asset-review", { id: asset, evidence: "Rehearsal fixture", ...review });
     const post = { id, accountId, channel, subject: hooks[i], body: hooks[i] + "\n" + url,
       privacy: "public", madeForKids: false, synthetic: true };
-    const release = { asset, path, campaign, source, posts: [post], rights: "Rehearsal only.", review: "Fictional tour, local simulation." };
+    const release = { asset, path, campaign, source, posts: [post], rights: "Rehearsal only.", review: "Fictional tour simulation." };
     const offer = cli("release-plan", release);
     check(offer.simulated && !offer.created);
     const [{ fingerprint }] = cli("release-plan", { ...release, preview: offer.preview }).posts;

@@ -2,34 +2,38 @@
 module impl {
   import type { IncomingMessage, ServerResponse } from "node:http";
   import type { Workspace } from "./engine.vibe";
-  import { styleHash, tokens } from "./html-kit.vibe";
+  import { brand, icon, mode, prototype } from "./html-kit.vibe";
   import { unsubscribe } from "./unsubscribe.vibe";
 
-  const css = tokens + `* { box-sizing: border-box }
-  body { min-height: 100svh; display: grid; place-items: center; margin: 0; padding: 1rem; background: var(--background); color: var(--foreground); font: 1rem/1.5 var(--font-sans) }
-  .card { width: min(28rem, 100%); padding: clamp(1.25rem, 6vw, 2rem); border: 1px solid var(--border); border-radius: 1rem; background: var(--card); color: var(--card-foreground) }
-  h1 { margin: 0; font-size: 1.75rem; line-height: 1.2; letter-spacing: -.04em }
-  p { margin: .75rem 0 0 }
-  button { margin-top: 1.5rem; width: 100%; padding: .75rem 1rem; border: 0; border-radius: var(--radius); background: var(--primary); color: var(--primary-foreground); font: inherit; font-weight: 600; cursor: pointer }
-  button:focus-visible { outline: 2px solid var(--ring); outline-offset: 3px }
-  `;
+  const template = prototype("unsubscribe");
   const policy = "default-src 'none'; script-src 'none'; frame-ancestors 'none'; form-action 'self'; base-uri 'none'; " +
-    "style-src " + styleHash(css) + ";";
+    "style-src " + template.policy + ";";
   const encoded = /^application\/x-www-form-urlencoded(?:[ \t]*;[ \t]*charset=(?:utf-8|"utf-8"))?$/i;
   const multipart = /^multipart\/form-data[ \t]*;[ \t]*boundary=(?:([a-z0-9'+_.-]{1,70})|"([a-z0-9'()+_,./:=? -]{0,69}[a-z0-9'()+_,./:=?-])")$/i;
   const disposition = /^content-disposition:[ \t]*form-data[ \t]*;[ \t]*name=(?:"([a-z-]+)"|([a-z-]+))$/i;
   const plain = /^content-type:[ \t]*text\/plain(?:[ \t]*;[ \t]*charset=(?:utf-8|"utf-8"))?$/i;
 
-  function page(res: ServerResponse, recorded: boolean) {
+  function page(res: ServerResponse, recorded: boolean, simulated: boolean) {
     const title = recorded ? "Unsubscribed" : "Unsubscribe from emails";
-    const form = recorded ? "" : `<p>Stop receiving marketing emails from this sender.</p><form method="post" aria-labelledby="title">
-    <input type="hidden" name="List-Unsubscribe" value="One-Click">
-    <button type="submit" data-story='spec/engine/index.md, "Story: Review an action before release"' data-quint="unsubscribeAllowed">Unsubscribe</button>
-  </form>`;
+    const card = recorded ? `${icon("check", 20, "tile-icon ok")}<h1 id="title">${title}</h1>`
+      : `${icon("mail", 20, "tile-icon")}<h1 id="title">${title}</h1><p>Stop receiving marketing emails from this sender.</p>
+<form method="post" aria-labelledby="title"><input type="hidden" name="List-Unsubscribe" value="One-Click">
+<button type="submit" class="primary" data-story='spec/engine/index.md, "Story: Review an action before release"' data-quint="unsubscribeAllowed">Unsubscribe</button></form>
+`;
     return res.writeHead(200, { "Content-Type":"text/html; charset=utf-8" }).end(`<!doctype html>
-  <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-  <title>${title}</title><style>${css}</style></head>
-  <body><main class="card"><h1 id="title">${title}</h1>${form}</main></body></html>`);
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>${title}</title>
+${template.styles}
+</head>
+<body>
+<header><div class="wrap">${brand()}${simulated ? mode(true) : ""}</div></header>
+<main class="wrap"><section class="panel card" aria-labelledby="title">${card}</section></main>
+</body>
+</html>
+`);
   }
 
   function oneClick(body: string, boundary: string | undefined) {
@@ -84,7 +88,7 @@ module impl {
     if (req.method === "GET") {
       if (size !== undefined && size !== "0") return res.writeHead(400).end();
       const state = unsubscribe(workspace, productId, token, false);
-      return state ? page(res, state.recorded) : res.writeHead(404).end();
+      return state ? page(res, state.recorded, workspace.simulated) : res.writeHead(404).end();
     }
     if (size === undefined) return res.writeHead(411).end();
     if (!/^[1-9]\d*$/.test(size)) return res.writeHead(400).end();
@@ -100,7 +104,7 @@ module impl {
     const origin = unsubscribe(workspace, productId, token, false)?.origin;
     if (!origin) return res.writeHead(404).end();
     if (!allowedOrigin(req, origin, workspace.simulated && !proxied)) return res.writeHead(403).end();
-    return unsubscribe(workspace, productId, token, true) ? page(res, true) : res.writeHead(404).end();
+    return unsubscribe(workspace, productId, token, true) ? page(res, true, workspace.simulated) : res.writeHead(404).end();
   }
 }
 export { unsubscribeHttp } from impl;

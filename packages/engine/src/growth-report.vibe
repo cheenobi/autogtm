@@ -12,23 +12,36 @@ const focusMarks = new Map<string, [Icon, string]>([
   ["attendance", ["users", "warn"]], ["ambiguity", ["chat", "warn"]], ["cost", ["wallet", "warn"]], ["coverage", ["doc", "warn"]],
   ["inquiry", ["mail", ""]], ["agenda", ["tasks", ""]],
 ]);
-const note = "Figures include earlier briefs for this product. Rates are cumulative. Change is the current reading minus the selected baseline, with rate changes in basis points (100 bp is one percentage point). Unavailable means there is no comparable reading.";
+const note = "Figures include earlier briefs for this product. Rates are cumulative. Change is the current reading minus the selected baseline, with rate changes in percentage points (pts). Unavailable means there is no comparable reading.";
 const unavailable = missing("Unavailable");
+const worse = new Set(["overdue", "withdrawn", "bounced", "stopped", "unverified"]);
+const neutral = new Set(["pending", "open", "measuredSpend", "exposure"]);
+type Row = GrowthReport["rows"][number];
 
-function reading(value: number | null, unit: GrowthReport["rows"][number]["unit"], change = false, gauge = false) {
-  if (value === null) return unavailable;
+function figure(value: number, unit: Row["unit"], change = false) {
   const amount = Math.abs(value);
   const sign = value < 0 ? "−" : change && value > 0 ? "+" : "";
-  const text = unit === "usd" ? money(amount) : unit === "count" ? count(amount)
-    : change ? count(amount) + " bp" : percent(amount);
-  if (sign && change) return `<b class="difference">${sign}${text}</b>`;
-  return unit === "bps" && gauge ? `<span class="measure">${bar(value, 10000)}<b>${sign}${text}</b></span>` : sign + text;
+  return sign + (unit === "usd" ? money(amount) : unit === "count" ? count(amount) : change ? count(amount / 100) + " pts" : percent(amount));
+}
+
+function reading(value: number | null, unit: Row["unit"], gauge = false) {
+  if (value === null) return unavailable;
+  return unit === "bps" && gauge ? `<span class="measure">${bar(value, 10000)}<b>${figure(value, unit)}</b></span>` : figure(value, unit);
+}
+
+function difference({ key, unit, change }: Row) {
+  if (change === null) return unavailable;
+  const text = figure(change, unit, true);
+  if (change === 0) return `<span class="quiet" title="No change">${text}</span>`;
+  const [tone, verdict] = neutral.has(key) ? ["", ""] : (change > 0) !== worse.has(key) ? ["ok", "better"] : ["bad", "worse"];
+  const name = verdict ? text + ", " + verdict : text;
+  return `<span class="n on${tone ? " " + tone : ""}" role="img" aria-label="${name}" title="${name}">${icon(change > 0 ? "up" : "down", 16)}${text}</span>`;
 }
 
 function tables(rows: GrowthReport["rows"]) {
   const groups = new Map<string, string[][]>();
   for (const row of rows) {
-    const cells = [escape(row.label), reading(row.value, row.unit, false, true), reading(row.before, row.unit), reading(row.change, row.unit, true)];
+    const cells = [escape(row.label), reading(row.value, row.unit, true), reading(row.before, row.unit), difference(row)];
     const entries = groups.get(row.group);
     if (entries) entries.push(cells);
     else groups.set(row.group, [cells]);

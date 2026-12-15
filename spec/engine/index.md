@@ -6635,11 +6635,47 @@ pure def lawNoDeclinedCharge(cents: int, refunded: bool): bool =
   labCharge(cents, false, refunded) == 0
 ```
 
+### An evidence view narrows what it shows and keeps each response once
+
+The coverage report, the browser archive and the API contracts only read a
+finished rehearsal. A tab, section, scope or search shows an entry exactly
+when no scope is chosen or the entry is in it, and the entry matches the
+search, so a filter never adds an entry and clearing it shows everything.
+Previous and next stay within the shown entries. The archive keeps each
+distinct response once, so recording the same page again adds nothing.
+
+```quint
+pure def labShows(scoped: bool, inScope: bool, matches: bool): bool =
+  (not(scoped) or inScope) and matches
+
+pure def lawFilterOnlyNarrows(scoped: bool, inScope: bool, matches: bool): bool =
+  labShows(scoped, inScope, matches) implies labShows(false, inScope, matches)
+
+pure def lawClearedFilterShowsEverything(inScope: bool): bool =
+  labShows(false, inScope, true)
+
+pure def labStep(index: int, shown: int, delta: int): int =
+  if (shown <= 0) -1
+  else if (index + delta < 0) 0
+  else if (index + delta >= shown) shown - 1
+  else index + delta
+
+pure def lawStepStaysWithinShown(index: int, shown: int, delta: int): bool =
+  if (shown > 0) labStep(index, shown, delta) >= 0 and labStep(index, shown, delta) < shown
+  else labStep(index, shown, delta) == -1
+
+pure def labKept(kept: int, seen: bool): int =
+  if (seen) kept else kept + 1
+
+pure def lawArchiveKeepsEachResponseOnce(kept: int): bool =
+  labKept(labKept(kept, false), true) == kept + 1
+```
+
 ### A sale rehearsal sends once, wins once and honors STOP
 
 In a simulation, one verified, reviewed draft is sent once and confirmed,
 earns one positive reply, one meeting and one sale, wins the deal and then
-honors STOP.
+honors STOP. A second send or an ignored STOP never counts.
 
 ```quint
 pure def launchDemonstrated(simulated: bool, verified: bool, reviewed: bool, drafts: int, attempts: int,
@@ -6647,9 +6683,12 @@ pure def launchDemonstrated(simulated: bool, verified: bool, reviewed: bool, dra
   simulated and verified and reviewed and drafts == 1 and attempts == 1 and confirmed and
     positives == 1 and meetings == 1 and sales == 1 and won and stopped
 
-pure def lawLaunchRequiresOneReviewedRehearsal(simulated: bool, reviewed: bool, attempts: int, stopped: bool): bool =
-  launchDemonstrated(simulated, true, reviewed, 1, attempts, true, 1, 1, 1, true, stopped)
-    implies (simulated and reviewed and attempts == 1 and stopped)
+pure def lawLaunchRequiresOneReviewedRehearsal(simulated: bool, verified: bool, reviewed: bool, drafts: int, attempts: int,
+    confirmed: bool, positives: int, meetings: int, sales: int, won: bool, stopped: bool): bool =
+  launchDemonstrated(simulated, verified, reviewed, drafts, attempts, confirmed, positives, meetings, sales, won, stopped) implies
+    (simulated and verified and reviewed and drafts == 1 and attempts == 1 and confirmed and stopped and
+      not(launchDemonstrated(simulated, verified, reviewed, drafts, attempts + 1, confirmed, positives, meetings, sales, won, stopped)) and
+      not(launchDemonstrated(simulated, verified, reviewed, drafts, attempts, confirmed, positives, meetings, sales, won, false)))
 
 pure def lawLaunchRequiresOnePaidOutcome(sales: int, won: bool): bool =
   launchDemonstrated(true, true, true, 1, 1, true, 1, 1, sales, won, true) implies (sales == 1 and won)
@@ -6659,7 +6698,7 @@ pure def lawLaunchRequiresOnePaidOutcome(sales: int, won: bool): bool =
 
 In a simulation, the built-in fixtures read three fresh boards, match the
 sample posting and show a preview with a single research entry, creating no
-activity.
+activity. Any activity or a live run is never a job rehearsal.
 
 ```quint
 pure def jobRehearsal(simulated: bool, builtIn: bool, freshBoards: int, matched: bool,
@@ -6669,5 +6708,7 @@ pure def jobRehearsal(simulated: bool, builtIn: bool, freshBoards: int, matched:
 pure def lawJobRehearsalIsPrivate(simulated: bool, builtIn: bool, freshBoards: int, matched: bool,
     previewOnly: bool, researchOnly: bool, activity: int): bool =
   jobRehearsal(simulated, builtIn, freshBoards, matched, previewOnly, researchOnly, activity) implies
-    (simulated and builtIn and previewOnly and researchOnly and activity == 0)
+    (simulated and builtIn and freshBoards == 3 and matched and previewOnly and researchOnly and activity == 0 and
+      not(jobRehearsal(simulated, builtIn, freshBoards, matched, previewOnly, researchOnly, activity + 1)) and
+      not(jobRehearsal(false, builtIn, freshBoards, matched, previewOnly, researchOnly, activity)))
 ```

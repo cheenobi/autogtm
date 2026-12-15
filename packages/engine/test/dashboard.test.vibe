@@ -101,7 +101,8 @@ module t {
       expect(html).toContain("<dt>Measured spend</dt><dd>$173.41</dd>");
       expect(html).toContain("<dt>Budget exposure</dt><dd>$223.09</dd>");
       expect(html).toContain('<td data-label="Measured spend"><div class="measure" title="Budget exposure $223.09">');
-      expect(html).toContain('<dt><i class="dot bad"></i>Stopped</dt><dd>3</dd>');
+      expect(html).toContain('<dt><i class="dot bad" role="img" aria-label="3 suppressed contacts" title="3 suppressed contacts"></i>Stopped</dt><dd>3</dd>');
+      expect(html).toContain('<span title="Measured spend $173.41 of $223.09 budget exposure"><svg class="bar"');
       const empty = renderDashboard({
         ...campaign, audiences:[], analytics:{ campaigns:[] }, channels: [], tasks: [], pipeline: [], accounts: [], actions: [], alerts: [], videos: [],
         totals: {
@@ -449,7 +450,11 @@ module t {
             });
             await page.goto(url);
             await page.context().setOffline(true);
-            expect(await page.getByRole("banner").getByRole("link", { name: "AutoGTM", exact: true }).getAttribute("href")).toBe("portfolio.html");
+            // spec/app/index.md, "Story: Browse the workspace"
+            const home = page.getByRole("banner").getByRole("link", { name: "AutoGTM", exact: true });
+            expect(await home.getAttribute("href")).toBe("portfolio.html");
+            expect(await home.getAttribute("data-story")).toBe('spec/app/index.md, "Story: Browse the workspace"');
+            expect(await home.getAttribute("data-quint")).toBe("home");
             const main = page.getByRole("main", { name: "Campaign dashboard", exact: true })
               .and(page.locator(`[data-story='spec/engine/index.md, "Story: Measure acquisition"'][data-quint="responseBps"]`));
             expect(await main.isVisible()).toBe(true);
@@ -463,7 +468,12 @@ module t {
               page.locator(`[data-story='spec/engine/index.md, "Story: Review an action before release"'][data-quint="evidenceLabel"]`));
             expect(await receipts.locator("thead").getByText("Route and evidence", {exact:true}).count()).toBe(1);
             expect(await receipts.getByText("Check provider history", {exact:true}).isVisible()).toBe(true);
-            expect(await receipts.getByText(prototype ? "Emulated receipt" : "Paid handoff", {exact:true}).isVisible()).toBe(true);
+            expect(await receipts.getByTitle(prototype ? "Local browser · Check provider history" : "Paid handoff · Check provider history", {exact:true}).isVisible()).toBe(true);
+            expect(await receipts.getByRole("img", {name: prototype ? "Emulated social post" : "Paid handoff", exact:true}).getAttribute("title"))
+              .toBe(prototype ? "Emulated social post · Emulated receipt" : "Paid handoff · Check provider history");
+            const tasks = main.locator("#tasks");
+            expect(await tasks.getByRole("img", {name:"Unassigned",exact:true}).count()).toBe(1);
+            expect(await tasks.getByRole("img", {name:"Waiting",exact:true}).getAttribute("title")).toBe("Waiting");
             const growth = main.getByRole("region", { name: "Growth", exact: true }).and(
               page.locator(`[data-story='spec/engine/index.md, "Story: Measure acquisition"'][data-quint="shownRate"]`));
             expect(await growth.getByText("18.75%", { exact: true }).isVisible()).toBe(true);
@@ -485,6 +495,9 @@ module t {
             const work = main.getByRole("region", {name:"Work queue",exact:true}).and(
               page.locator(`[data-story='spec/engine/index.md, "Story: Work the operator agenda"'][data-quint="agendaPriority"]`));
             expect(await work.getByText(prototype ? "12" : "9",{exact:true}).isVisible()).toBe(true);
+            expect(await work.getByRole("img", {name: prototype ? "12 queue items" : "9 queue items", exact:true}).isVisible()).toBe(true);
+            const publishing = work.locator(`[data-story='spec/engine/index.md, "Story: Publish social posts"'][data-quint="publishable"]`);
+            expect(await publishing.getAttribute("aria-label")).toBe(prototype ? "3 publishing" : "0 publishing");
             const pilots = main.locator("#audiences").getByRole("group", {name:"Growth experiments",exact:true}).and(
               page.locator(`[data-story='spec/engine/index.md, "Story: Measure acquisition"'][data-quint="experimentDecision"]`));
             expect(await pilots.getByRole("img", {name:prototype ? "2 review decisions" : "1 review decision",exact:true}).isVisible()).toBe(true);
@@ -530,7 +543,8 @@ module t {
               await destination.click();
               await page.waitForURL(url + "#" + name.toLowerCase());
               const section = main.locator(":target");
-              expect(await section.getByText(content).isVisible()).toBe(true);
+              const shown = name === "Actions" ? section.getByRole("img", { name: content, exact: true }) : section.getByText(content);
+              expect(await shown.isVisible()).toBe(true);
               const [, story, action] = panelBindings.find(([id]) => id === name.toLowerCase()) ?? [];
               expect(await section.getAttribute("data-story")).toBe(`spec/engine/index.md, "Story: ${story}"`);
               expect(await section.getAttribute("data-quint")).toBe(action);

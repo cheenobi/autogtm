@@ -85,7 +85,7 @@ module impl {
       const { url, observedOn, claim } = citation;
       requireThat(references.has(url) && (url.startsWith("record:") || /^https:\/\/[a-z0-9-]+\.example\//u.test(url)),
         "The rehearsal can only review its own synthetic records");
-      run("attest", { url, observedOn, claim, reviewer, note: "Scripted fixture evidence for a local simulation." });
+      run("attest", { url, observedOn, claim, reviewer, note: "Scripted fixture evidence for a simulation." });
     }
 
     function qualify(run: Run, references: Set<string>, details: Details) {

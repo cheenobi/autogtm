@@ -8,10 +8,12 @@ module impl {
   import { reportPage, reportScript } from "./lab-report.vibe";
   import { startLabServices } from "./lab-services.vibe";
 
-  export const { startLab, labPrototype } = campaignLab({
+  const lab = campaignLab({
     template: prototype("lab").html, tokens, glyph: icon, money, pinAlt, labStory, ownBindings,
     sites, labAccess, labCharge, labCommit, reportPage: () => reportPage(true), reportScript, startLabServices,
   });
+  export const startLab = lab.startLab;
+  export const labPrototype = (page: string) => lab.labPrototype(page).replace("<details><summary", "<details open><summary");
 }
 
 export { startLab, labPrototype } from impl;

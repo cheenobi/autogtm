@@ -2,7 +2,7 @@
   "story": "spec/engine/index.md, \"Story: Publish social posts\"",
   "module": "packages/engine/src/threads.vibe",
   "emulator": "packages/engine/src/threads-emulator.vibe",
-  "scope": "One original organic text post by one explicitly approved Threads sender. The fixtures represent a local simulation. Live identity, app approval, permissions, publication, visibility and insight availability remain unverified.",
+  "scope": "One original organic text post by one explicitly approved Threads sender. The fixtures represent a simulation. Live identity, app approval, permissions, publication, visibility and insight availability remain unverified.",
   "contract": {
     "readThreads": "Validate exactly {channel, accountId, text} before reserving. Use the local marker only for simulated input validation. Use the original text for approval and dispatch.",
     "publishThreads": "The host must verify the product, provider account, public destination, exact approval fingerprint, rights, timing, account health, quota, cost and absence of another claim. Reserve once before calling. Persist state and receipt together, including after a lost acknowledgement. Never retry automatically.",

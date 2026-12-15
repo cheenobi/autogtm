@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-oYkJMqlWschy5HDTG9wqP/P5e43M6BzuMV6mD5tAGWs='; style-src 'sha256-bKhE+IouMsWhLuD4QBAwtwremtUlDGlT2QgYHUXmvfQ=' 'sha256-+DwskhlXggY/YkCzu4iKSzyrXsmMWUlBespjH8TrXBU='; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-oYkJMqlWschy5HDTG9wqP/P5e43M6BzuMV6mD5tAGWs='; style-src 'sha256-9oUg1uinY+NIL00gHHNXLFohRjzNnNKZLSNp64fw5Y4=' 'sha256-+DwskhlXggY/YkCzu4iKSzyrXsmMWUlBespjH8TrXBU='; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="format-detection" content="telephone=no,email=no,address=no">
 <meta name="viewport" content="width=device-width,initial-scale=1">
@@ -156,7 +156,18 @@ header nav { display: flex; flex-wrap: wrap; gap: 0 clamp(.875rem, 2.1vw, 2rem) 
 header nav :is(a, button) { display: flex; flex: none; align-items: center; gap: .4rem; min-height: 2.75rem; white-space: nowrap; overflow-wrap: normal; padding: 0; border: 0; border-radius: 0; background: none; color: var(--muted-foreground); font: inherit; font-size: .875rem; font-weight: 550; text-decoration: none; cursor: pointer }
 header nav :is(a:hover, [aria-current], [aria-pressed="true"]) { color: var(--primary) }
 header nav [aria-pressed="true"] { box-shadow: inset 0 -2px var(--primary) }
+.sections svg { width: 1.125rem; height: 1.125rem }
 @media (max-width: 48rem) { header nav { order: 1; width: 100%; flex-wrap: nowrap; justify-content: space-between; overflow-x: auto; scrollbar-width: none } }
+@media (max-width: 40rem) {
+  .brand { font-size: 1.1rem }
+  .brand svg { width: 1.875rem }
+  .sections a > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap }
+  .sections svg { width: 1.25rem; height: 1.25rem }
+}
+footer.to-top { display: flex; justify-content: flex-end; padding-block: .5rem 2rem }
+footer.to-top a { display: flex; align-items: center; min-height: 2.75rem; color: var(--muted-foreground) }
+footer.to-top a:hover { color: var(--primary) }
+@media print { header nav, footer.to-top { display: none } }
 h1 { font-size: clamp(1.875rem, 3.5vw, 2.5rem); letter-spacing: -.05em; line-height: 1.15; font-weight: 710 }
 h2 { display: flex; align-items: center; gap: .625rem; font-size: 1.0625rem; font-weight: 660; letter-spacing: -.025em }
 h2 svg { width: 1.25rem; height: 1.25rem; color: var(--primary) }
@@ -289,7 +300,7 @@ Reply STOP to opt out.</p><button class="icon" id="copy-body" type="button" aria
 <button class="primary" id="open" type="button" title="https://mail.google.com/mail/#drafts" disabled data-story='spec/engine/index.md, "Story: Review an action before release"' data-quint="handoffProceed">Open publisher<svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M7 17 17 7 M8 7h9v9"/></svg></button>
 <section class="line" id="outcome" aria-labelledby="reconcile">
 <h2 id="reconcile" title="Closing this review changes nothing. Reconcile with the action ID, outcome, reviewer and evidence."><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3h12v18l-3-2-3 2-3-2-3 2z M9 8h6 M9 12h6"/></svg>Reconcile</h2>
-<div class="row"><span class="pill ok" role="img" aria-label="confirmed" title="confirmed · Unique matching receipt"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z M8 12l3 3 5-6"/></svg></span><span class="pill muted" role="img" aria-label="cancelled" title="cancelled · Verified non-delivery, nothing pending"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18z M6 6l12 12"/></svg></span><span class="pill warn" role="img" aria-label="uncertain" title="uncertain · Hold. Do not retry."><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M10.3 4a2 2 0 0 1 3.4 0l8 14a2 2 0 0 1-1.7 3H4a2 2 0 0 1-1.7-3z M12 9v4 M12 17h.01"/></svg></span></div>
+<div class="row"><span class="pill ok" role="img" aria-label="Confirmed" title="Confirmed · Unique matching receipt"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z M8 12l3 3 5-6"/></svg></span><span class="pill muted" role="img" aria-label="Cancelled" title="Cancelled · Verified non-delivery, nothing pending"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18z M6 6l12 12"/></svg></span><span class="pill warn" role="img" aria-label="Uncertain" title="Uncertain · Hold. Do not retry."><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M10.3 4a2 2 0 0 1 3.4 0l8 14a2 2 0 0 1-1.7 3H4a2 2 0 0 1-1.7-3z M12 9v4 M12 17h.01"/></svg></span></div>
 <dl class="meta">
 <div title="Action"><dt><svg role="img" aria-label="Action" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12V4h8l10 10-8 8z M7.5 7.5h.01"/></svg></dt><dd><code id="action">invite</code></dd></div>
 <div title="Fingerprint"><dt><svg role="img" aria-label="Fingerprint" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 9h14 M5 15h14 M10 3 8 21 M16 3l-2 18"/></svg></dt><dd><code id="fingerprint" title="a41f09c27be3d58e16c94f20b7ad3e85c61f0d2947b8ea53c1d6f08e24a97b3c">a41f09c27be3d58e16c94f20b7ad3e85c61f0d2947b8ea53c1d6f08e24a97b3c</code></dd></div>

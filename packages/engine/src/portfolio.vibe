@@ -3,8 +3,8 @@
 import { Schema as S } from "effect";
 import { portfolioPriority, portfolioSelection } from "../gen/engine.ts";
 import { agenda, type Group } from "./agenda.vibe";
-import { asOfMark, badge, bar, brand, count, counter, dot, escape, held, icon, label, mode, panel, percent, plural, prototype, reportedMoney, spend,
-  split, stat, withheld, type Icon } from "./html-kit.vibe";
+import { asOfMark, badge, bar, brand, count, counter, dot, escape, held, icon, label, mode, money, nav, panel, percent, plural, prototype,
+  spend, split, stat, toTop, withheld, type Icon } from "./html-kit.vibe";
 import type { Workspace } from "./engine.vibe";
 import { parse, requireThat } from "./ledger.vibe";
 import { pipeline } from "./pipeline.vibe";
@@ -65,7 +65,8 @@ const groups = {
 type Row = Portfolio["rows"][number];
 
 const encode = (v: string) => { try { return encodeURIComponent(v); } catch { return v; } };
-const open = (row: Row) => `<b title="${escape(row.motion)}"><a href="${encode(row.product)}.html">${escape(row.product)}</a></b>`;
+// spec/app/index.md, "Story: Browse the workspace"
+const open = (row: Row) => `<b title="${escape(row.motion)}"><a href="${encode(row.product)}.html" data-story='spec/app/index.md, "Story: Browse the workspace"' data-quint="open">${escape(row.product)}</a></b>`;
 
 // spec/engine/index.md, "Story: Freeze and isolate products"
 // spec/engine/index.md, "Story: Coordinate parallel agents"
@@ -80,6 +81,21 @@ function queued(row: Row) {
 <div class="meter" title="${figure} tasks ready" data-story='spec/engine/index.md, "Story: Coordinate parallel agents"' data-quint="assignable">${bar(row.tasks.ready, row.tasks.total)}<span>${figure}</span></div>
 ${badge(symbol, name, "check" + (tone ? " " + tone : ""), row.next?.summary ?? "No checks due")}</li>`;
 }
+
+function cash(symbol: Icon, cents: number, name: string, tone = "") {
+  const text = name + " " + money(cents);
+  return `<span class="n${cents ? " on" + (tone ? " " + tone : "") : " zero"}" role="img" aria-label="${escape(text)}" title="${escape(text)}">${icon(symbol)}${money(cents)}</span>`;
+}
+
+function outcomes({ open, achieved, lost, incompleteHistory }: Row["pipeline"]) {
+  const name = open + achieved + lost ? `${count(open)} open · ${count(achieved)} achieved · ${count(lost)} lost` : "No opportunities";
+  return `<div class="measure">${split(name, [{ value: open, title: count(open) + " open", tone: "" },
+    { value: achieved, title: count(achieved) + " achieved", tone: "ok" }, { value: lost, title: count(lost) + " lost", tone: "bad" }])}<b title="${name}">${count(open + achieved + lost)}</b>${
+    incompleteHistory ? dot("warn", plural(incompleteHistory, "incomplete histories")) : ""}</div>`;
+}
+
+const share = (part: number, whole: number, affected: string, tone: string) => split(`${count(part)} ${affected} · ${count(whole - part)} clear`,
+  [{ value: part, title: count(part) + " " + affected, tone }, { value: whole - part, title: count(whole - part) + " clear", tone: "ok" }]);
 
 function table(key: string, symbol: Icon, binding: string, title: string, columns: string[], rows: Row[], cells: (row: Row) => string[]) {
   return panel(key, symbol, binding, title, ["Product", ...columns], rows.map(row => [open(row), ...cells(row)]));
@@ -103,35 +119,36 @@ export function renderPortfolio({ rows, counts, asOf, simulated, selection }: Po
 <title>Workspace overview · AutoGTM</title>
 ${page.styles}
 </head>
-<body>
-<header><div class="wrap">${brand()}</div></header>
+<body id="top">
+<header><div class="wrap">${brand()}${nav("Overview sections", [["#queue", "Review queue", "tasks"], ["#pipeline", "Pipeline", "pipeline"],
+  ["#outreach", "Outreach", "mail"], ["#money", "Spend & revenue", "wallet"]])}</div></header>
 <main aria-label="Workspace overview" class="wrap" data-story='spec/engine/index.md, "Story: Work the operator agenda"' data-quint="portfolioPriority">
 <div class="top"><h1>Workspace overview</h1>${mode(simulated)}${
   selection === "selected" ? badge("filter", "Selected products") : ""
 }${asOfMark(asOf)}</div>
 <div class="stats">
 ${stat("layers", "Products", counts.products, "", split(`${count(active)} active · ${count(counts.paused)} paused`,
-    [{ value: active, title: "Active", tone: "ok" }, { value: counts.paused, title: "Paused", tone: "warn" }]))}
-${stat("shield", "Safety", counts.safety, counts.safety ? "bad" : "", "", "Products with safety checks")}
-${stat("receipt", "Receipts", counts.receipts, counts.receipts ? "warn" : "", "", "Products with pending receipts")}
+    [{ value: active, title: count(active) + " active", tone: "ok" }, { value: counts.paused, title: count(counts.paused) + " paused", tone: "warn" }]))}
+${stat("shield", "Safety", counts.safety, counts.safety ? "bad" : "", share(counts.safety, counts.products, "with safety checks", "bad"), "Products with safety checks")}
+${stat("receipt", "Receipts", counts.receipts, counts.receipts ? "warn" : "", share(counts.receipts, counts.products, "with pending receipts", "warn"), "Products with pending receipts")}
 </div>
-<section class="panel" aria-labelledby="queue-title">
+<section class="panel" id="queue" aria-labelledby="queue-title">
 <h2 id="queue-title">${icon("tasks")}Review queue</h2>
 <ul class="queue" aria-label="Review queue">${rows.map(queued).join("\n")}</ul>
 </section>
 ${table("pipeline", "pipeline", `data-story='spec/engine/index.md, "Story: Qualify a deal"' data-quint="pipelineHistory"`, "Pipeline",
-    ["Open", "Achieved", "Lost"], rows, ({ pipeline: p }) => [count(p.open) + (p.incompleteHistory
-      ? " " + dot("warn", plural(p.incompleteHistory, "incomplete histories")) : ""),
-    count(p.achieved), count(p.lost)])}
+    ["Opportunities"], rows, ({ pipeline: p }) => [outcomes(p)])}
 ${table("outreach", "mail", `data-story='spec/engine/index.md, "Story: Attribute replies and honor opt-outs"' data-quint="humanReply"`, "Outreach",
     ["Recipients", "Responders", "Positive", "Replies in review", "Response rate"], rows, ({ outreach: o }) => [
-    count(o.delivered), count(o.replies), count(o.positive), count(o.ambiguousReplies),
+    counter("send", o.delivered, "recipients"), counter("chat", o.replies, "responders"), counter("heart", o.positive, "positive replies", "ok"),
+    counter("clock", o.ambiguousReplies, "ambiguous replies", "warn"),
     o.measuredResponseBps === null ? withheld(o.ambiguousReplies, o.delivered) : `<div class="measure">${bar(o.measuredResponseBps, 10000)}<b>${percent(o.measuredResponseBps)}</b></div>`])}
 ${table("money", "wallet", `data-story='spec/engine/index.md, "Story: Measure acquisition"' data-quint="capCharge"`, "Spend & revenue",
     ["Measured spend", "Revenue", "Committed", "Funded"], rows, ({ finance: f }) => [
-    spend(f.measuredSpendCents, f.budgetExposureCents), reportedMoney(f.revenueCents, "Revenue"),
-    reportedMoney(f.committedCents, "Committed"), reportedMoney(f.fundedCents, "Funded")])}
+    spend(f.measuredSpendCents, f.budgetExposureCents), cash("dollar", f.revenueCents, "Revenue", "ok"),
+    cash("doc", f.committedCents, "Committed"), cash("wallet", f.fundedCents, "Funded", "ok")])}
 </main>
+${toTop()}
 </body>
 </html>
 `;

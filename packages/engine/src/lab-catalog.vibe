@@ -20,7 +20,24 @@ module impl {
     return /title="([^"]*)"/.exec(tag)?.[1] ?? /value="([^"]*)"/.exec(tag)?.[1] ?? page.slice(end, close).replace(/<[^>]*>/g, "").trim();
   };
   export const ownBindings = (page: string) => page.replace(citation, (_, action: string, at: number) =>
-    `data-story="${html(labStory)}" data-quint="${own.has(action) ? action : access.has(action) ? "labAccess" : charges.has(label(page, at)) ? "labCharge" : "labCommit"}"`);
+    `data-story="${html(labStory)}" data-quint="${own.has(action) ? action : access.has(action) ? "labAccess" : charges.has(label(page, at)) ? "labCharge" : "labCommit"}"`)
+    .replace(/(href="\/coverage"[^>]*? data-story="[^"]*")>/g, '$1 data-quint="labShows">');
+
+  // spec/engine/index.md, "An evidence view narrows what it shows and keeps each response once"
+  export function models(metaUrl: string) {
+    const generated = readFileSync(new URL("../gen/engine.ts", metaUrl), "utf8");
+    function source(name: string) {
+      const found = new RegExp(`^export function ${name}\\(([^)]*)\\): \\w+ \\{\\n([\\s\\S]*?)\\n\\}$`, "mu").exec(generated);
+      requireThat(found, "Missing generated " + name);
+      const body = found[2].split("\n").map(line => line.trim()).join(" ");
+      return `function ${name}(${found[1].split(", ").map(param => param.split(":")[0]).join(", ")}) { ${body} }`;
+    }
+    return (page: string) => page.replace(/^const model = .*;$/mu, () => {
+      const names = ["labShows", "labStep"].filter(name => page.includes("model." + name + "("));
+      const helpers = names.some(name => source(name).includes("exact_engine(")) ? [source("exact_engine")] : [];
+      return `const model = (() => { ${[...helpers, ...names.map(source)].join(" ")} return { ${names.join(", ")} }; })();`;
+    });
+  }
 
   const words = S.NonEmptyString;
   export function channelBriefs(metaUrl: string) {
@@ -39,5 +56,6 @@ export { feeds, inboxFor, publicElements, referenceFor, type Article } from "../
 export { actions, landings, launchSites, sourceDetails, type Site } from "../../../emulators/.shared/emulators/gtm/web/lab-launch.ts";
 export { graceDetails } from "../../../emulators/.shared/emulators/gtm/web/lab-grace.ts";
 export { labStory, ownBindings } from impl;
-import { channelBriefs } from impl;
+import { channelBriefs, models } from impl;
 export const sites = channelBriefs(import.meta.url);
+export const inlineModel = models(import.meta.url);

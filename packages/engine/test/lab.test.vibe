@@ -8,6 +8,7 @@ module t {
   import { chromium, type Browser, type Locator, type Page } from "playwright";
   import { createEmulatorControlClient } from "vibestack/emulate";
   import { afterAll, beforeAll, expect, test } from "vitest";
+  import { labShows } from "../gen/engine.ts";
   import { publicElements } from "../src/lab-catalog.vibe";
   import { labPrototype, startLab } from "../src/lab.vibe";
   import { inspectHtml } from "../src/research.vibe";
@@ -100,9 +101,9 @@ module t {
       await control.click(timeout === undefined ? {} : { timeout });
     }
 
-    async function browse(control: Locator) {
+    async function browse(control: Locator, action: string) {
       expect(await control.getAttribute("data-story")).toBe(story);
-      expect(await control.getAttribute("data-quint")).toBeNull();
+      expect(await control.getAttribute("data-quint")).toBe(action);
       await control.click();
     }
 
@@ -131,13 +132,18 @@ module t {
       expect(await page.getByRole("feed").getByRole("article").count()).toBeGreaterThan(0);
     }
 
+    // spec/engine/index.md, "An evidence view narrows what it shows and keeps each response once"
     test("opens the offline archive and inspects tags and raw responses with no active forms", { timeout: 60000 }, async () => {
       await visit(async page => {
         const example = capturePages();
         const responses: string[] = [];
+        let repeat: Parameters<typeof example.record>[0] | undefined;
         const stop = lab.observePages(row => {
           example.record(row);
-          if (row.path === "/instagram/feed") responses.push(row.html);
+          if (row.path === "/instagram/feed") {
+            responses.push(row.html);
+            repeat ??= row;
+          }
         });
         try {
           await enter(page, "instagram");
@@ -147,6 +153,7 @@ module t {
           await follow(page, "Enterprise Edition");
         } finally { stop(); }
         expect(responses).toHaveLength(4);
+        if (repeat) example.record(repeat);
         const body = example.render(false);
         for (const preview of [true, false]) {
           if (preview) await page.goto(archivePrototype);
@@ -158,9 +165,9 @@ module t {
           const mode = page.getByRole("combobox", { name: "Inspect" });
           const choices = page.getByRole("combobox", { name: "Captured page" });
           const device = page.getByRole("combobox", { name: "Preview size" });
-          for (const control of [site, mode, choices, device]) {
+          for (const [control, action] of [[site, "labShows"], [mode, null], [choices, "labKept"], [device, null]] as const) {
             expect(await control.getAttribute("data-story")).toBe(story);
-            expect(await control.getAttribute("data-quint")).toBeNull();
+            expect(await control.getAttribute("data-quint")).toBe(action);
           }
           await site.selectOption("instagram");
           expect(await choices.locator("option").count()).toBe(preview ? 2 : 4);
@@ -769,13 +776,14 @@ module t {
         });
       });
 
+    // spec/engine/index.md, "An evidence view narrows what it shows and keeps each response once"
     test("the plan review links audience outputs and API examples and filters its standalone and running forms", { timeout: 50000 }, async () => {
       await visit(async page => {
         for (const preview of [true, false]) {
           if (preview) await page.goto(coveragePrototype);
           else {
             await page.goto(lab.origin);
-            await browse(page.getByRole("link", { name: "Launch coverage", exact: true }));
+            await browse(page.getByRole("link", { name: "Launch coverage", exact: true }), "labShows");
           }
           const total = preview ? 2 : 49;
           const rows = page.locator(".workspace:visible");
@@ -783,18 +791,19 @@ module t {
           const scope = page.getByRole("combobox", { name: "Show workspaces" });
           for (const element of [search, scope]) {
             expect(await element.getAttribute("data-story")).toBe(story);
-            expect(await element.getAttribute("data-quint")).toBeNull();
+            expect(await element.getAttribute("data-quint")).toBe("labShows");
           }
-          await browse(page.getByRole("link", { name: "Sites", exact: true }));
+          await browse(page.getByRole("link", { name: "Sites", exact: true }), "labShows");
           expect(await rows.count()).toBe(total);
           await scope.selectOption("grace");
           expect(await rows.count()).toBe(preview ? 1 : 3);
           await search.fill("Instagram");
           expect(await rows.count()).toBe(1);
-          await browse(rows.locator("summary").filter({ hasText: "Instagram" }));
+          await browse(rows.locator("summary").filter({ hasText: "Instagram" }), "labShows");
           expect(await rows.innerText()).toContain("Reel storyboard");
           const local = rows.getByRole("link", { name: /^\/instagram\// });
           expect(await local.getAttribute("data-story")).toBe(story);
+          expect(await local.getAttribute("data-quint")).toBe("labAccess");
           expect(await page.locator("a.brand").getAttribute("href")).toBe("/");
           if (!preview) {
             expect(await rows.innerText()).toContain("reviewed provider post");
@@ -811,31 +820,42 @@ module t {
           expect(api).toBe(23);
           await scope.selectOption("browser");
           expect(await rows.count()).toBe(total - api);
-          await browse(page.getByRole("link", { name: "Audiences", exact: true }));
+          const groups = await page.locator(".workspace").evaluateAll(items => items.map(item => item.getAttribute("data-groups")?.split(" ") ?? []));
+          for (const value of ["assigned", "api", "browser", "grace", "shape", "all"]) {
+            await scope.selectOption(value);
+            expect(await rows.count()).toBe(groups.filter(list => labShows(value !== "all", list.includes(value), true)).length);
+          }
+          await search.fill("no-match-filter-91");
+          expect(await rows.count()).toBe(0);
+          await search.fill("");
+          expect(await rows.count()).toBe(total);
+          await browse(page.getByRole("link", { name: "Audiences", exact: true }), "labShows");
           expect(await page.locator(".audience").count()).toBe(6);
           const review = await page.locator("#targets").innerText();
           expect(review).toContain("2,000 needed");
           expect(review).toContain("At most 140 sends");
-          expect(review).toContain("$799.00 wire quote > $15.00 task cap");
-          expect(review).toContain("30% retention on day 7");
+          expect(review).toContain("$799.00 wire quote");
+          expect(review).toContain("$15.00 task cap");
+          expect(await page.locator("#targets").getByRole("img", { name: "30% retention on day 7", exact: true }).count()).toBe(1);
+          expect(await page.locator("#targets").getByRole("list", { name: "Example arms" }).getByRole("listitem").allInnerTexts()).toHaveLength(4);
           const demo = page.getByRole("complementary", { name: "Separate demo" });
           expect(await demo.innerText()).toContain("Bench Notes");
           for (const name of ["10 tasks", "20 outputs", "$450.00 test pilot"]) expect(await demo.getByRole("img", { name, exact: true }).count()).toBe(1);
           expect(await page.getByRole("img", { name: "No agent budget", exact: true }).count()).toBe(3);
-          expect(await page.locator("#plan > .stats").getByRole("region", { name: "Workspaces" }).innerText()).toContain(String(total));
+          expect(await page.locator("#plan").getByRole("img", { name: total + " workspaces", exact: true }).count()).toBe(1);
           expect(await page.locator(".audience tbody tr").count()).toBe(101);
-          await browse(page.locator(".audience summary").filter({ hasText: "contributors" }));
+          await browse(page.locator(".audience summary").filter({ hasText: "contributors" }), "labShows");
           const outputs = await page.locator('.audience td[data-label="Outputs"]').evaluateAll(cells =>
             cells.map(cell => [...cell.querySelectorAll(".pill")].map(item => item.textContent).join(" · ")));
           expect(outputs.filter(text => text === "Reproduction guide · Release note").length).toBe(1);
-          await browse(page.getByRole("link", { name: "API contracts", exact: true }));
-          await browse(page.locator(".exchange summary").filter({ hasText: "mail" }));
+          await browse(page.getByRole("link", { name: "API contracts", exact: true }), "labShows");
+          await browse(page.locator(".exchange summary").filter({ hasText: "mail" }), "labShows");
           expect(await page.locator(".exchange tbody tr").count()).toBe(251);
           for (const [name, expected] of [["assistant", "gtm_submit_review"], ["analytics", "/gtm/{source}/conversion/{id}"]]) {
             const group = page.locator(".exchange").filter({ has: page.getByText(name, { exact: true }) });
-            await browse(group.locator("summary"));
+            await browse(group.locator("summary"), "labShows");
             expect(await group.innerText()).toContain(expected);
-            await browse(group.locator("summary"));
+            await browse(group.locator("summary"), "labShows");
           }
           expect(await page.locator(".exchange[open]").innerText()).toContain("/gmail/v1/users/me/messages/send");
           expect(await page.locator(".exchange[open]").innerText()).toContain("/gmail/v1/users/me/drafts");
@@ -1098,6 +1118,7 @@ module t {
       });
     });
 
+    // spec/engine/index.md, "An evidence view narrows what it shows and keeps each response once"
     async function inspectReport(page: Page, preview: boolean) {
       const tab = (name: string) => page.getByRole("button", { name, exact: true });
       const select = (name: string) => page.getByRole("combobox", { name, exact: true });
@@ -1106,26 +1127,26 @@ module t {
       const plan = page.frameLocator('iframe[title="Launch coverage"]');
       await plan.locator("h1").first().waitFor();
       if (!preview) expect(await plan.locator(".audience tbody tr").count()).toBe(101);
-      await browse(tab("Browser archive"));
+      await browse(tab("Browser archive"), "labShows");
       const archive = page.frameLocator('iframe[title="Browser archive"]');
       await archive.locator("h1").first().waitFor();
       const control = archive.getByRole("combobox", { name: "Workspace" });
       await control.selectOption("instagram");
       await archive.getByRole("combobox", { name: "Inspect" }).selectOption("tags");
       expect(await archive.locator("pre").innerText()).toContain("html × 1");
-      await browse(tab("API contracts"));
+      await browse(tab("API contracts"), "labShows");
       const search = page.getByRole("searchbox", { name: "Route or scenario" });
-      for (const control of [select("Service"), select("Source"), select("Response"), search, select("Exchange")]) {
+      for (const [control, action] of [[select("Service"), "labShows"], [select("Source"), "labShows"], [select("Response"), "labShows"], [search, "labShows"], [select("Exchange"), "labStep"]] as const) {
         expect(await control.getAttribute("data-story")).toBe(story);
-        expect(await control.getAttribute("data-quint")).toBeNull();
+        expect(await control.getAttribute("data-quint")).toBe(action);
       }
       const list = select("Exchange");
       expect(await list.locator("option").count()).toBe(preview ? 3 : 251);
       expect(await tab("Previous").isDisabled()).toBe(true);
       const first = await page.locator("#route").innerText();
-      await browse(tab("Next"));
+      await browse(tab("Next"), "labStep");
       expect(await page.locator("#route").innerText()).not.toBe("");
-      await browse(tab("Previous"));
+      await browse(tab("Previous"), "labStep");
       expect(await page.locator("#route").innerText()).toBe(first);
       await select("Service").selectOption("mail");
       await select("Source").selectOption("probe");
@@ -1137,7 +1158,7 @@ module t {
       expect(await list.isDisabled()).toBe(true);
       expect(await page.locator("#request").textContent()).toBe("");
       expect(await page.locator("#empty").isVisible()).toBe(true);
-      await browse(tab("Reset filters"));
+      await browse(tab("Reset filters"), "labShows");
       await select("Response").selectOption("fault");
       await search.fill("linkedin/rate-limit");
       await list.selectOption({ index: await list.locator("option").count() - 1 });
@@ -1145,7 +1166,7 @@ module t {
       expect(await page.locator("#output").innerText()).toContain('"status": 429');
       expect(await page.locator("#outcome").innerText()).toContain("rejected");
       expect(await tab("Next").isDisabled()).toBe(true);
-      await browse(tab("Reset filters"));
+      await browse(tab("Reset filters"), "labShows");
       if (!preview) {
         await select("Source").selectOption("application");
         expect(await list.locator("option").count()).toBe(33);
@@ -1153,12 +1174,12 @@ module t {
         expect(await list.locator("option").count()).toBeGreaterThan(0);
       }
       await page.setViewportSize({ width: 375, height: 812 });
-      await browse(tab("Reset filters"));
+      await browse(tab("Reset filters"), "labShows");
       expect(await page.locator("body").evaluate(el => el.scrollWidth <= innerWidth)).toBe(true);
-      await browse(tab("Workers"));
+      await browse(tab("Workers"), "labShows");
       const jobs = select("Run");
       expect(await jobs.getAttribute("data-story")).toBe(story);
-      expect(await jobs.getAttribute("data-quint")).toBeNull();
+      expect(await jobs.getAttribute("data-quint")).toBe("labShows");
       const data = page.locator("#jobData");
       expect(await data.textContent()).toContain('"providerCalls": 0');
       expect(await page.locator("#jobRows").getByRole("columnheader", { name: "Provider calls", exact: true }).count()).toBe(1);
@@ -1168,7 +1189,7 @@ module t {
         if (!preview) expect(await page.locator("#jobRows").getByRole("cell", { name: "refused", exact: true }).count()).toBeGreaterThan(0);
       }
       expect(await page.locator("body").evaluate(el => el.scrollWidth <= innerWidth)).toBe(true);
-      await browse(tab("Launch coverage"));
+      await browse(tab("Launch coverage"), "labShows");
       expect(await page.locator("#plan").isVisible()).toBe(true);
     }
 

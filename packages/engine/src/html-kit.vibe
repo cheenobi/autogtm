@@ -18,6 +18,7 @@ module impl {
     pages: ["core", "fields"],
     lab: ["core", "table", "buttons", "fields"],
     index: ["core"],
+    unsubscribe: ["core", "buttons"],
   } as const;
 
   type Prototype = keyof typeof prototypes;
@@ -52,7 +53,18 @@ header nav { display: flex; flex-wrap: wrap; gap: 0 clamp(.875rem, 2.1vw, 2rem) 
 header nav :is(a, button) { display: flex; flex: none; align-items: center; gap: .4rem; min-height: 2.75rem; white-space: nowrap; overflow-wrap: normal; padding: 0; border: 0; border-radius: 0; background: none; color: var(--muted-foreground); font: inherit; font-size: .875rem; font-weight: 550; text-decoration: none; cursor: pointer }
 header nav :is(a:hover, [aria-current], [aria-pressed="true"]) { color: var(--primary) }
 header nav [aria-pressed="true"] { box-shadow: inset 0 -2px var(--primary) }
+.sections svg { width: 1.125rem; height: 1.125rem }
 @media (max-width: 48rem) { header nav { order: 1; width: 100%; flex-wrap: nowrap; justify-content: space-between; overflow-x: auto; scrollbar-width: none } }
+@media (max-width: 40rem) {
+  .brand { font-size: 1.1rem }
+  .brand svg { width: 1.875rem }
+  .sections a > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap }
+  .sections svg { width: 1.25rem; height: 1.25rem }
+}
+footer.to-top { display: flex; justify-content: flex-end; padding-block: .5rem 2rem }
+footer.to-top a { display: flex; align-items: center; min-height: 2.75rem; color: var(--muted-foreground) }
+footer.to-top a:hover { color: var(--primary) }
+@media print { header nav, footer.to-top { display: none } }
 h1 { font-size: clamp(1.875rem, 3.5vw, 2.5rem); letter-spacing: -.05em; line-height: 1.15; font-weight: 710 }
 h2 { display: flex; align-items: center; gap: .625rem; font-size: 1.0625rem; font-weight: 660; letter-spacing: -.025em }
 h2 svg { width: 1.25rem; height: 1.25rem; color: var(--primary) }
@@ -244,6 +256,7 @@ input:is([type="checkbox"], [type="radio"]) { flex: none; width: 1.05rem; height
     outgoing: "M7 17 17 7 M8 7h9v9",
     incoming: "M17 7 7 17 M16 17H7V8",
     up: "M12 20V4 M5 11l7-7 7 7",
+    down: "M12 4v16 M5 13l7 7 7-7",
     clipboard: "M9 3h6v4H9z M16 5h2a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1h2",
     image: "M5 4h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z M9 8a2 2 0 1 0 0 4 2 2 0 0 0 0-4z M21 17l-5-5-9 8",
     tag: "M3 12V4h8l10 10-8 8z M7.5 7.5h.01",
@@ -258,8 +271,22 @@ input:is([type="checkbox"], [type="radio"]) { flex: none; width: 1.05rem; height
 
   const brandMark = `<svg aria-hidden="true" viewBox="0 0 36 32" width="36" height="32" fill="currentColor"><path d="M0 29 15 3h7L7 29zm11 0 13-22 4 7-9 15zm12 0 7-12 6 12z"/></svg>`;
 
-  export const brand = (href = "", attributes = "") =>
-    href ? `<a class="brand" href="${href}"${attributes}>${brandMark}AutoGTM</a>` : `<div class="brand">${brandMark}AutoGTM</div>`;
+  // spec/app/index.md, "Story: Browse the workspace"
+  export const brand = (href = "", attributes = "") => href
+    ? `<a class="brand" href="${href}" data-story='spec/app/index.md, "Story: Browse the workspace"' data-quint="home"${attributes}>${brandMark}AutoGTM</a>`
+    : `<div class="brand">${brandMark}AutoGTM</div>`;
+
+  export const nav = (name: string, items: readonly (readonly [href: string, text: string, symbol: Icon])[]) =>
+    `<nav class="sections" aria-label="${escape(name)}">${items.map(([href, text, symbol]) =>
+      `<a href="${href}" title="${escape(text)}">${icon(symbol)}<span>${escape(text)}</span></a>`).join("")}</nav>`;
+
+  export const toTop = () =>
+    `<footer class="wrap to-top"><a href="#top" aria-label="Back to top" title="Back to top">${icon("up")}</a></footer>`;
+
+  export const ring = (bps: number | null) => `<svg aria-hidden="true" viewBox="0 0 108 108" fill="none" stroke-width="7">
+<circle cx="54" cy="54" r="49" stroke="currentColor" opacity=".2"/>
+${bps === null ? "" : `<circle cx="54" cy="54" r="49" stroke="currentColor" transform="rotate(-90 54 54)" pathLength="10000" stroke-dasharray="${Math.max(0, Math.min(10000, bps))} 10000"/>`}
+</svg>`;
 
   export const label = (value: string) => {
     const text = value.replaceAll("-", " ");
@@ -294,9 +321,27 @@ input:is([type="checkbox"], [type="radio"]) { flex: none; width: 1.05rem; height
   export const pill = (text: string, tone = "", title = "") =>
     `<span class="pill${tone ? " " + tone : ""}"${title ? ` title="${escape(title)}"` : ""}>${escape(text)}</span>`;
 
-  export function counter(symbol: Icon, value: number, noun: string, tone = "", detail = "") {
+  export function counter(symbol: Icon, value: number, noun: string, tone = "", detail = "", attributes = "") {
     const name = plural(value, noun);
-    return `<span class="n${value ? " on" + (tone ? " " + tone : "") : " zero"}" role="img" aria-label="${escape(name)}" title="${escape(detail ? name + " " + detail : name)}">${icon(symbol)}${count(value)}</span>`;
+    return `<span class="n${value ? " on" + (tone ? " " + tone : "") : " zero"}" role="img" aria-label="${escape(name)}" title="${escape(detail ? name + " " + detail : name)}"${extra(attributes)}>${icon(symbol)}${count(value)}</span>`;
+  }
+
+  const states = {
+    task: { ready: ["check", "ok"], available: ["target", ""], assigned: ["contact", ""], leased: ["contact", ""],
+      waiting: ["clock", "muted"], paused: ["pause", "warn"], stale: ["repeat", "warn"], blocked: ["ban", "bad"] },
+    account: { ready: ["check", "ok"], leased: ["contact", ""], challenge: ["shield", "warn"], takeover: ["contact", "warn"],
+      paused: ["pause", "warn"], suspended: ["ban", "bad"] },
+    action: { draft: ["doc", "muted"], approved: ["verified", ""], reserved: ["send", "warn"], uncertain: ["warn", "warn"],
+      confirmed: ["check", "ok"], cancelled: ["ban", "muted"] },
+    stage: { won: ["check", "ok"], committed: ["check", "ok"], hired: ["check", "ok"], accepted: ["check", "ok"], lost: ["ban", "bad"] },
+  } as const satisfies Record<string, Record<string, readonly [Icon, string]>>;
+
+  export function state(value: string, kind: keyof typeof states) {
+    const name = label(value);
+    const known: Partial<Record<string, readonly [Icon, string]>> = states[kind];
+    const match = known[value.toLowerCase()];
+    return match ? badge(match[0], name, "pill" + (match[1] ? " " + match[1] : ""))
+      : `<span class="pill" title="${escape(name)}">${escape(name)}</span>`;
   }
 
   export const stat = (symbol: Icon, name: string, value: number | string, tone = "", extra = "", title = "") =>
@@ -329,8 +374,8 @@ ${lead}${body}
 }
 
 export {
-  asOfMark, badge, bar, brand, count, counter, dot, duration, escape, held, hint, icon, label, missing, mode, money, panel, paths,
-  percent, pill, plural, prototypes, reportedMoney, scriptHash, spend, split, stamp, stat, styleHash, withheld,
+  asOfMark, badge, bar, brand, count, counter, dot, duration, escape, held, hint, icon, label, missing, mode, money, nav, panel, paths,
+  percent, pill, plural, prototypes, reportedMoney, ring, scriptHash, spend, split, stamp, stat, state, styleHash, toTop, withheld,
   type Icon,
 } from impl;
 import { init } from impl;

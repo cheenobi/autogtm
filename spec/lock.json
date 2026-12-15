@@ -949,13 +949,17 @@
         "0a12727bf6b6",
         "6217aee70a87"
       ],
+      "Story: Rehearse the plan offline / An evidence view narrows what it shows and keeps each response once": [
+        "0f0ddd359ec8",
+        "1054e2eed0cf"
+      ],
       "Story: Rehearse the plan offline / A sale rehearsal sends once, wins once and honors STOP": [
-        "c0899357c2d1",
-        "aae47e54364b"
+        "3e1558813f76",
+        "6b372f69cac5"
       ],
       "Story: Rehearse the plan offline / A job search rehearsal previews one match without activity": [
-        "31abca6cf24e",
-        "909da21c51dd"
+        "87fc8f7f99a5",
+        "e8f6d9a35ca1"
       ]
     },
     "spec/index.md": {
