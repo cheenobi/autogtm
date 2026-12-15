@@ -2455,6 +2455,106 @@ pure def lawNoUnverifiedIncrementality(closed: bool, complete: bool, control: in
   experimentDecision(false, closed, complete, control, treatment, minimum, randomized, false) != "review"
 ```
 
+### Compare session exports with tagged campaign links
+
+For a selected product and campaign, prepare 1 to 25 distinct public
+placements to one owner-attested public HTTPS landing page. Reject
+ambiguous product paths and restricted shared hosts. Use these links
+only by hand at approved public placements, including an outlet's
+published coverage. Do not add one to a direct pitch or substitute one
+for the exact approved link in a provider submission.
+Allow only channels selected
+by the brief and by the chosen audience when it has one. Exclude direct
+messages, managed ads, classified listings and other restricted routes.
+Never substitute a tagged link for a recipient's consent or a mail tracker.
+Use lowercase channel and medium values. Bind opaque campaign, campaign
+ID and content tags to the reviewed product revision, workspace mode
+and identity, placement and destination. Live scopes must use the
+private operator identity. Simulated links are for exercises only. Keep private labels out of the URL. Changing
+the order of the placements preserves the links but changes the review.
+
+Use a private, consented session export for that exact plan. Read the
+manual source, medium, campaign ID, campaign name and ad content together
+in each row. Reject unknown or duplicate tuples and invalid counts.
+Use complete calendar days in the declared property time zone. The
+export must be later than its last day and no later than today there.
+The earliest day is the day the selected revision was created in that
+time zone. A prior revision can be selected only for a report with its
+original exact preview. Never return old links for reuse. The operator
+attests to dates and provenance. Bind the plan, period, time zone and
+original file digest to the review. Even an empty report needs its header.
+A missing row or blank metric is unknown. Report an explicit zero count,
+but never show a rate when the denominator is zero or either metric is
+unknown. Total each metric only when it covers all placements. Distinguish
+sessions and engagement from people, purchases, conversions and revenue.
+
+This review reads an existing ledger without making network requests,
+adding records, modifying an approved draft or authorizing publication.
+A paused product or a workspace freeze cannot issue a link.
+
+```quint
+pure def linkMedium(route: str): str =
+  if (route == "x" or route == "youtube" or route == "linkedin" or route == "instagram" or
+    route == "facebook" or route == "tiktok" or route == "threads" or route == "bluesky" or
+    route == "mastodon" or route == "pinterest" or route == "reddit") "social"
+  else if (route == "press" or route == "newswire" or route == "creators" or route == "partners" or
+    route == "podcast" or route == "referral" or route == "producthunt" or route == "directory" or
+    route == "github") "referral"
+  else if (route == "events") "event"
+  else ""
+
+pure def linkPlacement(operating: bool, sameProduct: bool, selected: bool, route: str,
+    unique: bool, placements: int): bool =
+  operating and sameProduct and selected and linkMedium(route) != "" and unique
+    and placements >= 1 and placements <= 25
+
+pure def linkRevision(report: bool, requested: int, latestRevision: int): bool =
+  requested >= 0 and (requested == latestRevision or (report and requested < latestRevision))
+
+pure def linkPeriod(matches: bool, consent: bool, since: int, starts: int, through: int,
+    exported: int, today: int): bool =
+  matches and consent and since <= starts and starts <= through and through < exported and exported <= today
+
+pure def linkSessions(exact: bool, duplicate: bool, sessions: int, engaged: int): bool =
+  exact and not(duplicate) and sessions >= -1 and engaged >= -1
+    and (sessions == -1 or engaged <= sessions)
+
+pure def linkEngagement(sessions: int, engaged: int): int =
+  if (sessions <= 0 or engaged < 0 or engaged > sessions) -1
+  else responseBps(engaged, sessions)
+
+pure def linkTotal(placements: int, observed: int, totalValue: int): int =
+  if (placements > 0 and observed == placements and totalValue >= 0) totalValue else -1
+
+pure def lawCampaignLinkRequiresSelection(operating: bool, sameProduct: bool, selected: bool,
+    route: str, unique: bool, placements: int): bool =
+  linkPlacement(operating, sameProduct, selected, route, unique, placements)
+    implies (operating and sameProduct and selected and unique and placements >= 1 and placements <= 25)
+
+pure def lawNoClassifiedOrRecipientLink(route: str): bool =
+  (route == "craigslist" or route == "email" or route == "sms" or route == "whatsapp")
+    implies (linkMedium(route) == "")
+
+pure def lawOlderLinksOnlyForReports(report: bool, requested: int, latestRevision: int): bool =
+  linkRevision(report, requested, latestRevision) implies
+    (requested >= 0 and requested <= latestRevision and (requested == latestRevision or report))
+
+pure def lawSessionReportNeedsFullDays(matches: bool, consent: bool, since: int, starts: int,
+    through: int, exported: int, today: int): bool =
+  linkPeriod(matches, consent, since, starts, through, exported, today)
+    implies (matches and consent and since <= starts and starts <= through and through < exported and exported <= today)
+
+pure def lawSessionsAreScoped(exact: bool, duplicate: bool, sessions: int, engaged: int): bool =
+  linkSessions(exact, duplicate, sessions, engaged)
+    implies (exact and not(duplicate) and (sessions < 0 or engaged <= sessions))
+
+pure def lawUnknownEngagement(sessions: int, engaged: int): bool =
+  (sessions <= 0 or engaged < 0 or engaged > sessions) implies (linkEngagement(sessions, engaged) == -1)
+
+pure def lawMissingLinkHasNoTotal(placements: int, observed: int, totalValue: int): bool =
+  (observed != placements or placements <= 0) implies (linkTotal(placements, observed, totalValue) == -1)
+```
+
 ### Review an ordered first-party funnel before testing a change
 
 Use one consented, private, operator-reported cohort for the chosen product,
@@ -4157,6 +4257,42 @@ pure def lawNoUnreviewedRelease(posts: int, channels: int, captions: int, videos
 
 pure def lawNoDuplicateDestination(posts: int, channels: int, captions: int, videos: int): bool =
   (channels != posts) implies not(releaseReady(posts, channels, captions, videos, true, true))
+```
+
+### Draft channel-specific video cuts together
+
+A cut plan pairs each post with its own reviewed MP4, rights evidence
+and review. Select two to five different video channels and at least
+two distinct approved file digests. Keep one post ID and one caption per
+destination. Evidence marked "rehearsal only" belongs in simulation.
+Check each account, file and approval again when drafting. If any check
+fails, save no drafts.
+
+A preview writes nothing. Only the exact preview for this product, mode,
+campaign, current brief revision, files, review records and packets can
+create the drafts together. Keep local paths
+out of packets and results. Each draft needs separate publication approval.
+A plan does not upload, publish, confirm a receipt or spend money.
+
+```quint
+pure def cutEvidenceAllowed(simulated: bool, rehearsalOnly: bool): bool =
+  simulated or not(rehearsalOnly)
+
+pure def lawRehearsalCannotClearLiveCuts(simulated: bool): bool =
+  cutEvidenceAllowed(simulated, true) == simulated
+
+pure def cutPlanReady(posts: int, channels: int, captions: int, videos: int,
+    cleared: int, variants: int, writing: bool, exact: bool): bool =
+  posts >= 2 and posts <= 5 and videos == posts and cleared == videos and
+  variants >= 2 and variants <= videos and
+  releaseReady(posts, channels, captions, videos, true, not(writing) or exact)
+
+pure def lawCutPlanNeedsEveryCut(posts: int, videos: int, cleared: int, variants: int): bool =
+  cutPlanReady(posts, posts, posts, videos, cleared, variants, false, false) implies
+    (posts == videos and videos == cleared and variants >= 2 and variants <= posts)
+
+pure def lawCutPlanRejectsStaleDrafts(posts: int, channels: int, captions: int, variants: int): bool =
+  not(cutPlanReady(posts, channels, captions, posts, posts, variants, true, false))
 ```
 
 ### A scheduled run releases only exact, authorized, unpaid posts

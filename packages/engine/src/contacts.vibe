@@ -146,7 +146,7 @@ export function sourceUrl(value: string) {
 
 // spec/engine/index.md, "Story: Qualify companies and introductions"
 const craigslist = /(?:^|[\s.@/])craigslist\.(?:org|com|(?:com?\.)?[a-z]{2})\.*(?=[/:?#\s>]|$)/i;
-function restricted(value: string) {
+export function restricted(value: string) {
   const raw = value.normalize("NFKC").replaceAll(/\p{Cf}/gu, "");
   return craigslist.test(raw) || craigslist.test(URL.parse(raw)?.hostname ?? "");
 }
@@ -629,8 +629,9 @@ export function inboundDisposition(channel:string, message:typeof replyInput.Typ
 }
 
 export function receive(tables: Tables, input: unknown, at: number, origin:"manual"|"gmail"|"owner-export" = "manual",
-  receivedAt?:number) {
-  const source = { origin, simulated:tables.mode.get("clock").simulated, ...(receivedAt !== undefined ? { receivedAt } : {}) };
+  receivedAt?:number, deliveryId?:string) {
+  const source = { origin, simulated:tables.mode.get("clock").simulated, ...(receivedAt !== undefined ? { receivedAt } : {}),
+    ...(origin === "owner-export" && deliveryId ? { deliveryId } : {}) };
   const message = parse(replyInput, input);
   const action = tables.actions.get(message.actionId);
   const { packet } = action;

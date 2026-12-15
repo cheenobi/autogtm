@@ -1,16 +1,24 @@
 // spec/engine/index.md, "Story: Publish social posts"
 // spec/engine/index.md, "Story: Produce videos"
 module t {
-  import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+  import { execFile } from "node:child_process";
+  import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+  import { createRequire } from "node:module";
   import { tmpdir } from "node:os";
-  import { join } from "node:path";
+  import { dirname, join } from "node:path";
+  import { fileURLToPath, pathToFileURL } from "node:url";
+  import { promisify } from "node:util";
   import { Schema as S } from "effect";
   import { expect, onTestFinished, test, vi } from "vitest";
   import { registerAsset } from "../src/assets.vibe";
+  import { creativeReport } from "../src/creative-report.vibe";
+  import { versions } from "../src/cutdown.vibe";
   import { cycle } from "../src/cycle.vibe";
   import { finishUpload, syncSocial } from "../src/delivery.vibe";
+  import { editVideo, renderVideo } from "../src/effectcraft.vibe";
   import { Workspace } from "../src/engine.vibe";
-  import { releasePlan, trackPosts } from "../src/release-plan.vibe";
+  import { fingerprint as packetDigest } from "../src/ledger.vibe";
+  import { cutPlan, releasePlan, trackPosts } from "../src/release-plan.vibe";
   import { runDue } from "../src/schedule.vibe";
   import { socialExamples, startSocialEmulator } from "../src/social.vibe";
 
@@ -58,6 +66,13 @@ module t {
     expect(select.posts).toHaveLength(4);
     expect(select.posts.map(p => p.channel)).toEqual(["youtube","tiktok","instagram","x"]);
     expect(select.posts[1].route).toBe("creator-inbox");
+    const legacy=S.decodeUnknownSync(S.Struct({campaign:S.String,source:S.String,rights:S.String,review:S.String}))(input);
+    const packets = select.posts.map((row,index) => ({...row,draft:{
+      ...legacy, ...posts[index], kind:"post", provider:true,
+      target:index === 0 ? "unlisted" : index === 1 ? "creator-inbox" : "public",
+      ...(index < 3 ? { asset:"reel" } : {}),
+    }}));
+    expect(select.preview).toBe(packetDigest({productId:product,simulated:true,packets}));
     expect(JSON.stringify(select)).not.toContain(path);
     expect(w.store.verify()).toEqual(before);
     const preview = select.preview;
@@ -104,6 +119,143 @@ module t {
       expect((await runDue(reopened,product,{items})).results.every(row => row.status === "skipped")).toBe(true);
     } finally { reopened.close(); }
   }, 60000);
+
+  // spec/engine/index.md, "Draft channel-specific video cuts together"
+  // spec/engine/index.md, "Story: Produce videos"
+  async function channelCuts() {
+    const context = setup();
+    const { w, run, file } = context;
+    const input = S.decodeUnknownSync(S.Struct({ campaign:S.String, source:S.String,
+      cuts:S.Array(S.Struct({ asset:S.String, rights:S.String, review:S.String, post:S.JsonObject })),
+    }))(example("video/cut-plan"));
+    const family = versions({ ...S.decodeUnknownSync(S.JsonObject)(example("video/versions")), productId:product });
+    const dueAt = w.now() + 300000;
+    const cuts = [];
+    for (const cut of input.cuts) {
+      const version = family.versions.find(row => row.id === cut.asset);
+      if (!version) throw new Error("Missing example video cut");
+      expect(cut.post.channel).toBe(version.channel);
+      const project = editVideo({ project:version.project, changes:{ fps:24, duration:1,
+        captions:[{start:0,end:1,text:version.hook}] } });
+      const path = join(dirname(file),cut.asset + ".mp4");
+      const movie = await renderVideo(project,path);
+      const asset = registerAsset(w,product,{id:cut.asset,path,description:version.hook});
+      expect(asset.digest).toBe(movie.sha256);
+      for (const stage of [{stage:"VideoScript"},{stage:"VideoVoiceRender",safetyLintPass:true},{stage:"VideoQa",qaApproved:true}]) {
+        run("asset-review",{id:asset.id,evidence:cut.review,...stage});
+      }
+      cuts.push({...cut,path,post:{...cut.post,channel:version.channel,body:S.decodeUnknownSync(S.String)(cut.post.body),dueAt}});
+    }
+    return { ...context, input:{...input,cuts} };
+  }
+
+  // spec/engine/index.md, "Draft channel-specific video cuts together"
+  // spec/engine/index.md, "A scheduled run releases only exact, authorized, unpaid posts"
+  // spec/engine/index.md, "Story: Measure acquisition"
+  test("drafts two reviewed files together through the private CLI and attributes only confirmed cuts", async () => {
+    vi.stubEnv("SOCIAL_BASE_URL",undefined);
+    onTestFinished(() => { vi.unstubAllEnvs(); });
+    const { file, w, input, run } = await channelCuts();
+    const folder = dirname(file), request = join(folder,"cuts.json");
+    const cli = fileURLToPath(new URL("../src/main.vibe",baseUrl));
+    const loader = pathToFileURL(createRequire(baseUrl).resolve("vibelang/register")).href;
+    const invoke = (arg:string) => promisify(execFile)(process.execPath,
+      ["--import",loader,cli,"--db",file,"cut-plan",product,arg],
+      {env:{...process.env,NODE_COMPILE_CACHE:join(folder,"modules")}});
+    const submit = (plan:unknown) => {
+      writeFileSync(request,JSON.stringify(plan),{mode:0o600});
+      return invoke("@"+request);
+    };
+    const before = w.store.verify();
+    const [wide,vertical] = input.cuts;
+    const check = (cuts:unknown[]) => cutPlan(file,true,product,{...input,cuts});
+    expect(() => cutPlan(file,false,product,input)).toThrow("rehearsal only");
+    expect(() => check([wide])).toThrow();
+    expect(() => check([wide,{...vertical,rights:""}])).toThrow();
+    expect(() => check([wide,{...vertical,path:wide.path,asset:wide.asset}])).toThrow("different cuts");
+    expect(() => check([wide,{...vertical,post:{id:"text",channel:"x",accountId:"x",body:"A text announcement"}}])).toThrow();
+    expect(() => check([wide,{...vertical,post:{...wide.post,id:"duplicate",body:"Another landscape."}}])).toThrow("per channel");
+    expect(() => check([wide,{...vertical,post:{...vertical.post,body:wide.post.body}}])).toThrow("distinct captions");
+    expect(() => check([wide,{...vertical,path:wide.path}])).toThrow("Video differs");
+    await expect(invoke("{}")).rejects.toMatchObject({code:1});
+    writeFileSync(request,JSON.stringify(input),{mode:0o600});
+    chmodSync(request,0o644);
+    await expect(invoke("@"+request)).rejects.toMatchObject({code:1,stderr:expect.stringContaining("owner-only")});
+    chmodSync(request,0o600);
+    const { stdout } = await submit(input);
+    expect(stdout).not.toContain(folder);
+    expect(JSON.parse(stdout)).toMatchObject({created:0,simulated:true,posts:[{route:"publisher"},{route:"creator-inbox"}]});
+    const { preview } = S.decodeUnknownSync(S.Struct({preview:S.String}))(JSON.parse(stdout));
+    const reviewed = { ...input, preview };
+    await expect(submit({...reviewed,cuts:[wide,{...vertical,path:wide.path}]})).rejects.toMatchObject({
+      code:1,stderr:expect.stringContaining("Video differs"),
+    });
+    const copy=join(folder,"another-name.mp4");
+    writeFileSync(copy,readFileSync(vertical.path));
+    const moved=[wide,{...vertical,path:copy}];
+    expect(check(moved).preview).not.toBe(preview);
+    expect(() => cutPlan(file,true,product,{...reviewed,cuts:moved})).toThrow("preview");
+    await expect(submit({...input,cuts:[wide,{...vertical,path:join(folder,"unavailable.mp4")}]})).rejects.toMatchObject({
+      code:1,stderr:expect.not.stringContaining(folder),
+    });
+    expect(() => cutPlan(file,true,product,{...reviewed,cuts:[wide,{...vertical,rights:"Different license"}]})).toThrow("preview");
+    expect(w.store.verify()).toEqual(before);
+    const tables = w.tables(product);
+    const qa = (qaApproved:boolean) => run("asset-review",{id:vertical.asset,stage:"VideoQa",qaApproved,evidence:vertical.review});
+    qa(false);
+    expect(() => cutPlan(file,true,product,reviewed)).toThrow("QA approval");
+    expect(tables.actions.list()).toEqual([]);
+    run("advance",{milliseconds:1000});
+    qa(true);
+    expect(() => cutPlan(file,true,product,reviewed)).toThrow("preview");
+    const refreshed = check(input.cuts).preview;
+    expect(refreshed).not.toBe(preview);
+    const next = {...input,preview:refreshed};
+    const again = w.store.verify();
+    w.store.db.exec("CREATE TRIGGER refuse_vertical BEFORE INSERT ON documents " +
+      "WHEN NEW.collection='action' AND NEW.key='walk-vertical' AND EXISTS " +
+      "(SELECT 1 FROM documents WHERE collection='action' AND key='walk-landscape') " +
+      "BEGIN SELECT RAISE(ABORT,'second cut refused'); END");
+    try { expect(() => cutPlan(file,true,product,next)).toThrow("second cut refused"); }
+    finally { w.store.db.exec("DROP TRIGGER refuse_vertical"); }
+    expect(w.store.verify()).toEqual(again);
+    expect(tables.actions.list()).toEqual([]);
+    const saved = await submit(next);
+    expect(saved.stdout).not.toContain(folder);
+    const result = S.decodeUnknownSync(S.Struct({created:S.Int,preview:S.String,
+      posts:S.Array(S.Struct({id:S.String,fingerprint:S.String}))}))(JSON.parse(saved.stdout));
+    expect(result).toMatchObject({created:2,preview:refreshed});
+    const items = result.posts.map((item,i) => ({...item,intent:"rehearse",path:input.cuts[i].path}));
+    await expect(runDue(w,product,{items})).rejects.toThrow("reviewed");
+    for (const [i,item] of result.posts.entries()) {
+      const {asset,rights,review} = input.cuts[i];
+      expect(tables.actions.get(item.id)).toMatchObject({state:{phase:"Draft",attempts:0},fingerprint:item.fingerprint,
+        packet:{asset,assetHash:tables.media.get(asset).digest,rights,review}});
+      run("approve",{...item,reviewer:"Operator"});
+    }
+    run("advance",{milliseconds:360000});
+    const due = await runDue(w,product,{items});
+    expect(due.results.map(row => row.status)).toEqual(["Uncertain","Uncertain"]);
+    expect(creativeReport(tables,w.now(),{}).creatives).toEqual([]);
+    const reopened = new Workspace(file);
+    try {
+      for (const {id} of result.posts) await finishUpload(reopened,product,{id});
+      reopened.run(product,"advance",{milliseconds:3000});
+      const tracked = await trackPosts(reopened,product,{items:result.posts});
+      expect(tracked.updates.map(row => row.state)).toEqual(["verified","verified"]);
+      reopened.run(product,"advance",{milliseconds:3000});
+      reopened.run(product,"measure",{actionId:result.posts[0].id,observed:reopened.now(),views:79,evidence:"Corrected creator total"});
+      const report = creativeReport(reopened.tables(product),reopened.now(),{campaign:input.campaign});
+      expect(report.comparisons).toEqual([]);
+      expect(report.creatives).toHaveLength(2);
+      for (const [index,{id}] of result.posts.entries()) {
+        const { asset, post } = input.cuts[index];
+        const reading = report.creatives.find(row => row.digest === tables.media.get(asset).digest);
+        expect(reading).toMatchObject({channel:post.channel,views:index === 0 ? 79 : 83,publications:[{actionId:id,asset}]});
+        expect(tables.actions.get(id).state).toMatchObject({phase:"Confirmed",attempts:1});
+      }
+    } finally { reopened.close(); }
+  }, 90000);
 
   function xVideoSelection() {
     const context = setup();

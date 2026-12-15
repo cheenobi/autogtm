@@ -301,8 +301,12 @@ module t {
           }
           const expected = name === "Save draft" ? "draft" : "confirmed";
           expect(await status.getAttribute("data-state"), id + " " + name + " " + await status.innerText()).toBe(expected);
-          const receipt = await status.getByLabel("Receipt", { exact: true }).innerText();
+          const proof = status.getByLabel("Receipt", { exact: true });
+          await proof.waitFor({ state:"visible" });
+          await page.waitForLoadState("domcontentloaded");
+          const receipt = await proof.innerText();
           expect(receipt.length).toBeGreaterThan(0);
+          if (encode) expect(receipt).toMatch(/^sim-video-[a-f0-9]{24}$/u);
           if (media) expect(await status.locator("figure").getAttribute("data-digest")).toBe(hash);
           if (name === "Submit test email") expect(await status.innerText()).toContain("Gmail Sent copy");
           if (name === "Share Reel" && id === "facebook") expect(await status.locator("dl.metric").getAttribute("data-metrics")).toContain('"excludesReplays":true');

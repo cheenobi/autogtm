@@ -189,18 +189,19 @@ module impl {
       /(?:^| )cancel$/u.test(path[index - 1].reason) && /(?:^| )cancelled(?: [a-f0-9]{64})?$/u.test(reason));
   }
 
-  export function conversationState(tables: Tables, actions = tables.actions.list(), replies = tables.replies.list()) {
+  export function conversationState(tables: Tables, actions = tables.actions.list(), replies = tables.deliveryHistory()) {
     const threads = new Map<string, { incoming: number; id: string; claims: Set<string>; confirmed: number }>();
     const withdrawals = new Map<string,number>();
     for (const reply of replies) {
+      const delivery = reply.deliveryId ?? reply.actionId;
       if (reply.origin === "owner-export" && reply.review && reply.matched === false) {
         const seq = tables.messageOrder("withdrawal",reply.id);
-        if (seq > (withdrawals.get(reply.actionId) ?? 0)) withdrawals.set(reply.actionId,seq);
+        if (seq > (withdrawals.get(delivery) ?? 0)) withdrawals.set(delivery,seq);
       }
       if (!reply.human || reply.matched === false || reply.review || suppress(reply.type)) continue;
       const incoming = tables.messageOrder("reply", reply.id);
-      if (incoming > (threads.get(reply.actionId)?.incoming ?? 0)) {
-        threads.set(reply.actionId, { incoming, id: reply.id, claims: new Set(), confirmed: 0 });
+      if (incoming > (threads.get(delivery)?.incoming ?? 0)) {
+        threads.set(delivery, { incoming, id: reply.id, claims: new Set(), confirmed: 0 });
       }
     }
     for (const row of actions) {

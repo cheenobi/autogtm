@@ -244,11 +244,12 @@ export function snapshot(tables: Tables, productId: string, at: number, simulate
   const opportunities = listOpportunities(tables,productId,at);
   const outgoing = confirmed.filter(row => row.packet.contactId);
   const threads = new Map<string, Reply[]>();
-  for (const reply of tables.replies.list()) {
+  for (const reply of tables.deliveryHistory()) {
     if (reply.at > at || !eligible.has(reply.actionId)) continue;
-    const thread = threads.get(reply.actionId) ?? [];
+    const delivery = reply.review ? reply.actionId : reply.deliveryId ?? reply.actionId;
+    const thread = threads.get(delivery) ?? [];
     thread.push(reply);
-    threads.set(reply.actionId, thread);
+    threads.set(delivery, thread);
   }
   function measures(rows: Action[]) {
     const cohort = rows.filter(row => row.packet.productId === productId && row.verifiedAt && eligible.has(row.packet.id));

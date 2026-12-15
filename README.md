@@ -260,6 +260,15 @@ For direct outreach sent manually, inspect the original conversation in the prov
 
 A held human reply needs a fresh review after a missing parent or thread is supplied. A dispute stays closed. For a pending proof, retry the identical evidence only after the exact receipt is confirmed. Refresh the selection and preview, then have the original reviewer check it. A conflicting opt-out on a later delivery can withdraw earlier response credit while preserving suppression.
 
+For a multi-turn conversation select the exact outgoing answer that
+received each response. Use `deliveryId` when present to locate the right
+message. For an owner export, `actionId` still identifies the original
+conversation. AutoGTM counts confirmed follow-ups separately under the
+same recipient and period. A later question invalidates an older unsent
+answer to that message. A legacy acknowledgment without a stable message
+ID allows safety review only. Keep honoring opt-outs even if part of a
+thread cannot be verified.
+
 The [offline conversation](examples/launch/qa-conversation.json) rehearses this flow, including replay and a disputed STOP. `thread-review` in the agenda calls for a manual check after fourteen days on an eligible unanswered message. It never sends a follow-up.
 
 ### Run a reviewed cycle
@@ -683,6 +692,25 @@ To turn a completed creative assignment into a cut, use `video-brief PRODUCT @ex
 
 Use `pnpm -s gtm demo-video` for an isolated render, mix, release, ledger restart and fresh provider measurements. It uses private services, so run it outside a managed social-emulator session. To build your own release, adapt the [five-video release](examples/video/release-all.json), [four-video release](examples/video/release-xvideo.json) or [text announcement on X](examples/video/release.json). Register the cut as `reel`, complete its safety and QA reviews, replace the media URL with the actual digest, and select an enrolled account for each destination. Each post needs distinct copy. Supply `dueAt` in Unix milliseconds to schedule an eligible post.
 
+For different edits in one release, adapt the
+[two-cut example](examples/video/cut-plan.json). Render and register each
+version under its matching asset ID. Finish all three reviews per file.
+Create a private plan with one post per channel and the specific asset,
+file, rights and review for that post. You can choose two to five channels
+from YouTube, TikTok, Instagram, X and Facebook Pages. Use two or more
+distinct approved MP4 files. Instagram needs its reviewed video URL.
+Use `original:true` for X and Page Reels.
+
+Run `pnpm -s gtm cut-plan PRODUCT @private.json` on the existing workspace.
+Review the actual captions, destinations, files and per-post rights.
+Add the returned `preview` to the same private plan and repeat to save
+all drafts together. A changed file, duplicate channel or withdrawn
+approval stops the batch. A new path also needs a new preview. Keep the
+owner-only input under 1 MiB. This step creates drafts only.
+Approve each post individually. After a release, use `track-posts` and
+`video-report` to compare the exact cuts. Keep unconfirmed uploads out
+of the results.
+
 Run `release-plan PRODUCT @your-plan.json` to preview. Submit the same inputs with the returned `preview` to save all drafts together. Review and approve each post separately. The TikTok caption is a suggestion for the creator and the inbox upload cannot publish it. Use `track-posts PRODUCT` with `{"items":[{"id":"POST","fingerprint":"HASH"}]}` to refresh exact receipts. Unresolved items go to review. No new post is created by a refresh.
 
 | Route | What happens after an exact approval |
@@ -753,6 +781,62 @@ For YouTube or Instagram, run `pnpm -s gtm community-pull PRODUCT '{"postId":"PO
 Both commands default to one page of up to 25 top-level comments. Choose one to four pages per operation. Each page attempted uses one daily community read, including the checks before sending. Cycles still read one page. Inspect `community-inbox` for a partial or conflicting result. A missing cursor, exhausted allowance or incomplete scan prevents a reply. If the thread exceeds four pages, review it directly with the provider.
 
 Keep YouTube and Instagram on their native `community-pull` route. Local decisions on other networks remain separate from platform metrics and direct outreach responses. An operator confirmation alone cannot qualify a post for an owner export.
+
+### See which public placements brought people to the site
+
+Use one owned HTTPS landing page and 1 to 25 placements for an active
+product. In an existing Field Notes simulation, try the
+[three video placements](examples/launch/campaign-links.json).
+
+```sh
+mkdir -p .autogtm
+plan=$(mktemp .autogtm/links.XXXXXX)
+install -m 600 examples/launch/campaign-links.json "$plan"
+pnpm -s gtm campaign-links field-notes @"$plan"
+```
+
+Set `ownedSite` to true only after confirming control of the product URL
+and destination. A URL prefix alone cannot establish site ownership.
+Match each result to its input by position. Review the destination and
+place the link only on the approved public surface. AutoGTM publishes
+nothing here. It never uses these links for recipient tracking, direct
+messages, paid ads or classified listings. The
+[manual campaign parameters](https://support.google.com/analytics/answer/11242870)
+identify a campaign and placement. The source names the channel. Labels
+stay out of the generated tags. Use a public path, one placement per
+creative and [no personal data](https://support.google.com/analytics/answer/6366371).
+Never assign placement IDs to individual recipients. Keep the original
+private plan, revision number and preview. The operator places these links
+manually. An editorial placement means a published article. Leave direct
+pitches and provider-approved URLs unchanged. Never publish rehearsal links.
+
+In Google Analytics, filter one property to the exact tags and a closed
+range of days. Export one row per placement using these
+[session dimensions and metrics](https://developers.google.com/analytics/devguides/reporting/data/v1/api-schema).
+Use the English headers below or their API names. Remove preambles,
+summary rows and grouping separators before saving the owner-only UTF-8 CSV.
+
+```csv
+Session manual campaign ID,Session manual campaign name,Session manual source,Session manual medium,Session manual ad content,Sessions,Engaged sessions
+```
+
+Keep the same placements in order. Add a `report` object to the private
+plan, with the exact `preview`, local `csvFile`, `timeZone` such as
+`America/New_York`, `startsOn`, `through` and `exportedOn` as YYYY-MM-DD.
+Choose a starting day on or after the selected product revision. A
+simulation can advance its private clock to rehearse complete days.
+To analyze links from an earlier brief, include its `revision` in `report`
+with that original preview. Historical reports omit the links.
+Confirm `measurementConsent` only for an authorized export. Run the command
+again. The exporter attests to the property, dates and permission. The
+engine checks the five dimensions, calendar and counts. It cannot verify
+the publisher of a local file.
+
+A missing row or blank metric withholds that total. A measured zero stays
+zero. Engagement uses basis points, so 4,000 means 40%. Repeated sessions
+can come from one person. Use separate evidence for purchases and revenue.
+The read-only report returns a digest for the exact CSV. Its `review`
+fingerprint binds the file to the plan, time zone and reporting dates.
 
 ### Find where users leave an onboarding flow
 

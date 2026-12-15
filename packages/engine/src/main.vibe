@@ -82,7 +82,9 @@ module impl {
     "  video-insights PRODUCT [JSON]",
     "  rights-audit PRODUCT   Check each published copy for withdrawn creative approval",
     "  release-plan PRODUCT @examples/video/release.json   track-posts PRODUCT JSON",
+    "  cut-plan PRODUCT @private.json   draft different reviewed videos for two to five channels",
     '  portfolio [{"products":["field-notes"]}] [--out workspace.html]',
+    "  campaign-links PRODUCT @private.json   Plan public links and inspect one private GA4 session export",
     "  funnel PRODUCT @private.json   Inspect ordered, consented first-party steps without saving",
     "  agenda PRODUCT   outcomes PRODUCT   job-watch PRODUCT @examples/motions/watch.json   experiment PRODUCT   review-handoff PRODUCT JSON",
     "  signal-watch PRODUCT @examples/launch/signal-watch.json",
@@ -273,6 +275,19 @@ module impl {
       case "employer-evidence": case "shortlist-match":
         return employerCommand(command, first, second, db, out, !!live);
       // spec/engine/index.md, "Story: Measure acquisition"
+      // spec/engine/index.md, "Compare session exports with tagged campaign links"
+      case "campaign-links": {
+        const path = db ?? (live ? ".autogtm/live.sqlite" : ".autogtm/simulation.sqlite");
+        requireThat(existsSync(path) && out === undefined && second?.startsWith("@") && second.length > 1,
+          "Use campaign-links PRODUCT @private.json on an existing ledger without --out");
+        const productId = parse(id, first);
+        const { withSnapshot } = await import("./engine.vibe");
+        const { privateJson } = await import("./private-input.vibe");
+        const { campaignLinks } = await import("./campaign-links.vibe");
+        const value = privateJson(second.slice(1), 16384, "Use an owner-only UTF-8 plan file of at most 16 KiB");
+        return withSnapshot(path, !live, productId, (tables, at) => campaignLinks(tables, at, productId, value));
+      }
+      // spec/engine/index.md, "Story: Measure acquisition"
       // spec/engine/index.md, "Review an ordered first-party funnel before testing a change"
       case "funnel": {
         const path = db ?? (live ? ".autogtm/live.sqlite" : ".autogtm/simulation.sqlite");
@@ -337,6 +352,22 @@ module impl {
       case "video-montage": {
         const { montage } = await import("./montage.vibe");
         return montage(json(first), out ?? "");
+      }
+      // spec/engine/index.md, "Story: Publish social posts"
+      // spec/engine/index.md, "Draft channel-specific video cuts together"
+      case "cut-plan": {
+        const path = db ?? (live ? ".autogtm/live.sqlite" : ".autogtm/simulation.sqlite");
+        requireThat(existsSync(path) && out === undefined && second?.startsWith("@") && second.length > 1,
+          "Use cut-plan PRODUCT @private.json with an existing workspace and no --out");
+        const productId = parse(id, first);
+        const { privateJson } = await import("./private-input.vibe");
+        const { cutPlan } = await import("./release-plan.vibe");
+        const input = privateJson(second.slice(1), 1024 * 1024, "Use an owner-only UTF-8 cut plan of at most 1 MiB");
+        try { return cutPlan(path, !live, productId, input); }
+        catch (error) {
+          if (error instanceof Error && "path" in error) throw new Error("Check the local workspace, cut files and permissions",{cause:error});
+          throw error;
+        }
       }
       case "video-versions": {
         const directory = output(out);
