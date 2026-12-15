@@ -17,7 +17,7 @@ const program = process.argv[2] === "--examples" ? [process.execPath, "--import"
   [process.execPath, join(root, "node_modules/vitest/vitest.mjs"), "run", ...(pack ? ["test/lab.test.vibe"] : []), "--maxWorkers", "1", "--reporter", "verbose"];
 const browserCache = chromium.executablePath().split(/[/\\]chromium-\d+[/\\]/)[0];
 const env = {
-  ...(pack ? { AUTOGTM_QA_PACK: "1" } : {}),
+  ...(pack || full ? { AUTOGTM_QA_PACK: "1" } : {}),
   HOME: home, TMPDIR: home, CI: "true", LANG: "C.UTF-8", TZ: "UTC",
   PATH: [dirname(process.execPath), join(root, "node_modules/.bin"), "/usr/local/bin", "/opt/homebrew/bin", "/usr/bin", "/bin"].join(":"),
   PLAYWRIGHT_BROWSERS_PATH: process.env.PLAYWRIGHT_BROWSERS_PATH || browserCache,

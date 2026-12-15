@@ -827,7 +827,7 @@ pnpm qa:full
 
 | Command from the repository root | What it exercises |
 | --- | --- |
-| `pnpm qa:full` | Verifies the shared installation and runs the engine and cross-repository browser tests with outbound networking blocked. |
+| `pnpm qa:full` | Verifies the shared installation and runs the engine and cross-repository browser tests with outbound networking blocked. Both this run and the report export require a signed-in HTTP 200 response for every link in each Workspace menu. The browser checks Activity, mail folders, inbox replies and billing receipts after reloading. Sign-in pages cannot satisfy a menu link. |
 | `pnpm qa:offline` | Runs the engine suite with a fresh home, a restricted environment, one test worker and OS network isolation. Includes the browser, contract and agent journeys. |
 | `pnpm qa:offline examples/launch/qa.json` | Walks the real CLI through 20 [saved steps](examples/launch/qa.json) in isolation. It checks refusals, replay, usage, a synthetic email and persisted state between processes. |
 | `pnpm qa:offline examples/launch/qa-conversation.json` | Checks event research, local delivery, owner reply imports, replay, competing answers and a disputed STOP. |

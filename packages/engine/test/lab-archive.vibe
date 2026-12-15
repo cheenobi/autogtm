@@ -60,7 +60,18 @@ module impl {
       const included = [...scope.keys()].filter(id => rows.some(row => row.site === id));
       if (full) {
         if (included.length !== scope.size || assets.size < 2) throw new Error("Missing browser workspace or reviewed media");
+        const targets = new Set<string>();
+        const visited = new Set(rows.filter(row => row.status === 200 && !row.html.includes('data-phase="')).map(row => row.path));
+        for (const row of rows) {
+          for (const [, menu] of row.html.matchAll(/<nav aria-label="Workspace">([\s\S]*?)<\/nav>/g)) {
+            for (const [, path] of menu.matchAll(/<a [^>]*?href="([^"]+)"/g)) targets.add(path);
+          }
+        }
+        for (const path of targets) {
+          if (!visited.has(path)) throw new Error("Missing signed-in navigation page " + path);
+        }
         for (const id of included) {
+          if (!targets.has("/" + id + "/activity")) throw new Error("Missing activity link for " + id);
           const files = rows.filter(row => row.site === id);
           for (const text of ["Use fixture account", "Approve test challenge", "Allow local access", "Sign out"]) {
             if (!files.some(row => row.html.includes(text))) throw new Error("Missing page in " + id + " for " + text);
