@@ -33,6 +33,18 @@ const providers = new Map<string, Source["provider"]>([
   ["jobs.lever.co", "lever"], ["jobs.eu.lever.co", "lever"], ["jobs.ashbyhq.com", "ashby"],
 ]);
 
+// spec/engine/index.md, "Test several audience hypotheses for the same product"
+function companySegment(audience: string, scoped: boolean) {
+  const valid = S.is(terms);
+  if (valid([audience])) return audience;
+  const parts = audience.split("/").map(part => part.trim());
+  const segment = parts.join(", ");
+  requireThat(scoped && audience.length <= 120 && parts.length > 1 && valid([segment]) &&
+    parts.every(part => valid([part])) && [audience, ...parts, parts.join(" ")].every(part => precise(part) && safeJobText(part)),
+  "Choose a precise business audience without private details, links or unsupported punctuation");
+  return segment;
+}
+
 function search(w: Workspace, data: Request) {
   const { productId, audienceId, titles, matchTerms = [] } = data;
   const tables = w.tables(productId);
@@ -44,7 +56,8 @@ function search(w: Workspace, data: Request) {
   requireThat(active(tables, productId) && kind !== "hold" && market && goal,
     "Choose an active product or GPU sale with titles and matchTerms, or a hiring motion with titles. Select one market and goal.");
   const selection = crmSelection(brief, brief.audience, audienceId);
-  const segment = brief.audiences?.find(row => row.id === selection.segment)?.audience ?? brief.audience;
+  const audience = brief.audiences?.find(row => row.id === selection.segment)?.audience ?? brief.audience;
+  const segment = kind === "companies" ? companySegment(audience, !!selection.campaign) : audience;
   const filter = filters({ segment, goal, markets: [market], titles, ...(audienceId ? { audienceId } : {}),
     ...(matchTerms.length ? { matchTerms } : {}) }, product);
   requireThat(S.is(terms)([market]) && !filter.blocked && [market, ...titles, ...matchTerms].every(value => precise(value) && safeJobText(value)),

@@ -428,6 +428,48 @@ module t {
 
     // spec/engine/index.md, "A hiring step needs current watch evidence and never authorizes outreach"
     // spec/engine/index.md, "Story: Find open roles"
+    test.each(["lists", "additional", "additionalPlain"] as const)("holds a qualified Lever posting after only %s changes", async field => {
+      const { workspace, run, control, tables, support, approve } = await boardFixtures(setup("recruit"));
+      const hostedUrl = "https://jobs.lever.co/example/one";
+      const duties = (content: string) => [{ text: "Responsibilities", content }];
+      const posting = { id: "one", text: "Documentation Engineer", descriptionPlain: "Build tutorials.", hostedUrl, applyUrl: hostedUrl + "/apply",
+        lists: duties("<li>Maintain examples.</li>"), additional: "<p>Travel quarterly.</p>", additionalPlain: "Travel quarterly." };
+      const observe = async (edits: object) => {
+        await control.armFault({ path: "/v0/postings/example", status: 200, body: [{ ...posting, ...edits }, { id: "old", closed: true }] });
+        const report = await jobWatch(workspace, brief.id, { op: "scan", id: "hiring", roles: ["Engineer"],
+          boards: [{ provider: "lever", board: "example", employer: "Studio" }] });
+        if (report.op !== "scan") throw new Error("Expected a scan");
+        return report.employers[0].sources[0].openings[0];
+      };
+      const first = await observe({});
+      const selected = await jobWatch(workspace, brief.id, first.select);
+      if (selected.op !== "select" || !selected.opportunity) throw new Error("Expected a watched proposal");
+      support({ ...motionExamples.recruit, role: selected.opportunity.details.role });
+      const reserveOnce = approve();
+      const saved = tables.opportunities.get("target");
+      const approval = tables.actions.get(linked.id);
+      run("advance", { milliseconds: 1 });
+      expect(await observe({ lists: duties("<li>Maintain&nbsp;<b>examples.</b></li>"), additionalPlain: "" }))
+        .toMatchObject({ key: first.key, change: "seen" });
+      expect(run("opportunities")).toMatchObject([{ ready: true }]);
+      run("advance", { milliseconds: 1 });
+      const current = await observe({ [field]: field === "lists" ? duties("<li>Manage deployments.</li>") : "Travel weekly." });
+      expect(current).toMatchObject({ key: first.key, change: "changed", fact: first.fact });
+      expect(run("opportunities")).toMatchObject([{ ready: false }]);
+      expect(reserveOnce).toThrow("qualified opportunity");
+      expect(tables.opportunities.get("target")).toEqual(saved);
+      expect(tables.actions.get(linked.id)).toEqual(approval);
+      const review = { id: "target", evidence: "Reviewed the revised duties." };
+      expect(() => run("opportunity", { ...review, refresh: first.digest })).toThrow("current matching");
+      expect(run("opportunity", { ...review, refresh: current.digest })).toMatchObject({ row: { ready: false, stage: "research" } });
+      expect(() => run("draft", { ...linked, id: "early" })).toThrow("qualified opportunity");
+      support(tables.opportunities.get("target").details);
+      expect(reserveOnce).toThrow("Opportunity changed");
+      expect(run("draft", { ...linked, id: "fresh" })).toMatchObject({ state: { phase: "Draft" } });
+    }, 60_000);
+
+    // spec/engine/index.md, "A hiring step needs current watch evidence and never authorizes outreach"
+    // spec/engine/index.md, "Story: Find open roles"
     test("preserves approval through operational metadata, formatting and unrelated listings but never refreshes after a release attempt", async () => {
       const { workspace, run, support, approve, observe, listing, details, tables } = await hiringBoard("recruit");
       support(details);

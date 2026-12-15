@@ -229,6 +229,52 @@ module t {
   }, 120_000);
 
   // spec/engine/index.md, "Start a market run with reviewed browser results"
+  // spec/engine/index.md, "Test several audience hypotheses for the same product"
+  it.each(["product", "gpu"])("keeps a reviewed slash-separated %s audience through the buyer shortlist", async motion => {
+    const audience = "Independent venues / museums";
+    const kit = launchKit({ ...parse(S.JsonObject, file("kit")), motion, audience });
+    const task = kit.next.discovery;
+    if (!task) throw new Error("Missing launch discovery");
+    const product = kit.create.brief.id;
+    w.create(kit.create);
+    const titles = ["Director"], matchTerms = ["independent venue", "guided walks"];
+    const initial = { ...task.input, titles, matchTerms };
+    const before = w.store.verify();
+    for (const change of [{ titles: ["Director / Owner"] }, { matchTerms: ["walks / tours"] }, { audienceId: "another" }]) {
+      expect(() => marketSources(w, product, { ...initial, ...change })).toThrow();
+    }
+    const packet = marketSources(w, product, initial);
+    if (packet.op !== "discover") throw new Error("Missing discovery template");
+    expect(packet.browser.queries).toContain('"Brooklyn" "independent venue" "guided walks"');
+    expect(JSON.stringify(packet.browser)).not.toMatch(/museums|Director|aud-|pilot-|Field Notes/u);
+    const company = { name: "Fictional Market", url: resource.offlineResearch.url };
+    const collect = (result: typeof company) => marketSources(w, product, { ...packet.next.input, results: [result] });
+    expect(() => collect({ ...company, name: "Fictional Market / Museum" })).toThrow();
+    expect(() => collect({ ...company, url: "https://market.example/private" })).toThrow();
+    const preview = collect(company);
+    if (preview.op !== "preview") throw new Error("Missing buyer review");
+    expect(preview).toMatchObject({ crmSelection: kit.crmSelection,
+      review: { segment: "Independent venues, museums", audienceId: kit.crmSelection.segment, titles, matchTerms } });
+    expect(w.store.verify()).toEqual(before);
+    const selected = marketSources(w, product, { ...preview.next.input, reviewer: "operator" });
+    if (selected.op !== "companies") throw new Error("Missing saved buyer selection");
+    expect(selected).toMatchObject({ crmSelection: kit.crmSelection, shortlist: [], outreachPermission: false });
+    const tables = w.tables(product);
+    expect(tables.products.get(product).brief.audiences).toMatchObject([{ audience, id: kit.crmSelection.segment, campaign: kit.crmSelection.campaign }]);
+    await w.research(product, resource.offlineResearch);
+    const ready = await marketRun(w, product, selected.next.resume.input);
+    if (!ready.next.save) throw new Error("Missing shortlist review");
+    const saved = await marketRun(w, product, { ...ready.next.save.input, reviewer: "operator" });
+    expect(saved).toMatchObject({ crmSelection: kit.crmSelection, matchCredits: 0, outreachPermission: false,
+      shortlist: [{ domain: "market.example", apolloSearch: { person_titles: titles } }] });
+    expect(tables.contacts.list()).toEqual([]);
+    expect(tables.permissions.list()).toEqual([]);
+    expect(tables.actions.list()).toEqual([]);
+    expect(network.lookup).not.toHaveBeenCalled();
+    expect(network.get).not.toHaveBeenCalled();
+  }, 90000);
+
+  // spec/engine/index.md, "Start a market run with reviewed browser results"
   it("starts with just a pilot and terms, then requires selected sources, a page read and independent shortlist review", async () => {
     const kit = launchKit(file("kit"));
     const task = kit.next.discovery;

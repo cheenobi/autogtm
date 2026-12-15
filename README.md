@@ -191,6 +191,8 @@ Inspect `research-review PRODUCT` in the private workspace, optionally with `{"u
 4. Use `claim` with `{"agent":"analyst","taskId":"evidence"}`. Keep its token private. Return `report` with `taskId, token, report`. The assignment supplies the exact deliverables and the format for citations, gaps and next steps. Missing sources block dependent tasks. The runner rechecks evidence before a sourced campaign can leave review. An operator must still verify that each sentence follows from the evidence.
 5. To run an authenticated local CLI, set the product's agent budget first. `limits` replaces the complete limits object. Preserve your current turn, outreach, ad, community and enrichment limits when adding `agentBudget`. Without a budget you can still use manual `claim` and `report`. A CLI invocation **submits the brief, evidence and relevant reports to that provider even in simulation**. Use only shareable data. You can select `codex` or `claude`, a model, an audience or one task. `AUTOGTM_CODEX` selects a specific Codex binary.
 
+   Use `work` once per named task with its exact `taskId`. The worker claims the task and records the report. If the next two available tasks are interchangeable and both are explicitly authorized, use `"parallel":2,"turns":2` in one worker request. A parallel limit alone does not cap total calls. Skip manual claims for tasks you plan to run this way. If only one task is authorized, include its ID.
+
    A metered example for the default limits is below. The figures are sample reservations per call in tokens and USD microdollars. Replace them with conservative allowances for your model and evidence. One USD is 1,000,000 microdollars.
 
    ```sh

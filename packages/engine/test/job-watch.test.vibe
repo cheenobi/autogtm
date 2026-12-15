@@ -336,6 +336,41 @@ module t {
     }, 60_000);
 
     // spec/engine/index.md, "An excluded posting stays excluded and keeps its opening across revisions"
+    // spec/engine/index.md, "A board watch compares only complete readings"
+    it("screens complete Lever sections before redaction and holds malformed duties without losing the opening", async () => {
+      const control = createEmulatorControlClient(server.origin);
+      const hostedUrl = "https://jobs.lever.co/example/one";
+      const posting = { id: "one", text: "Documentation Engineer", descriptionPlain: "Build tutorials.", hostedUrl, applyUrl: hostedUrl + "/apply" };
+      const plan = { ...initial, boards: [{ ...greenhouse, provider: "lever" }], exclude: ["contract"] };
+      const read = async (sections: object) => {
+        await control.armFault({ path: "/v0/postings/example", status: 200, body: [{ ...posting, ...sections }, { id: "old", closed: true }] });
+        return view(plan);
+      };
+      const [original] = (await read({})).employers[0].sources[0].openings;
+      const same = await read({ opening: "<p>Build tutorials.</p>", descriptionBodyPlain: posting.descriptionPlain,
+        additional: "<script>Contract</script><style>Contract</style><!--Contract-->", lists: [] });
+      expect(same).toMatchObject({ changes: [], summary: { openings: 1, seen: 1 } });
+      const broken = await read({ lists: [{ text: "Duties", content: { private: "unscreened" } }] });
+      expect(broken).toMatchObject({ changes: [], summary: { current: 0, held: 1, openings: 0, removed: 0 },
+        employers: [{ sources: [{ last: { complete: false, errors: [{ field: "terms", row: 1 }] } }] }] });
+      await expect(jobWatch(w, "job", original.select)).rejects.toThrow(/current exact/);
+      const changed = await read({ lists: [{ text: "Duties", content: "<li>Con<b>tr&#97;ct</b> only. Write jobs@example.org.</li>" }] });
+      expect(changed).toMatchObject({ summary: { current: 1, openings: 0, changed: 1, removed: 0 },
+        changes: [{ key: original.key, matched: false, priorMatch: true }] });
+      for (const extra of [
+        { lists: [{ text: "Contract duties", content: "<li>Maintain examples.</li>" }] },
+        { additionalPlain: "Private note ".repeat(70) + "Contract only", additional: "<p>Other wording</p>" },
+        { additional: "<p>Contract&nbsp;only</p>", additionalPlain: "Other wording" },
+        { openingPlain: "Contract" }, { opening: "<p>Contract</p>" },
+        { descriptionBodyPlain: "Contract" }, { descriptionBody: "<p>Contract</p>" },
+      ]) expect((await read(extra)).summary).toMatchObject({ current: 1, openings: 0 });
+      const [restored] = (await read({})).employers[0].sources[0].openings;
+      expect(restored).toMatchObject({ key: original.key, change: "changed", fact: original.fact });
+      const stored = w.store.db.prepare("SELECT data FROM documents").all();
+      expect(JSON.stringify([changed, broken, stored])).not.toMatch(/jobs@|unscreened|Private note|Other wording|Contract only/u);
+    }, 60_000);
+
+    // spec/engine/index.md, "An excluded posting stays excluded and keeps its opening across revisions"
     it("keeps separate regional Lever postings distinct even when they share a board and posting ID", async () => {
       const source = { provider: "lever", board: "example", employer: "Sample Lab" };
       const list = await view({ ...initial, boards: [source, { ...source, region: "eu" }] });

@@ -13,6 +13,7 @@ module t {
   import { expect, test } from "vitest";
   import { Workspace } from "../src/engine.vibe";
   import { launchKit } from "../src/launch-kit.vibe";
+  import { marketSources } from "../src/market-run.vibe";
   import { brief, id, limits } from "../src/records.vibe";
 
   export function register(__metaUrl: string) {
@@ -43,7 +44,10 @@ module t {
         expect(stdout).not.toContain(root);
         expect(stdout).not.toContain("private-worker-name");
         expect(stdout).not.toContain("private-owner-name");
-        const commands = ["launch-kit", "market-run", "job-watch", "apollo-import", "investor-map", "rights-audit", "growth"];
+        expect(stdout).toContain("once per approved `taskId`");
+        expect(stdout).toContain("`parallel: 2` and `turns: 2`");
+        const commands = ["launch-kit", "market-run", "job-watch", "apollo-import", "investor-map", "investor-evidence",
+          "robots-audit", "rights-audit", "growth"];
         const help = await execute(process.execPath, ["--import", __vibeReg, cli, "--help"], { cwd: root });
         for (const command of commands) {
           expect(stdout).toContain(command);
@@ -159,6 +163,28 @@ module t {
         expect(report(offer, w.claim(product, input))).toMatchObject({
           report: { status: "ready" }, provenance: [{ supported: true, origin: "supplied" }],
         });
+      } finally {
+        w.close();
+      }
+    });
+
+    // spec/engine/index.md, "Start a market run with reviewed browser results"
+    // spec/engine/index.md, "Test several audience hypotheses for the same product"
+    test("checks company targeting before offering browser queries without disclosing rejected audience text", () => {
+      const w = new Workspace(":memory:");
+      try {
+        for (const [index, audience] of ["Private team / owner@internal.example", "Independent venues / https://127.0.0.1/private",
+          "Independent venues / hidden.example/private", "Buyers / token", "Teams // partners", "Teams /", "Venue: museum", "A".repeat(121)].entries()) {
+          const kit = launchKit({ ...sample, id: "kit-" + index, audience });
+          const task = kit.next.discovery;
+          if (!task) throw new Error("Expected discovery input");
+          const product = kit.create.brief.id;
+          w.create(kit.create);
+          const before = w.store.verify();
+          const discover = () => marketSources(w, product, { ...task.input, titles: ["Director"], matchTerms: ["guided walks"] });
+          expect(discover).toThrow(/^Choose a precise business audience without private details, links or unsupported punctuation$/u);
+          expect(w.store.verify()).toEqual(before);
+        }
       } finally {
         w.close();
       }

@@ -86,6 +86,7 @@ module t {
         const { run, worker, answer, supplied } = setup(workspace);
         const unsupported = { ...supplied, url: "https://venue.example/people", claim: "The venue has a curator." };
         const task = worker("evidence");
+        expect(task.prompt).toContain("Workspace date (UTC) " + date(workspace.tables(brief.id).tasks.get(task.taskId).assigned));
         expect(task.prompt).toContain(JSON.stringify({ url: supplied.url, observedOn: supplied.observedOn, claim: supplied.claim, origin: "supplied" }));
         const attempt = answer(task, unsupported);
         expect(() => run("report", { ...attempt, report: { ...attempt.report, provenance: "observed" } })).toThrow();
