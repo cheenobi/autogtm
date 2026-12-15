@@ -17,7 +17,7 @@ module t {
   import { parse } from "../src/ledger.vibe";
   import { launchKit } from "../src/launch-kit.vibe";
   import { marketMap } from "../src/market-map.vibe";
-  import { marketRun, marketSources } from "../src/market-run.vibe";
+  import { employerEvidence, marketRun, marketSources } from "../src/market-run.vibe";
   import { cycle } from "../src/cycle.vibe";
   import { brief, limits, prospect } from "../src/records.vibe";
   const __metaUrl = __pathToFileURL(__existsSync(__join(process.cwd(), "packages/engine/test")) ? __join(process.cwd(), "packages/engine/test/index.vibe") : __join(process.cwd(), "test/index.vibe")).href;
@@ -332,6 +332,59 @@ module t {
     expect((await marketRun(w, productId, selected.next.resume.input)).shortlist).toEqual(list.shortlist);
   }, 120_000);
 
+  // spec/engine/index.md, "Check employer evidence for a saved shortlist before enrichment"
+  // spec/engine/index.md, "Story: Freeze and isolate products"
+  it("withholds bare website aliases forgotten in another product without blocking other hosts or sibling pages", async () => {
+    const folder = mkdtempSync(join(tmpdir(), "site-alias-"));
+    const db = join(folder, "market.sqlite");
+    const disk = new Workspace(db, true, browser);
+    try {
+      disk.create(launch);
+      disk.create({ ...launch, brief: { ...launch.brief, id: "other" } });
+      disk.run(id, "advance", { milliseconds: 0 });
+      const packet = marketSources(disk, id, file("market-discovery"));
+      if (packet.op !== "discover") throw new Error("Missing discovery template");
+      const results = [
+        { name: "Orbit Tools", url: "https://orbit.example/about" },
+        { name: "Bay Gallery", url: "https://www.bay.example/about" },
+        { name: "River Theatre", url: "https://river.example/about" },
+        { name: "Harbor Studios", url: "https://harbor.example/about" },
+      ];
+      const preview = marketSources(disk, id, { ...packet.next.input, results });
+      if (preview.op !== "preview") throw new Error("Missing source review");
+      const selected = marketSources(disk, id, { ...preview.next.input, reviewer: "operator" });
+      if (selected.op !== "companies") throw new Error("Missing market run");
+      for (const { name, url } of results) {
+        await disk.research(id, { url, html: resource.offlineResearch.html.replace("Fictional Market", name) });
+      }
+      const resume = selected.next.resume.input;
+      const ready = await marketRun(disk, id, resume);
+      if (!ready.next.save) throw new Error("Missing shortlist preview");
+      await marketRun(disk, id, { ...ready.next.save.input, reviewer: "operator" });
+      const inspect = () => employerEvidence(db, true, id, resume);
+      expect(inspect().ready).toBe(4);
+      const contact = parse(prospect, file("prospect"));
+      for (const [key, site] of ["www.orbit.example", "bay.example/", "www.river.example/about/",
+        "www.harbor.example/about/team", "other.harbor.example"].entries()) {
+        const contactId = "site-" + key;
+        disk.run("other", "contact", { ...contact, id: contactId, profiles: { website: site } });
+        disk.run("other", "forget", { id: contactId });
+      }
+      const before = disk.store.verify();
+      const report = inspect();
+      expect(report.rows.map(row => row.status)).toEqual(["withheld", "withheld", "withheld", "ready"]);
+      expect(report.rows[3]).toMatchObject({ domain: "harbor.example", source: { url: results[3].url } });
+      expect(JSON.stringify(report)).not.toMatch(/orbit|bay\.example|river\.example/i);
+      expect((await marketRun(disk, id, resume)).shortlist.map(row => row.domain)).toEqual(["harbor.example"]);
+      expect(disk.store.verify()).toEqual(before);
+      expect(network.lookup).not.toHaveBeenCalled();
+      expect(network.get).not.toHaveBeenCalled();
+    } finally {
+      disk.close();
+      rmSync(folder, { recursive: true, force: true });
+    }
+  }, 90000);
+
   // spec/engine/index.md, "Resume a reviewed market shortlist without making requests"
   it("keeps a private rehearsal on disk, rechecks captures on resume and withholds a forgotten company", async () => {
     const folder = mkdtempSync(join(tmpdir(), "market-run-"));
@@ -360,6 +413,10 @@ module t {
       const approval = { ...ready.next.save.input, reviewer: "operator" };
       expect(await marketRun(disk, id, approval)).toMatchObject({ shortlist: [{ domain: "market.example" }] });
       const before = disk.store.verify();
+      // spec/engine/index.md, "Check employer evidence for a saved shortlist before enrichment"
+      const evidence = () => employerEvidence(db, true, id, resume);
+      expect(evidence()).toMatchObject({ ready: 1, rows: [{ status: "ready",
+        source: { url: resource.offlineResearch.url, claim: "Fictional Market" } }] });
       const reopened = cli(resume, "-");
       expect(reopened.status).toBe(0);
       expect(JSON.parse(reopened.stdout)).toMatchObject({ simulated: true, shortlist: [{ domain: "market.example" }] });
@@ -368,13 +425,18 @@ module t {
       await expect(marketRun(disk, id, approval)).rejects.toThrow(/current/);
       const changed = await marketRun(disk, id, resume);
       expect(changed).toMatchObject({ withdrawn: 1, shortlist: [], next: { save: { requires: "reviewer" } } });
+      expect(evidence()).toMatchObject({ ready: 0, rows: [{ status: "withdrawn" }] });
+      expect(JSON.stringify(evidence())).not.toContain("market.example");
       disk.run(id, "advance", { milliseconds: 30 * 86_400_000 });
       expect(await marketRun(disk, id, resume)).toMatchObject({ companies: [{ state: "refresh" }], next: { save: null } });
+      expect(evidence()).toMatchObject({ ready: 0, rows: [{ status: "refresh" }] });
       const contact = parse(prospect, file("prospect"));
       disk.run(id, "contact", { ...contact, profiles: { website: resource.offlineResearch.url } });
       disk.run(id, "forget", { id: contact.id });
       const withheld = await marketRun(disk, id, resume);
       expect(withheld.companies).toEqual([{ state: "withheld" }]);
+      expect(evidence()).toMatchObject({ ready: 0, rows: [{ status: "withheld" }] });
+      expect(JSON.stringify(evidence())).not.toMatch(/market\.example|Fictional Market|shortlistCapture|observedOn/u);
       expect(JSON.stringify(withheld)).not.toContain("market.example");
       // spec/engine/index.md, "Start a market run with reviewed browser results"
       const search = marketSources(disk, id, file("market-discovery"));

@@ -368,6 +368,31 @@ Select up to 20 named domains, an exact goal, markets, phrases and job titles. R
 - Use `campaign-preview` after the channel preparation task is ready. An email example is `{"id":"spring","accountId":"pilot","segment":"Independent venues","taskId":"prepare-email","deliverable":"message-preview","subject":"A pilot for {{company}}","limit":3}`. Inspect who is held back, citations, pacing and copy. Add the preview hash under `preview` to the same input for `campaign-draft`. This produces individually reviewable drafts.
 - `stop` takes `contactId, reason`. `forget` takes `id`. Resolve outstanding attempts first. The ledger retains suppression hashes and redacted records for aggregate attribution. Remove exported files and review independently entered evidence separately. Never use the ledger as a secrets store.
 
+**Verify a shortlisted employer before buying a match.** Keep the saved run’s
+`next.resume.input` in an owner-only file. Run
+`pnpm -s gtm employer-evidence field-notes @resume.json` or supply the same
+JSON via stdin with `-`. A product page may show a need without confirming
+the business identity. Resolve the row’s `next` step first. If new research
+changes the evidence, review and save the shortlist again.
+
+1. Compare a ready row’s `domain` and `shortlistCapture` with the current
+   shortlist. Keep its exact `binding` and dated `source`. Use that one
+   company’s `apolloSearch` with `apollo-search` and review the returned
+   employer name and domain. A masked search may omit the domain only
+   when scoped to the one reviewed host. The returned profile must supply it.
+2. For one authorized match, put `productId`, the `binding` object and
+   `maximumCredits` set to 1 in a private file. Add a `selection` object
+   containing the chosen search result’s `id` and `fingerprint`, the
+   `reviewer` and an explicit `adultConfirmed` set to true.
+3. Run `pnpm -s gtm shortlist-match field-notes @approved.json`. A live
+   match may incur a charge. This path rechecks the employer before
+   reservation, on a cache hit and at the provider’s response. A change
+   in flight leaves a reservation for reconciliation. The independent
+   `apollo-match` command does not check a saved market shortlist.
+4. Use the ready row’s `source` with the reviewed ID and fingerprint in
+   `apollo-import`. Exact employer evidence alone cannot guarantee
+   a verified work email, CRM eligibility or permission to contact.
+
 Use the returned `crmSelection.segment` in a roster or CSV Segment column and `crmSelection.campaign` as the campaign ID. The search terms can be more descriptive. When a product has several audiences, choose one `audienceId` explicitly. A map counts imported contacts only for their recorded employer. Use one of the bare domain and its www alias.
 
 To save verified Apollo results together, copy the [Apollo import example](examples/launch/apollo-import.json) into a private file. Select 1 to 25 adults with one product, segment, role and time zone. Use the exact audience ID when configured. For each match, copy its person ID and the search fingerprint used for the match. For a cached repeat you can also use the current search fingerprint while fresh. Review the identity and work address privately with `apollo-profile`. Supply the direct employer page already read with `research`, its actual UTC observation date and the exact employer name or “About” heading from its facts. Verify the affiliation independently. For the fictional example in simulation, first inspect the page with `pnpm -s gtm research field-notes '{"url":"https://orbit.example/about","html":"<h1>Orbit Tools</h1><p>Workshop tools for independent venues.</p>"}'`. Replace the sample date and fingerprint.
@@ -728,6 +753,54 @@ For YouTube or Instagram, run `pnpm -s gtm community-pull PRODUCT '{"postId":"PO
 Both commands default to one page of up to 25 top-level comments. Choose one to four pages per operation. Each page attempted uses one daily community read, including the checks before sending. Cycles still read one page. Inspect `community-inbox` for a partial or conflicting result. A missing cursor, exhausted allowance or incomplete scan prevents a reply. If the thread exceeds four pages, review it directly with the provider.
 
 Keep YouTube and Instagram on their native `community-pull` route. Local decisions on other networks remain separate from platform metrics and direct outreach responses. An operator confirmation alone cannot qualify a post for an owner export.
+
+### Find where users leave an onboarding flow
+
+Start with a consented first-party export for one product, campaign,
+channel and counting unit. In an existing Field Notes simulation, try
+the [fictional cohort](examples/launch/funnel.json).
+
+```sh
+mkdir -p .autogtm
+install -m 600 examples/launch/funnel.json .autogtm/cohort.json
+pnpm -s gtm funnel field-notes @.autogtm/cohort.json
+```
+
+Of 400 signed-up accounts, 245 created a route. Ten more activated by
+another path, so 145 accounts left at that transition without activating.
+A further 115 created a route and did not activate. This identifies a
+place to investigate. It cannot establish why someone left.
+
+- Choose 2 to 8 distinct lowercase step names separated by hyphens.
+  End with `activation` or `sale`. Include the configured `campaign` for
+  a multi-audience brief. Keep the JSON file owner-only and under 4 MiB.
+- For `aggregate`, count distinct units following the ordered path.
+  In `convertedElsewhere`, assign each alternate conversion once, to
+  its first unfinished transition. Without these counts, losses remain
+  unknown. Supply the SHA-256 digest of the reviewed source in `proof`.
+  Coverage and provenance are operator declarations. Save the returned
+  `basis` with the source if you need to reproduce a decision.
+- For individual observations, replace `source` with an object containing
+  `kind` set to `events`, `productKeyed` set to true and up to 10,000
+  `events`. Each event needs a stable `ref` and a product-specific `subject`
+  (both 64 lowercase hex characters), a named `step` and a UTC `at` such
+  as `2026-11-08T14:00:00.000Z`. Generate pseudonyms in the first-party
+  system. Omit raw identifiers. The report returns aggregates only.
+- The first entry starts each unit’s 1 to 90 day window. Events can
+  arrive out of order. A later step counts only after its predecessor,
+  with the exact deadline included. Incomplete or immature cohorts and
+  transitions below `minimumSample` have no rate or recommendation.
+- Omit `pilot` for diagnosis only. With pilot constraints, review the proposed
+  50/50 experiment and send only `next.input` to `experiment PRODUCT` for
+  a preview. Choose sample sizes and guardrails for the product before
+  registration. Enrollment must leave each participant the full window.
+  Registration and any actual rollout are separate operator decisions.
+
+The sequence follows the closed, indirectly followed steps in
+[Google Analytics funnel exploration](https://support.google.com/analytics/answer/9327974)
+and the distinction between unique units and repeated events in
+[Amplitude funnel analysis](https://amplitude.com/docs/analytics/charts/funnel-analysis/funnel-analysis-how-amplitude-computes-conversions).
+AutoGTM uses the first entry and a fixed observation window.
 
 ### Decide whether to expand an experiment
 

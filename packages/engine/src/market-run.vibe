@@ -1,13 +1,15 @@
 // spec/engine/index.md, "Story: Research markets"
 // spec/engine/index.md, "Resume a reviewed market shortlist without making requests"
 import { Schema as S } from "effect";
-import { marketFit, marketRunReview, marketRunState, marketRunSuggestion } from "../gen/engine.ts";
+import { shortlistDomain, shortlistMatch, employerEvidenceStatus, marketFit, marketRunReview, marketRunState, marketRunSuggestion } from "../gen/engine.ts";
+import { namesEmployer, restrictedEmployerSite } from "./apollo-import.vibe";
 import { active } from "./authority.vibe";
 import { companyScout, directoryDocument, suppressed } from "./company-scout.vibe";
 import { nextMarketCycle } from "./cycle.vibe";
-import type { Workspace } from "./engine.vibe";
-import { fingerprint, requireThat } from "./ledger.vibe";
-import { marketQuery, selectedMarketMap } from "./market-map.vibe";
+import { employerCapture, publicEmployerPage } from "./contacts.vibe";
+import { withSnapshot, type Workspace } from "./engine.vibe";
+import { fingerprint, requireThat, type Ledger } from "./ledger.vibe";
+import { marketQuery, selectedMarketMap, type MarketReader } from "./market-map.vibe";
 import { browserRequest, browserSources } from "./market-sources.vibe";
 import { id, label, type Tables } from "./records.vibe";
 
@@ -60,16 +62,119 @@ function candidate(tables: Tables, company: MapResult["companies"][number], url:
 }
 type Candidate = ReturnType<typeof candidate>;
 
-function snapshot(w: Workspace, data: Run) {
+function snapshot(w: MarketReader, data: Run) {
   const tables = w.tables(data.productId);
   requireThat(active(tables, data.productId) && tables.products.get(data.productId).version === data.version &&
     (!("url" in data.source) || !suppressed(tables, new URL(data.source.url))), "Research paused, source unavailable or brief changed");
   const map = selectedMarketMap(w, data.productId, data.query, data.urls);
   const rows = map.companies.map((company, index) => candidate(tables, company, data.urls[index], map.query.matchTerms.length));
   const preview = fingerprint([data.selection, data.version, rows.map(row => row.seal)]);
-  return { rows, preview, crmSelection: map.crmSelection };
+  return { rows, preview, crmSelection: map.crmSelection, companies: map.companies };
 }
 type Snapshot = ReturnType<typeof snapshot>;
+
+// spec/engine/index.md, "Check employer evidence for a saved shortlist before enrichment"
+const readResume = S.decodeUnknownOption(S.Struct({ ...scope, op: S.Literal("review") }), { onExcessProperty: "error" });
+const steps = new Map([
+  ["withheld", "Respect the restriction. Do not enrich or contact this entry."],
+  ["refresh", "Inspect expired or unavailable market evidence. Authorize any new reads separately, then review the shortlist again."],
+  ["withdrawn", "Resume market-run. Review changed evidence and save the current eligible shortlist before enrichment."],
+  ["unsupported", "Verify the employer’s own business domain independently and select it in a new market run."],
+  ["needs-page", "Review a public employer homepage or About page on the selected host separately, then review and save the shortlist again."],
+  ["needs-name", "Find the exact organization name or About heading on a supported employer page. Review any new evidence in market-run."],
+  ["unverified", "Check the 30-day date window, direct capture, canonical host and indexing directives before reviewing new evidence."],
+  ["ready", "Check the exact employer and work address independently. Use this source only for a matching reviewed Apollo profile."],
+]);
+
+// spec/engine/index.md, "Save reviewed Apollo matches as research contacts"
+function checkEmployer(tables: Tables, at: number, productId: string, current: Snapshot, saved: typeof searches.Type[number]) {
+  const { domain, capture } = saved;
+  const index = current.companies.findIndex(company => company.domain === domain);
+  const company = current.companies[index];
+  const row = current.rows[index];
+  const status = row?.page.state ?? "missing";
+  const stable = !!row?.search && fingerprint(row.search) === fingerprint(saved);
+  const host = domain.replace(/^www\./u, "");
+  const supported = !!publicEmployerPage(host, "https://" + host + "/");
+  const pages = company?.observations.filter(page => page.status === "current" && publicEmployerPage(host, page.url)) ?? [];
+  const selected = row && "url" in row.page ? row.page.url : undefined;
+  const restricted = !!company && [selected, ...pages.map(page => page.url)].some(url =>
+    !!url && restrictedEmployerSite(tables, productId, company.name, host, url));
+  let named = false;
+  let source: { url: string; observedOn: string; claim: string } | undefined;
+  if (stable && !restricted && company) {
+    for (const page of pages) {
+      const { url, observedOn } = page;
+      const record = tables.research.find(fingerprint(url));
+      const claim = record?.facts.find(fact => S.is(label)(fact) && namesEmployer(company.name, fact));
+      if (!claim) continue;
+      named = true;
+      const fact = { url, observedOn, claim };
+      const proof = employerCapture(tables, host, fact, at);
+      if (proof && proof.captured > 0 && proof.capture === page.capture) {
+        source = fact;
+        break;
+      }
+    }
+  }
+  const result = employerEvidenceStatus(status, stable, restricted, supported, pages.length > 0, named, !!source);
+  const next = steps.get(result);
+  requireThat(next, "Unknown employer evidence status");
+  if (result === "ready" && source) return { status: result, next, domain, shortlistCapture: capture, source };
+  return { status: result, next };
+}
+
+export function employerEvidence(path: string, simulated: boolean, productId: string, input: unknown) {
+  const parsed = readResume(input);
+  requireThat(parsed._tag === "Some" && parsed.value.productId === productId, "Use the exact next.resume.input from this product’s market run");
+  const key = parsed.value.id;
+  return withSnapshot(path, simulated, productId, (tables, at, store) => {
+    const rows = employerRows(store, tables, productId, key, at);
+    return { op: "employer-evidence", productId, id: key, simulated, rows, ready: rows.filter(row => row.status === "ready").length,
+      matchCredits: 0, outreachPermission: false };
+  });
+}
+
+function employerRows(store: Ledger, tables: Tables, productId: string, key: string, at: number) {
+  const data = store.collection(productId, "market-run", run).find(key);
+  requireThat(data?.saved && data.id === key && data.productId === productId, "Review and save a shortlist for this product first");
+  const current = snapshot({ store, tables: () => tables, now: () => at }, data);
+  const { preview, searches } = data.saved;
+  return searches.map((item, index) => {
+    const position = index + 1;
+    const result = checkEmployer(tables, at, productId, current, item);
+    if (!result.source) return { position, ...result };
+    const review = fingerprint([productId, key, data.version, preview, position, item, result.source]);
+    return { position, ...result, binding: { runId: key, position, review } };
+  });
+}
+
+// spec/engine/index.md, "Story: Enrich a contact"
+// spec/engine/index.md, "Match one reviewed shortlist employer without losing the evidence"
+const matchInput = S.decodeUnknownOption(S.Struct({
+  productId: id, binding: S.Struct({ runId: id, position: S.Int.check(S.isBetween({ minimum: 1, maximum: 10 })), review: id }),
+  maximumCredits: S.Literal(1), selection: S.Struct({ id, fingerprint: id, reviewer: label, adultConfirmed: S.Literal(true) }),
+}), { onExcessProperty: "error" });
+
+export async function matchShortlist(w: Workspace, productId: string, value: unknown) {
+  const input = matchInput(value);
+  requireThat(input._tag === "Some" && input.value.productId === productId,
+    "Supply this product, a reviewed employer binding, one approved adult selection and a maximum of one credit");
+  const { binding, selection, maximumCredits } = input.value;
+  return w.apollo(productId).enrich(selection, (row, domains, at, phase) => {
+    const tables = w.tables(productId);
+    const review = employerRows(w.store, tables, productId, binding.runId, at)[binding.position - 1];
+    const source = review?.source;
+    const host = review?.domain?.replace(/^www\./u, "");
+    const aligned = domains.length === 1 && domains[0] === host;
+    const unchanged = !!review && "binding" in review && review.binding.review === binding.review;
+    const restricted = !source || !host || restrictedEmployerSite(tables, productId, row.company, host, source.url);
+    const sameDomain = shortlistDomain(host ?? "", domains.length === 1 ? domains[0] : "", row.domain, phase === "search");
+    requireThat(shortlistMatch(review?.status === "ready", aligned, unchanged, sameDomain,
+      !!source && namesEmployer(row.company, source.claim), restricted, maximumCredits),
+      "Shortlist match held. Check the current employer evidence, single-domain search and exact employer name");
+  });
+}
 
 function proposals(w: Workspace, data: Run, rows: Candidate[]) {
   const urls = rows.flatMap(row => row.request ?? []).filter(url => !/\.(?:example|test)$/u.test(new URL(url).hostname));

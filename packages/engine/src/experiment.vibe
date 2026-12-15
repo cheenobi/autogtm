@@ -5,8 +5,8 @@ import { evidence, queue } from "./agents.vibe";
 import { active } from "./authority.vibe";
 import { day } from "./contacts.vibe";
 import type { Workspace } from "./engine.vibe";
-import { fingerprint, parse, requireThat } from "./ledger.vibe";
-import { amount, id, label } from "./records.vibe";
+import { fingerprint, parse, requireThat, type Ledger } from "./ledger.vibe";
+import { amount, id, label, type Tables } from "./records.vibe";
 import { revisionHash } from "./revisions.vibe";
 import { audienceTask, experimentFor } from "./targets.vibe";
 
@@ -58,7 +58,23 @@ function midnight(value: string) {
   return at;
 }
 
-function store(w: Workspace, productId: string) {
+// spec/engine/index.md, "Story: Plan a launch"
+// spec/engine/index.md, "Review an ordered first-party funnel before testing a change"
+export function experimentStrategy(tables: Tables, productId: string, at: number, plan: Pick<Plan, "campaign" | "channel">) {
+  const product = tables.products.get(productId);
+  const audience = experimentFor(product.brief, plan.campaign, plan.channel);
+  const tasks = queue(tables, productId, at).tasks;
+  const task = tasks.find(row => row.id === audienceTask("experiment", audience)) ??
+    tasks.find(row => row.id === audienceTask("prepare-" + plan.channel, audience));
+  requireThat(task && product.brief.channels.includes(plan.channel), "Register a selected channel and strategy");
+  return task;
+}
+
+export function experimentExists(ledger: Ledger, productId: string, key: string) {
+  return !!store({ store: ledger }, productId).registrations.find(key);
+}
+
+function store(w: Pick<Workspace, "store">, productId: string) {
   return {
     registrations: w.store.collection(productId, "experiment", record),
     exports: w.store.collection(productId, "experiment-export", capture),
@@ -219,12 +235,7 @@ export function experiment(w: Workspace, productId: string, value: unknown = {})
     }
     if (data.op === "preview" || data.op === "register") {
       const { plan } = data;
-      // spec/engine/index.md, "Story: Plan a launch"
-      const audience = experimentFor(product.brief, plan.campaign, plan.channel);
-      const tasks = queue(tables, productId, at).tasks;
-      const task = tasks.find(row => row.id === audienceTask("experiment", audience)) ??
-        tasks.find(row => row.id === audienceTask("prepare-" + plan.channel, audience));
-      requireThat(task && product.brief.channels.includes(plan.channel), "Register a selected channel and strategy");
+      const task = experimentStrategy(tables, productId, at, plan);
       const strategyHash = fingerprint([task.prompt, task.revision]);
       const briefHash = revisionHash(product.brief, product.revision);
       const reviewed = { ...scope, plan, skill: task.id, briefHash, strategyHash };

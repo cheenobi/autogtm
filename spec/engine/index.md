@@ -397,6 +397,53 @@ pure def lawMarketRunWithdrawsChangedEvidence(marketStatus: str, reviewed: bool)
   not(marketRunSuggestion(marketStatus, reviewed, false))
 ```
 
+### Check employer evidence for a saved shortlist before enrichment
+
+Review only a saved market run in its original product, workspace mode
+and current brief. Recheck each saved company against the current market
+decision, capture and review seal. Withhold restricted entries, including
+suppressed roots and employer pages. Never show a withdrawn company's
+identity or a blocked fact. Explain the missing step for each hold.
+
+Return a dated source only for a still eligible company. Use the exact
+employer name or its About heading from a supported identity page among
+the same host observations covered by the saved review. Require the
+same public page, direct capture and simulation checks as an Apollo
+import, within 30 UTC calendar dates including the date of observation.
+A newly observed page needs a fresh shortlist review.
+Keep this inspection private and read only. It makes no requests, spends
+no credits, and establishes neither affiliation, fit nor permission.
+
+```quint
+pure def employerEvidenceStatus(marketStatus: str, stable: bool, restricted: bool,
+    supported: bool, page: bool, named: bool, currentFact: bool): str =
+  if (restricted or marketStatus == "withheld" or marketStatus == "excluded") "withheld"
+  else if (marketStatus == "refresh") "refresh"
+  else if (not(marketRunSuggestion(marketStatus, true, stable))) "withdrawn"
+  else if (not(supported)) "unsupported"
+  else if (not(page)) "needs-page"
+  else if (not(named)) "needs-name"
+  else if (not(currentFact)) "unverified"
+  else "ready"
+
+pure def lawEmployerEvidenceNeedsSavedProof(marketStatus: str, stable: bool,
+    restricted: bool, supported: bool, page: bool, named: bool, currentFact: bool): bool =
+  (employerEvidenceStatus(marketStatus, stable, restricted, supported, page, named, currentFact) == "ready")
+    implies (marketStatus == "eligible" and stable and not(restricted) and supported and page and named and currentFact)
+
+pure def lawEmployerEvidenceWithholdsRestrictions(marketStatus: str, stable: bool): bool =
+  employerEvidenceStatus(marketStatus, stable, true, true, true, true, true) == "withheld"
+
+pure def lawEmployerEvidenceRejectsReplacement(currentFact: bool): bool =
+  employerEvidenceStatus("eligible", false, false, true, true, true, currentFact) == "withdrawn"
+
+pure def lawEmployerEvidenceRequiresAnIdentityPage(named: bool, currentFact: bool): bool =
+  employerEvidenceStatus("eligible", true, false, true, false, named, currentFact) == "needs-page"
+
+pure def lawEmployerEvidenceNeedsCurrentFact(currentFact: bool): bool =
+  (employerEvidenceStatus("eligible", true, false, true, true, true, currentFact) == "ready") == currentFact
+```
+
 ### Start a market run with reviewed browser results
 
 For a product or GPU sale, use one brief market, one audience and the
@@ -2408,6 +2455,95 @@ pure def lawNoUnverifiedIncrementality(closed: bool, complete: bool, control: in
   experimentDecision(false, closed, complete, control, treatment, minimum, randomized, false) != "review"
 ```
 
+### Review an ordered first-party funnel before testing a change
+
+Use one consented, private, operator-reported cohort for the chosen product,
+channel, campaign and counting unit. Accept 2 to 8 distinct steps ending in
+activation or sale. Use either nested counts declared to describe distinct
+units in that order, or at most 10,000 first-party events keyed to this
+product. Never identify anonymous traffic or join it to a contact. The
+operator supplies the evidence digest and coverage date. Neither establishes
+causation or verifies completeness independently.
+
+Use the first entry for each unit within the inclusive UTC entry dates.
+Count each ordered prefix once within 1 to 90 days of that entry. A skipped
+or earlier step earns no credit until it occurs in order. The exact deadline
+counts. Keep one copy of identical retries. Reject conflicting event IDs,
+ambiguous simultaneous steps, and counts that grow between steps.
+
+Report observed counts. Withhold losses, rates and test suggestions until
+the last possible entrant has had the full observation window, the source
+covers that window, and the denominator for that transition reaches the
+reviewer's positive minimum sample. Keep a measured zero distinct from
+missing data. Separate ordered path exits from users who reach the final
+outcome another way within their window. Assign each alternate conversion
+to its first unfinished transition and exclude it from losses. Aggregate
+exports must state these counts to rank losses. Omitted counts leave the
+loss unknown. Rank eligible losses by units without the outcome, preferring
+the earlier step on a tie. Bind the review digest to the source evidence,
+scope and counts without returning the supplied proof or subject records.
+
+When the operator supplies pilot constraints, a positive eligible loss
+can suggest one future, zero-budget experiment preview. Use the same
+campaign, channel, unit, entry step, outcome and follow-up window. Allow
+at least one full enrollment day and close entry early enough to observe
+every participant. A freeze prevents a proposal.
+The review reads an existing ledger without changing it and returns no
+event identifiers. It registers no experiment and grants no permission.
+
+```quint
+pure def funnelWindow(entriesEnd: int, days: int, completeEnd: int, today: int): str =
+  if (days < 1 or days > 90 or completeEnd > today) "invalid"
+  else if (today < entriesEnd + days) "immature"
+  else if (completeEnd < entriesEnd + days) "incomplete"
+  else "covered"
+
+pure def funnelAdvance(expected: int, observedIndex: int, openedAt: int, previous: int, at: int, horizon: int): bool =
+  expected > 0 and observedIndex == expected and at > previous and previous >= openedAt
+    and at <= openedAt + horizon
+
+pure def funnelPair(horizon: str, reached: int, continued: int, minimum: int): str =
+  if (continued < 0 or reached < continued or minimum <= 0) "invalid"
+  else if (horizon != "covered") (if (horizon == "immature") "immature" else "incomplete")
+  else if (reached == 0) "empty"
+  else if (reached < minimum) "small-sample"
+  else "measured"
+
+pure def funnelLoss(pairState: str, reached: int, continued: int, alternate: int): int =
+  if (pairState != "measured" or alternate < 0 or continued < 0 or alternate + continued > reached) -1
+  else reached - continued - alternate
+
+pure def funnelRank(lost: int, previousLoss: int): bool =
+  lost > 0 and lost > previousLoss
+
+pure def funnelPilot(active: bool, selected: bool, planned: bool, today: int, starts: int, ends: int, days: int): bool =
+  active and selected and planned and starts > today and days >= 1 and starts + days <= ends
+
+pure def lawNoPartialFunnel(entriesEnd: int, days: int, completeEnd: int, today: int): bool =
+  funnelWindow(entriesEnd, days, completeEnd, today) == "covered"
+    implies (days >= 1 and days <= 90 and entriesEnd + days <= completeEnd and completeEnd <= today)
+
+pure def lawOrderedFunnel(expected: int, observedIndex: int, openedAt: int, previous: int, at: int, horizon: int): bool =
+  funnelAdvance(expected, observedIndex, openedAt, previous, at, horizon)
+    implies (observedIndex == expected and previous < at and openedAt < at and at <= openedAt + horizon)
+
+pure def lawFunnelNeedsDenominator(horizon: str, reached: int, continued: int, minimum: int): bool =
+  funnelPair(horizon, reached, continued, minimum) == "measured"
+    implies (horizon == "covered" and reached >= minimum and minimum > 0 and continued >= 0 and continued <= reached)
+
+pure def lawConvertedElsewhereIsNotLost(pairState: str, reached: int, continued: int, alternate: int): bool =
+  funnelLoss(pairState, reached, continued, alternate) >= 0
+    implies (pairState == "measured" and alternate >= 0 and
+      funnelLoss(pairState, reached, continued, alternate) + continued + alternate == reached)
+
+pure def lawFunnelRanksOnlyLosses(lost: int, previousLoss: int): bool =
+  funnelRank(lost, previousLoss) implies (lost > 0 and lost > previousLoss)
+
+pure def lawNoFunnelBackfill(active: bool, selected: bool, planned: bool, today: int, starts: int, ends: int, days: int): bool =
+  funnelPilot(active, selected, planned, today, starts, ends, days)
+    implies (active and selected and planned and today < starts and starts + days <= ends and days >= 1)
+```
+
 ### Review distinct editorial coverage and republication
 
 A reported citation alone is unverified. Select one exact citation and its
@@ -3172,6 +3308,55 @@ pure def matchEmployer(selected: str, observed: str, expectedDomain: str, actual
 pure def lawMatchRejectsEmployerChange(selected: str, observed: str, expectedDomain: str, actualDomain: str): bool =
   (selected != observed or (expectedDomain != "" and expectedDomain != actualDomain))
     implies not(matchEmployer(selected, observed, expectedDomain, actualDomain, true))
+```
+
+### Match one reviewed shortlist employer without losing the evidence
+
+For a shortlist match require the product, a current reviewed employer
+binding and one exact, adult-confirmed Apollo search selection. The
+operator must name the reviewer and explicitly authorize at most one
+credit. The search must be scoped to that single employer domain and
+its company name must match the reviewed source. A masked search result
+can rely on the single exact domain filter only when the result omits
+the domain. A cached or returned profile must supply that exact domain.
+Recheck the saved
+shortlist, employer evidence and restrictions with the current UTC
+clock in the reservation transaction, including for cached results.
+If anything is stale, changed, suppressed or mismatched, refuse
+before reserving credit. Ordinary Apollo budget and cache rules apply.
+
+Recheck at response time. A change while a match is outstanding
+does not let a provider result become a usable match or free the credit.
+Keep an uncertain credit for reconciliation. This command provides no
+authority to import, send or contact anyone.
+
+```quint
+pure def shortlistDomain(expectedHost: str, filterHost: str, candidateHost: str, searching: bool): bool =
+  expectedHost != "" and filterHost == expectedHost
+    and (candidateHost == expectedHost or (searching and candidateHost == ""))
+
+pure def lawShortlistNamesReturnedDomain(expectedHost: str, filterHost: str, candidateHost: str): bool =
+  shortlistDomain(expectedHost, filterHost, candidateHost, false)
+    implies (expectedHost != "" and candidateHost == expectedHost and filterHost == expectedHost)
+
+pure def lawShortlistMasksOnlySearch(expectedHost: str, filterHost: str, candidateHost: str, searching: bool): bool =
+  (shortlistDomain(expectedHost, filterHost, candidateHost, searching) and candidateHost != expectedHost)
+    implies (searching and candidateHost == "" and filterHost == expectedHost)
+
+pure def shortlistMatch(ready: bool, aligned: bool, unchanged: bool, sameDomain: bool,
+    sameName: bool, restricted: bool, maximumCredits: int): bool =
+  ready and aligned and unchanged and sameDomain and sameName
+    and not(restricted) and maximumCredits == 1
+
+pure def lawNoStaleShortlistMatch(ready: bool, aligned: bool, unchanged: bool,
+    sameDomain: bool, sameName: bool, restricted: bool, maximumCredits: int): bool =
+  shortlistMatch(ready, aligned, unchanged, sameDomain, sameName, restricted, maximumCredits)
+    implies (ready and aligned and unchanged and not(restricted))
+
+pure def lawOnlyOneReviewedEmployer(ready: bool, aligned: bool, unchanged: bool,
+    sameDomain: bool, sameName: bool, restricted: bool, maximumCredits: int): bool =
+  shortlistMatch(ready, aligned, unchanged, sameDomain, sameName, restricted, maximumCredits)
+    implies (sameDomain and sameName and maximumCredits == 1)
 ```
 
 ### Save reviewed Apollo matches as research contacts

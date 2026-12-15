@@ -1,7 +1,7 @@
 // spec/engine/index.md, "Story: Qualify companies and introductions"
 // spec/engine/index.md, "Review first-party inquiries without granting permission"
 module impl {
-  import { closeSync, constants, fstatSync, openSync, readSync } from "node:fs";
+  import { privateJson } from "./private-input.vibe";
   import { Schema as S } from "effect";
   import {
     agendaTiming, freshObservation, inquiryAnswer, inquiryDecision, inquiryDue, inquiryIntake, inquiryPurpose, inquiryTransition,
@@ -43,20 +43,7 @@ module impl {
   const fold = (value: string) => value.normalize("NFKC").toLowerCase().replace(/\s+/gu, " ");
 
   export function inquiryInput(path: string): unknown {
-    try {
-      const fd = openSync(path, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
-      try {
-        const stat = fstatSync(fd);
-        requireThat(stat.isFile() && stat.nlink === 1 && !(stat.mode & 0o077) && stat.size <= 16384 &&
-          (!process.getuid || stat.uid === process.getuid()), hold);
-        const bytes = Buffer.alloc(16385);
-        const count = readSync(fd, bytes, 0, bytes.length, 0);
-        requireThat(count === stat.size, hold);
-        return JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes.subarray(0, count)));
-      } finally { closeSync(fd); }
-    } catch {
-      throw new Error("Use an owner-only UTF-8 inquiry file of at most 16 KiB");
-    }
+    return privateJson(path, 16384, "Use an owner-only UTF-8 inquiry file of at most 16 KiB");
   }
 
   export function forgetInquiries(w: Workspace, productId: string, contactId: string, at: number) {

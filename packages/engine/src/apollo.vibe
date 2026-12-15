@@ -146,7 +146,12 @@ module impl {
   export function decodeApolloSearch(payload: unknown, perPage: number): ApolloCandidate[] {
     const result = S.decodeUnknownOption(searchResult)(payload);
     if (result._tag === "None" || result.value.people.length > perPage) throw new Error("Invalid Apollo search response.");
-    const rows = result.value.people.map(candidate);
+    // spec/engine/index.md, "Match one reviewed shortlist employer without losing the evidence"
+    const rows = result.value.people.map(person => {
+      const row = candidate(person);
+      if (person.organization?.primary_domain && !row.domain) throw new Error("Invalid Apollo employer domain.");
+      return row;
+    });
     if (new Set(rows.map(row => row.id)).size !== rows.length) throw new Error("Duplicate Apollo person IDs.");
     return rows;
   }

@@ -1,6 +1,7 @@
 {
   "lockdown": {"group":"safety","blocked":true,"summary":"Workspace locked. Check the operator's freeze and keep all outbound work paused."},
   "paused": {"group":"safety","blocked":true,"summary":"Product paused. Review the pause before assigning or releasing work."},
+  "experiment-stop": {"group":"safety","blocked":true,"summary":"An experiment exceeded its guardrail. Keep it stopped and review the original breach in the private experiment report."},
   "creative-review-archive": {"group":"safety","blocked":true,"summary":"This published copy lacks current creative approval. Inspect it on the original account now and review archiving that exact post."},
   "creative-stop-at-provider": {"group":"safety","blocked":true,"summary":"The published ad lacks current creative approval. Stop delivery at the provider now. Check rights-audit for the placement and any paid-close record."},
   "ad-stop-over-cap": {"group":"safety","blocked":true,"summary":"Measured ad spend exceeds the placement cap. Confirm a stop with the provider immediately. Preserve the billing receipt and review the excess."},

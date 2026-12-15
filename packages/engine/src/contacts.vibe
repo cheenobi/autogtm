@@ -102,9 +102,21 @@ function linkedKeys(tables: Tables, profiles: Record<string, string>) {
   return keys;
 }
 
+// spec/engine/index.md, "Check employer evidence for a saved shortlist before enrichment"
+function suppressionKeys(channel: string, value: string) {
+  const keys = senderKeys(channel, value);
+  if (!["website", "site", "url"].includes(channel)) return keys;
+  const raw = value.trim().normalize("NFKC").toLowerCase();
+  const page = URL.parse(raw) ?? URL.parse("https://" + raw);
+  if (!page || !/^https?:$/u.test(page.protocol) || page.username || page.password || !employerDomain.test(page.hostname)) return keys;
+  const bare = page.hostname.replace(/^www\./u, "") + page.pathname.replace(/\/+$/u, "");
+  const aliases = [bare, bare + "/", "www." + bare, "www." + bare + "/"];
+  return [...new Set([...keys, ...aliases.flatMap(alias => senderKeys(channel, alias))])];
+}
+
 export function isSuppressed(tables: Tables, profiles: Record<string, string>) {
   return Object.entries(profiles).some(([channel, value]) =>
-    senderKeys(channel, value).some(route => tables.suppressed.find(fingerprint(route))));
+    suppressionKeys(channel, value).some(route => tables.suppressed.find(fingerprint(route))));
 }
 
 // spec/engine/index.md, "Story: Freeze and isolate products"

@@ -11,6 +11,7 @@ module impl {
   import { maxPlatformReportRisk } from "../gen/engine__marketingPolicy.ts";
   import { openCharges } from "./agent-budget.vibe";
   import { paidChecks } from "./ad-results.vibe";
+  import { experimentSummary } from "./experiment.vibe";
   import { fieldProof } from "./field-proof.vibe";
   import { closeoutChecks } from "./paid-close.vibe";
   import { publicationChecks } from "./rights-audit.vibe";
@@ -48,7 +49,7 @@ module impl {
   const citation = S.decodeUnknownOption(S.fromJsonString(S.Struct({ taskId: id, revision: id })));
   export type Group = typeof group.Type;
   type Account = ReturnType<Tables["accounts"]["get"]>;
-  type Command = "status" | "schedule" | "contacts" | "opportunities" | "plan" | "credits" | "mail-review" | "agent-usage" | "ad-results" | "paid-close" | "field-proof" | "distribution";
+  type Command = "status" | "schedule" | "contacts" | "opportunities" | "plan" | "credits" | "mail-review" | "agent-usage" | "ad-results" | "paid-close" | "field-proof" | "distribution" | "experiment";
   type Detail = { command: "action" | "history" | "performance-history" | "opportunity-history" | "roster" | "contact-review" | "claim" |
     "job-watch" | "research" | "investor-map" | "company-scout" | "market-map" | "opportunity" | "campaign-preview"; fields: string[] };
   const locate = (command: Command, pointer: string, detail?: Detail) => ({ command, input: {}, pointer, ...(detail ? { detail } : {}) });
@@ -223,6 +224,12 @@ module impl {
   // spec/engine/index.md, "Story: Qualify a deal"
   // spec/engine/index.md, "Story: Measure acquisition"
   function acquisitionQueue(w: Workspace, productId: string, tables: Tables, actions: Action[], at: number, paused: boolean, add: Add) {
+    // spec/engine/index.md, "Put safety and receipts first in a read-only operator queue"
+    // spec/engine/index.md, "Review a preregistered growth experiment"
+    for (const [index, row] of experimentSummary(w, productId).experiments.entries()) {
+      if (row.decision === "stop") add("experiment-stop", row.id, locate("experiment", "/experiments/" + index),
+        { channel: row.registration.plan.channel });
+    }
     // spec/engine/index.md, "Story: Measure acquisition"
     const field = fieldProof(w, productId);
     if (field.op === "report") for (const [index, row] of field.reviews.entries()) {
