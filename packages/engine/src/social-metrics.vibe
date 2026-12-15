@@ -19,7 +19,7 @@ module impl {
     shares: S.optionalKey(S.Struct({ count })),
   });
   const tweet = S.Struct({ data: S.Struct({
-    id: numberId, author_id: numberId, attachments: S.optionalKey(S.Unknown), public_metrics: S.Struct({
+    id: numberId, author_id: numberId, attachments: S.optionalKey(S.Never), public_metrics: S.Struct({
       impression_count: S.optionalKey(count), like_count: count, reply_count: count, retweet_count: count,
     }),
   }) });
@@ -126,7 +126,6 @@ module impl {
         const { data } = await request(tweet, "/2/tweets/" + id + "?tweet.fields=attachments,author_id,public_metrics");
         sameId(id, data.id);
         sameId(accountId, data.author_id);
-        if (data.attachments !== undefined) throw new SocialFailure("takeover", "Use the reviewed media receipt for an X post with attachments.");
         const metrics = data.public_metrics;
         return { views: metrics.impression_count ?? null, likes: metrics.like_count, comments: metrics.reply_count, shares: metrics.retweet_count };
       }
@@ -192,9 +191,11 @@ module impl {
   export async function publication(
     input:unknown, transport?:SocialTransport, privacy?:string, review?:ReelReview|UploadReview, attempted?:boolean,
   ) {
+    let guidance = "";
     try {
       const local = rehearsal(transport);
       const data = readMetrics(input, local);
+      if (data.channel === "x") guidance = " For X videos, use the reviewed media receipt.";
       const reel = review && "caption" in review ? review : undefined;
       const upload = review && "assetHash" in review ? review : undefined;
       if (upload && data.channel !== "youtube" && data.channel !== "tiktok") throw new Error("Expected a video upload");
@@ -215,7 +216,7 @@ module impl {
     } catch (error) {
       if (error instanceof SocialFailure) throw error;
     }
-    throw new Error("No verified metrics for this social account and receipt.");
+    throw new Error("No verified metrics for this social account and receipt." + guidance);
   }
 
 

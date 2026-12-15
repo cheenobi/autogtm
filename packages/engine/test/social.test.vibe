@@ -269,7 +269,9 @@ module t {
           ...[-1, 0.5, Number.MAX_SAFE_INTEGER + 1, "sensitive"].map(like_count => ({
             ...valid, public_metrics: { ...valid.public_metrics, like_count },
           }))]) {
-          await expect(socialMetrics(lookup, service)).rejects.toThrow(/^No verified metrics/);
+          await expect(socialMetrics(lookup, service)).rejects.toThrow(
+            /^No verified metrics for this social account and receipt\. For X videos, use the reviewed media receipt\.$/,
+          );
         }
       } finally {
         await service.close();
