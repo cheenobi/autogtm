@@ -253,12 +253,32 @@ function professionalContacts(store: Ledger, scope: string) {
   };
 }
 
+// spec/engine/index.md, "Evidence requires a source and at least one observed fact"
+function captureStore(store: Ledger, scope: string) {
+  const stored = S.Struct({ ...observation.fields, matchedHeading: opt(S.Literals(["title", "summary"])) });
+  const rows = store.collection(scope, "capture", stored);
+  const project = ({ matchedHeading: _heading, ...row }: typeof stored.Type) => row;
+  return {
+    ...rows,
+    find(key: string) {
+      const row = rows.find(key);
+      return row && project(row);
+    },
+    get: (key: string) => project(rows.get(key)),
+    list: () => rows.list().map(project),
+    visibleHeading(row: typeof observation.Type) {
+      const field = rows.find(fingerprint(row))?.matchedHeading;
+      return field && row[field];
+    },
+  };
+}
+
 export function collections(store: Ledger, scope: string) {
   return {
     mode: store.collection("workspace", "mode", clock),
     products: store.collection("workspace", "product", product),
     revisions: store.collection(scope,"brief-revision",S.Struct({ brief, version:id, revision:amount, reviewer:label, reason:text, at:amount })),
-    captures: store.collection(scope,"capture",observation),
+    captures: captureStore(store, scope),
     pageReels: pageReelStorage(store,scope),
     creatorReleases: store.collection(scope,"creator-release",S.Struct({inbox:text,publication:label,created:amount,packetHash:id})),
     simulation: store.collection(scope,"social-rehearsal",S.Struct({state:opt(S.Json),originHash:opt(id),at:amount})),

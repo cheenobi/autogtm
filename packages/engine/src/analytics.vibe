@@ -45,10 +45,10 @@ module impl {
   </script>`;
   }
 
-  export function analyticsCommand(workspace: Workspace, productId: string, value: unknown) {
+  export function analyticsCommand(workspace: Workspace, productId: string, value: unknown, publish?: (result: unknown) => void) {
     const input = parse(command, value);
     const tables = workspace.tables(productId);
-    return workspace.store.transaction(() => {
+    const run = () => {
       const at = workspace.now();
       if (input.operation === "report") return analyticsReport(tables, productId);
       if (input.operation === "revoke") {
@@ -88,7 +88,17 @@ module impl {
       return actionId
         ? { ...result, tracking:{ token, origin, ...(destination ? { destination } : {}) } }
         : { ...result, snippet:snippet(endpoint) };
+    };
+    const response = workspace.store.transaction(() => {
+      const result = run();
+      if (input.operation !== "revoke") publish?.(result);
+      return result;
     });
+    if (input.operation === "revoke" && publish) {
+      try { publish(response); }
+      catch { throw new Error("Measurement revoked. The private receipt could not be saved. Retry with a new JSON path."); }
+    }
+    return response;
   }
 
   export function checkTracking(tables: Tables, packet: Action["packet"], at: number) {

@@ -4,16 +4,16 @@ module impl {
   import { researchPermitted, watchChange, watchMatch, watchScreen } from "../gen/engine.ts";
   import { active } from "./authority.vibe";
   import { startBoardsEmulator } from "./boards-emulator.vibe";
-  import { discoverJobs, type BoardSnapshot } from "./boards.vibe";
+  import { boardPostingId, discoverJobs, type BoardSnapshot } from "./boards.vibe";
   import type { Workspace } from "./engine.vibe";
   import { findingStatus, mention, roleDescription, roleExcerpt } from "./job-excerpts.vibe";
-  import { boardIdentity, entry, event, type issue, openingDigest, record, selection, watchedRole, watchReadings,
+  import { boardIdentity, discovery, entry, event, type issue, openingDigest, record, selection, watchedRole, watchReadings,
     type Job, type Source, type State, type Watch } from "./job-history.vibe";
   import { publicJobLink, publicJobLinks, safeJobText } from "./job-privacy.vibe";
   import { fingerprint, parse, requireThat } from "./ledger.vibe";
   import { watchedId, watchedOpportunity } from "./opportunities.vibe";
   import { id } from "./records.vibe";
-  import { experimentFor } from "./targets.vibe";
+  import { crmSelection, experimentFor } from "./targets.vibe";
   import { beforeApplicationDeadline, inspectOpportunity } from "./vertical.vibe";
 
   const opt = S.optionalKey;
@@ -21,7 +21,7 @@ module impl {
   export { watchedRole };
   const scan = { op: S.Literal("scan"), id, intent: opt(S.Literal("public-read")), limit: opt(integer(1000)) };
   const command = S.Union([
-    S.Struct({ ...scan, ...selection.fields }), S.Struct(scan), S.Struct({ op: S.Literal("report"), id }),
+    S.Struct({ ...scan, ...selection.fields, discovery: opt(discovery) }), S.Struct(scan), S.Struct({ op: S.Literal("report"), id }),
     S.Struct({ op: S.Literal("select"), id, key: id, digest: id, campaign: opt(id) }),
   ]);
   type Plan = typeof selection.Type;
@@ -48,6 +48,25 @@ module impl {
       "Use distinct role and job criteria without personal attributes");
     }
     return value;
+  }
+
+  // spec/engine/index.md, "Test several audience hypotheses for the same product"
+  // spec/engine/index.md, "Start a market run with reviewed browser results"
+  export function watchDiscovery(w: Workspace, productId: string, key: string, plan: Plan,
+    goalIndex: number, audienceId?: string): typeof discovery.Type {
+    const { brief, version } = w.tables(productId).products.get(productId);
+    requireThat(brief.goals[goalIndex], "Choose a goal from this brief");
+    const { segment, campaign } = crmSelection(brief, brief.audience, audienceId);
+    const scope = { goalIndex, ...(campaign ? { audienceId: segment, campaign } : {}) };
+    return { ...scope, digest: fingerprint([w.store.principal, w.simulated, productId, version, brief, key, plan, scope]) };
+  }
+
+  function watchContext(w: Workspace, productId: string, key: string, plan: Plan, prior?: Watch, proposed?: typeof discovery.Type) {
+    if (!proposed) return prior?.discovery;
+    const expected = watchDiscovery(w, productId, key, plan, proposed.goalIndex, proposed.audienceId);
+    requireThat(fingerprint(proposed) === fingerprint(expected) && (!prior || prior.discovery?.digest === expected.digest),
+      "Use the exact reviewed watch selection or choose a new watch ID");
+    return expected;
   }
 
   // spec/engine/index.md, "An excluded posting stays excluded and keeps its opening across revisions"
@@ -99,6 +118,7 @@ module impl {
     return { matched, roles, workplaces, locations, employment, skills };
   }
 
+  // spec/engine/index.md, "A board watch compares only complete readings"
   function compare(snapshot: BoardSnapshot, prior: State | undefined, board: Source, query: Plan, revision: number, receivedAt: number) {
     const observedAt = snapshot.fetchedAt;
     const capture = fingerprint([snapshot.mode, board, snapshot.pages.map(page => page.sha256)]);
@@ -108,8 +128,7 @@ module impl {
     const metadata = new Map(snapshot.context?.map(item => [item.id, item]));
     const jobs: Job[] = [];
     const withheld = new Set<string>();
-    const postingId = (job: Pick<Job, "id" | "url">) => board.provider === "ashby" && job.id === job.url
-      ? URL.parse(job.url)?.pathname.split("/").filter(Boolean).at(-1) ?? job.id : job.id;
+    const postingId = (job: Pick<Job, "id">) => boardPostingId(board, job.id);
     if (snapshot.complete) for (const item of snapshot.jobs) {
       if (!publicJobLinks(board.provider, item)) {
         withheld.add(postingId(item));
@@ -128,15 +147,16 @@ module impl {
     const events: Event[] = [];
     if (watchChange(complete, !!prior, false, false, false) === "held") return { state: { ...prior, last }, events };
     const previous = new Map(prior?.baseline?.entries.filter(row =>
-      !withheld.has(postingId(row.job)) && publicJobLinks(board.provider, row.job)).map(entry => [entry.job.id, entry]));
+      !withheld.has(postingId(row.job)) && publicJobLinks(board.provider, row.job)).map(entry => [postingId(entry.job), entry]));
     const entries = jobs.map(job => {
-      const old = previous.get(job.id);
-      previous.delete(job.id);
-      const key = fingerprint([board.provider, board.board.toLowerCase(), board.region ?? "global", job.id]);
+      const code = postingId(job);
+      const old = previous.get(code);
+      previous.delete(code);
+      const key = old?.key ?? fingerprint([board.provider, board.board.toLowerCase(), board.region ?? "global", code]);
       const previousFacts = old && new Map(Object.entries(old.job));
       const changes = old ? Object.entries(job).flatMap(([field, after]) => {
         const before = previousFacts?.get(field) ?? null;
-        return after === before ? [] : [{ field, before, after: after ?? null }];
+        return field === "id" || after === before ? [] : [{ field, before, after: after ?? null }];
       }) : [];
       const checked = metadata.get(job.id)?.screening;
       requireThat(checked, "Missing job exclusion check");
@@ -168,6 +188,7 @@ module impl {
 
   function report(watch: Watch, motion: string, exclusions: string[], history: Event[], authority: ReturnType<typeof watchAuthority>, simulated: boolean) {
     const { id, revision, selection } = watch;
+    const campaign = watch.discovery?.campaign;
     const required = !!(selection.exclude?.length || exclusions.length);
     const boards = selection.boards.map((board, i) => {
       const { last, baseline } = watch.sources[i];
@@ -181,7 +202,7 @@ module impl {
         const digest = openingDigest(id, revision, key, job, last.digest);
         return { key, digest, change, firstSeenAt, observedAt: last.observedAt, ...job,
           signals: signals(job, selection, last.observedAt, false),
-          select: { op: "select" as const, id, key, digest } };
+          select: { op: "select" as const, id, key, digest, ...(campaign ? { campaign } : {}) } };
       }) : [];
       return { ...board, status, last, lastCompleteAt: baseline?.reading.observedAt ?? null, lastMatched: matches.length, openings,
         expired: screened.length - available.length,
@@ -197,7 +218,8 @@ module impl {
     const openings = boards.flatMap(row => row.openings);
     const count = (change: string) => changes.filter(event => event.change === change).length;
     return {
-      id, revision, simulated, motion, selection, employers, changes, eventCount: safeHistory.length, recent: safeHistory.slice(-100),
+      id, revision, simulated, motion, selection, ...(watch.discovery ? { discovery: watch.discovery } : {}),
+      employers, changes, eventCount: safeHistory.length, recent: safeHistory.slice(-100),
       summary: { boards: boards.length, current: boards.filter(row => row.status === "current").length,
         openings: openings.length, held: boards.reduce((sum, row) => sum + row.lastMatched - row.openings.length, 0),
         seen: openings.filter(item => item.change === "seen").length, new: count("new"), changed: count("changed"),
@@ -251,11 +273,13 @@ module impl {
       // spec/engine/index.md, "Story: Plan a launch"
       requireThat(!input.campaign || brief.audiences, "Use a configured audience campaign for this product");
       const campaign = input.campaign ?? (brief.audiences?.length === 1 ? brief.audiences[0].campaign : undefined);
+      requireThat(!prior.discovery?.campaign || prior.discovery.campaign === campaign, "Use the reviewed watch campaign");
       const audience = experimentFor(brief, campaign);
       return propose(w, productId, view, input.key, input.digest, audience?.campaign);
     }
     const criteria = "boards" in input ? watchPlan(input) : prior?.selection;
     requireThat(criteria && (!prior || fingerprint(criteria) === fingerprint(prior.selection)), "Specify boards and roles for a new watch ID");
+    const context = watchContext(w, productId, input.id, criteria, prior, "boards" in input ? input.discovery : undefined);
     requireThat(exclusions.every(safeJobText), "Use exclusions without personal attributes");
     // spec/engine/index.md, "Story: Freeze and isolate products"
     const verify = () => {
@@ -289,11 +313,12 @@ module impl {
     return w.store.transaction(() => {
       verify();
       const at = w.now();
-      const watch = watches.put(input.id, { id: input.id, revision, selection: criteria, brief: version, sources }, at, "job watch observed");
+      const watch = watches.put(input.id, { id: input.id, revision, selection: criteria, brief: version, sources,
+        ...(context ? { discovery: context } : {}) }, at, "job watch observed");
       for (const item of events) history.put(fingerprint([revision, item.key]), item, at, "posting " + item.change);
       return { op: "scan" as const, ...report(watch, motion, exclusions, history.list(), watchAuthority(w, productId, at), w.simulated) };
     });
   }
 
 }
-export { watchedRole, workplaceLabel, watchAuthority, watchPlan, jobWatch } from impl;
+export { watchedRole, workplaceLabel, watchAuthority, watchPlan, watchDiscovery, jobWatch } from impl;

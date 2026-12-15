@@ -41,10 +41,12 @@ function fixture(tables: Tables, row: Opportunity) {
     fingerprint(row.details) === fingerprint(motionExamples[row.motion]);
 }
 
+// spec/engine/index.md, "An excluded posting stays excluded and keeps its opening across revisions"
 function roleKey(details: Details) {
   if (details.motion !== "job" && details.motion !== "recruit") return;
   const role = details.role;
-  return role?.url && role.title ? fingerprint([role.url, role.title, role.provider, role.id, role.board?.toLowerCase(),
+  const code = role?.board ? postingId(role) ?? role.id : role?.id;
+  return role?.url && role.title ? fingerprint([role.url, role.title, role.provider, code, role.board?.toLowerCase(),
     role.region ?? "global", role.board && role.applyUrl, role.board && role.applicationDeadline,
     details.motion === "recruit" && role.board && [role.department, role.location, role.evidence?.source, role.evidence?.fact]]) : undefined;
 }

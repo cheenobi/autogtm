@@ -23,6 +23,9 @@ module impl {
     error?: string;
   };
 
+  // spec/engine/index.md, "Evidence requires a source and at least one observed fact"
+  export type InspectedPage = PageEvidence & { matchedHeading?: "title" | "summary" };
+
   const maxBytes = 2 * 1024 * 1024;
   const restrictedHosts = [
     "linkedin.com", "lnkd.in", "facebook.com", "fb.com", "fb.me", "instagram.com",
@@ -371,9 +374,11 @@ module impl {
           }));
         const publicText = routes ? document.body.innerText : "";
         if (publicText.length > 65536) throw new Error("Route inspection budget");
-        const h1s = [...document.querySelectorAll("h1")].filter(visible).map(node => node.innerText);
+        const headings = [...document.querySelectorAll("h1")].filter(visible);
+        const h1s = headings.map(node => node.innerText);
         document.querySelectorAll("nav,footer,[role=navigation]").forEach(node => node.remove());
         const main = document.querySelector<HTMLElement>("main, [role=main]") ?? document.body;
+        const singleHeading = headings.length === 1 && main.contains(headings[0]) && direct(headings[0]);
         const blocks = [...main.querySelectorAll<HTMLElement>("h1,h2,h3,p,li,dt,dd,blockquote,summary,tr")]
           .filter(visible).slice(0, 100).map(node => ({ tag: node.tagName, text: node.innerText.slice(0, 1000) }));
         const adjacent: string[] = [];
@@ -386,7 +391,7 @@ module impl {
             }
           }
         }
-        return { title, description, socialDescription, robots, base, canonicals, schemas, gated, refresh, links, forms, h1s, blocks, adjacent, publicText,
+        return { title, description, socialDescription, robots, base, canonicals, schemas, gated, refresh, links, forms, h1s, singleHeading, blocks, adjacent, publicText,
           text: visible(main) ? main.innerText.slice(0, 2000) : "" };
       }, { source: html, routes: organization });
     } finally {
@@ -504,7 +509,8 @@ module impl {
       links: page.links.map(link => link.href) };
   }
 
-  function evidence(url: URL, page: Observation, header: string): PageEvidence {
+  // spec/engine/index.md, "Evidence requires a source and at least one observed fact"
+  function evidence(url: URL, page: Observation, header: string): InspectedPage {
     const title = clean(page.title);
     const description = clean(page.description);
     const headings = page.h1s.map(clean).filter(Boolean);
@@ -546,20 +552,23 @@ module impl {
     } else if (!/^(P|DD)$/.test(blocks[question + 1]?.tag ?? "")) {
       recommendations.push("Put a concise, sourced answer immediately below the question “" + blocks[question].text + "”.");
     }
-    return { url: url.href, title, summary, facts, profiles: profilesFor(url, base, page.links, schema.companies), recommendations };
+    const heading = page.singleHeading && headings[0];
+    const matchedHeading = !heading || heading.length >= 400 ? undefined : heading === title ? "title" : heading === summary ? "summary" : undefined;
+    return { url: url.href, title, summary, facts, profiles: profilesFor(url, base, page.links, schema.companies), recommendations,
+      ...(matchedHeading ? { matchedHeading } : {}) };
   }
 
   type Inspection = { url: string; html: string } | { url: string; permitted: () => boolean; now: () => number };
 
-  function inspect(inputs: Inspection[], shared?: ResearchBrowser): Promise<PageEvidence[]> {
+  export function inspectSources(inputs: Inspection[], shared?: ResearchBrowser): Promise<InspectedPage[]> {
     return withResearchBrowser(async session => {
-      const results: PageEvidence[] = [];
+      const results: InspectedPage[] = [];
       for (const input of inputs) {
         if ("permitted" in input) checkResearch(input.permitted);
         const attempts: string[] = [];
         let source = "";
         let at: number | undefined;
-        let result: PageEvidence;
+        let result: InspectedPage;
         let failure = "Could not retrieve this page over public HTTPS.";
         try {
           const url = publicUrl(input.url);
@@ -603,16 +612,20 @@ module impl {
     }, shared);
   }
 
+  function publicPage({ matchedHeading: _heading, ...page }: InspectedPage): PageEvidence {
+    return page;
+  }
+
   export async function inspectPages(urls: string[], shared: ResearchBrowser | undefined, permitted: () => boolean,
     now: () => number = Date.now): Promise<PageEvidence[]> {
-    return inspect(urls.map(url => ({ url, permitted, now })), shared);
+    return (await inspectSources(urls.map(url => ({ url, permitted, now })), shared)).map(publicPage);
   }
 
   export async function inspectHtml(url: string, html: string, shared?: ResearchBrowser): Promise<PageEvidence> {
-    const [page] = await inspect([{ url, html }], shared);
-    return page;
+    const [page] = await inspectSources([{ url, html }], shared);
+    return publicPage(page);
   }
 }
 
-export { publicUrl, restrictedResearchHost, verifyPublicMedia, readPublicFeed, readPublicDirectory, ResearchStopped, download, withResearchBrowser, socialProfileChannel, requirePublicPage, inspectOrganizationLinks, inspectPages, inspectHtml } from impl;
-export type { PageEvidence, ResearchBrowser } from impl;
+export { publicUrl, restrictedResearchHost, verifyPublicMedia, readPublicFeed, readPublicDirectory, ResearchStopped, download, withResearchBrowser, socialProfileChannel, requirePublicPage, inspectOrganizationLinks, inspectSources, inspectPages, inspectHtml } from impl;
+export type { InspectedPage, PageEvidence, ResearchBrowser } from impl;

@@ -36,7 +36,9 @@ const reading = S.Struct({
   errors: S.Array(issue),
 });
 const boardState = S.Struct({ last: reading, baseline: opt(S.Struct({ reading, entries: S.Array(entry) })) });
-export const record = S.Struct({ id, revision: amount, selection, brief: id, sources: S.Array(boardState) });
+// spec/engine/index.md, "Start a market run with reviewed browser results"
+export const discovery = S.Struct({ goalIndex: amount, audienceId: opt(id), campaign: opt(id), digest: id });
+export const record = S.Struct({ id, revision: amount, selection, brief: id, sources: S.Array(boardState), discovery: opt(discovery) });
 const struct = S.Struct;
 const difference = struct({ field: label, before: nullable, after: nullable });
 export const event = S.Struct({

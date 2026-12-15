@@ -449,6 +449,55 @@ module t {
     }, 60_000);
 
     // spec/engine/index.md, "A hiring step needs current watch evidence and never authorizes outreach"
+    // spec/engine/index.md, "Preview qualification without changing the opportunity"
+    // spec/engine/index.md, "An excluded posting stays excluded and keeps its opening across revisions"
+    test.each(["url", "slug"] as const)("preserves the approved Ashby %s identifier and its evidence when the feed switches ID formats", async first => {
+      const folder = mkdtempSync(join(tmpdir(), "ashby-ledger-"));
+      onTestFinished(() => rmSync(folder, { recursive: true, force: true }));
+      const file = join(folder, "work.sqlite");
+      const { workspace, control, run, support, approve, tables } = await boardFixtures(setup("recruit", file));
+      const jobUrl = "https://jobs.ashbyhq.com/example/one";
+      const row = { title: "Test Infrastructure Engineer", isListed: true, jobUrl, applyUrl: jobUrl + "/application" };
+      const observe = async (explicit: boolean) => {
+        await control.armFault({ path: "/posting-api/job-board/example", status: 200, body: { jobs: [explicit ? { ...row, id: "one" } : row] } });
+        const scan = await jobWatch(workspace, brief.id, { op: "scan", id: "hiring", roles: ["Engineer"],
+          boards: [{ provider: "ashby", board: "example", employer: "Studio" }] });
+        if (scan.op !== "scan") throw new Error("Expected a board scan");
+        return scan.employers[0].sources[0].openings[0];
+      };
+      const original = await observe(first === "slug");
+      const chosen = await jobWatch(workspace, brief.id, original.select);
+      if (chosen.op !== "select" || !chosen.opportunity) throw new Error("Expected a watched opening");
+      const details = { ...motionExamples.recruit, role: chosen.opportunity.details.role };
+      support(details);
+      const reserveOnce = approve();
+      const saved = tables.opportunities.get("target");
+      const history = tables.qualifications.list();
+      const approval = tables.actions.get(linked.id);
+      expect(approval.packet.opportunityHash).toMatch(/^[a-f0-9]{64}$/u);
+      run("advance", { milliseconds: 1 });
+      const latest = await observe(first === "url");
+      expect(latest.id).not.toBe(original.id);
+      expect(latest).toMatchObject({ key: original.key, change: "seen" });
+      const before = workspace.store.verify();
+      const request = { id: "target", evidence: "Reviewed the current role" };
+      const preview = (id: string) => previewOpportunity(file, true, brief.id,
+        { ...request, contactId: "guest", details: { ...details, role: { ...details.role, id } } });
+      const proposed = preview(latest.id);
+      expect(proposed).toMatchObject({ previousStatus: "ready", previousRevision: saved.revision, affectedApprovals: 1,
+        recorded: false, permissionGranted: false, status: "held" });
+      expect(evaluate(proposed).review.sources).toContainEqual(expect.objectContaining({ id: "role", supported: false }));
+      expect(() => preview("different-opening")).toThrow("separate opportunity");
+      expect(() => run("opportunity", { ...request, refresh: latest.digest })).toThrow("same changed");
+      expect(run("opportunities")).toMatchObject([{ ready: true, details: { role: { id: original.id } } }]);
+      expect(tables.opportunities.get("target")).toEqual(saved);
+      expect(tables.qualifications.list()).toEqual(history);
+      expect(tables.actions.get(linked.id)).toEqual(approval);
+      expect(workspace.store.verify()).toEqual(before);
+      expect(reserveOnce().state.phase).toBe("Reserved");
+    }, 60_000);
+
+    // spec/engine/index.md, "A hiring step needs current watch evidence and never authorizes outreach"
     // spec/engine/index.md, "Story: Find open roles"
     test("keeps an older recruiting ledger on hold through a rescan until explicit refresh and requalification", async () => {
       const { workspace, tables, run, observe, support, listing, details, opening } = await hiringBoard("recruit");

@@ -17,6 +17,11 @@
       "exclusions": ["Restricted portfolio", "@excluded.example"]
     }
   },
+  "discoveryResults": [
+    { "name": "Demo Seed Fund", "url": "https://fund.example/thesis" },
+    { "name": "Demo Seed Fund", "url": "https://fund.example/stages" },
+    { "name": "Example Growth Fund", "url": "https://growth.example/mandate" }
+  ],
   "research": [
     {
       "url": "https://fund.example/thesis",

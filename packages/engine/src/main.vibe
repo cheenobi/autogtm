@@ -1,6 +1,6 @@
 // spec/engine/index.md, "Story: Plan a launch"
 module impl {
-  import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+  import { existsSync, linkSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, rmSync, unlinkSync, writeFileSync } from "node:fs";
   import { basename, dirname, join, resolve } from "node:path";
   import { parseArgs } from "node:util";
   import { Schema as S } from "effect";
@@ -70,7 +70,9 @@ module impl {
     "  meeting-review PRODUCT [@private.json]   summarize or review one appointment",
     "  application PRODUCT @examples/motions/application.json [--out packet.json]",
     "  application PRODUCT @move.json   Review a changed research posting by ID with reconcile, without --out.",
+    "  investor-scout PRODUCT @private.json   Review fund pages and propose research without making requests",
     "  discovery PRODUCT @examples/launch/discovery.json   investor-map PRODUCT @examples/motions/investor-map.json",
+    "  robots-audit PRODUCT @examples/launch/robots-audit.json   Check an owned robots.txt snapshot offline",
     "  video-produce PRODUCT @examples/video/production.json --out NEW_DIR",
     "  video-brief PRODUCT @examples/video/brief.json",
     "  page-reel-status PRODUCT JSON   page-reel-attest PRODUCT JSON",
@@ -114,6 +116,35 @@ module impl {
   function save(file: string, data: string | Buffer) {
     writeFileSync(file, data, { mode:0o600, flag:"wx" });
     return { output:file, bytes: Buffer.byteLength(data) };
+  }
+
+  // spec/engine/index.md, "Compare observed answers and search results under the same conditions"
+  // spec/engine/index.md, "Story: Measure acquisition"
+  function privateResult(out: string | undefined, run: (publish?: (value: unknown) => void) => unknown) {
+    if (out === undefined) return run();
+    let receipt: { output: string; bytes: number; dev: bigint; ino: bigint } | undefined;
+    try {
+      run(value => {
+        const file = output(out, ".json");
+        const body = JSON.stringify(value, null, 2);
+        const folder = mkdtempSync(join(dirname(file), ".private-"));
+        const staged = join(folder, "result.json");
+        try {
+          writeFileSync(staged, body, { flag: "wx", mode: 0o600, flush: true });
+          const { dev, ino } = lstatSync(staged, { bigint: true });
+          linkSync(staged, file);
+          receipt = { output: file, bytes: Buffer.byteLength(body), dev, ino };
+        } finally { rmSync(folder, { recursive: true, force: true }); }
+      });
+      requireThat(receipt, "Missing private output");
+      return { output: receipt.output, bytes: receipt.bytes };
+    } catch (error) {
+      if (receipt) {
+        const file = lstatSync(receipt.output, { bigint: true, throwIfNoEntry: false });
+        if (file?.dev === receipt.dev && file.ino === receipt.ino) unlinkSync(receipt.output);
+      }
+      throw error;
+    }
   }
 
   async function execute(args: string[]) {
@@ -198,6 +229,20 @@ module impl {
         const value = second === undefined ? undefined : inquiryInput(second.slice(1));
         const workspace = new Workspace(path, !live);
         try { return inquiry(workspace, productId, value); }
+        finally { workspace.close(); }
+      }
+      // spec/engine/index.md, "Review public fund pages before proposing investor research"
+      case "investor-scout": {
+        const path = db ?? (live ? ".autogtm/live.sqlite" : ".autogtm/simulation.sqlite");
+        requireThat(existsSync(path) && out === undefined && second?.startsWith("@") && second.length > 1,
+          "Use investor-scout PRODUCT @private.json with an existing workspace and no --out");
+        const { inquiryInput: privateReview } = await import("./inquiries.vibe");
+        const { investorScout } = await import("./investor-scout.vibe");
+        let value: unknown;
+        try { value = privateReview(second.slice(1)); }
+        catch { throw new Error("Use an owner-only UTF-8 fund search file of at most 16 KiB"); }
+        const workspace = new Workspace(path, !live);
+        try { return investorScout(workspace, parse(id, first), value); }
         finally { workspace.close(); }
       }
       // spec/engine/index.md, "Review distinct editorial coverage and republication"
@@ -331,6 +376,9 @@ module impl {
     if (command === "mail-list") requireThat(existsSync(file) && out === undefined &&
       (second === "-" || second?.startsWith("@") && second.length > 1),
     "Use mail-list PRODUCT @private.json or stdin with an existing workspace and no --out");
+    // spec/engine/index.md, "Read the supplied robots policy for selected product pages"
+    if (command === "robots-audit") requireThat(existsSync(file) && out === undefined && second?.startsWith("@") && second.length > 1,
+      "Use robots-audit PRODUCT @snapshot.json with an existing workspace and no --out");
     // spec/engine/index.md, "Audit current creative approval for each published copy"
     if (command === "rights-audit") requireThat(existsSync(file) && out === undefined && second === undefined,
       "Use rights-audit PRODUCT on an existing workspace without extra inputs or --out");
@@ -478,6 +526,11 @@ module impl {
           const { cycle } = await import("./cycle.vibe");
           return await cycle(w,key,value);
         }
+        // spec/engine/index.md, "Read the supplied robots policy for selected product pages"
+        case "robots-audit": {
+          const { robotsAudit } = await import("./robots-audit.vibe");
+          return robotsAudit(w, key, value);
+        }
         case "discovery": {
           const { discovery } = await import("./discovery.vibe");
           return await discovery(w,key,value);
@@ -554,8 +607,8 @@ module impl {
         // spec/engine/index.md, "Story: Measure acquisition"
         case "analytics": {
           const { analyticsCommand } = await import("./analytics.vibe");
-          const result = analyticsCommand(w,key,second === undefined ? { operation:"report" } : value);
-          return out ? save(output(out,".json"),JSON.stringify(result,null,2)) : result;
+          const request = second === undefined ? { operation: "report" } : value;
+          return privateResult(out, publish => analyticsCommand(w, key, request, publish));
         }
         case "analytics-serve":
         case "tools-http": {
@@ -584,10 +637,8 @@ module impl {
           const { searchPerformance } = await import("./search-performance.vibe");
           return searchPerformance(w, key, value);
         }
-        case "visibility": {
-          const report = visibility(w,key,value);
-          return out ? save(output(out,".json"),JSON.stringify(report,null,2)) : report;
-        }
+        // spec/engine/index.md, "Compare observed answers and search results under the same conditions"
+        case "visibility": return privateResult(out, publish => visibility(w, key, value, publish));
         case "community-seed": case "community-pull": case "community-inbox":
         case "community-link": case "community-draft": case "community-release": {
           const origin = process.env.COMMUNITY_BASE_URL;

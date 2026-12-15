@@ -53,7 +53,9 @@ function candidate(tables: Tables, company: MapResult["companies"][number], url:
   const hidden = state === "withheld";
   const page = hidden ? { state } : { name, domain, url, source, state, markets: has("market"), terms: has("term") };
   const search = state === "eligible" && source && apolloSearch ? { domain, seal, capture: source.capture, apolloSearch } : null;
-  const pending = state === "missing" || (state === "refresh" && (source?.status === "stale" || source?.status === "unverified"));
+  const retryable = direct && row?.origin === "page" && source?.status === "unavailable" &&
+    (row.error === "Could not retrieve this page over public HTTPS." || /^Page unavailable \(HTTP (?:408|429|5\d\d)\)\.$/u.test(row.error ?? ""));
+  const pending = state === "missing" || (state === "refresh" && (source?.status === "stale" || source?.status === "unverified" || retryable));
   return { page, seal, search, request: pending ? url : null };
 }
 type Candidate = ReturnType<typeof candidate>;

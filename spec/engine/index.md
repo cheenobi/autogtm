@@ -576,6 +576,65 @@ pure def lawDiscoveryReference(adjacent: bool, restricted: bool, linked: bool): 
     (adjacent and not(restricted) and linked)
 ```
 
+### Read the supplied robots policy for selected product pages
+
+An operator supplies a complete, direct HTTP 200 text/plain observation of
+the current product origin's /robots.txt, confirms ownership and selects
+one to eight distinct canonical public pages on that origin. Respect the
+research pause. Refuse future observations and unsafe URLs. This offline
+audit records no actions and returns positions, page fingerprints and
+line numbers without listing paths or copying directives.
+
+Use the app's 24-hour freshness window for the supplied observation.
+Stale or unsupported input needs review. Interpret a bounded ASCII
+subset of RFC 9309. Combine exact agent groups without regard to case,
+using wildcard groups only when no exact group exists. Match paths
+case-sensitively from the start, supporting `*` for any sequence and a
+final `$` for the end. Prefer longer matching patterns in bytes and Allow
+on a tie. Hold conflicting interpretations of a trailing wildcard.
+Distinguish no matching rule from an explicit Allow.
+
+Keep search crawlers separate from model training. Leave user-triggered
+retrieval unverified regardless of the rules. Neither a snapshot nor a
+path match establishes current publication, crawler behavior, indexing,
+ranking, training or an answer citation.
+
+```quint
+pure def robotsFresh(seen: int, nowAt: int): bool =
+  freshObservation(seen, nowAt, 86400000)
+
+pure def lawRobotsNoStaleRead(seen: int, nowAt: int): bool =
+  robotsFresh(seen, nowAt) implies (seen <= nowAt and nowAt - seen < 86400000)
+
+pure def robotsGroup(exact: bool, wildcard: bool, named: bool): bool =
+  exact or (wildcard and not(named))
+
+pure def robotsPrefer(octets: int, permit: bool, prior: int, priorPermit: bool): bool =
+  octets > 0 and (octets > prior or (octets == prior and permit and not(priorPermit)))
+
+pure def robotsReading(fresh: bool, supported: bool, userFetch: bool, matched: bool, permit: bool): str =
+  if (userFetch) "unverified"
+  else if (not(fresh) or not(supported)) "review"
+  else if (not(matched)) "no-match"
+  else if (permit) "allow"
+  else "disallow"
+
+pure def lawRobotsSpecificGroup(wildcard: bool): bool =
+  not(robotsGroup(false, wildcard, true))
+
+pure def lawRobotsLongerWins(octets: int, prior: int, permit: bool, priorPermit: bool): bool =
+  (octets > prior and prior >= 0) implies robotsPrefer(octets, permit, prior, priorPermit)
+
+pure def lawRobotsEqualAllows(octets: int): bool =
+  octets > 0 implies (robotsPrefer(octets, true, octets, false) and not(robotsPrefer(octets, false, octets, true)))
+
+pure def lawRobotsNeedsEvidence(fresh: bool, supported: bool, matched: bool, permit: bool): bool =
+  (not(fresh) or not(supported)) implies (robotsReading(fresh, supported, false, matched, permit) == "review")
+
+pure def lawRobotsUserRequest(fresh: bool, supported: bool, matched: bool, permit: bool): bool =
+  robotsReading(fresh, supported, true, matched, permit) == "unverified"
+```
+
 ### Scout organizations from one selected public directory
 
 Scout one source while the product is not paused: either a supplied
@@ -3555,6 +3614,46 @@ pure def lawInvestorCandidateNeedsEvidence(named: bool, geographies: int, sector
   excluded: bool, conflict: bool, stale: bool, held: bool): bool =
   investorCandidate(named, geographies, sector, stage, checkFit, excluded, conflict, stale, held) implies
     (named and geographies > 0 and sector and stage and checkFit and not(excluded or conflict or stale or held))
+```
+
+### Review public fund pages before proposing investor research
+
+On an active fundraising brief an operator can prepare a browser search
+without a fund list. Check the revision, goal, USD round and exclusions
+as for the investor map. Only public sector, stage and geography labels
+from a bounded vocabulary can enter up to eight queries. Keep names,
+goals, amounts, exclusions and private review inputs out of the handoff.
+
+Review one to twenty exact public thesis or criteria pages for up to ten
+distinct fund managers. Keep up to four pages per manager on one host.
+Reject ambiguous identities, duplicate pages, suppressed destinations,
+exclusions and conflicts. A search result supplies no evidence of fit.
+Bind a named review to the same operator, product, mode, brief, round,
+UTC day, ordered results and current assessment. Recheck before returning
+an investor map input with no mandate or contact. Propose separate public
+reads only for missing, unavailable, stale or unverified pages. Never
+search, fetch, create contacts, spend or infer introductions in this step.
+
+```quint
+pure def fundPageReview(managers: int, pages: int, eligible: bool, fresh: bool,
+    submitted: bool, named: bool, exact: bool): str =
+  if (not(eligible and fresh) or managers < 1 or managers > 10 or pages < managers or
+      pages > 20 or pages > 4 * managers) "hold"
+  else if (not(submitted or named)) "preview"
+  else if (submitted and named and exact) "propose"
+  else "hold"
+
+pure def fundPageNeedsRead(status: str): bool =
+  status == "missing" or status == "unavailable" or status == "stale" or status == "unverified"
+
+pure def lawFundPagesRequireReview(managers: int, pages: int, eligible: bool, fresh: bool,
+    submitted: bool, named: bool, exact: bool): bool =
+  (fundPageReview(managers, pages, eligible, fresh, submitted, named, exact) == "propose") implies
+    (eligible and fresh and submitted and named and exact and managers > 0 and managers <= 10 and
+      pages >= managers and pages <= 20 and pages <= 4 * managers)
+
+pure def lawFundReadSkipsCurrent(status: str): bool =
+  fundPageNeedsRead(status) implies (status != "current")
 ```
 
 ## Story: Produce videos

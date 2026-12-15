@@ -100,6 +100,56 @@ module t {
   }, 90_000);
 
   // spec/engine/index.md, "Resume a reviewed market shortlist without making requests"
+  it("offers a new review for an interrupted direct read, holds redirects and withdraws a search on a non-citable exclusion", async () => {
+    const url = "https://example.org/about";
+    const directory = { ...sample, html: parse(S.String, sample.html).replaceAll("market.example", "example.org"), selectedUrls: [url] };
+    const start = await marketRun(w, id, { op: "start", productId: id, id: "recover", directory });
+    const review = () => marketRun(w, id, start.next.resume.input);
+    const initial = start.next.cycle;
+    if (!initial) throw new Error("Expected an unapproved research cycle");
+    const preview = await cycle(w, id, initial.input);
+    if (preview.op !== "preview") throw new Error("Missing page preview");
+    network.lookup.mockResolvedValue([{ address }]);
+    network.reply(503, "Unavailable", pageHeaders);
+    const run = { ...initial.input, preview: preview.preview, reviewer: "operator" };
+    await cycle(w, id, run);
+    expect(await cycle(w, id, run)).toMatchObject({ replay: true });
+    const unavailable = await review();
+    expect(unavailable).toMatchObject({ companies: [{ state: "refresh", source: { status: "unavailable" } }], next: { save: null } });
+    const next = unavailable.next.cycle;
+    if (!next) throw new Error("The failed direct read needs a new plan");
+    expect(next.input.plan.pages).toEqual(initial.input.plan.pages);
+    expect(next.input.plan.id).not.toBe(initial.input.plan.id);
+    expect(await review()).toEqual(unavailable);
+    await expect(cycle(w, id, { ...run, ...next.input })).rejects.toThrow(/fresh/);
+    const fresh = await cycle(w, id, next.input);
+    if (fresh.op !== "preview") throw new Error("Missing new preview");
+    expect(network.get).toHaveBeenCalledTimes(1);
+    network.reply(200, resource.offlineResearch.html, pageHeaders);
+    await cycle(w, id, { ...next.input, preview: fresh.preview, reviewer: "operator" });
+    const ready = await review();
+    if (!ready.next.save) throw new Error("Expected a current suggestion");
+    const accept = { ...ready.next.save.input, reviewer: "operator" };
+    expect((await marketRun(w, id, accept)).shortlist).toHaveLength(1);
+    const updates = "https://example.org/updates?page=2";
+    await w.research(id, { url: updates, html: "<h1>Online only</h1><p>Withheld bulletin</p>" });
+    const held = await review();
+    expect(held).toMatchObject({ companies: [{ state: "excluded" }], shortlist: [], withdrawn: 1, next: { save: null, cycle: null } });
+    expect(JSON.stringify(held)).not.toMatch(/updates|page=2|Withheld bulletin|apolloSearch/u);
+    await expect(marketRun(w, id, accept)).rejects.toThrow(/current/);
+    await w.research(id, { url: updates, html: "<h1>New hours</h1><p>Current calendar</p>" });
+    const changed = await review();
+    expect(changed.companies).toMatchObject([{ state: "eligible" }]);
+    expect(changed.shortlist).toEqual([]);
+    expect(changed.next.save?.input.preview).not.toEqual(ready.next.save.input.preview);
+    network.reply(302, "", { location: "/other" });
+    network.reply(200, resource.offlineResearch.html, pageHeaders);
+    await w.research(id, { intent: "public-read", urls: [url] });
+    expect(await review()).toMatchObject({ companies: [{ state: "refresh" }], next: { save: null, cycle: null } });
+    expect(w.apollo(id).usage()).toEqual([]);
+  }, 90_000);
+
+  // spec/engine/index.md, "Resume a reviewed market shortlist without making requests"
   it("resumes the selected market after an approved cycle and withdraws the search if the selected page changes", async () => {
     const first = "https://example.org/about";
     const second = "https://example.com/";

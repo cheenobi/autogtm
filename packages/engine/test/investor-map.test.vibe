@@ -5,7 +5,10 @@ module t {
   import { existsSync as __existsSync } from "node:fs";
   import { join as __join } from "node:path";
   import { pathToFileURL as __pathToFileURL } from "node:url";
-  import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+  import { spawnSync } from "node:child_process";
+  import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+  import { createRequire } from "node:module";
+  import { fileURLToPath } from "node:url";
   import { tmpdir } from "node:os";
   import { join } from "node:path";
   import { Schema as S } from "effect";
@@ -15,6 +18,8 @@ module t {
   import { Workspace } from "../src/engine.vibe";
   import type { ResearchBrowser } from "../src/research.vibe";
   import { investorMap } from "../src/investor-map.vibe";
+  import { fingerprint } from "../src/ledger.vibe";
+  import { investorScout } from "../src/investor-scout.vibe";
   import { brief } from "../src/records.vibe";
 
   const __baseUrl = __pathToFileURL(__existsSync(__join(process.cwd(), "packages/engine/test")) ? __join(process.cwd(), "packages/engine/test/index.vibe") : __join(process.cwd(), "test/index.vibe")).href;
@@ -61,6 +66,132 @@ module t {
   });
   const map = (changes: object = {}) => investorMap(w, id, { ...input, ...changes }).funds[0];
   const linked = (contactId: string) => map({ funds: [{ ...fund, contactId }] });
+
+  // spec/engine/index.md, "Review public fund pages before proposing investor research"
+  const search = file("examples/motions/investor-scout.json");
+  const { discoveryResults: results } = S.decodeUnknownSync(S.Struct({
+    discoveryResults: S.Array(S.Struct({ name: S.String, url: S.String })),
+  }))(file("resources/investor-map.json"));
+  const reviewer = "fund-reviewer";
+  const begin = (workspace: Workspace) => {
+    const packet = investorScout(workspace, id, search);
+    if (packet.op !== "discover") throw new Error("Missing public query packet");
+    return packet;
+  };
+  const reviewPages = (workspace: Workspace) => {
+    const data = { ...begin(workspace).next.input, results };
+    const proposed = investorScout(workspace, id, data);
+    if (proposed.op !== "preview") throw new Error("Missing private review");
+    return { ...proposed.next.input, reviewer };
+  };
+
+  // spec/engine/index.md, "Review public fund pages before proposing investor research"
+  it("hands a reviewed fund batch to source collection and requires a separate mandate before mapping fit", async () => {
+    const directory = mkdtempSync(join(tmpdir(), "fund-scout-"));
+    const db = join(directory, "round.sqlite");
+    const path = join(directory, "private.json");
+    const main = fileURLToPath(new URL("../src/main.vibe", __baseUrl));
+    const register = __pathToFileURL(createRequire(__baseUrl).resolve("vibelang/register")).href;
+    const run = (...args: string[]) => spawnSync(process.execPath,
+      ["--import", register, main, "--db", db, "investor-scout", id, ...args], { encoding: "utf8" });
+    const cli = (value: unknown) => {
+      writeFileSync(path, JSON.stringify(value), { mode:0o600 });
+      const result = run("@" + path);
+      expect(result.status, result.stderr).toBe(0);
+      const output: unknown = JSON.parse(result.stdout);
+      return output;
+    };
+    const disk = new Workspace(db, true, browser);
+    try {
+      disk.create(launch);
+      disk.run(id, "advance", { milliseconds: 0 });
+      const audit = disk.store.verify();
+      const before = browser.inspections;
+      const packet = begin(disk);
+      expect(cli(search)).toEqual(packet);
+      expect(packet.browser.queries).toEqual([expect.stringContaining('"Operations software" "Seed" "United States"')]);
+      expect(JSON.stringify(packet.browser)).not.toMatch(/seed-round|Example Operations|operations\.example|Restricted|excluded|125000|1000000|goal|ticket|reviewer/iu);
+      const batch = { ...packet.next.input, results };
+      expect(cli(batch)).toMatchObject({ op: "preview", next: { requires: "reviewer" } });
+      const approval = reviewPages(disk);
+      const plan = investorScout(disk, id, approval);
+      if (plan.op !== "propose" || !plan.research) throw new Error("Missing explicit public reads");
+      expect(cli(approval)).toEqual(plan);
+      expect(plan.map.input.funds).toEqual([
+        { name: "Demo Seed Fund", domain: "fund.example", urls: research.slice(0, 2).map(row => row.url) },
+        { name: "Example Growth Fund", domain: "growth.example", urls: [research[2].url] },
+      ]);
+      expect(plan.research.input).toEqual({ intent: "public-read", urls: research.map(page => page.url) });
+      expect(run(JSON.stringify(search)).stderr).toContain("@private.json");
+      expect(run("@" + path, "--out", path + ".out").stderr).toContain("no --out");
+      expect(__existsSync(path + ".out")).toBe(false);
+      writeFileSync(path, JSON.stringify({ ...approval, results: [...results].reverse() }));
+      expect(run("@" + path).stderr).toContain("exact preview");
+      chmodSync(path, 0o644);
+      expect(run("@" + path).stderr).toContain("owner-only");
+      expect(disk.store.verify()).toEqual(audit);
+      expect(browser.inspections).toBe(before);
+      expect(plan.research.input.urls.every(url => new URL(url).hostname.endsWith(".example"))).toBe(true);
+      const blocked = await disk.research(id, plan.research.input);
+      expect(blocked.map(row => row.error)).toEqual(research.map(() => "Reserved host."));
+      expect(investorMap(disk, id, plan.map.input).funds[0].decision).toBe("refresh");
+      expect(() => investorScout(disk, id, approval)).toThrow(/exact preview/u);
+      for (const page of research) await disk.research(id, page);
+      const refreshed = investorScout(disk, id, reviewPages(disk));
+      expect(refreshed).toMatchObject({ op: "propose", research: null });
+      expect(investorMap(disk, id, plan.map.input).rollup.candidates).toBe(0);
+      const reviewed = S.decodeUnknownSync(S.Struct({ funds: S.Array(S.Struct({ name: S.String, mandate: S.JsonObject })) }))(example);
+      const funds = plan.map.input.funds.map(fund => ({ ...fund, mandate: reviewed.funds.find(item => item.name === fund.name)?.mandate }));
+      expect(investorMap(disk, id, { ...plan.map.input, funds }).funds[0]).toMatchObject({ decision: "candidate", introduction: "missing" });
+      const tables = disk.tables(id);
+      expect([tables.contacts.list(), tables.actions.list(), tables.opportunities.list()]).toEqual([[], [], []]);
+    } finally {
+      disk.close();
+      rmSync(directory, { recursive: true, force: true });
+    }
+  }, 90000);
+
+  // spec/engine/index.md, "Review public fund pages before proposing investor research"
+  it("refuses private terms, ambiguous pages, excluded firms and stale or suppressed fund reviews", async () => {
+    const source = begin(w).next.input;
+    const ask = (changes: object) => investorScout(w, id, { ...source, results, ...changes });
+    const initial = { op: "discover", productId: id, briefRevision: 0, goal: input.goal };
+    for (const changed of [{ sectors: ["Someone Private"] }, { stage: "Seed 100K" }, { sectors: ["Example Operations"] },
+      { geographies: ["Private City"], sectors: ["Operations software"] }, { checkUsd: 400000 }]) {
+      expect(() => investorScout(w, id, { ...initial, round: { ...round, ...changed } })).toThrow();
+    }
+    const page = results[0];
+    for (const entries of [[page, page], [page, { ...page, url: page.url + "/" }], [{ ...page, name: "Private Person" }],
+      [{ ...page, name: "Restricted Portfolio Ventures" }], [{ ...page, contactId: "person" }], [{ ...page, mandate }],
+      [page, { ...results[1], name: "Another Fund" }], [page, { ...page, url: "https://different.example/thesis" }],
+      ...["https://operations.example/thesis", "https://a.excluded.example/thesis", "https://linkedin.com/criteria",
+        "https://fund.example/team/manager", "https://fund.example/login", page.url + "?utm=1", page.url + "#contact"]
+        .map(url => [{ ...page, url }]),
+      Array.from({ length: 11 }, (_, i) => ({ name: "Seed Fund " + i, url: "https://fund" + i + ".example/thesis" }))]) {
+      expect(() => ask({ results: entries })).toThrow();
+    }
+    for (const change of [{ productId: "other" }, { ticket: "stale" }, { reviewer }, { preview: "stale" },
+      { round: { ...source.round, checkUsd: 1 } }, { maxAgeDays: 1 }]) expect(() => ask(change)).toThrow();
+    const first = reviewPages(w);
+    await w.research(id, research[0]);
+    expect(() => investorScout(w, id, first)).toThrow(/exact preview/u);
+    const fresh = reviewPages(w);
+    expect(investorScout(w, id, fresh)).toMatchObject({ research: { input: { urls: results.slice(1).map(item => item.url) } } });
+    await w.research(id, research[0]);
+    expect(() => investorScout(w, id, fresh)).toThrow(/exact preview/u);
+    const earlier = reviewPages(w);
+    w.run(id, "advance", { milliseconds: 31 * day });
+    expect(() => investorScout(w, id, earlier)).toThrow(/current/u);
+    expect(investorScout(w, id, reviewPages(w))).toMatchObject({ research: { input: { urls: results.map(item => item.url) } } });
+    const current = reviewPages(w);
+    await w.research(id, { url: "https://fund.example/updates", html: "<h1>Demo Seed Fund</h1><p>We no longer invest at Seed.</p>" });
+    expect(() => investorScout(w, id, current)).toThrow(/eligible/u);
+    w.run(id, "contact", { ...person("withdrawn"), profiles: { website: page.url } });
+    w.run(id, "forget", { id: "withdrawn" });
+    expect(() => investorScout(w, id, current)).toThrow(/suppressed/u);
+    w.run(id, "pause", { reason: "Hold" });
+    expect(() => begin(w)).toThrow(/paused/u);
+  }, 90000);
 
   it("returns dated, unconfirmed findings only for the fitting example and leaves the entire ledger untouched", async () => {
     for (const page of research) await w.research(id, page);
@@ -118,6 +249,41 @@ module t {
       funds: [{ decision: "candidate", fit: { check: true }, citations: { check: { fact: "Initial check: USD 50." } } }] });
   }, 90_000);
 
+  // spec/engine/index.md, "Evidence requires a source and at least one observed fact"
+  // spec/engine/index.md, "A fund is shortlisted only on a full, current mandate fit"
+  it("uses a visible fund heading independently of duplicate metadata and rechecks the exact latest capture", async () => {
+    const title = "<title>Demo Fund</title>";
+    const read = (document: string) => w.research(id, { url, html: document });
+    const [visible] = await read(title + html);
+    const tables = w.tables(id);
+    const receipt = fingerprint(visible);
+    expect(visible.facts.filter(fact => fact === fund.name)).toEqual([fund.name]);
+    expect(visible).not.toHaveProperty("matchedHeading");
+    expect(tables.captures.get(receipt)).toEqual(visible);
+    expect(tables.evidenceSequence("capture", receipt)).toBeGreaterThan(0);
+    expect(map()).toMatchObject({ decision: "candidate", introduction: "missing", citations: { identity: { source: url, fact: fund.name } } });
+    expect(w.run(id, "research-review", { url })).toMatchObject({ sources: [{ digest: receipt }] });
+    const [hidden] = await read(title + html.replace("<h1>Demo Fund</h1>", "<h1 hidden>Demo Fund</h1><h1>Our mandate</h1>"));
+    expect(hidden.facts).toEqual(visible.facts);
+    expect(fingerprint(hidden)).not.toBe(receipt);
+    expect(w.run(id, "research-history", { url })).toEqual([visible, hidden]);
+    expect(w.run(id, "status")).toMatchObject({ research: [hidden] });
+    expect(map()).toMatchObject({ decision: "gap", citations: {}, qualification: null });
+    const description = "<meta name='description' content='Demo Fund'>";
+    await read(description + html);
+    expect(map()).toMatchObject({ decision: "candidate", citations: { identity: { fact: fund.name } } });
+    await read(description + html.replace("Demo Fund", "Another Fund"));
+    expect(map()).toMatchObject({ decision: "gap", citations: {} });
+    const noise = "<title>Investment sectors: AI.</title><h1>Investment sectors: AI.</h1><p>Our mandate</p><p>Demo Fund</p>";
+    await read(noise + fields + "<p>" + check + "</p>");
+    expect(map()).toMatchObject({ decision: "gap", fit: { sectors: [] }, citations: { identity: { fact: fund.name } } });
+    await read(title + html + "<p>We do not invest in gambling.</p>");
+    expect(map()).toMatchObject({ decision: "conflict", score: 0, qualification: null });
+    await read(title + html);
+    expect(map().decision).toBe("candidate");
+    expect(w.store.verify().count).toBeGreaterThan(0);
+  }, 90_000);
+
   it("rejects name, portfolio and substring matches, hidden text, metadata, percentages and unrelated dollar amounts", async () => {
     const noise = "<title>Investment sectors: AI.</title><meta name='description' content='Investment stages: Seed.'>" +
       "<h1>Demo Fund</h1><p>Demo Fund invested in Seed companies based in United States in 2020.</p>" +
@@ -160,6 +326,29 @@ module t {
     await w.research(id, { url, html: "<h1>Access denied</h1>" });
     expect(map()).toMatchObject({ decision: "refresh", observations: [{ status: "unavailable" }], citations: {} });
   }, 120_000);
+
+  // spec/engine/index.md, "A fund is shortlisted only on a full, current mandate fit"
+  it("matches a fund mailbox to its www site while preserving source, company and permission checks", async () => {
+    const domain = "www.fund.example";
+    const page = "https://" + domain + "/mandate";
+    const assess = (contactId: string) => map({ funds: [{ ...fund, domain, urls: [page], contactId }] });
+    await w.research(id, { url: page, html });
+    const contact = { ...person("founder-intro"), sources: [page] };
+    w.run(id, "contact", contact);
+    expect(assess(contact.id)).toMatchObject({ decision: "candidate", introduction: "documented" });
+    for (const other of [
+      { ...person("exact"), sources: [page], profiles: { email: "exact@" + domain } },
+      { ...person("wrong-site") },
+      { ...person("wrong-company"), sources: [page], company: "Different Fund" },
+      { ...person("sibling"), sources: [page], profiles: { email: "sibling@team.fund.example" } },
+      { ...person("suffix"), sources: [page], profiles: { email: "suffix@fund.example.other.example" } },
+    ]) {
+      w.run(id, "contact", other);
+      expect(assess(other.id).introduction).toBe(other.id === "exact" ? "documented" : "unmatched");
+    }
+    w.run(id, "stop", { contactId: contact.id, reason: "Private refusal" });
+    expect(assess(contact.id)).toMatchObject({ decision: "held", introduction: "restricted", qualification: null });
+  }, 90_000);
 
   it("matches only an eligible existing investor and rechecks expiry, suppression, and the product boundary", async () => {
     await w.research(id, { url, html });

@@ -242,9 +242,10 @@ module impl {
     };
   }
 
-  export function visibility(workspace: Workspace, productId: string, input: unknown = {}) {
+  // spec/engine/index.md, "Compare observed answers and search results under the same conditions"
+  export function visibility(workspace: Workspace, productId: string, input: unknown = {}, publish?: (value: unknown) => void) {
     const data = parse(command, input);
-    return workspace.store.transaction(() => {
+    const run = () => {
       const tables = workspace.tables(productId);
       const { brief } = tables.products.get(productId);
       const plans = workspace.store.collection(productId, "visibility-query", query);
@@ -289,6 +290,11 @@ module impl {
         inserted++;
       }
       return { ...scope, op: data.op, inserted, duplicates: data.observations.length - inserted };
+    };
+    return workspace.store.transaction(() => {
+      const result = run();
+      publish?.(result);
+      return result;
     });
   }
 }
