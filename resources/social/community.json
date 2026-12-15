@@ -3,8 +3,8 @@
     "spec/engine/index.md, \"Story: Publish social posts\"",
     "spec/engine/index.md, \"Story: Attribute replies and honor opt-outs\""
   ],
-  "module": "packages/engine/src/community.ts",
-  "types": "packages/engine/src/community-types.ts",
+  "module": "packages/engine/src/community.vibe",
+  "types": "packages/engine/src/community-types.vibe",
   "scope": "One owner, one confirmed publication, one page of incoming top-level comments. A separate reviewed operation can send one public text reply. No live provider validation.",
   "contract": {
     "transport": "Pass the running emulator or its exact http://127.0.0.1:PORT origin in {origin}. Only the explicit string live selects pinned provider HTTPS. Check the workspace mode before either operation. Credentials stay in the existing social transport.",

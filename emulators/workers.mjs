@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { shared } from "./shared.mjs";
 import { fixtureAgents } from "./binaries.mjs";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -80,7 +81,7 @@ try {
   }
   const { summary } = coverage();
   assert.equal(results.reduce((sum, row) => sum + row.outputs, 0), summary.outputs);
-  process.stdout.write(JSON.stringify({ synthetic: true, agents: binaries, refused: 6, simulatedMeteredReceipts: 2, results, summary }) + "\n");
+  process.stdout.write(JSON.stringify({ synthetic: true, shared, agents: binaries, refused: 6, simulatedMeteredReceipts: 2, results, summary }) + "\n");
 } finally {
   workspace.close();
   rmSync(home, { recursive: true, force: true });

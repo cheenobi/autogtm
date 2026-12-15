@@ -1,6 +1,5 @@
-import { verifyShared } from "./shared.mjs";
+import "./shared.mjs";
 
-verifyShared();
 const name = process.argv[2];
 const port = Number(process.env.PORT);
 if (!Number.isSafeInteger(port) || port < 1024 || port > 65535) throw new Error("Expected a local port between 1024 and 65535");

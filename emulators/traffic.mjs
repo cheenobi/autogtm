@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { shared } from "./shared.mjs";
 import { appTraffic } from "./app-traffic.mjs";
 import { createHash } from "node:crypto";
 import { once } from "node:events";
@@ -453,7 +454,7 @@ try {
   assert.equal(extra.records.length, additional.records.length);
   for (const [index, row] of additional.records.entries()) assert.deepEqual(row, extra.records[index]);
   const counts = Object.fromEntries(Object.entries(Object.groupBy(records, row => row.service)).map(([key, rows]) => [key, rows.length]));
-  const summary = { synthetic: true, exchanges: records.length, counts };
+  const summary = { synthetic: true, shared, exchanges: records.length, counts };
   if (exporting) {
     assert.equal(examples.length, records.length);
     const json = JSON.stringify({

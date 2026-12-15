@@ -29,21 +29,22 @@ function tree(dir) {
 
 function pinned() {
   const lock = read(lockfile);
-  if (lock.version !== 2 || lock.repository !== repo || !revisionId.test(lock.revision) ||
-    ![lock.sha256, lock.treeSha256].every(value => /^[0-9a-f]{64}$/.test(value))) {
+  if (lock.version !== 2 || lock.repository !== repo || typeof lock.revision !== "string" || !revisionId.test(lock.revision) ||
+    ![lock.sha256, lock.treeSha256].every(value => typeof value === "string" && /^[0-9a-f]{64}$/.test(value))) {
     throw new Error("Invalid shared emulator pin");
   }
-  return lock;
+  const { version, repository, revision, sha256, treeSha256 } = lock;
+  return Object.freeze({ version, repository, revision, sha256, treeSha256 });
 }
 
 function matches(lock) {
   return existsSync(checkout) && tree(checkout) === lock.treeSha256;
 }
 
-export function verifyShared() {
+function verifyShared() {
   const lock = pinned();
   if (!matches(lock)) throw new Error("Missing or changed shared emulators. Run pnpm qa:sync before offline QA.");
-  return lock.revision;
+  return lock;
 }
 
 async function install(revision, expected) {
@@ -91,5 +92,8 @@ if (import.meta.main) {
     const lock = pinned();
     if (!matches(lock)) await install(lock.revision, lock);
   } else if (args.length !== 1 || args[0] !== "--check") throw new Error("Use pnpm qa:sync [--check | pin <commit>]");
-  process.stdout.write(repo + " · " + verifyShared() + "\n");
 }
+
+export const shared = verifyShared();
+
+if (import.meta.main) process.stdout.write(repo + " · " + shared.revision + "\n");

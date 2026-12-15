@@ -1,6 +1,6 @@
 {
   "story": "spec/engine/index.md, \"Story: Research markets\"",
-  "module": "packages/engine/src/organization-routes.ts",
+  "module": "packages/engine/src/organization-routes.vibe",
   "example": "examples/launch/organization-routes.json",
   "productId": "field-notes",
   "operations": [

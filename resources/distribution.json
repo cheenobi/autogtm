@@ -1,6 +1,6 @@
 {
   "story": "spec/engine/index.md, \"Story: Measure acquisition\"",
-  "module": "packages/engine/src/distribution.ts",
+  "module": "packages/engine/src/distribution.vibe",
   "fixture": "examples/launch/distribution.json",
   "purpose": "Prepare one named editorial pitch, one quoted PR Newswire submission or one capped ad. The planner reads evidence, previews exact copy and proposes a Draft. It never signs in, uploads an audience, buys, submits, sends or approves.",
   "inputs": [

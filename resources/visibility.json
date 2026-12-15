@@ -1,6 +1,6 @@
 {
   "story": "spec/engine/index.md, \"Story: Research markets\"",
-  "module": "packages/engine/src/visibility.ts",
+  "module": "packages/engine/src/visibility.vibe",
   "scope": "Synthetic rehearsal with examples/launch/product.json. Pass research to the research command, then plan, handoff, capture and report to visibility for field-notes. These observations are invented for testing. Do not use them in a live workspace.",
   "method": [
     "Record one question per engine, surface, language and location. Each ID fixes those conditions and the product page to check. Create a new ID when the question or its conditions change.",

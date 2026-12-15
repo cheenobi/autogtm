@@ -53,7 +53,7 @@
     }
   },
   "testing": {
-    "local": "packages/engine/test/assistant-http.test.ts generates temporary RSA key pairs in memory and uses a real loopback HTTP listener and an in-memory workspace. It exercises discovery, malformed or misdirected credentials, hostile origins, session separation, approved evidence, a complete research claim and report, replay refusal, deletion and capacity limits.",
+    "local": "packages/engine/test/assistant-http.test.vibe generates temporary RSA key pairs in memory and uses a real loopback HTTP listener and an in-memory workspace. It exercises discovery, malformed or misdirected credentials, hostile origins, session separation, approved evidence, a complete research claim and report, replay refusal, deletion and capacity limits.",
     "ownerAcceptance": "Before connecting an actual account, verify TLS routing, metadata discovery, grant consent, token refresh, callback issuer, header forwarding, session continuity and revocation procedures with a dedicated sandbox product. No live ChatGPT registration, remote OAuth flow, public HTTPS ingress or external business action is exercised by local tests."
   },
   "sources": {
