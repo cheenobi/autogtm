@@ -9,6 +9,8 @@ import path from "node:path";
 import type { Readable } from "node:stream";
 import { text as readText } from "node:stream/consumers";
 import { loadManifest } from "vibestack/emulate";
+import { chromium } from "playwright";
+import { buildTokenProject } from "vibestack/design/project";
 import { vibestackVite } from "vibestack/vite";
 import { describe, expect, test, vi } from "vitest";
 import { commands, defineCommand, runCli, type CliIo } from "../src/index.ts";
@@ -58,6 +60,48 @@ async function hmrSocket(url: string): Promise<WebSocket> {
   const client = await (await fetch(new URL("@vite/client", url))).text();
   const token = /const wsToken = "([^"]+)"/.exec(client)?.[1] ?? "";
   return new WebSocket(`${url.replace(/^http/, "ws")}?token=${token}`, "vite-hmr");
+}
+
+interface HmrMessage {
+  readonly type: string;
+  readonly event?: string;
+  readonly data?: { readonly css?: string };
+  readonly updates?: readonly { readonly path: string; readonly acceptedPath?: string }[];
+}
+
+function nextHmrMessage(socket: WebSocket, matches: (message: HmrMessage) => boolean): Promise<HmrMessage> {
+  return new Promise((resolve) => {
+    const listen = (event: MessageEvent<string>) => {
+      const message = parseJson(event.data) as HmrMessage;
+      if (!matches(message)) return;
+      socket.removeEventListener("message", listen);
+      resolve(message);
+    };
+    socket.addEventListener("message", listen);
+  });
+}
+
+function scratchApp(): { readonly root: string; readonly app: string; readonly tokens: string } {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "tokens-hmr-"));
+  const app = path.join(root, "apps/app");
+  const design = path.join(root, "packages/design-system");
+  const modules = path.join(templateRoot, "apps/app/node_modules");
+  for (const file of ["tsconfig.base.json", "apps/app/package.json", "apps/app/tsconfig.json", "apps/app/vite.config.ts", "apps/app/workspace.ts", "apps/app/index.html", "apps/app/src", "apps/app/gen", "packages/design-system/package.json", "packages/design-system/tokens.json", "packages/design-system/design.md"]) {
+    fs.cpSync(path.join(templateRoot, file), path.join(root, file), { recursive: true });
+  }
+  fs.symlinkSync(path.join(templateRoot, "packages/engine"), path.join(root, "packages/engine"));
+  const shell = path.join(app, "src/App.tsx");
+  fs.writeFileSync(shell, fs.readFileSync(shell, "utf8").replace("<Shown view={state} />", '<input aria-label="Name" /><Shown view={state} />'));
+  fs.symlinkSync(fs.realpathSync(path.join(templateRoot, "packages/design-system/node_modules")), path.join(design, "node_modules"));
+  const installed = fs.readdirSync(modules).filter((name) => !name.startsWith("."))
+    .flatMap((name) => name.startsWith("@") ? fs.readdirSync(path.join(modules, name)).map((scoped) => `${name}/${scoped}`) : [name]);
+  for (const name of installed) {
+    const link = path.join(app, "node_modules", name);
+    fs.mkdirSync(path.dirname(link), { recursive: true });
+    fs.symlinkSync(name === "@autogtm/design-system" ? design : fs.realpathSync(path.join(modules, name)), link);
+  }
+  buildTokenProject(design);
+  return { root, app, tokens: path.join(design, "tokens.json") };
 }
 
 function scratchProject(proxied?: number): { readonly root: string; readonly main: string } {
@@ -714,6 +758,88 @@ describe("project CLI", () => {
       fs.rmSync(root, { recursive: true, force: true });
     }
   }, 600_000);
+
+  test.concurrent("a design token edit restyles the served app without a restart, a .vibe edit reaches the page as a hot update that its entry takes without running again, so the page does not reload and keeps what was typed and where focus was while the machine's state comes from the new layer, and a broken tokens.json shows as an error until it is fixed", async ({ expect }) => {
+    const { root, app, tokens } = scratchApp();
+    const { createServer } = await import("vite");
+    const server = await createServer({ root: app, configFile: path.join(app, "vite.config.ts"), logLevel: "silent", server: { port: await freePort(), strictPort: true, watch: { usePolling: true, interval: 50 } } });
+    try {
+      await server.listen();
+      const url = server.resolvedUrls?.local[0] ?? "";
+      const stylesheet = async () => (await fetch(new URL("src/main.css", url))).text();
+      const original = JSON.parse(fs.readFileSync(tokens, "utf8")) as { readonly color: { readonly light: Readonly<Record<string, string>> & { readonly primary: string }; readonly dark: Readonly<Record<string, string>> } };
+      expect(await stylesheet()).toContain(`--primary: ${original.color.light.primary};`);
+
+      const socket = await hmrSocket(url);
+      await once(socket, "open");
+      const primary = "oklch(0.45 0.2 277)";
+      const fastRestyled = nextHmrMessage(
+        socket,
+        (message) => message.type === "custom" && message.event === "vibestack:tokens" && (message.data?.css?.includes(`--primary: ${primary};`) ?? false),
+      );
+      fs.writeFileSync(tokens, `${JSON.stringify({ ...original, color: { ...original.color, light: { ...original.color.light, primary } } }, null, 2)}\n`);
+      await fastRestyled;
+      await expect.poll(stylesheet, { timeout: 10_000 }).toContain(`--primary: ${primary};`);
+
+      const structuralRestyled = nextHmrMessage(socket, (message) => message.updates?.some((update) => update.path === "/src/main.css") === true);
+      const structural = `${JSON.stringify({
+        ...original,
+        color: {
+          ...original.color,
+          light: { ...original.color.light, primary, brand: "oklch(0.55 0.2 30)" },
+          dark: { ...original.color.dark, brand: "oklch(0.75 0.18 30)" },
+        },
+      }, null, 2)}\n`;
+      fs.writeFileSync(tokens, structural);
+      await structuralRestyled;
+      expect(await stylesheet()).toContain("--brand: oklch(0.55 0.2 30);");
+      expect(fs.readFileSync(path.join(path.dirname(tokens), "generated/theme.css"), "utf8")).toContain("--color-brand");
+
+      const loaded = await Promise.all(["src/main.tsx", "src/App.tsx", "src/browse.vibe"].map((module) => fetch(new URL(module, url))));
+      expect(loaded.map((response) => response.status)).toEqual([200, 200, 200]);
+      const browser = await chromium.launch();
+      try {
+        const page = await browser.newPage();
+        await page.goto(url);
+        const named = page.getByLabel("Name");
+        // spec/app/index.md, "Story: Browse the workspace"
+        const overview = page.getByRole("main", { name: "Workspace overview" });
+        await named.fill("Ada");
+        await overview.locator('.queue a[href="field-notes.html"]').click();
+        await expect.poll(() => page.locator("h1").textContent(), { timeout: 10_000 }).toBe("Field Notes");
+        expect(await page.evaluate(() => localStorage.getItem("view"))).toBe(JSON.stringify({ open: "field-notes" }));
+        await named.fill("Grace");
+        await page.evaluate(() => Object.assign(window, { typedInto: document.activeElement }));
+        const browse = path.join(app, "src/browse.vibe");
+        const rewired = nextHmrMessage(socket, (message) => message.type === "full-reload" || message.updates?.some((update) => update.path === "/src/main.tsx") === true);
+        fs.writeFileSync(browse, fs.readFileSync(browse, "utf8").replace('stored("view")', 'stored("other-view")'));
+        expect((await rewired).updates?.filter((update) => update.path.endsWith(".tsx")).map((update) => `${update.path} takes ${update.acceptedPath ?? ""}`).sort())
+          .toEqual(["/src/App.tsx takes /src/App.tsx", "/src/main.tsx takes /src/browse.vibe"]);
+        await expect.poll(() => overview.isVisible(), { timeout: 10_000 }).toBe(true);
+        expect(await page.getByRole("status").textContent()).toBe("field-notes");
+        expect(await page.evaluate(() => localStorage.getItem("view"))).toBe(JSON.stringify({ open: "field-notes" }));
+        expect(await page.evaluate(() => localStorage.getItem("other-view"))).toBeNull();
+        expect(await page.evaluate(() => {
+          const field = document.querySelector<HTMLInputElement>("input[aria-label=Name]");
+          return { kept: "typedInto" in window && window.typedInto === field, typed: field?.value, focused: document.activeElement === field };
+        })).toEqual({ kept: true, typed: "Grace", focused: true });
+      } finally {
+        await browser.close();
+      }
+
+      const refused = nextHmrMessage(socket, (message) => message.type === "error");
+      fs.writeFileSync(tokens, "{");
+      await refused;
+      const restored = nextHmrMessage(socket, (message) => message.updates?.some((update) => update.path === "/src/main.css") === true);
+      fs.writeFileSync(tokens, structural);
+      await restored;
+      socket.close();
+      expect(await stylesheet()).toContain("--brand: oklch(0.55 0.2 30);");
+    } finally {
+      await server.close();
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  }, 120_000);
 
   test.concurrent("deploy validates conflicting flags and verifies explicit endpoints", async () => {
     for (const conflictArgv of [

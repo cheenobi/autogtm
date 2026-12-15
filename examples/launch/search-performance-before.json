@@ -1,7 +1,7 @@
 {
   "op": "import",
   "productId": "field-notes",
-  "csvFile": "emulators/.shared/gtm/fixtures/reports/search-performance-before.csv",
+  "csvFile": "emulators/.shared/emulators/gtm/fixtures/reports/search-performance-before.csv",
   "metadata": {
     "filters": {
       "property": "https://field-notes.example/",

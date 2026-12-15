@@ -43,7 +43,7 @@ module t {
       expect(await xVideoPublication(lookup(sent.receipt),restored,audit)).toEqual({receipt:sent.receipt,result:metrics});
       expect(restored.xVideos()).toMatchObject([{statusReads:1,lookups:2}]);
       await expect(socialMetrics(lookup(sent.receipt),restored)).rejects.toThrow();
-      await expect(socialMetrics(lookup("100002"),restored)).rejects.toThrow();
+      await expect(socialMetrics(lookup("100002"),restored)).rejects.toThrow("reviewed media receipt");
       expect((await publishSocial(socialExamples.x,restored)).receipt).toBe("100003");
       expect((await socialMetrics(lookup("100003"),restored)).views).toBe(83);
       const job = service.xVideos()[0];

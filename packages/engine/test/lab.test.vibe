@@ -9,8 +9,7 @@ module t {
   import { createEmulatorControlClient } from "vibestack/emulate";
   import { afterAll, beforeAll, expect, test } from "vitest";
   import { publicElements } from "../src/lab-catalog.vibe";
-  import { startLab } from "../src/lab.vibe";
-  import { labPrototype } from "../src/lab-pages.vibe";
+  import { labPrototype, startLab } from "../src/lab.vibe";
   import { inspectHtml } from "../src/research.vibe";
   import { channels } from "../src/strategy.vibe";
 
@@ -135,7 +134,11 @@ module t {
     test("opens the offline archive and inspects tags and raw responses with no active forms", { timeout: 60000 }, async () => {
       await visit(async page => {
         const example = capturePages();
-        const stop = lab.observePages(example.record);
+        const responses: string[] = [];
+        const stop = lab.observePages(row => {
+          example.record(row);
+          if (row.path === "/instagram/feed") responses.push(row.html);
+        });
         try {
           await enter(page, "instagram");
           await example.includeMedia(lab.origin, page.request);
@@ -143,6 +146,7 @@ module t {
           await follow(page, "Open page reference");
           await follow(page, "Enterprise Edition");
         } finally { stop(); }
+        expect(responses).toHaveLength(4);
         const body = example.render(false);
         for (const preview of [true, false]) {
           if (preview) await page.goto(archivePrototype);
@@ -176,16 +180,20 @@ module t {
           expect(await code.innerText()).toContain("article ×");
           expect(await code.innerText()).toContain("body × 1");
           expect(await code.innerText()).toContain('class="ig-post');
-          if (!preview) expect(await code.innerText()).toContain('name="robots"');
+          expect(await code.innerText()).toContain('name="robots"');
           await mode.selectOption("source");
           const raw = await code.textContent() ?? "";
           expect(raw).toContain("ig-post");
           expect(raw).not.toContain("autogtm-qa-");
-          if (!preview) expect(await page.locator("#hash").innerText()).toContain(createHash("sha256").update(raw).digest("hex"));
+          expect(raw).toBe(responses[3]);
+          expect(await page.locator("#hash").innerText()).toBe(createHash("sha256").update(raw).digest("hex"));
           await mode.selectOption("text");
           expect(await code.innerText()).toContain("Instagram");
           await choices.selectOption({ index: 0 });
           expect(await code.innerText()).toContain("Use fixture account");
+          await mode.selectOption("source");
+          expect(await code.textContent()).toBe(responses[0]);
+          expect(await page.locator("#hash").innerText()).toBe(createHash("sha256").update(responses[0]).digest("hex"));
           await mode.selectOption("preview");
           await frame.locator("h1").filter({ hasText: "Sign in to the lab" }).waitFor();
           expect(await frame.locator("h1").innerText()).toBe("Sign in to the lab");
@@ -250,6 +258,54 @@ module t {
     const readOnly = ["greenhouse", "lever", "ashby", "hackernews", "craigslist", "research", "seo", "aeo"];
     const workspaces = [...channels, "greenhouse", "lever", "ashby", "apollo"];
 
+    async function reloadPage(page: Page, ready: Locator, url = page.url()) {
+      await page.waitForURL(url, { waitUntil: "load" });
+      await ready.waitFor({ state: "visible" });
+      expect((await page.reload())?.status()).toBe(200);
+      expect(page.url()).toBe(url);
+      await ready.waitFor({ state: "visible" });
+    }
+
+    async function reopen(page: Page, label: "Activity" | "Billing" | "Inbox" | "Sent") {
+      const menu = page.getByRole("navigation", { name: "Workspace", exact: true });
+      const item = menu.getByRole("link", { name: label, exact: true });
+      const href = await item.getAttribute("href");
+      if (!href || new URL(href, lab.origin).origin !== lab.origin) throw new Error("Missing local " + label + " destination");
+      const url = new URL(href, lab.origin).href;
+      await activate(item, label === "Billing" ? "labCharge" : "labCommit");
+      await reloadPage(page, item, url);
+    }
+
+    async function checkHistory(page: Page, label: "Billing" | "Activity", id: string, receipt: string, state: string) {
+      const detail = page.url();
+      await reopen(page, label);
+      expect(new URL(page.url()).pathname).toBe(new URL(detail).pathname.replace(/activity\/[^/]+$/, label.toLowerCase()));
+      const entry = page.locator('article[data-id="' + id + '"]');
+      expect(await entry.count()).toBe(1);
+      expect(await entry.getByLabel("Receipt", { exact: true }).innerText()).toBe(receipt);
+      expect(await entry.locator("p[role=status]").innerText()).toContain(state);
+      if (label === "Billing") {
+        expect(await entry.getByRole("button", { name: "Refund test purchase" }).count()).toBe(state === "confirmed" ? 1 : 0);
+        expect(await page.locator("article[data-state] h2").allTextContents()).not.toContain("Archive item");
+      }
+      await page.goto(detail);
+    }
+
+    async function checkMailFolders(page: Page, draft: string, sent: string, receipt: string) {
+      const thread = (id: string) => page.locator('tr[data-legacy-thread-id="' + id + '"]');
+      await activate(page.getByRole("link", { name: /^Drafts \(\d+\)$/ }), "labCommit");
+      expect(await page.getByRole("table", { name: "drafts threads" }).count()).toBe(1);
+      expect(await thread(draft).count()).toBe(1);
+      expect(await thread(sent).count()).toBe(0);
+      await reopen(page, "Sent");
+      expect(await page.getByRole("table", { name: "sent threads" }).count()).toBe(1);
+      expect(await thread(draft).count()).toBe(0);
+      const subject = await thread(sent).locator(".bog").innerText();
+      await activate(thread(sent).getByRole("link", { name: subject, exact: true }), "labCommit");
+      expect(await page.locator("article[data-state=confirmed]").getAttribute("data-id")).toBe(sent);
+      expect(await page.getByLabel("Receipt", { exact: true }).innerText()).toBe(receipt);
+    }
+
     test.each(workspaces)("walks the %s surface and checks stored effects after a reload", { timeout: 180000 }, async id => {
       await visit(async page => {
         await enter(page, id);
@@ -278,6 +334,8 @@ module t {
         await page.goto(home);
         const names = [...operations].filter(([, ids]) => ids.split(" ").includes(id)).map(([op]) => op);
         expect(names.length === 0).toBe(readOnly.includes(id));
+        const receipts = new Map<string, string>();
+        let draft = "";
         for (const name of names) {
           if (name === "Comment") await follow(page, heading);
           await follow(page, name);
@@ -310,8 +368,12 @@ module t {
           if (media) expect(await status.locator("figure").getAttribute("data-digest")).toBe(hash);
           if (name === "Submit test email") expect(await status.innerText()).toContain("Gmail Sent copy");
           if (name === "Share Reel" && id === "facebook") expect(await status.locator("dl.metric").getAttribute("data-metrics")).toContain('"excludesReplays":true');
-          await page.reload();
+          await reloadPage(page, proof);
           expect(await status.getByLabel("Receipt", { exact: true }).innerText()).toBe(receipt);
+          const transaction = await status.getAttribute("data-id");
+          if (!transaction) throw new Error("Missing activity ID");
+          receipts.set(transaction, receipt);
+          if (name === "Save draft") draft = transaction;
           const original = page.url();
           if (name === "Place test ad") {
             expect(await page.getByRole("link", { name: "Edit item" }).count()).toBe(0);
@@ -326,8 +388,10 @@ module t {
           }
           if (charge) {
             expect(await page.getByLabel("Net test spend").innerText()).toBe("$5.00");
+            await checkHistory(page, "Billing", transaction, receipt, "confirmed");
             await press(page, "Refund test purchase", "labCharge");
             expect(await page.getByLabel("Net test spend").innerText()).toBe("$0.00");
+            await checkHistory(page, "Billing", transaction, receipt, "Refunded");
           }
           if (["Publish post", "Share Reel", "Publish video", "Save record"].includes(name)) {
             await page.goto(home);
@@ -351,7 +415,7 @@ module t {
               await press(page, "Save changes");
               expect(await status.getAttribute("data-state")).toBe("confirmed");
               await page.goto(home);
-              await page.reload();
+              await reloadPage(page, current, home);
               expect(await current.innerText()).toContain(replacement);
               await page.goto(original);
               expect(await status.getByLabel("Receipt", { exact: true }).innerText()).toBe(receipt);
@@ -382,6 +446,7 @@ module t {
             await press(page, "Send reply");
             await follow(page, "Inbox");
             expect(await page.getByRole("article", { name: "Direct reply" }).innerText()).toContain("10 on Saturday");
+            if (draft) await checkMailFolders(page, draft, transaction, receipt);
           }
           if (name === "Publish post" && ["instagram", "youtube"].includes(id)) {
             await follow(page, "Inbox");
@@ -396,7 +461,32 @@ module t {
           }
           await page.goto(home);
         }
+        if (["community", "github", "newsletter", "producthunt"].includes(id)) {
+          await follow(page, "Inbox");
+          expect(await page.getByRole("region", { name: "Inbox" }).innerText()).toContain("Can you share the workshop time?");
+          await follow(page, "Reply to Maya");
+          await press(page, "Review fixture");
+          await press(page, "Send reply");
+          expect(await page.locator("article[data-state]").getAttribute("data-state")).toBe("confirmed");
+          await reopen(page, "Inbox");
+          expect(await page.getByRole("article", { name: "Direct reply" }).last().innerText()).toContain("10 on Saturday");
+        }
+        await reopen(page, "Activity");
+        expect(page.url()).toBe(lab.origin + "/" + id + "/activity");
+        if (readOnly.includes(id)) {
+          expect(await page.getByText("No activity yet", { exact: true }).count()).toBe(1);
+          expect(await page.locator("article[data-state]").count()).toBe(0);
+        }
+        for (const [key, receipt] of receipts) {
+          const entry = page.locator('article[data-id="' + key + '"]');
+          expect(await entry.count()).toBe(1);
+          expect(await entry.getByLabel("Receipt", { exact: true }).innerText()).toBe(receipt);
+        }
         await press(page, "Sign out", "labAccess");
+        expect(await page.getByRole("alert").innerText()).toBe("Access denied or expired");
+        await page.goto(lab.origin + "/" + id + "/activity");
+        expect(await page.locator("article[data-state]").count()).toBe(0);
+        expect(await page.locator("h1").innerText()).toBe("Sign in to the lab");
         await page.goto(home);
         expect(await page.locator("h1").innerText()).toBe("Sign in to the lab");
       });
@@ -420,6 +510,16 @@ module t {
         expect(await submit("access/login", {})).toBe(303);
         expect(await submit("access/allow", {})).toBe(400);
         expect(await submit("access/deny", {})).toBe(303);
+        for (const consent of [false, true]) {
+          await page.goto(path + "billing");
+          await press(page, "Use fixture account", "labAccess");
+          if (consent) await press(page, "Approve test challenge", "labAccess");
+          await press(page, "Deny", "labAccess");
+          expect(await page.getByRole("alert").innerText()).toBe("Access denied or expired");
+          await page.goto(path + "billing");
+          expect(await page.locator("h1").innerText()).toBe("Sign in to the lab");
+          expect(await page.getByLabel("Receipt", { exact: true }).count()).toBe(0);
+        }
         await enter(page, "meta-ads");
         const spend = page.getByLabel("Net test spend");
         const home = page.url();
@@ -439,6 +539,7 @@ module t {
           expect((await second.goto(path + "review"))?.status()).toBe(400);
         });
         await press(page, "Simulate decline", "labCharge");
+        await checkHistory(page, "Billing", stale, "", "Payment declined");
         expect(await spend.innerText()).toBe(previous);
         expect(await submit("commit", { id: stale })).toBe(400);
         await page.goto(home);
@@ -451,6 +552,9 @@ module t {
         expect(await page.locator("article[data-state]").getAttribute("data-state")).toBe("uncertain");
         expect(await submit("commit", { id })).toBe(400);
         await press(page, "Look up receipt");
+        const recovered = await page.getByLabel("Receipt", { exact: true }).innerText();
+        expect(recovered.length).toBeGreaterThan(0);
+        await checkHistory(page, "Billing", id, recovered, "confirmed");
         expect(await spend.innerText()).toBe(charged);
         await press(page, "Refund test purchase", "labCharge");
         expect(await submit("refund", { id })).toBe(400);
@@ -561,13 +665,19 @@ module t {
           const activity = page.locator("article[data-state]");
           expect(await activity.getAttribute("data-state"), await activity.innerText()).toBe("confirmed");
           expect(await status.innerText()).toContain(success);
-          await page.reload();
+          await reloadPage(page, activity);
+          const key = await activity.getAttribute("data-id");
+          if (!key) throw new Error("Missing launch receipt ID");
+          const receipt = await activity.getByLabel("Receipt", { exact: true }).innerText();
+          expect(receipt.length).toBeGreaterThan(0);
+          await checkHistory(page, "Activity", key, receipt, "confirmed");
           if (product === "field-notes") {
             expect(await activity.innerText()).toContain("No audience success metric");
             if (audience === "walk") {
               expect(await page.getByLabel("Net test revenue").innerText()).toBe("$5.00");
               const id = await activity.getAttribute("data-id");
               if (!id) throw new Error("Missing test purchase ID");
+              await checkHistory(page, "Billing", id, receipt, "confirmed");
               await press(page, "Refund test purchase", "labCharge");
               await activity.getByRole("status").filter({ hasText: /^Refunded/ }).waitFor();
               expect(await page.getByRole("button", { name: "Refund test purchase" }).count()).toBe(0);
@@ -576,8 +686,9 @@ module t {
               });
               expect(duplicate.status()).toBe(400);
               await duplicate.dispose();
-              await page.reload();
+              await reloadPage(page, activity);
               expect(await activity.getAttribute("data-id")).toBe(id);
+              await checkHistory(page, "Billing", id, receipt, "Refunded");
               expect(await activity.innerText()).toContain("Refunded");
               expect(await page.getByLabel("Net test revenue").innerText()).toBe("$0.00");
               expect(await page.getByLabel("Net test spend").innerText()).toBe("$0.00");
@@ -587,6 +698,12 @@ module t {
             expect(await scores.getByRole("row", { name: audience + " 1" }).count()).toBe(1);
             expect(await scores.getByRole("cell", { name: "1", exact: true }).count()).toBe(1);
           }
+          const detail = page.url();
+          await press(page, "Sign out", "labAccess");
+          expect(await page.getByRole("alert").innerText()).toBe("Access denied or expired");
+          await page.goto(detail);
+          expect(await page.locator("h1").innerText()).toBe("Sign in to the lab");
+          expect(await activity.count()).toBe(0);
         });
       });
 
@@ -816,7 +933,7 @@ module t {
         await activate(page.getByRole("link", { name: /^Drafts \(\d+\)$/ }), "labCommit");
         const saved = page.locator('tr[data-legacy-thread-id="' + id + '"]');
         await saved.waitFor();
-        await page.reload();
+        await reloadPage(page, saved);
         expect(await saved.locator(".bog").innerText()).toBe("Arts column reporting sample");
         await follow(page, "Arts column reporting sample");
         expect(await page.locator("[data-state=draft]").innerText()).toContain("Unsent Gmail draft");
@@ -844,7 +961,7 @@ module t {
           await press(page, label);
           expect(await page.locator("article[data-state]").getAttribute("data-state")).toBe("confirmed");
           await page.goto(detail);
-          await page.reload();
+          await reloadPage(page, event, detail);
           expect(await event.innerText()).toContain(count);
           expect(await event.locator('script[type="application/ld+json"]').textContent()).toBe(data);
         }
@@ -990,12 +1107,10 @@ module t {
       await browse(tab("Browser archive"));
       const archive = page.frameLocator('iframe[title="Browser archive"]');
       await archive.locator("h1").first().waitFor();
-      if (!preview) {
-        const control = archive.getByRole("combobox", { name: "Workspace" });
-        await control.selectOption("instagram");
-        await archive.getByRole("combobox", { name: "Inspect" }).selectOption("tags");
-        expect(await archive.locator("pre").innerText()).toContain("html × 1");
-      }
+      const control = archive.getByRole("combobox", { name: "Workspace" });
+      await control.selectOption("instagram");
+      await archive.getByRole("combobox", { name: "Inspect" }).selectOption("tags");
+      expect(await archive.locator("pre").innerText()).toContain("html × 1");
       await browse(tab("API contracts"));
       const search = page.getByRole("searchbox", { name: "Route or scenario" });
       for (const control of [select("Service"), select("Source"), select("Response"), search, select("Exchange")]) {
@@ -1282,7 +1397,7 @@ module t {
             expect(await page.locator("p.copy").innerText()).toBe(body);
             await press(page, "Post comment");
             await page.goto(thread);
-            await page.reload();
+            await reloadPage(page, view.getByRole("form", { name: "Reply to post" }), thread);
             expect(await view.locator("[data-comment-id] p").innerText()).toBe(body);
             expect(await view.locator("[data-comment-id] b").count()).toBe(0);
             await checkWidth();
@@ -1354,9 +1469,7 @@ module t {
           await delivered.waitFor({ state: "visible" });
           const inbox = page.url();
           expect(inbox).not.toBe(home);
-          await page.reload();
-          await delivered.waitFor({ state: "visible" });
-          expect(page.url()).toBe(inbox);
+          await reloadPage(page, delivered, inbox);
           expect(await delivered.count()).toBe(1);
           await checkWidth();
           if (id !== "github") {

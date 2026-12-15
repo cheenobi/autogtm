@@ -4,7 +4,7 @@ import { networkInterfaces, tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { chromium } from "playwright";
-import { prepareWebsites } from "./website-bundle.mjs";
+import { checkout, shared } from "./shared.mjs";
 
 const motion = process.argv[2] === "--motion";
 if (motion && (process.argv.length !== 4 || !["job", "recruit", "fundraise", "gpu"].includes(process.argv[3]))) {
@@ -22,7 +22,7 @@ const program = motion ? [process.execPath, join(root, "emulators/motion.mjs"), 
   [process.execPath, join(root, "node_modules/vitest/vitest.mjs"), "run", ...(pack ? ["test/lab.test.vibe"] : []), "--maxWorkers", "1", "--reporter", "verbose"];
 const browserCache = chromium.executablePath().split(/[/\\]chromium-\d+[/\\]/)[0];
 const env = {
-  ...(pack ? { AUTOGTM_QA_PACK: "1" } : {}),
+  ...(pack || full ? { AUTOGTM_QA_PACK: "1" } : {}),
   HOME: home, TMPDIR: home, CI: "true", LANG: "C.UTF-8", TZ: "UTC",
   PATH: [dirname(process.execPath), join(root, "node_modules/.bin"), "/usr/local/bin", "/opt/homebrew/bin", "/usr/bin", "/bin"].join(":"),
   PLAYWRIGHT_BROWSERS_PATH: process.env.PLAYWRIGHT_BROWSERS_PATH || browserCache,
@@ -35,7 +35,8 @@ function run(args) {
 }
 
 try {
-  if (full || !process.argv[2]) Object.assign(env, prepareWebsites(root, home, full));
+  process.stderr.write("Verified shared emulators · " + shared.revision + "\n");
+  if (full || !process.argv[2]) env.VIBESTACK_EMULATORS_DIR = checkout;
   if (process.platform === "darwin") {
     const policy = '(version 1)(allow default)(deny network-outbound)(allow network-outbound (remote ip "localhost:*") (remote unix-socket))';
     run(["/usr/bin/sandbox-exec", "-p", policy, ...program]);

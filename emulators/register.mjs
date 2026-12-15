@@ -23,7 +23,7 @@ const boards = [...filesFor("boards"), sources + "vertical.vibe"];
 const groups = new Map();
 
 function entry(service, baseUrlEnv, contract, notes, port) {
-  const files = ["emulators/service.mjs", "emulators/shared.mjs", "emulators/gtm.lock.json", "emulators/gtm.json.gz", ...new Set(contract)];
+  const files = ["emulators/service.mjs", "emulators/shared.mjs", "emulators/shared.lock.json", ...new Set(contract)];
   const prior = manifest.entries.find(item => item.service === service);
   if (prior && !managed.has(prior.baseUrlEnv)) throw new Error("Service already registered outside marketing");
   const contractHash = computeContractHash(root, files);
@@ -68,7 +68,7 @@ const entries = [
     "Gmail profile, draft and thread rehearsal for studio@field-notes.example. Draft access alone cannot submit. A separate rehearsal capability enables synthetic Sent receipts.", 47838),
 ];
 for (const provider of ["greenhouse", "lever", "ashbyhq"]) {
-  entries.push(entry(provider, "BOARDS_BASE_URL", boards, "One anonymous jobs GET only. Refer to emulators/.shared/gtm/fixtures/board-evidence.json for the observed route and known gaps."));
+  entries.push(entry(provider, "BOARDS_BASE_URL", boards, "One anonymous jobs GET only. Refer to emulators/.shared/emulators/gtm/fixtures/board-evidence.json for the observed route and known gaps."));
 }
 if (social.includes(sources + "social-emulator.vibe")) {
   entries.push(entry("social", "SOCIAL_BASE_URL", social,

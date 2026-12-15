@@ -23,7 +23,7 @@ module t {
   const __metaUrl = __pathToFileURL(__existsSync(__join(process.cwd(), "packages/engine/test")) ? __join(process.cwd(), "packages/engine/test/index.vibe") : __join(process.cwd(), "test/index.vibe")).href;
 
   const network = await vi.hoisted(async () => {
-    const fixtures = await import("../../../emulators/.shared/gtm/fixtures/research.ts");
+    const fixtures = await import("../../../emulators/.shared/emulators/gtm/fixtures/research.ts");
     const transport = fixtures.researchTransport();
     return { fixtures, ...transport, lookup: vi.fn(transport.lookup), get: vi.fn(transport.get) };
   });

@@ -1,5 +1,7 @@
 import { createHash } from "node:crypto";
 import { readFileSync, writeFileSync } from "node:fs";
+import { request } from "playwright";
+import "./shared.mjs";
 import { paths, prototypes, scriptHash, sharedStyle, styleHash } from "../packages/engine/src/html-kit.vibe";
 
 if (process.argv.length !== 2) throw new Error("Usage: pnpm prototypes");
@@ -16,7 +18,7 @@ for (const name of Object.keys(prototypes)) {
   if (html !== before) writeFileSync(path, html);
 }
 const lab = new URL("../prototype/lab.html", import.meta.url);
-const { labPrototype } = await import("../packages/engine/src/lab-pages.vibe");
+const { labPrototype, startLab } = await import("../packages/engine/src/lab.vibe");
 const before = readFileSync(lab, "utf8");
 const generated = labPrototype(before);
 if (generated !== before) writeFileSync(lab, generated);
@@ -25,6 +27,34 @@ const { coveragePrototype } = await import("../packages/engine/src/lab-report.vi
 const page = readFileSync(report, "utf8");
 const coverage = coveragePrototype(page);
 if (coverage !== page) writeFileSync(report, coverage);
+const pages = new URL("../prototype/pages.html", import.meta.url);
+const { capturePages } = await import("../packages/engine/test/lab-archive.vibe");
+const archive = capturePages();
+const labServer = await startLab();
+try {
+  const session = await request.newContext({ baseURL: labServer.origin, extraHTTPHeaders: { origin: labServer.origin }, maxRedirects: 0 });
+  try {
+    const path = "/instagram/feed";
+    async function recordPage() {
+      const response = await session.get(path);
+      if (response.status() !== 200) throw new Error("Unexpected archive response " + response.status());
+      archive.record({ path, status: response.status(), html: await response.text() });
+    }
+    await recordPage();
+    for (const action of ["login", "verify", "allow"]) {
+      const response = await session.post("/instagram/access/" + action, { form: {} });
+      if (response.status() !== 303 || response.headers().location !== path) throw new Error("Refused archive step " + action);
+    }
+    await recordPage();
+    await archive.includeMedia(labServer.origin, session);
+    const preview = archive.render(false);
+    if (preview !== readFileSync(pages, "utf8")) writeFileSync(pages, preview);
+  } finally {
+    await session.dispose();
+  }
+} finally {
+  await labServer.close();
+}
 for (const name of Object.keys(prototypes)) {
   const html = readFileSync(new URL("../prototype/" + name + ".html", import.meta.url));
   process.stdout.write("prototype/" + name + ".html " + createHash("sha256").update(html).digest("hex") + "\n");

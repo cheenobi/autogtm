@@ -14,7 +14,7 @@ module t {
   import { searchExport, searchPerformance } from "../src/search-performance.vibe";
 
   export function run(baseUrl: string) {
-    const reports = "emulators/.shared/gtm/fixtures/reports/";
+    const reports = "emulators/.shared/emulators/gtm/fixtures/reports/";
     const example = (name: string) => readFileSync(new URL("../../../" + (name.endsWith(".csv") ? reports : "examples/launch/") + name, baseUrl), "utf8");
     const product: unknown = JSON.parse(example("product.json"));
     const site = "https://field-notes.example/";

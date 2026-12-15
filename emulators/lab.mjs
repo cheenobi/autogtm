@@ -1,11 +1,13 @@
-import { startLab } from "../packages/engine/src/lab.vibe";
+import { shared } from "./shared.mjs";
+
+const { startLab } = await import("../packages/engine/src/lab.vibe");
 
 const port = process.argv[2] ?? process.env.PORT ?? "47850";
 if (process.argv.length > 3 || !/^\d{1,5}$/.test(port) || Number(port) > 65535) {
   throw new Error("Usage: pnpm qa:sites [port]");
 }
 const lab = await startLab(Number(port));
-process.stdout.write("AutoGTM synthetic sites · " + lab.origin + "/\n");
+process.stdout.write(shared.repository + " " + shared.revision + " · " + lab.origin + "/\n");
 for (const [key, origin] of Object.entries(lab.endpoints)) {
   process.stdout.write(key.toUpperCase() + "_BASE_URL=" + origin + "\n");
 }

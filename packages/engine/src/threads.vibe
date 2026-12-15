@@ -6,8 +6,8 @@ module impl {
   import { SocialFlight } from "./social-flight.vibe";
   import type { SocialMetrics, SocialOutcome, SocialTransport } from "./social-types.vibe";
 
-  import { threadsExample } from "../../../emulators/.shared/gtm/api/social-fixtures.ts";
-  import { copy, validText } from "../../../emulators/.shared/gtm/api/threads-text.ts";
+  import { threadsExample } from "../../../emulators/.shared/emulators/gtm/api/social-fixtures.ts";
+  import { copy, validText } from "../../../emulators/.shared/emulators/gtm/api/threads-text.ts";
   export { threadsExample };
 
   const account = { channel: S.Literal("threads"), accountId: numberId };

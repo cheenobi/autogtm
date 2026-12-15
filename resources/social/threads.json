@@ -1,7 +1,7 @@
 {
   "story": "spec/engine/index.md, \"Story: Publish social posts\"",
-  "module": "packages/engine/src/threads.ts",
-  "emulator": "packages/engine/src/threads-emulator.ts",
+  "module": "packages/engine/src/threads.vibe",
+  "emulator": "packages/engine/src/threads-emulator.vibe",
   "scope": "One original organic text post by one explicitly approved Threads sender. The fixtures represent a local simulation. Live identity, app approval, permissions, publication, visibility and insight availability remain unverified.",
   "contract": {
     "readThreads": "Validate exactly {channel, accountId, text} before reserving. Use the local marker only for simulated input validation. Use the original text for approval and dispatch.",

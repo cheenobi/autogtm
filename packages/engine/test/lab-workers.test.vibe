@@ -5,6 +5,7 @@
 module t {
   import { createRequire as __createRequire } from "node:module";
   import { pathToFileURL as __pathToFileURL } from "node:url";
+  import { readFileSync } from "node:fs";
   import { mkdtemp, rm, writeFile } from "node:fs/promises";
   import { tmpdir } from "node:os";
   import { join } from "node:path";
@@ -18,6 +19,14 @@ module t {
   export function register(__metaUrl: string) {
     const __vibeReg = __pathToFileURL(__createRequire(__metaUrl).resolve("vibelang/register")).href;
     const execute = promisify(execFile);
+    const hash = S.String.check(S.isPattern(/^[a-f0-9]{64}$/u));
+    const source = S.Struct({
+      version: S.Literal(2), repository: S.Literal("lalalune/vibestack-emulators"),
+      revision: S.String.check(S.isPattern(/^[a-f0-9]{40}$/u)), sha256: hash, treeSha256: hash,
+    });
+    const shared = S.decodeUnknownSync(S.fromJsonString(source))(
+      readFileSync(new URL("../../../emulators/shared.lock.json", __metaUrl), "utf8"),
+    );
 
     test("checks all launch deliverables through both local CLI protocols, including invalid reports", async () => {
       const runner = fileURLToPath(new URL("../../../emulators/workers.mjs", __metaUrl));
@@ -26,7 +35,7 @@ module t {
       });
       const result: unknown = JSON.parse(stdout);
       expect(result).toMatchObject({
-        synthetic: true, agents: ["codex", "claude"], refused: 6, simulatedMeteredReceipts: 2,
+        synthetic: true, shared, agents: ["codex", "claude"], refused: 6, simulatedMeteredReceipts: 2,
         results: [
           { id: "alpha-phone", tasks: 45, outputs: 90, actions: 0, simulatedTokens: 900, providerCalls: 0 },
           { id: "the-network", tasks: 27, outputs: 56, actions: 0, simulatedTokens: 540, providerCalls: 0 },
@@ -42,13 +51,19 @@ module t {
       const { stdout } = await execute(process.execPath, ["--import", __vibeReg, runner, demo], { env: {}, encoding: "utf8" });
       const one: unknown = JSON.parse(stdout);
       expect(one).toMatchObject({
-        summary: { tasks: 10, outputs: 20, assignedChannels: 1 },
+        shared, summary: { tasks: 10, outputs: 20, assignedChannels: 1 },
         plans: [{ product: "bench-notes", audiences: [{ successMetric: "sale" }] }],
       });
       expect(one).not.toHaveProperty("separateDemo");
       const plans: unknown = JSON.parse((await execute(process.execPath, ["--import", __vibeReg, runner], { env: {}, encoding: "utf8" })).stdout);
+      const { websites } = S.decodeUnknownSync(S.Struct({ websites: S.Array(S.Struct({
+        id: S.NonEmptyString, title: S.NonEmptyString, path: S.NonEmptyString, apiPath: S.NonEmptyString,
+      })) }))(plans);
+      expect(websites).toHaveLength(17);
+      expect(new Set(websites.map(row => row.id)).size).toBe(17);
+      expect(websites.map(row => row.id)).toEqual(expect.arrayContaining(["instagram", "facebook", "linkedin", "gmail", "craigslist"]));
       expect(plans).toMatchObject({
-        summary: { tasks: 101, outputs: 204, assignedChannels: 18, missingSuccessMetrics: ["field-notes"],
+        shared, summary: { tasks: 101, outputs: 204, assignedChannels: 18, missingSuccessMetrics: ["field-notes"],
           publicReferenceSites: 9, sitesWithPublicElements: 5, renderedPageStates: 19, graceViews: 32,
           clientExchanges: 206, directProbes: 12, applicationExchanges: 33, failureScenarios: 19 },
         exampleTargets: {
@@ -66,18 +81,19 @@ module t {
       const { stdout } = await execute(process.execPath, ["--import", __vibeReg, runner], { env: {}, encoding: "utf8" });
       const result: unknown = JSON.parse(stdout);
       expect(result).toEqual({
-        synthetic: true, exchanges: 251,
+        synthetic: true, shared, exchanges: 251,
         counts: { professional: 22, threads: 19, pinterest: 21, "page-reels": 30, social: 82, community: 15, boards: 9, apollo: 4, mail: 16, assistant: 22, analytics: 11 },
       });
       const output = await execute(process.execPath, ["--import", __vibeReg, runner, "--examples"], { env: {}, encoding: "utf8" });
       const dump = S.decodeUnknownSync(S.Struct({
-        sources: S.Struct({ client: S.Int, probe: S.Int, application: S.Int }),
+        shared: source, sources: S.Struct({ client: S.Int, probe: S.Int, application: S.Int }),
         examples: S.Array(S.Struct({
         service: S.String, scenario: S.String, source: S.Literals(["application", "client", "probe"]),
         outcome: S.optionalKey(S.Literals(["takeover", "rejected", "uncertain"])),
         request: S.Struct({ method: S.String, path: S.String, authenticated: S.Boolean, body: S.Unknown }),
         response: S.Struct({ status: S.Int, body: S.Unknown }),
       })) }))(JSON.parse(output.stdout));
+      expect(dump.shared).toEqual(shared);
       expect(dump.examples).toHaveLength(251);
       expect(dump.sources).toEqual({ client: 206, application: 33, probe: 12 });
       expect(dump.examples.filter(row => row.scenario === "linkedin/read-unavailable").at(-1)).toMatchObject({
@@ -110,11 +126,16 @@ module t {
         request: { path: "/video/?upload_id={fixture}&upload_token={fixture}" },
       });
       expect(dump.examples.find(row => row.scenario === "match/denied")).toMatchObject({
-        request: { authenticated: false, body: { json: { id: "no-such-fixture" } } }, response: { status: 401 },
+        source: "probe", request: { authenticated: false, body: { json: { id: "no-such-fixture" } } }, response: { status: 401, body: { json: { error_details: {
+          code: "AUTH.AUTHENTICATION.CREDENTIALS_MISSING",
+          suggestions: [{ header: "X-Api-Key" }, { url: "https://docs.apollo.io/reference/authentication" }],
+        } } } },
       });
       expect(dump.examples.find(row => row.scenario === "match/invalid")).toMatchObject({
-        request: { authenticated: true, body: { json: ["invalid"] } }, response: { status: 422 },
+        source: "probe", request: { authenticated: true, body: { json: ["invalid"] } }, response: { status: 422 },
       });
+      expect(output.stdout).not.toMatch(/"x-api-key"\s*:|sim-apollo-api-key/i);
+      expect(output.stdout.match(/x-api-key/gi)).toHaveLength(2);
       expect(output.stdout).not.toMatch(/Bearer |OAuth rehearsal-|127\.0\.0\.1:\d+|"(authorization|cookie|password|access_token)"\s*:/i);
     }, 60000);
 

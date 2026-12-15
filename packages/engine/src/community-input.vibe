@@ -7,7 +7,7 @@ module impl {
   import { readMetrics, socialExamples } from "./social-input.vibe";
   import { connect, numberId, rehearsal, sameId, SocialFailure, videoId } from "./social-network.vibe";
 
-  import { seedPath } from "../../../emulators/.shared/gtm/api/community-emulator.ts";
+  import { seedPath } from "../../../emulators/.shared/emulators/gtm/api/community-emulator.ts";
 
   export const pageLimit = 25;
   export const youtubeId = S.String.check(S.isPattern(/^[A-Za-z0-9_-][A-Za-z0-9_.-]{0,159}$/));

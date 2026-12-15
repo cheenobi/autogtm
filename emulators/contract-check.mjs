@@ -112,7 +112,7 @@ async function boards(call, report) {
 
 // spec/engine/index.md, "Story: Enrich a contact"
 async function apollo(call) {
-  const { apolloApiKey } = await import("./.shared/gtm/api/apollo-query.ts");
+  const { apolloApiKey } = await import("./.shared/emulators/gtm/api/apollo-query.ts");
   const { apolloRoute } = await import("../packages/engine/src/apollo.vibe");
   const path = "/api/v1/people/match";
   const page = "/api/v1/mixed_people/api_search";

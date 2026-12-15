@@ -191,9 +191,11 @@ module impl {
   export async function publication(
     input:unknown, transport?:SocialTransport, privacy?:string, review?:ReelReview|UploadReview, attempted?:boolean,
   ) {
+    let guidance = "";
     try {
       const local = rehearsal(transport);
       const data = readMetrics(input, local);
+      if (data.channel === "x") guidance = " For X videos, use the reviewed media receipt.";
       const reel = review && "caption" in review ? review : undefined;
       const upload = review && "assetHash" in review ? review : undefined;
       if (upload && data.channel !== "youtube" && data.channel !== "tiktok") throw new Error("Expected a video upload");
@@ -214,7 +216,7 @@ module impl {
     } catch (error) {
       if (error instanceof SocialFailure) throw error;
     }
-    throw new Error("No verified metrics for this social account and receipt.");
+    throw new Error("No verified metrics for this social account and receipt." + guidance);
   }
 
 

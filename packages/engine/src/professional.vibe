@@ -8,7 +8,7 @@ module impl {
   import { SocialFlight } from "./social-flight.vibe";
   import type { SocialMetrics, SocialOutcome, SocialTransport } from "./social-types.vibe";
 
-  import { linkedinExample as memberExample } from "../../../emulators/.shared/gtm/api/social-fixtures.ts";
+  import { linkedinExample as memberExample } from "../../../emulators/.shared/emulators/gtm/api/social-fixtures.ts";
   export const linkedinExample = Object.freeze({
     channel: memberExample.channel, accountId: memberExample.accountId, text: memberExample.text,
   });

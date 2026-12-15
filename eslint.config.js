@@ -28,7 +28,7 @@ export default [
     settings: {
       "boundaries/elements": [
         ...project.settings["boundaries/elements"],
-        { type: "gtm-emulators", pattern: "emulators/.shared/gtm" },
+        { type: "gtm-emulators", pattern: "emulators/.shared/emulators/gtm" },
       ],
     },
     rules: {

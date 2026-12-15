@@ -10,7 +10,7 @@ module impl {
   import { id, target, type Target } from "./records.vibe";
   import { targetStep, validateTarget } from "./targets.vibe";
 
-  import { decodeFeed, posting } from "../../../emulators/.shared/gtm/api/boards-feed.ts";
+  import { decodeFeed, posting } from "../../../emulators/.shared/emulators/gtm/api/boards-feed.ts";
 
   const opt = S.optionalKey;
   const line = S.String.check(S.isMaxLength(2048));
@@ -420,5 +420,5 @@ import { initBase } from impl;
 
 initBase(import.meta.url);
 
-export { jobFeedExamples } from "../../../emulators/.shared/gtm/api/boards-feed.ts";
+export { jobFeedExamples } from "../../../emulators/.shared/emulators/gtm/api/boards-feed.ts";
 export { beforeApplicationDeadline, importJobs, inspectOpportunity, jobContext, leverDetails, motionExamples, opportunityDetails, testTarget, type JobScreen } from impl;

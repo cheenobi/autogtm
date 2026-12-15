@@ -3,7 +3,9 @@ module t {
   import { execFile, spawnSync } from "node:child_process";
   import { randomUUID } from "node:crypto";
   import { createRequire } from "node:module";
-  import { isAbsolute, join } from "node:path";
+  import { appendFileSync, copyFileSync, cpSync, mkdtempSync, rmSync } from "node:fs";
+  import { tmpdir } from "node:os";
+  import { dirname, isAbsolute, join } from "node:path";
   import { fileURLToPath, pathToFileURL } from "node:url";
   import { promisify } from "node:util";
   import { createServer } from "node:http";
@@ -12,7 +14,7 @@ module t {
   import { chromium } from "playwright";
   import { createEmulatorControlClient } from "vibestack/emulate";
   import { expect, onTestFinished, test } from "vitest";
-  import { handoff, openRehearsal, type BrowserAction, type Creative } from "../src/browser.vibe";
+  import { handoff, openRehearsal, sharedWebsites, type BrowserAction, type Creative } from "../src/browser.vibe";
   import { channels } from "../src/strategy.vibe";
 
   export function run(baseUrl: string) {
@@ -208,9 +210,7 @@ module t {
     }
 
     async function twinOrigin() {
-      const configured = process.env.VIBESTACK_TWINS_URL;
-      if (configured) return configured;
-      const checkout = process.env.VIBESTACK_EMULATORS_DIR;
+      const checkout = sharedWebsites;
       if (!checkout || !isAbsolute(checkout)) throw new Error("Expected an absolute path to the shared emulator checkout");
       const client: unknown = await import(pathToFileURL(join(checkout, "src/server.ts")).href);
       if (!hasTwinsServer(client)) throw new Error("Missing shared website server");
@@ -225,15 +225,45 @@ module t {
       tasks: S.Array(S.Struct({ ...twinItem, instruction: S.String, completed: S.Boolean, requiresConfirmation: S.Boolean })),
     });
 
-    async function runTwins(origin: string, options: { run: string; sites?: string[]; browse?: boolean }) {
+    const practiceReport = S.Struct({
+      practice: S.Struct({
+        run: S.String, mode: S.String, driver: S.String,
+        results: S.Array(S.Struct({
+          id: S.String, completed: S.Boolean, readOnly: S.Boolean, approved: S.NullOr(S.String), applied: S.Array(S.String),
+        })),
+      }),
+    });
+
+    async function runTwins(origin: string, options: { run: string; sites?: string[]; browse?: boolean }, practice?: string) {
       const main = fileURLToPath(new URL("../src/main.vibe", baseUrl));
       const vibelangRegister = pathToFileURL(createRequire(baseUrl).resolve("vibelang/register")).href;
       return promisify(execFile)(process.execPath, ["--import", vibelangRegister, main, "twins", JSON.stringify(options)], {
-        env: { ...process.env, VIBESTACK_TWINS_URL: origin }, encoding: "utf8", timeout: 150_000,
+        env: { ...process.env, VIBESTACK_EMULATORS_DIR: sharedWebsites, VIBESTACK_TWINS_URL: origin, VIBESTACK_TWINS_PRACTICE: practice },
+        encoding: "utf8", timeout: 150_000,
       });
     }
 
-    test.runIf(process.env.VIBESTACK_EMULATORS_DIR)("hands off Craigslist as research only beside scored website tasks", { timeout: 30_000 }, async () => {
+    test("requires an intact pinned installation before starting a shared website session", () => {
+      const root = mkdtempSync(join(tmpdir(), "autogtm-shared-"));
+      onTestFinished(() => rmSync(root, { recursive: true, force: true }));
+      for (const name of ["shared.mjs", "shared.lock.json"]) copyFileSync(join(dirname(sharedWebsites), name), join(root, name));
+      const check = () => spawnSync(process.execPath, [join(root, "shared.mjs"), "--check"], { env: {}, encoding: "utf8" });
+      const refused = () => {
+        const result = check();
+        expect(result.status).toBe(1);
+        expect(result.stderr).toContain("Missing or changed shared emulators");
+      };
+      refused();
+      const install = join(root, ".shared");
+      cpSync(sharedWebsites, install, { recursive: true });
+      const installed = check();
+      expect(installed.status).toBe(0);
+      expect(installed.stdout).toMatch(/lalalune\/vibestack-emulators · [0-9a-f]{40}/);
+      appendFileSync(join(install, "emulators/gtm/web/lab.css"), "\n");
+      refused();
+    });
+
+    test("hands off Craigslist as research only beside scored website tasks", { timeout: 30_000 }, async () => {
       const origin = await twinOrigin();
       const run = "research-" + randomUUID();
       const result = await runTwins(origin, { sites: ["craigslist", "gmail"], run });
@@ -275,7 +305,7 @@ module t {
       }
     });
 
-    test.runIf(process.env.VIBESTACK_EMULATORS_DIR)("checks all seventeen websites in isolated headless runs without touching the handoff", { timeout: 180_000 }, async () => {
+    test("checks all seventeen websites in isolated headless runs without touching the handoff", { timeout: 180_000 }, async () => {
       const origin = await twinOrigin();
       const run = "handoff-" + randomUUID();
       const sites = ["craigslist", "linkedin", "x", "tiktok", "instagram", "facebook", "chase", "youtube", "spotify",
@@ -298,6 +328,31 @@ module t {
         expect(task.requiresConfirmation, task.id).toBe(!localOnly);
         expect(task.prompt.includes("Ask the user for approval before the final action."), task.id).toBe(!localOnly);
       }
+      const actions: Record<string, string> = {
+        linkedin: "friend", x: "comment", instagram: "comment", facebook: "friend", chase: "checkout", youtube: "comment",
+        instacart: "checkout", uber: "checkout", taskrabbit: "checkout", wikipedia: "editArticle", cloudflare: "addRecord",
+        gmail: "reply", gcal: "respond",
+      };
+      const sessions = new Set([run]);
+      await expect(runTwins(origin, { run, sites }, "approve-local")).rejects.toThrow("Practice requires");
+      for (const mode of ["read-only", "approve-local"]) {
+        const result = await runTwins(origin, { run, sites, browse: true }, mode);
+        const { practice } = S.decodeUnknownSync(S.fromJsonString(practiceReport))(result.stdout);
+        expect(practice.mode).toBe(mode);
+        expect(practice.driver).toBe("playwright-search");
+        expect(practice.run).toMatch(/^practice-[a-f0-9-]{36}$/);
+        expect(sessions.has(practice.run)).toBe(false);
+        sessions.add(practice.run);
+        expect(practice.results.map(row => row.id)).toEqual(sites);
+        for (const row of practice.results) {
+          const restricted = mode === "read-only" || row.id === "craigslist";
+          const action = restricted ? null : actions[row.id] ?? null;
+          expect(row).toMatchObject({ completed: true, readOnly: restricted, approved: action });
+          expect(row.applied.slice(0, 3)).toEqual(["signIn", "verify", "search"]);
+          if (restricted) expect(row.applied).toHaveLength(3);
+          if (action) expect(row.applied.at(-1)).toBe(action);
+        }
+      }
       for (const site of sites) {
         const url = new URL("/api/" + site + "/state?run=" + run, origin);
         const response = await fetch(url, { redirect: "error" });
@@ -305,7 +360,7 @@ module t {
       }
     });
 
-    test.runIf(process.env.VIBESTACK_EMULATORS_DIR)("searches the destination, article and multiline website fields by their own labels", { timeout: 60_000 }, async () => {
+    test("searches the destination, article and multiline website fields by their own labels", { timeout: 60_000 }, async () => {
       const sites = ["uber", "wikipedia", "google", "instacart", "craigslist"];
       const { stdout } = await runTwins(await twinOrigin(), { sites, run: "labels", browse: true });
       const report: unknown = JSON.parse(stdout);
@@ -321,6 +376,10 @@ module t {
       expect(twins(["--live"], "http://127.0.0.1:4319").stderr).toContain("isolated rehearsals");
       expect(twins([], "https://example.test").stderr).toContain("loopback");
       expect(twins([], "http://127.0.0.1:4319").stderr).toContain("absolute path");
+      expect(spawnSync(process.execPath, ["--import", vibelangRegister, main, "twins"], {
+        env: { ...process.env, VIBESTACK_EMULATORS_DIR: fileURLToPath(new URL("../", baseUrl)),
+          VIBESTACK_TWINS_URL: "http://127.0.0.1:4319" }, encoding: "utf8",
+      }).stderr).toContain("pnpm qa:sync");
       const withoutTwins = { ...process.env };
       delete withoutTwins.VIBESTACK_EMULATORS_DIR;
       expect(spawnSync(process.execPath, ["--import", vibelangRegister, main, "twins"], {

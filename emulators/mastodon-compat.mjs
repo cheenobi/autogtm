@@ -1,9 +1,9 @@
 // spec/engine/index.md, "Story: Publish social posts"
 // spec/engine/index.md, "A publication recovers only on an exact provider readback"
 import assert from "node:assert/strict";
-import { once } from "node:events";
+import "./shared.mjs";
 import { readFileSync } from "node:fs";
-import { createServer } from "node:http";
+import { startMastodonReplay } from "./.shared/emulators/gtm/api/mastodon-replay.ts";
 import { get } from "node:https";
 import "vibelang/register";
 
@@ -56,7 +56,7 @@ async function capture() {
 }
 
 function replay() {
-  const raw = readFileSync(new URL("./mastodon-receipt.json", import.meta.url), "utf8");
+  const raw = readFileSync(new URL("./.shared/emulators/gtm/fixtures/mastodon-receipt.json", import.meta.url), "utf8");
   const saved = JSON.parse(raw);
   const sample = measurement(saved.projection, saved.observedAt);
   assert.equal(raw, JSON.stringify(sample) + "\n");
@@ -65,31 +65,19 @@ function replay() {
 
 async function checkDecoder(post) {
   const identity = "/api/v1/accounts/verify_credentials";
-  const routes = [];
-  let body = post;
-  const server = createServer((req, res) => {
-    if (req.method !== "GET" || req.headers.authorization !== "Bearer rehearsal-mastodon" ||
-        ![identity, status].includes(req.url)) return res.writeHead(404).end();
-    routes.push(req.url);
-    res.writeHead(200, { "content-type": "application/json" });
-    res.end(JSON.stringify(req.url === identity ? { id: accountId } : body));
-  });
-  server.listen(0, "127.0.0.1");
-  await once(server, "listening");
+  const service = await startMastodonReplay(post);
   try {
-    const service = { origin: "http://127.0.0.1:" + server.address().port };
     assert.deepEqual(await socialMetrics(lookup, service), {
       views: null, likes: post.favourites_count, comments: post.replies_count, shares: post.reblogs_count,
     });
-    assert.deepEqual(routes, [identity, status]);
-    for (body of [{ ...post, account: { id: "13178" } }, { ...post, id: "117762358651459688" },
-      { ...post, replies_count: -1 }]) {
-      routes.length = 0;
+    assert.deepEqual(service.routes, [identity, status]);
+    for (const scenario of ["owner", "receipt", "count"]) {
+      service.select(scenario);
       await assert.rejects(socialMetrics(lookup, service), { message: "No verified metrics for this social account and receipt." });
-      assert.deepEqual(routes, [identity, status]);
+      assert.deepEqual(service.routes, [identity, status]);
     }
   } finally {
-    await new Promise(resolve => server.close(resolve));
+    await service.close();
   }
 }
 

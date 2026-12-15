@@ -13,7 +13,7 @@ module t {
   import { promisify } from "node:util";
   import { Schema as S } from "effect";
   import { afterEach, aroundAll, beforeEach, expect, it, vi } from "vitest";
-  import { marketSignals } from "../../../emulators/.shared/gtm/fixtures/provider-responses.ts";
+  import { marketSignals } from "../../../emulators/.shared/emulators/gtm/fixtures/provider-responses.ts";
   import { day } from "../src/contacts.vibe";
   import { Workspace } from "../src/engine.vibe";
   import { fingerprint, parse } from "../src/ledger.vibe";
@@ -25,7 +25,7 @@ module t {
   const __vibeReg = __pathToFileURL(__createRequire(__metaUrl).resolve("vibelang/register")).href;
 
   const network = await vi.hoisted(async () => {
-    const { address, researchTransport } = await import("../../../emulators/.shared/gtm/fixtures/research.ts");
+    const { address, researchTransport } = await import("../../../emulators/.shared/emulators/gtm/fixtures/research.ts");
     const transport = researchTransport();
     return { address, ...transport, lookup: vi.fn(transport.lookup), get: vi.fn(transport.get) };
   });

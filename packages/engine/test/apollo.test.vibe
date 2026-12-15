@@ -3,8 +3,8 @@ module t {
   import { createServer, type IncomingHttpHeaders } from "node:http";
   import { createEmulatorControlClient } from "vibestack/emulate";
   import { expect, it, onTestFinished, vi } from "vitest";
-  import { apolloApiKey } from "../../../emulators/.shared/gtm/api/apollo-query.ts";
-  import { apolloPerson as person, maskedApolloProfile } from "../../../emulators/.shared/gtm/fixtures/provider-responses.ts";
+  import { apolloApiKey } from "../../../emulators/.shared/emulators/gtm/api/apollo-query.ts";
+  import { apolloPerson as person, maskedApolloProfile } from "../../../emulators/.shared/emulators/gtm/fixtures/provider-responses.ts";
   import { apolloEnrich, apolloRoute, apolloSearch, decodeApolloMatch, decodeApolloSearch, startApolloEmulator } from "../src/apollo.vibe";
 
   const search = "/api/v1/mixed_people/api_search";

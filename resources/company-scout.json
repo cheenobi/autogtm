@@ -1,6 +1,6 @@
 {
   "story": "spec/engine/index.md, \"Story: Research markets\"",
-  "module": "packages/engine/src/company-scout.ts",
+  "module": "packages/engine/src/company-scout.vibe",
   "example": "examples/launch/company-scout.json",
   "productId": "field-notes",
   "scope": "Choose one public organization directory. Useful sources include exhibitor and partner indexes, customer and portfolio pages, funder and employer directories, public newsroom indexes and published GPU customer lists.",

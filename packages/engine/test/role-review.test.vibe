@@ -8,6 +8,7 @@ module t {
   import { createEmulatorControlClient } from "vibestack/emulate";
   import { afterEach, beforeEach, expect, it } from "vitest";
   import { application } from "../src/application.vibe";
+  import { boardEvidence } from "./board-evidence.vibe";
   import { startBoardsEmulator } from "../src/boards-emulator.vibe";
   import { day } from "../src/contacts.vibe";
   import { Workspace } from "../src/engine.vibe";
@@ -166,8 +167,8 @@ module t {
     const excluded = await jobWatch(w, product, { ...selected, id: "filtered", exclude: ["contract"] });
     expect(excluded).toMatchObject({ summary: { current: 1, openings: 0 } });
     const stored = w.store.db.prepare("SELECT data FROM documents").all();
-    expect(JSON.stringify([watched, review, result, excluded, stored])).not.toMatch(
-      /opaque-fixture|private@|another@|withheld@|Main Street|6123|gender|site\.example|candidate rights|worldwide|hidden data|<p>|Contract only/u);
+    expect(boardEvidence(server.origin, [watched, review, result, excluded], stored)).not.toMatch(
+      /opaque-fixture|private@|another@|withheld@|Main Street|6123|4567|gender|site\.example|candidate rights|worldwide|hidden data|<p>|Contract only/u);
     expect(w.tables(product).opportunities.list()).toEqual([]);
   }, 60_000);
 

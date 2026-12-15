@@ -6,7 +6,7 @@ module impl {
   import { SocialFlight } from "./social-flight.vibe";
   import type { SocialAccount, SocialChannel, SocialTransport } from "./social-types.vibe";
 
-  import { numberId, videoId } from "../../../emulators/.shared/gtm/api/social-ids.ts";
+  import { numberId, videoId } from "../../../emulators/.shared/emulators/gtm/api/social-ids.ts";
   export { numberId, videoId };
 
   const providers = {

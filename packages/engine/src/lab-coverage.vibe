@@ -7,10 +7,8 @@ module impl {
   import { distributionPlan } from "./distribution-check.vibe";
   import { experimentPlan, experimentSample } from "./experiment.vibe";
   import { interfaces } from "./interfaces.vibe";
-  import { sites, feeds, landings, launchSites, publicElements, referenceFor, type Site } from "./lab-catalog.vibe";
-  import { conversationRoutes } from "../../../emulators/.shared/gtm/web/lab-conversations.ts";
-  import { graceDetails } from "./lab-grace-pages.vibe";
-  import { sourceDetails } from "./lab-reference.vibe";
+  import { sites, feeds, graceDetails, landings, launchSites, publicElements, referenceFor, sourceDetails, type Site } from "./lab-catalog.vibe";
+  import { conversationRoutes } from "../../../emulators/.shared/emulators/gtm/web/lab-conversations.ts";
   import { launchFixture } from "./launch-demo.vibe";
   import { requireThat } from "./ledger.vibe";
   import { accountInput, amount, brief, limits, defaults } from "./records.vibe";
@@ -37,9 +35,9 @@ module impl {
       location: S.Boolean, headers: S.Array(S.String),
       outcome: S.optionalKey(S.Literals(["rejected", "takeover", "uncertain"])),
     });
-    const baseline = ["emulators/.shared/gtm/fixtures/traffic", "emulators/app-traffic"]
+    const baseline = ["emulators/.shared/emulators/gtm/fixtures/traffic", "emulators/app-traffic"]
       .flatMap(name => read(name, S.Struct({ records: S.Array(exchange) })).records);
-    const failures = read("emulators/.shared/gtm/fixtures/traffic-failures", S.Struct({
+    const failures = read("emulators/.shared/emulators/gtm/fixtures/traffic-failures", S.Struct({
       probes: S.Array(S.Struct({ service: S.NonEmptyString, scenario: S.NonEmptyString })), records: S.Array(exchange),
     }));
     const traces = [...baseline, ...failures.records].map(row => {

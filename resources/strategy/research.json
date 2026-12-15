@@ -15,8 +15,8 @@
     "motions": "motions.json",
     "metrics": "metrics.json",
     "primaryGuidance": "guidance.json",
-    "planner": "packages/engine/src/strategy.ts",
-    "checks": "packages/engine/test/strategy.test.ts"
+    "planner": "packages/engine/src/strategy.vibe",
+    "checks": "packages/engine/test/strategy.test.vibe"
   },
   "repositories": [
     {

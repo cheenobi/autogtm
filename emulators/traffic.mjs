@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { shared } from "./shared.mjs";
 import { appTraffic } from "./app-traffic.mjs";
 import { createHash } from "node:crypto";
 import { once } from "node:events";
@@ -7,7 +8,7 @@ import { createServer, request } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { saveJsonAtomic } from "vibestack/emulate";
-import { apolloApiKey } from "./.shared/gtm/api/apollo-query.ts";
+import { apolloApiKey } from "./.shared/emulators/gtm/api/apollo-query.ts";
 import { apolloEnrich, apolloSearch, startApolloEmulator } from "../packages/engine/src/apollo.vibe";
 import { startBoardsEmulator } from "../packages/engine/src/boards-emulator.vibe";
 import { discoverJobs } from "../packages/engine/src/boards.vibe";
@@ -30,11 +31,11 @@ import { publishSocial, reelExample, socialExamples, startSocialEmulator } from 
 if (!import.meta.main || process.argv.length > 3 || ![undefined, "--write", "--examples"].includes(process.argv[2])) {
   throw new Error("Usage: pnpm qa:contracts [--write]");
 }
-const reference = new URL("./.shared/gtm/fixtures/traffic.json", import.meta.url);
+const reference = new URL("./.shared/emulators/gtm/fixtures/traffic.json", import.meta.url);
 const application = new URL("./app-traffic.json", import.meta.url);
 const owned = row => row.service === "assistant" || row.service === "analytics";
 const sample = name => JSON.parse(readFileSync(new URL("../examples/launch/" + name + ".json", import.meta.url), "utf8"));
-const extension = new URL("./.shared/gtm/fixtures/traffic-failures.json", import.meta.url);
+const extension = new URL("./.shared/emulators/gtm/fixtures/traffic-failures.json", import.meta.url);
 const probes = [];
 const records = [];
 const examples = [];
@@ -252,7 +253,7 @@ async function failures() {
 function reviewedExample(channel, transport) {
   const video = channel === "x" || channel === "facebook";
   const kind = channel === "facebook" ? "reel" : video ? "clip" : "post";
-  const body = channel === "x" ? "Rehearsal gallery tour 23." : socialExamples.x.text;
+  const body = channel === "x" ? "Rehearsal studio workshop 28." : socialExamples.x.text;
   const data = video ? xVideoExample.videoBase64 : channel === "pinterest" ? pinsExample.imageBase64 : undefined;
   const bytes = data ? Buffer.from(data, "base64") : undefined;
   const asset = bytes ? { name: "Protocol fixture", hash: video ? xVideoExample.assetHash : pinsExample.assetHash } : undefined;
@@ -286,7 +287,7 @@ async function publish() {
     const submittedAt = Date.now();
     const upload = await social.run(scenario, transport => publishSocial(input, transport));
     const pending = ["youtube", "tiktok"].includes(channel);
-    assert.equal(upload.state, pending ? "takeover" : "confirmed", upload.text);
+    assert.equal(upload.state, pending ? "takeover" : "confirmed", scenario + " · HTTP " + records.at(-1)?.status + " · " + upload.text);
     assert.ok(upload.receipt);
     let receipt = upload.receipt;
     let verified;
@@ -453,7 +454,7 @@ try {
   assert.equal(extra.records.length, additional.records.length);
   for (const [index, row] of additional.records.entries()) assert.deepEqual(row, extra.records[index]);
   const counts = Object.fromEntries(Object.entries(Object.groupBy(records, row => row.service)).map(([key, rows]) => [key, rows.length]));
-  const summary = { synthetic: true, exchanges: records.length, counts };
+  const summary = { synthetic: true, shared, exchanges: records.length, counts };
   if (exporting) {
     assert.equal(examples.length, records.length);
     const json = JSON.stringify({

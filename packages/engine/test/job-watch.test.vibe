@@ -8,7 +8,8 @@ module t {
   import { Schema as S } from "effect";
   import { createEmulatorControlClient } from "vibestack/emulate";
   import { afterEach, beforeEach, expect, it } from "vitest";
-  import { greenhouseRevisions } from "../../../emulators/.shared/gtm/fixtures/provider-responses.ts";
+  import { greenhouseRevisions } from "../../../emulators/.shared/emulators/gtm/fixtures/provider-responses.ts";
+  import { boardEvidence } from "./board-evidence.vibe";
   import { startBoardsEmulator } from "../src/boards-emulator.vibe";
   import { discoverJobs } from "../src/boards.vibe";
   import { day } from "../src/contacts.vibe";
@@ -382,7 +383,7 @@ module t {
       const saved = await view(request);
       expect(saved.summary.openings).toBe(0);
       const stored = w.store.db.prepare("SELECT data FROM documents").all();
-      expect(JSON.stringify([changed, saved, stored])).not.toMatch(/jobs@|6123|Private excerpt|Other wording|Contract only/u);
+      expect(boardEvidence(server.origin, [changed, saved], stored)).not.toMatch(/jobs@|6123|4567|Private excerpt|Other wording|Contract only/u);
       await feed([greenhouseRevisions.opening]);
       const eligible = await view(scan);
       expect(eligible.summary).toMatchObject({ current: 1, openings: 1, changed: 1 });
