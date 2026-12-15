@@ -273,6 +273,27 @@ module t {
       expect(loadManifest(root)).toEqual(before);
     }, 30000);
 
+    // spec/engine/index.md, "A publication recovers only on an exact provider readback"
+    it("replays only the pinned Bluesky AppView projection and checks account and post bindings offline", async () => {
+      const execute = promisify(execFile);
+      const loader = pathToFileURL(createRequire(__metaUrl).resolve("vibelang/register")).href;
+      const script = fileURLToPath(new URL("../../../emulators/bluesky-compat.mjs", __metaUrl));
+      const root = fileURLToPath(new URL("../../../", __metaUrl));
+      const before = loadManifest(root);
+      const runProbe = (args: string[]) => execute(process.execPath, ["--import", loader, script, ...args], { env: {}, encoding: "utf8" });
+      const { stdout } = await runProbe([]);
+      const report: unknown = JSON.parse(stdout);
+      expect(report).toEqual({
+        evidence: "offline-appview-projection", observedAt: expect.any(String), credentialed: false,
+        registryUpdated: false, exactMetrics: true, rejectedOtherOwner: true, rejectedOtherPost: true, synthetic: true,
+        missingCountersAreNull: true, zeroLikes: true, zeroReposts: true, rejectedNegative: true, rejectedText: true,
+        rejectedNoCounts: true, rejectedMissingPost: true, rejectedAmbiguousPost: true,
+      });
+      await expect(runProbe(["--public", "--extra"])).rejects.toThrow("Usage: node emulators/bluesky-compat.mjs");
+      await expect(runProbe(["--url", "https://example.invalid/"])).rejects.toThrow("Usage: node emulators/bluesky-compat.mjs");
+      expect(loadManifest(root)).toEqual(before);
+    }, 30000);
+
     // spec/engine/index.md, "Story: Publish social posts"
     it("rejects invalid metrics, wrong authors and mismatched post IDs without exposing response data", async () => {
       const valid = xPost;

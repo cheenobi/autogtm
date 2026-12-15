@@ -165,7 +165,8 @@ const work = S.Struct({
   id, version: id, inputs: opt(id), token: id, agent: label, expires: amount, assigned: amount,
   status: S.Literals(["leased", "ready", "blocked"]), report: opt(S.Json),
 });
-const block = struct({ at: amount, reason: label });
+// spec/engine/index.md, "Honor employer-site suppression on Apollo outreach"
+const block = struct({ at: amount, reason: label, personalOnly: opt(S.Literal(true)) });
 const usage = struct({ turns: amount });
 export const resultInput = S.Struct({
   id, actionId: id, event: S.Literals(events),
@@ -330,6 +331,17 @@ export function collections(store: Ledger, scope: string) {
         if (entry) return decode(checkpointSchema, entry).seq;
       }
       return kind === "withdrawal" ? 0 : store.firstEvent(scope,kind,key);
+    },
+    // spec/engine/index.md, "Honor employer-site suppression on Apollo outreach"
+    importedBuyerHeld: (blocked: (row: Contact) => boolean) => {
+      const possible = store.db.prepare("SELECT 1 FROM documents WHERE scope='workspace' AND collection='suppression' " +
+        "AND version=1 AND json_extract(data,'$.personalOnly') IS NOT 1 LIMIT 1").get();
+      if (!possible) return false;
+      const imports = store.db.prepare("SELECT data FROM documents WHERE collection='contact' AND version=1 " +
+        "AND json_type(data,'$.apolloOrigin')='object'");
+      const entry = S.fromJsonString(contact);
+      for (const row of imports.iterate()) if (blocked(decode(entry, row.data))) return true;
+      return false;
     },
     contactTouches: (matches: (item:typeof action.Type) => boolean) =>
       store.collection("workspace","product",product).list().flatMap(({brief}) => {

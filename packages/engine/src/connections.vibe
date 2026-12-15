@@ -1,0 +1,77 @@
+// spec/engine/index.md, "Story: Review an action before release"
+// spec/engine/index.md, "Inspect local provider settings before account setup"
+module impl {
+  import { connectionAssessment, connectionSelection, connectionSetting, serviceChannel } from "../gen/engine.ts";
+  import { requireThat } from "./ledger.vibe";
+  import { channels } from "./strategy.vibe";
+
+  type Setting = { key: string; expected?: "publish" | "standard" };
+  type Check = { use: string; settings: Setting[]; review: string };
+
+  function checks(provider: string): Check[] {
+    if (provider === "apollo") return [{
+      use: "People search and enrichment", settings: [{ key: "APOLLO_API_KEY" }],
+      review: "Check Apollo API access for the workspace. Review each match, credit limit and billing approval separately.",
+    }];
+    if (provider === "email") return [{
+      use: "Gmail", settings: [{ key: "AUTOGTM_GMAIL_TOKEN" }],
+      review: "Verify the sender and allowlist with mail-verify. Confirm consent and review the exact recipient before release.",
+    }];
+    const token = { key: "AUTOGTM_SOCIAL_" + provider.toUpperCase() + "_TOKEN" };
+    const route = (use: string, review: string, ...extra: Setting[]): Check => ({ use, review, settings: [token, ...extra] });
+    switch (provider) {
+      case "instagram": return [
+        route("Read metrics and comments", "Check the professional account, linked Page and approved scopes."),
+        route("Image or Reel", "Verify the exact public HTTPS media origin, file digest and current creative approval.",
+          { key: "AUTOGTM_SOCIAL_INSTAGRAM_MEDIA_ORIGIN" }),
+      ];
+      case "facebook": return [
+        route("Page text", "Verify the Page identity and publishing grant."),
+        route("Page Reel", "Check original media and the Page video grant before enabling Reel publishing.",
+          { key: "AUTOGTM_SOCIAL_FACEBOOK_REELS", expected: "publish" }),
+      ];
+      case "x": return [
+        route("Text", "Verify the account and permission for a public post."),
+        route("Video", "Check the original MP4 and the permitted user grant before enabling video.",
+          { key: "AUTOGTM_SOCIAL_X_VIDEO", expected: "publish" }),
+      ];
+      case "pinterest": {
+        const access: Setting = { key: "AUTOGTM_SOCIAL_PINTEREST_ACCESS", expected: "standard" };
+        return [
+          route("Image Pin", "Verify Standard access, account ownership, public board and destination.", access),
+          route("Pin readback", "Check the original Pin ID against the published receipt.", access,
+            { key: "AUTOGTM_SOCIAL_PINTEREST_PIN_ID" }),
+        ];
+      }
+      case "linkedin": return [route("Member share", "Verify the member. The member confirms each public share interactively.")];
+      case "youtube": return [route("Video and comments", "Verify the channel, scopes and visibility. Review the processed upload before counting publication.")];
+      case "tiktok": return [route("Creator inbox", "Verify the creator account. The creator finishes publication and reviews any comment export.")];
+      case "threads": return [route("Text", "Check the account, publishing grant and quota.")];
+      case "mastodon": return [route("Status", "Verify the authorized account on mastodon.social.")];
+      case "bluesky": return [route("Text", "Verify the signed-in account and post URI through bsky.social.")];
+      default: throw new Error("Provider setup needs review");
+    }
+  }
+
+  function inspect({ use, settings, review }: Check) {
+    const values = settings.map(({ key, expected }) => {
+      const local = process.env[key];
+      return { key, state: connectionSetting(!!local?.trim(), expected === undefined || expected === local) };
+    });
+    const state = connectionAssessment(values.some(x => x.state === "missing"), values.some(x => x.state === "check-setting"));
+    return { use, state, settings: values, review };
+  }
+
+  export function connections(inputs: string[], database: boolean, live: boolean, output: boolean) {
+    const [key] = inputs;
+    requireThat(connectionSelection(key ?? "", inputs.length > 0, inputs.length > 1, database, live, output),
+      "Use connections [apollo|email|social channel] without a workspace, file, live mode or output path");
+    const providers = key === undefined ? ["apollo", "email", ...channels.filter(serviceChannel)] : [key];
+    return {
+      scope: "local-settings-only", providerReads: 0, workspaceOpened: false, authorizesRelease: false,
+      limits: "Presence alone cannot establish token validity, scopes, account access, permission, billing approval or delivery.",
+      providers: providers.map(provider => ({ provider, checks: checks(provider).map(inspect) })),
+    };
+  }
+}
+export { connections } from impl;

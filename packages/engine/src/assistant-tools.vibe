@@ -55,6 +55,10 @@ module impl {
       protocolVersion: S.NonEmptyString, capabilities: object,
       clientInfo: S.Struct({ name: S.NonEmptyString, version: S.NonEmptyString, title: S.optionalKey(S.String) }), ...meta,
     });
+    const extendedInitialize = S.Struct({ ...initialize.fields, clientInfo: S.Struct({
+      ...initialize.fields.clientInfo.fields, description: S.optionalKey(S.String),
+      websiteUrl: S.optionalKey(S.String), icons: S.optionalKey(S.Array(object)),
+    }) });
     const request = S.Struct({
       jsonrpc: S.Literal("2.0"), method: S.NonEmptyString,
       id: S.optionalKey(S.Union([S.Int, id.check(S.makeFilter(value => !credential.test(value)))])), params: S.optionalKey(S.Unknown),
@@ -66,7 +70,6 @@ module impl {
       const review = pin === undefined ? undefined : reviewTools(workspace, productId, pin);
       const outreach = assistantCampaigns(workspace,productId);
       const tables = workspace.tables(productId);
-      let phase: "new" | "starting" | "ready" = "new";
       let lease: { claimId: string; taskId: string; localId: string; token: string; expires: number; sources: ReturnType<typeof sharedSources> } | undefined;
       const salt = randomUUID();
       function visibleTasks() {
@@ -147,6 +150,21 @@ module impl {
         };
       }
 
+      const refused = review ? "Review unavailable or feedback refused." : "Task, lease or report refused. Check status and evidence.";
+      return assistantProtocol(availableTools, params => {
+        const execute = prepare(params);
+        return () => {
+          const { data, lease: next } = workspace.store.transaction(() => execute());
+          lease = next;
+          return data;
+        };
+      }, refused);
+    }
+
+    // spec/engine/index.md, "Preview a launch in ChatGPT before creating a workspace"
+    function assistantProtocol(availableTools: () => unknown[], prepare: (params: unknown) => () => unknown,
+      refused: string, version = (params: unknown) => parse(initialize, params).protocolVersion) {
+      let phase: "new" | "starting" | "ready" = "new";
       return (value: unknown) => {
         let rpcId: string | number | null = null;
         const error = (code: number, message: string) => ({ jsonrpc: "2.0", id: rpcId, error: { code, message } });
@@ -161,7 +179,7 @@ module impl {
           rpcId = id;
           if (method === "initialize") {
             if (phase !== "new") return error(-32600, "Already initialized");
-            const { protocolVersion } = parse(initialize, params);
+            const protocolVersion = version(params);
             phase = "starting";
             return result({
               protocolVersion: versions.includes(protocolVersion) ? protocolVersion : versions[0],
@@ -180,12 +198,10 @@ module impl {
           if (method !== "tools/call") return error(-32601, "Method not found");
           const execute = prepare(params);
           try {
-            const { data, lease: next } = workspace.store.transaction(() => execute());
-            lease = next;
+            const data = execute();
             return result({ content: [{ type: "text", text: JSON.stringify(data) }] });
           } catch {
-            const text = review ? "Review unavailable or feedback refused." : "Task, lease or report refused. Check status and evidence.";
-            return result({ isError: true, content: [{ type: "text", text }] });
+            return result({ isError: true, content: [{ type: "text", text: refused }] });
           }
         } catch {
           return rpcId === null ? error(-32600, "Invalid Request") : error(-32602, "Invalid params");
@@ -196,7 +212,12 @@ module impl {
     async function serveAssistant(workspace: Workspace, productId: string,
       input: Readable = process.stdin, output: Writable = process.stdout, selectedReview?: string): Promise<void> {
       const pin = selectedReview === undefined ? undefined : { reviewId: parse(reviewId, selectedReview), identity: reviewIdentity("stdio") };
-      const handle = session(workspace, productId, pin);
+      return serveProtocol(session(workspace, productId, pin), input, output);
+    }
+
+    // spec/engine/index.md, "Preview a launch in ChatGPT before creating a workspace"
+    async function serveProtocol(handle: ReturnType<typeof assistantProtocol>,
+      input: Readable = process.stdin, output: Writable = process.stdout): Promise<void> {
       const frame = Buffer.alloc(65536);
       const decoder = new TextDecoder("utf-8", { fatal: true });
       let length = 0;
@@ -227,8 +248,8 @@ module impl {
       }
       if (length) await flush();
     }
-    return { assistantTools, session, serveAssistant };
+    return { assistantTools, session, serveAssistant, assistantProtocol, serveProtocol, extendedInitialize };
   }
 }
 import { init } from impl;
-export const { assistantTools, session, serveAssistant } = init(import.meta.url);
+export const { assistantTools, session, serveAssistant, assistantProtocol, serveProtocol, extendedInitialize } = init(import.meta.url);

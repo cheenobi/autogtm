@@ -5,8 +5,8 @@ module impl {
   import { apolloImportAllowed, apolloImportMember, apolloImportReady } from "../gen/engine.ts";
   import { active } from "./authority.vibe";
   import {
-    addContact, employerCapture, excluded, isSuppressed, professionalLabel, publicEmployerPage, routes,
-    senderKeys, sensitiveProfessional,
+    addContact, employerCapture, excluded, isSuppressed, professionalMatch as professional, publicEmployerPage, restrictedEmployerSite,
+    professionalLabel, routes, senderKeys,
   } from "./contacts.vibe";
   import type { Workspace } from "./engine.vibe";
   import { fingerprint, requireThat } from "./ledger.vibe";
@@ -24,7 +24,6 @@ module impl {
   export const apolloContactId = (productId: string, personId: string) => "apollo-" + fingerprint([productId, personId]);
   const hold = "Import held. Recheck the selected matches, employer evidence, audience, route restrictions and exact private preview.";
   const fold = (value: string) => value.normalize("NFKC").toLowerCase().trim().replace(/\s+/gu, " ");
-  const professional = (value: string) => professionalLabel(value) && !sensitiveProfessional.test(fold(value));
   type Destination = Pick<typeof prospect.Type, "segment" | "role" | "timeZone">;
 
   function ownedRoutes(w: Workspace, tables: Tables) {
@@ -47,13 +46,6 @@ module impl {
       if (!linked) return index > 0;
       return expected.has(key) && linked.keys.length === keys.length && keys.every(member => linked.keys.includes(member));
     }));
-  }
-
-  // spec/engine/index.md, "Check employer evidence for a saved shortlist before enrichment"
-  export function restrictedEmployerSite(tables: Tables, productId: string, company: string, domain: string, url: string) {
-    const sites = [url, ...[domain, "www." + domain].map(host => "https://" + host + "/")];
-    return !professional(company) || sites.some(site => isSuppressed(tables, { website: site, site, url: site }) ||
-      excluded(tables, productId, { name: company, company, domain, profiles: { website: site } }));
   }
 
   export function namesEmployer(company: string, claim: string) {
@@ -127,4 +119,4 @@ module impl {
     });
   }
 }
-export { apolloContactId, apolloImport, apolloImportReceipt, exactLinks, namesEmployer, restrictedEmployerSite } from impl;
+export { apolloContactId, apolloImport, apolloImportReceipt, exactLinks, namesEmployer } from impl;

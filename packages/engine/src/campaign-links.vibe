@@ -30,7 +30,7 @@ module impl {
     return at;
   }
 
-  function localDate(timeZone: string, at: number) {
+  export function localDate(timeZone: string, at: number) {
     requireThat(timeZone === "UTC" || /^[A-Za-z]+(?:\/[A-Za-z0-9_+-]+)+$/u.test(timeZone), "Use a named property time zone");
     try {
       return calendar(new Intl.DateTimeFormat("sv-SE", {
@@ -129,4 +129,4 @@ module impl {
       ...totals, attribution:"Manual session tags only. No unique people, conversions or revenue inferred." };
   }
 }
-export { campaignLinks, campaignPlan, campaignPeriod, campaignTags, tagKey } from impl;
+export { campaignLinks, campaignPlan, campaignPeriod, campaignTags, tagKey, localDate } from impl;

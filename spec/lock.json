@@ -353,6 +353,10 @@
         "4afdb2140b72",
         "b3753da8cfb8"
       ],
+      "Story: Coordinate parallel agents / Preview a launch in ChatGPT before creating a workspace": [
+        "ce7500f049d5",
+        "9c31ce379223"
+      ],
       "Story: Coordinate parallel agents / A connected assistant gets one narrow view": [
         "ada881533c03",
         "587486db86cb"
@@ -424,6 +428,11 @@
       "Story: Review an action before release / Label each action's evidence": [
         "6104079ff46e",
         "843b1e54e79b"
+      ],
+      "Story: Review an action before release / Inspect local provider settings before account setup": [
+        "fcf14a966ee0",
+        "af1d63bb43c9",
+        "f0fccaa180f8"
       ],
       "Story: Review an action before release / Review a reserved packet in a private browser": [
         "3a1b6e6370a8",
@@ -528,6 +537,10 @@
         "aaef89f9719b",
         "6d9bef40720a"
       ],
+      "Story: Measure acquisition / Review owner-declared video placements against independent outcomes": [
+        "9f65c7481167",
+        "13ad6fd20765"
+      ],
       "Story: Measure acquisition / Review an ordered first-party funnel before testing a change": [
         "9a5ad83738a0",
         "c42e9d7d35e9"
@@ -612,9 +625,17 @@
         "3c2319b0ce1c",
         "2f44d4fbf80b"
       ],
+      "Story: Enrich a contact / Honor employer-site suppression on Apollo outreach": [
+        "833b1d08e15b",
+        "0a3301fa70db"
+      ],
       "Story: Enrich a contact / Select imported buyers for one reviewed shortlist employer": [
         "a475b45e2016",
         "4090e8f068cb"
+      ],
+      "Story: Enrich a contact / Review progress across shortlisted employers": [
+        "fcc0e5f31cdb",
+        "f74be086e88e"
       ],
       "## Story: Qualify a deal": [
         "611ee054b3ec"

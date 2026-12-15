@@ -1,11 +1,18 @@
 // spec/engine/index.md, "Story: Produce videos"
 module t {
+  import { execFile } from "node:child_process";
+  import { createRequire } from "node:module";
+  import { fileURLToPath, pathToFileURL } from "node:url";
+  import { promisify } from "node:util";
   import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
   import { tmpdir } from "node:os";
   import { join } from "node:path";
   import { Schema as S } from "effect";
   import { expect, onTestFinished, test, vi } from "vitest";
   import { registerAsset } from "../src/assets.vibe";
+  import { campaignLinks } from "../src/campaign-links.vibe";
+  import { outcomes } from "../src/outcomes.vibe";
+  import { placementReview } from "../src/placement-review.vibe";
   import { creativeReport } from "../src/creative-report.vibe";
   import { deliver, finishUpload, syncSocial } from "../src/delivery.vibe";
   import { Workspace } from "../src/engine.vibe";
@@ -41,7 +48,7 @@ module t {
         dailyCap: 10, warmupDay: 10, suspended: false, risk: 0, linkFree: false });
       const tables = w.tables(product);
       const read = (value: unknown = {}) => videoInsights(w, product, value);
-      async function publish(asset = "reel") {
+      async function publish(asset = "reel", publicCopy?:string) {
         const variant = asset !== "reel";
         const path = join(dir, asset + ".mp4");
         const bytes = Buffer.from(socialExamples.youtube.videoBase64, "base64");
@@ -51,8 +58,8 @@ module t {
         for (const patch of [{ stage: "VideoScript" }, { stage: "VideoVoiceRender", safetyLintPass: true },
           { stage: "VideoQa", qaApproved: true }]) run("asset-review", { ...patch, id: asset, evidence: "Reviewed rehearsal" });
         const id = variant ? "alternate" : sample.rows[0].actionId;
-        const post = { id, accountId, channel, body: variant ? "An afternoon tour." : "A morning tour.",
-          ...(channel === "youtube" ? { subject: "Guided walks", madeForKids: false, privacy: "unlisted", synthetic: true } : { original: true }) };
+        const post = { id, accountId, channel, body: publicCopy ?? (variant ? "An afternoon tour." : "A morning tour."),
+          ...(channel === "youtube" ? { subject: "Guided walks", madeForKids: false, privacy: publicCopy ? "public" : "unlisted", synthetic: true } : { original: true }) };
         const plan = { asset, path, campaign, posts: [post], source: "https://field-notes.example/",
           rights: "Rehearsal only. Original recording.", review: "Checked ownership and audience." };
         const choice = releasePlan(w, product, plan);
@@ -86,6 +93,101 @@ module t {
       }
       return { file, w, tables, read, publish, batch, preview, advance, run };
     }
+
+    async function openPlacements() {
+      const { w, file, tables, publish, batch, advance, run, preview, read:insights } = studio();
+      const plan = { productId:product, campaign:batch().campaign, ownedSite:true, landing:"https://field-notes.example/pilot",
+        placements:[{id:"private-slot-one",channel:"youtube"},{id:"private-slot-two",channel:"youtube"}] };
+      const tags = campaignLinks(tables,w.now(),product,plan);
+      const first = await publish("reel","Directions\n"+tags.links[0].url);
+      const second = await publish("alternate","See our tour.");
+      const date = () => new Date(w.now()).toISOString().slice(0,10);
+      const published = date();
+      advance(86400000);
+      const startsOn = date();
+      const studioExport = batch(first), studioReview = preview(studioExport).preview;
+      expect(insights({...studioExport,reviewer,preview:studioReview})).toMatchObject({added:1});
+      function submit(events:object[]) {
+        const selection = outcomes(w,product,{events});
+        if (selection.op !== "preview") throw new Error("Expected an outcome preview");
+        expect(outcomes(w,product,{events,preview:selection.preview,reviewer})).toMatchObject({added:events.length});
+        return selection.preview;
+      }
+      const event = (id:string, row:typeof first, source:string, kind:string, extra:object = {}) =>
+        ({source,event:kind,actionId:row.actionId,fingerprint:row.fingerprint,occurredAt:w.now(),
+          ref:fingerprint(["ref",id]),proof:fingerprint(["proof",id]),...extra});
+      const sale = {currency:"USD",valueCents:2400,subject:fingerprint("private-buyer")};
+      const order = event("one",first,"billing","sale",sale);
+      const refund = (valueCents:number) => event("refund-"+valueCents,first,"billing","refund",
+        {currency:"USD",valueCents,originalId:order.ref});
+      const review = submit([order,event("signup",first,"product","signup",{subject:sale.subject}),
+        event("meeting",second,"crm","meeting")]);
+      advance(60000);
+      submit([event("two",second,"billing","sale",sale),refund(400)]);
+      const through = date();
+      advance(86400000);
+      const csvFile = file+".csv";
+      const header = "campaignId,campaignName,source,medium,content,sessions,leadSessions,outcomeSessions";
+      const lines = tags.links.map(({tags:t}) => [t.campaignId,t.campaignName,t.source,t.medium,t.content,"50","2","3"].join(","));
+      writeFileSync(csvFile,[header,lines[1],lines[0],"unassigned,,,,,5,0,0"].join("\n")+"\n",{mode:0o600});
+      const report = {preview:tags.preview,revision:tags.revision,firstParty:true,singleEntry:true,measurementConsent:true,
+        timeZone:"UTC",startsOn,through,exportedOn:date(),minimumSessions:20,totalSessions:105,outcome:"signup",csvFile};
+      const landing = {...plan,report};
+      const bindings = [first,second].map(({actionId},i) => ({position:i+1,actionId}));
+      const read = (value:unknown) => placementReview(tables,w.now(),w.store,product,value);
+      const secrets = [file,order.ref,sale.subject,first.values[0],tags.links[0].url,reviewer,"private-slot-one","Directions"];
+      const aliases = [first.digest,first.fingerprint,first.receiptHash,fingerprint(["publication","youtube",first.values[0]]),
+        studioExport.proof,studioReview,review,order.ref,order.proof];
+      return {w,file,first,run,published,input:{landing,bindings},read,secrets,aliases,fullRefund:() => submit([refund(2000)])};
+    }
+
+    // spec/engine/index.md, "Story: Measure acquisition"
+    // spec/engine/index.md, "Review owner-declared video placements against independent outcomes"
+    test("checks private placement references and keeps entry sessions apart from reviewed events and later refunds",
+      {timeout:60000}, async () => {
+      const {w,file,first,run,published,input,read,secrets,aliases,fullRefund} = await openPlacements();
+      const {landing,bindings} = input, path = file+".json";
+      const cli = fileURLToPath(new URL("../src/main.vibe",moduleUrl));
+      const loader = pathToFileURL(createRequire(moduleUrl).resolve("vibelang/register")).href;
+      const invoke = (source:string,...flags:string[]) => promisify(execFile)(process.execPath,
+        ["--import",loader,cli,"--db",file,"placement-review",product,source,...flags],{env:{NODE_COMPILE_CACHE:file+".cache"}});
+      const before = w.store.verify();
+      const preview = read(input);
+      expect(preview).toMatchObject({op:"preview",destinationVerified:false,bindings:[
+        {position:1,digest:first.digest,receiptHash:first.receiptHash,inReviewedCopy:true},{position:2,inReviewedCopy:false}]});
+      expect(preview).not.toHaveProperty("rows");
+      writeFileSync(path,JSON.stringify(input),{mode:0o600});
+      expect(JSON.parse((await invoke("@"+path)).stdout)).toEqual(preview);
+      const attestation = {preview:preview.preview,reviewer,proof:fingerprint("private owner evidence"),exclusive:true,unchanged:true};
+      const selected = {...input,attestation};
+      writeFileSync(path,JSON.stringify(selected));
+      const {stdout} = await invoke("@"+path);
+      expect(JSON.parse(stdout)).toMatchObject({op:"report",destinationVerified:false,grantsPermission:false,simulated:true,
+        unassigned:{sessions:5},entryTotals:{sessions:105},rows:[
+          {position:1,entry:{outcomeSessions:3},recorded:{signupEvents:1,firstPayingSubjects:1,netCents:2000}},
+          {position:2,recorded:{firstPayingSubjects:0,crmMeetingEvents:1,netCents:2400}}]});
+      for (const secret of [...secrets,attestation.proof]) expect(stdout).not.toContain(secret);
+      await expect(invoke(JSON.stringify(input))).rejects.toMatchObject({stdout:"",stderr:expect.stringContaining("private.json")});
+      await expect(invoke("@"+path,"--out",file+".out")).rejects.toMatchObject({stdout:"",stderr:expect.stringContaining("--out")});
+      for (const change of [{exclusive:false},{unchanged:false},{proof:first.digest},{proof:preview.preview}])
+        expect(() => read({...input,attestation:{...attestation,...change}})).toThrow("fresh");
+      expect(() => read({landing,bindings:[bindings[0],bindings[0]]})).toThrow("distinct");
+      expect(() => read({landing,bindings:bindings.map(row => ({...row,position:3-row.position}))})).toThrow("distinct");
+      expect(() => read({bindings,landing:{...landing,report:{...landing.report,startsOn:published}}})).toThrow("verified");
+      const subset = {landing,bindings:[bindings[1]]};
+      expect(() => read({...subset,attestation})).toThrow("fresh");
+      const checked = {...attestation,preview:read(subset).preview};
+      for (const proof of aliases) expect(() => read({...subset,attestation:{...checked,proof}})).toThrow("fresh");
+      expect(read({...subset,attestation:checked})).toMatchObject({
+        rows:[{recorded:null},{recorded:{firstPayingSubjects:0}}]});
+      expect(w.store.verify()).toEqual(before);
+      fullRefund();
+      expect(() => read(selected)).toThrow("fresh");
+      expect(read({...input,attestation:{...attestation,preview:read(input).preview,proof:fingerprint("checked refund")}}))
+        .toMatchObject({rows:[{recorded:{netCents:0,firstPayingSubjects:0}},{recorded:{firstPayingSubjects:1}}]});
+      run("asset-review",{id:"reel",stage:"VideoKilled",evidence:"License withdrawn"});
+      expect(() => read(input)).toThrow("verified");
+    });
 
     test("review a projected Studio row, preserve API history and recheck the published ID after restart", async () => {
       const { w, file, tables, publish, batch, preview, read, advance } = studio();

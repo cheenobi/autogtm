@@ -6,11 +6,12 @@ module impl {
   import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
   import { isIP } from "node:net";
   import { Schema as S } from "effect";
-  import { assistantAllowed } from "../gen/engine.ts";
+  import { assistantAllowed, planningScope } from "../gen/engine.ts";
   import { httpText as text, reviewIdentity, reviewScope, serverSettings } from "./assistant-settings.vibe";
-  import { session } from "./assistant-tools.vibe";
+  import { extendedInitialize, session } from "./assistant-tools.vibe";
   import type { Workspace } from "./engine.vibe";
   import { parse, requireThat } from "./ledger.vibe";
+  import { planningSession } from "./plan-tools.vibe";
   import { id } from "./records.vibe";
 
   const revisions = ["2025-11-25", "2025-06-18", "2025-03-26"];
@@ -25,13 +26,6 @@ module impl {
   const requestSchema = S.Struct({
     jsonrpc: S.Literal("2.0"), method: S.NonEmptyString, id: S.optionalKey(S.Union([S.Int, id])),
     params: S.optionalKey(record),
-  });
-  const initializeSchema = S.Struct({
-    protocolVersion: S.NonEmptyString, capabilities: record, _meta: S.optionalKey(record),
-    clientInfo: S.Struct({
-      name: S.NonEmptyString, version: S.NonEmptyString, title: S.optionalKey(S.String),
-      description: S.optionalKey(S.String), websiteUrl: S.optionalKey(S.String), icons: S.optionalKey(S.Array(record)),
-    }),
   });
   const listing = S.Struct({ tools: S.Array(S.Struct({ name: id, _meta: S.optionalKey(record) })) });
   type Channel = {
@@ -49,14 +43,15 @@ module impl {
     return url;
   }
 
-  function configure(productId: string, input: unknown) {
+  // spec/engine/index.md, "Preview a launch in ChatGPT before creating a workspace"
+  function configure(product: { productId: string } | null, input: unknown) {
     try {
-      parse(id, productId);
+      if (product) parse(id, product.productId);
       const config = parse(serverSettings, input);
       const resource = publicUrl(config.resource);
       publicUrl(config.issuer);
       const port = config.port ?? 0;
-      requireThat(config.issuer !== config.resource && resource.pathname === "/mcp" &&
+      requireThat(config.issuer !== config.resource && (!product || resource.pathname === "/mcp") &&
         (port === 0 || port >= 1024 && port <= 65535), "Invalid resource or port");
       const pem = config.publicKey.replaceAll("\r\n", "\n").trim();
       requireThat(pem.startsWith("-----BEGIN PUBLIC KEY-----\n") && pem.endsWith("\n-----END PUBLIC KEY-----"), "Expected SPKI");
@@ -65,8 +60,10 @@ module impl {
       requireThat(key.asymmetricKeyType === "rsa" && bits >= 2048 && bits <= 4096 && key.asymmetricKeyDetails?.publicExponent === 65537n &&
         key.export({ type: "spki", format: "pem" }).toString().trim() === pem, "Invalid signing key");
       const review = config.reviewId === undefined ? undefined : { reviewId: config.reviewId, identity: reviewIdentity(config) };
-      const scope = review ? reviewScope(productId, review.reviewId) : "autogtm:" + productId;
-      return { ...config, port, key, origin: resource.origin, scope, review };
+      const scope = !product ? planningScope(resource.pathname, !!review)
+        : review ? reviewScope(product.productId, review.reviewId) : "autogtm:" + product.productId;
+      requireThat(scope, "Invalid planning settings");
+      return { ...config, port, key, origin: resource.origin, path: resource.pathname, scope, review };
     } catch {
       throw new Error("Invalid assistant HTTP settings");
     }
@@ -156,14 +153,23 @@ module impl {
   }
 
   export async function startAssistantHttp(workspace: Workspace, productId: string, settings: unknown) {
-    const config = configure(productId, settings);
+    const config = configure({ productId }, settings);
     workspace.tables(productId);
+    return listen(config, () => session(workspace, productId, config.review));
+  }
+
+  // spec/engine/index.md, "Preview a launch in ChatGPT before creating a workspace"
+  export async function startPlanHttp(settings: unknown) {
+    return listen(configure(null, settings), planningSession);
+  }
+
+  async function listen(config: ReturnType<typeof configure>, connect: () => Channel["handle"]) {
     const channels = new Map<string, Channel>();
     const discovery = {
       resource: config.resource, authorization_servers: [config.issuer],
       scopes_supported: [config.scope], bearer_methods_supported: ["header"],
     };
-    const challenge = 'Bearer resource_metadata="' + config.origin + metadata + '/mcp", scope="' + config.scope + '"';
+    const challenge = 'Bearer resource_metadata="' + config.origin + metadata + config.path + '", scope="' + config.scope + '"';
     let origin = "";
     let closed = false;
     function deny(res: ServerResponse, reason?: "invalid_token" | "insufficient_scope") {
@@ -184,12 +190,12 @@ module impl {
       }
       const length = Number(headers["content-length"] ?? 0);
       if (req.method !== "POST" && length !== 0) return finish(res, 400);
-      if (req.url === metadata || req.url === metadata + "/mcp") {
+      if ((config.path === "/mcp" && req.url === metadata) || req.url === metadata + config.path) {
         if (req.method === "GET") return finish(res, 200, discovery);
         res.setHeader("Allow", "GET");
         return finish(res, 405);
       }
-      if (req.url !== "/mcp") return finish(res, 404);
+      if (req.url !== config.path) return finish(res, 404);
       const grant = authenticate(headers.authorization ?? "", config);
       if (!grant) return deny(res, headers.authorization === undefined ? undefined : "invalid_token");
       if (grant === "insufficient_scope") return deny(res, grant);
@@ -225,12 +231,12 @@ module impl {
       if (rpc.method === "initialize") {
         if (sid !== undefined || rpc.id === undefined) return finish(res, 400);
         if (channels.size >= 32) return finish(res, 429);
-        const setup = S.decodeUnknownOption(initializeSchema, { onExcessProperty: "error" })(rpc.params);
+        const setup = S.decodeUnknownOption(extendedInitialize, { onExcessProperty: "error" })(rpc.params);
         if (setup._tag === "None") return finish(res, 400);
         const { clientInfo, protocolVersion } = setup.value;
         if (revision && protocolVersion !== revision) return finish(res, 400);
         const negotiated = revisions.includes(protocolVersion) ? protocolVersion : revisions[0];
-        const handle = session(workspace, productId, config.review);
+        const handle = connect();
         const result = handle({ ...rpc, params: {
           protocolVersion: negotiated, capabilities: {}, clientInfo: { name: clientInfo.name, version: clientInfo.version },
         } });
@@ -272,7 +278,7 @@ module impl {
         server.closeAllConnections();
       });
     };
-    return { origin, endpoint: origin + "/mcp", close };
+    return { origin, endpoint: origin + config.path, close };
   }
 }
-export { startAssistantHttp } from impl;
+export { startAssistantHttp, startPlanHttp } from impl;

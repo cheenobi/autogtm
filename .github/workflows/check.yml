@@ -31,6 +31,12 @@ jobs:
       - run: pnpm exec playwright install chromium
       - run: sh emulators/provision.sh
       - run: pnpm qa:full
+      - run: pnpm qa:social
+      - name: Rehearse planning, Apollo buyer review and video attribution offline
+        run: |
+          pnpm -s qa:pilot onboarding
+          pnpm -s qa:pilot buyers
+          pnpm -s qa:pilot placements
 
   static:
     runs-on: ubuntu-latest

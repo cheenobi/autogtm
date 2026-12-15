@@ -5,7 +5,7 @@ module t {
   import { request, type IncomingMessage, type OutgoingHttpHeaders } from "node:http";
   import { Schema as S } from "effect";
   import { expect, test } from "vitest";
-  import { startAssistantHttp } from "../src/assistant-http.vibe";
+  import { startAssistantHttp, startPlanHttp } from "../src/assistant-http.vibe";
   import { assistantTools } from "../src/assistant-tools.vibe";
   import { Workspace } from "../src/engine.vibe";
 
@@ -138,6 +138,74 @@ module t {
         expect(workspace.store.verify()).toEqual(before);
       } finally {
         await server.close();
+        workspace.close();
+      }
+    });
+
+    // spec/engine/index.md, "Preview a launch in ChatGPT before creating a workspace"
+    // spec/engine/index.md, "A connected assistant gets one narrow view"
+    test("keeps the launch preview on a separate path and scope from the operator workspace", async () => {
+      const { workspace, config, issue } = fixture();
+      const path = "/mcp/plan", planScope = "autogtm:plan:preview";
+      const settings = { ...config, resource: "https://gtm.example" + path };
+      const token = issue({ aud: settings.resource, scope: planScope });
+      const plan = await startPlanHttp(settings);
+      const product = await startAssistantHttp(workspace, brief.id, config);
+      try {
+        const before = workspace.store.verify();
+        await expect(startAssistantHttp(workspace, brief.id, settings)).rejects.toThrow("Invalid assistant HTTP settings");
+        for (const invalid of [config, { ...settings, reviewId: randomUUID() }, { ...settings, resource: settings.resource + "/" }]) {
+          await expect(startPlanHttp(invalid)).rejects.toThrow("Invalid assistant HTTP settings");
+        }
+        expect(plan.endpoint).toBe(plan.origin + path);
+        const meta = await exchange(plan, undefined, undefined, { method: "GET", path: discovery + path });
+        expect(meta).toMatchObject({ status: 200, body: { resource: settings.resource, scopes_supported: [planScope] } });
+        expect((await exchange(plan, token, initialize())).status).toBe(404);
+        expect((await exchange(product, token, initialize(), { path })).status).toBe(404);
+        expect(await exchange(plan, undefined, initialize(), { path })).toMatchObject({ status: 401, headers: {
+          "www-authenticate": 'Bearer resource_metadata="https://gtm.example' + discovery + path + '", scope="' + planScope + '"',
+        } });
+        expect((await exchange(plan, issue({ scope: planScope }), initialize(), { path })).status).toBe(401);
+        expect((await exchange(product, token, initialize())).status).toBe(401);
+        for (const wrong of [scope, planScope + " " + scope]) {
+          const other = issue({ aud: settings.resource, scope: wrong });
+          expect((await exchange(plan, other, initialize(), { path })).status).toBe(403);
+        }
+        const info = { name: "preview", version: "1", description: "Planning client", websiteUrl: "https://client.example/",
+          icons: [{ src: "https://client.example/mark.png" }] };
+        const hello = rpc(1, "initialize", { protocolVersion: revision, capabilities: {}, clientInfo: info });
+        const opened = await exchange(plan, token, hello, { path, headers: { Origin: "https://chatgpt.com" } });
+        const sid = opened.headers["mcp-session-id"];
+        if (typeof sid !== "string") throw new Error("Expected a planning session");
+        const headers = { "MCP-Session-Id": sid, "MCP-Protocol-Version": revision };
+        const send = (frame: object) => exchange(plan, token, frame, { path, headers });
+        expect((await send(ready)).status).toBe(202);
+        const securitySchemes = [{ type: "oauth2", scopes: [planScope] }];
+        expect((await send(rpc(2, "tools/list"))).body).toMatchObject({ result: { tools: [{
+          name: "gtm_launch_kit", securitySchemes, _meta: { securitySchemes },
+          annotations: { readOnlyHint: true, openWorldHint: false, destructiveHint: false, idempotentHint: true },
+        }] } });
+        const args = { motion: "product", name: "Beacon", url: "https://acme.in/", offer: "Task-based scheduling for venues",
+          audience: "Venue operators", markets: ["Brooklyn"], goal: "Arrange a demonstration" };
+        const preview = data((await send(tool(3, "gtm_launch_kit", args))).body);
+        expect(preview).toMatchObject({ offer: args, created: false, discovery: { requires: ["titles", "matchTerms"] } });
+        expect(JSON.stringify(preview)).not.toMatch(/Private Studio|owner@|aud-|pilot-|kit-/u);
+        const denied = [tool(4, "gtm_status"), tool(5, "gtm_claim", { taskId: "evidence" }),
+          tool(6, "gtm_prepare_drafts", { offerId: randomUUID() }), tool(7, "gtm_review_packet")];
+        for (const request of denied) {
+          expect((await send(request)).body).toMatchObject({ error: { code: -32602 } });
+        }
+        for (const [index, offer] of ["Message us on Telegram at LaunchDesk", "Seeking USD 500000 at a USD 5 million valuation"].entries()) {
+          const response = await send(tool(8 + index, "gtm_launch_kit", { ...args, offer }));
+          expect(response.body).toMatchObject({ result: { isError: true } });
+          expect(JSON.stringify(response.body)).not.toMatch(/LaunchDesk|500000|valuation/u);
+        }
+        const owner = await connect(product, issue());
+        expect((await owner.send(tool(2, "gtm_launch_kit", args))).body).toMatchObject({ error: { code: -32602 } });
+        expect(workspace.store.verify()).toEqual(before);
+      } finally {
+        await plan.close();
+        await product.close();
         workspace.close();
       }
     });

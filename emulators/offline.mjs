@@ -7,16 +7,22 @@ import { chromium } from "playwright";
 import { checkout, shared } from "./shared.mjs";
 
 const motion = process.argv[2] === "--motion";
+const pilot = process.argv[2] === "--pilot";
+if (pilot && (process.argv.length !== 4 || !["onboarding", "buyers", "placements"].includes(process.argv[3]))) {
+  throw new Error("Usage: pnpm qa:pilot <onboarding|buyers|placements>");
+}
 if (motion && (process.argv.length !== 4 || !["job", "recruit", "fundraise", "gpu"].includes(process.argv[3]))) {
   throw new Error("Usage: pnpm qa:motion <job|recruit|fundraise|gpu>");
 }
-if (!motion && process.argv.length > 3) throw new Error("Usage: pnpm qa:offline [scenario.json]");
+if (!motion && !pilot && process.argv.length > 3) throw new Error("Usage: pnpm qa:offline [scenario.json]");
 const root = fileURLToPath(new URL("../", import.meta.url));
 const home = mkdtempSync(join(tmpdir(), "autogtm-offline-"));
 const full = process.argv[2] === "--full";
 const pack = process.argv[2] === "--pack";
 const register = import.meta.resolve("vibelang/register");
 const program = motion ? [process.execPath, join(root, "emulators/motion.mjs"), process.argv[3]] :
+  pilot ? [process.execPath, "--import", register, join(root, "emulators/pilots", process.argv[3] + ".mjs")] :
+  process.argv[2] === "--social" ? [process.execPath, "--import", join(root, "emulators/mastodon-compat.mjs"), join(root, "emulators/bluesky-compat.mjs")] :
   process.argv[2] === "--examples" ? [process.execPath, "--import", register, join(root, "emulators/traffic.mjs"), "--examples"] :
   !pack && !full && process.argv[2] ? [process.execPath, "--import", register, join(root, "emulators/scenario.mjs"), resolve(process.argv[2])] :
   [process.execPath, join(root, "node_modules/vitest/vitest.mjs"), "run", ...(pack ? ["test/lab.test.vibe"] : []), "--maxWorkers", "1", "--reporter", "verbose"];
@@ -28,7 +34,7 @@ const env = {
   PLAYWRIGHT_BROWSERS_PATH: process.env.PLAYWRIGHT_BROWSERS_PATH || browserCache,
 };
 function run(args) {
-  const result = spawnSync(args[0], args.slice(1), { cwd: join(root, "packages/engine"), env, stdio: pack ? ["ignore", 2, 2] : "inherit" });
+  const result = spawnSync(args[0], args.slice(1), { cwd: pilot ? root : join(root, "packages/engine"), env, stdio: pack ? ["ignore", 2, 2] : "inherit" });
   if (result.error) throw result.error;
   process.exitCode = result.status ?? 1;
   if (pack && result.status === 0) process.stdout.write(readFileSync(join(home, "inspection.html")));

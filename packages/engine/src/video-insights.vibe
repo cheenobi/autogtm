@@ -255,8 +255,8 @@ module impl {
         return { ...scope, op: "import" as const, preview, campaign, channel, proof, added: pending.length, selected };
       });
     }
-    return { videoInsights };
+    return { videoInsights, videoTargets:targets };
   }
 }
 import { init } from impl;
-export const { videoInsights } = init(import.meta.url);
+export const { videoInsights, videoTargets } = init(import.meta.url);

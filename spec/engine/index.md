@@ -1220,6 +1220,48 @@ pure def lawPortableSkillIsIsolated(noInputs: bool, database: bool, liveMode: bo
     (not(database) and not(liveMode) and not(fileOutput) and noInputs)
 ```
 
+### Preview a launch in ChatGPT before creating a workspace
+
+A separate planning connection offers only `gtm_launch_kit`. Accept one
+built-in motion, public name, HTTPS page, offer, audience, markets and goal.
+Reject private record references, file inputs, credentials, contact
+instructions, financial terms and extra fields without quoting them.
+Require watch-compatible locations for hiring and a recognized sector or
+geography for investor discovery. Treat the offer as unverified. Use the normal unarmed kit
+to return a saveable offer, proposed channels, limits, hypothesis and the
+fields still needed for discovery. Release no internal identifiers,
+confirmation key or approval. The owner must review the saved offer in
+`launch-run` before starting a simulation.
+
+Start the local stream without arguments. For HTTP read only one private
+settings file and require the separate planning resource and token scope
+with the same issuer, operator, client and session checks as product tools.
+Never open a workspace, write files, start research, visit the page,
+contact anyone or access product or campaign review tools. Reject a
+database, live mode, output path or review ID.
+
+```quint
+pure def planningTransport(httpMode: bool, inputCount: int, settingsFile: bool, database: bool,
+    liveMode: bool, fileOutput: bool): bool =
+  not(database or liveMode or fileOutput) and
+    (if (httpMode) inputCount == 1 and settingsFile else inputCount == 0 and not(settingsFile))
+
+pure def planningScope(resourcePath: str, reviewMode: bool): str =
+  if (resourcePath == "/mcp/plan" and not(reviewMode)) "autogtm:plan:preview" else ""
+
+pure def planningTool(toolKey: str, publicOffer: bool): bool =
+  toolKey == "gtm_launch_kit" and publicOffer
+
+pure def lawPlanningNeverOpensLedger(httpMode: bool, inputCount: int, settingsFile: bool, liveMode: bool, fileOutput: bool): bool =
+  not(planningTransport(httpMode, inputCount, settingsFile, true, liveMode, fileOutput))
+
+pure def lawPlanningResourceIsSeparate(resourcePath: str, reviewMode: bool): bool =
+  (planningScope(resourcePath, reviewMode) != "") implies (resourcePath == "/mcp/plan" and not(reviewMode))
+
+pure def lawPlanningOnlyPreviews(toolKey: str, publicOffer: bool): bool =
+  planningTool(toolKey, publicOffer) implies (toolKey == "gtm_launch_kit" and publicOffer)
+```
+
 ### A connected assistant gets one narrow view
 
 An assistant request needs an authenticated operator, the configured client
@@ -2051,6 +2093,47 @@ pure def lawRetainHumanMediaCredit(simulated: bool, signal: str): bool =
   evidenceLabel(simulated, "Confirmed", false, true, signal) == "Human attestation"
 ```
 
+### Inspect local provider settings before account setup
+
+An operator can use `connections` without a workspace to check the names of
+missing local settings for Apollo, email and each publishing service. Check
+all supported providers or one named provider. Refuse a product, file,
+input object, output path, database or live mode. Read only the fixed names
+for the requested services. A nonblank value only records presence. For
+an explicit access or publication switch, report a different setting as a
+hold. List extra requirements such as video publication separately so they
+do not hold a text post.
+
+Never return values, token fragments, lengths, fingerprints or account
+identifiers. Make no request, open no ledger and grant no access or release.
+Even a complete set leaves account identity, token validity, scopes,
+ownership, permission and provider approval unverified. Show the human
+check required for each route.
+
+```quint
+pure def connectionSelection(provider: str, selected: bool, extra: bool, database: bool, liveMode: bool, fileOutput: bool): bool =
+  not(extra or database or liveMode or fileOutput) and
+  (if (selected) provider == "email" or provider == "apollo" or serviceChannel(provider) else provider == "")
+
+pure def connectionSetting(present: bool, expected: bool): str =
+  if (not(present)) "missing" else if (not(expected)) "check-setting" else "present"
+
+pure def connectionAssessment(missing: bool, different: bool): str =
+  if (missing) "missing" else if (different) "held" else "unverified"
+
+pure def lawLocalSettingsNeverOpenWorkspace(provider: str, selected: bool, extra: bool, database: bool, liveMode: bool, fileOutput: bool): bool =
+  connectionSelection(provider, selected, extra, database, liveMode, fileOutput) implies
+    (not(extra or database or liveMode or fileOutput) and
+      (not(selected) or provider == "email" or provider == "apollo" or serviceChannel(provider)))
+
+pure def lawLocalSettingsNeverVerifyAccess(missing: bool, different: bool): bool =
+  (connectionAssessment(missing, different) == "unverified") == not(missing or different) and
+  connectionAssessment(missing, different) != "verified"
+
+pure def lawLocalSettingsReportPresenceOnly(present: bool, expected: bool): bool =
+  (connectionSetting(present, expected) == "present") == (present and expected)
+```
+
 ### Review a reserved packet in a private browser
 
 A private browser review opens only for the exact, supervised reservation
@@ -2753,6 +2836,72 @@ pure def lawCompleteLandingTotal(slots: int, known: int, floorCount: int, ceilin
 pure def lawLandingRateRequiresEvidence(coverage: str, minimum: int, sessions: int, marked: int): bool =
   (coverage != "complete" or minimum < 1 or sessions < minimum or marked < 0 or marked > sessions)
     implies (landingRate(coverage, minimum, sessions, marked) == -1)
+```
+
+### Review owner-declared video placements against independent outcomes
+
+In a private snapshot match 1 to 25 distinct positions in one current
+landing review to distinct confirmed, unpaid public video posts. Require
+the same product, revision, campaign and channel, a provider receipt
+bound to one owned publication, current approval and verification before
+the first reported local day. Refuse archived copies, changes awaiting
+resolution and confirmed edits. Reject conflicting recorded uses of a
+selected tag. A link in reviewed copy cannot verify a live destination.
+
+First return a preview with the positions, packet, receipt and asset
+digests and the landing review commitment. Only show the association
+after the owner checks that exact selection with separate evidence of
+exclusive, unchanged manual placement throughout the reporting period.
+Bind the selection, calendar, reviewed outcomes and file to the preview.
+Reject evidence that repeats the plan, landing report, file, preview,
+asset, packet, receipt, publication, creator export or outcome review
+references, including those for an unselected publication.
+The attestation is a private declaration. Never infer it from a shared
+page, social profile, matching channel, view count or timing.
+
+Keep entry sessions and recorded outcomes separate. Preserve incomplete
+coverage and all unassigned entries. Count only reviewed product signups,
+activations, CRM meetings and billing sales on the selected actions dated
+within the same property days. A CRM event does not establish qualification.
+Deduct all recorded refunds of those sales through the snapshot, flag
+manual refunds and leave revenue unknown without a recorded sale. Credit
+a first paying subject only on its earliest reviewed sale with a remaining
+balance in the product. Decide this before filtering by date or selection.
+Withhold that credit for anonymous sales or simultaneous first purchases
+on different actions. No report establishes a link to a person, complete
+external coverage, causal lift or permission to act. Do not publish,
+spend, read a service or change the ledger.
+
+```quint
+pure def placementSelection(n: int, positions: int, posts: int, publications: int): bool =
+  n >= 1 and n <= 25 and positions == n and posts == n and publications == n
+
+pure def placementCopy(exact: bool, approved: bool, changed: bool, conflict: bool, verifiedDay: int, starts: int): bool =
+  exact and approved and not(changed or conflict) and verifiedDay < starts
+
+pure def placementOwner(exact: bool, separate: bool, exclusive: bool, unchanged: bool): bool =
+  exact and separate and exclusive and unchanged
+
+pure def placementFirstPayer(identified: bool, remaining: int, earliest: bool, ambiguous: bool): bool =
+  identified and remaining > 0 and earliest and not(ambiguous)
+
+pure def lawDistinctPlacementEvidence(n: int, positions: int, posts: int, publications: int): bool =
+  placementSelection(n, positions, posts, publications) implies
+    (n >= 1 and n <= 25 and n == positions and n == posts and n == publications)
+
+pure def lawPlacementNeedsFullDays(exact: bool, approved: bool, changed: bool, conflict: bool, verifiedDay: int, starts: int): bool =
+  placementCopy(exact, approved, changed, conflict, verifiedDay, starts) implies
+    (exact and approved and not(changed or conflict) and verifiedDay < starts)
+
+pure def lawNoSharedPlacement(exact: bool, separate: bool, unchanged: bool): bool =
+  not(placementOwner(exact, separate, false, unchanged))
+
+pure def lawIndependentPlacementEvidence(exact: bool, exclusive: bool, unchanged: bool): bool =
+  not(placementOwner(exact, false, exclusive, unchanged))
+
+pure def lawNoAnonymousOrRefundedPayer(identified: bool, remaining: int, earliest: bool, ambiguous: bool): bool =
+  (not(identified) or remaining <= 0 or ambiguous or not(earliest)) implies
+    not(placementFirstPayer(identified, remaining, earliest, ambiguous))
 ```
 
 ### Review an ordered first-party funnel before testing a change
@@ -3706,6 +3855,58 @@ pure def lawApolloImportIsAtomic(count: int, eligible: int, operating: bool,
       operating and mapped and distinct and exact and reviewed)
 ```
 
+### Honor employer-site suppression on Apollo outreach
+
+For an imported Apollo contact, check the exact recorded employer page
+and both forms of the employer's home page at draft preparation,
+approval and release. If the site was explicitly suppressed or excluded,
+hold that outreach. Treat the same homepage with or without www and a
+trailing slash as one site. Apply a workspace site stop to an exact
+copy of the imported Apollo ID or verified work email across products,
+including mail addresses stored under another channel such as sales.
+Never disclose the other product. Keep brief exclusions local.
+
+A personal stop remains on the person's linked routes. A website on
+that same record cannot turn a personal stop into a company-wide stop.
+A shared employer page on an Apollo record serves as employer evidence. It does
+not identify the individual. Keep individual routes linked and honor direct
+website stops across equivalent addresses. Never downgrade an existing site stop.
+Retain a hold for an older site record with no origin. Keep the person's
+opt-out and inbound reconciliation available. Unrelated contacts retain
+their own rules.
+
+```quint
+pure def employerStopIsPersonal(existsAlready: bool, personal: bool, directSite: bool): bool =
+  not(directSite) and (not(existsAlready) or personal)
+
+pure def employerReference(apollo: bool, workplace: bool, employerPage: bool): bool =
+  apollo and workplace and employerPage
+
+pure def lawEmployerReferenceRequiresWorkIdentity(apollo: bool, workplace: bool, employerPage: bool): bool =
+  employerReference(apollo, workplace, employerPage) implies (apollo and workplace and employerPage)
+
+pure def apolloAliasHeld(samePerson: bool, sameAddress: bool, siteStopped: bool): bool =
+  (samePerson or sameAddress) and siteStopped
+
+pure def lawEmployerSiteStopPersists(directSite: bool): bool =
+  not(employerStopIsPersonal(true, false, directSite))
+
+pure def lawPersonalStopNeverExpandsToEmployer(existsAlready: bool): bool =
+  employerStopIsPersonal(existsAlready, true, false) and not(employerStopIsPersonal(existsAlready, true, true))
+
+pure def lawApolloAliasNeedsExactMatch(siteStopped: bool): bool =
+  not(apolloAliasHeld(false, false, siteStopped)) and apolloAliasHeld(false, true, true) and apolloAliasHeld(true, false, true)
+
+pure def apolloOutreachSite(imported: bool, missing: bool, restricted: bool): bool =
+  not(imported) or (not(missing) and not(restricted))
+
+pure def lawNoSuppressedApolloSite(missing: bool): bool =
+  not(apolloOutreachSite(true, missing, true))
+
+pure def lawApolloSiteIndependentWithoutImport(missing: bool, restricted: bool): bool =
+  apolloOutreachSite(false, missing, restricted)
+```
+
 ### Select imported buyers for one reviewed shortlist employer
 
 Review one current product or GPU employer binding, its committed Apollo
@@ -3749,6 +3950,116 @@ pure def lawNoPartialBuyerSelection(total: int, uniquePeople: int, matched: int,
 
 pure def lawPilotBuyerNeedsAllReviews(fit: bool, permission: bool, qualified: bool): bool =
   (shortlistBuyerStep(fit, permission, qualified) == "pilot-review") implies (fit and permission and qualified)
+```
+
+### Review progress across shortlisted employers
+
+In one private read, resume a product or GPU sales queue from one saved
+shortlist, committed Apollo import, campaign and route. Require an
+owner-only review file. Choose one to ten distinct employer positions and
+one to 25 distinct people in total, at least one per position. Reject
+duplicate people even across employers. Recheck each employer and all its
+buyers together under the single-employer selection rule. For a held group
+show only its position and hold. Preserve group and buyer order. Show only
+opaque local contact IDs, review steps and command names for valid groups.
+Never include addresses, names, source text, action IDs or receipt details.
+
+Check the exact product, buyer, destination, route and campaign before
+showing progress. Always direct the owner to the agenda for outstanding
+receipts, restrictions and replies, even for held groups. Prioritize
+reconciling an exact outstanding attempt. Surface ambiguous or bounced
+evidence for review. Open or delivered work for that buyer or a linked address,
+including silent delivery under another route or campaign, can only lead
+to an opaque agenda check. Disregard erased records. Never credit another
+product, campaign or address with a delivery or response.
+
+Review an existing draft or approval before preparing anything else.
+Flag lapsed buyer checks on pending work or an unanswered response.
+A pending message tied to a replaced fit review needs evidence review
+even when the new fit review is positive. Count
+only receipt-backed confirmations and matched human replies along the
+same thread, checking each parent and account. Distinguish an unanswered
+response from an answered conversation and from confirmation alone.
+Cancellation requires history review. Only a buyer without such work can
+return to fit, permission, qualification or pilot review. This view never
+spends credits, grants permission, creates work, sends or retries a message.
+
+```quint
+pure def buyerQueueScope(groups: int, positions: int, runs: int, people: int, distinctPeople: int): bool =
+  groups >= 1 and groups <= 10 and positions == groups and runs == 1 and
+    people >= groups and people <= 25 and distinctPeople == people
+
+pure def buyerQueueConflict(related: bool, exact: bool, erased: bool, cancelled: bool, sameCampaign: bool): bool =
+  related and not(exact or erased) and (sameCampaign or not(cancelled))
+
+pure def buyerQueueEvidence(sent: int, verified: int, complete: bool, disputed: bool,
+  reported: int, credited: int): bool =
+  sent == verified and complete and not(disputed) and reported == credited
+
+pure def buyerQueueStaleFit(message: bool, pending: bool, matches: bool): bool =
+  message and pending and not(matches)
+
+pure def lawBuyerQueueHoldReplacedFit(message: bool, pending: bool): bool =
+  (buyerQueueStaleFit(message, pending, false) == (message and pending)) and
+    not(buyerQueueStaleFit(message, pending, true))
+
+pure def buyerQueueProgress(unresolved: bool, held: bool, conflict: bool, draft: bool, approved: bool,
+  confirmed: bool, human: bool, unanswered: bool, cancelled: bool, gate: str): str =
+  if (unresolved) "receipt-review"
+  else if (held) "evidence-review"
+  else if (conflict or (draft and approved)) "agenda-review"
+  else if ((draft or approved or unanswered) and gate != "pilot-review") "evidence-review"
+  else if (draft) "draft-review"
+  else if (approved) "approval-review"
+  else if (confirmed and human and unanswered) "response-review"
+  else if (confirmed and human) "conversation-history"
+  else if (confirmed) "confirmed"
+  else if (cancelled) "cancellation-review"
+  else gate
+
+pure def buyerQueueCommand(gate: str): str =
+  if (gate == "fit-review" or gate == "permission-review") "contact-review"
+  else if (gate == "qualification-review") "opportunity-preview"
+  else if (gate == "pilot-review") "launch-run"
+  else if (gate == "confirmed" or gate == "conversation-history" or gate == "cancellation-review") "status"
+  else "agenda"
+
+pure def lawBuyerQueueBoundaries(groups: int, positions: int, runs: int, people: int, distinctPeople: int): bool =
+  buyerQueueScope(groups, positions, runs, people, distinctPeople) implies
+    (groups > 0 and groups <= 10 and positions == groups and runs == 1 and
+      people >= groups and people <= 25 and distinctPeople == people)
+
+pure def lawBuyerQueueValidRange(groups: int, people: int): bool =
+  (groups >= 1 and groups <= 10 and people >= groups and people <= 25)
+    implies buyerQueueScope(groups, groups, 1, people, people)
+
+pure def lawBuyerQueueAliasHeld(sameCampaign: bool): bool =
+  buyerQueueConflict(true, false, false, false, sameCampaign) and
+    not(buyerQueueConflict(true, false, true, false, sameCampaign))
+
+pure def lawBuyerQueueCompleteThread(sent: int, verified: int, complete: bool, disputed: bool,
+  reported: int, credited: int): bool =
+  buyerQueueEvidence(sent, verified, complete, disputed, reported, credited) implies
+    (sent == verified and complete and not(disputed) and reported == credited)
+
+pure def lawBuyerQueueReceiptFirst(held: bool, conflict: bool, draft: bool, approved: bool,
+  confirmed: bool, human: bool, unanswered: bool, cancelled: bool): bool =
+  buyerQueueProgress(true, held, conflict, draft, approved, confirmed, human, unanswered, cancelled, "pilot-review") == "receipt-review"
+
+pure def lawBuyerQueueCheckEvidenceFirst(conflict: bool, approved: bool, unanswered: bool): bool =
+  buyerQueueProgress(false, true, conflict, false, approved, true, true, unanswered, false, "pilot-review") == "evidence-review"
+
+pure def lawBuyerQueueReviewExpiredPermission(approved: bool): bool =
+  buyerQueueProgress(false, false, false, not(approved), approved, false, false, false, false, "permission-review") == "evidence-review"
+
+pure def lawBuyerQueueUnansweredNeedsConfirmedHuman(confirmed: bool, human: bool, unanswered: bool): bool =
+  (buyerQueueProgress(false, false, false, false, false, confirmed, human, unanswered, false, "pilot-review") == "response-review")
+    implies (confirmed and human and unanswered)
+
+pure def lawBuyerQueueNoRepeatPilot(unresolved: bool, held: bool, conflict: bool, draft: bool, approved: bool,
+  confirmed: bool, cancelled: bool): bool =
+  (buyerQueueCommand(buyerQueueProgress(unresolved, held, conflict, draft, approved, confirmed, false, false, cancelled, "pilot-review")) == "launch-run")
+    implies not(unresolved or held or conflict or draft or approved or confirmed or cancelled)
 ```
 
 ## Story: Qualify a deal
