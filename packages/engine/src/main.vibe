@@ -22,7 +22,8 @@ module impl {
   import { roster } from "./roster.vibe";
   import { runDue, schedule } from "./schedule.vibe";
   import { socialExamples } from "./social.vibe";
-  import { channelBrief, channels } from "./strategy.vibe";
+  import { channelBrief, channels, operatorSkill } from "./strategy.vibe";
+  import { portableSkill } from "../gen/engine.ts";
   import { validateTarget } from "./targets.vibe";
   import { beforeApplicationDeadline, importJobs, inspectOpportunity, motionExamples, testTarget } from "./vertical.vibe";
   import { visibility } from "./visibility.vibe";
@@ -34,6 +35,7 @@ module impl {
     "Try pnpm gtm demo for a complete loopback launch and a dashboard.",
     "Rehearse a conversation offline with pnpm qa:offline examples/launch/qa-conversation.json",
     "Without a product ID",
+    "  agent-skill   Print the portable AutoGTM operator skill for Codex or Claude",
     "  create @examples/launch/product.json   channels [CHANNEL]   interfaces [CHANNEL]   plays motion   policy-examples   policy JSON",
     "  create @launch.json [@target.json]   target-test @examples/targets/contribution.json [@cases.json]",
     "  plays @target.json   qualify @details.json @target.json",
@@ -57,9 +59,12 @@ module impl {
     "  agent-usage PRODUCT [JSON]",
     "  cycle PRODUCT JSON   prospect-import PRODUCT @examples/launch/prospect-import.json",
     "  company-scout PRODUCT @examples/launch/company-scout.json",
+    "  market-run PRODUCT @examples/launch/market-discovery.json    prepare a browser search and review results",
     "  market-run PRODUCT @examples/launch/market-run.json    save or review a directory selection",
     "  event-watch field-notes @examples/launch/event-watch.json   Review a saved calendar in simulation",
+    "  growth PRODUCT [JSON] [--out report.html]   inspect or save aggregate checkpoints",
     "  inquiry PRODUCT [@private.json]   first-party response queue or one owner review",
+    "  coverage PRODUCT [@review.json]   distinguish original stories, syndication, paid and owned coverage",
     "  organization-routes PRODUCT @examples/launch/organization-routes.json",
     "  role-review PRODUCT @examples/motions/role-review.json   pipeline PRODUCT [JSON]",
     "  meeting-review PRODUCT [@private.json]   summarize or review one appointment",
@@ -70,6 +75,7 @@ module impl {
     "  video-brief PRODUCT @examples/video/brief.json",
     "  page-reel-status PRODUCT JSON   page-reel-attest PRODUCT JSON",
     "  video-insights PRODUCT [JSON]",
+    "  rights-audit PRODUCT   Check each published copy for withdrawn creative approval",
     "  release-plan PRODUCT @examples/video/release.json   track-posts PRODUCT JSON",
     '  portfolio [{"products":["field-notes"]}] [--out workspace.html]',
     "  agenda PRODUCT   outcomes PRODUCT   job-watch PRODUCT @examples/motions/watch.json   experiment PRODUCT   review-handoff PRODUCT JSON",
@@ -194,6 +200,41 @@ module impl {
         try { return inquiry(workspace, productId, value); }
         finally { workspace.close(); }
       }
+      // spec/engine/index.md, "Review distinct editorial coverage and republication"
+      case "coverage": {
+        const path = db ?? (live ? ".autogtm/live.sqlite" : ".autogtm/simulation.sqlite");
+        requireThat(existsSync(path) && out === undefined && (second === undefined || second.startsWith("@") && second.length > 1),
+          "Use coverage PRODUCT with an existing workspace, optional @review.json and no --out");
+        const productId = parse(id, first);
+        const { inquiryInput: privateReview } = await import("./inquiries.vibe");
+        const { coverage } = await import("./coverage.vibe");
+        let value: unknown;
+        try { value = second === undefined ? undefined : privateReview(second.slice(1)); }
+        catch { throw new Error("Use an owner-only UTF-8 coverage file of at most 16 KiB"); }
+        const workspace = new Workspace(path, !live);
+        try { return coverage(workspace, productId, value); }
+        finally { workspace.close(); }
+      }
+      // spec/engine/index.md, "Story: Measure acquisition"
+      // spec/engine/index.md, "Compare growth checkpoints within one product brief"
+      case "growth": {
+        const path = db ?? (live ? ".autogtm/live.sqlite" : ".autogtm/simulation.sqlite");
+        requireThat(existsSync(path), "Use growth with an existing workspace");
+        const { growth } = await import("./growth.vibe");
+        const workspace = new Workspace(path, !live);
+        try {
+          const result = growth(workspace, parse(id, first), second === undefined ? undefined : json(second), out !== undefined);
+          if (out === undefined || result.op !== "report") return result;
+          const { renderGrowth } = await import("./growth-report.vibe");
+          return { ...result, ...save(output(out, ".html"), renderGrowth(result)) };
+        } finally { workspace.close(); }
+      }
+      // spec/engine/index.md, "Story: Coordinate parallel agents"
+      // spec/engine/index.md, "Export a portable operator skill without opening a workspace"
+      case "agent-skill":
+        requireThat(portableSkill(positionals.length === 1, db !== undefined, !!live, out !== undefined),
+          "Use agent-skill alone without a workspace or output path");
+        return operatorSkill();
       case "policy-examples": return policyExamples;
       case "policy": return evaluatePolicy(json(first));
       // spec/engine/index.md, "Honor prior opt-outs before importing contacts"
@@ -290,6 +331,9 @@ module impl {
     if (command === "mail-list") requireThat(existsSync(file) && out === undefined &&
       (second === "-" || second?.startsWith("@") && second.length > 1),
     "Use mail-list PRODUCT @private.json or stdin with an existing workspace and no --out");
+    // spec/engine/index.md, "Audit current creative approval for each published copy"
+    if (command === "rights-audit") requireThat(existsSync(file) && out === undefined && second === undefined,
+      "Use rights-audit PRODUCT on an existing workspace without extra inputs or --out");
     if (command === "portfolio") requireThat(existsSync(file) && second === undefined, "Use portfolio with an existing workspace and one optional selection");
     // spec/engine/index.md, "Compare acquisition targets against paid results"
     if (command === "economics") requireThat(existsSync(file) && out === undefined && second?.startsWith("@") && second.length > 1,
@@ -323,8 +367,9 @@ module impl {
   async function directoryCommand(w: Workspace, key: string, command: string, value: unknown) {
     // spec/engine/index.md, "Resume a reviewed market shortlist without making requests"
     if (command === "market-run") {
-      const { marketRun } = await import("./market-run.vibe");
-      return await marketRun(w, key, value);
+      // spec/engine/index.md, "Start a market run with reviewed browser results"
+      const { marketCommand } = await import("./market-run.vibe");
+      return await marketCommand(w, key, value);
     }
     const { companyScout } = await import("./company-scout.vibe");
     return await companyScout(w, key, value);
@@ -482,6 +527,11 @@ module impl {
           requireThat(process.stdin.isTTY && process.stderr.isTTY, "Open supervised review from a local terminal");
           const { reviewHandoff } = await import("./handoff.vibe");
           return await reviewHandoff(w,key,value);
+        }
+        // spec/engine/index.md, "Audit current creative approval for each published copy"
+        case "rights-audit": {
+          const { rightsAudit } = await import("./rights-audit.vibe");
+          return rightsAudit(w, key);
         }
         case "video-report": {
           const {creativeReport} = await import("./creative-report.vibe");

@@ -14,7 +14,7 @@
         "packages/engine/src/apollo.vibe"
       ],
       "status": "unverified",
-      "contractHash": "afe5dac0bb74f11259244efe20a07b07e98bb7caf607bd5e3d17654cec7d9470",
+      "contractHash": "72574b08da9efec2698cc2ffd301a868a8409cc0992f96c3c3ac6f83f3066f6c",
       "notes": "Professional search and selection by ID with redacted results, enrichment credit receipts and uncertain delivery.",
       "startCommand": "node emulators/service.mjs apollo",
       "port": 47834,
@@ -34,8 +34,8 @@
         "packages/engine/src/vertical.vibe"
       ],
       "status": "verified",
-      "contractHash": "bee6c3a375c68f5feb5ff9684bcba79d2563d9bf007162556cc133a6f9d960d9",
-      "verifiedAt": "2026-12-15T01:33:09.288Z",
+      "contractHash": "b82779b7ceeb9891338bae202e23a954c2ecb971ca1ed9d55c7d8ea7e159edee",
+      "verifiedAt": "2026-12-15T01:36:38.894Z",
       "verifiedEndpoints": [
         "GET /posting-api/job-board/example"
       ],
@@ -56,7 +56,7 @@
         "packages/engine/src/vertical.vibe"
       ],
       "status": "unverified",
-      "contractHash": "bee6c3a375c68f5feb5ff9684bcba79d2563d9bf007162556cc133a6f9d960d9",
+      "contractHash": "b82779b7ceeb9891338bae202e23a954c2ecb971ca1ed9d55c7d8ea7e159edee",
       "notes": "Public job board feeds for the example board. Use paged for multiple Lever pages. No submissions.",
       "startCommand": "node emulators/service.mjs boards",
       "port": 47836,
@@ -89,7 +89,7 @@
         "packages/engine/src/social.vibe"
       ],
       "status": "unverified",
-      "contractHash": "9d572508ed85afb2ffa3b9acb6361179a4c2ca6b79262b3b824eba55744a8ba5",
+      "contractHash": "5ca4b79b358df9179bcb2ca90f598f3ddd87b5eecf5929046587679643e0adf3",
       "notes": "Rehearse bluesky via marketing at /action/{channel}/{kind}. Use social for API simulations."
     },
     {
@@ -106,7 +106,7 @@
         "packages/engine/src/browser.vibe"
       ],
       "status": "unverified",
-      "contractHash": "eb03c0bdf3c031f8a9617477c421784b1b87aa398ee4a814df34a443bcc767a2",
+      "contractHash": "54dc2e7e9ca4e77970088b5501c2d7f501e8bb4d94cfaf561e314d995b6bf149",
       "notes": "Rehearse video via marketing at /action/{channel}/{kind}."
     },
     {
@@ -123,7 +123,7 @@
         "packages/engine/src/browser.vibe"
       ],
       "status": "unverified",
-      "contractHash": "eb03c0bdf3c031f8a9617477c421784b1b87aa398ee4a814df34a443bcc767a2",
+      "contractHash": "54dc2e7e9ca4e77970088b5501c2d7f501e8bb4d94cfaf561e314d995b6bf149",
       "notes": "Rehearse aeo, chatgpt, image via marketing at /action/{channel}/{kind}."
     },
     {
@@ -145,7 +145,7 @@
         "packages/engine/src/inbound.vibe"
       ],
       "status": "unverified",
-      "contractHash": "a84d425db49e1743a591bb36dc9cc849a4c9ddfeae77bfea203ca1d72a17c508",
+      "contractHash": "658d466c53d7d8823deec2e3e41104b2f7cfd6e3be364e178e31517d8a2551fc",
       "notes": "Instagram and YouTube comment rehearsal. POST /__control/seed with the channel and receipt for a question and STOP. Limit 100 posts per channel.",
       "startCommand": "node emulators/service.mjs community",
       "port": 47837,
@@ -165,7 +165,7 @@
         "packages/engine/src/browser.vibe"
       ],
       "status": "unverified",
-      "contractHash": "eb03c0bdf3c031f8a9617477c421784b1b87aa398ee4a814df34a443bcc767a2",
+      "contractHash": "54dc2e7e9ca4e77970088b5501c2d7f501e8bb4d94cfaf561e314d995b6bf149",
       "notes": "Rehearse craigslist via marketing at /action/{channel}/{kind}."
     },
     {
@@ -182,7 +182,7 @@
         "packages/engine/src/browser.vibe"
       ],
       "status": "unverified",
-      "contractHash": "eb03c0bdf3c031f8a9617477c421784b1b87aa398ee4a814df34a443bcc767a2",
+      "contractHash": "54dc2e7e9ca4e77970088b5501c2d7f501e8bb4d94cfaf561e314d995b6bf149",
       "notes": "Rehearse discord via marketing at /action/{channel}/{kind}."
     },
     {
@@ -199,7 +199,7 @@
         "packages/engine/src/browser.vibe"
       ],
       "status": "unverified",
-      "contractHash": "eb03c0bdf3c031f8a9617477c421784b1b87aa398ee4a814df34a443bcc767a2",
+      "contractHash": "54dc2e7e9ca4e77970088b5501c2d7f501e8bb4d94cfaf561e314d995b6bf149",
       "notes": "Rehearse events via marketing at /action/{channel}/{kind}."
     },
     {
@@ -240,7 +240,7 @@
         "packages/engine/src/inbound.vibe"
       ],
       "status": "unverified",
-      "contractHash": "69b9d2a2ee10cc3a812613dc7e764a077b48f30cf8478c154bbaa55b6adfba7f",
+      "contractHash": "c9a5302671c9ad8ce52891f4f43339717ac0d3fec87802f2ab01721bc131299e",
       "notes": "Rehearse facebook, meta-ads via marketing at /action/{channel}/{kind}. Use social for API simulations. Use community for Instagram and YouTube comments. Use page-reels for Page video uploads."
     },
     {
@@ -257,7 +257,7 @@
         "packages/engine/src/browser.vibe"
       ],
       "status": "unverified",
-      "contractHash": "eb03c0bdf3c031f8a9617477c421784b1b87aa398ee4a814df34a443bcc767a2",
+      "contractHash": "54dc2e7e9ca4e77970088b5501c2d7f501e8bb4d94cfaf561e314d995b6bf149",
       "notes": "Rehearse github via marketing at /action/{channel}/{kind}."
     },
     {
@@ -298,7 +298,7 @@
         "packages/engine/src/mail.vibe"
       ],
       "status": "unverified",
-      "contractHash": "29df1ced54e7b8b0379c4cfbd8d2536d1d382617e3e2cf3181fd9d06476b5eee",
+      "contractHash": "84e9c372581bc3c5a2b49847b7f441e7aaa655f9f7a42c6deb2641d4cf9d13c6",
       "notes": "Rehearse email, sms, podcast, press, partners, referral, creators, vc, sales, seo, google-ads, research via marketing at /action/{channel}/{kind}. Use social for API simulations. Use community for Instagram and YouTube comments. Use mail for Gmail draft and thread rehearsal."
     },
     {
@@ -315,8 +315,8 @@
         "packages/engine/src/vertical.vibe"
       ],
       "status": "verified",
-      "contractHash": "bee6c3a375c68f5feb5ff9684bcba79d2563d9bf007162556cc133a6f9d960d9",
-      "verifiedAt": "2026-12-15T01:33:08.495Z",
+      "contractHash": "b82779b7ceeb9891338bae202e23a954c2ecb971ca1ed9d55c7d8ea7e159edee",
+      "verifiedAt": "2026-12-15T01:36:37.580Z",
       "verifiedEndpoints": [
         "GET /v1/boards/open/jobs"
       ],
@@ -337,7 +337,7 @@
         "packages/engine/src/browser.vibe"
       ],
       "status": "unverified",
-      "contractHash": "eb03c0bdf3c031f8a9617477c421784b1b87aa398ee4a814df34a443bcc767a2",
+      "contractHash": "54dc2e7e9ca4e77970088b5501c2d7f501e8bb4d94cfaf561e314d995b6bf149",
       "notes": "Rehearse crm via marketing at /action/{channel}/{kind}."
     },
     {
@@ -373,7 +373,7 @@
         "packages/engine/src/inbound.vibe"
       ],
       "status": "unverified",
-      "contractHash": "cbda654be3a93964c9561b81ac758149cb0a31fad57892a037dac069fac93eb6",
+      "contractHash": "02bbe85d1a5398a99b2e1853c0eaffcc69e72700bbda06d431bea6bb98b5b3b1",
       "notes": "Rehearse instagram via marketing at /action/{channel}/{kind}. Use social for API simulations. Use community for Instagram and YouTube comments."
     },
     {
@@ -390,7 +390,7 @@
         "packages/engine/src/browser.vibe"
       ],
       "status": "unverified",
-      "contractHash": "eb03c0bdf3c031f8a9617477c421784b1b87aa398ee4a814df34a443bcc767a2",
+      "contractHash": "54dc2e7e9ca4e77970088b5501c2d7f501e8bb4d94cfaf561e314d995b6bf149",
       "notes": "Rehearse mastodon via marketing at /action/{channel}/{kind}."
     },
     {
@@ -478,7 +478,7 @@
         "examples/launch/apollo.json"
       ],
       "status": "unverified",
-      "contractHash": "f118629675e042b7f39448f6709a5a42b79e23964c95993705917196368d422a",
+      "contractHash": "3ea246fae8a5d4ee596528c2abb93d58d04ff789c0954674f38e3ce757fcc258",
       "notes": "Synthetic browser journeys and in-process local services. No provider credentials. Local fixtures cannot establish current upstream parity.",
       "startCommand": "node emulators/service.mjs lab",
       "port": 47850,
@@ -498,8 +498,8 @@
         "packages/engine/src/vertical.vibe"
       ],
       "status": "verified",
-      "contractHash": "bee6c3a375c68f5feb5ff9684bcba79d2563d9bf007162556cc133a6f9d960d9",
-      "verifiedAt": "2026-12-15T01:33:08.888Z",
+      "contractHash": "b82779b7ceeb9891338bae202e23a954c2ecb971ca1ed9d55c7d8ea7e159edee",
+      "verifiedAt": "2026-12-15T01:36:38.212Z",
       "verifiedEndpoints": [
         "GET /v0/postings/example"
       ],
@@ -523,7 +523,7 @@
         "packages/engine/src/browser.vibe"
       ],
       "status": "unverified",
-      "contractHash": "3582f16158a560876ab822510aeec0a7ddf4a586ca13b51148ac44ace4a99421",
+      "contractHash": "019c55dffe88ec3e03839587591396fcfa4a52a70fe10f807098aef8ba285e90",
       "notes": "Rehearse linkedin, linkedin-ads via marketing at /action/{channel}/{kind}. Use professional for a local member-initiated text share."
     },
     {
@@ -543,7 +543,7 @@
         "packages/engine/src/inbound.vibe"
       ],
       "status": "unverified",
-      "contractHash": "a6c72ebf4d9edafc611dd8940663e5765ab2600f4edb72fbe8ab27e034c4a4b0",
+      "contractHash": "b090f36425003be2b90350671c647ca90717ed0d12969a1f6a2b6e735220e000",
       "notes": "Gmail profile, draft and thread rehearsal for studio@field-notes.example. Draft access alone cannot submit. A separate rehearsal capability enables synthetic Sent receipts.",
       "startCommand": "node emulators/service.mjs mail",
       "port": 47838,
@@ -563,7 +563,7 @@
         "packages/engine/src/browser.vibe"
       ],
       "status": "unverified",
-      "contractHash": "eb03c0bdf3c031f8a9617477c421784b1b87aa398ee4a814df34a443bcc767a2",
+      "contractHash": "54dc2e7e9ca4e77970088b5501c2d7f501e8bb4d94cfaf561e314d995b6bf149",
       "notes": "Shared browser workflows with isolated accounts and synthetic replies. Use fictional data. Live provider compatibility remains unverified.",
       "startCommand": "node emulators/service.mjs marketing",
       "port": 47833,
@@ -593,7 +593,7 @@
         "packages/engine/src/social.vibe"
       ],
       "status": "unverified",
-      "contractHash": "dd20dc2b8021c1200c0cfec7caa0279ac4f0427777fb9913dee82aa1a84f148b",
+      "contractHash": "bfba0c02dd7154404335ac4cb75d711c668a4205b51bb5b5b3cfbd5e540e368b",
       "notes": "Use social for API simulations."
     },
     {
@@ -610,7 +610,7 @@
         "packages/engine/src/browser.vibe"
       ],
       "status": "unverified",
-      "contractHash": "eb03c0bdf3c031f8a9617477c421784b1b87aa398ee4a814df34a443bcc767a2",
+      "contractHash": "54dc2e7e9ca4e77970088b5501c2d7f501e8bb4d94cfaf561e314d995b6bf149",
       "notes": "Rehearse community via marketing at /action/{channel}/{kind}."
     },
     {
@@ -631,7 +631,7 @@
         "packages/engine/src/social-flight.vibe"
       ],
       "status": "unverified",
-      "contractHash": "61a4c873a627bfed9de8a8cbe9b6235d743a200f8b819510e0de44d33dd9a86f",
+      "contractHash": "e065d4c5cb3b3da2c92371e629aadbb041c1938d655bc250b0748a8a46abccdd",
       "notes": "Original Facebook Page Reel approvals, upload phases, publication evidence and lifetime starts. Use Page 102.",
       "startCommand": "node emulators/service.mjs page-reels",
       "port": 47843,
@@ -654,7 +654,7 @@
         "packages/engine/src/browser.vibe"
       ],
       "status": "unverified",
-      "contractHash": "3b330e449de0107c7b8224cabe84bf16054bdf28087bb7c1b83af3e451cc22c7",
+      "contractHash": "fd074aedc9c1ad951826719043982e44f3feea4d710c096704c62298a0837071",
       "notes": "Original image Pin to a public owned board or a supervised browser rehearsal.",
       "startCommand": "node emulators/service.mjs pinterest",
       "port": 47842,
@@ -674,7 +674,7 @@
         "packages/engine/src/browser.vibe"
       ],
       "status": "unverified",
-      "contractHash": "eb03c0bdf3c031f8a9617477c421784b1b87aa398ee4a814df34a443bcc767a2",
+      "contractHash": "54dc2e7e9ca4e77970088b5501c2d7f501e8bb4d94cfaf561e314d995b6bf149",
       "notes": "Rehearse newswire via marketing at /action/{channel}/{kind}."
     },
     {
@@ -691,7 +691,7 @@
         "packages/engine/src/browser.vibe"
       ],
       "status": "unverified",
-      "contractHash": "eb03c0bdf3c031f8a9617477c421784b1b87aa398ee4a814df34a443bcc767a2",
+      "contractHash": "54dc2e7e9ca4e77970088b5501c2d7f501e8bb4d94cfaf561e314d995b6bf149",
       "notes": "Rehearse producthunt, directory via marketing at /action/{channel}/{kind}."
     },
     {
@@ -708,7 +708,7 @@
         "packages/engine/src/social-network.vibe"
       ],
       "status": "unverified",
-      "contractHash": "e03cd459a8160968043f77f3698d65614decb6a1519373bd8e980c0ef2bf71e3",
+      "contractHash": "ad86c9ecdc26b2db97873a953259c2f1ab2363c991d239e7d709daa7c8630fbe",
       "notes": "Text review, immediate member sharing and confirmation against synthetic fixture data.",
       "startCommand": "node emulators/service.mjs professional",
       "port": 47840,
@@ -728,7 +728,7 @@
         "packages/engine/src/browser.vibe"
       ],
       "status": "unverified",
-      "contractHash": "eb03c0bdf3c031f8a9617477c421784b1b87aa398ee4a814df34a443bcc767a2",
+      "contractHash": "54dc2e7e9ca4e77970088b5501c2d7f501e8bb4d94cfaf561e314d995b6bf149",
       "notes": "Rehearse reddit via marketing at /action/{channel}/{kind}."
     },
     {
@@ -745,7 +745,7 @@
         "packages/engine/src/browser.vibe"
       ],
       "status": "unverified",
-      "contractHash": "eb03c0bdf3c031f8a9617477c421784b1b87aa398ee4a814df34a443bcc767a2",
+      "contractHash": "54dc2e7e9ca4e77970088b5501c2d7f501e8bb4d94cfaf561e314d995b6bf149",
       "notes": "Rehearse slack via marketing at /action/{channel}/{kind}."
     },
     {
@@ -772,7 +772,7 @@
         "packages/engine/src/social.vibe"
       ],
       "status": "unverified",
-      "contractHash": "dd20dc2b8021c1200c0cfec7caa0279ac4f0427777fb9913dee82aa1a84f148b",
+      "contractHash": "bfba0c02dd7154404335ac4cb75d711c668a4205b51bb5b5b3cfbd5e540e368b",
       "notes": "Provider-specific account checks, posts, uploads and metrics against local API simulations.",
       "startCommand": "node emulators/service.mjs social",
       "port": 47835,
@@ -792,7 +792,7 @@
         "packages/engine/src/browser.vibe"
       ],
       "status": "unverified",
-      "contractHash": "eb03c0bdf3c031f8a9617477c421784b1b87aa398ee4a814df34a443bcc767a2",
+      "contractHash": "54dc2e7e9ca4e77970088b5501c2d7f501e8bb4d94cfaf561e314d995b6bf149",
       "notes": "Rehearse newsletter via marketing at /action/{channel}/{kind}."
     },
     {
@@ -819,7 +819,7 @@
         "packages/engine/src/social.vibe"
       ],
       "status": "unverified",
-      "contractHash": "dd20dc2b8021c1200c0cfec7caa0279ac4f0427777fb9913dee82aa1a84f148b",
+      "contractHash": "bfba0c02dd7154404335ac4cb75d711c668a4205b51bb5b5b3cfbd5e540e368b",
       "notes": "Use social for API simulations. The X emulator attaches a synthetic t.co media link to video post text. No link resolution or redirect is requested."
     },
     {
@@ -836,7 +836,7 @@
         "packages/engine/src/browser.vibe"
       ],
       "status": "unverified",
-      "contractHash": "eb03c0bdf3c031f8a9617477c421784b1b87aa398ee4a814df34a443bcc767a2",
+      "contractHash": "54dc2e7e9ca4e77970088b5501c2d7f501e8bb4d94cfaf561e314d995b6bf149",
       "notes": "Rehearse telegram via marketing at /action/{channel}/{kind}."
     },
     {
@@ -856,7 +856,7 @@
         "packages/engine/src/browser.vibe"
       ],
       "status": "unverified",
-      "contractHash": "361f7fabf48cf798f37a2e46fcdf61c9e46229e7cc1c763fe7698fb6e103b9c4",
+      "contractHash": "1e0b5609a417579e5235c4cf80508a097c845f031cf328b524a98b14fe4ee165",
       "notes": "Use threads for text publishing and receipts or marketing for a supervised browser rehearsal.",
       "startCommand": "node emulators/service.mjs threads",
       "port": 47841,
@@ -889,7 +889,7 @@
         "packages/engine/src/social.vibe"
       ],
       "status": "unverified",
-      "contractHash": "9d572508ed85afb2ffa3b9acb6361179a4c2ca6b79262b3b824eba55744a8ba5",
+      "contractHash": "5ca4b79b358df9179bcb2ca90f598f3ddd87b5eecf5929046587679643e0adf3",
       "notes": "Rehearse tiktok, tiktok-ads via marketing at /action/{channel}/{kind}. Use social for API simulations."
     },
     {
@@ -916,7 +916,7 @@
         "packages/engine/src/social.vibe"
       ],
       "status": "unverified",
-      "contractHash": "dd20dc2b8021c1200c0cfec7caa0279ac4f0427777fb9913dee82aa1a84f148b",
+      "contractHash": "bfba0c02dd7154404335ac4cb75d711c668a4205b51bb5b5b3cfbd5e540e368b",
       "notes": "Use social for API simulations."
     },
     {
@@ -933,7 +933,7 @@
         "packages/engine/src/browser.vibe"
       ],
       "status": "unverified",
-      "contractHash": "eb03c0bdf3c031f8a9617477c421784b1b87aa398ee4a814df34a443bcc767a2",
+      "contractHash": "54dc2e7e9ca4e77970088b5501c2d7f501e8bb4d94cfaf561e314d995b6bf149",
       "notes": "Rehearse whatsapp via marketing at /action/{channel}/{kind}."
     },
     {
@@ -963,7 +963,7 @@
         "packages/engine/src/social.vibe"
       ],
       "status": "unverified",
-      "contractHash": "9d572508ed85afb2ffa3b9acb6361179a4c2ca6b79262b3b824eba55744a8ba5",
+      "contractHash": "5ca4b79b358df9179bcb2ca90f598f3ddd87b5eecf5929046587679643e0adf3",
       "notes": "Rehearse x, x-ads via marketing at /action/{channel}/{kind}. Use social for API simulations."
     },
     {
@@ -980,7 +980,7 @@
         "packages/engine/src/browser.vibe"
       ],
       "status": "unverified",
-      "contractHash": "eb03c0bdf3c031f8a9617477c421784b1b87aa398ee4a814df34a443bcc767a2",
+      "contractHash": "54dc2e7e9ca4e77970088b5501c2d7f501e8bb4d94cfaf561e314d995b6bf149",
       "notes": "Rehearse hackernews via marketing at /action/{channel}/{kind}."
     },
     {
@@ -1016,7 +1016,7 @@
         "packages/engine/src/inbound.vibe"
       ],
       "status": "unverified",
-      "contractHash": "cbda654be3a93964c9561b81ac758149cb0a31fad57892a037dac069fac93eb6",
+      "contractHash": "02bbe85d1a5398a99b2e1853c0eaffcc69e72700bbda06d431bea6bb98b5b3b1",
       "notes": "Rehearse youtube via marketing at /action/{channel}/{kind}. Use social for API simulations. Use community for Instagram and YouTube comments."
     }
   ],

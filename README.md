@@ -25,6 +25,23 @@ The demos use fictional contacts and simulated receipts. None requires a provide
 
 Use `pnpm -s gtm --db .autogtm/simulation.sqlite portfolio --out workspace.html` on an existing workspace to see which product needs attention first. Each product name opens its [campaign dashboard](prototype/campaign.html), written beside it as `PRODUCT.html`. To inspect only selected products, pass `portfolio '{"products":["field-notes","alpha-phone"]}'` with IDs from the **same** ledger. Omit `--out` for JSON. The [offline dashboard](prototype/portfolio.html) separates measured spend, budget exposure, sales, capital commitments and receipts. Rates use each product’s own recipients. Follow `agenda PRODUCT` on the same ledger for private details.
 
+### Use AutoGTM from Codex or Claude
+
+Run `pnpm -s gtm agent-skill` to inspect the portable skill. It reads the
+published playbooks and prints one `SKILL.md` to standard output.
+It leaves workspaces and installed skills unchanged. Save the output as
+`autogtm/SKILL.md` under the agent’s skills directory.
+[Codex](https://developers.openai.com/codex/skills/) supports
+`$HOME/.agents/skills` and [Claude Code](https://code.claude.com/docs/en/skills)
+supports `$HOME/.claude/skills`. Keep any existing version until you
+have reviewed the new one.
+
+Start the agent in your AutoGTM checkout. For example, ask it to
+“Use AutoGTM to identify two segments for my GPU capacity and prepare
+a private research plan. Do not contact anyone or spend credits.”
+The skill points to the appropriate commands. Each workspace continues
+to enforce its own approvals, budgets, contact permissions and holds.
+
 ### Choose an interface and verify a result
 
 Run `pnpm -s gtm interfaces` for the channel catalogue, or `pnpm -s gtm channels tiktok` for one channel. The catalogue describes commands, human steps and local test services without inspecting accounts. Try `interfaces crm` for [contact reviews](#build-a-qualified-list), `interfaces instagram` for [Reel recovery](#creative-publication-and-response-tracking) or `interfaces chatgpt` for [assistant offers](#connect-chatgpt-and-offer-an-exact-draft-batch). Use `channels` alone for the original strategy list.
@@ -306,6 +323,12 @@ An explicit public read uses the network even in simulation. AutoGTM reads struc
 
 ### Build a qualified list
 
+If you have a goal but no directory or employer list, start with `pnpm -s gtm market-run field-notes @examples/launch/market-discovery.json`. A new launch kit also supplies `next.discovery` with the fields to add after creation. Select one brief market and goal when several exist. For product and GPU sales, `titles` are buyer roles and `matchTerms` are required phrases on company pages. For job search or recruiting, use job titles and optional skill phrases. The [job example](examples/motions/board-discovery.json) uses the `sample-seeker` workspace created by `demo-job`.
+
+1. Inspect `browser`. Give only that object to a browser agent on a permitted search surface. Have it return exact public organization names and direct HTTPS links. Omit uncertain results and any personal details.
+2. Put those records in `next.input.results` as `{"name":"Fictional Market","url":"https://market.example/about"}` or `{"name":"Example Studio","url":"https://job-boards.greenhouse.io/example"}`. Pass the completed `next.input` to `market-run PRODUCT -`. Check names, links and exclusions. Add your `reviewer` ID to the new `next.input` and repeat on the same UTC day.
+3. For companies, follow the `cycle` and shortlist review steps below. Job results return `next.input` for `job-watch PRODUCT -`. Inspect the employer and board, then run that command separately. Keep the same ledger and mode throughout. Browser results alone cannot qualify a company, establish an open role or authorize outreach.
+
 To review a public contact route at an organization, try `organization-routes field-notes @examples/launch/organization-routes.json`. Use the [route contract](resources/organization-routes.json) to select the exact public role inbox, form, phone or organization profile on a single reviewed first-party page. Refreshing invalidates the prior selection even when the refresh fails. A private operator report can contain public business addresses. Selecting a route creates no contact, permission or message. Saved HTML is for simulation only.
 
 Start with one public organization directory. Run `company-scout field-notes @examples/launch/company-scout.json` to extract and rank visible company cards and structured organization entries. Use a selected, permitted HTTPS source and `intent:"public-read"` instead of supplied HTML for one direct read. This remains a real request in simulation. Inspect the evidence and exclusions, then add `selectedUrls`. Send only your selected research batches to `research` and compare the resulting first-party evidence with `market-map`. The [directory guide](resources/company-scout.json) explains why a directory entry alone cannot verify a sales claim, identify a person or grant permission to contact them.
@@ -436,7 +459,7 @@ A missing or null `pitch` means the row is for research only. Live selection req
 
 To rehearse, copy the [example feed](examples/launch/press-feed.json) and set `observedAt` to the current UTC observation time. Refresh and report in the simulation. Register the [fictional writer](examples/launch/press-reporter.json) and the press account from the placement samples. Use the “audio walks” row, set `contactId` to `mira` and replace the sample byline with both fields from that row's `pitch`. Use `attest` for the fictional headline, launch claims and dated article citation with a named reviewer and a rehearsal note. Preview the plan before preparing a draft.
 
-Use the [placement samples](examples/launch/distribution.json) and [channel requirements](resources/distribution.json). Pass the `press`, `wire` or `ad` member as one `distribution` input. `op:"preview"` returns evidence gaps, a review fingerprint and a packet when eligible. For `op:"draft"` keep `plan` unchanged and supply `preview`. Review and approve the resulting action separately. Google, Meta, X, LinkedIn and TikTok ad placements require a bounded quote, approved audience and a flight. Restricted categories are held for separate review. A paid wire needs issuer and media contact details. Finish in the provider interface under operator supervision. Record the receipt and spend, then use `op:"report"` to review earned coverage independently of syndication. The example keeps billing disarmed.
+Use the [placement samples](examples/launch/distribution.json) and [channel requirements](resources/distribution.json). Pass the `press`, `wire` or `ad` member as one `distribution` input. `op:"preview"` returns evidence gaps, a review fingerprint and a packet when eligible. For `op:"draft"` keep `plan` unchanged and supply `preview`. Review and approve the resulting action separately. Google, Meta, X, LinkedIn and TikTok ad placements require a bounded quote, approved audience and a flight. Restricted categories are held for separate review. A paid wire needs issuer and media contact details. Finish in the provider interface under operator supervision. Record the receipt and spend, then use `op:"report"` for reported citations and `coverage PRODUCT` for reviewed articles. The example keeps billing disarmed.
 
 After confirming an individual placement, `ad-results PRODUCT` lists the approval, receipt, coverage window and metric required for each ad. Translate reviewed statements to the [ad statement format](examples/launch/ad-results.json) using the [provider mappings](resources/ad-results.json). Submit the rows for a preview, then add `preview` and `reviewer` to the same input to save all rows together. Separate actual charges, platform clicks and first-party outcomes. The agenda keeps spend warnings visible during a pause and prompts for missing, day-old and final statements. A stop recommendation requires an operator to pause the ad at the provider. No ad account changes automatically.
 
@@ -467,6 +490,18 @@ To cancel a reserved or uncertain placement **only after verifying that it was n
 Before releasing a placement, inspect `agenda PRODUCT '{"group":"publishing"}'` and the referenced `distribution PRODUCT '{}'` entry. An approval can expire before its flight. Recheck timing, claims, budget and creative before taking action.
 
 For a confirmed distribution ad, individual records show the supplied cost and its `measurementSource`. Only matching statements contribute to `statementSpendCents`, impressions and clicks. For measured spend and cost per acquisition, each placement contributes the larger of its reviewed invoice and eligible statement, once. Unbound readings remain visible for reconciliation and budget protection. Start with `ad-results PRODUCT '{}'` and import the first reviewed cumulative statement. The browser's `rehearsalEstimate` is synthetic. Subsequent statements add only the change in charges. Keep real overages visible. Only a complete final statement resolves the measurement task. Old manually measured rows stay on hold for reconciliation. Never use generic `performance` to work around the statement checks.
+
+### Review media coverage
+
+Use `pnpm -s gtm coverage PRODUCT` to count distinct editorial stories, republications, paid placements and issuer-owned posts. The older `earnedCitations` and `syndicatedCitations` fields in `distribution` count raw reports by outbound channel. A paid wire may lead to independent coverage, and a writer may publish a sponsored story. Keep these observations separate from conversions and avoid attributing causation to a pitch.
+
+1. After a confirmed press pitch or released wire, record each candidate with `attribute PRODUCT` using the action ID, a unique event ID, `"event":"citation"` and the public article URL as `evidence`. Check the `coverage` pointer in the private `status PRODUCT` output. To see the next 100 entries, use an owner-only file with `{"op":"report","productId":"field-notes","simulated":true,"offset":100}`.
+2. Inspect the publisher's canonical URL, actual body, publication time, mention, ownership and disclosures. Compare the original and any republication using [Google's guidance on duplicate URLs](https://developers.google.com/search/docs/crawling-indexing/consolidate-duplicate-urls) and [Google News publisher guidance](https://support.google.com/news/publisher-center/answer/9606800?hl=en). Leave uncertain items unverified. AutoGTM makes no requests here.
+3. Copy [the review example](examples/launch/coverage.json) to an owner-only file outside the checkout (`chmod 600`). Fill in the mode and `selection`, clean HTTPS canonical URL and its exact origin. Use Unix milliseconds. Publication must fall between confirmed release and citation reporting. Inspect at or after the report and within the last 30 days. Hash the article body alone with SHA-256 for `contentSha256`, consistently omitting headers, footers and navigation. Use a separate SHA-256 `proof` of the private inspection record. Keep that record with the reviewer.
+4. Choose `independent`, `sponsored` or `issuer` for `relationship` and `original` or `reprint` for `reporting`. Run `pnpm -s gtm coverage PRODUCT @review.json`, check the classification, then add the exact `preview` digest and a lowercase `reviewer` code to the file and repeat.
+5. For a correction, change `op` to `correct` and include the current `previous` digest. For a final retraction, use `op:"retract"` with just the product, mode, selection, canonical URL, `previous`, and `withdrawn:true`. Both require a later `observedAt`, fresh proof and a new review.
+
+One canonical URL counts once per product across tracking tags, fragments, www aliases and trailing slashes. If several reports refer to the same article, inspect the main pointer and its alternatives. Select one that follows publication and has a matching release. The review stays attached to that report. Other reports of the same story grant no additional credit. Ambiguous URLs stay unavailable. Never use an article digest as inspection evidence, even across products. Repeated bodies need verified reprint evidence at a distinct publisher host. Inspect each outlet independently before reporting reach. No identity, source text or raw URL appears in this summary.
 
 ### Check provider stops and invoices
 
@@ -568,6 +603,14 @@ Choose `signup`, `activation` or `sale` to match the campaign. Supply a positive
 
 Read `blendedGate` and `paid` separately. The existing spending gate can include unpaid acquisitions, authorized placement amounts and attested costs. Only settled channel results with enough impressions and mature, independently reviewed acquisitions receive a comparison. The report rounds cost up. Positive `gapCents` means that cost exceeds the assumed target. A missing gap calls for checking the reading and evidence. A full refund removes the sale from acquisition credit. A partially refunded sale can still count once. No observed revenue or profit is inferred. A within-target reading cannot clear a hold. The command records no assumption, proposal or action and never authorizes spending.
 
+### Check creative approval after publication
+
+Run `pnpm -s gtm rights-audit PRODUCT` after any rights or QA change. The audit checks confirmed posts and ads with registered assets in this ledger. It relies on recorded decisions. The owner must monitor license dates and review actual provider state. For example, after a music license ends, record the withdrawal on the affected cut with `asset-review PRODUCT '{"id":"reel","stage":"VideoKilled","evidence":"Music license ended"}'`. Killing an asset is permanent.
+
+Open each `statusPointer` in the private `status PRODUCT` output and check the original account and receipt. For `review-archive`, inspect the exact post on the provider and review an archive targeting that post's action ID. Only a matching confirmed archive settles that copy's alert. Other platforms stay open. For `stop-at-provider`, stop the affected ad at the provider now, even when the separate budget recommendation says `monitor`. Use the `paidClosePointer` in `paid-close PRODUCT` to record the reviewed stop. If there is no matching paid placement, verify the account directly and keep the issue open. Later costs or delivery can reopen a stop.
+
+The safety agenda keeps each alert visible during a pause. `ad-results` shows `creativeAdvice` independently of financial recommendations. Keep collecting accurate statements and invoices. The audit adds no actions, changes no permissions and makes no provider requests. An archived or stopped publication retains its history.
+
 ### Creative, publication and response tracking
 
 To produce and register a marketing video in one workflow, start with `video-produce field-notes @examples/video/production.json --out .autogtm/daybreak`. Review the script, cut, sources, rights, caption timing and destination. Repeat with the returned `preview` and `reviewer` to render and package the same cut. Follow the [production guide](resources/production.json) to include existing footage, approved brief excerpts or audio stems. The ledger binds the new asset to a production manifest. Safety, creative QA and publication approval remain separate.
@@ -668,6 +711,27 @@ Keep YouTube and Instagram on their native `community-pull` route. Local decisio
 Start a preview with `experiment PRODUCT @examples/launch/experiment.json`. When the brief defines audience experiments, set `plan.campaign` to the audience campaign ID to select the right channel plan. Adapt the goal, primary outcome, exposure window, exclusion rules, assignment, minimum sample and stopping threshold before collecting any results. Register the exact plan with `op:"register"`, the preview digest and reviewer. Use `op:"source"` with the experiment ID and paired sample, then verify and attest the returned claim. Call `op:"observe"` with the same ID and sample plus its preview digest. `experiment PRODUCT` shows the decision and uncertainty.
 
 See the [measurement rules](resources/experiment.json) for the aggregate export and assignment audit. A guardrail breach stops the experiment. Incomplete windows and unverified randomization stay on hold. An observational comparison is descriptive. No result authorizes spend. The dashboard counts decisions alongside current safety checks, receipt reviews and publishing tasks.
+
+### Compare growth over time
+
+Run `pnpm -s gtm growth PRODUCT` on an existing workspace. Review measured replies,
+inquiry deadlines, appointments, pipeline progress, video views, coverage and
+finances together. The suggested command opens one check. Substitute the product ID
+for `PRODUCT`. The report never sends messages or changes an account.
+
+- To remember the figures, run `pnpm -s gtm growth PRODUCT '{"op":"capture","preview":"DIGEST"}'` with the exact preview from the report. Keeping the same measurements on the same UTC day reuses the last checkpoint.
+- Run `pnpm -s gtm growth PRODUCT '{"op":"history"}'` for up to 100 dates and receipt IDs in reverse order. Use `offset` for the next page. A new brief revision starts its own comparison history.
+- Compare today's figures with a specific snapshot using `pnpm -s gtm growth PRODUCT '{"op":"report","since":"RECEIPT_ID"}' --out change.html`. Omit the input to use the most recent snapshot. Use a new file for each export. The report shows aggregate business figures, so keep it private.
+
+A change compares two readings of the product ledger. The totals include prior
+brief revisions. Rates are cumulative, so a change in response rate does not
+describe the response rate for new recipients alone. Corrections, erasure and
+refunds can reduce totals. Counts need not represent unique people across stages.
+Rates use basis points, so a change from 10% to 12% is +200 basis points.
+Money is recorded in US cents. Missing measurements stay unknown. Compare
+sales after refunds, investor commitments and received funding separately.
+Check the underlying `inquiry`, `meeting-review`, `coverage`, `video-report`
+or `pipeline` evidence before expanding a campaign.
 
 ### Inspect pipeline progress
 

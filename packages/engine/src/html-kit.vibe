@@ -9,6 +9,7 @@ module impl {
   import { requireThat } from "./ledger.vibe";
 
   export const prototypes = {
+    growth: ["core", "table"],
     campaign: ["core", "table", "bar"],
     portfolio: ["core", "table", "stat", "bar"],
     coverage: ["core", "table", "stat", "bar", "fields"],

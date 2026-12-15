@@ -2,6 +2,12 @@
 // spec/engine/index.md, "Story: Review an action before release"
 module t {
   import { paidClose } from "../src/paid-close.vibe";
+  import { rightsAudit } from "../src/rights-audit.vibe";
+  import { execFile } from "node:child_process";
+  import { existsSync } from "node:fs";
+  import { createRequire } from "node:module";
+  import { fileURLToPath, pathToFileURL } from "node:url";
+  import { promisify } from "node:util";
   import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
   import { tmpdir } from "node:os";
   import { join } from "node:path";
@@ -35,8 +41,8 @@ module t {
     type Channel = keyof typeof variants;
     const reviewer = "review-operator";
 
-    function setup(channel: Channel = "google-ads") {
-      const w = new Workspace(":memory:");
+    function setup(channel: Channel = "google-ads", db = ":memory:") {
+      const w = new Workspace(db);
       onTestFinished(() => w.close());
       const productId = product.brief.id;
       const channels = [...new Set([...product.brief.channels, channel])];
@@ -372,6 +378,63 @@ module t {
       expect(tables.performance.list()).toHaveLength(1);
       expect(tables.paidReviews.list()).toHaveLength(4);
     });
+
+    // spec/engine/index.md, "Audit current creative approval for each published copy"
+    test("audit a withdrawn TikTok ad through a verified stop and later delivery without changing its financial review", async () => {
+      const folder = mkdtempSync(join(tmpdir(), "rights-audit-"));
+      onTestFinished(() => rmSync(folder, { recursive: true, force: true }));
+      const db = join(folder, "workspace.sqlite");
+      const cli = fileURLToPath(new URL("../src/main.vibe", baseUrl));
+      const loader = pathToFileURL(createRequire(baseUrl).resolve("vibelang/register")).href;
+      const command = (...args: string[]) => promisify(execFile)(process.execPath, ["--import", loader, cli, "--db", db, "rights-audit", ...args]);
+      await expect(command("missing")).rejects.toMatchObject({ code: 1 });
+      expect(existsSync(db)).toBe(false);
+      const { w, productId, launch, run, tables, advance, at, query, preview, submit } = setup("tiktok-ads", db);
+      const first = launch();
+      advance(10_000);
+      const input = preview([first]);
+      expect(input.selected[0]).not.toHaveProperty("creativeAdvice");
+      expect(rightsAudit(w, productId)).toMatchObject({ checked: 1, adsToStop: 0 });
+      const id = tables.actions.get(first.actionId).packet.asset;
+      run("asset-review", { id, stage: "VideoKilled", evidence: "Private music license withdrawal" });
+      const after = preview([first]);
+      expect(after).toMatchObject({ preview: input.preview, canCommit: true,
+        selected: [{ recommendation: "monitor", creativeAdvice: "stop-at-provider" }] });
+      submit([first]);
+      expect(query()).toMatchObject({ placements: [{ measuredCents: 657, creativeAdvice: "stop-at-provider" }] });
+      const alerts = () => agenda(w, productId, { group: "safety" }).items.filter(row => row.reason === "creative-stop-at-provider");
+      run("pause", { reason: "Private provider check" });
+      const before = w.store.verify();
+      expect(alerts()).toMatchObject([{ priority: 0, channel: "tiktok-ads", next: { command: "status", pointer: "/actions/0" } }]);
+      await expect(command(productId, "{}")).rejects.toMatchObject({ code: 1 });
+      await expect(command(productId, "--out", join(folder, "export.json"))).rejects.toMatchObject({ code: 1 });
+      const { stdout } = await command(productId);
+      expect(JSON.parse(stdout)).toMatchObject({ checked: 1, adsToStop: 1, publications: [
+        { kind: "ad", advice: "stop-at-provider", paidClosePointer: "/placements/0", statusPointer: "/actions/0" },
+      ] });
+      expect(stdout).not.toMatch(/private|distribution-|https:|[a-f0-9]{64}/iu);
+      expect(w.store.verify()).toEqual(before);
+      run("resume", { reason: "Record the verified stop" });
+      const paid = paidClose(w, productId);
+      if (paid.op !== "report") throw new Error("Expected a placement");
+      const record = { ...paid.placements[0].binding, kind: "stop", providerStopped: true, stoppedAt: first.through,
+        observed: at + 2000, proof: fingerprint("verified music stop") };
+      const choice = paidClose(w, productId, { record });
+      if (choice.op !== "preview") throw new Error("Expected a stop review");
+      expect(alerts()).toHaveLength(1);
+      paidClose(w, productId, { record, reviewer, preview: choice.preview });
+      expect(alerts()).toEqual([]);
+      expect(rightsAudit(w, productId)).toMatchObject({ adsToStop: 0, publications: [
+        { approved: false, providerStop: "verified", advice: "none" },
+      ] });
+      const late = { ...first, through: at + 2500, observed: at + 3000, proof: fingerprint("late impressions"), impressions: 1401 };
+      expect(preview([late]).selected[0]).toMatchObject({ recommendation: "verify-stop", creativeAdvice: "stop-at-provider" });
+      submit([late]);
+      expect(alerts()).toHaveLength(1);
+      expect(rightsAudit(w, productId)).toMatchObject({ adsToStop: 1, publications: [{ providerStop: "reopened" }] });
+      expect(tables.performance.list()).toHaveLength(2);
+      expect(tables.paidReviews.list()).toHaveLength(1);
+    }, 45_000);
 
     test("reopens an early stop when a reviewed provider statement contradicts the boundary", () => {
       const { w, productId, launch, query, submit, advance, at } = setup();

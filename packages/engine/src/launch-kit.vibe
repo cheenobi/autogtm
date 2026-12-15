@@ -87,6 +87,11 @@ export function launchKit(value: unknown) {
     next: {
       create: "After review, pass only the create object to the create command in a simulation workspace.",
       inspect: [{ command: "plan", product, input: { audienceId: pilot.id } }, { command: "agenda", product, input: {} }],
+      // spec/engine/index.md, "Start a market run with reviewed browser results"
+      ...(mode === "fundraise" ? {} : { discovery: {
+        command: "market-run", product, input: { op: "discover", productId: product, id: "search-" + suffix, audienceId: pilot.id },
+        requires: ["titles", ...(["job", "recruit"].includes(mode) ? [] : ["matchTerms"]), ...(markets.length === 1 ? [] : ["market"])],
+      } }),
       claim: { command: "claim", product, input: { agent: "operator", audienceId: pilot.id, taskId: first.id },
         when: "When ready to work locally, claim the first task. Keep its token private and report unsupported work as blocked." },
     },
