@@ -14,7 +14,7 @@
         "packages/engine/src/apollo.vibe"
       ],
       "status": "unverified",
-      "contractHash": "b34b57640b22a09c2a4d2a4650ad3680e7781d8f687f1dc0d2619ee8e9fdf280",
+      "contractHash": "e8fb142a12032e08adf81bdc18bfb963cea2b944617642ac9501dab114e59b01",
       "notes": "Professional search and selection by ID with redacted results, enrichment credit receipts and uncertain delivery.",
       "startCommand": "node emulators/service.mjs apollo",
       "port": 47834,
@@ -35,7 +35,7 @@
       ],
       "status": "verified",
       "contractHash": "f5b45cd880b4259aeae4fc58cabf8a3267c33b6759866edf2dcb78d3a772b35d",
-      "verifiedAt": "2026-12-15T05:12:02.493Z",
+      "verifiedAt": "2026-12-15T05:51:41.010Z",
       "verifiedEndpoints": [
         "GET /posting-api/job-board/example"
       ],
@@ -319,7 +319,7 @@
       ],
       "status": "verified",
       "contractHash": "f5b45cd880b4259aeae4fc58cabf8a3267c33b6759866edf2dcb78d3a772b35d",
-      "verifiedAt": "2026-12-15T05:12:01.658Z",
+      "verifiedAt": "2026-12-15T05:51:40.124Z",
       "verifiedEndpoints": [
         "GET /v1/boards/open/jobs"
       ],
@@ -483,7 +483,7 @@
         "examples/launch/apollo.json"
       ],
       "status": "unverified",
-      "contractHash": "aef280ecc5a9afe4a4b0ac2ac8d0f4d198b6d3300145e86fd7f760319c15b4d8",
+      "contractHash": "65572ef2a3754b25597b0ef8d5d26a4f8f514b82402b69662e808df8c7916101",
       "notes": "Synthetic browser journeys and in-process local services. No provider credentials. Local fixtures cannot establish current upstream parity.",
       "startCommand": "node emulators/service.mjs lab",
       "port": 47850,
@@ -504,7 +504,7 @@
       ],
       "status": "verified",
       "contractHash": "f5b45cd880b4259aeae4fc58cabf8a3267c33b6759866edf2dcb78d3a772b35d",
-      "verifiedAt": "2026-12-15T05:12:02.055Z",
+      "verifiedAt": "2026-12-15T05:51:40.558Z",
       "verifiedEndpoints": [
         "GET /v0/postings/example"
       ],
