@@ -1,17 +1,57 @@
 // spec/engine/index.md, "Story: Research markets"
 module t {
-  import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+  import { execFile } from "node:child_process";
+  import { createHash } from "node:crypto";
+  import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+  import { createRequire } from "node:module";
   import { tmpdir } from "node:os";
   import { join } from "node:path";
+  import { fileURLToPath, pathToFileURL } from "node:url";
+  import { promisify } from "node:util";
   import { Schema as S } from "effect";
   import { createEmulatorControlClient } from "vibestack/emulate";
-  import { afterEach, aroundAll, beforeEach, expect, it } from "vitest";
+  import { afterEach, aroundAll, beforeEach, expect, it, onTestFinished } from "vitest";
   import { apolloSearch, startApolloEmulator } from "../src/apollo.vibe";
   import { Workspace } from "../src/engine.vibe";
   import type { ResearchBrowser } from "../src/research.vibe";
   import { parse } from "../src/ledger.vibe";
   import { marketMap } from "../src/market-map.vibe";
   import { brief, limits, prospect } from "../src/records.vibe";
+  import { tenderReview } from "../src/tender-review.vibe";
+
+  const hour = 3600000;
+  function tenders(motion = "gpu") {
+    const folder = mkdtempSync(join(tmpdir(),"tender-"));
+    const db = join(folder,"workspace.sqlite"), file = join(folder,"filter.json"), recordFile = join(folder,"source.json");
+    const workspace = new Workspace(db);
+    onTestFinished(() => {workspace.close();rmSync(folder,{recursive:true,force:true});});
+    const productId = "capacity";
+    const product = {id:productId,motion,name:"Capacity",url:"https://capacity.example/",description:"Rendering clusters",
+      audience:"Research teams",goals:["Schedule a pilot"],markets:["Quebec"],channels:["research","sales"]};
+    workspace.create({brief:product});
+    const run = (op:string,value:unknown) => workspace.run(productId,op,value);
+    run("advance",{milliseconds:0});
+    const at = workspace.now();
+    const time = (ms:number) => new Date(at+ms).toISOString();
+    const filter = {productId,simulated:true,recordFile,terms:["GPU","render","H100"],minPreparationHours:24,maxAgeHours:48};
+    const doc = (records:readonly unknown[]) => ({uri:"https://procurement.example/private",version:"1.1",publishedDate:time(0),
+      publisher:{name:"Synthetic Procurement Office"},records});
+    const notice = (number:number,change:object = {}) => {
+      const ocid = "ocds-213czf-sample-"+number;
+      const release = {url:"https://procurement.example/notices#purchase",date:time(-hour),tag:["tender"]};
+      const tender = {id:123,status:"active",procurementMethod:"open",title:"Gpu rendering capacity",
+        items:[{id:1,description:"H100 machines"}],tenderPeriod:{startDate:time(-hour),endDate:time(24*hour)},...change};
+      const compiledRelease = {ocid,id:"compiled-"+number,initiationType:"tender",tag:["compiled"],date:release.date,tender};
+      return {ocid,releases:[release],compiledRelease};
+    };
+    const write = (path:string,value:unknown) => writeFileSync(path,typeof value === "string" ? value : JSON.stringify(value),{mode:0o600});
+    const review = (data:unknown,settings:unknown = filter) => {
+      write(recordFile,data);
+      write(file,settings);
+      return tenderReview(db,true,productId,file);
+    };
+    return {workspace,product,run,notice,doc,db,filter,file,review,time,write};
+  }
 
   export function run(baseUrl: string) {
     const file = (name: string): unknown => JSON.parse(readFileSync(new URL("../../../examples/launch/" + name + ".json", baseUrl), "utf8"));
@@ -38,6 +78,179 @@ module t {
     afterEach(() => {
       w.close();
       expect(browser.activeContexts).toBe(0);
+    });
+
+    // spec/engine/index.md, "Review current procurement records for a sales opportunity"
+    it("checks an exact private GPU tender package in the CLI without copying or acting on a buyer", {timeout:60000}, async () => {
+      const {workspace,product,run,notice,doc,db,filter,file,review,time,write} = tenders();
+      const cli = fileURLToPath(new URL("../src/main.vibe",baseUrl));
+      const loader = pathToFileURL(createRequire(baseUrl).resolve("vibelang/register")).href;
+      const call = (...args:string[]) => promisify(execFile)(process.execPath,
+        ["--import",loader,cli,"--db",db,"tender-review",product.id,...args],{env:{NODE_COMPILE_CACHE:db+".cache"}});
+      const first = notice(1,{tenderPeriod:{startDate:time(0),endDate:time(29.5*hour).replace("Z","+05:30")}});
+      const second = notice(2,{title:"GPU v2 export",items:[]});
+      const embedded = {...second.compiledRelease,id:"notice",tag:["tender"]};
+      const records = doc([first,{...second,releases:[embedded]}]);
+      const before = workspace.store.verify();
+      const preview = review(records);
+      const result = await call("@"+file);
+      expect(JSON.parse(result.stdout)).toEqual(preview);
+      expect(preview).toMatchObject({review:2,held:0,simulated:true,providerReads:0,grantsPermission:false,authorizesBid:false,
+        authorizesSpend:false,packageDigest:createHash("sha256").update(JSON.stringify(records)).digest("hex"),
+        rows:[{position:1,decision:"review",deadline:time(24*hour),matchedTerms:[1,3],holds:[]},
+          {position:2,decision:"review",matchedTerms:[1],holds:[]}]});
+      for (const raw of [first.ocid,first.releases[0].url,records.publisher.name,filter.recordFile,"GPU","H100","Gpu rendering"])
+        expect(result.stdout).not.toContain(raw);
+      expect(review(records,{...filter,terms:["H100","GPU"]}).digest).not.toBe(preview.digest);
+      expect(review(JSON.stringify(records)+"\n").digest).not.toBe(preview.digest);
+      const out = file+".html";
+      await expect(call("@"+file,"--out",out)).rejects.toMatchObject({stdout:"",stderr:expect.stringContaining("--out")});
+      expect(existsSync(out)).toBe(false);
+      await expect(call(JSON.stringify(filter))).rejects.toMatchObject({stdout:"",stderr:expect.stringContaining("@filter")});
+      write(filter.recordFile,{...records,releases:[embedded]});
+      await expect(call("@"+file)).rejects.toMatchObject({stdout:"",stderr:expect.stringContaining("OCDS 1.1")});
+      expect(workspace.store.verify()).toEqual(before);
+      const edit = {brief:{...product,description:"New rendering service"},reason:"Check a new offer"};
+      const {preview:proof} = S.decodeUnknownSync(S.Struct({preview:S.String}))(run("brief-review",edit));
+      run("brief-review",{...edit,preview:proof,reviewer:"owner"});
+      expect(review(records).digest).not.toBe(preview.digest);
+      run("advance",{milliseconds:1});
+      expect(review(records)).toMatchObject({review:0,rows:[{holds:["short-window"]},{holds:["short-window"]}]});
+      run("pause",{reason:"Review offer"});
+      expect(() => review(records)).toThrow("active product");
+    });
+
+    // spec/engine/index.md, "Review current procurement records for a sales opportunity"
+    it("withholds stale, cancelled, awarded, contradictory or late records even when the compiled tender says active",() => {
+      const {workspace,notice,doc,review,time} = tenders("product");
+      const period = (n:number,endDate:unknown,startDate:unknown = time(-hour)) => notice(n,{tenderPeriod:{startDate,endDate}});
+      const change = (n:number,patch:object) => {
+        const original = notice(n);
+        return {...original,compiledRelease:{...original.compiledRelease,...patch}};
+      };
+      const dated = (n:number,date:string) => ({...change(n,{date}),releases:[{...notice(n).releases[0],date}]});
+      const tag = (n:number,value:string) => ({...notice(n),releases:[{...notice(n).releases[0],tag:[value]}]});
+      const duplicate = notice(1);
+      const amended = notice(2);
+      const old = {...amended.compiledRelease,id:"original",tag:["tender"],date:time(-2*hour)};
+      const newer = {...old,id:"update",tag:["tenderUpdate"],date:time(-hour),tender:{id:123,status:"withdrawn"}};
+      const before = workspace.store.verify();
+      const result = review(doc([duplicate,{ocid:duplicate.ocid},{...amended,releases:[old,newer]},
+        change(3,{awards:[{id:"placed"}]}),tag(4,"tenderCancellation"),tag(5,"contract"),notice(6,{status:"unknown"}),
+        notice(7,{procurementMethod:"selective"}),dated(8,time(-48*hour)),dated(9,time(1)),change(10,{date:time(-2*hour)}),
+        period(11,"2026-02-30T12:00:00Z"),period(12,null),period(13,time(0)),period(14,time(24*hour),time(1)),
+        period(15,time(hour)),period(16,time(25*hour).replace("Z","")),period(17,time(24*hour),null),
+        notice(18,{title:"GPUs rendering",items:[]}),change(19,{ocid:"ocds-213czf-other"}),tag(20,"unknown"),
+        {ocid:notice(21).ocid,releases:[]},notice(22,{status:"complete"}),change(23,{contracts:[{id:1}]}),
+        {...notice(24),releases:[...notice(24).releases,...notice(24).releases]}]));
+      const reasons = ["duplicate","duplicate","inactive","award-or-contract","inactive","award-or-contract","inactive",
+        "restricted","stale","future","history","deadline","deadline","expired","upcoming","short-window","deadline",
+        "deadline","unmatched","history","history","malformed","inactive","award-or-contract","history"];
+      expect(result.review).toBe(0);
+      expect(result.rows).toHaveLength(reasons.length);
+      reasons.forEach((reason,index) => expect(result.rows[index].holds).toContain(reason));
+      expect(workspace.store.verify()).toEqual(before);
+    });
+
+    // spec/engine/index.md, "Review current procurement records for a sales opportunity"
+    it("checks linked amendments and versioned deadlines without reviving an older copy hidden behind a mismatched ID",() => {
+      const {notice,doc,review,time} = tenders();
+      const original = {url:"https://procurement.example/notices#purchase",date:time(-hour),tag:["tender"]};
+      const update = {url:"https://procurement.example/notices#revision",date:time(0),tag:["tenderAmendment"]};
+      const amended = (index:number,value:string) => {
+        const row = notice(index);
+        const endDate = [{releaseID:"revision",releaseDate:update.date,releaseTag:update.tag,value}];
+        const versionedRelease = {ocid:row.ocid,tender:{tenderPeriod:{endDate}}};
+        return {...row,releases:[original,update],compiledRelease:{...row.compiledRelease,date:update.date},versionedRelease};
+      };
+      const first = notice(1);
+      const conflict = {ocid:notice(5).ocid,compiledRelease:{ocid:first.ocid,contracts:[{id:1}]}};
+      const accurate = amended(2,time(24*hour));
+      const stale = amended(3,time(-hour));
+      const order = {...amended(4,time(24*hour)),releases:[update,original]};
+      const untagged = {...notice(6),releases:[{url:original.url,date:original.date}]};
+      const repeated = notice(7,{items:[{id:1,description:"GPU"},{id:"1",description:"GPU"}]});
+      const result = review(doc([first,accurate,stale,order,conflict,untagged,repeated]));
+      expect(result).toMatchObject({review:1,held:6,rows:[{holds:["duplicate"]},{position:2,decision:"review"},
+        {holds:["history"]},{holds:["history"]},{holds:["malformed","duplicate"]},{holds:["malformed"]},{holds:["history"]}]});
+    });
+
+    // spec/engine/index.md, "Review current procurement records for a sales opportunity"
+    it("requires embedded evidence for the full compiled decision and preserves prior items during partial amendments",() => {
+      const {notice,doc,review,time} = tenders();
+      const amended = (n:number,items:readonly object[]) => {
+        const source = notice(n,{items});
+        const {tender,...release} = source.compiledRelease;
+        const initial = {...release,id:"original",tag:["tender"],date:time(-2*hour),
+          tender:{...tender,items:[{id:"1",description:"GPU capacity"},{id:"2",description:"Previous model"}]}};
+        const later = {...release,id:"later",tag:["tenderUpdate"],tender:{id:123,items:[{id:"2",description:"H100"}]}};
+        return {...source,releases:[initial,later]};
+      };
+      const hidden = (n:number,content:object) => {
+        const row = notice(n);
+        return {...row,releases:[{id:"original",ocid:row.ocid,initiationType:"tender",tag:["tender"],date:time(-hour),...content}]};
+      };
+      const latest = {id:"2",description:"H100"};
+      const complete = notice(4).compiledRelease.tender;
+      const rows = [amended(1,[latest,{id:"1",description:"GPU capacity"}]),amended(2,[latest]),hidden(3,{}),
+        hidden(4,{tender:{id:123}}),hidden(5,{tender:{...complete,status:undefined}}),
+        hidden(6,{tender:{...complete,procurementMethod:undefined}}),hidden(7,{tender:{...complete,tenderPeriod:undefined}}),
+        hidden(8,{tender:{...complete,title:undefined}}),hidden(9,{tender:{...complete,items:undefined}})];
+      const result = review(doc(rows));
+      expect(result).toMatchObject({review:1,held:8});
+      expect(result.rows[0]).toMatchObject({decision:"review",matchedTerms:[1,3]});
+      for (const row of result.rows.slice(1)) expect(row.holds).toContain("history");
+    });
+
+    // spec/engine/index.md, "Review current procurement records for a sales opportunity"
+    it("ages the package separately and compares fractional instants across offsets, updates and rehearsal time",() => {
+      const {notice,doc,review,time,filter} = tenders();
+      const exact = time(24*hour);
+      const record = notice(1);
+      const updated = (n:number,value:string) => {
+        const row = notice(n);
+        const endDate = [{releaseID:"purchase",releaseDate:time(-hour).replace("Z","+00:00"),releaseTag:["tender"],value}];
+        return {...row,versionedRelease:{ocid:row.ocid,tender:{tenderPeriod:{endDate}}}};
+      };
+      const data = doc([record,updated(2,time(29.5*hour).replace("Z","+05:30")),
+        updated(3,exact.replace("Z","000001Z")),
+        notice(4,{tenderPeriod:{startDate:time(0).replace("Z","000001Z"),endDate:exact}}),
+        notice(5,{tenderPeriod:{startDate:time(0),endDate:time(24*hour-1).replace("Z","9999Z")}}),
+        notice(6,{tenderPeriod:{startDate:time(0),endDate:exact.replace("Z","4567Z")}})]);
+      expect(review(data)).toMatchObject({asOfUtc:time(0),packagePublishedUtc:time(0),clock:"rehearsal",review:3,held:3,rows:[
+        {decision:"review",compiledAtUtc:time(-hour)},{decision:"review"},{holds:["history"]},{holds:["upcoming"]},{holds:["short-window"]},
+        {decision:"review",deadline:exact.replace("Z","456700Z")}]});
+      const snapshot = {...doc([record]),publishedDate:time(-hour)};
+      const publication = review(snapshot,{...filter,maxPackageAgeHours:1});
+      expect(publication).toMatchObject({review:0,rows:[{holds:["stale-package"]}]});
+      expect(review(snapshot).digest).not.toBe(publication.digest);
+      expect(review(doc([record]),{...filter,maxAgeHours:1,maxPackageAgeHours:48})).toMatchObject({review:0,rows:[{holds:["stale"]}]});
+      expect(review({...snapshot,publishedDate:time(0).replace("Z","000001Z")})).toMatchObject({review:0,rows:[{holds:["future"]}]});
+    });
+
+    // spec/engine/index.md, "Review current procurement records for a sales opportunity"
+    it("refuses unsafe and ambiguous inputs without printing their contents or mutating the ledger",() => {
+      const {workspace,notice,doc,filter,review,file,time} = tenders();
+      const records = Array.from({length:100},(_,i) => notice(i));
+      const data = doc([notice(1)]);
+      const before = workspace.store.verify();
+      expect(review(doc(records))).toMatchObject({review:100,held:0});
+      const releases = [...Array.from({length:1000},() => ({})),{ocid:records[0].ocid,tag:["tenderCancellation"]}];
+      expect(review(doc([records[0],{...records[1],releases}]))).toMatchObject({review:0,held:2,
+        rows:[{holds:["duplicate"]},{holds:["malformed","duplicate"]}]});
+      expect(review({...data,publishedDate:time(1)}).rows[0].holds).toContain("future");
+      for (const invalid of [{version:"1.0"},{publisher:{}},{uri:"bad"},{records:[]},{records:[...records,notice(101)]}])
+        expect(() => review({...data,...invalid})).toThrow("OCDS");
+      expect(() => review({releases:[notice(1).compiledRelease]})).toThrow("OCDS");
+      const repeated = JSON.stringify(data).replace('"status":','"s\\u0074atus":"cancelled","status":');
+      expect(() => review(repeated)).toThrow("unique fields");
+      for (const invalid of [{productId:"other"},{simulated:false},{maxAgeHours:0},{maxPackageAgeHours:0},{minPreparationHours:0},
+        {terms:["GPU","gpu"]},{terms:[]},{approve:true}]) expect(() => review(data,{...filter,...invalid})).toThrow();
+      chmodSync(filter.recordFile,0o644);
+      expect(() => review(data)).toThrow("owner-only");
+      chmodSync(file,0o644);
+      expect(() => review(data)).toThrow("owner-only UTF-8 filter");
+      expect(workspace.store.verify()).toEqual(before);
     });
 
     it("maps only selected first-party facts and groups unblocked contacts without leaking private routes or creating records", async () => {

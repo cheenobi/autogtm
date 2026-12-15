@@ -333,14 +333,19 @@ export function collections(store: Ledger, scope: string) {
       return kind === "withdrawal" ? 0 : store.firstEvent(scope,kind,key);
     },
     // spec/engine/index.md, "Honor employer-site suppression on Apollo outreach"
-    importedBuyerHeld: (blocked: (row: Contact) => boolean) => {
+    importedBuyerHeld: (blocked: (row: Contact, productId: string, reviewed?: string) => boolean) => {
       const possible = store.db.prepare("SELECT 1 FROM documents WHERE scope='workspace' AND collection='suppression' " +
         "AND version=1 AND json_extract(data,'$.personalOnly') IS NOT 1 LIMIT 1").get();
       if (!possible) return false;
-      const imports = store.db.prepare("SELECT data FROM documents WHERE collection='contact' AND version=1 " +
-        "AND json_type(data,'$.apolloOrigin')='object'");
+      const imports = store.db.prepare("SELECT scope,data FROM documents WHERE collection='contact' AND version=1 " +
+        "AND (json_type(data,'$.apolloOrigin')='object' OR (json_type(data,'$.csvOrigin.employerDomain')='text' " +
+        "AND json_type(data,'$.profiles.apollo')='text' AND json_type(data,'$.profiles.email')='text'))");
       const entry = S.fromJsonString(contact);
-      for (const row of imports.iterate()) if (blocked(decode(entry, row.data))) return true;
+      for (const row of imports.iterate()) {
+        const member = decode(entry, row.data), owner = decode(id, row.scope);
+        const reviewed = member.employerReview && captureStore(store, owner).find(member.employerReview.capture)?.url;
+        if (blocked(member, owner, reviewed)) return true;
+      }
       return false;
     },
     contactTouches: (matches: (item:typeof action.Type) => boolean) =>

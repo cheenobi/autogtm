@@ -11,7 +11,7 @@ module t {
   import { Workspace } from "../src/engine.vibe";
   import { marketMap } from "../src/market-map.vibe";
   import { prospectImport } from "../src/prospect-import.vibe";
-  import { prospect } from "../src/records.vibe";
+  import { accountInput, prospect } from "../src/records.vibe";
   import { roster } from "../src/roster.vibe";
   import { planLaunch } from "../src/strategy.vibe";
 
@@ -228,9 +228,9 @@ module t {
         attest(value);
         return { ...value, reviewer, ...previewOf(review(value)) };
       };
-      const consent = () => {
-        const value = {id:person.id, adultConfirmed:true, source:person.sources[0], basis:"consent",
-          permission:"Fictional request for one walk outline", scope:{channel:"email",campaign:campaign.id}};
+      const consent = (profiles?: Record<string, string>, source = person.sources[0]) => {
+        const value = {id:person.id, adultConfirmed:true, source, basis:"consent",
+          permission:"Fictional request for one walk outline", scope:{channel:"email",campaign:campaign.id}, ...(profiles ? {profiles} : {})};
         review({ ...value, reviewer, ...previewOf(review(value)) });
       };
       command("account", JSON.parse(example("account.json")));
@@ -405,6 +405,110 @@ module t {
       expect(tables.actions.get(message.id).state).toEqual({phase:"Approved",attempts:0});
       expect(tables.actions.get("second").state.phase).toBe("Draft");
     });
+
+    // spec/engine/index.md, "Honor employer-site suppression on Apollo outreach"
+    // spec/engine/index.md, "Import a reviewed list of professional contacts"
+    // spec/engine/index.md, "Story: Review an action before release"
+    test.each([
+      ["www.cornerarts.example/",sample],
+      ["https://www.cornerarts.example/team/",sample],
+      ["https://sales.cornerarts.example/team",sample.replaceAll("cornerarts.example/team","sales.cornerarts.example/team")],
+      ["https://cornerarts.example/team/account-management",sample.replaceAll(".example/team",".example/team/account-management")],
+      ["https://fixture-only.google.com/",sample.replaceAll("cornerarts.example","fixture-only.google.com")
+        .replaceAll("fixture-only.google.com/team","directory.example/team")],
+    ])("holds a verified Apollo CSV buyer at drafting, approval and reservation after a site stop on %s", (site,csv) => {
+      const {w,tables,command,review,decide,consent,person,message,approve,request} = buyer(csv);
+      const raw = S.decodeUnknownSync(prospect)(person);
+      const url = "https://field-notes.example/pilot";
+      consent({linkedin:"https://www.linkedin.com/in/lia-fixture/"},url);
+      review(decide({...request,source:{...request.source,url}}));
+      command("contact",{...raw,id:"colleague",profiles:{email:"another@cornerarts.example",website:site}});
+      command("stop",{contactId:"colleague",reason:"One person withdrew"});
+      command("draft",message);
+      const reserveMessage = approve(message.id);
+      command("draft",{...message,id:"second"});
+      command("contact",{...raw,id:"site",profiles:{url:site}});
+      command("stop",{contactId:"site",reason:"Employer site stop"});
+      const before = w.store.verify();
+      const held = "Apollo employer site is unavailable or restricted";
+      expect(() => command("draft",{...message,id:"third"})).toThrow(held);
+      expect(() => approve("second")).toThrow(held);
+      expect(() => reserveMessage()).toThrow(held);
+      expect(w.store.verify()).toEqual(before);
+      expect(tables.actions.get(message.id).state).toEqual({phase:"Approved",attempts:0});
+      expect(tables.actions.get("second").state).toEqual({phase:"Draft",attempts:0});
+    });
+
+    // spec/engine/index.md, "Honor employer-site suppression on Apollo outreach"
+    test.each(["https://cornerarts.example/","https://cornerarts.example/team"])(
+      "keeps a shared employer reference %s out of individual aliases for a work subdomain", website => {
+        const {w,tables,command,review,decide,consent,person,message} = buyer(sample.replaceAll("lia@","lia@sales."));
+        consent({website});
+        review(decide());
+        const {brief} = tables.products.get(productId);
+        w.create({brief:{...brief,id:"other"}});
+        w.run("other","contact",{...S.decodeUnknownSync(prospect)(person),id:"peer",
+          profiles:{email:"peer@cornerarts.example",website}});
+        w.run("other","stop",{contactId:"peer",reason:"Personal opt-out"});
+        expect(w.run("other","contacts",{})).toMatchObject([{suppressed:true}]);
+        expect(command("contacts",{})).toMatchObject([{suppressed:false}]);
+        expect(command("draft",message)).toMatchObject({state:{phase:"Draft"}});
+        command("stop",{contactId:person.id,reason:"Separate personal opt-out"});
+        expect(command("contacts",{})).toMatchObject([{suppressed:true}]);
+      });
+
+    // spec/engine/index.md, "Honor employer-site suppression on Apollo outreach"
+    // spec/engine/index.md, "Story: Freeze and isolate products"
+    test("limits a brief exclusion to one product but follows verified CSV addresses and Apollo IDs after a workspace stop", () => {
+      const csv = sample.replaceAll("Arts,,lia@","Arts,https://www.linkedin.com/in/lia-fixture/,lia@sales.")
+        .replaceAll("cornerarts.example/team","sales.cornerarts.example/team");
+      const {w,tables,command,review,decide,consent,person,message} = buyer(csv);
+      const {brief} = tables.products.get(productId);
+      w.create({brief:{...brief,id:"other"}});
+      const change = {brief:{...brief,exclusions:["https://www.cornerarts.example/"]},reason:"Exclude the company homepage"};
+      command("brief-review",{...change,reviewer,...previewOf(command("brief-review",change))});
+      consent();
+      review(decide());
+      expect(() => command("draft",message)).toThrow("Apollo employer site is unavailable or restricted");
+      const other = (name:string, input:object) => w.run("other",name,input);
+      other("account",{id:message.accountId,channel:"sales",sender:"other@walk.example",postalAddress:"100 Example Plaza",
+        dailyCap:1,warmupDay:10,risk:0,suspended:false,linkFree:true});
+      const raw = S.decodeUnknownSync(prospect)(person);
+      const add = (id:string,profiles:Record<string,string>) => other("contact",{
+        ...raw,id,profiles,basis:"consent",permission:"Requested the pilot"});
+      add("address",{sales:"LIA@SALES.CORNERARTS.EXAMPLE"});
+      add("person",{sales:"new@another.example",apollo:person.profiles.apollo});
+      add("distinct",{sales:"peer@sales.cornerarts.example"});
+      const draft = (contactId:string,id:string) => other("draft",{...message,id,contactId,channel:"sales"});
+      expect(draft("address","original")).toMatchObject({state:{phase:"Draft"}});
+      const {fingerprint} = w.tables("other").actions.get("original");
+      command("contact",{...raw,id:"site",profiles:{site:"https://sales.cornerarts.example/team"}});
+      command("stop",{contactId:"site",reason:"Explicit employer stop"});
+      const before = w.store.verify();
+      const held = "Recipient unavailable or restricted";
+      expect(() => other("approve",{id:"original",fingerprint,reviewer})).toThrow(held);
+      expect(() => draft("address","again")).toThrow(held);
+      expect(() => draft("person","moved")).toThrow(held);
+      expect(w.store.verify()).toEqual(before);
+      expect(draft("distinct","unrelated")).toMatchObject({state:{phase:"Draft"}});
+    });
+
+    // spec/engine/index.md, "Honor employer-site suppression on Apollo outreach"
+    // spec/engine/index.md, "Import a reviewed list of professional contacts"
+    test.each(["ordinary","later ID","later email","directory.example","othercornerarts.example","cornerarts.example.unrelated.example"])(
+      "does not infer an imported employer stop from a CSV with %s evidence", kind => {
+        const outside = kind.endsWith(".example");
+        const csv = outside ? sample.replaceAll("cornerarts.example/team",kind + "/team") :
+          kind === "later email" ? sample.replaceAll("Arts,,lia@cornerarts.example,Verified,", "Arts,https://www.linkedin.com/in/lia-fixture/,,,") :
+            sample.replaceAll("demo-lia","");
+        const {command,review,decide,consent,person,message} = buyer(csv);
+        consent(kind === "later ID" ? {apollo:"demo-lia"} : kind === "later email" ? {email:"lia@cornerarts.example"} : undefined);
+        review(decide());
+        const site = outside ? "https://" + kind + "/team" : "https://cornerarts.example/";
+        command("contact",{...S.decodeUnknownSync(prospect)(person),id:"site",profiles:{website:site}});
+        command("stop",{contactId:"site",reason:"Explicit site stop"});
+        expect(command("draft",message)).toMatchObject({state:{phase:"Draft"}});
+      });
 
     // spec/engine/index.md, "Import a reviewed list of professional contacts"
     // spec/engine/index.md, "Keep professional research separate from permission"
@@ -814,6 +918,7 @@ module t {
     // spec/engine/index.md, "Import a reviewed list of professional contacts"
     // spec/engine/index.md, "Unknown fit earns no credit and evidence comes before outreach"
     // spec/engine/index.md, "Story: Review an action before release"
+    // spec/engine/index.md, "Honor employer-site suppression on Apollo outreach"
     test("restores an audited early CSV origin, retains consent and requires new fit and new message approval after employer review",
       {timeout:90_000}, async () => {
         const {w,tables,command,review,decide,consent,person,message,approve} = buyer();
@@ -829,6 +934,9 @@ module t {
         const originalPermission = tables.permissions.get(person.id);
         const observedOn = new Date(w.now()).toISOString().slice(0,10);
         const source = {url:"https://cornerarts.example/company",claim:person.company,observedOn};
+        const raw = S.decodeUnknownSync(prospect)(person);
+        command("contact",{...raw,id:"colleague",profiles:{email:"peer@cornerarts.example",website:source.url}});
+        command("stop",{contactId:"colleague",reason:"Personal opt-out"});
         const value = {operation:"employer",id:person.id,adultConfirmed:true,employerDomain:"cornerarts.example",source};
         expect(() => review({...value,employerDomain:"another.example",source:{...source,url:"https://another.example/"}}))
           .toThrow("work address");
@@ -850,6 +958,18 @@ module t {
         command("draft",{...message,id:"rechecked"});
         expect(approve("rechecked")().state.phase).toBe("Reserved");
         expect(tables.actions.get(message.id).state.phase).toBe("Approved");
+        const {brief} = tables.products.get(productId);
+        w.create({brief:{...brief,id:"other"}});
+        w.run("other","account",{...S.decodeUnknownSync(accountInput)(JSON.parse(example("account.json"))),sender:"other@walk.example"});
+        w.run("other","contact",{...raw,id:"copy",basis:"consent",permission:"Requested a pilot",profiles:{email:profiles.email}});
+        const draft = (id:string) => w.run("other","draft",{...message,id,contactId:"copy"});
+        expect(draft("before")).toMatchObject({state:{phase:"Draft"}});
+        command("contact",{...raw,id:"company",profiles:{site:source.url}});
+        command("stop",{contactId:"company",reason:"Explicit company stop"});
+        const before = w.store.verify();
+        expect(() => command("draft",{...message,id:"after"})).toThrow("Apollo employer site");
+        expect(() => draft("after")).toThrow("Recipient unavailable or restricted");
+        expect(w.store.verify()).toEqual(before);
       },
     );
 

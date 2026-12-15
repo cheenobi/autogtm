@@ -32,13 +32,14 @@ jobs:
       - run: sh emulators/provision.sh
       - run: pnpm qa:full
       - run: pnpm qa:social
-      - name: Rehearse planning, buyer review, interviews, hiring and video attribution offline
+      - name: Rehearse planning, buyer review, interviews, hiring, tenders and video attribution offline
         run: |
           pnpm -s qa:pilot onboarding
           pnpm -s qa:pilot buyers
           pnpm -s qa:pilot placements
           pnpm -s qa:pilot interviews
           pnpm -s qa:pilot candidates
+          pnpm -s qa:pilot tenders
 
   static:
     runs-on: ubuntu-latest

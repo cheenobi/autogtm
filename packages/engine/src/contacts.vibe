@@ -87,9 +87,17 @@ export function ownsSender(tables: Tables, account: ReturnType<Tables["accounts"
 // spec/engine/index.md, "Honor employer-site suppression on Apollo outreach"
 function employerPage(profiles: Record<string, string>, channel: string, value: string) {
   if (!siteChannels.includes(channel)) return false;
-  const host = profiles.email && address.test(profiles.email) ? profiles.email.split("@")[1].toLowerCase() : "";
   const page = sitePath(value);
-  return employerReference(!!profiles.apollo, !!host, !!page && !!publicEmployerPage(host, "https://" + page + "/"));
+  if (!page) return false;
+  const host = page.split("/")[0];
+  const work = Object.entries(profiles).some(([route, target]) => {
+    if (!postal.has(route) || !address.test(target)) return false;
+    const domain = target.split("@")[1].toLowerCase();
+    return employerDomain.test(domain) && !personalMail.test(domain) && !privateEmployerHost.test(domain) &&
+      (excludesEmployer(domain, host) || excludesEmployer(host, domain));
+  });
+  return employerReference(!!profiles.apollo, work,
+    /^(?:\/(?:about(?:-us)?|company|careers|press|newsroom|overview|team))?$/u.test(page.slice(host.length)));
 }
 
 function personalRoutes(profiles: Record<string, string>) {
@@ -98,6 +106,11 @@ function personalRoutes(profiles: Record<string, string>) {
 
 export function routes(profiles: Record<string, string>) {
   return personalRoutes(profiles).map(([channel, value]) => fingerprint(canonical(channel, value)));
+}
+
+// spec/engine/index.md, "Import a reviewed list of professional contacts"
+export function csvContactId(productId: string, profiles: Record<string, string>) {
+  return "csv-" + fingerprint([productId, routes(profiles).sort()]);
 }
 
 function linkedKeys(tables: Tables, profiles: Record<string, string>) {
@@ -374,16 +387,32 @@ export const professionalMatch = (value: string) => professionalLabel(value) && 
 
 // spec/engine/index.md, "Check employer evidence for a saved shortlist before enrichment"
 // spec/engine/index.md, "Honor employer-site suppression on Apollo outreach"
-function employerSites(domain: string, url: string) {
-  return [url, ...[domain, "www." + domain].map(host => "https://" + host + "/")];
+function employerSites(domain: string, url: string, reviewed?: string) {
+  return [url, ...(reviewed ? [reviewed] : []), ...[domain, "www." + domain].map(host => "https://" + host + "/")];
 }
 
-export function restrictedEmployerSite(tables: Tables, productId: string, company: string, domain: string, url: string) {
+export function restrictedEmployerSite(tables: Tables, productId: string, company: string, domain: string, url: string, reviewed?: string) {
   const exclusions = tables.products.get(productId).brief.exclusions ?? [];
   const denied = new Set(exclusions.map(sitePath).filter(value => !!value));
-  return !professionalMatch(company) || employerSites(domain, url).some(site =>
+  return !professionalMatch(company) || employerSites(domain, url, reviewed).some(site =>
     employerSiteStopped(tables, site) || denied.has(sitePath(site) ?? "") ||
     excluded(tables, productId, { name: company, company, domain, profiles: { website: site } }));
+}
+
+// spec/engine/index.md, "Honor employer-site suppression on Apollo outreach"
+function importedEmployer(productId: string, row: Contact) {
+  const url = row.sources[0];
+  if (row.apolloOrigin) return { domain: row.apolloOrigin.employerDomain, url };
+  const domain = row.csvOrigin?.employerDomain?.replace(/^www\./u, "");
+  const { apollo, email, linkedin } = row.profiles;
+  if (!domain || !apollo || !email || !address.test(email)) return;
+  const home = "https://" + domain + "/";
+  if (!employerDomain.test(domain) || personalMail.test(domain) || privateEmployerHost.test(domain) ||
+    !excludesEmployer(email.split("@")[1], domain)) return;
+  if (row.id !== csvContactId(productId, { apollo, email }) &&
+    (!linkedin || row.id !== csvContactId(productId, { apollo, email, linkedin }))) return;
+  const source = URL.parse(url);
+  return { domain, url: source && excludesEmployer(source.hostname, domain) ? url : home };
 }
 
 // spec/engine/index.md, "Honor employer-site suppression on Apollo outreach"
@@ -392,11 +421,13 @@ function importedSiteStop(tables: Tables, contact: Contact) {
   const addresses = new Set(Object.entries(contact.profiles).map(([channel, value]) => canonical(channel, value))
     .filter(route => route.startsWith("email:")));
   if (!apollo && !addresses.size) return false;
-  return tables.importedBuyerHeld(row => {
+  return tables.importedBuyerHeld((row, productId, reviewed) => {
     const samePerson = !!apollo && row.profiles.apollo === apollo;
     const sameAddress = !!row.profiles.email && addresses.has(canonical("email", row.profiles.email));
-    if ((!samePerson && !sameAddress) || !row.apolloOrigin) return false;
-    const sites = employerSites(row.apolloOrigin.employerDomain, row.sources[0]);
+    if (!samePerson && !sameAddress) return false;
+    const employer = importedEmployer(productId, row);
+    if (!employer) return false;
+    const sites = employerSites(employer.domain, employer.url, reviewed);
     return apolloAliasHeld(samePerson, sameAddress, sites.some(site => employerSiteStopped(tables, site)));
   });
 }
@@ -435,9 +466,12 @@ function reviewEmployer(tables: Tables, productId: string, value: unknown, at: n
   const csvOrigin = { receipt:origin.receipt, employerDomain:host };
   const roots = [host, "www." + host].map(domain => new URL("https://" + domain).href);
   const website = { name:row.company, company:row.company, domain:host, profiles:{ website:url, site:roots[0], url:roots[1] } };
+  // spec/engine/index.md, "Honor employer-site suppression on Apollo outreach"
+  const imported = importedEmployer(productId, { ...row, csvOrigin });
+  const restrictedSite = imported ? restrictedEmployerSite(tables, productId, row.company, host, url, imported.url) :
+    excluded(tables, productId, website) || [url, ...roots].some(site => isSuppressed(tables, { website:site, site, url:site }));
   const eligible = !paused && !tables.control.find("lockdown")?.locked && !row.minor && !row.banned &&
-    !isSuppressed(tables, row.profiles) && !excluded(tables, productId, { ...row, csvOrigin }) && !excluded(tables, productId, website) &&
-    ![url, ...roots].some(site => isSuppressed(tables, { website:site, site, url:site })) &&
+    !isSuppressed(tables, row.profiles) && !excluded(tables, productId, { ...row, csvOrigin }) && !restrictedSite &&
     [row.name,row.company,row.segment,row.title,row.industry].every(field => !field ||
       (professionalLabel(field) && !sensitiveProfessional.test(fold(field).replace(/\s+/gu, " "))));
   const email = row.profiles.email;
@@ -598,11 +632,11 @@ export function targetFor(contact: Contact, channel: string): string {
 export function checkPermission(tables: Tables, productId:string, contact: Contact, channel: string, campaign: string, at:number,
   packet?: Pick<Action["packet"], "kind"|"fitHash">) {
   checkSources(contact.sources, contact.profiles);
-  const employer = contact.apolloOrigin?.employerDomain;
-  const page = contact.sources[0];
-  const current = employer && page && publicEmployerPage(employer, page);
-  requireThat(apolloOutreachSite(!!contact.apolloOrigin, !current,
-    !!current && restrictedEmployerSite(tables, productId, contact.company, employer, page)), "Apollo employer site is unavailable or restricted");
+  const site = importedEmployer(productId, contact);
+  const reviewed = contact.employerReview && tables.captures.find(contact.employerReview.capture)?.url;
+  const current = site && site.url && (!contact.apolloOrigin || publicEmployerPage(site.domain, site.url));
+  requireThat(apolloOutreachSite(!!site, !current,
+    !!current && restrictedEmployerSite(tables, productId, contact.company, site.domain, site.url, reviewed)), "Apollo employer site is unavailable or restricted");
   requireThat(!importedSiteStop(tables, contact), "Recipient unavailable or restricted");
   const denied = excluded(tables,productId,contact);
   const approval = tables.permissions.find(contact.id);

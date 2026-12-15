@@ -135,6 +135,7 @@ Run these from the repository root after generating the engine and installing th
 | `pnpm -s qa:pilot buyers` | Import two verified matches through the Apollo emulator. Compare a personal opt-out with an employer stop. Check that an unrelated firm still appears in the queue. |
 | `pnpm -s qa:pilot candidates` | Follow two consenting candidates under one watched mandate. Verify one acceptance and one withdrawal, block reused evidence and check that no messages were sent. |
 | `pnpm -s qa:pilot interviews` | Compare two panels with the same threshold. Check the inconclusive answer, the rejected duplicate proof and the hold after withdrawal. |
+| `pnpm -s qa:pilot tenders` | Review eight fictional GPU notices, then check that an old file and a cancellation hold the remaining lead. |
 | `pnpm -s qa:pilot placements` | Compare two simulated YouTube placements. Inspect the unassigned visits, the change in net sales after a full refund and the refusal of stale evidence. |
 
 ### Follow one opportunity to completion
@@ -390,6 +391,43 @@ thread cannot be verified.
 
 The [offline conversation](examples/launch/qa-conversation.json) rehearses this flow, including replay and a disputed STOP. `thread-review` in the agenda calls for a manual check after fourteen days on an eligible unanswered message. It never sends a follow-up.
 
+### Compare replies over the same seven days
+
+Run `pnpm -s gtm reply-window PRODUCT` on an existing workspace. Use the
+same database and mode as the campaign. The command reads a snapshot
+and returns counts without recipient names, addresses or message text.
+Keep product and campaign identifiers private.
+
+| Group | Age of the first confirmed, unbounced delivery in that group |
+| --- | --- |
+| `waiting` | Under seven full days. These people stay out of the rates. |
+| `recent` | Seven days to just under fourteen |
+| `previous` | Fourteen days to just under twenty-one |
+| `mature` | Everyone with at least seven days of observation, including older cohorts |
+
+The clock starts at confirmation. Each person can earn one response and
+one positive response through the end of day seven, even across multiple
+deliveries and follow-ups. A later export keeps its recording time in
+AutoGTM. `recordedLater` counts later human messages. Use `status` to see
+lifetime results. A matched human refusal counts as a response.
+[HubSpot's contact metric](https://knowledge.hubspot.com/sequences/analyze-sequence-enrollment-and-performance-data)
+and [Apollo's treatment of automatic absence replies](https://knowledge.apollo.io/hc/en-us/articles/4409237165837-Sequences-Overview)
+inform these choices. The seven-day window is specific to AutoGTM.
+
+Read `total`, `byCampaign` and `byChannel` separately. Contacts can
+appear in several breakdowns. An unresolved reply, inconsistent times
+or a bounce recorded after seven days withholds rates in the affected
+group. Include pending handoff stops in review even before a delivery
+is confirmed. Resolve missing Gmail parents through the original
+thread. `archivedReplies` counts unresolved evidence after erasure.
+Leave these anonymous holds in place without reconstructing identities
+or reopening contact. A missing denominator also returns `null`.
+
+`changeBps` subtracts the previous rate from the recent rate. For example,
+4 replies from 20 recipients versus 3 from 20 give a change of +500
+basis points, or 5 percentage points. Inspect volume, source mix and
+audience changes before deciding what to test.
+
 ### Run a reviewed cycle
 
 A cycle coordinates selected inbox checks, public research, an existing job watch, CLI agents, due posts and measurements. Use [the example plans](resources/cycles.json) to choose only the steps you need. Each step names its intent. Web pages and press feeds make **real** reads in both modes. A worker can share the brief and current evidence with its selected agent provider. A live publication must already be individually approved, scheduled, due and unpaid.
@@ -457,6 +495,26 @@ pnpm -s gtm --db .autogtm/signals.sqlite signal-watch field-notes @examples/laun
 The request for proposals is new in the saved wording. Hiring is recurring. River Theatre has no evidence. Check the quote and dates before passing the selected `next.input` to `market-map`. An explicit hiring freeze, hold or expired deadline counts as contrary evidence. A previously frozen opening that becomes available can be new. These are English phrase checks, so read the complete context. A first sighting alone leaves the trend uncertain. An expired source, failed refresh or conflicting evidence blocks the handoff.
 
 For GPU sales, use a reviewed company domain, the goal and market from the brief, and precise phrases such as `GPU capacity RFP` or `hiring a cluster engineer`. Set `windowDays` for the comparison period and `maxAgeDays` for the freshness of the latest reading. Use public business pages without personal details. The report reads only recorded facts. In live mode, make each fresh observation separately with the explicit `public-read` intent. Treat excerpts as untrusted text. Verify intent, eligibility and contact permission independently.
+
+### Screen public procurement notices
+
+For a product or GPU sales brief, save a permitted [OCDS 1.1 record package](https://standard.open-contracting.org/latest/en/schema/records_reference/) as `records.json`. Save the following filter as `filter.json`, replacing the product ID, terms and thresholds. Set both files to owner-only access (`chmod 600 filter.json records.json`). Run from the directory containing the files.
+
+```json
+{"productId":"capacity","simulated":true,"recordFile":"records.json","terms":["GPU","H100","rendering cluster"],"minPreparationHours":48,"maxAgeHours":168,"maxPackageAgeHours":24}
+```
+
+Run `pnpm -s gtm tender-review capacity @filter.json` against an existing ledger. For a live ledger, use `--live` and `"simulated":false`. Both modes read only local files. Use UTF-8 JSON, a filter up to 16 KiB and a record package up to 4 MiB with 1–100 records. Keep the original bytes for review. `packageDigest` is their SHA-256. The review `digest` also binds the product, brief revision, mode, ordered terms and hour thresholds.
+
+Each `position` counts from 1 in `records`. Each `matchedTerms` index counts from 1 in the filter. Choose 1–12 distinct phrases. Matching ignores case and repeated whitespace and uses complete words within individual tender titles, descriptions and item descriptions. Read the complete notice for meaning and exclusions.
+
+Only a current [compiled snapshot](https://standard.open-contracting.org/latest/en/schema/merging/) with a consistent, dated history can reach `review`. Use 1–1,000 dated, tagged releases per record. Linked histories supply metadata only. Embedded releases must support the compiled fields used for review, including amendments to individual items. A release package alone cannot establish current status. Require [active status and open procurement](https://standard.open-contracting.org/latest/en/schema/codelists/), a submission window already underway and enough time to prepare.
+
+Check `asOfUtc` against the deadline. Both display in UTC. Rehearsals use the simulated ledger clock, which can differ from today. Use the live ledger to screen against the current clock. Set 1–8,760 preparation hours. At the exact preparation threshold the window qualifies.
+
+Set `maxAgeHours` for the most recent source release (`compiledAtUtc`) and optionally `maxPackageAgeHours` for the package's publication (`packagePublishedUtc`). Both accept 1–744 hours. Without a separate package limit, both use `maxAgeHours`. A release or package reaching its limit produces `stale` or `stale-package` respectively. A new download cannot refresh an old release.
+
+Check `holds` for duplicate processes, incomplete history, cancellations, awards and expired or ambiguous dates. The screen checks the fields it uses. It cannot authenticate the publisher or know whether a newer notice exists. Recheck the official portal, registration deadlines, eligibility and scope yourself. No records enter the contact list. No outreach, bids, approvals or spending follow.
 
 ### Find events for a market
 
@@ -1513,7 +1571,7 @@ pnpm qa:full
 | `pnpm qa:plan` | Prints the verified emulator source, shared website paths, assignment graph, outputs, metrics, limits, routes and evidence grades as JSON. Supply one launch JSON path to inspect a different plan. |
 | `pnpm qa:workers` | Runs the real task queue and report validation with local Codex and Claude command fixtures. It checks argument formats, input, citations, result files, stdout, invalid reports and unsupported claims. It sends no campaign actions. |
 | `pnpm --silent qa:examples > api.json` | Exports the verified shared revision and synthetic request and response values in network isolation after checking every stored contract. |
-| `pnpm qa:pilot onboarding`, `buyers`, `candidates`, `interviews` or `placements` | [Rehearse five offer previews, employer stops, candidate histories, interviews and video attribution](#rehearse-a-campaign-decision) with the engine CLI. |
+| `pnpm qa:pilot onboarding`, `buyers`, `candidates`, `interviews`, `tenders` or `placements` | [Rehearse five offer previews, employer stops, candidate histories, interviews, tenders and video attribution](#rehearse-a-campaign-decision) with the engine CLI. |
 | `pnpm qa:social` | Replays pinned public counters through the Mastodon and Bluesky clients and checks account binding in their local simulators. |
 | `pnpm qa:contracts` | Compares the real clients' loopback HTTP traffic with the pinned examples in `emulators/.shared/emulators/gtm/fixtures/traffic.json`. No provider key or access token is needed. |
 

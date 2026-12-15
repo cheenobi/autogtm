@@ -108,6 +108,18 @@ export type ResponseThread = {
 };
 
 // spec/engine/index.md, "Count each reached recipient once"
+export function replyIndex(replies: Iterable<Reply>) {
+  const threads = new Map<string, Reply[]>();
+  for (const reply of replies) {
+    const delivery = reply.review ? reply.actionId : reply.deliveryId ?? reply.actionId;
+    const thread = threads.get(delivery) ?? [];
+    thread.push(reply);
+    threads.set(delivery, thread);
+  }
+  return threads;
+}
+
+// spec/engine/index.md, "Count each reached recipient once"
 export function responseThreads(cohort: Iterable<Action>, replies: Map<string, Reply[]>) {
   const conversations: ResponseThread[] = [];
   const repliesTo = new Map<string, Action[]>();
@@ -259,14 +271,7 @@ export function snapshot(tables: Tables, productId: string, at: number, simulate
   const contacts = tables.contacts.list();
   const opportunities = listOpportunities(tables,productId,at);
   const outgoing = confirmed.filter(row => row.packet.contactId);
-  const threads = new Map<string, Reply[]>();
-  for (const reply of tables.deliveryHistory()) {
-    if (reply.at > at || !eligible.has(reply.actionId)) continue;
-    const delivery = reply.review ? reply.actionId : reply.deliveryId ?? reply.actionId;
-    const thread = threads.get(delivery) ?? [];
-    thread.push(reply);
-    threads.set(delivery, thread);
-  }
+  const threads = replyIndex(tables.deliveryHistory().filter(reply => reply.at <= at && eligible.has(reply.actionId)));
   function measures(rows: Action[]) {
     const cohort = rows.filter(row => row.packet.productId === productId && row.verifiedAt && eligible.has(row.packet.id));
     return { ...audience(responseThreads(cohort, threads)), ...spending(rows, cohort, at, observed) };

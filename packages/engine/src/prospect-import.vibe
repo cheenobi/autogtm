@@ -3,7 +3,7 @@ module impl {
   import { Schema as S } from "effect";
   import { employerCheckable, freshObservation, prospectBatch } from "../gen/engine.ts";
   import { active } from "./authority.vibe";
-  import { day, domainRules, employerDomain as domain, excluded, personalMail as personal, privateEmployerHost as privateHost, professionalLabel as professional, routes, sensitiveProfessional as sensitive } from "./contacts.vibe";
+  import { csvContactId, day, domainRules, employerDomain as domain, excluded, personalMail as personal, privateEmployerHost as privateHost, professionalLabel as professional, routes, sensitiveProfessional as sensitive } from "./contacts.vibe";
   import type { Workspace } from "./engine.vibe";
   import { fingerprint, requireThat } from "./ledger.vibe";
   import { prospectCsv } from "./prospect-csv.vibe";
@@ -113,7 +113,7 @@ module impl {
       throw new Restricted("Excluded by the current product brief");
     }
     const contact: Prospect = {
-      id: "csv-" + fingerprint([input.productId, routes(profiles).sort()]), name, company, segment, role: chosen.value, timeZone,
+      id: csvContactId(input.productId, profiles), name, company, segment, role: chosen.value, timeZone,
       ...(title ? { title } : {}), ...(industry ? { industry } : {}), profiles, sources: [source],
       basis: "research", minor: false, banned: false, fit: { audience: false, market: false, stage: false, size: false },
     };

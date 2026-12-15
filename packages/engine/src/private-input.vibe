@@ -4,7 +4,8 @@ module impl {
   import { closeSync, constants, fstatSync, openSync, readSync } from "node:fs";
   import { requireThat } from "./ledger.vibe";
 
-  export function privateJson(path: string, limit: number, failure: string): unknown {
+  // spec/engine/index.md, "Review current procurement records for a sales opportunity"
+  export function privateBytes(path: string, limit: number, failure: string) {
     try {
       const fd = openSync(path, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
       try {
@@ -20,9 +21,15 @@ module impl {
         }
         const after = fstatSync(fd);
         requireThat(used === before.size && used === after.size && before.ctimeMs === after.ctimeMs && before.mtimeMs === after.mtimeMs, failure);
-        return JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes.subarray(0, used)));
+        return bytes.subarray(0, used);
       } finally { closeSync(fd); }
     } catch { throw new Error(failure); }
   }
+
+  export function privateJson(path: string, limit: number, failure: string): unknown {
+    try {
+      return JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(privateBytes(path,limit,failure)));
+    } catch { throw new Error(failure); }
+  }
 }
-export { privateJson } from impl;
+export { privateJson, privateBytes } from impl;

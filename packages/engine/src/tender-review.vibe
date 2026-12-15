@@ -1,0 +1,80 @@
+// spec/engine/index.md, "Story: Research markets"
+// spec/engine/index.md, "Review current procurement records for a sales opportunity"
+module impl {
+  import { createHash } from "node:crypto";
+  import { Schema as S } from "effect";
+  import { tenderScope } from "../gen/engine.ts";
+  import { active } from "./authority.vibe";
+  import { withSnapshot } from "./engine.vibe";
+  import { fingerprint, requireThat } from "./ledger.vibe";
+  import { privateBytes } from "./private-input.vibe";
+  import { id, label } from "./records.vibe";
+  import { revisionHash } from "./revisions.vibe";
+  import { address, fold, inspectRecords, instant, utc } from "./tender-record.vibe";
+
+  const term = label.check(S.isBetweenLength(2,120),S.isPattern(/^[\p{L}\p{N}][\p{L}\p{M}\p{N} .+#/-]*$/u));
+  const maxAge = S.Int.check(S.isBetween({minimum:1,maximum:744}));
+  const filter = S.decodeUnknownOption(S.Struct({
+    productId:id, simulated:S.Boolean, recordFile:S.NonEmptyString.check(S.isMaxLength(4096)),
+    terms:S.Array(term).check(S.isBetweenLength(1,12)),
+    minPreparationHours:S.Int.check(S.isBetween({minimum:1,maximum:8760})),
+    maxAgeHours:maxAge,maxPackageAgeHours:S.optionalKey(maxAge),
+  }),{onExcessProperty:"error"});
+  const metadata = S.decodeUnknownOption(S.Struct({
+    version:S.Literal("1.1"),uri:label,publisher:S.Struct({name:label}),publishedDate:label,
+    records:S.Array(S.Unknown).check(S.isBetweenLength(1,100)),releases:S.optionalKey(S.Never),
+  }));
+
+  function document(path:string, limit:number, failure:string) {
+    try {
+      const bytes = privateBytes(path,limit,failure);
+      const text = new TextDecoder("utf-8",{fatal:true}).decode(bytes);
+      const value:unknown = JSON.parse(text);
+      const stack:Set<string>[] = [];
+      for (const [token] of text.matchAll(/"(?:[^"\\]|\\.)*"\s*:?|[{}[\]]/gu)) {
+        if (token === "{" || token === "[") {
+          requireThat(stack.length < 64,failure);
+          stack.push(new Set());
+        } else if (token === "}" || token === "]") stack.pop();
+        else if (token.endsWith(":")) {
+          const fields = stack.at(-1);
+          const name:unknown = JSON.parse(token.slice(0,-1));
+          requireThat(fields && typeof name === "string" && !fields.has(name),failure);
+          fields.add(name);
+        }
+      }
+      return {value,digest:createHash("sha256").update(bytes).digest("hex")};
+    } catch { throw new Error(failure); }
+  }
+
+  export function tenderReview(path:string, simulated:boolean, productId:string, file:string) {
+    const owner = filter(document(file,16384,"Use an owner-only UTF-8 filter of at most 16 KiB with unique fields").value);
+    requireThat(owner._tag === "Some","Select the product, mode, record file, terms and positive preparation and freshness hours");
+    const {recordFile,terms,minPreparationHours,maxAgeHours,maxPackageAgeHours=maxAgeHours} = owner.value;
+    const phrases = terms.map(fold);
+    requireThat(new Set(phrases).size === terms.length,"Use distinct tender phrases");
+    return withSnapshot(path,simulated,productId,(tables,now) => {
+      const product = tables.products.get(productId);
+      const source = document(recordFile,4194304,"Use an owner-only UTF-8 record file of at most 4 MiB with unique fields");
+      const parsed = metadata(source.value);
+      const message = "Use one OCDS 1.1 record package with publisher, dated URI and 1 to 100 records";
+      requireThat(parsed._tag === "Some",message);
+      const {uri,publishedDate,records} = parsed.value;
+      const published = instant(publishedDate);
+      requireThat(address(uri) && published,message);
+      requireThat(tenderScope(active(tables,productId),product.brief.motion ?? "product",productId === owner.value.productId,
+        simulated === owner.value.simulated,records.length),"Select an active product or GPU sales brief in the exact workspace mode");
+      const version = revisionHash(product.brief,product.revision);
+      const thresholds = {minPreparationHours,maxAgeHours,maxPackageAgeHours};
+      const digest = fingerprint(["tender-review-v1",productId,simulated,version,source.digest,terms,thresholds]);
+      const rows = inspectRecords(records,published,now,phrases,maxAgeHours*3600000,maxPackageAgeHours*3600000,minPreparationHours*3600000);
+      const review = rows.filter(row => row.decision === "review").length;
+      return {simulated,asOf:now,asOfUtc:new Date(now).toISOString(),clock:simulated ? "rehearsal" : "live",
+        packagePublishedUtc:utc(published),packageDigest:source.digest,digest,review,held:rows.length-review,rows,
+        providerReads:0,grantsPermission:false,authorizesBid:false,authorizesSpend:false,
+        next:(simulated ? "Rehearsal dates follow the ledger clock. " : "") +
+          "Check each suggested position in the original file against the latest official notice, restrictions and registration deadlines."};
+    });
+  }
+}
+export { tenderReview } from impl;

@@ -215,6 +215,111 @@ pure def lawFailedPageHasNoEvidence(source: str, facts: int): bool =
   not(hasEvidence(source, facts, true))
 ```
 
+### Review current procurement records for a sales opportunity
+
+Use a private owner filter and an official OCDS 1.1 record package for
+one operating product or GPU sales brief. Bind the review to the brief
+revision, mode, exact package bytes, ordered terms and owner thresholds.
+Take 1 to 100 records in file order. Refuse raw release packages,
+ambiguous JSON and invalid metadata. Never follow links or store a copy.
+
+Require one record per case-sensitive contracting process ID. Hold every
+copy of a duplicate. Check the compiled snapshot against its ordered
+linked or embedded release history. Require a tender notice, unique
+release IDs, a matching latest release time and a dated package. Withhold
+missing, contradictory, future or stale evidence. At the owner's maximum
+age the evidence is already stale. A cancellation, award or contract
+cannot become a candidate through an active status on the compiled copy.
+
+Apply the owner's maximum age to the most recent source release. Check
+the package publication time independently against its own age limit,
+defaulting to the same limit. A new package cannot refresh an older
+release. Use the ledger clock and label the rehearsal time explicitly.
+Compare timestamps by instant. Never round an early start or short
+submission window into eligibility.
+
+Check every process reference for duplicates, including malformed or
+oversized histories. A linked history supplies release metadata only.
+Embedded releases must substantiate the compiled tender ID, status,
+procurement method, period and searched text. Preserve partial updates
+by field, including item descriptions by item ID. An unverified
+compiled addition or omission cannot supply a match.
+
+Require active status, open procurement, a known submission start and
+end with explicit offsets, and at least the requested hours remaining.
+Match complete case-insensitive phrases within individual compiled tender
+titles, descriptions or item descriptions. Keep source positions and
+term indexes one-based. Show only counts, digests, normalized times,
+positions and review decisions. A match requires a person to check the
+current notice and eligibility. It grants no contact, bid or spend
+permission and creates no lead, approval or external request.
+
+```quint
+pure def tenderScope(operating: bool, motion: str, sameProduct: bool, sameMode: bool, count: int): bool =
+  operating and (motion == "product" or motion == "gpu") and sameProduct and sameMode and
+    count >= 1 and count <= 100
+
+pure def tenderFreshness(latest: int, compiled: int, published: int, now: int, age: int): str =
+  if (published > now or latest > now or compiled > now) "future"
+  else if (latest <= 0 or compiled != latest or compiled > published) "history"
+  else if (not(freshObservation(compiled, now, age))) "stale"
+  else "ready"
+
+pure def tenderPackageAge(published: int, now: int, age: int): str =
+  if (published > now) "future"
+  else if (published <= 0 or not(freshObservation(published, now, age))) "stale-package"
+  else "ready"
+
+pure def tenderWindow(begins: int, ends: int, now: int, minimum: int): str =
+  if (begins <= 0 or ends <= begins or minimum <= 0) "deadline"
+  else if (begins > now) "upcoming"
+  else if (ends <= now) "expired"
+  else if (ends - now < minimum) "short-window"
+  else "ready"
+
+pure def tenderStage(awarded: bool, closed: bool, status: str, method: str): str =
+  if (awarded) "award-or-contract"
+  else if (closed or status != "active") "inactive"
+  else if (method != "open") "restricted"
+  else "ready"
+
+pure def tenderFinding(duplicate: bool, evidence: str, stage: str, period: str, matched: int): str =
+  if (duplicate) "duplicate"
+  else if (stage != "ready" or evidence != "ready" or period != "ready") "hold"
+  else if (matched <= 0) "unmatched"
+  else "review"
+
+pure def lawTenderScopeClosed(operating: bool, motion: str, sameProduct: bool, sameMode: bool, count: int): bool =
+  tenderScope(operating, motion, sameProduct, sameMode, count) implies
+    (operating and sameProduct and sameMode and count > 0 and count <= 100)
+
+pure def lawTenderSnapshot(latest: int, compiled: int, published: int, now: int, age: int): bool =
+  (tenderFreshness(latest, compiled, published, now, age) == "ready") implies
+    (latest == compiled and latest > 0 and compiled <= published and published <= now and now - latest < age)
+
+pure def lawTenderPackageAge(published: int, now: int, age: int): bool =
+  (tenderPackageAge(published, now, age) == "ready") implies
+    (published > 0 and published <= now and now - published < age)
+
+pure def lawTenderPreparation(begins: int, ends: int, now: int, minimum: int): bool =
+  (tenderWindow(begins, ends, now, minimum) == "ready") implies
+    (begins > 0 and begins <= now and ends > now and minimum > 0 and ends - now >= minimum)
+
+pure def lawTenderStage(awarded: bool, closed: bool, status: str, method: str): bool =
+  (tenderStage(awarded, closed, status, method) == "ready") implies
+    (not(awarded or closed) and status == "active" and method == "open")
+
+pure def lawTenderNoDuplicate(evidence: str, stage: str, period: str, matched: int): bool =
+  tenderFinding(true, evidence, stage, period, matched) == "duplicate"
+
+pure def lawTenderNoUnmatchedReview(matched: int): bool =
+  (tenderFinding(false, "ready", "ready", "ready", matched) == "review") == (matched > 0)
+
+pure def lawTenderReviewNeedsEvidence(duplicate: bool, evidence: str, stage: str, period: str, matched: int): bool =
+  (tenderFinding(duplicate, evidence, stage, period, matched) == "review") implies
+    (not(duplicate) and evidence == "ready" and stage == "ready" and period == "ready" and matched > 0)
+```
+
 ### A real public read is an explicit action
 
 Offline documents need no request. A public page is read only on explicit
@@ -2664,6 +2769,82 @@ pure def shownRate(responses: int, contacted: int, ambiguous: int): int =
 
 pure def lawUnresolvedRateHidden(responses: int, contacted: int, ambiguous: int): bool =
   ambiguous > 0 implies shownRate(responses, contacted, ambiguous) == -1
+```
+
+### Compare replies after seven full days
+
+Measure from each recipient's first confirmed, unbounced delivery in
+the selected group. A second message or follow-up never resets the
+clock. Count each recipient at most once for a matched human response
+and once for a positive response. Use recording time, including for
+a delayed export. Keep the reply whose recording falls exactly seven
+days after first delivery. Count later human replies separately.
+Preserve the existing opt-out, bounce, dispute and exact parent rules.
+
+Show waiting recipients separately. After seven full days they join the
+recent group for seven days, then the previous group for seven days,
+then only the all-time mature group. Compare equally long observation
+periods, at the snapshot clock. Reuse the confirmation time of the
+specific delivery when checking reply chronology. Omit rates without
+a denominator. In each product, campaign and channel group, withhold
+all rates and differences while any of its replies needs review,
+including a pending Gmail parent or an unresolved stop on an
+unconfirmed handoff. An unconfirmed handoff can hold rates without
+adding a delivery. Count unresolved evidence after erasure separately
+as archived and preserve its hold. Withhold rates on clock conflicts.
+Always exclude
+a bounced delivery. If its bounce arrived in the ledger more than
+seven days after confirmation, also withhold that group's rates
+because it received a later correction. Keep groups independent.
+
+After erasure, group actions by the deletion event. A reused contact
+ID cannot combine two people's histories. Recipients can appear in
+multiple groups, so do not add their counts. Return counts and rates
+without contact records or message content. This read cannot schedule
+more outreach.
+
+```quint
+pure def replyWeek(verified: int, now: int): str =
+  if (verified <= 0 or now < verified) "invalid"
+  else if (now - verified < 604800000) "waiting"
+  else if (now - verified < 1209600000) "recent"
+  else if (now - verified < 1814400000) "previous"
+  else "older"
+
+pure def replyWeekTiming(first: int, delivery: int, recorded: int, now: int): str =
+  if (first <= 0 or delivery < first or recorded < delivery or now < recorded) "invalid"
+  else if (recorded - first > 604800000) "later"
+  else "in-time"
+
+pure def replyWeekComparable(recent: int, previous: int): bool =
+  recent >= 0 and previous >= 0 and recent <= 10000 and previous <= 10000
+
+pure def replyWeekHolds(ambiguous: int, clocks: int, corrections: int): int =
+  if (ambiguous == 0 and clocks == 0 and corrections == 0) 0 else 1
+
+pure def lawReplyWeekReview(ambiguous: int, clocks: int, corrections: int): bool =
+  (ambiguous > 0 or clocks > 0 or corrections > 0)
+    implies replyWeekHolds(ambiguous, clocks, corrections) == 1
+
+pure def lawReplyWeekWait(verified: int, now: int): bool =
+  (verified > 0 and now >= verified and now - verified < 604800000)
+    implies replyWeek(verified, now) == "waiting"
+
+pure def lawReplyWeekMature(verified: int, now: int): bool =
+  (replyWeek(verified, now) == "recent" or replyWeek(verified, now) == "previous")
+    implies (verified > 0 and now - verified >= 604800000 and now - verified < 1814400000)
+
+pure def lawReplyWeekInclusive(verified: int): bool =
+  verified > 0 implies replyWeekTiming(verified, verified, verified + 604800000, verified + 604800000) == "in-time"
+
+pure def lawReplyWeekNoRestart(first: int, delivery: int, recorded: int, now: int): bool =
+  recorded - first > 604800000 implies replyWeekTiming(first, delivery, recorded, now) != "in-time"
+
+pure def lawReplyWeekNoFuture(first: int, delivery: int, recorded: int, now: int): bool =
+  (now < recorded or recorded < delivery) implies replyWeekTiming(first, delivery, recorded, now) == "invalid"
+
+pure def lawReplyWeekWithhold(recent: int, previous: int): bool =
+  (recent < 0 or previous < 0) implies not(replyWeekComparable(recent, previous))
 ```
 
 ### Ignore automated and unconsented engagement

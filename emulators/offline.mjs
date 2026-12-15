@@ -8,8 +8,8 @@ import { checkout, shared } from "./shared.mjs";
 
 const motion = process.argv[2] === "--motion";
 const pilot = process.argv[2] === "--pilot";
-if (pilot && (process.argv.length !== 4 || !["onboarding", "buyers", "placements", "interviews", "candidates"].includes(process.argv[3]))) {
-  throw new Error("Usage: pnpm qa:pilot <onboarding|buyers|placements|interviews|candidates>");
+if (pilot && (process.argv.length !== 4 || !["onboarding", "buyers", "placements", "interviews", "candidates", "tenders"].includes(process.argv[3]))) {
+  throw new Error("Usage: pnpm qa:pilot <onboarding|buyers|placements|interviews|candidates|tenders>");
 }
 if (motion && (process.argv.length !== 4 || !["job", "recruit", "fundraise", "gpu"].includes(process.argv[3]))) {
   throw new Error("Usage: pnpm qa:motion <job|recruit|fundraise|gpu>");

@@ -236,6 +236,11 @@
         "0181b9d4f2ff",
         "bc19e555f1a1"
       ],
+      "Story: Research markets / Review current procurement records for a sales opportunity": [
+        "823e8c22cb13",
+        "c11dc06bbbb4",
+        "145eb88a0d35"
+      ],
       "Story: Research markets / A real public read is an explicit action": [
         "214e0c9323af",
         "20e771fd35e7"
@@ -509,6 +514,10 @@
       "Story: Measure acquisition / Count each reached recipient once": [
         "b6ed4f3f474d",
         "205035aeb73c"
+      ],
+      "Story: Measure acquisition / Compare replies after seven full days": [
+        "99a660ace078",
+        "43c85edb88b2"
       ],
       "Story: Measure acquisition / Ignore automated and unconsented engagement": [
         "93da584a5823",

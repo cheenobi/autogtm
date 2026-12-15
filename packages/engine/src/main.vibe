@@ -65,6 +65,7 @@ module impl {
     "  company-scout PRODUCT @examples/launch/company-scout.json",
     "  market-run PRODUCT @examples/launch/market-discovery.json    prepare a browser search and review results",
     "  market-run PRODUCT @examples/launch/market-run.json    save or review a directory selection",
+    "  tender-review PRODUCT @filter.json    screen a private OCDS 1.1 record package",
     "  shortlist-match PRODUCT @private.json    match one approved selection on a reviewed employer",
     "  shortlist-contacts PRODUCT @private.json    inspect exact imported buyers for one reviewed employer",
     "  buyer-queue PRODUCT @private.json    resume private reviews across shortlisted employers",
@@ -98,6 +99,7 @@ module impl {
     "  campaign-links PRODUCT @private.json   Plan public links and inspect one private GA4 session export",
     "  landing-review PRODUCT @private.json   Compare first-party inquiry and outcome sessions by placement",
     "  placement-review PRODUCT @private.json   Review exclusive links beside recorded video outcomes",
+    "  reply-window PRODUCT   Compare recorded human replies after seven full days",
     "  assisted-sales PRODUCT @private.json   Compare reviewed paid signups with later email sales",
     "  funnel PRODUCT @private.json   Inspect ordered, consented first-party steps without saving",
     "  agenda PRODUCT   outcomes PRODUCT   job-watch PRODUCT @examples/motions/watch.json   experiment PRODUCT   review-handoff PRODUCT JSON",
@@ -345,6 +347,15 @@ module impl {
           return out ? save(output(out, ".json"), JSON.stringify(result)) : result;
         } finally { await local?.close(); }
       }
+      // spec/engine/index.md, "Story: Research markets"
+      // spec/engine/index.md, "Review current procurement records for a sales opportunity"
+      case "tender-review": {
+        const path = db ?? (live ? ".autogtm/live.sqlite" : ".autogtm/simulation.sqlite");
+        requireThat(existsSync(path) && out === undefined && second?.startsWith("@") && second.length > 1,
+          "Use tender-review PRODUCT @filter.json on an existing ledger without --out");
+        const { tenderReview } = await import("./tender-review.vibe");
+        return tenderReview(path,!live,parse(id,first),second.slice(1));
+      }
       // spec/engine/index.md, "Test a problem hypothesis with independent teams"
       case "problem-study": return studyCommand(first,second,db,out,!!live);
       // spec/engine/index.md, "Review first-party inquiries without granting permission"
@@ -458,6 +469,15 @@ module impl {
         const workspace = new Workspace(path, !live);
         try { return suppressionImport(workspace,productId,second.slice(1)); }
         finally { workspace.close(); }
+      }
+      // spec/engine/index.md, "Story: Measure acquisition"
+      // spec/engine/index.md, "Compare replies after seven full days"
+      case "reply-window": {
+        const file = db ?? (live ? ".autogtm/live.sqlite" : ".autogtm/simulation.sqlite");
+        requireThat(existsSync(file) && second === undefined && out === undefined,
+          "Use reply-window PRODUCT on an existing workspace without input or --out");
+        const { replyWindow } = await import("./reply-window.vibe");
+        return replyWindow(file, !live, parse(id, first));
       }
       // spec/engine/index.md, "Story: Qualify a deal"
       // spec/engine/index.md, "Plan private record references before discovery"
