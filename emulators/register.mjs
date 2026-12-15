@@ -1,7 +1,9 @@
 import { readdirSync } from "node:fs";
 import { resolve } from "node:path";
 import { computeContractHash, loadManifest, saveManifest } from "vibestack/emulate";
-import { surfaces } from "../packages/engine/src/browser-surfaces.vibe";
+import "vibelang/register";
+
+const { surfaces } = await import("../packages/engine/src/browser-surfaces.vibe");
 
 const root = resolve(import.meta.dirname, "..");
 const manifest = loadManifest(root);

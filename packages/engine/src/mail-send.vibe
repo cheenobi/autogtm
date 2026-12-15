@@ -11,6 +11,7 @@ module impl {
   import { mailbox, mailContent, mailContentDigest, providerId, reviewed, submission } from "./mail-mime.vibe";
   import { fullMessage, inboxThread, metadata, sentIdentity } from "./mail-replies.vibe";
   import { id, label, type Tables } from "./records.vibe";
+  import { indexUnsubscribe, requireList } from "./unsubscribe.vibe";
   import { currentBrief } from "./revisions.vibe";
 
   const common = { id, fingerprint: id, reviewer: label };
@@ -79,6 +80,7 @@ module impl {
     const permission = tables.permissions.find(contactId);
     requireThat(permission?.contactId === contactId, "Commit the recipient consent review first");
     const now = w.now();
+    requireList(tables, packet, now, true);
     checkPermission(tables, productId, contact, "email", packet.campaign, now, packet);
     const settings = account.mail;
     requireThat(settings?.enabled && settings.configured, "Configure the sender with mail-verify");
@@ -101,8 +103,9 @@ module impl {
       releaseSender(w, productId, input);
       const tables = w.tables(productId);
       const at = w.now();
-      const row = reserve(tables, productId, input.id, at, input.fingerprint, { token, reading: input.reading });
+      const row = reserve(tables, productId, input.id, at, input.fingerprint, { token, reading: input.reading, directEmail: true });
       const { raw, messageId, digest } = submission(row);
+      indexUnsubscribe(tables, row.packet, at);
       tables.mail.put(input.id, { actionId: input.id, fingerprint: input.fingerprint, messageId, digest, created: at }, at, "Gmail send claim");
       tables.actions.put(input.id, { ...row, providerSubmittedAt: at }, at, "one authorized Gmail attempt");
       return raw;
@@ -138,7 +141,11 @@ module impl {
       action.providerSubmittedAt === mail.created && mail.fingerprint === action.fingerprint && !mail.draftId &&
       mail.actionId === input.id && !!known === !!mail.threadId && (!supplied || message === supplied) && S.is(providerId)(message),
     "Recover one outstanding Gmail send using its Sent message ID after the active claim expires");
-    return { ...reviewed(action), mail, known: !!known, message };
+    // spec/engine/index.md, "Honor one-click unsubscribe on a reviewed email"
+    const identity = reviewed(action);
+    requireThat(mailContentDigest(identity.sender, identity.target, identity.subject, action.packet.body, identity.unsubscribeDigest) === mail.digest,
+      "The Gmail send claim differs from the reviewed content");
+    return { ...identity, mail, known: !!known, message };
   }
 
   export async function verifySent(w: Workspace, productId: string, input: Request, lookup: Lookup, token?: string) {
@@ -167,7 +174,7 @@ module impl {
     const bytes = Buffer.from(data, "base64url");
     const same = full.id === message && full.threadId === threadId && sentIdentity(full, expected) === actual &&
       (!data.endsWith("=") || data.length % 4 === 0) && bytes.toString("base64url") === data.replace(/=+$/u, "") &&
-      mailContentDigest(expected.sender, expected.target, expected.subject, bytes) === mail.digest;
+      mailContentDigest(expected.sender, expected.target, expected.subject, bytes, expected.unsubscribeDigest) === mail.digest;
     requireThat(sentMail(expected.known, actual === mail.messageId, !!full.labelIds?.includes("SENT"), unique, same),
       "Gmail Sent copy differs from the approved message");
     return w.store.transaction(() => {

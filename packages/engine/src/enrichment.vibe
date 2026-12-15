@@ -105,6 +105,16 @@ module impl {
       try { return await run(local); } finally { await local.close(); }
     }
 
+    function currentMatch(id: string) {
+      getProduct();
+      const entry = find(matches, id);
+      if (!entry || !freshObservation(entry.at, now(), 30 * day)) return;
+      const prior = find(searches, id);
+      const verified = entry.row.verified && !!entry.row.email && available(entry.row) &&
+        (!prior || (available(prior.row, prior.domains) && agrees(prior, entry.row)));
+      return { entry, prior, verified };
+    }
+
     return {
       async search(query: unknown) {
         getProduct();
@@ -212,13 +222,21 @@ module impl {
             ...(row.status === "reserved" ? { fingerprint: row.fingerprint, reconcileAfter: row.at + 600000 } : {}) };
         });
       },
+      // spec/engine/index.md, "Save reviewed Apollo matches as research contacts"
+      importMatch(id: string, selection: string) {
+        const current = currentMatch(id);
+        if (!current?.verified) return;
+        const { entry, prior } = current;
+        const paid = credits.list().findLast(item => item.status === "matched" && !item.withheld && item.id === id);
+        const selected = prior?.fingerprint === selection && freshObservation(prior.at, now(), day);
+        if (!paid?.fingerprint || paid.at > entry.at || (paid.fingerprint !== selection && !selected)) return;
+        return { ...entry, profiles: profiles(entry.row), receipt: paid.fingerprint };
+      },
       contact(id: string) {
-        getProduct();
-        const entry = find(matches, id);
-        const prior = find(searches, id);
-        requireThat(entry && freshObservation(entry.at, now(), 30 * day), "Expired match");
-        requireThat(entry.row.verified && entry.row.email && available(entry.row) &&
-          (!prior || (available(prior.row, prior.domains) && agrees(prior, entry.row))), "No verified business route");
+        const current = currentMatch(id);
+        requireThat(current, "Expired match");
+        requireThat(current.verified, "No verified business route");
+        const { entry } = current;
         return { name: entry.row.name, company: entry.row.company, title: entry.row.title, profiles: profiles(entry.row),
           sources: ["https://app.apollo.io/#/people/" + id], basis: "research", verifiedOn: new Date(entry.at).toISOString().slice(0,10) };
       },

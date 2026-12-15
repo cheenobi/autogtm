@@ -1,0 +1,8 @@
+{
+  "accountId": "studio",
+  "campaign": "walks",
+  "reviewer": "Studio operator",
+  "endpointTested": true,
+  "dkimHeaders": true,
+  "evidence": "Simulation only. The fixture accepts a form POST and preserves both list headers."
+}

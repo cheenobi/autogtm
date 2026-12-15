@@ -177,5 +177,5 @@ module impl {
   }
 }
 
-export { apolloFilters, apolloRoute, validApolloId, decodeApolloSearch, decodeApolloMatch, apolloSearch, apolloEnrich } from impl;
+export { apolloRoute, apolloFilters, validApolloId, decodeApolloSearch, decodeApolloMatch, apolloSearch, apolloEnrich } from impl;
 export type { ApolloCandidate } from impl;

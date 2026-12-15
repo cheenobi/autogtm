@@ -30,7 +30,7 @@ async function start() {
 
 async function managed(name, run) {
   const child = fork(import.meta.filename, [name], {
-    env: {}, execArgv: ["--import", import.meta.resolve("vibelang/register")], stdio: ["ignore", "ignore", "ignore", "ipc"],
+    env: {}, execArgv: [], stdio: ["ignore", "ignore", "ignore", "ipc"],
   });
   const closed = once(child, "exit");
   try {
@@ -439,6 +439,7 @@ async function check(name, probe, entry) {
 }
 
 async function main() {
+  await import("vibelang/register");
   const {entries} = json("./manifest.json");
   const contracts = json("./contracts.json");
   const services = entries.filter(entry => entry.startCommand);

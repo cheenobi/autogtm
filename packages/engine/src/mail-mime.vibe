@@ -5,6 +5,7 @@ module impl {
   import { resolve } from "node:path";
   import { Schema as S } from "effect";
   import { canonical } from "./contacts.vibe";
+  import { requireListCopy } from "./unsubscribe.vibe";
   import { fingerprint, requireThat } from "./ledger.vibe";
   import { amount, id, label, text, tracking, type Action } from "./records.vibe";
 
@@ -26,6 +27,23 @@ module impl {
     return { actionId: packet.id, fingerprint: action.fingerprint, ...mailContent(packet) };
   }
 
+  // spec/engine/index.md, "Honor one-click unsubscribe on a reviewed email"
+  export const oneClick = "List-Unsubscribe=One-Click";
+
+  function unsubscribe(packet: Action["packet"]): { unsubscribeDigest?: string } {
+    requireListCopy(packet);
+    const value = packet.unsubscribe;
+    if (value === undefined) return {};
+    const url = URL.parse(value);
+    const line = "Unsubscribe: " + value;
+    requireThat(packet.channel === "email" && packet.kind === "message" && !packet.parent && !packet.tracking &&
+      url?.protocol === "https:" && !url.port && url.hostname.includes(".") && value === url.origin + url.pathname &&
+      /^\/gtm\/unsubscribe\/[a-zA-Z0-9_-]{43}$/u.test(url.pathname) &&
+      packet.body.split(/\r?\n/u).at(-4) === line && packet.body.indexOf(value) === packet.body.lastIndexOf(value) &&
+      !packet.subject?.includes(value), "Invalid reviewed unsubscribe link or footer");
+    return { unsubscribeDigest: fingerprint("<" + value + ">") };
+  }
+
   export function mailContent(packet: Action["packet"]) {
     requireThat(channels.has(packet.channel) && packet.contactId && ["message", "reply"].includes(packet.kind) &&
       !packet.provider && !packet.asset && !packet.assetHash && !packet.imageUrl && !packet.amountCents,
@@ -36,7 +54,7 @@ module impl {
     requireThat(subject && S.is(label)(subject) && !/[\p{Cf}\p{Cs}\p{Zl}\p{Zp}]/u.test(subject), "Unsafe or missing mail subject");
     requireThat(S.is(text)(body) && !/\r(?!\n)/.test(body) && !/[\p{Cc}\p{Cs}]/u.test(body.replaceAll(/[\r\n\t]/g, "")),
       "Unsafe or missing mail body");
-    return { sender, target, subject };
+    return { sender, target, subject, ...unsubscribe(packet) };
   }
 
   function subjectLine(subject: string) {
@@ -87,6 +105,7 @@ module impl {
   function compose(action: Action, unsent: boolean, parent?: MailThread) {
     const { reservedAt, packet } = action;
     requireThat(action.state.phase === "Reserved" && reservedAt !== undefined, "Reserve the approved action before drafting");
+    requireThat(!unsent || packet.unsubscribe === undefined, "Use mail-send for a reviewed unsubscribe message");
     const identity = reviewed(action);
     const { sender, target, subject } = identity;
     if (packet.kind === "reply") {
@@ -99,15 +118,17 @@ module impl {
     const bytes = Buffer.from([
       "Date: " + date, "From: " + sender, "To: " + target, "Subject: " + subjectLine(subject), "Message-ID: " + mid,
       ...(parent ? ["In-Reply-To: " + parent.messageId, "References: " + parent.messageId] : []),
+      ...(packet.unsubscribe ? ["List-Unsubscribe: <" + packet.unsubscribe + ">", "List-Unsubscribe-Post: " + oneClick] : []),
       ...(unsent ? ["X-Unsent: 1"] : []), "MIME-Version: 1.0", ...content(action),
     ].join("\r\n"));
     return { bytes, identity, mid };
   }
 
-  export function mailContentDigest(sender: string, target: string, subject: string, content: string | Buffer) {
+  export function mailContentDigest(sender: string, target: string, subject: string, content: string | Buffer, unsubscribeDigest?: string) {
     const value = typeof content === "string" ? content : new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(content);
     const body = canonicalBody(value);
-    return fingerprint([sender, target, subject, createHash("sha256").update(body).digest("hex")]);
+    return fingerprint([sender, target, subject, createHash("sha256").update(body).digest("hex"),
+      ...(unsubscribeDigest ? [unsubscribeDigest, oneClick] : [])]);
   }
 
   export function submission(action: Action) {
@@ -115,7 +136,7 @@ module impl {
     requireThat(action.packet.kind === "message" && action.packet.channel === "email", "Direct mail needs a new email message");
     const { bytes, identity, mid } = compose(action, false);
     const { sender, target, subject } = identity;
-    const digest = mailContentDigest(sender, target, subject, action.packet.body);
+    const digest = mailContentDigest(sender, target, subject, action.packet.body, identity.unsubscribeDigest);
     return { raw: bytes.toString("base64url"), messageId: mid, digest };
   }
 
@@ -155,5 +176,5 @@ module impl {
     }
   }
 }
-export { mailbox, messageId, providerId, threadSchema, reviewed, mailContent, mailContentDigest, submission, saveMailDraft, checkedDraft } from impl;
+export { oneClick, mailbox, messageId, providerId, threadSchema, reviewed, mailContent, mailContentDigest, submission, saveMailDraft, checkedDraft } from impl;
 export type { MailThread, MailDraft } from impl;

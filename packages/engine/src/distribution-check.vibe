@@ -16,6 +16,7 @@ module impl {
   import { placementPacket } from "./measurements.vibe";
   import { chargeable } from "./paid-guard.vibe";
   import { opportunityBinding } from "./opportunities.vibe";
+  import { pressChoices, pressSelection } from "./press-selection.vibe";
   import { amount, draft, id, label, text, type Action, type Tables } from "./records.vibe";
   import { checkSpend, reserved, summarizeCost } from "./spending.vibe";
   import { parseSource } from "./strategy.vibe";
@@ -44,7 +45,7 @@ module impl {
       jobFunction: S.Literals(["marketing", "sales", "operations", "engineering", "purchasing", "education", "business-development"]) }),
     S.Struct({ ...social, channel: S.Literal("tiktok-ads"), sound: S.Literals(["original", "commercial-library", "silent"]) }),
     S.Struct({ ...social, channel: S.Literal("x-ads"), keyword }),
-    S.Struct({ ...core, channel: S.Literal("press"), contactId: id, byline: citation, embargoUntil: amount }),
+    S.Struct({ ...core, channel: S.Literal("press"), contactId: id, byline: citation, watch: S.optionalKey(pressSelection), embargoUntil: amount }),
     S.Struct({ ...core, ...purchase, channel: S.Literal("newswire"), service: S.Literal("PR Newswire"),
       issuer: label, dateline: label, circuit: label, embargoUntil: amount, publishAt: amount,
       mediaContact: S.Struct({ name: label, phone: label.check(S.isPattern(/^\+[1-9]\d{6,14}$/u)) }),
@@ -139,6 +140,7 @@ module impl {
   function launchSettings(plan: DistributionPlan) {
     if (plan.channel === "press") return {
       route: "named-editorial", contactId: plan.contactId, byline: plan.byline.url, discloseAfter: plan.embargoUntil ? iso(plan.embargoUntil) : null,
+      ...(plan.watch ? { watch: plan.watch } : {}),
     };
     if (plan.channel === "newswire") return {
       route: "paid-syndication", service: plan.service, issuer: plan.issuer, circuit: plan.circuit,
@@ -178,13 +180,16 @@ module impl {
     };
   }
 
+  // spec/engine/index.md, "Bind a watched pitch to the current writer and topic"
   function editorial(tables: Tables, plan: Extract<DistributionPlan, { channel: "press" }>, copy: string,
-    account: ReturnType<Tables["accounts"]["get"]>, others: Action[]) {
+    account: ReturnType<Tables["accounts"]["get"]>, others: Action[], at: number) {
     const contact = tables.contacts.get(plan.contactId);
     publicPage(plan.byline.url);
     requireThat(contact.role === "writer" || contact.role === "media", "Select one named writer or media contact");
     requireThat(contact.sources.includes(plan.byline.url) && S.is(label)(plan.byline.claim)
       && !/^(?:editor|team|newsroom|press|staff|unknown)$/iu.test(contact.name), "Match the byline to a named contact and their public source");
+    const choice = pressChoices(tables, account.productId, at).choose({ contact, byline: plan.byline, watch: plan.watch });
+    requireThat(choice.ready, "Choose the current press-watch pitch for this exact writer, outlet, source and topic");
     requireThat(contact.fit.audience && contact.fit.market && !isSuppressed(tables, contact.profiles), "Review contact fit or suppression");
     requireThat(!others.some(row => row.packet.contactId === contact.id && row.state.phase !== "Cancelled" &&
       (row.state.phase !== "Confirmed" || row.packet.campaign === plan.campaign)), "A pitch or open action already covers this contact");
@@ -247,7 +252,7 @@ module impl {
       const used = distributionUsage(others, at);
       const capacity = distributionCapacity(used, account);
       requireThat(capacity.open, "Account capacity or outstanding reservation requires review");
-      const pitch = plan.channel === "press" ? editorial(tables, plan, body, account, others) : undefined;
+      const pitch = plan.channel === "press" ? editorial(tables, plan, body, account, others, at) : undefined;
       let paid: { rights: string; review: string; amountCents: number } | undefined;
       if (plan.channel !== "press") {
         if (plan.channel === "newswire") {

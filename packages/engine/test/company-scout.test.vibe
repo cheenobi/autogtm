@@ -2,7 +2,9 @@
 module t {
   import { existsSync as __existsSync } from "node:fs";
   import { join as __join } from "node:path";
-  import { pathToFileURL as __pathToFileURL } from "node:url";
+  import { pathToFileURL as __pathToFileURL, fileURLToPath } from "node:url";
+  import { createRequire } from "node:module";
+  import { spawnSync } from "node:child_process";
   import { mkdtempSync, readFileSync, rmSync } from "node:fs";
   import { tmpdir } from "node:os";
   import { join } from "node:path";
@@ -15,6 +17,8 @@ module t {
   import { parse } from "../src/ledger.vibe";
   import { launchKit } from "../src/launch-kit.vibe";
   import { marketMap } from "../src/market-map.vibe";
+  import { marketRun } from "../src/market-run.vibe";
+  import { cycle } from "../src/cycle.vibe";
   import { brief, limits, prospect } from "../src/records.vibe";
   const __metaUrl = __pathToFileURL(__existsSync(__join(process.cwd(), "packages/engine/test")) ? __join(process.cwd(), "packages/engine/test/index.vibe") : __join(process.cwd(), "test/index.vibe")).href;
 
@@ -94,6 +98,134 @@ module t {
     expect(network.lookup).not.toHaveBeenCalled();
     expect(network.get).not.toHaveBeenCalled();
   }, 90_000);
+
+  // spec/engine/index.md, "Resume a reviewed market shortlist without making requests"
+  it("resumes the selected market after an approved cycle and withdraws the search if the selected page changes", async () => {
+    const first = "https://example.org/about";
+    const second = "https://example.com/";
+    const html = parse(S.String, sample.html).replaceAll("market.example", "example.org").replaceAll("river.example", "example.com");
+    const request = { op: "start", productId: id, id: "venues",
+      directory: { ...sample, html, selectedUrls: [first, second] } };
+    await expect(marketRun(w, id, { ...request, directory: { ...request.directory, intent: "public-read" } }))
+      .rejects.toThrow(/supplied/);
+    await expect(marketRun(w, id, { ...request, directory: { ...request.directory, selectedUrls: [first, first] } }))
+      .rejects.toThrow(/distinct/);
+    const started = await marketRun(w, id, request);
+    expect(started).toMatchObject({ companies: [{ state: "missing" }, { state: "missing" }], shortlist: [],
+      next: { save: null, cycle: { command: "cycle", realPublicReads: true,
+        input: { plan: { productId: id, pages: { intent: "public-read", urls: [first, second] } } } } } });
+    const audit = w.store.verify();
+    expect(await marketRun(w, id, request)).toEqual(started);
+    await expect(marketRun(w, id, { ...request, directory: { ...request.directory, selectedUrls: [first] } })).rejects.toThrow(/selection/);
+    const resume = started.next.resume.input;
+    await expect(marketRun(w, id, { ...resume, reviewer: "operator", preview: "invented" })).rejects.toThrow(/eligible/);
+    const proposed = started.next.cycle;
+    if (!proposed) throw new Error("Missing page preview");
+    const pending = await cycle(w, id, proposed.input);
+    if (pending.op !== "preview") throw new Error("Expected a cycle preview");
+    expect(pending).toMatchObject({ realPublicReads: true, steps: ["pages"] });
+    expect(w.store.verify()).toEqual(audit);
+    expect(network.lookup).not.toHaveBeenCalled();
+    network.lookup.mockImplementationOnce(() => {
+      w.run(id, "pause", { reason: "Review the directory before any page read" });
+      return Promise.resolve([{ address }]);
+    });
+    const interrupted = { ...proposed.input, preview: pending.preview, reviewer: "operator" };
+    expect(await cycle(w, id, interrupted)).toMatchObject({ status: "review", replay: false });
+    expect(network.get).not.toHaveBeenCalled();
+    w.run(id, "resume", { reason: "Reviewed" });
+    expect(await cycle(w, id, interrupted)).toMatchObject({ status: "review", replay: true });
+    const retry = (await marketRun(w, id, resume)).next.cycle;
+    if (!retry) throw new Error("Missing replacement page preview");
+    expect(retry.input.plan.id).not.toEqual(proposed.input.plan.id);
+    expect(retry.input.plan.pages).toEqual(proposed.input.plan.pages);
+    const fresh = await cycle(w, id, retry.input);
+    if (fresh.op !== "preview") throw new Error("Expected a new cycle preview");
+    await expect(cycle(w, id, { ...interrupted, ...retry.input })).rejects.toThrow(/fresh/);
+    network.lookup.mockResolvedValue([{ address }]);
+    network.reply(200, resource.offlineResearch.html, pageHeaders);
+    network.reply(200, "<h1>River Theatre</h1><p>Our independent venue in Queens offers guided walks for school groups.</p>", pageHeaders);
+    const reviewed = { ...retry.input, preview: fresh.preview, reviewer: "operator" };
+    expect(await cycle(w, id, reviewed)).toMatchObject({ status: "complete", replay: false });
+    expect(await cycle(w, id, reviewed)).toMatchObject({ status: "complete", replay: true });
+    expect(network.get).toHaveBeenCalledTimes(2);
+    const ready = await marketRun(w, id, resume);
+    expect(ready).toMatchObject({ companies: [{ state: "eligible", source: { url: first, origin: "page" } },
+      { state: "excluded" }], next: { cycle: null }, shortlist: [] });
+    expect(JSON.stringify(ready)).not.toContain("apolloSearch");
+    if (!ready.next.save) throw new Error("Expected an eligible preview");
+    await expect(marketRun(w, id, ready.next.save.input)).rejects.toThrow(/reviewer/);
+    const approval = { ...ready.next.save.input, reviewer: "operator" };
+    const saved = await marketRun(w, id, approval);
+    expect(saved).toMatchObject({ shortlist: [{ domain: "example.org", apolloSearch: {
+      q_organization_domains_list: ["example.org"], person_titles: sample.titles, page: 1, per_page: 10,
+    } }], next: { save: null }, matchCredits: 0, outreachPermission: false });
+    const before = w.store.verify();
+    expect(await marketRun(w, id, approval)).toEqual(saved);
+    await expect(marketRun(w, id, { ...approval, reviewer: "other" })).rejects.toThrow(/reviewer/);
+    expect(w.store.verify()).toEqual(before);
+    await w.research(id, { url: "https://example.org/news", html: resource.offlineResearch.html });
+    await w.research(id, { url: first, html: "<h1>Fictional Market</h1><p>Our independent venue is in Brooklyn.</p>" });
+    const withdrawn = await marketRun(w, id, resume);
+    expect(withdrawn).toMatchObject({ companies: [{ state: "gap" }, { state: "excluded" }],
+      shortlist: [], withdrawn: 1, next: { save: null } });
+    expect(JSON.stringify(withdrawn)).not.toContain("apolloSearch");
+    await expect(marketRun(w, id, approval)).rejects.toThrow(/current/);
+    expect(w.apollo(id).usage()).toEqual([]);
+    expect(w.tables(id).contacts.list()).toEqual([]);
+    expect(w.tables(id).permissions.list()).toEqual([]);
+    expect(w.tables(id).actions.list()).toEqual([]);
+    expect(network.get).toHaveBeenCalledTimes(2);
+  }, 120_000);
+
+  // spec/engine/index.md, "Resume a reviewed market shortlist without making requests"
+  it("keeps a private rehearsal on disk, rechecks captures on resume and withholds a forgotten company", async () => {
+    const folder = mkdtempSync(join(tmpdir(), "market-run-"));
+    const db = join(folder, "simulation.sqlite");
+    const main = fileURLToPath(new URL("../src/main.vibe", __metaUrl));
+    const register = __pathToFileURL(createRequire(__metaUrl).resolve("vibelang/register")).href;
+    const cli = (input: unknown, ...args: string[]) => spawnSync(process.execPath,
+      ["--import", register, main, "--db", db, "market-run", id, ...args], { encoding: "utf8", input: JSON.stringify(input) });
+    const disk = new Workspace(db, true, browser);
+    try {
+      disk.create(launch);
+      disk.run(id, "advance", { milliseconds: 0 });
+      const started = await marketRun(disk, id, file("market-run"));
+      expect(started.companies).toHaveLength(1);
+      const resume = started.next.resume.input;
+      expect(cli(null, JSON.stringify(resume)).stderr).toContain("private.json");
+      expect(cli(resume, "-", "--out", db + ".out").stderr).toContain("no --out");
+      expect(__existsSync(db + ".out")).toBe(false);
+      await disk.research(id, resource.offlineResearch);
+      const ready = await marketRun(disk, id, resume);
+      if (!ready.next.save) throw new Error("Missing review");
+      const approval = { ...ready.next.save.input, reviewer: "operator" };
+      expect(await marketRun(disk, id, approval)).toMatchObject({ shortlist: [{ domain: "market.example" }] });
+      const before = disk.store.verify();
+      const reopened = cli(resume, "-");
+      expect(reopened.status).toBe(0);
+      expect(JSON.parse(reopened.stdout)).toMatchObject({ simulated: true, shortlist: [{ domain: "market.example" }] });
+      expect(disk.store.verify()).toEqual(before);
+      await disk.research(id, resource.offlineResearch);
+      await expect(marketRun(disk, id, approval)).rejects.toThrow(/current/);
+      const changed = await marketRun(disk, id, resume);
+      expect(changed).toMatchObject({ withdrawn: 1, shortlist: [], next: { save: { requires: "reviewer" } } });
+      disk.run(id, "advance", { milliseconds: 30 * 86_400_000 });
+      expect(await marketRun(disk, id, resume)).toMatchObject({ companies: [{ state: "refresh" }], next: { save: null } });
+      const contact = parse(prospect, file("prospect"));
+      disk.run(id, "contact", { ...contact, profiles: { website: resource.offlineResearch.url } });
+      disk.run(id, "forget", { id: contact.id });
+      const withheld = await marketRun(disk, id, resume);
+      expect(withheld.companies).toEqual([{ state: "withheld" }]);
+      expect(JSON.stringify(withheld)).not.toContain("market.example");
+      disk.run(id, "pause", { reason: "Stop market research" });
+      await expect(marketRun(disk, id, resume)).rejects.toThrow(/paused/);
+      expect(network.lookup).not.toHaveBeenCalled();
+    } finally {
+      disk.close();
+      rmSync(folder, { recursive: true, force: true });
+    }
+  }, 120_000);
 
   it("ranks one visible description per host, keeps unrelated tenants and refuses to borrow phrases or resurrect exclusions", async () => {
     const html = [
@@ -207,6 +339,9 @@ module t {
       expect(result.source.origin).toBe("document");
       expect(result.firstParty[0]).toMatchObject({ status: "review", pages: [{ status: "unverified", origin: "document" }] });
       expect(live.store.verify()).toEqual(audit);
+      // spec/engine/index.md, "Resume a reviewed market shortlist without making requests"
+      const run = await marketRun(live, id, file("market-run"));
+      expect(run).toMatchObject({ companies: [{ state: "refresh" }], shortlist: [], next: { save: null } });
       expect(network.lookup).not.toHaveBeenCalled();
     } finally {
       live.close();

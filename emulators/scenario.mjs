@@ -140,6 +140,7 @@ async function runScenario(path) {
   let services;
   try {
     const { env } = fixtureAgents(home);
+    env.NODE_COMPILE_CACHE = join(home, "modules");
     services = await startLabServices();
     for (const [name, origin] of Object.entries(services.endpoints)) {
       assert.match(origin, /^http:\/\/127\.0\.0\.1:\d+$/);

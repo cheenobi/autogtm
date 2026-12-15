@@ -73,6 +73,37 @@ module t {
       }
     });
 
+    // spec/engine/index.md, "Bound a comment scan and recheck before replying"
+    it("ignores Instagram paging URLs and holds missing, malformed and repeated cursors", async () => {
+      const post: CommunityPost = { channel: "instagram", accountId: socialExamples.instagram.accountId, receipt: "710", state: "confirmed" };
+      const { media, comments } = instagramComments(post.receipt);
+      const paths: string[] = [];
+      let cursor: string | undefined;
+      const service = await serve((req, res) => {
+        const url = new URL(req.url ?? "/", "http://127.0.0.1");
+        res.setHeader("content-type", "application/json");
+        if (url.pathname === "/v27.0/me") return res.end(JSON.stringify(instagramAccount));
+        if (url.pathname === "/v27.0/710") return res.end(JSON.stringify(media));
+        paths.push(url.pathname + url.search);
+        const data = url.searchParams.has("after") ? comments.data.map(row => ({ ...row, id: "714" })) : comments.data;
+        const paging = { next: "http://" + req.headers.host + "/wrong?after=forged", cursors: { after: cursor } };
+        res.end(JSON.stringify({ data, paging }));
+      });
+      try {
+        const valid = "25.case_1-a";
+        for (cursor of [undefined, "bad?after=other", valid]) {
+          paths.length = 0;
+          let reserved = 0;
+          const result = await pullCommunity({ post }, service, { maxPages: 4, reserve: () => { reserved++; return true; } });
+          expect(result.hasMore).toBe(true);
+          expect(paths[0]).toMatch(/^\/v27\.0\/710\/comments\?fields=.+&limit=25$/u);
+          expect(paths).toEqual(cursor === valid ? [paths[0], paths[0] + "&after=" + valid] : [paths[0]]);
+          expect(result.comments).toHaveLength(cursor === valid ? 2 : 1);
+          expect(reserved).toBe(paths.length - 1);
+        }
+      } finally { await service.close(); }
+    });
+
     // spec/engine/index.md, "Story: Attribute replies and honor opt-outs"
     // spec/engine/index.md, "Story: Publish social posts"
     it("refuses mismatched YouTube ownership before send and checks the resulting author, parent, text and receipt", async () => {

@@ -8,6 +8,7 @@ module impl {
   import { invalidateDevice } from "./authority.vibe";
   import { settle } from "./dispatch.vibe";
   import type { Workspace } from "./engine.vibe";
+  import { redactListCopy } from "./unsubscribe.vibe";
   import { fingerprint, requireThat } from "./ledger.vibe";
   import { emulatorConnection, startMailEmulator } from "./mail-emulator.vibe";
   import { checkedDraft, mailbox, providerId, reviewed, threadSchema, type MailDraft, type MailThread } from "./mail-mime.vibe";
@@ -143,10 +144,17 @@ module impl {
     requireThat(thread._tag === "Some" && thread.value.actionId === identity.actionId && thread.value.fingerprint === identity.fingerprint &&
       thread.value.sender === identity.sender && thread.value.target === identity.target && thread.value.subject === identity.subject,
     "Saved thread differs from the confirmed mail");
-    const binding = thread.value;
+    // spec/engine/index.md, "Honor one-click unsubscribe on a reviewed email"
+    const binding = { ...thread.value, ...(identity.unsubscribeDigest ?
+      { unsubscribeDigest: identity.unsubscribeDigest, receipt: action.receipt } : {}) };
     const request = await verified(binding.sender, transport);
     const metadata = await request(inboxThread, "threads/" + binding.threadId + "?format=metadata");
-    return readThread(metadata, binding, id => request(fullMessage, "messages/" + id + "?format=full"), onReview);
+    const result = await readThread(metadata, binding, id => request(fullMessage, "messages/" + id + "?format=full"), onReview);
+    const redact = (value: string) => redactListCopy(value, action.packet.unsubscribe);
+    return { review: result.review, replies: result.replies.map(reply => ({
+      ...reply, body: redact(reply.body), ...(reply.subject ? { subject: redact(reply.subject) } : {}),
+      ...(reply.headers ? { headers: Object.fromEntries(Object.entries(reply.headers).map(([key, value]) => [key, redact(value)])) } : {}),
+    })) };
   }
 
   // spec/engine/index.md, "Story: Review an action before release"

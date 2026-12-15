@@ -141,7 +141,7 @@ module t {
 
     test("starts every registered HTTP service independently and checks its declared minimum contract", async () => {
       const runner = fileURLToPath(new URL("../../../emulators/contract-check.mjs", __metaUrl));
-      const { stdout } = await execute(process.execPath, ["--import", __vibeReg, runner], { env: {}, encoding: "utf8" });
+      const { stdout } = await execute(process.execPath, [runner], { env: {}, encoding: "utf8" });
       const result: unknown = JSON.parse(stdout);
       const services = ["lab", "boards", "apollo", "mail", "community", "social", "professional", "threads", "pinterest", "page-reels", "marketing"];
       expect(result).toMatchObject({

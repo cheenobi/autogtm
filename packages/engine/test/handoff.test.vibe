@@ -191,11 +191,11 @@ module t {
       expect(run("action", { id:key.id })).toMatchObject({ state:{ phase:"Cancelled", attempts:1 } });
     });
 
-    test("a later opt-out revokes a reserved email and clears private information before copying", { timeout:60000 }, async () => {
+    async function reservedLetter(linkFree: boolean) {
       const { workspace, run, reserve } = setup();
       const address = "mira@market.example";
       const footer = "100 Example Plaza, Brooklyn NY 11201";
-      run("account", { ...account, id:"mail", channel:"email", sender:"studio@notes.example", postalAddress:footer,
+      run("account", { ...account, id:"mail", channel:"email", sender:"studio@notes.example", postalAddress:footer, linkFree,
         mail:{ configured:true, enabled:true, allowlist:[address], verifiedAt:workspace.now() } });
       const contact = { id:"mira", name:"Mira Demo", company:"Fictional Market", segment:"Venues", role:"buyer",
         profiles:{ email:address }, sources:["https://market.example/team"], timeZone:"America/New_York", basis:"consent",
@@ -206,6 +206,11 @@ module t {
       run("contact-review", { ...permission, preview, reviewer });
       const key = await reserve({ id:"letter", accountId:"mail", channel:"email", kind:"message", source, campaign:"pilot",
         subject:post.subject, contactId:contact.id, body:"A venue pilot\n" + footer + "\nReply STOP to opt out." });
+      return { workspace, run, key, address };
+    }
+
+    test("a later opt-out revokes a reserved email and clears private information before copying", { timeout:60000 }, async () => {
+      const { workspace, run, key, address } = await reservedLetter(true);
       const { page, closed } = await previewHandoff(workspace, product, key);
       try {
         const { copy } = await controls(page);
@@ -217,6 +222,31 @@ module t {
         expect(await page.locator("body").innerText()).not.toContain(address);
         expect(await page.locator("main").textContent()).toBe("");
         await expect(reviewHandoff(workspace, product, key)).rejects.toThrow("permission");
+      } finally { await page.close(); }
+      expect(await closed).toEqual({ id:key.id, opened:false });
+      expect(run("action", { id:key.id })).toMatchObject({ state:{ phase:"Reserved", attempts:1 } });
+    });
+
+    // spec/engine/index.md, "Honor one-click unsubscribe on a reviewed email"
+    test("registering the reserved campaign closes an older manual email without exposing its copy", { timeout:60000 }, async () => {
+      const { workspace, run, key, address } = await reservedLetter(false);
+      const { page, closed } = await previewHandoff(workspace, product, key);
+      try {
+        const { copy } = await controls(page);
+        expect(await page.locator("#target").textContent()).toBe(address);
+        const registration = { accountId:"mail", reviewer, endpointTested:true, dkimHeaders:true, evidence:"Verified endpoint and signer" };
+        run("mail-list", { ...registration, campaign:"unrelated" });
+        const other = await previewHandoff(workspace, product, key);
+        await other.page.close();
+        expect(await other.closed).toEqual({ id:key.id, opened:false });
+        run("mail-list", { ...registration, campaign:"pilot" });
+        const audit = run("audit");
+        await copy.click();
+        await page.getByRole("alert").waitFor();
+        expect(await page.locator("body").innerText()).not.toContain(address);
+        expect(await page.locator("main").textContent()).toBe("");
+        await expect(previewHandoff(workspace, product, key)).rejects.toThrow("list registration");
+        expect(run("audit")).toEqual(audit);
       } finally { await page.close(); }
       expect(await closed).toEqual({ id:key.id, opened:false });
       expect(run("action", { id:key.id })).toMatchObject({ state:{ phase:"Reserved", attempts:1 } });

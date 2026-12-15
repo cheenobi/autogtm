@@ -9,9 +9,12 @@ module impl {
   import { inboxImport, forgetInbox } from "./inbox-import.vibe";
   import { socialTriage, forgetSocialTriage } from "./social-triage.vibe";
   import { forgetAnalytics } from "./analytics.vibe";
+  import { forgetInquiries } from "./inquiries.vibe";
+  import { forgetMeetings } from "./meeting-review.vibe";
   import { campaign } from "./campaign.vibe";
   import { chatReview, purgeReviewSelections } from "./chat-review.vibe";
   import { reviewAsset } from "./assets.vibe";
+  import { forgetUnsubscribe, registerList } from "./unsubscribe.vibe";
   import { campaignHealth, campaignOutcome, campaignOutcomeClaim } from "./spending.vibe";
   import { active, enroll, invalidateDevice, lease, operator } from "./authority.vibe";
   import { addContact, block, canonical, isSuppressed, receive, reviewContact, sourceUrl, stopContact } from "./contacts.vibe";
@@ -34,6 +37,25 @@ module impl {
     return S.is(researchUrl)(raw) && S.is(researchUrl)(publicUrl(raw)?.href);
   }
 
+  function workspaceOperator(path: string, simulated: boolean, prior?: typeof clock.Type) {
+    if (prior) requireThat(prior.simulated === simulated, "Cannot mix simulated and live data");
+    const principal = simulated ? "simulation" : operator(path, !prior);
+    if (prior && !simulated) requireThat(prior.principal === principal, "Unauthorized workspace operator");
+    return principal;
+  }
+
+  // spec/engine/index.md, "Preview qualification without changing the opportunity"
+  export function previewOpportunity(path: string, simulated: boolean, productId: string, input: unknown) {
+    const store = new Ledger(path, "snapshot");
+    try {
+      const tables = collections(store, parse(id, productId));
+      const prior = tables.mode.get("clock");
+      workspaceOperator(path, simulated, prior);
+      requireThat(simulated || prior.time === 0, "The live clock cannot be changed");
+      return qualify(tables, productId, input, prior.time || Date.now(), true);
+    } finally { store.close(); }
+  }
+
   export class Workspace {
     readonly store: Ledger;
     readonly simulated: boolean;
@@ -51,9 +73,7 @@ module impl {
       try {
         this.store.transaction(() => {
           const prior = this.meta.find("clock");
-          if (prior) requireThat(prior.simulated === simulated, "Cannot mix simulated and live data");
-          const principal = simulated ? "simulation" : operator(path, !prior);
-          if (prior && !simulated) requireThat(prior.principal === principal, "Unauthorized workspace operator");
+          const principal = workspaceOperator(path, simulated, prior);
           this.store.principal = principal;
           if (!prior) this.meta.put("clock", { simulated, time:0, principal }, Date.now(), "workspace created");
           else {
@@ -260,6 +280,10 @@ module impl {
             forgetSocialTriage(this,productId,contactId,at);
             forgetInbox(this,productId,related,at);
             forgetAnalytics(tables,contactId,at);
+            // spec/engine/index.md, "Review first-party inquiries without granting permission"
+            forgetInquiries(this, productId, contactId, at);
+            // spec/engine/index.md, "Distinguish a booking from a completed conversation"
+            forgetMeetings(this, productId, contactId, at);
             const targets = new Set(Object.values(contact.profiles).map(v => canonical("email",v)));
             for (const account of tables.accounts.list()) {
               if (!account.mail) continue;
@@ -269,6 +293,7 @@ module impl {
             }
             for (const action of related) {
               const { packet } = action;
+              forgetUnsubscribe(tables, packet, at);
               if (tables.mail.find(packet.id)) tables.mail.erase(packet.id, at);
               const erased = "withheld-" + fingerprint(contactId);
               tables.actions.put(packet.id, { state:action.state, fingerprint:action.fingerprint, created:action.created, erased:true,
@@ -289,6 +314,8 @@ module impl {
             return { erased: true };
           }
           // spec/engine/index.md, "Story: Qualify a deal"
+          // spec/engine/index.md, "Preview qualification without changing the opportunity"
+          case "opportunity-preview": return qualify(tables, productId, value, at, true);
           case "opportunity": return qualify(tables, productId, value, at);
           case "opportunity-history": {
             const { id } = parse(key, value);
@@ -297,6 +324,8 @@ module impl {
           case "stage-source": return stageSource(tables, productId, value, at);
           case "stage": return advance(tables, productId, value, at);
           case "opportunities": return listOpportunities(tables, productId, at);
+          // spec/engine/index.md, "Honor one-click unsubscribe on a reviewed email"
+          case "mail-list": return registerList(tables, productId, value, at);
           case "campaign-preview": case "campaign-draft":
             return campaign(tables, productId, value, at, this.simulated, command === "campaign-draft");
           case "asset-review": return reviewAsset(tables, value, at);
@@ -341,4 +370,4 @@ module impl {
   }
 
 }
-export { validResearchUrl, Workspace } from impl;
+export { previewOpportunity, validResearchUrl, Workspace } from impl;

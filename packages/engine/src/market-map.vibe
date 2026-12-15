@@ -13,7 +13,7 @@ const phrase = label.check(S.isBetweenLength(2, 120), S.isPattern(/^[\p{L}\p{N}]
 const domain = S.String.check(S.isMaxLength(253), S.isPattern(/^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/i));
 const company = S.Struct({ name: phrase, domain });
 const list = S.Array(phrase).check(S.isBetweenLength(1, 8));
-const query = S.Struct({
+export const marketQuery = S.Struct({
   segment: phrase, audienceId: S.optionalKey(id), goal: label, markets: list, titles: list,
   matchTerms: S.optionalKey(list), exclusions: S.optionalKey(list),
   maxAgeDays: S.optionalKey(S.Int.check(S.isBetween({ minimum: 1, maximum: 90 }))),
@@ -30,7 +30,7 @@ const visible = (s: string) => !privateText.test(s.normalize("NFKC")) && !links(
 const exclusionLabel = (value: string) => value.length <= 120 && visible(value) ? value : "withheld brief exclusion";
 
 export function criteria(input: unknown, brief: Brief) {
-  const parsed = S.decodeUnknownOption(query, { onExcessProperty: "error" })(input);
+  const parsed = S.decodeUnknownOption(marketQuery, { onExcessProperty: "error" })(input);
   requireThat(parsed._tag === "Some", "Specify a segment, brief goal, markets, job titles and 1–20 named company domains");
   const { segment, goal, markets, titles, matchTerms = [segment], maxAgeDays = 30, companies, exclusions = [] } = parsed.value;
   requireThat(brief.goals.includes(goal) && markets.every(item => brief.markets.includes(item)), "Select an exact goal and markets from this product");
@@ -96,8 +96,10 @@ function crm(tables: Tables, rows: Contact[], target: Company, selection: Query[
   const host = employerHost(target.domain);
   const members = rows.filter(row => {
     if (!same(row.company, target.name) || row.banned || row.minor || isSuppressed(tables, row.profiles)) return false;
-    return marketAffiliation(!!row.csvOrigin, employerHost(row.csvOrigin?.employerDomain ?? ""), host,
-      !row.csvOrigin && manualAffiliation(row, target.domain));
+    // spec/engine/index.md, "Save reviewed Apollo matches as research contacts"
+    const origin = row.csvOrigin ?? row.apolloOrigin;
+    return marketAffiliation(!!origin, employerHost(origin?.employerDomain ?? ""), host,
+      !origin && manualAffiliation(row, target.domain));
   });
   const roles = [...new Set(members.map(row => row.role))].sort();
   return { total: members.length, inSegment: members.filter(row =>
@@ -206,7 +208,7 @@ function assess(target: Company, filter: Query, pages: Page[], owners: Map<strin
   };
 }
 
-function build(workspace: Workspace, productId: string, input: unknown) {
+function build(workspace: Workspace, productId: string, input: unknown, preferred?: ReadonlySet<string>) {
   const tables = workspace.tables(productId);
   const { brief, version } = tables.products.get(productId);
   requireThat(active(tables, productId), "Market research paused");
@@ -234,7 +236,8 @@ function build(workspace: Workspace, productId: string, input: unknown) {
   }
   const contacts = tables.contacts.list().filter(row => !excluded(tables, productId, row));
   const companies = [...groups.values()].map(({ target, pages }) => {
-    pages.sort((a, b) => b.row.at - a.row.at || a.source.url.localeCompare(b.source.url));
+    pages.sort((a, b) => Number(!!preferred?.has(b.source.url)) - Number(!!preferred?.has(a.source.url)) ||
+      b.row.at - a.row.at || a.source.url.localeCompare(b.source.url));
     return { ...assess(target, filter, pages, owners, tables), crm: crm(tables, contacts, target, filter.selection) };
   });
   const count = (decision: string) => companies.filter(row => row.decision === decision).length;
@@ -261,4 +264,10 @@ function build(workspace: Workspace, productId: string, input: unknown) {
 
 export function marketMap(workspace: Workspace, productId: string, input: unknown) {
   return workspace.store.transaction(() => build(workspace, productId, input));
+}
+
+// spec/engine/index.md, "Resume a reviewed market shortlist without making requests"
+export function selectedMarketMap(workspace: Workspace, productId: string, input: unknown, urls: readonly string[]) {
+  requireThat(workspace.store.db.isTransaction, "Review selected evidence in a single transaction");
+  return build(workspace, productId, input, new Set(urls));
 }

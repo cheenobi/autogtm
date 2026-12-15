@@ -76,6 +76,16 @@
     "recoveryInstructions": "Do not resend. If Gmail accepted the message but access expired during verification, resolve the account hold first. After an interrupted process wait for its claim to expire. Only the original approving reviewer can recover a direct send. Recovery makes read-only Gmail requests. If no provider acknowledgement survived, inspect Sent and add messageId with the Gmail message resource ID. Recovery then requires the original RFC Message-ID too. A mismatch stays uncertain. Only independently confirmed non-submission permits cancellation.",
     "rehearsalRetention": "A temporary loopback instance ends with the command. For multi-command recovery and reply rehearsal, keep the same local Gmail emulator running with MAIL_BASE_URL. Use synthetic identities only. Rehearsals never use a Google credential."
   },
+  "unsubscribe": {
+    "command": "pnpm -s gtm mail-list PRODUCT @private.json",
+    "example": "examples/launch/mail-list.json",
+    "before": "An operator must first verify that the product's first-party HTTPS endpoint works and the outbound DKIM signature includes both list headers. This record captures an attestation. AutoGTM does not test public routing, DNS or DKIM.",
+    "registration": "Choose an active email account with a postal address that permits links. One registration covers only that sender, campaign and product. Use a private file or stdin with no --out. A new registration requires a new preview. Previous submitted links stay usable.",
+    "release": "Review one consenting contact for this exact email campaign. Generate a new campaign-preview, check the recipient-specific link and approve its exact fingerprint. Use mail-send for the expected operational message. There is no generic release, manual export or batch send.",
+    "receipt": "Both headers and the reviewed body must match the Sent copy. Keep an unclear submission on hold. Use recover and never submit it again.",
+    "service": "Use analytics-serve with the same workspace and product behind your first-party HTTPS proxy. Keep the endpoint reachable during pauses. Protect the loopback connection with the configured proxy key. Never record tokenized URLs or request bodies.",
+    "effect": "GET only displays the form. A single List-Unsubscribe=One-Click POST suppresses that recipient and linked aliases across this workspace. The POST requires no cookies or tracking permission. Repeated requests have no further effect. Erasure removes the binding but retains the suppression."
+  },
   "sources": [
     "https://developers.google.com/workspace/gmail/api/auth/scopes",
     "https://developers.google.com/workspace/gmail/api/reference/rest/v1/users/getProfile",
@@ -90,6 +100,8 @@
     "https://developers.google.com/workspace/gmail/api/reference/rest/v1/users.messages/send",
     "https://developers.google.com/workspace/gmail/api/guides/sending",
     "https://developers.google.com/workspace/gmail/api/reference/rest/v1/Format",
-    "https://developers.google.com/workspace/workspace-api-user-data-developer-policy"
+    "https://developers.google.com/workspace/workspace-api-user-data-developer-policy",
+    "https://www.rfc-editor.org/rfc/rfc8058",
+    "https://support.google.com/a/answer/81126?hl=en"
   ]
 }

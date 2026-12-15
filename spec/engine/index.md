@@ -348,6 +348,55 @@ pure def lawMarketRespectsCsvEmployer(employer: str, selected: str, otherEvidenc
   marketAffiliation(true, employer, selected, otherEvidence) == (employer != "" and employer == selected)
 ```
 
+### Resume a reviewed market shortlist without making requests
+
+Save one owner-supplied directory selection against the product, brief,
+mode and segment. Keep its source digest and one to ten exact retained
+company pages, never the directory HTML. Replaying that selection resumes
+the run. Changing it needs another ID. A paused product, changed brief or
+suppressed directory blocks the run. Withhold suppressed companies.
+
+Use the market map on every review. The selected direct page must itself
+supply the name, a market and all required phrases. Preserve exclusions,
+conflicts and stale evidence elsewhere on the host. Offer missing or
+expired pages as an unapproved cycle plan. The operator reviews the plan
+and approves real public reads separately, even in a rehearsal. Preserve
+an interrupted cycle’s receipt and offer a fresh plan for outstanding
+pages once its lease ends or it stops.
+
+A named review of the exact current preview saves eligible companies
+and their proposed Apollo searches. Replaying that review writes nothing.
+Withdraw a suggestion when the company no longer qualifies or its evidence
+changes. A replacement needs fresh review. Never call Apollo, spend credits,
+create contacts, infer permission or send anything in this run.
+
+```quint
+pure def marketRunState(held: bool, finding: str, hasCapture: bool, observedFresh: bool, directFit: bool): str =
+  if (held) "withheld"
+  else if (finding == "excluded" or finding == "conflict") finding
+  else if (not(hasCapture)) "missing"
+  else if (not(observedFresh) or finding == "refresh") "refresh"
+  else if (finding == "shortlist" and directFit) "eligible"
+  else "gap"
+
+pure def lawMarketRunNeedsDirectFit(held: bool, finding: str, hasCapture: bool, observedFresh: bool, directFit: bool): bool =
+  (marketRunState(held, finding, hasCapture, observedFresh, directFit) == "eligible") implies
+    (not(held) and finding == "shortlist" and hasCapture and observedFresh and directFit)
+
+pure def marketRunReview(fitCount: int, exact: bool, named: bool, replay: bool, sameReviewer: bool): bool =
+  fitCount > 0 and fitCount <= 10 and exact and named and (not(replay) or sameReviewer)
+
+pure def lawMarketRunReviewBound(fitCount: int, exact: bool, named: bool, replay: bool, sameReviewer: bool): bool =
+  marketRunReview(fitCount, exact, named, replay, sameReviewer) implies
+    (fitCount > 0 and fitCount <= 10 and exact and named and (replay implies sameReviewer))
+
+pure def marketRunSuggestion(marketStatus: str, reviewed: bool, stableEvidence: bool): bool =
+  marketStatus == "eligible" and reviewed and stableEvidence
+
+pure def lawMarketRunWithdrawsChangedEvidence(marketStatus: str, reviewed: bool): bool =
+  not(marketRunSuggestion(marketStatus, reviewed, false))
+```
+
 ### Classify company signals before proposing research
 
 Classify each company signal, first match wins: excluded, missing, held,
@@ -402,6 +451,44 @@ pure def pressBeat(bylines: int, matches: int): bool =
 pure def lawNoInferredByline(matches: int): bool = not(pressBeat(0, matches))
 
 pure def lawNoUnmatchedBeat(bylines: int): bool = not(pressBeat(bylines, 0))
+```
+
+### Bind a watched pitch to the current writer and topic
+
+When press research has seen the article, select a signed byline and
+matching topic on its current revision. Bind the publisher, feed, product,
+workspace mode, observation, writer, headline, canonical URL and topic to
+the review. The named contact and outlet must match the selected writer
+and publication. The cited headline still needs separate page evidence or
+an operator attestation. A watch grants no permission to contact anyone.
+
+Use a public feed in live mode. A public reading takes precedence over a
+supplied document. Hold conflicting, unsigned or unmapped revisions, an
+article absent from a newer reading of its feed, and observations aged 30
+days or more. Recheck when drafting, approving and reserving. Dropping the
+selection cannot clear a hold. Preserve the independent editorial checks
+for a source outside the watch, including consent, suppression and embargo.
+
+```quint
+pure def pressSelectionReady(known: bool, selected: bool, sameRevision: bool, exact: bool,
+    simulated: bool, publicFeed: bool, seen: int, nowAt: int): bool =
+  if (known or selected)
+    (known and selected and sameRevision and exact and (simulated or publicFeed)
+      and freshObservation(seen, nowAt, 2592000000))
+  else true
+
+pure def lawPressNeedsCurrentSelection(selected: bool, sameRevision: bool, exact: bool, seen: int, nowAt: int): bool =
+  pressSelectionReady(true, selected, sameRevision, exact, true, false, seen, nowAt)
+    implies (selected and sameRevision and exact and seen <= nowAt and nowAt - seen < 2592000000)
+
+pure def lawPressDocumentForRehearsalOnly(seen: int, nowAt: int): bool =
+  not(pressSelectionReady(true, true, true, true, false, false, seen, nowAt))
+
+pure def lawPressCannotInventSource(publicFeed: bool, seen: int, nowAt: int): bool =
+  not(pressSelectionReady(false, true, true, true, true, publicFeed, seen, nowAt))
+
+pure def lawPressManualChecksRemain(seen: int, nowAt: int): bool =
+  pressSelectionReady(false, false, false, false, false, false, seen, nowAt)
 ```
 
 ### Audit the product page and compare supplied revisions
@@ -1474,6 +1561,76 @@ pure def lawEmployerNeedsLaterReview(usable: bool, fresh: bool, capture: int, at
     implies (usable and fresh and capture > 0 and attestation > capture and reviewed and exact)
 ```
 
+### Review first-party inquiries without granting permission
+
+An owner can review one private first-party form record for the product's
+exact HTTPS origin, mode and audience. Require a unique opaque submission
+reference, a distinct proof per event and an exact named review. A submitted
+request must be less than 30 days old and from a verified adult. Reuse only
+one fresh, matching profile in this product. Refuse conflicting identities,
+ambiguous aliases, owned addresses, exclusions, suppression and duplicate
+open requests. A new profile starts in research with no permission or fit.
+An inquiry never changes existing fit, permissions, appointments, stages or
+outcomes. No inquiry sends a message, books a call or proves a conversion.
+
+Show pending requests in due order. The first review is due 24 hours after
+submission, including during a hold. Count an answer only on an independently
+confirmed, reviewed and receipted email created after intake for the exact
+contact, route and campaign. Use each response once. A verified withdrawal
+blocks linked routes even during a pause or before intake, and can follow an
+answer. A withdrawal received before intake records only a private receipt
+and suppression guard. Forget removes personal history and retains one-way
+replay guards.
+
+```quint
+pure def inquiryPurpose(motion: str, purpose: str, role: str): bool =
+  (motion == "product" and purpose == "demo" and role == "buyer") or
+  (motion == "gpu" and purpose == "capacity" and role == "buyer") or
+  (motion == "job" and purpose == "job" and (role == "employer" or role == "recruiter")) or
+  (motion == "recruit" and purpose == "application" and role == "candidate") or
+  (motion == "fundraise" and purpose == "funding" and role == "investor")
+
+pure def inquiryIntake(active: bool, scoped: bool, identity: bool, blocked: bool,
+    pending: bool, seen: int, nowAt: int): bool =
+  active and scoped and identity and not(blocked) and not(pending) and seen > 0 and
+    freshObservation(seen, nowAt, 2592000000)
+
+pure def inquiryAnswer(bound: bool, confirmed: bool, receipt: bool, unique: bool,
+    intake: int, created: int, verified: int, nowAt: int): bool =
+  bound and confirmed and receipt and unique and intake > 0 and
+    intake <= created and created <= verified and verified <= nowAt
+
+pure def inquiryTransition(prior: str, changeKind: str, matched: bool, freshProof: bool, valid: bool): bool =
+  matched and freshProof and valid and
+    ((changeKind == "submit" and prior == "") or
+     (changeKind == "answer" and prior == "submit") or
+     (changeKind == "withdraw" and (prior == "" or prior == "submit" or prior == "answer")))
+
+pure def inquiryDecision(valid: bool, supplied: bool, exact: bool, owner: bool): str =
+  if (not(valid)) "refuse"
+  else if (not(supplied) and not(owner)) "preview"
+  else if (owner and supplied and exact) "record"
+  else "refuse"
+
+pure def inquiryDue(seen: int): int = seen + 86400000
+
+pure def lawInquiryNoRestrictedIntake(active: bool, scoped: bool, identity: bool, seen: int, nowAt: int): bool =
+  not(inquiryIntake(active, scoped, identity, true, false, seen, nowAt))
+
+pure def lawInquiryNoUnconfirmedAnswer(bound: bool, intake: int, created: int, verified: int, nowAt: int): bool =
+  not(inquiryAnswer(bound, false, true, true, intake, created, verified, nowAt))
+
+pure def lawInquiryWithdrawalStops(changeKind: str, valid: bool): bool =
+  not(inquiryTransition("withdraw", changeKind, true, true, valid))
+
+pure def lawInquiryNoProofReplay(prior: str, changeKind: str, matched: bool): bool =
+  not(inquiryTransition(prior, changeKind, matched, false, true))
+
+pure def lawInquiryNeedsOwner(valid: bool, exact: bool): bool =
+  inquiryDecision(valid, true, exact, false) == "refuse" and
+    inquiryDecision(valid, true, false, true) == "refuse"
+```
+
 ## Story: Review an action before release
 
 > As a product owner, I want approval bound to one account, recipient,
@@ -1709,6 +1866,71 @@ pure def sentMail(acknowledged: bool, originalId: bool, sent: bool, unique: bool
 pure def lawSentMailNeedsEvidence(acknowledged: bool, originalId: bool, sent: bool, unique: bool, samePacket: bool): bool =
   sentMail(acknowledged, originalId, sent, unique, samePacket) implies
     ((acknowledged or originalId) and sent and unique and samePacket)
+```
+
+### Honor one-click unsubscribe on a reviewed email
+
+An operator can register a product, one email sender and one campaign with
+`mail-list` using a private file or stdin in an existing workspace without an output file. The product supplies the HTTPS origin. Registration records
+the operator's dated evidence that the first-party endpoint is ready and
+the outbound signer covers both list headers. Provider confirmation still requires an independent check. Keep the random signing material private to that
+registration. Repeating the same registration changes nothing. When the operator registers new evidence, preserve the opt-out path for previously submitted mail.
+
+A registered campaign requires an active email opt-in for the exact campaign,
+a permission review, a sender that allows links and the current origin and
+sender. Bind one recipient-specific opaque URL to the product, account,
+campaign, recipient route, message and workspace mode. Put the exact URL in
+the reviewed text and both list headers in the reviewed Gmail submission.
+The headers are `List-Unsubscribe: <URL>` and
+`List-Unsubscribe-Post: List-Unsubscribe=One-Click`. Verify both on the sole
+Sent anchor, including subsequent inbox reads. Never emit them on a draft
+file, generic handoff, reply or unregistered send. Use the existing exact
+one-message release and recovery checks. A changed registration invalidates
+outstanding approvals. Keep the URL and signing material out of reports
+and mask quoted links in replies.
+
+The first-party collector accepts the exact path without query or fragment.
+GET shows a confirmation page before opt-out and the receipt afterward, without changing state. With a trusted proxy the form can send its first-party origin as referrer but never the token. Only an exact one-click
+form POST for a submitted message can suppress its recipient. Support a
+single field in a URL-encoded or multipart form. Reject a cross-site browser
+submission, extra fields and oversized bodies. Do not redirect, measure the
+request or require a tracking grant, cookies or a login. Keep serving
+opt-outs through a pause, loss of analytics consent or sender changes.
+Suppress aliases across products and purge cached matches in one transaction.
+Count one opt-out against the originating message only. Replays succeed
+without writing. Do not manufacture a reply or infer delivery. Erasure
+removes the token binding and keeps the recipient block.
+
+```quint
+pure def listMailAllowed(scoped: bool, reviewed: bool, linksAllowed: bool,
+    sameSender: bool, sameSite: bool, emailMessage: bool): bool =
+  scoped and reviewed and linksAllowed and sameSender and sameSite and emailMessage
+
+pure def listRelease(registered: bool, linked: bool, exact: bool, gmail: bool): bool =
+  if (registered or linked) registered and linked and exact and gmail
+  else true
+
+pure def unsubscribeAllowed(posted: bool, bound: bool, submitted: bool, recorded: bool): bool =
+  posted and bound and submitted and not(recorded)
+
+pure def lawListMailNeedsConsent(scoped: bool, reviewed: bool, linksAllowed: bool, sameSender: bool, sameSite: bool, emailMessage: bool): bool =
+  listMailAllowed(scoped, reviewed, linksAllowed, sameSender, sameSite, emailMessage)
+    implies (scoped and reviewed and linksAllowed and sameSender and sameSite and emailMessage)
+
+pure def lawListCannotDropHeaders(registered: bool, linked: bool, exact: bool, gmail: bool): bool =
+  ((registered or linked) and listRelease(registered, linked, exact, gmail))
+    implies (registered and linked and exact and gmail)
+
+pure def lawUnsubscribeRequiresPost(posted: bool, bound: bool, submitted: bool, recorded: bool): bool =
+  unsubscribeAllowed(posted, bound, submitted, recorded)
+    implies (posted and bound and submitted and not(recorded))
+
+pure def lawUnsubscribeGetAndReplayAreReadOnly(bound: bool, submitted: bool): bool =
+  not(unsubscribeAllowed(false, bound, submitted, false)) and
+    not(unsubscribeAllowed(true, bound, submitted, true))
+
+pure def lawSubmittedOptOutTakesEffect(recorded: bool): bool =
+  unsubscribeAllowed(true, true, true, recorded) == not(recorded)
 ```
 
 ### Check the current placement before suggesting release
@@ -2671,6 +2893,53 @@ pure def lawMatchRejectsEmployerChange(selected: str, observed: str, expectedDom
     implies not(matchEmployer(selected, observed, expectedDomain, actualDomain, true))
 ```
 
+### Save reviewed Apollo matches as research contacts
+
+A local import takes one to twenty-five selected profiles for one product,
+segment, role and time zone. Each needs a current verified business match,
+its selection fingerprint and a dated fact naming that employer on its own
+public site. The fact must still be in the latest direct observation.
+Only simulations can use supplied HTML. Review the adults independently.
+
+Keep each match's exact set of linked routes. Reject an expanded identity,
+a shared route in the batch, any route owned elsewhere in this workspace,
+a suppressed route or an excluded contact. A refusal must not identify the
+person, conflicting product or blocked row. Ordinary roster checks still
+apply to ordinary rosters.
+
+Preview privately. Bind the ordered selections, current matches, employer
+observations and capture order, product, brief revision, workspace mode
+and destination. A named operator can commit only the whole unchanged
+preview. Recheck everything in one transaction. Never spend a credit,
+request a page, add fit, grant permission or prepare a message here.
+Keep the verified employer for future exclusion and affiliation checks.
+Require separate fit and permission reviews before outreach.
+
+```quint
+pure def apolloImportMember(verified: bool, employer: bool, exactRoutes: bool,
+    owned: bool, restricted: bool): bool =
+  verified and employer and exactRoutes and not(owned) and not(restricted)
+
+pure def apolloImportReady(count: int, eligible: int, operating: bool,
+    mapped: bool, distinct: bool): bool =
+  count >= 1 and count <= 25 and eligible == count and operating and mapped and distinct
+
+pure def apolloImportAllowed(count: int, eligible: int, operating: bool,
+    mapped: bool, distinct: bool, exact: bool, reviewed: bool): bool =
+  apolloImportReady(count, eligible, operating, mapped, distinct) and exact and reviewed
+
+pure def lawApolloImportKeepsOwnership(verified: bool, employer: bool,
+    exactRoutes: bool, owned: bool, restricted: bool): bool =
+  (owned or restricted or not(exactRoutes)) implies
+    not(apolloImportMember(verified, employer, exactRoutes, owned, restricted))
+
+pure def lawApolloImportIsAtomic(count: int, eligible: int, operating: bool,
+    mapped: bool, distinct: bool, exact: bool, reviewed: bool): bool =
+  apolloImportAllowed(count, eligible, operating, mapped, distinct, exact, reviewed)
+    implies (eligible == count and eligible > 0 and eligible <= 25 and
+      operating and mapped and distinct and exact and reviewed)
+```
+
 ## Story: Qualify a deal
 
 > As a job seeker, recruiter or seller, I want a next action tied to
@@ -2716,6 +2985,44 @@ pure def motionStage(motion: str, priorStage: str, following: str, ready: bool, 
 
 pure def lawNoAutomaticOffer(motion: str, priorStage: str, cents: int): bool =
   not(motionStage(motion, priorStage, "offer", false, cents))
+```
+
+### Preview qualification without changing the opportunity
+
+An operator may check a proposal against an existing workspace before
+saving it. Read one verified snapshot with the same mode, operator and
+clock. Keep the private input and claim review local. Check the same
+contact, campaign, watched opening, revision and sources as a save.
+Show the current and proposed qualification, including a hold or a hiring
+process limited to milestones. Count only outstanding approvals bound to
+the exact current revision that a save would replace.
+
+A preview cannot refresh a posting, record a revision, attest evidence,
+grant permission or authorize outreach. An explicit save checks the
+current evidence again and may still record incomplete research.
+
+```quint
+pure def qualificationDecision(preview: bool, refresh: bool, ready: bool, progressionOnly: bool): str =
+  if (not(preview)) "record"
+  else if (refresh) "refuse"
+  else if (not(ready)) "held"
+  else if (progressionOnly) "progression-only"
+  else "ready"
+
+pure def affectedApproval(bound: bool, phase: str, reviewed: bool): bool =
+  bound and reviewed and phase == "Approved"
+
+pure def lawPreviewNeverRecords(refresh: bool, ready: bool, progressionOnly: bool): bool =
+  qualificationDecision(true, refresh, ready, progressionOnly) != "record"
+
+pure def lawPreviewRefusesRefresh(ready: bool, progressionOnly: bool): bool =
+  qualificationDecision(true, true, ready, progressionOnly) == "refuse"
+
+pure def lawPreviewKeepsHolds(ready: bool, progressionOnly: bool): bool =
+  (qualificationDecision(true, false, ready, progressionOnly) == "ready") == (ready and not(progressionOnly))
+
+pure def lawApprovalRequiresCurrentRevision(phase: str, reviewed: bool): bool =
+  not(affectedApproval(false, phase, reviewed))
 ```
 
 ### Outreach needs current evidence and a ready, matched, open opportunity
@@ -2797,6 +3104,132 @@ pure def lawLateHiringReceiptCannotResume(verified: bool, sameReceipt: bool, rec
 
 pure def lawAttemptedSearchNeverRefreshes(research: bool, samePosting: bool, exactReading: bool, unexpired: bool, changed: bool): bool =
   not(recruitingRefresh(research, true, samePosting, exactReading, unexpired, changed))
+```
+
+### Distinguish a booking from a completed conversation
+
+An operator records an appointment against one current, open, qualified
+opportunity and contact. Require a private owner review of the exact event,
+workspace, product, opportunity revision, contact and prior receipt. Refuse
+stale, paused, suppressed, excluded or erased scope, reused evidence, reused
+booking references and overlapping appointments for the same participant.
+Only the first booking may link a matched human reply on a confirmed, receipted
+message for that opportunity. A link supplies context only.
+
+Keep one immutable receipt per change. Times are UTC milliseconds. A booking
+or move must have a positive interval, scheduled at or after the recorded
+event time. Only a pending booking can move or cancel, at the latest at its
+start. A no-show or completion requires a reviewed record at or after the
+end. Time alone leaves the appointment pending review. Count a completed
+interview separately. A qualified meeting requires explicit attendance, the
+intended role, verified fit and a recorded outcome. Count a rescheduled series
+once, and subsequent recorded terminal stages once per opportunity. Do not
+infer a send, permission, outcome event, value or stage. Erasure removes the
+contact's receipts and retains only one-way replay guards.
+
+```quint
+pure def meetingPending(status: str): bool = status == "booked" or status == "rescheduled"
+
+pure def meetingWindow(status: str, held: bool, startAt: int, endAt: int, nowAt: int): str =
+  if (not(meetingPending(status))) status
+  else if (held) "held"
+  else if (nowAt < startAt) "upcoming"
+  else if (nowAt < endAt) "in-progress"
+  else "needs-review"
+
+pure def meetingStep(prior: str, following: str, oldStart: int, oldEnd: int, startAt: int,
+    endAt: int, priorAt: int, occurred: int, nowAt: int): bool =
+  occurred > 0 and priorAt <= occurred and occurred <= nowAt and
+  (if (following == "booked" or following == "rescheduled")
+    occurred <= startAt and startAt < endAt and
+    (if (following == "booked") prior == ""
+      else meetingPending(prior) and occurred <= oldStart and (startAt != oldStart or endAt != oldEnd))
+  else meetingPending(prior) and startAt == oldStart and endAt == oldEnd and
+    (if (following == "cancelled") occurred <= oldStart
+      else (following == "completed" or following == "no-show") and oldEnd <= occurred))
+
+pure def meetingOverlap(status: str, oldStart: int, oldEnd: int, startAt: int, endAt: int): bool =
+  status != "cancelled" and oldStart < endAt and startAt < oldEnd
+
+pure def meetingAllowed(currentScope: bool, openDeal: bool, priorMatches: bool, unique: bool,
+    ordered: bool, replyVerified: bool): bool =
+  currentScope and openDeal and priorMatches and unique and ordered and replyVerified
+
+pure def meetingQualified(interview: bool, status: str, attended: bool, intended: bool, fit: bool, resultRecorded: bool): bool =
+  not(interview) and status == "completed" and attended and intended and fit and resultRecorded
+
+pure def meetingReplyValid(matched: bool, human: bool, verified: int, received: int, booked: int): bool =
+  matched and human and verified > 0 and verified <= received and received <= booked
+
+pure def meetingApproval(supplied: bool, exact: bool, owner: bool): str =
+  if (not(supplied) and not(owner)) "preview"
+  else if (supplied and exact and owner) "record"
+  else "refuse"
+
+pure def meetingProgress(completedAt: int, changedAt: int, nowAt: int, recorded: bool, closed: bool): bool =
+  recorded and closed and completedAt > 0 and completedAt <= changedAt and changedAt <= nowAt
+
+pure def lawMeetingNeedsOwner(exact: bool): bool =
+  meetingApproval(true, exact, false) == "refuse" and meetingApproval(true, false, true) == "refuse"
+
+pure def lawMeetingNeedsReviewAtEnd(startAt: int, endAt: int): bool =
+  startAt >= endAt or meetingWindow("booked", false, startAt, endAt, endAt) == "needs-review"
+
+pure def lawNoEarlyCompletion(startAt: int, endAt: int, occurred: int, nowAt: int): bool =
+  occurred >= endAt or not(meetingStep("booked", "completed", startAt, endAt, startAt, endAt, 0, occurred, nowAt))
+
+pure def lawNoRepeatCompletion(startAt: int, endAt: int, occurred: int, nowAt: int): bool =
+  not(meetingStep("completed", "completed", startAt, endAt, startAt, endAt, 0, occurred, nowAt))
+
+pure def lawNoDuplicateMeeting(currentScope: bool, priorMatches: bool, ordered: bool): bool =
+  not(meetingAllowed(currentScope, true, priorMatches, false, ordered, true))
+
+pure def lawNoUnqualifiedMeeting(attended: bool, intended: bool, fit: bool, resultRecorded: bool): bool =
+  not(meetingQualified(false, "no-show", attended, intended, fit, resultRecorded)) and
+  not(meetingQualified(true, "completed", attended, intended, fit, resultRecorded)) and
+  not(meetingQualified(false, "completed", attended, intended, false, resultRecorded))
+```
+
+### Complete an existing appointment after a milestone
+
+A deal can advance before an operator has reviewed attendance. While the
+product, current contact and qualification remain eligible, a pending
+appointment can still receive a cancellation, no-show or completion. The
+evidence must follow the last appointment event in time. A milestone never
+moves the meeting or replaces an owner review. Closing a deal blocks any new
+booking or move. An existing preview expires whenever the deal changes.
+A later appointment cannot be credited with an earlier close.
+
+An owner can find pending bookings for the exact product, workspace mode,
+opportunity and contact. Show only opaque booking references, latest receipt
+digests, intervals and status, in time order. Keep those identifiers and the
+private review out of the aggregate report. Remove the booking details on
+erasure. Keep one-way replay guards within the workspace.
+
+```quint
+pure def meetingResolution(eventKind: str): bool =
+  eventKind == "cancelled" or eventKind == "no-show" or eventKind == "completed"
+
+pure def meetingScope(qualified: bool, closed: bool, prior: str, eventKind: str): bool =
+  qualified and (not(closed) or (meetingPending(prior) and meetingResolution(eventKind)))
+
+pure def meetingFloor(eventKind: str, revisionAt: int, receiptAt: int): int =
+  if (meetingResolution(eventKind) or receiptAt >= revisionAt) receiptAt else revisionAt
+
+pure def lawCloseStopsBooking(qualified: bool, prior: str): bool =
+  not(meetingScope(qualified, true, prior, "booked")) and
+  not(meetingScope(qualified, true, prior, "rescheduled"))
+
+pure def lawClosureNeedsPending(prior: str, eventKind: str): bool =
+  not(meetingScope(true, true, prior, eventKind)) or
+  (meetingPending(prior) and meetingResolution(eventKind))
+
+pure def lawMeetingStillNeedsQualification(closed: bool, prior: str, eventKind: str): bool =
+  not(meetingScope(false, closed, prior, eventKind))
+
+pure def lawLateReviewUsesReceipt(revisionAt: int, receiptAt: int): bool =
+  meetingScope(true, true, "rescheduled", "completed") and
+  meetingFloor("completed", revisionAt, receiptAt) == receiptAt
 ```
 
 ### A pipeline history starts at research and keeps every revision in order
@@ -3165,6 +3598,32 @@ pure def communityEligible(confirmed: bool, complete: bool, freshComment: bool, 
 
 pure def lawCommunityNeverRetries(confirmed: bool, complete: bool, freshComment: bool, canReply: bool, suppressed: bool): bool =
   not(communityEligible(confirmed, complete, freshComment, canReply, suppressed, true))
+```
+
+### Bound a comment scan and recheck before replying
+
+A pull or release checks one page of up to 25 top-level comments by default.
+The operator may request up to four YouTube or Instagram pages. Reserve one read from
+the product's daily allowance before each page. Continue on the same
+publication only with a fresh provider cursor. Ignore paging URLs. Keep a truncated scan on
+hold, including when the next page would exceed the allowance. Honor
+refusals across pages. Before sending one approved answer, read again
+from the first page and require a complete, consistent result.
+
+```quint
+pure def communityScanStep(maximum: int, completed: int, fresh: bool): bool =
+  maximum >= 1 and maximum <= 4 and
+    completed >= 0 and completed < maximum and (completed == 0 or fresh)
+
+pure def communityReadRoom(used: int, allowance: int): bool =
+  used >= 0 and used < allowance
+
+pure def lawCommunityScanBound(maximum: int, completed: int, fresh: bool): bool =
+  communityScanStep(maximum, completed, fresh) implies
+    (completed < maximum and completed < 4 and (completed == 0 or fresh))
+
+pure def lawCommunityReadCap(used: int, allowance: int): bool =
+  communityReadRoom(used, allowance) implies (used + 1 <= allowance)
 ```
 
 ### Triage covers only a confirmed, receipted post from a complete export

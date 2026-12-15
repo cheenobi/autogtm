@@ -10,10 +10,11 @@
         "emulators/service.mjs",
         "emulators/shared.mjs",
         "emulators/shared.lock.json",
+        "packages/engine/src/apollo-import.vibe",
         "packages/engine/src/apollo.vibe"
       ],
       "status": "unverified",
-      "contractHash": "16bd186badbd5f85991df29b1f96d160f0ce02595cd6f20871a2d1bdcc0e2470",
+      "contractHash": "afe5dac0bb74f11259244efe20a07b07e98bb7caf607bd5e3d17654cec7d9470",
       "notes": "Professional search and selection by ID with redacted results, enrichment credit receipts and uncertain delivery.",
       "startCommand": "node emulators/service.mjs apollo",
       "port": 47834,
@@ -34,7 +35,7 @@
       ],
       "status": "verified",
       "contractHash": "bee6c3a375c68f5feb5ff9684bcba79d2563d9bf007162556cc133a6f9d960d9",
-      "verifiedAt": "2026-12-15T01:19:04.314Z",
+      "verifiedAt": "2026-12-15T01:33:09.288Z",
       "verifiedEndpoints": [
         "GET /posting-api/job-board/example"
       ],
@@ -144,7 +145,7 @@
         "packages/engine/src/inbound.vibe"
       ],
       "status": "unverified",
-      "contractHash": "18f6ef095754ba902c9a0ae262c4c9db6f6b2591ab596b48e606d2cd135b0548",
+      "contractHash": "a84d425db49e1743a591bb36dc9cc849a4c9ddfeae77bfea203ca1d72a17c508",
       "notes": "Instagram and YouTube comment rehearsal. POST /__control/seed with the channel and receipt for a question and STOP. Limit 100 posts per channel.",
       "startCommand": "node emulators/service.mjs community",
       "port": 47837,
@@ -239,7 +240,7 @@
         "packages/engine/src/inbound.vibe"
       ],
       "status": "unverified",
-      "contractHash": "4c9df4c004e58d959be7e2f30a7c55757469a2f554a62ecde956e57e9dbb6365",
+      "contractHash": "69b9d2a2ee10cc3a812613dc7e764a077b48f30cf8478c154bbaa55b6adfba7f",
       "notes": "Rehearse facebook, meta-ads via marketing at /action/{channel}/{kind}. Use social for API simulations. Use community for Instagram and YouTube comments. Use page-reels for Page video uploads."
     },
     {
@@ -297,7 +298,7 @@
         "packages/engine/src/mail.vibe"
       ],
       "status": "unverified",
-      "contractHash": "e0724bb190c16d46f710069a33e990674ddf0a735f1db6729f4c92daaa5b9012",
+      "contractHash": "29df1ced54e7b8b0379c4cfbd8d2536d1d382617e3e2cf3181fd9d06476b5eee",
       "notes": "Rehearse email, sms, podcast, press, partners, referral, creators, vc, sales, seo, google-ads, research via marketing at /action/{channel}/{kind}. Use social for API simulations. Use community for Instagram and YouTube comments. Use mail for Gmail draft and thread rehearsal."
     },
     {
@@ -315,7 +316,7 @@
       ],
       "status": "verified",
       "contractHash": "bee6c3a375c68f5feb5ff9684bcba79d2563d9bf007162556cc133a6f9d960d9",
-      "verifiedAt": "2026-12-15T01:19:03.391Z",
+      "verifiedAt": "2026-12-15T01:33:08.495Z",
       "verifiedEndpoints": [
         "GET /v1/boards/open/jobs"
       ],
@@ -372,7 +373,7 @@
         "packages/engine/src/inbound.vibe"
       ],
       "status": "unverified",
-      "contractHash": "1b19b4923c6e6530aa66390086a538bc4f61bf79c2ee14c80a5aa1f34dad5ebb",
+      "contractHash": "cbda654be3a93964c9561b81ac758149cb0a31fad57892a037dac069fac93eb6",
       "notes": "Rehearse instagram via marketing at /action/{channel}/{kind}. Use social for API simulations. Use community for Instagram and YouTube comments."
     },
     {
@@ -440,6 +441,7 @@
         "packages/engine/src/social-x-proof.vibe",
         "packages/engine/src/social-xvideo.vibe",
         "packages/engine/src/social.vibe",
+        "packages/engine/src/apollo-import.vibe",
         "packages/engine/src/apollo.vibe",
         "packages/engine/src/community-emulator.vibe",
         "packages/engine/src/community-input.vibe",
@@ -476,7 +478,7 @@
         "examples/launch/apollo.json"
       ],
       "status": "unverified",
-      "contractHash": "cfcd5327a5ddf206b282d7e8680d3e8300efe50c2776903a96d8b9248e4dda04",
+      "contractHash": "f118629675e042b7f39448f6709a5a42b79e23964c95993705917196368d422a",
       "notes": "Synthetic browser journeys and in-process local services. No provider credentials. Local fixtures cannot establish current upstream parity.",
       "startCommand": "node emulators/service.mjs lab",
       "port": 47850,
@@ -497,7 +499,7 @@
       ],
       "status": "verified",
       "contractHash": "bee6c3a375c68f5feb5ff9684bcba79d2563d9bf007162556cc133a6f9d960d9",
-      "verifiedAt": "2026-12-15T01:19:03.847Z",
+      "verifiedAt": "2026-12-15T01:33:08.888Z",
       "verifiedEndpoints": [
         "GET /v0/postings/example"
       ],
@@ -521,7 +523,7 @@
         "packages/engine/src/browser.vibe"
       ],
       "status": "unverified",
-      "contractHash": "2ee5b502d6d399e1736523363c2b58493011e8e83f2f3c5ead7b030afc54da48",
+      "contractHash": "3582f16158a560876ab822510aeec0a7ddf4a586ca13b51148ac44ace4a99421",
       "notes": "Rehearse linkedin, linkedin-ads via marketing at /action/{channel}/{kind}. Use professional for a local member-initiated text share."
     },
     {
@@ -541,7 +543,7 @@
         "packages/engine/src/inbound.vibe"
       ],
       "status": "unverified",
-      "contractHash": "72c512bcbc660595925d60930d70e6edd4f4b0d99bf724a02ae4cb2b8ae54571",
+      "contractHash": "a6c72ebf4d9edafc611dd8940663e5765ab2600f4edb72fbe8ab27e034c4a4b0",
       "notes": "Gmail profile, draft and thread rehearsal for studio@field-notes.example. Draft access alone cannot submit. A separate rehearsal capability enables synthetic Sent receipts.",
       "startCommand": "node emulators/service.mjs mail",
       "port": 47838,
@@ -706,7 +708,7 @@
         "packages/engine/src/social-network.vibe"
       ],
       "status": "unverified",
-      "contractHash": "7fae57d9d445a2022d256f5f29f124b9c4f92aaf26cecfdd8192080b3490decd",
+      "contractHash": "e03cd459a8160968043f77f3698d65614decb6a1519373bd8e980c0ef2bf71e3",
       "notes": "Text review, immediate member sharing and confirmation against synthetic fixture data.",
       "startCommand": "node emulators/service.mjs professional",
       "port": 47840,
@@ -1014,7 +1016,7 @@
         "packages/engine/src/inbound.vibe"
       ],
       "status": "unverified",
-      "contractHash": "1b19b4923c6e6530aa66390086a538bc4f61bf79c2ee14c80a5aa1f34dad5ebb",
+      "contractHash": "cbda654be3a93964c9561b81ac758149cb0a31fad57892a037dac069fac93eb6",
       "notes": "Rehearse youtube via marketing at /action/{channel}/{kind}. Use social for API simulations. Use community for Instagram and YouTube comments."
     }
   ],

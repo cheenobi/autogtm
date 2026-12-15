@@ -9,6 +9,8 @@ module t {
   import { creativeReport } from "../src/creative-report.vibe";
   import { reserve } from "../src/dispatch.vibe";
   import { Workspace } from "../src/engine.vibe";
+  import { fingerprint as hash } from "../src/ledger.vibe";
+  import { outcomes } from "../src/outcomes.vibe";
   import { socialExamples } from "../src/social-input.vibe";
 
   export function run() {
@@ -107,8 +109,35 @@ module t {
       expect(creativeReport(tables, at, {})).toEqual(result);
     });
 
+    function checkAcquisitions({ workspace, tables, run, report }: ReturnType<typeof studio>) {
+      const subject = hash("first buyer");
+      const conversion = (actionId: string, event: string, buyer = subject) => ({
+        source: "product", actionId, event, subject: buyer, fingerprint: tables.actions.get(actionId).fingerprint,
+        occurredAt: workspace.now(), ref: hash(["ref", actionId, event]), proof: hash(["proof", actionId, event]),
+      });
+      const events = [conversion("early", "signup"), conversion("repeat", "activation"),
+        conversion("repeat", "signup", hash("second buyer")), conversion("late", "signup"), conversion("paid", "activation")];
+      const plan = outcomes(workspace, product, { events });
+      if (plan.op !== "preview") throw new Error("Expected outcome preview");
+      expect(outcomes(workspace, product, { events, preview: plan.preview, reviewer: "editor" })).toMatchObject({ added: 5 });
+      expect(run("status", {})).toMatchObject({ totals: { acquisitions: 2 } });
+      const before = workspace.store.verify();
+      const result = report({ campaign });
+      expect(result.creatives).toMatchObject([
+        { channel: "youtube", assets: ["sunrise"], acquisitions: 2, outcomes: { signup: 2, activation: 1 },
+          publications: [{ actionId: "early", acquisitions: 1 }, { actionId: "repeat", acquisitions: 2 }] },
+        { channel: "youtube", assets: ["sunset"], acquisitions: 1 },
+        { channel: "meta-ads", assets: ["sunrise"], acquisitions: 1 },
+      ]);
+      expect(report({ asset: "sunrise", channel: "youtube" }).creatives).toEqual([result.creatives[0]]);
+      for (const secret of [subject, hash([product, subject]), '"acquired"']) expect(JSON.stringify(result)).not.toContain(secret);
+      expect(workspace.store.verify()).toEqual(before);
+    }
+
+    // spec/engine/index.md, "Review first-party outcomes against confirmed delivery"
     test("pools copies by digest within a channel and compares only complete, matched cohorts", () => {
-      const { workspace, run, review, claim, confirm, measure, report } = studio();
+      const session = studio();
+      const { workspace, run, review, claim, confirm, measure, report } = session;
       const first = review("sunrise"), second = review("sunset");
       for (const [id, asset] of [["early", "sunrise"], ["repeat", "sunrise"], ["late", "sunset"]]) {
         claim(id, asset);
@@ -145,6 +174,7 @@ module t {
       }
       expect(report().comparisons).toMatchObject([{ metric: "clickThroughBps", strongest: [second],
         cohorts: [{ valueBps: 0 }, { valueBps: 0 }] }]);
+      checkAcquisitions(session);
     });
   }
 }
