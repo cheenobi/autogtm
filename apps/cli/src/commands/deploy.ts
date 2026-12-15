@@ -186,7 +186,7 @@ export async function runDeploy(
     if (!detectedUrl) {
       return {
         ok: false,
-        message: "Post-deploy verification requested (--verify), but no deployed URL was detected. Pass --url <url> explicitly.",
+        message: "No deployed URL found: pass --url <url>.",
         exitCode: 1,
       };
     }
@@ -209,7 +209,7 @@ export async function runDeploy(
   };
 
   if (receipt && !receipt.ok) {
-    return { ok: false, message: `Post-deploy verification failed for ${detectedUrl}.`, exitCode: 1, data };
+    return { ok: false, message: `Verification failed for ${detectedUrl}.`, exitCode: 1, data };
   }
 
   return {

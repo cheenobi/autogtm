@@ -116,9 +116,9 @@ module t {
       expect(empty).toContain("No channels selected");
       expect(empty).toContain("No video measurements");
       expect(empty).not.toContain('data-quint="videoHighlight"');
-      expect(empty).toContain('<strong title="No recipients">—</strong><span>Response rate</span>');
+      expect(empty).toContain('<strong><span class="quiet" role="img" aria-label="No recipients" title="No recipients">—</span></strong><span>Response rate</span>');
       expect(empty).not.toContain("<strong>0%</strong>");
-      expect(empty).toContain('<dt>Measured spend</dt><dd><span class="quiet">Unknown</span></dd>');
+      expect(empty).toContain('<dt>Measured spend</dt><dd><span class="quiet" role="img" aria-label="Measured spend not reported" title="Measured spend not reported">—</span></dd>');
       expect(empty).not.toMatch(/Needs attention|NaN|Infinity|undefined/);
       const zero = renderDashboard({
         ...campaign, videos: [{ label: "Cut A", channel: "video", views: 10, completionBps: 0, watchSeconds: 0 }],
@@ -127,7 +127,8 @@ module t {
       expect(zero).toContain("<strong>0%</strong>");
       expect(zero).toContain('data-label="Watch time">0s</td>');
       expect(zero).toContain("<b>0%</b>");
-      expect(zero).not.toContain("Not reported");
+      expect(zero).not.toContain("Completion not reported");
+      expect(zero).not.toContain("Watch time not reported");
     });
 
     const approval = S.Struct({ fingerprint: S.String });
@@ -223,7 +224,7 @@ module t {
       measure("premiere", null);
       const first = view("unknown");
       expect(first.channel("youtube")?.latestVideo).toEqual({ views: null, likes: 7, comments: 0, shares: null, observed: w.now() });
-      expect(first.html).toContain('<strong title="Video views" aria-label="— Video views">—</strong>');
+      expect(first.html).toContain('<strong><span class="quiet" role="img" aria-label="Video views not reported" title="Video views not reported">—</span></strong>');
       expect(first.html).toContain('data-label="Impressions">4,876</td>');
       expect(first.html).toContain("No video view counts reported yet.");
       post("youtube", "encore");
@@ -264,7 +265,7 @@ module t {
       settle("first");
       const absent = view("unmeasured");
       expect(absent.totals).toMatchObject({ spendCents: 500, reservedCents: 0, measuredSpendCents: null, unmeasuredPlacements: 1 });
-      expect(absent.html).toContain('Measured spend</dt><dd><span class="quiet">Unknown</span></dd>');
+      expect(absent.html).toContain('Measured spend</dt><dd><span class="quiet" role="img" aria-label="Measured spend not reported" title="Measured spend not reported">—</span></dd>');
       expect(absent.html).toContain("<dt>Budget exposure</dt><dd>$5.00</dd>");
       expect(absent.html).toContain('<i class="dot warn" role="img" aria-label="1 missing spend report" title="1 missing spend report"></i>');
       measure("first", 0);
@@ -282,7 +283,7 @@ module t {
       const partial = view("partial");
       expect(partial.totals).toMatchObject({ measuredSpendCents: null, spendCents: 425, unmeasuredPlacements: 1, budgetExposureCents: 800 });
       expect(partial.html).not.toContain("$4.25");
-      expect(partial.html).toContain('Measured spend</dt><dd><span class="quiet">Unknown</span></dd>');
+      expect(partial.html).toContain('Measured spend</dt><dd><span class="quiet" role="img" aria-label="Measured spend not reported" title="Measured spend not reported">—</span></dd>');
       expect(partial.channel("meta-ads")).toMatchObject({ sent: 2, measuredSpendCents: null, unmeasuredPlacements: 1, budgetExposureCents: 800 });
       measure("second", 350);
       const complete = view("complete");
@@ -350,7 +351,7 @@ module t {
       const review = view("under-review");
       expect(review.totals).toMatchObject({ delivered: 3, replies: 2, positive: 1, bounced: 1, ambiguousReplies: 1,
         responseBps: 6666, measuredResponseBps: null, measuredPositiveBps: null });
-      expect(review.html).toContain('<strong title="Pending review">—</strong><span>Response rate</span>');
+      expect(review.html).toContain('<strong><span class="quiet" role="img" aria-label="Pending review" title="Pending review">—</span></strong><span>Response rate</span>');
       expect(review.html).not.toMatch(/66\.66%|stroke-dasharray=|@venue\.example/u);
       expect(run("reply", { ...thread, id: "stray", from: address("other"), body: "STOP" }))
         .toMatchObject({ matched: false, review: true });
@@ -484,9 +485,9 @@ module t {
             const work = main.getByRole("region", {name:"Work queue",exact:true}).and(
               page.locator(`[data-story='spec/engine/index.md, "Story: Work the operator agenda"'][data-quint="agendaPriority"]`));
             expect(await work.getByText(prototype ? "12" : "9",{exact:true}).isVisible()).toBe(true);
-            const pilots = main.getByRole("region", {name:"Growth experiments",exact:true}).and(
+            const pilots = main.locator("#audiences").getByRole("group", {name:"Growth experiments",exact:true}).and(
               page.locator(`[data-story='spec/engine/index.md, "Story: Measure acquisition"'][data-quint="experimentDecision"]`));
-            expect(await pilots.getByText("Review results",{exact:true}).isVisible()).toBe(true);
+            expect(await pilots.getByRole("img", {name:prototype ? "2 review decisions" : "1 review decision",exact:true}).isVisible()).toBe(true);
             // spec/engine/index.md, "Story: Qualify a deal"
             const pipeline = main.locator("#pipeline");
             const progress = pipeline.getByRole("list", { name: "Opportunity progress" }).and(
@@ -509,10 +510,11 @@ module t {
             expect(await paid.getByTitle(prototype ? "Budget exposure $470.00" : "Budget exposure $223.09", { exact: true }).isVisible()).toBe(true);
             if (prototype) expect(await paid.getByRole("img", { name: "34 Likes", exact: true }).isVisible()).toBe(true);
             const email = channels.getByRole("row").filter({ hasText: "Email" });
-            expect(await email.getByText("Unknown", { exact: true }).isVisible()).toBe(true);
+            expect(await email.getByRole("img", { name: "Measured spend not reported", exact: true }).isVisible()).toBe(true);
             const videos = main.getByRole("table", { name: "Video", exact: true });
             expect(await videos.getByText("74.25%").isVisible()).toBe(true);
-            expect(await videos.getByTitle("Not reported", { exact: true }).count()).toBe(2);
+            expect(await videos.getByRole("img", { name: "Completion not reported", exact: true }).count()).toBe(1);
+            expect(await videos.getByRole("img", { name: "Watch time not reported", exact: true }).count()).toBe(1);
             expect(await page.locator("script, [style], iframe, img, form, button").count()).toBe(0);
             expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
             expect(await page.locator(".overview").evaluate(node => getComputedStyle(node).display)).toBe("grid");
@@ -572,7 +574,7 @@ module t {
               expect(await summary.locator("strong").allTextContents()).toEqual(["83", "83", "83", "67"]);
               expect(await summary.getByTitle("Media views across posts", { exact: true }).isVisible()).toBe(true);
               expect(await summary.getByTitle("Reel views", { exact: true }).isVisible()).toBe(true);
-              expect(await summary.getByRole("img", { name: "— Reposts", exact: true }).isVisible()).toBe(true);
+              expect(await summary.getByRole("img", { name: "Reposts not reported", exact: true }).isVisible()).toBe(true);
               expect(await summary.locator(".engagement .n").allTextContents()).toEqual(Array.from({ length: 4 }, () => ["7", "0", "—"]).flat());
             }
             if (width === 1440) expect(finance.x).toBeGreaterThan(growth.x + growth.width);

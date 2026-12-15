@@ -114,8 +114,7 @@ module impl {
           requireThat(totals.totals.revenueCents === packet.amountCents && packet.amountCents === 500, "Unexpected sale");
           purchases.set(actionId, workspace);
         }
-        const outcome = advance ? "requested → invited → confirmed" : event;
-        return { state: "confirmed", text: "Simulated " + outcome,
+        return { state: "confirmed", text: advance ? "requested → invited → confirmed" : event,
           receipt: action.receipt, outcome: { event, campaign, revenueCents: totals.totals.revenueCents, audiences: totals.audiences } };
       } finally {
         if (!purchases.has(actionId)) workspace.close();

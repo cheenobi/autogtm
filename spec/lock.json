@@ -238,7 +238,7 @@
         "2feac9896ec6"
       ],
       "Story: Research markets / Review current procurement records for a sales opportunity": [
-        "e302331f0b9e",
+        "828334a7c687",
         "39a1c0cbd612",
         "af800f060e98"
       ],
@@ -247,7 +247,7 @@
         "20e771fd35e7"
       ],
       "Story: Research markets / Recheck every public read": [
-        "bb2ebac73daf",
+        "7ea0324c710e",
         "435f7c62b5bf",
         "2290fe805d63"
       ],
@@ -264,7 +264,7 @@
         "f4af0477e1f2"
       ],
       "Story: Research markets / Shortlist companies from current first-party observations": [
-        "bcb9c15841bc",
+        "d45b6c6bf634",
         "87e9bc97939d"
       ],
       "Story: Research markets / Resume a reviewed market shortlist without making requests": [
@@ -272,7 +272,7 @@
         "22e9244c282b"
       ],
       "Story: Research markets / Check employer evidence for a saved shortlist before enrichment": [
-        "07da3e50af54",
+        "0c31b242f12f",
         "f83fc6fac6a3",
         "d70f9469962f"
       ],
@@ -285,7 +285,7 @@
         "e4fde73f862f"
       ],
       "Story: Research markets / Start a market run with reviewed browser results": [
-        "41a8b2885346",
+        "11ed6c0cbc83",
         "ee98d4d17423",
         "6492007f69d4"
       ],
@@ -317,7 +317,7 @@
         "2290fe805d63"
       ],
       "Story: Research markets / Review upcoming events from one public calendar": [
-        "70b72dc7541b",
+        "393cfb6bd3c2",
         "cf6d322afdd6",
         "557f51b50727"
       ],
@@ -337,7 +337,7 @@
         "cbaca8a98058"
       ],
       "Story: Attribute replies and honor opt-outs / Suppression follows the recipient across products and channels": [
-        "6f00e571adc8",
+        "37526f5e8891",
         "fd769d3bca2c"
       ],
       "Story: Attribute replies and honor opt-outs / Honor prior opt-outs before importing contacts": [
@@ -349,7 +349,7 @@
         "6109140efc25"
       ],
       "Story: Attribute replies and honor opt-outs / Count an owner export only on the confirmed conversation": [
-        "efa23e08f061",
+        "6add08f38890",
         "028a684be284",
         "c70c6c81c9b3"
       ],
@@ -367,7 +367,7 @@
         "5890076eae59"
       ],
       "Story: Coordinate parallel agents / Export a portable operator skill without opening a workspace": [
-        "29e0058d57cd",
+        "c52dd4be942a",
         "6f28380301ee"
       ],
       "Story: Coordinate parallel agents / Preview a launch in ChatGPT before creating a workspace": [
@@ -392,7 +392,7 @@
         "eff478efee44"
       ],
       "Story: Work the operator agenda / Put safety and receipts first in a read-only operator queue": [
-        "d53cc21b97e2",
+        "46b450454fcd",
         "794560d92862",
         "bdb8375da7b6"
       ],
@@ -409,7 +409,7 @@
         "b73bfa7b92cf"
       ],
       "Story: Work the operator agenda / Plan independent metric and comment checks for published posts": [
-        "d7076eac9d1a",
+        "f15902aeb975",
         "c6e82bd2650e",
         "9f869d6a85e6"
       ],
@@ -417,7 +417,7 @@
         "10d2fa8c9f40"
       ],
       "Story: Qualify companies and introductions / Unknown fit earns no credit and evidence comes before outreach": [
-        "f11e9f25c41f",
+        "b3c0075e2097",
         "746baf5b4f30"
       ],
       "Story: Qualify companies and introductions / Keep professional research separate from permission": [
@@ -429,12 +429,12 @@
         "e30d7f9698ae"
       ],
       "Story: Qualify companies and introductions / Import a reviewed list of professional contacts": [
-        "87ebc1eade71",
+        "801478236cb2",
         "a176a5bd713d",
         "2256af644b3d"
       ],
       "Story: Qualify companies and introductions / Review first-party inquiries without granting permission": [
-        "ffc7661a48fe",
+        "41d6cdf43363",
         "20772391e457",
         "557f51b50727"
       ],
@@ -451,12 +451,12 @@
         "c70c6c81c9b3"
       ],
       "Story: Review an action before release / Inspect local provider settings before account setup": [
-        "8a01f52edcd2",
+        "552fff2cc9a6",
         "f30429ec1701",
         "1211e182d849"
       ],
       "Story: Review an action before release / Review a reserved packet in a private browser": [
-        "80dd63fc1ef6",
+        "cf59a01c477f",
         "f6974fe45d39",
         "c70c6c81c9b3"
       ],
@@ -478,7 +478,7 @@
         "19f05e317f6c"
       ],
       "Story: Review an action before release / Honor one-click unsubscribe on a reviewed email": [
-        "43fb091d36b9",
+        "845c0b0d939f",
         "3dad254a83ad"
       ],
       "Story: Review an action before release / Check the current placement before suggesting release": [
@@ -489,7 +489,7 @@
         "3608531cd9bf"
       ],
       "Story: Lease a healthy account / A session needs a safe device lease and no challenge": [
-        "84d8e4811330",
+        "0a1398007bf2",
         "d9c025170492",
         "91059477061e"
       ],
@@ -507,7 +507,7 @@
         "264100887ecc"
       ],
       "Story: Lease a healthy account / A leased device is rechecked at execution": [
-        "9f6f17aebcfb",
+        "f2882241a2a6",
         "ec7d75ad1c4b",
         "e826c3d97e6a"
       ],
@@ -520,11 +520,11 @@
         "34f4cb5dbc85"
       ],
       "Story: Measure acquisition / Count each reached recipient once": [
-        "127f0f238482",
+        "b6ed4f3f474d",
         "205035aeb73c"
       ],
       "Story: Measure acquisition / Compare replies after seven full days": [
-        "22639da4720f",
+        "fbf9fe6f3487",
         "99b5494d64db",
         "557f51b50727"
       ],
@@ -559,12 +559,12 @@
         "6857d2175606"
       ],
       "Story: Measure acquisition / Compare inquiry and outcome sessions by entry placement": [
-        "2075aacc1993",
+        "595424442f1b",
         "f2be7e72bc68",
         "fcb4c9707ad5"
       ],
       "Story: Measure acquisition / Review owner-declared video placements against independent outcomes": [
-        "1f2b21f3a225",
+        "77f097b92d14",
         "0d96bd4149eb",
         "557f51b50727"
       ],
@@ -573,7 +573,7 @@
         "41d53c28a73b"
       ],
       "Story: Measure acquisition / Review distinct editorial coverage and republication": [
-        "b5ff25f1f06d",
+        "e4e3aa8c7c5e",
         "0abccf195c34",
         "ded5b967359a"
       ],
@@ -626,7 +626,7 @@
         "c1463b9bd031"
       ],
       "Story: Measure acquisition / Compare growth checkpoints within one product brief": [
-        "54b12269adfd",
+        "8447f58eb9ab",
         "d3f24263231e"
       ],
       "Story: Measure acquisition / Compare acquisition targets against paid results": [
@@ -652,25 +652,25 @@
         "d9912a0560a5"
       ],
       "Story: Enrich a contact / Match one reviewed shortlist employer without losing the evidence": [
-        "a56d0cec7d52",
+        "bf3a2f7a3075",
         "7cb9389d3621"
       ],
       "Story: Enrich a contact / Save reviewed Apollo matches as research contacts": [
-        "d6f377d04271",
+        "435febaa237c",
         "fff214c848df",
         "557f51b50727"
       ],
       "Story: Enrich a contact / Honor employer-site suppression on Apollo outreach": [
-        "b95dcbce07a8",
+        "ff264254a7bc",
         "0a3301fa70db"
       ],
       "Story: Enrich a contact / Select imported buyers for one reviewed shortlist employer": [
-        "ce631b59e190",
+        "f46e8de9e52f",
         "9de246c7d7b1",
         "557f51b50727"
       ],
       "Story: Enrich a contact / Review progress across shortlisted employers": [
-        "1a453655de4c",
+        "cf5cfe446e3a",
         "12fb4917497f",
         "557f51b50727"
       ],
@@ -678,7 +678,7 @@
         "900ae1f7f1f5"
       ],
       "Story: Qualify a deal / Plan private record references before discovery": [
-        "2da56cbe5564",
+        "fec043915765",
         "6e32b2212b61"
       ],
       "Story: Qualify a deal / A target adapter defines what counts as a win": [
@@ -691,7 +691,7 @@
         "9f869d6a85e6"
       ],
       "Story: Qualify a deal / Preview qualification without changing the opportunity": [
-        "8ad2d2858c35",
+        "142e93c60341",
         "673fe8d9bc1a"
       ],
       "Story: Qualify a deal / Outreach needs current evidence and a ready, matched, open opportunity": [
@@ -699,17 +699,17 @@
         "4a739c4cd53f"
       ],
       "Story: Qualify a deal / A hiring step needs current watch evidence and never authorizes outreach": [
-        "e772758d2ac2",
+        "b80ebcb5f54e",
         "b242e23eb6c2",
         "48cfb1bfae9e"
       ],
       "Story: Qualify a deal / Track candidates independently under a watched mandate": [
-        "834a983d272b",
+        "6ac966bb21c1",
         "a4639750ce47",
         "d122080bff33"
       ],
       "Story: Qualify a deal / Distinguish a booking from a completed conversation": [
-        "51263356be9d",
+        "513aed827a9c",
         "0aba9d7ba93c",
         "ded5b967359a"
       ],
@@ -737,11 +737,11 @@
         "a7dddfa9c37e"
       ],
       "Story: Qualify a deal / Review public fund pages before proposing investor research": [
-        "0fecf867263b",
+        "1b1e4741718b",
         "5a083945483c"
       ],
       "Story: Qualify a deal / Inspect fund evidence before describing a mandate": [
-        "31d3d48571ed",
+        "32615238a132",
         "7dee75b7db97"
       ],
       "## Story: Produce videos": [
@@ -752,7 +752,7 @@
         "8257a46eabde"
       ],
       "Story: Produce videos / Audit current creative approval for each published copy": [
-        "874c18981072",
+        "dd9d91d8887d",
         "2d503029ae14",
         "87364d8f4322"
       ],
@@ -774,12 +774,12 @@
         "ab3e99a47c95"
       ],
       "Story: Produce videos / Compare an explicit set of measured video cuts": [
-        "5a4299433a8c",
+        "307675034866",
         "3620d5a216fa",
         "d606b6c01648"
       ],
       "Story: Produce videos / Audit the origin of each video measurement": [
-        "de795cee78e3",
+        "06d8c36bf8f6",
         "93a81ff4aed2",
         "296049fd13c6"
       ],
@@ -809,6 +809,10 @@
         "573b954563f5",
         "c257c17e9d0e"
       ],
+      "Story: Publish social posts / X refuses a duplicate post without challenging the account": [
+        "1352b04caa1f",
+        "3cdf20c5f74a"
+      ],
       "Story: Publish social posts / Only its author shares a member's professional post, interactively": [
         "486bc74708d3",
         "1ae215e5dd62"
@@ -822,12 +826,12 @@
         "694779eafdba"
       ],
       "Story: Publish social posts / Draft channel-specific video cuts together": [
-        "6adb86937504",
+        "367053f17d14",
         "4736757f1e42",
         "6ad85716d05e"
       ],
       "Story: Publish social posts / Prepare a private cut plan from approved video versions": [
-        "edd78333fdb7",
+        "dc7c49b2f381",
         "d4c99b050e84"
       ],
       "Story: Publish social posts / A scheduled run releases only exact, authorized, unpaid posts": [

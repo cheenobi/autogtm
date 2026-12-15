@@ -107,7 +107,7 @@ module impl {
         } : undefined;
         const metrics = await publication(checked, social, channel === "youtube" ? "public" : undefined, review);
         requireThat(!expectedId || metrics.receipt === expectedId, "Creator receipt changed");
-        const result: Result = { state: "confirmed", text: "Published in the test feed", receipt: metrics.receipt, metrics: metrics.result };
+        const result: Result = { state: "confirmed", text: "Published", receipt: metrics.receipt, metrics: metrics.result };
         if (channel === "instagram" || channel === "youtube") {
           const post = { channel, accountId, receipt: metrics.receipt, state: "confirmed" } as const;
           await seedCommunityPost(post, community);
@@ -137,7 +137,7 @@ module impl {
         if (kind === "draft" || kind === "send") return reviewedMail(packet, mail, mail);
         if (kind === "match") {
           const person = await apolloEnrich(packet.target, apollo);
-          return { state: "confirmed", text: [person.name, person.email, "1 simulated credit"].join(" · "), receipt: person.id };
+          return { state: "confirmed", text: [person.name, person.email, "1 credit"].join(" · "), receipt: person.id };
         }
         if (comment) {
           return replyCommunity({ comment, text: body }, claim => ({

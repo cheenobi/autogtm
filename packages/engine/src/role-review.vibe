@@ -114,7 +114,6 @@ function review(reports: Report[], input: Request, authority: ReturnType<typeof 
     suggestions: openings.filter(item => item.result === "suggestion"),
     needsReview: openings.filter(item => item.result === "review"),
     application: selected && choice ? { watch: choice.watch, posting: choice.posting, ...(campaign ? { campaign } : {}) } : null,
-    guidance: "Check the employer label and full posting. A mention proves neither a requirement nor eligibility. Set choose to one digest, then supply your evidence in application.",
   };
 }
 

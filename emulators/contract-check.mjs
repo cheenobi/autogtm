@@ -397,7 +397,7 @@ async function lab(call) {
   const page = await call("/instagram/feed", html);
   requireThat(page.includes("Use fixture account") && !page.includes("<input"), "credential entry on the lab identity page");
   const report = await call("/coverage", html);
-  requireThat(report.includes("Launch coverage") && report.includes("reel-storyboard"), "missing report");
+  requireThat(report.includes("Launch coverage") && report.includes("Reel storyboard"), "missing report");
   await call("/instagram/access/allow", {...html, body: new URLSearchParams({unexpected: "fixture"}), status: 400});
 }
 

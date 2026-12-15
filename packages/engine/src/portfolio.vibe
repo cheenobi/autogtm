@@ -4,7 +4,7 @@ import { Schema as S } from "effect";
 import { portfolioPriority, portfolioSelection } from "../gen/engine.ts";
 import { agenda, type Group } from "./agenda.vibe";
 import { asOfMark, badge, bar, brand, count, counter, dot, escape, held, icon, label, mode, panel, percent, plural, prototype, reportedMoney, spend,
-  split, stat, unknown, type Icon } from "./html-kit.vibe";
+  split, stat, withheld, type Icon } from "./html-kit.vibe";
 import type { Workspace } from "./engine.vibe";
 import { parse, requireThat } from "./ledger.vibe";
 import { pipeline } from "./pipeline.vibe";
@@ -126,11 +126,11 @@ ${table("pipeline", "pipeline", `data-story='spec/engine/index.md, "Story: Quali
 ${table("outreach", "mail", `data-story='spec/engine/index.md, "Story: Attribute replies and honor opt-outs"' data-quint="humanReply"`, "Outreach",
     ["Recipients", "Responders", "Positive", "Replies in review", "Response rate"], rows, ({ outreach: o }) => [
     count(o.delivered), count(o.replies), count(o.positive), count(o.ambiguousReplies),
-    o.measuredResponseBps === null ? unknown : `<div class="measure">${bar(o.measuredResponseBps, 10000)}<b>${percent(o.measuredResponseBps)}</b></div>`])}
+    o.measuredResponseBps === null ? withheld(o.ambiguousReplies, o.delivered) : `<div class="measure">${bar(o.measuredResponseBps, 10000)}<b>${percent(o.measuredResponseBps)}</b></div>`])}
 ${table("money", "wallet", `data-story='spec/engine/index.md, "Story: Measure acquisition"' data-quint="capCharge"`, "Spend & revenue",
     ["Measured spend", "Revenue", "Committed", "Funded"], rows, ({ finance: f }) => [
-    spend(f.measuredSpendCents, f.budgetExposureCents), reportedMoney(f.revenueCents),
-    reportedMoney(f.committedCents), reportedMoney(f.fundedCents)])}
+    spend(f.measuredSpendCents, f.budgetExposureCents), reportedMoney(f.revenueCents, "Revenue"),
+    reportedMoney(f.committedCents, "Committed"), reportedMoney(f.fundedCents, "Funded")])}
 </main>
 </body>
 </html>

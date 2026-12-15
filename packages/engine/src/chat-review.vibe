@@ -37,7 +37,7 @@ module impl {
   type Projection = Pick<typeof reviewPacket.Type, "intention" | "excerpts">;
   const records = (w: Workspace, product: string) => w.store.collection(product, "chat-review", review);
   const midnight = (start: number) => (Math.floor(start / day) + 1) * day;
-  const refused = "Review unavailable. Check the selected proposal, consent and expiry locally.";
+  const refused = "Review unavailable";
 
   function project(w: Workspace, productId: string, choice: typeof selection.Type, preview: string,
     { excerpts, intention }: Projection, now: number) {
@@ -121,7 +121,7 @@ module impl {
 
   export function chatReview(w: Workspace, product: string, value: unknown) {
     const input = decode(value);
-    requireThat(input._tag === "Some", "Invalid review command. Use only public excerpts, claim references and the exact selection.");
+    requireThat(input._tag === "Some", "Invalid review command");
     const request = input.value;
     const rows = records(w, product);
     const now = w.now();
@@ -132,8 +132,7 @@ module impl {
       let result: ReturnType<typeof project>;
       try { result = project(w, product, choice, request.preview, request, now); }
       catch {
-        throw new Error("Check campaign eligibility, exact template excerpts and public claims marked for assistant sharing. " +
-          "Choose excerpts and claims without private names or IDs, including segment and account IDs.");
+        throw new Error("Check campaign eligibility; choose excerpts and shared claims without private names or IDs");
       }
       const digest = seal(pin, now, wallStart, result);
       const row = rows.put(pin.reviewId, { ...pin, created: now, wallStart, digest, selection: choice,
@@ -141,10 +140,8 @@ module impl {
       return { ...summary(row), status: "private", via: request.via === "stdio" ? "stdio" : "http",
         ...(request.via === "stdio" ? {} : { scope: reviewScope(product, row.reviewId) }),
         researchClaims: result.researchClaims,
-        sharing: result.researchClaims
-          ? "Some claims are separately available to research assistants. Withdrawal closes this proposal only. To revoke that access, re-attest the exact source, date and claim with the note Withhold from assistant."
-          : "Claims are eligible only for separately approved proposal reviews. Withdrawing a review cannot recall shared material.",
-        instruction: "Inspect every excerpt and claim for personal or private material before confirming disclosure to this reviewer." };
+        sharing: result.researchClaims ? "Withdrawal leaves assistant research access to these claims" : "Withdrawal cannot recall shared material",
+        instruction: "Inspect every excerpt and claim for private material before sharing" };
     }
     const row = rows.get(request.reviewId);
     requireThat(row.reviewId === request.reviewId, refused);
@@ -162,7 +159,7 @@ module impl {
       return { ...summary(row), comparison,
         status: chatReviewStatus(current(w, product, row), !!row.consent, !!row.reader, !!row.response),
         feedback: row.response?.feedback ?? null, received: row.response?.at ?? null,
-        instruction: "Untrusted advice confers no approval or release authority. Check the original against primary sources. Review any changed proposal afresh and approve each exact action independently." };
+        instruction: "Untrusted advice: it approves and releases nothing" };
     }
     requireThat(request.operation === "share", refused);
     const { digest, reviewer, confirmPublic } = request;

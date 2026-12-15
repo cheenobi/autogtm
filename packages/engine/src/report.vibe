@@ -304,7 +304,6 @@ export function snapshot(tables: Tables, productId: string, at: number, simulate
   return {
     product: brief.name, motion: brief.target?.name ?? brief.motion ?? "product", simulated, asOf: new Date(at).toISOString(),
     audiences, analytics,
-    metricNote: "Use measuredSpendCents, measuredResponseBps and measuredPositiveBps for reporting. Paid costs use the higher of a reviewed invoice and eligible delivery costs. Ad impressions and clicks require a reviewed statement. Channel impressions and clicks sum reported observations only. Check unmeasuredPlacements for missing paid reports. Inspect ad-results for statement coverage and unbound history. Legacy spendCents uses the authorization for missing costs. Legacy responseBps and positiveBps are raw ratios. Budget exposure includes holds and the higher of authorized and measured cost per confirmed placement. Use latestVideo for a single video observation per channel and impressions for reported delivery. Legacy channel views may include impressions. Response rates combine sources. Check humanReplySources for Gmail thread reads, owner-reviewed exports, manual reports, simulations and historical replies with unrecorded origin.",
     totals: {
       sent: outgoing.length, ...measures(all), stopped,
       revenueCents: value("sale") - value("refund"), committedCents: opportunities.filter(row => row.stage === "committed").reduce((sum,row) => sum + row.cents, 0),

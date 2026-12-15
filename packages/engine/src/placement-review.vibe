@@ -108,8 +108,7 @@ module impl {
       linkPreview:result.preview, landingReview:result.review, preview, destinationVerified:false,
       grantsPermission:false, publishes:false, authorizesSpend:false,
     };
-    if (!attestation) return { ...scope, op:"preview" as const, bindings:rows.map(row => row.reference),
-      next:"Check each position against the approved manual placement, exact publication and full date range before attesting." };
+    if (!attestation) return { ...scope, op:"preview" as const, bindings:rows.map(row => row.reference) };
     const {proof,exclusive,unchanged} = attestation;
     const known = [preview,result.review,result.preview,landing.digest].includes(proof) || reused(proof) || claimed(proof);
     requireThat(placementOwner(preview === attestation.preview,!known,exclusive,unchanged),

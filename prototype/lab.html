@@ -177,13 +177,14 @@ section { scroll-margin-top: 1rem }
 .dot { display: inline-block; width: .6rem; height: .6rem; border-radius: 50%; background: currentColor }
 .dot.ok { color: var(--ok) } .dot.warn { color: var(--warn) } .dot.bad { color: var(--destructive) } .dot.active { color: var(--primary) } .dot.muted { color: var(--muted-foreground) }
 .quiet { color: var(--muted-foreground); font-size: .8125rem }
-:is(td, dd, .measure b) > .quiet:only-child { display: inline; margin: 0; font-size: inherit; font-weight: 400 }
+:is(td, dd, strong, b) > .quiet:only-child { display: inline; margin: 0; font-size: inherit; font-weight: 400 }
 .info { display: inline-flex; color: var(--muted-foreground) }
 .n { display: inline-flex; align-items: center; gap: .3rem; color: var(--muted-foreground); font-weight: 620 }
 .n.on { color: var(--primary) }
 .n.on.ok { color: var(--ok) }
 .n.on.warn { color: var(--warn) }
 .n.on.bad { color: var(--destructive) }
+.n.on.muted { color: var(--muted-foreground) }
 .n.zero { opacity: .55 }
 .alert { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem; padding: .75rem 1.25rem; border-radius: var(--radius-panel); background: var(--warn-wash); color: var(--warn); font-weight: 600 }
 .alert.bad { background: var(--destructive-wash); color: var(--destructive) }
@@ -194,26 +195,30 @@ svg.tile-icon { width: 2rem; height: 2rem; padding: .375rem; border-radius: var(
 table { width: 100%; border-collapse: separate; border-spacing: 0; font-size: .875rem; text-align: left }
 th, td { border-top: 1px solid var(--border); padding: .75rem .6rem; overflow-wrap: anywhere }
 th { background: var(--background); color: var(--muted-foreground); font-size: .75rem; font-weight: 600 }
-.panel > table tr > :first-child { padding-left: var(--gutter) }
-.panel > table tr > :last-child { padding-right: var(--gutter) }
+.scroll { overflow-x: auto; overscroll-behavior-x: contain }
+.scroll > table tr > :first-child { padding-left: var(--gutter) }
+.scroll > table tr > :last-child { padding-right: var(--gutter) }
 .panel:has(table, .queue) { container-type: inline-size }
 :is(td, th) :is(code, .mono) { overflow-wrap: anywhere }
-td[data-label]::before { content: attr(data-label); display: none; margin-bottom: .15rem; color: var(--muted-foreground); font-size: .75rem; font-weight: 600; overflow-wrap: normal }
+td[data-label]::before { content: attr(data-label); display: none; margin-bottom: .15rem; color: var(--muted-foreground); font-size: .7rem; font-weight: 600; overflow-wrap: normal }
 .empty { border-top: 1px solid var(--border); padding: 1.25rem var(--gutter); color: var(--muted-foreground); font-size: .8125rem }
 .head .empty { margin-left: auto; padding: 0; border: 0 }
 .measure { display: flex; align-items: center; gap: .8rem }
 .measure .bar { width: clamp(3rem, 8cqi, 6rem); background: var(--accent) }
 .measure b { min-width: 3ch }
 @container (max-width: 60rem) {
+  .scroll > table:not(:has(td[data-label])) tr > :not(:first-child) { padding-inline: .4rem; white-space: nowrap; overflow-wrap: normal }
+  .scroll > table:not(:has(td[data-label])) tr > :first-child { position: sticky; left: 0; z-index: 1; min-width: 7rem; overflow-wrap: break-word }
+  .scroll > table:not(:has(td[data-label])) tr > td:first-child { background: var(--card) }
   .panel table:has(td[data-label]), .panel table:has(td[data-label]) > tbody { display: block }
   .panel table:has(td[data-label]) > thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%) }
   .panel table:has(td[data-label]) > tbody > tr { display: grid; grid-template-columns: repeat(auto-fill, minmax(5.25rem, 1fr)); gap: .6rem .75rem; padding-block: .9rem; border-top: 1px solid var(--border) }
-  .panel > table:has(td[data-label]) > tbody > tr { padding-inline: var(--gutter) }
+  .scroll > table:has(td[data-label]) > tbody > tr { padding-inline: var(--gutter) }
   .panel table:has(td[data-label]) > tbody > tr > :nth-child(n) { width: auto; padding: 0; border: 0; background: none; text-align: left }
   .panel table:has(td[data-label]) > tbody > tr > :first-child { grid-column: 1 / -1 }
   td[data-label]::before { display: block }
-  .panel > table .measure { display: grid; justify-content: start; gap: .35rem }
-  .panel > table .measure .bar { order: 1; width: 100%; max-width: 5rem }
+  .scroll > table:has(td[data-label]) .measure { display: grid; justify-content: start; gap: .35rem }
+  .scroll > table:has(td[data-label]) .measure .bar { order: 1; width: 100%; max-width: 5rem }
 }
 
 button, .button { display: inline-flex; align-items: center; justify-content: center; gap: .4rem; padding: .45rem .9rem; border: 1px solid var(--input); border-radius: var(--radius); background: var(--card); color: var(--foreground); font: inherit; font-weight: 600; text-decoration: none; cursor: pointer }

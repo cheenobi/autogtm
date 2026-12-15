@@ -12,6 +12,10 @@ module impl {
   export const reportScript = "sha256-" + createHash("sha256").update(script).digest("base64");
   const binding = `data-story="${html(labStory)}"`;
   const pills = (items: readonly string[], tone = "") => `<div class="row">${items.map(item => pill(item, tone)).join("")}</div>`;
+  const words = (key: string) => key.charAt(0).toUpperCase() + key.slice(1).replaceAll("-", " ");
+  const outputs = (keys: readonly string[]) => pills(keys.map(words));
+  const measures = (keys: readonly string[], metrics: Readonly<Record<string, string>>) =>
+    `<div class="row">${keys.map(key => pill(words(key), "", metrics[key])).join("")}</div>`;
   const mark = (name: string, title: string, body: string, className = "") =>
     `<span${className ? ` class="${className}"` : ""} role="img" aria-label="${html(name)}" title="${html(title)}">${body}</span>`;
   const badge = (name: string, symbol: Icon, tone = "") => glyph(symbol, name, "n on" + (tone ? " " + tone : ""));
@@ -21,11 +25,11 @@ module impl {
   function audienceTable(row: Plan["audiences"][number], name: string, metrics: Coverage["metrics"]) {
     const titles = new Map(row.work.map(task => [task.id, task.title.replace(row.id + " · ", "")]));
     const tasks = row.work.map(task => `<tr id="task-${html(task.id)}"><th scope="row">${html(titles.get(task.id) ?? task.id)}</th>
-      <td data-label="Outputs">${html(task.deliverables.join(" · "))}</td><td data-label="Measures">${html(task.metrics.join(" · "))}</td>
+      <td data-label="Outputs">${outputs(task.deliverables)}</td><td data-label="Measures">${measures(task.metrics, metrics)}</td>
       <td data-label="Needs">${task.dependsOn.map(dep => `<a href="#task-${html(dep)}">${html(titles.get(dep) ?? dep)}</a>`).join(" · ")}</td></tr>`).join("");
     const goal = row.successMetric === "outcome" ? row.terminal + " invitation" : row.successMetric;
     return `<details class="audience"><summary ${binding}><b>${html(row.id ?? name)}</b>
-      ${goal ? pill(goal, "ok", metrics[row.successMetric ?? ""] ?? "Success metric") : pill("No metric", "warn", "No audience success metric")}<span class="row">${counter("tasks", row.tasks, "tasks")}${counter("layers", row.outputs, "outputs")}</span></summary>
+      ${goal ? pill(words(goal), "ok", metrics[row.successMetric ?? ""] ?? "Success metric") : pill("No metric", "warn", "No audience success metric")}<span class="row">${counter("tasks", row.tasks, "tasks")}${counter("layers", row.outputs, "outputs")}</span></summary>
       <div class="body"><p class="row">${html(row.audience)}${row.hypothesis ? info(row.hypothesis) : ""}</p>
       ${pills(row.channels)}
       <table><thead><tr><th>Task</th><th>Outputs</th><th>Measures</th><th>Needs</th></tr></thead><tbody>${tasks}</tbody></table></div>
@@ -97,8 +101,8 @@ module impl {
       const assigned = row.assignments.map(item => item.product + (item.audience ? " / " + item.audience : ""));
       const local = `<code>${html(row.local)}</code>`;
       const facts = [
-        ["Outputs", row.deliverables.length ? pills(row.deliverables) : ""],
-        ["Measures", row.metrics.length ? `<div class="row">${row.metrics.map(key => pill(key, "", metrics[key])).join("")}</div>` : ""],
+        ["Outputs", row.deliverables.length ? outputs(row.deliverables) : ""],
+        ["Measures", row.metrics.length ? measures(row.metrics, metrics) : ""],
         ["Route", row.operator ? `<div class="row" title="${html(row.operator.publication ?? row.operator.checks)}">${pill(row.operator.mode, "", row.operator.review)}</div>
           <code>${html(row.operator.commands.join(" · "))}</code>` : ""],
         ["API", row.api.length ? `<div class="row">${pill(row.api.join(" + "))}${counter("swap", row.exchanges, "exchanges")}</div>` : ""],

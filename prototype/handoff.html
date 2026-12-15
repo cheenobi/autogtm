@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-oYkJMqlWschy5HDTG9wqP/P5e43M6BzuMV6mD5tAGWs='; style-src 'sha256-L+Xlj/NNc/dEIEKyued5fmvlV0DdQFDztg8JYZa0XPs=' 'sha256-+DwskhlXggY/YkCzu4iKSzyrXsmMWUlBespjH8TrXBU='; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-oYkJMqlWschy5HDTG9wqP/P5e43M6BzuMV6mD5tAGWs='; style-src 'sha256-bKhE+IouMsWhLuD4QBAwtwremtUlDGlT2QgYHUXmvfQ=' 'sha256-+DwskhlXggY/YkCzu4iKSzyrXsmMWUlBespjH8TrXBU='; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="format-detection" content="telephone=no,email=no,address=no">
 <meta name="viewport" content="width=device-width,initial-scale=1">
@@ -179,13 +179,14 @@ section { scroll-margin-top: 1rem }
 .dot { display: inline-block; width: .6rem; height: .6rem; border-radius: 50%; background: currentColor }
 .dot.ok { color: var(--ok) } .dot.warn { color: var(--warn) } .dot.bad { color: var(--destructive) } .dot.active { color: var(--primary) } .dot.muted { color: var(--muted-foreground) }
 .quiet { color: var(--muted-foreground); font-size: .8125rem }
-:is(td, dd, .measure b) > .quiet:only-child { display: inline; margin: 0; font-size: inherit; font-weight: 400 }
+:is(td, dd, strong, b) > .quiet:only-child { display: inline; margin: 0; font-size: inherit; font-weight: 400 }
 .info { display: inline-flex; color: var(--muted-foreground) }
 .n { display: inline-flex; align-items: center; gap: .3rem; color: var(--muted-foreground); font-weight: 620 }
 .n.on { color: var(--primary) }
 .n.on.ok { color: var(--ok) }
 .n.on.warn { color: var(--warn) }
 .n.on.bad { color: var(--destructive) }
+.n.on.muted { color: var(--muted-foreground) }
 .n.zero { opacity: .55 }
 .alert { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem; padding: .75rem 1.25rem; border-radius: var(--radius-panel); background: var(--warn-wash); color: var(--warn); font-weight: 600 }
 .alert.bad { background: var(--destructive-wash); color: var(--destructive) }

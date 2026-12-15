@@ -103,7 +103,6 @@ module impl {
       return {
         synthetic: true, product: product.brief.id, plan,
         capacity: {
-          assumption: "One separate email per eligible account. All daily capacity available to this one experiment.",
           minimumTotal: count, days, requiredDaily: Math.ceil(count / days), productDaily: owner.sends,
           maximumEmails: days * owner.sends, minimumDays: owner.sends > 0 ? Math.ceil(count / owner.sends) : null,
           accountDaily: account.dailyCap, atCurrentWarmup: warmup, warmupDay: account.warmupDay,

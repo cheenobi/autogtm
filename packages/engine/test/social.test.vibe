@@ -37,6 +37,26 @@ module t {
     });
 
     // spec/engine/index.md, "Story: Publish social posts"
+    it("refuses a repeated X post text as a duplicate without challenging the account", async () => {
+      const service = await startSocialEmulator();
+      try {
+        const input = socialExamples.x;
+        const first = await publishSocial(input, service);
+        expect(first.state).toBe("confirmed");
+        const repeated = await publishSocial(input, service);
+        expect(repeated.state).toBe("rejected");
+        expect(repeated.text).toBe("X refused this post as a duplicate.");
+        expect(repeated.receipt).toBeUndefined();
+        const next = await publishSocial({ ...input, text: "The workshop has moved to Sunday." }, service);
+        expect(next.state).toBe("confirmed");
+        expect(next.receipt).not.toBe(first.receipt);
+        expect(await socialMetrics({ channel: "x", accountId: input.accountId, receipt: next.receipt }, service)).toEqual(observed);
+      } finally {
+        await service.close();
+      }
+    });
+
+    // spec/engine/index.md, "Story: Publish social posts"
     it("serves X user and post defaults by ID without retaining arbitrary copy or restoring text from an old session", async () => {
       const service = await startSocialEmulator();
       const headers = { authorization: "Bearer rehearsal-x" };

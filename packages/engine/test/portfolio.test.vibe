@@ -166,7 +166,7 @@ module t {
           expect(await receipts.getByRole("img", { name: "Receipts", exact: true }).getAttribute("title")).toMatch(/receipt/iu);
           expect(await receipts.getByRole("img", { name: "Active", exact: true }).getAttribute("data-quint")).toBe("operational");
           expect(await main.getByRole("region", { name: "Receipts", exact: true }).getByText("1", { exact: true }).isVisible()).toBe(true);
-          expect(await main.getByRole("table", { name: "Outreach" }).innerText()).toContain("Unknown");
+          expect(await main.getByRole("table", { name: "Outreach" }).getByRole("img", { name: /^(No recipients|Pending review|Unknown)$/u }).first().isVisible()).toBe(true);
           if (proto) expect(await main.getByRole("table", { name: "Spend & revenue" }).innerText()).toContain("$450.00");
           expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
           expect(errors).toEqual([]);

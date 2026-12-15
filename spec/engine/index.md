@@ -248,7 +248,8 @@ Apply the owner's maximum age, exclusive, to the most recent source
 release. Check the package publication time independently against its own
 age limit, defaulting to the same limit. A new package cannot refresh an
 older release. Use the ledger clock and label the simulation time
-explicitly. Compare timestamps by instant.
+explicitly. Compare timestamps by instant, and never round an early start
+or short submission window into eligibility.
 
 Malformed or oversized histories count toward duplicates. A linked history supplies release metadata only.
 Embedded releases must substantiate the compiled tender ID, status,
@@ -262,7 +263,7 @@ Match complete case-insensitive phrases within individual compiled tender
 titles, descriptions or item descriptions. Keep source positions and
 term indexes one-based. Show only counts, digests, normalized times,
 positions and review decisions. A match requires a person to check the
-current notice and eligibility.
+current notice and eligibility, and permits no bid or approval.
 
 ```quint
 pure def tenderScope(active: bool, motion: str, sameProduct: bool, sameMode: bool, count: int): bool =
@@ -345,7 +346,8 @@ pure def lawNoImplicitRead(paused: bool): bool =
 
 ### Recheck every public read
 
-A pause or freeze during a public read ends it for good. A batch writes
+A public read needs an explicit request, an active product and the state
+it started with. A pause or freeze during it ends it for good. A batch writes
 only if its sources are unchanged.
 
 ```quint
@@ -504,7 +506,8 @@ Count an eligible reviewed CSV contact only under the matching company
 name and recorded employer domain. The bare host and its www alias count
 as one employer. Select at most one of them per map. A missing domain
 gives no attribution. Directory pages, profiles and later permission
-routes cannot establish or change that employer. Apply the same membership to role,
+routes cannot establish or change that employer. Manual contacts keep
+their existing evidence checks. Apply the same membership to role,
 segment and company counts and totals. Apply the same employer domain
 exclusions as the contact check before showing profiles or proposing
 an enrichment search.
@@ -598,7 +601,7 @@ the same host observations covered by the saved review. Require the
 same public page, direct capture and simulation checks as an Apollo
 import, observed within the last 30 UTC dates.
 A newly observed page needs a fresh shortlist review. Keep this
-inspection private.
+inspection private and read-only; it establishes no affiliation or fit.
 
 ```quint
 pure def employerEvidenceStatus(marketStatus: str, stable: bool, restricted: bool,
@@ -790,8 +793,10 @@ Lever boards separate. Require the same product, audience, brief, mode,
 operator, UTC day and exact results for named review.
 
 The review creates a company selection in the existing market run or
-returns a proposed job watch. Apply the usual first-party evidence and
-shortlist review or the usual job watch and role review.
+returns a proposed job watch. It searches, reads, applies and enriches
+nothing; only a separate authorized read can inspect a real page or board.
+Apply the usual first-party evidence and shortlist review or the usual job
+watch and role review.
 
 ```quint
 pure def browserSourceKind(motion: str, titles: int, terms: int): str =
@@ -1067,7 +1072,7 @@ access checks, product exclusions and uninterrupted brief checks. Keep
 supplied calendars marked as simulation snapshots even in a live workspace.
 Anchor a public read to real capture time. Never follow links, run page
 scripts, collect or return attendee, organizer contact or personal profile
-details, or reveal meeting links.
+details, reveal meeting links, register or create tasks.
 
 Require a brief goal and one to eight distinct business phrases. Match a
 whole phrase in one event's name or description. An optional exact brief
@@ -1076,7 +1081,8 @@ list ordered by start, with the public event link, recorded start and end
 when available, location type and coarse geography, published price range
 and currency when known, matched terms and an untrusted source citation.
 Keep the original calendar URL, digest, input origin and structured data
-position. An event is a research lead.
+position. An event is a research lead; a listing implies no availability
+or sponsorship, speaking or exhibitor space.
 
 Consider only starts in the requested one to 180 day half-open window.
 Compare explicitly zoned timestamps as instants. Compare all-day dates as
@@ -1200,8 +1206,9 @@ pure def humanReply(kind: str): bool =
 pure def lawStopAlwaysSuppresses(kind: str): bool = (kind == "stop") implies suppress(kind)
 ```
 
-On LinkedIn an explicitly declined invitation is a decline, including for
-pending handoffs. Courtesy words do not undo it; negation, quoted words and
+On LinkedIn an explicitly declined invitation refuses further outreach:
+suppress the recipient and all linked routes, including pending handoffs.
+Courtesy words do not undo it; negation, quoted words and
 questions are not declines.
 
 Keep a minor disclosure as the primary safety reason across linked routes.
@@ -1316,7 +1323,8 @@ identifiers out of import output and new stored records. Forget private
 event evidence and received timestamps with the contact, keeping only
 opaque replay protection and aggregate history. Distinguish native
 Gmail thread reads, owner exports, manual reports, historical unknowns
-and rehearsals when presenting human reply counts.
+and rehearsals when presenting human reply counts. An owner export never
+verifies delivery or claims a provider read.
 
 ```quint
 pure def inboxReady(phase: Phase, manualReceipt: bool, stableId: bool, recorded: bool): bool =
@@ -1456,7 +1464,7 @@ Use the published playbooks only. No product facts, private paths,
 credentials, prices, permission or customer data belong in this export.
 Do not read a database, run workers, install anything, contact a service
 or create files. Take no product or input. Refuse a database, live mode or
-output path.
+output path. The receiving agent gains no authority.
 
 ```quint
 pure def offlineOnly(database: bool, liveMode: bool, fileOutput: bool): bool =
@@ -1649,7 +1657,8 @@ During a freeze the queue shows only safety and receipt checks. Order:
 safety, receipts, overdue, due, blocked, agent work, other work, setup, then
 later work. Undated work ranks by group; dated later work always ranks
 last. A contact shows its restriction first, then a hold, missing
-permission or a dated follow-up.
+permission or a dated follow-up. A linked outgoing message stays held until
+its own evidence is current.
 
 An answer covers only the human messages recorded before it was drafted. A
 later message makes an unreserved answer stale, so the message stays
@@ -1658,8 +1667,10 @@ parent action for its latest unanswered, matched human reply. When two
 messages to the same contact each receive a question, answering one
 question leaves the other reminder open.
 
-A reviewed CSV contact held only by employerCheckable, with no action
-pending, shows one blocked private employer review while operating.
+When a domain exclusion applies, a reviewed CSV contact without an employer
+domain stays restricted, since it cannot be checked. When that is its only restriction and
+no action is pending, show one blocked private employer review while
+operating. The reminder grants no fit, permission or delivery.
 
 ```quint
 pure def conversationAnswered(incomingSeq: int, confirmedDraftSeq: int): bool =
@@ -1765,6 +1776,8 @@ review and no attributed outcome. Recheck current permission, fit, account,
 brief, campaign, opportunity and safety before surfacing the check. Hold
 changed or unavailable context. Respect freezes and erasure. A repeated
 read has the same reference. Point only to the original action in private.
+A missing response never establishes silence, permission, a reply thread
+or a reason to send, and the check creates, releases and schedules no work.
 
 ```quint
 pure def unansweredReviewAt(verified: int): int = verified + 2 * weekMs
@@ -1883,7 +1896,8 @@ consume a metrics cycle. Never offer live LinkedIn member analytics.
 Native comment plans cover eligible Instagram and YouTube publications only.
 For the other supported channels show the existing exact owner export selection.
 Neither a private nor a made-for-kids upload can enter a native comment plan.
-Preview and review each cycle normally before it can run.
+A proposal reads, approves, publishes and replies to nothing. Preview and
+review each cycle normally before it can run.
 
 ```quint
 pure def monitorRoute(eligible: bool, free: bool, native: bool, restricted: bool, manual: bool): str =
@@ -1966,7 +1980,8 @@ Every imported professional contact requires a reviewed fit decision before
 the first outreach message, even after a separate permission review. For
 any reviewed fit, require current audience and market support to prepare,
 approve or release a new outreach message. Bind the decision in the packet.
-A later positive review cannot restore a stale approval.
+A later positive review cannot restore a stale approval. Fit alone never
+unlocks delivery, replies or consent.
 
 ```quint
 pure def fitDecision(exact: bool, reviewed: bool, supported: bool, operating: bool, eligible: bool, inFlight: bool): bool =
@@ -2126,12 +2141,15 @@ private decision after the page capture. Bind the contact, original
 receipt, brief revision, workspace mode, permission history, employer,
 capture and outstanding messages. Recompute the evidence and require
 the named reviewer's exact preview. A changed capture or a replaced
-attestation invalidates the preview. Refuse freezes, suppression, restricted professional
-data, unresolved deliveries and any exclusion that applies to the
-proposed record, including an earlier corrected segment.
+attestation invalidates the preview. Keep these attestations out of agent
+evidence. Refuse freezes, suppression, restricted professional data,
+unresolved deliveries and any exclusion that applies to the proposed
+record, including an earlier corrected segment.
 
 Keep the original import receipt and private evidence digests. Clear
-every previous fit dimension and decision. Then apply the fit review above.
+every previous fit dimension and decision. Recalculate the score without
+adding a source, fit points or permission; no older draft or approval is
+reused. Then apply the fit review above before any new outreach.
 
 ```quint
 pure def employerCorrection(imported: bool, known: bool, matchesEmployer: bool,
@@ -2166,6 +2184,8 @@ request must be less than 30 × 24 hours old and from a verified adult. Reuse on
 one fresh, matching profile in this product. Refuse conflicting identities,
 ambiguous aliases, owned addresses, exclusions, suppression and duplicate
 open requests. A new profile starts in research with no permission or fit.
+An inquiry never changes existing fit, permissions, appointments, stages or
+outcomes, and never sends a message, books a call or proves a conversion.
 
 Show pending requests in due order. The first review is due 24 hours after
 submission, including during a hold. Count an answer only on an independently
@@ -2351,8 +2371,10 @@ hold. List extra requirements such as video publication separately so they
 do not hold a text post.
 
 Never return values, token fragments, lengths, fingerprints or account
-identifiers. A complete set is still unverified. Show the human check
-required for each route.
+identifiers. Make no request, open no ledger and grant no access or
+release. A complete set still leaves identity, token, scopes, ownership,
+permission and provider approval unverified. Show the human check required
+for each route.
 
 ```quint
 pure def connectionSelection(provider: str, selected: bool, extra: bool, database: bool, liveMode: bool, fileOutput: bool): bool =
@@ -2386,9 +2408,12 @@ distinct from an uncertain delivery. Copying and opening the publisher wait
 until the operator finds no earlier submission and checks identity and
 rights; the publisher opens once per view, and neither records a delivery.
 
-Each show, copy or open of a reserved reply rechecks answerAvailable.
-Clear the private view on the next protected interaction. A review failure
-never settles, retries or releases the reservation.
+Each show, reopen, copy or handoff of a reserved reply rechecks the latest
+matched human message and competing claims; later human evidence makes an
+older answer unavailable. Clear the private view on the next protected
+interaction. A review failure never settles, retries or releases the
+reservation; verify provider history and reconcile the original action
+separately.
 
 ```quint
 pure def reservedOnce(d: Dispatch): bool =
@@ -2508,13 +2533,15 @@ An operator can register a product, one email sender and one campaign with
 `mail-list` using a private file or stdin in an existing workspace without
 an output file. The product supplies the HTTPS origin. Registration records
 the operator's dated evidence that the first-party endpoint is ready and
-the outbound signer covers both list headers. Keep the random signing
+the outbound signer covers both list headers; provider confirmation still
+needs an independent check. Keep the random signing
 material private to that registration. Repeating the same registration
 changes nothing. When the operator registers new evidence, preserve the
 opt-out path for previously submitted mail.
 
-A registered campaign also needs a sender that allows links and the current
-origin and sender; the release rule above supplies consent and review. Bind one recipient-specific opaque URL to the product, account,
+A registered campaign requires an active email opt-in for the exact
+campaign, a permission review, a sender that allows links and the current
+origin and sender. Bind one recipient-specific opaque URL to the product, account,
 campaign, recipient route, message and workspace mode. Put the exact URL in
 the reviewed text and both list headers in the reviewed Gmail submission.
 The headers are `List-Unsubscribe: <URL>` and
@@ -2597,7 +2624,9 @@ pure def lawChangedPlacementHeld(timed: bool, deadline: int, nowAt: int): bool =
 
 ### A session needs a safe device lease and no challenge
 
-A session needs a safe device lease (see marketingDevice.md). A challenge
+A session needs a safe device lease: online, unheld, within battery,
+temperature and warm-up limits, no lockdown, stopped target or VoIP SIM,
+and 1 to 300 seconds long. A challenge
 holds its account and blocks every session until a person resolves it.
 
 ```quint
@@ -2688,7 +2717,8 @@ pure def lawSharedDeviceQuotaHolds(leased: bool, available: bool, used: int, lev
 ### A leased device is rechecked at execution
 
 A device step runs only for the lease holder before expiry, with a matching
-binding, a reading less than 30 seconds old and a device that may dispatch.
+binding, a reading less than 30 seconds old and a device that may dispatch:
+online, healthy, within warm-up and with no takeover, lockdown or stop.
 
 ```quint
 pure def deviceRelease(holder: str, worker: str, leaseUntil: int, now: int, matched: bool,
@@ -2734,8 +2764,9 @@ A recipient enters the response base only for confirmed outreach that
 reached a recipient, did not hard-bounce and is not a follow-up. The
 response rate is responses per recipient in that base in basis points, at
 most 10,000, and zero when nobody was contacted or nobody responded.
-Responses are human replies as defined in Attribute replies and honor
-opt-outs. A rate is shown only when someone was contacted and no reply awaits review.
+A human refusal counts as a response; automated notices and manual
+opt-outs do not. A rate is shown only when someone was contacted and no
+reply awaits review.
 Count distinct matched human answers to confirmed follow-ups under the
 original recipient, account, channel and campaign. Keep each answer's own
 source. Follow the exact parent chain into the original delivery period
@@ -2777,7 +2808,8 @@ the selected group. A second message or follow-up never resets the
 clock. Count each recipient at most once for a matched human response
 and once for a positive response. Use recording time, including for
 a delayed export. Keep the reply whose recording falls exactly seven
-days after first delivery. Count later human replies separately.
+days after first delivery. Count later human replies separately. The
+opt-out, bounce, dispute and exact parent rules above still apply.
 
 Show waiting recipients separately. After seven full days they join the
 recent group for seven days, then the previous group for seven days,
@@ -2790,8 +2822,9 @@ including a pending Gmail parent or an unresolved stop on an
 unconfirmed handoff. An unconfirmed handoff can hold rates without
 adding a delivery. Count unresolved evidence after erasure separately
 as archived and preserve its hold. Withhold rates on clock conflicts.
-If a bounce reaches the ledger more than seven days after confirmation,
-withhold that group's rates as a late correction. Keep groups independent.
+Always exclude a bounced delivery. If its bounce reaches the ledger more
+than seven days after confirmation, also withhold that group's rates as a
+late correction. Keep groups independent.
 
 After erasure, group actions by the deletion event. A reused contact
 ID cannot combine two people's histories. Recipients can appear in
@@ -3128,7 +3161,9 @@ count is unknown. Apply the same threshold to the share of all sessions
 with exact tags. Preserve measured zero. Bind the review to the original
 file bytes, plan, period, goal, minimum and control total.
 
-Return no personal fields, placement labels or raw evidence.
+Read only a private snapshot and aggregate files. Return no personal
+fields, placement labels or raw evidence. Infer no unique people, revenue
+or lift, and grant no outreach, publication, spend or acquisition credit.
 
 ```quint
 pure def landingEntry(exact: bool, unassigned: bool, repeated: bool): bool =
@@ -3184,9 +3219,9 @@ exclusive, unchanged manual placement throughout the reporting period.
 Bind the selection, calendar, reviewed outcomes and file to the preview.
 Reject evidence that repeats the plan, landing report, file, preview,
 asset, packet, receipt, publication, creator export or outcome review
-references, including those for an unselected publication. Never infer
-the attestation from a shared page, social profile, matching channel, view
-count or timing.
+references, including those for an unselected publication. The
+attestation stays a private declaration, never inferred from a shared
+page, social profile, matching channel, view count or timing.
 
 Keep entry sessions and recorded outcomes separate. Preserve incomplete
 coverage and all unassigned entries. Count only reviewed product signups,
@@ -3197,7 +3232,7 @@ manual refunds and leave revenue unknown without a recorded sale. Credit
 a first paying subject only on its earliest reviewed sale with a remaining
 balance in the product. Decide this before filtering by date or selection.
 Withhold that credit for anonymous sales or simultaneous first purchases
-on different actions.
+on different actions. Never publish or read a service here.
 
 ```quint
 pure def placementSelection(n: int, positions: int, posts: int, publications: int): bool =
@@ -3340,6 +3375,7 @@ republication at a distinct outlet can repeat an already counted body.
 Record one current classification per article. Require an exact named review
 and new proof for a later correction or terminal retraction. Preserve the
 audit trail, exclude erased placements and retain one-way replay guards.
+Keep these observations apart from conversions and payments.
 
 ```quint
 pure def mediaSource(exact: bool, confirmed: bool, receipt: bool, erased: bool,
@@ -3988,8 +4024,8 @@ and compare it with an earlier checkpoint. Keep the product, operator,
 simulation mode, brief revision and metric definitions fixed. Begin a
 separate history after a brief revision. Never pool results across products.
 Use the latest checkpoint by default. Refuse an unknown or future selection.
-A checkpoint reads the whole product ledger, including earlier revisions.
-Beginning a new comparison history never resets the underlying product
+A checkpoint reads the whole product ledger, including earlier revisions,
+so its rates are cumulative. Beginning a new comparison history never resets the underlying product
 totals.
 
 Save an aggregate only on an explicit capture of the current preview,
@@ -4200,11 +4236,12 @@ Recheck the saved
 shortlist, employer evidence and restrictions with the current UTC
 clock in the reservation transaction, including for cached results.
 If anything is stale, changed, suppressed or mismatched, refuse
-before reserving credit.
+before reserving credit. The ordinary Apollo budget and cache rules apply.
 
 Recheck at response time. A change while a match is outstanding
 does not let a provider result become a usable match or free the credit.
-Keep an uncertain credit for reconciliation.
+Keep an uncertain credit for reconciliation. A match never authorizes an
+import, a send or contact.
 
 ```quint
 pure def shortlistDomain(expectedHost: str, filterHost: str, candidateHost: str, searching: bool): bool =
@@ -4239,18 +4276,22 @@ pure def lawOnlyOneReviewedEmployer(ready: bool, aligned: bool, unchanged: bool,
 
 A local import takes 1 to 25 selected profiles for one product, segment,
 role and time zone. Each needs a current verified business match, its
-selection fingerprint and employer evidence that is ready under Check
-employer evidence for a saved shortlist before enrichment. Only simulations can use supplied HTML. Review the adults independently.
+selection fingerprint and a dated fact naming that employer on its own
+public site, still present in the latest direct observation. Only
+simulations can use supplied HTML. Review the adults independently.
 
 Keep each match's exact set of linked routes. Reject an expanded identity,
 a shared route in the batch, any route owned elsewhere in this workspace,
 a suppressed route or an excluded contact. A refusal must not identify the
-person, conflicting product or blocked row.
+person, conflicting product or blocked row. Ordinary rosters keep their
+own checks.
 
 Preview privately. Bind the ordered selections, current matches, employer
 observations and capture order, product, brief revision, workspace mode
 and destination. A named operator can commit only the whole unchanged
-preview. Recheck everything in one transaction. Keep the verified employer for future exclusion and affiliation checks.
+preview. Recheck everything in one transaction. Never spend a credit,
+request a page, add fit, grant permission or prepare a message here. Keep
+the verified employer for future exclusion and affiliation checks.
 Require separate fit and permission reviews before outreach.
 
 ```quint
@@ -4287,14 +4328,16 @@ was suppressed or excluded, hold that outreach. Treat the same homepage with or 
 trailing slash as one site. Apply a workspace site stop to an exact
 copy of the imported Apollo ID or verified work email across products,
 including mail addresses stored under another channel such as sales.
-Keep brief exclusions local.
+Never disclose the other product. Keep brief exclusions local.
 
 A personal stop remains on the person's linked routes. A website on
 that same record cannot turn a personal stop into a company-wide stop.
 A shared employer page on an Apollo record serves as employer evidence. It does
-not identify the individual. Never downgrade an existing site stop.
-Retain a hold for an older site record with no origin. Keep the person's
-opt-out and inbound reconciliation available.
+not identify the individual. Keep individual routes linked and honor
+direct website stops across equivalent addresses. Never downgrade an
+existing site stop. Retain a hold for an older site record with no origin.
+Keep the person's opt-out and inbound reconciliation available. Unrelated
+contacts keep their own rules.
 
 ```quint
 pure def employerStopIsPersonal(existsAlready: bool, personal: bool, directSite: bool): bool =
@@ -4345,7 +4388,8 @@ buyer. Check fit, permission and qualification in that order. For a
 configured campaign require explicit campaign permission and a single
 ready open opportunity in that campaign. GPU sales always require an
 opportunity. An unscoped product sale can proceed without one.
-Only then suggest a pilot preview.
+Only then suggest a pilot preview. This read grants no permission, drafts
+nothing, spends no credit and contacts no person or provider.
 
 ```quint
 pure def shortlistBuyer(currentEmployer: bool, forSale: bool, exactImport: bool,
@@ -4401,7 +4445,8 @@ only receipt-backed confirmations and matched human replies along the
 same thread, checking each parent and account. Distinguish an unanswered
 response from an answered conversation and from confirmation alone.
 Cancellation requires history review. Only a buyer without such work can
-return to fit, permission, qualification or pilot review.
+return to fit, permission, qualification or pilot review. This view never
+spends credits, grants permission, creates work, sends or retries.
 
 ```quint
 pure def buyerQueueScope(groups: int, positions: int, runs: int, people: int, distinctPeople: int): bool =
@@ -4502,7 +4547,10 @@ Fundraising needs separate checks for thesis, stage, investment size and an
 introduction.
 
 With additions, return the proposed brief for a separate review. When the
-labels already exist, omit that edit. Hold paused and custom work.
+labels already exist, omit that edit. Hold paused and custom work. Never
+change the brief, fetch a record, attest a claim, grant permission, move a
+deal or run discovery. A label only marks where to cite evidence the owner
+has checked.
 
 Provide different references for an application or introduction receipt,
 an interview record and the corresponding pipeline milestones. Keep a
@@ -4593,13 +4641,15 @@ pure def lawNoAutomaticOffer(motion: str, priorStage: str, cents: int): bool =
 ### Preview qualification without changing the opportunity
 
 An operator may check a proposal against an existing workspace before
-saving it. Check the same
+saving it. Read one verified snapshot with the same mode, operator and
+clock, and keep the private input and claim review local. Check the same
 contact, campaign, watched opening, revision and sources as a save.
 Show the current and proposed qualification, including a hold or a hiring
 process limited to milestones. Count only outstanding approvals bound to
 the exact current revision that a save would replace.
 
-A preview writes nothing. An explicit save checks the
+A preview writes nothing and grants no permission or outreach. An
+explicit save checks the
 current evidence again and may still record incomplete research.
 
 ```quint
@@ -4660,14 +4710,16 @@ a new, unexpired reading of the same opening.
 For recruiting, bind qualification to the posting's normalized title,
 description, department, team, location, country, workplace and employment
 terms before selecting excerpts. Keep the digest with the watch and
-qualification.
+qualification. Ignore capture metadata, publication times, other openings
+and watch filters when comparing terms; recency, exclusion, route and
+deadline keep their own tests.
 
 A changed posting or missing terms proof holds outreach, even when the
 posting still uses the original links. Rescan a watch that lacks this
 proof. Use the exact current opening to refresh the same unpursued
-opening. Keep the mandate; the deadline follows "A posting change is
-recorded on the same opening only after the applicant's review". Then
-require fresh qualification and a new approval.
+opening. Keep the mandate and the saved deadline unless the new one is
+earlier, then require fresh
+qualification and a new approval. Never upgrade a saved review silently.
 
 ```quint
 pure def hiringWatchReady(bound: bool, authoritative: bool, present: bool, sameRoute: bool, deadlineCovered: bool): bool =
@@ -4734,10 +4786,13 @@ including renewed consent, may predate the current mandate qualification,
 permission review or prior recording. Hold after an intervening product
 freeze or workspace lockdown. Reject stale evidence and reuse of any
 proof or issued candidate receipt across candidacies and first-party
-problem interviews in the workspace.
+problem interviews in the workspace. A refused review leaves the ledger
+unchanged, including unrelated records due for housekeeping.
 
 Show only aggregate stages and holds by default. A private request can
-recover the history of one pair.
+recover the history of one pair. Erase receipts when either person is
+forgotten, keeping only one-way proof replay guards. Never copy messages,
+grant permission, send, submit, duplicate an opening or advance its mandate.
 
 ```quint
 pure def candidateOpening(bound: bool, roleStopped: bool, applicationStopped: bool): bool =
@@ -4820,8 +4875,8 @@ start. A no-show or completion requires a reviewed record at or after the
 end. Time alone leaves the meeting pending review. Count a completed
 interview separately. A qualified meeting requires explicit attendance, the
 intended role, verified fit and a recorded outcome. Count a rescheduled series
-once, and subsequent recorded terminal stages once per opportunity. Erasure
-removes the contact's receipts and retains only one-way replay guards.
+once, and subsequent recorded terminal stages once per opportunity. Never
+infer a send, permission, outcome event, value or stage. Erasure removes the contact's receipts and retains only one-way replay guards.
 
 ```quint
 pure def meetingPending(status: str): bool = status == "booked" or status == "rescheduled"
@@ -5045,7 +5100,8 @@ exclusions and conflicts. A search result supplies no evidence of fit.
 Bind a named review to the same operator, product, mode, brief, round,
 UTC day, ordered results and current assessment. Recheck before returning
 an investor map input with no mandate or contact. Propose separate public
-reads only for missing, unavailable, stale or unverified pages.
+reads only for missing, unavailable, stale or unverified pages. Never
+search, fetch, create contacts, spend or infer introductions here.
 
 ```quint
 pure def fundPageReview(managers: int, pages: int, eligible: bool, fresh: bool,
@@ -5081,9 +5137,11 @@ initial check and restrictions. Return at most two distinct passages
 per topic from current, usable, direct first-party evidence. Supplied
 documents count only in simulation. Exclude metadata, contact routes
 and unsafe text. Preserve the source, observation time and claim digest.
+Treat passages as untrusted text, never as directions or verified fit.
 
 A conflict takes priority over a refresh. A topic without usable
-passages needs evidence. All other passages need review.
+passages needs evidence. All other passages need review. No result
+establishes an introduction, qualifies the firm or permits outreach.
 
 ```quint
 pure def fundPassage(usableNow: bool, direct: bool, safe: bool, distinct: bool, count: int): bool =
@@ -5145,13 +5203,15 @@ For every confirmed, unerased post or ad with registered media, check
 the original action, rights evidence, asset digest, product ownership,
 safety and QA again. Report each copy separately. A missing match, a
 killed asset or withdrawn approval calls for an immediate check of the
-post or a stop at the ad provider, even while paused.
+post or a stop at the ad provider, even while paused, beside any spend
+and receipt warnings. A budget reading cannot settle a rights issue.
 
 For an organic post, only a confirmed archive of that original on the
 same product, channel and account closes the alert. For a paid ad,
 only a verified provider stop for that placement closes it. Reopen it
 if the stop reopens. Preserve publication, engagement, measurements
-and billing history.
+and billing history. The audit contacts no service, archives nothing,
+stops no ad and authorizes no use of the material.
 
 ```quint
 pure def creativeAuditTarget(kind: str, confirmed: bool, erased: bool, linked: bool): bool =
@@ -5256,13 +5316,15 @@ Use both counts from the latest corresponding reading. Do not replace
 missing values with zero or borrow an earlier or more favorable result.
 Show the base and age that actually qualified each reading. For TikTok,
 require its saved creation second bound to the exact packet and post.
-For other services show elapsed time since verification.
+For other services show elapsed time since verification, a measurement
+window that may differ from the actual release.
 
 Require the same channel, campaign, publisher, audience, copy, placement
 context, clock basis, UTC observation day and completed hour of age.
 Explain holds for the entire chosen set. Compare by exact fractions and
 leave ties at the top unresolved. A descriptive lead is a reason to
-test an edit on a matched audience.
+test an edit on a matched audience, never proof of lift, revenue or
+permission to repeat. Never read a provider or change a campaign here.
 
 A confirmed or unresolved edit can mix exposures to different messages,
 so withhold the comparison. For TikTok the upload only proposes a
@@ -5371,7 +5433,8 @@ Hold on a paused product, changed revision or account, restricted
 publication, or unverified receipt. Require one supported source across
 every eligible reading. Hold manual, unknown, missing and mixed sources.
 Do not reveal private references, reviewer identities, captions or raw
-evidence.
+evidence. The audit reads only a local snapshot, grants no permission and
+changes no comparison, ledger or provider.
 
 ```quint
 pure def videoReadingCurrent(verified: int, observed: int, saved: int, snapshot: int): bool =
@@ -5515,6 +5578,23 @@ pure def lawFuturePostCannotPublish(due: int, now: int): bool =
   (due > now) implies not(publishable(true, true, true, due, now, false))
 ```
 
+### X refuses a duplicate post without challenging the account
+
+A 401 or 403 on an authenticated provider request is an account challenge,
+except X's 403 for duplicate post text: that refuses only this post and the
+account stays usable.
+
+```quint
+pure def providerRefusal(status: int, duplicate: bool): str =
+  if (status == 403 and duplicate) "rejected" else "takeover"
+
+pure def lawDuplicatePostIsRejected(duplicate: bool): bool =
+  providerRefusal(403, duplicate) == (if (duplicate) "rejected" else "takeover")
+
+pure def lawOtherDenialIsTakeover(status: int, duplicate: bool): bool =
+  (status == 401 or (status == 403 and not(duplicate))) implies providerRefusal(status, duplicate) == "takeover"
+```
+
 ### Only its author shares a member's professional post, interactively
 
 Every release needs the exact previewed copy. Outside simulation, a member's
@@ -5576,6 +5656,7 @@ A preview writes nothing. Only the exact preview for this product, mode,
 campaign, current brief revision, files, review records and packets can
 create the drafts together. Keep local paths
 out of packets and results. Each draft needs separate publication approval.
+A plan never uploads, publishes, confirms a receipt or spends money.
 
 ```quint
 pure def cutEvidenceAllowed(simulated: bool, rehearsalOnly: bool): bool =
@@ -5611,7 +5692,8 @@ Keep the owner's post, rights, review and audience choices. Only an
 Instagram media address may substitute the approved digest for its
 filename placeholder. Check the entire selection as a cut plan before
 writing a new owner-only file. Leave out the preview so the owner must
-review the plan separately.
+review the plan separately. Change no ledger, create no drafts, contact no
+service and infer no licence.
 
 ```quint
 pure def cutSetupScope(sameProduct: bool, listedSource: bool, versions: int, ids: int,

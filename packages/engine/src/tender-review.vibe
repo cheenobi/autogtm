@@ -71,9 +71,7 @@ module impl {
       const review = rows.filter(row => row.decision === "review").length;
       return {simulated,asOf:now,asOfUtc:new Date(now).toISOString(),clock:simulated ? "rehearsal" : "live",
         packagePublishedUtc:utc(published),packageDigest:source.digest,digest,review,held:rows.length-review,rows,
-        providerReads:0,grantsPermission:false,authorizesBid:false,authorizesSpend:false,
-        next:(simulated ? "Rehearsal dates follow the ledger clock. " : "") +
-          "Check each suggested position in the original file against the latest official notice, restrictions and registration deadlines."};
+        providerReads:0,grantsPermission:false,authorizesBid:false,authorizesSpend:false};
     });
   }
 }

@@ -68,11 +68,11 @@ module impl {
       ["overdue", "Prospects", "Past the review deadline", "count", leads.overdue],
       ["answered", "Prospects", "Verified responses to inquiries", "count", leads.answered],
       ["withdrawn", "Prospects", "Withdrawals", "count", leads.withdrawn],
-      ["delivered", "Outreach", "Recipients reached", "count", totals.delivered],
-      ["replies", "Outreach", "People who replied", "count", totals.replies],
+      ["delivered", "Outreach", "Recipients", "count", totals.delivered],
+      ["replies", "Outreach", "Responders", "count", totals.replies],
       ["responseRate", "Outreach", "Response rate", "bps", totals.measuredResponseBps],
-      ["positive", "Outreach", "Positive responders", "count", totals.positive],
-      ["positiveRate", "Outreach", "Positive response rate", "bps", totals.measuredPositiveBps],
+      ["positive", "Outreach", "Positive", "count", totals.positive],
+      ["positiveRate", "Outreach", "Positive rate", "bps", totals.measuredPositiveBps],
       ["bounced", "Outreach", "Hard bounces", "count", totals.bounced],
       ["stopped", "Outreach", "Suppressed contacts", "count", totals.stopped],
       ["open", "Pipeline", "Open opportunities", "count", deals.open],
@@ -90,9 +90,9 @@ module impl {
       ["unverified", "Media", "Unverified press reports", "count", media.unverified],
       ["measuredSpend", "Finance", "Measured spend", "usd", totals.measuredSpendCents],
       ["exposure", "Finance", "Budget exposure", "usd", totals.budgetExposureCents],
-      ["netSales", "Finance", "Sales after refunds", "usd", totals.revenueCents],
-      ["committed", "Finance", "Recorded commitments", "usd", totals.committedCents],
-      ["funded", "Finance", "Funding received", "usd", totals.fundedCents],
+      ["netSales", "Finance", "Revenue", "usd", totals.revenueCents],
+      ["committed", "Finance", "Committed", "usd", totals.committedCents],
+      ["funded", "Finance", "Funded", "usd", totals.fundedCents],
     ];
     requireThat(rows.every(row => row[4] === null || Number.isSafeInteger(row[4])), "Growth figures exceed safe precision");
     return { rows, focus, frozen, motion: deals.motion };

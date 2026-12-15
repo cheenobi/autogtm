@@ -90,7 +90,7 @@ module t {
     const missing = ["Unavailable", "Unavailable", "Unavailable"];
     expect(await values("responseRate", "Response rate")).toEqual(data ? missing : ["17.5%", "20%", "−250 bp"]);
     expect(await values("measuredSpend", "Measured spend")).toEqual(data ? missing : ["Unavailable", "$125.47", "Unavailable"]);
-    expect(await values("netSales", "Sales after refunds")).toEqual(data ? ["$0.00", "$0.00", "$0.00"] : ["$1,245.80", "$970.25", "+$275.55"]);
+    expect(await values("netSales", "Revenue")).toEqual(data ? ["$0.00", "$0.00", "$0.00"] : ["$1,245.80", "$970.25", "+$275.55"]);
     expect(await values("open", "Open opportunities")).toEqual(data ? ["0", "0", "0"] : ["8", "10", "−2"]);
   }
 

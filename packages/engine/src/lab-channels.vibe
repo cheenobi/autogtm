@@ -62,7 +62,7 @@ module impl {
         run("approve", approval);
         if (packet.kind === "draft") {
           const saved = await draftMail(workspace, product, { ...selection, path: join(directory, "review.eml"), destination: "rehearse" }, service);
-          return { state: "draft", receipt: saved.draftId, text: "Unsent Gmail draft saved" };
+          return { state: "draft", receipt: saved.draftId, text: "Unsent Gmail draft" };
         }
         requireThat(packet.kind === "send", "Expected a reviewed test email");
         const result = await sendMail(workspace, product, { ...approval, intent: "rehearse", expectedOperational: true, consent: preview }, service);
@@ -71,7 +71,7 @@ module impl {
         const receipt = result.receipt;
         const sent = mailbox.messages.find(message => message.id === receipt);
         requireThat(sent?.threadId, "Unknown Sent thread");
-        const response: Result = { state: "confirmed", text: "Verified the simulated Gmail Sent copy. No delivery.", receipt };
+        const response: Result = { state: "confirmed", text: "Gmail Sent copy", receipt };
         if (scenario === "positive" || scenario === "stop") {
           const reply = scenario === "stop" ? "STOP" : "Yes, please send the pilot details.";
           const key = randomUUID().replaceAll("-", "").slice(0, 16);

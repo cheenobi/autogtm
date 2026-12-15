@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'none'; style-src 'sha256-KUUIsRrjPPcxMUWtBO4++9pU+EJWGSIE3/LtVdwtN80=' 'sha256-HUAr/3SSpQVC0mlj82AHmDAF5UuHgowEMqgeqeSucp0='; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'none'; style-src 'sha256-2JMOuyLpF1bSY+QBTgmiD0qI1DHuWTW9weagMauP5lU=' 'sha256-O2RoGyn9Dc/l77WGd6sQcwIv4nmyQtLrTwVjf57o3JQ='; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="format-detection" content="telephone=no,email=no,address=no">
 <meta name="viewport" content="width=device-width,initial-scale=1">
@@ -179,13 +179,14 @@ section { scroll-margin-top: 1rem }
 .dot { display: inline-block; width: .6rem; height: .6rem; border-radius: 50%; background: currentColor }
 .dot.ok { color: var(--ok) } .dot.warn { color: var(--warn) } .dot.bad { color: var(--destructive) } .dot.active { color: var(--primary) } .dot.muted { color: var(--muted-foreground) }
 .quiet { color: var(--muted-foreground); font-size: .8125rem }
-:is(td, dd, .measure b) > .quiet:only-child { display: inline; margin: 0; font-size: inherit; font-weight: 400 }
+:is(td, dd, strong, b) > .quiet:only-child { display: inline; margin: 0; font-size: inherit; font-weight: 400 }
 .info { display: inline-flex; color: var(--muted-foreground) }
 .n { display: inline-flex; align-items: center; gap: .3rem; color: var(--muted-foreground); font-weight: 620 }
 .n.on { color: var(--primary) }
 .n.on.ok { color: var(--ok) }
 .n.on.warn { color: var(--warn) }
 .n.on.bad { color: var(--destructive) }
+.n.on.muted { color: var(--muted-foreground) }
 .n.zero { opacity: .55 }
 .alert { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem; padding: .75rem 1.25rem; border-radius: var(--radius-panel); background: var(--warn-wash); color: var(--warn); font-weight: 600 }
 .alert.bad { background: var(--destructive-wash); color: var(--destructive) }
@@ -196,26 +197,30 @@ svg.tile-icon { width: 2rem; height: 2rem; padding: .375rem; border-radius: var(
 table { width: 100%; border-collapse: separate; border-spacing: 0; font-size: .875rem; text-align: left }
 th, td { border-top: 1px solid var(--border); padding: .75rem .6rem; overflow-wrap: anywhere }
 th { background: var(--background); color: var(--muted-foreground); font-size: .75rem; font-weight: 600 }
-.panel > table tr > :first-child { padding-left: var(--gutter) }
-.panel > table tr > :last-child { padding-right: var(--gutter) }
+.scroll { overflow-x: auto; overscroll-behavior-x: contain }
+.scroll > table tr > :first-child { padding-left: var(--gutter) }
+.scroll > table tr > :last-child { padding-right: var(--gutter) }
 .panel:has(table, .queue) { container-type: inline-size }
 :is(td, th) :is(code, .mono) { overflow-wrap: anywhere }
-td[data-label]::before { content: attr(data-label); display: none; margin-bottom: .15rem; color: var(--muted-foreground); font-size: .75rem; font-weight: 600; overflow-wrap: normal }
+td[data-label]::before { content: attr(data-label); display: none; margin-bottom: .15rem; color: var(--muted-foreground); font-size: .7rem; font-weight: 600; overflow-wrap: normal }
 .empty { border-top: 1px solid var(--border); padding: 1.25rem var(--gutter); color: var(--muted-foreground); font-size: .8125rem }
 .head .empty { margin-left: auto; padding: 0; border: 0 }
 .measure { display: flex; align-items: center; gap: .8rem }
 .measure .bar { width: clamp(3rem, 8cqi, 6rem); background: var(--accent) }
 .measure b { min-width: 3ch }
 @container (max-width: 60rem) {
+  .scroll > table:not(:has(td[data-label])) tr > :not(:first-child) { padding-inline: .4rem; white-space: nowrap; overflow-wrap: normal }
+  .scroll > table:not(:has(td[data-label])) tr > :first-child { position: sticky; left: 0; z-index: 1; min-width: 7rem; overflow-wrap: break-word }
+  .scroll > table:not(:has(td[data-label])) tr > td:first-child { background: var(--card) }
   .panel table:has(td[data-label]), .panel table:has(td[data-label]) > tbody { display: block }
   .panel table:has(td[data-label]) > thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%) }
   .panel table:has(td[data-label]) > tbody > tr { display: grid; grid-template-columns: repeat(auto-fill, minmax(5.25rem, 1fr)); gap: .6rem .75rem; padding-block: .9rem; border-top: 1px solid var(--border) }
-  .panel > table:has(td[data-label]) > tbody > tr { padding-inline: var(--gutter) }
+  .scroll > table:has(td[data-label]) > tbody > tr { padding-inline: var(--gutter) }
   .panel table:has(td[data-label]) > tbody > tr > :nth-child(n) { width: auto; padding: 0; border: 0; background: none; text-align: left }
   .panel table:has(td[data-label]) > tbody > tr > :first-child { grid-column: 1 / -1 }
   td[data-label]::before { display: block }
-  .panel > table .measure { display: grid; justify-content: start; gap: .35rem }
-  .panel > table .measure .bar { order: 1; width: 100%; max-width: 5rem }
+  .scroll > table:has(td[data-label]) .measure { display: grid; justify-content: start; gap: .35rem }
+  .scroll > table:has(td[data-label]) .measure .bar { order: 1; width: 100%; max-width: 5rem }
 }
 
 svg.bar { display: block; width: 100%; height: .4rem; border-radius: 1rem; background: var(--border); color: var(--primary); overflow: hidden }
@@ -241,27 +246,23 @@ dd { font-weight: 600 }
 .focus p { margin-top: .5rem }
 .focus code { display: block; padding: .55rem .75rem; margin-top: .75rem; background: var(--accent); color: var(--accent-foreground); border-radius: var(--radius); overflow-wrap: anywhere }
 .panel:not(.focus) > h2 { padding-block: .9rem }
-table { table-layout: fixed }
-th, td { padding-block: .58rem; overflow-wrap: anywhere }
-th:first-child { width: 40% }
+th, td { padding-block: .58rem }
+@container (min-width: 40rem) {
+  table { table-layout: fixed }
+  th:first-child { width: 40% }
+}
 :is(th, td):not(:first-child) { text-align: right }
 td:nth-child(2) { font-weight: 680 }
 td:nth-child(3) { color: var(--muted-foreground) }
 .measure { justify-content: flex-end }
 .difference { color: var(--primary); font-weight: 620 }
+@container (max-width: 40rem) {
+  .measure { display: grid; justify-items: end; gap: .3rem }
+  .measure .bar { order: 1; width: 3rem }
+}
 @media screen and (max-width: 48rem) {
   .context { grid-template-columns: minmax(0, 1fr) }
   .focus { padding: .9rem }
-}
-@container (max-width: 60rem) {
-  .panel table:has(td[data-label]) > thead { position: static; display: block; width: auto; height: auto; overflow: visible; clip-path: none }
-  .panel table:has(td[data-label]) > thead > tr { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .5rem; padding-inline: var(--gutter); background: var(--background) }
-  .panel table:has(td[data-label]) > thead th { padding: .4rem 0; border: 0; text-align: left }
-  .panel table:has(td[data-label]) > thead th:first-child { display: none }
-  td[data-label]::before { display: none }
-  .panel table:has(td[data-label]) > tbody > tr { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .35rem .5rem; padding-block: .75rem }
-  td:first-child { font-weight: 630 }
-  td:not(:first-child) { font-size: .8125rem }
 }
 @page { margin: 11mm }
 @media print {
@@ -303,63 +304,63 @@ td:nth-child(3) { color: var(--muted-foreground) }
 </div>
 <section class="panel" id="metrics-0" aria-labelledby="metrics-0-title" data-story='spec/engine/index.md, "Story: Measure acquisition"' data-quint="growthChange">
 <h2 id="metrics-0-title"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 18v-1a5 5 0 0 1 10 0v1 M5 7a3 3 0 1 0 6 0 3 3 0 1 0-6 0 M15 5a3 3 0 0 1 0 6 M16 13q5 0 5 5"/></svg>Prospects</h2>
-<table aria-label="Prospects">
+<div class="scroll"><table aria-label="Prospects">
 <thead><tr><th scope="col">Metric</th><th scope="col">Current</th><th scope="col">Baseline</th><th scope="col">Change</th></tr></thead>
-<tbody><tr><td>First-party inquiries</td><td data-label="Current">17</td><td data-label="Baseline">11</td><td data-label="Change"><b class="difference">+6</b></td></tr>
-<tr><td>Awaiting review</td><td data-label="Current">3</td><td data-label="Baseline">2</td><td data-label="Change"><b class="difference">+1</b></td></tr>
-<tr><td>Past the review deadline</td><td data-label="Current">0</td><td data-label="Baseline">0</td><td data-label="Change">0</td></tr>
-<tr><td>Verified responses to inquiries</td><td data-label="Current">12</td><td data-label="Baseline">8</td><td data-label="Change"><b class="difference">+4</b></td></tr>
-<tr><td>Withdrawals</td><td data-label="Current">2</td><td data-label="Baseline">1</td><td data-label="Change"><b class="difference">+1</b></td></tr></tbody>
-</table>
+<tbody><tr><td>First-party inquiries</td><td>17</td><td>11</td><td><b class="difference">+6</b></td></tr>
+<tr><td>Awaiting review</td><td>3</td><td>2</td><td><b class="difference">+1</b></td></tr>
+<tr><td>Past the review deadline</td><td>0</td><td>0</td><td>0</td></tr>
+<tr><td>Verified responses to inquiries</td><td>12</td><td>8</td><td><b class="difference">+4</b></td></tr>
+<tr><td>Withdrawals</td><td>2</td><td>1</td><td><b class="difference">+1</b></td></tr></tbody>
+</table></div>
 </section>
 <section class="panel" id="metrics-1" aria-labelledby="metrics-1-title" data-story='spec/engine/index.md, "Story: Measure acquisition"' data-quint="growthChange">
 <h2 id="metrics-1-title"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 5h18v14H3z M3 6l9 7 9-7"/></svg>Outreach</h2>
-<table aria-label="Outreach">
+<div class="scroll"><table aria-label="Outreach">
 <thead><tr><th scope="col">Metric</th><th scope="col">Current</th><th scope="col">Baseline</th><th scope="col">Change</th></tr></thead>
-<tbody><tr><td>Recipients reached</td><td data-label="Current">120</td><td data-label="Baseline">80</td><td data-label="Change"><b class="difference">+40</b></td></tr>
-<tr><td>People who replied</td><td data-label="Current">21</td><td data-label="Baseline">16</td><td data-label="Change"><b class="difference">+5</b></td></tr>
-<tr><td>Response rate</td><td data-label="Current"><span class="measure"><svg class="bar" aria-hidden="true" width="100%" height="6"><rect width="17.5%" height="6" rx="3" fill="currentColor"/></svg><b>17.5%</b></span></td><td data-label="Baseline">20%</td><td data-label="Change"><b class="difference">−250 bp</b></td></tr>
-<tr><td>Positive responders</td><td data-label="Current">12</td><td data-label="Baseline">9</td><td data-label="Change"><b class="difference">+3</b></td></tr>
-<tr><td>Positive response rate</td><td data-label="Current"><span class="measure"><svg class="bar" aria-hidden="true" width="100%" height="6"><rect width="10%" height="6" rx="3" fill="currentColor"/></svg><b>10%</b></span></td><td data-label="Baseline">11.25%</td><td data-label="Change"><b class="difference">−125 bp</b></td></tr>
-<tr><td>Hard bounces</td><td data-label="Current">1</td><td data-label="Baseline">1</td><td data-label="Change">0</td></tr>
-<tr><td>Suppressed contacts</td><td data-label="Current">4</td><td data-label="Baseline">2</td><td data-label="Change"><b class="difference">+2</b></td></tr></tbody>
-</table>
+<tbody><tr><td>Recipients</td><td>120</td><td>80</td><td><b class="difference">+40</b></td></tr>
+<tr><td>Responders</td><td>21</td><td>16</td><td><b class="difference">+5</b></td></tr>
+<tr><td>Response rate</td><td><span class="measure"><svg class="bar" aria-hidden="true" width="100%" height="6"><rect width="17.5%" height="6" rx="3" fill="currentColor"/></svg><b>17.5%</b></span></td><td>20%</td><td><b class="difference">−250 bp</b></td></tr>
+<tr><td>Positive</td><td>12</td><td>9</td><td><b class="difference">+3</b></td></tr>
+<tr><td>Positive rate</td><td><span class="measure"><svg class="bar" aria-hidden="true" width="100%" height="6"><rect width="10%" height="6" rx="3" fill="currentColor"/></svg><b>10%</b></span></td><td>11.25%</td><td><b class="difference">−125 bp</b></td></tr>
+<tr><td>Hard bounces</td><td>1</td><td>1</td><td>0</td></tr>
+<tr><td>Suppressed contacts</td><td>4</td><td>2</td><td><b class="difference">+2</b></td></tr></tbody>
+</table></div>
 </section>
 <section class="panel" id="metrics-2" aria-labelledby="metrics-2-title" data-story='spec/engine/index.md, "Story: Measure acquisition"' data-quint="growthChange">
 <h2 id="metrics-2-title"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 4h18v3H3z M6 11h12v3H6z M10 18h4v2h-4z"/></svg>Pipeline</h2>
-<table aria-label="Pipeline">
+<div class="scroll"><table aria-label="Pipeline">
 <thead><tr><th scope="col">Metric</th><th scope="col">Current</th><th scope="col">Baseline</th><th scope="col">Change</th></tr></thead>
-<tbody><tr><td>Open opportunities</td><td data-label="Current">8</td><td data-label="Baseline">10</td><td data-label="Change"><b class="difference">−2</b></td></tr>
-<tr><td>Qualified and open</td><td data-label="Current">6</td><td data-label="Baseline">5</td><td data-label="Change"><b class="difference">+1</b></td></tr>
-<tr><td>Appointments booked</td><td data-label="Current">8</td><td data-label="Baseline">5</td><td data-label="Change"><b class="difference">+3</b></td></tr>
-<tr><td>Appointments completed</td><td data-label="Current">6</td><td data-label="Baseline">4</td><td data-label="Change"><b class="difference">+2</b></td></tr>
-<tr><td>Qualified meetings</td><td data-label="Current">4</td><td data-label="Baseline">3</td><td data-label="Change"><b class="difference">+1</b></td></tr>
-<tr><td>Interviews completed</td><td data-label="Current">0</td><td data-label="Baseline">0</td><td data-label="Change">0</td></tr>
-<tr><td>Attendance rate</td><td data-label="Current"><span class="measure"><svg class="bar" aria-hidden="true" width="100%" height="6"><rect width="75%" height="6" rx="3" fill="currentColor"/></svg><b>75%</b></span></td><td data-label="Baseline">80%</td><td data-label="Change"><b class="difference">−500 bp</b></td></tr>
-<tr><td>Opportunities reaching the goal</td><td data-label="Current">3</td><td data-label="Baseline">2</td><td data-label="Change"><b class="difference">+1</b></td></tr></tbody>
-</table>
+<tbody><tr><td>Open opportunities</td><td>8</td><td>10</td><td><b class="difference">−2</b></td></tr>
+<tr><td>Qualified and open</td><td>6</td><td>5</td><td><b class="difference">+1</b></td></tr>
+<tr><td>Appointments booked</td><td>8</td><td>5</td><td><b class="difference">+3</b></td></tr>
+<tr><td>Appointments completed</td><td>6</td><td>4</td><td><b class="difference">+2</b></td></tr>
+<tr><td>Qualified meetings</td><td>4</td><td>3</td><td><b class="difference">+1</b></td></tr>
+<tr><td>Interviews completed</td><td>0</td><td>0</td><td>0</td></tr>
+<tr><td>Attendance rate</td><td><span class="measure"><svg class="bar" aria-hidden="true" width="100%" height="6"><rect width="75%" height="6" rx="3" fill="currentColor"/></svg><b>75%</b></span></td><td>80%</td><td><b class="difference">−500 bp</b></td></tr>
+<tr><td>Opportunities reaching the goal</td><td>3</td><td>2</td><td><b class="difference">+1</b></td></tr></tbody>
+</table></div>
 </section>
 <section class="panel" id="metrics-3" aria-labelledby="metrics-3-title" data-story='spec/engine/index.md, "Story: Measure acquisition"' data-quint="growthChange">
 <h2 id="metrics-3-title"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 4h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z M10 9l5 3-5 3z"/></svg>Media</h2>
-<table aria-label="Media">
+<div class="scroll"><table aria-label="Media">
 <thead><tr><th scope="col">Metric</th><th scope="col">Current</th><th scope="col">Baseline</th><th scope="col">Change</th></tr></thead>
-<tbody><tr><td>Videos with measured views</td><td data-label="Current">4</td><td data-label="Baseline">3</td><td data-label="Change"><b class="difference">+1</b></td></tr>
-<tr><td>Reported video views</td><td data-label="Current">14,600</td><td data-label="Baseline">10,753</td><td data-label="Change"><b class="difference">+3,847</b></td></tr>
-<tr><td>Independent stories</td><td data-label="Current">3</td><td data-label="Baseline">2</td><td data-label="Change"><b class="difference">+1</b></td></tr>
-<tr><td>Syndicated copies</td><td data-label="Current">6</td><td data-label="Baseline">4</td><td data-label="Change"><b class="difference">+2</b></td></tr>
-<tr><td>Unverified press reports</td><td data-label="Current">0</td><td data-label="Baseline">0</td><td data-label="Change">0</td></tr></tbody>
-</table>
+<tbody><tr><td>Videos with measured views</td><td>4</td><td>3</td><td><b class="difference">+1</b></td></tr>
+<tr><td>Reported video views</td><td>14,600</td><td>10,753</td><td><b class="difference">+3,847</b></td></tr>
+<tr><td>Independent stories</td><td>3</td><td>2</td><td><b class="difference">+1</b></td></tr>
+<tr><td>Syndicated copies</td><td>6</td><td>4</td><td><b class="difference">+2</b></td></tr>
+<tr><td>Unverified press reports</td><td>0</td><td>0</td><td>0</td></tr></tbody>
+</table></div>
 </section>
 <section class="panel" id="metrics-4" aria-labelledby="metrics-4-title" data-story='spec/engine/index.md, "Story: Measure acquisition"' data-quint="growthChange">
 <h2 id="metrics-4-title"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 8H5a2 2 0 0 1 0-4h12v4 M3 6v12a2 2 0 0 0 2 2h15V8 M21 12h-5a2 2 0 0 0 0 4h5z"/></svg>Finance</h2>
-<table aria-label="Finance">
+<div class="scroll"><table aria-label="Finance">
 <thead><tr><th scope="col">Metric</th><th scope="col">Current</th><th scope="col">Baseline</th><th scope="col">Change</th></tr></thead>
-<tbody><tr><td>Measured spend</td><td data-label="Current"><span class="quiet" role="img" aria-label="Unavailable" title="Unavailable">—</span></td><td data-label="Baseline">$125.47</td><td data-label="Change"><span class="quiet" role="img" aria-label="Unavailable" title="Unavailable">—</span></td></tr>
-<tr><td>Budget exposure</td><td data-label="Current">$365.47</td><td data-label="Baseline">$125.47</td><td data-label="Change"><b class="difference">+$240.00</b></td></tr>
-<tr><td>Sales after refunds</td><td data-label="Current">$1,245.80</td><td data-label="Baseline">$970.25</td><td data-label="Change"><b class="difference">+$275.55</b></td></tr>
-<tr><td>Recorded commitments</td><td data-label="Current">$0.00</td><td data-label="Baseline">$0.00</td><td data-label="Change">$0.00</td></tr>
-<tr><td>Funding received</td><td data-label="Current">$0.00</td><td data-label="Baseline">$0.00</td><td data-label="Change">$0.00</td></tr></tbody>
-</table>
+<tbody><tr><td>Measured spend</td><td><span class="quiet" role="img" aria-label="Unavailable" title="Unavailable">—</span></td><td>$125.47</td><td><span class="quiet" role="img" aria-label="Unavailable" title="Unavailable">—</span></td></tr>
+<tr><td>Budget exposure</td><td>$365.47</td><td>$125.47</td><td><b class="difference">+$240.00</b></td></tr>
+<tr><td>Revenue</td><td>$1,245.80</td><td>$970.25</td><td><b class="difference">+$275.55</b></td></tr>
+<tr><td>Committed</td><td>$0.00</td><td>$0.00</td><td>$0.00</td></tr>
+<tr><td>Funded</td><td>$0.00</td><td>$0.00</td><td>$0.00</td></tr></tbody>
+</table></div>
 </section>
 </main>
 </body>

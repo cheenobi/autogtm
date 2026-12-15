@@ -792,7 +792,7 @@ module t {
           await search.fill("Instagram");
           expect(await rows.count()).toBe(1);
           await browse(rows.locator("summary").filter({ hasText: "Instagram" }));
-          expect(await rows.innerText()).toContain("reel-storyboard");
+          expect(await rows.innerText()).toContain("Reel storyboard");
           const local = rows.getByRole("link", { name: /^\/instagram\// });
           expect(await local.getAttribute("data-story")).toBe(story);
           expect(await page.locator("a.brand").getAttribute("href")).toBe("/");
@@ -825,7 +825,9 @@ module t {
           expect(await page.locator("#plan > .stats").getByRole("region", { name: "Workspaces" }).innerText()).toContain(String(total));
           expect(await page.locator(".audience tbody tr").count()).toBe(101);
           await browse(page.locator(".audience summary").filter({ hasText: "contributors" }));
-          expect(await page.getByText("reproduction-guide · release-note", { exact: true }).count()).toBe(1);
+          const outputs = await page.locator('.audience td[data-label="Outputs"]').evaluateAll(cells =>
+            cells.map(cell => [...cell.querySelectorAll(".pill")].map(item => item.textContent).join(" · ")));
+          expect(outputs.filter(text => text === "Reproduction guide · Release note").length).toBe(1);
           await browse(page.getByRole("link", { name: "API contracts", exact: true }));
           await browse(page.locator(".exchange summary").filter({ hasText: "mail" }));
           expect(await page.locator(".exchange tbody tr").count()).toBe(251);
