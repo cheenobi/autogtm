@@ -7,7 +7,10 @@
     "*.css"
   ],
   "exports": {
-    ".": "./src/index.ts",
+    ".": {
+      "types": "./.vibe/declarations/src/index.d.vibe.ts",
+      "default": "./src/index.vibe"
+    },
     "./styles.css": "./styles.css"
   },
   "scripts": {
@@ -16,7 +19,7 @@
     "storybook:build": "storybook build",
     "test": "vitest run",
     "test:browser": "vitest run --project browser",
-    "typecheck": "tsc --noEmit -p ."
+    "typecheck": "vibelang --noEmit -p ."
   },
   "peerDependencies": {
     "react": "^19",
@@ -30,7 +33,8 @@
     "@radix-ui/react-slot": "catalog:",
     "class-variance-authority": "catalog:",
     "clsx": "catalog:",
-    "tailwind-merge": "catalog:"
+    "tailwind-merge": "catalog:",
+    "vibelang-runtime": "catalog:"
   },
   "devDependencies": {
     "@autogtm/design-system": "workspace:*",
@@ -48,6 +52,8 @@
     "storybook": "catalog:",
     "tailwindcss": "catalog:",
     "typescript": "catalog:",
+    "vibelang": "catalog:",
+    "vibelang-vite": "catalog:",
     "vibestack": "https://github.com/lalalune/vibestack/releases/download/v0.5.0/vibestack-0.5.0.tgz",
     "vite": "catalog:",
     "vitest": "catalog:"

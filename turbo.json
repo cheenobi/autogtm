@@ -35,12 +35,6 @@
       "outputs": [".cache/test-result-*.json"],
       "env": ["VIBESTACK_QUINT_EVALUATOR", "NODE_ENV", "NODE_OPTIONS", "NODE_PATH", "NODE_PRESERVE_SYMLINKS", "NODE_PRESERVE_SYMLINKS_MAIN", "TZ", "CI"]
     },
-    "@autogtm/cli#test": {
-      "dependsOn": ["gen", "//#gen", "^build"],
-      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/.cache/toolchain-runtime.json", "$TURBO_ROOT$/emulators/**", "$TURBO_ROOT$/packages/*/package.json", "$TURBO_ROOT$/apps/*/package.json", "$TURBO_ROOT$/spec/**"],
-      "outputs": [".cache/test-result-*.json"],
-      "env": ["VIBESTACK_QUINT_EVALUATOR", "NODE_ENV", "NODE_OPTIONS", "NODE_PATH", "NODE_PRESERVE_SYMLINKS", "NODE_PRESERVE_SYMLINKS_MAIN", "TZ", "CI"]
-    },
     "@autogtm/engine#test": {
       "dependsOn": ["gen", "//#gen", "^build"],
       "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/.cache/toolchain-runtime.json", "$TURBO_ROOT$/resources/**", "$TURBO_ROOT$/examples/**", "$TURBO_ROOT$/prototype/**", "$TURBO_ROOT$/packages/design-system/tokens.json"],
@@ -89,7 +83,7 @@
       "cache": false
     },
     "//#lint:js": {
-      "dependsOn": ["@autogtm/design-system#build", "@autogtm/app#typecheck"],
+      "dependsOn": ["@autogtm/design-system#build", "@autogtm/app#typecheck", "@autogtm/engine#typecheck", "@autogtm/ui#typecheck"],
       "inputs": ["src/**", "test/**", "apps/**", "packages/**", "!**/{node_modules,dist,.vibe,.cache,.spec-cache,.turbo,.alchemy,.wrangler,generated,storybook-static}/**", "!**/.DS_Store", "!**/*.{md,dfy,qnt,jsonl,png,svg,ico,woff2}", "!**/spec/**", "!{apps,packages}/**/gen/**", "package.json", "pnpm-workspace.yaml", "tsconfig.json", "*.config.js", "*.config.ts"],
       "outputs": [".cache/eslint"]
     },
@@ -108,7 +102,7 @@
     },
     "@autogtm/ui#typecheck": {
       "dependsOn": ["^build"],
-      "outputs": [".cache/tsbuildinfo/**"]
+      "outputs": [".vibe/declarations/**", ".cache/tsbuildinfo/**"]
     },
     "@autogtm/design-system#build": {
       "dependsOn": ["^build"],
@@ -129,6 +123,7 @@
         "$TURBO_DEFAULT$",
         "$TURBO_ROOT$/package.json",
         "$TURBO_ROOT$/alchemy.run.ts",
+        "$TURBO_ROOT$/emulators/**",
         "$TURBO_ROOT$/spec/**/*.md",
         "$TURBO_ROOT$/apps/*/package.json",
         "$TURBO_ROOT$/packages/*/package.json",
@@ -141,7 +136,7 @@
         "$TURBO_ROOT$/.cache/toolchain-runtime.json"
       ],
       "outputs": [".cache/test-result-*.json"],
-      "env": ["NODE_ENV", "NODE_OPTIONS", "NODE_PATH", "NODE_PRESERVE_SYMLINKS", "NODE_PRESERVE_SYMLINKS_MAIN", "TZ", "CI"]
+      "env": ["VIBESTACK_QUINT_EVALUATOR", "NODE_ENV", "NODE_OPTIONS", "NODE_PATH", "NODE_PRESERVE_SYMLINKS", "NODE_PRESERVE_SYMLINKS_MAIN", "TZ", "CI"]
     }
   }
 }

@@ -1,0 +1,47 @@
+// spec/engine/index.md, "Story: Find open roles"
+module t {
+  import { createRequire as __createRequire } from "node:module";
+  import { pathToFileURL as __pathToFileURL } from "node:url";
+  import { execFile } from "node:child_process";
+  import { fileURLToPath } from "node:url";
+  import { promisify } from "node:util";
+  import { loadManifest, resolveManifestStatus } from "vibestack/emulate";
+  import { expect, test } from "vitest";
+
+  export function register(__metaUrl: string) {
+    const __vibeReg = __pathToFileURL(__createRequire(__metaUrl).resolve("vibelang/register")).href;
+    const execute = promisify(execFile);
+    const runner = fileURLToPath(new URL("../../../emulators/board-parity.mjs", __metaUrl));
+
+    test("replays public job response contracts against a fresh loopback server without refreshing or stamping the registry", async () => {
+      const root = fileURLToPath(new URL("../../../", __metaUrl));
+      const prior = loadManifest(root);
+      const { stdout } = await execute(process.execPath, ["--import", __vibeReg, runner], { env: {}, encoding: "utf8" });
+      const report: unknown = JSON.parse(stdout);
+      expect(report).toMatchObject({
+        credentialed: false, registryUpdated: false,
+        results: ["greenhouse", "lever", "ashbyhq"].map(service => ({
+          service, evidence: "offline-shape-replay", match: true, issues: [],
+        })),
+      });
+      await expect(execute(process.execPath, ["--import", __vibeReg, runner, "--capture-public", "unsupported"], { env: {} }))
+        .rejects.toThrow("Usage: node emulators/board-parity.mjs");
+      expect(loadManifest(root)).toEqual(prior);
+      const { entries } = resolveManifestStatus(root, prior);
+      for (const [service, endpoint] of [
+        ["greenhouse", "GET /v1/boards/open/jobs"],
+        ["lever", "GET /v0/postings/example"],
+        ["ashbyhq", "GET /posting-api/job-board/example"],
+      ] as const) {
+        const route = entries.find(entry => entry.service === service);
+        expect(route, service + " needs a current board replay. Run pnpm exec node emulators/register.mjs then pnpm exec node emulators/verify-boards.mjs.")
+          .toMatchObject({ effectiveStatus: "verified", missingFiles: [] });
+        expect(route?.verifiedEndpoints).toContain(endpoint);
+      }
+    }, 30000);
+
+  }
+}
+
+import { register } from t;
+register(import.meta.url);

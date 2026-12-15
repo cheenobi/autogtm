@@ -681,8 +681,8 @@ Make changes to website behavior in the shared repository. Run `pnpm manifest`, 
 ```sh
 pnpm qa:sync pin "$REVIEWED_COMMIT"
 pnpm prototypes
-pnpm exec node emulators/register.mjs
-pnpm exec node emulators/verify-boards.mjs
+pnpm exec node --import vibelang/register emulators/register.mjs
+pnpm exec node --import vibelang/register emulators/verify-boards.mjs
 pnpm qa:full
 ```
 
@@ -798,7 +798,7 @@ supplied observations and cannot attest the physical identity of a device.
 
 Run `node emulators/contract-check.mjs` to exercise the [local service contracts](emulators/contracts.json) against isolated instances. A managed service keeps synthetic state in memory until stopped. The CLI can create disposable services for single calls. Local journeys prove behavior against these contracts. They cannot establish live API parity, actual inbox placement, ranking, auction results or customer demand. See the [emulator review](emulators/research.json).
 
-Run `node emulators/board-parity.mjs` to replay the saved anonymous job listing response shapes. The default replay reads `emulators/.shared/emulators/gtm/fixtures/captures/`. Only the explicit `--capture-public` option requests new public responses. Add `greenhouse`, `lever` or `ashbyhq` after that option for a single provider. Only matching shapes are saved in `.cache/gtm/captures/` for review. Pinned fixtures stay unchanged. See `emulators/.shared/emulators/gtm/fixtures/board-evidence.json` for route details and limitations. The fixtures contain fictional jobs. Run `node emulators/verify-boards.mjs` from a pnpm environment to update the three Vibestack verification records against the stored captures. This replays the exact local paths without new provider traffic. Use the capture time to date the observation. A matching response structure says nothing about successful applications, authenticated access or missing roles.
+Run `node --import vibelang/register emulators/board-parity.mjs` to replay the saved anonymous job listing response shapes. The default replay reads `emulators/.shared/emulators/gtm/fixtures/captures/`. Only the explicit `--capture-public` option requests new public responses. Add `greenhouse`, `lever` or `ashbyhq` after that option for a single provider. Only matching shapes are saved in `.cache/gtm/captures/` for review. Pinned fixtures stay unchanged. See `emulators/.shared/emulators/gtm/fixtures/board-evidence.json` for route details and limitations. The fixtures contain fictional jobs. Run `node emulators/verify-boards.mjs` from a pnpm environment to update the three Vibestack verification records against the stored captures. This replays the exact local paths without new provider traffic. Use the capture time to date the observation. A matching response structure says nothing about successful applications, authenticated access or missing roles.
 
 AutoGTM owns its engine, rules, storage and CLI. Its shared emulators and test data are installed under `emulators/.shared/emulators/gtm/`. The fictional Greenhouse, Lever and Ashby roles are in `emulators/.shared/emulators/gtm/api/fixtures/`. The Network is an optional product brief with public information. No checkout of that product, membership database, service or test harness is required. The [MIT notice](LICENSE.thenetwork) preserves attribution for the original policy code.
 

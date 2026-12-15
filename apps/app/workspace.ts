@@ -1,9 +1,10 @@
 // spec/app/index.md, "Story: Browse the workspace"
 import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
+import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import type { Plugin } from "vite";
 
 const id = "virtual:workspace";
@@ -16,9 +17,10 @@ function page(html: string) {
 }
 
 function render() {
-  const cli = fileURLToPath(new URL("../../packages/engine/src/main.ts", import.meta.url));
+  const cli = fileURLToPath(new URL("../../packages/engine/src/main.vibe", import.meta.url));
+  const vibelangRegister = pathToFileURL(createRequire(import.meta.url).resolve("vibelang/register")).href;
   const folder = mkdtempSync(join(tmpdir(), "autogtm-workspace-"));
-  const gtm = (...args: string[]) => JSON.parse(execFileSync(process.execPath, [cli, ...args], { encoding: "utf8" })) as { db: string };
+  const gtm = (...args: string[]) => JSON.parse(execFileSync(process.execPath, ["--import", vibelangRegister, cli, ...args], { encoding: "utf8" })) as { db: string };
   try {
     const pages = join(folder, "pages");
     const { db } = gtm("demo", "--out", folder);

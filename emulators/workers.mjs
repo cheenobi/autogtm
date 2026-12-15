@@ -3,11 +3,11 @@ import { fixtureAgents } from "./binaries.mjs";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { coverage, launches } from "../packages/engine/src/lab-coverage.ts";
-import { agentUsage } from "../packages/engine/src/agent-budget.ts";
-import { fingerprint } from "../packages/engine/src/ledger.ts";
-import { Workspace } from "../packages/engine/src/engine.ts";
-import { work } from "../packages/engine/src/worker.ts";
+import { coverage, launches } from "../packages/engine/src/lab-coverage.vibe";
+import { agentUsage } from "../packages/engine/src/agent-budget.vibe";
+import { fingerprint } from "../packages/engine/src/ledger.vibe";
+import { Workspace } from "../packages/engine/src/engine.vibe";
+import { work } from "../packages/engine/src/worker.vibe";
 
 if (!import.meta.main || process.argv.length !== 2) throw new Error("Usage: pnpm qa:workers");
 const home = mkdtempSync(join(tmpdir(), "autogtm-workers-"));

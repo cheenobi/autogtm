@@ -30,7 +30,7 @@ async function start() {
 
 async function managed(name, run) {
   const child = fork(import.meta.filename, [name], {
-    env: {}, execArgv: [], stdio: ["ignore", "ignore", "ignore", "ipc"],
+    env: {}, execArgv: ["--import", import.meta.resolve("vibelang/register")], stdio: ["ignore", "ignore", "ignore", "ipc"],
   });
   const closed = once(child, "exit");
   try {
@@ -113,7 +113,7 @@ async function boards(call, report) {
 // spec/engine/index.md, "Story: Enrich a contact"
 async function apollo(call) {
   const { apolloApiKey } = await import("./.shared/emulators/gtm/api/apollo-query.ts");
-  const { apolloRoute } = await import("../packages/engine/src/apollo.ts");
+  const { apolloRoute } = await import("../packages/engine/src/apollo.vibe");
   const path = "/api/v1/people/match";
   const page = "/api/v1/mixed_people/api_search";
   const headers = { "x-api-key": apolloApiKey };

@@ -1,6 +1,6 @@
 import type { ComponentProps } from "react";
 import * as ProgressPrimitive from "@radix-ui/react-progress";
-import { cn } from "../lib/cn.ts";
+import { cn } from "../lib/cn.vibe";
 
 export type ProgressProps = Omit<ComponentProps<typeof ProgressPrimitive.Root>, "children"> & {
   /** How much is done, from 0 to `max`; leave out while the amount is unknown. */

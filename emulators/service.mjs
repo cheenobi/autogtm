@@ -7,7 +7,8 @@ if (!Number.isSafeInteger(port) || port < 1024 || port > 65535) throw new Error(
 
 async function launch() {
   if (name === "lab") {
-    const { startLab } = await import("../packages/engine/src/lab.ts");
+    await import("vibelang/register");
+    const { startLab } = await import("../packages/engine/src/lab.vibe");
     return startLab(port);
   }
   if (name === "social") {

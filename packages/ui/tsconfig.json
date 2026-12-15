@@ -1,6 +1,12 @@
 {
   "extends": "../../tsconfig.base.json",
   "compilerOptions": {
+    "allowArbitraryExtensions": true,
+    "rewriteRelativeImportExtensions": true,
+    "rootDirs": [
+      ".",
+      ".vibe/declarations"
+    ],
     "erasableSyntaxOnly": true,
     "verbatimModuleSyntax": true,
     "jsx": "react-jsx",
@@ -9,6 +15,9 @@
       "dom",
       "dom.iterable"
     ]
+  },
+  "vibe": {
+    "sidecarDir": ".vibe/declarations"
   },
   "include": [
     "src",

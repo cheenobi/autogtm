@@ -1,0 +1,18 @@
+// spec/engine/index.md, "Story: Rehearse the plan offline"
+module impl {
+  import { campaignLab } from "../../../emulators/.shared/emulators/gtm/web/lab-server.ts";
+  import { labAccess, labCharge, labCommit } from "../gen/engine.ts";
+  import { icon, money, prototype, tokens } from "./html-kit.vibe";
+  import { labStory, ownBindings, sites } from "./lab-catalog.vibe";
+  import { pinAlt } from "./lab-channels.vibe";
+  import { reportPage, reportScript } from "./lab-report.vibe";
+  import { startLabServices } from "./lab-services.vibe";
+
+  export const { startLab, labPrototype } = campaignLab({
+    template: prototype("lab").html, tokens, glyph: icon, money, pinAlt, labStory, ownBindings,
+    sites, labAccess, labCharge, labCommit, reportPage: () => reportPage(true), reportScript, startLabServices,
+  });
+}
+
+export { startLab, labPrototype } from impl;
+export type { LabDocument } from "../../../emulators/.shared/emulators/gtm/web/lab-server.ts";

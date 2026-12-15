@@ -1,7 +1,7 @@
 // spec/engine/index.md, "Story: Review an action before release"
 import type { Driver, Options } from "../../gen/engine.conformance.ts";
-import { propose, recordTransition, Refusal } from "../../src/dispatch.ts";
-import { Workspace } from "../../src/engine.ts";
+import { propose, recordTransition, Refusal } from "../../src/dispatch.vibe";
+import { Workspace } from "../../src/engine.vibe";
 
 const workspace = new Workspace(":memory:");
 workspace.create({ brief: {

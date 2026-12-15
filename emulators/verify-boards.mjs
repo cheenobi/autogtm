@@ -2,7 +2,7 @@
 import { execFile } from "node:child_process";
 import { resolve } from "node:path";
 import { promisify } from "node:util";
-import { startBoardsEmulator } from "../packages/engine/src/boards-emulator.ts";
+import { startBoardsEmulator } from "../packages/engine/src/boards-emulator.vibe";
 import { boardCapturePath, boardParity } from "./board-parity.mjs";
 
 if (process.argv.length !== 2) throw new Error("Usage: node emulators/verify-boards.mjs");

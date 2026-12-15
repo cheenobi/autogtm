@@ -7,11 +7,11 @@ import { randomUUID } from "node:crypto";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { analyticsCommand, startCollector } from "../packages/engine/src/analytics.ts";
-import { startAssistantHttp } from "../packages/engine/src/assistant-http.ts";
-import { draftMail } from "../packages/engine/src/correspondence.ts";
-import { Workspace } from "../packages/engine/src/engine.ts";
-import { feedback, setupReview, signer } from "../packages/engine/test/chat-review-fixture.ts";
+import { analyticsCommand, startCollector } from "../packages/engine/src/analytics.vibe";
+import { startAssistantHttp } from "../packages/engine/src/assistant-http.vibe";
+import { draftMail } from "../packages/engine/src/correspondence.vibe";
+import { Workspace } from "../packages/engine/src/engine.vibe";
+import { feedback, setupReview, signer } from "../packages/engine/test/chat-review-fixture.vibe";
 
 const protocolVersion = "2025-11-25";
 const rpc = (id, method, params = {}) => ({ jsonrpc: "2.0", id, method, params });
