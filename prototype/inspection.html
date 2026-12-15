@@ -341,7 +341,6 @@ async function load() {
   const encoded = $("payload").textContent;
   if (!encoded) return {
     plan: preview("Launch coverage", '<div class="stats">' + stat("layers", 204, "Deliverables") + stat("tasks", 101, "Tasks") + stat("network", "18 / 45", "Channels", "", '<svg class="bar" aria-hidden="true" width="100%" height="6"><rect width="40%" height="6" rx="3" fill="currentColor"/></svg>') + stat("swap", 250, "Exchanges") + '</div>'),
-    pages: preview("Browser archive", '<div class="row">' + pill("2 pages", "HTML responses") + pill("1 workspace", "Workspaces") + '</div><div class="filters"><select aria-label="Workspace"><option>Instagram (2)</option></select><select aria-label="Captured page"><option>1 · Instagram · /instagram/feed</option></select><select aria-label="Inspect"><option>Rendered page</option></select><select aria-label="Preview size"><option>Fit to window</option></select></div><div class="panel card"><h2>' + glyph(glyphs.globe) + '/instagram/feed</h2><pre>Instagram\nFictional walk preview</pre></div>'),
     api:{examples:[
       {service:"mail",scenario:"verify",source:"client",request:{method:"GET",path:"/profile",authenticated:true,headers:{},body:null},response:{status:200,headers:{},body:{json:{emailAddress:"studio@field-notes.example"}}}},
       {service:"mail",scenario:"denied",source:"probe",request:{method:"GET",path:"/profile",authenticated:false,headers:{},body:null},response:{status:401,headers:{},body:null}},
@@ -362,7 +361,10 @@ function openRun(data) {
       const current = id === section.id;
       button.setAttribute("aria-pressed", String(current));
       section.hidden = !current;
-      if (current && section.localName === "iframe" && !section.hasAttribute("srcdoc")) section.srcdoc = data[id].replace(/<header>[\s\S]*?<\/header>/, "");
+      if (current && section.localName === "iframe" && !section.hasAttribute("srcdoc") && !section.hasAttribute("src")) {
+        if (id === "pages" && !$("payload").textContent) section.src = "pages.html";
+        else section.srcdoc = data[id].replace(/<header>[\s\S]*?<\/header>/, "");
+      }
     }
   }
   for (const button of tabs) button.addEventListener("click", () => show(button.dataset.tab));

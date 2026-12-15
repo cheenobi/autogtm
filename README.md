@@ -811,7 +811,7 @@ pnpm qa:full
 
 `pnpm qa:sync --check` verifies the installed source offline. Missing or changed files stop the rehearsal. Run `pnpm qa:sync` during setup to restore the pinned files. The same installation drives the [interactive handoff](#rehearse-in-shared-websites) and `pnpm qa:sites`. The full suite searches all 17 sites in Chromium and checks that Craigslist writes fail even through the API. Each run uses a fresh home.
 
-Make changes to website behavior in the shared repository. Run `pnpm manifest`, `pnpm gtm:test` and `pnpm check --frozen` there. After reviewing and publishing the shared commit, update AutoGTM from its repository root with `REVIEWED_COMMIT` set to its full 40-character ID. Review the new lock, previews and contract changes together. The board check uses the saved public response shapes.
+Make changes to website behavior in the shared repository. Run `pnpm manifest`, `pnpm gtm:test` and `pnpm check --frozen` there. After reviewing and publishing the shared commit, update AutoGTM from its repository root with `REVIEWED_COMMIT` set to its full 40-character ID. The standalone [browser archive](prototype/pages.html) contains two inert responses captured from the shared server by `pnpm prototypes`. Tests compare the sign-in and feed HTML and both digests with a fresh browser journey. Review the new lock, previews and contract changes together. The board check uses the saved public response shapes.
 
 ```sh
 pnpm qa:sync pin "$REVIEWED_COMMIT"

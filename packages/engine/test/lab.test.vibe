@@ -134,7 +134,11 @@ module t {
     test("opens the offline archive and inspects tags and raw responses with no active forms", { timeout: 60000 }, async () => {
       await visit(async page => {
         const example = capturePages();
-        const stop = lab.observePages(example.record);
+        const responses: string[] = [];
+        const stop = lab.observePages(row => {
+          example.record(row);
+          if (row.path === "/instagram/feed") responses.push(row.html);
+        });
         try {
           await enter(page, "instagram");
           await example.includeMedia(lab.origin, page.request);
@@ -142,6 +146,7 @@ module t {
           await follow(page, "Open page reference");
           await follow(page, "Enterprise Edition");
         } finally { stop(); }
+        expect(responses).toHaveLength(4);
         const body = example.render(false);
         for (const preview of [true, false]) {
           if (preview) await page.goto(archivePrototype);
@@ -175,16 +180,20 @@ module t {
           expect(await code.innerText()).toContain("article ×");
           expect(await code.innerText()).toContain("body × 1");
           expect(await code.innerText()).toContain('class="ig-post');
-          if (!preview) expect(await code.innerText()).toContain('name="robots"');
+          expect(await code.innerText()).toContain('name="robots"');
           await mode.selectOption("source");
           const raw = await code.textContent() ?? "";
           expect(raw).toContain("ig-post");
           expect(raw).not.toContain("autogtm-qa-");
-          if (!preview) expect(await page.locator("#hash").innerText()).toContain(createHash("sha256").update(raw).digest("hex"));
+          expect(raw).toBe(responses[3]);
+          expect(await page.locator("#hash").innerText()).toBe(createHash("sha256").update(raw).digest("hex"));
           await mode.selectOption("text");
           expect(await code.innerText()).toContain("Instagram");
           await choices.selectOption({ index: 0 });
           expect(await code.innerText()).toContain("Use fixture account");
+          await mode.selectOption("source");
+          expect(await code.textContent()).toBe(responses[0]);
+          expect(await page.locator("#hash").innerText()).toBe(createHash("sha256").update(responses[0]).digest("hex"));
           await mode.selectOption("preview");
           await frame.locator("h1").filter({ hasText: "Sign in to the lab" }).waitFor();
           expect(await frame.locator("h1").innerText()).toBe("Sign in to the lab");
@@ -985,12 +994,10 @@ module t {
       await browse(tab("Browser archive"));
       const archive = page.frameLocator('iframe[title="Browser archive"]');
       await archive.locator("h1").first().waitFor();
-      if (!preview) {
-        const control = archive.getByRole("combobox", { name: "Workspace" });
-        await control.selectOption("instagram");
-        await archive.getByRole("combobox", { name: "Inspect" }).selectOption("tags");
-        expect(await archive.locator("pre").innerText()).toContain("html × 1");
-      }
+      const control = archive.getByRole("combobox", { name: "Workspace" });
+      await control.selectOption("instagram");
+      await archive.getByRole("combobox", { name: "Inspect" }).selectOption("tags");
+      expect(await archive.locator("pre").innerText()).toContain("html × 1");
       await browse(tab("API contracts"));
       const search = page.getByRole("searchbox", { name: "Route or scenario" });
       for (const control of [select("Service"), select("Source"), select("Response"), search, select("Exchange")]) {

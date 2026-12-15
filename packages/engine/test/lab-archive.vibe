@@ -70,7 +70,9 @@ module impl {
       const workspaces = Object.fromEntries(included.map(id => [id, { label: scope.get(id)?.label, source: provenance(id), reference: sourceDetails(id) ?? graceDetails(id) }]));
       const data = { workspaces, pages: rows, media: Object.fromEntries(assets) };
       const encoded = gzipSync(JSON.stringify(data)).toString("base64");
-      return template.replace('id="payload"></script>', 'id="payload">' + encoded + "</script>");
+      const payload = /id="payload">[A-Za-z0-9+/=]*<\/script>/;
+      if (!payload.test(template)) throw new Error("Missing archive payload");
+      return template.replace(payload, 'id="payload">' + encoded + "</script>");
     }
     return { record, media, includeMedia, render };
   }
