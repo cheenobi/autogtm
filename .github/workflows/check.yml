@@ -26,6 +26,8 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile --prefer-offline
       - run: node emulators/shared.mjs --check
+      - name: Read the offline campaign plan immediately after installation
+        run: pnpm --silent qa:plan > /dev/null
       - run: pnpm exec playwright install chromium
       - run: sh emulators/provision.sh
       - run: pnpm qa:full

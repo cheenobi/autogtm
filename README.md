@@ -667,7 +667,7 @@ The [offline lab](prototype/lab.html) runs a disposable campaign with synthetic 
 
 ### Install the shared simulations
 
-[Vibestack Emulators](https://github.com/lalalune/vibestack-emulators) owns the website servers, layouts, assets, provider implementations, synthetic responses and worker doubles. AutoGTM supplies campaign policies, brand assets, client calls, test drivers and evidence. The [shared lock](emulators/shared.lock.json) fixes a single Git revision and two SHA-256 digests. On first install `pnpm install --frozen-lockfile` fetches the public source, verifies the download, generates the site models with AutoGTM’s installed tooling and checks the entire installed tree. It keeps the result under ignored `emulators/.shared/`. Keep that directory available on the test machine for offline use. A new machine needs network access during setup.
+[Vibestack Emulators](https://github.com/lalalune/vibestack-emulators) owns the website servers, layouts, assets, provider implementations, synthetic responses and worker doubles. AutoGTM supplies campaign policies, brand assets, client calls, test drivers and evidence. The [shared lock](emulators/shared.lock.json) fixes a single Git revision and two SHA-256 digests. On first install `pnpm install --frozen-lockfile` fetches the public source, verifies the download, generates the site models and checks the installed tree under ignored `emulators/.shared/`. The same installation generates AutoGTM’s campaign models so `pnpm qa:plan` works on a fresh checkout. Keep that directory available on the test machine for offline use. A new machine needs network access during setup.
 
 ```sh
 pnpm qa:sync --check

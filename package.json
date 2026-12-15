@@ -31,7 +31,7 @@
     "new": "spec new",
     "deploy": "pnpm cli deploy",
     "deploy:plan": "pnpm cli deploy --dry-run",
-    "postinstall": "node emulators/shared.mjs && vibestack link && pnpm --filter @autogtm/design-system build",
+    "postinstall": "node emulators/shared.mjs && vibestack link && spec gen && pnpm --filter @autogtm/design-system build",
     "test": "vitest run",
     "test:browser": "spec tasks test:browser",
     "test:deploy": "spec tasks test:deploy",
