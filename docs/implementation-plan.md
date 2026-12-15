@@ -61,6 +61,34 @@ including the measurement retry. Each duplicate submission was refused.
 These checks establish source matching. A person still needs to verify the
 conclusions. No messages, applications or enrichment requests were sent.
 
+**Testing AutoGTM's own audience.** A zero-budget pilot used the
+[AutoGTM repository](https://github.com/eliza-research/autogtm) as the product.
+The operator allowed public company reads in a simulation workspace.
+[AgentMail](https://www.agentmail.to/) had both “AI agents” and “API”
+in the retained page evidence. [Linkup](https://www.linkup.so/) had only
+“API” there, [Firecrawl](https://www.firecrawl.dev/) had only “AI agents”,
+and the first retained facts from [Browserbase](https://www.browserbase.com/)
+and [Kubermatic](https://www.kubermatic.com/) had neither. These are limits
+of one read and one search, so keep the other firms open for investigation.
+
+The [hold report](../README.md#explain-a-market-research-hold) identified
+a second gap. AgentMail's title matched the terms without supplying an
+exact employer name. A separate [About page](https://www.agentmail.to/about)
+read and a fresh shortlist review supplied the name. The brief worker
+returned four references. A second worker cited three while keeping the
+market assessment open for missing customer evidence. Both replay attempts
+were refused. Nothing established a buyer's interest or contact permission.
+No Apollo credits were used.
+
+**Deciding what to learn next.** Try `pnpm -s qa:pilot interviews` before
+[designing a problem study](../README.md#check-whether-a-market-has-a-recurring-problem).
+Both fictional panels set a minimum of two teams out of three before
+collection. Two recurring problems with workarounds qualified the first
+panel for a prototype test. The second stayed unresolved because an
+unclear observation could change the result. Withdrawal held the first
+panel. Keep the original evidence offline and obtain separate permission
+for each proposed contact.
+
 **Choosing the next read.** A separate video rehearsal used three original
 eight-second EffectCraft renders. After verifying each publication, the
 [monitoring plan](../README.md#plan-a-campaign-check) offered a metrics

@@ -4,7 +4,7 @@ module t {
   import { createRequire as __createRequire } from "node:module";
   import { pathToFileURL as __pathToFileURL } from "node:url";
   import { spawnSync } from "node:child_process";
-  import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+  import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
   import { fileURLToPath } from "node:url";
   import { tmpdir } from "node:os";
   import { join } from "node:path";
@@ -13,6 +13,8 @@ module t {
   import { expect, onTestFinished, test } from "vitest";
   import { agenda } from "../src/agenda.vibe";
   import { startBoardsEmulator } from "../src/boards-emulator.vibe";
+  import { problemStudy } from "../src/problem-study.vibe";
+  import { candidateInput, candidateReview } from "../src/candidate-review.vibe";
   import { day } from "../src/contacts.vibe";
   import { reserve } from "../src/dispatch.vibe";
   import { previewOpportunity, Workspace } from "../src/engine.vibe";
@@ -229,6 +231,7 @@ module t {
       expect(run("stage", milestone("lost"))).toMatchObject({ stage: "lost", ready: false });
     });
 
+    // spec/engine/index.md, "Hiring paths move from research to applied or introduced, interview, offer and accepted"
     test("preserves each qualification, requires receipts at the right milestone and cannot change the role", () => {
       const { run, support, today, milestone, tables, submit } = setup("job");
       support(job);
@@ -333,6 +336,297 @@ module t {
       expect(run("opportunity-history", { id })).toMatchObject([{ stage: "research" }, { stage: "introduced" }]);
       expect(tables.actions.list()).toEqual([]);
       expect(tables.permissions.list()).toEqual([]);
+    });
+
+    async function searchMandate(mode: "campaign" | "ashby" | "shared" = "shared") {
+      const folder = mkdtempSync(join(tmpdir(), "candidate-review-"));
+      onTestFinished(() => rmSync(folder, { recursive: true, force: true }));
+      const db = join(folder, "studio.sqlite"), file = join(folder, "private.json");
+      const cli = fileURLToPath(new URL("../src/main.vibe", __metaUrl));
+      const command = (...args: string[]) => spawnSync(process.execPath, ["--import", __vibeReg, cli, "--db", db,
+        "candidate-review", brief.id, ...args], { encoding: "utf8", env: { NODE_COMPILE_CACHE: join(folder, "modules") } });
+      const context = await boardFixtures(setup("recruit", db));
+      const { workspace, run, add, attest, observe, listing, product } = context;
+      if (mode === "campaign") {
+        const audiences = [{ id: "Professional", campaign: "pilot", audience: "Candidates", channels: ["email"],
+          hypothesis: "Test the documented route for one search.", successMetric: "outcome" }];
+        const input = { brief: { ...product.brief, audiences }, reason: "Verify candidate consent by campaign" };
+        const { preview } = S.decodeUnknownSync(S.Struct({ preview: S.String }))(run("brief-review", input));
+        run("brief-review", { ...input, preview, reviewer: "operator" });
+      }
+      add("other");
+      add("employer", "employer");
+      async function distinctDestinations() {
+        const jobUrl = "https://jobs.ashbyhq.com/example/one";
+        const job = { id: "one", title: listing.title, jobUrl, applyUrl: jobUrl + "/application", isListed: true };
+        await context.control.armFault({ path: "/posting-api/job-board/example", status: 200, body: { jobs: [job] } });
+        const scan = await jobWatch(workspace, brief.id, { op: "scan", id: "ashby", roles: ["Engineer"],
+          boards: [{ provider: "ashby", board: "example", employer: "Studio" }] });
+        if (scan.op !== "scan") throw new Error("Expected an Ashby scan");
+        return scan.employers[0].sources[0].openings[0];
+      }
+      const opening = mode === "ashby" ? await distinctDestinations() : (await observe([listing])).openings[0];
+      const selected = await jobWatch(workspace, brief.id, opening.select);
+      if (selected.op !== "select" || !selected.opportunity) throw new Error("Expected an opening");
+      const opportunityId = selected.opportunity.id;
+      const data = { ...selected.opportunity, contactId: "employer",
+        details: { ...motionExamples.recruit, ...selected.opportunity.details } };
+      const initial = evaluate(run("opportunity-preview", data)).review;
+      for (const source of initial.sources) if (!source.supported) attest(source);
+      expect(run("opportunity", data)).toMatchObject({ row: { ready: true, stage: "research" } });
+      const at = workspace.now(), expiresAt = at + day, campaign = "pilot";
+      function approveCandidate(id: string, basis = "consent", through = expiresAt) {
+        const input = { id, source: "https://team.example/directory", permission: "Verified this search.",
+          adultConfirmed: true, basis, scope: { channel: "email", campaign, expiresAt: through } };
+        const { preview } = S.decodeUnknownSync(S.Struct({ preview: S.String }))(run("contact-review", input));
+        run("contact-review", { ...input, preview, reviewer: "operator" });
+      }
+      const scope = { productId: brief.id, simulated: true, opportunityId, campaign };
+      const save = (input: object) => {
+        writeFileSync(file, JSON.stringify(input), { mode: 0o600 });
+        return "@" + file;
+      };
+      const request = (input?: object) => candidateReview(workspace, brief.id,
+        input === undefined ? undefined : candidateInput(save(input).slice(1)));
+      function approveRecord(input: object) {
+        const { preview } = S.decodeUnknownSync(S.Struct({ preview: S.String }))(request(input));
+        return { ...input, preview, reviewer: "owner" };
+      }
+      function recordEvent(input: object) {
+        return S.decodeUnknownSync(S.Struct({ previous: S.String }))(request(approveRecord(input))).previous;
+      }
+      return { ...context, db, approveCandidate, command, file, request, save, scope, at, approveRecord, recordEvent, data };
+    }
+
+    // spec/engine/index.md, "Track candidates independently under a watched mandate"
+    // spec/engine/index.md, "Keep professional research separate from permission"
+    test("records two candidates by private CLI without moving a shared employer search", { timeout: 90_000 }, async () => {
+      const { workspace, run, tables, approveCandidate, command, file, request, save, scope, at } = await searchMandate("campaign");
+      const sample = S.decodeUnknownSync(S.JsonObject)(JSON.parse(readFileSync(
+        new URL("../../../examples/motions/candidate-review.json", __metaUrl), "utf8")));
+      const consent = { ...sample, opportunityId: scope.opportunityId, occurredAt: at, expiresAt: at + 400 };
+      const guest = { ...scope, contactId: "guest" }, other = { ...scope, contactId: "other" };
+      const mandate = tables.opportunities.get(scope.opportunityId);
+      const output = (input?: object) => {
+        const result = input ? command(save(input)) : command();
+        expect(result.stderr).toBe("");
+        expect(result.status).toBe(0);
+        expect(result.stdout).not.toMatch(/guest|other|employer|@|d71e8add21c962d3/u);
+        return S.decodeUnknownSync(S.JsonObject)(JSON.parse(result.stdout));
+      };
+      function record(input: object) {
+        const before = workspace.store.verify();
+        const preview = output(input);
+        expect(preview).toMatchObject({ op: "preview", committed: false, permissionGranted: false });
+        expect(workspace.store.verify()).toEqual(before);
+        const result = output({ ...input, preview: preview.preview, reviewer: "owner" });
+        expect(result).toMatchObject({ op: "recorded", committed: true, permissionGranted: false });
+        return S.decodeUnknownSync(S.String)(result.previous);
+      }
+      expect(command(JSON.stringify(consent)).status).toBe(1);
+      expect(command(save(consent), "--out", file + ".copy").status).toBe(1);
+      expect(existsSync(file + ".copy")).toBe(false);
+      chmodSync(file, 0o644);
+      expect(command("@" + file).stderr).toContain("owner-only");
+      chmodSync(file, 0o600);
+      expect(command(save(consent)).status).toBe(1);
+      approveCandidate("guest");
+      approveCandidate("other");
+      expect(() => request({ ...consent, message: "private" })).toThrow();
+      expect(() => request({ ...consent, campaign: "another" })).toThrow();
+      expect(() => request({ ...consent, simulated: false })).toThrow();
+      expect(() => request({ ...consent, productId: "another" })).toThrow();
+      const audit = workspace.store.verify();
+      expect(command(save({ ...consent, preview: "0".repeat(64), reviewer: "owner" })).status).toBe(1);
+      expect(workspace.store.verify()).toEqual(audit);
+      const first = record(consent);
+      expect(() => request(consent)).toThrow();
+      expect(() => request({ ...consent, ...other })).toThrow(/new private proof/u);
+      expect(() => request({ ...consent, ...other, proof: first })).toThrow(/new private proof/u);
+      const second = record({ ...consent, ...other, proof: "a".repeat(64) });
+      const move = { ...guest, event: "introduced", previous: first, proof: "b".repeat(64), occurredAt: at };
+      expect(() => request({ ...move, previous: second })).toThrow();
+      expect(() => request({ ...move, event: "offer" })).toThrow();
+      const introduced = record(move);
+      const rejected = record({ ...move, ...other, previous: second, event: "rejected", proof: "c".repeat(64) });
+      expect(() => request({ ...move, ...other, previous: rejected, proof: "d".repeat(64) })).toThrow();
+      expect(output({ ...guest, op: "history" })).toMatchObject({ previous: introduced, status: "current",
+        receipts: [{ event: "consented" }, { event: "introduced" }] });
+      expect(output()).toMatchObject({ candidacies: 2, current: 1, closed: 1, stages: { introduced: 1, rejected: 1 } });
+      expect(tables.opportunities.list()).toEqual([mandate]);
+      expect(tables.actions.list()).toEqual([]);
+      expect(tables.permissions.list()).toHaveLength(2);
+      run("forget", { id: "other" });
+      expect(request()).toMatchObject({ candidacies: 1, current: 1, closed: 0 });
+      expect(() => request({ ...other, op: "history" })).toThrow();
+      for (const used of [second, rejected, "c".repeat(64)]) {
+        expect(() => request({ ...move, event: "interview", previous: introduced, proof: used })).toThrow(/new private proof/u);
+      }
+      run("forget", { id: "employer" });
+      expect(request()).toMatchObject({ candidacies: 0 });
+      expect(() => request({ ...guest, op: "history" })).toThrow();
+    });
+
+    // spec/engine/index.md, "Track candidates independently under a watched mandate"
+    // spec/engine/index.md, "A hiring step needs current watch evidence and never authorizes outreach"
+    test("holds stale, expired and paused consent and refuses a changed posting even after renewal", async () => {
+      const { run, request, approveCandidate, scope, at, observe, listing,
+        approveRecord: approve, recordEvent: record } = await searchMandate();
+      const pair = { ...scope, contactId: "guest" };
+      const consent = { ...pair, event: "consented", proof: "1".repeat(64), occurredAt: at, expiresAt: at + 100 };
+      approveCandidate("guest", "business");
+      expect(() => request(consent)).toThrow();
+      approveCandidate("guest", "consent", at + 400);
+      expect(() => request({ ...consent, expiresAt: at + 401 })).toThrow();
+      expect(() => request({ ...consent, occurredAt: at + 1 })).toThrow();
+      const pending = approve(consent);
+      expect(() => request({ ...pending, reviewer: undefined })).toThrow();
+      expect(() => request({ ...pending, proof: "2".repeat(64) })).toThrow();
+      run("pause", { reason: "Check access" });
+      expect(() => request(pending)).toThrow();
+      run("resume", { reason: "Reviewed" });
+      expect(() => request(pending)).toThrow();
+      const previous = record(consent);
+      const move = { ...pair, event: "introduced", previous, proof: "2".repeat(64), occurredAt: at };
+      const stale = approve(move);
+      run("advance", { milliseconds: 100 });
+      expect(() => request(stale)).toThrow();
+      expect(request()).toMatchObject({ renew: 1 });
+      const renewal = record({ ...consent, previous, occurredAt: at + 100, proof: "3".repeat(64), expiresAt: at + 400 });
+      expect(() => request({ ...move, previous: renewal })).toThrow();
+      const introduced = record({ ...move, occurredAt: at + 100, previous: renewal });
+      run("advance", { milliseconds: 10 });
+      approveCandidate("guest", "consent", at + 400);
+      expect(request()).toMatchObject({ renew: 1 });
+      const fresh = { ...consent, previous: introduced, occurredAt: at + 109, proof: "4".repeat(64), expiresAt: at + 400 };
+      expect(() => request(fresh)).toThrow(/predates/u);
+      const again = record({ ...fresh, occurredAt: at + 110 });
+      expect(request()).toMatchObject({ stages: { introduced: 1 }, current: 1 });
+      const interview = { ...pair, event: "interview", occurredAt: at + 110, previous: again, proof: "5".repeat(64) };
+      const approval = approve(interview);
+      await observe([{ ...listing, content: "Write new documentation." }]);
+      expect(request()).toMatchObject({ held: 1 });
+      expect(() => request(approval)).toThrow();
+      expect(() => request(interview)).toThrow();
+    });
+
+    // spec/engine/index.md, "Track candidates independently under a watched mandate"
+    // spec/engine/index.md, "A workspace lockdown overrides every product and agent"
+    test("a stop, revocation, expiry or personal withdrawal cannot advance or close a colleague's search", async () => {
+      const { run, tables, add, request, approveCandidate, scope, at, approveRecord, recordEvent } = await searchMandate();
+      function consent(contactId: string, proof: string, through = at + 100) {
+        approveCandidate(contactId, "consent", through);
+        const previous = recordEvent({ ...scope, contactId, event: "consented", proof: proof.repeat(64),
+          occurredAt: at, expiresAt: through });
+        return { ...scope, contactId, previous, occurredAt: at };
+      }
+      const guest = consent("guest", "1");
+      const other = consent("other", "2");
+      add("cancelled");
+      add("delayed");
+      add("revoked");
+      const cancelled = consent("cancelled", "3");
+      const delayed = consent("delayed", "4", at + 1);
+      const revoked = consent("revoked", "5");
+      const proposal = { ...guest, event: "introduced", proof: "6".repeat(64) };
+      const approval = approveRecord(proposal);
+      run("lockdown", { reason: "Review controls", reviewer: "owner" });
+      expect(request()).toMatchObject({ held: 5, current: 0 });
+      expect(() => request(approval)).toThrow();
+      run("unlock", { reason: "Reviewed", reviewer: "owner" });
+      expect(() => request(approval)).toThrow();
+      const withdrawn = recordEvent({ ...cancelled, event: "withdrawn", proof: "7".repeat(64) });
+      expect(() => request({ ...proposal, ...cancelled, previous: withdrawn })).toThrow();
+      approveCandidate("revoked", "business");
+      expect(() => request({ ...proposal, ...revoked })).toThrow();
+      run("stop", { contactId: "guest", reason: "Opted out" });
+      expect(() => request(proposal)).toThrow();
+      run("advance", { milliseconds: 1 });
+      expect(() => request({ ...proposal, ...delayed })).toThrow();
+      let previous = other.previous;
+      for (const [index, event] of ["introduced", "interview", "offer", "accepted"].entries()) {
+        previous = recordEvent({ ...other, event, previous, occurredAt: at + 1, proof: (index + 10).toString(16).repeat(64) });
+      }
+      expect(request()).toMatchObject({ held: 3, closed: 2, current: 0, stages: { accepted: 1, withdrawn: 1, consented: 3 } });
+      const close = { ...guest, event: "withdrawn", proof: "8".repeat(64), occurredAt: at + 1 };
+      const held = approveRecord(close);
+      run("lockdown", { reason: "Review controls", reviewer: "owner" });
+      expect(() => request(held)).toThrow();
+      run("unlock", { reason: "Reviewed", reviewer: "owner" });
+      expect(() => request(held)).toThrow();
+      expect(() => request({ ...close, previous: delayed.previous })).toThrow();
+      expect(() => request({ ...close, event: "rejected" })).toThrow();
+      expect(() => request({ ...close, campaign: "replaced" })).toThrow();
+      const receipt = recordEvent(close);
+      expect(() => request({ ...close, previous: receipt, proof: "f".repeat(64) })).toThrow();
+      expect(() => request({ ...proposal, ...guest, previous: receipt })).toThrow();
+      recordEvent({ ...close, ...delayed, proof: "9".repeat(64) });
+      recordEvent({ ...close, ...revoked, proof: "f".repeat(64) });
+      expect(request()).toMatchObject({ held: 0, closed: 5, current: 0, stages: { accepted: 1, withdrawn: 4 } });
+      expect(tables.opportunities.get(scope.opportunityId).stage).toBe("research");
+      expect(tables.actions.list()).toEqual([]);
+      expect(tables.results.list()).toEqual([]);
+    });
+
+    // spec/engine/index.md, "Track candidates independently under a watched mandate"
+    // spec/engine/index.md, "Test a problem hypothesis with independent teams"
+    test("keeps first-party research and recruiting receipts unique across products and after withdrawal", async () => {
+      const { db, run, request, approveCandidate, scope, at, recordEvent, workspace } = await searchMandate();
+      const productId = "field-study";
+      workspace.create({ brief: { ...brief, id: productId } });
+      const study = { productId, protocol: "1".repeat(64), simulated: true };
+      const invoke = (input: object) => problemStudy(db, true, productId, { ...study, ...input });
+      const review = (input: object) => {
+        const { preview } = S.decodeUnknownSync(S.Struct({ preview: S.String }))(invoke(input));
+        return invoke({ ...input, preview, reviewer: "owner" });
+      };
+      const team = "2".repeat(64);
+      review({ op: "plan", independentTeams: true, researchAuthorized: true, days: 1,
+        groups: [{ teams: [team], minimum: 1, definition: "3".repeat(64) }] });
+      approveCandidate("guest");
+      const consent = { ...scope, contactId: "guest", event: "consented", proof: "4".repeat(64),
+        occurredAt: at, expiresAt: at + 500 };
+      const previous = recordEvent(consent);
+      run("advance", { milliseconds: 1 });
+      const observation = { op: "answer", team, proof: "5".repeat(64), firstParty: true, deidentified: true,
+        researchAuthorized: true, result: "one-off", observedAt: at + 1 };
+      for (const proof of [previous, consent.proof]) expect(() => invoke({ ...observation, proof })).toThrow("held");
+      review(observation);
+      review({ op: "withdraw", team });
+      const event = { ...scope, contactId: "guest", event: "introduced", occurredAt: at + 1, proof: observation.proof, previous };
+      expect(() => request(event)).toThrow(/new private proof/u);
+      recordEvent({ ...event, proof: "6".repeat(64) });
+      expect(request()).toMatchObject({ stages: { introduced: 1 } });
+    });
+
+    // spec/engine/index.md, "Track candidates independently under a watched mandate"
+    // spec/engine/index.md, "Honor employer-site suppression on Apollo outreach"
+    test("checks consent against current authority and a separate application route while ignoring unrelated reviews", async () => {
+      const { run, request, approveCandidate, scope, at, approveRecord, recordEvent, workspace, data } = await searchMandate("ashby");
+      const { role } = data.details;
+      expect(role.applyUrl).toBe(role.url + "/application");
+      const consent = { ...scope, contactId: "guest", event: "consented", proof: "9".repeat(64),
+        occurredAt: at, expiresAt: at + 500 };
+      run("advance", { milliseconds: 10 });
+      approveCandidate("guest");
+      expect(() => request(consent)).toThrow(/predates/u);
+      run("advance", { milliseconds: 10 });
+      expect(run("opportunity", data)).toMatchObject({ row: { ready: true } });
+      expect(() => request({ ...consent, occurredAt: at + 19 })).toThrow(/predates/u);
+      const pending = approveRecord({ ...consent, occurredAt: at + 20 });
+      workspace.create({ brief: { ...brief, id: "unrelated" } });
+      approveCandidate("other");
+      recordEvent({ ...consent, contactId: "other", occurredAt: at + 20, proof: "8".repeat(64) });
+      const { previous } = S.decodeUnknownSync(S.Struct({ previous: S.String }))(request(pending));
+      run("contact", { id: "site", role: "employer", company: "Studio", name: "Application desk", segment: "Professional",
+        timeZone: "UTC", minor: false, banned: false, basis: "research", sources: [role.url], profiles: { website: role.applyUrl },
+        fit: { audience: true, market: true, stage: true, size: true } });
+      const intro = { ...scope, contactId: "guest", event: "introduced", proof: "7".repeat(64), previous, occurredAt: at + 20 };
+      const reviewed = approveRecord(intro);
+      run("stop", { contactId: "site", reason: "Application site stopped" });
+      expect(request()).toMatchObject({ held: 2, current: 0 });
+      expect(() => request(reviewed)).toThrow(/stops/u);
+      expect(() => request(intro)).toThrow(/stops/u);
     });
 
     async function hiringBoard(motion: "job" | "recruit") {

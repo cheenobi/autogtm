@@ -176,6 +176,7 @@ module t {
     });
 
     // spec/engine/index.md, "Story: Qualify a deal"
+    // spec/engine/index.md, "A target adapter defines what counts as a win"
     test("requires verified target evidence, a matching campaign and sequential dated receipts", () => {
       const { run, observedOn, tables } = setup({ brief: network });
       run("account", account);

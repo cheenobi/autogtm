@@ -133,6 +133,8 @@ Run these from the repository root after generating the engine and installing th
 | --- | --- |
 | `pnpm -s qa:pilot onboarding` | Compare all five public offers through the local MCP server and CLI. Check that private inputs and unrelated tools are refused and that previewing a launch creates no ledger. |
 | `pnpm -s qa:pilot buyers` | Import two verified matches through the Apollo emulator. Compare a personal opt-out with an employer stop. Check that an unrelated firm still appears in the queue. |
+| `pnpm -s qa:pilot candidates` | Follow two consenting candidates under one watched mandate. Verify one acceptance and one withdrawal, block reused evidence and check that no messages were sent. |
+| `pnpm -s qa:pilot interviews` | Compare two panels with the same threshold. Check the inconclusive answer, the rejected duplicate proof and the hold after withdrawal. |
 | `pnpm -s qa:pilot placements` | Compare two simulated YouTube placements. Inspect the unassigned visits, the change in net sales after a full refund and the refusal of stale evidence. |
 
 ### Follow one opportunity to completion
@@ -487,6 +489,69 @@ To resume across sessions, run `pnpm -s gtm market-run field-notes @examples/lau
 - For the reserved rehearsal site, use the `research` command below. For public pages, inspect `next.cycle.input` and pass it to `cycle PRODUCT -` to preview the exact reads. Only after approval, repeat that plan with the returned `preview` and your `reviewer` ID. These requests are real even in simulation.
 - Resume the run. A temporary HTTP failure can produce a new `cycle` preview. Check the cause and provider retry instructions before approving another read. Exclusions and stale observations on the selected host can withdraw a suggestion even when a page URL is withheld. Review each company’s direct evidence, then add your `reviewer` ID to `next.save.input` and pass it to `market-run PRODUCT -`. Changed captures need a new review. Use a saved `shortlist[].apolloSearch` with `apollo-search` separately. The run spends no match credits and grants no outreach permission.
 
+### Explain a market research hold
+
+Pass the exact `next.resume.input` from a market run to
+`pnpm -s gtm market-gaps PRODUCT @resume.json` in an owner-only file or
+use `-` for stdin. Read positions against the original company order. The
+check never contacts providers, opens the browser or approves a shortlist.
+
+- `check-fit` lists missing name and market checks and the one-based
+  positions of missing terms. Evidence from a different page cannot fill
+  those gaps on the selected page.
+- `repair-browser` means Chromium failed locally. Check that the user running
+  AutoGTM can launch the installed Playwright browser. Supply the rehearsal
+  document again or review a new public-read cycle. For `check-redirect`, inspect
+  the destination separately. Keep the old address out of direct evidence.
+- `check-identity` can identify a missing employer name even before saving.
+  A marketing title containing a brand can match the audience while the
+  employer check still needs an exact name or About heading. Check a
+  supported page on the same host, then review the changed shortlist.
+- `verify-employer` directs you to `employer-evidence`. Its saved shortlist
+  positions may differ from the original order. Use only the current
+  binding from that command. Honor `withheld` immediately.
+
+### Check whether a market has a recurring problem
+
+A company description can identify a possible audience. To test the actual
+problem, agree on a question, a recent time period and what would count as
+a workaround before interviewing anyone. Ask “Walk me through the last time
+this happened. What did you do next? How many times did this happen last
+month?” Include teams that never had the problem. Record only authorized,
+deidentified observations. See the [GOV.UK interview guide](https://www.gov.uk/service-manual/user-research/using-in-depth-interviews)
+and [research analysis guide](https://www.gov.uk/service-manual/user-research/analyse-a-research-session).
+
+1. Start with a copy of [the fictional panel](examples/launch/problem-study.json)
+   in an owner-only file. Use a unique SHA-256 digest of your protocol, one
+   per group definition, and opaque random 32-byte team codes in lowercase
+   hex. Keep the mapping, interview notes and dated receipts outside AutoGTM.
+   Use each team once per protocol. Set `audienceId` in each group if the
+   brief defines audiences. Choose the panel and minimum count in advance.
+2. Run `pnpm -s gtm problem-study PRODUCT @private.json`. Review the exact
+   plan, add the returned `preview` and a `reviewer` label such as
+   `research-owner` to the same input and repeat. Use this review process for
+   every write on the same UTC day. The ledger, mode, product and protocol
+   must stay the same. Preview again after a pause or lockdown. Never reuse
+   receipts from a recruiting history as interview evidence.
+3. Use `op: "answer"` with `productId`, `simulated`, `protocol`, the registered
+   `team`, the distinct `proof` digest of the deidentified observation, and
+   `observedAt` in Unix milliseconds. Set `firstParty`, `deidentified` and
+   `researchAuthorized` to true only when verified. Use one `result` from
+   `no-example`, `one-off`, `recurring`, `recurring-workaround` or `unclear`.
+   Both the interview and coding must follow registration and fall within
+   the declared window. In rehearsal, advance the simulated clock first.
+4. Request `op: "report"` with just the product, simulation flag and protocol.
+   Read group positions against the original plan. Only recurring problems
+   with actual workarounds count. A complete group at the threshold warrants
+   a prototype test. A new group of returning teams is a follow-up, so keep
+   its results separate. These self-reports establish neither purchase intent
+   nor permission to contact people.
+5. To stop using a team's evidence, review `op: "withdraw"` with the same
+   scope and `team`. This permanently holds the group and hides its totals.
+   Handle any original records separately under your research agreement.
+
+### Rehearse a first-party match
+
 In the launch rehearsal, inspect a company page and match it to the audience. A live shortlist needs a public page. A document pasted into the rehearsal suffices for this example.
 
 ```sh
@@ -716,6 +781,54 @@ Check `previousRevision`, `previousStatus`, `proposedRevision` and `status`. Ins
 Use `opportunity PRODUCT @private.json` to save deliberately. It rechecks evidence and records a revision even for incomplete research. Confirm the contact and campaign first. A save changes the revision for linked drafts. `affectedApprovals` counts outstanding approvals on the current revision that would need fresh review. Supply `opportunityId` in direct drafts for job, recruiting, GPU and investor motions. Approval and release check the current qualification. Use `opportunities` for current readiness and `opportunity-history` for earlier revisions.
 
 For `stage-source`, supply `id, stage, evidence, source:{url,observedOn}`. Include cents for a monetary close. Verify its exact returned claim against the milestone record before attesting. Use `stage` with the same inputs to advance. The bundled unlinked fixtures can walk the stages offline. Live transitions require their own evidence. People decide applications, hiring, binding proposals, investment and receipt of funds.
+
+### Track several candidates for one recruiting mandate
+
+1. Select the watched opening and qualify the employer mandate with
+   `opportunity-preview`, dated evidence and `opportunity` as above.
+   Keep that one opportunity in research, unassigned or linked to the
+   employer or recruiter. Leave individual introductions off the mandate.
+2. For each adult `candidate`, confirm permission with `contact-review`.
+   Use `basis` of `consent` and set `scope.channel`, `scope.campaign` and
+   `scope.expiresAt`. Check the candidate's segment against the campaign.
+   Separately verify the person's consent to this specific opening.
+3. Adapt the [fictional consent](examples/motions/candidate-review.json)
+   in an owner-only file (`chmod 600`). Use the actual IDs, campaign,
+   mode, UTC milliseconds and lowercase SHA-256 digest of the private
+   receipt. Keep the original offline. Consent cannot last beyond the
+   reviewed permission. Run the first command, check the event and dates,
+   then add the exact returned `preview` and your lowercase `reviewer`
+   alias and repeat it. Repeat the preview after a mandate, permission
+   or product change, freeze or lockdown.
+
+```sh
+pnpm -s gtm candidate-review PRODUCT @private.json
+pnpm -s gtm candidate-review PRODUCT
+```
+
+The second command counts each candidate and opening pair once. To recover
+a pair's latest `previous` digest and dates, submit only its `productId`,
+`simulated`, `opportunityId`, `contactId`, `campaign` and `"op":"history"`.
+For each actual event, keep those five scope fields, remove `op` and supply
+`previous`, `event`, `occurredAt` and a new `proof`. Review and confirm
+each event separately. The actual event time, including for consent, must
+be at or after the current mandate qualification, permission review and
+previous recording. An issued receipt cannot serve as new proof.
+Record `introduced`, `interview`, `offer` and
+`accepted` in order. A `rejected` or `withdrawn` receipt ends only that
+candidacy. Use `stop` immediately for a contact opt-out. If a candidate
+withdraws from a held opening, the operator can still record `withdrawn`
+on the last receipt, even after consent expires. This only closes that one
+history. The workspace and product must be active. Obtain a fresh preview
+on a new UTC day and never reuse an interview proof.
+
+For `held`, recheck the current board, mandate, campaign, contact and
+permission. For `renew`, verify fresh opening-specific consent and use
+`consented` with `previous` and a new `expiresAt` to retain the stage.
+This log never submits, sends, grants permission or changes the mandate.
+Forgetting the candidate erases that person's receipts. Forgetting the
+linked employer contact erases the associated histories. Used evidence
+digests remain blocked.
 
 ### Press, newswires and ad placements
 
@@ -1065,6 +1178,30 @@ call, posting or budget change follows. A lead on one channel warrants a
 controlled follow-up. Changing the channel, format and opening together
 cannot isolate the effect of a hook.
 
+### Check where video measurements came from
+
+Run `pnpm -s gtm video-evidence PRODUCT @compare.json` with the same
+private selection as `video-compare`. Use an owner-only file up to 16 KiB
+and an existing ledger. The audit makes no provider requests and refuses
+`--out`. Position 1 is the baseline. The variants follow in input order.
+
+`publication` tells you how the post was confirmed. `source` tells you
+who supplied the latest reading for that metric. For example, a provider
+can confirm both uploads while a creator export supplies one completion
+count and a manual entry supplies the other. The comparison can show a
+lead while this audit returns `hold` and `mixed-sources`.
+
+Use `ready` to identify a consistent set of provider reads, reviewed
+creator exports or reviewed ad statements. Synthetic sources are labeled
+`rehearsal`, `rehearsal-creator-export` or `rehearsal-ad-statement`.
+The observation and its review must both be present by the snapshot
+time. Manual entries, missing counts, older readings without
+origin records, restricted posts and comparison holds require review.
+Check each row's `issues` and collect a matching set through
+`social-metrics`, `video-insights` or `ad-results` as appropriate.
+Copying a receipt into `measure` leaves the reading manual. This audit
+does not select a winner or authorize another release.
+
 ### Plan a campaign check
 
 Run `pnpm -s gtm social-plan PRODUCT` on an existing ledger. Pick a campaign
@@ -1305,6 +1442,16 @@ Run `outcomes PRODUCT` with `{"period":"week"}` or `{"period":"month"}` to inspe
 
 For public campaigns, an optional `subject` is a stable product-specific keyed SHA-256 digest of a random first-party customer ID. Use a separate key for each product. Never use an email, profile, personal device identifier or proof as the customer ID. A signup and later sale by one subject count once. With no subject, the engine counts one converting publication and reports it separately. `costPerIdentifiedCustomerCents` stays unknown when that fallback contributes to paid results. Gross authorization limits remain in the budget controls until spend is observed. Lifetime costs use measured totals only and stay out of calendar rows. A manually recorded proof consisting solely of a SHA-256 digest is reserved across products. Plain-language notes cannot establish uniqueness. See [import and reporting semantics](resources/outcomes.json).
 
+### Review paid signups that led to an email sale
+
+For a product or GPU sales campaign, compare selected orders with `pnpm -s gtm assisted-sales PRODUCT @private.json`. For example, a buyer signs up after a LinkedIn placement, requests a quote and purchases after receiving a tracked email. Keep the sale on the email. The ad statement establishes delivery in aggregate. Only the customer's permission and independent first-party evidence support joining the records for review.
+
+1. Review the placement in `ad-results` through signup, including impressions. In `outcomes`, verify the signup on that ad with a separate `subject`, the later billing sale on the confirmed email and any refunds against the original sale.
+2. Adapt [the fictional review](examples/launch/assisted-sales.json) in an owner-only file (`chmod 600`, at most 32 KiB). Use the same product and campaign, a short reviewer alias and 1–25 links. Set `simulated` to match the ledger, true for a rehearsal or false for a live ledger. Copy `signupRef`, `subject` and `saleRef` from the original event inputs and `sourceId` from the email's `analytics` issuance receipt (`id`). Keep the tracking token and all personal details out of this file.
+3. Verify that this is the same customer and that the customer explicitly permitted this linkage at signup and still permits it. Never use evidence from interviews or candidacies to make this link. Supply separate SHA-256 digests of the consent record and the first-party match as `consentProof` and `linkProof`. Use Unix milliseconds for the grant, expiry and review after purchase. All six digests must be distinct across the file. Select one order per customer.
+
+The owner attests the identity match and consent. Recheck the private evidence on every run. The snapshot shows selected USD amounts by paid channel and objective. It deducts refunds recorded in the ledger. A fully refunded order contributes zero paying customers. An unresolved recorded refund, missing review, expired or revoked measurement, suppression or conflicting link blocks the whole batch. The report stores no link, grants no permission and leaves acquisition and budget decisions unchanged. These sales already appear in billing. Never add the amounts across reports or infer how many sales the ad caused.
+
 ### Check retention and repeat purchases
 
 Run `retention PRODUCT` to see which reviewed first-party signups have matured. Try [an example query](examples/launch/retention.json) or pass `{"campaign":"launch","period":"week","window":30}`. The day 30 window opens exactly 30 elapsed days after each signup and lasts 24 hours. Day 7 and day 90 use the same convention. Select the earliest eligible signup across the product before filtering by campaign. Keep public subjects separate from consented recipients.
@@ -1366,7 +1513,7 @@ pnpm qa:full
 | `pnpm qa:plan` | Prints the verified emulator source, shared website paths, assignment graph, outputs, metrics, limits, routes and evidence grades as JSON. Supply one launch JSON path to inspect a different plan. |
 | `pnpm qa:workers` | Runs the real task queue and report validation with local Codex and Claude command fixtures. It checks argument formats, input, citations, result files, stdout, invalid reports and unsupported claims. It sends no campaign actions. |
 | `pnpm --silent qa:examples > api.json` | Exports the verified shared revision and synthetic request and response values in network isolation after checking every stored contract. |
-| `pnpm qa:pilot onboarding`, `buyers` or `placements` | [Rehearse five offer previews, employer stops and video attribution](#rehearse-a-campaign-decision) with the engine CLI. |
+| `pnpm qa:pilot onboarding`, `buyers`, `candidates`, `interviews` or `placements` | [Rehearse five offer previews, employer stops, candidate histories, interviews and video attribution](#rehearse-a-campaign-decision) with the engine CLI. |
 | `pnpm qa:social` | Replays pinned public counters through the Mastodon and Bluesky clients and checks account binding in their local simulators. |
 | `pnpm qa:contracts` | Compares the real clients' loopback HTTP traffic with the pinned examples in `emulators/.shared/emulators/gtm/fixtures/traffic.json`. No provider key or access token is needed. |
 

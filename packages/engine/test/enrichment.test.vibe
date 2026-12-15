@@ -19,7 +19,7 @@ module t {
   import { shortlistContacts } from "../src/shortlist-contacts.vibe";
   import { planLaunch } from "../src/strategy.vibe";
   import { marketMap } from "../src/market-map.vibe";
-  import { employerEvidence, marketRun, marketSources, matchShortlist } from "../src/market-run.vibe";
+  import { employerEvidence, marketGaps, marketRun, marketSources, matchShortlist } from "../src/market-run.vibe";
   import { roster } from "../src/roster.vibe";
   import { day, isSuppressed } from "../src/contacts.vibe";
   import { recordTransition, reserve } from "../src/dispatch.vibe";
@@ -404,10 +404,13 @@ module t {
     // spec/engine/index.md, "Save reviewed Apollo matches as research contacts"
     // spec/engine/index.md, "Select imported buyers for one reviewed shortlist employer"
     // spec/engine/index.md, "Resume a reviewed pilot from its offer through campaign preparation"
+    // spec/engine/index.md, "Explain missing evidence in a market run"
     test("reviews the same company before a match and uses only the saved identity fact for import", { timeout: 120_000 }, async () => {
       const { w, api, control, select, run, company, resume, inspect, save, db, folder } = await employerSetup();
+      const gaps = () => marketGaps(db, true, product, resume).rows;
       expect(() => inspect()).toThrow(/save a shortlist/u);
       await w.research(product, { ...page, url: company.url });
+      expect(gaps()).toMatchObject([{ step: "check-identity", identity: "needs-page" }]);
       expect((await save()).shortlist).toHaveLength(1);
       expect(inspect()).toMatchObject({ ready: 0, rows: [{ status: "needs-page" }] });
       expect(JSON.stringify(inspect())).not.toContain(company.url);
@@ -415,9 +418,11 @@ module t {
       expect(inspect()).toMatchObject({ rows: [{ status: "withdrawn" }] });
       await save();
       expect(inspect()).toMatchObject({ rows: [{ status: "needs-name" }] });
+      expect(gaps()).toMatchObject([{ step: "check-identity", identity: "needs-name" }]);
       await w.research(product, { ...page, html: '<link rel="canonical" href="https://other.example/">' + page.html });
       await save();
       expect(inspect()).toMatchObject({ rows: [{ status: "unverified" }] });
+      expect(gaps()).toMatchObject([{ step: "check-identity", identity: "unverified" }]);
       const [observation] = await w.research(product, page);
       expect(inspect()).toMatchObject({ rows: [{ status: "withdrawn" }] });
       const saved = await save();

@@ -14,7 +14,7 @@ module impl {
   import { conversations } from "./conversations.vibe";
   import { dashboard, demo } from "./demo.vibe";
   import { editVideo, makeVideo, renderVideo } from "./effectcraft.vibe";
-  import { previewOpportunity, Workspace } from "./engine.vibe";
+  import { previewOpportunity, reviewedChange, Workspace } from "./engine.vibe";
   import { parse, requireThat } from "./ledger.vibe";
   import { playsFor } from "./plays.vibe";
   import { evaluatePolicy, policyExamples } from "./policy.vibe";
@@ -68,9 +68,11 @@ module impl {
     "  shortlist-match PRODUCT @private.json    match one approved selection on a reviewed employer",
     "  shortlist-contacts PRODUCT @private.json    inspect exact imported buyers for one reviewed employer",
     "  buyer-queue PRODUCT @private.json    resume private reviews across shortlisted employers",
+    "  market-gaps PRODUCT @private.json | -    explain missing evidence by selection position",
     "  employer-evidence PRODUCT @private.json | -    check a saved shortlist before enrichment",
     "  event-watch field-notes @examples/launch/event-watch.json   Review a saved calendar in simulation",
     "  growth PRODUCT [JSON] [--out report.html]   inspect or save aggregate checkpoints",
+    "  problem-study PRODUCT @private.json   review a planned first-party problem study",
     "  inquiry PRODUCT [@private.json]   first-party response queue or one owner review",
     "  coverage PRODUCT [@review.json]   distinguish original stories, syndication, paid and owned coverage",
     "  organization-routes PRODUCT @examples/launch/organization-routes.json",
@@ -90,11 +92,13 @@ module impl {
     "  release-plan PRODUCT @examples/video/release.json   track-posts PRODUCT JSON",
     "  cut-setup PRODUCT @review.json --out new-plan.json   pair approved videos with reviewed posts",
     "  video-compare PRODUCT @private.json   Compare matched, measured cuts and explain holds",
+    "  video-evidence PRODUCT @private.json   Audit the source of each cut's latest measurement",
     "  cut-plan PRODUCT @private.json   draft different reviewed videos for two to five channels",
     '  portfolio [{"products":["field-notes"]}] [--out workspace.html]',
     "  campaign-links PRODUCT @private.json   Plan public links and inspect one private GA4 session export",
     "  landing-review PRODUCT @private.json   Compare first-party inquiry and outcome sessions by placement",
     "  placement-review PRODUCT @private.json   Review exclusive links beside recorded video outcomes",
+    "  assisted-sales PRODUCT @private.json   Compare reviewed paid signups with later email sales",
     "  funnel PRODUCT @private.json   Inspect ordered, consented first-party steps without saving",
     "  agenda PRODUCT   outcomes PRODUCT   job-watch PRODUCT @examples/motions/watch.json   experiment PRODUCT   review-handoff PRODUCT JSON",
     "  signal-watch PRODUCT @examples/launch/signal-watch.json",
@@ -103,6 +107,7 @@ module impl {
     "  assistant-offer   assistant-offers   assistant-withdraw   plan   replan   brief-review   brief-history   research   research-history   research-review   visibility   claim   report   work   attest   campaign-preview   campaign-draft   distribution",
     "  social-plan PRODUCT [@selection.json]   Prepare separate post metric and comment checks",
     "  social-triage PRODUCT [@file]    search-performance PRODUCT [JSON]",
+    "  candidate-review PRODUCT [@private.json]   Check recruiting stages or review one private candidate receipt",
     "  contact-review PRODUCT @review.json   Review employer, fit, audience or permission separately",
     "  suppression-import PRODUCT @private.json    Preview prior opt-outs across this workspace. Use the same private file for approval.",
     "  inbox-import PRODUCT [@private.json]   List manual conversations or review a private export. Use mail-poll for Gmail.",
@@ -185,20 +190,26 @@ module impl {
   }
 
   // spec/engine/index.md, "Compare an explicit set of measured video cuts"
-  async function compareCuts(first:string|undefined, second:string|undefined, db:string|undefined, out:string|undefined, live:boolean) {
+  // spec/engine/index.md, "Audit the origin of each video measurement"
+  async function compareCuts(command:"video-compare"|"video-evidence", first:string|undefined, second:string|undefined,
+    db:string|undefined, out:string|undefined, live:boolean) {
     const path = db ?? (live ? ".autogtm/live.sqlite" : ".autogtm/simulation.sqlite");
     requireThat(existsSync(path) && out === undefined && second !== undefined && second.startsWith("@") && second.length > 1,
-      "Use video-compare PRODUCT @private.json with an existing workspace and no --out");
+      "Use " + command + " PRODUCT @private.json with an existing workspace and no --out");
     const productId = parse(id,first);
     const { withSnapshot } = await import("./engine.vibe");
     const { privateJson } = await import("./private-input.vibe");
     const { videoCompare } = await import("./video-compare.vibe");
     const input = privateJson(second.slice(1),16384,"Use an owner-only UTF-8 video selection of at most 16 KiB");
+    if (command === "video-evidence") {
+      const { videoEvidence } = await import("./video-evidence.vibe");
+      return withSnapshot(path,!live,productId,(tables,at,store) => videoEvidence(tables,at,store,productId,input));
+    }
     return withSnapshot(path,!live,productId,(tables,at) => videoCompare(tables,at,productId,input));
   }
 
   // spec/engine/index.md, "Story: Measure acquisition"
-  async function inspectAcquisition(command: "campaign-links" | "landing-review" | "placement-review" | "funnel",
+  async function inspectAcquisition(command: "campaign-links" | "landing-review" | "placement-review" | "assisted-sales" | "funnel",
     first: string | undefined, second: string | undefined, db: string | undefined, out: string | undefined, live: boolean) {
     const path = db ?? (live ? ".autogtm/live.sqlite" : ".autogtm/simulation.sqlite");
     requireThat(existsSync(path) && out === undefined && second !== undefined && second.startsWith("@") && second.length > 1,
@@ -221,6 +232,11 @@ module impl {
       const { placementReview } = await import("./placement-review.vibe");
       const input = privateJson(file, 32768, "Use an owner-only UTF-8 placement file of at most 32 KiB");
       return withSnapshot(path, !live, productId, (tables, at, store) => placementReview(tables, at, store, productId, input));
+    }
+    if (command === "assisted-sales") {
+      const { assistedSales } = await import("./assisted-sales.vibe");
+      const input = privateJson(file, 32768, "Use an owner-only UTF-8 sales review of at most 32 KiB");
+      return withSnapshot(path, !live, productId, (tables, at, store) => assistedSales(tables, at, store, productId, input));
     }
     const { funnel } = await import("./funnel.vibe");
     const input = privateJson(file, 4 * 1024 * 1024, "Use an owner-only UTF-8 funnel file of at most 4 MiB");
@@ -329,6 +345,8 @@ module impl {
           return out ? save(output(out, ".json"), JSON.stringify(result)) : result;
         } finally { await local?.close(); }
       }
+      // spec/engine/index.md, "Test a problem hypothesis with independent teams"
+      case "problem-study": return studyCommand(first,second,db,out,!!live);
       // spec/engine/index.md, "Review first-party inquiries without granting permission"
       case "inquiry": {
         const path = db ?? (live ? ".autogtm/live.sqlite" : ".autogtm/simulation.sqlite");
@@ -378,7 +396,8 @@ module impl {
       // spec/engine/index.md, "Match one reviewed shortlist employer without losing the evidence"
       // spec/engine/index.md, "Select imported buyers for one reviewed shortlist employer"
       // spec/engine/index.md, "Review progress across shortlisted employers"
-      case "employer-evidence": case "shortlist-match": case "shortlist-contacts": case "buyer-queue":
+      // spec/engine/index.md, "Explain missing evidence in a market run"
+      case "market-gaps": case "employer-evidence": case "shortlist-match": case "shortlist-contacts": case "buyer-queue":
         return employerCommand(command, first, second, db, out, !!live);
       // spec/engine/index.md, "Story: Measure acquisition"
       // spec/engine/index.md, "Plan independent metric and comment checks for published posts"
@@ -401,6 +420,9 @@ module impl {
       // spec/engine/index.md, "Story: Measure acquisition"
       // spec/engine/index.md, "Review owner-declared video placements against independent outcomes"
       case "placement-review": return inspectAcquisition(command, first, second, db, out, !!live);
+      // spec/engine/index.md, "Story: Measure acquisition"
+      // spec/engine/index.md, "Review paid signups alongside later direct sales"
+      case "assisted-sales": return inspectAcquisition(command, first, second, db, out, !!live);
       // spec/engine/index.md, "Story: Measure acquisition"
       // spec/engine/index.md, "Review an ordered first-party funnel before testing a change"
       case "funnel": return inspectAcquisition(command, first, second, db, out, !!live);
@@ -486,7 +508,9 @@ module impl {
       }
       // spec/engine/index.md, "Story: Produce videos"
       // spec/engine/index.md, "Compare an explicit set of measured video cuts"
-      case "video-compare": return compareCuts(first,second,db,out,!!live);
+      case "video-compare": return compareCuts(command,first,second,db,out,!!live);
+      // spec/engine/index.md, "Audit the origin of each video measurement"
+      case "video-evidence": return compareCuts(command,first,second,db,out,!!live);
       case "video-versions": {
         const directory = output(out);
         const batch = versions(json(first));
@@ -597,16 +621,27 @@ module impl {
     return await companyScout(w, key, value);
   }
 
-  async function employerCommand(command: "employer-evidence" | "shortlist-match" | "shortlist-contacts" | "buyer-queue", first: string | undefined,
+  // spec/engine/index.md, "Test a problem hypothesis with independent teams"
+  async function studyCommand(first:string|undefined, second:string|undefined, db:string|undefined, out:string|undefined, live:boolean) {
+    const path = db ?? (live ? ".autogtm/live.sqlite" : ".autogtm/simulation.sqlite");
+    requireThat(existsSync(path) && out === undefined && second && second.startsWith("@") && second.length > 1,
+      "Use problem-study PRODUCT @private.json with an existing workspace and no --out");
+    const { privateJson } = await import("./private-input.vibe");
+    const { problemStudy } = await import("./problem-study.vibe");
+    return problemStudy(path,!live,parse(id,first),privateJson(second.slice(1),16384,"Use an owner-only UTF-8 study file of at most 16 KiB"));
+  }
+
+  async function employerCommand(command: "market-gaps" | "employer-evidence" | "shortlist-match" | "shortlist-contacts" | "buyer-queue", first: string | undefined,
     second: string | undefined, db: string | undefined, out: string | undefined, live: boolean) {
     const path = db ?? (live ? ".autogtm/live.sqlite" : ".autogtm/simulation.sqlite");
-    const stdin = command === "employer-evidence" && second === "-";
+    const stdin = (command === "employer-evidence" || command === "market-gaps") && second === "-";
     requireThat(existsSync(path) && out === undefined && second && (stdin || (second.startsWith("@") && second.length > 1)),
       "Use " + command + " PRODUCT @private.json with an existing workspace and no --out");
     const productId = parse(id, first);
-    const { employerEvidence, matchShortlist } = await import("./market-run.vibe");
+    const { employerEvidence, marketGaps, matchShortlist } = await import("./market-run.vibe");
     const { privateJson } = await import("./private-input.vibe");
     const value = stdin ? json(second) : privateJson(second.slice(1), 16384, "Use an owner-only UTF-8 review file of at most 16 KiB");
+    if (command === "market-gaps") return marketGaps(path, !live, productId, value);
     if (command === "employer-evidence") return employerEvidence(path, !live, productId, value);
     if (command === "buyer-queue") {
       const { buyerQueue } = await import("./buyer-queue.vibe");
@@ -621,10 +656,25 @@ module impl {
     finally { w.close(); }
   }
 
+  // spec/engine/index.md, "Track candidates independently under a watched mandate"
+  async function candidateCommand(file: string, simulated: boolean, productId: string, second?: string, out?: string) {
+    requireThat(existsSync(file) && out === undefined && (second === undefined || second.startsWith("@") && second.length > 1),
+      "Use candidate-review PRODUCT with an existing workspace, optional @private.json and no --out");
+    const { candidateInput, candidateReview } = await import("./candidate-review.vibe");
+    const input = second ? candidateInput(second.slice(1)) : undefined;
+    const snapshot = new Workspace(file, simulated, undefined, "snapshot");
+    try {
+      if (!input || !("preview" in input) || !input.preview || !input.reviewer) return candidateReview(snapshot, productId, input);
+      snapshot.tables(productId);
+    } finally { snapshot.close(); }
+    return reviewedChange(file, simulated, workspace => candidateReview(workspace, productId, input));
+  }
+
   async function workspaceCommand(command: string, first: string | undefined, second: string | undefined,
     db: string | undefined, out: string | undefined, live: boolean) {
     const file = db ?? (live ? ".autogtm/live.sqlite" : ".autogtm/simulation.sqlite");
     checkPrivateInput(file, command, second, out);
+    if (command === "candidate-review") return candidateCommand(file, !live, parse(id, first), second, out);
     if (command === "opportunity-preview") return previewOpportunity(file, !live, parse(id, first), json(second));
     const w = new Workspace(file, !live);
     try {

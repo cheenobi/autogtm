@@ -4,6 +4,7 @@ module t {
   import { paidClose } from "../src/paid-close.vibe";
   import { rightsAudit } from "../src/rights-audit.vibe";
   import { execFile } from "node:child_process";
+  import { createHash } from "node:crypto";
   import { existsSync } from "node:fs";
   import { createRequire } from "node:module";
   import { fileURLToPath, pathToFileURL } from "node:url";
@@ -14,10 +15,16 @@ module t {
   import { Schema as S } from "effect";
   import { expect, onTestFinished, test } from "vitest";
   import { adResults } from "../src/ad-results.vibe";
+  import { allocation } from "../src/allocation.vibe";
+  import { analyticsCommand } from "../src/analytics.vibe";
+  import { problemStudy } from "../src/problem-study.vibe";
+  import { assistedSales } from "../src/assisted-sales.vibe";
+  import { outcomes } from "../src/outcomes.vibe";
   import { agenda } from "../src/agenda.vibe";
   import { registerAsset } from "../src/assets.vibe";
   import { day } from "../src/contacts.vibe";
   import { videoCompare } from "../src/video-compare.vibe";
+  import { videoEvidence } from "../src/video-evidence.vibe";
   import { creativeReport } from "../src/creative-report.vibe";
   import { reserve } from "../src/dispatch.vibe";
   import { distribution } from "../src/distribution.vibe";
@@ -118,8 +125,189 @@ module t {
       return { w, productId, run, launch, query, preview, submit, tables, advance, at };
     }
 
+    function purchase(db = ":memory:") {
+      const { w, productId, tables, run, launch, submit, at, advance } = setup("linkedin-ads", db);
+      const campaign = "private-audience";
+      const placement = launch(campaign);
+      const account = { id: "sales", channel: "email", sender: "quotes@field-notes.example", postalAddress: "1 Private Street",
+        dailyCap: 20, warmupDay: 20, risk: 0, suspended: false, linkFree: false };
+      run("account", account);
+      const record = (events: unknown[]) => {
+        const preview = outcomes(w, productId, { events });
+        if (preview.op !== "preview") throw new Error("Missing conversion review");
+        return outcomes(w, productId, { events, preview: preview.preview, reviewer });
+      };
+      advance(1500);
+      const proof = (key: string) => ({ ref: fingerprint(key), proof: fingerprint(["private", key]) });
+      function buy(contactId: string, signupAt = at + 250) {
+        run("contact", { id: contactId, name: "Private buyer", company: "Venue", segment: "Visitors", role: "buyer",
+          profiles: { email: contactId + "@venue.example" }, sources: ["https://venue.example/team"], timeZone: "UTC",
+          basis: "consent", permission: "Requested a quote", minor: false, banned: false,
+          fit: { audience: true, market: true, stage: true, size: true } });
+        const actionId = "quote-" + contactId;
+        const source = analyticsCommand(w, productId, { operation: "issue", campaign, actionId, contactId,
+          consent: true, evidence: "Private measurement consent " + contactId });
+        if (!("tracking" in source)) throw new Error("Missing tracked message");
+        run("draft", { id: actionId, channel: "email", accountId: account.id, campaign, kind: "message", contactId,
+          tracking: source.tracking, subject: "Requested quote", source: "https://field-notes.example/pilot",
+          body: "Venue quote. 1 Private Street. Reply STOP to opt out." });
+        const exact = tables.actions.get(actionId).fingerprint;
+        run("approve", { id: actionId, fingerprint: exact, reviewer });
+        w.store.transaction(() => reserve(tables, productId, actionId, w.now(), exact));
+        run("reconcile", { id: actionId, outcome: "confirmed", evidence: "Private email receipt " + contactId, reviewer });
+        advance(1000);
+        const subject = fingerprint(["customer", contactId]);
+        const signup = { ...proof("signup-" + contactId), source: "product", actionId: placement.actionId,
+          fingerprint: placement.fingerprint, event: "signup", subject, occurredAt: signupAt };
+        const billing = { actionId, fingerprint: exact, currency: "USD", source: "billing" };
+        const sale = { ...billing, ...proof("sale-" + contactId), event: "sale", valueCents: 2400, occurredAt: w.now() };
+        record([signup, sale]);
+        const link = { signupRef: signup.ref, subject, saleRef: sale.ref, sourceId: source.id, sameCustomer: true,
+          measurementConsent: true, consentProof: fingerprint(["consent", contactId]), linkProof: fingerprint(["match", contactId]),
+          grantedAt: at, expiresAt: at + day, reviewedAt: w.now() };
+        const refund = (valueCents: number) => record([{ ...billing, event: "refund", originalId: sale.ref, valueCents,
+          occurredAt: w.now(), ...proof("refund-" + contactId + "-" + String(valueCents)) }]);
+        return { link, refund, sale, contactId };
+      }
+      const buyer = buy("private-buyer");
+      const input = { productId, simulated: true, campaign, reviewer, links: [buyer.link] };
+      const read = (data: unknown = input) => assistedSales(tables, w.now(), w.store, productId, data);
+      return { w, productId, campaign, run, submit, at, advance, placement, buy, input, read, account, ...buyer };
+    }
+
+    // spec/engine/index.md, "Review paid signups alongside later direct sales"
+    // spec/engine/index.md, "Test a problem hypothesis with independent teams"
+    test("a deidentified research interview cannot be reused to link an ad to billing", () => {
+      const folder = mkdtempSync(join(tmpdir(), "sales-interview-"));
+      onTestFinished(() => rmSync(folder, { recursive: true, force: true }));
+      const db = join(folder, "workspace.sqlite");
+      const { w, productId, read, submit, placement, input, advance } = purchase(db);
+      submit([placement]);
+      const protocol = fingerprint("Independent teams"), team = fingerprint("Fictional team");
+      const invoke = (event: object) => problemStudy(db, true, productId, { productId, simulated: true, protocol, ...event });
+      const review = (event: object) => {
+        const { preview } = S.decodeUnknownSync(S.Struct({ preview: S.String, op: S.Literal("preview"), simulated: S.Literal(true), providerRequests: S.Literal(0) }))(invoke(event));
+        invoke({ ...event, preview, reviewer });
+      };
+      const audienceId = product.brief.audiences?.[0]?.id;
+      review({ op: "plan", days: 7, independentTeams: true, researchAuthorized: true,
+        groups: [{ ...(audienceId ? { audienceId } : {}), definition: fingerprint("Shops"), teams: [team], minimum: 1 }] });
+      advance(1);
+      const proof = fingerprint("Private interview result");
+      review({ op: "answer", team, proof, observedAt: w.now(), firstParty: true, deidentified: true,
+        researchAuthorized: true, result: "recurring-workaround" });
+      const before = w.store.verify();
+      for (const field of ["consentProof", "linkProof"]) {
+        expect(() => read({ ...input, links: [{ ...input.links[0], [field]: proof }] })).toThrow(/permission/u);
+      }
+      expect(read()).toMatchObject({ totals: { selectedSales: 1, payingCustomers: 1 } });
+      expect(w.store.verify()).toEqual(before);
+    });
+
+    // spec/engine/index.md, "Review paid signups alongside later direct sales"
+    test("assisted sales compare selected LinkedIn signups to tracked email receipts without adding credit", async () => {
+      const folder = mkdtempSync(join(tmpdir(), "assisted-"));
+      onTestFinished(() => rmSync(folder, { recursive: true, force: true }));
+      const db = join(folder, "workspace.sqlite"), file = join(folder, "review.json");
+      const { w, productId, campaign, read, submit, placement, input, buy, refund } = purchase(db);
+      expect(() => read()).toThrow(/statement/);
+      submit([placement]);
+      const second = buy("other-buyer");
+      const selected = { ...input, links: [...input.links, second.link] };
+      refund(400);
+      second.refund(2400);
+      const before = outcomes(w, productId), trial = allocation(w, productId, { campaign });
+      const audit = w.store.verify();
+      const totals = { selectedSales: 2, payingCustomers: 1, fullyRefundedSales: 1, grossCents: 4800, refundCents: 2800, netCents: 2000 };
+      const result = read(selected);
+      expect(result).toMatchObject({ simulated: true, linkage: "owner-attested", currency: "USD", directChannel: "email", totals,
+        byChannel: [{ channel: "linkedin-ads", objective: "visit", ...totals }] });
+      expect(() => read({ ...selected, links: [second.link, second.link] })).toThrow(/distinct/);
+      expect(() => read({ ...selected, links: [input.links[0], { ...second.link, sourceId: input.links[0].sourceId }] })).toThrow();
+      const rawReceipt = "Private email receipt " + second.contactId;
+      for (const proof of [fingerprint(rawReceipt), createHash("sha256").update(rawReceipt).digest("hex"),
+        second.link.sourceId, fingerprint("Private measurement consent " + second.contactId), second.sale.proof]) {
+        for (const field of ["consentProof", "linkProof"]) {
+          expect(() => read({ ...input, links: [{ ...input.links[0], [field]: proof }] })).toThrow(/permission/);
+        }
+      }
+      const cli = fileURLToPath(new URL("../src/main.vibe", baseUrl));
+      const loader = pathToFileURL(createRequire(baseUrl).resolve("vibelang/register")).href;
+      const command = (...args: string[]) => promisify(execFile)(process.execPath,
+        ["--import", loader, cli, "--db", db, "assisted-sales", productId, ...args]);
+      writeFileSync(file, JSON.stringify(selected), { mode: 0o600 });
+      writeFileSync(file + ".shared", JSON.stringify(selected), { mode: 0o644 });
+      writeFileSync(file + ".wrong", JSON.stringify({ ...selected, simulated: false }), { mode: 0o600 });
+      await expect(command("{}")).rejects.toMatchObject({ code: 1 });
+      await expect(command("@" + file + ".wrong")).rejects.toMatchObject({ code: 1, stderr: expect.stringMatching(/mode/) });
+      await expect(command("@" + file + ".shared")).rejects.toMatchObject({ code: 1 });
+      const out = join(folder, "unused.json");
+      await expect(command("@" + file, "--out", out)).rejects.toMatchObject({ code: 1 });
+      expect(existsSync(out)).toBe(false);
+      const { stdout } = await command("@" + file);
+      expect(JSON.parse(stdout)).toEqual(result);
+      expect(stdout).not.toMatch(/private|field-notes|@|https:|distribution-|[a-f0-9]{64}/iu);
+      expect(outcomes(w, productId)).toEqual(before);
+      expect(allocation(w, productId, { campaign })).toEqual(trial);
+      expect(w.store.verify()).toEqual(audit);
+    }, 60_000);
+
+    // spec/engine/index.md, "Review paid signups alongside later direct sales"
+    test("assisted sales refuse crossed references, missing permission, late signups and conflicted evidence", () => {
+      const { w, run, read, submit, input, at, placement, sale, buy, link, account } = purchase();
+      submit([placement]);
+      expect(read().totals.netCents).toBe(2400);
+      const audit = w.store.verify();
+      for (const change of [{ sameCustomer: false }, { measurementConsent: false }, { sourceId: fingerprint("wrong") },
+        { subject: fingerprint("other") }, { signupRef: sale.ref }, { consentProof: sale.proof }, { linkProof: placement.proof },
+        { linkProof: link.consentProof }, { grantedAt: at + 251 }, { expiresAt: w.now() }, { reviewedAt: w.now() + 1 },
+        { reviewedAt: sale.occurredAt - 1 }, { email: "private@venue.example" }]) {
+        expect(() => read({ ...input, links: [{ ...link, ...change }] })).toThrow();
+      }
+      for (const change of [{ campaign: "other" }, { productId: "other" }, { simulated: false }, { simulated: undefined },
+        { links: [] }, { links: Array(26).fill(link) }]) {
+        expect(() => read({ ...input, ...change })).toThrow();
+      }
+      expect(w.store.verify()).toEqual(audit);
+      const uncovered = buy("outside", at + 501);
+      expect(() => read({ ...input, links: [uncovered.link] })).toThrow(/statement/);
+      const simultaneous = buy("late", w.now());
+      submit([{ ...placement, through: w.now() - 1, observed: w.now(), proof: fingerprint("extended reading") }]);
+      expect(() => read({ ...input, links: [simultaneous.link] })).toThrow(/order/);
+      run("account", { ...account, suspended: true });
+      expect(() => read()).toThrow(/account/);
+    });
+
+    // spec/engine/index.md, "Review paid signups alongside later direct sales"
+    test("assisted sales hold a signup inside a previously empty delivery interval", () => {
+      const { read, submit, placement, at } = purchase();
+      submit([{ ...placement, through: at + 250, observed: at + 300, impressions: 0, clicks: 0, mediaCents: 0,
+        otherCents: 0, proof: fingerprint("empty") }]);
+      submit([placement]);
+      expect(() => read()).toThrow(/statement/);
+    });
+
+    // spec/engine/index.md, "Review paid signups alongside later direct sales"
+    test.each(["revoke", "forget", "stop", "expiry", "manual-refund", "pause"])(
+      "assisted sales recheck %s on the next read", reason => {
+        const { w, productId, run, read, submit, placement, link, sale, contactId, advance } = purchase();
+        submit([placement]);
+        expect(read().totals.payingCustomers).toBe(1);
+        if (reason === "revoke") analyticsCommand(w, productId, { operation: "revoke", id: link.sourceId });
+        if (reason === "forget") run("forget", { id: contactId });
+        if (reason === "stop") run("stop", { contactId, reason: "Stop" });
+        if (reason === "expiry") advance(day);
+        if (reason === "manual-refund") run("attribute", { id: "manual", actionId: sale.actionId,
+          event: "refund", originalId: sale.ref, valueCents: 100, evidence: "Unreviewed billing note" });
+        if (reason === "pause") run("pause", { reason: "Hold the campaign" });
+        const audit = w.store.verify();
+        expect(() => read()).toThrow();
+        expect(w.store.verify()).toEqual(audit);
+      });
+
     // spec/engine/index.md, "Story: Produce videos"
     // spec/engine/index.md, "Compare an explicit set of measured video cuts"
+    // spec/engine/index.md, "Audit the origin of each video measurement"
     test("requires the same reviewed paid coverage before comparing click-through for video ads", () => {
       const {w, productId, tables, run, launch, advance, at, submit} = setup("tiktok-ads");
       const dir = mkdtempSync(join(tmpdir(),"paid-cuts-"));
@@ -138,15 +326,22 @@ module t {
       const variant = launch("second",true,{campaign:"first",asset});
       const compare = () => videoCompare(tables,w.now(),productId,{campaign:"first",baseline:primary.actionId,
         variants:[variant.actionId],metric:"click-through",minBase:1,minAgeHours:0});
+      const audit = (now = w.now()) => videoEvidence(tables,now,w.store,productId,{campaign:"first",baseline:primary.actionId,
+        variants:[variant.actionId],metric:"click-through",minBase:1,minAgeHours:0});
       advance(1500);
       const cut = {...variant,clicks:35,through:at+900};
       expect(submit([primary,cut])).toMatchObject({added:2});
       expect(compare()).toMatchObject({decision:"hold",leadingId:null,reasons:["coverage"]});
+      expect(audit()).toMatchObject({decision:"hold",commonSource:null,reasons:["coverage"]});
       advance(2000);
       const refresh = [primary,cut].map(row => ({...row,proof:fingerprint(row.proof),observed:at+3000,through:at+2000}));
       expect(submit(refresh)).toMatchObject({added:2});
       const prior = w.store.verify();
       expect(compare()).toMatchObject({decision:"compare",leadingId:variant.actionId,reasons:[]});
+      for (const snapshot of [at+2999,at+3000,at+3499]) {
+        expect(audit(snapshot)).toMatchObject({decision:"hold",commonSource:null,rows:[{source:"unknown"},{source:"unknown"}]});
+      }
+      expect(audit()).toMatchObject({decision:"ready",commonSource:"rehearsal-ad-statement",reasons:[]});
       expect(w.store.verify()).toEqual(prior);
     });
 

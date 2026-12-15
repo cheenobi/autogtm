@@ -378,6 +378,8 @@ export function collections(store: Ledger, scope: string) {
     usage: store.collection(scope, "usage", usage),
     media: store.collection(scope, "media", asset),
     samples: store.collection(scope, "sample", videoMetrics),
+    // spec/engine/index.md, "Audit the origin of each video measurement"
+    readingOrigins: store.collection(scope, "video-reading-origin", S.Struct({ origin:S.Literals(["manual","social"]), at:amount })),
     video: store.collection(scope, "video", videoMetrics),
     // spec/engine/index.md, "Bind a watched pitch to the current writer and topic"
     pressLedger: <T>(kind: "article" | "observation", schema: S.Decoder<T>) => store.collection(scope, "press-" + kind, schema),

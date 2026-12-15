@@ -20,6 +20,8 @@ module t {
   import { releasePlan } from "../src/release-plan.vibe";
   import { socialExamples } from "../src/social-input.vibe";
   import { videoInsights } from "../src/video-insights.vibe";
+  import { videoCompare } from "../src/video-compare.vibe";
+  import { videoEvidence } from "../src/video-evidence.vibe";
 
   export function run(moduleUrl: string) {
     const product = "field-notes", reviewer = "editor-desk";
@@ -283,6 +285,78 @@ module t {
       expect(tables.performance.list()).toHaveLength(0);
     });
 
+    // spec/engine/index.md, "A creator import holds 1 to 25 reviewed publications with ordered readings"
+    // spec/engine/index.md, "Audit the origin of each video measurement"
+    test("audits mixed readings independently of publication receipts and of the comparison leader", {timeout:60000}, async () => {
+      const {file,w,tables,publish,advance,batch,preview,read,run} = studio();
+      const first = await publish("reel","See the market."), second = await publish("alternate","See the market.");
+      const plan = {campaign:batch().campaign,baseline:first.actionId,variants:[second.actionId],
+        metric:"completion",minBase:100,minAgeHours:1};
+      const audit = (selection:unknown = plan) => videoEvidence(tables,w.now(),w.store,product,selection);
+      expect(audit()).toMatchObject({decision:"hold",commonSource:null,reasons:expect.arrayContaining(["missing-reading"]),
+        rows:[{source:"rehearsal"},{source:"rehearsal"}]});
+      advance(3600000);
+      function review(...selected:(typeof first)[]) {
+        const source = batch(...selected);
+        const columns = [...source.columns.slice(0,2),{heading:"Completed views",field:"completions"}];
+        const rows = selected.map((row,i) => ({...row,values:[row.values[0],"100",i ? "68" : "53"]}));
+        const input = {...source,columns,rows,completionBase:"views",observed:source.observed-(rows.length > 1 ? 1 : 0)};
+        expect(read({...input,reviewer,preview:preview(input).preview})).toMatchObject({added:selected.length});
+      }
+      review(first);
+      const copied = {actionId:second.actionId,observed:w.now(),views:100,completions:68,evidence:second.values[0]};
+      expect(() => run("measure",{...copied,origin:"social"})).toThrow();
+      run("measure",copied);
+      const saved = w.store.verify();
+      run("measure",copied);
+      expect(videoCompare(tables,w.now(),product,plan)).toMatchObject({decision:"compare",leadingId:second.actionId});
+      expect(audit()).toMatchObject({decision:"hold",commonSource:null,reasons:expect.arrayContaining(["manual","mixed-sources"]),
+        rows:[{publication:"rehearsal",source:"rehearsal-creator-export"},{publication:"rehearsal",source:"manual"}]});
+      expect(w.store.verify()).toEqual(saved);
+      const path = file+".json", cli = fileURLToPath(new URL("../src/main.vibe",moduleUrl));
+      const loader = pathToFileURL(createRequire(moduleUrl).resolve("vibelang/register")).href;
+      const request = (input:string,...flags:string[]) => promisify(execFile)(process.execPath,
+        ["--import",loader,cli,"--db",file,"video-evidence",product,input,...flags],{env:{NODE_COMPILE_CACHE:file+".cache"}});
+      writeFileSync(path,JSON.stringify(plan),{mode:0o600});
+      const mixed = await request("@"+path);
+      expect(JSON.parse(mixed.stdout)).toEqual(audit());
+      for (const raw of [first.values[0],second.values[0],first.actionId,second.actionId,first.digest,file,reviewer,"See the market."])
+        expect(mixed.stdout).not.toContain(raw);
+      await expect(request(JSON.stringify(plan))).rejects.toMatchObject({stdout:"",stderr:expect.stringContaining("private.json")});
+      await expect(request("@"+path,"--out",file+".out")).rejects.toMatchObject({stdout:"",stderr:expect.stringContaining("--out")});
+      expect(w.store.verify()).toEqual(saved);
+      advance();
+      review(first,second);
+      const checked = w.store.verify();
+      expect(videoEvidence(tables,w.now()-1,w.store,product,plan)).toMatchObject({decision:"hold",commonSource:null,
+        rows:[{source:"unknown"},{source:"unknown"}]});
+      const result = await request("@"+path);
+      expect(JSON.parse(result.stdout)).toMatchObject({decision:"ready",commonSource:"rehearsal-creator-export",reasons:[],
+        grantsPermission:false,providerReads:0,rows:[{position:1,issues:[]},{position:2,issues:[]}]});
+      expect(result.stdout).not.toContain("leadingId");
+      expect(w.store.verify()).toEqual(checked);
+      run("pause",{reason:"Review distribution"});
+      expect(audit()).toMatchObject({decision:"hold",commonSource:null,reasons:["paused"]});
+      run("resume",{reason:"Review complete"});
+      advance();
+      await syncSocial(w,product,{id:first.actionId});
+      expect(audit()).toMatchObject({decision:"hold",rows:[{source:"rehearsal"},{source:"rehearsal-creator-export"}],
+        reasons:expect.arrayContaining(["missing-reading","mixed-sources"])});
+      advance();
+      review(first,second);
+      expect(audit()).toMatchObject({decision:"ready",commonSource:"rehearsal-creator-export"});
+      run("asset-review",{id:"reel",stage:"VideoKilled",evidence:"Rights withdrawn"});
+      expect(audit().reasons).toContain("approval");
+      expect(read()).toMatchObject({publications:[{actionId:second.actionId}]});
+      const revoked = w.store.verify();
+      const held = await request("@"+path);
+      expect(JSON.parse(held.stdout)).toMatchObject({decision:"hold",commonSource:null,reasons:["approval"],
+        rows:[{source:"rehearsal-creator-export",issues:["approval"]},{source:"rehearsal-creator-export",issues:[]}]});
+      expect(w.store.verify()).toEqual(revoked);
+    });
+
+    // spec/engine/index.md, "A creator import holds 1 to 25 reviewed publications with ordered readings"
+    // spec/engine/index.md, "Audit the origin of each video measurement"
     test("compare independently supplied completed-view counts only for matching original and alternate cuts", async () => {
       const { w, tables, read, publish, advance, batch, preview } = studio();
       const original = await publish(), alternate = await publish("alternate");
@@ -303,6 +377,9 @@ module t {
       expect(read(compare)).toMatchObject({ comparisons: [{ original: original.digest, originalBps: 5300,
         variants: [{ digest: alternate.digest, completionBps: 6800, differenceInDisplayedBps: 1500 }] }] });
       expect(tables.samples.list()).toHaveLength(4);
+      const evidence = videoEvidence(tables,w.now(),w.store,product,{campaign:input.campaign,baseline:original.actionId,
+        variants:[alternate.actionId],metric:"completion",minBase:1,minAgeHours:0});
+      expect(evidence).toMatchObject({decision:"hold",commonSource:null,reasons:expect.arrayContaining(["restricted"])});
       advance(3600000);
       const partial = { ...picked, rows: [rows[0]], proof: fingerprint("subsequent capture"), observed: w.now() };
       read({ ...partial, reviewer, preview: preview(partial).preview });

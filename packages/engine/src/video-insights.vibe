@@ -2,12 +2,12 @@
 module impl {
   import { readFileSync } from "node:fs";
   import { Schema as S } from "effect";
-  import { insightBatch, insightObservation, pageReelInsightImport } from "../gen/engine.ts";
+  import { insightBatch, insightObservation, pageReelInsightImport, videoReadingCurrent } from "../gen/engine.ts";
   import { checkAsset } from "./assets.vibe";
   import { active, identity } from "./authority.vibe";
   import { creativeReport } from "./creative-report.vibe";
   import type { Workspace } from "./engine.vibe";
-  import { fingerprint, parse, requireThat } from "./ledger.vibe";
+  import { fingerprint, parse, requireThat, type Ledger } from "./ledger.vibe";
   import { requirePageReelReceipt } from "./page-reel-store.vibe";
   import { amount, id, label, type Action, type Tables } from "./records.vibe";
   import { measure } from "./report.vibe";
@@ -54,37 +54,57 @@ module impl {
       }
     }
 
+    // spec/engine/index.md, "Audit the origin of each video measurement"
+    function recordedVideo(tables: Tables, productId: string, at: number, action: Action) {
+      const { packet, verifiedAt, receipt } = action;
+      const { asset, assetHash, channel: network, accountId } = packet;
+      if (packet.productId !== productId || !asset || !assetHash || !packet.provider || packet.kind !== "post" ||
+        !S.is(channel)(network) || action.state.phase !== "Confirmed" || action.state.attempts !== 1 || action.erased ||
+        !verifiedAt || verifiedAt > at || !receipt || !action.reviewedBy || action.fingerprint !== fingerprint(packet)) return;
+      const account = tables.accounts.find(accountId);
+      if (!account?.providerId || account.id !== accountId || account.productId !== productId || account.channel !== network ||
+        packet.accountHash !== identity(account)) return;
+      const owner = tables.senders.find(fingerprint(network + ":provider:" + account.providerId));
+      if (owner?.productId !== productId || owner.accountId !== accountId ||
+        !tables.media.find(asset)?.format.startsWith("video/")) return;
+      const creative = tables.creative.find(asset);
+      if (!creative || creative.id !== asset) return;
+      try {
+        const publication = publicationId(tables, action, account.providerId, receipt);
+        if (!publication) return;
+        const previous = tables.video.find(packet.id);
+        const binding = { actionId: packet.id, fingerprint: action.fingerprint, digest: assetHash, receiptHash: fingerprint(receipt) };
+        const target = { ...binding, campaign: packet.campaign, accountId, channel: network, asset, verifiedAt,
+          lastObserved: previous?.observed ?? null, mediaAttested: !!action.mediaAttestation };
+        return { target, binding, publication, previous, account, creative };
+      } catch { return; }
+    }
+
     function targets(tables: Tables, productId: string, at: number) {
       return tables.actions.list().flatMap(action => {
-        const { packet, verifiedAt, receipt } = action;
-        const { asset, assetHash, channel: network, accountId } = packet;
-        if (packet.productId !== productId || !asset || !assetHash || !packet.provider || packet.kind !== "post" ||
-          !S.is(channel)(network) || action.state.phase !== "Confirmed" || action.state.attempts !== 1 || action.erased ||
-          !verifiedAt || verifiedAt > at || !receipt || !action.reviewedBy || action.fingerprint !== fingerprint(packet)) return [];
-        const account = tables.accounts.find(accountId);
-        if (!account?.providerId || account.id !== accountId || account.productId !== productId || account.channel !== network ||
-          packet.accountHash !== identity(account)) return [];
-        const owner = tables.senders.find(fingerprint(network + ":provider:" + account.providerId));
-        if (owner?.productId !== productId || owner.accountId !== accountId ||
-          !tables.media.find(asset)?.format.startsWith("video/")) return [];
-        const creative = tables.creative.find(asset);
-        if (!creative || !["VideoPublished", "VideoMeasured"].includes(creative.stage) || creative.id !== asset) return [];
-        try {
-          checkAsset(tables, packet);
-          const publication = publicationId(tables, action, account.providerId, receipt);
-          if (!publication) return [];
-          const previous = tables.video.find(packet.id);
-          const binding = { actionId: packet.id, fingerprint: action.fingerprint, digest: assetHash, receiptHash: fingerprint(receipt) };
-          const target = { ...binding, campaign: packet.campaign, accountId, channel: network, asset, verifiedAt,
-            lastObserved: previous?.observed ?? null, mediaAttested: !!action.mediaAttestation };
-          return [{ target, binding, publication, previous, version: fingerprint([account, creative, action, previous]) }];
-        } catch {
-          return [];
-        }
+        const item = recordedVideo(tables,productId,at,action);
+        if (!item || !["VideoPublished","VideoMeasured"].includes(item.creative.stage)) return [];
+        try { checkAsset(tables, action.packet); } catch { return []; }
+        const {target,binding,publication,previous,account,creative} = item;
+        return [{ target, binding, publication, previous, version: fingerprint([account, creative, action, previous]) }];
       });
     }
 
     type Target = ReturnType<typeof targets>[number];
+
+    // spec/engine/index.md, "Audit the origin of each video measurement"
+    function creatorReading(store:Ledger, productId:string, simulated:boolean, item:NonNullable<ReturnType<typeof recordedVideo>>, at:number) {
+      const {previous, binding, publication, target} = item;
+      if (!previous) return false;
+      const row = store.collection(productId,"video-insight",record).find(previous.evidence);
+      const claims = store.collection("workspace","video-insight-claim",hash);
+      return !!row && row.actionId === binding.actionId && row.digest === binding.digest &&
+        row.fingerprint === binding.fingerprint && row.receiptHash === binding.receiptHash &&
+        row.observed === previous.observed && videoReadingCurrent(target.verifiedAt,row.observed,row.saved,at) &&
+        row.channel === target.channel && row.readingHash === fingerprint(previous) &&
+        claims.find(fingerprint(["publication",target.channel,publication])) === fingerprint([{productId,simulated},binding]) &&
+        claims.find(fingerprint(["export",row.proof])) === row.preview;
+    }
 
     function mapping(input: Batch) {
       const fields = new Map<Field, number>();
@@ -245,7 +265,9 @@ module impl {
         requireThat(approved, "Review a fresh exact preview on an active product");
         for (const { reading, evidence, key, owner } of pending) {
           const { actionId, digest, fingerprint: actionHash, receiptHash, counts } = reading;
-          const sample = measure(tables, { actionId, observed, evidence, ...counts }, at);
+          // spec/engine/index.md, "A creator import holds 1 to 25 reviewed publications with ordered readings"
+          // spec/engine/index.md, "Audit the origin of each video measurement"
+          const sample = measure(tables, { actionId, observed, evidence, ...counts }, at,"creator");
           records.put(evidence, { actionId, digest, fingerprint: actionHash, receiptHash, observed,
             channel, proof, columns: input.columns, preview, saved: at,
             reviewerHash: fingerprint(reviewer), readingHash: fingerprint(sample) }, at, "reviewed creator export");
@@ -255,8 +277,8 @@ module impl {
         return { ...scope, op: "import" as const, preview, campaign, channel, proof, added: pending.length, selected };
       });
     }
-    return { videoInsights, videoTargets:targets };
+    return { videoInsights, videoTargets:targets, creatorReading, recordedVideo };
   }
 }
 import { init } from impl;
-export const { videoInsights, videoTargets } = init(import.meta.url);
+export const { videoInsights, videoTargets, creatorReading, recordedVideo } = init(import.meta.url);

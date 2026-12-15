@@ -11,6 +11,7 @@ module impl {
   import { forgetAnalytics } from "./analytics.vibe";
   import { forgetCoverage } from "./coverage.vibe";
   import { forgetInquiries } from "./inquiries.vibe";
+  import { forgetCandidates } from "./candidate-review.vibe";
   import { forgetMeetings } from "./meeting-review.vibe";
   import { campaign } from "./campaign.vibe";
   import { chatReview, purgeReviewSelections } from "./chat-review.vibe";
@@ -63,6 +64,20 @@ module impl {
     } finally { store.close(); }
   }
 
+  // spec/engine/index.md, "Test a problem hypothesis with independent teams"
+  // spec/engine/index.md, "Track candidates independently under a watched mandate"
+  export function reviewedChange<A>(path: string, simulated: boolean, apply: (w: Workspace) => A): A {
+    const w = new Workspace(path, simulated, undefined, "review");
+    try {
+      return w.store.transaction(() => {
+        const prior = w.meta.get("clock");
+        requireThat(w.store.principal === workspaceOperator(path, simulated, prior) && (simulated || prior.time === 0),
+          "Workspace changed during review");
+        return apply(w);
+      });
+    } finally { w.close(); }
+  }
+
   export class Workspace {
     readonly store: Ledger;
     readonly simulated: boolean;
@@ -73,13 +88,13 @@ module impl {
     readonly researchBrowser?: ResearchBrowser;
 
     // spec/engine/index.md, "Resume a reviewed pilot from its offer through campaign preparation"
-    constructor(path: string, simulated = true, researchBrowser?: ResearchBrowser, access?: "snapshot") {
+    constructor(path: string, simulated = true, researchBrowser?: ResearchBrowser, access?: "snapshot" | "review") {
       this.researchBrowser = researchBrowser;
       this.store = new Ledger(path,access);
       this.simulated = simulated;
       this.meta = this.metadata();
       try {
-        if (access === "snapshot") {
+        if (access) {
           const prior = this.meta.get("clock");
           this.store.principal = workspaceOperator(path,simulated,prior);
           requireThat(simulated || prior.time === 0, "The live clock cannot be changed");
@@ -301,6 +316,8 @@ module impl {
             forgetInquiries(this, productId, contactId, at);
             // spec/engine/index.md, "Distinguish a booking from a completed conversation"
             forgetMeetings(this, productId, contactId, at);
+            // spec/engine/index.md, "Track candidates independently under a watched mandate"
+            forgetCandidates(this, productId, contactId, at);
             const targets = new Set(Object.values(contact.profiles).map(v => canonical("email",v)));
             for (const account of tables.accounts.list()) {
               if (!account.mail) continue;
@@ -387,4 +404,4 @@ module impl {
   }
 
 }
-export { previewOpportunity, validResearchUrl, withSnapshot, Workspace } from impl;
+export { previewOpportunity, reviewedChange, validResearchUrl, withSnapshot, Workspace } from impl;

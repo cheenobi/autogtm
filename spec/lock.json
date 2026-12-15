@@ -270,6 +270,14 @@
         "f83fc6fac6a3",
         "d70f9469962f"
       ],
+      "Story: Research markets / Test a problem hypothesis with independent teams": [
+        "27dd90358459",
+        "2932b179cda6"
+      ],
+      "Story: Research markets / Explain missing evidence in a market run": [
+        "59fca6afa7e4",
+        "04aea82472dd"
+      ],
       "Story: Research markets / Start a market run with reviewed browser results": [
         "dcbf6f79b306",
         "07a50c7ad69f"
@@ -554,6 +562,10 @@
         "180670eddc9e",
         "b2413c4198a0"
       ],
+      "Story: Measure acquisition / Review paid signups alongside later direct sales": [
+        "65da1b03c3bb",
+        "64b9b7fecbc0"
+      ],
       "Story: Measure acquisition / Measure returns and repeat purchases after reviewed signups": [
         "f34baac6c9bc",
         "e41505840888"
@@ -666,6 +678,11 @@
         "c33a50241cec",
         "6e09f2f8d3c0"
       ],
+      "Story: Qualify a deal / Track candidates independently under a watched mandate": [
+        "51cbc3ffb430",
+        "290f08bf394c",
+        "fee5c4fa873b"
+      ],
       "Story: Qualify a deal / Distinguish a booking from a completed conversation": [
         "fadc1613d547",
         "42a37089bb3f"
@@ -733,6 +750,10 @@
       "Story: Produce videos / Compare an explicit set of measured video cuts": [
         "3f1a734ac4ff",
         "198ef28bb7c2"
+      ],
+      "Story: Produce videos / Audit the origin of each video measurement": [
+        "6bf29349f1cd",
+        "9d2f32cf909f"
       ],
       "Story: Produce videos / A video brief has sourced excerpts and one cut per hook": [
         "0089db3bad7e",

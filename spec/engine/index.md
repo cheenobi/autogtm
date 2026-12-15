@@ -519,6 +519,150 @@ pure def lawEmployerEvidenceNeedsCurrentFact(currentFact: bool): bool =
   (employerEvidenceStatus("eligible", true, false, true, true, true, currentFact) == "ready") == currentFact
 ```
 
+### Test a problem hypothesis with independent teams
+
+Keep market positioning separate from evidence of a recurring problem.
+Before collecting answers register a dated protocol, a collection window
+of one to ninety days, and one to four groups. Each names its distinct
+definition by digest, a threshold from one to its panel size and one to
+twenty-five independent, nonpersonal team codes. Bind each to an explicit
+audience when the brief defines audiences. No code can appear twice in a protocol.
+Require owner attestation of independence within that protocol and of
+research permission. A later protocol with returning teams is a follow-up.
+Never pool it as an independent sample.
+Keep notes, personal identifiers, recordings and team names outside the
+engine. Use a stable opaque digest per team and never a hash of a person.
+
+Only after registration may an operator record a structured answer for a
+planned team from an authorized, deidentified first-party interview, with
+a proof never used for an interview or candidacy in this workspace. A
+candidate receipt cannot serve as proof. Protocol, group and team digests in
+this study cannot double as proof. Observe and code inside the window.
+Record at most once per team per protocol. Withdrawing
+a slot, including one with no answer, is final. Keep withdrawal available
+during a pause or after a revision. Never replace a respondent. Recheck
+the exact preview before any write, bound to the workspace file and mode,
+product creation and version, current plan, prior observations and requested
+change. Review on the same UTC day. An intervening product control change
+or workspace lockdown requires a new preview, including after resumption.
+Check the operator and require a reviewer label for attribution.
+That label grants no authority. Reject a stale review without housekeeping.
+
+Count only a reported recurring problem with an actual workaround toward
+the declared threshold. Show isolated examples, recurrence without a
+workaround, no example, unclear answers and unanswered slots separately.
+Do not recommend testing a prototype until the entire group has responded.
+Treat an ambiguous result as unresolved if the missing clarity could change
+the decision. Hold a withdrawn group or an inactive or revised study.
+Expired windows stay closed to new answers. Keep a completed group's
+counts after expiry only while the original brief is current and active. Do not infer purchase intent, statistical
+representativeness or outreach permission. No external request is made.
+
+```quint
+pure def problemGroup(panelSize: int, required: int, distinctTeams: bool, inScope: bool): bool =
+  panelSize >= 1 and panelSize <= 25 and required >= 1 and required <= panelSize and distinctTeams and inScope
+
+pure def problemAnswer(operating: bool, planned: bool, openSlot: bool, unused: bool,
+    started: int, deadline: int, observed: int, now: int): bool =
+  operating and planned and openSlot and unused and started < observed and observed <= now and now <= deadline
+
+pure def problemFinding(operating: bool, withdrawn: int, expired: bool, panelSize: int,
+    required: int, answered: int, supported: int, unclear: int): str =
+  if (not(operating) or withdrawn != 0 or not(problemGroup(panelSize, required, true, true)) or
+      answered < 0 or answered > panelSize or supported < 0 or unclear < 0 or supported + unclear > answered) "hold"
+  else if (answered != panelSize) (if (expired) "incomplete" else "collect")
+  else if (supported >= required) "test-prototype"
+  else if (supported + unclear >= required) "unresolved"
+  else "revisit-problem"
+
+pure def lawProblemNoDuplicateTeams(panelSize: int, required: int, inScope: bool): bool =
+  not(problemGroup(panelSize, required, false, inScope))
+
+pure def lawProblemUsesRegisteredWindow(operating: bool, planned: bool, openSlot: bool, unused: bool,
+    started: int, deadline: int, observed: int, now: int): bool =
+  problemAnswer(operating, planned, openSlot, unused, started, deadline, observed, now) implies
+    (operating and planned and openSlot and unused and started < observed and observed <= now and now <= deadline)
+
+pure def lawProblemRejectsLateCoding(started: int, deadline: int, observed: int): bool =
+  not(problemAnswer(true, true, true, true, started, deadline, observed, deadline + 1))
+
+pure def lawProblemNeedsCompletedGroup(operating: bool, withdrawn: int, expired: bool,
+    panelSize: int, required: int, answered: int, supported: int, unclear: int): bool =
+  (problemFinding(operating, withdrawn, expired, panelSize, required, answered, supported, unclear) == "test-prototype") implies
+    (operating and withdrawn == 0 and answered == panelSize and supported >= required and required >= 1)
+
+pure def lawProblemProtectsAmbiguity(panelSize: int, required: int, supported: int, unclear: int): bool =
+  (problemFinding(true, 0, false, panelSize, required, panelSize, supported, unclear) == "revisit-problem") implies
+    (supported + unclear < required)
+```
+
+### Explain missing evidence in a market run
+
+Given only the original product and exact private market resume packet,
+diagnose one to ten selected companies in their original order. Reopen the
+current snapshot, including the brief, workspace, restrictions and host
+history. Identify entries by position. Never print names, domains, facts,
+profile details, captures, provider queries, raw errors or review credentials.
+
+A withheld or excluded company, including an employer with a restricted
+site, gets only a stop instruction. Resolve conflicts before pursuing
+evidence. For incomplete fit report which checks on the selected page
+lack support, using one-based term positions from the original request.
+Distinguish an offline browser failure from a redirected page, a missing
+or retryable read, a reserved rehearsal page and other stale observations
+on the same host. A non-retryable failure needs inspection. Diagnose the
+selected page before issues on other pages. Use the same restriction check
+as employer-evidence for the selected page, employer roots and current
+supported identity pages. An unrelated page-specific stop remains specific
+to that page.
+
+For a company that fits, inspect the same identity requirements as
+employer-evidence. Point out the missing identity step before suggesting
+a shortlist review. Refer the operator to the private employer check only
+when the reviewed entry still matches the current evidence. This command
+never proposes a URL, starts a browser, reads a site, changes a shortlist,
+calls a provider, grants permission or spends a credit.
+
+```quint
+pure def marketGapRelated(selectedCurrent: bool, readProposed: bool, otherPending: bool): bool =
+  selectedCurrent and not(readProposed) and otherPending
+
+pure def lawMarketGapSelectedFirst(readProposed: bool, otherPending: bool): bool =
+  not(marketGapRelated(false, readProposed, otherPending))
+
+pure def marketGapStep(marketStatus: str, identity: str, reviewed: bool, browserIssue: bool,
+    redirected: bool, proposed: bool, reserved: bool, related: bool): str =
+  if (marketStatus == "withheld" or marketStatus == "excluded" or identity == "withheld") "withheld"
+  else if (marketStatus == "conflict") "resolve-conflict"
+  else if (marketStatus == "eligible")
+    (if (identity != "ready") "check-identity"
+     else if (reviewed) "verify-employer" else "review-shortlist")
+  else if (marketStatus == "gap") "check-fit"
+  else if (browserIssue) "repair-browser"
+  else if (redirected) "check-redirect"
+  else if (proposed) (if (reserved) "supply-document" else "review-read")
+  else if (related) "check-host"
+  else "inspect-source"
+
+pure def lawMarketGapProtectsRestrictions(marketStatus: str, identity: str, reviewed: bool, browserIssue: bool,
+    redirected: bool, proposed: bool, reserved: bool, related: bool): bool =
+  (marketStatus == "withheld" or marketStatus == "excluded" or identity == "withheld") implies
+    marketGapStep(marketStatus, identity, reviewed, browserIssue, redirected, proposed, reserved, related) == "withheld"
+
+pure def lawMarketGapRequiresIdentity(marketStatus: str, identity: str, reviewed: bool, browserIssue: bool,
+    redirected: bool, proposed: bool, reserved: bool, related: bool): bool =
+  (marketGapStep(marketStatus, identity, reviewed, browserIssue, redirected, proposed, reserved, related) == "verify-employer") implies
+    (marketStatus == "eligible" and identity == "ready" and reviewed)
+
+pure def lawMarketGapRequiresProposedRead(marketStatus: str, identity: str, reviewed: bool, browserIssue: bool,
+    redirected: bool, proposed: bool, reserved: bool, related: bool): bool =
+  (marketGapStep(marketStatus, identity, reviewed, browserIssue, redirected, proposed, reserved, related) == "review-read") implies
+    (proposed and not(reserved) and not(browserIssue) and not(redirected))
+
+pure def lawMarketGapDistinguishesBrowserFailure(redirected: bool, proposed: bool, reserved: bool, related: bool): bool =
+  marketGapStep("refresh", "pending", false, true, redirected, proposed, reserved, related) == "repair-browser"
+```
+
 ### Start a market run with reviewed browser results
 
 For a product or GPU sale, use one brief market, one audience and the
@@ -3127,6 +3271,77 @@ pure def lawNoExcessRefund(sold: int, refunded: int, amount: int, saleAt: int, o
   outcomeRefund(true, sold, refunded, amount, saleAt, occurred) implies refunded + amount <= sold
 ```
 
+### Review paid signups alongside later direct sales
+
+An owner may privately compare 1 to 25 selected orders in one active
+product or GPU sales campaign. Require the owner to specify the product and
+simulation mode matching the ledger. For each, require the exact reviewed product
+signup, its separate public subject, a later confirmed tracked email and a
+reviewed direct billing sale. Bind both actions to the current brief, channels,
+accounts and campaign. Require the distribution placement's matching receipt
+and reviewed statement with impressions covering the signup after any empty
+interval. A statement alone proves no individual visit.
+
+The owner must independently verify the same customer and current first-party
+consent for linking these records, with separate proofs, timing and expiry.
+These are owner attestations. A receipt, tracking or prior permission key from
+another order cannot provide this evidence. Reject reuse of a recorded
+problem interview proof, candidate proof or issued candidate receipt as
+permission or linkage evidence.
+Recheck the exact tracking source and recipient, permission, withdrawal and
+erasure. Refuse a stale, incomplete or conflicting batch. Select only one sale
+per subject and recipient, with distinct signup and sale references, tracking
+sources and proofs. Deduct all reviewed refunds on each original sale and hold
+the entire batch if any recorded credit on a selected sale is unresolved.
+A fully refunded order contributes no paying customer.
+
+Show only selected totals and groups by paid channel and objective, with email
+as the direct channel. These observations establish neither causation nor a
+complete cohort. Never store a link, infer identity from a name or address,
+grant permission, reassign credit or change spending decisions.
+
+```quint
+pure def assistedScope(sameProduct: bool, declaredMode: bool, ledgerMode: bool, workspaceActive: bool): bool =
+  sameProduct and declaredMode == ledgerMode and workspaceActive
+
+pure def lawAssistedMode(ledgerMode: bool): bool =
+  assistedScope(true, ledgerMode, ledgerMode, true) and not(assistedScope(true, not(ledgerMode), ledgerMode, true))
+
+pure def assistedSelection(motion: str, selected: int, subjects: int, recipients: int, distinctKeys: int): bool =
+  (motion == "product" or motion == "gpu") and selected >= 1 and selected <= 25 and
+    selected == subjects and selected == recipients and distinctKeys == selected * 6
+
+pure def assistedPermission(matched: bool, consented: bool, independent: bool, sourceCurrent: bool): bool =
+  matched and consented and independent and sourceCurrent
+
+pure def assistedWindow(granted: int, signupAt: int, delivered: int, sold: int, checked: int, nowAt: int, expiry: int): bool =
+  granted > 0 and granted <= signupAt and signupAt < delivered and delivered < sold and
+    sold <= checked and checked <= nowAt and nowAt < expiry
+
+pure def assistedNet(gross: int, credits: int): int =
+  if (gross <= 0 or credits < 0 or credits > gross) -1 else gross - credits
+
+pure def lawAssistedScope(selected: int, recipients: int, distinctKeys: int): bool =
+  assistedSelection("gpu", selected, selected, recipients, distinctKeys) implies
+    (selected > 0 and selected <= 25 and recipients == selected and distinctKeys == 6 * selected)
+
+pure def lawAssistedSingleOrder(motion: str): bool =
+  assistedSelection(motion, 1, 1, 1, 6) == (motion == "product" or motion == "gpu")
+
+pure def lawAssistedConsent(consented: bool, independent: bool, sourceCurrent: bool): bool =
+  assistedPermission(true, consented, independent, sourceCurrent) == (consented and independent and sourceCurrent)
+
+pure def lawAssistedOrder(signupAt: int, delivered: int, sold: int, nowAt: int): bool =
+  assistedWindow(1, signupAt, delivered, sold, sold, nowAt, nowAt + 1) implies
+    (signupAt < delivered and delivered < sold and sold <= nowAt)
+
+pure def lawAssistedExpiry(nowAt: int): bool =
+  not(assistedWindow(1, 1, 2, 3, 3, nowAt, nowAt))
+
+pure def lawAssistedFullRefund(cents: int): bool =
+  cents > 0 implies assistedNet(cents, cents) == 0
+```
+
 ### Measure returns and repeat purchases after reviewed signups
 
 A cohort window is outside when unauthorized or empty, then pending, open,
@@ -4293,6 +4508,111 @@ pure def lawAttemptedSearchNeverRefreshes(research: bool, samePosting: bool, exa
   not(recruitingRefresh(research, true, samePosting, exactReading, unexpired, changed))
 ```
 
+### Track candidates independently under a watched mandate
+
+Keep a single opening and its employer mandate. An active recruiting product
+can record separate candidate histories under that current, qualified,
+watched search while it remains in research. Require an employer, recruiter
+or unassigned mandate and an eligible adult candidate in the same campaign.
+Recheck the exact reviewed, unexpired contact consent, route, audience,
+exclusions, stops on both the posting and application destinations, freeze,
+opening and mandate before advancing. A listing, general permission or a
+prior candidate's receipt cannot establish consent to this opening.
+
+Start with witnessed, time-limited consent for this candidate and mandate.
+A changed permission or posting terms, or expired consent, requires fresh
+consent on that same history without resetting progress. Record introduction,
+interview, offer and acceptance in order. Rejection or withdrawal ends only
+this candidacy. In an active product, an owner can also close an open,
+held history on evidence that the candidate withdrew. Preserve the last
+consent and expiry even when permission has ended. This administrative
+record must follow the previous receipt, cannot advance a stage or resume
+outreach, and must use the original candidate, campaign and mandate.
+Require one distinct private proof digest per event, UTC
+milliseconds through now in order, the latest receipt, and a separate owner
+confirmation of the exact preview on the same UTC day. No progression,
+including renewed consent, may predate the current mandate qualification,
+permission review or prior recording. Hold after an intervening product
+freeze or workspace lockdown. Reject stale evidence and reuse of any
+proof or issued candidate receipt across candidacies and first-party
+problem interviews in the workspace. A refused review leaves the ledger
+unchanged, including any unrelated records due for housekeeping.
+
+Show only aggregate stages and holds by default. A private request can
+recover the history of one pair. Erase receipts when either person is
+forgotten, keeping only one-way proof replay guards. Never copy messages,
+grant permission, send, submit, duplicate an opening or advance its mandate.
+
+```quint
+pure def candidateOpening(bound: bool, roleStopped: bool, applicationStopped: bool): bool =
+  bound and not(roleStopped or applicationStopped)
+
+pure def candidateFloor(recordedAt: int, reviewedAt: int, qualifiedAt: int): int =
+  if (recordedAt >= reviewedAt and recordedAt >= qualifiedAt) recordedAt
+  else if (reviewedAt >= qualifiedAt) reviewedAt else qualifiedAt
+
+pure def candidateScope(operating: bool, watched: bool, qualified: bool, eligible: bool,
+    consent: bool, matched: bool, nowAt: int, expires: int): bool =
+  operating and watched and qualified and eligible and consent and matched and nowAt < expires
+
+pure def candidateOpen(stage: str): bool =
+  stage == "consented" or stage == "introduced" or stage == "interview" or stage == "offer"
+
+pure def candidateStep(stage: str, nextEvent: str, covered: bool): str =
+  if (stage == "" and nextEvent == "consented") "consented"
+  else if (not(candidateOpen(stage))) "hold"
+  else if (not(covered)) (if (nextEvent == "consented") stage else "hold")
+  else if (nextEvent == "withdrawn" or nextEvent == "rejected") nextEvent
+  else if (nextEvent != "lost" and motionStage("recruit", if (stage == "consented") "research" else stage, nextEvent, true, 0)) nextEvent
+  else "hold"
+
+pure def candidateReviewDecision(inScope: bool, latest: bool, unique: bool, nextStage: str,
+    earliest: int, occurred: int, nowAt: int, expires: int, supplied: bool, exact: bool, owner: bool): str =
+  if (not(inScope and latest and unique) or nextStage == "hold" or
+      occurred < earliest or occurred > nowAt or expires <= nowAt) "refuse"
+  else if (not(supplied) and not(owner)) "preview"
+  else if (supplied and exact and owner) "record"
+  else "refuse"
+
+pure def candidateWithdrawal(operating: bool, stage: str, latest: bool, unique: bool,
+    recordedAt: int, occurred: int, nowAt: int, supplied: bool, exact: bool, owner: bool): str =
+  if (not(operating and candidateOpen(stage) and latest and unique) or
+      occurred < recordedAt or occurred > nowAt) "refuse"
+  else if (not(supplied) and not(owner)) "preview"
+  else if (supplied and exact and owner) "record"
+  else "refuse"
+
+pure def lawCandidateWithdrawalBound(operating: bool, stage: str, latest: bool, unique: bool,
+    recordedAt: int, occurred: int, nowAt: int, supplied: bool, exact: bool, owner: bool): bool =
+  (candidateWithdrawal(operating, stage, latest, unique, recordedAt, occurred, nowAt, supplied, exact, owner) == "record")
+    implies (operating and candidateOpen(stage) and latest and unique and
+      recordedAt <= occurred and occurred <= nowAt and supplied and exact and owner)
+
+pure def lawCandidateWithdrawalIsFinal(nextEvent: str, covered: bool): bool =
+  candidateStep("withdrawn", nextEvent, covered) == "hold"
+
+pure def lawCandidateStopsApply(bound: bool, roleStopped: bool, applicationStopped: bool): bool =
+  candidateOpening(bound, roleStopped, applicationStopped) implies not(roleStopped or applicationStopped)
+
+pure def lawCandidateNoBackdating(recordedAt: int, reviewedAt: int, qualifiedAt: int): bool =
+  candidateFloor(recordedAt, reviewedAt, qualifiedAt) >= recordedAt and
+    candidateFloor(recordedAt, reviewedAt, qualifiedAt) >= reviewedAt and
+    candidateFloor(recordedAt, reviewedAt, qualifiedAt) >= qualifiedAt
+
+pure def lawCandidateConsentRequired(stage: str, nextEvent: str): bool =
+  candidateStep(stage, nextEvent, false) != "hold" implies nextEvent == "consented"
+
+pure def lawCandidateTerminalStaysClosed(stage: str, nextEvent: str, covered: bool): bool =
+  (stage != "" and not(candidateOpen(stage))) implies candidateStep(stage, nextEvent, covered) == "hold"
+
+pure def lawCandidateConsentExpires(operating: bool, watched: bool, nowAt: int, expires: int): bool =
+  (nowAt >= expires) implies not(candidateScope(operating, watched, true, true, true, true, nowAt, expires))
+
+pure def lawCandidateNeedsOwner(inScope: bool, latest: bool, unique: bool, supplied: bool, exact: bool, owner: bool): bool =
+  (candidateReviewDecision(inScope, latest, unique, "consented", 1, 1, 1, 2, supplied, exact, owner) == "record")
+    implies (inScope and latest and unique and supplied and exact and owner)
+```
+
 ### Distinguish a booking from a completed conversation
 
 An operator records an appointment against one current, open, qualified
@@ -4842,6 +5162,83 @@ pure def lawCutReviewNoMixedWindow(channel: bool, context: bool, copy: bool, clo
 pure def lawCutReviewNeedsApproval(confirmed: bool, archived: bool, approved: bool, repeated: bool): bool =
   (cutReviewSource(confirmed, archived, approved, repeated) == "ready") implies
     (confirmed and not(archived) and approved and not(repeated))
+```
+
+### Audit the origin of each video measurement
+
+Audit the same private selection as a video comparison. Return one
+position per requested publication, in order. Distinguish confirmation
+of publication from the source of its latest applicable reading.
+Preserve every comparison hold, including a missing count or a mismatched
+window. Never fall back to earlier evidence or rank the edits here.
+
+Bind new manual and social readings to their product, mode, action,
+packet, receipt, observation and exact stored sample. Derive origin at
+the write boundary. Repeating a receipt as manual evidence, or replaying
+a sample, cannot establish a provider read. Explicitly label every
+eligible simulated source as a rehearsal, including imported exports
+and ad statements. Accept a prior reviewed creator export only with
+its exact reading and original owner and export claims. Paid clicks need
+a matched reviewed statement and an exclusive placement receipt.
+The observation must follow or coincide with verification. Its evidence
+must be saved between observation and the snapshot, inclusive.
+Leave unproven history unknown.
+
+Hold on a paused product, changed revision or account, restricted
+publication, or unverified receipt. Require one supported source across
+every eligible reading. Hold manual, unknown, missing and mixed sources.
+Do not reveal private references, reviewer identities, captions or raw
+evidence. The audit reads only a local snapshot. It grants no permission
+and makes no changes to the comparison, ledger or provider.
+
+```quint
+pure def videoReadingCurrent(verified: int, observed: int, saved: int, snapshot: int): bool =
+  verified > 0 and verified <= observed and observed <= saved and saved <= snapshot
+
+pure def videoReadingSource(present: bool, manual: bool, social: bool, creator: bool, paid: bool, simulated: bool): str =
+  if (not(present)) "missing"
+  else if (manual) "manual"
+  else if (social and not(creator or paid)) (if (simulated) "rehearsal" else "provider")
+  else if (creator and not(social or paid)) (if (simulated) "rehearsal-creator-export" else "creator-export")
+  else if (paid and not(social or creator)) (if (simulated) "rehearsal-ad-statement" else "ad-statement")
+  else "unknown"
+
+pure def videoEvidenceHold(operating: bool, sameRevision: bool, publisher: bool, restricted: bool, verified: bool): str =
+  if (not(operating)) "paused"
+  else if (not(sameRevision)) "revision"
+  else if (not(publisher)) "account"
+  else if (restricted) "restricted"
+  else if (not(verified)) "receipt"
+  else "ready"
+
+pure def videoEvidenceReady(sizeOfBatch: int, eligible: int, sources: int, origin: str): bool =
+  sizeOfBatch >= 2 and sizeOfBatch <= 12 and eligible == sizeOfBatch and sources == 1 and
+    (origin == "provider" or origin == "rehearsal" or origin == "creator-export" or origin == "ad-statement" or
+      origin == "rehearsal-creator-export" or origin == "rehearsal-ad-statement")
+
+pure def lawVideoEvidenceCannotUseTheFuture(verified: int, observed: int, saved: int, snapshot: int): bool =
+  videoReadingCurrent(verified, observed, saved, snapshot) implies
+    (observed <= snapshot and saved <= snapshot and observed >= verified and saved >= observed)
+
+pure def lawVideoRehearsalSources(manual: bool, social: bool, creator: bool, paid: bool): bool =
+  videoReadingSource(true, manual, social, creator, paid, true) != "provider" and
+    videoReadingSource(true, manual, social, creator, paid, true) != "creator-export" and
+    videoReadingSource(true, manual, social, creator, paid, true) != "ad-statement"
+
+pure def lawVideoManualCannotPromote(social: bool, creator: bool, paid: bool, simulated: bool): bool =
+  videoReadingSource(true, true, social, creator, paid, simulated) == "manual"
+
+pure def lawVideoProviderEvidence(present: bool, manual: bool, social: bool, creator: bool, paid: bool, simulated: bool): bool =
+  (videoReadingSource(present, manual, social, creator, paid, simulated) == "provider") implies
+    (present and social and not(manual or creator or paid or simulated))
+
+pure def lawVideoSourceNeedsReceipt(operating: bool, sameRevision: bool, publisher: bool, restricted: bool, verified: bool): bool =
+  (videoEvidenceHold(operating, sameRevision, publisher, restricted, verified) == "ready") implies
+    (operating and sameRevision and publisher and not(restricted) and verified)
+
+pure def lawVideoOriginsNeverMixed(sizeOfBatch: int, eligible: int, sources: int, origin: str): bool =
+  videoEvidenceReady(sizeOfBatch, eligible, sources, origin) implies
+    (eligible == sizeOfBatch and sources == 1 and origin != "unknown" and origin != "manual" and origin != "missing")
 ```
 
 ### A video brief has sourced excerpts and one cut per hook

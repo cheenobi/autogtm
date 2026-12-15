@@ -471,6 +471,7 @@ function current(tables: Tables, product: string, row: Opportunity, at: number, 
   return assessment;
 }
 
+// spec/engine/index.md, "Hiring paths move from research to applied or introduced, interview, offer and accepted"
 export function advance(tables: Tables, product: string, value: unknown, at: number) {
   const input = parse(progress, value);
   const { target } = tables.products.get(product).brief;

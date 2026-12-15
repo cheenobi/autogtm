@@ -18,6 +18,7 @@ export function validateTarget(adapter: Target) {
   requireThat(distinct(adapter.plays?.map(item => item.id) ?? []), "Use distinct play IDs");
 }
 
+// spec/engine/index.md, "A target adapter defines what counts as a win"
 export function targetStep(adapter: Target, from: string, to: string, ready: boolean) {
   const { stages } = adapter;
   return targetAdvance(ready, stages.indexOf(from), stages.indexOf(to), stages.length - 1, to === "lost");

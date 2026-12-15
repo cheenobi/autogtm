@@ -12,7 +12,7 @@ import { active } from "./authority.vibe";
 import { adReceiptKey } from "./ad-binding.vibe";
 import { distributionSource } from "./distribution-check.vibe";
 import type { Workspace } from "./engine.vibe";
-import { fingerprint, parse, requireThat } from "./ledger.vibe";
+import { fingerprint, parse, requireThat, type Ledger } from "./ledger.vibe";
 import { adStatement as statement, amount, id, type Action } from "./records.vibe";
 import { adMeasurement, bookCost, coverageEnd, latestPerformance, observedCharge, providerStop } from "./measurements.vibe";
 import { observePerformance } from "./report.vibe";
@@ -36,6 +36,12 @@ const struct = S.Struct;
 const reviewed = struct({ batch: hash, reviewerHash: hash, proofs: S.Array(hash), at: amount });
 type Reading = typeof statement.Type;
 type Row = typeof supplied.Type;
+
+// spec/engine/index.md, "Audit the origin of each video measurement"
+export function adReviewTimes(store:Ledger, productId:string) {
+  const batches = store.collection(productId,"ad-review",reviewed).list();
+  return new Map(batches.flatMap(row => row.proofs.map(proof => [proof,row.at] as const)));
+}
 
 function mapping(action: Action) {
   const { packet, receipt, verifiedAt } = action;

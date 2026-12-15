@@ -2,7 +2,7 @@
 
 module impl {
   import { createHash } from "node:crypto";
-  import { closeSync, constants, fstatSync, mkdirSync, openSync } from "node:fs";
+  import { closeSync, constants, fstatSync, mkdirSync, openSync, realpathSync, statSync } from "node:fs";
   import { dirname } from "node:path";
   import { DatabaseSync } from "node:sqlite";
   import { Schema as S } from "effect";
@@ -40,15 +40,18 @@ module impl {
 
   export class Ledger {
     readonly db: DatabaseSync;
+    private readonly file: string;
     principal = "";
 
     // spec/engine/index.md, "Preview qualification without changing the opportunity"
-    constructor(path: string, access?: "snapshot") {
+    // spec/engine/index.md, "Test a problem hypothesis with independent teams"
+    constructor(path: string, access?: "snapshot" | "review") {
+      this.file = path;
       const readOnly = access === "snapshot";
-      requireThat(!readOnly || path !== ":memory:", "Use an existing ledger");
+      requireThat(!access || path !== ":memory:", "Use an existing ledger");
       if (path !== ":memory:") {
-        if (!readOnly) mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
-        const flags = readOnly ? constants.O_RDONLY : constants.O_CREAT | constants.O_RDWR;
+        if (!access) mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
+        const flags = readOnly ? constants.O_RDONLY : access ? constants.O_RDWR : constants.O_CREAT | constants.O_RDWR;
         const fd = openSync(path, flags | constants.O_NOFOLLOW | constants.O_NONBLOCK, 0o600);
         try {
           const info = fstatSync(fd);
@@ -58,7 +61,8 @@ module impl {
       }
       this.db = new DatabaseSync(path, { timeout: 5000, readOnly });
       try {
-        this.db.exec(readOnly ? "PRAGMA trusted_schema=OFF; PRAGMA query_only=ON; BEGIN" : `
+        this.db.exec(readOnly ? "PRAGMA trusted_schema=OFF; PRAGMA query_only=ON; BEGIN" :
+          access === "review" ? "PRAGMA trusted_schema=OFF; PRAGMA synchronous=FULL; PRAGMA secure_delete=ON" : `
         PRAGMA trusted_schema=OFF;
         PRAGMA journal_mode=WAL;
         PRAGMA synchronous=FULL;
@@ -121,6 +125,24 @@ module impl {
         requireThat(row.recorded === (row.actual === null ? "erased" : fingerprint(row.actual)), "Modified document");
       }
       return { count, head };
+    }
+
+    // spec/engine/index.md, "Test a problem hypothesis with independent teams"
+    // spec/engine/index.md, "Track candidates independently under a watched mandate"
+    reviewScope(productId: string, day: number) {
+      const { dev, ino, birthtimeNs } = statSync(this.file, { bigint: true });
+      const epoch = this.db.prepare("SELECT hash FROM events WHERE scope='workspace' AND collection=? AND key=? ORDER BY seq DESC LIMIT 1");
+      return fingerprint([realpathSync(this.file), String(dev), String(ino), String(birthtimeNs), day,
+        epoch.get("product", productId)?.hash, epoch.get("control", "lockdown")?.hash]);
+    }
+
+    // spec/engine/index.md, "Test a problem hypothesis with independent teams"
+    // spec/engine/index.md, "Track candidates independently under a watched mandate"
+    // spec/engine/index.md, "Review paid signups alongside later direct sales"
+    reviewProofs() {
+      const claims = this.collection("workspace", "private-review-proof", S.String.check(S.isPattern(/^[a-f0-9]{64}$/u)));
+      const proofKey = (value: string) => fingerprint(["private-review-proof", value]);
+      return { claims, proofKey };
     }
 
     activity(scope: string) {

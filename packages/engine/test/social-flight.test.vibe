@@ -21,6 +21,7 @@ module t {
   import { publishSocial, socialExamples, startSocialEmulator, xVideoExample } from "../src/social.vibe";
   import { fingerprint } from "../src/ledger.vibe";
   import { videoCompare } from "../src/video-compare.vibe";
+  import { videoEvidence } from "../src/video-evidence.vibe";
   import { threadsExample } from "../src/threads.vibe";
 
   const examples = {...socialExamples,threads:threadsExample,linkedin:linkedinExample,pinterest:pinsExample};
@@ -716,6 +717,7 @@ module t {
 
   // spec/engine/index.md, "Story: Produce videos"
   // spec/engine/index.md, "Compare an explicit set of measured video cuts"
+  // spec/engine/index.md, "Audit the origin of each video measurement"
   // spec/engine/index.md, "YouTube and TikTok publications are confirmed by exact provider status"
   test("compares TikTok cuts at their original creation age only with exact private caption checks",async () => {
     const {primary,service,run,tables,first,second,id} = await creatorPair();
@@ -740,6 +742,12 @@ module t {
     const calls:string[] = [];
     observe(service.origin,path => calls.push(path));
     const paired = compare([current,other]);
+    const audit = (creatorReviews:unknown[]) => videoEvidence(tables,primary.now(),primary.store,product,{...plan,creatorReviews});
+    expect(videoEvidence(tables,at-1,primary.store,product,{...plan,creatorReviews:[current,other]}))
+      .toMatchObject({decision:"hold",commonSource:null,rows:[{source:"unknown"},{source:"unknown"}]});
+    expect(audit([current,other])).toMatchObject({decision:"ready",commonSource:"rehearsal",providerReads:0});
+    expect(audit([early,other])).toMatchObject({decision:"hold",commonSource:null,reasons:["creator-caption"]});
+    expect(JSON.stringify(audit([current,other]))).not.toContain("Meet the maker.");
     expect(paired).toMatchObject({decision:"tie",leadingId:null,reasons:[],
       rows:[{sample:{since:first,ageHours:1,denominator:83}},{sample:{since:second,ageHours:1,denominator:83}}]});
     const changed = compare([current,{...other,caption:caption.replace("\n"," "),proof:fingerprint("new-caption-check")}]);
@@ -754,6 +762,9 @@ module t {
       expect(JSON.stringify([paired,changed])).not.toContain(hidden);
     }
     expect(primary.store.verify()).toEqual(before);
+    run("asset-review",{id:"second-cut",stage:"VideoKilled",evidence:"Rights withdrawn"});
+    expect(audit([current,other])).toMatchObject({decision:"hold",commonSource:null,reasons:["approval"],
+      rows:[{source:"rehearsal",issues:[]},{source:"rehearsal",issues:["approval"]}]});
     expect(calls).toEqual([]);
   });
 

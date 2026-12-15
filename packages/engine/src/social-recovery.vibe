@@ -128,8 +128,9 @@ module impl {
     if (Object.values(result).some(count => count !== null)) workspace.store.transaction(() => {
       const at = workspace.now();
       requireThat(tables.actions.get(input.id).receipt === published,"Publication changed");
+      // spec/engine/index.md, "Audit the origin of each video measurement"
       measure(tables,{actionId:input.id,observed:at,evidence:published,views:result.views,
-        ...Object.fromEntries(Object.entries(result).filter(([,value]) => value !== null))},at);
+        ...Object.fromEntries(Object.entries(result).filter(([,value]) => value !== null))},at,"social");
     });
     return attested || row.mediaAttestation ? {...result,verification:"human-attested"} : result;
   }

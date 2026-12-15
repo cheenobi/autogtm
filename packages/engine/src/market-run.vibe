@@ -1,7 +1,7 @@
 // spec/engine/index.md, "Story: Research markets"
 // spec/engine/index.md, "Resume a reviewed market shortlist without making requests"
 import { Schema as S } from "effect";
-import { shortlistDomain, shortlistMatch, employerEvidenceStatus, marketFit, marketRunReview, marketRunState, marketRunSuggestion } from "../gen/engine.ts";
+import { shortlistDomain, shortlistMatch, employerEvidenceStatus, marketFit, marketGapRelated, marketGapStep, marketRunReview, marketRunState, marketRunSuggestion } from "../gen/engine.ts";
 import { namesEmployer } from "./apollo-import.vibe";
 import { active } from "./authority.vibe";
 import { companyScout, directoryDocument, suppressed } from "./company-scout.vibe";
@@ -42,14 +42,14 @@ async function prepare(w: Workspace, data: typeof start.Type, selection: string)
     urls: result.researchRequests[0].urls, query: result.marketMapRequests[0] };
 }
 
-function candidate(tables: Tables, company: MapResult["companies"][number], url: string, terms: number) {
+function candidate(tables: Tables, company: MapResult["companies"][number], url: string, terms: readonly string[]) {
   const source = company.observations.find(item => item.url === url);
   const row = tables.research.find(fingerprint(url));
   const direct = !!row && (row.origin === "document" ||
     (row.requestedUrl === url && row.finalUrl === url && !row.redirectedFrom));
   const signals = company.signals.filter(hit => hit.url === url && !hit.negative);
   const has = (kind: string) => signals.filter(item => item.kind === kind).map(hit => hit.phrase);
-  const fit = marketFit(has("company").length > 0, has("market").length, terms, has("term").length, false, false, false);
+  const fit = marketFit(has("company").length > 0, has("market").length, terms.length, has("term").length, false, false, false);
   const state = marketRunState(suppressed(tables, new URL(url)), company.decision, !!source,
     direct && source?.status === "current", fit === "shortlist");
   const { name, domain, apolloSearch } = company;
@@ -62,7 +62,9 @@ function candidate(tables: Tables, company: MapResult["companies"][number], url:
     (((direct || lookupOnly) && row.error === "Could not retrieve this page over public HTTPS.") ||
       (direct && /^Page unavailable \(HTTP (?:408|429|5\d\d)\)\.$/u.test(row.error ?? "")));
   const pending = state === "missing" || (state === "refresh" && (source?.status === "stale" || source?.status === "unverified" || retryable));
-  return { page, seal, search, request: pending ? url : null };
+  const missing = { companyName: !has("company").length, market: !has("market").length,
+    terms: terms.flatMap((term, i) => has("term").includes(term) ? [] : [i + 1]) };
+  return { page, seal, search, request: pending ? url : null, missing };
 }
 type Candidate = ReturnType<typeof candidate>;
 
@@ -71,7 +73,7 @@ function snapshot(w: MarketReader, data: Run) {
   requireThat(active(tables, data.productId) && tables.products.get(data.productId).version === data.version &&
     (!("url" in data.source) || !suppressed(tables, new URL(data.source.url))), "Research paused, source unavailable or brief changed");
   const map = selectedMarketMap(w, data.productId, data.query, data.urls);
-  const rows = map.companies.map((company, index) => candidate(tables, company, data.urls[index], map.query.matchTerms.length));
+  const rows = map.companies.map((company, index) => candidate(tables, company, data.urls[index], map.query.matchTerms));
   const preview = fingerprint([data.selection, data.version, rows.map(row => row.seal)]);
   return { rows, preview, crmSelection: map.crmSelection, companies: map.companies };
 }
@@ -90,6 +92,14 @@ const steps = new Map([
   ["ready", "Check the exact employer and work address independently. Use this source only for a matching reviewed Apollo profile."],
 ]);
 
+// spec/engine/index.md, "Explain missing evidence in a market run"
+function employerPages(tables: Tables, productId: string, host: string, selected?: string, company?: MapResult["companies"][number]) {
+  const pages = company?.observations.filter(page => page.status === "current" && publicEmployerPage(host, page.url)) ?? [];
+  const restricted = !!company && [selected, ...pages.map(page => page.url)].some(url =>
+    !!url && restrictedEmployerSite(tables, productId, company.name, host, url));
+  return { pages, restricted };
+}
+
 // spec/engine/index.md, "Save reviewed Apollo matches as research contacts"
 function checkEmployer(tables: Tables, at: number, productId: string, current: Snapshot, saved: typeof searches.Type[number]) {
   const { domain, capture } = saved;
@@ -100,10 +110,8 @@ function checkEmployer(tables: Tables, at: number, productId: string, current: S
   const stable = !!row?.search && fingerprint(row.search) === fingerprint(saved);
   const host = domain.replace(/^www\./u, "");
   const supported = !!publicEmployerPage(host, "https://" + host + "/");
-  const pages = company?.observations.filter(page => page.status === "current" && publicEmployerPage(host, page.url)) ?? [];
   const selected = row && "url" in row.page ? row.page.url : undefined;
-  const restricted = !!company && [selected, ...pages.map(page => page.url)].some(url =>
-    !!url && restrictedEmployerSite(tables, productId, company.name, host, url));
+  const { pages, restricted } = employerPages(tables, productId, host, selected, company);
   let named = false;
   let source: { url: string; observedOn: string; claim: string } | undefined;
   if (stable && !restricted && company) {
@@ -126,6 +134,68 @@ function checkEmployer(tables: Tables, at: number, productId: string, current: S
   requireThat(next, "Unknown employer evidence status");
   if (result === "ready" && source) return { status: result, next, domain, shortlistCapture: capture, source };
   return { status: result, next };
+}
+
+// spec/engine/index.md, "Explain missing evidence in a market run"
+const directions = new Map([
+  ["withheld", "Stop work on this entry. Respect the restriction."],
+  ["resolve-conflict", "Resolve the contradictory evidence or shared profile before reviewing this company."],
+  ["verify-employer", "Open employer-evidence for the saved shortlist. Verify the exact identity independently before enrichment."],
+  ["review-shortlist", "Review the current market-run evidence and its proposed shortlist before saving."],
+  ["check-fit", "Check the missing criteria on the selected page itself. Review a better source in a new run if needed."],
+  ["repair-browser", "Check the Chromium installation and browser cache for this account. After repair, supply the rehearsal document again or review a fresh public read separately."],
+  ["check-redirect", "Review the final site separately. A redirected address cannot serve as direct evidence."],
+  ["supply-document", "Use research with the reserved rehearsal document. Do not request the site."],
+  ["review-read", "Inspect the proposed market-run read cycle and any rate limit before considering approval."],
+  ["check-host", "Review the other observations on this host. A current selected page cannot repair old evidence elsewhere."],
+  ["inspect-source", "Check access, source restrictions and capture freshness. Do not retry a blocked page."],
+]);
+
+function reservedPage(url: string) {
+  return /\.(?:example|test)$/u.test(new URL(url).hostname);
+}
+
+function diagnose(tables: Tables, at: number, data: Run, current: Snapshot, index: number) {
+  const { productId } = data;
+  const { state } = current.rows[index].page;
+  const { search, request, missing } = current.rows[index];
+  const { domain, observations } = current.companies[index];
+  const host = domain.replace(/^www\./u, "");
+  const selected = data.urls[index];
+  const { restricted } = employerPages(tables, productId, host, selected, current.companies[index]);
+  const check = search && !restricted ? checkEmployer(tables, at, productId, current, search) : undefined;
+  const identity = restricted ? "withheld" : check?.status ?? "pending";
+  const reviewed = !!search && !!data.saved?.searches.some(item => fingerprint(item) === fingerprint(search));
+  const pending = observations.filter(page => page.status !== "current");
+  const related = marketGapRelated(observations.some(page => page.url === selected && page.status === "current"),
+    !!request, pending.some(page => page.url !== selected));
+  const errors = pending.flatMap(page => {
+    if (!page.url || (!related && page.url !== selected)) return [];
+    const row = tables.research.find(fingerprint(page.url));
+    return row && fingerprint(row) === page.capture ? [row] : [];
+  });
+  const offline = errors.some(row => row.error === "Could not start offline Playwright Chromium." ||
+    row.error === "Could not inspect the static HTML in Playwright Chromium.");
+  const redirected = errors.some(row => !!row.supersededBy || !!row.redirectedFrom?.length);
+  const step = marketGapStep(state, identity, reviewed, offline, redirected, !!request, reservedPage(selected), related);
+  const next = step === "check-identity" ? check?.next : directions.get(step);
+  requireThat(next, "Unknown market evidence step");
+  return { position: index + 1, step, next, ...(step === "check-identity" ? { identity } : {}),
+    ...(step === "check-fit" ? { missing } : {}) };
+}
+
+// spec/engine/index.md, "Explain missing evidence in a market run"
+export function marketGaps(path: string, simulated: boolean, productId: string, input: unknown) {
+  const parsed = readResume(input);
+  requireThat(parsed._tag === "Some" && parsed.value.productId === productId, "Use the exact next.resume.input from this product’s market run");
+  const key = parsed.value.id;
+  return withSnapshot(path, simulated, productId, (tables, at, store) => {
+    const data = store.collection(productId, "market-run", run).find(key);
+    requireThat(data && data.id === key && data.productId === productId, "Choose an existing market run for this product");
+    const current = snapshot({ store, tables: () => tables, now: () => at }, data);
+    const rows = current.rows.map((_row, index) => diagnose(tables, at, data, current, index));
+    return { op: "market-gaps", simulated, rows, publicReads: 0, matchCredits: 0, outreachPermission: false };
+  });
 }
 
 export function employerEvidence(path: string, simulated: boolean, productId: string, input: unknown) {
@@ -232,7 +302,7 @@ export function pilotSearch(w: Workspace, product: Product, first: string, audie
 }
 
 function proposals(w: Workspace, data: Run, rows: Candidate[]) {
-  const urls = rows.flatMap(row => row.request ?? []).filter(url => !/\.(?:example|test)$/u.test(new URL(url).hostname));
+  const urls = rows.flatMap(row => row.request ?? []).filter(url => !reservedPage(url));
   const { productId } = data;
   const resume = reviewPacket(data);
   if (!urls.length) return { cycle: null, resume };
