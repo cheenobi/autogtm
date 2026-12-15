@@ -239,6 +239,57 @@ module t {
       } finally { w.close(); rmSync(dir,{recursive:true,force:true}); }
     });
 
+    // spec/engine/index.md, "Story: Review an action before release"
+    // spec/engine/index.md, "Inspect local provider settings before account setup"
+    test("reports only selected setup names, keeps video controls separate and never opens a ledger", async () => {
+      const root = mkdtempSync(join(tmpdir(), "connections-"));
+      const cache = mkdtempSync(join(tmpdir(), "setting-cache-"));
+      const file = join(root, "unwanted.db");
+      const run = (...flags: string[]) => execute(process.execPath, ["--import", __vibeReg, cli, "connections", ...flags],
+        { cwd: root, env: {
+          NODE_COMPILE_CACHE: cache, APOLLO_API_KEY: "sensitive-api-value", AUTOGTM_GMAIL_TOKEN: "   ",
+          AUTOGTM_SOCIAL_X_TOKEN: "sensitive-user-token", AUTOGTM_SOCIAL_X_VIDEO: "sensitive-disabled",
+          AUTOGTM_SOCIAL_PINTEREST_TOKEN: "sensitive-user-token", AUTOGTM_SOCIAL_PINTEREST_ACCESS: "standard",
+          AUTOGTM_SOCIAL_FACEBOOK_REELS: "publish", AUTOGTM_SOCIAL_INSTAGRAM_MEDIA_ORIGIN: "https://sensitive.example",
+          AUTOGTM_OPERATOR_KEY_FILE: "sensitive-owner-path",
+        } });
+      const read = S.decodeUnknownSync(S.Struct({
+        scope: S.Literal("local-settings-only"), providerReads: S.Literal(0), workspaceOpened: S.Literal(false),
+        authorizesRelease: S.Literal(false), providers: S.Array(S.Struct({
+          provider: S.String, checks: S.Array(S.Struct({
+            state: S.Literals(["missing", "unverified", "held"]), review: S.NonEmptyString,
+            settings: S.Array(S.Struct({ key: S.String, state: S.Literals(["missing", "present", "check-setting"]) })),
+          })),
+        })),
+      }));
+      try {
+        const all = await run();
+        expect(all.stdout + all.stderr).not.toContain("sensitive");
+        expect(all.stdout).not.toContain(root);
+        const providers = read(JSON.parse(all.stdout)).providers;
+        expect(providers.map(p => p.provider).sort()).toEqual(["apollo", "bluesky", "email", "facebook", "instagram",
+          "linkedin", "mastodon", "pinterest", "threads", "tiktok", "x", "youtube"]);
+        const checks = (provider: string) => providers.find(p => p.provider === provider)?.checks;
+        expect(checks("apollo")?.[0].state).toBe("unverified");
+        expect(checks("email")?.[0].state).toBe("missing");
+        expect(checks("pinterest")?.map(x => x.state)).toEqual(["unverified", "missing"]);
+        expect(checks("facebook")?.[1].settings[1]).toEqual({ key: "AUTOGTM_SOCIAL_FACEBOOK_REELS", state: "present" });
+        expect(checks("instagram")?.[1].state).toBe("missing");
+        expect(checks("x")?.map(x => x.state)).toEqual(["unverified", "held"]);
+        expect(checks("x")?.[1].settings[1]).toEqual({ key: "AUTOGTM_SOCIAL_X_VIDEO", state: "check-setting" });
+        const only = await run("x");
+        expect(only.stdout + only.stderr).not.toMatch(/sensitive|APOLLO|GMAIL|PIN_ID/u);
+        expect(read(JSON.parse(only.stdout)).providers).toEqual(providers.filter(p => p.provider === "x"));
+        for (const flags of [["@sensitive-file"], ["__proto__"], ["x", "email"], ["--live"], ["--db", file], ["--out", file]]) {
+          await expect(run(...flags)).rejects.toMatchObject({ code: 1, stdout: "", stderr: expect.stringContaining("Use connections") });
+        }
+        expect(readdirSync(root)).toEqual([]);
+      } finally {
+        rmSync(root, { recursive: true, force: true });
+        rmSync(cache, { recursive: true, force: true });
+      }
+    }, 90000);
+
     // spec/engine/index.md, "Story: Coordinate parallel agents"
     // spec/engine/index.md, "Export a portable operator skill without opening a workspace"
     test("exports one public skill from an empty directory and refuses workspace arguments before any file access", async () => {
@@ -258,7 +309,7 @@ module t {
         expect(stdout).toContain("`parallel: 2` and `turns: 2`");
         const commands = ["launch-kit", "launch-run", "market-run", "job-watch", "apollo-import", "investor-map", "investor-evidence",
           "robots-audit", "rights-audit", "growth", "cut-setup", "cut-plan", "landing-review", "campaign-links", "funnel", "employer-evidence", "shortlist-match",
-          "shortlist-contacts", "record-plan", "video-compare"];
+          "shortlist-contacts", "record-plan", "video-compare", "connections", "plan-tools", "plan-tools-http", "buyer-queue", "placement-review"];
         const help = await execute(process.execPath, ["--import", __vibeReg, cli, "--help"], { cwd: root });
         for (const command of commands) {
           expect(stdout).toContain(command);

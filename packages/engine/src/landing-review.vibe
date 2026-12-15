@@ -62,7 +62,7 @@ module impl {
     return coverage;
   }
 
-  export function landingReview(tables:Tables, at:number, productId:string, value:unknown) {
+  export function landingDetails(tables:Tables, at:number, productId:string, value:unknown) {
     const parsed = request(value);
     requireThat(parsed._tag === "Some", "Use the original plan and a consented first-party entry report with a positive minimum");
     const { output, tags } = campaignTags(tables,at,productId,parsed.value);
@@ -85,7 +85,7 @@ module impl {
     };
     const unassigned = metrics(ordered[tags.length]);
     const matched = rows.size - 1;
-    return {
+    const result = {
       productId, simulated:output.simulated, revision:output.revision, historical:output.historical, preview:output.preview,
       startsOn, through, exportedOn, timeZone, outcome, minimumSessions, coverage, matched, missing:keys.length - matched,
       evidence:"owner-reported", review:fingerprint(["landing-review-v1",scope,digest]),
@@ -95,6 +95,11 @@ module impl {
       grantsPermission:false, authorizesSpend:false, publishes:false,
       note:"Entry sessions only. Inquiry and outcome sessions may overlap. Include ads and ambiguous entries in unassigned. No unique people, causal lift or revenue inferred.",
     };
+    return { result, digest, links:output.links, campaign:parsed.value.campaign };
+  }
+
+  export function landingReview(tables:Tables, at:number, productId:string, value:unknown) {
+    return landingDetails(tables,at,productId,value).result;
   }
 }
-export { landingReview } from impl;
+export { landingReview, landingDetails } from impl;

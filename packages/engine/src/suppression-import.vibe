@@ -98,7 +98,8 @@ module impl {
       const { writes, counts } = selection(tables, routes);
       if (decision === "preview") return { ...base, ...counts, committed:false, preview };
       requireThat(decision === "commit", "Review the private source again");
-      for (const key of writes) tables.suppressed.put(key, { at, reason:"imported" }, at, "prior opt-out");
+      // spec/engine/index.md, "Honor employer-site suppression on Apollo outreach"
+      for (const key of writes) tables.suppressed.put(key, { at, reason:"imported", personalOnly:true }, at, "prior opt-out");
       if (writes.length) {
         store.put(preview, { batch, reviewerHash, ...counts }, at, "prior opt-out receipt");
         w.purge(at);

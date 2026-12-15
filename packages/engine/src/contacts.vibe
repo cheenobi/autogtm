@@ -1,5 +1,5 @@
 import { Schema as S } from "effect";
-import { aliasSuppressed, contactReview, correctAudience, correctedFit, correctedScope, eligiblePermission, employerCheckable, employerCorrection, employerProof, freshObservation, eligibleLead, fitCurrent, fitDecision, fitPoints, humanReply, mayOwn, messageFit, observedOrigin, permittedRoute, researchProvenance, researchRenewed, suppress, touchAllowed } from "../gen/engine.ts";
+import { aliasSuppressed, apolloAliasHeld, apolloOutreachSite, employerReference, employerStopIsPersonal, contactReview, correctAudience, correctedFit, correctedScope, eligiblePermission, employerCheckable, employerCorrection, employerProof, freshObservation, eligibleLead, fitCurrent, fitDecision, fitPoints, humanReply, mayOwn, messageFit, observedOrigin, permittedRoute, researchProvenance, researchRenewed, suppress, touchAllowed } from "../gen/engine.ts";
 import { craigslistOutboundAllowed, effectiveGmailDailyCap, canDispatchLocalGmail, shouldSuppressFromGmailPoll } from "../gen/engine__marketingPolicy.ts";
 import { replySignals } from "./inbound.vibe";
 import { decode, fingerprint, parse, requireThat } from "./ledger.vibe";
@@ -84,13 +84,25 @@ export function ownsSender(tables: Tables, account: ReturnType<Tables["accounts"
   return owned;
 }
 
+// spec/engine/index.md, "Honor employer-site suppression on Apollo outreach"
+function employerPage(profiles: Record<string, string>, channel: string, value: string) {
+  if (!siteChannels.includes(channel)) return false;
+  const host = profiles.email && address.test(profiles.email) ? profiles.email.split("@")[1].toLowerCase() : "";
+  const page = sitePath(value);
+  return employerReference(!!profiles.apollo, !!host, !!page && !!publicEmployerPage(host, "https://" + page + "/"));
+}
+
+function personalRoutes(profiles: Record<string, string>) {
+  return Object.entries(profiles).filter(([channel, value]) => !employerPage(profiles, channel, value));
+}
+
 export function routes(profiles: Record<string, string>) {
-  return Object.entries(profiles).map(([channel, value]) => fingerprint(canonical(channel, value)));
+  return personalRoutes(profiles).map(([channel, value]) => fingerprint(canonical(channel, value)));
 }
 
 function linkedKeys(tables: Tables, profiles: Record<string, string>) {
   const keys = new Set<string>();
-  for (const [channel, value] of Object.entries(profiles)) {
+  for (const [channel, value] of personalRoutes(profiles)) {
     const ids = senderKeys(channel, value).map(fingerprint);
     keys.add(ids[0]);
     for (const key of ids) {
@@ -103,33 +115,51 @@ function linkedKeys(tables: Tables, profiles: Record<string, string>) {
 }
 
 // spec/engine/index.md, "Check employer evidence for a saved shortlist before enrichment"
-function suppressionKeys(channel: string, value: string) {
-  const keys = senderKeys(channel, value);
-  if (!["website", "site", "url"].includes(channel)) return keys;
+const siteChannels = ["website", "site", "url"];
+function sitePath(value: string) {
   const raw = value.trim().normalize("NFKC").toLowerCase();
   const page = URL.parse(raw) ?? URL.parse("https://" + raw);
-  if (!page || !/^https?:$/u.test(page.protocol) || page.username || page.password || !employerDomain.test(page.hostname)) return keys;
-  const bare = page.hostname.replace(/^www\./u, "") + page.pathname.replace(/\/+$/u, "");
+  if (!page || !/^https?:$/u.test(page.protocol) || page.username || page.password || !employerDomain.test(page.hostname)) return;
+  return page.hostname.replace(/^www\./u, "") + page.pathname.replace(/\/+$/u, "");
+}
+
+function suppressionKeys(channel: string, value: string) {
+  const keys = senderKeys(channel, value);
+  const bare = siteChannels.includes(channel) && sitePath(value);
+  if (!bare) return keys;
   const aliases = [bare, bare + "/", "www." + bare, "www." + bare + "/"];
   return [...new Set([...keys, ...aliases.flatMap(alias => senderKeys(channel, alias))])];
 }
 
 export function isSuppressed(tables: Tables, profiles: Record<string, string>) {
   return Object.entries(profiles).some(([channel, value]) =>
-    suppressionKeys(channel, value).some(route => tables.suppressed.find(fingerprint(route))));
+    employerPage(profiles, channel, value) ? employerSiteStopped(tables, value) :
+      suppressionKeys(channel, value).some(route => tables.suppressed.find(fingerprint(route))));
+}
+
+// spec/engine/index.md, "Honor employer-site suppression on Apollo outreach"
+export function employerSiteStopped(tables: Tables, url: string) {
+  return siteChannels.some(channel => suppressionKeys(channel, url).some(route => {
+    const stop = tables.suppressed.find(fingerprint(route));
+    return !!stop && !stop.personalOnly;
+  }));
 }
 
 // spec/engine/index.md, "Story: Freeze and isolate products"
+// spec/engine/index.md, "Honor employer-site suppression on Apollo outreach"
 export function linkAliases(tables: Tables, profiles: Record<string, string>, at: number, reason?: string) {
   const keys = [...linkedKeys(tables, profiles)].sort();
+  const sites = new Set(reason && Object.keys(profiles).every(channel => siteChannels.includes(channel)) ? routes(profiles) : []);
   const history = keys.map(key => tables.suppressed.find(key));
   const prior = history.find(item => item?.reason === "minor") ?? history.find(Boolean);
   const retained = prior?.reason === "minor" && reason !== "erased" ? "minor" : reason ?? prior?.reason ?? "restricted";
   for (const key of keys) {
     const before = tables.aliases.find(key);
     if (!before || before.keys.length !== keys.length) tables.aliases.put(key, { keys }, at, "link recipient routes");
-    if (aliasSuppressed(!!tables.suppressed.find(key), keys.includes(key), !!reason || !!prior)) {
-      tables.suppressed.put(key, { at, reason:retained }, at, "contact fence");
+    const stop = tables.suppressed.find(key);
+    if (aliasSuppressed(!!stop, keys.includes(key), !!reason || !!prior)) {
+      const personal = employerStopIsPersonal(!!stop, !!stop?.personalOnly, sites.has(key));
+      tables.suppressed.put(key, { at, reason:retained, ...(personal ? { personalOnly:true } : {}) }, at, "contact fence");
     }
   }
 }
@@ -339,6 +369,38 @@ export function publicEmployerPage(host: string, url: string) {
     /^\/(?:(?:about(?:-us)?|company|careers|press|newsroom|overview)\/?)?$/iu.test(page.pathname);
 }
 
+// spec/engine/index.md, "Save reviewed Apollo matches as research contacts"
+export const professionalMatch = (value: string) => professionalLabel(value) && !sensitiveProfessional.test(fold(value).replace(/\s+/gu, " "));
+
+// spec/engine/index.md, "Check employer evidence for a saved shortlist before enrichment"
+// spec/engine/index.md, "Honor employer-site suppression on Apollo outreach"
+function employerSites(domain: string, url: string) {
+  return [url, ...[domain, "www." + domain].map(host => "https://" + host + "/")];
+}
+
+export function restrictedEmployerSite(tables: Tables, productId: string, company: string, domain: string, url: string) {
+  const exclusions = tables.products.get(productId).brief.exclusions ?? [];
+  const denied = new Set(exclusions.map(sitePath).filter(value => !!value));
+  return !professionalMatch(company) || employerSites(domain, url).some(site =>
+    employerSiteStopped(tables, site) || denied.has(sitePath(site) ?? "") ||
+    excluded(tables, productId, { name: company, company, domain, profiles: { website: site } }));
+}
+
+// spec/engine/index.md, "Honor employer-site suppression on Apollo outreach"
+function importedSiteStop(tables: Tables, contact: Contact) {
+  const { apollo } = contact.profiles;
+  const addresses = new Set(Object.entries(contact.profiles).map(([channel, value]) => canonical(channel, value))
+    .filter(route => route.startsWith("email:")));
+  if (!apollo && !addresses.size) return false;
+  return tables.importedBuyerHeld(row => {
+    const samePerson = !!apollo && row.profiles.apollo === apollo;
+    const sameAddress = !!row.profiles.email && addresses.has(canonical("email", row.profiles.email));
+    if ((!samePerson && !sameAddress) || !row.apolloOrigin) return false;
+    const sites = employerSites(row.apolloOrigin.employerDomain, row.sources[0]);
+    return apolloAliasHeld(samePerson, sameAddress, sites.some(site => employerSiteStopped(tables, site)));
+  });
+}
+
 // spec/engine/index.md, "Import a reviewed list of professional contacts"
 // spec/engine/index.md, "Save reviewed Apollo matches as research contacts"
 export function employerCapture(tables: Tables, host: string, source: { url: string; observedOn: string; claim: string }, at: number) {
@@ -532,9 +594,16 @@ export function targetFor(contact: Contact, channel: string): string {
 }
 
 // spec/engine/index.md, "Unknown fit earns no credit and evidence comes before outreach"
+// spec/engine/index.md, "Honor employer-site suppression on Apollo outreach"
 export function checkPermission(tables: Tables, productId:string, contact: Contact, channel: string, campaign: string, at:number,
   packet?: Pick<Action["packet"], "kind"|"fitHash">) {
   checkSources(contact.sources, contact.profiles);
+  const employer = contact.apolloOrigin?.employerDomain;
+  const page = contact.sources[0];
+  const current = employer && page && publicEmployerPage(employer, page);
+  requireThat(apolloOutreachSite(!!contact.apolloOrigin, !current,
+    !!current && restrictedEmployerSite(tables, productId, contact.company, employer, page)), "Apollo employer site is unavailable or restricted");
+  requireThat(!importedSiteStop(tables, contact), "Recipient unavailable or restricted");
   const denied = excluded(tables,productId,contact);
   const approval = tables.permissions.find(contact.id);
   requireThat(eligiblePermission(tables.mode.get("clock").simulated, !!approval && approval.contactId === contact.id, denied),

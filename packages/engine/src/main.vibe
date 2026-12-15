@@ -36,6 +36,7 @@ module impl {
     "Rehearse a conversation offline with pnpm qa:offline examples/launch/qa-conversation.json",
     "Without a product ID",
     "  agent-skill   Print the portable AutoGTM operator skill for Codex or Claude",
+    "  connections [PROVIDER]   Find missing settings locally without testing access or opening a workspace",
     "  create @examples/launch/product.json   channels [CHANNEL]   interfaces [CHANNEL]   plays motion   policy-examples   policy JSON",
     "  create @launch.json [@target.json]   target-test @examples/targets/contribution.json [@cases.json]",
     "  plays @target.json   qualify @details.json @target.json",
@@ -43,6 +44,7 @@ module impl {
     "  creative JSON --out card.png   video-create @examples/video/launch.json --out launch.ecproj",
     '  twins [{"sites":["linkedin","gmail"],"run":"pilot","browse":true}]',
     "  launch-kit @examples/launch/kit.json   Preview one campaign and its local agent queue",
+    "  plan-tools   plan-tools-http @settings.json   Preview an unarmed launch over MCP without a workspace",
     "  launch-run @offer.json [@start.json]   launch-run PRODUCT [@step.json]   Resume private local work",
     "  demo-job --out .autogtm   Rehearse a private job search with three mock boards and an editable practice draft",
     "  demo-launch --out .autogtm   demo-motions --out .autogtm   demo-video --out .autogtm",
@@ -65,6 +67,7 @@ module impl {
     "  market-run PRODUCT @examples/launch/market-run.json    save or review a directory selection",
     "  shortlist-match PRODUCT @private.json    match one approved selection on a reviewed employer",
     "  shortlist-contacts PRODUCT @private.json    inspect exact imported buyers for one reviewed employer",
+    "  buyer-queue PRODUCT @private.json    resume private reviews across shortlisted employers",
     "  employer-evidence PRODUCT @private.json | -    check a saved shortlist before enrichment",
     "  event-watch field-notes @examples/launch/event-watch.json   Review a saved calendar in simulation",
     "  growth PRODUCT [JSON] [--out report.html]   inspect or save aggregate checkpoints",
@@ -91,6 +94,7 @@ module impl {
     '  portfolio [{"products":["field-notes"]}] [--out workspace.html]',
     "  campaign-links PRODUCT @private.json   Plan public links and inspect one private GA4 session export",
     "  landing-review PRODUCT @private.json   Compare first-party inquiry and outcome sessions by placement",
+    "  placement-review PRODUCT @private.json   Review exclusive links beside recorded video outcomes",
     "  funnel PRODUCT @private.json   Inspect ordered, consented first-party steps without saving",
     "  agenda PRODUCT   outcomes PRODUCT   job-watch PRODUCT @examples/motions/watch.json   experiment PRODUCT   review-handoff PRODUCT JSON",
     "  signal-watch PRODUCT @examples/launch/signal-watch.json",
@@ -193,6 +197,45 @@ module impl {
     return withSnapshot(path,!live,productId,(tables,at) => videoCompare(tables,at,productId,input));
   }
 
+  // spec/engine/index.md, "Story: Measure acquisition"
+  async function inspectAcquisition(command: "campaign-links" | "landing-review" | "placement-review" | "funnel",
+    first: string | undefined, second: string | undefined, db: string | undefined, out: string | undefined, live: boolean) {
+    const path = db ?? (live ? ".autogtm/live.sqlite" : ".autogtm/simulation.sqlite");
+    requireThat(existsSync(path) && out === undefined && second !== undefined && second.startsWith("@") && second.length > 1,
+      "Use " + command + " PRODUCT @private.json on an existing ledger without --out");
+    const productId = parse(id, first);
+    const { withSnapshot } = await import("./engine.vibe");
+    const { privateJson } = await import("./private-input.vibe");
+    const file = second.slice(1);
+    if (command === "campaign-links") {
+      const { campaignLinks } = await import("./campaign-links.vibe");
+      const input = privateJson(file, 16384, "Use an owner-only UTF-8 plan file of at most 16 KiB");
+      return withSnapshot(path, !live, productId, (tables, at) => campaignLinks(tables, at, productId, input));
+    }
+    if (command === "landing-review") {
+      const { landingReview } = await import("./landing-review.vibe");
+      const input = privateJson(file, 16384, "Use an owner-only UTF-8 landing file of at most 16 KiB");
+      return withSnapshot(path, !live, productId, (tables, at) => landingReview(tables, at, productId, input));
+    }
+    if (command === "placement-review") {
+      const { placementReview } = await import("./placement-review.vibe");
+      const input = privateJson(file, 32768, "Use an owner-only UTF-8 placement file of at most 32 KiB");
+      return withSnapshot(path, !live, productId, (tables, at, store) => placementReview(tables, at, store, productId, input));
+    }
+    const { funnel } = await import("./funnel.vibe");
+    const input = privateJson(file, 4 * 1024 * 1024, "Use an owner-only UTF-8 funnel file of at most 4 MiB");
+    return withSnapshot(path, !live, productId, (tables, at, store) => funnel(tables, at, store, productId, input));
+  }
+
+  function localServer(server: { endpoint: string; close(): Promise<void> }, analytics = false) {
+    process.stderr.write((analytics ? "Local analytics collector " : "Local MCP transport ") + server.endpoint + "\n");
+    return new Promise<void>(resolve => {
+      const close = () => { void server.close().finally(resolve); };
+      process.once("SIGINT",close);
+      process.once("SIGTERM",close);
+    });
+  }
+
   async function execute(args: string[]) {
     const { values, positionals } = parseArgs({ args, allowPositionals:true, options:{
       live:{type:"boolean"}, db:{type:"string"}, out:{type:"string"}, help:{type:"boolean", short:"h"},
@@ -202,6 +245,15 @@ module impl {
     if (!command || values.help || command === "help") return help;
     requireThat(positionals.length <= 3, "Too many arguments. Pass one JSON object or @file.");
     switch (command) {
+      // spec/engine/index.md, "Story: Coordinate parallel agents"
+      // spec/engine/index.md, "Preview a launch in ChatGPT before creating a workspace"
+      case "plan-tools": case "plan-tools-http": {
+        const { planningSettings, servePlanTools } = await import("./plan-tools.vibe");
+        const settings = planningSettings(command === "plan-tools-http", positionals.slice(1), db !== undefined, !!live, out !== undefined);
+        if (command === "plan-tools") return servePlanTools();
+        const { startPlanHttp } = await import("./assistant-http.vibe");
+        return localServer(await startPlanHttp(settings));
+      }
       // spec/engine/index.md, "Story: Rehearse a channel in the browser"
       case "twins":
         requireThat(!live && db === undefined && out === undefined && second === undefined, "Website twins are isolated rehearsals");
@@ -251,6 +303,12 @@ module impl {
         const adapter = parse(target, json(first));
         validateTarget(adapter);
         return playsFor(adapter);
+      }
+      // spec/engine/index.md, "Story: Review an action before release"
+      // spec/engine/index.md, "Inspect local provider settings before account setup"
+      case "connections": {
+        const { connections } = await import("./connections.vibe");
+        return connections(positionals.slice(1), db !== undefined, !!live, out !== undefined);
       }
       // spec/engine/index.md, "Story: Review an action before release"
       case "channels": case "interfaces": {
@@ -319,7 +377,8 @@ module impl {
       // spec/engine/index.md, "Story: Enrich a contact"
       // spec/engine/index.md, "Match one reviewed shortlist employer without losing the evidence"
       // spec/engine/index.md, "Select imported buyers for one reviewed shortlist employer"
-      case "employer-evidence": case "shortlist-match": case "shortlist-contacts":
+      // spec/engine/index.md, "Review progress across shortlisted employers"
+      case "employer-evidence": case "shortlist-match": case "shortlist-contacts": case "buyer-queue":
         return employerCommand(command, first, second, db, out, !!live);
       // spec/engine/index.md, "Story: Measure acquisition"
       // spec/engine/index.md, "Plan independent metric and comment checks for published posts"
@@ -335,43 +394,16 @@ module impl {
         return withSnapshot(path,!live,productId,(tables,at,store) => socialPlan(tables,at,store,productId,input));
       }
       // spec/engine/index.md, "Compare session exports with tagged campaign links"
-      case "campaign-links": {
-        const path = db ?? (live ? ".autogtm/live.sqlite" : ".autogtm/simulation.sqlite");
-        requireThat(existsSync(path) && out === undefined && second?.startsWith("@") && second.length > 1,
-          "Use campaign-links PRODUCT @private.json on an existing ledger without --out");
-        const productId = parse(id, first);
-        const { withSnapshot } = await import("./engine.vibe");
-        const { privateJson } = await import("./private-input.vibe");
-        const { campaignLinks } = await import("./campaign-links.vibe");
-        const value = privateJson(second.slice(1), 16384, "Use an owner-only UTF-8 plan file of at most 16 KiB");
-        return withSnapshot(path, !live, productId, (tables, at) => campaignLinks(tables, at, productId, value));
-      }
+      case "campaign-links": return inspectAcquisition(command, first, second, db, out, !!live);
       // spec/engine/index.md, "Story: Measure acquisition"
       // spec/engine/index.md, "Compare inquiry and outcome sessions by entry placement"
-      case "landing-review": {
-        const path = db ?? (live ? ".autogtm/live.sqlite" : ".autogtm/simulation.sqlite");
-        requireThat(existsSync(path) && out === undefined && second?.startsWith("@") && second.length > 1,
-          "Use landing-review PRODUCT @private.json on an existing ledger without --out");
-        const productId = parse(id, first);
-        const { withSnapshot } = await import("./engine.vibe");
-        const { privateJson } = await import("./private-input.vibe");
-        const { landingReview } = await import("./landing-review.vibe");
-        const value = privateJson(second.slice(1), 16384, "Use an owner-only UTF-8 landing file of at most 16 KiB");
-        return withSnapshot(path, !live, productId, (tables, at) => landingReview(tables, at, productId, value));
-      }
+      case "landing-review": return inspectAcquisition(command, first, second, db, out, !!live);
+      // spec/engine/index.md, "Story: Measure acquisition"
+      // spec/engine/index.md, "Review owner-declared video placements against independent outcomes"
+      case "placement-review": return inspectAcquisition(command, first, second, db, out, !!live);
       // spec/engine/index.md, "Story: Measure acquisition"
       // spec/engine/index.md, "Review an ordered first-party funnel before testing a change"
-      case "funnel": {
-        const path = db ?? (live ? ".autogtm/live.sqlite" : ".autogtm/simulation.sqlite");
-        requireThat(existsSync(path) && out === undefined && second?.startsWith("@") && second.length > 1,
-          "Use funnel PRODUCT @private.json on an existing ledger without --out");
-        const productId = parse(id, first);
-        const { withSnapshot } = await import("./engine.vibe");
-        const { privateJson } = await import("./private-input.vibe");
-        const { funnel } = await import("./funnel.vibe");
-        const input = privateJson(second.slice(1), 4 * 1024 * 1024, "Use an owner-only UTF-8 funnel file of at most 4 MiB");
-        return withSnapshot(path, !live, productId, (tables, at, store) => funnel(tables, at, store, productId, input));
-      }
+      case "funnel": return inspectAcquisition(command, first, second, db, out, !!live);
       // spec/engine/index.md, "Story: Measure acquisition"
       // spec/engine/index.md, "Compare growth checkpoints within one product brief"
       case "growth": {
@@ -565,7 +597,7 @@ module impl {
     return await companyScout(w, key, value);
   }
 
-  async function employerCommand(command: "employer-evidence" | "shortlist-match" | "shortlist-contacts", first: string | undefined,
+  async function employerCommand(command: "employer-evidence" | "shortlist-match" | "shortlist-contacts" | "buyer-queue", first: string | undefined,
     second: string | undefined, db: string | undefined, out: string | undefined, live: boolean) {
     const path = db ?? (live ? ".autogtm/live.sqlite" : ".autogtm/simulation.sqlite");
     const stdin = command === "employer-evidence" && second === "-";
@@ -576,6 +608,10 @@ module impl {
     const { privateJson } = await import("./private-input.vibe");
     const value = stdin ? json(second) : privateJson(second.slice(1), 16384, "Use an owner-only UTF-8 review file of at most 16 KiB");
     if (command === "employer-evidence") return employerEvidence(path, !live, productId, value);
+    if (command === "buyer-queue") {
+      const { buyerQueue } = await import("./buyer-queue.vibe");
+      return buyerQueue(path, !live, productId, value);
+    }
     if (command === "shortlist-contacts") {
       const { shortlistContacts } = await import("./shortlist-contacts.vibe");
       return shortlistContacts(path, !live, productId, value);
@@ -779,13 +815,7 @@ module impl {
           const server = analytics
             ? await (await import("./analytics.vibe")).startCollector(w,key,value)
             : await (await import("./assistant-http.vibe")).startAssistantHttp(w,key,value);
-          process.stderr.write((analytics ? "Local analytics collector " : "Local MCP transport ") + server.endpoint + "\n");
-          await new Promise<void>(resolve => {
-            const close = () => { void server.close().finally(resolve); };
-            process.once("SIGINT",close);
-            process.once("SIGTERM",close);
-          });
-          return;
+          return await localServer(server, analytics);
         }
         case "distribution": {
           const { distribution } = await import("./distribution.vibe");

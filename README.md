@@ -74,6 +74,10 @@ Run `pnpm -s gtm interfaces` for the channel catalogue, or `pnpm -s gtm channels
 
 An explicit public read or CLI worker can still use the network in a simulation. Outgoing rehearsal messages and placements remain local. Inspect the action route in the preview, schedule, agenda and dashboard. A browser rehearsal, simulated provider response, human attestation, Gmail Sent copy and real provider receipt establish different things. Older records without source information are labelled accordingly. Check the provider's history before resolving an outstanding reservation.
 
+### Check which accounts need setup
+
+Run `pnpm -s gtm connections` in the environment where you will run AutoGTM. To check one service, try `pnpm -s gtm connections apollo`, `connections email` or `connections instagram`. The report lists expected setting names, missing values, feature settings that need review and the account checks still to do. A local setting cannot establish a valid grant, remaining credits, consent or delivery. The check prints no values, opens no workspace and contacts no provider. Keep keys in your secret manager and out of prompts and campaign files.
+
 ## Run a launch
 
 Start with Node 26, pnpm 10.24, Chromium and FFmpeg with ffprobe, libx264, drawtext and a TrueType font. On a fresh checkout run the following from the repository root.
@@ -120,6 +124,16 @@ Run `pnpm -s gtm demo-launch`. It creates a fresh simulation database and dashbo
 The example supplies evidence to ten queued assignments. A local MCP session prepares one draft. The operator approves it, the Gmail emulator verifies the Sent copy and the inbox receives a positive reply. The workflow records a CRM meeting, a $450 payment and a STOP, then reopens SQLite to check that every known route is suppressed. The original sale remains in history.
 
 Use the returned database path with `pnpm -s gtm status bench-notes --db PATH` or `pnpm -s gtm outcomes bench-notes --db PATH`. All figures are synthetic, including one Apollo credit and one responder. A verified Sent copy alone cannot establish inbox delivery. The demo accepts only `--out` and needs no connected accounts.
+
+### Rehearse a campaign decision
+
+Run these from the repository root after generating the engine and installing the shared emulators. Each exercise uses a temporary directory, a scrubbed environment and a loopback-only network. Standard output contains one JSON report on success. A failed check exits with a nonzero status. The exercises use fictional examples and require no connected account.
+
+| Command | Decision to inspect |
+| --- | --- |
+| `pnpm -s qa:pilot onboarding` | Compare all five public offers through the local MCP server and CLI. Check that private inputs and unrelated tools are refused and that previewing a launch creates no ledger. |
+| `pnpm -s qa:pilot buyers` | Import two verified matches through the Apollo emulator. Compare a personal opt-out with an employer stop. Check that an unrelated firm still appears in the queue. |
+| `pnpm -s qa:pilot placements` | Compare two simulated YouTube placements. Inspect the unassigned visits, the change in net sales after a full refund and the refusal of stale evidence. |
 
 ### Follow one opportunity to completion
 
@@ -384,6 +398,16 @@ The engine records a checkpoint before each step. An unavailable source, dispute
 
 Use `event-watch`, `contact-review`, `inbox-import`, `economics` and `continue-reel` separately at the CLI. Neither a cycle nor a connected ChatGPT client can invoke those commands. Keep raw inbox exports and account credentials out of agent prompts.
 
+### Preview a launch from ChatGPT
+
+With a local MCP client, use `pnpm -s gtm plan-tools` over stdio. The only tool is `gtm_launch_kit`. It needs no workspace. Provide a public name, a clean HTTPS homepage or portfolio page, an offer, an audience, one to five markets, a goal and one motion from `product`, `job`, `recruit`, `gpu` or `fundraise`. Keep personal details, credentials, records and filenames out of the conversation.
+
+> Preview a job search for Paper Trail at https://paper-trail.example/ in the Remote market. My offer is a technical writing portfolio with a tested SDK tutorial. My audience is developer education hiring teams. My goal is an interview for a technical writing role.
+
+Review the proposed channels, hypothesis, zero spending and sending limits and missing research inputs. Save only the returned `offer` object privately as `offer.json`, use `chmod 600`, then run `pnpm -s gtm launch-run @offer.json`. Confirm the local preview separately to start a simulation. The preview creates no ledger, visits no page and authorizes no action.
+
+For hosted ChatGPT use `pnpm -s gtm plan-tools-http @private-settings.json`. Use the [pinned transport settings](resources/assistant-http.json) in an owner-only file, omit `reviewId` and set the HTTPS resource and exact token audience to `https://YOUR-HOST/mcp/plan`. Issue only `autogtm:plan:preview`. Route `/mcp/plan` and `/.well-known/oauth-protected-resource/mcp/plan` through your own HTTPS ingress to the printed loopback server. Supply your own OAuth issuer. Product and proposal sessions are separate.
+
 ### Connect ChatGPT and offer an exact draft batch
 
 For a hosted connector, use `node --import vibelang/register packages/engine/src/main.vibe tools-http field-notes @private-settings.json` with the [transport and identity settings](resources/assistant-http.json). The process binds to loopback. Configure your own HTTPS ingress and OAuth issuer, pin the public key and operator, register the exact client and audience and issue the product scope `autogtm:field-notes`. Keep the private signing key at the issuer. The adapter supports negotiated MCP sessions, including 2025-11-25. Check the client profile before connecting. There is no bundled public deployment or identity service.
@@ -540,6 +564,20 @@ Search results expire after one day and matched profiles after 30 days. AutoGTM 
 
 `scope` on a contact or `contact-review` binds a permission to `channel` and optionally `campaign` and `expiresAt` in Unix milliseconds. The default is the reviewed email or the only available route. SMS and WhatsApp require consent. Adding a profile does not authorize that route. `mail-poll` checks nested Gmail replies against the original sent message. `mail-review` returns pending digests and reasons. Unresolved replies cannot count as matched responses. A pause allows read-only recovery on a healthy account.
 
+### Hold outreach after an employer site is suppressed
+
+AutoGTM rechecks the employer page recorded at Apollo import and both forms
+of the employer homepage when drafting, approving or releasing outreach.
+A site suppression or exclusion holds earlier imports too. A workspace
+site stop follows the same imported Apollo ID or verified work email
+across products, including an address saved under `sales`. A shared
+employer page on an Apollo record does not identify a person. Each
+brief keeps its own exclusions. A personal email
+opt-out stays with that person, even if their record includes a website.
+An older website stop with no recorded origin stays on hold. Reconcile
+any delivery already attempted before deciding what to do with the
+original action.
+
 ### Select exact buyers after an Apollo import
 
 For a product sale or GPU offer, use `shortlist-contacts` to go from a
@@ -580,6 +618,41 @@ an opportunity on an unscoped brief. At `pilot-review`, use only that
 `contactId` in a separate [pilot preview](#start-and-resume-a-pilot-with-local-agents).
 Recheck this selection before preparing a draft and again before release.
 A selection never authorizes outreach or reserves a recipient.
+
+### Resume several buyer reviews
+
+Use `pnpm -s gtm buyer-queue daybreak @queue.json` for a read-only check
+of product or GPU sales. Start with an owner-only file of at most 16 KiB.
+Use one saved shortlist and the preview digest from one committed Apollo
+import. Copy each current `binding` from `employer-evidence` and select
+only imported people at that employer. Replace the placeholders below.
+
+```json
+{
+  "productId": "daybreak",
+  "receipt": "replace-with-the-64-character-import-preview",
+  "campaign": "venue-pilot",
+  "channel": "email",
+  "groups": [
+    { "binding": { "runId": "company-search", "position": 2, "review": "replace-with-current-second-review" },
+      "personIds": ["000000000000000000000082"] },
+    { "binding": { "runId": "company-search", "position": 1, "review": "replace-with-current-first-review" },
+      "personIds": ["000000000000000000000001"] }
+  ]
+}
+```
+
+Select one to ten distinct positions, with up to 25 distinct buyers total.
+Use the reviewed campaign and either `email` or `sales`. A stale, restricted
+or mismatched buyer holds the whole employer group. A pending message
+tied to a replaced fit review returns to evidence review. Other groups stay in
+the requested order. Follow each buyer’s `next` command privately with the
+same ledger. Use `launch-run` only to preview that exact contact. Check
+`agenda` first for receipts and replies, including held groups. Prior work
+at a linked address can require review without disclosing another campaign.
+`confirmed` describes a delivery receipt. It establishes neither interest
+nor permission. Rerun after each change. The queue uses no credits,
+creates no drafts and never authorizes a send or retry.
 
 ### Work a job, recruiting search, sale or funding round
 
@@ -1123,6 +1196,14 @@ count withholds rates and totals. The read-only review binds the private
 CSV bytes and settings. The owner attests to the figures. Use separate
 `outcomes` evidence for revenue and recorded acquisitions.
 
+### Review video placements
+
+Use `pnpm -s gtm placement-review PRODUCT @private.json` on the existing ledger. Start with the complete original `landing-review` input under `landing`. For example, if the original plan's first tagged URL was used only on the public video `tour-a`, add `"bindings":[{"position":1,"actionId":"tour-a"}]`. Select 1 to 25 distinct positions and actions. The campaign, revision and channel must match. Choose full property days starting after publication verification. Use the current product revision, unpaid posts and an owner-only UTF-8 file up to 32 KiB. This command refuses `--out`.
+
+Check each preview digest against `video-insights`, the approved copy, the actual publication and the original tagged URL for every day. An exact URL in reviewed copy is reported as `inReviewedCopy`. The destination remains unverified. Leave shared profile links, uncertain traffic and paid placements unassigned in the original export. Keep private dated evidence covering every selected link and its exclusive, unchanged use. Repeat the same input with a top-level `attestation` containing `preview` from this command, a lowercase `reviewer` ID, a separate lowercase SHA-256 `proof` of that evidence, `exclusive:true` and `unchanged:true`. Use fresh, independent evidence. The command rejects reused file, plan, publication, asset, creator export and outcome review digests, including references to videos outside the selection.
+
+The report keeps owner-declared entry-session counts apart from reviewed `outcomes` records for each publication. A meeting alone does not establish qualification. Net USD cents include later refunds through the snapshot. First paying subjects count only identified first purchases with a remaining balance across the product. A tie across actions receives no credit. Zero recorded events can reflect missing imports. No session is matched to a person and no lift is inferred. The command reads local evidence without changing the ledger or contacting a provider.
+
 ### Find where users leave an onboarding flow
 
 Start with a consented first-party export for one product, campaign,
@@ -1258,7 +1339,9 @@ pnpm qa:full
 
 `pnpm qa:sync --check` verifies the installed source offline. Missing or changed files stop the rehearsal. Run `pnpm qa:sync` during setup to restore the pinned files. The same installation drives the [interactive handoff](#rehearse-in-shared-websites) and `pnpm qa:sites`. The full suite searches all 17 sites in Chromium and checks that Craigslist writes fail even through the API. Each run uses a fresh home.
 
-The same repository supplies the [provider HTTP fixtures](https://github.com/lalalune/vibestack-emulators/blob/f64796d88bee0426c0e34fd179bcd97b74648e32/emulators/gtm/fixtures/provider-http.ts). They cover malformed Apollo replies, uncertain publication, comment pagination, video upload redirects, Threads errors and job feeds. The [board service](https://github.com/lalalune/vibestack-emulators/blob/f64796d88bee0426c0e34fd179bcd97b74648e32/emulators/gtm/api/boards-emulator.ts) can also interrupt a paginated scan. AutoGTM tests drive the real clients and check requests, receipts, refusals and persisted state. Keep provider responses in the shared project and client expectations here.
+The same repository supplies the [provider HTTP fixtures](https://github.com/lalalune/vibestack-emulators/blob/42b2a83f54bccc070db34dce2f90275c8a6762f2/emulators/gtm/fixtures/provider-http.ts). They cover malformed Apollo replies, uncertain publication, comment pagination, video upload redirects, Threads errors and job feeds. The [board service](https://github.com/lalalune/vibestack-emulators/blob/42b2a83f54bccc070db34dce2f90275c8a6762f2/emulators/gtm/api/boards-emulator.ts) can also interrupt a paginated scan. AutoGTM tests drive the real clients and check requests, receipts, refusals and persisted state. Keep provider responses in the shared project and client expectations here.
+
+The shared package serves the saved Bluesky and Mastodon counters and the invalid responses used to check the clients. AutoGTM checks the result, request order and number of attempts for each case. CI flags new HTTP listeners in the engine and rehearsal tools for review. The existing exceptions cover the app’s analytics, assistant and dashboard, a port check, the request recorder and a browser test for unexpected requests.
 
 Make changes to website behavior in the shared repository. Run `pnpm manifest`, `pnpm gtm:test` and `pnpm check --frozen` there. After reviewing and publishing the shared commit, update AutoGTM from its repository root with `REVIEWED_COMMIT` set to its full 40-character ID. The standalone [browser archive](prototype/pages.html) contains two inert responses captured from the shared server by `pnpm prototypes`. Tests compare the sign-in and feed HTML and both digests with a fresh browser journey. Review the new lock, previews and contract changes together. The board check uses the saved public response shapes.
 
@@ -1283,6 +1366,8 @@ pnpm qa:full
 | `pnpm qa:plan` | Prints the verified emulator source, shared website paths, assignment graph, outputs, metrics, limits, routes and evidence grades as JSON. Supply one launch JSON path to inspect a different plan. |
 | `pnpm qa:workers` | Runs the real task queue and report validation with local Codex and Claude command fixtures. It checks argument formats, input, citations, result files, stdout, invalid reports and unsupported claims. It sends no campaign actions. |
 | `pnpm --silent qa:examples > api.json` | Exports the verified shared revision and synthetic request and response values in network isolation after checking every stored contract. |
+| `pnpm qa:pilot onboarding`, `buyers` or `placements` | [Rehearse five offer previews, employer stops and video attribution](#rehearse-a-campaign-decision) with the engine CLI. |
+| `pnpm qa:social` | Replays pinned public counters through the Mastodon and Bluesky clients and checks account binding in their local simulators. |
 | `pnpm qa:contracts` | Compares the real clients' loopback HTTP traffic with the pinned examples in `emulators/.shared/emulators/gtm/fixtures/traffic.json`. No provider key or access token is needed. |
 
 On an enabled Vibestack remote, run these commands normally. The setup phase needs package and tool downloads. The offline test phase on Linux starts a network namespace with only loopback, checks its interfaces, then runs the engine tests. If unprivileged namespaces are unavailable it uses noninteractive sudo for network setup and drops privileges before running the tests. The box needs Chromium, ffmpeg with drawtext and x264, DejaVu Sans and iproute2. The [provisioning step](emulators/provision.sh) installs the media and network tools on a Debian-based box. On macOS the launcher uses the system sandbox. An unsupported host fails closed. The interactive directory is separate from the network-isolated test process. Use the local address printed by the remote runner. The server checks the loopback host and port. Use the same free port locally and remotely.
@@ -1381,6 +1466,10 @@ supplied observations and cannot attest the physical identity of a device.
 | lab | LAB_BASE_URL | 47850 |
 
 Run `node emulators/contract-check.mjs` to exercise the [local service contracts](emulators/contracts.json) against isolated instances. A managed service keeps synthetic state in memory until stopped. The CLI can create disposable services for single calls. Local journeys prove behavior against these contracts. They cannot establish live API parity, actual inbox placement, ranking, auction results or customer demand. See the [emulator review](emulators/research.json).
+
+Run `pnpm qa:social` to check both public samples with outbound networking blocked. Each script replays a small projection through the production metric decoder and exercises the local publishing emulator. Leave the `--public` option off in CI. Neither projection contains post text, account tokens or a list of people.
+
+Run `node emulators/bluesky-compat.mjs` to replay [one saved reading](https://github.com/lalalune/vibestack-emulators/blob/42b2a83f54bccc070db34dce2f90275c8a6762f2/emulators/gtm/fixtures/bluesky-receipt.json) of [Bluesky’s own post](https://bsky.app/profile/bsky.app/post/3n4nsllwo622v). The [public AppView](https://docs.bsky.app/docs/api/app-bsky-feed-get-posts) supplies likes, replies and reposts. The check requires the selected URI and author DID, distinguishes a missing counter from zero, and rejects empty or ambiguous results. `node emulators/bluesky-compat.mjs --public` makes one anonymous request to the fixed AppView endpoint and prints a replacement candidate for review. This covers the fields shared with the signed-in client. Authentication and delivery still require separate verification.
 
 Run `node emulators/mastodon-compat.mjs` offline to replay the pinned counters in `emulators/.shared/emulators/gtm/fixtures/mastodon-receipt.json` from one [public organizational status](https://mastodon.social/api/v1/statuses/117762358651459689). It checks the real metric reader against a local projection, rejects a different owner, post or invalid counter, then publishes and reads a fictional post solely on the local emulator. `node emulators/mastodon-compat.mjs --public` makes one anonymous GET to that fixed URL without following redirects. It prints a candidate receipt only after the checks pass. Review the one-line JSON in the shared repository before updating its receipt. Pin the reviewed revision with `pnpm qa:sync pin <commit>` and run the offline command again. This checks three public counters. It establishes no account access, publication or service verification.
 

@@ -34,6 +34,9 @@ module impl {
     const event = dispatchEvent(input);
     if (event.type === "approve" || event.type === "reserve") {
       requireThat(fingerprint(tables.actions.get(row.packet.id)) === fingerprint(row), "Refresh the action before release");
+      // spec/engine/index.md, "Honor employer-site suppression on Apollo outreach"
+      const { packet } = row;
+      if (packet.contactId) checkPermission(tables, packet.productId, tables.contacts.get(packet.contactId), packet.channel, packet.campaign, at, packet);
       requireThat(replyIsCurrent(tables, row), replyHold);
       requireDistributionEvidence(tables, row.packet, at);
     }

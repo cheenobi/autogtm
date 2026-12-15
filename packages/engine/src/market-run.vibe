@@ -2,11 +2,11 @@
 // spec/engine/index.md, "Resume a reviewed market shortlist without making requests"
 import { Schema as S } from "effect";
 import { shortlistDomain, shortlistMatch, employerEvidenceStatus, marketFit, marketRunReview, marketRunState, marketRunSuggestion } from "../gen/engine.ts";
-import { namesEmployer, restrictedEmployerSite } from "./apollo-import.vibe";
+import { namesEmployer } from "./apollo-import.vibe";
 import { active } from "./authority.vibe";
 import { companyScout, directoryDocument, suppressed } from "./company-scout.vibe";
 import { nextMarketCycle } from "./cycle.vibe";
-import { employerCapture, publicEmployerPage } from "./contacts.vibe";
+import { employerCapture, publicEmployerPage, restrictedEmployerSite } from "./contacts.vibe";
 import { withSnapshot, type Workspace } from "./engine.vibe";
 import { record as watchRecord } from "./job-history.vibe";
 import { watchDiscovery } from "./job-watch.vibe";

@@ -5,7 +5,7 @@ module impl {
   import { freshObservation, marketEvidence, scoutBatch, scoutHold, scoutScore, scoutSource } from "../gen/engine.ts";
   import { currentResearch, usableRead } from "./agents.vibe";
   import { active } from "./authority.vibe";
-  import { day, excluded, isSuppressed, links } from "./contacts.vibe";
+  import { day, employerSiteStopped, excluded, links } from "./contacts.vibe";
   import type { Workspace } from "./engine.vibe";
   import { fingerprint, requireThat } from "./ledger.vibe";
   import { id, label, type Tables } from "./records.vibe";
@@ -57,6 +57,16 @@ module impl {
   ]);
   const unsafePart = /(?:^|[./_-])(?:ad|ads|adserver|referral|affiliates?|click|clicks|go|out|r|redir|redirects?|redirector|short|track|tracking|utm|links?|ref|share|cdn|media|assets?|static|images?|files?|downloads?|private|members?|staff|team|profiles?|users?|in|u|person|individuals?|bios?|resumes?|cv|directory-of-people|employees?|attendees?|staffers?|creators?|messages?|dms?|people|authors?|speakers?|personal|contact|forms?|apply|join|subscribe|booking|invite|mail|support|chat|pixel|payment|checkout|search)(?:$|[./_-])/iu;
   const landing = /^\/(?:(?:about(?:-us)?|company|products?|solutions|customers|careers|press|news|newsroom|research|services|partners|portfolio|pricing|case-studies|updates|industries|overview)\/?)?$/iu;
+
+  // spec/engine/index.md, "Preview a launch in ChatGPT before creating a workspace"
+  export function planningPage(raw: string) {
+    const page = research.publicUrl(raw);
+    if (!page || (raw !== page.origin && raw !== page.origin + page.pathname) || !/\.[a-z]{2,63}$/u.test(page.hostname) ||
+      !landing.test(page.pathname) || unsafePart.test(page.pathname) || sensitive.test(raw)) return;
+    const labels = page.hostname.split(".");
+    if (labels.some((_, index) => restricted.has(labels.slice(index).join(".")))) return;
+    return page;
+  }
 
   export function direct(raw: string, target: boolean) {
     if (raw.length > 320 || !/^https:\/\/[a-z0-9.-]+(?:\/[\w/-]*(?:\.html?)?)?$/iu.test(raw)
@@ -264,9 +274,9 @@ module impl {
     return rows;
   }
 
+  // spec/engine/index.md, "Honor employer-site suppression on Apollo outreach"
   export function suppressed(tables: Tables, url: URL) {
-    return [url.href, url.origin + "/"].some(link =>
-      isSuppressed(tables, { website: link, site: link, url: link }));
+    return [url.href, url.origin + "/"].some(link => employerSiteStopped(tables, link));
   }
 
   function collect(rows: Listing[], tables: Tables, product: Product, source: URL, filter: Filters) {
@@ -422,4 +432,4 @@ module impl {
   }
 
 }
-export { businessName, externalCompany, filters, directoryDocument, terms, words, safeText, precise, direct, directoryData, suppressed, inspectDirectory, companyScout } from impl;
+export { businessName, externalCompany, filters, directoryDocument, terms, words, safeText, precise, direct, planningPage, directoryData, suppressed, inspectDirectory, companyScout } from impl;

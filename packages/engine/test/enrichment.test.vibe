@@ -3,7 +3,7 @@ module t {
   import { createRequire as __createRequire } from "node:module";
   import { pathToFileURL as __pathToFileURL } from "node:url";
   import { execFile } from "node:child_process";
-  import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+  import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
   import { tmpdir } from "node:os";
   import { join } from "node:path";
   import { fileURLToPath } from "node:url";
@@ -13,13 +13,16 @@ module t {
   import { expect, onTestFinished, test, vi } from "vitest";
   import { startApolloEmulator } from "../src/apollo.vibe";
   import { apolloImport } from "../src/apollo-import.vibe";
+  import { buyerQueue } from "../src/buyer-queue.vibe";
+  import { suppressionImport } from "../src/suppression-import.vibe";
   import { launchRun } from "../src/launch-run.vibe";
   import { shortlistContacts } from "../src/shortlist-contacts.vibe";
   import { planLaunch } from "../src/strategy.vibe";
   import { marketMap } from "../src/market-map.vibe";
   import { employerEvidence, marketRun, marketSources, matchShortlist } from "../src/market-run.vibe";
   import { roster } from "../src/roster.vibe";
-  import { day } from "../src/contacts.vibe";
+  import { day, isSuppressed } from "../src/contacts.vibe";
+  import { recordTransition, reserve } from "../src/dispatch.vibe";
   import { Workspace } from "../src/engine.vibe";
   import { fingerprint } from "../src/ledger.vibe";
 
@@ -39,7 +42,7 @@ module t {
       basis: "research", profiles: { email: profile.email }, sources: ["https://orbit.example/team"], timeZone: "UTC",
       minor: false, banned: false, fit: { audience: true, market: true, stage: true, size: true } };
 
-    async function setup(path = ":memory:", sales?: "gpu" | "product") {
+    async function setup(path = ":memory:", sales?: "gpu" | "product", channels = brief.channels) {
       const service = await startApolloEmulator();
       onTestFinished(service.close);
       vi.stubEnv("APOLLO_BASE_URL", service.origin);
@@ -50,7 +53,7 @@ module t {
       const capacity = { ...brief, motion: sales, channels: ["sales"],
         audiences: [{ id: "capacity", campaign: "lease", audience: "Venues", hypothesis: "Venues need rendering capacity.",
           channels: ["sales"], successMetric: "sale" }] };
-      w.create({ brief: sales ? capacity : brief, limits });
+      w.create({ brief: sales ? capacity : { ...brief, channels }, limits });
       const run = (command: string, value: unknown) => w.run(product, command, value);
       const advance = (milliseconds: number) => run("advance", { milliseconds });
       advance(0);
@@ -311,20 +314,21 @@ module t {
       expect(result).toMatchObject({ status: "review", eligible: { contactId, target: profile.email }, afterReview: { reviewed: false } });
       expect(JSON.stringify(result)).not.toContain("avery@other.example");
       expect(tables.actions.list()).toEqual([]);
+      return S.decodeUnknownSync(S.Struct({ afterReview: S.JsonObject }))(result).afterReview;
     }
 
-    async function employerSetup(sales?: "gpu" | "product") {
+    async function employerSetup(sales?: "gpu" | "product", others: { name: string; url: string }[] = [], channels = brief.channels) {
       const folder = mkdtempSync(join(tmpdir(), "employer-evidence-"));
       onTestFinished(() => rmSync(folder, { recursive: true, force: true }));
       const db = join(folder, "campaign.sqlite");
-      const context = await setup(db, sales);
+      const context = await setup(db, sales, channels);
       const { w } = context;
       w.create({ brief: { ...brief, id: "elsewhere" } });
       const packet = marketSources(w, product, { op: "discover", id: "pilot", productId: product,
         titles: ["Founder"], matchTerms: ["independent venues"] });
       if (packet.op !== "discover") throw new Error("Missing buyer search");
       const company = { name: "Orbit Tools", url: "https://orbit.example/products" };
-      const preview = marketSources(w, product, { ...packet.next.input, results: [company] });
+      const preview = marketSources(w, product, { ...packet.next.input, results: [company, ...others] });
       if (preview.op !== "preview") throw new Error("Missing source review");
       const selected = marketSources(w, product, { ...preview.next.input, reviewer: "operator" });
       if (selected.op !== "companies") throw new Error("Missing market run");
@@ -581,6 +585,217 @@ module t {
         expect(w.tables(product).actions.list()).toEqual([]);
       });
 
+    // spec/engine/index.md, "Review progress across shortlisted employers"
+    async function twoEmployers() {
+      const other = { name: "Harbor Tools", url: "https://harbor.example/products" };
+      const context = await employerSetup(undefined, [other], ["email", "sales"]);
+      const { w, control, company, inspect, save, select } = context;
+      const about = { url: "https://harbor.example/about", html: page.html.replace(company.name, other.name) };
+      for (const item of [{ ...page, url: company.url }, page, { ...about, url: other.url }, about]) await w.research(product, item);
+      const saved = await save();
+      const [first, second] = inspect().rows;
+      if (!first?.source || !("binding" in first) || !second?.source || !("binding" in second)) throw new Error("Missing employer evidence");
+      const orbit = await select(saved.shortlist[0].apolloSearch);
+      await matchShortlist(w, product, { productId: product, binding: first.binding, selection: orbit, maximumCredits: 1 });
+      const person = { ...profile, id: "000000000000000000000082", name: "Sam Reed", email: "sam@harbor.example",
+        organization: { name: other.name, primary_domain: "harbor.example" } };
+      await control.armFault({ path: search, status: 200, body: { people: [person] } });
+      const harbor = await select(saved.shortlist[1].apolloSearch);
+      await control.armFault({ path: "/api/v1/people/match", status: 200, body: { person } });
+      await matchShortlist(w, product, { productId: product, binding: second.binding, selection: harbor, maximumCredits: 1 });
+      const batch = { ...sample, productId: product, segment: saved.crmSelection.segment, matches: [
+        { id: orbit.id, fingerprint: orbit.fingerprint, source: first.source },
+        { id: harbor.id, fingerprint: harbor.fingerprint, source: second.source },
+      ] };
+      const receipt = apolloImport(w, product, batch).preview;
+      expect(apolloImport(w, product, { ...batch, preview: receipt, reviewer }).added).toBe(2);
+      const groups = [{ binding: second.binding, personIds: [harbor.id] }, { binding: first.binding, personIds: [orbit.id] }];
+      const input = { productId: product, campaign: "walks", channel: "email", receipt, groups };
+      return { ...context, about, input, observedOn: first.source.observedOn };
+    }
+
+    // spec/engine/index.md, "Review progress across shortlisted employers"
+    function approvePilot(context: Awaited<ReturnType<typeof twoEmployers>>, check: (step: string, next: string) => void, expiresAt?: number) {
+      const { w, db, folder, input, run, observedOn } = context;
+      const tables = w.tables(product);
+      const [a] = tables.contacts.list();
+      const review = (value: object) => run("contact-review", value);
+      const fit = { operation: "fit", id: a.id, adultConfirmed: true, fit: lead.fit, source: { url: page.url, observedOn } };
+      run("attest", { ...requiredOf(review(fit)).required, reviewer, note: "Reviewed the correct employer and market." });
+      review({ ...fit, ...previewOf(review(fit)), reviewer });
+      check("permission-review", "contact-review");
+      const consent = { id: a.id, adultConfirmed: true, source: page.url, basis: "consent", permission: "Requested a pilot",
+        scope: { channel: input.channel, campaign: input.campaign, ...(expiresAt ? { expiresAt } : {}) } };
+      review({ ...consent, ...previewOf(review(consent)), reviewer });
+      check("pilot-review", "launch-run");
+      const pilot = join(folder, "pilot.json");
+      writeFileSync(pilot, "{}", { mode: 0o600 });
+      const decision = previewBuyer(w, db, pilot, a.id);
+      writeFileSync(pilot, JSON.stringify({ ...decision, reviewed: true }));
+      const draft = S.decodeUnknownSync(S.Struct({ id: S.String, fingerprint: S.String }))(launchRun(db, true, product, "@" + pilot));
+      check("draft-review", "agenda");
+      expect(buyerQueue(db, true, product, { ...input, campaign: "unrelated" }).groups[1]).toMatchObject({ buyers: [{ step: "agenda-review" }] });
+      run("approve", { ...draft, reviewer });
+      check("approval-review", "agenda");
+      return draft;
+    }
+
+    function reservePilot(context: Awaited<ReturnType<typeof twoEmployers>>, check: (step: string, next: string) => void) {
+      const draft = approvePilot(context, check);
+      const { w } = context;
+      w.store.transaction(() => reserve(w.tables(product), product, draft.id, w.now(), draft.fingerprint));
+      check("receipt-review", "agenda");
+      return draft;
+    }
+
+    // spec/engine/index.md, "Review progress across shortlisted employers"
+    test("checks an expired approval and routes another product's address alias to private review without giving it credit", async () => {
+      const context = await twoEmployers();
+      const { w, db, input, advance } = context;
+      const queue = () => buyerQueue(db, true, product, input).groups;
+      const [a, b] = w.tables(product).contacts.list();
+      const check = (step: string, next: string) => expect(queue()[1]).toMatchObject({ buyers: [{ contactId: a.id, step, next }] });
+      approvePilot(context, check, w.now() + 1000);
+      advance(1000);
+      check("evidence-review", "agenda");
+      const elsewhere = (command: string, value: object) => w.run("elsewhere", command, value);
+      elsewhere("contact", { ...lead, id: "alias", profiles: { email: b.profiles.email.toUpperCase() },
+        basis: "consent", permission: "Requested information" });
+      elsewhere("account", { id: "other", channel: "email", sender: "other@walk.example", postalAddress: "2 Studio Lane",
+        dailyCap: 1, warmupDay: 10, risk: 0, suspended: false, linkFree: false });
+      elsewhere("draft", { id: "foreign-message", kind: "message", contactId: "alias", accountId: "other", campaign: "walks",
+        channel: "email", source: brief.url, subject: "Information", body: "Details. 2 Studio Lane. Reply STOP to opt out." });
+      expect(queue()[0]).toEqual({ position: 2, status: "review", buyers: [{ contactId: b.id, step: "agenda-review", next: "agenda" }] });
+      expect(JSON.stringify(queue())).not.toMatch(/foreign-message|elsewhere|alias|@/u);
+      check("evidence-review", "agenda");
+    });
+
+    // spec/engine/index.md, "Review progress across shortlisted employers"
+    test("requires a fresh message when a second positive fit review replaces the approved one", async () => {
+      const context = await twoEmployers();
+      const { w, db, run, input, observedOn } = context;
+      const tables = w.tables(product);
+      const [a] = tables.contacts.list();
+      const check = (step: string, next: string) => expect(buyerQueue(db, true, product, input).groups[1])
+        .toMatchObject({ buyers: [{ contactId: a.id, step, next }] });
+      const draft = approvePilot(context, check);
+      const fit = { operation: "fit", id: a.id, adultConfirmed: true, fit: lead.fit, source: { url: page.url, observedOn } };
+      const review = (value: object) => run("contact-review", value);
+      run("attest", { ...requiredOf(review(fit)).required, reviewer, note: "Reviewed again after a mandate check." });
+      expect(review({ ...fit, ...previewOf(review(fit)), reviewer })).toMatchObject({ committed: true, heldMessages: 1 });
+      expect(tables.contacts.get(a.id).fitReview?.preview).not.toBe(tables.actions.get(draft.id).packet.fitHash);
+      const audit = w.store.verify();
+      check("evidence-review", "agenda");
+      expect(() => w.store.transaction(() => reserve(tables, product, draft.id, w.now(), draft.fingerprint))).toThrow("Contact fit");
+      expect(w.store.verify()).toEqual(audit);
+    });
+
+    // spec/engine/index.md, "Review progress across shortlisted employers"
+    test("routes a cancelled pilot to history and hides an erased buyer without dropping another firm", async () => {
+      const context = await twoEmployers();
+      const { w, db, run, input } = context;
+      const [a, b] = w.tables(product).contacts.list();
+      const queue = () => buyerQueue(db, true, product, input).groups;
+      const draft = reservePilot(context, (step, next) => expect(queue()[1]).toMatchObject({ buyers: [{ contactId: a.id, step, next }] }));
+      run("reconcile", { id: draft.id, outcome: "cancelled", evidence: "Verified the pilot was never submitted", reviewer });
+      expect(queue()[1]).toMatchObject({ buyers: [{ contactId: a.id, step: "cancellation-review", next: "status" }] });
+      run("forget", { id: a.id });
+      expect(queue()).toEqual([{ position: 2, status: "review", buyers: [{ contactId: b.id, step: "fit-review", next: "contact-review" }] },
+        { position: 1, status: "held" }]);
+    });
+
+    // spec/engine/index.md, "Review progress across shortlisted employers"
+    // spec/engine/index.md, "Resume a reviewed pilot from its offer through campaign preparation"
+    // spec/engine/index.md, "Story: Attribute replies and honor opt-outs"
+    test("resumes two employers privately through a single reviewed pilot, uncertain receipt and human reply",
+      { timeout: 120_000 }, async () => {
+        const context = await twoEmployers();
+        const { w, db, control, folder, input, run, about } = context;
+        const tables = w.tables(product);
+        const [a, b] = tables.contacts.list();
+        const [harbor, orbit] = input.groups;
+        const queue = (change: object = {}) => buyerQueue(db, true, product, { ...input, ...change });
+        const file = join(folder, "queue.json");
+        const cli = (source = "@" + file, ...flags: string[]) => promisify(execFile)(process.execPath, ["--import", __vibeReg,
+          fileURLToPath(new URL("../src/main.vibe", __metaUrl)), "--db", db, "buyer-queue", product, source, ...flags]);
+        writeFileSync(file, JSON.stringify(input), { mode: 0o600 });
+        const before = w.store.verify();
+        const calls = await control.state();
+        const second = { position: 2, status: "review", buyers: [{ contactId: b.id, step: "fit-review", next: "contact-review" }] };
+        const check = (step: string, next: string) => expect(queue().groups).toEqual([
+          second, { position: 1, status: "review", buyers: [{ contactId: a.id, step, next }] },
+        ]);
+        check("fit-review", "contact-review");
+        const initial = (await cli()).stdout;
+        expect(JSON.parse(initial)).toEqual(queue());
+        expect(queue()).toMatchObject({ op: "buyer-queue", simulated: true, matchCredits: 0, outreachPermission: false });
+        expect(initial).not.toMatch(/Avery|Sam Reed|Tools|@|\.example|walks|Founder|reviewer|fingerprint/u);
+        for (const secret of [input.receipt, ...input.groups.flatMap(row => [row.binding.review, ...row.personIds])]) {
+          expect(initial).not.toContain(secret);
+        }
+        await expect(cli(JSON.stringify(input))).rejects.toMatchObject({ stdout: "", stderr: expect.stringContaining("private.json") });
+        await expect(cli("@" + file, "--out", file + ".out")).rejects.toMatchObject({ stdout: "", stderr: expect.stringContaining("no --out") });
+        chmodSync(file, 0o644);
+        await expect(cli()).rejects.toMatchObject({ stdout: "", stderr: expect.stringContaining("owner-only") });
+        chmodSync(file, 0o600);
+        for (const groups of [[], [harbor, { ...orbit, personIds: harbor.personIds }], [harbor, { ...orbit, binding: harbor.binding }],
+          [harbor, { ...orbit, binding: { ...orbit.binding, runId: "other" } }], [{ ...harbor, personIds: [] }],
+          [harbor, { ...orbit, personIds: Array.from({ length: 25 }, (_, index) => "person-" + String(index)) }]]) {
+          expect(() => queue({ groups })).toThrow("Queue held");
+        }
+        expect(() => queue({ productId: "elsewhere" })).toThrow("Queue held");
+        expect(() => queue({ reviewer })).toThrow("Queue held");
+        expect(() => queue({ groups: [{ ...orbit, binding: { ...orbit.binding, runId: "absent" } }] })).toThrow(/save a shortlist/u);
+        expect(() => buyerQueue(db, false, product, input)).toThrow("Cannot mix");
+        expect(queue({ groups: [harbor, { ...orbit, personIds: [...orbit.personIds, "unknown"] }] }).groups)
+          .toEqual([second, { position: 1, status: "held" }]);
+        expect(queue({ groups: [{ ...harbor, personIds: orbit.personIds }, { ...orbit, personIds: harbor.personIds }] }).groups)
+          .toEqual([{ position: 2, status: "held" }, { position: 1, status: "held" }]);
+        expect(w.store.verify()).toEqual(before);
+        const draft = reservePilot(context, check);
+        run("reconcile", { id: draft.id, outcome: "uncertain", evidence: "Check the sender history", reviewer });
+        check("receipt-review", "agenda");
+        const evidence = "private-delivery-receipt";
+        run("reconcile", { id: draft.id, outcome: "confirmed", evidence, reviewer });
+        check("confirmed", "status");
+        for (const change of [{ campaign: "unknown" }, { channel: "sales" }, { campaign: "other", channel: "sales" }]) {
+          expect(queue(change).groups[1]).toEqual({ position: 1, status: "review",
+            buyers: [{ contactId: a.id, step: "agenda-review", next: "agenda" }] });
+        }
+        const incoming = { actionId: draft.id, from: profile.email };
+        run("reply", { ...incoming, id: "away", body: "Out of office", headers: { "auto-submitted": "auto-replied" } });
+        check("confirmed", "status");
+        run("reply", { ...incoming, id: "human", body: "Can we meet on Friday?" });
+        check("response-review", "agenda");
+        const stable = w.store.verify();
+        const resumed = (await cli()).stdout;
+        expect(JSON.parse(resumed)).toEqual(queue());
+        for (const secret of [draft.id, draft.fingerprint, evidence, "Friday", profile.email]) expect(resumed).not.toContain(secret);
+        expect(w.store.verify()).toEqual(stable);
+        run("advance", { milliseconds: day });
+        const answer = { id: "reply-friday", parent: draft.id, kind: "reply", contactId: a.id, accountId: "pilot",
+          campaign: input.campaign, channel: input.channel, source: page.url, subject: "Friday",
+          body: "Friday at noon works. 1 Studio Lane. Reply STOP to opt out." };
+        run("draft", answer);
+        const exact = tables.actions.get(answer.id).fingerprint;
+        run("approve", { id: answer.id, fingerprint: exact, reviewer });
+        w.store.transaction(() => reserve(tables, product, answer.id, w.now(), exact));
+        run("reconcile", { id: answer.id, outcome: "confirmed", evidence: "private-friday-receipt", reviewer });
+        check("conversation-history", "status");
+        run("reply", { ...incoming, actionId: answer.id, id: "followup", body: "Can my team join?" });
+        check("response-review", "agenda");
+        await w.research(product, { ...about, html: about.html + "<p>Revised services.</p>" });
+        expect(queue().groups).toEqual([{ position: 2, status: "held" },
+          { position: 1, status: "review", buyers: [{ contactId: a.id, step: "response-review", next: "agenda" }] }]);
+        run("reply", { actionId: answer.id, from: "unknown@separate.example", id: "unmatched", body: "STOP" });
+        expect(queue().groups[1]).toMatchObject({ buyers: [{ step: "evidence-review", next: "agenda" }] });
+        run("reply", { ...incoming, actionId: answer.id, id: "opt-out", body: "STOP" });
+        expect(queue().groups[1]).toEqual({ position: 1, status: "held" });
+        expect(tables.actions.list()).toHaveLength(2);
+        expect(await control.state()).toEqual(calls);
+      });
+
+    // spec/engine/index.md, "Review progress across shortlisted employers"
     // spec/engine/index.md, "Select imported buyers for one reviewed shortlist employer"
     // spec/engine/index.md, "Save reviewed Apollo matches as research contacts"
     // spec/engine/index.md, "Outreach needs current evidence and a ready, matched, open opportunity"
@@ -626,9 +841,18 @@ module t {
         scope: { channel: input.channel, campaign: input.campaign } };
       verify({ ...consent, ...previewOf(verify(consent)), reviewer });
       expect(review()[1]).toEqual({ contactId: a.id, step: "qualification-review" });
+      const queue = (change: object = {}) => buyerQueue(db, true, product, { productId: product, receipt, campaign: "lease",
+        channel: "sales", groups: [{ binding, personIds: input.personIds }], ...change }).groups;
+      expect(queue()).toMatchObject([{ position: 1, buyers: [{ contactId: b.id, next: "contact-review" },
+        { contactId: a.id, step: "qualification-review", next: "opportunity-preview" }] }]);
+      for (const change of [{ campaign: "wrong" }, { channel: "email" }, { receipt: "a".repeat(64) },
+        { groups: [{ binding, personIds: [first.id, rival.profiles.apollo] }] }]) {
+        expect(queue(change)).toEqual([{ position: 1, status: "held" }]);
+      }
       w.run("elsewhere", "contact", { ...lead, profiles: { email: b.profiles.email } });
       w.run("elsewhere", "stop", { contactId: lead.id, reason: "Do not contact" });
       expect(() => review()).toThrow("Selection held");
+      expect(queue()).toEqual([{ position: 1, status: "held" }]);
       expect(review({ personIds: [first.id] })).toEqual([{ contactId: a.id, step: "qualification-review" }]);
       const changed = { ...consent, profiles: { sales: "new@other.example" } };
       verify({ ...changed, ...previewOf(verify(changed)), reviewer });
@@ -702,6 +926,169 @@ module t {
       exclude(["@www.orbit.example"]);
       expect(() => review(consent)).toThrow("Excluded by brief");
       expect(() => run("draft", { ...message, id: "another" })).toThrow();
+    });
+
+    // spec/engine/index.md, "Honor employer-site suppression on Apollo outreach"
+    // spec/engine/index.md, "Claim a reviewed action once and reconcile uncertainty"
+    test.each([
+      ["draft", "website", "https://www.orbit.example/about/"],
+      ["excluded", "website", "https://orbit.example"],
+      ["excluded", "website", "https://www.orbit.example/about"],
+      ["mixed", "website", "https://www.orbit.example/"],
+      ["shared", "website", "https://orbit.example/"],
+      ["shared", "website", "www.orbit.example"],
+      ["sales", "url", "https://orbit.example/"],
+      ["prior", "url", "www.orbit.example"],
+      ["preserved", "site", "https://orbit.example/"],
+      ["alias", "website", "https://orbit.example/about/"],
+      ["approval", "site", "https://orbit.example/"],
+      ["release", "url", "https://www.orbit.example/"],
+      ["inbound", "website", "https://orbit.example/"],
+      ["personal", "email", "another@orbit.example"],
+    ])("rechecks the imported employer for %s while keeping individual stops separate", async (stage, channel, target) => {
+      const context = await setup();
+      const { w, run, control, advance } = context;
+      const tables = w.tables(product);
+      advance((12 * 3600000 + day - w.now() % day) % day);
+      const batch = { ...await matchedBatch(context), timeZone: "UTC" };
+      const { preview } = apolloImport(w, product, batch);
+      apolloImport(w, product, { ...batch, preview, reviewer });
+      const [person] = tables.contacts.list();
+      run("account", { id: "pilot", channel: "email", sender: "team@walk.example", postalAddress: "1 Studio Lane",
+        dailyCap: 1, warmupDay: 10, risk: 0, suspended: false, linkFree: false });
+      const message = { id: "invite", accountId: "pilot", contactId: person.id, channel: "email", campaign: "walks",
+        kind: "message", subject: "Audio guide", source: page.url, body: "Review our pilot? 1 Studio Lane. Reply STOP to opt out." };
+      const review = (input: object) => run("contact-review", input);
+      expect(() => run("draft", message)).toThrow(/permission/iu);
+      const consent = { id: person.id, adultConfirmed: true, source: "https://walk.example/requests", basis: "consent", permission: "Requested a pilot",
+        ...(stage === "shared" ? { profiles: { website: "www.orbit.example" } } : {}),
+        scope: { channel: "email", campaign: message.campaign } };
+      review({ ...consent, ...previewOf(review(consent)), reviewer });
+      expect(() => run("draft", message)).toThrow("Contact fit");
+      const fit = { operation: "fit", id: person.id, adultConfirmed: true, fit: lead.fit,
+        source: { url: page.url, observedOn: batch.matches[0].source.observedOn } };
+      run("attest", { ...requiredOf(review(fit)).required, reviewer, note: "Independently checked the buyer and market." });
+      review({ ...fit, ...previewOf(review(fit)), reviewer });
+      const block = () => {
+        run("contact", { ...lead, id: "stop", profiles: { [channel]: target } });
+        run("forget", { id: "stop" });
+      };
+      const held = "Apollo employer site is unavailable or restricted";
+      const calls = await control.state();
+      if (stage === "sales") {
+        w.create({ brief: { ...brief, id: "other", channels: ["sales"] } });
+        const elsewhere = (command: string, value: object) => w.run("other", command, value);
+        elsewhere("account", { id: "pilot", channel: "sales", sender: "other@walk.example", postalAddress: "1 Studio Lane",
+          dailyCap: 1, warmupDay: 10, risk: 0, suspended: false, linkFree: false });
+        elsewhere("contact", { ...lead, id: "copy", profiles: { sales: profile.email.toUpperCase() },
+          basis: "consent", permission: "Requested information" });
+        const original = { ...message, contactId: "copy", channel: "sales" };
+        elsewhere("draft", original);
+        const other = w.tables("other");
+        const decision = { id: message.id, reviewer, fingerprint: other.actions.get(message.id).fingerprint };
+        block();
+        const before = w.store.verify();
+        expect(() => elsewhere("approve", decision)).toThrow("Recipient unavailable or restricted");
+        expect(() => elsewhere("draft", { ...original, id: "repeat" })).toThrow("Recipient unavailable or restricted");
+        expect(w.store.verify()).toEqual(before);
+      } else if (stage === "alias") {
+        w.create({ brief: { ...brief, id: "other" } });
+        const elsewhere = (command: string, value: object) => w.run("other", command, value);
+        elsewhere("account", { id: "pilot", channel: "email", sender: "other@walk.example", postalAddress: "1 Studio Lane",
+          dailyCap: 1, warmupDay: 10, risk: 0, suspended: false, linkFree: false });
+        const add = (id: string, email: string) => elsewhere("contact", {
+          ...lead, id, profiles: { email }, basis: "consent", permission: "Requested a pilot" });
+        add("copy", profile.email.toUpperCase());
+        add("distinct", "distinct@orbit.example");
+        elsewhere("contact", { ...lead, id: "same-id", profiles: { apollo: subject, email: "new@orbit.example" },
+          basis: "consent", permission: "Requested a pilot" });
+        const original = { ...message, contactId: "copy" };
+        elsewhere("draft", original);
+        const other = w.tables("other");
+        const approve = { id: message.id, reviewer, fingerprint: other.actions.get(message.id).fingerprint };
+        block();
+        const before = w.store.verify();
+        expect(() => elsewhere("approve", approve)).toThrow("Recipient unavailable or restricted");
+        expect(() => elsewhere("draft", { ...original, id: "repeat" })).toThrow("Recipient unavailable or restricted");
+        expect(() => elsewhere("draft", { ...original, id: "by-id", contactId: "same-id" })).toThrow("Recipient unavailable or restricted");
+        expect(w.store.verify()).toEqual(before);
+        elsewhere("draft", { ...message, id: "separate", contactId: "distinct" });
+        expect(other.actions.get("separate").state.phase).toBe("Draft");
+      } else if (stage === "draft" || stage === "excluded" || stage === "preserved") {
+        if (stage === "excluded") context.exclude([target]);
+        else block();
+        if (stage === "preserved") {
+          run("contact", { ...lead, id: "other", profiles: { email: "other@orbit.example", [channel]: target } });
+          run("stop", { contactId: "other", reason: "Personal withdrawal after the site stop" });
+        }
+        const before = w.store.verify();
+        expect(() => run("draft", message)).toThrow(held);
+        expect(w.store.verify()).toEqual(before);
+        expect(tables.actions.list()).toEqual([]);
+      } else {
+        if (stage === "personal") block();
+        if (stage === "mixed" || stage === "prior" || stage === "shared") {
+          const profiles = { email: "other@orbit.example", [channel]: target };
+          run("contact", { ...lead, id: "mixed", profiles });
+          if (stage === "prior") {
+            const folder = mkdtempSync(join(tmpdir(), "prior-stop-"));
+            onTestFinished(() => rmSync(folder, { recursive: true, force: true }));
+            const file = join(folder, "prior.json");
+            const stop = { productId: product, simulated: true, ownerMapped: true, sourceSha256: "1".repeat(64),
+              expectedRows: 1, routes: [{ channel: "email", target: profiles.email }] };
+            writeFileSync(file, JSON.stringify(stop), { mode: 0o600 });
+            const prior = suppressionImport(w, product, file);
+            writeFileSync(file, JSON.stringify({ ...stop, ...previewOf(prior), reviewer }));
+            expect(suppressionImport(w, product, file)).toMatchObject({ committed: true, added: 2 });
+          } else run("stop", { contactId: "mixed", reason: "Personal withdrawal" });
+          expect(isSuppressed(tables, { email: profiles.email })).toBe(true);
+          expect(isSuppressed(tables, tables.contacts.get(person.id).profiles)).toBe(false);
+        }
+        run("draft", message);
+        const { fingerprint } = tables.actions.get(message.id);
+        const approve = () => run("approve", { id: message.id, fingerprint, reviewer });
+        const claim = () => w.store.transaction(() => reserve(tables, product, message.id, w.now(), fingerprint));
+        if (stage === "approval") {
+          block();
+          const before = w.store.verify();
+          expect(approve).toThrow(held);
+          expect(w.store.verify()).toEqual(before);
+          expect(tables.actions.get(message.id).state).toMatchObject({ phase: "Draft", attempts: 0 });
+        } else {
+          approve();
+          if (stage === "release") {
+            block();
+            const before = w.store.verify();
+            expect(claim).toThrow(held);
+            expect(() => recordTransition(tables, tables.actions.get(message.id), { type: "reserve", allowed: true }, w.now())).toThrow(held);
+            expect(w.store.verify()).toEqual(before);
+            expect(tables.actions.get(message.id).state).toMatchObject({ phase: "Approved", attempts: 0 });
+          } else {
+            claim();
+            expect(tables.actions.get(message.id).state).toMatchObject({ phase: "Reserved", attempts: 1 });
+            if (stage === "inbound") {
+              block();
+              run("reconcile", { id: message.id, outcome: "confirmed", reviewer, evidence: "Private receipt after handoff" });
+              const incoming = { actionId: message.id, from: profile.email };
+              run("reply", { ...incoming, id: "human", body: "Can we meet on Friday?" });
+              expect(tables.replies.get("human").human).toBe(true);
+              advance(day);
+              const answer = { ...message, id: "answer", parent: message.id, kind: "reply" };
+              expect(() => run("draft", answer)).toThrow(held);
+              expect(tables.actions.list()).toHaveLength(1);
+              expect(isSuppressed(tables, person.profiles)).toBe(false);
+              run("reply", { ...incoming, id: "stop-mail", body: "STOP" });
+              expect(isSuppressed(tables, person.profiles)).toBe(true);
+            } else {
+              run("reconcile", { id: message.id, outcome: "cancelled", reviewer, evidence: "Unsubmitted simulation" });
+            }
+          }
+        }
+      }
+      expect(await control.state()).toEqual(calls);
+      run("forget", { id: person.id });
+      expect(tables.contacts.find(person.id)).toBeUndefined();
+      expect(() => w.apollo(product).contact(subject)).toThrow();
     });
 
     // spec/engine/index.md, "Save reviewed Apollo matches as research contacts"
