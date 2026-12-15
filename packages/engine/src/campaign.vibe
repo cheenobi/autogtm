@@ -35,7 +35,8 @@ function render(value: string, contact: Contact, product: string) {
   });
 }
 
-export function campaign(tables: Tables, productId: string, value: unknown, at: number, simulated: boolean, create: boolean) {
+// spec/engine/index.md, "Resume a reviewed pilot from its offer through campaign preparation"
+export function campaign(tables: Tables, productId: string, value: unknown, at: number, simulated: boolean, create: boolean, onlyContact?: string) {
   const { preview: expected, ...input } = parse(request, value);
   requireThat(create === !!expected, "Review campaign-preview first and supply its preview hash only to campaign-draft");
   const product = tables.products.get(productId);
@@ -55,7 +56,7 @@ export function campaign(tables: Tables, productId: string, value: unknown, at: 
   requireThat(S.is(text)(source), "Reduce the number of citations on this template");
 
   const previous = input.replace && priorCampaign(tables, productId, input.id, account.id, channel, input.replace, input.limit);
-  const matched = tables.contacts.list().filter(row => (!previous || previous.contactId === row.id) && row.segment === input.segment &&
+  const matched = tables.contacts.list().filter(row => (!onlyContact || row.id === onlyContact) && (!previous || previous.contactId === row.id) && row.segment === input.segment &&
     (!input.role || row.role === input.role) && (!input.company || row.company === input.company) &&
     (!input.industry || row.industry === input.industry) && row.score >= (input.minScore ?? 0))
     .sort((a,b) => b.score - a.score || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
@@ -130,7 +131,7 @@ export function campaign(tables: Tables, productId: string, value: unknown, at: 
     try { eligible.push(prepare(row, eligible.length)); }
     catch (error) { held.push({ contactId: row.id, reason: error instanceof Error ? error.message : "Review this recipient" }); }
   }
-  const preview = fingerprint({ input, product, account, today, paused, simulated, revision,
+  const preview = fingerprint({ input, ...(onlyContact ? {onlyContact} : {}), product, account, today, paused, simulated, revision,
     matched, eligible, held, pacing, provenance, capacity: used.map(row => [row.fingerprint, row.state.phase]) });
   if (create) {
     requireThat(!paused, "Paused workspace or product");

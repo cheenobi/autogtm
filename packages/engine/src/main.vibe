@@ -43,6 +43,7 @@ module impl {
     "  creative JSON --out card.png   video-create @examples/video/launch.json --out launch.ecproj",
     '  twins [{"sites":["linkedin","gmail"],"run":"pilot","browse":true}]',
     "  launch-kit @examples/launch/kit.json   Preview one campaign and its local agent queue",
+    "  launch-run @offer.json [@start.json]   launch-run PRODUCT [@step.json]   Resume private local work",
     "  demo-job --out .autogtm   Rehearse a private job search with three mock boards and an editable practice draft",
     "  demo-launch --out .autogtm   demo-motions --out .autogtm   demo-video --out .autogtm",
     "  video-mix @examples/video/mix.json --out .autogtm/mix.mp4",
@@ -191,6 +192,12 @@ module impl {
           sites: S.optionalKey(S.Array(S.NonEmptyString)), run: S.optionalKey(S.NonEmptyString), browse: S.optionalKey(S.Boolean),
         }), first === undefined ? {} : json(first)));
       // spec/engine/index.md, "Story: Plan a launch"
+      // spec/engine/index.md, "Resume a reviewed pilot from its offer through campaign preparation"
+      case "launch-run": {
+        requireThat(first && out === undefined && db !== ":memory:", "Use launch-run @offer.json [@start.json] or launch-run PRODUCT [@step.json] without --out");
+        const { launchRun } = await import("./launch-run.vibe");
+        return launchRun(db ?? (live ? ".autogtm/live.sqlite" : ".autogtm/simulation.sqlite"), !live, first, second);
+      }
       case "launch-kit": {
         requireThat(!live && db === undefined && out === undefined && positionals.length === 2,
           "Use launch-kit JSON, @file or stdin without --live, --db or --out");

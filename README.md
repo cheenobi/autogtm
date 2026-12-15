@@ -106,6 +106,25 @@ Check the offer carefully. It becomes your supplied description. Review the prop
 
 New kits use a stable audience ID such as `aud-19056bbbbc21`. Use `crmSelection.segment` and `crmSelection.campaign` for that kit. For an existing product, read `audiences PRODUCT` and `plan PRODUCT` from its ledger. Keep its original segment and task IDs, including `pilot` and `pilot.prepare-email`.
 
+### Start and resume a pilot with local agents
+
+For a new product, copy [the short offer](examples/launch/kit.json) into a private directory and describe the real offer, market, audience and goal. Use `chmod 600` for JSON inputs. Keep private output outside source control. Start in a simulation.
+
+```sh
+pnpm -s gtm launch-run @offer.json
+pnpm -s gtm launch-run @offer.json @start.json
+pnpm -s gtm launch-run PRODUCT
+pnpm -s gtm launch-run PRODUCT @step.json
+```
+
+1. Read the proposed brief, limits, channels, exclusions and queue. The first command does not create a database. If satisfied, save only the returned `start` object as `start.json` and set `reviewed` to true. Use the same offer and ledger in the second command. Creation never enables spending or sends. Use the returned product ID for PRODUCT.
+2. Resume after any interruption. Use the same ledger, mode and product. For an existing multi-audience product choose one returned `choices[].input`. Review `attention` for safety and receipt work first. The research instruction names the fields to add for discovery. It makes no request. A kit's zero send limit also blocks direct drafts. Keep that limit until the owner has chosen an account, reviewed capacity and separately authorized a change.
+3. For manual agent work, save the returned `claim` as a step. Keep only the assignments you want, up to four. Give each agent a distinct ID. Run the last command. Either all the requested leases succeed or none does. Each costs a local task turn. The CLI starts no model. Share only the corresponding `assignment` with each authorized worker. Review the prompt for private data before sharing.
+4. Store the matching `submit` locally, add the worker's `report` to it, and run the last command again. With explicit `takeNext: true`, the same worker can take one more available assignment on the same pilot after a ready report when there are no safety or receipt items. Inspect `lease`. A null lease consumes no additional turn. When blocked, correct the evidence before deliberately reclaiming that task. Use a fresh resume after revising the brief.
+5. After research, qualification, sender setup and permission review, supply `{"op":"preview","run":RUN,"accountId":"SENDER","contactId":"CONTACT","subject":"Reviewed subject"}`, replacing RUN with the returned object. For an unscoped brief add a `campaign` ID. A prepared template for that channel is required. The preview selects only that person. Review the packet and evidence, save `afterReview` as the next private step and change `reviewed` to true to create exactly one local draft. The command refuses a stale preview. Each approval and release is separate.
+
+`launch-run` can also resume an existing live ledger with `--live` and its operator key. A run is scoped to the current ledger path, product revision, mode and audience. Keep its inputs, prompts, lease tokens, recipient preview and reports private. No run step can approve a draft, authorize delivery, buy an ad, spend a provider credit or change a contact's permission.
+
 ### From a product brief to one delivery
 
 ```sh
@@ -1172,6 +1191,8 @@ supplied observations and cannot attest the physical identity of a device.
 | lab | LAB_BASE_URL | 47850 |
 
 Run `node emulators/contract-check.mjs` to exercise the [local service contracts](emulators/contracts.json) against isolated instances. A managed service keeps synthetic state in memory until stopped. The CLI can create disposable services for single calls. Local journeys prove behavior against these contracts. They cannot establish live API parity, actual inbox placement, ranking, auction results or customer demand. See the [emulator review](emulators/research.json).
+
+Run `node emulators/mastodon-compat.mjs` offline to replay the [pinned counters](emulators/mastodon-receipt.json) from one [public organizational status](https://mastodon.social/api/v1/statuses/117762358651459689). It checks the real metric reader against a local projection, rejects a different owner, post or invalid counter, then publishes and reads a fictional post solely on the local emulator. `node emulators/mastodon-compat.mjs --public` makes one anonymous GET to that fixed URL without following redirects. It prints a candidate receipt only after the checks pass. Review the one-line JSON before replacing the pin, then run the offline command again. This checks three public counters. It establishes no account access, publication or service verification.
 
 Run `node emulators/board-parity.mjs` to replay the saved anonymous job listing response shapes. The default replay reads `emulators/.shared/gtm/fixtures/captures/`. Only the explicit `--capture-public` option requests new public responses. Add `greenhouse`, `lever` or `ashbyhq` after that option for a single provider. Only matching shapes are saved in `.cache/gtm/captures/` for review. Pinned fixtures stay unchanged. See `emulators/.shared/gtm/fixtures/board-evidence.json` for route details and limitations. The fixtures contain fictional jobs. Run `node emulators/verify-boards.mjs` from a pnpm environment to update the three Vibestack verification records against the stored captures. This replays the exact local paths without new provider traffic. Use the capture time to date the observation. A matching response structure says nothing about successful applications, authenticated access or missing roles.
 

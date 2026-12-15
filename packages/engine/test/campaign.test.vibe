@@ -5,7 +5,7 @@ module t {
   import { pathToFileURL as __pathToFileURL } from "node:url";
   import { execFile } from "node:child_process";
   import { randomUUID } from "node:crypto";
-  import { mkdtempSync, rmSync } from "node:fs";
+  import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
   import { fileURLToPath } from "node:url";
   import { promisify } from "node:util";
   import { tmpdir } from "node:os";
@@ -20,6 +20,7 @@ module t {
   import { session } from "../src/assistant-tools.vibe";
   import { deliver } from "../src/delivery.vibe";
   import { Workspace } from "../src/engine.vibe";
+  import { launchRun } from "../src/launch-run.vibe";
   import { fingerprint as researchKey } from "../src/ledger.vibe";
   import { planLaunch, type TaskReport } from "../src/strategy.vibe";
 
@@ -247,6 +248,64 @@ module t {
     });
 
     // spec/engine/index.md, "Story: Freeze and isolate products"
+    // spec/engine/index.md, "Story: Plan a launch"
+    // spec/engine/index.md, "Resume a reviewed pilot from its offer through campaign preparation"
+    test("resumes a pilot on the same ledger and refuses to substitute a recipient after a cross-product opt-out", () => {
+      const dir = mkdtempSync(join(tmpdir(),"launch-fit-"));
+      const db = join(dir,"simulation.sqlite");
+      const first = new Workspace(db);
+      try {
+        try {
+          const {complete,run,contact} = setup(first);
+          complete();
+          run("account",account);
+          contact("ana",{profiles:{email:"ana@west.example",instagram:"@ana_east"}});
+          contact("bea");
+        } finally { first.close(); }
+        const read = (value?:unknown,path=db) => {
+          const file = join(dir,"decision.json");
+          if (value !== undefined) writeFileSync(file,JSON.stringify(value),{mode:0o600});
+          return launchRun(path,true,brief.id,value === undefined ? undefined : "@"+file);
+        };
+        const state = S.decodeUnknownSync(S.Struct({run:S.JsonObject}))(read());
+        const query = {op:"preview",run:state.run,campaign:"walks",accountId:account.id,contactId:"ana",subject:request.subject};
+        const otherPath = join(dir,"other.sqlite");
+        const unrelated = new Workspace(otherPath);
+        try { setup(unrelated); } finally { unrelated.close(); }
+        expect(() => read(query,otherPath)).toThrow("Resume this product");
+        const inspected = read(query);
+        expect(inspected).toMatchObject({ status:"review",eligible:{contactId:"ana"} });
+        expect(JSON.stringify(inspected)).not.toContain("bea@west.example");
+        const decision = S.decodeUnknownSync(S.Struct({afterReview:S.JsonObject}))(inspected).afterReview;
+        expect(() => read(decision)).toThrow("Review a fresh");
+        expect(read({...query,contactId:"bea"})).toMatchObject({status:"review",eligible:{contactId:"bea"}});
+        expect(() => read({...decision,contactId:"bea",reviewed:true})).toThrow("Review a fresh");
+        const second = new Workspace(db);
+        try {
+          expect(second.tables(brief.id).actions.list()).toEqual([]);
+          const peer = setup(second,["email"],"peer");
+          peer.contact("jules",{profiles:{email:"jules@south.example",instagram:"@ana_east"}});
+          peer.run("stop",{contactId:"jules",reason:"Do not contact me again"});
+          expect(second.tables(brief.id).actions.list()).toEqual([]);
+        } finally { second.close(); }
+        expect(() => read({...decision,reviewed:true})).toThrow("Recipient unavailable");
+        const held = read(query);
+        expect(held).toMatchObject({status:"recipient-held"});
+        expect(held).not.toHaveProperty("afterReview");
+        expect(JSON.stringify(held)).not.toContain("bea@west.example");
+        const control = read({...query,contactId:"bea"});
+        expect(control).toMatchObject({status:"review",eligible:{contactId:"bea"}});
+        const accepted = S.decodeUnknownSync(S.Struct({afterReview:S.JsonObject}))(control);
+        const commit = {...accepted.afterReview,reviewed:true};
+        expect(read(commit)).toMatchObject({status:"drafted",next:{command:"action"}});
+        expect(() => read(commit)).toThrow("Review a fresh");
+        const third = new Workspace(db);
+        try {
+          expect(third.tables(brief.id).actions.list()).toMatchObject([{state:{phase:"Draft"},packet:{contactId:"bea"}}]);
+        } finally { third.close(); }
+      } finally { rmSync(dir,{recursive:true,force:true}); }
+    });
+
     test("requires a fresh preview after a changed membership, suppression, cap or account and enforces a workspace freeze", () => {
       const workspace = new Workspace(":memory:");
       try {

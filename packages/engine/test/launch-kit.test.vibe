@@ -4,7 +4,7 @@ module t {
   import { createRequire as __createRequire } from "node:module";
   import { pathToFileURL as __pathToFileURL } from "node:url";
   import { execFile } from "node:child_process";
-  import { mkdtempSync, readFileSync, readdirSync, rmSync } from "node:fs";
+  import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
   import { tmpdir } from "node:os";
   import { join } from "node:path";
   import { fileURLToPath } from "node:url";
@@ -13,6 +13,7 @@ module t {
   import { expect, test } from "vitest";
   import { Workspace } from "../src/engine.vibe";
   import { launchKit } from "../src/launch-kit.vibe";
+  import { launchRun } from "../src/launch-run.vibe";
   import { marketSources } from "../src/market-run.vibe";
   import { brief, id, limits } from "../src/records.vibe";
 
@@ -28,6 +29,136 @@ module t {
       queue: S.Array(S.Struct({ id, role: S.String, title: S.String, channel: S.NullOr(id), dependsOn: S.Array(id), deliverables: S.Array(S.String) })),
       next: S.Struct({ claim: S.Struct({ command: S.Literal("claim"), product: id, input: S.Struct({ agent: id, audienceId: id, taskId: id }) }) }),
     }));
+
+    // spec/engine/index.md, "Story: Coordinate parallel agents"
+    // spec/engine/index.md, "Resume a reviewed pilot from its offer through campaign preparation"
+    test("starts only the reviewed offer and resumes one worker with fresh evidence in a new CLI process", async () => {
+      const dir = mkdtempSync(join(tmpdir(), "pilot-"));
+      const db = join(dir,"demo.sqlite");
+      const product = "walk";
+      const offer = { ...sample,id:product,channels:["email"] };
+      const save = (name:string, data:unknown) => {
+        writeFileSync(join(dir,name),JSON.stringify(data),{mode:0o600});
+        return "@"+name;
+      };
+      const run = (first:string,value?:unknown,path=db) => execute(process.execPath,
+        ["--import",__vibeReg,cli,"--db",path,"launch-run",first,...(value === undefined ? [] : [save("step.json",value)])],
+        {cwd:dir,env:{NODE_COMPILE_CACHE:join(dir,"modules")}});
+      const data = async (first:string,value?:unknown) => S.decodeUnknownSync(S.JsonObject)(JSON.parse((await run(first,value)).stdout));
+      const failure = {code:1,stdout:""};
+      try {
+        const input = save("offer.json",offer);
+        const result = await data(input);
+        const start = S.decodeUnknownSync(S.JsonObject)(result.start);
+        expect(result).toMatchObject({ op:"preview",simulated:true,productId:product,start:{reviewed:false} });
+        await expect(run(input,start)).rejects.toMatchObject(failure);
+        const approved = {...start,reviewed:true};
+        await expect(run(input,approved,join(dir,"other.sqlite"))).rejects.toMatchObject(failure);
+        await expect(run(save("other.json",{...offer,goal:"Change the audience"}),approved)).rejects.toMatchObject(failure);
+        expect(readdirSync(dir).filter(name => name.includes("sqlite"))).toEqual([]);
+        expect(await data(input,approved)).toMatchObject({op:"started",productId:product});
+        await expect(run(input,approved)).rejects.toMatchObject(failure);
+        const live = await data(product);
+        expect(live).toMatchObject({ capacity:{dailySendLimit:0,turnsLeft:50,directAccounts:0},
+          research:{command:"market-run",input:{op:"discover",productId:product}},work:{ready:0,leased:0} });
+        const job = S.decodeUnknownSync(S.Struct({op:id,run:S.JsonObject,workers:S.NonEmptyArray(S.Struct({agent:id,taskId:id}))}))(live.claim);
+        const first = job.workers[0];
+        await expect(run(product,{...job,workers:[first,{agent:"parallel",taskId:"missing"}]})).rejects.toMatchObject(failure);
+        expect(await data(product)).toMatchObject({capacity:{turnsLeft:50},work:{leased:0}});
+        const claim = {...job,workers:[first]};
+        const lease = S.decodeUnknownSync(S.NonEmptyArray(S.Struct({ assignment:S.Struct({deliverables:S.Array(S.String)}),submit:S.JsonObject })));
+        const report = async (statement:string) => {
+          const claimed = await data(product,claim);
+          const current = lease(claimed.leases)[0];
+          const sent = { ...current.submit,takeNext:true,report:{status:"ready",gaps:[],nextStep:"Review the venue.",
+            sources:[{id:"s1",url:sample.url,observedOn:new Date().toISOString().slice(0,10),claim:statement}],
+            deliverables:current.assignment.deliverables.map(name => ({name,content:"One local pilot.",sourceIds:["s1"]}))} };
+          const submitted = await data(product,sent);
+          await expect(run(product,sent)).rejects.toMatchObject(failure);
+          return submitted;
+        };
+        expect(await report("No matching proof")).toMatchObject({result:{status:"blocked"},lease:null,capacity:{turnsLeft:49}});
+        const response = await report(String(sample.offer));
+        expect(response).toMatchObject({ result:{taskId:first.taskId,status:"ready"},lease:{agent:first.agent},
+          capacity:{turnsLeft:47},work:{ready:1,leased:1} });
+        const state = await data(product);
+        expect(state.run).toEqual(job.run);
+        expect(JSON.stringify(state)).not.toContain('"token"');
+        const workspace = new Workspace(db);
+        try {
+          const tables = workspace.tables(product);
+          expect(tables.tasks.list()).toHaveLength(2);
+          expect(tables.actions.list()).toEqual([]);
+          expect(tables.contacts.list()).toEqual([]);
+          expect(tables.accounts.list()).toEqual([]);
+          expect(tables.products.get(product).limits).toMatchObject({sends:0,armed:false});
+        } finally { workspace.close(); }
+      } finally { rmSync(dir,{recursive:true,force:true}); }
+    },120000);
+
+    // spec/engine/index.md, "Story: Coordinate parallel agents"
+    // spec/engine/index.md, "Resume a reviewed pilot from its offer through campaign preparation"
+    // spec/engine/index.md, "Test several audience hypotheses for the same product"
+    test("respects the pilot revision, audience, mode and the last two turns of a parallel handoff", () => {
+      const dir = mkdtempSync(join(tmpdir(),"two-pilots-"));
+      const db = join(dir,"demo.sqlite");
+      const key = "pilot-operator";
+      const ref = launchKit({...sample,id:key,channels:["email"]});
+      const pilot = ref.create.brief.audiences?.[0];
+      if (!pilot) throw new Error("Missing audience");
+      const other = {...pilot,id:"other",campaign:"second",audience:"Arts directors"};
+      const info = {...ref.create.brief,audiences:[pilot,other]};
+      const w = new Workspace(db);
+      const privateStep = join(dir,"step.json");
+      const perform = (value:unknown,live = false) => {
+        writeFileSync(privateStep,JSON.stringify(value),{mode:0o600});
+        return launchRun(db,!live,key,"@"+privateStep);
+      };
+      const claim = S.decodeUnknownSync(S.Struct({claim:S.Struct({op:id,run:S.JsonObject,workers:S.NonEmptyArray(S.Struct({agent:id,taskId:id}))})}));
+      const resume = {op:"resume",audienceId:pilot.id};
+      try {
+        const {product} = w.create({brief:info,limits:{...ref.create.limits,turns:4}});
+        expect(launchRun(db,true,key)).toMatchObject({op:"choose",choices:[{campaign:pilot.campaign},{campaign:other.campaign}]});
+        expect(() => perform(resume,true)).toThrow("mix simulated and live");
+        const stale = claim(perform(resume)).claim;
+        const edit = {brief:{...info,description:"A revised walk for independent venues."},reason:"Clarify the offer"};
+        const prior = S.decodeUnknownSync(S.Struct({preview:id}))(w.run(key,"brief-review",edit));
+        w.run(key,"brief-review",{...edit,preview:prior.preview,reviewer:"pilot-owner"});
+        expect(() => perform(stale)).toThrow("current revision");
+        const assignment = claim(perform(resume)).claim;
+        const foreign = claim(perform({op:"resume",audienceId:other.id})).claim;
+        expect(() => perform({...assignment,workers:foreign.workers})).toThrow("task from this pilot");
+        expect(() => perform({...assignment,run:{...assignment.run,audienceId:other.id}})).toThrow("current revision");
+        const leased = S.decodeUnknownSync(S.Struct({leases:S.NonEmptyArray(S.Struct({
+          submit:S.JsonObject,assignment:S.Struct({taskId:id,deliverables:S.Array(id)})}))}));
+        const submit = (current: typeof assignment,pause:boolean) => {
+          const item = leased(perform(current)).leases[0];
+          const pending = { ...item.submit,takeNext:pause,report:{status:"ready",gaps:[],nextStep:"Review the proposed test.",
+            sources:[{id:"s1",url:info.url,observedOn:new Date(product.created).toISOString().slice(0,10),claim:edit.brief.description}],
+            deliverables:item.assignment.deliverables.map(name => ({name,sourceIds:["s1"],content:"A local proposal."}))} };
+          if (pause) w.run(key,"pause",{reason:"Inspect a late receipt"});
+          const response = perform(pending);
+          expect(response).toMatchObject({lease:null,result:{status:"ready"}});
+          if (pause) {
+            expect(perform(resume)).not.toHaveProperty("claim");
+            expect(() => perform(foreign)).toThrow("safety and receipt");
+            w.run(key,"resume",{reason:"Receipt checked"});
+          }
+        };
+        submit(assignment,true);
+        submit(claim(perform(resume)).claim,false);
+        const parallel = claim(perform(resume)).claim;
+        expect(parallel.workers).toHaveLength(2);
+        const [one,two] = parallel.workers;
+        expect(() => perform({...parallel,workers:[one,{...two,agent:one.agent}]})).toThrow("distinct");
+        expect(() => perform({...parallel,workers:[one,{...one,agent:two.agent}]})).toThrow("distinct");
+        expect(() => perform({...parallel,workers:[...parallel.workers,{taskId:"another",agent:"observer"}]})).toThrow("remaining turns");
+        expect(perform(parallel)).toMatchObject({capacity:{turnsLeft:0},work:{leased:2}});
+        expect(perform(resume)).not.toHaveProperty("claim");
+        expect(w.tables(key).tasks.list().filter(row => row.status === "leased").map(row => row.id).sort())
+          .toEqual(parallel.workers.map(job => job.taskId).sort());
+      } finally { w.close(); rmSync(dir,{recursive:true,force:true}); }
+    });
 
     // spec/engine/index.md, "Story: Coordinate parallel agents"
     // spec/engine/index.md, "Export a portable operator skill without opening a workspace"
@@ -46,7 +177,7 @@ module t {
         expect(stdout).not.toContain("private-owner-name");
         expect(stdout).toContain("once per approved `taskId`");
         expect(stdout).toContain("`parallel: 2` and `turns: 2`");
-        const commands = ["launch-kit", "market-run", "job-watch", "apollo-import", "investor-map", "investor-evidence",
+        const commands = ["launch-kit", "launch-run", "market-run", "job-watch", "apollo-import", "investor-map", "investor-evidence",
           "robots-audit", "rights-audit", "growth", "cut-setup", "cut-plan", "landing-review", "campaign-links", "funnel", "employer-evidence", "shortlist-match"];
         const help = await execute(process.execPath, ["--import", __vibeReg, cli, "--help"], { cwd: root });
         for (const command of commands) {
