@@ -71,7 +71,7 @@ module t {
     expect(await focus.locator("code").textContent()).toBe(data?.focus.command ?? "pnpm -s gtm ad-results PRODUCT");
     const times = await main.locator("time").evaluateAll(nodes => nodes.map(node => node.getAttribute("datetime")));
     expect(times).toHaveLength(2);
-    expect(await main.locator("time").first().textContent()).toContain("UTC");
+    expect(await main.locator("time").first().getAttribute("title")).toContain("UTC");
     if (data) {
       expect(await focus.innerText()).toContain(data.focus.summary);
       expect(times).toEqual([new Date(data.asOf).toISOString(), new Date(data.asOf - 86400000).toISOString()]);

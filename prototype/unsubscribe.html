@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="referrer" content="no-referrer">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; base-uri 'none'; form-action 'none'; style-src 'sha256-ZomTIBFX14rwrRWTeG4uKbvHYHVcATk5+AzAfhr7uNQ=' 'sha256-kNJwfi5cpFpNpm/aps31dcO7xPg7eWZsxK10rirStI0=';">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; base-uri 'none'; form-action 'self'; style-src 'sha256-OhQpXw1rzuv7vdA1d794kiIzYdINm8i6tRMFAxULq3o=' 'sha256-hcilPgsCPb+fVmAxZ6ReXSU61pkxE5uD0ypshu+vXNk=';">
 <title>Unsubscribe from emails</title>
 <style>:root {
   color-scheme: light;
@@ -197,11 +197,12 @@ section { scroll-margin-top: 1rem }
 .n.on.warn { color: var(--warn) }
 .n.on.bad { color: var(--destructive) }
 .n.on.muted { color: var(--muted-foreground) }
-.n.zero { opacity: .55 }
+.n.zero { color: var(--muted-foreground); font-weight: 500 }
 .alert { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem; padding: .75rem 1.25rem; border-radius: var(--radius-panel); background: var(--warn-wash); color: var(--warn); font-weight: 600 }
 .alert.bad { background: var(--destructive-wash); color: var(--destructive) }
 .alert.ok { background: var(--ok-wash); color: var(--ok) }
 .alert > svg { width: 1.25rem; height: 1.25rem }
+.embedded body > header { display: none }
 svg.tile-icon { width: 2rem; height: 2rem; padding: .375rem; border-radius: var(--radius); background: var(--accent); color: var(--primary) }
 
 button, .button { display: inline-flex; align-items: center; justify-content: center; gap: .4rem; padding: .45rem .9rem; border: 1px solid var(--input); border-radius: var(--radius); background: var(--card); color: var(--foreground); font: inherit; font-weight: 600; text-decoration: none; cursor: pointer }
@@ -212,20 +213,20 @@ button:disabled { opacity: .5; cursor: default }
 </style>
 <style>
 header .pill { margin-left: auto }
-main.wrap { min-height: calc(100svh - 4.5rem); place-content: center }
+main.wrap { min-height: calc(100svh - 4.5rem); grid-template-columns: min(28rem, 100%); place-content: center }
 .card { display: grid; justify-items: start; gap: .75rem; width: min(28rem, 100%); padding: clamp(1.25rem, 6vw, 2rem) }
 .card form, .card button { width: 100% }
 .card button { margin-top: .75rem; padding: .75rem 1rem }
 .card svg.tile-icon.ok { background: var(--ok-wash); color: var(--ok) }
-body:has(:popover-open) main { display: none }
-#result { max-width: calc(100% - 2rem); color: inherit }
+#unsubscribed:not(:target), main:has(#unsubscribed:target) > #request { display: none }
 </style>
 </head>
 <body>
 <header><div class="wrap"><div class="brand"><svg aria-hidden="true" viewBox="0 0 36 32" width="36" height="32" fill="currentColor"><path d="M0 29 15 3h7L7 29zm11 0 13-22 4 7-9 15zm12 0 7-12 6 12z"/></svg>AutoGTM</div><span class="pill" role="img" aria-label="Simulation" title="Simulation"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 3h6 M10 3v7L4 19q-1 2 1.5 2h13q2.5 0 1.5-2l-6-9V3 M7 15h10"/></svg></span></div></header>
-<main class="wrap"><section class="panel card" aria-labelledby="title"><svg class="tile-icon" aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 5h18v14H3z M3 6l9 7 9-7"/></svg><h1 id="title">Unsubscribe from emails</h1><p>Stop receiving marketing emails from this sender.</p>
-<button type="button" class="primary" popovertarget="result" popovertargetaction="show" data-story='spec/engine/index.md, "Story: Review an action before release"' data-quint="unsubscribeAllowed">Unsubscribe</button>
-</section></main>
-<section class="panel card" id="result" popover="manual" aria-labelledby="recorded"><svg class="tile-icon ok" aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z M8 12l3 3 5-6"/></svg><h1 id="recorded" tabindex="-1" autofocus>Unsubscribed</h1></section>
+<main class="wrap"><section class="panel card" id="request" aria-labelledby="title"><svg class="tile-icon" aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 5h18v14H3z M3 6l9 7 9-7"/></svg><h1 id="title">Unsubscribe from emails</h1><p>Stop receiving marketing emails from this sender.</p>
+<form method="get" action="#unsubscribed" aria-labelledby="title"><input type="hidden" name="List-Unsubscribe" value="One-Click">
+<button type="submit" class="primary" data-story='spec/engine/index.md, "Story: Review an action before release"' data-quint="unsubscribeAllowed">Unsubscribe</button></form>
+</section>
+<section class="panel card" id="unsubscribed" aria-labelledby="recorded"><svg class="tile-icon ok" aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2 21a7 7 0 0 1 13 0 M8.5 13a4 4 0 1 0 0-8 4 4 0 0 0 0 8z M16 11h6"/></svg><h1 id="recorded">Unsubscribed</h1></section></main>
 </body>
 </html>

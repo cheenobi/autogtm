@@ -1,16 +1,20 @@
 // spec/engine/index.md, "Story: Measure acquisition"
 // spec/engine/index.md, "Compare growth checkpoints within one product brief"
 import type { GrowthReport } from "./growth.vibe";
-import { badge, bar, brand, count, escape, hint, icon, label, missing, mode, money, panel, percent, prototype, stamp, type Icon } from "./html-kit.vibe";
+import { badge, bar, bind, brand, count, escape, hint, icon, label, missing, mode, money, panel, percent, prototype, when, type Icon } from "./html-kit.vibe";
 
 const page = prototype("growth");
+const motions = new Map([["product", "Product sales"], ["job", "Job search"], ["recruit", "Recruiting"], ["gpu", "GPU capacity"],
+  ["fundraise", "Fundraising"], ["custom", "Custom pipeline"]]);
+export const motionName = (motion: string) => motions.get(motion) ?? label(motion);
 const symbols = new Map<string, Icon>([
-  ["Prospects", "users"], ["Outreach", "mail"], ["Pipeline", "pipeline"], ["Media", "video"], ["Finance", "wallet"],
+  ["Prospects", "audience"], ["Outreach", "email"], ["Pipeline", "pipeline"], ["Media", "video"], ["Finance", "finance"],
 ]);
-const focusMarks = new Map<string, [Icon, string]>([
-  ["freeze", ["lock", "bad"]], ["safety", ["shield", "bad"]], ["receipts", ["receipt", "warn"]], ["overdue", ["clock", "warn"]],
-  ["attendance", ["users", "warn"]], ["ambiguity", ["chat", "warn"]], ["cost", ["wallet", "warn"]], ["coverage", ["doc", "warn"]],
-  ["inquiry", ["mail", ""]], ["agenda", ["tasks", ""]],
+const focusMarks = new Map<string, readonly [Icon, string, string]>([
+  ["freeze", ["frozen", "bad", "Paused or frozen"]], ["safety", ["safety", "bad", "Safety holds"]], ["receipts", ["receipts", "warn", "Pending receipts"]],
+  ["overdue", ["overdue", "warn", "Overdue inquiries"]], ["attendance", ["days", "warn", "Meeting outcomes"]],
+  ["ambiguity", ["ambiguous", "warn", "Ambiguous replies"]], ["cost", ["spend", "warn", "Unmeasured cost"]],
+  ["coverage", ["coverage", "warn", "Press coverage"]], ["inquiry", ["email", "", "Pending inquiries"]], ["agenda", ["tasks", "", "Agenda"]],
 ]);
 const note = "Figures include earlier briefs for this product. Rates are cumulative. Change is the current reading minus the selected baseline, with rate changes in percentage points (pts). Unavailable means there is no comparable reading.";
 const unavailable = missing("Unavailable");
@@ -24,9 +28,18 @@ function figure(value: number, unit: Row["unit"], change = false) {
   return sign + (unit === "usd" ? money(amount) : unit === "count" ? count(amount) : change ? count(amount / 100) + " pts" : percent(amount));
 }
 
-function reading(value: number | null, unit: Row["unit"], gauge = false) {
+const scale = (value: number, max: number) => Math.round(Math.min(100, Math.max(0, value / max * 100)) * 10) / 10;
+
+function pair(value: number, before: number, max: number) {
+  return `<svg class="bar pair" aria-hidden="true" width="100%" height="10"><rect width="${scale(value, max)}%" height="4" rx="2" fill="currentColor"/><rect y="6" width="${scale(before, max)}%" height="4" rx="2" class="muted" fill="currentColor"/></svg>`;
+}
+
+function current({ value, before, unit }: Row) {
   if (value === null) return unavailable;
-  return unit === "bps" && gauge ? `<span class="measure">${bar(value, 10000)}<b>${figure(value, unit)}</b></span>` : figure(value, unit);
+  const max = unit === "bps" ? 10000 : Math.max(value, before ?? 0);
+  const shown = before === null ? unit === "bps" ? bar(value, max) : "" : max > 0 ? pair(value, before, max) : "";
+  const title = "Current " + figure(value, unit) + (before === null ? "" : " · baseline " + figure(before, unit));
+  return shown ? `<span class="measure" title="${title}">${shown}<b>${figure(value, unit)}</b></span>` : figure(value, unit);
 }
 
 function difference({ key, unit, change }: Row) {
@@ -35,34 +48,30 @@ function difference({ key, unit, change }: Row) {
   if (change === 0) return `<span class="quiet" title="No change">${text}</span>`;
   const [tone, verdict] = neutral.has(key) ? ["", ""] : (change > 0) !== worse.has(key) ? ["ok", "better"] : ["bad", "worse"];
   const name = verdict ? text + ", " + verdict : text;
-  return `<span class="n on${tone ? " " + tone : ""}" role="img" aria-label="${name}" title="${name}">${icon(change > 0 ? "up" : "down", 16)}${text}</span>`;
+  return `<span class="n on${tone ? " " + tone : ""}" role="img" aria-label="${name}" title="${name}">${icon(change > 0 ? "increase" : "decrease", 16)}${text}</span>`;
 }
 
 function tables(rows: GrowthReport["rows"]) {
   const groups = new Map<string, string[][]>();
   for (const row of rows) {
-    const cells = [escape(row.label), reading(row.value, row.unit, true), reading(row.before, row.unit), difference(row)];
+    const cells = [escape(row.label), current(row), row.before === null ? unavailable : figure(row.before, row.unit), difference(row)];
     const entries = groups.get(row.group);
     if (entries) entries.push(cells);
     else groups.set(row.group, [cells]);
   }
   return Array.from(groups, ([name, values], index) =>
-    panel("metrics-" + index, symbols.get(name) ?? "rows", `data-story='spec/engine/index.md, "Story: Measure acquisition"' data-quint="growthChange"`, escape(name), ["Metric", "Current", "Baseline", "Change"], values))
+    panel("metrics-" + index, symbols.get(name) ?? "metrics", bind("Measure acquisition", "growthChange"), escape(name), ["Metric", "Current", "Baseline", "Change"], values))
     .join("\n") || "<p>No measurements available.</p>";
 }
 
-function checkpoint(at: number | null) {
-  if (at === null) return unavailable;
-  const date = new Date(at);
-  return `<time datetime="${date.toISOString()}" title="${date.toISOString()}">${stamp.format(date)}</time>`;
-}
+const checkpoint = (at: number | null) => at === null ? unavailable : when(at);
 
 const term = (symbol: Icon, name: string, value: string) =>
   `<div title="${name}"><dt><span class="sr-only">${name}</span>${icon(symbol)}</dt><dd>${value}</dd></div>`;
 
 export function renderGrowth(report: GrowthReport): string {
   const { simulated, asOf, baselineAt, motion, saved, focus, rows } = report;
-  const [symbol, tone] = focusMarks.get(focus.reason) ?? ["target", ""];
+  const [symbol, tone, reason] = focusMarks.get(focus.reason) ?? ["target", "", "Review"];
   return `<!doctype html>
 <html lang="en">
 <head>
@@ -76,16 +85,16 @@ ${page.styles}
 </head>
 <body>
 <header><div class="wrap">${brand()}</div></header>
-<main class="wrap" aria-labelledby="title" data-story='spec/engine/index.md, "Story: Measure acquisition"' data-quint="growthComparison">
-<div class="top"><h1 id="title">Growth checkpoints</h1>${mode(simulated)}${badge("pulse", label(motion) + " motion")}${hint(note)}</div>
+<main class="wrap" aria-labelledby="title" ${bind("Measure acquisition", "growthComparison")}>
+<div class="top"><h1 id="title">Growth checkpoints</h1>${mode(simulated)}${badge("motion", "Motion: " + motionName(motion))}${hint(note)}</div>
 <div class="context">
-<dl>${term("clock", "Current", checkpoint(asOf))}
-${term("check", "Baseline", checkpoint(baselineAt))}
-${term("layers", "Saved checkpoints", count(saved))}</dl>
-<section class="panel focus${tone ? " " + tone : ""}" aria-labelledby="focus-title" data-story='spec/engine/index.md, "Story: Measure acquisition"' data-quint="growthFocus">
-<h2><span role="img" aria-label="${label(focus.reason)}" title="${label(focus.reason)}">${icon(symbol)}</span><span id="focus-title">Next review</span></h2>
+<dl>${term("asOf", "Current", checkpoint(asOf))}
+${term("baseline", "Baseline", checkpoint(baselineAt))}
+${term("checkpoints", "Saved checkpoints", count(saved))}</dl>
+<section class="panel focus${tone ? " " + tone : ""}" aria-labelledby="focus-title" ${bind("Measure acquisition", "growthFocus")}>
+<h2>${badge(symbol, reason, "mark")}<span id="focus-title">Next review</span></h2>
 <p>${escape(focus.summary)}</p>
-${focus.command ? `<code>${escape(focus.command)}</code>` : ""}
+${focus.command ? `<p class="command">${badge("api", "Replace PRODUCT with this product's id", "info")}<code>${escape(focus.command)}</code></p>` : ""}
 </section>
 </div>
 ${tables(rows)}

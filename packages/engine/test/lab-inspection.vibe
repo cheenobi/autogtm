@@ -8,7 +8,7 @@ module impl {
   import { gzipSync } from "node:zlib";
   import { Schema as S } from "effect";
   import { chromium } from "playwright";
-  import { prototype } from "../src/html-kit.vibe";
+  import { embed, prototype } from "../src/html-kit.vibe";
   import { inlineModel } from "../src/lab-catalog.vibe";
   import { reportPage } from "../src/lab-report.vibe";
   import { requireThat } from "../src/ledger.vibe";
@@ -35,7 +35,7 @@ module impl {
     const agents = await run("workers");
     const delivery = await run("scenario", [file("examples/launch/qa.json")]);
     const measurement = await run("scenario", [file("examples/launch/qa-measurement.json")]);
-    const data = { plan: reportPage().replace(/<section id="http"[\s\S]*?<\/section>/, ""), pages, api, agents, delivery, measurement };
+    const data = { plan: embed(reportPage().replace(/<section id="http"[\s\S]*?<\/section>/, "")), pages: embed(pages), api, agents, delivery, measurement };
     const payload = gzipSync(JSON.stringify(data)).toString("base64");
     const template = prototype("inspection").html;
     requireThat(inlineModel(template) === template, "prototype/inspection.html has a stale model. Run pnpm prototypes");

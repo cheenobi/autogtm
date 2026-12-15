@@ -2,17 +2,19 @@
 // spec/engine/index.md, "An evidence view narrows what it shows and keeps each response once"
 module impl {
   import { createHash } from "node:crypto";
-  import { badge, bar, brand, count, counter, escape, hint, icon, label, missing, money, pill, prototype, split, type Icon } from "./html-kit.vibe";
-  import { actions, inlineModel, labStory } from "./lab-catalog.vibe";
+  import { badge, bar, bind, brand, count, counter, day, embedded, escape, hint, icon, label, missing, money, nav, pill, prototype, split, type Icon } from "./html-kit.vibe";
+  import { actions, inlineModel } from "./lab-catalog.vibe";
   import { coverage, traces } from "./lab-coverage.vibe";
   import { requireThat } from "./ledger.vibe";
 
-  const template = prototype("coverage").html;
+  const source = prototype("coverage").html;
+  requireThat(source.includes(embedded), "prototype/coverage.html needs the shared embedded mode");
+  const template = source.replace(embedded, "");
   const script = template.match(/<script>([\s\S]*?)<\/script>/)?.[1];
   requireThat(script, "Missing coverage filter");
-  requireThat(inlineModel(template) === template, "prototype/coverage.html has a stale model. Run pnpm prototypes");
+  requireThat(inlineModel(source) === source, "prototype/coverage.html has a stale model. Run pnpm prototypes");
   export const reportScript = "sha256-" + createHash("sha256").update(script).digest("base64");
-  const binding = (action: string) => `data-story="${escape(labStory)}" data-quint="${action}"`;
+  const binding = (action: string) => bind("Rehearse the plan offline", action);
   const pills = (items: readonly string[], tone = "") => `<div class="row">${items.map(item => pill(item, tone)).join("")}</div>`;
   const outputs = (keys: readonly string[]) => pills(keys.map(label));
   const measures = (keys: readonly string[], metrics: Readonly<Record<string, string>>) =>
@@ -30,7 +32,7 @@ module impl {
       <td data-label="Needs">${task.dependsOn.map(dep => `<a href="#task-${escape(dep)}">${escape(titles.get(dep) ?? dep)}</a>`).join(" · ")}</td></tr>`).join("");
     const goal = row.successMetric === "outcome" ? row.terminal + " invitation" : row.successMetric;
     return `<details class="audience"><summary ${binding("labShows")}><b>${escape(row.id ?? name)}</b>
-      ${goal ? pill(label(goal), "ok", metrics[row.successMetric ?? ""] ?? "Success metric") : pill("No metric", "warn", "No audience success metric")}<span class="row">${counter("tasks", row.tasks, "tasks")}${counter("layers", row.outputs, "outputs")}</span></summary>
+      ${goal ? pill(label(goal), "ok", metrics[row.successMetric ?? ""] ?? "Success metric") : pill("No metric", "warn", "No audience success metric")}<span class="row">${counter("tasks", row.tasks, "tasks")}${counter("outputs", row.outputs, "outputs")}</span></summary>
       <div class="body"><p class="row">${escape(row.audience)}${row.hypothesis ? hint(row.hypothesis) : ""}</p>
       ${pills(row.channels)}
       <table><thead><tr><th>Task</th><th>Outputs</th><th>Measures</th><th>Needs</th></tr></thead><tbody>${tasks}</tbody></table></div>
@@ -43,10 +45,10 @@ module impl {
     const spend = cap + (limits.armed ? " · armed" : " · disarmed");
     const exclusions = row.exclusions ?? [];
     return `<article class="product"><div class="head"><h3>${escape(row.name)}</h3>${hint(row.goals.join(" · "))}
-      <span class="row">${counter("tasks", row.tasks, "tasks")}${counter("layers", total, "outputs")}${counter("repeat", limits.turns, "worker turns", "", "per day")}${counter("send", limits.sends, "direct sends", "", "per day")}
-      ${badge("dollar", spend, tag(limits.armed ? "warn" : "ok"))}
-      ${badge("verified", limits.agentBudget ? "Agent budget" : "No agent budget", tag(limits.agentBudget ? "ok" : "warn"))}
-      ${counter("ban", exclusions.length, "exclusions", "bad", exclusions.length ? "(" + exclusions.join("; ") + ")" : "")}</span></div>
+      <span class="row">${counter("tasks", row.tasks, "tasks")}${counter("outputs", total, "outputs")}${counter("turns", limits.turns, "worker turns", "", "per day")}${counter("publish", limits.sends, "direct sends", "", "per day")}
+      ${badge("budget", spend, tag(limits.armed ? "warn" : "ok"))}
+      ${badge("agents", limits.agentBudget ? "Agent budget" : "No agent budget", tag(limits.agentBudget ? "ok" : "warn"))}
+      ${counter("excluded", exclusions.length, "exclusions", "bad", exclusions.length ? "(" + exclusions.join("; ") + ")" : "")}</span></div>
       ${split("Outputs by audience", row.audiences.map(audience => ({ value: audience.outputs, title: (audience.id ?? row.name) + " · " + audience.outputs })))}
       ${row.audiences.map(audience => audienceTable(audience, row.name, metrics)).join("")}</article>`;
   }
@@ -60,13 +62,13 @@ module impl {
       `<li title="${escape(name + " " + (rate === null ? "not reported" : (rate * 100).toFixed(1) + "%"))}"><span>${escape(name)}</span>${bar(rate ?? 0, max, tone)}<b>${percentage(rate)}</b></li>`;
     const top = Math.max(control.activationRate ?? 0, variant.activationRate ?? 0);
     const optOut = Math.max(control.optOutRate ?? 0, variant.optOutRate ?? 0, plan.ceilingBps / 10000);
-    return `<section id="targets" class="panel"><h2>${icon("target")}Sample check</h2>
-      <div class="row">${counter("clock", capacity.days, "days", "", "from " + plan.startsOn + " to " + plan.through)}
-        ${figure("growth", "+" + plan.minimumLiftBps / 100 + " pts", "minimum lift", "", "in first walks")}${figure("ban", "≤ " + plan.ceilingBps / 100 + "%", "opt-outs per arm", "warn")}
-        ${figure("repeat", retention.goal.rateBps / 100 + "%", "retention on day " + retention.window, "", `· at least ${retention.goal.minimumSample} mature registrations per ${retention.period}`)}
-        ${plan.budgetCents ? figure("wallet", money(plan.budgetCents), "budget") : ""}
-        ${badge("verified", illustration.assignmentAuditSupplied ? "Assignment audit" : "No assignment audit", tag(illustration.assignmentAuditSupplied ? "ok" : "warn"))}
-        ${badge("dollar", placements.armed ? "Spend armed" : "Spend disarmed", tag(placements.armed ? "warn" : "ok"))}
+    return `<section id="targets" class="panel"><h2>${icon("measurement")}Sample check</h2>
+      <div class="row">${counter("days", capacity.days, "days", "", "from " + day.format(new Date(plan.startsOn)) + " to " + day.format(new Date(plan.through)))}
+        ${figure("growth", "+" + plan.minimumLiftBps / 100 + " pts", "minimum lift", "", "in first walks")}${figure("optOut", "≤ " + plan.ceilingBps / 100 + "%", "opt-outs per arm", "warn")}
+        ${figure("retention", retention.goal.rateBps / 100 + "%", "retention on day " + retention.window, "", `· at least ${retention.goal.minimumSample} mature registrations per ${retention.period}`)}
+        ${plan.budgetCents ? figure("budget", money(plan.budgetCents), "budget") : ""}
+        ${badge("randomized", illustration.assignmentAuditSupplied ? "Assignment audit" : "No assignment audit", tag(illustration.assignmentAuditSupplied ? "ok" : "warn"))}
+        ${badge("spend", placements.armed ? "Spend armed" : "Spend disarmed", tag(placements.armed ? "warn" : "ok"))}
         ${figure("ads", money(placement.amountCents), label(placement.placement) + " " + placement.goal)}</div>
       ${meter("At most " + count(capacity.maximumEmails) + " sends", count(capacity.minimumTotal) + " needed", bar(capacity.maximumEmails, capacity.minimumTotal, "bad"),
         `${count(plan.minimumPerArm)} per arm · product cap ${capacity.productDaily}/day · ${capacity.minimumDays} days needed · mailbox ${capacity.accountDaily}/day, ${capacity.atCurrentWarmup} at warm-up day ${capacity.warmupDay}`)}
@@ -78,21 +80,21 @@ module impl {
       </section>`;
   }
 
-  function planSummary({ summary, plans, separateDemo, exampleTargets, metrics }: Coverage) {
-    const gaps = summary.missingSuccessMetrics;
+  function planSummary({ summary, plans, separateDemo, exampleTargets, metrics }: Coverage, names: ReadonlyMap<string, string>) {
+    const gaps = summary.missingSuccessMetrics.map(product => names.get(product) ?? product);
     return `<section id="plan">
       <section class="panel" aria-label="Launch totals"><div class="head">
-        ${counter("layers", summary.outputs, "deliverables")}${counter("tasks", summary.tasks, "tasks")}${gaps.length ? badge("warn", "No numeric goal: " + gaps.join(", "), tag("warn")) : ""}
-        <span class="gauge" title="${escape(count(summary.assignedChannels) + " of " + count(summary.channels) + " channels assigned")}">${counter("network", summary.assignedChannels, "assigned channels", "", "of " + count(summary.channels))}${bar(summary.assignedChannels, summary.channels)}</span>
-        ${counter("swap", summary.exchanges, "exchanges")}${counter("globe", summary.websiteWorkspaces, "workspaces")}${counter("outgoing", summary.destinations, "handoffs")}
-        ${counter("video", summary.graceViews, "views", "", "· signed-in fixture layouts")}
-        ${counter("search", summary.publicReferenceSites, "references", "", "· " + count(summary.sitesWithPublicElements) + " with page elements")}
+        ${counter("outputs", summary.outputs, "deliverables")}${counter("tasks", summary.tasks, "tasks")}${gaps.length ? badge("warning", "No numeric goal: " + gaps.join(", "), tag("warn")) : ""}
+        <span class="gauge" title="${escape(count(summary.assignedChannels) + " of " + count(summary.channels) + " channels assigned")}">${counter("channel", summary.assignedChannels, "assigned channels", "", "of " + count(summary.channels))}${bar(summary.assignedChannels, summary.channels)}</span>
+        ${counter("exchange", summary.exchanges, "exchanges")}${counter("website", summary.websiteWorkspaces, "workspaces")}${counter("endpoint", summary.destinations, "handoffs")}
+        ${counter("page", summary.graceViews, "views", "", "· signed-in fixture layouts")}
+        ${counter("research", summary.publicReferenceSites, "references", "", "· " + count(summary.sitesWithPublicElements) + " with page elements")}
       </div></section>
-      <section class="panel" aria-labelledby="audiences-title"><h2 id="audiences-title">${icon("users")}Audiences</h2>
+      <section class="panel" id="audiences" aria-labelledby="audiences-title"><h2 id="audiences-title">${icon("audience")}Audiences</h2>
       ${plans.map(plan => productTable(plan, metrics)).join("")}</section>
-      ${separateDemo ? `<aside class="panel demo" aria-label="Separate demo" title="Excluded from launch totals"><div class="head"><h2>${icon("flask")}${escape(separateDemo.name)}</h2>
-        <span class="row">${counter("tasks", separateDemo.tasks, "tasks")}${counter("layers", separateDemo.outputs, "outputs")}${counter("search", separateDemo.dailyCredits ?? 0, "Apollo credits")}${counter("mail", separateDemo.sends, "emails")}
-        ${figure("dollar", money(separateDemo.pilotCents), "test pilot")}</span></div></aside>` : ""}
+      ${separateDemo ? `<aside class="panel demo" id="demo" aria-label="Separate demo" title="Excluded from launch totals"><div class="head"><h2>${icon("simulation")}${escape(separateDemo.name)}</h2>
+        <span class="row">${counter("tasks", separateDemo.tasks, "tasks")}${counter("outputs", separateDemo.outputs, "outputs")}${counter("credits", separateDemo.dailyCredits ?? 0, "Apollo credits")}${counter("email", separateDemo.sends, "emails")}
+        ${figure("finance", money(separateDemo.pilotCents), "test pilot")}</span></div></aside>` : ""}
       ${exampleTargets ? exampleTable(exampleTargets) : ""}
       </section>`;
   }
@@ -100,8 +102,8 @@ module impl {
     return contracts.map(row => {
       const boards = row.api.includes("boards");
       const groups = [row.assignments.length ? "assigned" : "", row.api.length ? "api" : "browser", row.graceArticles ? "grace" : "", boards ? "shape" : ""];
-      const evidence = boards ? badge("verified", "Public GET shape", tag("ok")) : row.api.includes("assistant") ? badge("bolt", "AutoGTM API", tag("")) :
-        row.graceArticles ? badge("flask", "Grace + local API", tag("")) : row.api.length ? badge("swap", "Local API", tag("")) : badge("globe", "Browser only", tag("warn"));
+      const evidence = boards ? badge("verified", "Public GET shape", tag("ok")) : row.api.includes("assistant") ? badge("api", "AutoGTM API", tag("")) :
+        row.graceArticles ? badge("simulation", "Grace + local API", tag("")) : row.api.length ? badge("services", "Local API", tag("")) : badge("website", "Browser only", tag("warn"));
       const assigned = row.assignments.map(item => item.product + (item.audience ? " / " + item.audience : ""));
       const local = `<code>${escape(row.local)}</code>`;
       const facts = [
@@ -109,45 +111,54 @@ module impl {
         ["Measures", row.metrics.length ? measures(row.metrics, metrics) : ""],
         ["Route", row.operator ? `<div class="row" title="${escape(row.operator.publication ?? row.operator.checks)}">${pill(row.operator.mode, "", row.operator.review)}</div>
           <code>${escape(row.operator.commands.join(" · "))}</code>` : ""],
-        ["API", row.api.length ? `<div class="row">${pill(row.api.join(" + "))}${counter("swap", row.exchanges, "exchanges")}</div>` : ""],
+        ["API", row.api.length ? `<div class="row">${pill(row.api.join(" + "))}${counter("exchange", row.exchanges, "exchanges")}</div>` : ""],
         ["Local", served ? `<a href="${escape(row.local)}" ${binding("labAccess")}>${local}</a>` : local],
         ["Handoff", row.destination ? `<code>${escape(row.destination)}</code>` : ""],
         ["Reference", row.publicReference ? `<div class="row" title="${escape(row.publicReference.scope)}">${pill("HTTP " + row.publicReference.status, row.publicReference.status < 400 ? "ok" : "bad")}<code>${escape(row.publicReference.url)}</code>${row.publicReference.elements.map(item => pill(item)).join("")}</div>` : ""],
         ["Conversation", row.conversation ? `<code title="${escape(row.conversation.source)}">${escape([row.conversation.entry, row.conversation.directory, row.conversation.messages].join("\n"))}</code>` : ""],
       ].filter(([, value]) => value).map(([name, value]) => `<dt>${name}</dt><dd>${value}</dd>`).join("");
       return `<details class="workspace" data-groups="${groups.filter(Boolean).join(" ")}">
-        <summary ${binding("labShows")}><b>${escape(row.site)}</b><span>${escape(row.assignment)}</span><span class="row">${row.hold ? badge("pause", "Held", tag("warn"), row.hold) : ""}${evidence}</span></summary>
+        <summary ${binding("labShows")}><b>${escape(row.site)}</b><span>${escape(row.assignment)}</span><span class="row">${row.hold ? badge("paused", "Held", tag("warn"), row.hold) : ""}${evidence}</span></summary>
         <div class="body">${assigned.length ? pills(assigned, "ok") : ""}
         <div class="row">${row.operations.map(op => pill(actions[op])).join("")}</div>
         <dl>${facts}</dl></div></details>`;
     }).join("");
   }
   const tone = (status: number) => status >= 400 ? "bad" : status >= 300 ? "warn" : "ok";
-  const origin = { application: ["App endpoint", "bolt"], probe: ["Fixture probe", "target"], client: ["AutoGTM client", "send"] } as const satisfies Record<string, readonly [string, Icon]>;
+  const origin = { application: ["App endpoint", "endpoint"], probe: ["Fixture probe", "target"], client: ["AutoGTM client", "request"] } as const satisfies Record<string, readonly [string, Icon]>;
   function exchanges({ summary, contracts }: Coverage, sample = traces) {
     const names = new Map(contracts.map(row => [row.channel, row.site]));
     const groups = [...new Set(sample.map(row => row.service))].map(name => {
       const rows = sample.filter(row => row.service === name);
       const failed = rows.filter(row => row.status >= 400).length;
       return `<details class="exchange"><summary ${binding("labShows")}><b title="${escape(name)}">${escape(names.get(name) ?? name)}</b>
-        ${split(`${rows.length - failed} accepted, ${failed} refused`, [{ value: rows.length - failed, title: `${rows.length - failed} accepted`, tone: "ok" }, { value: failed, title: `${failed} refused`, tone: "bad" }])}${counter("swap", rows.length, "exchanges")}</summary>
+        ${split(`${rows.length - failed} accepted, ${failed} refused`, [{ value: rows.length - failed, title: `${rows.length - failed} accepted`, tone: "ok" }, { value: failed, title: `${failed} refused`, tone: "bad" }])}${counter("exchange", rows.length, "exchanges")}</summary>
         <table><thead><tr><th>Scenario</th><th>Request</th><th>Response</th></tr></thead>
         <tbody>${rows.map(row => {
           const [source, symbol] = origin[row.source as keyof typeof origin];
           return `<tr><td><span class="row">${badge(symbol, source, "info")}${escape(row.scenario)}${row.outcome ? pill(row.outcome, "bad", "Transaction outcome") : ""}</span></td>
-        <td data-label="Request"><code>${escape(row.method + " " + row.path)}</code><span class="quiet row">${row.auth ? badge("lock", "Fixture authorization", "info") : ""}${escape(row.headers.join(" · "))}</span>${row.request ? `<code>${escape(row.request)}</code>` : ""}</td>
+        <td data-label="Request"><code>${escape(row.method + " " + row.path)}</code><span class="quiet row">${row.auth ? badge("locked", "Fixture authorization", "info") : ""}${escape(row.headers.join(" · "))}</span>${row.request ? `<code>${escape(row.request)}</code>` : ""}</td>
         <td data-label="Response">${pill("HTTP " + row.status, tone(row.status))}${row.location ? " " + pill("Location") : ""}${row.response ? `<code>${escape(row.response)}</code>` : ""}</td></tr>`;
         }).join("")}</tbody></table></details>`;
     });
-    return `<section id="http" class="panel"><div class="head"><h2>${icon("swap")}API contracts</h2>
-      <span class="row">${counter("send", summary.clientExchanges, "client requests", "", "to provider fixtures")}${counter("target", summary.directProbes, "fixture probes")}
-        ${counter("warn", summary.failureScenarios, "failure scenarios", "warn")}${counter("bolt", summary.applicationExchanges, "app requests")}
-        ${counter("rows", summary.registeredContracts, "services")}</span></div>
+    return `<section id="http" class="panel"><div class="head"><h2>${icon("api")}API contracts</h2>
+      <span class="row">${counter("request", summary.clientExchanges, "client requests", "", "to provider fixtures")}${counter("target", summary.directProbes, "fixture probes")}
+        ${counter("warning", summary.failureScenarios, "failure scenarios", "warn")}${counter("endpoint", summary.applicationExchanges, "app requests")}
+        ${counter("services", summary.registeredContracts, "services")}</span></div>
       <div class="list">${groups.join("")}</div>
     </section>`;
   }
-  function fill(page: string, data: Coverage, served: boolean, sample = traces) {
-    return page.replace(/<section id="plan">[\s\S]*?<\/section>\n<section id="sites"/, () => planSummary(data) + `\n<section id="sites"`)
+  function sections(data: Coverage) {
+    const items: [string, string, Icon][] = [["#audiences", "Audiences", "audience"]];
+    if (data.separateDemo) items.push(["#demo", data.separateDemo.name, "simulation"]);
+    if (data.exampleTargets) items.push(["#targets", "Sample check", "measurement"]);
+    items.push(["#sites", "Sites", "website"], ["#http", "API contracts", "api"]);
+    return nav("Sections", items).replace("<nav ", "<nav " + binding("labShows") + " ").replaceAll("<a ", "<a " + binding("labShows") + " ");
+  }
+  function fill(page: string, data: Coverage, served: boolean, sample = traces, products = data.plans) {
+    const names = new Map(products.map(plan => [plan.product, plan.name]));
+    return page.replace(/<nav [^>]*aria-label="Sections"[\s\S]*?<\/nav>/, () => sections(data))
+      .replace(/<section id="plan">[\s\S]*?<\/section>\n<section id="sites"/, () => planSummary(data, names) + `\n<section id="sites"`)
       .replace(/(<div id="sites-list" class="list">)[\s\S]*?(<\/div>\n<\/section>)/, (_, open: string, close: string) => open + siteRows(data, served) + close)
       .replace(/<section id="http"[\s\S]*?<\/section>/, () => exchanges(data, sample));
   }
@@ -160,7 +171,7 @@ module impl {
     const [audience] = plan.audiences;
     const sample = { ...data, plans: [{ ...plan, audiences: [{ ...audience, work: audience.work.slice(0, 2) }] }],
       contracts: data.contracts.filter(row => row.channel === "instagram" || row.channel === "discord") };
-    return fill(page, sample, true, traces.filter(row => row.service === "mail").slice(0, 2));
+    return fill(page, sample, true, traces.filter(row => row.service === "mail").slice(0, 2), data.plans);
   }
 }
 

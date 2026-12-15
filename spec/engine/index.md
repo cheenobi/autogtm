@@ -2618,7 +2618,7 @@ pure def lawChangedPlacementHeld(timed: bool, deadline: int, nowAt: int): bool =
 
 ## Story: Lease a healthy account
 
-> As a channel operator, I want every session to run on one healthy device
+> As an operator, I want every session to run on one healthy device
 > bound to its product, and a security challenge to pause all further work
 > until a person resolves it.
 
@@ -6594,7 +6594,7 @@ pure def lawActiveSocialClaimHolds(untilAt: int, at: int): bool =
 
 ## Story: Rehearse the plan offline
 
-> As a campaign operator, I want to exercise the launch plan in a
+> As an operator, I want to exercise the launch plan in a
 > disposable local box of fictional accounts and providers.
 
 ### A fictional account grants access only after the local challenge and consent

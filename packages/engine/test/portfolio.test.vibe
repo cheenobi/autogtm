@@ -110,10 +110,10 @@ module t {
           const rows = page.getByRole("list", { name: "Review queue" }).locator(":scope > li");
           expect(await rows.count()).toBe(3);
           for (const row of await rows.all()) {
-            const state = row.getByRole("img", { name: "Locked", exact: true });
+            const state = row.getByRole("img", { name: "Frozen", exact: true });
             expect(await state.isVisible()).toBe(true);
             expect(await state.getAttribute("data-quint")).toBe("operational");
-            expect(await row.getByRole("img", { name: "Safety", exact: true }).getAttribute("title")).toContain("Workspace locked");
+            expect(await row.getByRole("img", { name: /^Safety: /u }).getAttribute("title")).toContain("Workspace locked");
           }
         } finally { await browser.close(); }
       } finally { replay.close(); }
@@ -140,9 +140,7 @@ module t {
           const main = page.getByRole("main", { name: "Workspace overview", exact: true }).and(page.locator(
             `[data-story='spec/engine/index.md, "Story: Work the operator agenda"'][data-quint="portfolioPriority"]`));
           expect(await main.isVisible()).toBe(true);
-          const sections = page.getByRole("navigation", { name: "Overview sections", exact: true }).getByRole("link");
-          expect(await sections.evaluateAll(links => links.map(link => link.getAttribute("href")))).toEqual(["#queue", "#pipeline", "#outreach", "#money"]);
-          for (const target of ["queue", "pipeline", "outreach", "money"]) expect(await page.locator("section#" + target).count()).toBe(1);
+          expect(await page.locator("section#queue").count()).toBe(1);
           expect(await page.getByRole("link", { name: "Back to top", exact: true }).getAttribute("href")).toBe("#top");
           expect(await main.getByRole("img", { name: "Simulation", exact: true }).isVisible()).toBe(true);
           const queue = main.getByRole("list", { name: "Review queue" }).locator(":scope > li");
@@ -153,36 +151,39 @@ module t {
           expect(await link.getAttribute("href")).toBe(proto ? "campaign.html" : "zeta.html");
           expect(await link.getAttribute("data-story")).toBe('spec/app/index.md, "Story: Browse the workspace"');
           expect(await link.getAttribute("data-quint")).toBe("open");
-          const state = first.getByRole("img", { name: proto ? "Locked" : "Paused", exact: true });
+          const state = first.getByRole("img", { name: proto ? "Frozen" : "Paused", exact: true });
           expect(await state.isVisible()).toBe(true);
-          expect(await state.getAttribute("title")).toBe(proto ? "Locked" : "Paused");
+          expect(await state.getAttribute("title")).toBe(proto ? "Frozen" : "Paused");
           expect(await state.getAttribute("data-story")).toBe('spec/engine/index.md, "Story: Freeze and isolate products"');
           expect(await state.getAttribute("data-quint")).toBe("operational");
-          for (const [table, story, action] of [["Pipeline", "Qualify a deal", "pipelineHistory"],
-            ["Outreach", "Attribute replies and honor opt-outs", "humanReply"], ["Spend & revenue", "Measure acquisition", "capCharge"]]) {
-            const section = main.locator("section").filter({ has: page.getByRole("table", { name: table, exact: true }) });
-            expect(await section.getAttribute("data-story")).toBe(`spec/engine/index.md, "Story: ${story}"`);
-            expect(await section.getAttribute("data-quint")).toBe(action);
+          const lanes = [["Pipeline", "Qualify a deal", "pipelineHistory"],
+            ["Outreach", "Attribute replies and honor opt-outs", "humanReply"], ["Spend & revenue", "Measure acquisition", "capCharge"]];
+          expect(await first.getByRole("group").evaluateAll(nodes => nodes.map(node => node.getAttribute("aria-label")))).toEqual(lanes.map(([name]) => name));
+          for (const [lane, story, action] of lanes) {
+            const groups = main.getByRole("group", { name: lane, exact: true });
+            expect(await groups.count()).toBe(proto ? 5 : 3);
+            expect(await groups.evaluateAll(nodes => [...new Set(nodes.map(node => node.getAttribute("data-story") + " " + node.getAttribute("data-quint")))]))
+              .toEqual([`spec/engine/index.md, "Story: ${story}" ${action}`]);
           }
           expect(await first.getByRole("img", { name: "1 safety check", exact: true }).isVisible()).toBe(true);
-          expect(await first.getByRole("img", { name: "Safety", exact: true }).getAttribute("title")).toBe(proto
+          expect(await first.getByRole("img", { name: /^Safety: /u }).getAttribute("title")).toBe(proto
             ? "Workspace locked. Check the operator's freeze and keep all outbound work paused."
             : "Product paused. Review the pause before assigning or releasing work.");
           const receipts = queue.nth(1);
           expect(await receipts.innerText()).toContain(proto ? "fieldwork-seed" : "beta");
           expect(await receipts.getByRole("img", { name: "1 receipt", exact: true }).isVisible()).toBe(true);
-          expect(await receipts.getByRole("img", { name: "Receipts", exact: true }).getAttribute("title")).toMatch(/receipt/iu);
+          expect(await receipts.getByRole("img", { name: /^Receipts: /u }).getAttribute("title")).toMatch(/receipt/iu);
           expect(await receipts.getByRole("img", { name: "Active", exact: true }).getAttribute("data-quint")).toBe("operational");
           expect(await main.getByRole("region", { name: "Receipts", exact: true }).getByText("1", { exact: true }).isVisible()).toBe(true);
           const clear = proto ? "4 clear" : "2 clear";
           expect(await main.getByRole("region", { name: "Safety", exact: true }).getByRole("img", { name: "1 with safety checks · " + clear, exact: true }).isVisible()).toBe(true);
           expect(await main.getByRole("region", { name: "Receipts", exact: true }).getByRole("img", { name: "1 with pending receipts · " + clear, exact: true }).isVisible()).toBe(true);
-          const pipeline = main.getByRole("table", { name: "Pipeline", exact: true });
+          const pipeline = main.getByRole("group", { name: "Pipeline", exact: true });
           expect(await pipeline.getByRole("img", { name: "No opportunities", exact: true }).first().isVisible()).toBe(true);
           if (proto) expect(await pipeline.getByRole("img", { name: "0 open · 1 achieved · 0 lost", exact: true }).isVisible()).toBe(true);
-          expect(await main.getByRole("table", { name: "Outreach", exact: true }).getByRole("img", { name: "0 recipients", exact: true }).first().getAttribute("class")).toBe("n zero");
-          expect(await main.getByRole("table", { name: "Outreach" }).getByRole("img", { name: /^(No recipients|Pending review|Unknown)$/u }).first().isVisible()).toBe(true);
-          if (proto) expect(await main.getByRole("table", { name: "Spend & revenue" }).innerText()).toContain("$450.00");
+          expect(await main.getByRole("group", { name: "Outreach", exact: true }).getByRole("img", { name: "0 recipients", exact: true }).first().getAttribute("class")).toBe("n zero");
+          expect(await main.getByRole("group", { name: "Outreach" }).getByRole("img", { name: /^(No recipients|Pending review|Unknown)$/u }).first().isVisible()).toBe(true);
+          if (proto) expect((await main.getByRole("group", { name: "Spend & revenue" }).allInnerTexts()).join("\n")).toContain("$450.00");
           expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
           expect(errors).toEqual([]);
           await page.close();

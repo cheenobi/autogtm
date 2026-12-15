@@ -29,7 +29,14 @@ export function App({ runtime }: AppProps) {
   const { state, cause } = useMachine(runtime);
   const [said, setSaid] = useState("");
 
-  if (cause) return <Alert variant="destructive" className="m-6">Cannot read the saved view</Alert>;
+  if (cause) {
+    return (
+      <main className="m-6">
+        <h1 className="sr-only">AutoGTM workspace</h1>
+        <Alert variant="destructive">Cannot read the saved view</Alert>
+      </main>
+    );
+  }
   if (!state) return null;
 
   const follow = async (click: MouseEvent) => {

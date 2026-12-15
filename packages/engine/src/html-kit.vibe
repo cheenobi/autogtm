@@ -95,11 +95,12 @@ section { scroll-margin-top: 1rem }
 .n.on.warn { color: var(--warn) }
 .n.on.bad { color: var(--destructive) }
 .n.on.muted { color: var(--muted-foreground) }
-.n.zero { opacity: .55 }
+.n.zero { color: var(--muted-foreground); font-weight: 500 }
 .alert { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem; padding: .75rem 1.25rem; border-radius: var(--radius-panel); background: var(--warn-wash); color: var(--warn); font-weight: 600 }
 .alert.bad { background: var(--destructive-wash); color: var(--destructive) }
 .alert.ok { background: var(--ok-wash); color: var(--ok) }
 .alert > svg { width: 1.25rem; height: 1.25rem }
+.embedded body > header { display: none }
 svg.tile-icon { width: 2rem; height: 2rem; padding: .375rem; border-radius: var(--radius); background: var(--accent); color: var(--primary) }
 `,
       table: `
@@ -151,6 +152,11 @@ svg.bar { display: block; width: 100%; height: .4rem; border-radius: 1rem; backg
 .bar :is(.warn), .bar.warn { color: var(--warn) }
 .bar :is(.bad), .bar.bad { color: var(--destructive) }
 .bar :is(.muted) { color: var(--muted-foreground) }
+dl.finance { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(8.5rem, 100%), 1fr)); gap: 1rem var(--space); padding: 0 var(--gutter) 1.25rem }
+dl.finance > div { display: grid; align-content: start; gap: .3rem }
+dl.finance dt { display: flex; align-items: center; gap: .35rem }
+dl.finance dt svg { width: 1rem; height: 1rem }
+dl.finance dd:not(.meter) { font-size: 1.125rem; font-weight: 680; letter-spacing: -.02em }
 `,
       buttons: `
 button, .button { display: inline-flex; align-items: center; justify-content: center; gap: .4rem; padding: .45rem .9rem; border: 1px solid var(--input); border-radius: var(--radius); background: var(--card); color: var(--foreground); font: inherit; font-weight: 600; text-decoration: none; cursor: pointer }
@@ -212,13 +218,13 @@ input:is([type="checkbox"], [type="radio"]) { flex: none; width: 1.05rem; height
     return `<svg class="bar split" role="img" aria-label="${escape(label)}" width="100%" height="10">${rects.join("")}</svg>`;
   }
 
-  export const paths = {
+  const glyphs = {
     users: "M3 18v-1a5 5 0 0 1 10 0v1 M5 7a3 3 0 1 0 6 0 3 3 0 1 0-6 0 M15 5a3 3 0 0 1 0 6 M16 13q5 0 5 5",
     accounts: "M8 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8z M2 20a6 6 0 0 1 12 0 M15 4a4 4 0 0 1 0 8 M17 15q5 1 5 5",
     contact: "M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8z M4 21a8 8 0 0 1 16 0",
     pulse: "M2 12h5l3-8 4 16 3-8h5",
     flask: "M9 3h6 M10 3v7L4 19q-1 2 1.5 2h13q2.5 0 1.5-2l-6-9V3 M7 15h10",
-    live: "M5 12h.1 M3 12h4l3-8 4 16 3-8h4",
+    radio: "M16.2 7.8a6 6 0 0 1 0 8.4 M7.8 16.2a6 6 0 0 1 0-8.4 M19.1 4.9a10 10 0 0 1 0 14.2 M4.9 19.1a10 10 0 0 1 0-14.2 M12 13a1 1 0 1 0 0-2 1 1 0 0 0 0 2z",
     warn: "M10.3 4a2 2 0 0 1 3.4 0l8 14a2 2 0 0 1-1.7 3H4a2 2 0 0 1-1.7-3z M12 9v4 M12 17h.01",
     growth: "M2 17l7-7 4 4 8-9 M14 5h7v7",
     wallet: "M20 8H5a2 2 0 0 1 0-4h12v4 M3 6v12a2 2 0 0 0 2 2h15V8 M21 12h-5a2 2 0 0 0 0 4h5z",
@@ -262,18 +268,101 @@ input:is([type="checkbox"], [type="radio"]) { flex: none; width: 1.05rem; height
     tag: "M3 12V4h8l10 10-8 8z M7.5 7.5h.01",
     hash: "M5 9h14 M5 15h14 M10 3 8 21 M16 3l-2 18",
     heart: "M12 20s-7-4.5-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.5-7 10-7 10z",
+    bot: "M12 8V4H8 M4 8h16v12H4z M2 14h2 M20 14h2 M9 13v2 M15 13v2",
+    at: "M12 16a4 4 0 1 0 0-8 4 4 0 0 0 0 8z M16 8v5a3 3 0 0 0 6 0v-1a10 10 0 1 0-4 8",
+    userCheck: "M2 21a7 7 0 0 1 13 0 M8.5 13a4 4 0 1 0 0-8 4 4 0 0 0 0 8z M16 11l2 2 4-4",
+    userMinus: "M2 21a7 7 0 0 1 13 0 M8.5 13a4 4 0 1 0 0-8 4 4 0 0 0 0 8z M16 11h6",
+    hand: "M18 11V6a2 2 0 0 0-4 0v5 M14 10V4a2 2 0 0 0-4 0v6 M10 10.5V6a2 2 0 0 0-4 0v8 M18 8a2 2 0 1 1 4 0v6a8 8 0 0 1-8 8h-2c-2.8 0-4.5-.9-6-2.4l-3.6-3.6a2 2 0 0 1 2.8-2.8L7 15",
+    key: "M7.5 20a4.5 4.5 0 1 0 0-9 4.5 4.5 0 0 0 0 9z M10.7 12.3 20 3 M16 7l3 3 M18 5l2 2",
+    box: "M3 7l9-4 9 4v10l-9 4-9-4z M3 7l9 4 9-4 M12 11v10",
+    pencil: "M17 3l4 4L8 20H4v-4z M14 6l4 4",
+    checkSquare: "M4 4h16v16H4z M8 12l3 3 5-6",
+    bookmark: "M6 3h12v18l-6-4-6 4z",
+    inbox: "M22 12h-6l-2 3h-4l-2-3H2 M5.5 5h13L22 12v7H2v-7z",
+    reply: "M9 17l-5-5 5-5 M4 12h11a5 5 0 0 1 5 5v2",
+    share: "M18 8a3 3 0 1 0 0-6 3 3 0 0 0 0 6z M6 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z M18 22a3 3 0 1 0 0-6 3 3 0 0 0 0 6z M8.6 13.5l6.8 4 M15.4 6.5l-6.8 4",
+    eye: "M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z",
+    eyeOff: "M3 3l18 18 M10.6 5.1A10 10 0 0 1 12 5c6.5 0 10 7 10 7a17 17 0 0 1-3.2 4 M6.6 6.6A17 17 0 0 0 2 12s3.5 7 10 7a9.7 9.7 0 0 0 5.4-1.6 M9.9 9.9a3 3 0 0 0 4.2 4.2",
+    thumbsUp: "M7 10v11 M7 10l4-8a2.5 2.5 0 0 1 3.5 3L14 10h5.5a2 2 0 0 1 2 2.4l-1.5 6.8a2 2 0 0 1-2 1.8H3V10z",
+    help: "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z M9.5 9a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .9-1 1.6v.6 M12 17h.01",
+    circle: "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z",
+    hourglass: "M5 22h14 M5 2h14 M17 22v-4.2a2 2 0 0 0-.6-1.4L12 12l-4.4 4.4a2 2 0 0 0-.6 1.4V22 M7 2v4.2a2 2 0 0 0 .6 1.4L12 12l4.4-4.4a2 2 0 0 0 .6-1.4V2",
+    refresh: "M20 12a8 8 0 1 1-2.3-5.7L20 8 M20 3v5h-5",
+    octagon: "M8.5 2h7L22 8.5v7L15.5 22h-7L2 15.5v-7z M8 12h8",
+    minusCircle: "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z M8 12h8",
+    xCircle: "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z M15 9l-6 6 M9 9l6 6",
+    trophy: "M7 4h10v5a5 5 0 0 1-10 0z M7 6H4v1a3 3 0 0 0 3 3 M17 6h3v1a3 3 0 0 1-3 3 M12 14v4 M8 21h8 M9 18h6",
+    trendDown: "M2 7l7 7 4-4 8 8 M14 18h7v-7",
+    snowflake: "M12 2v20 M3.3 7l17.4 10 M3.3 17 20.7 7 M9 4l3 3 3-3 M9 20l3-3 3 3",
+    alarm: "M12 21a8 8 0 1 0 0-16 8 8 0 0 0 0 16z M12 9v4l2 2 M5 3 2 6 M22 6l-3-3",
+    calendar: "M4 5h16v16H4z M4 10h16 M8 3v4 M16 3v4",
+    flag: "M4 22V3 M4 4h13l-2.5 4.5L17 13H4",
+    history: "M3 12a9 9 0 1 0 2.6-6.4L3 8 M3 3v5h5 M12 7v5l3 2",
+    compass: "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z M16 8l-2 6-6 2 2-6z",
+    magnet: "M5 3h4v8a3 3 0 0 0 6 0V3h4v8a7 7 0 0 1-14 0z M5 7h4 M15 7h4",
+    shuffle: "M2 18h3.5a4 4 0 0 0 3.3-1.7l6.4-8.6A4 4 0 0 1 18.5 6H22 M18 2l4 4-4 4 M2 6h3.5a4 4 0 0 1 3 1.4 M22 18h-3.5a4 4 0 0 1-3-1.4 M18 14l4 4-4 4",
+    scatter: "M3 3v18h18 M8 15h.01 M11 10h.01 M15 13h.01 M18 7h.01",
+    scan: "M3 7V5a2 2 0 0 1 2-2h2 M17 3h2a2 2 0 0 1 2 2v2 M21 17v2a2 2 0 0 1-2 2h-2 M7 21H5a2 2 0 0 1-2-2v-2 M7 12h10",
+    chevronUp: "M6 15l6-6 6 6",
+    chevronDown: "M6 9l6 6 6-6",
+    card: "M2 5h20v14H2z M2 10h20 M6 15h4",
+    gauge: "M12 14l4-4 M3.3 19a10 10 0 1 1 17.4 0z",
+    fileCheck: "M6 3h9l4 4v14H6z M14 3v5h5 M9 15l2 2 4-4",
+    bank: "M3 21h18 M5 21V11 M10 21V11 M14 21V11 M19 21V11 M2 11l10-7 10 7z",
+    coins: "M9 14a6 6 0 1 0 0-12 6 6 0 0 0 0 12z M18.1 10.4A6 6 0 1 1 10.4 18 M8 6h1v4",
+    server: "M3 4h18v7H3z M3 13h18v7H3z M7 7.5h.01 M7 16.5h.01",
+    plug: "M12 22v-5 M9 8V2 M15 8V2 M6 8h12v3a6 6 0 0 1-12 0z",
+    code: "M8 7l-5 5 5 5 M16 7l5 5-5 5",
+    fingerprint: "M12 10a2 2 0 0 0-2 2c0 1-.1 2.5-.3 4 M14 13.1c0 2.4 0 6.4-1 8.9 M17.3 21c.1-.6.4-2.3.5-3 M2 12a10 10 0 0 1 18-6 M2 16h.01 M21.8 16c.2-2 .1-5.4 0-6 M5 19.5c.5-1.5 1-4.5 1-7.5a6 6 0 0 1 .3-2 M8.7 22c.2-.7.4-1.3.6-2 M9 6.8a6 6 0 0 1 9 5.2v2",
   };
 
-  export type Icon = keyof typeof paths;
+  export const concepts = {
+    audience: "users", agents: "bot", account: "at", contact: "contact", assigned: "userCheck", takeover: "hand", challenge: "key",
+    optOut: "userMinus", products: "box", outputs: "layers", tasks: "tasks", action: "bolt", draft: "pencil", approved: "checkSquare",
+    reserved: "bookmark", publish: "send", recipients: "inbox", email: "mail", replies: "reply", comments: "chat", likes: "heart",
+    shares: "share", views: "eye", positive: "thumbsUp", ambiguous: "help", ready: "check", available: "circle", waiting: "hourglass",
+    paused: "pause", stale: "refresh", blocked: "ban", stop: "octagon", excluded: "minusCircle", cancelled: "xCircle",
+    verified: "verified", achieved: "trophy", lost: "trendDown", frozen: "snowflake", locked: "lock", withheld: "eyeOff",
+    safety: "shield", receipts: "receipt", warning: "warn", info: "info", overdue: "alarm", asOf: "clock", days: "calendar",
+    baseline: "flag", checkpoints: "history", simulation: "flask", live: "radio", motion: "compass", setup: "sliders", filter: "filter",
+    target: "target", analytics: "pulse", measurement: "chart", metrics: "rows", growth: "growth", increase: "chevronUp",
+    decrease: "chevronDown", retention: "magnet", turns: "repeat", randomized: "shuffle", descriptive: "scatter", coverage: "scan",
+    stages: "stages", pipeline: "pipeline", finance: "wallet", spend: "card", budget: "gauge", revenue: "dollar", committed: "fileCheck",
+    funded: "bank", credits: "coins", channel: "network", ads: "ads", video: "video", media: "image", website: "globe", page: "doc",
+    research: "search", services: "server", endpoint: "plug", api: "code", exchange: "swap", request: "outgoing", response: "incoming",
+    fingerprint: "fingerprint", tag: "tag", copy: "clipboard", top: "up",
+  } as const satisfies Record<string, keyof typeof glyphs>;
+
+  type Glyph = keyof typeof glyphs;
+  export type Concept = keyof typeof concepts;
+  export type Icon = Concept | Glyph;
+
+  const named: readonly string[] = Object.values(concepts);
+  requireThat(new Set(named).size === named.length, "Each glyph names exactly one concept");
+  requireThat(Object.entries(concepts).every(([name, glyph]) => !Object.hasOwn(glyphs, name) || name === glyph),
+    "A concept named like a glyph uses that glyph");
+
+  const isConcept = (key: Icon): key is Concept => Object.hasOwn(concepts, key);
+  const glyphOf = (key: Icon): Glyph => isConcept(key) ? concepts[key] : key;
+
+  export const paths: Readonly<Record<string, string>> = {
+    ...glyphs, ...Object.fromEntries(Object.entries(concepts).map(([name, glyph]) => [name, glyphs[glyph]])) };
 
   export const icon = (key: Icon, size = 20, className = "") =>
-    `<svg${className ? ` class="${className}"` : ""} aria-hidden="true" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="${paths[key]}"/></svg>`;
+    `<svg${className ? ` class="${className}"` : ""} aria-hidden="true" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="${glyphs[glyphOf(key)]}"/></svg>`;
 
   const brandMark = `<svg aria-hidden="true" viewBox="0 0 36 32" width="36" height="32" fill="currentColor"><path d="M0 29 15 3h7L7 29zm11 0 13-22 4 7-9 15zm12 0 7-12 6 12z"/></svg>`;
 
+  const quoted = (value: string) => value.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll("'", "&#39;");
+  export const bind = (story: string, quint = "", file = "spec/engine/index.md") =>
+    `data-story='${quoted(file + ', "Story: ' + story + '"')}'${quint ? ` data-quint="${escape(quint)}"` : ""}`;
+
+  export const embedded = `<script>if (new URLSearchParams(location.search).has("embedded")) document.documentElement.classList.add("embedded")</script>`;
+  export const embed = (html: string) => html.replace(/<html\b/u, '<html class="embedded"');
+
   // spec/app/index.md, "Story: Browse the workspace"
   export const brand = (href = "", attributes = "") => href
-    ? `<a class="brand" href="${href}" data-story='spec/app/index.md, "Story: Browse the workspace"' data-quint="home"${attributes}>${brandMark}AutoGTM</a>`
+    ? `<a class="brand" href="${href}" ${bind("Browse the workspace", "home", "spec/app/index.md")}${attributes}>${brandMark}AutoGTM</a>`
     : `<div class="brand">${brandMark}AutoGTM</div>`;
 
   export const nav = (name: string, items: readonly (readonly [href: string, text: string, symbol: Icon])[]) =>
@@ -281,7 +370,7 @@ input:is([type="checkbox"], [type="radio"]) { flex: none; width: 1.05rem; height
       `<a href="${href}" title="${escape(text)}">${icon(symbol)}<span>${escape(text)}</span></a>`).join("")}</nav>`;
 
   export const toTop = () =>
-    `<footer class="wrap to-top"><a href="#top" aria-label="Back to top" title="Back to top">${icon("up")}</a></footer>`;
+    `<footer class="wrap to-top"><a href="#top" aria-label="Back to top" title="Back to top">${icon("top")}</a></footer>`;
 
   export const ring = (bps: number | null) => `<svg aria-hidden="true" viewBox="0 0 108 108" fill="none" stroke-width="7">
 <circle cx="54" cy="54" r="49" stroke="currentColor" opacity=".2"/>
@@ -313,8 +402,9 @@ ${bps === null ? "" : `<circle cx="54" cy="54" r="49" stroke="currentColor" tran
   export const dot = (tone: string, name: string, attributes = "") =>
     `<i class="dot${tone ? " " + tone : ""}" role="img" aria-label="${escape(name)}" title="${escape(name)}"${extra(attributes)}></i>`;
   export const hint = (text: string) => badge("info", text, "info");
-  export const held = (locked: boolean, paused: boolean, attributes = "") => locked ? badge("lock", "Locked", "pill bad", "Locked", attributes)
-    : paused ? badge("pause", "Paused", "pill warn", "Paused", attributes) : dot("ok", "Active", attributes);
+  // spec/engine/index.md, "Story: Freeze and isolate products"
+  export const held = (frozen: boolean, paused: boolean, attributes = "") => frozen ? badge("frozen", "Frozen", "pill bad", "Frozen", attributes)
+    : paused ? badge("paused", "Paused", "pill warn", "Paused", attributes) : dot("ok", "Active", attributes);
   export const missing = (name = "Not reported", symbol?: Icon) =>
     `<span class="${symbol ? "n zero" : "quiet"}" role="img" aria-label="${escape(name)}" title="${escape(name)}">${symbol ? icon(symbol, 16) : ""}—</span>`;
 
@@ -327,19 +417,21 @@ ${bps === null ? "" : `<circle cx="54" cy="54" r="49" stroke="currentColor" tran
   }
 
   const states = {
-    task: { ready: ["check", "ok"], available: ["target", ""], assigned: ["contact", ""], leased: ["contact", ""],
-      waiting: ["clock", "muted"], paused: ["pause", "warn"], stale: ["repeat", "warn"], blocked: ["ban", "bad"] },
-    account: { ready: ["check", "ok"], leased: ["contact", ""], challenge: ["shield", "warn"], takeover: ["contact", "warn"],
-      paused: ["pause", "warn"], suspended: ["ban", "bad"] },
-    action: { draft: ["doc", "muted"], approved: ["verified", ""], reserved: ["send", "warn"], uncertain: ["warn", "warn"],
-      confirmed: ["check", "ok"], cancelled: ["ban", "muted"] },
-    stage: { won: ["check", "ok"], committed: ["check", "ok"], hired: ["check", "ok"], accepted: ["check", "ok"], lost: ["ban", "bad"] },
-  } as const satisfies Record<string, Record<string, readonly [Icon, string]>>;
+    task: { ready: ["ready", "ok"], available: ["available", ""], assigned: ["assigned", ""], leased: ["assigned", ""],
+      waiting: ["waiting", "muted"], paused: ["paused", "warn"], stale: ["stale", "warn"], blocked: ["blocked", "bad"], frozen: ["frozen", "bad"] },
+    account: { ready: ["ready", "ok"], leased: ["assigned", ""], challenge: ["challenge", "warn"], takeover: ["takeover", "warn"],
+      paused: ["paused", "warn"], suspended: ["blocked", "bad"], frozen: ["frozen", "bad"] },
+    action: { draft: ["draft", "muted"], approved: ["approved", ""], reserved: ["reserved", "warn"], uncertain: ["ambiguous", "warn"],
+      confirmed: ["verified", "ok"], cancelled: ["cancelled", "muted"] },
+    stage: { won: ["achieved", "ok"], committed: ["achieved", "ok"], hired: ["achieved", "ok"], accepted: ["achieved", "ok"], lost: ["lost", "bad"] },
+  } as const satisfies Record<string, Record<string, readonly [Concept, string]>>;
 
+  // spec/engine/index.md, "Story: Freeze and isolate products"
   export function state(value: string, kind: keyof typeof states) {
-    const name = label(value);
-    const known: Partial<Record<string, readonly [Icon, string]>> = states[kind];
-    const match = known[value.toLowerCase()];
+    const key = /^lock(ed|down)$/iu.test(value) ? "frozen" : value.toLowerCase();
+    const name = label(key === "frozen" ? key : value);
+    const known: Partial<Record<string, readonly [Concept, string]>> = states[kind];
+    const match = known[key];
     return match ? badge(match[0], name, "pill" + (match[1] ? " " + match[1] : ""))
       : `<span class="pill" title="${escape(name)}">${escape(name)}</span>`;
   }
@@ -348,13 +440,43 @@ ${bps === null ? "" : `<circle cx="54" cy="54" r="49" stroke="currentColor" tran
     `<section class="panel stat${tone ? " " + tone : ""}" aria-label="${escape(name)}"${title ? ` title="${escape(title)}"` : ""}><h2>${icon(symbol)}${escape(name)}</h2><strong>${typeof value === "number" ? count(value) : escape(value)}</strong>${extra}</section>`;
 
   export const mode = (simulated: boolean) =>
-    simulated ? badge("flask", "Simulation") : badge("live", "Live", "pill ok");
+    simulated ? badge("simulation", "Simulation") : badge("live", "Live", "pill ok");
 
   export function asOfMark(asOf: string) {
     const date = new Date(asOf);
     const valid = Number.isFinite(date.getTime());
     const name = "As of " + (valid ? stamp.format(date) : escape(asOf));
-    return `<time${valid ? ` datetime="${date.toISOString()}"` : ""} title="${name}" aria-label="${name}">${icon("clock")}</time>`;
+    return `<time${valid ? ` datetime="${date.toISOString()}"` : ""} title="${name}">${icon("asOf")}<span class="sr-only">${name}</span></time>`;
+  }
+
+  export const day = new Intl.DateTimeFormat("en-US", { dateStyle: "medium", timeZone: "UTC" });
+  export function when(value: string | number | Date) {
+    const date = new Date(value);
+    return Number.isFinite(date.getTime())
+      ? `<time datetime="${date.toISOString()}" title="${stamp.format(date)}">${day.format(date)}</time>` : missing("Date not reported");
+  }
+
+  export const finances = [
+    ["measuredSpendCents", "Measured spend", "spend"], ["budgetExposureCents", "Budget exposure", "budget"],
+    ["reservedCents", "Reserved", "reserved"], ["revenueCents", "Revenue", "revenue"],
+    ["committedCents", "Committed", "committed"], ["fundedCents", "Funded", "funded"],
+  ] as const satisfies readonly (readonly [string, string, Concept])[];
+  export type Finance = { readonly [Field in (typeof finances)[number][0]]?: number | null };
+
+  // spec/engine/index.md, "Story: Measure acquisition"
+  export function finance(fields: Finance, attributes = "") {
+    const exposure = fields.budgetExposureCents ?? 0;
+    const scale = Math.max(0, fields.revenueCents ?? 0, fields.committedCents ?? 0, fields.fundedCents ?? 0);
+    return `<dl class="finance"${extra(attributes)}>${finances.map(([field, name, concept]) => {
+      const cents = fields[field];
+      const budgeted = field === "measuredSpendCents" || field === "reservedCents";
+      const basis = budgeted ? exposure : field === "budgetExposureCents" ? 0 : scale;
+      const shown = typeof cents === "number" && basis > 0;
+      const title = typeof cents === "number"
+        ? name + " " + money(cents) + (shown && budgeted ? " of " + money(exposure) + " budget exposure" : "") : name + " not reported";
+      return `<div title="${escape(title)}"><dt>${icon(concept, 16)}${name}</dt><dd>${reportedMoney(cents, name)}</dd>${shown
+        ? `<dd class="meter">${bar(cents, basis, field === "revenueCents" || field === "fundedCents" ? "ok" : "")}</dd>` : ""}</div>`;
+    }).join("")}</dl>`;
   }
 
   export function panel(key: string, symbol: Icon, binding: string, title: string, columns: readonly string[],
@@ -374,9 +496,9 @@ ${lead}${body}
 }
 
 export {
-  asOfMark, badge, bar, brand, count, counter, dot, duration, escape, held, hint, icon, label, missing, mode, money, nav, panel, paths,
-  percent, pill, plural, prototypes, reportedMoney, ring, scriptHash, spend, split, stamp, stat, state, styleHash, toTop, withheld,
-  type Icon,
+  asOfMark, badge, bar, bind, brand, concepts, count, counter, day, dot, duration, embed, embedded, escape, finance, finances, held, hint,
+  icon, label, missing, mode, money, nav, panel, paths, percent, pill, plural, prototypes, reportedMoney, ring, scriptHash, spend, split,
+  stamp, stat, state, styleHash, toTop, when, withheld, type Concept, type Finance, type Icon,
 } from impl;
 import { init } from impl;
 

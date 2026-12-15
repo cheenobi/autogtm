@@ -15,7 +15,7 @@ module impl {
   import { replyIsCurrent } from "./dispatch.vibe";
   import { requireDistributionEvidence } from "./distribution-check.vibe";
   import type { Workspace } from "./engine.vibe";
-  import { label, prototype } from "./html-kit.vibe";
+  import { label, prototype, stamp } from "./html-kit.vibe";
   import { fingerprint, parse, requireThat } from "./ledger.vibe";
   import { opportunityBinding } from "./opportunities.vibe";
   import { id, type Action } from "./records.vibe";
@@ -24,7 +24,7 @@ module impl {
   import { reserved } from "./spending.vibe";
 
   const reviewUrl = "https://handoff.invalid/review";
-  const templateHash = "c06b0adf8a2f7f5349ed978f50d1443a9b18c427e19ab7fff792c85e92a615f7";
+  const templateHash = "12ad720f4e9aa1875942607a3eb2fface0b57d0e9baa61af6556a1bf11b245e2";
   const request = S.Struct({ id, fingerprint:id });
   const client = promisify(execFile);
   const mail = "https://mail.google.com/mail/#drafts";
@@ -130,7 +130,7 @@ module impl {
         checkAsset(tables, packet);
       });
       const fields = {
-        reserved:new Date(row.reservedAt).toISOString().slice(0, 19).replace("T", " ") + " UTC",
+        reserved:stamp.format(new Date(row.reservedAt)),
         source:service.label + " · " + label(packet.kind), route:product.brief.name + " · " + packet.campaign,
         sender:packet.sender, target:packet.target, account:packet.accountId, subject:packet.subject ?? "", body:packet.body,
         reviewer:row.reviewedBy, rights:packet.rights ?? "", review:packet.review ?? "",

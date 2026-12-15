@@ -49,7 +49,7 @@
         "0691b1a7b5d2"
       ],
       "## Story: Pay verified participants": [
-        "9c462af6ead4"
+        "ef574a62275f"
       ],
       "Story: Pay verified participants / Paid participants are aged 18 to 120": [
         "d9383165c0ed",
@@ -75,7 +75,7 @@
         "e5436f7f1dd0"
       ],
       "## Story: Cap payouts and deals": [
-        "efcc7812bc55"
+        "3c1c28efe078"
       ],
       "Story: Cap payouts and deals / Payouts pass anti-fraud, carrier, lifetime and tax limits": [
         "17ce41f79e93",
@@ -158,7 +158,7 @@
         "8e2cfcb1a029"
       ],
       "## Story: Keep brands, videos and reports safe": [
-        "3ba0c37c8889"
+        "ec391059e590"
       ],
       "Story: Keep brands, videos and reports safe / slop.date and peon.biz never mix": [
         "5cabe61118b5",
@@ -486,7 +486,7 @@
         "2d734e45dec7"
       ],
       "## Story: Lease a healthy account": [
-        "3608531cd9bf"
+        "45248349a5f9"
       ],
       "Story: Lease a healthy account / A session needs a safe device lease and no challenge": [
         "0a1398007bf2",
@@ -939,7 +939,7 @@
         "320dd9e5f3f7"
       ],
       "## Story: Rehearse the plan offline": [
-        "5637293916b1"
+        "5e0470cf7c30"
       ],
       "Story: Rehearse the plan offline / A fictional account grants access only after the local challenge and consent": [
         "dddb9c20d24b",

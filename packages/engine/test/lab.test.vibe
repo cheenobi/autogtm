@@ -81,7 +81,7 @@ module t {
       await context.route("**/*", route => {
         const url = new URL(route.request().url());
         const allowed = standalone ? url.href === exportedPage || url.href === exportedInspection :
-          url.origin === lab.origin || url.href === prototype || url.href === coveragePrototype || url.href === archivePrototype || url.href === inspectionPrototype;
+          url.origin === lab.origin || [prototype, coveragePrototype, archivePrototype, inspectionPrototype, coveragePrototype + "?embedded", archivePrototype + "?embedded"].includes(url.href);
         if (allowed) return route.continue();
         unexpected.push(url.origin);
         return route.abort();
@@ -165,7 +165,7 @@ module t {
           const mode = page.getByRole("combobox", { name: "Inspect" });
           const choices = page.getByRole("combobox", { name: "Captured page" });
           const device = page.getByRole("combobox", { name: "Preview size" });
-          for (const [control, action] of [[site, "labShows"], [mode, null], [choices, "labKept"], [device, null]] as const) {
+          for (const [control, action] of [[site, "labShows"], [mode, "labShows"], [choices, "labKept"], [device, "labShows"]] as const) {
             expect(await control.getAttribute("data-story")).toBe(story);
             expect(await control.getAttribute("data-quint")).toBe(action);
           }
@@ -1126,10 +1126,12 @@ module t {
       expect(await tab("Launch coverage").getAttribute("aria-pressed")).toBe("true");
       const plan = page.frameLocator('iframe[title="Launch coverage"]');
       await plan.locator("h1").first().waitFor();
+      expect(await plan.locator("body > header").isHidden()).toBe(true);
       if (!preview) expect(await plan.locator(".audience tbody tr").count()).toBe(101);
       await browse(tab("Browser archive"), "labShows");
       const archive = page.frameLocator('iframe[title="Browser archive"]');
       await archive.locator("h1").first().waitFor();
+      expect(await archive.locator("body > header").isHidden()).toBe(true);
       const control = archive.getByRole("combobox", { name: "Workspace" });
       await control.selectOption("instagram");
       await archive.getByRole("combobox", { name: "Inspect" }).selectOption("tags");
@@ -1142,6 +1144,7 @@ module t {
       }
       const list = select("Exchange");
       expect(await list.locator("option").count()).toBe(preview ? 3 : 251);
+      for (const id of ["request-body", "response-body"]) await browse(page.locator("#" + id + " > summary"), "labShows");
       expect(await tab("Previous").isDisabled()).toBe(true);
       const first = await page.locator("#route").innerText();
       await browse(tab("Next"), "labStep");
@@ -1186,7 +1189,7 @@ module t {
       for (const [id, steps] of [["delivery", 20], ["measurement", 13]] as const) {
         await jobs.selectOption(id);
         expect(await data.textContent()).toContain('"steps": ' + String(preview ? 1 : steps));
-        if (!preview) expect(await page.locator("#jobRows").getByRole("cell", { name: "refused", exact: true }).count()).toBeGreaterThan(0);
+        if (!preview) expect(await page.locator("#jobRows").getByRole("cell", { name: "Refused", exact: true }).count()).toBeGreaterThan(0);
       }
       expect(await page.locator("body").evaluate(el => el.scrollWidth <= innerWidth)).toBe(true);
       await browse(tab("Launch coverage"), "labShows");

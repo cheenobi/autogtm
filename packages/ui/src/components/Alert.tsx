@@ -7,11 +7,11 @@ const alertVariants = cva("flex flex-wrap items-center gap-2.5 rounded-panel px-
   defaultVariants: { variant: "warn" },
 });
 
-const warn = "M10.3 4a2 2 0 0 1 3.4 0l8 14a2 2 0 0 1-1.7 3H4a2 2 0 0 1-1.7-3z M12 9v4 M12 17h.01";
+const circle = "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z";
 const tones = {
-  ok: { name: "Done", path: "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z M8 12l3 3 5-6" },
-  warn: { name: "Warning", path: warn },
-  destructive: { name: "Error", path: warn },
+  ok: { name: "Done", path: `${circle} M8 12l3 3 5-6` },
+  warn: { name: "Warning", path: "M10.3 4a2 2 0 0 1 3.4 0l8 14a2 2 0 0 1-1.7 3H4a2 2 0 0 1-1.7-3z M12 9v4 M12 17h.01" },
+  destructive: { name: "Error", path: `${circle} M15 9l-6 6 M9 9l6 6` },
 };
 
 export type AlertProps = ComponentProps<"div"> & VariantProps<typeof alertVariants>;

@@ -2,7 +2,7 @@
 
 ## Story: Pay verified participants
 
-> As a campaign operator, I want spend inside its caps and payouts only for
+> As an operator, I want spend inside its caps and payouts only for
 > verified work by adults, with `slop.cash` off until enabled.
 
 ### Paid participants are aged 18 to 120
@@ -244,7 +244,7 @@ pure def lawCreatorProofRequiresLikenessRelease(
 
 ## Story: Cap payouts and deals
 
-> As a campaign operator, I want bonuses, payouts, venue deals and bandit arms
+> As an operator, I want bonuses, payouts, venue deals and bandit arms
 > held inside anti-fraud, tax and safety limits.
 
 ### Payouts pass anti-fraud, carrier, lifetime and tax limits
@@ -1298,7 +1298,7 @@ pure def lawUntrackedPersonalEmailNeverTriggersSuppression(
 
 ## Story: Keep brands, videos and reports safe
 
-> As a platform operator, I want brands kept apart, videos checked before
+> As an operator, I want brands kept apart, videos checked before
 > publishing, reports k-anonymous and Craigslist free of automated outbound.
 
 ### slop.date and peon.biz never mix

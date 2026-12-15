@@ -10,6 +10,7 @@ module t {
   import { surfaces } from "../src/browser-surfaces.vibe";
   import { deliver } from "../src/delivery.vibe";
   import { Workspace } from "../src/engine.vibe";
+  import { stamp } from "../src/html-kit.vibe";
   import { id } from "../src/records.vibe";
   import { previewHandoff, reviewHandoff } from "../src/handoff.vibe";
 
@@ -334,7 +335,7 @@ module t {
         const reopened = await previewHandoff(peer, product, key);
         try {
           const { main, match, absent, open, copy, subject } = await checklist(reopened.page);
-          expect(await main.locator("#reserved").textContent()).toBe(new Date(at).toISOString().slice(0, 19).replace("T", " ") + " UTC");
+          expect(await main.locator("#reserved").textContent()).toBe(stamp.format(new Date(at)));
           expect(await main.locator("#fingerprint").textContent()).toBe(key.fingerprint);
           await match.check();
           await expect.poll(() => reopened.page.getByRole("status").innerText()).toContain("Do not repeat");

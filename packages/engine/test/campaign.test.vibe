@@ -725,6 +725,7 @@ module t {
           expect(await button.getAttribute("data-quint")).toBe("unsubscribeAllowed");
           expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
           expect(tables.optouts.list()).toHaveLength(0);
+          expect(await page.getByRole("heading", { name: "Unsubscribed", exact: true }).count()).toBe(0);
           await button.click();
           await page.getByRole("heading", { name: "Unsubscribed", exact: true }).waitFor({ timeout: 5000 });
           expect(tables.optouts.list()).toHaveLength(route === endpoint ? 1 : 0);

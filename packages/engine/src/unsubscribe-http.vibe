@@ -15,8 +15,8 @@ module impl {
 
   function page(res: ServerResponse, recorded: boolean, simulated: boolean) {
     const title = recorded ? "Unsubscribed" : "Unsubscribe from emails";
-    const card = recorded ? `${icon("check", 20, "tile-icon ok")}<h1 id="title">${title}</h1>`
-      : `${icon("mail", 20, "tile-icon")}<h1 id="title">${title}</h1><p>Stop receiving marketing emails from this sender.</p>
+    const card = recorded ? `${icon("optOut", 20, "tile-icon ok")}<h1 id="title">${title}</h1>`
+      : `${icon("email", 20, "tile-icon")}<h1 id="title">${title}</h1><p>Stop receiving marketing emails from this sender.</p>
 <form method="post" aria-labelledby="title"><input type="hidden" name="List-Unsubscribe" value="One-Click">
 <button type="submit" class="primary" data-story='spec/engine/index.md, "Story: Review an action before release"' data-quint="unsubscribeAllowed">Unsubscribe</button></form>
 `;

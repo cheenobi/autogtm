@@ -3,9 +3,10 @@
 import { Schema as S } from "effect";
 import { portfolioPriority, portfolioSelection } from "../gen/engine.ts";
 import { agenda, type Group } from "./agenda.vibe";
-import { asOfMark, badge, bar, brand, count, counter, dot, escape, held, icon, label, mode, money, nav, panel, percent, plural, prototype,
-  spend, split, stat, toTop, withheld, type Icon } from "./html-kit.vibe";
+import { asOfMark, badge, bar, bind, brand, count, counter, dot, escape, held, icon, label, missing, mode, money, percent, plural, prototype,
+  split, stat, toTop, withheld, type Icon } from "./html-kit.vibe";
 import type { Workspace } from "./engine.vibe";
+import { motionName } from "./growth-report.vibe";
 import { parse, requireThat } from "./ledger.vibe";
 import { pipeline } from "./pipeline.vibe";
 import { id, product } from "./records.vibe";
@@ -58,34 +59,18 @@ export function portfolio(w: Workspace, input: unknown = {}) {
 type Portfolio = ReturnType<typeof portfolio>;
 
 const groups = {
-  safety: ["bad", "shield"], receipts: ["warn", "receipt"], contacts: ["", "contact"], publishing: ["", "send"],
-  measurement: ["", "chart"], pipeline: ["", "pipeline"], agents: ["", "accounts"], setup: ["", "sliders"],
+  safety: ["bad", "safety"], receipts: ["warn", "receipts"], contacts: ["", "contact"], publishing: ["", "publish"],
+  measurement: ["", "measurement"], pipeline: ["", "pipeline"], agents: ["", "agents"], setup: ["", "setup"],
 } as const satisfies Record<Group, readonly [string, Icon]>;
 
 type Row = Portfolio["rows"][number];
 
 const encode = (v: string) => { try { return encodeURIComponent(v); } catch { return v; } };
 // spec/app/index.md, "Story: Browse the workspace"
-const open = (row: Row) => `<b title="${escape(row.motion)}"><a href="${encode(row.product)}.html" data-story='spec/app/index.md, "Story: Browse the workspace"' data-quint="open">${escape(row.product)}</a></b>`;
+const open = (row: Row) => `<b title="${escape(motionName(row.motion))} motion"><a href="${encode(row.product)}.html" ${bind("Browse the workspace", "open", "spec/app/index.md")}>${escape(row.product)}</a></b>`;
 
-// spec/engine/index.md, "Story: Freeze and isolate products"
-// spec/engine/index.md, "Story: Coordinate parallel agents"
-function queued(row: Row) {
-  const binding = `data-story='spec/engine/index.md, "Story: Freeze and isolate products"' data-quint="operational"`;
-  const state = held(row.locked, row.paused, binding);
-  const [tone, symbol] = row.next ? groups[row.next.group] : ["ok", "check"] as const;
-  const name = row.next ? label(row.next.group) : "Clear";
-  const figure = `${count(row.tasks.ready)}/${count(row.tasks.total)}`;
-  return `<li>${open(row)}${state}
-<div class="counts">${counter("tasks", row.pending, "pending")}${counter("shield", row.safety, "safety checks", "bad")}${counter("receipt", row.receipts, "receipts", "warn")}</div>
-<div class="meter" title="${figure} tasks ready" data-story='spec/engine/index.md, "Story: Coordinate parallel agents"' data-quint="assignable">${bar(row.tasks.ready, row.tasks.total)}<span>${figure}</span></div>
-${badge(symbol, name, "check" + (tone ? " " + tone : ""), row.next?.summary ?? "No checks due")}</li>`;
-}
-
-function cash(symbol: Icon, cents: number, name: string, tone = "") {
-  const text = name + " " + money(cents);
-  return `<span class="n${cents ? " on" + (tone ? " " + tone : "") : " zero"}" role="img" aria-label="${escape(text)}" title="${escape(text)}">${icon(symbol)}${money(cents)}</span>`;
-}
+const lane = (name: string, symbol: Icon, binding: string, items: readonly string[]) =>
+  `<div class="lane" role="group" aria-label="${escape(name)}" title="${escape(name)}" ${binding}>${icon(symbol)}${items.join("")}</div>`;
 
 function outcomes({ open, achieved, lost, incompleteHistory }: Row["pipeline"]) {
   const name = open + achieved + lost ? `${count(open)} open · ${count(achieved)} achieved · ${count(lost)} lost` : "No opportunities";
@@ -94,20 +79,57 @@ function outcomes({ open, achieved, lost, incompleteHistory }: Row["pipeline"]) 
     incompleteHistory ? dot("warn", plural(incompleteHistory, "incomplete histories")) : ""}</div>`;
 }
 
-const share = (part: number, whole: number, affected: string, tone: string) => split(`${count(part)} ${affected} · ${count(whole - part)} clear`,
-  [{ value: part, title: count(part) + " " + affected, tone }, { value: whole - part, title: count(whole - part) + " clear", tone: "ok" }]);
-
-function table(key: string, symbol: Icon, binding: string, title: string, columns: string[], rows: Row[], cells: (row: Row) => string[]) {
-  return panel(key, symbol, binding, title, ["Product", ...columns], rows.map(row => [open(row), ...cells(row)]));
+function rate(bps: number | null, ambiguous: number, delivered: number) {
+  if (bps === null) return withheld(ambiguous, delivered);
+  const name = "Response rate " + percent(bps);
+  return `<span class="measure" role="img" aria-label="${name}" title="${name}">${bar(bps, 10000)}<b>${percent(bps)}</b></span>`;
 }
 
-// spec/engine/index.md, "Story: Work the operator agenda"
-// spec/engine/index.md, "See which products need attention in a workspace"
+function cash(symbol: Icon, cents: number | null, name: string, tone = "") {
+  if (cents === null) return missing(name + " not reported", symbol);
+  const text = name + " " + money(cents);
+  return `<span class="n${cents ? " on" + (tone ? " " + tone : "") : " zero"}" role="img" aria-label="${escape(text)}" title="${escape(text)}">${icon(symbol)}${money(cents)}</span>`;
+}
+
+const used = (measured: number | null, exposure: number) => measured !== null && exposure > 0
+  ? `<span class="measure" title="${escape(money(measured) + " of " + money(exposure) + " budget exposure measured")}">${bar(measured, exposure)}</span>` : "";
+
+// spec/engine/index.md, "Story: Freeze and isolate products"
+// spec/engine/index.md, "Story: Coordinate parallel agents"
 // spec/engine/index.md, "Story: Qualify a deal"
 // spec/engine/index.md, "Story: Attribute replies and honor opt-outs"
 // spec/engine/index.md, "Story: Measure acquisition"
+function queued(row: Row) {
+  const state = held(row.locked, row.paused, bind("Freeze and isolate products", "operational"));
+  const [tone, symbol] = row.next ? groups[row.next.group] : ["ok", "ready"] as const;
+  const guidance = row.next?.summary ?? "No checks due";
+  const name = (row.next ? label(row.next.group) : "Clear") + ": " + guidance;
+  const figure = `${count(row.tasks.ready)}/${count(row.tasks.total)}`;
+  const { pipeline: p, outreach: o, finance: f } = row;
+  return `<li>${open(row)}${state}
+<div class="counts">${counter("tasks", row.pending, "pending")}${counter("safety", row.safety, "safety checks", "bad")}${counter("receipts", row.receipts, "receipts", "warn")}</div>
+<div class="meter" title="${figure} tasks ready" ${bind("Coordinate parallel agents", "assignable")}>${bar(row.tasks.ready, row.tasks.total)}<span>${figure}</span></div>
+${badge(symbol, name, "check" + (tone ? " " + tone : ""), guidance)}
+<div class="lanes">${lane("Pipeline", "pipeline", bind("Qualify a deal", "pipelineHistory"), [outcomes(p)])}
+${lane("Outreach", "email", bind("Attribute replies and honor opt-outs", "humanReply"), [counter("recipients", o.delivered, "recipients"),
+    counter("replies", o.replies, "responders"), counter("positive", o.positive, "positive replies", "ok"),
+    counter("ambiguous", o.ambiguousReplies, "ambiguous replies", "warn"), rate(o.measuredResponseBps, o.ambiguousReplies, o.delivered)])}
+${lane("Spend & revenue", "finance", bind("Measure acquisition", "capCharge"), [cash("spend", f.measuredSpendCents, "Measured spend"),
+    used(f.measuredSpendCents, f.budgetExposureCents), cash("budget", f.budgetExposureCents, "Budget exposure"),
+    cash("revenue", f.revenueCents, "Revenue", "ok"), cash("committed", f.committedCents, "Committed"), cash("funded", f.fundedCents, "Funded", "ok")])}</div></li>`;
+}
+
+const share = (part: number, whole: number, affected: string, tone: string) => split(`${count(part)} ${affected} · ${count(whole - part)} clear`,
+  [{ value: part, title: count(part) + " " + affected, tone }, { value: whole - part, title: count(whole - part) + " clear", tone: "ok" }]);
+
+// spec/engine/index.md, "Story: Work the operator agenda"
+// spec/engine/index.md, "See which products need attention in a workspace"
+// spec/engine/index.md, "Story: Freeze and isolate products"
 export function renderPortfolio({ rows, counts, asOf, simulated, selection }: Portfolio): string {
-  const active = counts.products - counts.paused;
+  const frozen = rows.filter(row => row.locked).length;
+  const paused = rows.filter(row => row.paused && !row.locked).length;
+  const active = counts.products - frozen - paused;
+  const status = [`${count(active)} active`, `${count(paused)} paused`, `${count(frozen)} frozen`];
   return `<!doctype html>
 <html lang="en">
 <head>
@@ -120,33 +142,21 @@ export function renderPortfolio({ rows, counts, asOf, simulated, selection }: Po
 ${page.styles}
 </head>
 <body id="top">
-<header><div class="wrap">${brand()}${nav("Overview sections", [["#queue", "Review queue", "tasks"], ["#pipeline", "Pipeline", "pipeline"],
-  ["#outreach", "Outreach", "mail"], ["#money", "Spend & revenue", "wallet"]])}</div></header>
-<main aria-label="Workspace overview" class="wrap" data-story='spec/engine/index.md, "Story: Work the operator agenda"' data-quint="portfolioPriority">
+<header><div class="wrap">${brand()}</div></header>
+<main aria-label="Workspace overview" class="wrap" ${bind("Work the operator agenda", "portfolioPriority")}>
 <div class="top"><h1>Workspace overview</h1>${mode(simulated)}${
   selection === "selected" ? badge("filter", "Selected products") : ""
 }${asOfMark(asOf)}</div>
 <div class="stats">
-${stat("layers", "Products", counts.products, "", split(`${count(active)} active · ${count(counts.paused)} paused`,
-    [{ value: active, title: count(active) + " active", tone: "ok" }, { value: counts.paused, title: count(counts.paused) + " paused", tone: "warn" }]))}
-${stat("shield", "Safety", counts.safety, counts.safety ? "bad" : "", share(counts.safety, counts.products, "with safety checks", "bad"), "Products with safety checks")}
-${stat("receipt", "Receipts", counts.receipts, counts.receipts ? "warn" : "", share(counts.receipts, counts.products, "with pending receipts", "warn"), "Products with pending receipts")}
+${stat("products", "Products", counts.products, "", split(status.join(" · "), [{ value: active, title: status[0], tone: "ok" },
+    { value: paused, title: status[1], tone: "warn" }, { value: frozen, title: status[2], tone: "bad" }]))}
+${stat("safety", "Safety", counts.safety, counts.safety ? "bad" : "", share(counts.safety, counts.products, "with safety checks", "bad"), "Products with safety checks")}
+${stat("receipts", "Receipts", counts.receipts, counts.receipts ? "warn" : "", share(counts.receipts, counts.products, "with pending receipts", "warn"), "Products with pending receipts")}
 </div>
 <section class="panel" id="queue" aria-labelledby="queue-title">
 <h2 id="queue-title">${icon("tasks")}Review queue</h2>
 <ul class="queue" aria-label="Review queue">${rows.map(queued).join("\n")}</ul>
 </section>
-${table("pipeline", "pipeline", `data-story='spec/engine/index.md, "Story: Qualify a deal"' data-quint="pipelineHistory"`, "Pipeline",
-    ["Opportunities"], rows, ({ pipeline: p }) => [outcomes(p)])}
-${table("outreach", "mail", `data-story='spec/engine/index.md, "Story: Attribute replies and honor opt-outs"' data-quint="humanReply"`, "Outreach",
-    ["Recipients", "Responders", "Positive", "Replies in review", "Response rate"], rows, ({ outreach: o }) => [
-    counter("send", o.delivered, "recipients"), counter("chat", o.replies, "responders"), counter("heart", o.positive, "positive replies", "ok"),
-    counter("clock", o.ambiguousReplies, "ambiguous replies", "warn"),
-    o.measuredResponseBps === null ? withheld(o.ambiguousReplies, o.delivered) : `<div class="measure">${bar(o.measuredResponseBps, 10000)}<b>${percent(o.measuredResponseBps)}</b></div>`])}
-${table("money", "wallet", `data-story='spec/engine/index.md, "Story: Measure acquisition"' data-quint="capCharge"`, "Spend & revenue",
-    ["Measured spend", "Revenue", "Committed", "Funded"], rows, ({ finance: f }) => [
-    spend(f.measuredSpendCents, f.budgetExposureCents), cash("dollar", f.revenueCents, "Revenue", "ok"),
-    cash("doc", f.committedCents, "Committed"), cash("wallet", f.fundedCents, "Funded", "ok")])}
 </main>
 ${toTop()}
 </body>
