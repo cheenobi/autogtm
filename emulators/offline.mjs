@@ -6,13 +6,18 @@ import { fileURLToPath } from "node:url";
 import { chromium } from "playwright";
 import { prepareWebsites } from "./website-bundle.mjs";
 
-if (process.argv.length > 3) throw new Error("Usage: pnpm qa:offline [scenario.json]");
+const motion = process.argv[2] === "--motion";
+if (motion && (process.argv.length !== 4 || !["job", "recruit", "fundraise", "gpu"].includes(process.argv[3]))) {
+  throw new Error("Usage: pnpm qa:motion <job|recruit|fundraise|gpu>");
+}
+if (!motion && process.argv.length > 3) throw new Error("Usage: pnpm qa:offline [scenario.json]");
 const root = fileURLToPath(new URL("../", import.meta.url));
 const home = mkdtempSync(join(tmpdir(), "autogtm-offline-"));
 const full = process.argv[2] === "--full";
 const pack = process.argv[2] === "--pack";
 const register = import.meta.resolve("vibelang/register");
-const program = process.argv[2] === "--examples" ? [process.execPath, "--import", register, join(root, "emulators/traffic.mjs"), "--examples"] :
+const program = motion ? [process.execPath, join(root, "emulators/motion.mjs"), process.argv[3]] :
+  process.argv[2] === "--examples" ? [process.execPath, "--import", register, join(root, "emulators/traffic.mjs"), "--examples"] :
   !pack && !full && process.argv[2] ? [process.execPath, "--import", register, join(root, "emulators/scenario.mjs"), resolve(process.argv[2])] :
   [process.execPath, join(root, "node_modules/vitest/vitest.mjs"), "run", ...(pack ? ["test/lab.test.vibe"] : []), "--maxWorkers", "1", "--reporter", "verbose"];
 const browserCache = chromium.executablePath().split(/[/\\]chromium-\d+[/\\]/)[0];

@@ -85,6 +85,19 @@ The example supplies evidence to ten queued assignments. A local MCP session pre
 
 Use the returned database path with `pnpm -s gtm status bench-notes --db PATH` or `pnpm -s gtm outcomes bench-notes --db PATH`. All figures are synthetic, including one Apollo credit and one responder. A verified Sent copy alone cannot establish inbox delivery. The demo accepts only `--out` and needs no connected accounts.
 
+### Follow one opportunity to completion
+
+Run one of these commands to rehearse a complete workflow in an isolated temporary ledger. Each uses the ordinary CLI and fictional inputs. No connected provider, email account or credit balance is needed.
+
+| Command | What to check after restart |
+| --- | --- |
+| `pnpm -s qa:motion job` | Openings, evidence for one applicant, a reviewed application, interview, offer and acceptance |
+| `pnpm -s qa:motion recruit` | A search mandate, an introduction, verified attendance and an accepted offer |
+| `pnpm -s qa:motion gpu` | A reservation for two of four units, agreed pricing, a meeting and a simulated $288 payment |
+| `pnpm -s qa:motion fundraise` | Public criteria fixtures, a verified introduction, diligence and distinct records of a $125,000 commitment and payment |
+
+Read `refusals` to see which unsafe or stale inputs were stopped. Look for `verifiedAfterRestart` and a zero `duplicateEventsAdded` before relying on the totals. The summary leaves out names, personal routes and ledger paths. The temporary ledger is removed after each run. A commitment and the money later received represent one investment. Neither is product revenue.
+
 ### Plan a first campaign from a short offer
 
 Run `pnpm -s gtm launch-kit @examples/launch/kit.json` to preview a first campaign offline. Supply a name, a clean HTTPS page, a short offer, an audience, one to five markets and a goal. The default motion is `product`. Use `job`, `recruit`, `gpu` or `fundraise` for a different workflow. Optionally set `id` or narrow `channels` to a nonempty subset of `review.proposedChannels`. Keep credentials and personal details out. The command reads no website, opens no ledger and writes no files.
@@ -692,6 +705,38 @@ To turn a completed creative assignment into a cut, use `video-brief PRODUCT @ex
 
 Use `pnpm -s gtm demo-video` for an isolated render, mix, release, ledger restart and fresh provider measurements. It uses private services, so run it outside a managed social-emulator session. To build your own release, adapt the [five-video release](examples/video/release-all.json), [four-video release](examples/video/release-xvideo.json) or [text announcement on X](examples/video/release.json). Register the cut as `reel`, complete its safety and QA reviews, replace the media URL with the actual digest, and select an enrolled account for each destination. Each post needs distinct copy. Supply `dueAt` in Unix milliseconds to schedule an eligible post.
 
+To prepare a plan from a version manifest, start with the
+[three-channel review](examples/video/cut-setup.json). Set the product ID
+in your `video-versions` input to match the workspace before making the
+projects. A reviewed `video-brief` bundle also works. Put the final
+`VERSION_ID.mp4` files beside `manifest.json`. Register each approved file
+under its version ID or its generated asset ID and finish its script,
+safety and QA reviews. Use just one registration per version.
+
+```sh
+install -m 600 examples/video/cut-setup.json .autogtm/cut-review.json
+```
+
+Edit that private copy. Set `directory` to the bundle and `source` to the
+current product URL or one of the brief's evidence URLs. Keep one entry
+for each intended channel. Confirm the account, copy, rights, review,
+disclosures and audience yourself. For Instagram, use the approved HTTPS
+media address ending in `/REPLACE_WITH_APPROVED_SHA256.mp4`. The command
+fills in the final MP4 digest. It does not host the video.
+
+```sh
+pnpm -s gtm cut-setup field-notes @.autogtm/cut-review.json --out .autogtm/cut-plan.json
+pnpm -s gtm cut-plan field-notes @.autogtm/cut-plan.json
+```
+
+The first command writes a new owner-only plan for two to five distinct
+channels. Each needs one unambiguous version in the selected campaign.
+Check the video against the intended edit. The manifest identifies the
+project and the ledger verifies the approved file bytes. The second
+command previews the actual posts. Neither command above creates drafts.
+After review, add the returned `preview` to the plan and repeat `cut-plan`.
+Approve each resulting draft separately.
+
 For different edits in one release, adapt the
 [two-cut example](examples/video/cut-plan.json). Render and register each
 version under its matching asset ID. Finish all three reviews per file.
@@ -837,6 +882,43 @@ zero. Engagement uses basis points, so 4,000 means 40%. Repeated sessions
 can come from one person. Use separate evidence for purchases and revenue.
 The read-only report returns a digest for the exact CSV. Its `review`
 fingerprint binds the file to the plan, time zone and reporting dates.
+
+### Compare inquiries and outcomes by entry placement
+
+Use `pnpm -s gtm landing-review field-notes @private.json` with the
+same private link plan on an active product. In `report`, keep the original `preview` and
+explicit `revision`, property dates, time zone and consent fields. Set
+`csvFile` to a separate owner-only first-party aggregate CSV. Add
+`firstParty: true` and `singleEntry: true` only after verifying that
+the export covers the same landing page and complete days and assigns each
+session once by its initial entry. Set `totalSessions` from the source
+control total, choose a positive `minimumSessions` for rates and name
+one `outcome` of `signup`, `activation` or `purchase`.
+
+Use these eight columns in order. Copy each public placement's exact
+five tag values from the observed entry. Include one `unassigned` row
+with the other four dimensions empty. For example, a cohort can include
+20 unassigned sessions with two inquiries and four signup sessions.
+
+```csv
+campaignId,campaignName,source,medium,content,sessions,leadSessions,outcomeSessions
+unassigned,,,,,20,2,4
+```
+
+Count each session with an accepted inquiry once. Independently count
+each session with the selected outcome once. A session can count toward
+both. Use plain counts up to one billion per row, zero for a measured
+absence and blank for unknown. Keep all managed ads and ambiguous or
+untagged visits in `unassigned`. A shared landing path or ad statement
+cannot establish the visitor's source. Never include contact, device,
+click or session identifiers.
+
+Compare `leadBps` and `outcomeBps` by position. For instance, four lead
+sessions in 100 give 400 basis points. `taggedShareBps` measures how much
+of the cohort has exact tags. A missing placement or unknown session
+count withholds rates and totals. The read-only review binds the private
+CSV bytes and settings. The owner attests to the figures. Use separate
+`outcomes` evidence for revenue and recorded acquisitions.
 
 ### Find where users leave an onboarding flow
 

@@ -2,7 +2,7 @@
 // spec/engine/index.md, "Story: Produce videos"
 module t {
   import { execFile } from "node:child_process";
-  import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+  import { chmodSync, existsSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
   import { createRequire } from "node:module";
   import { tmpdir } from "node:os";
   import { dirname, join } from "node:path";
@@ -18,7 +18,7 @@ module t {
   import { editVideo, renderVideo } from "../src/effectcraft.vibe";
   import { Workspace } from "../src/engine.vibe";
   import { fingerprint as packetDigest } from "../src/ledger.vibe";
-  import { cutPlan, releasePlan, trackPosts } from "../src/release-plan.vibe";
+  import { cutPlan, cutSetup, releasePlan, trackPosts } from "../src/release-plan.vibe";
   import { runDue } from "../src/schedule.vibe";
   import { socialExamples, startSocialEmulator } from "../src/social.vibe";
 
@@ -119,6 +119,84 @@ module t {
       expect((await runDue(reopened,product,{items})).results.every(row => row.status === "skipped")).toBe(true);
     } finally { reopened.close(); }
   }, 60000);
+
+  // spec/engine/index.md, "Prepare a private cut plan from approved video versions"
+  // spec/engine/index.md, "Story: Produce videos"
+  async function approvedVersions() {
+    const {w,file,run} = setup();
+    const directory = realpathSync(dirname(file));
+    const batch = versions({
+      productId:product, campaign:"sound-walks", brief:{title:"Field Notes",copy:"Walk the morning market",cta:"Hear a clue",duration:1,fps:24},
+      variants:[
+        {id:"rattle",channel:"tiktok",hook:"What made that sound?",aspect:"9:16"},
+        {id:"market",channel:"instagram",hook:"Where does the market wake up?",aspect:"4:5"},
+      ],
+    });
+    for (const row of batch.versions) {
+      const path = join(directory,row.id+".mp4");
+      const movie = await renderVideo(row.project,path);
+      const id = row.channel === "tiktok" ? row.id : row.asset;
+      expect(registerAsset(w,product,{id,path,description:row.hook}).digest).toBe(movie.sha256);
+      for (const stage of [{stage:"VideoScript"},{stage:"VideoVoiceRender",safetyLintPass:true},{stage:"VideoQa",qaApproved:true}]) {
+        run("asset-review",{id,evidence:"Checked the original cut in rehearsal",...stage});
+      }
+    }
+    const manifest = join(directory,"manifest.json");
+    const save = (value:unknown) => writeFileSync(manifest,JSON.stringify(value),{mode:0o600});
+    save(batch.manifest);
+    const examplePlan = S.decodeUnknownSync(S.Struct({source:S.String,posts:S.Array(S.JsonObject)}))(example("video/cut-setup"));
+    const review = {directory,source:examplePlan.source,posts:examplePlan.posts.slice(0,2)};
+    return {w,file,run,directory,review,save,batch};
+  }
+
+  // spec/engine/index.md, "Prepare a private cut plan from approved video versions"
+  // spec/engine/index.md, "Draft channel-specific video cuts together"
+  test("prepares an owner-only plan from verified version files without authorizing or saving drafts", async () => {
+    const {w,file,run,directory,review,save,batch} = await approvedVersions();
+    const cli = fileURLToPath(new URL("../src/main.vibe",baseUrl));
+    const loader = pathToFileURL(createRequire(baseUrl).resolve("vibelang/register")).href;
+    const invoke = (...args:string[]) => promisify(execFile)(process.execPath,["--import",loader,cli,"--db",file,...args],
+      { env:{...process.env,NODE_COMPILE_CACHE:join(directory,"modules")} });
+    const request = join(directory,"review.json"), output = join(directory,"plan.json");
+    writeFileSync(request,JSON.stringify(review),{mode:0o600});
+    const prepare = (target = output) => invoke("cut-setup",product,"@"+request,"--out",target);
+    const before = w.store.verify();
+    const check = (extra:object) => cutSetup(file,true,product,{...review,...extra});
+    expect(() => check({preview:"unauthorized"})).toThrow();
+    expect(() => check({source:"https://unrelated.example/"})).toThrow("brief source");
+    save({...batch.manifest,productId:"other"});
+    expect(() => check({})).toThrow("product");
+    const [first,second] = batch.manifest.versions;
+    save({...batch.manifest,versions:[first,{...second,channel:first.channel}]});
+    expect(() => check({})).toThrow("one version");
+    save(batch.manifest);
+    const reel = join(directory,"market.mp4"), original = readFileSync(reel);
+    writeFileSync(reel,readFileSync(join(directory,"rattle.mp4")));
+    await expect(prepare()).rejects.toMatchObject({code:1,stderr:expect.stringContaining("differs")});
+    expect(existsSync(output)).toBe(false);
+    writeFileSync(reel,original);
+    const {stdout} = await prepare();
+    expect(JSON.parse(stdout)).toEqual({simulated:true,cuts:2,drafts:0});
+    expect(statSync(output).mode & 0o077).toBe(0);
+    const contents = readFileSync(output,"utf8");
+    const digest = w.tables(product).media.get(second.asset).digest;
+    expect(digest).not.toBe(second.projectFingerprint);
+    expect(JSON.parse(contents)).toEqual({campaign:"sound-walks",source:review.source,cuts:[
+      {...review.posts[0],asset:second.asset,path:reel,post:expect.objectContaining({
+        id:"sunrise-reel",channel:"instagram",videoUrl:"https://media.example.com/"+digest+".mp4"})},
+      {...review.posts[1],asset:first.id,path:join(directory,"rattle.mp4")},
+    ]});
+    await expect(prepare()).rejects.toMatchObject({code:1});
+    expect(readFileSync(output,"utf8")).toBe(contents);
+    const preview = await invoke("cut-plan",product,"@"+output);
+    expect(JSON.parse(preview.stdout)).toMatchObject({created:0,posts:[{packet:{assetHash:digest}},{packet:{asset:first.id}}]});
+    expect(w.store.verify()).toEqual(before);
+    run("asset-review",{id:first.id,stage:"VideoQa",evidence:"Withdrawn",qaApproved:false});
+    const denied = join(directory,"denied.json");
+    await expect(prepare(denied)).rejects.toMatchObject({code:1,stderr:expect.stringContaining("QA approval")});
+    expect(existsSync(denied)).toBe(false);
+    expect(w.tables(product).actions.list()).toEqual([]);
+  }, 90000);
 
   // spec/engine/index.md, "Draft channel-specific video cuts together"
   // spec/engine/index.md, "Story: Produce videos"

@@ -2555,6 +2555,74 @@ pure def lawMissingLinkHasNoTotal(placements: int, observed: int, totalValue: in
   (observed != placements or placements <= 0) implies (linkTotal(placements, observed, totalValue) == -1)
 ```
 
+### Compare inquiry and outcome sessions by entry placement
+
+Review one consented first-party aggregate export for the exact public
+link plan, revision, reporting calendar and owned destination. The owner
+attests to the source, complete days and one assignment per session at
+entry. Require the original preview and an explicit positive session
+minimum. The plan can be historical. Never return a link in this review.
+
+Use each full five-tag tuple at most once. Require a separate unassigned
+row even when empty. Keep untagged entries, conflicting sources and
+managed ad traffic there. An ad statement or a shared landing path cannot
+identify an entry. Reject unknown tuples, aliases and extra columns.
+Count a session once for any accepted first-party inquiry and
+independently once for the chosen signup, activation or purchase signal.
+Both counts can overlap. Neither can exceed the session count.
+
+Accept plain whole counts from zero to one billion per row. Blank counts
+and omitted placements are unknown. Reconcile the possible
+range against the owner's total for the whole cohort. Reject impossible
+totals. Report counts but withhold rates and totals if any session count
+is missing. With complete session coverage, total each metric only when
+every row supplies it. Withhold a rate below the minimum or when either
+count is unknown. Apply the same threshold to the share of all sessions
+with exact tags. Preserve measured zero. Bind the review to the original
+file bytes, plan, period, goal, minimum and control total.
+
+Read a private snapshot and aggregate files only. Return no personal
+fields, placement labels or raw evidence. Do not infer unique people,
+revenue or causal lift. Grant no outreach, publication, spend or
+acquisition credit. Do not change the ledger.
+
+```quint
+pure def landingEntry(exact: bool, unassigned: bool, repeated: bool): bool =
+  not(repeated) and (exact != unassigned)
+
+pure def landingFloor(sessions: int, leads: int, outcomes: int): int =
+  if (sessions < -1 or leads < -1 or outcomes < -1) -1
+  else if (sessions >= 0) (if (leads > sessions or outcomes > sessions) -1 else sessions)
+  else if (leads >= 0 and leads >= outcomes) leads else if (outcomes >= 0) outcomes else 0
+
+pure def landingCoverage(slots: int, known: int, floorCount: int, ceilingCount: int, declared: int): str =
+  if (slots < 2 or slots > 26 or known < 0 or known > slots or floorCount < 0 or
+      declared < floorCount or declared > ceilingCount or (known == slots and floorCount != ceilingCount)) "invalid"
+  else if (known < slots) "partial" else "complete"
+
+pure def landingRate(coverage: str, minimum: int, sessions: int, marked: int): int =
+  if (coverage != "complete" or minimum < 1 or sessions < minimum) -1
+  else linkEngagement(sessions, marked)
+
+pure def lawSingleLandingEntry(exact: bool, unassigned: bool, repeated: bool): bool =
+  (repeated or (not(exact) and not(unassigned))) implies not(landingEntry(exact, unassigned, repeated))
+
+pure def lawLandingCountsOverlap(sessions: int): bool =
+  sessions >= 0 implies (landingFloor(sessions, sessions, sessions) == sessions)
+
+pure def lawLandingCountBound(sessions: int, leads: int, outcomes: int): bool =
+  landingFloor(sessions, leads, outcomes) >= 0 implies
+    (landingFloor(sessions, leads, outcomes) >= leads and landingFloor(sessions, leads, outcomes) >= outcomes)
+
+pure def lawCompleteLandingTotal(slots: int, known: int, floorCount: int, ceilingCount: int, declared: int): bool =
+  (landingCoverage(slots, known, floorCount, ceilingCount, declared) == "complete") implies
+    (slots == known and declared == floorCount and declared == ceilingCount)
+
+pure def lawLandingRateRequiresEvidence(coverage: str, minimum: int, sessions: int, marked: int): bool =
+  (coverage != "complete" or minimum < 1 or sessions < minimum or marked < 0 or marked > sessions)
+    implies (landingRate(coverage, minimum, sessions, marked) == -1)
+```
+
 ### Review an ordered first-party funnel before testing a change
 
 Use one consented, private, operator-reported cohort for the chosen product,
@@ -4293,6 +4361,39 @@ pure def lawCutPlanNeedsEveryCut(posts: int, videos: int, cleared: int, variants
 
 pure def lawCutPlanRejectsStaleDrafts(posts: int, channels: int, captions: int, variants: int): bool =
   not(cutPlanReady(posts, channels, captions, posts, posts, variants, true, false))
+```
+
+### Prepare a private cut plan from approved video versions
+
+Use an existing product, a version manifest for that product and a
+source from its current brief. Match each selected channel to exactly
+one version in the campaign. Use the version's local MP4 and its
+registered version ID or generated asset ID. Refuse ambiguous matches.
+A project fingerprint identifies an edit. Only the approved file digest
+identifies the media for publication.
+
+Keep the owner's post, rights, review and audience choices. Only an
+Instagram media address may substitute the approved digest for its
+filename placeholder. Check the entire selection as a cut plan before
+writing a new owner-only file. Leave out the preview so the owner must
+review the plan separately. Do not change the ledger, create drafts,
+contact a service or infer a licence.
+
+```quint
+pure def cutSetupScope(sameProduct: bool, listedSource: bool, versions: int, ids: int,
+    selected: int, channels: int): bool =
+  sameProduct and listedSource and versions >= selected and versions <= 12 and ids == versions and
+  selected >= 2 and selected <= 5 and selected == channels
+
+pure def cutSetupMatch(versions: int, assets: int, enrolled: bool): bool =
+  versions == 1 and assets == 1 and enrolled
+
+pure def lawCutSetupRequiresBrief(sameProduct: bool, listedSource: bool, versions: int, selected: int): bool =
+  cutSetupScope(sameProduct, listedSource, versions, versions, selected, selected) implies
+    (sameProduct and listedSource)
+
+pure def lawAmbiguousCutSetupRefused(versions: int, assets: int): bool =
+  (versions != 1 or assets != 1) implies not(cutSetupMatch(versions, assets, true))
 ```
 
 ### A scheduled run releases only exact, authorized, unpaid posts
