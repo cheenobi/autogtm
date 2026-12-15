@@ -13,14 +13,16 @@ module impl {
   import { experimentFor } from "./targets.vibe";
 
   const date = S.String.check(S.isPattern(/^\d{4}-\d\d-\d\d$/u));
-  const request = S.decodeUnknownOption(S.Struct({
+  export const campaignPlan = S.Struct({
     productId: id, campaign: id, ownedSite:S.Literal(true), landing: S.NonEmptyString.check(S.isMaxLength(1800)),
     placements: S.Array(S.Struct({ id, channel: id })).check(S.isBetweenLength(1,25)),
-    report: S.optionalKey(S.Struct({
-      preview: id, revision:S.optionalKey(amount), csvFile: S.NonEmptyString.check(S.isMaxLength(4096)), measurementConsent: S.Literal(true),
-      startsOn: date, through: date, exportedOn: date, timeZone: label,
-    })),
-  }), { onExcessProperty: "error" });
+  });
+  export const campaignPeriod = S.Struct({
+    preview: id, revision:S.optionalKey(amount), csvFile: S.NonEmptyString.check(S.isMaxLength(4096)), measurementConsent: S.Literal(true),
+    startsOn: date, through: date, exportedOn: date, timeZone: label,
+  });
+  const query = S.Struct({ ...campaignPlan.fields, report:S.optionalKey(campaignPeriod) });
+  const request = S.decodeUnknownOption(query, { onExcessProperty: "error" });
 
   function calendar(value: string) {
     const at = Date.parse(value);
@@ -39,20 +41,20 @@ module impl {
 
   type Session = ReturnType<typeof campaignSessions>["rows"][number];
   type Tags = Omit<Session, "sessions" | "engaged">;
-  const tuple = (tags: Tags) => fingerprint([tags.campaignId, tags.campaignName, tags.source, tags.medium, tags.content]);
+  export const tagKey = (tags: Tags) => fingerprint([tags.campaignId, tags.campaignName, tags.source, tags.medium, tags.content]);
   const shown = (value: number) => value < 0 ? null : value;
 
   function observed(rows: readonly Session[], tags: Tags[]) {
-    const wanted = new Set(tags.map(tuple));
+    const wanted = new Set(tags.map(tagKey));
     const records = new Map<string,Session>();
     for (const row of rows) {
-      const key = tuple(row);
+      const key = tagKey(row);
       requireThat(linkSessions(wanted.has(key), records.has(key), row.sessions ?? -1, row.engaged ?? -1),
         "Use a single exact session row per tagged placement and remove unrelated records");
       records.set(key,row);
     }
     const comparisons = tags.map((tag, index) => {
-      const row = records.get(tuple(tag));
+      const row = records.get(tagKey(tag));
       const sessions = row?.sessions ?? null;
       const engaged = row?.engaged ?? null;
       return { position:index+1, matched:!!row, sessions, engaged, engagementBps:shown(linkEngagement(sessions ?? -1, engaged ?? -1)) };
@@ -67,10 +69,9 @@ module impl {
       totals: { sessions:shown(sessions), engaged:shown(engaged), engagementBps:shown(linkEngagement(sessions,engaged)) } };
   }
 
-  export function campaignLinks(tables: Tables, at: number, productId: string, value: unknown) {
-    const parsed = request(value);
-    requireThat(parsed._tag === "Some", "Use a product and campaign, confirm ownedSite and give 1 to 25 placements with optional consented report metadata");
-    const { productId: requested, campaign, landing, placements, report } = parsed.value;
+  // spec/engine/index.md, "Compare inquiry and outcome sessions by entry placement"
+  export function campaignTags(tables:Tables, at:number, productId:string, plan:typeof query.Type) {
+    const { productId: requested, campaign, landing, placements, report } = plan;
     const product = tables.products.get(productId);
     const current = product.revision ?? 0;
     const revision = report?.revision ?? current;
@@ -106,15 +107,26 @@ module impl {
     const preview = fingerprint([scope, placementsWithTags]);
     const output = { productId, simulated, preview, revision, historical, links:historical ? [] : placementsWithTags,
       manualOnly:true, publishes:false, authorizesSpend:false };
+    if (report) {
+      const { timeZone, startsOn, through, exportedOn } = report;
+      requireThat(linkPeriod(report.preview === preview, report.measurementConsent, localDate(timeZone,since), calendar(startsOn), calendar(through),
+        calendar(exportedOn), localDate(timeZone,at)), "Use the exact plan and full days from this revision, exported after the last day");
+    }
+    return { output, tags:placementsWithTags.map(item => item.tags) };
+  }
+
+  export function campaignLinks(tables: Tables, at: number, productId: string, value: unknown) {
+    const parsed = request(value);
+    requireThat(parsed._tag === "Some", "Use a product and campaign, confirm ownedSite and give 1 to 25 placements with optional consented report metadata");
+    const { output, tags } = campaignTags(tables,at,productId,parsed.value);
+    const { report } = parsed.value;
     if (!report) return { ...output, op:"plan" as const };
     const { timeZone, startsOn, through, exportedOn } = report;
-    requireThat(linkPeriod(report.preview === preview, report.measurementConsent, localDate(timeZone,since), calendar(startsOn), calendar(through),
-      calendar(exportedOn), localDate(timeZone,at)), "Use the exact plan and full days from this revision, exported after the last day");
     const { digest, rows } = campaignSessions(report.csvFile);
-    const totals = observed(rows, placementsWithTags.map(item => item.tags));
-    const review = fingerprint([preview, startsOn, through, exportedOn, timeZone, digest]);
+    const totals = observed(rows, tags);
+    const review = fingerprint([output.preview, startsOn, through, exportedOn, timeZone, digest]);
     return { ...output, op:"report" as const, startsOn, through, exportedOn, timeZone, digest, review, evidence:"operator-export",
       ...totals, attribution:"Manual session tags only. No unique people, conversions or revenue inferred." };
   }
 }
-export { campaignLinks } from impl;
+export { campaignLinks, campaignPlan, campaignPeriod, campaignTags, tagKey } from impl;

@@ -16,6 +16,7 @@
     "qa:sync": "node emulators/shared.mjs",
     "qa:full": "spec gen && node emulators/offline.mjs --full",
     "qa:offline": "node emulators/offline.mjs",
+    "qa:motion": "node emulators/offline.mjs --motion",
     "qa:examples": "node emulators/offline.mjs --examples",
     "qa:pack": "node emulators/offline.mjs --pack",
     "qa:sites": "node --import vibelang/register emulators/lab.mjs",

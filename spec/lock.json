@@ -514,6 +514,11 @@
         "40d8d355bd5d",
         "6cb8335bede3"
       ],
+      "Story: Measure acquisition / Compare inquiry and outcome sessions by entry placement": [
+        "2c648652cabe",
+        "aaef89f9719b",
+        "6d9bef40720a"
+      ],
       "Story: Measure acquisition / Review an ordered first-party funnel before testing a change": [
         "9a5ad83738a0",
         "c42e9d7d35e9"
@@ -726,6 +731,10 @@
         "caf02a64aba6",
         "4736757f1e42",
         "6ad85716d05e"
+      ],
+      "Story: Publish social posts / Prepare a private cut plan from approved video versions": [
+        "577a4c29d678",
+        "d4c99b050e84"
       ],
       "Story: Publish social posts / A scheduled run releases only exact, authorized, unpaid posts": [
         "214de8ab0c61",

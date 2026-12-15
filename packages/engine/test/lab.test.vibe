@@ -1465,9 +1465,12 @@ module t {
           expect(await page.locator("article[data-state]").getAttribute("data-state")).toBe("confirmed");
           await page.goto(home);
           await tab(mail);
+          const delivered = view.getByRole("log").getByText(message, { exact: true });
+          await delivered.waitFor({ state: "visible" });
           const inbox = page.url();
-          await reloadPage(page, view.getByRole("log"), inbox);
-          expect(await view.getByRole("log").getByText(message, { exact: true }).count()).toBe(1);
+          expect(inbox).not.toBe(home);
+          await reloadPage(page, delivered, inbox);
+          expect(await delivered.count()).toBe(1);
           await checkWidth();
           if (id !== "github") {
             const compose = view.getByRole("form", { name: id === "x" ? "Send DM" : "Compose message" });

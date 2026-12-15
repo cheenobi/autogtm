@@ -15,6 +15,7 @@ module t {
   import { draftMail } from "../src/correspondence.vibe";
   import { deliver } from "../src/delivery.vibe";
   import { withSnapshot, Workspace } from "../src/engine.vibe";
+  import { landingReview } from "../src/landing-review.vibe";
   import { campaignLinks } from "../src/campaign-links.vibe";
 
   export function register(baseUrl: string) {
@@ -232,6 +233,125 @@ module t {
       expect(() => onSite("c","https://sfbay.craigslist.org/","https://sfbay.craigslist.org/listing")).toThrow("first-party");
       expect(() => onSite("e","https://craigslist.ca/","https://craigslist.ca/listing")).toThrow("first-party");
       expect(() => onSite("d",url+"?tenant=one",url+"/new")).toThrow("first-party");
+    });
+
+    // spec/engine/index.md, "Compare inquiry and outcome sessions by entry placement"
+    function landingFixture() {
+      const fixture = linkFixture();
+      const { db, plan, report, preview, row, write } = fixture;
+      const packet = { ...plan, report:{...report,revision:preview.revision,firstParty:true,singleEntry:true,
+        minimumSessions:20,totalSessions:220,outcome:"signup"} };
+      const columns = ["campaignId","campaignName","source","medium","content","sessions","leadSessions","outcomeSessions"];
+      const rows = [[...row(0,"100","4"),"8"],[...row(1,"0","0"),"0"],[...row(2,"100","12"),"13"],
+        ["unassigned","","","","","20","2","4"]];
+      const save = (data:string[][], header=columns) => write(data,header);
+      const review = (input:unknown = packet, productId = brief.id) => withSnapshot(db,true,productId,
+        (tables,at) => landingReview(tables,at,productId,input));
+      save(rows);
+      return { ...fixture, packet, columns, rows, save, review };
+    }
+
+    // spec/engine/index.md, "Compare inquiry and outcome sessions by entry placement"
+    test("compare a private landing export through the CLI before and after a brief revision", {timeout:60_000}, async () => {
+      const { dir, db, w, packet, original, review, rows, save } = landingFixture();
+      const before = w.store.verify();
+      const path = join(dir,"landing.json");
+      const cli = fileURLToPath(new URL("../src/main.vibe",baseUrl));
+      const loader = pathToFileURL(createRequire(baseUrl).resolve("vibelang/register")).href;
+      const run = (...args:string[]) => promisify(execFile)(process.execPath,["--import",loader,cli,"--db",db,"landing-review",brief.id,...args]);
+      writeFileSync(path,JSON.stringify(packet),{mode:0o600});
+      const { stdout } = await run("@"+path);
+      const report = review();
+      expect(JSON.parse(stdout)).toEqual(report);
+      expect(report).toMatchObject({simulated:true,coverage:"complete",taggedShareBps:9090,matched:3,missing:0,
+        publishes:false,grantsPermission:false,authorizesSpend:false,comparisons:[
+          {position:1,channel:"youtube",leadBps:400,outcomeBps:800},
+          {position:2,channel:"instagram",sessions:0,leadBps:null,outcomeBps:null},
+          {position:3,channel:"press",leadBps:1200,outcomeBps:1300}],
+        unassigned:{sessions:20,leadBps:1000,outcomeBps:2000},
+        totals:{sessions:220,leadSessions:18,outcomeSessions:25,leadBps:818,outcomeBps:1136}});
+      for (const privateValue of [dir,destination,packet.campaign,packet.placements[0].id,...rows[0].slice(0,2),rows[0][4]]) {
+        expect(stdout).not.toContain(privateValue);
+      }
+      await expect(run(JSON.stringify(packet))).rejects.toMatchObject({stdout:"",stderr:expect.stringContaining("@private.json")});
+      await expect(run("@"+path,"--out",path+".out")).rejects.toMatchObject({stdout:"",stderr:expect.stringContaining("--out")});
+      save([["private@studio.example",...rows[0].slice(1)],rows[3]]);
+      await expect(run("@"+path)).rejects.toMatchObject({stdout:"",stderr:expect.not.stringContaining("private@studio.example")});
+      save(rows);
+      expect(w.store.verify()).toEqual(before);
+      const update = {brief:{...original,goals:["Second season"]},reason:"Change the offer"};
+      const { preview } = S.decodeUnknownSync(S.Struct({preview:S.String}))(w.run(brief.id,"brief-review",update));
+      w.run(brief.id,"brief-review",{...update,preview,reviewer:"operator"});
+      const revised = w.store.verify();
+      expect(JSON.parse((await run("@"+path)).stdout)).toMatchObject({historical:true,revision:0,review:report.review});
+      expect(() => review({...packet,report:{...packet.report,revision:1}})).toThrow("exact plan");
+      chmodSync(path,0o644);
+      await expect(run("@"+path)).rejects.toMatchObject({stdout:"",stderr:expect.stringContaining("owner-only")});
+      expect(w.store.verify()).toEqual(revised);
+      expect(w.tables(brief.id).analyticsSources.list()).toEqual([]);
+      expect(w.tables(brief.id).actions.list()).toEqual([]);
+      expect(w.tables(brief.id).results.list()).toEqual([]);
+    });
+
+    // spec/engine/index.md, "Compare inquiry and outcome sessions by entry placement"
+    test("keep overlapping sessions, missing counts, zero and the owner's minimum distinct", () => {
+      const { rows, packet, review, save, w } = landingFixture();
+      const before = w.store.verify();
+      const baseline = review();
+      const changed = (fields:object) => review({...packet,report:{...packet.report,...fields}});
+      const raised = changed({minimumSessions:101});
+      expect(raised).toMatchObject({comparisons:[{leadBps:null},{},{outcomeBps:null}],totals:{leadBps:818}});
+      expect(raised.review).not.toBe(baseline.review);
+      expect(changed({outcome:"activation"}).review).not.toBe(baseline.review);
+      expect(changed({through:packet.report.startsOn}).review).not.toBe(baseline.review);
+      save([...rows].reverse());
+      expect(review().comparisons).toEqual(baseline.comparisons);
+      expect(review().review).not.toBe(baseline.review);
+      const [one,empty,three,unassigned] = rows;
+      save([one,three,unassigned]);
+      expect(review()).toMatchObject({coverage:"partial",missing:1,taggedShareBps:null,totals:{sessions:null,leadSessions:null},
+        comparisons:[{sessions:100,leadBps:null},{matched:false,sessions:null},{outcomeBps:null}]});
+      save([[...one.slice(0,5),"","100","100"],empty,three,unassigned]);
+      expect(review()).toMatchObject({coverage:"partial",comparisons:[{sessions:null,leadSessions:100,leadBps:null},{},{}]});
+      expect(() => changed({totalSessions:219})).toThrow("Reconcile");
+      save([[...one.slice(0,5),"100","100","100"],empty,[...three.slice(0,5),"100","","0"],unassigned]);
+      expect(review()).toMatchObject({coverage:"complete",comparisons:[
+        {leadBps:10000,outcomeBps:10000},{},{leadSessions:null,leadBps:null,outcomeBps:0}],
+        totals:{leadSessions:null,leadBps:null,outcomeSessions:104}});
+      save(rows.map(row => [...row.slice(0,5),"0","0","0"]));
+      expect(changed({totalSessions:0})).toMatchObject({coverage:"complete",taggedShareBps:null,
+        totals:{sessions:0,leadSessions:0,leadBps:null,outcomeBps:null}});
+      expect(w.store.verify()).toEqual(before);
+    });
+
+    // spec/engine/index.md, "Compare inquiry and outcome sessions by entry placement"
+    test("reject mixed scopes, aliasing, paid labels, extra data and inconsistent controls", () => {
+      const { rows, columns, packet, review, save, w, csvFile } = landingFixture();
+      const before = w.store.verify();
+      for (const fields of [{totalSessions:219},{totalSessions:221},{minimumSessions:0},{minimumSessions:undefined},
+        {firstParty:false},{measurementConsent:false},{singleEntry:false},{outcome:"revenue"},{revision:undefined},
+        {exportedOn:packet.report.through},{timeZone:"+03:00"},{preview:"other"},{email:"private@studio.example"}]) {
+        expect(() => review({...packet,report:{...packet.report,...fields}})).toThrow();
+      }
+      expect(() => review({...packet,productId:"other"},"other")).toThrow("exact plan");
+      expect(() => review({...packet,placements:[...packet.placements].reverse()})).toThrow("exact plan");
+      const [one,zero,three,unassigned] = rows;
+      for (const data of [[one,one,three,unassigned],[one,unassigned,unassigned],[one,zero,three],[one,["unassigned","other",...unassigned.slice(2)]]]) {
+        save(data);
+        expect(() => review()).toThrow();
+      }
+      for (const [i,field] of ["foreign","alias","meta-ads","paid","copied","3.4","101","1000000001"].entries()) {
+        save([one.map((cell,index) => i === index ? field : cell),zero,three,unassigned]);
+        expect(() => review()).toThrow();
+      }
+      for (const header of [[...columns,"email"],[...columns.slice(0,-1),"sessions"],["utm_id",...columns.slice(1)]]) {
+        save(rows,header);
+        expect(() => review()).toThrow("eight landing columns");
+      }
+      save(rows);
+      chmodSync(csvFile,0o644);
+      expect(() => review()).toThrow("owner-only");
+      expect(w.store.verify()).toEqual(before);
     });
 
     function setup(database?: string) {
