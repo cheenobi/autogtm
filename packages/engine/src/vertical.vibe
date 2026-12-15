@@ -126,6 +126,32 @@ module impl {
     categories: opt(S.NullOr(S.Struct({ commitment: nullable }))),
   });
 
+  const section = S.String.check(S.isMaxLength(250_000));
+  const optionalSection = opt(S.NullOr(section));
+  export const leverDetails = S.Struct({
+    opening: optionalSection, openingPlain: optionalSection, descriptionBody: optionalSection, descriptionBodyPlain: optionalSection,
+    additional: optionalSection, additionalPlain: optionalSection,
+    lists: opt(S.Array(S.Struct({ text: line, content: section })).check(S.isMaxLength(100))),
+  });
+
+  // spec/engine/index.md, "A hiring step needs current watch evidence and never authorizes outreach"
+  function leverTerms(row: typeof posting.Type, details: typeof leverDetails.Type) {
+    const visible = (value?: string | null) => decodeText(value)
+      .replace(/<!--[\s\S]*?-->/gu, " ").replace(/<(script|style|template|noscript)\b[^>]*>[\s\S]*?<\/\1\s*>/giu, " ")
+      .replace(/<\/?(?:a|b|strong|em|span|i|u|code)\b[^>]*>/giu, "")
+      .replace(/<[^<>]*>/gu, " ").replace(/[\s\p{Cc}]+/gu, " ").trim();
+    const pair = (html?: string | null, text?: string | null) => [...new Set([visible(html), visible(text)].filter(Boolean))];
+    const main = new Set([row.descriptionPlain, row.descriptionHtml, row.description].map(plain));
+    const extra = (value: string) => !main.has(value);
+    const sections = [
+      pair(details.opening, details.openingPlain).filter(extra),
+      pair(details.descriptionBody, details.descriptionBodyPlain).filter(extra),
+      ...(details.lists ?? []).map(item => [visible(item.text), visible(item.content)]).filter(fields => fields.some(Boolean)),
+      pair(details.additional, details.additionalPlain),
+    ];
+    return sections.some(fields => fields.length) ? sections : [];
+  }
+
   // spec/engine/index.md, "An excluded posting stays excluded and keeps its opening across revisions"
   function screeningText(row: typeof posting.Type) {
     const location = typeof row.location === "string" ? row.location : row.location?.name;
@@ -136,7 +162,7 @@ module impl {
 
   export type JobScreen = (text: string, description: string) => { excluded: boolean; excerpt: string };
 
-  export function jobContext(value: unknown, screen?: JobScreen) {
+  export function jobContext(value: unknown, screen?: JobScreen, details?: typeof leverDetails.Type) {
     const decoded = S.decodeUnknownOption(attributes)(value);
     const row: typeof attributes.Type = decoded._tag === "Some" ? decoded.value : {};
     const workplace = plain(row.workplaceType) || (row.isRemote ? "Remote" : "");
@@ -145,7 +171,7 @@ module impl {
     if (!workplace && !employment && !country && !screen) return;
     const source = screen && S.decodeUnknownSync(posting)(value);
     // spec/engine/index.md, "A hiring step needs current watch evidence and never authorizes outreach"
-    const terms = source && [...screeningText(source), workplace, employment, country];
+    const terms = source && [...screeningText(source), workplace, employment, country, ...(details ? leverTerms(source, details) : [])];
     const screening = screen && source && terms && {
       ...screen(terms.flat().join(" "), decodeText(source.content || source.descriptionPlain || source.descriptionHtml || source.description)),
       termsHash: fingerprint(terms),
@@ -395,4 +421,4 @@ import { initBase } from impl;
 initBase(import.meta.url);
 
 export { jobFeedExamples } from "../../../emulators/.shared/emulators/gtm/api/boards-feed.ts";
-export { beforeApplicationDeadline, importJobs, inspectOpportunity, jobContext, motionExamples, opportunityDetails, testTarget, type JobScreen } from impl;
+export { beforeApplicationDeadline, importJobs, inspectOpportunity, jobContext, leverDetails, motionExamples, opportunityDetails, testTarget, type JobScreen } from impl;
