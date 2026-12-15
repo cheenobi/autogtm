@@ -132,9 +132,16 @@ module t {
           companies: [{ name: "Orbit Tools", domain: "ORBIT.example" }], titles: ["Founder"] });
         const proposal = result.companies[0].apolloSearch;
         expect(proposal).toEqual({ person_titles: ["Founder"], q_organization_domains_list: ["orbit.example"], page: 1, per_page: 10 });
+        await w.research(id, { url: "https://www.orbit.example/about", html: "<h1>Orbit Tools</h1><p>We run maker spaces in Queens.</p>" });
+        const alias = marketMap(w, id, { segment: "Maker spaces", goal: launch.brief.goals[0], markets: ["Queens"],
+          companies: [{ name: "Orbit Tools", domain: "www.orbit.example" }], titles: ["Founder"] }).companies[0];
+        expect(alias).toMatchObject({ domain: "www.orbit.example", apolloSearch: proposal });
+        expect(alias.observations.some(row => row.url === "https://www.orbit.example/about")).toBe(true);
         expect(await control.state()).toMatchObject({ searches: 0, matches: 0, credits: 0 });
         expect(await apolloSearch(proposal, service)).toEqual([expect.objectContaining({ title: "Founder", company: "Orbit Tools", verified: false })]);
         expect(await control.state()).toMatchObject({ searches: 1, matches: 0, credits: 0 });
+        expect(await apolloSearch(alias.apolloSearch, service)).toEqual([expect.objectContaining({ title: "Founder", company: "Orbit Tools" })]);
+        expect(await control.state()).toMatchObject({ searches: 2, matches: 0, credits: 0 });
         expect(w.tables(id).contacts.list()).toEqual([]);
       } finally { await service.close(); }
     }, 90_000);

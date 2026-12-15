@@ -61,6 +61,7 @@ module t {
     expect(await list(midnight + 1)).toMatchObject({ complete: true, closed: ["301"], jobs: [], removed: [] });
   });
 
+  // spec/engine/index.md, "A role is removed only by a complete read of the same board"
   test("separates explicit closures, missing postings and incomplete observations", async () => {
     const { server, control } = await rehearsal();
     const all = await discoverJobs({ ...example, previous }, server);
@@ -133,6 +134,7 @@ module t {
     expect(JSON.stringify(result)).not.toContain("secret");
   });
 
+  // spec/engine/index.md, "An excluded posting stays excluded and keeps its opening across revisions"
   test("quarantines conflicting availability even when it appears beyond the requested limit", async () => {
     const { server, control } = await rehearsal();
     const closed = { ...posting, closed: true };
@@ -147,8 +149,22 @@ module t {
     const result = await discoverJobs({ ...ashby, previous: { ...ashby, mode: "emulated", jobs: [{ id: "one" }] } }, server);
     expect(result).toMatchObject({ complete: true, jobs: [], closed: ["one"], removed: [], errors: [] });
     expect(JSON.stringify(result)).not.toContain("private");
+    const jobUrl = "https://jobs.ashbyhq.com/example/one";
+    const listed = { title: "Engineer", jobUrl, applyUrl: jobUrl + "/application", isListed: true };
+    const hidden = { id: "one", isListed: false };
+    const prior = { ...ashby, mode: "emulated", jobs: [{ id: jobUrl }] };
+    for (const jobs of [[listed, hidden], [hidden, listed], [{ ...listed, id: "one" }, { jobUrl, isListed: false }]]) {
+      await control.armFault({ path: "/posting-api/job-board/example", status: 200, body: { jobs } });
+      const conflict = await discoverJobs({ ...ashby, previous: prior }, server);
+      expect(conflict).toMatchObject({ complete: false, jobs: [], closed: [], removed: [], errors: [{ row: 2, field: "id" }] });
+    }
+    await control.armFault({ path: "/posting-api/job-board/example", status: 200, body: { jobs: [hidden] } });
+    expect(await discoverJobs({ ...ashby, previous: prior }, server)).toMatchObject({
+      complete: true, jobs: [], closed: [jobUrl], removed: [], errors: [],
+    });
   });
 
+  // spec/engine/index.md, "A role is removed only by a complete read of the same board"
   test("never follows redirects or interprets a missing board, failed page or partial feed as removals", async () => {
     const { server, control } = await rehearsal();
     for (const status of [301, 404, 410, 429, 503]) {
@@ -159,11 +175,14 @@ module t {
       expect(JSON.stringify(result)).not.toContain("private diagnostic");
     }
     for (const body of [{ jobs: [] }, { jobs: [], meta: { total: 900 } }, { error: "retry", jobs: [], meta: { total: 0 } },
-      { jobs: [], meta: { total: 0, hasMore: true } }, []]) {
+      { jobs: [], meta: { total: 0, hasMore: true } }, { jobs: [], meta: { total: 0 }, complete: false },
+      { jobs: [], meta: { total: 0, partial: true } }, { jobs: [], meta: { total: 0, truncated: true } },
+      { jobs: [], meta: { total: 0, nextCursor: "private-token" } }, []]) {
       await control.armFault({ path, status: 200, body });
       const result = await discoverJobs({ ...example, previous }, server);
       expect(result).toMatchObject({ complete: false, removed: [] });
       expect(result.errors).toHaveLength(1);
+      expect(JSON.stringify(result)).not.toContain("private-token");
     }
     expect(await control.state()).toEqual({ reads: 0 });
   });

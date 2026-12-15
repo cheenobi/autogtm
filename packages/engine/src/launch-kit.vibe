@@ -33,7 +33,7 @@ const questions = {
   },
   fundraise: {
     hypothesis: "Would a fund with a documented thesis match consider the proposed round?",
-    investigate: "Use research on a supplied fund page, then investor-map. Check geography, stage, check size and portfolio conflicts. Verify an introduction separately.",
+    investigate: "Use investor-scout to find fund pages or start with supplied pages. Review them before research, then use investor-map. Check geography, stage, check size and portfolio conflicts. Verify an introduction separately.",
   },
 };
 

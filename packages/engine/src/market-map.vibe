@@ -7,6 +7,7 @@ import { canonical, day, excluded, excludesEmployer, isSuppressed, links } from 
 import type { Workspace } from "./engine.vibe";
 import { fingerprint, requireThat } from "./ledger.vibe";
 import { id, label, type Contact, type Tables } from "./records.vibe";
+import { publicUrl } from "./research.vibe";
 import { crmSelection } from "./targets.vibe";
 
 const phrase = label.check(S.isBetweenLength(2, 120), S.isPattern(/^[\p{L}\p{N}][\p{L}\p{N} .,'’&()+#-]*$/u));
@@ -130,7 +131,7 @@ function observed(row: Observation, now: number, window: number, simulated: bool
   const accepted = marketEvidence(simulated, row.origin === "page", row.origin === "document", reliable, current);
   const status = accepted ? "current" : !reliable ? "unavailable" : !current ? "stale" : "unverified";
   const observedAt = new Date(row.at).toISOString();
-  const source = { url: row.url, observedAt, observedOn: observedAt.slice(0, 10), origin: row.origin ?? "unknown", capture: fingerprint(row) };
+  const source = { url: publicPage(row.url)?.href ?? "", observedAt, observedOn: observedAt.slice(0, 10), origin: row.origin ?? "unknown", capture: fingerprint(row) };
   return { row, source, status, expiresAt: accepted ? new Date(row.at + window).toISOString() : null };
 }
 
@@ -155,7 +156,7 @@ function assess(target: Company, filter: Query, pages: Page[], owners: Map<strin
     }
     for (const excerpt of row.facts) {
       if (/^(?:Canonical URL declared|Robots directives|Declared JSON-LD types)/u.test(excerpt)) continue;
-      const publishable = visible(excerpt);
+      const publishable = !!source.url && visible(excerpt);
       const lines = excerpt.split(/[.!?;]\s+/u).map(sentence => " " + fold(sentence) + " ");
       for (const { kind, value } of phrases) {
         for (const negative of lines.flatMap(line => mentions(line, value))) {
@@ -171,6 +172,7 @@ function assess(target: Company, filter: Query, pages: Page[], owners: Map<strin
         }
       }
     }
+    if (!source.url) return { ...source, status, expiresAt };
     for (const [channel, raw] of Object.entries(row.profiles)) {
       const url = profile(channel, raw, target);
       if (!url || isSuppressed(tables, { [channel]: url })) continue;
@@ -203,7 +205,7 @@ function assess(target: Company, filter: Query, pages: Page[], owners: Map<strin
     matchedMarkets: markets, matchedTerms: terms, exclusions: exclusions.map(exclusionLabel),
     gaps: [...concerns, ...missing], profiles: decision === "shortlist" ? [...profiles.values()] : [],
     apolloSearch: decision === "shortlist" ? {
-      q_organization_domains_list: [target.domain], person_titles: [...filter.titles], page: 1, per_page: 10,
+      q_organization_domains_list: [employerHost(target.domain)], person_titles: [...filter.titles], page: 1, per_page: 10,
     } : null,
   };
 }
@@ -218,15 +220,17 @@ function build(workspace: Workspace, productId: string, input: unknown, preferre
   const owners = new Map<string, Set<string>>();
   let observations = 0;
   const { simulated, pages: reads, unverified } = currentResearch(tables);
-  const hosts = new Set(reads.map(row => publicPage(row.url)?.hostname));
-  const pending = unverified.filter(row => !hosts.has(publicPage(row.url)?.hostname));
+  // spec/engine/index.md, "Resume a reviewed market shortlist without making requests"
+  const evidenceHost = (row: Observation) => (preferred ? publicUrl(row.url) : publicPage(row.url))?.hostname;
+  const hosts = new Set(reads.map(evidenceHost));
+  const pending = unverified.filter(row => !hosts.has(evidenceHost(row)));
   for (const row of [...reads, ...pending]) {
-    const group = groups.get(publicPage(row.url)?.hostname ?? "");
+    const group = groups.get(evidenceHost(row) ?? "");
     if (!group) continue;
     requireThat(++observations <= 100, "Narrow the company set to at most 100 first-party observations");
     const page = observed(row, now, filter.maxAgeDays * day, simulated);
     group.pages.push(page);
-    if (page.status !== "current") continue;
+    if (page.status !== "current" || !page.source.url) continue;
     for (const [channel, raw] of Object.entries(row.profiles)) {
       const url = profile(channel, raw, group.target);
       if (!url) continue;

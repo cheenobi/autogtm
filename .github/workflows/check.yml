@@ -84,7 +84,7 @@ jobs:
 
   check:
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 60
     env:
       VIBESTACK_QA_TIMEOUT_MS: "1200000"
     steps:
@@ -161,6 +161,8 @@ jobs:
             for task in test:browser test:deploy; do pnpm run --if-present "$task"; done
           fi
       - run: pnpm exec vibestack qa run --summary
+        env:
+          VITEST_MAX_WORKERS: "1"
       - if: >-
           success() && steps.spec-cache.outputs.cache-primary-key != '' && steps.spec-cache.outputs.cache-hit != 'true' &&
           (github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)))

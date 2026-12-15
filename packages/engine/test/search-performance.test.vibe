@@ -1,7 +1,11 @@
 // spec/engine/index.md, "Story: Research markets"
 module t {
+  import { execFile } from "node:child_process";
   import { createHash } from "node:crypto";
-  import { mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+  import { createRequire } from "node:module";
+  import { fileURLToPath, pathToFileURL } from "node:url";
+  import { promisify } from "node:util";
+  import { mkdtempSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
   import { tmpdir } from "node:os";
   import { join } from "node:path";
   import { Schema as S } from "effect";
@@ -84,6 +88,82 @@ module t {
         expect(reopened.store.verify()).toEqual(saved);
       } finally { reopened.close(); }
     });
+
+    // spec/engine/index.md, "Review owned Search Console page exports"
+    // spec/engine/index.md, "Audit the product page and compare supplied revisions"
+    // spec/engine/index.md, "Compare observed answers and search results under the same conditions"
+    test("follows a measured click loss through an offline page audit to a separate answer observation in the CLI", async () => {
+      const { w, db, before, after } = setup();
+      const cli = fileURLToPath(new URL("../src/main.vibe", baseUrl));
+      const loader = pathToFileURL(createRequire(baseUrl).resolve("vibelang/register")).href;
+      async function invoke(command: string, input: unknown, ...flags: string[]) {
+        const path = db + ".input.json";
+        writeFileSync(path, JSON.stringify(input), { mode: 0o600 });
+        const { stdout } = await promisify(execFile)(process.execPath,
+          ["--import", loader, cli, "--db", db, command, productId, "@" + path, ...flags]);
+        return S.decodeUnknownSync(S.JsonObject)(JSON.parse(stdout));
+      }
+
+      async function importPages(request: typeof before) {
+        const review = await invoke("search-performance", request);
+        expect(review).toMatchObject({ op: "preview", canCommit: true });
+        const saved = await invoke("search-performance", { ...request, preview: review.preview, reviewer });
+        expect(saved).toMatchObject({ op: "import" });
+        return S.decodeUnknownSync(S.String)(saved.receipt);
+      }
+
+      const previous = await importPages(before), current = await importPages(after);
+      const imported = w.store.verify();
+      const comparison = await invoke("search-performance", { op: "compare", previous, current });
+      const [focus] = S.decodeUnknownSync(S.Array(S.Struct({ url: S.String, priority: S.String, changes: S.JsonObject })))(comparison.priorities);
+      expect(focus).toMatchObject({ url: site + "pilot", priority: "review-clicks", changes: { clicks: -24 } });
+      const { html, previousHtml } = S.decodeUnknownSync(S.Struct({ html: S.String, previousHtml: S.String }))(JSON.parse(example("discovery.json")));
+      const url = focus.url, topic = "market walk";
+      const diagnosis = await invoke("discovery", { url, html, previousHtml, topics: [topic] });
+      expect(diagnosis).toMatchObject({ origin: "document", comparison: { resolved: expect.arrayContaining(["noindex", "citation"]) },
+        signals: { matches: [{ main: true, answer: true }] }, unverified: expect.arrayContaining(["ranking", "AI citations"]) });
+      expect(w.store.verify()).toEqual(imported);
+
+      const queryId = "venue-pilot", query = "Which market walks can a venue host on visitors' phones?";
+      const plan = { id: queryId, url, topic, query, surface: "answer", engine: "chatgpt", language: "en-US", location: "Brooklyn, NY" };
+      const existing = db + ".previous.json";
+      writeFileSync(existing, "owner copy", { mode: 0o600 });
+      await expect(invoke("visibility", { op: "plan", queries: [plan] }, "--out", existing)).rejects.toMatchObject({ code: 1 });
+      expect(readFileSync(existing, "utf8")).toBe("owner copy");
+      expect(w.store.verify()).toEqual(imported);
+      expect(await invoke("visibility", { op: "plan", queries: [plan] })).toMatchObject({ inserted: 1 });
+      const handoff = await invoke("visibility", { op: "handoff", queryIds: [queryId] });
+      expect(handoff).toMatchObject({ requests: [{ queryId, message: { role: "user", content: query } }] });
+      expect(JSON.stringify(handoff)).not.toContain("field-notes.example");
+
+      const sourceUrl = "https://answers.example/tours";
+      const first = { queryId, sourceUrl, observedAt: "2026-11-14T10:00:00Z", status: "answer", answer: "Ask a local guide.", citations: [] };
+      const blocked = { queryId, sourceUrl, observedAt: "2026-11-15T10:00:00Z", status: "unavailable", reason: "Location uncertain" };
+      const latest = { ...first, observedAt: "2026-11-16T10:00:00Z", answer: "Field Notes offers a pilot.", citations: [url + "?utm_source=answer#visit"] };
+      const capture = (...observations: object[]) => invoke("visibility", { op: "capture", productId, observations });
+      const planned = w.store.verify();
+      const batch = { op: "capture", productId, observations: [first, blocked, latest] };
+      await expect(invoke("visibility", batch, "--out", db + ".txt")).rejects.toMatchObject({ code: 1 });
+      await expect(invoke("visibility", batch, "--out", existing)).rejects.toMatchObject({ code: 1 });
+      expect(readFileSync(existing, "utf8")).toBe("owner copy");
+      expect(w.store.verify()).toEqual(planned);
+      expect(await capture(first, blocked, latest)).toMatchObject({ inserted: 3 });
+      const saved = w.store.verify();
+      await expect(capture({ ...first, observedAt: "2026-11-17T10:00:00Z" }, { ...latest, citations: [] }))
+        .rejects.toMatchObject({ code: 1, stderr: expect.stringContaining("Conflicting observation") });
+      const out = db + ".report.json";
+      const confirmation = await invoke("visibility", { op: "report" }, "--out", out);
+      expect(confirmation).toHaveProperty("output");
+      expect(JSON.stringify(confirmation)).not.toContain(latest.answer);
+      expect(statSync(out).mode & 0o077).toBe(0);
+      const report: unknown = JSON.parse(readFileSync(out, "utf8"));
+      expect(report).toMatchObject({ summary: { observed: 1, mentions: 1, targetLinks: 1 },
+        queries: [{ url, trend: null, latest: { evidence: latest, metrics: { targetLinked: true, rank: null } },
+          previous: { metrics: null }, page: { status: "unmeasured" } }],
+        history: [{ evidence: latest }, { evidence: blocked }, { evidence: first }] });
+      expect(w.store.verify()).toEqual(saved);
+      expect(w.tables(productId).actions.list()).toEqual([]);
+    }, 120_000);
 
     test("rejects duplicate imports and stale corrections while preserving the original evidence and current period", () => {
       const { w, before, after, preview, commit, report } = setup();

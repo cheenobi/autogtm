@@ -25,7 +25,7 @@ module impl {
   import { amount, brief, clock, collections, defaults, id, label, limits, researchUrl, target, text, product as productRecord, type Tables } from "./records.vibe";
   import { attribute, measure, observePerformance, snapshot } from "./report.vibe";
   import { researchReview } from "./research-review.vibe";
-  import { inspectHtml, inspectPages, publicUrl, withResearchBrowser, type PageEvidence, type ResearchBrowser } from "./research.vibe";
+  import { inspectSources, publicUrl, withResearchBrowser, type InspectedPage, type ResearchBrowser } from "./research.vibe";
   import { planLaunch } from "./strategy.vibe";
   import { advance, forgetQualifications, listOpportunities, qualify, stageSource } from "./opportunities.vibe";
 
@@ -145,8 +145,8 @@ module impl {
       requireThat(("urls" in input ? input.urls : [input.url]).every(validResearchUrl),
         "Expected public HTTPS research URLs");
       const origin = "urls" in input ? "page" : "document";
-      const observations = "urls" in input ? await inspectPages(input.urls, this.researchBrowser, permitted, () => this.now())
-        : [await inspectHtml(input.url, input.html, this.researchBrowser)];
+      const observations = await inspectSources("urls" in input ? input.urls.map(url => ({ url, permitted, now: () => this.now() })) : [input],
+        this.researchBrowser);
       return this.store.transaction(() => {
         const current = observations.every(row => [row.url, ...(row.redirectedFrom ?? [])]
           .every(url => unchanged(this.researchKey(url, origin))));
@@ -159,7 +159,8 @@ module impl {
       return fingerprint(!this.simulated && origin === "document" ? ["document", url] : url);
     }
 
-    private observe(tables: Tables, row: PageEvidence, origin: "page" | "document") {
+    // spec/engine/index.md, "Evidence requires a source and at least one observed fact"
+    private observe(tables: Tables, { matchedHeading, ...row }: InspectedPage, origin: "page" | "document") {
       const at = row.at ?? this.now();
       const usable = hasEvidence(row.url, row.facts.length, !!row.error);
       const archive = (key: string) => {
@@ -176,7 +177,7 @@ module impl {
       const entry = { ...row, at, usable, origin };
       const capture = tables.captures.find(fingerprint(entry)) ? { ...entry, captureId: randomUUID() } : entry;
       const digest = fingerprint(capture);
-      tables.captures.put(digest, capture, at, "evidence capture");
+      tables.captures.put(digest, matchedHeading ? { ...capture, matchedHeading } : capture, at, "evidence capture");
       for (const url of retired) {
         tables.research.put(fingerprint(url), {
           url, requestedUrl: row.requestedUrl ?? url, finalUrl: row.url, supersededBy: digest, origin, at, usable: false,

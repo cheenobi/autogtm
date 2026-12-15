@@ -83,16 +83,78 @@ module t {
         input: { op: "scan", workplaces: ["remote"], roles: ["Engineer"], boards: [greenhouse,
           { provider: "lever", board: "example", region: "eu" }, { provider: "ashby", board: "example" }] } });
       expect(approved.next.input).not.toHaveProperty("intent");
+      expect(approved.next.input.discovery).toMatchObject({ goalIndex: 0 });
+      expect(approved.next.input.discovery).not.toHaveProperty("audienceId");
       expect(w.store.verify()).toEqual(audit);
       const watched = await view(approved.next.input, seeker);
       expect(watched.summary).toMatchObject({ boards: 3, current: 3 });
       const opening = watched.employers[0].sources[0].openings[0];
+      expect(opening.select).not.toHaveProperty("campaign");
       const proposal = await jobWatch(w, seeker, opening.select);
       expect(proposal).toMatchObject({ op: "select", review: { ready: false }, opportunity: { details: { motion: "job" } } });
       expect(w.tables(seeker).opportunities.list()).toEqual([]);
       expect(w.tables(seeker).contacts.list()).toEqual([]);
       expect(w.tables(seeker).actions.list()).toEqual([]);
     });
+
+    // spec/engine/index.md, "Start a market run with reviewed browser results"
+    // spec/engine/index.md, "Test several audience hypotheses for the same product"
+    it("keeps a recruiting goal and its audience across scans without disclosing the brief or accepting a changed handoff", async () => {
+      const control = createEmulatorControlClient(server.origin);
+      const productId = "placement";
+      const goals = ["Review agency mandates", "Assess hiring requirements"];
+      const audiences = ["teams", "studios"].map(id => ({
+        id, campaign: "pilot-" + id, audience: id, hypothesis: "Compare agency mandates", channels: ["research"], successMetric: "outcome",
+      }));
+      w.create({ brief: { ...product("recruit").brief, id: productId, goals, audiences } });
+      const handoff = (goal: string, audienceId = "studios", id = scan.id) => {
+        const start = { op: "discover", id, productId, goal, audienceId, titles: initial.roles };
+        const packet = marketSources(w, productId, start);
+        if (packet.op !== "discover") throw new Error("Missing browser request");
+        expect(JSON.stringify(packet.browser)).not.toMatch(/agency mandates|hiring requirements|pilot-|placement|studios/iu);
+        const results = [{ name: greenhouse.employer, url: "https://job-boards.greenhouse.io/example" }];
+        const preview = marketSources(w, productId, { ...packet.next.input, results });
+        if (preview.op !== "preview") throw new Error("Missing board preview");
+        const reviewed = marketSources(w, productId, { ...preview.next.input, reviewer: "agency-reviewer" });
+        if (reviewed.op !== "boards") throw new Error("Missing reviewed selection");
+        return reviewed.next.input;
+      };
+      const audit = w.store.verify();
+      const reads = await control.state();
+      const selected = handoff(goals[1]);
+      const otherGoal = handoff(goals[0]);
+      const otherAudience = handoff(goals[1], "teams");
+      expect(selected.discovery).toMatchObject({ goalIndex: 1, audienceId: "studios", campaign: "pilot-studios" });
+      expect(selected.discovery.digest).not.toBe(otherGoal.discovery.digest);
+      expect(JSON.stringify(selected)).not.toMatch(/hiring requirements|agency-reviewer/iu);
+      await expect(view({ ...selected, discovery: { ...selected.discovery, goalIndex: 0 } }, productId)).rejects.toThrow(/selection/);
+      await expect(view({ ...selected, roles: ["Writer"] }, productId)).rejects.toThrow(/selection/);
+      await expect(view({ ...selected, id: "another" }, productId)).rejects.toThrow(/selection/);
+      expect(await control.state()).toEqual(reads);
+      expect(w.store.verify()).toEqual(audit);
+      const first = await view(selected, productId);
+      expect(first.discovery).toEqual(selected.discovery);
+      const baseline = await control.state();
+      expect(handoff(goals[1])).toEqual(selected);
+      expect(() => handoff(goals[0])).toThrow(/new watch ID/);
+      for (const changed of [otherGoal, otherAudience]) await expect(view(changed, productId)).rejects.toThrow(/new watch ID/);
+      expect(await control.state()).toEqual(baseline);
+      w.close();
+      w = new Workspace(join(dir, "simulation.sqlite"));
+      expect((await view(request, productId)).discovery).toEqual(selected.discovery);
+      const next = await view(scan, productId);
+      const { select } = next.employers[0].sources[0].openings[0];
+      expect(select.campaign).toBe("pilot-studios");
+      await expect(jobWatch(w, productId, { ...select, campaign: "pilot-teams" })).rejects.toThrow(/campaign/);
+      expect(await jobWatch(w, productId, select)).toMatchObject({ opportunity: { campaign: select.campaign }, review: { ready: false } });
+      const legacy = handoff(goals[1], "studios", "shared");
+      await view({ ...initial, id: "shared", workplaces: ["remote"] }, productId);
+      await expect(view(legacy, productId)).rejects.toThrow(/new watch ID/);
+      expect(() => handoff(goals[1], "studios", "shared")).toThrow(/new watch ID/);
+      expect(await view({ ...scan, id: "shared" }, productId)).not.toHaveProperty("discovery");
+      expect(w.tables(productId).opportunities.list()).toEqual([]);
+      expect(w.tables(productId).actions.list()).toEqual([]);
+    }, 60_000);
 
     it("keeps the same watch across restarts, groups by declared employer, and hands a single opening to qualification for review", async () => {
       const control = createEmulatorControlClient(server.origin);
@@ -142,7 +204,9 @@ module t {
       expect(await jobWatch(w, "solo", sole)).toMatchObject({ opportunity: { campaign: "pilot-teams" } });
       w.create({ brief: { ...product("recruit").brief, id: "agency", audiences } });
       await view(initial, "agency");
-      const { select } = (await view(request, "agency")).employers[0].sources[0].openings[0];
+      const shared = await view(request, "agency");
+      expect(shared).not.toHaveProperty("discovery");
+      const { select } = shared.employers[0].sources[0].openings[0];
       await expect(jobWatch(w, "agency", select)).rejects.toThrow(/campaign/);
       await expect(jobWatch(w, "agency", { ...select, campaign: "teams" })).rejects.toThrow(/campaign/);
       const choice = { ...select, campaign: "pilot-teams" };
@@ -164,6 +228,7 @@ module t {
       expect(w.store.verify()).toEqual(before);
     }, 60_000);
 
+    // spec/engine/index.md, "A board watch compares only complete readings"
     it("keeps an incomplete board on hold and records each changed fact, closure and confirmed absence only once", async () => {
       const control = createEmulatorControlClient(server.origin);
       const path = "/v1/boards/example/jobs";
@@ -198,6 +263,46 @@ module t {
       w.run("job", "advance", { milliseconds: 86_400_000 });
       expect((await view(request)).summary).toMatchObject({ held: 1, openings: 0 });
       await expect(jobWatch(w, "job", reopened.employers[0].sources[0].openings[0].select)).rejects.toThrow(/current exact/);
+    }, 60_000);
+
+    // spec/engine/index.md, "A role is removed only by a complete read of the same board"
+    // spec/engine/index.md, "A board watch compares only complete readings"
+    // spec/engine/index.md, "An excluded posting stays excluded and keeps its opening across revisions"
+    it("keeps one Ashby opening across ID formats and holds selection until an unambiguous full read", async () => {
+      const control = createEmulatorControlClient(server.origin);
+      const jobUrl = "https://jobs.ashbyhq.com/example/one";
+      const listing = { title: "Platform Engineer", jobUrl, applyUrl: jobUrl + "/application", isListed: true };
+      const explicit = { ...listing, id: "one" };
+      const hidden = { id: "one", isListed: false };
+      const plan = { ...initial, boards: [{ ...greenhouse, provider: "ashby" }] };
+      const observe = async (jobs: object[], flags: object = {}) => {
+        await control.armFault({ path: "/posting-api/job-board/example", status: 200, body: { jobs, ...flags } });
+        return view(plan, "recruit");
+      };
+      const first = (await observe([listing])).employers[0].sources[0].openings[0];
+      expect(first.id).toBe(jobUrl);
+      const selected = await jobWatch(w, "recruit", first.select);
+      if (selected.op !== "select" || !selected.opportunity) throw new Error("Expected a recruiting proposal");
+      expect(w.run("recruit", "opportunity", selected.opportunity)).toMatchObject({ review: { ready: false }, row: { stage: "research" } });
+      w.run("recruit", "advance", { milliseconds: 10 });
+      for (const held of [await observe([], { partial: true }), await observe([listing, hidden])]) {
+        expect(held).toMatchObject({ changes: [], eventCount: 1, summary: { current: 0, held: 1, openings: 0, closed: 0, removed: 0 } });
+        expect(held.employers[0].sources[0]).toMatchObject({ status: "held", lastCompleteAt: first.observedAt });
+      }
+      await expect(jobWatch(w, "recruit", first.select)).rejects.toThrow(/current exact/);
+      for (const [row, id] of [[explicit, "one"], [listing, jobUrl]] as const) {
+        const next = await observe([row], { complete: true, partial: false });
+        expect(next).toMatchObject({ changes: [], eventCount: 1, summary: { seen: 1, removed: 0, new: 0, closed: 0 } });
+        const current = next.employers[0].sources[0].openings[0];
+        expect(current).toMatchObject({ id, key: first.key, firstSeenAt: first.firstSeenAt });
+        expect(current.digest).not.toBe(first.digest);
+        expect(await jobWatch(w, "recruit", current.select)).toMatchObject({ opportunity: null, existingId: selected.opportunity.id });
+      }
+      const changed = await observe([{ ...explicit, title: "Senior Platform Engineer" }]);
+      expect(changed.changes).toMatchObject([{ key: first.key, change: "changed", changes: [{ field: "title" }, { field: "fact" }] }]);
+      expect(await observe([{ jobUrl, isListed: false }])).toMatchObject({
+        eventCount: 3, changes: [{ key: first.key, change: "closed" }], summary: { closed: 1, removed: 0, openings: 0 },
+      });
     }, 60_000);
 
     // spec/engine/index.md, "An excluded posting stays excluded and keeps its opening across revisions"

@@ -69,6 +69,15 @@ module t {
           expect(read(file)).not.toHaveProperty("draft");
         }
         expect(next.argv).toEqual(["pnpm", "gtm", "--db", db, "application", product, "@" + practice.gapInput]);
+        // spec/engine/index.md, "Start a market run with reviewed browser results"
+        const resume = (command: string, example: string) => run(["--db", db, command, product,
+          "@" + fileURLToPath(new URL("../../../examples/motions/" + example + ".json", moduleUrl))]);
+        const discovered = await resume("market-run", "board-discovery");
+        expect(JSON.parse(discovered.stdout)).toMatchObject({ op: "discover", kind: "boards",
+          browser: { fields: ["name", "url"] }, next: { productId: product, input: { op: "sources", results: [] } } });
+        const roles = await resume("role-review", "role-review");
+        expect(JSON.parse(roles.stdout)).toMatchObject({ productId: product, simulated: true,
+          suggestions: [{ watch: "engineering" }], application: null });
         const replay = await run(next.argv.slice(2));
         expect(JSON.parse(replay.stdout)).toMatchObject({
           op: "preview", acknowledged: false, opportunity: null,

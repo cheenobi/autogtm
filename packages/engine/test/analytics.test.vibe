@@ -1,9 +1,14 @@
 // spec/engine/index.md, "Story: Measure acquisition"
 module t {
+  import { execFile } from "node:child_process";
   import { randomUUID } from "node:crypto";
-  import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+  import { lstatSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
+  import { createRequire } from "node:module";
   import { tmpdir } from "node:os";
   import { join } from "node:path";
+  import { fileURLToPath, pathToFileURL } from "node:url";
+  import { promisify } from "node:util";
+  import { Schema as S } from "effect";
   import { chromium } from "playwright";
   import { expect, onTestFinished, test, vi } from "vitest";
   import { analyticsCommand, analyticsReport, startCollector } from "../src/analytics.vibe";
@@ -11,7 +16,7 @@ module t {
   import { deliver } from "../src/delivery.vibe";
   import { Workspace } from "../src/engine.vibe";
 
-  export function register() {
+  export function register(baseUrl: string) {
     const origin = "https://studio.example";
     const destination = origin + "/trial";
     const agent = "Mozilla/5.0 (Macintosh) AppleWebKit/605.1.15 Safari/605.1.15";
@@ -34,9 +39,9 @@ module t {
       dailyCap:5, warmupDay:3, risk:0, linkFree:false, suspended:false,
     };
 
-    function setup() {
+    function setup(database?: string) {
       const dir = mkdtempSync(join(tmpdir(), "autogtm-signals-"));
-      const w = new Workspace(":memory:");
+      const w = new Workspace(database ? join(dir, database) : ":memory:");
       onTestFinished(() => {
         w.close();
         rmSync(dir, { recursive:true, force:true });
@@ -131,6 +136,43 @@ module t {
       expect(documents).not.toContain(route.split("/").at(-1));
       expect(documents).not.toContain(issue.evidence);
     });
+
+    // spec/engine/index.md, "Story: Measure acquisition"
+    test("keeps an email measurement retryable after failed private output and honors revocation even when its receipt fails", async () => {
+      const { w, tables, dir } = setup("measurements.sqlite");
+      const db = join(dir, "measurements.sqlite"), path = join(dir, "request.json");
+      const out = join(dir, "measurement.json"), existing = join(dir, "existing.json"), alias = join(dir, "alias.json");
+      writeFileSync(existing, "owner copy", { mode: 0o600 });
+      symlinkSync(existing, alias);
+      const cli = fileURLToPath(new URL("../src/main.vibe", baseUrl));
+      const loader = pathToFileURL(createRequire(baseUrl).resolve("vibelang/register")).href;
+      const request = (input: object, file: string) => {
+        writeFileSync(path, JSON.stringify(input), { mode: 0o600 });
+        return promisify(execFile)(process.execPath, ["--import", loader, cli, "--db", db, "analytics", "walk", "@" + path, "--out", file]);
+      };
+      const before = w.store.verify();
+      for (const blocked of [alias, existing, join(dir, "missing", "receipt.json")]) {
+        await expect(request(email, blocked)).rejects.toMatchObject({ code: 1 });
+        expect(w.store.verify()).toEqual(before);
+        expect(tables.analyticsSources.list()).toEqual([]);
+      }
+      expect(readFileSync(existing, "utf8")).toBe("owner copy");
+      expect(lstatSync(alias).isSymbolicLink()).toBe(true);
+      const { stdout } = await request(email, out);
+      const text = readFileSync(out, "utf8");
+      const receipt = S.decodeUnknownSync(S.Struct({ id: S.String, tracking: S.Struct({ token: S.String }) }))(JSON.parse(text));
+      expect(JSON.parse(stdout)).toEqual({ output: out, bytes: Buffer.byteLength(text) });
+      expect(statSync(out).mode & 0o077).toBe(0);
+      expect(statSync(out).nlink).toBe(1);
+      expect(receipt.tracking.token).toMatch(/^[a-zA-Z0-9_-]{43}$/u);
+      expect(tables.analyticsSources.list()).toMatchObject([{ id: receipt.id, actionId: "invite", revoked: false }]);
+      expect(JSON.stringify(tables.analyticsSources.list())).not.toContain(receipt.tracking.token);
+      await expect(request({ operation: "revoke", id: receipt.id }, out))
+        .rejects.toMatchObject({ code: 1, stderr: expect.stringContaining("Measurement revoked") });
+      expect(tables.analyticsSources.get(receipt.id).revoked).toBe(true);
+      expect(readFileSync(out, "utf8")).toBe(text);
+      expect(readdirSync(dir).filter(name => name.startsWith(".private-"))).toEqual([]);
+    }, 90_000);
 
     test("a remounted tag measures each page for the first consented campaign only", { timeout:30_000 }, async () => {
       const { analytics, serve, report } = setup();
@@ -329,4 +371,4 @@ module t {
   }
 }
 import { register } from t;
-register();
+register(import.meta.url);

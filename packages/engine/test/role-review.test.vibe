@@ -12,6 +12,7 @@ module t {
   import { day } from "../src/contacts.vibe";
   import { Workspace } from "../src/engine.vibe";
   import { jobWatch } from "../src/job-watch.vibe";
+  import { marketSources } from "../src/market-run.vibe";
   import { brief } from "../src/records.vibe";
   import { roleReview } from "../src/role-review.vibe";
 
@@ -52,6 +53,7 @@ module t {
   });
 
   // spec/engine/index.md, "Story: Qualify a deal"
+  // spec/engine/index.md, "A role review matches preferences only on a current board and a certain quote"
   it("quotes the saved description, waits for a choice and passes only its identifiers to application", async () => {
     const control = createEmulatorControlClient(server.origin);
     for (const item of rehearsal.attest) w.run(product, "attest", item);
@@ -89,6 +91,41 @@ module t {
     expect(w.tables(product).opportunities.list()).toEqual([]);
     expect(w.tables(product).contacts.list()).toEqual([]);
     expect(w.tables(product).actions.list()).toEqual([]);
+  }, 60_000);
+
+  // spec/engine/index.md, "Start a market run with reviewed browser results"
+  // spec/engine/index.md, "Test several audience hypotheses for the same product"
+  // spec/engine/index.md, "A role review matches preferences only on a current board and a certain quote"
+  it("carries a reviewed audience into a private application without sharing the search goal or assuming permission", async () => {
+    const productId = "writing-search";
+    const audiences = ["teams", "studios"].map(id => ({
+      id, campaign: "pilot-" + id, audience: id, hypothesis: "Review writing roles", channels: ["research"], successMetric: "outcome",
+    }));
+    w.create({ brief: { ...rehearsal.create.brief, id: productId, audiences } });
+    for (const item of rehearsal.attest) w.run(productId, "attest", item);
+    const packet = marketSources(w, productId, { op: "discover", productId, id: "engineering", titles: ["Engineer"], audienceId: "teams" });
+    if (packet.op !== "discover") throw new Error("Missing browser request");
+    const results = [{ name: board.employer, url: "https://job-boards.greenhouse.io/example" }];
+    const review = marketSources(w, productId, { ...packet.next.input, results });
+    if (review.op !== "preview") throw new Error("Missing board selection");
+    const accepted = marketSources(w, productId, { ...review.next.input, reviewer: "research-reviewer" });
+    if (accepted.op !== "boards") throw new Error("Missing watch input");
+    await jobWatch(w, productId, accepted.next.input);
+    const before = w.store.verify();
+    const [opening] = (await roleReview(w, productId, query)).suggestions;
+    const picked = await roleReview(w, productId, { ...query, choose: opening.digest });
+    const campaign = "pilot-teams";
+    expect(picked.application).toEqual({ watch: "engineering", posting, campaign });
+    expect(JSON.stringify(picked)).not.toMatch(/goalIndex|discovery|research-reviewer|Prepare a portfolio review/u);
+    const { applicant, matrix } = file(rehearsal.application);
+    const input = { ...picked.application, applicant, matrix };
+    const draft = await application(w, productId, input);
+    expect(draft).toMatchObject({ op: "preview", acknowledged: false, packet: { campaign }, opportunity: { campaign } });
+    expect(draft.packet.draft.letter).not.toContain(campaign);
+    await expect(application(w, productId, { watch: "engineering", posting, applicant, matrix })).rejects.toThrow(/campaign/);
+    await expect(application(w, productId, { ...input, campaign: "pilot-studios" })).rejects.toThrow(/campaign/);
+    expect(w.store.verify()).toEqual(before);
+    expect(w.tables(productId).actions.list()).toEqual([]);
   }, 60_000);
 
   // spec/engine/index.md, "An excluded posting stays excluded and keeps its opening across revisions"

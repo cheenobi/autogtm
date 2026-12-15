@@ -140,7 +140,8 @@ export async function application(w: Workspace, productId: string, value: unknow
   requireThat(openings.length === 1, "Choose one exact open posting from the latest complete watch scan");
   const { board, job } = openings[0];
   // spec/engine/index.md, "Story: Plan a launch"
-  const selected = await jobWatch(w, productId, { ...job.select, ...(input.campaign ? { campaign: input.campaign } : {}) });
+  const { op, key, digest } = job.select;
+  const selected = await jobWatch(w, productId, { op, id: input.watch, key, digest, ...(input.campaign ? { campaign: input.campaign } : {}) });
   requireThat(selected.op === "select", "Verify the current job selection");
 
   const finish = () => {

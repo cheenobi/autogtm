@@ -81,6 +81,7 @@ function sources(reports: Report[], authority: ReturnType<typeof watchAuthority>
   })));
 }
 
+// spec/engine/index.md, "A role review matches preferences only on a current board and a certain quote"
 function review(reports: Report[], input: Request, authority: ReturnType<typeof watchAuthority>) {
   const rows = sources(reports, authority);
   const owners = new Map<string, string>();
@@ -106,11 +107,13 @@ function review(reports: Report[], input: Request, authority: ReturnType<typeof 
   const choice = choices.at(0);
   const selected = roleReviewChoice(choices.length, !!choice?.described);
   requireThat(!input.choose || selected, "Choose one current digest with a public description from this review");
+  // spec/engine/index.md, "Test several audience hypotheses for the same product"
+  const campaign = choice && reports.find(report => report.id === choice.watch)?.discovery?.campaign;
   return {
     boards: rows.map(row => row.source),
     suggestions: openings.filter(item => item.result === "suggestion"),
     needsReview: openings.filter(item => item.result === "review"),
-    application: selected && choice ? { watch: choice.watch, posting: choice.posting } : null,
+    application: selected && choice ? { watch: choice.watch, posting: choice.posting, ...(campaign ? { campaign } : {}) } : null,
     guidance: "Check the employer label and full posting. A mention proves neither a requirement nor eligibility. Set choose to one digest, then supply your evidence in application.",
   };
 }

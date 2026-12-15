@@ -26,9 +26,12 @@ const fund = S.Struct({
   name: term, domain: S.String.check(S.isMaxLength(253), S.isPattern(/^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/iu)),
   urls: S.Array(label).check(S.isBetweenLength(1, 4)), mandate: opt(mandate), contactId: opt(id),
 });
-const request = S.Struct({
+export const fundScope = S.Struct({
   briefRevision: amount, goal: label, maxAgeDays: opt(S.Int.check(S.isBetween({ minimum: 1, maximum: 90 }))),
   round: S.Struct({ targetUsd: usd, checkUsd: usd, stage: term, sectors: terms, geographies: terms }),
+});
+const request = S.Struct({
+  ...fundScope.fields,
   funds: S.Array(fund).check(S.isBetweenLength(1, 20)),
 });
 type Fund = typeof fund.Type;
@@ -50,28 +53,39 @@ function publicHost(raw: string) {
   return url.hostname;
 }
 
-function selection(input: unknown, product: ReturnType<Tables["products"]["get"]>) {
-  const parsed = S.decodeUnknownOption(request, { onExcessProperty: "error" })(input);
-  requireThat(parsed._tag === "Some", "Specify the reviewed revision, goal, USD round and 1–20 funds with 1–4 first-party URLs each");
+function validateTerms(groups: (readonly string[])[]) {
+  requireThat(groups.every(group => distinct(group) && group.every(item => /\p{L}/u.test(item) && !sensitive.test(fold(item)) &&
+    !links(item).length && !/^(?:any|all|unknown|everyone|none|not|no|never|excluding)\b/u.test(fold(item)))),
+  "Use distinct, precise business terms without private details");
+}
+
+// spec/engine/index.md, "Review public fund pages before proposing investor research"
+export function validateRound(scope: typeof fundScope.Type, product: ReturnType<Tables["products"]["get"]>) {
   const { brief, version, revision } = product;
-  const { briefRevision, goal, round, funds, maxAgeDays = 30 } = parsed.value;
+  const { briefRevision, goal, round } = scope;
   requireThat(brief.motion === "fundraise" && briefRevision === (revision ?? 0) && version === revisionHash(planLaunch(brief), revision),
     "Review the current fundraise brief and plan");
   requireThat(brief.goals.includes(goal) && [round.sectors, round.geographies].some(items => items.every(item => brief.markets.includes(item))),
     "Select a brief goal and brief markets for the sectors or geographies");
   requireThat(round.checkUsd <= round.targetUsd, "The intended check cannot exceed the target");
+  validateTerms([round.sectors, round.geographies, [round.stage]]);
+}
+
+function selection(input: unknown, product: ReturnType<Tables["products"]["get"]>) {
+  const parsed = S.decodeUnknownOption(request, { onExcessProperty: "error" })(input);
+  requireThat(parsed._tag === "Some", "Specify the reviewed revision, goal, USD round and 1–20 funds with 1–4 first-party URLs each");
+  validateRound(parsed.value, product);
+  const { goal, round, funds, maxAgeDays = 30 } = parsed.value;
   const selected = funds.map(item => ({ ...item, domain: item.domain.toLowerCase() }));
   requireThat(distinct(selected.map(item => item.name)) && distinct(selected.map(item => item.domain.replace(/^www\./u, ""))),
     "Use distinct funds and hosts");
-  const groups: (readonly string[])[] = [round.sectors, round.geographies, [round.stage]];
+  const groups: (readonly string[])[] = [];
   for (const { name, domain, urls, mandate: m } of selected) {
     requireThat(new Set(urls).size === urls.length && urls.every(url => publicHost(url) === domain), "Use distinct public HTTPS URLs on the exact fund host");
     requireThat(!m?.minCheckUsd || !m.maxCheckUsd || m.minCheckUsd <= m.maxCheckUsd, "Use an ordered USD check range");
     groups.push([name], m?.sectors ?? [], m?.geographies ?? [], m?.stages ?? []);
   }
-  requireThat(groups.every(group => distinct(group) && group.every(item => /\p{L}/u.test(item) && !sensitive.test(fold(item)) &&
-    !links(item).length && !/^(?:any|all|unknown|everyone|none|not|no|never|excluding)\b/u.test(fold(item)))),
-  "Use distinct, precise business terms without private details");
+  validateTerms(groups);
   return { round, funds: selected, maxAgeDays, goal };
 }
 
@@ -100,7 +114,11 @@ function introduction(tables: Tables, productId: string, target: Fund, now: numb
   const row = tables.contacts.find(contactId);
   if (!row || row.role !== "investor" || fold(row.company) !== fold(name) ||
     !row.sources.some(url => publicHost(url) === domain) ||
-    Object.values(row.profiles).some(value => /.+@/u.test(value) && value.split("@").at(-1)?.toLowerCase() !== domain)) return "unmatched";
+    Object.entries(row.profiles).some(([channel, value]) => {
+      if (!/.+@/u.test(value)) return false;
+      const mailbox = value.split("@").at(-1)?.toLowerCase();
+      return mailbox !== domain && (channel !== "email" || "www." + mailbox !== domain);
+    })) return "unmatched";
   const restricted = row.minor || row.banned || isSuppressed(tables, row.profiles) || excluded(tables, productId, row) ||
     [...row.sources, ...Object.values(row.profiles)].some(value => /(^|[./])craigslist\.(org|com)(?:[/:]|$)/iu.test(value));
   const documented = row.basis === "intro" && !!row.introduction;
@@ -186,7 +204,9 @@ function build(w: Workspace, productId: string, input: unknown) {
       const selectedPage = urls.includes(row.url);
       const location = selectedPage ? row.url : "another page on the same host";
       const visible = (fact: string) => fact !== row.title && fact !== row.summary && fact.length < 400;
-      const identity = selectedPage && row.facts.find(fact => visible(fact) && fold(fact) === fold(name));
+      // spec/engine/index.md, "A fund is shortlisted only on a full, current mandate fit"
+      const identity = selectedPage && row.facts.find(fact => fold(fact) === fold(name) &&
+        (visible(fact) || tables.captures.visibleHeading(row) === fact));
       if (selectedPage && !identity) gaps.add("Verify the exact fund name on " + location + ".");
       const cite = (fact: string) => ({ source: row.url, observedOn: new Date(row.at).toISOString().slice(0, 10), fact });
       if (identity) citations.identity ??= cite(identity);

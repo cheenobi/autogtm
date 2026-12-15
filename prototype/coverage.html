@@ -188,7 +188,7 @@ section { scroll-margin-top: 1rem }
 svg.tile-icon { width: 2rem; height: 2rem; padding: .375rem; border-radius: var(--radius); background: var(--accent); color: var(--primary) }
 
 table { width: 100%; border-collapse: separate; border-spacing: 0; font-size: .875rem; text-align: left }
-th, td { border-top: 1px solid var(--border); padding: .75rem .6rem; overflow-wrap: break-word }
+th, td { border-top: 1px solid var(--border); padding: .75rem .6rem; overflow-wrap: anywhere }
 th { background: var(--background); color: var(--muted-foreground); font-size: .75rem; font-weight: 600 }
 .panel > table tr > :first-child { padding-left: var(--gutter) }
 .panel > table tr > :last-child { padding-right: var(--gutter) }
@@ -200,7 +200,7 @@ td[data-label]::before { content: attr(data-label); display: none; margin-bottom
 .measure { display: flex; align-items: center; gap: .8rem }
 .measure .bar { width: clamp(3rem, 8cqi, 6rem); background: var(--accent) }
 .measure b { min-width: 3ch }
-@container (max-width: 44rem) {
+@container (max-width: 60rem) {
   .panel table:has(td[data-label]), .panel table:has(td[data-label]) > tbody { display: block }
   .panel table:has(td[data-label]) > thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%) }
   .panel table:has(td[data-label]) > tbody > tr { display: grid; grid-template-columns: repeat(auto-fill, minmax(5.25rem, 1fr)); gap: .6rem .75rem; padding-block: .9rem; border-top: 1px solid var(--border) }

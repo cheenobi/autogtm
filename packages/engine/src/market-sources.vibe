@@ -8,7 +8,7 @@ import { excluded } from "./contacts.vibe";
 import type { Workspace } from "./engine.vibe";
 import { record, type selection, type Source } from "./job-history.vibe";
 import { publicJobLink, safeJobText } from "./job-privacy.vibe";
-import { watchPlan } from "./job-watch.vibe";
+import { watchDiscovery, watchPlan } from "./job-watch.vibe";
 import { fingerprint, requireThat } from "./ledger.vibe";
 import { criteria } from "./market-map.vibe";
 import { id, label } from "./records.vibe";
@@ -114,6 +114,7 @@ function board(item: Result, context: Search): Source {
 }
 
 // spec/engine/index.md, "Story: Find open roles"
+// spec/engine/index.md, "Test several audience hypotheses for the same product"
 function watch(w: Workspace, data: typeof sources.Type, context: Search) {
   const { id: key, productId, titles, matchTerms } = data;
   const place = context.market.toLowerCase().replace(/[- ]/gu, "");
@@ -121,11 +122,14 @@ function watch(w: Workspace, data: typeof sources.Type, context: Search) {
     ? { workplaces: [place] } : { locations: [context.market] };
   const boards = data.results.map(item => board(item, context));
   const plan = watchPlan({ boards, roles: titles, ...location, ...(matchTerms ? { skills: matchTerms } : {}) });
+  const goalIndex = context.product.brief.goals.indexOf(context.filter.query.goal);
+  const discovery = watchDiscovery(w, productId, key, plan, goalIndex, data.audienceId);
   const prior = w.store.collection(productId, "job-watch", record).find(key);
-  requireThat(!prior || (prior.brief === fingerprint(context.product.brief) && fingerprint(prior.selection) === fingerprint(plan)),
+  requireThat(!prior || (prior.brief === fingerprint(context.product.brief) && fingerprint(prior.selection) === fingerprint(plan) &&
+    prior.discovery?.digest === discovery.digest),
     "Choose a new watch ID for a different selection");
   return { command: "job-watch", productId, realPublicReads: !w.simulated,
-    input: { op: "scan" as const, id: key, ...plan, ...(w.simulated ? {} : { intent: "public-read" as const }) } };
+    input: { op: "scan" as const, id: key, ...plan, discovery, ...(w.simulated ? {} : { intent: "public-read" as const }) } };
 }
 
 export function browserSources(w: Workspace, productId: string, value: unknown) {
