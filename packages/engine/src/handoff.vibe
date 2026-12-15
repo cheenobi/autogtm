@@ -24,7 +24,7 @@ module impl {
   import { reserved } from "./spending.vibe";
 
   const reviewUrl = "https://handoff.invalid/review";
-  const templateHash = "12ad720f4e9aa1875942607a3eb2fface0b57d0e9baa61af6556a1bf11b245e2";
+  const templateHash = "17f6962d446610e784f529cae75e882493f83428167e7af265d92461ec3f6a57";
   const request = S.Struct({ id, fingerprint:id });
   const client = promisify(execFile);
   const mail = "https://mail.google.com/mail/#drafts";

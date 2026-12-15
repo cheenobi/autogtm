@@ -295,7 +295,7 @@ module t {
       const first = view("unknown");
       expect(first.channel("youtube")?.latestVideo).toEqual({ views: null, likes: 7, comments: 0, shares: null, observed: w.now() });
       expect(first.html).toContain('<strong><span class="quiet" role="img" aria-label="Video views not reported" title="Video views not reported">—</span></strong>');
-      expect(first.html).toContain('data-label="Impressions">4,876</td>');
+      expect(first.html).toMatch(/data-label="Impressions"><div class="measure"><svg class="bar" aria-hidden="true"[^>]*>[^<]*<rect[^>]*\/><\/svg><b>4,876<\/b><\/div><\/td>/u);
       expect(first.html).toMatch(/<td data-label="Views"><strong><span class="quiet" role="img" aria-label="Video views not reported"/u);
       post("youtube", "encore");
       const earlier = w.now();

@@ -285,7 +285,7 @@ function funnel(row: NonNullable<Dashboard["analytics"]>["campaigns"][number]): 
 
 export function renderDashboard(snapshot: Dashboard, home = ""): string {
   const { channels, videos, pipeline, tasks, accounts, actions, progress } = snapshot;
-  const peak = (key: "sent" | "replies" | "clicks" | "conversions") => channels.reduce((max, row) => Math.max(row[key] ?? 0, max), 0);
+  const peak = (key: "sent" | "replies" | "impressions" | "clicks" | "conversions") => channels.reduce((max, row) => Math.max(row[key] ?? 0, max), 0);
   const agents = tasks.some(row => row.agent);
   return `<!doctype html>
 <html lang="en">
@@ -314,7 +314,7 @@ ${panel("analytics", "Analytics", ["Campaign", "Tracked recipients", "Estimated 
     head: hint("Open estimates exclude recognized automated and proxy loads. Only recorded outcomes count toward audience goals") })}
 ${panel("channels", "Channels", ["Channel", "Confirmed", "Responders", "Impressions", "Engagement", "Clicks", "Conversions", "Measured spend"],
     channels.map(row => [channelLabel(row.channel), measure(row.sent, peak("sent"), "Confirmed"), measure(row.replies, peak("replies"), "Responders"),
-      noted(row.impressions, "Impressions"), engagement(row.channel, [row.likes, row.comments, row.shares]),
+      measure(row.impressions, peak("impressions"), "Impressions"), engagement(row.channel, [row.likes, row.comments, row.shares]),
       measure(row.clicks, peak("clicks"), "Clicks"), measure(row.conversions, peak("conversions"), "Conversions", "ok"),
       spend(row.measuredSpendCents, row.budgetExposureCents)]),
     { empty: "No channels selected." })}

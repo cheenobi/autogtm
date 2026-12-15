@@ -105,7 +105,7 @@ svg.tile-icon { width: 2rem; height: 2rem; padding: .375rem; border-radius: var(
 `,
       table: `
 table { width: 100%; border-collapse: separate; border-spacing: 0; font-size: .875rem; text-align: left }
-th, td { border-top: 1px solid var(--border); padding: .75rem .6rem; overflow-wrap: anywhere }
+th, td { border-top: 1px solid var(--border); padding: .75rem .6rem; overflow-wrap: break-word }
 th { background: var(--background); color: var(--muted-foreground); font-size: .75rem; font-weight: 600 }
 .scroll { overflow-x: auto; overscroll-behavior-x: contain }
 .scroll > table tr > :first-child { padding-left: var(--gutter) }
@@ -483,7 +483,7 @@ ${bps === null ? "" : `<circle cx="54" cy="54" r="49" stroke="currentColor" tran
     rows: readonly (readonly string[])[], { empty = "", head = "", lead = "" } = {}) {
     const heading = `<h2 id="${key}-title">${icon(symbol)}${title}</h2>`;
     const compact = !rows.length && empty && !lead;
-    const body = rows.length ? `<div class="scroll"><table aria-label="${title}">
+    const body = rows.length ? `<div class="scroll" tabindex="0" role="region" aria-label="${title}"><table aria-label="${title}">
 <thead><tr>${columns.map(name => `<th scope="col">${name}</th>`).join("")}</tr></thead>
 <tbody>${rows.map(row => `<tr>${row.map((cell, i) =>
       `<td${i && columns.length > 4 ? ` data-label="${columns[i]}"` : ""}>${cell}</td>`).join("")}</tr>`).join("\n")}</tbody>
