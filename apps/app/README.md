@@ -5,7 +5,7 @@ was open. Its requirements are [`spec/app/index.md`](../../spec/app/index.md).
 
 | Piece | Does | Checked by |
 |---|---|---|
-| `spec/app/index.md` | the view: the overview or one product, opened and returned from | `model`, `always`, `sometimes`, `replay`, `proof` |
+| `spec/app/index.md` | the view: the overview or one of a product's pages, opened and returned from | `model`, `always`, `sometimes`, `replay`, `proof` |
 | `workspace.ts` | bundles the demo workspace pages `gtm demo` writes, the same overview and product pages as `prototype/`, as `virtual:workspace` | `test:browser`, `test:deploy` |
 | `src/browse.vibe` | the view kept in localStorage, moved by each workspace link followed | `types`, `traces`, `tests` |
 | `src/page.ts` | the page a view shows, and the event a link is | `test:browser` |

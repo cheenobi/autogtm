@@ -1,4 +1,4 @@
-// spec/app/index.md, "The app shows the overview or one product's dashboard"
+// spec/app/index.md, "The app shows the overview or one of a product's pages"
 import { always } from "@antithesishq/bombadil";
 import { extract } from "@antithesishq/bombadil/browser";
 export * from "@antithesishq/bombadil/browser/defaults";

@@ -1,5 +1,5 @@
 // spec/engine/index.md, "Story: Measure acquisition"
-import { asOfMark, badge, bar, channelName as networkName, count, counter, dot, duration, escape as escapeHtml, finance, held, hint, icon, label, missing, mode, tip, nav,
+import { asOfMark, badge, bar, channelName as networkName, count, counter, dot, duration, escape as escapeHtml, finance, frame, held, hint, icon, jump, label, missing, mode, tip,
   masthead, panel as table, percent, plural, prototype, ring, spend, split, state, toTop, when, withheld, type Frame, type Icon } from "./html-kit.vibe";
 
 type Measures = {
@@ -277,27 +277,12 @@ function funnel(row: NonNullable<Dashboard["analytics"]>["campaigns"][number]): 
     step(row.pageViews, "Page views"), step(row.ctaClicks, "CTA clicks"), step(row.conversionSignals, "Conversion signals", count(row.conversionSignals), "ok")];
 }
 
-export function renderDashboard(snapshot: Dashboard, frame: Frame = {}): string {
+export function renderDashboard(snapshot: Dashboard, nav: Frame = {}): string {
   const { channels, videos, pipeline, tasks, accounts, actions, progress } = snapshot;
   const peak = (key: "sent" | "replies" | "impressions" | "clicks" | "conversions") => channels.reduce((max, row) => Math.max(row[key] ?? 0, max), 0);
   const agents = tasks.some(row => row.agent);
-  return `<!doctype html>
-<html lang="en">
-<head>
-<meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'none'; style-src ${page.policy}; base-uri 'none'; form-action 'none'">
-<meta name="referrer" content="no-referrer">
-<meta name="format-detection" content="telephone=no,email=no,address=no">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<title>${escapeHtml(snapshot.product)} · AutoGTM</title>
-${page.styles}
-</head>
-<body id="top">
-<header><div class="wrap">
-${masthead(frame)}
-${nav("Dashboard sections", Object.entries(panels).map(([key, [symbol]]) => ["#" + key, label(key), symbol] as const))}
-</div></header>
-<main aria-label="Campaign dashboard" data-story='spec/engine/index.md, "Story: Measure acquisition"' data-quint="responseBps" class="wrap">
+  return frame(page, snapshot.product, masthead(nav) + jump("Dashboard sections", Object.entries(panels).map(([key, [symbol]]) => ["#" + key, label(key), symbol] as const)),
+    `<main aria-label="Campaign dashboard" data-story='spec/engine/index.md, "Story: Measure acquisition"' data-quint="responseBps" class="wrap">
 ${overview(snapshot)}
 ${panel("audiences", "Audiences", ["Audience", "Campaign", "Funnel", "Measured spend", "Goal"],
     (snapshot.audiences ?? []).map(row => [`<b title="${escape(row.hypothesis)}">${escape(row.audience)}</b>`, escape(row.campaign), reach(row),
@@ -330,8 +315,5 @@ ${panel("actions", "Actions", ["Action", "Campaign", "Channel", "Phase", "Route 
       state(mask(row.phase), "action"), route(row.execution)]),
     { empty: "No campaign actions yet." })}
 </main>
-${toTop()}
-</body>
-</html>
-`;
+${toTop()}`);
 }

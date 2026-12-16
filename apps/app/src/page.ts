@@ -1,4 +1,4 @@
-// spec/app/index.md, "The app shows the overview or one product's dashboard"
+// spec/app/index.md, "The app shows the overview or one of a product's pages"
 import type { ManagedRuntime } from "effect";
 import workspace, { type Page } from "virtual:workspace";
 import { Machine } from "../gen/app.effect.vibe";

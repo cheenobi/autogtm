@@ -9,7 +9,7 @@ if (process.argv.length !== 2) throw new Error("Usage: pnpm prototypes");
 for (const name of Object.keys(prototypes)) {
   const path = new URL("../prototype/" + name + ".html", import.meta.url);
   const before = readFileSync(path, "utf8");
-  if (!/<style>[\s\S]*?<\/style>\s*<style>/u.test(before)) throw new Error("prototype/" + name + ".html needs a shared <style> followed by its own <style>");
+  if (!/<style>[\s\S]*?<\/style>/u.test(before)) throw new Error("prototype/" + name + ".html needs a shared <style>");
   let html = inlineModel(before.replace(/<style>[\s\S]*?<\/style>/u, () => "<style>" + sharedStyle(name) + "</style>")
     .replace(/^const glyphs = .*;$/mu, () => "const glyphs = " + JSON.stringify(paths) + ";"));
   const hashes = [...html.matchAll(/<style>([\s\S]*?)<\/style>/gu)].map(match => styleHash(match[1])).join(" ");

@@ -6,9 +6,9 @@ research, buyers and drafts pages and Paper Trail's roles page.
 
 ## Story: Browse the workspace
 
-> As an operator, I want to open any product's dashboard from the workspace overview and return to it.
+> As an operator, I want to open any product's pages from the workspace overview and return to it.
 
-### The app shows the overview or one product's dashboard
+### The app shows the overview or one of a product's pages
 
 It opens on the overview, and a reload shows the page it showed last, or the overview if that page is gone.
 A product with several pages links them as tabs on each of its pages; `open` names the page, and a product's

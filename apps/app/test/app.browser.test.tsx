@@ -81,7 +81,7 @@ it("Open a product from the overview, reload, then return home", async () => {
   await expect.element(status).toHaveAttribute("data-quint", "home");
 });
 
-// spec/app/index.md, "The app shows the overview or one product's dashboard"
+// spec/app/index.md, "The app shows the overview or one of a product's pages"
 it("Move between a product's pages from its tabs, then open another product's only page", async () => {
   await open();
   await follow('.queue a[href="field-notes.html"]');
@@ -116,7 +116,7 @@ it("Move between a product's pages from its tabs, then open another product's on
   expect(document.querySelector('nav[aria-label="Product pages"]')).toBeNull();
 });
 
-// spec/app/index.md, "The app shows the overview or one product's dashboard"
+// spec/app/index.md, "The app shows the overview or one of a product's pages"
 it("A product the workspace no longer has returns to the overview", async () => {
   localStorage.setItem("view", JSON.stringify({ open: "gone" }));
   await open();

@@ -3,7 +3,7 @@
 import { Schema as S } from "effect";
 import { portfolioPriority, portfolioSelection } from "../gen/engine.ts";
 import { agenda, type Group } from "./agenda.vibe";
-import { asOfMark, badge, bar, bind, brand, count, counter, dot, escape, held, icon, label, missing, mode, money, tip, nonzero, percent, plural, prototype,
+import { asOfMark, badge, bar, bind, brand, count, counter, dot, escape, frame, held, icon, label, missing, mode, money, tip, nonzero, percent, plural, prototype,
   split, stat, toTop, withheld, type Icon } from "./html-kit.vibe";
 import type { Workspace } from "./engine.vibe";
 import { motionName } from "./growth-report.vibe";
@@ -132,20 +132,7 @@ export function renderPortfolio({ rows, counts, asOf, simulated, selection }: Po
   const paused = rows.filter(row => row.paused && !row.locked).length;
   const active = counts.products - frozen - paused;
   const status = [`${count(active)} active`, `${count(paused)} paused`, `${count(frozen)} frozen`];
-  return `<!doctype html>
-<html lang="en">
-<head>
-<meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'none'; style-src ${page.policy}; base-uri 'none'; form-action 'none'">
-<meta name="referrer" content="no-referrer">
-<meta name="format-detection" content="telephone=no,email=no,address=no">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Workspace overview · AutoGTM</title>
-${page.styles}
-</head>
-<body id="top">
-<header><div class="wrap">${brand()}</div></header>
-<main aria-label="Workspace overview" class="wrap" ${bind("Work the operator agenda", "portfolioPriority")}>
+  return frame(page, "Workspace overview", brand(), `<main aria-label="Workspace overview" class="wrap" ${bind("Work the operator agenda", "portfolioPriority")}>
 <div class="top"><h1>Workspace overview</h1>${mode(simulated)}${
   selection === "selected" ? badge("filter", "Selected products") : ""
 }${asOfMark(asOf)}</div>
@@ -160,10 +147,7 @@ ${stat("receipts", "Receipts", counts.receipts, counts.receipts ? "warn" : "", s
 <ul class="queue" aria-label="Review queue">${rows.map(row => queued(row, pages.get(row.product))).join("\n")}</ul>
 </section>
 </main>
-${toTop()}
-</body>
-</html>
-`;
+${toTop()}`);
 }
 
 const page = prototype("portfolio");

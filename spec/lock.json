@@ -6,9 +6,9 @@
         "39e66155e51f"
       ],
       "## Story: Browse the workspace": [
-        "1212e4714b6f"
+        "93bb1922c706"
       ],
-      "Story: Browse the workspace / The app shows the overview or one product's dashboard": [
+      "Story: Browse the workspace / The app shows the overview or one of a product's pages": [
         "3854e22d60f2",
         "be7542aa41fc",
         "01cbf21198be"
@@ -16,32 +16,32 @@
       "Story: Browse the workspace / A product opens only when it is named and not already shown": [
         "e3b0c44298fc",
         "a983f6e80e6c",
-        "13a7666fdc1c"
+        "b7b83a639876"
       ],
       "Story: Browse the workspace / The overview returns only from a product": [
         "e3b0c44298fc",
         "789f910d0c8f",
-        "451390f6a60b"
+        "e2e92dda8e62"
       ],
       "Story: Browse the workspace / Every step shows another page": [
         "e3b0c44298fc",
         "791486c05d59",
-        "451390f6a60b"
+        "e2e92dda8e62"
       ],
       "Story: Browse the workspace / Every step announces the page it shows, once": [
         "e3b0c44298fc",
         "78a2c9eaa590",
-        "451390f6a60b"
+        "e2e92dda8e62"
       ],
       "Story: Browse the workspace / Opening shows the product given": [
         "e3b0c44298fc",
         "a761f1f0e7d3",
-        "451390f6a60b"
+        "e2e92dda8e62"
       ],
       "Story: Browse the workspace / The app can show a product": [
         "e3b0c44298fc",
         "e07201e71089",
-        "451390f6a60b"
+        "e2e92dda8e62"
       ]
     },
     "spec/engine/index.md": {

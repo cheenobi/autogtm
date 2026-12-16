@@ -541,14 +541,23 @@ module t {
             expect(await page.locator("script, [style], iframe, img, form, button").count()).toBe(0);
             expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
             expect(await page.locator(".overview").evaluate(node => getComputedStyle(node).display)).toBe("grid");
+            const sections = page.getByRole("navigation", { name: "Dashboard sections" });
+            const menu = page.getByTitle("Dashboard sections", { exact: true });
+            expect(await sections.getByRole("link", { name: "Audiences", exact: true }).isVisible()).toBe(false);
+            if (width === 1440) {
+              const middle = (box: { y: number; height: number } | null) => Math.round((box?.y ?? -1) + (box?.height ?? 0) / 2);
+              const row = middle(await page.locator("header .brand").boundingBox());
+              expect(middle(await menu.boundingBox())).toBe(row);
+              if (prototype) expect(middle(await page.getByRole("navigation", { name: "Product pages" }).boundingBox())).toBe(row);
+            }
+            await menu.click();
             for (const [name, content] of [
               ["Audiences", prototype ? "Independent markets" : "Verified pilot"], ["Analytics", prototype ? "spring-pilot" : "22 · 22%"],
               ["Channels", "Meta Ads"], ["Video", prototype ? "Market walk tour" : "Studio tour"], ["Pipeline", prototype ? "Confirm pilot scope" : "Review milestone"],
               ["Tasks", "Check ad placements"], ["Accounts", "paid-social"], ["Actions", "Uncertain"],
             ]) {
               await page.evaluate(() => window.scrollTo({ top: 0, behavior: "instant" }));
-              const destination = page.getByRole("navigation", { name: "Dashboard sections" })
-                .getByRole("link", { name, exact: true });
+              const destination = sections.getByRole("link", { name, exact: true });
               expect(await destination.isVisible()).toBe(true);
               await destination.click();
               await page.waitForURL(url + "#" + name.toLowerCase());
