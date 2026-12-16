@@ -94,7 +94,6 @@ ${term("checkpoints", "Saved checkpoints", count(saved))}</dl>
 <section class="panel focus${tone ? " " + tone : ""}" aria-labelledby="focus-title" ${bind("Measure acquisition", "growthFocus")}>
 <h2>${badge(symbol, reason, "mark")}<span id="focus-title">Next review</span></h2>
 <p>${escape(focus.summary)}</p>
-${focus.command ? `<p class="command">${badge("api", "Replace PRODUCT with this product's id", "info")}<code>${escape(focus.command)}</code></p>` : ""}
 </section>
 </div>
 ${tables(rows)}

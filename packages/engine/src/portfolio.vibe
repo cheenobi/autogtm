@@ -98,7 +98,7 @@ const used = (measured: number | null, exposure: number) => measured !== null &&
 // spec/engine/index.md, "Story: Coordinate parallel agents"
 // spec/engine/index.md, "Story: Qualify a deal"
 // spec/engine/index.md, "Story: Attribute replies and honor opt-outs"
-// spec/engine/index.md, "Story: Measure acquisition"
+// spec/engine/index.md, "Story: Buy and reconcile paid placements"
 function queued(row: Row) {
   const state = held(row.locked, row.paused, bind("Freeze and isolate products", "operational"));
   const [tone, symbol] = row.next ? groups[row.next.group] : ["ok", "ready"] as const;
@@ -114,7 +114,7 @@ ${badge(symbol, name, "check" + (tone ? " " + tone : ""), guidance)}
 ${lane("Outreach", "email", bind("Attribute replies and honor opt-outs", "humanReply"), [counter("recipients", o.delivered, "recipients"),
     counter("replies", o.replies, "responders"), counter("positive", o.positive, "positive replies", "ok"),
     counter("ambiguous", o.ambiguousReplies, "ambiguous replies", "warn"), rate(o.measuredResponseBps, o.ambiguousReplies, o.delivered)])}
-${lane("Spend & revenue", "finance", bind("Measure acquisition", "capCharge"), [cash("spend", f.measuredSpendCents, "Measured spend"),
+${lane("Spend & revenue", "finance", bind("Buy and reconcile paid placements", "capCharge"), [cash("spend", f.measuredSpendCents, "Measured spend"),
     used(f.measuredSpendCents, f.budgetExposureCents), cash("budget", f.budgetExposureCents, "Budget exposure"),
     cash("revenue", f.revenueCents, "Revenue", "ok"), cash("committed", f.committedCents, "Committed"), cash("funded", f.fundedCents, "Funded", "ok")])}</div></li>`;
 }

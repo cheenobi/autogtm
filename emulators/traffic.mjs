@@ -31,11 +31,11 @@ import { publishSocial, reelExample, socialExamples, startSocialEmulator } from 
 if (!import.meta.main || process.argv.length > 3 || ![undefined, "--write", "--examples"].includes(process.argv[2])) {
   throw new Error("Usage: pnpm qa:contracts [--write]");
 }
-const reference = new URL("./.shared/emulators/gtm/fixtures/traffic.json", import.meta.url);
+const reference = new URL("./traffic.json", import.meta.url);
 const application = new URL("./app-traffic.json", import.meta.url);
 const owned = row => row.service === "assistant" || row.service === "analytics";
 const sample = name => JSON.parse(readFileSync(new URL("../examples/launch/" + name + ".json", import.meta.url), "utf8"));
-const extension = new URL("./.shared/emulators/gtm/fixtures/traffic-failures.json", import.meta.url);
+const extension = new URL("./traffic-failures.json", import.meta.url);
 const probes = [];
 const records = [];
 const examples = [];

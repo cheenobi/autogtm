@@ -158,6 +158,7 @@ module t {
     });
 
     // spec/engine/index.md, "Story: Measure acquisition"
+    // spec/engine/index.md, "Story: Buy and reconcile paid placements"
     test("separates held funds, commitments and receipts, including an empty campaign and measured zeroes", () => {
       const html = renderDashboard(campaign);
       for (const value of ["$173.41", "$23.09", "$5.61", "$8,750.00", "$3,419.23", "2h 20m", "74.25%"]) {
@@ -308,7 +309,7 @@ module t {
       expect(current.html).not.toMatch(/Private caption|Private cut|Private delivery|Private measurement/u);
     });
 
-    // spec/engine/index.md, "Story: Measure acquisition"
+    // spec/engine/index.md, "Story: Buy and reconcile paid placements"
     // spec/engine/index.md, "Story: Freeze and isolate products"
     test("keeps active and pending reservations in exposure and requires every confirmed cost for measured spend", () => {
       const { w, run, claim, settle, view } = rehearsal();
@@ -555,7 +556,7 @@ module t {
             expect(await growth.getByText("Replies in review", { exact: true }).isVisible()).toBe(true);
             expect(await growth.getByText("Positive", { exact: true }).isVisible()).toBe(true);
             const finance = main.getByRole("region", { name: "Spend and revenue", exact: true }).and(
-              page.locator(`[data-story='spec/engine/index.md, "Story: Measure acquisition"'][data-quint="capCharge"]`));
+              page.locator(`[data-story='spec/engine/index.md, "Story: Buy and reconcile paid placements"'][data-quint="capCharge"]`));
             for (const label of ["Measured spend", "Budget exposure", prototype ? "$842.50" : "$173.41",
               prototype ? "$1,020.00" : "$223.09", prototype ? "$120.00" : "$23.09"]) {
               expect(await finance.getByText(label, { exact: true }).isVisible()).toBe(true);

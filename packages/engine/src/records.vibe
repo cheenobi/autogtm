@@ -183,8 +183,8 @@ export const videoMetrics = S.Struct({
 const opportunity = S.Struct({id, motion:id, campaign:opt(id), contactId:opt(id), revision:opt(amount), provenance:opt(S.Json), milestone:opt(S.Json), ready:flag, details:S.Json, stage:id, updated:amount, cents:amount, evidence:text});
 export type Opportunity = typeof opportunity.Type;
 
-// spec/engine/index.md, "Story: Measure acquisition"
-// spec/engine/index.md, "Story: Rehearse a channel in the browser"
+// spec/engine/index.md, "Story: Buy and reconcile paid placements"
+// spec/engine/index.md, "Story: Rehearse the plan offline"
 function placementActions(store: Ledger, scope: string) {
   const rows = store.collection(scope, "action", action);
   const promotion = "independently verified social receipt";

@@ -47,7 +47,7 @@ module t {
     return { w, run, step, date, view, qualify, milestone };
   }
 
-  // spec/engine/index.md, "Story: Qualify companies and introductions"
+  // spec/engine/index.md, "Separate interest from commitments and realized revenue"
   test("counts observed paths once, keeps skips empty and measures entry across later reviews and a loss", () => {
     const { w, run, step, date, view } = setup();
     const from = date();

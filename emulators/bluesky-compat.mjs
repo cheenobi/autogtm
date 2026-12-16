@@ -1,10 +1,11 @@
 // spec/engine/index.md, "Story: Publish social posts"
 // spec/engine/index.md, "A publication recovers only on an exact provider readback"
 import "./shared.mjs";
-import { startBlueskyReplay } from "./.shared/emulators/gtm/api/bluesky-replay.ts";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { publicJSON, checkDecoder, checkEmulator } from "./public-status.mjs";
+
+const { startBlueskyReplay } = await import("../packages/engine/test/provider-http.vibe");
 
 const accountId = "did:plc:z72i7hdynmk6r22z27h6tvur";
 const receipt = "at://" + accountId + "/app.bsky.feed.post/3n4nsllwo622v";
@@ -31,7 +32,7 @@ function measure(data, observedAt) {
 }
 
 function replay() {
-  const raw = readFileSync(new URL("./.shared/emulators/gtm/fixtures/bluesky-receipt.json", import.meta.url), "utf8");
+  const raw = readFileSync(new URL("../resources/social/bluesky-receipt.json", import.meta.url), "utf8");
   const saved = JSON.parse(raw);
   const sample = measure(saved.projection, saved.observedAt);
   assert.equal(raw, JSON.stringify(sample) + "\n");

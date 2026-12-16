@@ -4,7 +4,7 @@ module t {
   import { expect, it } from "vitest";
   import {
     startInstagramCursorProbe, startInstagramReplyProbe, startYoutubeReplyProbe,
-  } from "../../../emulators/.shared/emulators/gtm/fixtures/provider-http.ts";
+  } from "./provider-http.vibe";
   import { communityReplyFingerprint, pullCommunity, replyCommunity, type CommunityPost } from "../src/community.vibe";
   import { socialExamples } from "../src/social-input.vibe";
 

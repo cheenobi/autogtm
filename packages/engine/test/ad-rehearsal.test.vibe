@@ -1,4 +1,4 @@
-// spec/engine/index.md, "Story: Measure acquisition"
+// spec/engine/index.md, "Story: Buy and reconcile paid placements"
 // spec/engine/index.md, "Story: Review an action before release"
 // spec/engine/index.md, "Story: Coordinate parallel agents"
 module t {
@@ -104,7 +104,7 @@ module t {
         row, review, select, receipt, authority, attest };
     }
 
-    // spec/engine/index.md, "Story: Rehearse a channel in the browser"
+    // spec/engine/index.md, "Story: Rehearse the plan offline"
     test("a CLI ad rehearsal keeps estimates out of booked spend and accepts reviewed reports through final coverage", async () => {
       const { command, w, run, approve, select, receipt, advance, row, review, query, report, ends, tables } = setup();
       approve();
@@ -199,7 +199,7 @@ module t {
       expect(w.store.verify()).toEqual(expired);
     });
 
-    // spec/engine/index.md, "Story: Rehearse a channel in the browser"
+    // spec/engine/index.md, "Story: Rehearse the plan offline"
     test("only an audited legacy browser outcome can be read as an estimate, never a manually copied receipt", () => {
       for (const browser of [true, false]) {
         const { w, run, select, receipt, tables, approve, advance, reserveNow, query, review, row } = setup();

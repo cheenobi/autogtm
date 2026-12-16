@@ -1,0 +1,156 @@
+// spec/engine/index.md, "Story: Rehearse the plan offline"
+module impl {
+  import { escapeHtml as html } from "vibestack/emulate";
+  import { icon as mark, tip, type LabIcon } from "../../../emulators/.shared/emulators/gtm/web/lab-icons.ts";
+  import { bind, createLabPages, form, hidden, labStyles, link } from "../../../emulators/.shared/emulators/gtm/web/lab-pages.ts";
+  import { labCharge } from "../gen/engine.ts";
+  import { icon, missing, money, prototype, type Icon } from "./html-kit.vibe";
+  import { actions, goalFor, labStory, landings, launchCopy, launchSites, ownBindings, sites, type Site } from "./lab-catalog.vibe";
+  import { pinAlt } from "./lab-channels.vibe";
+  import type { Entry } from "./lab-services.vibe";
+  import { requireThat } from "./ledger.vibe";
+
+  const template = prototype("lab").html;
+  const labStyle = "<style>" + labStyles.replaceAll("var(--quiet,", "var(--muted-foreground,").replaceAll("var(--bad-wash,", "var(--destructive-wash,") + "</style>";
+
+  function documentPage(title: string, content: string) {
+    return template.replace("<title>Campaign lab", () => "<title>" + html(title) + " · Campaign lab")
+      .replace(/<section class="lab">[\s\S]*?<\/main>/, () => content + "</main>");
+  }
+
+  const icons: Record<string, Icon> = {
+    Launch: "bolt", Ads: "ads", Social: "chat", Mail: "mail", Publishing: "doc", Groups: "users", Research: "search", Creative: "video", Records: "rows",
+  };
+  const sectionIcon = (section: string) => icon(icons[section] ?? "rows");
+
+  export function directory() {
+    const groups = new Map<string, string[]>();
+    for (const site of [...launchSites.values(), ...sites.values()]) {
+      const cards = groups.get(site.section) ?? [];
+      cards.push(`<a class="card" href="/${site.id}/${site.home}" title="${html(site.title)}" ${bind("labAccess")}>${sectionIcon(site.section)}<strong>${html(site.label)}</strong></a>`);
+      groups.set(site.section, cards);
+    }
+    return documentPage("Sites", `<h1 class="sr-only">Choose a test workspace</h1><div class="row">
+      <a class="pill" href="/coverage" aria-label="Launch coverage" title="Launch coverage" data-story="${html(labStory)}">${icon("chart", 16)}</a></div>
+      ${[...groups].map(([name, cards]) => `<section id="${name}"><h2>${sectionIcon(name)}${name}</h2><div class="grid">${cards.join("")}</div></section>`).join("")}`);
+  }
+
+  export const noticePage = (title: string, text: string, site?: Site, alert = true) => documentPage(title, `<section class="lab narrow sheet access refused">
+      <h1${alert ? ' role="alert"' : ""}>${mark("alert")}${html(text)}</h1><div class="row">${backLink(site)}</div></section>`);
+
+  const backLink = (site?: Site) => site
+    ? `<a class="pill" href="/${site.id}/${site.home}" ${bind("participate")}>${mark("home")}Return to workspace</a>` : link("/", "All sites", "participate");
+
+  export const charged = (row: Entry) => labCharge(row.packet.amountCents ?? 0, row.result.state === "confirmed", row.refunded);
+  export const paid = (site: Pick<Site, "id">, kind: string) => kind === "ad" || kind === "walk" || (site.id === "newswire" && kind === "submit");
+  export const billing = (site: Pick<Site, "id" | "section">) => site.section === "Ads" || site.id === "newswire" || site.id === "field-notes";
+
+  function outcomes({ result: { outcome }, refunded }: Entry) {
+    if (!outcome) return "";
+    const top = Math.max(1, ...outcome.audiences.map(row => row.successes));
+    const scores = outcome.audiences.map(row => `<span class="stat${row.successes ? " ok" : ""}" title="${html(row.id)}: ${row.successes}">
+      ${icon(row.successes ? "ready" : "waiting", 16, "icon")}${html(row.id)}<meter aria-label="${html(row.id)}" min="0" max="${top}" value="${row.successes}">${row.successes}</meter></span>`);
+    return `<section aria-label="Simulated outcomes"><h3>${html(outcome.campaign)}</h3>
+      ${scores.length ? `<p class="row" role="group" aria-label="Confirmed fixture outcomes">${scores.join("")}</p>` : missing("No audience success metric", "measurement")}
+      <output class="stat" aria-label="Net test revenue" title="Net test revenue">${icon("revenue", 16, "icon")}${money(refunded ? 0 : outcome.revenueCents)}</output></section>`;
+  }
+
+  export const { accessPage, workspacePage, feedPage, composePage, reviewPage, resultPage, inboxPage, composeLink } =
+    createLabPages<Entry>({ documentPage, actions, charged, paid, pinAlt, billing, outcome: outcomes });
+
+  function alphaPage(site: Site, query: URLSearchParams) {
+    const sections = landings.get(site.id)?.sections;
+    requireThat(sections, "Missing Alpha page");
+    const selected = query.get("screen");
+    requireThat(!query.size || (query.size === 1 && sections.some(row => row.options.some(option => option.value === selected))), "Unknown screen");
+    const header = `<nav id="navigation" aria-label="Main">${["Alpha home", "Alpha OS", "Integrations", "Security", "Hardware", "Make it yours"]
+      .map((name, index) => link("#" + sections[index].id, name, "selectItem")).join("")}${composeLink(site, "enterprise", "", "Contact us")}</nav>`;
+    const body = sections.map(row => {
+      const tag = row.id === "alpha" ? "h1" : "h2";
+      const selection = row.options.find(option => option.value === selected) ?? row.options.find(option => option.pressed);
+      const controls = row.options.map(option =>
+        `<button name="screen" value="${html(option.value)}" data-${option.key}="${html(option.value)}" aria-pressed="${option === selection}" ${bind("labCommit")}>${html(option.label)}</button>`);
+      const extra = row.id === "alpha" ? link("#alpha-os", "Enterprise Edition", "selectItem") + composeLink(site, "contributors", "", "Open Source") + composeLink(site, "enthusiasts") :
+        row.id === "project" ? composeLink(site, "enterprise", "", "Discuss your project") :
+        row.id === "hardware" ? composeLink(site, "enterprise", "", "Discuss this design") : "";
+      const choices = selection ? `<form class="switch row" action="/alpha-phone/home#${row.id}">${controls.join("")}</form>` : "";
+      requireThat(!row.heading.replace(/<br>|<\/?em>/g, "").includes("<"), "Invalid heading");
+      return `<section id="${html(row.id)}" class="${html(row.classes)}">
+        <${tag}>${row.heading}</${tag}><p>${html(row.text)}</p>${choices}<div class="row">${extra}</div></section>`;
+    });
+    return `<div class="alpha-page">${header}<div id="stage">${body.join("")}</div></div>`;
+  }
+
+  const agents = new Map(["ChatGPT", "Claude", "Grok", "Gemini", "Perplexity", "Cursor", "OpenClaw", "Hermes", "iMessage"]
+    .map(name => [name.toLowerCase(), name]));
+  const iconLink = (path: string, text: string, name: LabIcon, current = false) =>
+    `<a class="icon-btn" href="${html(path)}"${current ? ' aria-current="page"' : ""}${tip(text)} ${bind("search")}>${mark(name)}</a>`;
+  export function landingPage(site: Site, query: URLSearchParams) {
+    const page = landings.get(site.id);
+    requireThat(page && (site.id === "alpha-phone" || !query.size), "Unknown launch page");
+    const root = "/" + site.id + "/";
+    const nav = `<div class="lab"><nav aria-label="Workspace">${iconLink(root + site.home, "Home", "home", true)}${iconLink(root + "activity", "Activity", "list")}
+      ${site.id === "field-notes" ? iconLink(root + "billing", "Billing", "card") : iconLink(root + "reference", "Open page reference", "eye")}
+      ${form(site, "access/expire", "Sign out", "labAccess")}</nav></div>`;
+    const story = bind("labCommit");
+    const content = site.id === "alpha-phone" ? alphaPage(site, query) : site.id === "the-network" ?
+      `<div class="network-page">${page.content?.replaceAll("<a ", "<a " + story + " ")}</div>` :
+      `<article class="walk-page"><h1>Hear the market</h1>
+        <p>A self-guided audio walk through local markets.</p>
+        <div class="row">${composeLink(site, "pilot", "", "Book a venue pilot")}${composeLink(site, "walk", "", "Try a paid walk")}</div></article>`;
+    return documentPage(site.label, nav + content).replace(/<title>[^<]*<\/title>/, () =>
+      `<title>${html(page.title)}</title>\n${page.head.join("\n")}`);
+  }
+
+  export function launchCompose(site: Site, route: string) {
+    const agent = site.id === "the-network" && route.startsWith("participate/") ? agents.get(route.slice(12)) : undefined;
+    if (agent) {
+      return `<article><h2>Requested invitation · ${html(agent)}</h2>
+        <div class="row">${site.operations.map(operation => composeLink(site, operation)).join("")}</div></article>`;
+    }
+    const kind = site.operations.find(name => "compose/" + name === route);
+    requireThat(kind, "Unknown launch action");
+    const goal = goalFor(site.id, kind);
+    const fields = goal === "enterprise" ?
+      `<section id="contact" aria-labelledby="project-title"><h2 id="project-title">Discuss your project.</h2>
+      <label>Company<input name="company" disabled value="Demo"></label>
+      <label>Work email<input type="email" name="email" disabled value="guest@team.example"></label>
+      <label>What do you want to build?<textarea disabled name="job">A deployment pilot for a fictional field team.</textarea></label>
+      <label>Project focus<select disabled name="focus"><option>Alpha OS and integrations</option></select></label>
+      <label>Fleet size (optional)<input disabled name="count" value="10"></label></section>` :
+      site.id === "the-network" ?
+      `<fieldset><legend>Request</legend>
+      <label><input type="checkbox" name="adult" value="yes" required ${bind("labCommit")}>Adult in NYC, eligible to participate</label>
+      <label><input type="checkbox" name="requested" value="yes" required ${bind("labCommit")}>Current request for this invitation</label></fieldset>` :
+      "";
+    return `<article><h2>${actions[kind]}</h2><p>${html(launchCopy[goal])}</p>
+      ${form(site, "review/" + kind, "Review fixture", "labCommit", hidden("goal", goal) + fields)}</article>`;
+  }
+
+  export function labPrototype(document: string) {
+    const site = sites.get("meta-ads");
+    requireThat(site, "Missing Meta Ads workspace");
+    const packet: Entry["packet"] = { id: "example", productId: "lab", accountId: site.id, channel: site.id, kind: "ad", scenario: "silent",
+      target: "Brooklyn · Adult workshop audience", body: "The workshop starts at 10 on Saturday.", amountCents: 500 };
+    const entry: Entry = { packet, refunded: false, result: { state: "confirmed", text: "Test ad delivered to a synthetic audience",
+      receipt: "sim-meta-ads-example", spend: { spentCents: 500, clicks: 6, impressions: 434 } } };
+    const heading = "<h1>" + html(site.label) + "</h1>";
+    const main = (page: string) => page.slice(page.indexOf(">", page.indexOf("<main")) + 1, page.lastIndexOf("</main>")).trim()
+      .replace(heading, "").replace(/<(\/?)h1\b/g, "<$1h2");
+    const steps = [
+      ["Sites", "rows", "labAccess", directory()],
+      ["Sign in", "lock", "labAccess", accessPage(site, "out")],
+      ["Checkout", "wallet", "labCharge", workspacePage(site, [], reviewPage(site, packet))],
+      ["Result", "receipt", "labCommit", workspacePage(site, [entry], resultPage(site, entry, [entry]))],
+    ] as const;
+    const body = `<section class="lab">\n<h1>Campaign lab</h1>\n<div class="steps">\n${steps.map(([name, symbol, action, page], index) =>
+      `<details${index ? "" : " open"}><summary ${bind(action)}>${icon(symbol)}${name}</summary>\n${main(page)}\n</details>`).join("\n")}\n</div>\n</section>\n`;
+    return document.replace(/(<\/style>\s*<style>[\s\S]*?<\/style>)(?:\s*<style>[\s\S]*?<\/style>)?/, (_, own: string) => own + "\n" + labStyle)
+      .replace(/<section class="lab">[\s\S]*?<\/main>/, () => ownBindings(body) + "</main>");
+  }
+}
+
+export {
+  accessPage, billing, charged, composePage, directory, feedPage, inboxPage, labPrototype, landingPage,
+  launchCompose, noticePage, paid, resultPage, reviewPage, workspacePage,
+} from impl;

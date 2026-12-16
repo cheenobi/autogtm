@@ -301,7 +301,7 @@ module t {
       expect(safety().items).toEqual(warning.items);
       const summary = portfolio(w);
       expect(summary).toMatchObject({ counts: { safety: 1 }, rows: [{ safety: 1, next: { reason: "experiment-stop" } }] });
-      expect(growth(w, brief.id)).toMatchObject({ focus: { reason: "safety", command: "pnpm -s gtm agenda PRODUCT" } });
+      expect(growth(w, brief.id)).toMatchObject({ focus: { reason: "safety", summary: "Review safety holds before considering any new outreach." } });
       const shared = JSON.stringify([warning, summary]);
       for (const value of [plan.id, plan.hypothesis, reviewer, sample.url]) expect(shared).not.toContain(value);
       const { next } = warning.items[0];

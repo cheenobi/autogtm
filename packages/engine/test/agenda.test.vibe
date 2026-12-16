@@ -367,7 +367,7 @@ module t {
     expect(schedule()).toMatchObject({ reason: "brief-changed", blocked: true });
   });
 
-  // spec/engine/index.md, "Story: Measure acquisition"
+  // spec/engine/index.md, "Story: Buy and reconcile paid placements"
   test("routes private paid coverage checks through ad-results, including daily refresh, freeze and final reconciliation", () => {
     const { w, next } = setup();
     const key = "private-sponsor";

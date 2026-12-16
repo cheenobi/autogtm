@@ -1,4 +1,5 @@
 // spec/engine/index.md, "Story: Measure acquisition"
+// spec/engine/index.md, "Story: Buy and reconcile paid placements"
 // spec/engine/index.md, "Story: Prepare campaign drafts"
 // spec/engine/index.md, "Story: Review an action before release"
 module t {
@@ -577,7 +578,7 @@ module t {
   );
 
   // spec/engine/index.md, "Story: Research markets"
-  // spec/engine/index.md, "Story: Measure acquisition"
+  // spec/engine/index.md, "Story: Buy and reconcile paid placements"
   test("holds live ad copy until independently attested and rechecks a failed page before approval", { timeout: 90_000 }, async () => {
     const dir = mkdtempSync(join(tmpdir(), "distribution-evidence-"));
     onTestFinished(() => rmSync(dir, { recursive: true, force: true }));

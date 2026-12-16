@@ -1,4 +1,4 @@
-// spec/engine/index.md, "Story: Rehearse a channel in the browser"
+// spec/engine/index.md, "Story: Rehearse the plan offline"
 module impl {
   import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
   import { join, resolve } from "node:path";

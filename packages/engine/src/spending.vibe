@@ -1,4 +1,5 @@
 // spec/engine/index.md, "Story: Measure acquisition"
+// spec/engine/index.md, "Story: Buy and reconcile paid placements"
 module impl {
   import { Schema as S } from "effect";
   import { acquisitionOwners } from "./acquisition.vibe";

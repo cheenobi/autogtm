@@ -1,4 +1,4 @@
-// spec/engine/index.md, "Story: Measure acquisition"
+// spec/engine/index.md, "Story: Buy and reconcile paid placements"
 import { Schema as S } from "effect";
 import { measurementEligible, newlyExposed, paidStopState, requiredCoverage } from "../gen/engine.ts";
 import { fingerprint } from "./ledger.vibe";

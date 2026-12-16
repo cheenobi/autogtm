@@ -111,6 +111,7 @@ function engagement(channel: string, values: readonly (number | null | undefined
 
 // spec/engine/index.md, "Story: Plan a launch"
 // spec/engine/index.md, "Story: Measure acquisition"
+// spec/engine/index.md, "Story: Buy and reconcile paid placements"
 // spec/engine/index.md, "Story: Produce videos"
 // spec/engine/index.md, "Story: Qualify companies and introductions"
 // spec/engine/index.md, "Story: Coordinate parallel agents"
@@ -214,10 +215,10 @@ ${metrics([{ name: "Recipients", value: noted(totals.delivered, "Recipients") },
 </section>`;
 }
 
-// spec/engine/index.md, "Story: Measure acquisition"
+// spec/engine/index.md, "Story: Buy and reconcile paid placements"
 function funds(totals: Dashboard["totals"]) {
   const unmeasured = totals.unmeasuredPlacements ?? 0;
-  return `<section class="panel finance" aria-label="Spend and revenue" data-story='spec/engine/index.md, "Story: Measure acquisition"' data-quint="capCharge">
+  return `<section class="panel finance" aria-label="Spend and revenue" data-story='spec/engine/index.md, "Story: Buy and reconcile paid placements"' data-quint="capCharge">
 <div class="head"><h2>${icon("finance")}Spend &amp; revenue</h2>${unmeasured ? dot("warn", plural(unmeasured, "missing spend reports")) : ""}${
   hint("Each confirmed placement counts at the higher of its authorized and measured costs")}</div>
 ${finance(totals)}

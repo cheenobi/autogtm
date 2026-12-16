@@ -464,6 +464,7 @@ ${bps === null ? "" : `<circle cx="54" cy="54" r="49" stroke="currentColor" tran
   export type Finance = { readonly [Field in (typeof finances)[number][0]]?: number | null };
 
   // spec/engine/index.md, "Story: Measure acquisition"
+  // spec/engine/index.md, "Story: Buy and reconcile paid placements"
   export function finance(fields: Finance, attributes = "") {
     const exposure = fields.budgetExposureCents ?? 0;
     const scale = Math.max(0, fields.revenueCents ?? 0, fields.committedCents ?? 0, fields.fundedCents ?? 0);

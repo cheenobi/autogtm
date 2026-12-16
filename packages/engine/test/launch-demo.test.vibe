@@ -102,7 +102,7 @@ module t {
     }, 90_000);
 
     // spec/engine/index.md, "Label each action's evidence"
-    // spec/engine/index.md, "Story: Rehearse a channel in the browser"
+    // spec/engine/index.md, "Story: Rehearse the plan offline"
     test("explains each available interface and its evidence without opening a workspace", async () => {
       const read = async (...args:string[]) => {
         const {stdout} = await execute(process.execPath, ["--import", __vibeReg, cli, ...args]);

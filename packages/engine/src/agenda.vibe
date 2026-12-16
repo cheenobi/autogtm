@@ -262,7 +262,7 @@ module impl {
   }
 
   function placementQueue(tables: Tables, actions: Action[], at: number, paused: boolean) {
-    // spec/engine/index.md, "Story: Measure acquisition"
+    // spec/engine/index.md, "Story: Buy and reconcile paid placements"
     const placements = new Map<string, { next: Item["next"]; reason: string }>();
     if (!paused) {
       const { entries, invalid } = distributionEntries(tables, actions, at);

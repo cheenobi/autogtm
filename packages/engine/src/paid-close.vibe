@@ -1,4 +1,4 @@
-// spec/engine/index.md, "Story: Measure acquisition"
+// spec/engine/index.md, "Story: Buy and reconcile paid placements"
 // spec/engine/index.md, "Reconcile a provider stop and the final bill for a paid placement"
 import { Schema as S } from "effect";
 import { deliveryProgress, invoiceDelivery, invoiceProgress, paidObservation as timely, paidReviewIssue, validDelivery } from "../gen/engine.ts";

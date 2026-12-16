@@ -1,6 +1,6 @@
 module impl {
   import { revisionHash } from "./revisions.vibe";
-  // spec/engine/index.md, "Story: Measure acquisition"
+  // spec/engine/index.md, "Story: Buy and reconcile paid placements"
   // spec/engine/index.md, "Story: Prepare campaign drafts"
   // spec/engine/index.md, "Story: Review an action before release"
   import { isIP } from "node:net";

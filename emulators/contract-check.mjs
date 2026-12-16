@@ -1,4 +1,4 @@
-// spec/engine/index.md, "Story: Rehearse a channel in the browser"
+// spec/engine/index.md, "Story: Rehearse the plan offline"
 import { fork } from "node:child_process";
 import { createHash } from "node:crypto";
 import { once } from "node:events";
@@ -369,7 +369,7 @@ async function pageReels(call) {
   requireThat(last?.length === 1 && last[0] === first[0], "Page Reel instance changed");
 }
 
-// spec/engine/index.md, "Story: Rehearse a channel in the browser"
+// spec/engine/index.md, "Story: Rehearse the plan offline"
 async function marketing(call) {
   const submit = (route, fields, status = 200) => call("/action/" + route, {format: "html", status,
     body: new URLSearchParams({productId: "demo", accountId: "operator", target: "studio.example", subject: "Workshop",
@@ -393,7 +393,7 @@ async function marketing(call) {
 async function lab(call) {
   const html = {format: "html"};
   const directory = await call("/", html);
-  requireThat(directory.includes("Choose a test workspace") && directory.includes("/alpha-phone/home"), "missing site catalogue");
+  requireThat(directory.includes('<section id="Launch">') && directory.includes("/alpha-phone/home"), "missing site catalogue");
   const page = await call("/instagram/feed", html);
   requireThat(page.includes("Use fixture account") && !page.includes("<input"), "credential entry on the lab identity page");
   const report = await call("/coverage", html);

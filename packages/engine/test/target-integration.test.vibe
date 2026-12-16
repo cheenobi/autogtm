@@ -70,6 +70,7 @@ module t {
 
   // spec/engine/index.md, "Story: Plan a launch"
   // spec/engine/index.md, "Story: Measure acquisition"
+  // spec/engine/index.md, "Story: Buy and reconcile paid placements"
   test("separates pending exposure, measured spend and historical first-party outcomes on a shared account", () => {
     const { w, run, tables, approve, confirm, revise, html } = setup();
     const placement = (id: string, campaign: string, amountCents: number) => {

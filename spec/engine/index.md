@@ -1155,32 +1155,6 @@ pure def lawOrganizationRefusesStop(named: bool, firstParty: bool, exact: bool, 
   not(organizationSelection(exact, latest, fresh, active, organizationRoute(named, firstParty, false, true)))
 ```
 
-## Story: Rehearse a channel in the browser
-
-> As an operator, I want to run the actual browser workflow against local
-> services, including rejection, takeover and loss of acknowledgement.
-
-### Only a local simulation may submit to the rehearsal service
-
-A rehearsal submits only in a simulation against local services. Craigslist
-never sends automated outbound, even in rehearsal.
-
-It uses fictional fixtures on a fresh loopback run, binds one confirmation
-to the exact page, item and text, and refuses replays. A practice score is
-no evidence of real publication, and a live handoff leaves submission to the
-operator.
-
-```quint
-import marketingPolicy as P from "./marketingPolicy"
-import marketingDevice as D from "./marketingDevice"
-
-pure def rehearse(simulated: bool, local: bool, craigslist: bool, outbound: bool): bool =
-  simulated and local and P::craigslistOutboundAllowed(craigslist, outbound)
-
-pure def lawNoLiveRehearsal(local: bool, craigslist: bool, outbound: bool): bool =
-  not(rehearse(false, local, craigslist, outbound))
-```
-
 ## Story: Attribute replies and honor opt-outs
 
 > As a recipient, I want a refusal to stop contact even if a second agent
@@ -1936,8 +1910,9 @@ pure def lawMonitorBound(count: int, distinct: int, unused: bool): bool =
 
 ## Story: Qualify companies and introductions
 
-> As a founder, I want to group buyers, partners, media and investors by
-> company, segment and fit, and know which opportunities actually converted.
+> As a founder, I want every buyer, partner, journalist or investor I import
+> or hear from scored on reviewed fit and kept in research until a person
+> documents permission to contact them.
 
 ### Unknown fit earns no credit and evidence comes before outreach
 
@@ -2068,32 +2043,6 @@ pure def lawNoRetargetingMappedContacts(eligible: bool, unused: bool, compatible
 
 pure def lawCorrectionCannotSupplyFitOrPermission(repaired: bool): bool =
   repaired implies (not(correctedScope(repaired, false)) and not(correctedFit(repaired, false)))
-```
-
-### Separate interest from commitments and realized revenue
-
-An opportunity moves forward from research to introduction, contact and
-meeting, and may skip ahead. After a meeting, investors go to diligence,
-then optionally soft interest, then a commitment; others go to a proposal,
-then a win. A commitment or win needs a positive amount in cents. Any
-opportunity not yet won, committed or lost may be lost.
-
-```quint
-pure def advances(priorStage: str, following: str, investor: bool, cents: int): bool =
-  if (following == "lost") priorStage != "won" and priorStage != "lost" and priorStage != "committed"
-  else if (priorStage == "research") following == "intro" or following == "contacted" or following == "meeting"
-  else if (priorStage == "intro") following == "contacted" or following == "meeting"
-  else if (priorStage == "contacted") following == "meeting"
-  else if (priorStage == "meeting") (if (investor) following == "diligence" else following == "proposal")
-  else if (priorStage == "diligence") investor and (following == "soft" or (following == "committed" and cents > 0))
-  else if (priorStage == "soft") investor and following == "committed" and cents > 0
-  else priorStage == "proposal" and not(investor) and following == "won" and cents > 0
-
-pure def lawCommitmentsRequireValue(priorStage: str, investor: bool, cents: int): bool =
-  advances(priorStage, "committed", investor, cents) implies (investor and cents > 0)
-
-pure def lawWinsRequireValue(priorStage: str, investor: bool): bool =
-  not(advances(priorStage, "won", investor, 0))
 ```
 
 ### Import a reviewed list of professional contacts
@@ -2733,30 +2682,12 @@ pure def lawLeaseExpiryPreventsUse(holder: str, expiry: int, now: int, observed:
 
 ## Story: Measure acquisition
 
-> As a growth lead, I want spend and outcomes tied to their confirmed source
-> and compared only on complete evidence, with uncapped, ambiguous and unsafe
-> buys refused.
+> As a growth lead, I want outcomes tied to their confirmed source and
+> compared only on complete evidence.
 
 Every review and report here is read-only: it writes nothing, contacts no
 one, spends nothing and grants no permission, and no result implies
 causation, identity or complete coverage.
-
-### An ad buy needs an armed workspace, cap room, rights and review
-
-An ad needs a positive amount within the per-task cap and the remaining UTC
-daily and monthly caps, with spent amounts including
-outstanding reservations, on an armed workspace without lockdown. It also
-needs cleared rights, a safety review and no queue pressure on the product.
-
-```quint
-pure def adAllowed(amount: int, perTask: int, today: int, daily: int, month: int, monthly: int,
-  armed: bool, paused: bool, pressure: bool, rights: bool, reviewed: bool): bool =
-  not(pressure) and rights and reviewed
-    and P::canAuthorizeTaskSpend(3, amount, perTask, today, daily, month, monthly, armed, paused, false, false, false)
-
-pure def lawAdRequiresArmedWorkspace(amount: int, perTask: int, today: int, daily: int, month: int, monthly: int): bool =
-  not(adAllowed(amount, perTask, today, daily, month, monthly, false, false, false, true, true))
-```
 
 ### Count each reached recipient once
 
@@ -2903,81 +2834,6 @@ pure def attributable(kind: str, confirmed: bool): bool =
 
 pure def lawNoAcquisitionFromResearch(confirmed: bool): bool =
   not(attributable("research", confirmed))
-```
-
-### A live paid placement needs a reviewed plan
-
-A placement is paid when it has a positive amount, is an ad, or is a live
-newswire action other than research. A live paid placement needs its
-reviewed plan. A live newswire action is either research or a submission
-with a positive quote.
-
-```quint
-pure def placementRequired(simulated: bool, paid: bool, reviewed: bool): bool =
-  simulated or not(paid) or reviewed
-
-pure def lawLivePaidReview(paid: bool): bool = paid implies not(placementRequired(false, paid, false))
-
-pure def newswireBudget(simulated: bool, channel: str, kind: str, cents: int): bool =
-  simulated or channel != "newswire" or kind == "research" or (kind == "submit" and cents > 0)
-
-pure def paidPlacement(simulated: bool, channel: str, kind: str, cents: int): bool =
-  cents > 0 or kind == "ad" or (not(simulated) and channel == "newswire" and kind != "research")
-
-pure def lawNoFreeWire(cents: int): bool =
-  cents <= 0 implies not(newswireBudget(false, "newswire", "submit", cents))
-
-pure def lawNoUnreviewedWire(kind: str, cents: int): bool =
-  kind != "research" implies not(placementRequired(false, paidPlacement(false, "newswire", kind, cents), false))
-```
-
-### Keep paid reservations until submission and billing are checked
-
-A Reserved or Uncertain paid placement stays held. Releasing it needs a
-check of the exact reservation, made after its latest attempt and not in the
-future, showing it was never submitted and never billed, backed by distinct
-evidence digests that no earlier claim used. Only a simulated browser's own
-refusal can end its attempt without that check.
-
-```quint
-pure def heldPlacement(d: Dispatch, paid: bool): bool =
-  paid and (d.phase == Reserved or d.phase == Uncertain)
-
-pure def rehearsalRefusal(simulated: bool, owned: bool, supplied: bool): bool =
-  simulated and owned and not(supplied)
-
-pure def nonSubmissionCurrent(exact: bool, neverSubmitted: bool, neverBilled: bool, latest: int, checked: int, nowAt: int): bool =
-  exact and neverSubmitted and neverBilled and latest <= checked and checked <= nowAt
-
-pure def paidEvidenceAvailable(count: int, distinctCount: int, occupied: bool): bool =
-  count > 0 and distinctCount == count and not(occupied)
-
-pure def lawReservedPaidStaysHeld(d: Dispatch): bool =
-  (d.phase == Reserved or d.phase == Uncertain) implies heldPlacement(d, true)
-
-pure def lawNoRehearsalReleaseInLive(owned: bool, supplied: bool): bool =
-  not(rehearsalRefusal(false, owned, supplied))
-
-pure def lawPaidHoldsUntilChecked(neverSubmitted: bool, neverBilled: bool, latest: int, checked: int, nowAt: int): bool =
-  nonSubmissionCurrent(true, neverSubmitted, neverBilled, latest, checked, nowAt)
-    implies (neverSubmitted and neverBilled and checked >= latest and checked <= nowAt)
-
-pure def lawNoPaidEvidenceReplay(count: int, distinctCount: int): bool =
-  not(paidEvidenceAvailable(count, distinctCount, true))
-```
-
-### Authorize a bounded placement against verified claims
-
-A placement needs verified claims and no restricted targeting. Its amount is
-positive and within the authorized budget, and its window starts before it
-ends and has not ended.
-
-```quint
-pure def distributionPermitted(restricted: bool, verified: bool, amount: int, authorized: int, begins: int, ends: int, now: int): bool =
-  not(restricted) and verified and amount > 0 and amount <= authorized and begins < ends and now < ends
-
-pure def lawNoRestrictedPlacements(verified: bool, amount: int, authorized: int, begins: int, ends: int, now: int): bool =
-  not(distributionPermitted(true, verified, amount, authorized, begins, ends, now))
 ```
 
 ### Review a preregistered growth experiment
@@ -3618,6 +3474,352 @@ pure def lawNoGapClaimWithoutCoverage(mature: int, enough: bool, belowGoal: bool
   retentionDecision(mature, false, enough, belowGoal, refunds) != "investigate-gap"
 ```
 
+### Review field evidence without releasing funds
+
+A review needs an operating product, a healthy campaign, an adult's scoped
+permission, its audience and no restriction, seen between permission and now,
+within 14 days. Creator video needs approval, a release and spoken, visual and
+native labels; an offer is zero or armed within task, daily and monthly room.
+A decision needs the exact preview, a separate reviewer and fresh, safe,
+unclaimed evidence. Any unmet check holds the review. Otherwise it is
+reviewed before day 14; from day 14 a venue is due for audit and anything
+else expires.
+
+```quint
+pure def fieldDeadline(observedDay: int): int = observedDay + 14
+
+pure def fieldOpen(dueOn: int, today: int): bool = today < dueOn
+
+pure def fieldWindow(observedAt: int, authorizedAt: int, now: int, observedDay: int, today: int): bool =
+  observedAt >= authorizedAt and observedAt <= now and observedDay <= today and fieldOpen(fieldDeadline(observedDay), today)
+
+pure def fieldConsent(operating: bool, healthy: bool, scoped: bool, adult: bool, restricted: bool, sameAudience: bool): bool =
+  operating and healthy and scoped and adult and not(restricted) and sameAudience
+
+pure def fieldCreator(approvedVideo: bool, signedRelease: bool, spoken: bool, visible: bool, nativeLabel: bool): bool =
+  approvedVideo and signedRelease and spoken and visible and nativeLabel
+
+pure def fieldOffer(cents: int, perTask: int, armed: bool, dailyLeft: int, monthlyLeft: int): bool =
+  cents == 0 or (armed and cents > 0 and cents <= perTask and cents <= dailyLeft and cents <= monthlyLeft)
+
+pure def fieldDecision(exact: bool, separate: bool, fresh: bool, safe: bool, supported: bool, unclaimed: bool): bool =
+  exact and separate and fresh and safe and supported and unclaimed
+
+pure def fieldStatus(guarded: bool, venue: bool, observedDay: int, today: int): str =
+  if (not(guarded)) "held"
+  else if (today >= fieldDeadline(observedDay)) (if (venue) "audit-due" else "expired")
+  else "reviewed"
+
+pure def lawFieldReviewNeedsIndependentEvidence(fresh: bool, safe: bool, supported: bool, unclaimed: bool): bool =
+  not(fieldDecision(true, false, fresh, safe, supported, unclaimed)) and
+  not(fieldDecision(false, true, fresh, safe, supported, unclaimed))
+
+pure def lawFieldStopAlwaysHolds(operating: bool, healthy: bool, scoped: bool, adult: bool, sameAudience: bool): bool =
+  not(fieldConsent(operating, healthy, scoped, adult, true, sameAudience))
+
+pure def lawFieldDeadlineCloses(observedAt: int, authorizedAt: int, now: int, observedDay: int): bool =
+  not(fieldWindow(observedAt, authorizedAt, now, observedDay, fieldDeadline(observedDay))) and
+  fieldStatus(true, true, observedDay, fieldDeadline(observedDay)) == "audit-due"
+
+pure def lawNoDuplicateFieldClaim(exact: bool, separate: bool, fresh: bool, safe: bool, supported: bool): bool =
+  not(fieldDecision(exact, separate, fresh, safe, supported, false))
+
+pure def lawFieldOfferHonorsOtherWork(cents: int, perTask: int, allowance: int, existing: int): bool =
+  (cents > 0 and fieldOffer(cents, perTask, true, allowance - existing, allowance - existing))
+    implies cents + existing <= allowance
+
+pure def lawNoDisarmedFieldOffer(cents: int, perTask: int, dailyLeft: int, monthlyLeft: int): bool =
+  fieldOffer(cents, perTask, false, dailyLeft, monthlyLeft) implies cents == 0
+
+pure def lawCreatorNeedsRelease(approvedVideo: bool, spoken: bool, visible: bool, nativeLabel: bool): bool =
+  not(fieldCreator(approvedVideo, false, spoken, visible, nativeLabel))
+```
+
+### Close a due venue audit with separate evidence
+
+Only a venue due for audit can be audited, against its exact original
+commitment and current holds. The observation falls from the audit deadline
+and not in the future. It needs the exact preview, a separate attester and
+new, unclaimed evidence.
+
+Supporting evidence marks the venue audited, otherwise held; an audit never
+lifts another hold. A due or held audit stays on the agenda, ranked with
+receipts, until audited.
+
+```quint
+pure def fieldAuditReady(venue: bool, exact: bool, supported: bool, observedAt: int, deadline: int, nowAt: int): bool =
+  venue and exact and supported and observedAt >= deadline and observedAt <= nowAt
+
+pure def fieldAuditStatus(initialStatus: str, recorded: bool, supported: bool): str =
+  if (not(recorded) or initialStatus != "audit-due") initialStatus
+  else if (supported) "audited" else "held"
+
+pure def fieldAuditReminder(due: bool, status: str): str =
+  if (not(due) or status == "audited") "none"
+  else if (status == "audit-due") "venue-audit" else "venue-audit-held"
+
+pure def lawVenueCannotCloseBeforeDeadline(venue: bool, observedAt: int, deadline: int, nowAt: int): bool =
+  (not(venue) or observedAt < deadline or observedAt > nowAt) implies
+    not(fieldAuditReady(venue, true, true, observedAt, deadline, nowAt))
+
+pure def lawAuditCannotLiftHold(recorded: bool, supported: bool): bool =
+  fieldAuditStatus("held", recorded, supported) == "held"
+
+pure def lawAuditRequiresSupportingEvidence(supported: bool): bool =
+  (fieldAuditStatus("audit-due", true, supported) == "audited") == supported
+
+pure def lawAuditedLeavesAgenda(due: bool): bool =
+  fieldAuditReminder(due, "audited") == "none"
+```
+
+### Compare growth checkpoints within one product brief
+
+An operator can inspect progress, save the exact aggregate they reviewed
+and compare it with an earlier checkpoint. Keep the product, operator,
+simulation mode, brief revision and metric definitions fixed. Begin a
+separate history after a brief revision. Never pool results across products.
+Use the latest checkpoint by default. Refuse an unknown or future selection.
+A checkpoint reads the whole product ledger, including earlier revisions,
+so its rates are cumulative. Beginning a new comparison history never resets the underlying product
+totals.
+
+Save an aggregate only on an explicit capture of the current preview,
+never from a report, export or history read. A capture uses UTC days.
+With the same measurements on the same day, replay the last receipt
+without writing. A change or a new day can produce a new checkpoint.
+Require an active product and a fresh preview for each new receipt.
+Keep counts, dates, missing values, scope and integrity digests only.
+Do not store contact or company details, message copy or provider
+identifiers in a checkpoint.
+
+Show the current and prior values together. A change is the signed
+difference of comparable, observed values, never a projection or an
+event count for the time between snapshots. Missing evidence is unknown,
+including a response rate without an unambiguous base, attendance without
+an outcome or spend with an outstanding paid statement. A measured zero
+is known. Rates change in basis points, money in US cents. Report only
+observed video views, distinct from impressions. Show inquiries,
+appointments, pipeline outcomes, independent stories and reprints as
+separate measures. Never add pipeline values to receipts.
+
+Offer one next check, first match wins: freeze, safety, receipts, overdue
+inquiry, meeting outcome, ambiguous reply, unmeasured cost, coverage,
+pending inquiry, else the agenda.
+
+```quint
+pure def growthComparison(sameScope: bool, savedAt: int, reportAt: int,
+    priorKnown: bool, measured: bool): bool =
+  sameScope and savedAt > 0 and savedAt <= reportAt and priorKnown and measured
+
+pure def growthChange(earlier: int, later: int): int = later - earlier
+
+pure def growthCapture(operating: bool, existsAlready: bool, exact: bool, ordered: bool): str =
+  if (not(exact) or not(ordered)) "refuse"
+  else if (existsAlready) "replay"
+  else if (operating) "record" else "refuse"
+
+pure def growthFocus(frozen: bool, risks: int, receipts: int, overdue: int,
+    meetingsDue: int, ambiguous: int, unmeasured: int, awaitingReview: int, pending: int): str =
+  if (frozen) "freeze"
+  else if (risks > 0) "safety"
+  else if (receipts > 0) "receipts"
+  else if (overdue > 0) "overdue"
+  else if (meetingsDue > 0) "attendance"
+  else if (ambiguous > 0) "ambiguity"
+  else if (unmeasured > 0) "cost"
+  else if (awaitingReview > 0) "coverage"
+  else if (pending > 0) "inquiry"
+  else "agenda"
+
+pure def lawGrowthOnlyKnownMeasures(savedAt: int, reportAt: int, priorKnown: bool, measured: bool): bool =
+  not(growthComparison(false, savedAt, reportAt, priorKnown, measured)) and
+  (growthComparison(true, savedAt, reportAt, priorKnown, measured) implies
+    (savedAt > 0 and savedAt <= reportAt and priorKnown and measured))
+
+pure def lawGrowthPreservesSign(earlier: int, later: int): bool =
+  growthChange(earlier, later) + earlier == later
+
+pure def lawGrowthCaptureNeedsReview(operating: bool, existsAlready: bool, exact: bool, ordered: bool): bool =
+  (growthCapture(operating, existsAlready, exact, ordered) == "record") implies
+    (operating and not(existsAlready) and exact and ordered)
+
+pure def lawGrowthNeverActsWhenFrozen(risks: int, receipts: int, overdue: int, meetingsDue: int,
+    ambiguous: int, unmeasured: int, awaitingReview: int, pending: int): bool =
+  growthFocus(true, risks, receipts, overdue, meetingsDue, ambiguous, unmeasured, awaitingReview, pending) == "freeze"
+```
+
+### Compare acquisition targets against paid results
+
+Compare one reviewed USD assumption for the exact product, campaign and
+goal. Use a positive target in whole cents or, for product and GPU sales,
+multiply the net contribution per sale after variable costs and expected
+refunds by the assumed conversion from the paid goal to a sale. Round
+down to whole cents, including zero. Conversion ranges from zero to
+10,000 basis points. For a sale it is 10,000. Bound the contribution so
+that the intermediate product remains an exact integer.
+
+Only a signup, activation or sale matching the selected audience can be
+compared. Other motions permit explicit signup or activation cost targets
+only. Never infer sales, revenue or contribution from a job, hire or
+investment. The campaign gate blends recipients and paid impressions,
+can count unpaid outcomes and can include an authorized cost or a higher
+attested cost. Report it separately from settled ad costs and mature
+first-party acquisitions on each channel.
+
+Keep missing evidence distinct from zero acquisitions. Withhold the
+comparison for a mismatched goal, disputed attribution, an immature
+placement, insufficient impressions or a missing denominator or cost.
+Compare the channel cost rounded up to the assumed target. A positive
+difference means the cost exceeded that target. Preserve every trial
+hold.
+
+```quint
+pure def economicsScope(motion: str, goal: str, expected: str, reviewed: bool,
+    sameProduct: bool, derived: bool): bool =
+  reviewed and sameProduct and trialGoal(goal, expected) and
+    (salesMotion(motion) or (not(derived) and goal != "sale"))
+
+pure def lawEconomicsNeedsReview(motion: str, goal: str, expected: str, reviewed: bool,
+    sameProduct: bool, derived: bool): bool =
+  economicsScope(motion, goal, expected, reviewed, sameProduct, derived)
+    implies (reviewed and sameProduct and trialGoal(goal, expected))
+
+pure def lawContributionOnlyForSales(motion: str, goal: str, expected: str): bool =
+  economicsScope(motion, goal, expected, true, true, true)
+    implies salesMotion(motion)
+
+pure def breakEvenCpa(contribution: int, conversion: int, sale: bool): int =
+  if (contribution < 0 or contribution > 900719925474 or conversion < 0 or conversion > 10000
+      or (sale and conversion != 10000)) -1
+  else (contribution * conversion) / 10000
+
+pure def lawBreakEvenRoundsDown(contribution: int, conversion: int, sale: bool): bool =
+  breakEvenCpa(contribution, conversion, sale) >= 0 implies
+    (breakEvenCpa(contribution, conversion, sale) * 10000 <= contribution * conversion and
+      contribution * conversion - breakEvenCpa(contribution, conversion, sale) * 10000 < 10000)
+
+pure def paidTargetGap(cost: int, target: int): int = cost - target
+
+pure def paidTargetReading(complete: bool, aligned: bool, credible: bool, mature: bool,
+    impressions: int, minimum: int, acquired: int, cost: int, target: int): str =
+  if (not(complete)) "missing-paid-evidence"
+  else if (not(aligned)) "different-goal"
+  else if (not(credible) or acquired > impressions) "review-attribution"
+  else if (not(mature)) "immature-placement"
+  else if (minimum <= 0 or impressions < minimum) "insufficient-impressions"
+  else if (acquired <= 0) "no-mature-acquisitions"
+  else if (cost <= 0 or target < 0) "review-cost"
+  else if (paidTargetGap(cost, target) > 0) "above-target"
+  else "within-target"
+
+pure def lawPaidComparisonNeedsEvidence(complete: bool, aligned: bool, credible: bool, mature: bool,
+    impressions: int, minimum: int, acquired: int, cost: int, target: int): bool =
+  paidTargetReading(complete, aligned, credible, mature, impressions, minimum, acquired, cost, target) == "within-target"
+    implies (complete and aligned and credible and mature and minimum > 0 and impressions >= minimum
+      and acquired > 0 and acquired <= impressions and cost > 0 and cost <= target)
+
+pure def lawPaidTargetIncludesEquality(cost: int): bool =
+  cost > 0 implies paidTargetReading(true, true, true, true, 100, 100, 1, cost, cost) == "within-target"
+```
+
+## Story: Buy and reconcile paid placements
+
+> As a growth lead, I want every ad, wire and trial budget capped and
+> reviewed before it is bought, and held until provider reports and the
+> final bill reconcile.
+
+### An ad buy needs an armed workspace, cap room, rights and review
+
+An ad needs a positive amount within the per-task cap and the remaining UTC
+daily and monthly caps, with spent amounts including
+outstanding reservations, on an armed workspace without lockdown. It also
+needs cleared rights, a safety review and no queue pressure on the product.
+
+```quint
+pure def adAllowed(amount: int, perTask: int, today: int, daily: int, month: int, monthly: int,
+  armed: bool, paused: bool, pressure: bool, rights: bool, reviewed: bool): bool =
+  not(pressure) and rights and reviewed
+    and P::canAuthorizeTaskSpend(3, amount, perTask, today, daily, month, monthly, armed, paused, false, false, false)
+
+pure def lawAdRequiresArmedWorkspace(amount: int, perTask: int, today: int, daily: int, month: int, monthly: int): bool =
+  not(adAllowed(amount, perTask, today, daily, month, monthly, false, false, false, true, true))
+```
+
+### A live paid placement needs a reviewed plan
+
+A placement is paid when it has a positive amount, is an ad, or is a live
+newswire action other than research. A live paid placement needs its
+reviewed plan. A live newswire action is either research or a submission
+with a positive quote.
+
+```quint
+pure def placementRequired(simulated: bool, paid: bool, reviewed: bool): bool =
+  simulated or not(paid) or reviewed
+
+pure def lawLivePaidReview(paid: bool): bool = paid implies not(placementRequired(false, paid, false))
+
+pure def newswireBudget(simulated: bool, channel: str, kind: str, cents: int): bool =
+  simulated or channel != "newswire" or kind == "research" or (kind == "submit" and cents > 0)
+
+pure def paidPlacement(simulated: bool, channel: str, kind: str, cents: int): bool =
+  cents > 0 or kind == "ad" or (not(simulated) and channel == "newswire" and kind != "research")
+
+pure def lawNoFreeWire(cents: int): bool =
+  cents <= 0 implies not(newswireBudget(false, "newswire", "submit", cents))
+
+pure def lawNoUnreviewedWire(kind: str, cents: int): bool =
+  kind != "research" implies not(placementRequired(false, paidPlacement(false, "newswire", kind, cents), false))
+```
+
+### Keep paid reservations until submission and billing are checked
+
+A Reserved or Uncertain paid placement stays held. Releasing it needs a
+check of the exact reservation, made after its latest attempt and not in the
+future, showing it was never submitted and never billed, backed by distinct
+evidence digests that no earlier claim used. Only a simulated browser's own
+refusal can end its attempt without that check.
+
+```quint
+pure def heldPlacement(d: Dispatch, paid: bool): bool =
+  paid and (d.phase == Reserved or d.phase == Uncertain)
+
+pure def rehearsalRefusal(simulated: bool, owned: bool, supplied: bool): bool =
+  simulated and owned and not(supplied)
+
+pure def nonSubmissionCurrent(exact: bool, neverSubmitted: bool, neverBilled: bool, latest: int, checked: int, nowAt: int): bool =
+  exact and neverSubmitted and neverBilled and latest <= checked and checked <= nowAt
+
+pure def paidEvidenceAvailable(count: int, distinctCount: int, occupied: bool): bool =
+  count > 0 and distinctCount == count and not(occupied)
+
+pure def lawReservedPaidStaysHeld(d: Dispatch): bool =
+  (d.phase == Reserved or d.phase == Uncertain) implies heldPlacement(d, true)
+
+pure def lawNoRehearsalReleaseInLive(owned: bool, supplied: bool): bool =
+  not(rehearsalRefusal(false, owned, supplied))
+
+pure def lawPaidHoldsUntilChecked(neverSubmitted: bool, neverBilled: bool, latest: int, checked: int, nowAt: int): bool =
+  nonSubmissionCurrent(true, neverSubmitted, neverBilled, latest, checked, nowAt)
+    implies (neverSubmitted and neverBilled and checked >= latest and checked <= nowAt)
+
+pure def lawNoPaidEvidenceReplay(count: int, distinctCount: int): bool =
+  not(paidEvidenceAvailable(count, distinctCount, true))
+```
+
+### Authorize a bounded placement against verified claims
+
+A placement needs verified claims and no restricted targeting. Its amount is
+positive and within the authorized budget, and its window starts before it
+ends and has not ended.
+
+```quint
+pure def distributionPermitted(restricted: bool, verified: bool, amount: int, authorized: int, begins: int, ends: int, now: int): bool =
+  not(restricted) and verified and amount > 0 and amount <= authorized and begins < ends and now < ends
+
+pure def lawNoRestrictedPlacements(verified: bool, amount: int, authorized: int, begins: int, ends: int, now: int): bool =
+  not(distributionPermitted(true, verified, amount, authorized, begins, ends, now))
+```
+
 ### Reconcile cumulative paid placement reports
 
 A report runs from launch to a time within the flight, no earlier than the
@@ -3834,104 +4036,6 @@ pure def lawNoRebillingForTiming(wire: bool, cents: int, priorCost: int, priorTh
       newlyExposed(authorized, priorCost, cents) == 0)
 ```
 
-### Review field evidence without releasing funds
-
-A review needs an operating product, a healthy campaign, an adult's scoped
-permission, its audience and no restriction, seen between permission and now,
-within 14 days. Creator video needs approval, a release and spoken, visual and
-native labels; an offer is zero or armed within task, daily and monthly room.
-A decision needs the exact preview, a separate reviewer and fresh, safe,
-unclaimed evidence. Any unmet check holds the review. Otherwise it is
-reviewed before day 14; from day 14 a venue is due for audit and anything
-else expires.
-
-```quint
-pure def fieldDeadline(observedDay: int): int = observedDay + 14
-
-pure def fieldOpen(dueOn: int, today: int): bool = today < dueOn
-
-pure def fieldWindow(observedAt: int, authorizedAt: int, now: int, observedDay: int, today: int): bool =
-  observedAt >= authorizedAt and observedAt <= now and observedDay <= today and fieldOpen(fieldDeadline(observedDay), today)
-
-pure def fieldConsent(operating: bool, healthy: bool, scoped: bool, adult: bool, restricted: bool, sameAudience: bool): bool =
-  operating and healthy and scoped and adult and not(restricted) and sameAudience
-
-pure def fieldCreator(approvedVideo: bool, signedRelease: bool, spoken: bool, visible: bool, nativeLabel: bool): bool =
-  approvedVideo and signedRelease and spoken and visible and nativeLabel
-
-pure def fieldOffer(cents: int, perTask: int, armed: bool, dailyLeft: int, monthlyLeft: int): bool =
-  cents == 0 or (armed and cents > 0 and cents <= perTask and cents <= dailyLeft and cents <= monthlyLeft)
-
-pure def fieldDecision(exact: bool, separate: bool, fresh: bool, safe: bool, supported: bool, unclaimed: bool): bool =
-  exact and separate and fresh and safe and supported and unclaimed
-
-pure def fieldStatus(guarded: bool, venue: bool, observedDay: int, today: int): str =
-  if (not(guarded)) "held"
-  else if (today >= fieldDeadline(observedDay)) (if (venue) "audit-due" else "expired")
-  else "reviewed"
-
-pure def lawFieldReviewNeedsIndependentEvidence(fresh: bool, safe: bool, supported: bool, unclaimed: bool): bool =
-  not(fieldDecision(true, false, fresh, safe, supported, unclaimed)) and
-  not(fieldDecision(false, true, fresh, safe, supported, unclaimed))
-
-pure def lawFieldStopAlwaysHolds(operating: bool, healthy: bool, scoped: bool, adult: bool, sameAudience: bool): bool =
-  not(fieldConsent(operating, healthy, scoped, adult, true, sameAudience))
-
-pure def lawFieldDeadlineCloses(observedAt: int, authorizedAt: int, now: int, observedDay: int): bool =
-  not(fieldWindow(observedAt, authorizedAt, now, observedDay, fieldDeadline(observedDay))) and
-  fieldStatus(true, true, observedDay, fieldDeadline(observedDay)) == "audit-due"
-
-pure def lawNoDuplicateFieldClaim(exact: bool, separate: bool, fresh: bool, safe: bool, supported: bool): bool =
-  not(fieldDecision(exact, separate, fresh, safe, supported, false))
-
-pure def lawFieldOfferHonorsOtherWork(cents: int, perTask: int, allowance: int, existing: int): bool =
-  (cents > 0 and fieldOffer(cents, perTask, true, allowance - existing, allowance - existing))
-    implies cents + existing <= allowance
-
-pure def lawNoDisarmedFieldOffer(cents: int, perTask: int, dailyLeft: int, monthlyLeft: int): bool =
-  fieldOffer(cents, perTask, false, dailyLeft, monthlyLeft) implies cents == 0
-
-pure def lawCreatorNeedsRelease(approvedVideo: bool, spoken: bool, visible: bool, nativeLabel: bool): bool =
-  not(fieldCreator(approvedVideo, false, spoken, visible, nativeLabel))
-```
-
-### Close a due venue audit with separate evidence
-
-Only a venue due for audit can be audited, against its exact original
-commitment and current holds. The observation falls from the audit deadline
-and not in the future. It needs the exact preview, a separate attester and
-new, unclaimed evidence.
-
-Supporting evidence marks the venue audited, otherwise held; an audit never
-lifts another hold. A due or held audit stays on the agenda, ranked with
-receipts, until audited.
-
-```quint
-pure def fieldAuditReady(venue: bool, exact: bool, supported: bool, observedAt: int, deadline: int, nowAt: int): bool =
-  venue and exact and supported and observedAt >= deadline and observedAt <= nowAt
-
-pure def fieldAuditStatus(initialStatus: str, recorded: bool, supported: bool): str =
-  if (not(recorded) or initialStatus != "audit-due") initialStatus
-  else if (supported) "audited" else "held"
-
-pure def fieldAuditReminder(due: bool, status: str): str =
-  if (not(due) or status == "audited") "none"
-  else if (status == "audit-due") "venue-audit" else "venue-audit-held"
-
-pure def lawVenueCannotCloseBeforeDeadline(venue: bool, observedAt: int, deadline: int, nowAt: int): bool =
-  (not(venue) or observedAt < deadline or observedAt > nowAt) implies
-    not(fieldAuditReady(venue, true, true, observedAt, deadline, nowAt))
-
-pure def lawAuditCannotLiftHold(recorded: bool, supported: bool): bool =
-  fieldAuditStatus("held", recorded, supported) == "held"
-
-pure def lawAuditRequiresSupportingEvidence(supported: bool): bool =
-  (fieldAuditStatus("audit-due", true, supported) == "audited") == supported
-
-pure def lawAuditedLeavesAgenda(due: bool): bool =
-  fieldAuditReminder(due, "audited") == "none"
-```
-
 ### Size a trial budget from mature, independent results
 
 A trial counts goal-matching signups, activations or sales from independent
@@ -4015,156 +4119,6 @@ pure def lawTrialBounded(ready: bool, portion: int, perTask: int, largest: int):
     (ready and trialBudget(ready, portion, perTask, largest) <= portion
       and trialBudget(ready, portion, perTask, largest) <= perTask
       and trialBudget(ready, portion, perTask, largest) <= largest)
-```
-
-### Compare growth checkpoints within one product brief
-
-An operator can inspect progress, save the exact aggregate they reviewed
-and compare it with an earlier checkpoint. Keep the product, operator,
-simulation mode, brief revision and metric definitions fixed. Begin a
-separate history after a brief revision. Never pool results across products.
-Use the latest checkpoint by default. Refuse an unknown or future selection.
-A checkpoint reads the whole product ledger, including earlier revisions,
-so its rates are cumulative. Beginning a new comparison history never resets the underlying product
-totals.
-
-Save an aggregate only on an explicit capture of the current preview,
-never from a report, export or history read. A capture uses UTC days.
-With the same measurements on the same day, replay the last receipt
-without writing. A change or a new day can produce a new checkpoint.
-Require an active product and a fresh preview for each new receipt.
-Keep counts, dates, missing values, scope and integrity digests only.
-Do not store contact or company details, message copy or provider
-identifiers in a checkpoint.
-
-Show the current and prior values together. A change is the signed
-difference of comparable, observed values, never a projection or an
-event count for the time between snapshots. Missing evidence is unknown,
-including a response rate without an unambiguous base, attendance without
-an outcome or spend with an outstanding paid statement. A measured zero
-is known. Rates change in basis points, money in US cents. Report only
-observed video views, distinct from impressions. Show inquiries,
-appointments, pipeline outcomes, independent stories and reprints as
-separate measures. Never add pipeline values to receipts.
-
-Offer one next check, first match wins: freeze, safety, receipts, overdue
-inquiry, meeting outcome, ambiguous reply, unmeasured cost, coverage,
-pending inquiry, else the agenda.
-
-```quint
-pure def growthComparison(sameScope: bool, savedAt: int, reportAt: int,
-    priorKnown: bool, measured: bool): bool =
-  sameScope and savedAt > 0 and savedAt <= reportAt and priorKnown and measured
-
-pure def growthChange(earlier: int, later: int): int = later - earlier
-
-pure def growthCapture(operating: bool, existsAlready: bool, exact: bool, ordered: bool): str =
-  if (not(exact) or not(ordered)) "refuse"
-  else if (existsAlready) "replay"
-  else if (operating) "record" else "refuse"
-
-pure def growthFocus(frozen: bool, risks: int, receipts: int, overdue: int,
-    meetingsDue: int, ambiguous: int, unmeasured: int, awaitingReview: int, pending: int): str =
-  if (frozen) "freeze"
-  else if (risks > 0) "safety"
-  else if (receipts > 0) "receipts"
-  else if (overdue > 0) "overdue"
-  else if (meetingsDue > 0) "attendance"
-  else if (ambiguous > 0) "ambiguity"
-  else if (unmeasured > 0) "cost"
-  else if (awaitingReview > 0) "coverage"
-  else if (pending > 0) "inquiry"
-  else "agenda"
-
-pure def lawGrowthOnlyKnownMeasures(savedAt: int, reportAt: int, priorKnown: bool, measured: bool): bool =
-  not(growthComparison(false, savedAt, reportAt, priorKnown, measured)) and
-  (growthComparison(true, savedAt, reportAt, priorKnown, measured) implies
-    (savedAt > 0 and savedAt <= reportAt and priorKnown and measured))
-
-pure def lawGrowthPreservesSign(earlier: int, later: int): bool =
-  growthChange(earlier, later) + earlier == later
-
-pure def lawGrowthCaptureNeedsReview(operating: bool, existsAlready: bool, exact: bool, ordered: bool): bool =
-  (growthCapture(operating, existsAlready, exact, ordered) == "record") implies
-    (operating and not(existsAlready) and exact and ordered)
-
-pure def lawGrowthNeverActsWhenFrozen(risks: int, receipts: int, overdue: int, meetingsDue: int,
-    ambiguous: int, unmeasured: int, awaitingReview: int, pending: int): bool =
-  growthFocus(true, risks, receipts, overdue, meetingsDue, ambiguous, unmeasured, awaitingReview, pending) == "freeze"
-```
-
-### Compare acquisition targets against paid results
-
-Compare one reviewed USD assumption for the exact product, campaign and
-goal. Use a positive target in whole cents or, for product and GPU sales,
-multiply the net contribution per sale after variable costs and expected
-refunds by the assumed conversion from the paid goal to a sale. Round
-down to whole cents, including zero. Conversion ranges from zero to
-10,000 basis points. For a sale it is 10,000. Bound the contribution so
-that the intermediate product remains an exact integer.
-
-Only a signup, activation or sale matching the selected audience can be
-compared. Other motions permit explicit signup or activation cost targets
-only. Never infer sales, revenue or contribution from a job, hire or
-investment. The campaign gate blends recipients and paid impressions,
-can count unpaid outcomes and can include an authorized cost or a higher
-attested cost. Report it separately from settled ad costs and mature
-first-party acquisitions on each channel.
-
-Keep missing evidence distinct from zero acquisitions. Withhold the
-comparison for a mismatched goal, disputed attribution, an immature
-placement, insufficient impressions or a missing denominator or cost.
-Compare the channel cost rounded up to the assumed target. A positive
-difference means the cost exceeded that target. Preserve every trial
-hold.
-
-```quint
-pure def economicsScope(motion: str, goal: str, expected: str, reviewed: bool,
-    sameProduct: bool, derived: bool): bool =
-  reviewed and sameProduct and trialGoal(goal, expected) and
-    (salesMotion(motion) or (not(derived) and goal != "sale"))
-
-pure def lawEconomicsNeedsReview(motion: str, goal: str, expected: str, reviewed: bool,
-    sameProduct: bool, derived: bool): bool =
-  economicsScope(motion, goal, expected, reviewed, sameProduct, derived)
-    implies (reviewed and sameProduct and trialGoal(goal, expected))
-
-pure def lawContributionOnlyForSales(motion: str, goal: str, expected: str): bool =
-  economicsScope(motion, goal, expected, true, true, true)
-    implies salesMotion(motion)
-
-pure def breakEvenCpa(contribution: int, conversion: int, sale: bool): int =
-  if (contribution < 0 or contribution > 900719925474 or conversion < 0 or conversion > 10000
-      or (sale and conversion != 10000)) -1
-  else (contribution * conversion) / 10000
-
-pure def lawBreakEvenRoundsDown(contribution: int, conversion: int, sale: bool): bool =
-  breakEvenCpa(contribution, conversion, sale) >= 0 implies
-    (breakEvenCpa(contribution, conversion, sale) * 10000 <= contribution * conversion and
-      contribution * conversion - breakEvenCpa(contribution, conversion, sale) * 10000 < 10000)
-
-pure def paidTargetGap(cost: int, target: int): int = cost - target
-
-pure def paidTargetReading(complete: bool, aligned: bool, credible: bool, mature: bool,
-    impressions: int, minimum: int, acquired: int, cost: int, target: int): str =
-  if (not(complete)) "missing-paid-evidence"
-  else if (not(aligned)) "different-goal"
-  else if (not(credible) or acquired > impressions) "review-attribution"
-  else if (not(mature)) "immature-placement"
-  else if (minimum <= 0 or impressions < minimum) "insufficient-impressions"
-  else if (acquired <= 0) "no-mature-acquisitions"
-  else if (cost <= 0 or target < 0) "review-cost"
-  else if (paidTargetGap(cost, target) > 0) "above-target"
-  else "within-target"
-
-pure def lawPaidComparisonNeedsEvidence(complete: bool, aligned: bool, credible: bool, mature: bool,
-    impressions: int, minimum: int, acquired: int, cost: int, target: int): bool =
-  paidTargetReading(complete, aligned, credible, mature, impressions, minimum, acquired, cost, target) == "within-target"
-    implies (complete and aligned and credible and mature and minimum > 0 and impressions >= minimum
-      and acquired > 0 and acquired <= impressions and cost > 0 and cost <= target)
-
-pure def lawPaidTargetIncludesEquality(cost: int): bool =
-  cost > 0 implies paidTargetReading(true, true, true, true, 100, 100, 1, cost, cost) == "within-target"
 ```
 
 ### Show each paid ad's report coverage
@@ -4528,8 +4482,10 @@ pure def lawBuyerQueueNoRepeatPilot(unresolved: bool, held: bool, conflict: bool
 
 ## Story: Qualify a deal
 
-> As a job seeker, recruiter or seller, I want a next action tied to
-> evidence of an open role, hiring mandate or actual GPU requirements.
+> As a job seeker, recruiter, seller or founder raising money, I want each
+> opportunity to advance only on current evidence of an open role, hiring
+> mandate, buyer need, GPU requirement or fund fit, and to carry value only
+> from confirmed outcomes.
 
 ### Plan private record references before discovery
 
@@ -4636,6 +4592,32 @@ pure def motionStage(motion: str, priorStage: str, following: str, ready: bool, 
 
 pure def lawNoAutomaticOffer(motion: str, priorStage: str, cents: int): bool =
   not(motionStage(motion, priorStage, "offer", false, cents))
+```
+
+### Separate interest from commitments and realized revenue
+
+An opportunity moves forward from research to introduction, contact and
+meeting, and may skip ahead. After a meeting, investors go to diligence,
+then optionally soft interest, then a commitment; others go to a proposal,
+then a win. A commitment or win needs a positive amount in cents. Any
+opportunity not yet won, committed or lost may be lost.
+
+```quint
+pure def advances(priorStage: str, following: str, investor: bool, cents: int): bool =
+  if (following == "lost") priorStage != "won" and priorStage != "lost" and priorStage != "committed"
+  else if (priorStage == "research") following == "intro" or following == "contacted" or following == "meeting"
+  else if (priorStage == "intro") following == "contacted" or following == "meeting"
+  else if (priorStage == "contacted") following == "meeting"
+  else if (priorStage == "meeting") (if (investor) following == "diligence" else following == "proposal")
+  else if (priorStage == "diligence") investor and (following == "soft" or (following == "committed" and cents > 0))
+  else if (priorStage == "soft") investor and following == "committed" and cents > 0
+  else priorStage == "proposal" and not(investor) and following == "won" and cents > 0
+
+pure def lawCommitmentsRequireValue(priorStage: str, investor: bool, cents: int): bool =
+  advances(priorStage, "committed", investor, cents) implies (investor and cents > 0)
+
+pure def lawWinsRequireValue(priorStage: str, investor: bool): bool =
+  not(advances(priorStage, "won", investor, 0))
 ```
 
 ### Preview qualification without changing the opportunity
@@ -6594,8 +6576,30 @@ pure def lawActiveSocialClaimHolds(untilAt: int, at: int): bool =
 
 ## Story: Rehearse the plan offline
 
-> As an operator, I want to exercise the launch plan in a
-> disposable local box of fictional accounts and providers.
+> As an operator, I want to exercise the launch plan and each channel's
+> actual browser workflow in a disposable local box of fictional accounts
+> and providers, including rejection, takeover and loss of acknowledgement.
+
+### Only a local simulation may submit to the rehearsal service
+
+A rehearsal submits only in a simulation against local services. Craigslist
+never sends automated outbound, even in rehearsal.
+
+It uses fictional fixtures on a fresh loopback run, binds one confirmation
+to the exact page, item and text, and refuses replays. A practice score is
+no evidence of real publication, and a live handoff leaves submission to the
+operator.
+
+```quint
+import marketingPolicy as P from "./marketingPolicy"
+import marketingDevice as D from "./marketingDevice"
+
+pure def rehearse(simulated: bool, local: bool, craigslist: bool, outbound: bool): bool =
+  simulated and local and P::craigslistOutboundAllowed(craigslist, outbound)
+
+pure def lawNoLiveRehearsal(local: bool, craigslist: bool, outbound: bool): bool =
+  not(rehearse(false, local, craigslist, outbound))
+```
 
 ### A fictional account grants access only after the local challenge and consent
 

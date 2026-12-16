@@ -17,7 +17,7 @@ module t {
   const product = "private-checkpoint";
   const report = S.Struct({
     op: S.Literal("report"), simulated: S.Boolean, saved: S.Int, baselineAt: S.NullOr(S.Int), asOf: S.Int, preview: S.String,
-    focus: S.Struct({ command: S.String, summary: S.String }),
+    focus: S.Struct({ reason: S.String, summary: S.String }),
     rows: S.Array(S.Struct({ key: S.String, group: S.String, label: S.String, value: S.NullOr(S.Int) })),
   });
 
@@ -68,12 +68,14 @@ module t {
     expect(await main.getByRole("img", { name: /^Figures include earlier briefs for this product\. Rates are cumulative\./u }).isVisible()).toBe(true);
     expect(await focus.isVisible()).toBe(true);
     expect(await page.getByRole("img", { name: "Simulation", exact: true }).isVisible()).toBe(true);
-    expect(await focus.locator("code").textContent()).toBe(data?.focus.command ?? "pnpm -s gtm ad-results PRODUCT");
+    expect(await focus.getByRole("img", { name: data ? "Paused or frozen" : "Unmeasured cost", exact: true }).isVisible()).toBe(true);
+    expect(await focus.innerText()).toContain(data?.focus.summary ?? "Check outstanding placement statements before comparing spend.");
+    expect(await focus.locator("code").count()).toBe(0);
     const times = await main.locator("time").evaluateAll(nodes => nodes.map(node => node.getAttribute("datetime")));
     expect(times).toHaveLength(2);
     expect(await main.locator("time").first().getAttribute("title")).toContain("UTC");
     if (data) {
-      expect(await focus.innerText()).toContain(data.focus.summary);
+      expect(data.focus.reason).toBe("freeze");
       expect(times).toEqual([new Date(data.asOf).toISOString(), new Date(data.asOf - 86400000).toISOString()]);
       expect(await main.locator("tbody tr > td:first-child").allTextContents()).toEqual(data.rows.map(row => row.label));
     }

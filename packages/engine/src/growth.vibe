@@ -26,7 +26,7 @@ module impl {
   type Point = typeof checkpoint.Type;
   type Unit = "count" | "bps" | "usd";
   type Measure = readonly [key: string, group: string, label: string, unit: Unit, value: number | null];
-  type Focus = { reason: string; summary: string; command: string };
+  type Focus = { reason: string; summary: string };
   export type GrowthReport = {
     op: "report"; simulated: boolean; asOf: number; motion: string; baselineAt: number | null;
     saved: number; preview: string; focus: Focus; rows: {
@@ -34,17 +34,17 @@ module impl {
     }[];
   };
 
-  const advice = new Map<string, [string, string]>([
-    ["freeze", ["Review the workspace freeze before resuming any activity.", "agenda"]],
-    ["safety", ["Review safety holds before considering any new outreach.", "agenda"]],
-    ["receipts", ["Reconcile the pending receipts before retrying any action.", "agenda"]],
-    ["overdue", ["Review overdue requests and verify whether a response is permitted.", "inquiry"]],
-    ["attendance", ["Check attendance against the calendar. Elapsed time cannot confirm a meeting.", "meeting-review"]],
-    ["ambiguity", ["Resolve the unassigned replies before comparing response rates.", "agenda"]],
-    ["cost", ["Check outstanding placement statements before comparing spend.", "ad-results"]],
-    ["coverage", ["Classify outstanding press reports and check for duplicate stories.", "coverage"]],
-    ["inquiry", ["Check open inquiries against the original requests and current permission.", "inquiry"]],
-    ["agenda", ["Review the next campaign task and its evidence.", "agenda"]],
+  const advice = new Map<string, string>([
+    ["freeze", "Review the workspace freeze before resuming any activity."],
+    ["safety", "Review safety holds before considering any new outreach."],
+    ["receipts", "Reconcile the pending receipts before retrying any action."],
+    ["overdue", "Review overdue requests and verify whether a response is permitted."],
+    ["attendance", "Check attendance against the calendar. Elapsed time cannot confirm a meeting."],
+    ["ambiguity", "Resolve the unassigned replies before comparing response rates."],
+    ["cost", "Check outstanding placement statements before comparing spend."],
+    ["coverage", "Classify outstanding press reports and check for duplicate stories."],
+    ["inquiry", "Check open inquiries against the original requests and current permission."],
+    ["agenda", "Review the next campaign task and its evidence."],
   ]);
 
   function measure(w: Workspace, productId: string, at: number) {
@@ -59,9 +59,9 @@ module impl {
     const frozen = priorities.paused || priorities.locked;
     const reason = growthFocus(frozen, priorities.groups.safety ?? 0, priorities.groups.receipts ?? 0,
       leads.overdue, meetings.needsReview, totals.ambiguousReplies, totals.unmeasuredPlacements, media.unverified, leads.pending);
-    const suggestion = advice.get(reason);
-    requireThat(suggestion, "Missing growth review guidance");
-    const focus = { reason, summary: suggestion[0], command: "pnpm -s gtm " + suggestion[1] + " PRODUCT" };
+    const summary = advice.get(reason);
+    requireThat(summary, "Missing growth review guidance");
+    const focus = { reason, summary };
     const rows: Measure[] = [
       ["submitted", "Prospects", "First-party inquiries", "count", leads.submitted],
       ["pending", "Prospects", "Awaiting review", "count", leads.pending],

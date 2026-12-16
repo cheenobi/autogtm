@@ -325,14 +325,6 @@
         "a93f273404aa",
         "0703dd82643c"
       ],
-      "## Story: Rehearse a channel in the browser": [
-        "baa7b043d9b2"
-      ],
-      "Story: Rehearse a channel in the browser / Only a local simulation may submit to the rehearsal service": [
-        "c50cd5c119cf",
-        "4f3df96817fd",
-        "981b44efdf2e"
-      ],
       "## Story: Attribute replies and honor opt-outs": [
         "cbaca8a98058"
       ],
@@ -411,10 +403,10 @@
       "Story: Work the operator agenda / Plan independent metric and comment checks for published posts": [
         "f15902aeb975",
         "c6e82bd2650e",
-        "9f869d6a85e6"
+        "4e7104a37044"
       ],
       "## Story: Qualify companies and introductions": [
-        "10d2fa8c9f40"
+        "908c0cf31a36"
       ],
       "Story: Qualify companies and introductions / Unknown fit earns no credit and evidence comes before outreach": [
         "b3c0075e2097",
@@ -423,10 +415,6 @@
       "Story: Qualify companies and introductions / Keep professional research separate from permission": [
         "fbb10ad9bc68",
         "92541e8748be"
-      ],
-      "Story: Qualify companies and introductions / Separate interest from commitments and realized revenue": [
-        "7ef46f3d4730",
-        "e30d7f9698ae"
       ],
       "Story: Qualify companies and introductions / Import a reviewed list of professional contacts": [
         "801478236cb2",
@@ -512,12 +500,7 @@
         "e826c3d97e6a"
       ],
       "## Story: Measure acquisition": [
-        "32e2768eabe0"
-      ],
-      "Story: Measure acquisition / An ad buy needs an armed workspace, cap room, rights and review": [
-        "e29c05b9a39c",
-        "d34917109acb",
-        "34f4cb5dbc85"
+        "5e3647258d9b"
       ],
       "Story: Measure acquisition / Count each reached recipient once": [
         "b6ed4f3f474d",
@@ -536,19 +519,6 @@
         "70f28fa7a368",
         "2a198c170779"
       ],
-      "Story: Measure acquisition / A live paid placement needs a reviewed plan": [
-        "c9203591150d",
-        "e03cc928944e"
-      ],
-      "Story: Measure acquisition / Keep paid reservations until submission and billing are checked": [
-        "167de94afc68",
-        "f03a6f5cfc60",
-        "c70c6c81c9b3"
-      ],
-      "Story: Measure acquisition / Authorize a bounded placement against verified claims": [
-        "0ebca5795c70",
-        "534abfe3e0d1"
-      ],
       "Story: Measure acquisition / Review a preregistered growth experiment": [
         "7c2b89a0dd37",
         "afc1f3ead65d"
@@ -561,7 +531,7 @@
       "Story: Measure acquisition / Compare inquiry and outcome sessions by entry placement": [
         "595424442f1b",
         "f2be7e72bc68",
-        "fcb4c9707ad5"
+        "b99573aa2fb6"
       ],
       "Story: Measure acquisition / Review owner-declared video placements against independent outcomes": [
         "77f097b92d14",
@@ -590,28 +560,6 @@
         "f34baac6c9bc",
         "e41505840888"
       ],
-      "Story: Measure acquisition / Reconcile cumulative paid placement reports": [
-        "6a421de2de97",
-        "a2ebfb751697"
-      ],
-      "Story: Measure acquisition / Keep browser estimates separate from paid statements": [
-        "28abec371ae9",
-        "afe5f1d88fc6"
-      ],
-      "Story: Measure acquisition / An ad receipt belongs to one placement": [
-        "b0f5805f91a7",
-        "459a98912a6b"
-      ],
-      "Story: Measure acquisition / Reconcile a provider stop and the final bill for a paid placement": [
-        "d175e98ae51d",
-        "7b559504c66d",
-        "d3c9543ceff3"
-      ],
-      "Story: Measure acquisition / Correct an ad delivery time without recounting spend": [
-        "d8a507c38e6f",
-        "db9e9eb4475f",
-        "73ae8acf3f7a"
-      ],
       "Story: Measure acquisition / Review field evidence without releasing funds": [
         "1237e27e9176",
         "a0ab54fdd5e9"
@@ -620,11 +568,6 @@
         "5f955d5085d1",
         "d93819b2323c"
       ],
-      "Story: Measure acquisition / Size a trial budget from mature, independent results": [
-        "de8c33afd816",
-        "4486384801ce",
-        "c1463b9bd031"
-      ],
       "Story: Measure acquisition / Compare growth checkpoints within one product brief": [
         "8447f58eb9ab",
         "d3f24263231e"
@@ -632,9 +575,57 @@
       "Story: Measure acquisition / Compare acquisition targets against paid results": [
         "49489eca3144",
         "e5e9034d590f",
-        "c99ee1138755"
+        "ce0c7f39c34c"
       ],
-      "Story: Measure acquisition / Show each paid ad's report coverage": [
+      "## Story: Buy and reconcile paid placements": [
+        "b9803fa8f49b"
+      ],
+      "Story: Buy and reconcile paid placements / An ad buy needs an armed workspace, cap room, rights and review": [
+        "e29c05b9a39c",
+        "d34917109acb",
+        "34f4cb5dbc85"
+      ],
+      "Story: Buy and reconcile paid placements / A live paid placement needs a reviewed plan": [
+        "c9203591150d",
+        "e03cc928944e"
+      ],
+      "Story: Buy and reconcile paid placements / Keep paid reservations until submission and billing are checked": [
+        "167de94afc68",
+        "f03a6f5cfc60",
+        "c70c6c81c9b3"
+      ],
+      "Story: Buy and reconcile paid placements / Authorize a bounded placement against verified claims": [
+        "0ebca5795c70",
+        "534abfe3e0d1"
+      ],
+      "Story: Buy and reconcile paid placements / Reconcile cumulative paid placement reports": [
+        "6a421de2de97",
+        "a2ebfb751697"
+      ],
+      "Story: Buy and reconcile paid placements / Keep browser estimates separate from paid statements": [
+        "28abec371ae9",
+        "afe5f1d88fc6"
+      ],
+      "Story: Buy and reconcile paid placements / An ad receipt belongs to one placement": [
+        "b0f5805f91a7",
+        "459a98912a6b"
+      ],
+      "Story: Buy and reconcile paid placements / Reconcile a provider stop and the final bill for a paid placement": [
+        "d175e98ae51d",
+        "7b559504c66d",
+        "190a01d5c220"
+      ],
+      "Story: Buy and reconcile paid placements / Correct an ad delivery time without recounting spend": [
+        "d8a507c38e6f",
+        "db9e9eb4475f",
+        "e5bc435f3354"
+      ],
+      "Story: Buy and reconcile paid placements / Size a trial budget from mature, independent results": [
+        "de8c33afd816",
+        "4486384801ce",
+        "9821397b40df"
+      ],
+      "Story: Buy and reconcile paid placements / Show each paid ad's report coverage": [
         "1f9dedac06ee",
         "cd6b3e8efebc",
         "557f51b50727"
@@ -675,7 +666,7 @@
         "557f51b50727"
       ],
       "## Story: Qualify a deal": [
-        "900ae1f7f1f5"
+        "80d8fb31fb4a"
       ],
       "Story: Qualify a deal / Plan private record references before discovery": [
         "fec043915765",
@@ -688,7 +679,11 @@
       "Story: Qualify a deal / Hiring paths move from research to applied or introduced, interview, offer and accepted": [
         "dbc43c233807",
         "33e54c97dec3",
-        "9f869d6a85e6"
+        "4e7104a37044"
+      ],
+      "Story: Qualify a deal / Separate interest from commitments and realized revenue": [
+        "7ef46f3d4730",
+        "e30d7f9698ae"
       ],
       "Story: Qualify a deal / Preview qualification without changing the opportunity": [
         "142e93c60341",
@@ -706,7 +701,7 @@
       "Story: Qualify a deal / Track candidates independently under a watched mandate": [
         "6ac966bb21c1",
         "a4639750ce47",
-        "d122080bff33"
+        "c2155e0b1438"
       ],
       "Story: Qualify a deal / Distinguish a booking from a completed conversation": [
         "513aed827a9c",
@@ -939,7 +934,12 @@
         "320dd9e5f3f7"
       ],
       "## Story: Rehearse the plan offline": [
-        "5e0470cf7c30"
+        "8a336a6bdb38"
+      ],
+      "Story: Rehearse the plan offline / Only a local simulation may submit to the rehearsal service": [
+        "c50cd5c119cf",
+        "4f3df96817fd",
+        "981b44efdf2e"
       ],
       "Story: Rehearse the plan offline / A fictional account grants access only after the local challenge and consent": [
         "dddb9c20d24b",

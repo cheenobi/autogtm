@@ -1,5 +1,5 @@
 module t {
-  import { startApolloProbe } from "../../../emulators/.shared/emulators/gtm/fixtures/provider-http.ts";
+  import { startApolloProbe } from "./provider-http.vibe";
   import { createEmulatorControlClient } from "vibestack/emulate";
   import { expect, it, onTestFinished, vi } from "vitest";
   import { apolloApiKey } from "../../../emulators/.shared/emulators/gtm/api/apollo-query.ts";

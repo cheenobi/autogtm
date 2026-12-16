@@ -1,4 +1,5 @@
 // spec/engine/index.md, "Story: Measure acquisition"
+// spec/engine/index.md, "Story: Buy and reconcile paid placements"
 module t {
   import { mkdtempSync, rmSync } from "node:fs";
   import { tmpdir } from "node:os";
@@ -272,7 +273,7 @@ module t {
     expect(() => run("performance",{...next,actionId:"lee"})).toThrow("confirmed");
   });
 
-  // spec/engine/index.md, "Story: Measure acquisition"
+  // spec/engine/index.md, "Story: Buy and reconcile paid placements"
   // spec/engine/index.md, "Story: Review an action before release"
   // spec/engine/index.md, "Story: Coordinate parallel agents"
   test.each([false,true])("a hand-entered ad or wire needs a verified plan even with live billing set to %s", async armed => {

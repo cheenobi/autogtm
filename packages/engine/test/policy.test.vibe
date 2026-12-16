@@ -109,7 +109,6 @@ module t {
   });
 
   // spec/engine/marketingPolicy.md, "Story: Cap payouts and deals"
-  // spec/engine/marketingPolicy.md, "Story: Cap payouts and deals"
   test("deal approval and venue activation require matching six-digit callback evidence and a signed contract", () => {
     for (const kind of ["bdDeal", "bdKit"]) {
       accepted(kind, { offeredCents: 20000, callbackPin: "012345", expectedPin: "012345" });

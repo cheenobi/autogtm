@@ -1,4 +1,4 @@
-// spec/engine/index.md, "Story: Rehearse a channel in the browser"
+// spec/engine/index.md, "Story: Rehearse the plan offline"
 export { handoff } from "./browser-surfaces.vibe";
 export { renderCreative } from "./browser-creative.vibe";
 export type { AccountState, BrowserAction, BrowserOutcome, BrowserReply, BrowserScenario, Creative } from "./browser-surfaces.vibe";

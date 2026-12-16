@@ -5,7 +5,7 @@ module impl {
   import type { openRehearsal } from "./browser.vibe";
   import { deliver } from "./delivery.vibe";
   import { Workspace } from "./engine.vibe";
-  import { goalFor } from "../../../emulators/.shared/emulators/gtm/web/lab-launch.ts";
+  import { goalFor } from "./lab-catalog.vibe";
   import type { Packet, Result } from "./lab-services.vibe";
   import { requireThat } from "./ledger.vibe";
 
@@ -115,7 +115,7 @@ module impl {
           purchases.set(actionId, workspace);
         }
         return { state: "confirmed", text: advance ? "requested → invited → confirmed" : event,
-          receipt: action.receipt, outcome: { event, campaign, revenueCents: totals.totals.revenueCents, audiences: totals.audiences } };
+          receipt: action.receipt, outcome: { campaign, revenueCents: totals.totals.revenueCents, audiences: totals.audiences } };
       } finally {
         if (!purchases.has(actionId)) workspace.close();
       }

@@ -387,7 +387,7 @@ module t {
       } finally { workspace.close(); }
     });
 
-    // spec/engine/index.md, "Story: Rehearse a channel in the browser"
+    // spec/engine/index.md, "Story: Rehearse the plan offline"
     // spec/engine/index.md, "Story: Attribute replies and honor opt-outs"
     test("a separately approved draft reaches the rehearsal inbox and a human reply holds the next campaign", { timeout: 90_000 }, async () => {
       const workspace = new Workspace(":memory:");

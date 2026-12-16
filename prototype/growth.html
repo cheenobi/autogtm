@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'none'; style-src 'sha256-5SOI54yaZ0fIOjNaMlVhIW2Ds9sS4+kOyAzi5PGSfkk=' 'sha256-DlZdktgmfkzoKw7OPT8mmZLLCSbBOxd/u45fxqb3pd4='; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'none'; style-src 'sha256-5SOI54yaZ0fIOjNaMlVhIW2Ds9sS4+kOyAzi5PGSfkk=' 'sha256-G+vhh9dR8JkHtTaMFbkKTi2cfyc2e/f8yLV1Mv+HbaQ='; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="format-detection" content="telephone=no,email=no,address=no">
 <meta name="viewport" content="width=device-width,initial-scale=1">
@@ -261,8 +261,6 @@ dd { font-weight: 600 }
 .focus.bad > h2 svg { color: var(--destructive) }
 .focus > h2 { padding: 0 }
 .focus p { margin-top: .5rem }
-.focus .command { display: flex; align-items: center; gap: .5rem; margin-top: .75rem }
-.focus code { flex: 1; padding: .55rem .75rem; background: var(--accent); color: var(--accent-foreground); border-radius: var(--radius); overflow-wrap: anywhere }
 .panel:not(.focus) > h2 { padding-block: .9rem }
 th, td { padding-block: .58rem }
 @container (min-width: 40rem) {
@@ -301,7 +299,6 @@ td:nth-child(3) { color: var(--muted-foreground) }
   .panel { box-shadow: none; break-inside: avoid; border-radius: 0; container-type: normal; margin-bottom: 6pt; --gutter: 6pt }
   .focus { padding: 6pt }
   .focus p { margin-top: 3pt }
-  .focus code { padding: 2pt; font-size: 8pt }
   .panel > h2 { font-size: 10pt }
   .panel:not(.focus) > h2 { padding-block: 3pt }
   td, th { padding-block: 1.5pt; font-size: 8pt }
@@ -320,7 +317,6 @@ td:nth-child(3) { color: var(--muted-foreground) }
 <section class="panel focus warn" aria-labelledby="focus-title" data-story='spec/engine/index.md, "Story: Measure acquisition"' data-quint="growthFocus">
 <h2><span class="mark" role="img" aria-label="Unmeasured cost" title="Unmeasured cost"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2 5h20v14H2z M2 10h20 M6 15h4"/></svg></span><span id="focus-title">Next review</span></h2>
 <p>Check outstanding placement statements before comparing spend.</p>
-<p class="command"><span class="info" role="img" aria-label="Replace PRODUCT with this product&#39;s id" title="Replace PRODUCT with this product&#39;s id"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M8 7l-5 5 5 5 M16 7l5 5-5 5"/></svg></span><code>pnpm -s gtm ad-results PRODUCT</code></p>
 </section>
 </div>
 <section class="panel" id="metrics-0" aria-labelledby="metrics-0-title" data-story='spec/engine/index.md, "Story: Measure acquisition"' data-quint="growthChange">

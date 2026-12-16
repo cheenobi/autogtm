@@ -2,8 +2,8 @@
 module impl {
   import { readFileSync } from "node:fs";
   import { Schema as S } from "effect";
-  import { channelSites } from "../../../emulators/.shared/emulators/gtm/web/lab-catalog.ts";
-  import type { Site } from "../../../emulators/.shared/emulators/gtm/web/lab-launch.ts";
+  import { channelActions, channelSites, type Site as ChannelSite } from "../../../emulators/.shared/emulators/gtm/web/lab-catalog.ts";
+  import { referenceCapture } from "../../../emulators/.shared/emulators/gtm/web/lab-reference.ts";
   import { surfaces } from "./browser-surfaces.vibe";
   import { bind } from "./html-kit.vibe";
   import { requireThat } from "./ledger.vibe";
@@ -41,6 +41,54 @@ module impl {
   }
 
   const words = S.NonEmptyString;
+  const outcomeActions = {
+    contributors: "Record a first build", enthusiasts: "Record trial signup", enterprise: "Record evaluation meeting",
+    gatherings: "Confirm gathering invitation", introductions: "Confirm introduction invitation",
+    pilot: "Record venue pilot", walk: "Buy the test walk",
+  };
+  export type Goal = keyof typeof outcomeActions;
+  export const actions = { ...outcomeActions, ...channelActions };
+  export type Operation = keyof typeof actions;
+  export type Site = ChannelSite<Operation>;
+  export const launchCopy: Record<Goal, string> = {
+    contributors: "Here is the requested first-build checklist. Let us know when the starter project builds.",
+    enthusiasts: "Here is the requested trial demonstration. You can choose whether to sign up.",
+    enterprise: "Here is the requested deployment plan. We can discuss a pilot at an evaluation meeting.",
+    gatherings: "You asked for an invitation to a small gathering in New York. Please confirm if you would like to attend.",
+    introductions: "Please confirm the invitation you requested. An introduction requires separate agreement from both people.",
+    pilot: "Here is the requested venue pilot outline. We can book a first recording at your market.",
+    walk: "Here is the sample walk you requested. The full fictional market walk costs five test dollars.",
+  };
+  const isGoal = (kind: string): kind is Goal => Object.hasOwn(outcomeActions, kind);
+
+  export function launchCatalog(metaUrl: string) {
+    const resource = (name: string) => new URL("../../../resources/lab/" + name, metaUrl);
+    const landings = new Map(Object.entries(S.decodeUnknownSync(S.Record(words, S.Struct({
+      source: words, provenance: words, title: words, head: S.Array(words), content: S.optionalKey(words),
+      sections: S.optionalKey(S.Array(S.Struct({
+        id: words, classes: words, heading: words, text: S.String,
+        options: S.Array(S.Struct({ key: S.Literals(["screen", "model"]), value: words, label: words, pressed: S.Boolean })),
+      }))),
+    })))(JSON.parse(readFileSync(resource("launch-pages.json"), "utf8")))));
+    const launchSites = new Map<string, Site>();
+    function launch(id: string, label: string, ...operations: Goal[]) {
+      const page = landings.get(id);
+      requireThat(page && !launchSites.has(id), "Missing product page");
+      launchSites.set(id, { id, label, home: "home", title: page.title, prompt: page.provenance, section: "Launch",
+        operations, deliverables: [], metrics: [] });
+    }
+    launch("alpha-phone", "Alpha Phone", "contributors", "enthusiasts", "enterprise");
+    launch("the-network", "The Network", "gatherings", "introductions");
+    launch("field-notes", "Field Notes", "pilot", "walk");
+    function goalFor(channel: string, kind: string): Goal {
+      requireThat(isGoal(kind) && launchSites.get(channel)?.operations.includes(kind), "Unknown launch goal");
+      return kind;
+    }
+    const { referencePage, sourceDetails } = referenceCapture(
+      JSON.parse(readFileSync(resource("reference-pages.json"), "utf8")), resource("reference-scenes/"));
+    return { landings, launchSites, goalFor, referencePage, sourceDetails };
+  }
+
   export function channelBriefs(metaUrl: string) {
     const briefs = new Map(Object.entries(S.decodeUnknownSync(S.Record(words, S.Struct({
       title: words, metrics: S.NonEmptyArray(words), deliverables: S.NonEmptyArray(words),
@@ -54,9 +102,9 @@ module impl {
 }
 
 export { feeds, inboxFor, publicElements, referenceFor, type Article } from "../../../emulators/.shared/emulators/gtm/web/lab-catalog.ts";
-export { actions, landings, launchSites, sourceDetails, type Site } from "../../../emulators/.shared/emulators/gtm/web/lab-launch.ts";
-export { graceDetails } from "../../../emulators/.shared/emulators/gtm/web/lab-grace.ts";
-export { labStory, ownBindings } from impl;
-import { channelBriefs, models } from impl;
+export { graceDetails } from "./lab-grace.vibe";
+export { actions, labStory, launchCopy, ownBindings, type Goal, type Operation, type Site } from impl;
+import { channelBriefs, launchCatalog, models } from impl;
+export const { landings, launchSites, goalFor, referencePage, sourceDetails } = launchCatalog(import.meta.url);
 export const sites = channelBriefs(import.meta.url);
 export const inlineModel = models(import.meta.url);

@@ -192,7 +192,7 @@ export function audience(threads: ResponseThread[]) {
   };
 }
 
-// spec/engine/index.md, "Story: Measure acquisition"
+// spec/engine/index.md, "Story: Buy and reconcile paid placements"
 function spending(rows: Action[], cohort: Action[], at: number, observed: Map<string, Measured | undefined>) {
   const costs = summarizeCost(rows, at);
   let budgetExposureCents = costs.held;

@@ -11,6 +11,18 @@ const sha = bytes => createHash("sha256").update(bytes).digest("hex");
 const read = file => JSON.parse(readFileSync(file, "utf8"));
 const revisionId = /^[0-9a-f]{40}$/;
 const sections = ["LICENSE", "package.json", "vibestack.json", "spec", "src", "qa", "emulators", "research"];
+const gtm = (folder, ...names) => names.map(name => "emulators/gtm/" + folder + "/" + name);
+const imported = [
+  ...gtm("api", "apollo-emulator.ts", "apollo-query.ts", "boards-emulator.ts", "boards-feed.ts", "community-emulator.ts",
+    "mail-address.ts", "mail-emulator.ts", "page-reels-emulator.ts", "pins-content.ts", "pins-emulator.ts", "professional-emulator.ts",
+    "shared.ts", "social-emulator.ts", "social-fixtures.ts", "social-ids.ts", "threads-emulator.ts", "threads-text.ts",
+    "fixtures/ashby.json", "fixtures/greenhouse.json", "fixtures/lever.json"),
+  ...gtm("fixtures", "agent-fixture.mjs", "provider-responses.ts", "research.ts", "reports/search-performance-before.csv",
+    "reports/search-performance-after.csv"),
+  ...gtm("web", "browser-emulator.ts", "browser-surfaces.ts", "lab-catalog.ts", "lab-conversations.ts", "lab-feed.ts", "lab-icons.ts",
+    "lab-listings.ts", "lab-pages.ts", "lab-reference.ts", "social-views.json"),
+  "emulators/gtm/service.ts", "src/catalog.ts", "src/cli.ts", "src/server.ts", "qa/agent.mjs",
+];
 
 function tree(dir) {
   const hash = createHash("sha256");
@@ -67,7 +79,7 @@ async function install(revision, expected) {
       ...sections.map(name => "vibestack-emulators-" + revision + "/" + name)], { input: archive });
     const pkg = fileURLToPath(import.meta.resolve("vibestack/package.json"));
     execFileSync(process.execPath, [join(pkg, "..", read(pkg).bin.spec), "gen"], { cwd: next, stdio: ["ignore", 2, 2] });
-    for (const file of ["emulators/gtm/web/lab-server.ts", "emulators/gtm/service.ts", "src/server.ts", "qa/agent.mjs", "gen/index.store.ts"]) {
+    for (const file of imported) {
       if (!lstatSync(join(next, file)).isFile()) throw new Error("Missing shared file " + file);
     }
     const treeSha256 = tree(next);

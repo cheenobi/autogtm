@@ -117,6 +117,7 @@ module t {
 
     async function enter(page: Page, id: string) {
       await page.goto(lab.origin);
+      expect(await page.getByRole("heading", { level: 1 }).innerText()).toBe("Choose a test workspace");
       const card = page.locator('a.card[href^="/' + id + '/"]');
       const name = await card.innerText();
       const label = name.split("\n")[0];
@@ -679,7 +680,7 @@ module t {
           expect(receipt.length).toBeGreaterThan(0);
           await checkHistory(page, "Activity", key, receipt, "confirmed");
           if (product === "field-notes") {
-            expect(await activity.innerText()).toContain("No audience success metric");
+            expect(await activity.getByRole("img", { name: "No audience success metric" }).count()).toBe(1);
             if (audience === "walk") {
               expect(await page.getByLabel("Net test revenue").innerText()).toBe("$5.00");
               const id = await activity.getAttribute("data-id");
@@ -701,9 +702,9 @@ module t {
               expect(await page.getByLabel("Net test spend").innerText()).toBe("$0.00");
             }
           } else {
-            const scores = page.getByRole("table", { name: "Confirmed fixture outcomes" });
-            expect(await scores.getByRole("row", { name: audience + " 1" }).count()).toBe(1);
-            expect(await scores.getByRole("cell", { name: "1", exact: true }).count()).toBe(1);
+            const scores = page.getByRole("group", { name: "Confirmed fixture outcomes" });
+            expect(await scores.getByRole("meter", { name: audience, exact: true }).getAttribute("value")).toBe("1");
+            expect(await scores.locator('meter[value="1"]').count()).toBe(1);
           }
           const detail = page.url();
           await press(page, "Sign out", "labAccess");

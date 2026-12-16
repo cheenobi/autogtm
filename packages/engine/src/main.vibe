@@ -224,7 +224,7 @@ module impl {
         const { startPlanHttp } = await import("./assistant-http.vibe");
         return localServer(await startPlanHttp(settings));
       }
-      // spec/engine/index.md, "Story: Rehearse a channel in the browser"
+      // spec/engine/index.md, "Story: Rehearse the plan offline"
       case "twins":
         requireThat(!live && db === undefined && out === undefined && second === undefined, "Website twins are isolated rehearsals");
         return websiteTwins(parse(S.Struct({
@@ -684,7 +684,7 @@ module impl {
           const { sendMail } = await import("./mail.vibe");
           return await sendMail(w,key,value);
         }
-        // spec/engine/index.md, "Story: Measure acquisition"
+        // spec/engine/index.md, "Story: Buy and reconcile paid placements"
         case "paid-close": {
           requireThat(out === undefined, "Use paid-close on one ledger without --out");
           const { paidClose } = await import("./paid-close.vibe");

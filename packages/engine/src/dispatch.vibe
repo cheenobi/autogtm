@@ -44,7 +44,7 @@ module impl {
   }
 
   // spec/engine/index.md, "Story: Review an action before release"
-  // spec/engine/index.md, "Story: Measure acquisition"
+  // spec/engine/index.md, "Story: Buy and reconcile paid placements"
   function transition(tables: Tables, row: Action, event: ReturnType<typeof dispatchEvent>, at: number,
     receipt?: string, review?: CancellationReview) {
     const state = decodeState(row.state);
@@ -76,7 +76,7 @@ module impl {
   }
 
   // spec/engine/index.md, "Story: Review an action before release"
-  // spec/engine/index.md, "Story: Measure acquisition"
+  // spec/engine/index.md, "Story: Buy and reconcile paid placements"
   export function previewAction(tables: Tables, productId: string, value: unknown, at: number, simulated: boolean, community?:typeof communityBinding.Type) {
     const input = parse(draft, value);
     requireThat(!tables.actions.find(input.id), "Action ID already used");
@@ -308,7 +308,7 @@ module impl {
   }
 
   // spec/engine/index.md, "Story: Freeze and isolate products"
-  // spec/engine/index.md, "Story: Measure acquisition"
+  // spec/engine/index.md, "Story: Buy and reconcile paid placements"
   export function settle(tables: Tables, input: unknown, at: number, token?: string, verifiedMail?: string, verifiedSocial?:string | {owner:string}) {
     const disposition = parse(S.Struct({ id, outcome: S.Literals(["confirmed","cancelled","uncertain","takeover"]), evidence: text,
       reviewer:S.optionalKey(label), nonSubmission: S.optionalKey(nonSubmission) }), input);

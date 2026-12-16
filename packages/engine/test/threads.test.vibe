@@ -1,7 +1,7 @@
 // spec/engine/index.md, "Story: Publish social posts"
 module t {
   import { createHash } from "node:crypto";
-  import { startThreadsProbe } from "../../../emulators/.shared/emulators/gtm/fixtures/provider-http.ts";
+  import { startThreadsProbe } from "./provider-http.vibe";
   import { Schema as S } from "effect";
   import { expect, it, onTestFinished } from "vitest";
   import { reserve } from "../src/dispatch.vibe";

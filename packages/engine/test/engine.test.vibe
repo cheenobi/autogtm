@@ -68,7 +68,7 @@ module t {
 
     // spec/engine/index.md, "Story: Review an action before release"
     // spec/engine/index.md, "Story: Qualify companies and introductions"
-    // spec/engine/index.md, "Story: Rehearse a channel in the browser"
+    // spec/engine/index.md, "Story: Rehearse the plan offline"
     // spec/engine/index.md, "Story: Attribute replies and honor opt-outs"
     test("persists a single confirmed browser delivery and counts unique human replies through erasure", {timeout:60_000}, async () => {
       const file = join(folder(),"cohort.sqlite");
@@ -524,7 +524,7 @@ module t {
       expect(run("status")).toMatchObject({videos:[]});
     });
 
-    // spec/engine/index.md, "Story: Rehearse a channel in the browser"
+    // spec/engine/index.md, "Story: Rehearse the plan offline"
     // spec/engine/index.md, "Story: Review an action before release"
     test("recovers a lost receipt with a lookup and refuses a second send", {timeout:60000}, async () => {
       const {w,run,approve,tables} = setup();
@@ -591,7 +591,7 @@ module t {
     });
 
     // spec/engine/index.md, "Story: Publish social posts"
-    // spec/engine/index.md, "Story: Rehearse a channel in the browser"
+    // spec/engine/index.md, "Story: Rehearse the plan offline"
     test("two preapproved posts get distinct stable receipts and can be measured in a reopened rehearsal", async () => {
       const file = join(folder(),"workspace.sqlite");
       const { w,run,approve,tables } = setup(file);
@@ -609,7 +609,7 @@ module t {
       } finally { next.close(); }
     });
 
-    // spec/engine/index.md, "Story: Rehearse a channel in the browser"
+    // spec/engine/index.md, "Story: Rehearse the plan offline"
     // spec/engine/index.md, "Story: Produce videos"
     test.each([
       {channel:"youtube",privacy:"public"}, {channel:"youtube",privacy:"unlisted"},

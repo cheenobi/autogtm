@@ -1,4 +1,5 @@
 // spec/engine/index.md, "Story: Measure acquisition"
+// spec/engine/index.md, "Story: Buy and reconcile paid placements"
 // spec/engine/index.md, "Size a trial budget from mature, independent results"
 // spec/engine/marketingPolicy.md, "Story: Cap payouts and deals"
 module impl {

@@ -1,4 +1,4 @@
-// spec/engine/index.md, "Story: Measure acquisition"
+// spec/engine/index.md, "Story: Buy and reconcile paid placements"
 // spec/engine/index.md, "Story: Prepare campaign drafts"
 // spec/engine/index.md, "Story: Review an action before release"
 import { Schema as S } from "effect";
@@ -19,7 +19,7 @@ const command = S.Union([
 ]);
 
 // spec/engine/index.md, "Story: Coordinate parallel agents"
-// spec/engine/index.md, "Story: Measure acquisition"
+// spec/engine/index.md, "Story: Buy and reconcile paid placements"
 export function distributionEntries(tables: Tables, rows: Action[], at: number, selected?: string) {
   const simulated = tables.mode.get("clock").simulated;
   const invalid: { actionId: string; holds: string[] }[] = [];

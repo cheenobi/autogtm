@@ -1,4 +1,4 @@
-// spec/engine/index.md, "Story: Measure acquisition"
+// spec/engine/index.md, "Story: Buy and reconcile paid placements"
 module loader {
   import { readFileSync } from "node:fs";
   export function readJson(rel: string, base: string): unknown {
@@ -161,7 +161,7 @@ export function paidChecks(w: Workspace, productId: string, at: number, actions:
   }));
 }
 
-// spec/engine/index.md, "Story: Measure acquisition"
+// spec/engine/index.md, "Story: Buy and reconcile paid placements"
 export function adResults(w: Workspace, productId: string, value: unknown = {}) {
   const parsed = decode(value);
   requireThat(parsed._tag === "Some", "Use 1–50 individual USD ad rows with digest references, UTC milliseconds and exact whole cents");
