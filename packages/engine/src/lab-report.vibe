@@ -21,7 +21,7 @@ module impl {
     `<div class="row">${keys.map(key => pill(label(key), "", metrics[key])).join("")}</div>`;
   const tag = (tone: string) => "n on" + (tone ? " " + tone : "");
   const figure = (symbol: Icon, value: string, noun: string, tone = "", detail = "") =>
-    `<span class="${tag(tone)}" ${tip(value + " " + noun, value + " " + noun + (detail ? " " + detail : ""))}>${icon(symbol)}${escape(value)}</span>`;
+    `<span class="${tag(tone)}" ${tip(value + " " + noun, value + " " + noun + (detail ? " " + detail : ""), !!detail)}>${icon(symbol)}${escape(value)}</span>`;
   const percentage = (rate: number | null) => rate === null ? missing("Rate not reported") : (rate * 100).toFixed(1) + "%";
   type Coverage = ReturnType<typeof coverage>;
   type Plan = Coverage["plans"][number];

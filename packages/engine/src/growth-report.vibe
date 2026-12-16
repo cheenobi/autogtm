@@ -48,7 +48,7 @@ function difference({ key, unit, change }: Row) {
   if (change === 0) return `<span class="quiet" title="No change">${text}</span>`;
   const [tone, verdict] = neutral.has(key) ? ["", ""] : (change > 0) !== worse.has(key) ? ["ok", "better"] : ["bad", "worse"];
   const name = verdict ? text + ", " + verdict : text;
-  return `<span class="n on${tone ? " " + tone : ""}" ${tip(name)}>${icon(change > 0 ? "increase" : "decrease", 16)}${text}</span>`;
+  return `<span class="n on${tone ? " " + tone : ""}" ${tip(name, name, false)}>${icon(change > 0 ? "increase" : "decrease", 16)}${text}</span>`;
 }
 
 function tables(rows: GrowthReport["rows"]) {

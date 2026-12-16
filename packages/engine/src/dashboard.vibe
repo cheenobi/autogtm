@@ -106,7 +106,7 @@ function engagement(channel: string, values: readonly (number | null | undefined
   const names = channel === "x" ? ["Likes", "Replies", "Reposts"] : ["Likes", "Comments", "Shares"];
   const symbols = ["likes", "comments", "shares"] as const;
   return `<span class="engagement">${values.map((value, i) => value === null || value === undefined ? missing(names[i] + " not reported", symbols[i])
-    : `<span class="n" ${tip(count(value) + " " + names[i], names[i])}>${icon(symbols[i], 16)}${count(value)}</span>`).join("")}</span>`;
+    : `<span class="n" ${tip(count(value) + " " + names[i], names[i], false)}>${icon(symbols[i], 16)}${count(value)}</span>`).join("")}</span>`;
 }
 
 // spec/engine/index.md, "Story: Plan a launch"

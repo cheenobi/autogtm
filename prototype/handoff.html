@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-oYkJMqlWschy5HDTG9wqP/P5e43M6BzuMV6mD5tAGWs='; style-src 'sha256-mjA9ecszBqpNhFlb3mC27Vb3JmRvDGCaneZAa92iH2c=' 'sha256-+DwskhlXggY/YkCzu4iKSzyrXsmMWUlBespjH8TrXBU='; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-oYkJMqlWschy5HDTG9wqP/P5e43M6BzuMV6mD5tAGWs='; style-src 'sha256-YFqCt6HbyPcF8csfvY7xG+i91kvhj+Ur52voJXYignQ=' 'sha256-+DwskhlXggY/YkCzu4iKSzyrXsmMWUlBespjH8TrXBU='; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="format-detection" content="telephone=no,email=no,address=no">
 <meta name="viewport" content="width=device-width,initial-scale=1">
@@ -147,8 +147,8 @@ code, pre { font-size: .8rem }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap }
 :focus-visible { outline: 2px solid var(--ring); outline-offset: 2px }
 [title]:not(a, button, summary, label, select, input) { cursor: help }
-[title][tabindex="0"]:focus { anchor-name: --tip }
-[title][tabindex="0"]:focus::after { content: attr(title); position: fixed; position-anchor: --tip; position-area: top; position-try-fallbacks: flip-block, top span-right, top span-left; z-index: 9; width: max-content; max-width: min(18rem, 90vw); margin-block: .35rem; padding: .3rem .6rem; border-radius: var(--radius); background: var(--foreground); color: var(--background); font: 500 .75rem/1.35 var(--font-sans); letter-spacing: 0; white-space: normal; text-align: left; pointer-events: none }
+[title][tabindex]:focus { anchor-name: --tip }
+[title][tabindex]:focus::after { content: attr(title); position: fixed; position-anchor: --tip; position-area: top; position-try-fallbacks: flip-block, top span-right, top span-left; z-index: 9; width: max-content; max-width: min(18rem, 90vw); margin-block: .35rem; padding: .3rem .6rem; border-radius: var(--radius); background: var(--foreground); color: var(--background); font: 500 .75rem/1.35 var(--font-sans); letter-spacing: 0; white-space: normal; text-align: left; pointer-events: none }
 .wrap { width: min(73rem, 92%); margin-inline: auto }
 header { background: var(--card); border-bottom: 1px solid var(--border) }
 header .wrap { display: flex; flex-wrap: wrap; align-items: center; gap: 0 clamp(1.25rem, 4vw, 4rem); min-height: 4.5rem }
@@ -262,7 +262,7 @@ h2 #route { margin-left: 0 }
 <section class="alert" aria-labelledby="receipt" data-story='spec/engine/index.md, "Story: Review an action before release"' data-quint="handoffAvailable">
 <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M10.3 4a2 2 0 0 1 3.4 0l8 14a2 2 0 0 1-1.7 3H4a2 2 0 0 1-1.7-3z M12 9v4 M12 17h.01"/></svg>
 <strong id="receipt" title="Check the provider before continuing">No receipt recorded</strong>
-<p><span title="Reserved"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3h12v18l-6-4-6 4z"/></svg><time id="reserved">Mar 4, 2026, 14:20:00 UTC</time></span></p>
+<p><span title="Reserved"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3h12v18l-6-4-6 4z"/></svg><time id="reserved">Dec 13, 2026, 15:40:00 UTC</time></span></p>
 </section>
 <div class="grid">
 <section class="panel" aria-labelledby="source">
@@ -270,7 +270,7 @@ h2 #route { margin-left: 0 }
 <dl class="meta">
 <div title="Sender"><dt><svg role="img" aria-label="Sender" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M22 2 11 13 M22 2l-7 20-4-9-9-4z"/></svg></dt><dd id="sender">studio@field-notes.example</dd></div>
 <div title="Destination"><dt><svg role="img" aria-label="Destination" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18z M12 7a5 5 0 1 0 0 10 5 5 0 0 0 0-10z M12 11a1 1 0 1 0 0 2 1 1 0 0 0 0-2z"/></svg></dt><dd id="target">mira@market.example</dd></div>
-<div title="Account"><dt><svg role="img" aria-label="Account" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16a4 4 0 1 0 0-8 4 4 0 0 0 0 8z M16 8v5a3 3 0 0 0 6 0v-1a10 10 0 1 0-4 8"/></svg></dt><dd id="account">pilot</dd></div>
+<div title="Account"><dt><svg role="img" aria-label="Account" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16a4 4 0 1 0 0-8 4 4 0 0 0 0 8z M16 8v5a3 3 0 0 0 6 0v-1a10 10 0 1 0-4 8"/></svg></dt><dd id="account">notes-mail</dd></div>
 </dl>
 <section class="line" id="subject-wrap">
 <div class="tools"><strong id="subject" data-copy>The market walk pilot you asked about</strong><button class="icon" id="copy-subject" type="button" aria-label="Copy subject" title="Copy subject" disabled data-story='spec/engine/index.md, "Story: Review an action before release"' data-quint="handoffProceed"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 3h6v4H9z M16 5h2a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1h2"/></svg></button></div>

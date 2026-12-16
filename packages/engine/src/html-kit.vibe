@@ -44,8 +44,8 @@ code, pre { font-size: .8rem }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap }
 :focus-visible { outline: 2px solid var(--ring); outline-offset: 2px }
 [title]:not(a, button, summary, label, select, input) { cursor: help }
-[title][tabindex="0"]:focus { anchor-name: --tip }
-[title][tabindex="0"]:focus::after { content: attr(title); position: fixed; position-anchor: --tip; position-area: top; position-try-fallbacks: flip-block, top span-right, top span-left; z-index: 9; width: max-content; max-width: min(18rem, 90vw); margin-block: .35rem; padding: .3rem .6rem; border-radius: var(--radius); background: var(--foreground); color: var(--background); font: 500 .75rem/1.35 var(--font-sans); letter-spacing: 0; white-space: normal; text-align: left; pointer-events: none }
+[title][tabindex]:focus { anchor-name: --tip }
+[title][tabindex]:focus::after { content: attr(title); position: fixed; position-anchor: --tip; position-area: top; position-try-fallbacks: flip-block, top span-right, top span-left; z-index: 9; width: max-content; max-width: min(18rem, 90vw); margin-block: .35rem; padding: .3rem .6rem; border-radius: var(--radius); background: var(--foreground); color: var(--background); font: 500 .75rem/1.35 var(--font-sans); letter-spacing: 0; white-space: normal; text-align: left; pointer-events: none }
 .wrap { width: min(73rem, 92%); margin-inline: auto }
 header { background: var(--card); border-bottom: 1px solid var(--border) }
 header .wrap { display: flex; flex-wrap: wrap; align-items: center; gap: 0 clamp(1.25rem, 4vw, 4rem); min-height: 4.5rem }
@@ -116,11 +116,13 @@ th { background: var(--background); color: var(--muted-foreground); font-size: .
 .panel:has(table, .queue) { container-type: inline-size }
 :is(td, th) :is(code, .mono) { overflow-wrap: anywhere }
 td[data-label]::before { content: attr(data-label); display: none; margin-bottom: .15rem; color: var(--muted-foreground); font-size: .7rem; font-weight: 600; overflow-wrap: normal }
+.scroll:focus-visible [role="img"][tabindex="-1"] { width: auto; height: auto; background: none; font-size: 0 }
+.scroll:focus-visible [role="img"][tabindex="-1"]::after { content: attr(aria-label); font-size: .75rem; font-weight: 600 }
 .empty { border-top: 1px solid var(--border); padding: 1.25rem var(--gutter); color: var(--muted-foreground); font-size: .8125rem }
 .head .empty { margin-left: auto; padding: 0; border: 0 }
 .measure { display: flex; align-items: center; gap: .8rem }
-.measure .bar { width: clamp(3rem, 8cqi, 6rem); background: var(--accent) }
-.measure b { min-width: 3ch }
+.measure .bar { flex-shrink: 1; width: 100%; min-width: 2rem; max-width: clamp(3rem, 8cqi, 6rem); background: var(--accent) }
+.measure b { flex: none; min-width: 3ch }
 @container (max-width: 60rem) {
   .scroll > table:not(:has(td[data-label])) tr > :not(:first-child) { padding-inline: .4rem; white-space: nowrap; overflow-wrap: normal }
   .scroll > table:not(:has(td[data-label])) tr > :first-child { position: sticky; left: 0; z-index: 1; min-width: 7rem; overflow-wrap: break-word }
@@ -400,7 +402,8 @@ ${bps === null ? "" : `<circle cx="54" cy="54" r="49" stroke="currentColor" tran
   }
 
   const extra = (attributes: string) => attributes ? " " + attributes : "";
-  export const tip = (name: string, title = name) => `role="img" tabindex="0" aria-label="${escape(name)}" title="${escape(title)}"`;
+  export const tip = (name: string, title = name, stop = true) =>
+    `role="img" tabindex="${stop ? 0 : -1}" aria-label="${escape(name)}" title="${escape(title)}"`;
   export const badge = (symbol: Icon, name: string, className = "pill", title = name, attributes = "") =>
     `<span class="${className}" ${tip(name, title)}${extra(attributes)}>${icon(symbol)}</span>`;
   export const dot = (tone: string, name: string, attributes = "") =>
@@ -417,7 +420,7 @@ ${bps === null ? "" : `<circle cx="54" cy="54" r="49" stroke="currentColor" tran
 
   export function counter(symbol: Icon, value: number, noun: string, tone = "", detail = "", attributes = "") {
     const name = plural(value, noun);
-    return `<span class="n${value ? " on" + (tone ? " " + tone : "") : " zero"}" ${tip(name, detail ? name + " " + detail : name)}${extra(attributes)}>${icon(symbol)}${count(value)}</span>`;
+    return `<span class="n${value ? " on" + (tone ? " " + tone : "") : " zero"}" ${tip(name, detail ? name + " " + detail : name, !!detail)}${extra(attributes)}>${icon(symbol)}${count(value)}</span>`;
   }
   export const nonzero = (symbol: Icon, value: number, noun: string, tone = "", detail = "") =>
     value ? counter(symbol, value, noun, tone, detail) : "";
@@ -493,7 +496,7 @@ ${bps === null ? "" : `<circle cx="54" cy="54" r="49" stroke="currentColor" tran
     const body = rows.length ? `<div class="scroll" tabindex="0" role="group" aria-labelledby="${key}-title"><table aria-labelledby="${key}-title">
 <thead><tr>${columns.map(name => `<th scope="col">${name}</th>`).join("")}</tr></thead>
 <tbody>${rows.map(row => `<tr>${row.map((cell, i) =>
-      `<td${i && columns.length > 4 ? ` data-label="${columns[i]}"` : ""}>${cell}</td>`).join("")}</tr>`).join("\n")}</tbody>
+      `<td${i && columns.length > 4 ? ` data-label="${columns[i]}"` : ""}>${cell.replaceAll('role="img" tabindex="0"', 'role="img" tabindex="-1"')}</td>`).join("")}</tr>`).join("\n")}</tbody>
 </table></div>` : empty && !compact ? `<p class="empty">${empty}</p>` : "";
     return `<section class="panel" id="${key}" aria-labelledby="${key}-title" ${binding}>
 ${head || compact ? `<div class="head">${heading}${head}${compact ? `<p class="empty">${empty}</p>` : ""}</div>` : heading}

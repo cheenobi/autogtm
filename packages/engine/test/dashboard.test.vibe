@@ -228,9 +228,9 @@ module t {
       measure("premiere", null);
       const first = view("unknown");
       expect(first.channel("youtube")?.latestVideo).toEqual({ views: null, likes: 7, comments: 0, shares: null, observed: w.now() });
-      expect(first.html).toContain('<strong><span class="quiet" role="img" tabindex="0" aria-label="Video views not reported" title="Video views not reported">—</span></strong>');
+      expect(first.html).toContain('<strong><span class="quiet" role="img" tabindex="-1" aria-label="Video views not reported" title="Video views not reported">—</span></strong>');
       expect(first.html).toMatch(/data-label="Impressions"><div class="measure"><svg class="bar" aria-hidden="true"[^>]*>[^<]*<rect[^>]*\/><\/svg><b>4,876<\/b><\/div><\/td>/u);
-      expect(first.html).toMatch(/<td data-label="Views"><strong><span class="quiet" role="img" tabindex="0" aria-label="Video views not reported"/u);
+      expect(first.html).toMatch(/<td data-label="Views"><strong><span class="quiet" role="img" tabindex="-1" aria-label="Video views not reported"/u);
       post("youtube", "encore");
       const earlier = w.now();
       run("advance", { milliseconds: 1000 });
@@ -272,6 +272,8 @@ module t {
       expect(absent.html).toContain('Measured spend</dt><dd><span class="quiet" role="img" tabindex="0" aria-label="Measured spend not reported" title="Measured spend not reported">—</span></dd>');
       expect(absent.html).toContain("Budget exposure</dt><dd>$5.00</dd>");
       expect(absent.html).toContain('<i class="dot warn" role="img" tabindex="0" aria-label="1 missing spend report" title="1 missing spend report"></i>');
+      expect(absent.html).toContain('<div class="scroll" tabindex="0" role="group" aria-labelledby="tasks-title">');
+      expect(absent.html).toContain('<td><span class="pill muted" role="img" tabindex="-1" aria-label="Waiting" title="Waiting">');
       measure("first", 0);
       const zero = view("zero");
       expect(zero.totals).toMatchObject({ spendCents: 0, measuredSpendCents: 0, budgetExposureCents: 500 });

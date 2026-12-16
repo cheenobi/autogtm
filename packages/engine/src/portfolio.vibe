@@ -83,13 +83,13 @@ function outcomes({ open, achieved, lost, incompleteHistory }: Row["pipeline"]) 
 function rate(bps: number | null, ambiguous: number, delivered: number) {
   if (bps === null) return withheld(ambiguous, delivered);
   const name = "Response rate " + percent(bps);
-  return `<span class="measure" ${tip(name)}>${bar(bps, 10000)}<b>${percent(bps)}</b></span>`;
+  return `<span class="measure" ${tip(name, name, false)}>${bar(bps, 10000)}<b>${percent(bps)}</b></span>`;
 }
 
 function cash(symbol: Icon, cents: number | null, name: string, tone = "") {
   if (cents === null) return missing(name + " not reported", symbol);
   const text = name + " " + money(cents);
-  return `<span class="n${cents ? " on" + (tone ? " " + tone : "") : " zero"}" ${tip(text)}>${icon(symbol)}${money(cents)}</span>`;
+  return `<span class="n${cents ? " on" + (tone ? " " + tone : "") : " zero"}" ${tip(text, text, false)}>${icon(symbol)}${money(cents)}</span>`;
 }
 
 const used = (measured: number | null, exposure: number) => measured !== null && exposure > 0

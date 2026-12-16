@@ -88,8 +88,8 @@ module t {
       { id: east.id, reservedCents: 400, budgetExposureCents: 400, measuredSpendCents: null, unmeasuredPlacements: 0 },
     ] });
     const pending = html("pending").split('id="audiences"')[1].split("</section>")[0];
-    expect(pending).toContain('data-label="Measured spend"><div class="measure" title="Budget exposure $5.00"><b><span class="quiet" role="img" tabindex="0" aria-label="Measured spend not reported" title="Measured spend not reported">—</span></b></div></td>');
-    expect(pending).toContain('data-label="Measured spend"><div class="measure" title="Budget exposure $4.00"><b><span class="quiet" role="img" tabindex="0" aria-label="Measured spend not reported" title="Measured spend not reported">—</span></b></div></td>');
+    expect(pending).toContain('data-label="Measured spend"><div class="measure" title="Budget exposure $5.00"><b><span class="quiet" role="img" tabindex="-1" aria-label="Measured spend not reported" title="Measured spend not reported">—</span></b></div></td>');
+    expect(pending).toContain('data-label="Measured spend"><div class="measure" title="Budget exposure $4.00"><b><span class="quiet" role="img" tabindex="-1" aria-label="Measured spend not reported" title="Measured spend not reported">—</span></b></div></td>');
     expect(pending).not.toContain('<b>$5.00</b>');
     confirm(second.actionId);
     run("advance", { milliseconds: 10 });
@@ -121,9 +121,9 @@ module t {
     const report = html("results");
     const rows = report.split('id="audiences"')[1].split("</section>")[0].split("<tbody>")[1].split("</tr>");
     expect(rows[0]).toMatch(/data-label="Measured spend"><div class="measure" title="Budget exposure \$4\.00">.*<b>\$0\.00<\/b><\/div><\/td>/u);
-    expect(rows[1]).toContain('data-label="Measured spend"><div class="measure" title="Budget exposure $0.00"><b><span class="quiet" role="img" tabindex="0" aria-label="Measured spend not reported" title="Measured spend not reported">—</span></b></div></td>');
+    expect(rows[1]).toContain('data-label="Measured spend"><div class="measure" title="Budget exposure $0.00"><b><span class="quiet" role="img" tabindex="-1" aria-label="Measured spend not reported" title="Measured spend not reported">—</span></b></div></td>');
     expect(rows[2]).toMatch(/data-label="Measured spend"><div class="measure" title="Budget exposure \$5\.00">.*<b>\$2\.80<\/b><\/div><\/td>/u);
-    expect(rows[2]).toContain('data-label="Goal"><span class="row"><span class="n on ok" role="img" tabindex="0" aria-label="1 result" title="1 result">');
+    expect(rows[2]).toContain('data-label="Goal"><span class="row"><span class="n on ok" role="img" tabindex="-1" aria-label="1 result" title="1 result">');
     for (const value of [event.proof, event.ref, event.fingerprint, address]) expect(report).not.toContain(value);
     expect(w.store.verify()).toEqual(before);
   });
