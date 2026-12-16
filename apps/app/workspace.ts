@@ -9,11 +9,14 @@ import type { Plugin } from "vite";
 
 const id = "virtual:workspace";
 
+const text = (html: string) => html.replaceAll("&lt;", "<").replaceAll("&gt;", ">").replaceAll("&quot;", '"').replaceAll("&#39;", "'").replaceAll("&amp;", "&");
+
 function page(html: string) {
-  const title = /<title>([^<]*)<\/title>/u.exec(html)?.[1] ?? "";
+  const title = text(/<title>([^<]*)<\/title>/u.exec(html)?.[1] ?? "");
+  const name = text(/<h1>([^<]*)<\/h1>/u.exec(html)?.[1] ?? "") || title;
   const styles = [...html.matchAll(/<style>([\s\S]*?)<\/style>/gu)].map((match) => match[1]).join("\n");
   const [, id = "", body = ""] = /<body(?: id="([^"]*)")?>([\s\S]*)<\/body>/u.exec(html) ?? [];
-  return { title, styles, id, body };
+  return { title, name, styles, id, body };
 }
 
 function render() {

@@ -13,27 +13,36 @@ module impl {
   const disposition = /^content-disposition:[ \t]*form-data[ \t]*;[ \t]*name=(?:"([a-z-]+)"|([a-z-]+))$/i;
   const plain = /^content-type:[ \t]*text\/plain(?:[ \t]*;[ \t]*charset=(?:utf-8|"utf-8"))?$/i;
 
-  function page(res: ServerResponse, recorded: boolean, simulated: boolean) {
-    const title = recorded ? "Unsubscribed" : "Unsubscribe from emails";
-    const card = recorded ? `${icon("optOut", 20, "tile-icon ok")}<h1 id="title">${title}</h1>`
-      : `${icon("email", 20, "tile-icon")}<h1 id="title">${title}</h1><p>Stop receiving marketing emails from this sender.</p>
-<form method="post" aria-labelledby="title"><input type="hidden" name="List-Unsubscribe" value="One-Click">
+  const request = (method: string) => `<section class="panel card" id="request" aria-labelledby="title">${icon("email", 20, "tile-icon")}<h1 id="title">Unsubscribe from emails</h1><p>Stop receiving marketing emails from this sender.</p>
+<form ${method} aria-labelledby="title"><input type="hidden" name="List-Unsubscribe" value="One-Click">
 <button type="submit" class="primary" data-story='spec/engine/index.md, "Story: Review an action before release"' data-quint="unsubscribeAllowed">Unsubscribe</button></form>
-`;
-    return res.writeHead(200, { "Content-Type":"text/html; charset=utf-8" }).end(`<!doctype html>
+</section>`;
+  const recorded = (id: string, section = "") => `<section class="panel card"${section} aria-labelledby="${id}">${icon("optOut", 20, "tile-icon ok")}<h1 id="${id}">Unsubscribed</h1></section>`;
+
+  function render(title: string, simulated: boolean, head: string, cards: string) {
+    return `<!doctype html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>${title}</title>
+${head}<title>${title}</title>
 ${template.styles}
 </head>
 <body>
 <header><div class="wrap">${brand()}${simulated ? mode(true) : ""}</div></header>
-<main class="wrap"><section class="panel card" aria-labelledby="title">${card}</section></main>
+<main class="wrap">${cards}</main>
 </body>
 </html>
-`);
+`;
+  }
+
+  export const unsubscribePrototype = () => render("Unsubscribe from emails", true, `<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; base-uri 'none'; form-action 'self'; style-src ${template.policy};">
+`, request(`method="get" action="#unsubscribed"`) + "\n" + recorded("recorded", ` id="unsubscribed"`));
+
+  function page(res: ServerResponse, done: boolean, simulated: boolean) {
+    return res.writeHead(200, { "Content-Type":"text/html; charset=utf-8" }).end(done
+      ? render("Unsubscribed", simulated, "", recorded("title")) : render("Unsubscribe from emails", simulated, "", request(`method="post"`)));
   }
 
   function oneClick(body: string, boundary: string | undefined) {
@@ -107,4 +116,4 @@ ${template.styles}
     return unsubscribe(workspace, productId, token, true) ? page(res, true, workspace.simulated) : res.writeHead(404).end();
   }
 }
-export { unsubscribeHttp } from impl;
+export { unsubscribeHttp, unsubscribePrototype } from impl;

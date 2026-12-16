@@ -27,6 +27,39 @@ module impl {
   type Unit = "count" | "bps" | "usd";
   type Measure = readonly [key: string, group: string, label: string, unit: Unit, value: number | null];
   type Focus = { reason: string; summary: string };
+  export const measures = [
+    ["submitted", "Prospects", "First-party inquiries", "count"],
+    ["pending", "Prospects", "Awaiting review", "count"],
+    ["overdue", "Prospects", "Past the review deadline", "count"],
+    ["answered", "Prospects", "Verified responses to inquiries", "count"],
+    ["withdrawn", "Prospects", "Withdrawals", "count"],
+    ["delivered", "Outreach", "Recipients", "count"],
+    ["replies", "Outreach", "Responders", "count"],
+    ["responseRate", "Outreach", "Response rate", "bps"],
+    ["positive", "Outreach", "Positive", "count"],
+    ["positiveRate", "Outreach", "Positive rate", "bps"],
+    ["bounced", "Outreach", "Hard bounces", "count"],
+    ["stopped", "Outreach", "Suppressed contacts", "count"],
+    ["open", "Pipeline", "Open opportunities", "count"],
+    ["ready", "Pipeline", "Qualified and open", "count"],
+    ["booked", "Pipeline", "Appointments booked", "count"],
+    ["completed", "Pipeline", "Appointments completed", "count"],
+    ["qualifiedMeetings", "Pipeline", "Qualified meetings", "count"],
+    ["interviews", "Pipeline", "Interviews completed", "count"],
+    ["attendanceRate", "Pipeline", "Attendance rate", "bps"],
+    ["achieved", "Pipeline", "Opportunities reaching the goal", "count"],
+    ["videos", "Media", "Videos with measured views", "count"],
+    ["videoViews", "Media", "Reported video views", "count"],
+    ["independentOriginals", "Media", "Independent stories", "count"],
+    ["syndicatedCopies", "Media", "Syndicated copies", "count"],
+    ["unverified", "Media", "Unverified press reports", "count"],
+    ["measuredSpend", "Finance", "Measured spend", "usd"],
+    ["exposure", "Finance", "Budget exposure", "usd"],
+    ["netSales", "Finance", "Revenue", "usd"],
+    ["committed", "Finance", "Committed", "usd"],
+    ["funded", "Finance", "Funded", "usd"],
+  ] as const satisfies readonly (readonly [key: string, group: string, label: string, unit: Unit])[];
+  export type GrowthKey = typeof measures[number][0];
   export type GrowthReport = {
     op: "report"; simulated: boolean; asOf: number; motion: string; baselineAt: number | null;
     saved: number; preview: string; focus: Focus; rows: {
@@ -34,7 +67,7 @@ module impl {
     }[];
   };
 
-  const advice = new Map<string, string>([
+  export const advice = new Map<string, string>([
     ["freeze", "Review the workspace freeze before resuming any activity."],
     ["safety", "Review safety holds before considering any new outreach."],
     ["receipts", "Reconcile the pending receipts before retrying any action."],
@@ -62,38 +95,17 @@ module impl {
     const summary = advice.get(reason);
     requireThat(summary, "Missing growth review guidance");
     const focus = { reason, summary };
-    const rows: Measure[] = [
-      ["submitted", "Prospects", "First-party inquiries", "count", leads.submitted],
-      ["pending", "Prospects", "Awaiting review", "count", leads.pending],
-      ["overdue", "Prospects", "Past the review deadline", "count", leads.overdue],
-      ["answered", "Prospects", "Verified responses to inquiries", "count", leads.answered],
-      ["withdrawn", "Prospects", "Withdrawals", "count", leads.withdrawn],
-      ["delivered", "Outreach", "Recipients", "count", totals.delivered],
-      ["replies", "Outreach", "Responders", "count", totals.replies],
-      ["responseRate", "Outreach", "Response rate", "bps", totals.measuredResponseBps],
-      ["positive", "Outreach", "Positive", "count", totals.positive],
-      ["positiveRate", "Outreach", "Positive rate", "bps", totals.measuredPositiveBps],
-      ["bounced", "Outreach", "Hard bounces", "count", totals.bounced],
-      ["stopped", "Outreach", "Suppressed contacts", "count", totals.stopped],
-      ["open", "Pipeline", "Open opportunities", "count", deals.open],
-      ["ready", "Pipeline", "Qualified and open", "count", deals.readyOpen],
-      ["booked", "Pipeline", "Appointments booked", "count", meetings.booked],
-      ["completed", "Pipeline", "Appointments completed", "count", meetings.completed],
-      ["qualifiedMeetings", "Pipeline", "Qualified meetings", "count", meetings.qualifiedMeetings],
-      ["interviews", "Pipeline", "Interviews completed", "count", meetings.completedInterviews],
-      ["attendanceRate", "Pipeline", "Attendance rate", "bps", meetings.attendanceBps],
-      ["achieved", "Pipeline", "Opportunities reaching the goal", "count", deals.achieved],
-      ["videos", "Media", "Videos with measured views", "count", videos.length],
-      ["videoViews", "Media", "Reported video views", "count", videos.length ? videos.reduce((sum, row) => sum + row.views, 0) : null],
-      ["independentOriginals", "Media", "Independent stories", "count", media.independentOriginals],
-      ["syndicatedCopies", "Media", "Syndicated copies", "count", media.syndicatedCopies],
-      ["unverified", "Media", "Unverified press reports", "count", media.unverified],
-      ["measuredSpend", "Finance", "Measured spend", "usd", totals.measuredSpendCents],
-      ["exposure", "Finance", "Budget exposure", "usd", totals.budgetExposureCents],
-      ["netSales", "Finance", "Revenue", "usd", totals.revenueCents],
-      ["committed", "Finance", "Committed", "usd", totals.committedCents],
-      ["funded", "Finance", "Funded", "usd", totals.fundedCents],
-    ];
+    const values: Record<GrowthKey, number | null> = {
+      submitted: leads.submitted, pending: leads.pending, overdue: leads.overdue, answered: leads.answered, withdrawn: leads.withdrawn,
+      delivered: totals.delivered, replies: totals.replies, responseRate: totals.measuredResponseBps, positive: totals.positive,
+      positiveRate: totals.measuredPositiveBps, bounced: totals.bounced, stopped: totals.stopped, open: deals.open, ready: deals.readyOpen,
+      booked: meetings.booked, completed: meetings.completed, qualifiedMeetings: meetings.qualifiedMeetings,
+      interviews: meetings.completedInterviews, attendanceRate: meetings.attendanceBps, achieved: deals.achieved, videos: videos.length,
+      videoViews: videos.length ? videos.reduce((sum, row) => sum + row.views, 0) : null, independentOriginals: media.independentOriginals,
+      syndicatedCopies: media.syndicatedCopies, unverified: media.unverified, measuredSpend: totals.measuredSpendCents,
+      exposure: totals.budgetExposureCents, netSales: totals.revenueCents, committed: totals.committedCents, funded: totals.fundedCents,
+    };
+    const rows: Measure[] = measures.map(([key, group, label, unit]) => [key, group, label, unit, values[key]]);
     requireThat(rows.every(row => row[4] === null || Number.isSafeInteger(row[4])), "Growth figures exceed safe precision");
     return { rows, focus, frozen, motion: deals.motion };
   }
@@ -151,5 +163,5 @@ module impl {
     });
   }
 }
-export { growth } from impl;
-export type { GrowthReport } from impl;
+export { advice, growth, measures } from impl;
+export type { GrowthKey, GrowthReport } from impl;

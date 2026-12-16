@@ -1,7 +1,7 @@
 // spec/app/index.md, "Story: Browse the workspace"
 import { Alert } from "@autogtm/ui";
 import { Exit, type ManagedRuntime } from "effect";
-import { type MouseEvent, useState } from "react";
+import { type MouseEvent, type RefObject, useRef, useState } from "react";
 import type { View } from "../gen/app.ts";
 import type { Machine } from "../gen/app.effect.vibe";
 import { useMachine } from "../gen/app.react.ts";
@@ -12,14 +12,21 @@ export interface AppProps {
   runtime: ManagedRuntime.ManagedRuntime<Machine, unknown>;
 }
 
-function Shown({ view }: { view: View }) {
+function Shown({ view, moved }: { view: View; moved: RefObject<boolean> }) {
   const page = pageFor(view);
   if (!page) return null;
+  const arrive = (shown: HTMLDivElement | null) => {
+    const heading = moved.current ? shown?.querySelector("h1") : undefined;
+    if (!heading) return;
+    moved.current = false;
+    heading.tabIndex = -1;
+    heading.focus();
+  };
   return (
     <>
       <style>{page.styles}</style>
       {/* eslint-disable-next-line @eslint-react/dom-no-dangerously-set-innerhtml -- the engine renders and escapes each workspace page */}
-      <div id={page.id || undefined} dangerouslySetInnerHTML={{ __html: page.body }} />
+      <div key={view.open} ref={arrive} id={page.id || undefined} dangerouslySetInnerHTML={{ __html: page.body }} />
     </>
   );
 }
@@ -28,6 +35,7 @@ function Shown({ view }: { view: View }) {
 export function App({ runtime }: AppProps) {
   const { state, cause } = useMachine(runtime);
   const [said, setSaid] = useState("");
+  const movedRef = useRef(false);
 
   if (cause) {
     return (
@@ -44,16 +52,20 @@ export function App({ runtime }: AppProps) {
     const event = link && eventAt(link.getAttribute("href") ?? "");
     if (!event) return;
     click.preventDefault();
+    movedRef.current = true;
     const exit = await runtime.runPromiseExit(followed(event));
-    if (Exit.isFailure(exit)) return;
+    if (Exit.isFailure(exit)) {
+      movedRef.current = false;
+      return;
+    }
     document.title = pageFor(exit.value.state)?.title ?? document.title;
     window.scrollTo(0, 0);
-    setSaid(exit.value.out.map((page) => page || "Workspace overview").join(" "));
+    setSaid(exit.value.out.map((open) => pageFor({ open })?.name ?? "").join(" "));
   };
 
   return (
     <div data-story='spec/app/index.md, "Story: Browse the workspace"' data-quint="open" className="contents" onClick={(click) => void follow(click)}>
-      <Shown view={state} />
+      <Shown view={state} moved={movedRef} />
       <p data-story='spec/app/index.md, "Story: Browse the workspace"' data-quint="home" role="status" className="sr-only">{said}</p>
     </div>
   );

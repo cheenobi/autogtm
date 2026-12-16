@@ -20,6 +20,7 @@ module t {
   import { reserve } from "../src/dispatch.vibe";
   import { Workspace } from "../src/engine.vibe";
   import { portfolio, renderPortfolio } from "../src/portfolio.vibe";
+  import * as sample from "./prototype-samples.vibe";
 
   export function register(baseUrl: string) {
     const brief = {
@@ -120,6 +121,17 @@ module t {
       } finally { replay.close(); }
     }, 60_000);
 
+    test("prototype overview links its demo product to the dashboard rendered from the same sample", () => {
+      const file = (name: string) => fileURLToPath(new URL("../../../prototype/" + name, baseUrl));
+      const html = readFileSync(file("portfolio.html"), "utf8");
+      expect(renderPortfolio(sample.portfolio, sample.pages)).toBe(html);
+      const links = [...html.matchAll(/<a href="([^"#][^"]*)"[^>]*>([^<]*)<\/a>/gu)].map(([, href, name]) => [name, href]);
+      expect(links).toEqual([...sample.pages]);
+      for (const [, href] of links) expect(existsSync(file(href))).toBe(true);
+      expect(readFileSync(file("campaign.html"), "utf8")).toContain(`<h1>${sample.dashboard.product}</h1>`);
+      expect(sample.portfolio.rows.map(row => row.priority)).toEqual([...sample.portfolio.rows.map(row => row.priority)].sort((a, b) => a - b));
+    });
+
     test.each(["running CLI", "prototype"])("%s workspace overview reads offline at three viewport sizes", async version => {
       const { dir, db, run } = fixture();
       const proto = version === "prototype";
@@ -147,14 +159,15 @@ module t {
           const queue = main.getByRole("list", { name: "Review queue" }).locator(":scope > li");
           expect(await queue.count()).toBe(proto ? 5 : 3);
           const first = queue.first();
-          expect(await first.innerText()).toContain(proto ? "summit-compute" : "zeta");
-          const link = first.getByRole("link", { name: proto ? "summit-compute" : "zeta", exact: true });
+          expect(await first.innerText()).toContain(proto ? "field-notes" : "zeta");
+          expect(await queue.getByRole("link").count()).toBe(proto ? 1 : 3);
+          const link = first.getByRole("link", { name: proto ? "field-notes" : "zeta", exact: true });
           expect(await link.getAttribute("href")).toBe(proto ? "campaign.html" : "zeta.html");
           expect(await link.getAttribute("data-story")).toBe('spec/app/index.md, "Story: Browse the workspace"');
           expect(await link.getAttribute("data-quint")).toBe("open");
-          const state = first.getByRole("img", { name: proto ? "Frozen" : "Paused", exact: true });
+          const state = first.getByRole("img", { name: proto ? "Active" : "Paused", exact: true });
           expect(await state.isVisible()).toBe(true);
-          expect(await state.getAttribute("title")).toBe(proto ? "Frozen" : "Paused");
+          expect(await state.getAttribute("title")).toBe(proto ? "Active" : "Paused");
           expect(await state.getAttribute("data-story")).toBe('spec/engine/index.md, "Story: Freeze and isolate products"');
           expect(await state.getAttribute("data-quint")).toBe("operational");
           const lanes = [["Pipeline", "Qualify a deal", "pipelineHistory"],
@@ -168,23 +181,32 @@ module t {
           }
           expect(await first.getByRole("img", { name: "1 safety check", exact: true }).isVisible()).toBe(true);
           expect(await first.getByRole("img", { name: /^Safety: /u }).getAttribute("title")).toBe(proto
-            ? "Workspace locked. Check the operator's freeze and keep all outbound work paused."
+            ? "An experiment exceeded its guardrail. Keep it stopped and review the original breach in the private experiment report."
             : "Product paused. Review the pause before assigning or releasing work.");
-          const receipts = queue.nth(1);
+          if (proto) {
+            const frozen = queue.nth(1);
+            expect(await frozen.innerText()).toContain("summit-compute");
+            expect(await frozen.getByRole("link").count()).toBe(0);
+            const held = frozen.getByRole("img", { name: "Frozen", exact: true });
+            expect(await held.getAttribute("data-quint")).toBe("operational");
+            expect(await frozen.getByRole("img", { name: /^Safety: /u }).getAttribute("title"))
+              .toBe("Workspace locked. Check the operator's freeze and keep all outbound work paused.");
+          }
+          const receipts = queue.nth(proto ? 2 : 1);
           expect(await receipts.innerText()).toContain(proto ? "fieldwork-seed" : "beta");
           expect(await receipts.getByRole("img", { name: "1 receipt", exact: true }).isVisible()).toBe(true);
           expect(await receipts.getByRole("img", { name: /^Receipts: /u }).getAttribute("title")).toMatch(/receipt/iu);
           expect(await receipts.getByRole("img", { name: "Active", exact: true }).getAttribute("data-quint")).toBe("operational");
-          expect(await main.getByRole("region", { name: "Receipts", exact: true }).getByText("1", { exact: true }).isVisible()).toBe(true);
-          const clear = proto ? "4 clear" : "2 clear";
-          expect(await main.getByRole("region", { name: "Safety", exact: true }).getByRole("img", { name: "1 with safety checks · " + clear, exact: true }).isVisible()).toBe(true);
-          expect(await main.getByRole("region", { name: "Receipts", exact: true }).getByRole("img", { name: "1 with pending receipts · " + clear, exact: true }).isVisible()).toBe(true);
+          const [held, clear] = proto ? ["2", "3 clear"] : ["1", "2 clear"];
+          expect(await main.getByRole("region", { name: "Receipts", exact: true }).getByText(held, { exact: true }).isVisible()).toBe(true);
+          expect(await main.getByRole("region", { name: "Safety", exact: true }).getByRole("img", { name: held + " with safety checks · " + clear, exact: true }).isVisible()).toBe(true);
+          expect(await main.getByRole("region", { name: "Receipts", exact: true }).getByRole("img", { name: held + " with pending receipts · " + clear, exact: true }).isVisible()).toBe(true);
           const pipeline = main.getByRole("group", { name: "Pipeline", exact: true });
           expect(await pipeline.getByRole("img", { name: "No opportunities", exact: true }).first().isVisible()).toBe(true);
-          if (proto) expect(await pipeline.getByRole("img", { name: "0 open · 1 achieved · 0 lost", exact: true }).isVisible()).toBe(true);
+          if (proto) expect(await pipeline.getByRole("img", { name: "4 open · 1 achieved · 2 lost", exact: true }).isVisible()).toBe(true);
           expect(await main.getByRole("group", { name: "Outreach", exact: true }).getByRole("img", { name: "0 recipients", exact: true }).first().getAttribute("class")).toBe("n zero");
           expect(await main.getByRole("group", { name: "Outreach" }).getByRole("img", { name: /^(No recipients|Pending review|Unknown)$/u }).first().isVisible()).toBe(true);
-          if (proto) expect((await main.getByRole("group", { name: "Spend & revenue" }).allInnerTexts()).join("\n")).toContain("$450.00");
+          if (proto) expect(await first.getByRole("group", { name: "Spend & revenue" }).getByRole("img", { name: "Revenue $14,600.00", exact: true }).isVisible()).toBe(true);
           expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
           expect(errors).toEqual([]);
           await page.close();

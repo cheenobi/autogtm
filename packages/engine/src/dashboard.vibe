@@ -1,5 +1,5 @@
 // spec/engine/index.md, "Story: Measure acquisition"
-import { asOfMark, badge, bar, brand, count, counter, dot, duration, escape as escapeHtml, finance, held, hint, icon, label, missing, mode, nav,
+import { asOfMark, badge, bar, brand, count, counter, dot, duration, escape as escapeHtml, finance, held, hint, icon, label, missing, mode, tip, nav,
   panel as table, percent, plural, prototype, ring, spend, split, state, toTop, when, withheld, type Icon } from "./html-kit.vibe";
 
 type Measures = {
@@ -106,7 +106,7 @@ function engagement(channel: string, values: readonly (number | null | undefined
   const names = channel === "x" ? ["Likes", "Replies", "Reposts"] : ["Likes", "Comments", "Shares"];
   const symbols = ["likes", "comments", "shares"] as const;
   return `<span class="engagement">${values.map((value, i) => value === null || value === undefined ? missing(names[i] + " not reported", symbols[i])
-    : `<span class="n" role="img" aria-label="${count(value)} ${names[i]}" title="${names[i]}">${icon(symbols[i], 16)}${count(value)}</span>`).join("")}</span>`;
+    : `<span class="n" ${tip(count(value) + " " + names[i], names[i])}>${icon(symbols[i], 16)}${count(value)}</span>`).join("")}</span>`;
 }
 
 // spec/engine/index.md, "Story: Plan a launch"
@@ -154,12 +154,12 @@ function metrics(entries: Metric[]): string {
 function reach(row: NonNullable<Dashboard["audiences"]>[number]): string {
   const steps = [[row.delivered, "recipients", "muted"], [row.replies, "responders", ""], [row.positive, "positive", "ok"],
     [row.successes, "results", "ok"]] as const;
-  const name = steps.map(([value, noun]) => count(value) + " " + noun).join(" · ");
   const rects = steps.map(([value, noun, tone], i) => {
     const width = row.delivered > 0 ? Math.min(100, Math.max(0, value / row.delivered * 100)) : 0;
     return `<rect x="${(100 - width) / 2}%" y="${i * 7}" width="${width}%" height="5" rx="2.5" class="${tone}" fill="currentColor"><title>${count(value)} ${noun}</title></rect>`;
   });
-  return `<svg class="bar funnel" role="img" aria-label="${name}" width="100%" height="26">${rects.join("")}</svg>`;
+  return `<div class="reach"><svg class="bar funnel" aria-hidden="true" width="100%" height="26">${rects.join("")}</svg><span class="engagement">${
+    counter("recipients", row.delivered, "recipients", "muted")}${counter("replies", row.replies, "responders")}${counter("positive", row.positive, "positive replies", "ok")}</span></div>`;
 }
 
 // spec/engine/index.md, "Story: Produce videos"
@@ -296,7 +296,7 @@ export function renderDashboard(snapshot: Dashboard, home = ""): string {
 <meta name="referrer" content="no-referrer">
 <meta name="format-detection" content="telephone=no,email=no,address=no">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Campaign dashboard · AutoGTM</title>
+<title>${escapeHtml(snapshot.product)} · AutoGTM</title>
 ${page.styles}
 </head>
 <body id="top">

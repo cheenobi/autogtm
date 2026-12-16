@@ -3,7 +3,7 @@
 import { Schema as S } from "effect";
 import { portfolioPriority, portfolioSelection } from "../gen/engine.ts";
 import { agenda, type Group } from "./agenda.vibe";
-import { asOfMark, badge, bar, bind, brand, count, counter, dot, escape, held, icon, label, missing, mode, money, percent, plural, prototype,
+import { asOfMark, badge, bar, bind, brand, count, counter, dot, escape, held, icon, label, missing, mode, money, tip, nonzero, percent, plural, prototype,
   split, stat, toTop, withheld, type Icon } from "./html-kit.vibe";
 import type { Workspace } from "./engine.vibe";
 import { motionName } from "./growth-report.vibe";
@@ -56,7 +56,7 @@ export function portfolio(w: Workspace, input: unknown = {}) {
   return w.store.db.isTransaction ? read() : w.store.transaction(read);
 }
 
-type Portfolio = ReturnType<typeof portfolio>;
+export type Portfolio = ReturnType<typeof portfolio>;
 
 const groups = {
   safety: ["bad", "safety"], receipts: ["warn", "receipts"], contacts: ["", "contact"], publishing: ["", "publish"],
@@ -67,7 +67,8 @@ type Row = Portfolio["rows"][number];
 
 const encode = (v: string) => { try { return encodeURIComponent(v); } catch { return v; } };
 // spec/app/index.md, "Story: Browse the workspace"
-const open = (row: Row) => `<b title="${escape(motionName(row.motion))} motion"><a href="${encode(row.product)}.html" ${bind("Browse the workspace", "open", "spec/app/index.md")}>${escape(row.product)}</a></b>`;
+const open = (row: Row, page: string | undefined) => `<b title="${escape(motionName(row.motion))} motion">${page === undefined ? escape(row.product)
+  : `<a href="${escape(page)}" ${bind("Browse the workspace", "open", "spec/app/index.md")}>${escape(row.product)}</a>`}</b>`;
 
 const lane = (name: string, symbol: Icon, binding: string, items: readonly string[]) =>
   `<div class="lane" role="group" aria-label="${escape(name)}" title="${escape(name)}" ${binding}>${icon(symbol)}${items.join("")}</div>`;
@@ -82,13 +83,13 @@ function outcomes({ open, achieved, lost, incompleteHistory }: Row["pipeline"]) 
 function rate(bps: number | null, ambiguous: number, delivered: number) {
   if (bps === null) return withheld(ambiguous, delivered);
   const name = "Response rate " + percent(bps);
-  return `<span class="measure" role="img" aria-label="${name}" title="${name}">${bar(bps, 10000)}<b>${percent(bps)}</b></span>`;
+  return `<span class="measure" ${tip(name)}>${bar(bps, 10000)}<b>${percent(bps)}</b></span>`;
 }
 
 function cash(symbol: Icon, cents: number | null, name: string, tone = "") {
   if (cents === null) return missing(name + " not reported", symbol);
   const text = name + " " + money(cents);
-  return `<span class="n${cents ? " on" + (tone ? " " + tone : "") : " zero"}" role="img" aria-label="${escape(text)}" title="${escape(text)}">${icon(symbol)}${money(cents)}</span>`;
+  return `<span class="n${cents ? " on" + (tone ? " " + tone : "") : " zero"}" ${tip(text)}>${icon(symbol)}${money(cents)}</span>`;
 }
 
 const used = (measured: number | null, exposure: number) => measured !== null && exposure > 0
@@ -99,21 +100,21 @@ const used = (measured: number | null, exposure: number) => measured !== null &&
 // spec/engine/index.md, "Story: Qualify a deal"
 // spec/engine/index.md, "Story: Attribute replies and honor opt-outs"
 // spec/engine/index.md, "Story: Buy and reconcile paid placements"
-function queued(row: Row) {
+function queued(row: Row, page: string | undefined) {
   const state = held(row.locked, row.paused, bind("Freeze and isolate products", "operational"));
   const [tone, symbol] = row.next ? groups[row.next.group] : ["ok", "ready"] as const;
   const guidance = row.next?.summary ?? "No checks due";
   const name = (row.next ? label(row.next.group) : "Clear") + ": " + guidance;
   const figure = `${count(row.tasks.ready)}/${count(row.tasks.total)}`;
   const { pipeline: p, outreach: o, finance: f } = row;
-  return `<li>${open(row)}${state}
-<div class="counts">${counter("tasks", row.pending, "pending")}${counter("safety", row.safety, "safety checks", "bad")}${counter("receipts", row.receipts, "receipts", "warn")}</div>
+  return `<li>${open(row, page)}${state}
+<div class="counts">${nonzero("tasks", row.pending, "pending")}${nonzero("safety", row.safety, "safety checks", "bad")}${nonzero("receipts", row.receipts, "receipts", "warn")}</div>
 <div class="meter" title="${figure} tasks ready" ${bind("Coordinate parallel agents", "assignable")}>${bar(row.tasks.ready, row.tasks.total)}<span>${figure}</span></div>
 ${badge(symbol, name, "check" + (tone ? " " + tone : ""), guidance)}
 <div class="lanes">${lane("Pipeline", "pipeline", bind("Qualify a deal", "pipelineHistory"), [outcomes(p)])}
 ${lane("Outreach", "email", bind("Attribute replies and honor opt-outs", "humanReply"), [counter("recipients", o.delivered, "recipients"),
-    counter("replies", o.replies, "responders"), counter("positive", o.positive, "positive replies", "ok"),
-    counter("ambiguous", o.ambiguousReplies, "ambiguous replies", "warn"), rate(o.measuredResponseBps, o.ambiguousReplies, o.delivered)])}
+    ...o.delivered ? [counter("replies", o.replies, "responders"), counter("positive", o.positive, "positive replies", "ok")] : [],
+    nonzero("ambiguous", o.ambiguousReplies, "ambiguous replies", "warn"), rate(o.measuredResponseBps, o.ambiguousReplies, o.delivered)])}
 ${lane("Spend & revenue", "finance", bind("Buy and reconcile paid placements", "capCharge"), [cash("spend", f.measuredSpendCents, "Measured spend"),
     used(f.measuredSpendCents, f.budgetExposureCents), cash("budget", f.budgetExposureCents, "Budget exposure"),
     cash("revenue", f.revenueCents, "Revenue", "ok"), cash("committed", f.committedCents, "Committed"), cash("funded", f.fundedCents, "Funded", "ok")])}</div></li>`;
@@ -125,7 +126,8 @@ const share = (part: number, whole: number, affected: string, tone: string) => s
 // spec/engine/index.md, "Story: Work the operator agenda"
 // spec/engine/index.md, "See which products need attention in a workspace"
 // spec/engine/index.md, "Story: Freeze and isolate products"
-export function renderPortfolio({ rows, counts, asOf, simulated, selection }: Portfolio): string {
+export function renderPortfolio({ rows, counts, asOf, simulated, selection }: Portfolio,
+  pages: ReadonlyMap<string, string> = new Map(rows.map(row => [row.product, encode(row.product) + ".html"]))): string {
   const frozen = rows.filter(row => row.locked).length;
   const paused = rows.filter(row => row.paused && !row.locked).length;
   const active = counts.products - frozen - paused;
@@ -155,7 +157,7 @@ ${stat("receipts", "Receipts", counts.receipts, counts.receipts ? "warn" : "", s
 </div>
 <section class="panel" id="queue" aria-labelledby="queue-title">
 <h2 id="queue-title">${icon("tasks")}Review queue</h2>
-<ul class="queue" aria-label="Review queue">${rows.map(queued).join("\n")}</ul>
+<ul class="queue" aria-label="Review queue">${rows.map(row => queued(row, pages.get(row.product))).join("\n")}</ul>
 </section>
 </main>
 ${toTop()}

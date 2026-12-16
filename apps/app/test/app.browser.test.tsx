@@ -43,6 +43,7 @@ const storedView = (): unknown => JSON.parse(localStorage.getItem("view") ?? "nu
 const shown = (selector: string) => () => document.querySelector(selector) !== null;
 const heading = () => document.querySelector("h1")?.textContent;
 const announced = () => page.getByRole("status").element().textContent;
+const focused = () => document.activeElement?.tagName === "H1" ? document.activeElement.textContent : document.activeElement?.tagName;
 
 async function follow(selector: string) {
   await expect.poll(shown(selector)).toBe(true);
@@ -60,14 +61,17 @@ it("Open a product from the overview, reload, then return home", async () => {
   await expect.poll(storedView).toEqual({ open: "field-notes" });
   await expect.poll(heading).toBe("Field Notes");
   // spec/app/index.md, "Every step announces the page it shows, once"
-  await expect.poll(announced).toBe("field-notes");
-  expect(document.title).toBe("Campaign dashboard · AutoGTM");
+  await expect.poll(announced).toBe("Field Notes");
+  await expect.poll(focused).toBe("Field Notes");
+  expect(document.title).toBe("Field Notes · AutoGTM");
 
   await open();
   await expect.poll(heading).toBe("Field Notes");
   await follow("header a.brand");
   await expect.poll(storedView).toEqual({ open: "" });
   await expect.poll(announced).toBe("Workspace overview");
+  await expect.poll(focused).toBe("Workspace overview");
+  expect(document.title).toBe("Workspace overview · AutoGTM");
   const status = page.getByRole("status");
   await expect.element(status).toHaveAttribute("data-quint", "home");
 });

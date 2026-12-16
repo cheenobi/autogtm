@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="referrer" content="no-referrer">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; base-uri 'none'; form-action 'self'; style-src 'sha256-OhQpXw1rzuv7vdA1d794kiIzYdINm8i6tRMFAxULq3o=' 'sha256-hcilPgsCPb+fVmAxZ6ReXSU61pkxE5uD0ypshu+vXNk=';">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; base-uri 'none'; form-action 'self'; style-src 'sha256-5HAGYRrNIRbMbDpzu+A/vuJhtODJqGHU5PRNnOPKYkM=' 'sha256-hcilPgsCPb+fVmAxZ6ReXSU61pkxE5uD0ypshu+vXNk=';">
 <title>Unsubscribe from emails</title>
 <style>:root {
   color-scheme: light;
@@ -146,6 +146,8 @@ code, pre { font-size: .8rem }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap }
 :focus-visible { outline: 2px solid var(--ring); outline-offset: 2px }
 [title]:not(a, button, summary, label, select, input) { cursor: help }
+[title][tabindex="0"]:focus { anchor-name: --tip }
+[title][tabindex="0"]:focus::after { content: attr(title); position: fixed; position-anchor: --tip; position-area: top; position-try-fallbacks: flip-block, top span-right, top span-left; z-index: 9; width: max-content; max-width: min(18rem, 90vw); margin-block: .35rem; padding: .3rem .6rem; border-radius: var(--radius); background: var(--foreground); color: var(--background); font: 500 .75rem/1.35 var(--font-sans); letter-spacing: 0; white-space: normal; text-align: left; pointer-events: none }
 .wrap { width: min(73rem, 92%); margin-inline: auto }
 header { background: var(--card); border-bottom: 1px solid var(--border) }
 header .wrap { display: flex; flex-wrap: wrap; align-items: center; gap: 0 clamp(1.25rem, 4vw, 4rem); min-height: 4.5rem }
@@ -181,6 +183,7 @@ section { scroll-margin-top: 1rem }
 .top > time { display: inline-flex; color: var(--muted-foreground) }
 .top svg { width: 1.125rem; height: 1.125rem }
 .pill { display: inline-flex; align-items: center; gap: .35rem; width: fit-content; padding: .2rem .6rem; white-space: nowrap; overflow-wrap: normal; border-radius: 2rem; background: var(--accent); color: var(--primary); font-size: .78rem; font-weight: 600; letter-spacing: 0 }
+a.pill { justify-content: center; min-width: 1.5rem; min-height: 1.5rem }
 .pill.ok { background: var(--ok-wash); color: var(--ok) }
 .pill.warn { background: var(--warn-wash); color: var(--warn) }
 .pill.bad { background: var(--destructive-wash); color: var(--destructive) }
@@ -222,7 +225,7 @@ main.wrap { min-height: calc(100svh - 4.5rem); grid-template-columns: min(28rem,
 </style>
 </head>
 <body>
-<header><div class="wrap"><div class="brand"><svg aria-hidden="true" viewBox="0 0 36 32" width="36" height="32" fill="currentColor"><path d="M0 29 15 3h7L7 29zm11 0 13-22 4 7-9 15zm12 0 7-12 6 12z"/></svg>AutoGTM</div><span class="pill" role="img" aria-label="Simulation" title="Simulation"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 3h6 M10 3v7L4 19q-1 2 1.5 2h13q2.5 0 1.5-2l-6-9V3 M7 15h10"/></svg></span></div></header>
+<header><div class="wrap"><div class="brand"><svg aria-hidden="true" viewBox="0 0 36 32" width="36" height="32" fill="currentColor"><path d="M0 29 15 3h7L7 29zm11 0 13-22 4 7-9 15zm12 0 7-12 6 12z"/></svg>AutoGTM</div><span class="pill" role="img" tabindex="0" aria-label="Simulation" title="Simulation"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 3h6 M10 3v7L4 19q-1 2 1.5 2h13q2.5 0 1.5-2l-6-9V3 M7 15h10"/></svg></span></div></header>
 <main class="wrap"><section class="panel card" id="request" aria-labelledby="title"><svg class="tile-icon" aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 5h18v14H3z M3 6l9 7 9-7"/></svg><h1 id="title">Unsubscribe from emails</h1><p>Stop receiving marketing emails from this sender.</p>
 <form method="get" action="#unsubscribed" aria-labelledby="title"><input type="hidden" name="List-Unsubscribe" value="One-Click">
 <button type="submit" class="primary" data-story='spec/engine/index.md, "Story: Review an action before release"' data-quint="unsubscribeAllowed">Unsubscribe</button></form>

@@ -75,7 +75,8 @@ test("opens a product from the overview, keeps it across a reload and returns ho
       await page.getByRole("main", { name: "Workspace overview" }).waitFor();
       await page.getByRole("list", { name: "Review queue" }).getByRole("link", { name: "field-notes" }).click();
       await page.getByRole("heading", { level: 1, name: "Field Notes" }).waitFor();
-      await page.getByRole("status").filter({ hasText: "field-notes" }).waitFor({ state: "attached" });
+      await page.getByRole("status").filter({ hasText: "Field Notes" }).waitFor({ state: "attached" });
+      expect(await page.evaluate(() => [document.activeElement?.textContent, document.title])).toEqual(["Field Notes", "Field Notes · AutoGTM"]);
       expect(await page.evaluate(() => localStorage.getItem("view"))).toBe(JSON.stringify({ open: "field-notes" }));
       await page.reload();
       await page.getByRole("heading", { level: 1, name: "Field Notes" }).waitFor();

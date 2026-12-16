@@ -14,6 +14,7 @@ module t {
   import { reserve } from "../src/dispatch.vibe";
   import { Workspace } from "../src/engine.vibe";
   import { outcomes } from "../src/outcomes.vibe";
+  import { dashboard as sample } from "./prototype-samples.vibe";
   import type { draft } from "../src/records.vibe";
   import { socialExamples } from "../src/social-input.vibe";
 
@@ -61,74 +62,6 @@ module t {
       alerts: ["Check account status", "Reconcile boost-042 before retrying this account."],
       accounts: [{ id: "paid-social", channel: "meta-ads", status: "takeover" }],
     };
-    const sample: Dashboard = {
-      progress: { total: 3, open: 3, achieved: 0, lost: 0, incompleteHistory: 0, stages: [
-        { stage: "research", current: 1, reached: 3, eligible: 3 }, { stage: "intro", current: 1, reached: 2, eligible: 3 },
-        { stage: "contacted", current: 0, reached: 2, eligible: 3 }, { stage: "meeting", current: 1, reached: 2, eligible: 3 },
-        { stage: "proposal", current: 1, reached: 1, eligible: 3 }, { stage: "won", current: 0, reached: 0, eligible: 3 },
-        { stage: "lost", current: 0, reached: 0, eligible: 3 },
-      ] },
-      product: "Bench Notes", motion: "product", simulated: true, asOf: "2026-12-13T16:24:00.000Z",
-      totals: { sent: 1255, delivered: 1248, replies: 234, positive: 86, stopped: 12, humanReplies: 251, ambiguousReplies: 0,
-        measuredResponseBps: 1875, measuredSpendCents: 84250, budgetExposureCents: 102000, reservedCents: 12000, revenueCents: 1460000, committedCents: 0 },
-      channels: [
-        { channel: "email", sent: 912, replies: 172, ambiguousReplies: 0, impressions: null, clicks: 0, conversions: 48,
-          measuredSpendCents: null, budgetExposureCents: 0 },
-        { channel: "linkedin", sent: 336, replies: 62, ambiguousReplies: 0, impressions: null, likes: 162, comments: 47, shares: 9,
-          clicks: 0, conversions: 29, measuredSpendCents: null, budgetExposureCents: 0 },
-        { channel: "google-ads", sent: 3, replies: 0, ambiguousReplies: 0, impressions: 24180, likes: 213, comments: 8, shares: 51,
-          clicks: 958, conversions: 82, measuredSpendCents: 52400, budgetExposureCents: 55000 },
-        { channel: "meta-ads", sent: 2, replies: 0, ambiguousReplies: 0, impressions: 16820, likes: 34, comments: 6, shares: 3,
-          latestVideo: { observed: Date.parse("2026-12-13T16:20:00Z"), views: 1420, likes: 34, comments: 6, shares: 3 },
-          clicks: 584, conversions: 55, measuredSpendCents: 31850, budgetExposureCents: 47000 },
-        { channel: "youtube", sent: 2, replies: 0, ambiguousReplies: 0, impressions: null, likes: 52, comments: 3, shares: null,
-          latestVideo: { observed: Date.parse("2026-12-13T16:22:00Z"), views: 6780, likes: 52, comments: 3, shares: null },
-          clicks: 0, conversions: 12, measuredSpendCents: null, budgetExposureCents: 0 },
-      ],
-      audiences: [
-        { audience: "Shared workshops", campaign: "induction", hypothesis: "A requested audio sample can lead to a paid orientation pilot.",
-          goal: "Orientation pilot", successes: 37, delivered: 848, replies: 179, positive: 68, spendCents: 51250,
-          measuredSpendCents: 51250, budgetExposureCents: 64000 },
-        { audience: "Tool libraries", campaign: "lending-desk", hypothesis: "A shared checklist helps library staff request a trial.",
-          goal: "Meeting", successes: 8, delivered: 400, replies: 55, positive: 18, spendCents: 33000,
-          measuredSpendCents: 33000, budgetExposureCents: 38000 },
-      ],
-      analytics: { campaigns: [
-        { campaign: "induction", trackedDeliveries: 400, opens: 104, openBps: 2600, clicks: 52, filteredHits: 131, pageViews: 332, ctaClicks: 81, conversionSignals: 43 },
-        { campaign: "lending-desk", trackedDeliveries: 96, opens: 18, openBps: 1875, clicks: 11, filteredHits: 54, pageViews: 109, ctaClicks: 23, conversionSignals: 11 },
-      ] },
-      tasks: [
-        { title: "Map the audience", status: "ready", agent: "Research" }, { title: "Review channel fit", status: "ready", agent: "Strategy" },
-        { title: "Draft the launch brief", status: "ready", agent: "Editorial" }, { title: "Prepare creative variants", status: "ready", agent: "Studio" },
-        { title: "Check ad placements", status: "leased", agent: "Media" }, { title: "Review the campaign", status: "waiting" },
-      ],
-      pipeline: [
-        { company: "Orbit Tools", segment: "Tool library", stage: "proposal", nextStep: "Confirm pilot scope", score: 95 },
-        { company: "Kitefern Makerspace", segment: "Makerspace", stage: "meeting", nextStep: "Schedule a team walkthrough", score: 80 },
-        { company: "Daybreak Guild", segment: "Woodworking school", stage: "intro", nextStep: "Review the introduction", score: 70 },
-      ],
-      actions: [
-        { id: "boost-042", channel: "meta-ads", campaign: "induction", kind: "ad", phase: "Uncertain",
-          execution: { method: "Local browser", proof: "Check provider history" } },
-        { id: "tour-021", channel: "youtube", campaign: "induction", kind: "post", phase: "Confirmed",
-          execution: { method: "Emulated social post", proof: "Emulated receipt" } },
-        { id: "intro-103", channel: "email", campaign: "lending-desk", kind: "message", phase: "Draft",
-          execution: { method: "Local browser", proof: "Awaiting release" } },
-      ],
-      videos: [
-        { label: "Workshop tour", channel: "youtube", views: 6780, completionBps: 7425, watchSeconds: 102420 },
-        { label: "From manual to audio", channel: "youtube", views: 2640, completionBps: 4930, watchSeconds: 30960 },
-        { label: "Meet Bench Notes", channel: "meta-ads", views: 1420, completionBps: null, watchSeconds: null },
-      ],
-      operations: { locked: false, paused: false, pending: 12, safety: 1, receipts: 2, publishing: 3, stop: 1, hold: 3, review: 2, descriptive: 1 },
-      alerts: ["Reconcile boost-042 before retrying this account."],
-      accounts: [
-        { id: "notes-mail", channel: "email", status: "ready" }, { id: "notes-social", channel: "linkedin", status: "ready" },
-        { id: "search", channel: "google-ads", status: "ready" }, { id: "paid-social", channel: "meta-ads", status: "ready" },
-        { id: "videos", channel: "youtube", status: "ready" },
-      ],
-    };
-
     // spec/engine/index.md, "Story: Measure acquisition"
     // spec/engine/index.md, "Story: Plan a launch"
     // spec/engine/index.md, "Story: Produce videos"
@@ -170,7 +103,7 @@ module t {
       expect(html).toContain("Measured spend</dt><dd>$173.41</dd>");
       expect(html).toContain("Budget exposure</dt><dd>$223.09</dd>");
       expect(html).toContain('<td data-label="Measured spend"><div class="measure" title="Budget exposure $223.09">');
-      expect(html).toContain('<dt><i class="dot bad" role="img" aria-label="3 suppressed contacts" title="3 suppressed contacts"></i>Stopped</dt><dd>3</dd>');
+      expect(html).toContain('<dt><i class="dot bad" role="img" tabindex="0" aria-label="3 suppressed contacts" title="3 suppressed contacts"></i>Stopped</dt><dd>3</dd>');
       expect(html).toMatch(/<div title="Measured spend \$173\.41 of \$223\.09 budget exposure"><dt>.*?<\/dt><dd>\$173\.41<\/dd><dd class="meter"><svg class="bar"/u);
       const empty = renderDashboard({
         ...campaign, audiences:[], analytics:{ campaigns:[] }, channels: [], tasks: [], pipeline: [], accounts: [], actions: [], alerts: [], videos: [],
@@ -186,9 +119,9 @@ module t {
       expect(empty).toContain("No channels selected");
       expect(empty).toContain("No video measurements");
       expect(empty).not.toContain('data-quint="videoHighlight"');
-      expect(empty).toContain('<strong><span class="quiet" role="img" aria-label="No recipients" title="No recipients">—</span></strong><span>Response rate</span>');
+      expect(empty).toContain('<strong><span class="quiet" role="img" tabindex="0" aria-label="No recipients" title="No recipients">—</span></strong><span>Response rate</span>');
       expect(empty).not.toContain("<strong>0%</strong>");
-      expect(empty).toContain('Measured spend</dt><dd><span class="quiet" role="img" aria-label="Measured spend not reported" title="Measured spend not reported">—</span></dd>');
+      expect(empty).toContain('Measured spend</dt><dd><span class="quiet" role="img" tabindex="0" aria-label="Measured spend not reported" title="Measured spend not reported">—</span></dd>');
       expect(empty).not.toMatch(/Needs attention|NaN|Infinity|undefined/);
       const zero = renderDashboard({
         ...campaign, videos: [{ label: "Cut A", channel: "video", views: 10, completionBps: 0, watchSeconds: 0 }],
@@ -295,9 +228,9 @@ module t {
       measure("premiere", null);
       const first = view("unknown");
       expect(first.channel("youtube")?.latestVideo).toEqual({ views: null, likes: 7, comments: 0, shares: null, observed: w.now() });
-      expect(first.html).toContain('<strong><span class="quiet" role="img" aria-label="Video views not reported" title="Video views not reported">—</span></strong>');
+      expect(first.html).toContain('<strong><span class="quiet" role="img" tabindex="0" aria-label="Video views not reported" title="Video views not reported">—</span></strong>');
       expect(first.html).toMatch(/data-label="Impressions"><div class="measure"><svg class="bar" aria-hidden="true"[^>]*>[^<]*<rect[^>]*\/><\/svg><b>4,876<\/b><\/div><\/td>/u);
-      expect(first.html).toMatch(/<td data-label="Views"><strong><span class="quiet" role="img" aria-label="Video views not reported"/u);
+      expect(first.html).toMatch(/<td data-label="Views"><strong><span class="quiet" role="img" tabindex="0" aria-label="Video views not reported"/u);
       post("youtube", "encore");
       const earlier = w.now();
       run("advance", { milliseconds: 1000 });
@@ -336,9 +269,9 @@ module t {
       settle("first");
       const absent = view("unmeasured");
       expect(absent.totals).toMatchObject({ spendCents: 500, reservedCents: 0, measuredSpendCents: null, unmeasuredPlacements: 1 });
-      expect(absent.html).toContain('Measured spend</dt><dd><span class="quiet" role="img" aria-label="Measured spend not reported" title="Measured spend not reported">—</span></dd>');
+      expect(absent.html).toContain('Measured spend</dt><dd><span class="quiet" role="img" tabindex="0" aria-label="Measured spend not reported" title="Measured spend not reported">—</span></dd>');
       expect(absent.html).toContain("Budget exposure</dt><dd>$5.00</dd>");
-      expect(absent.html).toContain('<i class="dot warn" role="img" aria-label="1 missing spend report" title="1 missing spend report"></i>');
+      expect(absent.html).toContain('<i class="dot warn" role="img" tabindex="0" aria-label="1 missing spend report" title="1 missing spend report"></i>');
       measure("first", 0);
       const zero = view("zero");
       expect(zero.totals).toMatchObject({ spendCents: 0, measuredSpendCents: 0, budgetExposureCents: 500 });
@@ -354,7 +287,7 @@ module t {
       const partial = view("partial");
       expect(partial.totals).toMatchObject({ measuredSpendCents: null, spendCents: 425, unmeasuredPlacements: 1, budgetExposureCents: 800 });
       expect(partial.html).not.toContain("$4.25");
-      expect(partial.html).toContain('Measured spend</dt><dd><span class="quiet" role="img" aria-label="Measured spend not reported" title="Measured spend not reported">—</span></dd>');
+      expect(partial.html).toContain('Measured spend</dt><dd><span class="quiet" role="img" tabindex="0" aria-label="Measured spend not reported" title="Measured spend not reported">—</span></dd>');
       expect(partial.channel("meta-ads")).toMatchObject({ sent: 2, measuredSpendCents: null, unmeasuredPlacements: 1, budgetExposureCents: 800 });
       measure("second", 350);
       const complete = view("complete");
@@ -422,7 +355,7 @@ module t {
       const review = view("under-review");
       expect(review.totals).toMatchObject({ delivered: 3, replies: 2, positive: 1, bounced: 1, ambiguousReplies: 1,
         responseBps: 6666, measuredResponseBps: null, measuredPositiveBps: null });
-      expect(review.html).toContain('<strong><span class="quiet" role="img" aria-label="Pending review" title="Pending review">—</span></strong><span>Response rate</span>');
+      expect(review.html).toContain('<strong><span class="quiet" role="img" tabindex="0" aria-label="Pending review" title="Pending review">—</span></strong><span>Response rate</span>');
       expect(review.html).not.toMatch(/66\.66%|stroke-dasharray=|@venue\.example/u);
       expect(run("reply", { ...thread, id: "stray", from: address("other"), body: "STOP" }))
         .toMatchObject({ matched: false, review: true });
@@ -528,7 +461,7 @@ module t {
             const main = page.getByRole("main", { name: "Campaign dashboard", exact: true })
               .and(page.locator(`[data-story='spec/engine/index.md, "Story: Measure acquisition"'][data-quint="responseBps"]`));
             expect(await main.isVisible()).toBe(true);
-            expect(await main.getByRole("heading", { name: prototype ? "Bench Notes" : "Lark & Reed" }).isVisible()).toBe(true);
+            expect(await main.getByRole("heading", { name: prototype ? "Field Notes" : "Lark & Reed" }).isVisible()).toBe(true);
             expect(await main.getByRole("img", { name: prototype ? "Simulation" : "Live", exact: true }).isVisible()).toBe(true);
             expect(await main.getByTitle(prototype ? "4 of 6 tasks ready" : "1 of 2 tasks ready", { exact: true }).isVisible()).toBe(true);
             expect(await main.getByText("18.75%", { exact: true }).isVisible()).toBe(true);
@@ -606,8 +539,8 @@ module t {
             expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
             expect(await page.locator(".overview").evaluate(node => getComputedStyle(node).display)).toBe("grid");
             for (const [name, content] of [
-              ["Audiences", prototype ? "Shared workshops" : "Verified pilot"], ["Analytics", prototype ? "induction" : "22 · 22%"],
-              ["Channels", "Meta Ads"], ["Video", prototype ? "Workshop tour" : "Studio tour"], ["Pipeline", prototype ? "Confirm pilot scope" : "Review milestone"],
+              ["Audiences", prototype ? "Independent markets" : "Verified pilot"], ["Analytics", prototype ? "spring-pilot" : "22 · 22%"],
+              ["Channels", "Meta Ads"], ["Video", prototype ? "Market walk tour" : "Studio tour"], ["Pipeline", prototype ? "Confirm pilot scope" : "Review milestone"],
               ["Tasks", "Check ad placements"], ["Accounts", "paid-social"], ["Actions", "Uncertain"],
             ]) {
               await page.evaluate(() => window.scrollTo({ top: 0, behavior: "instant" }));

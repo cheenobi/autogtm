@@ -18,6 +18,16 @@ for (const name of Object.keys(prototypes)) {
   if (scripts) html = html.replace(/script-src 'sha256-[^;"]*/u, () => "script-src " + scripts);
   if (html !== before) writeFileSync(path, html);
 }
+const samples = await import("../packages/engine/test/prototype-samples.vibe");
+const { renderDashboard } = await import("../packages/engine/src/dashboard.vibe");
+const { renderPortfolio } = await import("../packages/engine/src/portfolio.vibe");
+const { renderGrowth } = await import("../packages/engine/src/growth-report.vibe");
+const { unsubscribePrototype } = await import("../packages/engine/src/unsubscribe-http.vibe");
+for (const [name, html] of [["campaign", renderDashboard(samples.dashboard, "portfolio.html")], ["portfolio", renderPortfolio(samples.portfolio, samples.pages)],
+  ["growth", renderGrowth(samples.growth)], ["unsubscribe", unsubscribePrototype()]]) {
+  const path = new URL("../prototype/" + name + ".html", import.meta.url);
+  if (html !== readFileSync(path, "utf8")) writeFileSync(path, html);
+}
 const lab = new URL("../prototype/lab.html", import.meta.url);
 const { labPrototype, startLab } = await import("../packages/engine/src/lab.vibe");
 const before = readFileSync(lab, "utf8");

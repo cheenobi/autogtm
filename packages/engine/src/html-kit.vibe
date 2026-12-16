@@ -44,6 +44,8 @@ code, pre { font-size: .8rem }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap }
 :focus-visible { outline: 2px solid var(--ring); outline-offset: 2px }
 [title]:not(a, button, summary, label, select, input) { cursor: help }
+[title][tabindex="0"]:focus { anchor-name: --tip }
+[title][tabindex="0"]:focus::after { content: attr(title); position: fixed; position-anchor: --tip; position-area: top; position-try-fallbacks: flip-block, top span-right, top span-left; z-index: 9; width: max-content; max-width: min(18rem, 90vw); margin-block: .35rem; padding: .3rem .6rem; border-radius: var(--radius); background: var(--foreground); color: var(--background); font: 500 .75rem/1.35 var(--font-sans); letter-spacing: 0; white-space: normal; text-align: left; pointer-events: none }
 .wrap { width: min(73rem, 92%); margin-inline: auto }
 header { background: var(--card); border-bottom: 1px solid var(--border) }
 header .wrap { display: flex; flex-wrap: wrap; align-items: center; gap: 0 clamp(1.25rem, 4vw, 4rem); min-height: 4.5rem }
@@ -79,6 +81,7 @@ section { scroll-margin-top: 1rem }
 .top > time { display: inline-flex; color: var(--muted-foreground) }
 .top svg { width: 1.125rem; height: 1.125rem }
 .pill { display: inline-flex; align-items: center; gap: .35rem; width: fit-content; padding: .2rem .6rem; white-space: nowrap; overflow-wrap: normal; border-radius: 2rem; background: var(--accent); color: var(--primary); font-size: .78rem; font-weight: 600; letter-spacing: 0 }
+a.pill { justify-content: center; min-width: 1.5rem; min-height: 1.5rem }
 .pill.ok { background: var(--ok-wash); color: var(--ok) }
 .pill.warn { background: var(--warn-wash); color: var(--warn) }
 .pill.bad { background: var(--destructive-wash); color: var(--destructive) }
@@ -397,24 +400,27 @@ ${bps === null ? "" : `<circle cx="54" cy="54" r="49" stroke="currentColor" tran
   }
 
   const extra = (attributes: string) => attributes ? " " + attributes : "";
+  export const tip = (name: string, title = name) => `role="img" tabindex="0" aria-label="${escape(name)}" title="${escape(title)}"`;
   export const badge = (symbol: Icon, name: string, className = "pill", title = name, attributes = "") =>
-    `<span class="${className}" role="img" aria-label="${escape(name)}" title="${escape(title)}"${extra(attributes)}>${icon(symbol)}</span>`;
+    `<span class="${className}" ${tip(name, title)}${extra(attributes)}>${icon(symbol)}</span>`;
   export const dot = (tone: string, name: string, attributes = "") =>
-    `<i class="dot${tone ? " " + tone : ""}" role="img" aria-label="${escape(name)}" title="${escape(name)}"${extra(attributes)}></i>`;
+    `<i class="dot${tone ? " " + tone : ""}" ${tip(name)}${extra(attributes)}></i>`;
   export const hint = (text: string) => badge("info", text, "info");
   // spec/engine/index.md, "Story: Freeze and isolate products"
   export const held = (frozen: boolean, paused: boolean, attributes = "") => frozen ? badge("frozen", "Frozen", "pill bad", "Frozen", attributes)
     : paused ? badge("paused", "Paused", "pill warn", "Paused", attributes) : dot("ok", "Active", attributes);
   export const missing = (name = "Not reported", symbol?: Icon) =>
-    `<span class="${symbol ? "n zero" : "quiet"}" role="img" aria-label="${escape(name)}" title="${escape(name)}">${symbol ? icon(symbol, 16) : ""}—</span>`;
+    `<span class="${symbol ? "n zero" : "quiet"}" ${tip(name)}>${symbol ? icon(symbol, 16) : ""}—</span>`;
 
   export const pill = (text: string, tone = "", title = "") =>
     `<span class="pill${tone ? " " + tone : ""}"${title ? ` title="${escape(title)}"` : ""}>${escape(text)}</span>`;
 
   export function counter(symbol: Icon, value: number, noun: string, tone = "", detail = "", attributes = "") {
     const name = plural(value, noun);
-    return `<span class="n${value ? " on" + (tone ? " " + tone : "") : " zero"}" role="img" aria-label="${escape(name)}" title="${escape(detail ? name + " " + detail : name)}"${extra(attributes)}>${icon(symbol)}${count(value)}</span>`;
+    return `<span class="n${value ? " on" + (tone ? " " + tone : "") : " zero"}" ${tip(name, detail ? name + " " + detail : name)}${extra(attributes)}>${icon(symbol)}${count(value)}</span>`;
   }
+  export const nonzero = (symbol: Icon, value: number, noun: string, tone = "", detail = "") =>
+    value ? counter(symbol, value, noun, tone, detail) : "";
 
   const states = {
     task: { ready: ["ready", "ok"], available: ["available", ""], assigned: ["assigned", ""], leased: ["assigned", ""],
@@ -446,7 +452,7 @@ ${bps === null ? "" : `<circle cx="54" cy="54" r="49" stroke="currentColor" tran
     const date = new Date(asOf);
     const valid = Number.isFinite(date.getTime());
     const name = "As of " + (valid ? stamp.format(date) : escape(asOf));
-    return `<time${valid ? ` datetime="${date.toISOString()}"` : ""} title="${name}">${icon("asOf")}<span class="sr-only">${name}</span></time>`;
+    return `<time${valid ? ` datetime="${date.toISOString()}"` : ""} tabindex="0" title="${name}">${icon("asOf")}<span class="sr-only">${name}</span></time>`;
   }
 
   export const day = new Intl.DateTimeFormat("en-US", { dateStyle: "medium", timeZone: "UTC" });
@@ -484,7 +490,7 @@ ${bps === null ? "" : `<circle cx="54" cy="54" r="49" stroke="currentColor" tran
     rows: readonly (readonly string[])[], { empty = "", head = "", lead = "" } = {}) {
     const heading = `<h2 id="${key}-title">${icon(symbol)}${title}</h2>`;
     const compact = !rows.length && empty && !lead;
-    const body = rows.length ? `<div class="scroll" tabindex="0" role="region" aria-label="${title}"><table aria-label="${title}">
+    const body = rows.length ? `<div class="scroll" tabindex="0" role="group" aria-labelledby="${key}-title"><table aria-labelledby="${key}-title">
 <thead><tr>${columns.map(name => `<th scope="col">${name}</th>`).join("")}</tr></thead>
 <tbody>${rows.map(row => `<tr>${row.map((cell, i) =>
       `<td${i && columns.length > 4 ? ` data-label="${columns[i]}"` : ""}>${cell}</td>`).join("")}</tr>`).join("\n")}</tbody>
@@ -498,8 +504,8 @@ ${lead}${body}
 
 export {
   asOfMark, badge, bar, bind, brand, concepts, count, counter, day, dot, duration, embed, embedded, escape, finance, finances, held, hint,
-  icon, label, missing, mode, money, nav, panel, paths, percent, pill, plural, prototypes, reportedMoney, ring, scriptHash, spend, split,
-  stamp, stat, state, styleHash, toTop, when, withheld, type Concept, type Finance, type Icon,
+  icon, label, missing, mode, money, nav, nonzero, panel, paths, percent, pill, plural, prototypes, reportedMoney, ring, scriptHash, spend, split,
+  stamp, stat, state, styleHash, tip, toTop, when, withheld, type Concept, type Finance, type Icon,
 } from impl;
 import { init } from impl;
 

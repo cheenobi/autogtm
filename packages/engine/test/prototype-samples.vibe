@@ -1,0 +1,162 @@
+// spec/engine/index.md, "Story: Measure acquisition"
+// spec/engine/index.md, "Compare growth checkpoints within one product brief"
+// spec/engine/index.md, "Story: Work the operator agenda"
+// spec/engine/index.md, "See which products need attention in a workspace"
+// spec/app/index.md, "Story: Browse the workspace"
+module impl {
+  import { readFileSync } from "node:fs";
+  import { Schema as S } from "effect";
+  import { agendaPriority, growthChange, growthFocus, portfolioPriority } from "../gen/engine.ts";
+  import type { Group } from "../src/agenda.vibe";
+  import type { Dashboard } from "../src/dashboard.vibe";
+  import { advice, measures, type GrowthKey, type GrowthReport } from "../src/growth.vibe";
+  import type { Portfolio } from "../src/portfolio.vibe";
+
+  type Row = Portfolio["rows"][number];
+  type Reading = Omit<Row, "priority" | "next" | "pending" | "safety" | "receipts">;
+
+  export function init(metaUrl: string) {
+    const guidance = S.decodeUnknownSync(S.Record(S.String, S.Struct({ group: S.String, summary: S.String, blocked: S.Boolean })))(
+      JSON.parse(readFileSync(new URL("../../../resources/agenda.json", metaUrl), "utf8")));
+
+    const dashboard = {
+      progress: { total: 3, open: 3, achieved: 0, lost: 0, incompleteHistory: 0, stages: [
+        { stage: "research", current: 1, reached: 3, eligible: 3 }, { stage: "intro", current: 1, reached: 2, eligible: 3 },
+        { stage: "contacted", current: 0, reached: 2, eligible: 3 }, { stage: "meeting", current: 1, reached: 2, eligible: 3 },
+        { stage: "proposal", current: 1, reached: 1, eligible: 3 }, { stage: "won", current: 0, reached: 0, eligible: 3 },
+        { stage: "lost", current: 0, reached: 0, eligible: 3 },
+      ] },
+      product: "Field Notes", motion: "product", simulated: true, asOf: "2026-12-13T16:24:00.000Z",
+      totals: { sent: 1255, delivered: 1248, replies: 234, positive: 86, stopped: 12, humanReplies: 251, ambiguousReplies: 0,
+        measuredResponseBps: 1875, measuredSpendCents: 84250, budgetExposureCents: 102000, reservedCents: 12000, revenueCents: 1460000, committedCents: 0 },
+      channels: [
+        { channel: "email", sent: 912, replies: 172, ambiguousReplies: 0, impressions: null, clicks: 0, conversions: 48,
+          measuredSpendCents: null, budgetExposureCents: 0 },
+        { channel: "linkedin", sent: 336, replies: 62, ambiguousReplies: 0, impressions: null, likes: 162, comments: 47, shares: 9,
+          clicks: 0, conversions: 29, measuredSpendCents: null, budgetExposureCents: 0 },
+        { channel: "google-ads", sent: 3, replies: 0, ambiguousReplies: 0, impressions: 24180, likes: 213, comments: 8, shares: 51,
+          clicks: 958, conversions: 82, measuredSpendCents: 52400, budgetExposureCents: 55000 },
+        { channel: "meta-ads", sent: 2, replies: 0, ambiguousReplies: 0, impressions: 16820, likes: 34, comments: 6, shares: 3,
+          latestVideo: { observed: Date.parse("2026-12-13T16:20:00Z"), views: 1420, likes: 34, comments: 6, shares: 3 },
+          clicks: 584, conversions: 55, measuredSpendCents: 31850, budgetExposureCents: 47000 },
+        { channel: "youtube", sent: 2, replies: 0, ambiguousReplies: 0, impressions: null, likes: 52, comments: 3, shares: null,
+          latestVideo: { observed: Date.parse("2026-12-13T16:22:00Z"), views: 6780, likes: 52, comments: 3, shares: null },
+          clicks: 0, conversions: 12, measuredSpendCents: null, budgetExposureCents: 0 },
+      ],
+      audiences: [
+        { audience: "Independent markets", campaign: "spring-pilot", hypothesis: "A private stall recording can lead to a paid venue pilot.",
+          goal: "Venue pilot", successes: 37, delivered: 848, replies: 179, positive: 68, spendCents: 51250,
+          measuredSpendCents: 51250, budgetExposureCents: 64000 },
+        { audience: "Cultural venues", campaign: "venue-walks", hypothesis: "A sample walk helps venue staff request a trial.",
+          goal: "Meeting", successes: 8, delivered: 400, replies: 55, positive: 18, spendCents: 33000,
+          measuredSpendCents: 33000, budgetExposureCents: 38000 },
+      ],
+      analytics: { campaigns: [
+        { campaign: "spring-pilot", trackedDeliveries: 400, opens: 104, openBps: 2600, clicks: 52, filteredHits: 131, pageViews: 332, ctaClicks: 81, conversionSignals: 43 },
+        { campaign: "venue-walks", trackedDeliveries: 96, opens: 18, openBps: 1875, clicks: 11, filteredHits: 54, pageViews: 109, ctaClicks: 23, conversionSignals: 11 },
+      ] },
+      tasks: [
+        { title: "Map the audience", status: "ready", agent: "Research" }, { title: "Review channel fit", status: "ready", agent: "Strategy" },
+        { title: "Draft the launch brief", status: "ready", agent: "Editorial" }, { title: "Prepare creative variants", status: "ready", agent: "Studio" },
+        { title: "Check ad placements", status: "leased", agent: "Media" }, { title: "Review the campaign", status: "waiting" },
+      ],
+      pipeline: [
+        { company: "Larkspur Market", segment: "Public market", stage: "proposal", nextStep: "Confirm pilot scope", score: 95 },
+        { company: "Sample Art Hall", segment: "Cultural venue", stage: "meeting", nextStep: "Schedule a venue walkthrough", score: 80 },
+        { company: "Queensway Night Market", segment: "Night market", stage: "intro", nextStep: "Review the introduction", score: 70 },
+      ],
+      actions: [
+        { id: "boost-042", channel: "meta-ads", campaign: "spring-pilot", kind: "ad", phase: "Uncertain",
+          execution: { method: "Local browser", proof: "Check provider history" } },
+        { id: "tour-021", channel: "youtube", campaign: "spring-pilot", kind: "post", phase: "Confirmed",
+          execution: { method: "Emulated social post", proof: "Emulated receipt" } },
+        { id: "intro-103", channel: "email", campaign: "venue-walks", kind: "message", phase: "Draft",
+          execution: { method: "Local browser", proof: "Awaiting release" } },
+      ],
+      videos: [
+        { label: "Market walk tour", channel: "youtube", views: 6780, completionBps: 7425, watchSeconds: 102420 },
+        { label: "From stall to story", channel: "youtube", views: 2640, completionBps: 4930, watchSeconds: 30960 },
+        { label: "Meet Field Notes", channel: "meta-ads", views: 1420, completionBps: null, watchSeconds: null },
+      ],
+      operations: { locked: false, paused: false, pending: 12, safety: 1, receipts: 2, publishing: 3, stop: 1, hold: 3, review: 2, descriptive: 1 },
+      alerts: ["Reconcile boost-042 before retrying this account."],
+      accounts: [
+        { id: "notes-mail", channel: "email", status: "ready" }, { id: "notes-social", channel: "linkedin", status: "ready" },
+        { id: "search", channel: "google-ads", status: "ready" }, { id: "paid-social", channel: "meta-ads", status: "ready" },
+        { id: "videos", channel: "youtube", status: "ready" },
+      ],
+    } satisfies Dashboard;
+
+    function queued(reading: Reading, counts: { pending: number; safety: number; receipts: number }, reason: string, timing = ""): Row {
+      const entry = guidance[reason];
+      const group = entry.group as Group;
+      return { ...reading, ...counts, next: { group, summary: entry.summary, reason },
+        priority: portfolioPriority(counts.safety, counts.receipts, agendaPriority(group, entry.blocked, timing)) };
+    }
+
+    const { motion, operations, tasks, progress, totals } = dashboard;
+    const demo = queued({
+      product: "field-notes", motion, paused: operations.paused, locked: operations.locked,
+      tasks: { ready: tasks.filter(task => task.status === "ready").length, total: tasks.length },
+      pipeline: { open: progress.open, achieved: progress.achieved, lost: progress.lost, incompleteHistory: progress.incompleteHistory },
+      outreach: { delivered: totals.delivered, replies: totals.replies, measuredResponseBps: totals.measuredResponseBps,
+        positive: totals.positive, ambiguousReplies: totals.ambiguousReplies },
+      finance: { measuredSpendCents: totals.measuredSpendCents, unmeasuredPlacements: 0,
+        budgetExposureCents: totals.budgetExposureCents, revenueCents: totals.revenueCents, committedCents: totals.committedCents,
+        fundedCents: 0 },
+    }, operations, "experiment-stop");
+    const none = { measuredSpendCents: 0, unmeasuredPlacements: 0, budgetExposureCents: 0, revenueCents: 0, committedCents: 0, fundedCents: 0 };
+    const rows = [demo,
+      queued({ product: "summit-compute", motion: "gpu", paused: true, locked: true, tasks: { ready: 0, total: 11 },
+        pipeline: { open: 2, achieved: 1, lost: 1, incompleteHistory: 0 },
+        outreach: { delivered: 40, replies: 6, measuredResponseBps: 1500, positive: 2, ambiguousReplies: 0 },
+        finance: { ...none, revenueCents: 3600000 } }, { pending: 1, safety: 1, receipts: 0 }, "lockdown"),
+      queued({ product: "fieldwork-seed", motion: "fundraise", paused: false, locked: false, tasks: { ready: 2, total: 9 },
+        pipeline: { open: 4, achieved: 1, lost: 2, incompleteHistory: 1 },
+        outreach: { delivered: 24, replies: 5, measuredResponseBps: null, positive: 3, ambiguousReplies: 1 },
+        finance: { ...none, committedCents: 25000000, fundedCents: 10000000 } }, { pending: 3, safety: 0, receipts: 1 }, "manual-handoff"),
+      queued({ product: "paper-trail", motion: "job", paused: false, locked: false, tasks: { ready: 5, total: 8 },
+        pipeline: { open: 3, achieved: 1, lost: 1, incompleteHistory: 0 },
+        outreach: { delivered: 6, replies: 2, measuredResponseBps: 3333, positive: 1, ambiguousReplies: 0 },
+        finance: none }, { pending: 2, safety: 0, receipts: 0 }, "hiring-follow-up", "due"),
+      queued({ product: "civic-lab", motion: "recruit", paused: false, locked: false, tasks: { ready: 3, total: 12 },
+        pipeline: { open: 0, achieved: 0, lost: 0, incompleteHistory: 0 },
+        outreach: { delivered: 0, replies: 0, measuredResponseBps: null, positive: 0, ambiguousReplies: 0 },
+        finance: none }, { pending: 3, safety: 0, receipts: 0 }, "available"),
+    ];
+    const portfolio: Portfolio = {
+      asOf: dashboard.asOf, simulated: dashboard.simulated, selection: "all", rows,
+      counts: { products: rows.length, paused: rows.filter(row => row.paused).length,
+        safety: rows.filter(row => row.safety).length, receipts: rows.filter(row => row.receipts).length },
+    };
+    const pages = new Map([[demo.product, "campaign.html"]]);
+    const week = 7 * 86400000;
+    const readings: Record<GrowthKey, readonly [current: number | null, baseline: number | null]> = {
+      submitted: [17, 11], pending: [3, 2], overdue: [0, 0], answered: [12, 8], withdrawn: [2, 1],
+      delivered: [totals.delivered, 1000], replies: [totals.replies, 200], responseRate: [totals.measuredResponseBps, 2000],
+      positive: [totals.positive, 70], positiveRate: [Math.round(totals.positive * 10000 / totals.delivered), 700],
+      bounced: [totals.sent - totals.delivered, 5], stopped: [totals.stopped, 8],
+      open: [progress.open, 4], ready: [2, 2], booked: [3, 2], completed: [2, 1], qualifiedMeetings: [2, 1], interviews: [0, 0],
+      attendanceRate: [6667, 5000], achieved: [progress.achieved, 0],
+      videos: [dashboard.videos.length, 0], videoViews: [dashboard.videos.reduce((sum, video) => sum + video.views, 0), null],
+      independentOriginals: [1, 0], syndicatedCopies: [2, 0], unverified: [0, 0],
+      measuredSpend: [totals.measuredSpendCents, 51250], exposure: [totals.budgetExposureCents, 64000],
+      netSales: [totals.revenueCents, 980000], committed: [totals.committedCents, 0], funded: [0, 0],
+    };
+    const reason = growthFocus(operations.paused || operations.locked, operations.safety, operations.receipts,
+      readings.overdue[0] ?? 0, 0, totals.ambiguousReplies, 0, readings.unverified[0] ?? 0, readings.pending[0] ?? 0);
+    const asOf = Date.parse(dashboard.asOf);
+    const growth: GrowthReport = {
+      op: "report", simulated: dashboard.simulated, asOf, baselineAt: asOf - week, motion, saved: 4, preview: "0".repeat(64),
+      focus: { reason, summary: advice.get(reason) ?? "" },
+      rows: measures.map(([key, group, label, unit]) => {
+        const [value, before] = readings[key];
+        return { key, group, label, unit, value, before, change: value === null || before === null ? null : growthChange(before, value) };
+      }),
+    };
+    return { dashboard, portfolio, pages, growth };
+  }
+}
+
+import { init } from impl;
+export const { dashboard, portfolio, pages, growth } = init(import.meta.url);

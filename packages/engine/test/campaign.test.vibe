@@ -5,7 +5,7 @@ module t {
   import { pathToFileURL as __pathToFileURL } from "node:url";
   import { execFile } from "node:child_process";
   import { randomUUID } from "node:crypto";
-  import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+  import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
   import { fileURLToPath } from "node:url";
   import { promisify } from "node:util";
   import { tmpdir } from "node:os";
@@ -23,6 +23,7 @@ module t {
   import { launchRun } from "../src/launch-run.vibe";
   import { fingerprint as researchKey } from "../src/ledger.vibe";
   import { planLaunch, type TaskReport } from "../src/strategy.vibe";
+  import { unsubscribePrototype } from "../src/unsubscribe-http.vibe";
 
   export function register(__metaUrl: string) {
     const __vibeReg = __pathToFileURL(__createRequire(__metaUrl).resolve("vibelang/register")).href;
@@ -718,6 +719,7 @@ module t {
       try {
         const page = await browser.newPage({ viewport: { width: 320, height: 740 } });
         const url = new URL("../../../prototype/unsubscribe.html", __metaUrl);
+        expect(readFileSync(url, "utf8")).toBe(unsubscribePrototype());
         for (const route of [url.href, endpoint]) {
           await page.goto(route);
           const button = page.getByRole("button", { name: "Unsubscribe", exact: true });

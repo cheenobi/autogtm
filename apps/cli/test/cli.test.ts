@@ -91,7 +91,7 @@ function scratchApp(): { readonly root: string; readonly app: string; readonly t
   }
   fs.symlinkSync(path.join(templateRoot, "packages/engine"), path.join(root, "packages/engine"));
   const shell = path.join(app, "src/App.tsx");
-  fs.writeFileSync(shell, fs.readFileSync(shell, "utf8").replace("<Shown view={state} />", '<input aria-label="Name" /><Shown view={state} />'));
+  fs.writeFileSync(shell, fs.readFileSync(shell, "utf8").replace("<Shown view={state} moved={movedRef} />", '<input aria-label="Name" /><Shown view={state} moved={movedRef} />'));
   fs.symlinkSync(fs.realpathSync(path.join(templateRoot, "packages/design-system/node_modules")), path.join(design, "node_modules"));
   const installed = fs.readdirSync(modules).filter((name) => !name.startsWith("."))
     .flatMap((name) => name.startsWith("@") ? fs.readdirSync(path.join(modules, name)).map((scoped) => `${name}/${scoped}`) : [name]);
@@ -792,7 +792,7 @@ describe("project CLI", () => {
         expect((await rewired).updates?.filter((update) => update.path.endsWith(".tsx")).map((update) => `${update.path} takes ${update.acceptedPath ?? ""}`).sort())
           .toEqual(["/src/App.tsx takes /src/App.tsx", "/src/main.tsx takes /src/browse.vibe"]);
         await expect.poll(() => overview.isVisible(), { timeout: 10_000 }).toBe(true);
-        expect(await page.getByRole("status").textContent()).toBe("field-notes");
+        expect(await page.getByRole("status").textContent()).toBe("Field Notes");
         expect(await page.evaluate(() => localStorage.getItem("view"))).toBe(JSON.stringify({ open: "field-notes" }));
         expect(await page.evaluate(() => localStorage.getItem("other-view"))).toBeNull();
         expect(await page.evaluate(() => {
