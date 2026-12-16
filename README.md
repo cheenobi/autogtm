@@ -4,6 +4,7 @@ autogtm is an automatic go-to-market (GTM) engine built with [Vibestack](https:/
 
 Start with the [product overview](spec/index.md), the [campaign rules](spec/engine/index.md) and the [Vibestack documentation](https://vibestack.fun/docs). The workspace opens on the portfolio. Choose a product to inspect its dashboard and return to the overview.
 
+[Watch the narrated walkthrough](https://raw.githubusercontent.com/eliza-research/autogtm/archive-2026-12-16/presentation/AutoGTM.mp4) (7:42) or follow along with the [transcript](docs/autogtm-engine-transcript.txt) and [English captions](docs/autogtm-engine.srt). The 23 chapters follow a campaign from its first goal through approval, delivery and measurement.
 
 Run `pnpm dev` and open [the interactive walkthrough](http://localhost:5173/engine.html#goals) on the app's local port, or read the [standalone HTML](docs/autogtm-engine.html) or [PDF](docs/autogtm-engine.pdf) offline.
 
@@ -1683,6 +1684,8 @@ Run `node --import vibelang/register emulators/board-parity.mjs` to replay the s
 AutoGTM owns its engine, rules, storage and CLI. Its shared emulators and test data are installed under `emulators/.shared/emulators/gtm/`. The fictional Greenhouse, Lever and Ashby roles are in `emulators/.shared/emulators/gtm/api/fixtures/`. The Network is an optional product brief with public information. No checkout of that product, membership database, service or test harness is required. The [MIT notice](LICENSE.thenetwork) preserves attribution for the original policy code.
 
 ## Research and validation plan
+
+The [December 14, 2026 website audit](https://raw.githubusercontent.com/eliza-research/autogtm/archive-2026-12-16/presentation/Shared-websites.html) documents 17 browser tasks against the shared Vibestack simulators. Download the [offline QA kit](https://raw.githubusercontent.com/eliza-research/autogtm/archive-2026-12-16/presentation/AutoGTM-shared-QA.zip) to inspect that snapshot. These results cover the simulator versions used that day. Live provider behavior requires separate verification.
 
 Open the [interactive engine walkthrough](docs/autogtm-engine.html) locally or [read the PDF](docs/autogtm-engine.pdf). The walkthrough includes simulated reports, a target adapter exercise and a comparison of Alpha Phone audiences. See the [implementation plan and source index](docs/implementation-plan.md) for the underlying work.
 
