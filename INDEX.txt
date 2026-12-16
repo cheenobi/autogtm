@@ -1,0 +1,36 @@
+AutoGTM • December 16, 2026
+Presentation, shared website audit and work in progress
+
+The walkthrough in presentation/AutoGTM.mp4 covers 23 chapters in 7 minutes
+and 42 seconds. The matching HTML, English captions and transcript sit next
+to it. The presentation was recorded from AutoGTM 672d199 on December 14.
+The HTML and video contain fictional campaign examples.
+
+Open presentation/Shared-websites.html for the December 14 browser audit.
+AutoGTM-shared-QA.zip includes the matching offline Vibestack website bundle.
+These results describe a historical run of the upstream tasks. Changes to
+AutoGTM since that run may have changed both the provider pins and routing.
+The earlier AutoGTM-QA-f8d14a4.zip documents the campaign lab separately.
+Its logs omit machine-specific home directories. The campaign lab images
+cannot establish that the corresponding website or service was exercised.
+
+The production directory preserves the narration, capture and export tools,
+along with timing information and the final media inspection. The recording
+used Chromium with Playwright, FFmpeg, Python, Kokoro ONNX v1.0 and af_heart.
+The audit directory holds the two browser checks and their recorded results.
+The media models, installation caches and temporary frames are excluded.
+
+The agent-work directory preserves unfinished work from 11 checkouts.
+Their overlapping changes use different bases. Review each one separately.
+A patch set preserves a local checkout and makes no claim about passing CI.
+
+To recover one checkout, use agent-work/index.json to identify its base
+commit in eliza-research/autogtm and its ordered list of patch files. Start
+with a clean checkout of that base. Use git apply --index for staged.patch
+when present. Use git apply for working.patch when present. The latter also
+recreates any new, untracked files listed in the index. Each pair was
+replayed against its base and checked against both original Git tree IDs.
+These patches have not been applied to main.
+
+The top-level SHA256SUMS records every file in this archive. The narrower
+presentation/SHA256SUMS preserves the six original delivery checksums.

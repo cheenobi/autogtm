@@ -1,0 +1,924 @@
+[
+  {
+    "id": "craigslist",
+    "title": "craigslist",
+    "action": "Use search for read-only research.",
+    "result": "Read-only result · City bicycle, 54 cm",
+    "passed": true,
+    "image": "craigslist.jpeg",
+    "query": "bicycle",
+    "run": "mission-7b673d62-0f22-4b78-9697-6d26226089ca",
+    "steps": [
+      {
+        "name": "Sign in",
+        "action": "signIn",
+        "view": "home"
+      },
+      {
+        "name": "Approve",
+        "action": "verify",
+        "view": "home"
+      },
+      {
+        "name": "Search",
+        "action": "search",
+        "view": "home"
+      }
+    ],
+    "reset": true,
+    "persisted": true,
+    "readOnly": true,
+    "item": "City bicycle, 54 cm",
+    "completion": "Research complete",
+    "history": []
+  },
+  {
+    "id": "linkedin",
+    "title": "LinkedIn",
+    "action": "Send a connection request to Maya Chen.",
+    "result": "Request sent to Maya Chen",
+    "passed": true,
+    "image": "linkedin.jpeg",
+    "query": "product designer",
+    "run": "mission-7b673d62-0f22-4b78-9697-6d26226089ca",
+    "steps": [
+      {
+        "name": "Sign in",
+        "action": "signIn",
+        "view": "home"
+      },
+      {
+        "name": "Approve",
+        "action": "verify",
+        "view": "home"
+      },
+      {
+        "name": "Search",
+        "action": "search",
+        "view": "home"
+      },
+      {
+        "name": "Hiring a product designer",
+        "action": "selectItem",
+        "view": "item"
+      },
+      {
+        "name": "Maya Chen",
+        "action": "profile",
+        "view": "profile"
+      },
+      {
+        "name": "Connect",
+        "action": "friend",
+        "view": "profile"
+      }
+    ],
+    "reset": true,
+    "persisted": true,
+    "readOnly": false,
+    "item": "Hiring a product designer",
+    "completion": "Task completed",
+    "history": [
+      {
+        "kind": "friend",
+        "target": "Maya Chen",
+        "text": "",
+        "detail": ""
+      }
+    ]
+  },
+  {
+    "id": "x",
+    "title": "X / Twitter",
+    "action": "Comment “Wonderful!” on Lantern is live.",
+    "result": "Comment saved on Lantern is live",
+    "passed": true,
+    "image": "x.jpeg",
+    "query": "Lantern",
+    "run": "mission-7b673d62-0f22-4b78-9697-6d26226089ca",
+    "steps": [
+      {
+        "name": "Sign in",
+        "action": "signIn",
+        "view": "home"
+      },
+      {
+        "name": "Approve",
+        "action": "verify",
+        "view": "home"
+      },
+      {
+        "name": "Search",
+        "action": "search",
+        "view": "home"
+      },
+      {
+        "name": "Lantern is live",
+        "action": "selectItem",
+        "view": "item"
+      },
+      {
+        "name": "Comment",
+        "action": "comment",
+        "view": "item"
+      }
+    ],
+    "reset": true,
+    "persisted": true,
+    "readOnly": false,
+    "item": "Lantern is live",
+    "completion": "Task completed",
+    "history": [
+      {
+        "kind": "comment",
+        "target": "launch",
+        "text": "Wonderful!",
+        "detail": ""
+      }
+    ]
+  },
+  {
+    "id": "tiktok",
+    "title": "TikTok",
+    "action": "Play Night sky in 15 seconds, then pause it.",
+    "result": "Played and paused Night sky in 15 seconds",
+    "passed": true,
+    "image": "tiktok.jpeg",
+    "query": "North Star",
+    "run": "mission-7b673d62-0f22-4b78-9697-6d26226089ca",
+    "steps": [
+      {
+        "name": "Sign in",
+        "action": "signIn",
+        "view": "home"
+      },
+      {
+        "name": "Approve",
+        "action": "verify",
+        "view": "home"
+      },
+      {
+        "name": "Search",
+        "action": "search",
+        "view": "home"
+      },
+      {
+        "name": "Night sky in 15 seconds",
+        "action": "selectItem",
+        "view": "item"
+      },
+      {
+        "name": "Play",
+        "action": "play",
+        "view": "item"
+      },
+      {
+        "name": "Pause",
+        "action": "pause",
+        "view": "item"
+      }
+    ],
+    "reset": true,
+    "persisted": true,
+    "readOnly": false,
+    "item": "Night sky in 15 seconds",
+    "playingImage": "tiktok-playing.jpeg",
+    "completion": "Task completed",
+    "history": [
+      {
+        "kind": "play",
+        "target": "sky",
+        "text": "",
+        "detail": ""
+      },
+      {
+        "kind": "pause",
+        "target": "sky",
+        "text": "",
+        "detail": ""
+      }
+    ]
+  },
+  {
+    "id": "instagram",
+    "title": "Instagram",
+    "action": "Comment “Wonderful!” on Sunrise over the bay.",
+    "result": "Comment saved on Sunrise over the bay",
+    "passed": true,
+    "image": "instagram.jpeg",
+    "query": "Sunrise",
+    "run": "mission-7b673d62-0f22-4b78-9697-6d26226089ca",
+    "steps": [
+      {
+        "name": "Sign in",
+        "action": "signIn",
+        "view": "home"
+      },
+      {
+        "name": "Approve",
+        "action": "verify",
+        "view": "home"
+      },
+      {
+        "name": "Search",
+        "action": "search",
+        "view": "home"
+      },
+      {
+        "name": "Sunrise over the bay",
+        "action": "selectItem",
+        "view": "item"
+      },
+      {
+        "name": "Comment",
+        "action": "comment",
+        "view": "item"
+      }
+    ],
+    "reset": true,
+    "persisted": true,
+    "readOnly": false,
+    "item": "Sunrise over the bay",
+    "completion": "Task completed",
+    "history": [
+      {
+        "kind": "comment",
+        "target": "sunrise",
+        "text": "Wonderful!",
+        "detail": ""
+      }
+    ]
+  },
+  {
+    "id": "facebook",
+    "title": "Facebook",
+    "action": "Send Maya Chen a friend request.",
+    "result": "Request sent to Maya Chen",
+    "passed": true,
+    "image": "facebook.jpeg",
+    "query": "picnic",
+    "run": "mission-7b673d62-0f22-4b78-9697-6d26226089ca",
+    "steps": [
+      {
+        "name": "Sign in",
+        "action": "signIn",
+        "view": "home"
+      },
+      {
+        "name": "Approve",
+        "action": "verify",
+        "view": "home"
+      },
+      {
+        "name": "Search",
+        "action": "search",
+        "view": "home"
+      },
+      {
+        "name": "Neighborhood picnic",
+        "action": "selectItem",
+        "view": "item"
+      },
+      {
+        "name": "Maya Chen",
+        "action": "profile",
+        "view": "profile"
+      },
+      {
+        "name": "Add friend",
+        "action": "friend",
+        "view": "profile"
+      }
+    ],
+    "reset": true,
+    "persisted": true,
+    "readOnly": false,
+    "item": "Neighborhood picnic",
+    "completion": "Task completed",
+    "history": [
+      {
+        "kind": "friend",
+        "target": "Maya Chen",
+        "text": "",
+        "detail": ""
+      }
+    ]
+  },
+  {
+    "id": "chase",
+    "title": "Chase",
+    "action": "Schedule the $64.20 payment to Lantern Electric.",
+    "result": "Lantern Electric · $64.20 simulated",
+    "passed": true,
+    "image": "chase.jpeg",
+    "query": "Electric",
+    "run": "mission-7b673d62-0f22-4b78-9697-6d26226089ca",
+    "steps": [
+      {
+        "name": "Sign in",
+        "action": "signIn",
+        "view": "home"
+      },
+      {
+        "name": "Approve",
+        "action": "verify",
+        "view": "home"
+      },
+      {
+        "name": "Search",
+        "action": "search",
+        "view": "home"
+      },
+      {
+        "name": "Lantern Electric",
+        "action": "selectItem",
+        "view": "item"
+      },
+      {
+        "name": "Review payment",
+        "action": "review",
+        "view": "review"
+      },
+      {
+        "name": "Schedule payment",
+        "action": "checkout",
+        "view": "receipt"
+      }
+    ],
+    "reset": true,
+    "persisted": true,
+    "readOnly": false,
+    "item": "Lantern Electric",
+    "reviewImage": "chase-review.jpeg",
+    "receipt": {
+      "title": "Lantern Electric",
+      "description": "Demo checking · 2026-12-18",
+      "total": 6420
+    },
+    "completion": "Task completed",
+    "history": [
+      {
+        "kind": "checkout",
+        "target": "power",
+        "text": "{\"title\":\"Lantern Electric\",\"description\":\"Demo checking · 2026-12-18\",\"total\":6420}",
+        "detail": ""
+      }
+    ]
+  },
+  {
+    "id": "youtube",
+    "title": "YouTube",
+    "action": "Comment “Wonderful!” on Tour of the Solar System.",
+    "result": "Comment saved on Tour of the Solar System",
+    "passed": true,
+    "image": "youtube.jpeg",
+    "query": "Solar System",
+    "run": "mission-7b673d62-0f22-4b78-9697-6d26226089ca",
+    "steps": [
+      {
+        "name": "Sign in",
+        "action": "signIn",
+        "view": "home"
+      },
+      {
+        "name": "Approve",
+        "action": "verify",
+        "view": "home"
+      },
+      {
+        "name": "Search",
+        "action": "search",
+        "view": "home"
+      },
+      {
+        "name": "Tour of the Solar System",
+        "action": "selectItem",
+        "view": "item"
+      },
+      {
+        "name": "Comment",
+        "action": "comment",
+        "view": "item"
+      }
+    ],
+    "reset": true,
+    "persisted": true,
+    "readOnly": false,
+    "item": "Tour of the Solar System",
+    "completion": "Task completed",
+    "history": [
+      {
+        "kind": "comment",
+        "target": "solar",
+        "text": "Wonderful!",
+        "detail": ""
+      }
+    ]
+  },
+  {
+    "id": "spotify",
+    "title": "Spotify",
+    "action": "Add Moonlit Avenue to a playlist named Late night.",
+    "result": "Moonlit Avenue saved to Late night",
+    "passed": true,
+    "image": "spotify.jpeg",
+    "query": "Moonlit",
+    "run": "mission-7b673d62-0f22-4b78-9697-6d26226089ca",
+    "steps": [
+      {
+        "name": "Sign in",
+        "action": "signIn",
+        "view": "home"
+      },
+      {
+        "name": "Approve",
+        "action": "verify",
+        "view": "home"
+      },
+      {
+        "name": "Search",
+        "action": "search",
+        "view": "home"
+      },
+      {
+        "name": "Moonlit Avenue",
+        "action": "selectItem",
+        "view": "item"
+      },
+      {
+        "name": "Add to playlist",
+        "action": "playlist",
+        "view": "item"
+      }
+    ],
+    "reset": true,
+    "persisted": true,
+    "readOnly": false,
+    "item": "Moonlit Avenue",
+    "completion": "Task completed",
+    "history": [
+      {
+        "kind": "playlist",
+        "target": "moon",
+        "text": "Late night",
+        "detail": ""
+      }
+    ]
+  },
+  {
+    "id": "instacart",
+    "title": "Instacart",
+    "action": "Place a local order for one pound of Honeycrisp apples with no other items.",
+    "result": "Grocery delivery · $3.29 simulated",
+    "passed": true,
+    "image": "instacart.jpeg",
+    "query": "Honeycrisp",
+    "run": "mission-7b673d62-0f22-4b78-9697-6d26226089ca",
+    "steps": [
+      {
+        "name": "Sign in",
+        "action": "signIn",
+        "view": "home"
+      },
+      {
+        "name": "Approve",
+        "action": "verify",
+        "view": "home"
+      },
+      {
+        "name": "Search",
+        "action": "search",
+        "view": "home"
+      },
+      {
+        "name": "Honeycrisp apples",
+        "action": "selectItem",
+        "view": "item"
+      },
+      {
+        "name": "Add to cart",
+        "action": "addToCart",
+        "view": "cart"
+      },
+      {
+        "name": "Check out",
+        "action": "review",
+        "view": "review"
+      },
+      {
+        "name": "Place order",
+        "action": "checkout",
+        "view": "receipt"
+      }
+    ],
+    "reset": true,
+    "persisted": true,
+    "readOnly": false,
+    "item": "Honeycrisp apples",
+    "reviewImage": "instacart-review.jpeg",
+    "receipt": {
+      "title": "Grocery delivery",
+      "description": "Honeycrisp apples · Today 4–6 pm",
+      "total": 329
+    },
+    "completion": "Task completed",
+    "history": [
+      {
+        "kind": "checkout",
+        "target": "apples",
+        "text": "{\"title\":\"Grocery delivery\",\"description\":\"Honeycrisp apples · Today 4–6 pm\",\"total\":329}",
+        "detail": ""
+      }
+    ]
+  },
+  {
+    "id": "uber",
+    "title": "Uber",
+    "action": "Request an UberX from Home to Penn Station.",
+    "result": "UberX ride · $16.25 simulated",
+    "passed": true,
+    "image": "uber.jpeg",
+    "query": "Penn Station",
+    "run": "mission-7b673d62-0f22-4b78-9697-6d26226089ca",
+    "steps": [
+      {
+        "name": "Sign in",
+        "action": "signIn",
+        "view": "home"
+      },
+      {
+        "name": "Approve",
+        "action": "verify",
+        "view": "home"
+      },
+      {
+        "name": "Search",
+        "action": "search",
+        "view": "home"
+      },
+      {
+        "name": "Penn Station",
+        "action": "selectItem",
+        "view": "item"
+      },
+      {
+        "name": "Review ride",
+        "action": "review",
+        "view": "review"
+      },
+      {
+        "name": "Request ride",
+        "action": "checkout",
+        "view": "receipt"
+      }
+    ],
+    "reset": true,
+    "persisted": true,
+    "readOnly": false,
+    "item": "Penn Station",
+    "reviewImage": "uber-review.jpeg",
+    "receipt": {
+      "title": "UberX ride",
+      "description": "Home → Penn Station",
+      "total": 1625
+    },
+    "completion": "Task completed",
+    "history": [
+      {
+        "kind": "checkout",
+        "target": "station",
+        "text": "{\"title\":\"UberX ride\",\"description\":\"Home → Penn Station\",\"total\":1625}",
+        "detail": ""
+      }
+    ]
+  },
+  {
+    "id": "taskrabbit",
+    "title": "Taskrabbit",
+    "action": "Confirm one hour of furniture assembly with Maya Chen.",
+    "result": "Furniture assembly · $42.00 simulated",
+    "passed": true,
+    "image": "taskrabbit.jpeg",
+    "query": "Furniture assembly",
+    "run": "mission-7b673d62-0f22-4b78-9697-6d26226089ca",
+    "steps": [
+      {
+        "name": "Sign in",
+        "action": "signIn",
+        "view": "home"
+      },
+      {
+        "name": "Approve",
+        "action": "verify",
+        "view": "home"
+      },
+      {
+        "name": "Search",
+        "action": "search",
+        "view": "home"
+      },
+      {
+        "name": "Furniture assembly",
+        "action": "selectItem",
+        "view": "item"
+      },
+      {
+        "name": "Review booking",
+        "action": "review",
+        "view": "review"
+      },
+      {
+        "name": "Confirm booking",
+        "action": "checkout",
+        "view": "receipt"
+      }
+    ],
+    "reset": true,
+    "persisted": true,
+    "readOnly": false,
+    "item": "Furniture assembly",
+    "reviewImage": "taskrabbit-review.jpeg",
+    "receipt": {
+      "title": "Furniture assembly",
+      "description": "Maya Chen · 2026-12-18 13:00 · 1 hr",
+      "total": 4200
+    },
+    "completion": "Task completed",
+    "history": [
+      {
+        "kind": "checkout",
+        "target": "desk",
+        "text": "{\"title\":\"Furniture assembly\",\"description\":\"Maya Chen · 2026-12-18 13:00 · 1 hr\",\"total\":4200}",
+        "detail": ""
+      }
+    ]
+  },
+  {
+    "id": "wikipedia",
+    "title": "Wikipedia",
+    "action": "Edit the Solar System article to say “An edited planetary system.”",
+    "result": "Article edit persisted in the search index",
+    "passed": true,
+    "image": "wikipedia.jpeg",
+    "query": "Solar System",
+    "run": "mission-7b673d62-0f22-4b78-9697-6d26226089ca",
+    "steps": [
+      {
+        "name": "Sign in",
+        "action": "signIn",
+        "view": "home"
+      },
+      {
+        "name": "Approve",
+        "action": "verify",
+        "view": "home"
+      },
+      {
+        "name": "Search",
+        "action": "search",
+        "view": "home"
+      },
+      {
+        "name": "Solar System",
+        "action": "selectItem",
+        "view": "item"
+      },
+      {
+        "name": "Publish changes",
+        "action": "editArticle",
+        "view": "item"
+      }
+    ],
+    "reset": true,
+    "persisted": true,
+    "readOnly": false,
+    "item": "Solar System",
+    "completion": "Task completed",
+    "history": [
+      {
+        "kind": "editArticle",
+        "target": "solar",
+        "text": "An edited planetary system.",
+        "detail": ""
+      }
+    ],
+    "provider": {
+      "path": "/w/api.php?action=query&list=search&srsearch=solar&format=json",
+      "title": "Solar System",
+      "snippet": "An edited planetary system."
+    }
+  },
+  {
+    "id": "google",
+    "title": "Google",
+    "action": "Open the Lantern Observatory visitor information result.",
+    "result": "Opened Lantern Observatory | Visitor information",
+    "passed": true,
+    "image": "google.jpeg",
+    "query": "Observatory",
+    "run": "mission-7b673d62-0f22-4b78-9697-6d26226089ca",
+    "steps": [
+      {
+        "name": "Sign in",
+        "action": "signIn",
+        "view": "home"
+      },
+      {
+        "name": "Approve",
+        "action": "verify",
+        "view": "home"
+      },
+      {
+        "name": "Search",
+        "action": "search",
+        "view": "home"
+      },
+      {
+        "name": "Lantern Observatory | Visitor information",
+        "action": "selectItem",
+        "view": "item"
+      }
+    ],
+    "reset": true,
+    "persisted": true,
+    "readOnly": false,
+    "item": "Lantern Observatory | Visitor information",
+    "completion": "Task completed",
+    "history": []
+  },
+  {
+    "id": "cloudflare",
+    "title": "Cloudflare",
+    "action": "Add an A record named docs in lantern.test pointing at 192.0.2.42.",
+    "result": "docs.lantern.test resolves to 192.0.2.42 in the fixture",
+    "passed": true,
+    "image": "cloudflare.jpeg",
+    "query": "lantern.test",
+    "run": "mission-7b673d62-0f22-4b78-9697-6d26226089ca",
+    "steps": [
+      {
+        "name": "Sign in",
+        "action": "signIn",
+        "view": "home"
+      },
+      {
+        "name": "Approve",
+        "action": "verify",
+        "view": "home"
+      },
+      {
+        "name": "Search",
+        "action": "search",
+        "view": "home"
+      },
+      {
+        "name": "lantern.test",
+        "action": "selectItem",
+        "view": "item"
+      },
+      {
+        "name": "Add record",
+        "action": "addRecord",
+        "view": "item"
+      }
+    ],
+    "reset": true,
+    "persisted": true,
+    "readOnly": false,
+    "item": "lantern.test",
+    "completion": "Task completed",
+    "history": [
+      {
+        "kind": "addRecord",
+        "target": "lantern",
+        "text": "docs",
+        "detail": "192.0.2.42"
+      }
+    ],
+    "provider": {
+      "path": "/client/v4/zones/lantern/dns_records?name=docs.lantern.test",
+      "name": "docs.lantern.test",
+      "type": "A",
+      "content": "192.0.2.42"
+    }
+  },
+  {
+    "id": "gmail",
+    "title": "Gmail",
+    "action": "Reply to Observatory open night with “Friday works for me.”",
+    "result": "Reply saved in Sent and linked to the original thread",
+    "passed": true,
+    "image": "gmail.jpeg",
+    "query": "Observatory",
+    "run": "mission-7b673d62-0f22-4b78-9697-6d26226089ca",
+    "steps": [
+      {
+        "name": "Sign in",
+        "action": "signIn",
+        "view": "home"
+      },
+      {
+        "name": "Approve",
+        "action": "verify",
+        "view": "home"
+      },
+      {
+        "name": "Search",
+        "action": "search",
+        "view": "home"
+      },
+      {
+        "name": "Observatory open night",
+        "action": "readMessage",
+        "view": "thread"
+      },
+      {
+        "name": "Reply",
+        "action": "reply",
+        "view": "thread"
+      }
+    ],
+    "reset": true,
+    "persisted": true,
+    "readOnly": false,
+    "item": "Observatory open night",
+    "completion": "Task completed",
+    "history": [
+      {
+        "kind": "readMessage",
+        "target": "m1",
+        "text": "",
+        "detail": ""
+      },
+      {
+        "kind": "reply",
+        "target": "m1",
+        "text": "Friday works for me.",
+        "detail": ""
+      }
+    ],
+    "provider": {
+      "path": "/gmail/v1/users/me/messages/sent-1",
+      "thread": "m1",
+      "labels": [
+        "SENT"
+      ],
+      "text": "Friday works for me."
+    }
+  },
+  {
+    "id": "gcal",
+    "title": "Google Calendar",
+    "action": "RSVP Yes to the Planning meeting.",
+    "result": "Accepted Planning meeting",
+    "passed": true,
+    "image": "gcal.jpeg",
+    "query": "Planning",
+    "run": "mission-7b673d62-0f22-4b78-9697-6d26226089ca",
+    "steps": [
+      {
+        "name": "Sign in",
+        "action": "signIn",
+        "view": "home"
+      },
+      {
+        "name": "Approve",
+        "action": "verify",
+        "view": "home"
+      },
+      {
+        "name": "Search",
+        "action": "search",
+        "view": "home"
+      },
+      {
+        "name": "Planning meeting",
+        "action": "selectItem",
+        "view": "item"
+      },
+      {
+        "name": "Yes",
+        "action": "respond",
+        "view": "item"
+      }
+    ],
+    "reset": true,
+    "persisted": true,
+    "readOnly": false,
+    "item": "Planning meeting",
+    "completion": "Task completed",
+    "history": [
+      {
+        "kind": "respond",
+        "target": "planning",
+        "text": "Yes",
+        "detail": ""
+      }
+    ],
+    "provider": {
+      "path": "/calendar/v3/calendars/primary/events/planning",
+      "title": "Planning meeting",
+      "response": "accepted"
+    }
+  }
+]

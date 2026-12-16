@@ -1,0 +1,962 @@
+[
+  {
+    "name": "Overview",
+    "id": "overview",
+    "n": 1,
+    "action": "",
+    "sub": "A team spends every Friday fixing calendar conflicts. You have a tool that could help. How would you find out if they\u2019d use it twice?",
+    "status": [
+      0,
+      0,
+      ""
+    ],
+    "new": true,
+    "start": 0,
+    "length": 255
+  },
+  {
+    "name": "Overview",
+    "id": "overview",
+    "n": 2,
+    "action": "",
+    "sub": "Let\u2019s follow that question through AutoGTM, from the first piece of evidence to the next experiment.",
+    "status": [
+      0,
+      0,
+      ""
+    ],
+    "new": false,
+    "start": 255,
+    "length": 197
+  },
+  {
+    "name": "Campaign pipeline",
+    "id": "pipeline",
+    "n": 3,
+    "action": "",
+    "sub": "Start small. Ask one operations team to import a calendar and find one conflict.",
+    "status": [
+      0,
+      0,
+      ""
+    ],
+    "new": true,
+    "start": 452,
+    "length": 178
+  },
+  {
+    "name": "Campaign pipeline",
+    "id": "pipeline",
+    "n": 4,
+    "action": "step:1",
+    "sub": "Look for a source that explains how the team handles overlaps today.",
+    "status": [
+      0,
+      0,
+      ""
+    ],
+    "new": false,
+    "start": 630,
+    "length": 129
+  },
+  {
+    "name": "Campaign pipeline",
+    "id": "pipeline",
+    "n": 5,
+    "action": "step:2",
+    "sub": "Find the person responsible for that workflow.",
+    "status": [
+      0,
+      0,
+      ""
+    ],
+    "new": false,
+    "start": 759,
+    "length": 84
+  },
+  {
+    "name": "Campaign pipeline",
+    "id": "pipeline",
+    "n": 6,
+    "action": "step:3",
+    "sub": "Prepare a five-minute walkthrough using a sample calendar.",
+    "status": [
+      0,
+      0,
+      ""
+    ],
+    "new": false,
+    "start": 843,
+    "length": 110
+  },
+  {
+    "name": "Campaign pipeline",
+    "id": "pipeline",
+    "n": 7,
+    "action": "step:4",
+    "sub": "A reviewer checks the message and its recipient before anyone sends it.",
+    "status": [
+      0,
+      0,
+      ""
+    ],
+    "new": false,
+    "start": 953,
+    "length": 126
+  },
+  {
+    "name": "Campaign pipeline",
+    "id": "pipeline",
+    "n": 8,
+    "action": "step:5",
+    "sub": "Then follow the result. If people book demos but never finish the import, the next experiment belongs in setup.",
+    "status": [
+      0,
+      0,
+      ""
+    ],
+    "new": false,
+    "start": 1079,
+    "length": 221
+  },
+  {
+    "name": "Target adapters",
+    "id": "goals",
+    "n": 9,
+    "action": "",
+    "sub": "What counts as a win depends on the project. A target adapter describes the milestones, who can verify them, and the evidence each one needs.",
+    "status": [
+      0,
+      0,
+      ""
+    ],
+    "new": true,
+    "start": 1300,
+    "length": 280
+  },
+  {
+    "name": "Target adapters",
+    "id": "goals",
+    "n": 10,
+    "action": "#motions/3",
+    "sub": "For a job search, check the listing is still open and match the application to the role.",
+    "status": [
+      0,
+      0,
+      ""
+    ],
+    "new": false,
+    "start": 1580,
+    "length": 158
+  },
+  {
+    "name": "Target adapters",
+    "id": "goals",
+    "n": 11,
+    "action": "#motions/1",
+    "sub": "The Network is a separate product. Its team could use this same system to track a requested invitation.",
+    "status": [
+      0,
+      0,
+      ""
+    ],
+    "new": false,
+    "start": 1738,
+    "length": 198
+  },
+  {
+    "name": "Target adapters",
+    "id": "goals",
+    "n": 12,
+    "action": "#motions/0",
+    "sub": "An open source project might want a first contribution merged.",
+    "status": [
+      0,
+      0,
+      ""
+    ],
+    "new": false,
+    "start": 1936,
+    "length": 122
+  },
+  {
+    "name": "Target adapters",
+    "id": "goals",
+    "n": 13,
+    "action": "#adapterLab",
+    "sub": "Here\u2019s how to test a new adapter. Start with all the evidence in place.",
+    "status": [
+      0,
+      0,
+      "e that this milestone occurred.\npnpm gtm target-test @contribution.json\n\nThis preview illustrates the rule. Adjust the saved JSON to define a new win, its stages and evidence. Run the command in AutoGTM to test the file."
+    ],
+    "new": false,
+    "start": 2058,
+    "length": 128
+  },
+  {
+    "name": "Target adapters",
+    "id": "goals",
+    "n": 14,
+    "action": "uncheck",
+    "sub": "Remove one requirement. The engine should hold the next step until someone supplies it.",
+    "status": [
+      0,
+      0,
+      "ired evidence before advancing.\npnpm gtm target-test @contribution.json\n\nThis preview illustrates the rule. Adjust the saved JSON to define a new win, its stages and evidence. Run the command in AutoGTM to test the file."
+    ],
+    "new": false,
+    "start": 2186,
+    "length": 166
+  },
+  {
+    "name": "Audience experiments",
+    "id": "audiences",
+    "n": 15,
+    "action": "row:0",
+    "sub": "Take Alpha Phone. For an open source contributor, offer a starter issue and a reproducible build. Measure whether they can complete that first build.",
+    "status": [
+      0,
+      0,
+      ""
+    ],
+    "new": true,
+    "start": 2352,
+    "length": 284
+  },
+  {
+    "name": "Audience experiments",
+    "id": "audiences",
+    "n": 16,
+    "action": "row:2",
+    "sub": "An enterprise buyer might need a technical evaluation. Give each audience its own offer, campaign, and success measure.",
+    "status": [
+      0,
+      0,
+      ""
+    ],
+    "new": false,
+    "start": 2636,
+    "length": 237
+  },
+  {
+    "name": "Audience experiments",
+    "id": "audiences",
+    "n": 17,
+    "action": "#trialDashboard",
+    "sub": "That keeps a burst of developer interest from masking a weak response from buyers.",
+    "status": [
+      0,
+      0,
+      "Alpha Phone \u00b7 Simulation"
+    ],
+    "new": false,
+    "start": 2873,
+    "length": 152
+  },
+  {
+    "name": "Market research & fit",
+    "id": "research",
+    "n": 18,
+    "action": "",
+    "sub": "How much does a piece of evidence actually tell us? A hiring page can establish an open role. It tells us very little about budget.",
+    "status": [
+      0,
+      0,
+      ""
+    ],
+    "new": true,
+    "start": 3025,
+    "length": 252
+  },
+  {
+    "name": "Market research & fit",
+    "id": "research",
+    "n": 19,
+    "action": "intro",
+    "sub": "Watch the score rise from fifty to seventy when we add a documented introduction. That helps prioritize research. Permission to contact someone is a separate decision.",
+    "status": [
+      0,
+      0,
+      ""
+    ],
+    "new": false,
+    "start": 3277,
+    "length": 333
+  },
+  {
+    "name": "Agent coordination",
+    "id": "agents",
+    "n": 20,
+    "action": "",
+    "sub": "Email and search both need a clear offer. The planner assigns that work once, then lets the two teams share it.",
+    "status": [
+      0,
+      0,
+      ""
+    ],
+    "new": true,
+    "start": 3610,
+    "length": 213
+  },
+  {
+    "name": "Agent coordination",
+    "id": "agents",
+    "n": 21,
+    "action": "#planOptions/video",
+    "sub": "Add video, and you can see the extra work appear.",
+    "status": [
+      0,
+      0,
+      ""
+    ],
+    "new": false,
+    "start": 3823,
+    "length": 93
+  },
+  {
+    "name": "Agent coordination",
+    "id": "agents",
+    "n": 22,
+    "action": "#planOptions/meta-ads",
+    "sub": "Add paid distribution, and review now depends on a budget check. A missing report holds the tasks that need it.",
+    "status": [
+      0,
+      0,
+      ""
+    ],
+    "new": false,
+    "start": 3916,
+    "length": 217
+  },
+  {
+    "name": "Apollo enrichment",
+    "id": "apollo",
+    "n": 23,
+    "action": "",
+    "sub": "Suppose Apollo finds three operations leads at the same company. Check who owns scheduling and review that person before spending a lookup credit.",
+    "status": [
+      0,
+      0,
+      ""
+    ],
+    "new": true,
+    "start": 4133,
+    "length": 289
+  },
+  {
+    "name": "Apollo enrichment",
+    "id": "apollo",
+    "n": 24,
+    "action": "",
+    "sub": "Even a verified address can belong to someone who already opted out. Check the contact history before drafting.",
+    "status": [
+      0,
+      0,
+      ""
+    ],
+    "new": false,
+    "start": 4422,
+    "length": 216
+  },
+  {
+    "name": "Channel explorer",
+    "id": "channels",
+    "n": 25,
+    "action": "",
+    "sub": "The catalog includes forty-five ways to plan work. Some produce a message. Others only gather evidence.",
+    "status": [
+      0,
+      0,
+      ""
+    ],
+    "new": true,
+    "start": 4638,
+    "length": 219
+  },
+  {
+    "name": "Channel explorer",
+    "id": "channels",
+    "n": 26,
+    "action": "channel:craigslist",
+    "sub": "For example, a Craigslist listing can help us understand demand. This route stops at research.",
+    "status": [
+      0,
+      0,
+      ""
+    ],
+    "new": false,
+    "start": 4857,
+    "length": 186
+  },
+  {
+    "name": "Channel explorer",
+    "id": "channels",
+    "n": 27,
+    "action": "channel:tiktok",
+    "sub": "For TikTok, the brief changes to a short video, with its own review questions and measures.",
+    "status": [
+      0,
+      0,
+      ""
+    ],
+    "new": false,
+    "start": 5043,
+    "length": 177
+  },
+  {
+    "name": "Approval simulator",
+    "id": "approval",
+    "n": 28,
+    "action": "",
+    "sub": "Now imagine the team requested a demo. The reviewer sees the exact message, account, and recipient.",
+    "status": [
+      0,
+      0,
+      ""
+    ],
+    "new": true,
+    "start": 5220,
+    "length": 206
+  },
+  {
+    "name": "Approval simulator",
+    "id": "approval",
+    "n": 29,
+    "action": "phase:Approved",
+    "sub": "Approval covers that version. Check again for changes and late opt-outs.",
+    "status": [
+      0,
+      0,
+      ""
+    ],
+    "new": false,
+    "start": 5426,
+    "length": 148
+  },
+  {
+    "name": "Approval simulator",
+    "id": "approval",
+    "n": 30,
+    "action": "phase:Reserved",
+    "sub": "Reserve one attempt. The operator submits it, and the connection drops.",
+    "status": [
+      0,
+      0,
+      ""
+    ],
+    "new": false,
+    "start": 5574,
+    "length": 138
+  },
+  {
+    "name": "Approval simulator",
+    "id": "approval",
+    "n": 31,
+    "action": "phase:Uncertain",
+    "sub": "Did it send? A retry could deliver the message twice. Hold the reservation while someone checks the provider\u2019s history.",
+    "status": [
+      0,
+      0,
+      ""
+    ],
+    "new": false,
+    "start": 5712,
+    "length": 220
+  },
+  {
+    "name": "Approval simulator",
+    "id": "approval",
+    "n": 32,
+    "action": "phase:Confirmed",
+    "sub": "There\u2019s the receipt. Attach it to the original action and count the send once.",
+    "status": [
+      0,
+      0,
+      ""
+    ],
+    "new": false,
+    "start": 5932,
+    "length": 150
+  },
+  {
+    "name": "Accounts & budgets",
+    "id": "controls",
+    "n": 33,
+    "action": "buy:15",
+    "sub": "The same principle protects a budget. With a hundred-dollar limit, sixty spent and twenty-five pending, there\u2019s only fifteen left.",
+    "status": [
+      0,
+      0,
+      ""
+    ],
+    "new": true,
+    "start": 6082,
+    "length": 246
+  },
+  {
+    "name": "Accounts & budgets",
+    "id": "controls",
+    "n": 34,
+    "action": "buy:20",
+    "sub": "Try to commit twenty dollars and the engine holds the request. Pending charges still count.",
+    "status": [
+      0,
+      0,
+      ""
+    ],
+    "new": false,
+    "start": 6328,
+    "length": 174
+  },
+  {
+    "name": "Video & creative",
+    "id": "creative",
+    "n": 35,
+    "action": "",
+    "sub": "For a creative example, switch to an audio walk called Daybreak. EffectCraft keeps the project editable.",
+    "status": [
+      0,
+      0,
+      ""
+    ],
+    "new": true,
+    "start": 6502,
+    "length": 212
+  },
+  {
+    "name": "Video & creative",
+    "id": "creative",
+    "n": 36,
+    "action": "",
+    "sub": "If we change the opening, we need to know which cut actually ran. Here\u2019s the eight-second export.",
+    "status": [
+      0,
+      0,
+      ""
+    ],
+    "new": false,
+    "start": 6714,
+    "length": 179
+  },
+  {
+    "name": "Video & creative",
+    "id": "creative",
+    "n": 37,
+    "action": "movie",
+    "sub": "",
+    "status": [
+      0,
+      0,
+      ""
+    ],
+    "new": false,
+    "start": 6893,
+    "length": 240
+  },
+  {
+    "name": "Social publishing",
+    "id": "publishing",
+    "n": 38,
+    "action": "",
+    "sub": "An upload can succeed while the platform is still processing the file. Keep the upload ID, check the status, then verify the published post on the intended account.",
+    "status": [
+      0,
+      0,
+      ""
+    ],
+    "new": true,
+    "start": 7133,
+    "length": 321
+  },
+  {
+    "name": "Social publishing",
+    "id": "publishing",
+    "n": 39,
+    "action": "",
+    "sub": "Only then can we connect views and watch time to the right cut. Missing measurements should stay unknown.",
+    "status": [
+      0,
+      0,
+      ""
+    ],
+    "new": false,
+    "start": 7454,
+    "length": 184
+  },
+  {
+    "name": "Replies & follow-up",
+    "id": "replies",
+    "n": 40,
+    "action": "",
+    "sub": "Back in our demo inbox, someone asks if they can try a calendar file on Friday. That\u2019s interest. A meeting still needs confirmation.",
+    "status": [
+      0,
+      0,
+      ""
+    ],
+    "new": true,
+    "start": 7638,
+    "length": 266
+  },
+  {
+    "name": "Replies & follow-up",
+    "id": "replies",
+    "n": 41,
+    "action": "#replyTabs/2",
+    "sub": "An automatic away message doesn\u2019t count as a human reply.",
+    "status": [
+      0,
+      0,
+      ""
+    ],
+    "new": false,
+    "start": 7904,
+    "length": 122
+  },
+  {
+    "name": "Replies & follow-up",
+    "id": "replies",
+    "n": 42,
+    "action": "#replyTabs/3",
+    "sub": "A request to stop should cancel queued outreach across linked accounts. Switching channels would ignore the person\u2019s decision.",
+    "status": [
+      0,
+      0,
+      ""
+    ],
+    "new": false,
+    "start": 8026,
+    "length": 234
+  },
+  {
+    "name": "First-party analytics",
+    "id": "analytics",
+    "n": 43,
+    "action": "",
+    "sub": "A tracking pixel tells us that an image loaded. Mail software can fetch it before a person even opens the message.",
+    "status": [
+      0,
+      0,
+      ""
+    ],
+    "new": true,
+    "start": 8260,
+    "length": 234
+  },
+  {
+    "name": "First-party analytics",
+    "id": "analytics",
+    "n": 44,
+    "action": "proxyCount:49",
+    "sub": "As we exclude likely preloads and proxy requests, the estimate falls. Even after filtering, some requests are ambiguous.",
+    "status": [
+      0,
+      0,
+      ""
+    ],
+    "new": false,
+    "start": 8494,
+    "length": 246
+  },
+  {
+    "name": "First-party analytics",
+    "id": "analytics",
+    "n": 45,
+    "action": "#alphaDetail",
+    "sub": "For Alpha Phone, the simulated web report tracks visits, clicks, and a conversion signal. We still need independent confirmation of an activation.",
+    "status": [
+      0,
+      0,
+      "Alpha Phone \u00b7 Simulated web events"
+    ],
+    "new": false,
+    "start": 8740,
+    "length": 293
+  },
+  {
+    "name": "Reading the dashboard",
+    "id": "measurement",
+    "n": 46,
+    "action": "",
+    "sub": "In this example, two hundred and thirty-four people replied out of twelve hundred and forty-eight. Eighty-six replied positively.",
+    "status": [
+      0,
+      0,
+      ""
+    ],
+    "new": true,
+    "start": 9033,
+    "length": 251
+  },
+  {
+    "name": "Reading the dashboard",
+    "id": "measurement",
+    "n": 47,
+    "action": "",
+    "sub": "The denominator matters. Suppose we sent one person two messages, and they answered once. Everyone we contacted replied.",
+    "status": [
+      0,
+      0,
+      ""
+    ],
+    "new": false,
+    "start": 9284,
+    "length": 244
+  },
+  {
+    "name": "Reading the dashboard",
+    "id": "measurement",
+    "n": 48,
+    "action": "#rateToggle",
+    "sub": "Count individual messages instead, and the same reply gives us fifty percent. Label the rate before comparing experiments.",
+    "status": [
+      0,
+      0,
+      ""
+    ],
+    "new": false,
+    "start": 9528,
+    "length": 250
+  },
+  {
+    "name": "Campaign demo",
+    "id": "rehearsal",
+    "n": 49,
+    "action": "",
+    "sub": "This local example follows Field Notes, a fictional audio walk. Mira wants to try a pilot. Ravi asks to be removed.",
+    "status": [
+      0,
+      0,
+      ""
+    ],
+    "new": true,
+    "start": 9778,
+    "length": 250
+  },
+  {
+    "name": "Campaign demo",
+    "id": "rehearsal",
+    "n": 50,
+    "action": "#openDashboard",
+    "sub": "The report records both replies, one interested buyer, and a simulated sale. No customer was contacted and no money changed hands.",
+    "status": [
+      0,
+      0,
+      "Field Notes \u00b7 Simulation"
+    ],
+    "new": false,
+    "start": 10028,
+    "length": 280
+  },
+  {
+    "name": "Growth experiments",
+    "id": "growth",
+    "n": 51,
+    "action": "",
+    "sub": "So what earns another week of work? For the scheduling tool, give one group an import checklist and keep the usual setup for a comparison group.",
+    "status": [
+      0,
+      0,
+      ""
+    ],
+    "new": true,
+    "start": 10308,
+    "length": 268
+  },
+  {
+    "name": "Growth experiments",
+    "id": "growth",
+    "n": 52,
+    "action": "",
+    "sub": "Choose the time window in advance. Compare completed imports and repeat use, even if the other group clicked more often.",
+    "status": [
+      0,
+      0,
+      ""
+    ],
+    "new": false,
+    "start": 10576,
+    "length": 231
+  },
+  {
+    "name": "Engine architecture",
+    "id": "architecture",
+    "n": 53,
+    "action": "",
+    "sub": "A campaign record ties the brief to its evidence, tasks, approvals, receipts, and results. Agents and operators work against that record.",
+    "status": [
+      0,
+      0,
+      ""
+    ],
+    "new": true,
+    "start": 10807,
+    "length": 275
+  },
+  {
+    "name": "Engine architecture",
+    "id": "architecture",
+    "n": 54,
+    "action": "",
+    "sub": "The dashboard reads it back. Each product keeps its own audience, accounts, and spending limits.",
+    "status": [
+      0,
+      0,
+      ""
+    ],
+    "new": false,
+    "start": 11082,
+    "length": 180
+  },
+  {
+    "name": "Evidence & limits",
+    "id": "validation",
+    "n": 55,
+    "action": "",
+    "sub": "Here\u2019s a twenty-five step conversation we can rehearse locally. Two replies from one person count as one responder. Dispute a stop request, and the system keeps that person suppressed.",
+    "status": [
+      0,
+      0,
+      ""
+    ],
+    "new": true,
+    "start": 11262,
+    "length": 358
+  },
+  {
+    "name": "Evidence & limits",
+    "id": "validation",
+    "n": 56,
+    "action": "",
+    "sub": "For website tests, take the action in the shared emulator, then read back the changed state. A live account needs its own verification.",
+    "status": [
+      0,
+      0,
+      ""
+    ],
+    "new": false,
+    "start": 11620,
+    "length": 264
+  },
+  {
+    "name": "Live release risks",
+    "id": "gaps",
+    "n": 57,
+    "action": "",
+    "sub": "Three failure cases are especially useful. Change a draft after approval. Opt out through a different address. Lose the receipt after submission.",
+    "status": [
+      0,
+      0,
+      ""
+    ],
+    "new": true,
+    "start": 11884,
+    "length": 281
+  },
+  {
+    "name": "Live release risks",
+    "id": "gaps",
+    "n": 58,
+    "action": "",
+    "sub": "In each case, check what actually happened at the destination. A success message inside the app alone proves very little.",
+    "status": [
+      0,
+      0,
+      ""
+    ],
+    "new": false,
+    "start": 12165,
+    "length": 234
+  },
+  {
+    "name": "Recommended build order",
+    "id": "plan",
+    "n": 59,
+    "action": "",
+    "sub": "Before a pilot, tie the review to a specific plan and verify who approved it. Rehearse the whole path, including a failed delivery.",
+    "status": [
+      0,
+      0,
+      ""
+    ],
+    "new": true,
+    "start": 12399,
+    "length": 257
+  },
+  {
+    "name": "Recommended build order",
+    "id": "plan",
+    "n": 60,
+    "action": "",
+    "sub": "Then supervise one invited group, reconcile every receipt, and leave paid traffic switched off.",
+    "status": [
+      0,
+      0,
+      ""
+    ],
+    "new": false,
+    "start": 12656,
+    "length": 191
+  },
+  {
+    "name": "Pilot decision",
+    "id": "pilot",
+    "n": 61,
+    "action": "",
+    "sub": "Here\u2019s a decision the team can make. Offer ten demos. Look for three completed imports in week one and two teams coming back in week two.",
+    "status": [
+      0,
+      0,
+      ""
+    ],
+    "new": true,
+    "start": 12847,
+    "length": 270
+  },
+  {
+    "name": "Pilot decision",
+    "id": "pilot",
+    "n": 62,
+    "action": "",
+    "sub": "If people try it once and leave, ask what got in the way before expanding to another audience.",
+    "status": [
+      0,
+      0,
+      ""
+    ],
+    "new": false,
+    "start": 13117,
+    "length": 174
+  },
+  {
+    "name": "Source guide",
+    "id": "sources",
+    "n": 63,
+    "action": "",
+    "sub": "The interactive presentation links to the target examples, implementation, tests, and research behind this walkthrough.",
+    "status": [
+      0,
+      0,
+      ""
+    ],
+    "new": true,
+    "start": 13291,
+    "length": 231
+  },
+  {
+    "name": "Source guide",
+    "id": "sources",
+    "n": 64,
+    "action": "outro",
+    "sub": "Start with one audience and one useful outcome. For our scheduling team, the clearest signal comes next Friday, when they choose to use the tool again.",
+    "status": [
+      0,
+      0,
+      ""
+    ],
+    "new": false,
+    "start": 13522,
+    "length": 329
+  }
+]

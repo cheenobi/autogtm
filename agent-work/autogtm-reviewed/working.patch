@@ -1,0 +1,1760 @@
+diff --git a/README.md b/README.md
+index 019ed22c786875a3eee8392a209aa625a992013e..2d93e932f62bb94bf54173dbd4e093ff57f4a3b5 100644
+--- a/README.md
++++ b/README.md
+@@ -586,6 +586,12 @@ Run `release-plan PRODUCT @your-plan.json` to preview. Submit the same inputs wi
+ 
+ `mail-send PRODUCT @review.json` is a separate operator command for **one expected operational email** to a reviewed, allowlisted recipient. It cannot release an existing draft, scheduled message or cold sales sequence. Record opt-in with `contact-review` for this exact email campaign. End the message with the product name, enrolled postal address and `Reply STOP to opt out.` on three separate lines. Before approval use `mail-send PRODUCT '{"id":"pilot","fingerprint":"HASH","intent":"check"}'` for a local content and readiness check. Refresh the verified allowlist after any changes or 24 hours. Approve the full packet. Rehearse with `intent:"rehearse"`, `id`, `fingerprint`, approving `reviewer`, `consent` set to the permission preview digest and `expectedOperational:true`. See the [request and recovery fields](resources/mail.json).
+ 
++To add [one-click unsubscribe](https://www.rfc-editor.org/rfc/rfc8058), first connect [the collector](#first-party-email-and-website-analytics) to the same product and ledger. Keep `/gtm/unsubscribe/` available over first-party HTTPS during pauses. Set up the trusted proxy, strip client-supplied proxy headers and disable URL and body logging on this route. Check a real opt-out at the edge and inspect a test message for a DKIM signature covering both list headers. AutoGTM records your evidence. It cannot verify the public endpoint or signature.
++
++Register that sender and campaign with `mail-list PRODUCT @private.json`. See the [simulation example](examples/launch/mail-list.json) and [mail contract](resources/mail.json). Choose an email account that permits links. Review permission for the exact campaign, create a fresh `campaign-preview` and keep the recipient link private. The link is part of the approved copy. Only `mail-send` can submit that message. A changed registration requires a fresh preview. A missing or altered header in the Sent copy holds the submission for recovery.
++
++A reader can open the link without opting out. Confirming the form or using the mail provider’s one-click control suppresses the recipient and linked profiles across this workspace. It records no visit, reply or delivery. The existing STOP route remains available. See [Google’s sender guidance](https://support.google.com/a/answer/81126?hl=en) before configuring a live sender.
++
+ Only the operator uses `--live` and `intent:"send"` after checking the [Google Workspace policy](https://developers.google.com/workspace/workspace-api-user-data-developer-policy), destination and exact content. The engine makes one [submission](https://developers.google.com/workspace/gmail/api/reference/rest/v1/users.messages/send) and [checks the Sent copy](https://developers.google.com/workspace/gmail/api/reference/rest/v1/users.messages/get) and thread. This confirms submission only. If access expires after acknowledgement, resolve the account hold first. Only the original approving reviewer can recover this attempt. For a lost acknowledgement, never resend. Use `intent:"recover"` with the same ID, fingerprint and reviewer. If necessary supply the provider's message resource ID from Sent as `messageId`. Recovery only reads Gmail.
+ 
+ Run `review-handoff PRODUCT '{"id":"POST","fingerprint":"HASH"}' --live` in a terminal for an eligible reserved, unpaid manual handoff. Always inspect the provider first. Match the original UTC reservation, account, destination and content to the sent or published history, drafts, queues and scheduled items. Check with other operators. A missing receipt cannot establish whether a submission happened. Treat possible matches and uncertainty as a stop. Only after independently verifying no prior or pending submission can the sole operator unlock copying and a single publisher launch. Reopening the card repeats the checks. Use `reconcile` separately with the action ID, reviewer, outcome and evidence. Confirm only with a matching receipt, cancel only with verified non-delivery and no pending work, or mark an unclear result uncertain. Never submit a second time.
+diff --git a/apps/app/src/page.ts b/apps/app/src/page.ts
+index 0b778fee996e778db25d5300929b5ede510c0eb1..ea16b379cc5c1af025f3f20677194bf7569454e0 100644
+--- a/apps/app/src/page.ts
++++ b/apps/app/src/page.ts
+@@ -3,7 +3,6 @@ import type { ManagedRuntime } from "effect";
+ import workspace, { type Page } from "virtual:workspace";
+ import { Machine } from "../gen/app.effect.vibe";
+ import type { Event, View } from "../gen/app.ts";
+-import { followed } from "./browse.vibe";
+ 
+ export const pageFor = (view: View): Page | undefined => view.open ? workspace.products[view.open] : workspace.overview;
+ 
+@@ -15,6 +14,6 @@ export function eventAt(href: string): Event | undefined {
+ 
+ export async function restore(runtime: ManagedRuntime.ManagedRuntime<Machine, unknown>): Promise<void> {
+   const shown = await runtime.runPromise(Machine.use((machine) => machine.get()));
+-  if (!pageFor(shown)) await runtime.runPromiseExit(followed({ type: "home" }));
++  if (!pageFor(shown)) await runtime.runPromiseExit(Machine.use((machine) => machine.receive({ type: "home" })));
+   document.title = (pageFor(shown) ?? workspace.overview).title;
+ }
+diff --git a/emulators/manifest.json b/emulators/manifest.json
+index 0820d566f2433139a11c88a52878af0ef12a0000..95f943d5cde4bb64380e7e3f17b7dcfdef8e6af9 100644
+--- a/emulators/manifest.json
++++ b/emulators/manifest.json
+@@ -37,7 +37,7 @@
+       ],
+       "status": "verified",
+       "contractHash": "39f817111647745f9773b96f546fda5d4c77d5d2b31644da185b1d10d9eecf1a",
+-      "verifiedAt": "2026-12-14T23:19:01.651Z",
++      "verifiedAt": "2026-12-14T23:33:01.317Z",
+       "verifiedEndpoints": [
+         "GET /posting-api/job-board/example"
+       ],
+@@ -155,7 +155,7 @@
+         "packages/engine/src/inbound.ts"
+       ],
+       "status": "unverified",
+-      "contractHash": "b54f2776c1a8bf42c8e989887715929962f0f092bb7c0ef9f97b69db752e8b35",
++      "contractHash": "c3fb55814e36493f9e75f0ebb8fbcef8c0d054302561aeb8fd615abfcc165fc7",
+       "notes": "Instagram and YouTube comment rehearsal. POST /__control/seed with the channel and receipt for a question and STOP. Limit 100 posts per channel.",
+       "startCommand": "node emulators/service.mjs community",
+       "port": 47837,
+@@ -258,7 +258,7 @@
+         "packages/engine/src/inbound.ts"
+       ],
+       "status": "unverified",
+-      "contractHash": "bc64034cf8913ea69adc81d368ac67671a4d4da6b2e00dc7ae22c360ca4373dc",
++      "contractHash": "4c7ec70d021068d6b748709147393fd96b928e3658bf94a3a0af7004b469252b",
+       "notes": "Rehearse facebook, meta-ads via marketing at /action/{channel}/{kind}. Use social for API simulations. Use community for Instagram and YouTube comments. Use page-reels for Page video uploads."
+     },
+     {
+@@ -320,7 +320,7 @@
+         "packages/engine/src/mail.ts"
+       ],
+       "status": "unverified",
+-      "contractHash": "51e569e5953c95b22879cdf251a60684ae99f93079f507a074168b854710f3d6",
++      "contractHash": "16c6555b4a6ebeae8a6f658d6715dae03fe7bd2df6c5487e19ecc552bc73fa99",
+       "notes": "Rehearse email, sms, podcast, press, partners, referral, creators, vc, sales, seo, google-ads, research via marketing at /action/{channel}/{kind}. Use social for API simulations. Use community for Instagram and YouTube comments. Use mail for Gmail draft and thread rehearsal."
+     },
+     {
+@@ -339,7 +339,7 @@
+       ],
+       "status": "verified",
+       "contractHash": "39f817111647745f9773b96f546fda5d4c77d5d2b31644da185b1d10d9eecf1a",
+-      "verifiedAt": "2026-12-14T23:19:00.106Z",
++      "verifiedAt": "2026-12-14T23:32:59.724Z",
+       "verifiedEndpoints": [
+         "GET /v1/boards/open/jobs"
+       ],
+@@ -400,7 +400,7 @@
+         "packages/engine/src/inbound.ts"
+       ],
+       "status": "unverified",
+-      "contractHash": "609032efcfb8d84a9730e5be31565eb18e69c655775728bea115a047507d3f7c",
++      "contractHash": "e78b4ee22bfb48c81f58f9b31fd62106f1096263e014a1059306de9279498587",
+       "notes": "Rehearse instagram via marketing at /action/{channel}/{kind}. Use social for API simulations. Use community for Instagram and YouTube comments."
+     },
+     {
+@@ -514,7 +514,7 @@
+         "examples/launch/apollo.json"
+       ],
+       "status": "unverified",
+-      "contractHash": "ff57fcf14f0db414a8de5c3864fb978680d94d1716192aef6185d9fc68bb6207",
++      "contractHash": "76a84ddebebbb74983d430467cc2d926a1d2e9a19d276080815c930cdbd9547a",
+       "notes": "Synthetic browser journeys and in-process local services. No provider credentials. Local fixtures cannot establish current upstream parity.",
+       "startCommand": "node emulators/service.mjs lab",
+       "port": 47850,
+@@ -536,7 +536,7 @@
+       ],
+       "status": "verified",
+       "contractHash": "39f817111647745f9773b96f546fda5d4c77d5d2b31644da185b1d10d9eecf1a",
+-      "verifiedAt": "2026-12-14T23:19:00.873Z",
++      "verifiedAt": "2026-12-14T23:33:00.546Z",
+       "verifiedEndpoints": [
+         "GET /v0/postings/example"
+       ],
+@@ -583,7 +583,7 @@
+         "packages/engine/src/inbound.ts"
+       ],
+       "status": "unverified",
+-      "contractHash": "d7e7e37ac6443c1f098d1d0467b8f2215a55b52d84913f4ccaef3240d8466475",
++      "contractHash": "65155281c8773b13946b42ee31dd0e0f150f071f1be59b45d05bfd2117751763",
+       "notes": "Gmail profile, draft and thread rehearsal for studio@field-notes.example. Draft access alone cannot submit. A separate rehearsal capability enables synthetic Sent receipts.",
+       "startCommand": "node emulators/service.mjs mail",
+       "port": 47838,
+@@ -1092,7 +1092,7 @@
+         "packages/engine/src/inbound.ts"
+       ],
+       "status": "unverified",
+-      "contractHash": "609032efcfb8d84a9730e5be31565eb18e69c655775728bea115a047507d3f7c",
++      "contractHash": "e78b4ee22bfb48c81f58f9b31fd62106f1096263e014a1059306de9279498587",
+       "notes": "Rehearse youtube via marketing at /action/{channel}/{kind}. Use social for API simulations. Use community for Instagram and YouTube comments."
+     }
+   ],
+diff --git a/examples/launch/mail-list.json b/examples/launch/mail-list.json
+new file mode 100644
+index 0000000000000000000000000000000000000000..bcb1cadf09d2a0ed9f530e814df838b37855f89e
+--- /dev/null
++++ b/examples/launch/mail-list.json
+@@ -0,0 +1,8 @@
++{
++  "accountId": "studio",
++  "campaign": "walks",
++  "reviewer": "Studio operator",
++  "endpointTested": true,
++  "dkimHeaders": true,
++  "evidence": "Simulation only. The fixture accepts a form POST and preserves both list headers."
++}
+diff --git a/packages/cli/test/cli.test.ts b/packages/cli/test/cli.test.ts
+index 9b972f98220be7a955fe6c299024a6bbc7ed1c96..2031e7ff5171f58262cdd2e90cf6ad78f2be1139 100644
+--- a/packages/cli/test/cli.test.ts
++++ b/packages/cli/test/cli.test.ts
+@@ -85,9 +85,10 @@ function scratchApp(): { readonly root: string; readonly app: string; readonly t
+   const app = path.join(root, "apps/app");
+   const design = path.join(root, "packages/design-system");
+   const modules = path.join(templateRoot, "apps/app/node_modules");
+-  for (const file of ["tsconfig.base.json", "apps/app/package.json", "apps/app/tsconfig.json", "apps/app/vite.config.ts", "apps/app/index.html", "apps/app/src", "apps/app/gen", "packages/design-system/package.json", "packages/design-system/tokens.json", "packages/design-system/design.md"]) {
++  for (const file of ["tsconfig.base.json", "apps/app/package.json", "apps/app/tsconfig.json", "apps/app/vite.config.ts", "apps/app/workspace.ts", "apps/app/index.html", "apps/app/src", "apps/app/gen", "packages/design-system/package.json", "packages/design-system/tokens.json", "packages/design-system/design.md"]) {
+     fs.cpSync(path.join(templateRoot, file), path.join(root, file), { recursive: true });
+   }
++  fs.symlinkSync(path.join(templateRoot, "packages/engine"), path.join(root, "packages/engine"), "junction");
+   fs.symlinkSync(fs.realpathSync(path.join(templateRoot, "packages/design-system/node_modules")), path.join(design, "node_modules"));
+   const installed = fs.readdirSync(modules).filter((name) => !name.startsWith("."))
+     .flatMap((name) => name.startsWith("@") ? fs.readdirSync(path.join(modules, name)).map((scoped) => `${name}/${scoped}`) : [name]);
+@@ -748,6 +749,7 @@ describe("project CLI", () => {
+     }
+   }, 600_000);
+ 
++  // spec/app/index.md, "Story: Browse the workspace"
+   test.concurrent("a design token edit restyles the served app without a restart, a .vibe edit reaches the page as a hot update that its entry takes without running again, so the page does not reload and keeps what was typed and where focus was while the machine's state comes from the new layer, and a broken tokens.json shows as an error until it is fixed", async ({ expect }) => {
+     const { root, app, tokens } = scratchApp();
+     const { createServer } = await import("vite");
+@@ -784,29 +786,40 @@ describe("project CLI", () => {
+       expect(await stylesheet()).toContain("--brand: oklch(0.55 0.2 30);");
+       expect(fs.readFileSync(path.join(path.dirname(tokens), "generated/theme.css"), "utf8")).toContain("--color-brand");
+ 
+-      const loaded = await Promise.all(["src/main.tsx", "src/App.tsx", "src/greeter.vibe"].map((module) => fetch(new URL(module, url))));
++      const loaded = await Promise.all(["src/main.tsx", "src/App.tsx", "src/browse.vibe"].map((module) => fetch(new URL(module, url))));
+       expect(loaded.map((response) => response.status)).toEqual([200, 200, 200]);
+       const browser = await chromium.launch();
+       try {
+         const page = await browser.newPage();
+         await page.goto(url);
+-        const named = page.getByLabel("Name");
+-        const greetings = () => page.getByLabel("Greetings").textContent();
+-        await named.fill("Ada");
+-        await page.getByRole("button", { name: "Greet" }).click();
+-        await expect.poll(greetings, { timeout: 10_000 }).toBe("1");
+-        await named.fill("Grace");
++        const region = page.locator('[data-quint="open"]').filter({ has: page.getByRole("main", { name: "Workspace overview" }) });
++        expect(await region.getAttribute("data-story")).toBe('spec/app/index.md, "Story: Browse the workspace"');
++        const queue = region.getByRole("list", { name: "Review queue" });
++        await queue.getByRole("link", { name: "field-notes", exact: true }).click();
++        await page.getByRole("heading", { name: "Field Notes", exact: true }).first().waitFor();
++        const status = page.getByRole("status");
++        await expect.poll(() => status.textContent()).toBe("field-notes");
++        await expect.poll(() => page.evaluate(() => localStorage.getItem("view"))).toBe('{"open":"field-notes"}');
++        await page.locator('[data-quint="open"]').evaluate((host) => {
++          const input = document.createElement("input");
++          input.setAttribute("aria-label", "Draft note");
++          host.append(input);
++        });
++        const note = page.getByLabel("Draft note");
++        await note.fill("Check the next campaign");
+         await page.evaluate(() => Object.assign(window, { typedInto: document.activeElement }));
+-        const greeter = path.join(app, "src/greeter.vibe");
++        const browse = path.join(app, "src/browse.vibe");
+         const rewired = nextHmrMessage(socket, (message) => message.type === "full-reload" || message.updates?.some((update) => update.path === "/src/main.tsx") === true);
+-        fs.writeFileSync(greeter, fs.readFileSync(greeter, "utf8").replace('stored("greeter")', 'stored("greeted")'));
++        fs.writeFileSync(browse, fs.readFileSync(browse, "utf8").replace('stored("view")', 'stored("second-view")'));
+         expect((await rewired).updates?.filter((update) => update.path.endsWith(".tsx")).map((update) => `${update.path} takes ${update.acceptedPath ?? ""}`).sort())
+-          .toEqual(["/src/App.tsx takes /src/App.tsx", "/src/main.tsx takes /src/greeter.vibe"]);
+-        await expect.poll(greetings, { timeout: 10_000 }).toBe("0");
++          .toEqual(["/src/App.tsx takes /src/App.tsx", "/src/main.tsx takes /src/browse.vibe"]);
++        await page.getByRole("main", { name: "Workspace overview" }).waitFor({ timeout: 10_000 });
++        expect(await status.textContent()).toBe("field-notes");
++        expect(await page.evaluate(() => localStorage.getItem("view"))).toBe('{"open":"field-notes"}');
+         expect(await page.evaluate(() => {
+-          const field = document.querySelector<HTMLInputElement>("input[aria-label=Name]");
++          const field = document.querySelector<HTMLInputElement>('input[aria-label="Draft note"]');
+           return { kept: "typedInto" in window && window.typedInto === field, typed: field?.value, focused: document.activeElement === field };
+-        })).toEqual({ kept: true, typed: "Grace", focused: true });
++        })).toEqual({ kept: true, typed: "Check the next campaign", focused: true });
+       } finally {
+         await browser.close();
+       }
+diff --git a/packages/engine/src/agenda.ts b/packages/engine/src/agenda.ts
+index 82adab045645a79710d728adc6aa24747e6ec712..07507e880de8698e5afb9952065d8d12f91939bb 100644
+--- a/packages/engine/src/agenda.ts
++++ b/packages/engine/src/agenda.ts
+@@ -29,6 +29,7 @@ import { schedule } from "./schedule.ts";
+ import { checkSpend, reserved } from "./spending.ts";
+ import { outreachTemplate } from "./strategy.ts";
+ import { targetStep } from "./targets.ts";
++import { requireList } from "./unsubscribe.ts";
+ import { opportunityDetails } from "./vertical.ts";
+ 
+ const group = S.Literals(["safety", "receipts", "contacts", "publishing", "measurement", "pipeline", "agents", "setup"]);
+@@ -451,6 +452,8 @@ function snapshot(w: Workspace, productId: string, query: ReturnType<typeof inpu
+       try {
+         checkPermission(tables, productId, contact, packet.channel, packet.campaign, at, packet);
+         checkTracking(tables, packet, at);
++        // spec/engine/index.md, "Honor one-click unsubscribe on a reviewed email"
++        if (row.state.phase !== "Confirmed") requireList(tables, packet, at, true);
+         if (targetFor(contact, packet.channel) !== packet.target) return "route-held";
+       } catch { return "route-held"; }
+       if ((motion === "fundraise" || packet.channel === "vc" || contact.role === "investor") &&
+diff --git a/packages/engine/src/analytics-http.ts b/packages/engine/src/analytics-http.ts
+index b93a929095f7310a0aa5fecd3e3a09c20930a680..87b58beec018841e9b134370c2c6c374404a1e52 100644
+--- a/packages/engine/src/analytics-http.ts
++++ b/packages/engine/src/analytics-http.ts
+@@ -11,6 +11,7 @@ import { measurementRecipient } from "./contacts.ts";
+ import type { Workspace } from "./engine.ts";
+ import { fingerprint, parse, requireThat } from "./ledger.ts";
+ import { label, type Tables } from "./records.ts";
++import { unsubscribeHttp } from "./unsubscribe-http.ts";
+ 
+ const settings = S.Struct({
+   port:S.optionalKey(S.Int), trustedProxy:S.optionalKey(S.Boolean),
+@@ -98,7 +99,7 @@ export async function startCollector(workspace: Workspace, productId: string, in
+   requireThat(port === 0 || port >= 1024 && port <= 65535, "Invalid local collector port");
+   const classify = filter(config);
+ 
+-  function route(req: IncomingMessage, res: ServerResponse) {
++  async function route(req: IncomingMessage, res: ServerResponse) {
+     res.setHeader("Cache-Control", "no-store, private");
+     res.setHeader("Referrer-Policy", "no-referrer");
+     res.setHeader("X-Content-Type-Options", "nosniff");
+@@ -110,7 +111,10 @@ export async function startCollector(workspace: Workspace, productId: string, in
+     const name = key ? headers["x-autogtm-client-host"] : undefined;
+     if (typeof ip !== "string" || !isIP(ip) || name !== undefined && (typeof name !== "string" || !hostPattern.test(name)) ||
+       Object.values(req.headersDistinct).some(items => items && items.length > 1) ||
+-      Number(headers["content-length"] ?? 0) !== 0 || "transfer-encoding" in headers) return res.writeHead(400).end();
++      "transfer-encoding" in headers) return res.writeHead(400).end();
++    // spec/engine/index.md, "Honor one-click unsubscribe on a reviewed email"
++    if (req.url?.startsWith("/gtm/unsubscribe/")) return await unsubscribeHttp(workspace, productId, req, res, !!key);
++    if (Number(headers["content-length"] ?? 0) !== 0) return res.writeHead(400).end();
+     const match = req.method === "GET" ? mail.exec(req.url ?? "") : req.method === "POST" ? web.exec(req.url ?? "") : null;
+     if (!match) return res.writeHead(404).end();
+     const [, token, event, nonce] = match;
+@@ -130,12 +134,19 @@ export async function startCollector(workspace: Workspace, productId: string, in
+     return res.writeHead(204).end();
+   }
+ 
+-  const server = createServer({ requestTimeout:10000, headersTimeout:5000, maxHeaderSize:16384 }, (request, response) => {
+-    try { route(request, response); }
+-    catch { response.writeHead(500).end(); }
++  const server = createServer({
++    requestTimeout:10000, headersTimeout:5000, connectionsCheckingInterval:1000, maxHeaderSize:16384, keepAliveTimeout:1000,
++  }, (request, response) => {
++    void route(request, response).catch(() => {
++      if (response.destroyed) return;
++      if (response.headersSent) response.destroy();
++      else response.writeHead(500).end();
++    });
+   });
+   server.maxConnections = 32;
++  server.maxHeadersCount = 0;
+   server.maxRequestsPerSocket = 1;
++  server.on("checkContinue", (_req, res) => res.writeHead(417).end());
+   server.listen(port, "127.0.0.1");
+   await once(server, "listening");
+   const address = server.address();
+diff --git a/packages/engine/src/campaign.ts b/packages/engine/src/campaign.ts
+index 7215a2200e5eeaaa6d199db70b928f4af2cbedc1..d53aa1aad5560221f8e2a814569357c45214dab9 100644
+--- a/packages/engine/src/campaign.ts
++++ b/packages/engine/src/campaign.ts
+@@ -1,5 +1,6 @@
+ // spec/engine/index.md, "Story: Prepare campaign drafts"
+ // spec/engine/index.md, "Story: Freeze and isolate products"
++import { campaignUnsubscribe } from "./unsubscribe.ts";
+ import { execution } from "./execution.ts";
+ import { Schema as S } from "effect";
+ import { campaignMailFooter, campaignRoom, initial, sameAccount } from "../gen/engine.ts";
+@@ -105,18 +106,22 @@ export function campaign(tables: Tables, productId: string, value: unknown, at:
+       contact.scope?.channel === channel && contact.scope.campaign === input.id);
+     const footer = scoped ? product.brief.name + "\n" + account.postalAddress :
+       mail ? account.sender + " · " + account.postalAddress : account.sender;
++    // spec/engine/index.md, "Honor one-click unsubscribe on a reviewed email"
++    const id = campaignDraftId(productId, input.id, contact.id, previous?.replaces);
++    const unsubscribe = campaignUnsubscribe(tables, productId, account, input.id, id, target, contact, at);
++    const ending = unsubscribe ? "Unsubscribe: " + unsubscribe + "\n" + footer : footer;
+     const packet = parse(draft, {
+-      id: campaignDraftId(productId, input.id, contact.id, previous?.replaces), accountId: account.id, channel, kind: "message",
+-      contactId: contact.id, source, campaign: input.id, body: copy + "\n\n" + footer + "\nReply STOP to opt out.",
++      id, accountId: account.id, channel, kind: "message",
++      contactId: contact.id, source, campaign: input.id, body: copy + "\n\n" + ending + "\nReply STOP to opt out.",
+       ...(subject ? { subject } : {}), ...(linked.length ? { opportunityId:linked[0].id } : {}),
+     });
+     const opportunityHash = opportunityBinding(tables,productId,packet,at);
+-    const candidate = { ...packet, ...fitBinding(contact), productId, target, sender: account.sender, accountHash:identity(account) };
++    const candidate = { ...packet, ...(unsubscribe ? { unsubscribe } : {}), ...fitBinding(contact), productId, target, sender: account.sender, accountHash:identity(account) };
+     const issue = validateAction(candidate);
+     requireThat(!issue, issue ?? "Invalid message");
+     const action = { packet: candidate, fingerprint: fingerprint(candidate), state: initial, created: at };
+     checkRecipient(tables, action, at, accountUsed + selected, account.dailyCap, simulated);
+-    return { execution:execution(action, simulated), contactId: contact.id, name: contact.name, company: contact.company, role: contact.role, score: contact.score, target, packet, ...(opportunityHash ? { opportunityHash } : {}) };
++    return { execution:execution(action, simulated), contactId: contact.id, name: contact.name, company: contact.company, role: contact.role, score: contact.score, target, packet, ...(unsubscribe ? { unsubscribe } : {}), ...(opportunityHash ? { opportunityHash } : {}) };
+   }
+ 
+   const eligible: ReturnType<typeof prepare>[] = [];
+@@ -133,6 +138,7 @@ export function campaign(tables: Tables, productId: string, value: unknown, at:
+     requireThat(eligible.length, "No eligible recipients");
+   }
+   const link = previous ? { replaces: previous.replaces } : {};
+-  const drafts = create ? eligible.map(({ packet }) => propose(tables, productId, packet, at, simulated, undefined, link)) : [];
++  const drafts = create ? eligible.map(row => propose(tables, productId, row.packet, at, simulated, undefined,
++    { ...link, ...(row.unsubscribe ? { unsubscribe: row.unsubscribe } : {}) })) : [];
+   return { preview, eligible, held, pacing, provenance, drafts, ...link };
+ }
+diff --git a/packages/engine/src/dispatch.ts b/packages/engine/src/dispatch.ts
+index c4e421cb1e0b008250c7309df591452289f5c795..b70c61f7e40ef1e43f40235af1fc58bfbdfc447a 100644
+--- a/packages/engine/src/dispatch.ts
++++ b/packages/engine/src/dispatch.ts
+@@ -7,6 +7,7 @@ import { canSendOutreach, contactSafetyEligible } from "../gen/engine__marketing
+ import { campaignDraftId, requireCampaignEvidence } from "./agents.ts";
+ import { checkTracking } from "./analytics.ts";
+ import { checkAsset, publishedAsset } from "./assets.ts";
++import { requireList } from "./unsubscribe.ts";
+ import { active, identity, invalidateDevice, useDevice } from "./authority.ts";
+ import { opportunityBinding } from "./opportunities.ts";
+ import { distributionSource, requireDistributionEvidence } from "./distribution-check.ts";
+@@ -163,9 +164,11 @@ export function previewAction(tables: Tables, productId: string, value: unknown,
+ // spec/engine/index.md, "Story: Review an action before release"
+ // spec/engine/index.md, "Story: Prepare campaign drafts"
+ export function propose(tables: Tables, productId:string, value:unknown, at:number, simulated:boolean,
+-  community?:typeof communityBinding.Type, prepared?: Pick<Action["packet"], "replaces">) {
++  community?:typeof communityBinding.Type, prepared?: Pick<Action["packet"], "replaces" | "unsubscribe">) {
+   const row = previewAction(tables,productId,value,at,simulated,community);
+-  const packet = prepared?.replaces ? { ...row.packet, replaces: prepared.replaces } : row.packet;
++  const packet = { ...row.packet, ...(prepared?.replaces ? { replaces: prepared.replaces } : {}),
++    ...(prepared?.unsubscribe ? { unsubscribe: prepared.unsubscribe } : {}) };
++  requireList(tables, packet, at, true);
+   const derived = packet.contactId && campaignDraftId(productId, packet.campaign, packet.contactId, prepared?.replaces);
+   requireThat(prepared ? packet.kind === "message" && packet.id === derived :
+     packet.id !== derived && !/^campaign-revision-[a-f0-9]{64}$/u.test(packet.id),
+@@ -234,6 +237,7 @@ export function approve(tables: Tables, input: unknown, at: number) {
+   requireThat(replyIsCurrent(tables, row), replyHold);
+   checkOriginal(tables, row.packet);
+   checkTracking(tables, row.packet, at);
++  requireList(tables, row.packet, at, true);
+   requireThat(currentBrief(tables.products.get(row.packet.productId),row.packet.briefHash), "Product brief changed after drafting");
+   if (row.packet.contactId) checkPermission(tables,row.packet.productId,tables.contacts.get(row.packet.contactId),row.packet.channel,row.packet.campaign,at,row.packet);
+   requireCampaignEvidence(tables, row.packet, at);
+@@ -247,12 +251,13 @@ export function approve(tables: Tables, input: unknown, at: number) {
+ // spec/engine/index.md, "Story: Review an action before release"
+ // spec/engine/index.md, "Story: Publish social posts"
+ export function reserve(tables: Tables, productId: string, actionId: string, at: number, expected: string,
+-  options: {token?:string; reading?: unknown; community?:string} = {}) {
++  options: {token?:string; reading?: unknown; community?:string; directEmail?:true} = {}) {
+   const row = tables.actions.get(actionId);
+   const { packet } = row;
+   requireThat(replyIsCurrent(tables, row), replyHold);
+   checkOriginal(tables, packet);
+   checkTracking(tables, packet, at);
++  requireList(tables, packet, at, !!options.directEmail && !!options.token);
+   const account = tables.accounts.get(packet.accountId);
+   const product = tables.products.get(productId);
+   requireThat(!packet.community || (options.token && options.community === packet.community.fingerprint), "Community approval required");
+diff --git a/packages/engine/src/engine.ts b/packages/engine/src/engine.ts
+index 43ad80619b6a979a1e4cdf2430bd432732d7b44e..9eb16897286dac3647829c1dd355f116aff6cda5 100644
+--- a/packages/engine/src/engine.ts
++++ b/packages/engine/src/engine.ts
+@@ -11,6 +11,7 @@ import { forgetAnalytics } from "./analytics.ts";
+ import { campaign } from "./campaign.ts";
+ import { chatReview, purgeReviewSelections } from "./chat-review.ts";
+ import { reviewAsset } from "./assets.ts";
++import { forgetUnsubscribe, registerList } from "./unsubscribe.ts";
+ import { campaignHealth, campaignOutcome, campaignOutcomeClaim } from "./spending.ts";
+ import { active, enroll, invalidateDevice, lease, operator } from "./authority.ts";
+ import { addContact, block, canonical, isSuppressed, receive, reviewContact, sourceUrl, stopContact } from "./contacts.ts";
+@@ -268,6 +269,7 @@ export class Workspace {
+           }
+           for (const action of related) {
+             const { packet } = action;
++            forgetUnsubscribe(tables, packet, at);
+             if (tables.mail.find(packet.id)) tables.mail.erase(packet.id, at);
+             const erased = "withheld-" + fingerprint(contactId);
+             tables.actions.put(packet.id, { state:action.state, fingerprint:action.fingerprint, created:action.created, erased:true,
+@@ -296,6 +298,8 @@ export class Workspace {
+         case "stage-source": return stageSource(tables, productId, value, at);
+         case "stage": return advance(tables, productId, value, at);
+         case "opportunities": return listOpportunities(tables, productId, at);
++        // spec/engine/index.md, "Honor one-click unsubscribe on a reviewed email"
++        case "mail-list": return registerList(tables, productId, value, at);
+         case "campaign-preview": case "campaign-draft":
+           return campaign(tables, productId, value, at, this.simulated, command === "campaign-draft");
+         case "asset-review": return reviewAsset(tables, value, at);
+diff --git a/packages/engine/src/handoff.ts b/packages/engine/src/handoff.ts
+index d62181e905a1c9d3b0fe449f708248d21f730883..ccabd0c6a81617f28ed40a5c7523297d4ca01387 100644
+--- a/packages/engine/src/handoff.ts
++++ b/packages/engine/src/handoff.ts
+@@ -19,6 +19,7 @@ import { fingerprint, parse, requireThat } from "./ledger.ts";
+ import { opportunityBinding } from "./opportunities.ts";
+ import { id, type Action } from "./records.ts";
+ import { currentBrief } from "./revisions.ts";
++import { requireList } from "./unsubscribe.ts";
+ import { reserved } from "./spending.ts";
+ 
+ const reviewUrl = "https://handoff.invalid/review";
+@@ -107,6 +108,8 @@ function review(workspace:Workspace, productId:string, input:unknown) {
+           "Select a single pending, unpaid handoff without a provider, device, mail draft or prior result");
+     // spec/engine/index.md, "Story: Attribute replies and honor opt-outs"
+     requireThat(replyIsCurrent(tables, row), "Recheck the conversation and reconcile this reservation before preparing another reply");
++    // spec/engine/index.md, "Honor one-click unsubscribe on a reviewed email"
++    safe("Check the current list registration before using a manual handoff", () => requireList(tables, packet, at, false));
+     const service = publisher(packet);
+     const used = tables.actions.list().filter(other => other.packet.id !== packet.id && counted(other)
+       && (reserved(other) || Math.floor((other.reservedAt ?? 0) / day) === Math.floor(at / day)));
+diff --git a/packages/engine/src/inbound.ts b/packages/engine/src/inbound.ts
+index fc4f16c6cba67c93956a1335a8b233b052e8829f..0f5f2d3bffbdffe8a459eefdb782fe2fb7bded82 100644
+--- a/packages/engine/src/inbound.ts
++++ b/packages/engine/src/inbound.ts
+@@ -17,6 +17,7 @@ function normalize(text: string): string {
+     .replace(/\r\n?/g, "\n").replace(/[^\S\n]+/g, " ").trim();
+ }
+ 
++// spec/engine/index.md, "Honor one-click unsubscribe on a reviewed email"
+ function stripHistory(text: string): string {
+   return text
+     .replace(/\bon (?:(?!\bon |\n\n).){1,320}?\bwrote:.*/s, "")
+@@ -27,6 +28,7 @@ function stripHistory(text: string): string {
+     .replace(/^ *-- *\n.*|(?:^| )-{3,} *(?:sent by|unsubscribe|reply stop|powered by)\b.*/ms, "")
+     .replace(/^ *>[^\n]*/gm, "")
+     .replace(/\bsent by [^.\n]{1,80}\bai assistant\b[^.\n]*\.?/g, "")
++    .replace(/^ *unsubscribe: *\[link withheld\] *$/gm, "")
+     .replace(/\bunsubscribe(?: instantly)?: *https?:\/\/\S+(?: or reply stop)?/g, "")
+     .replace(/\breply stop (?:(?:to|or) (?:opt[ -]?out|unsubscribe)|(?:at )?any ?time)(?: or unsubscribe: *\S+)?/g, "");
+ }
+diff --git a/packages/engine/src/mail-mime.ts b/packages/engine/src/mail-mime.ts
+index 9de11107dad7fd9cc7b844bbe3f64bcd545bd5f8..e22bd9b3cae7aba403830e5d6b2aa72c0b9f72f2 100644
+--- a/packages/engine/src/mail-mime.ts
++++ b/packages/engine/src/mail-mime.ts
+@@ -4,6 +4,7 @@ import { closeSync, constants, fstatSync, fsyncSync, openSync, readSync, writeFi
+ import { resolve } from "node:path";
+ import { Schema as S } from "effect";
+ import { canonical } from "./contacts.ts";
++import { requireListCopy } from "./unsubscribe.ts";
+ import { fingerprint, requireThat } from "./ledger.ts";
+ import { amount, id, label, text, tracking, type Action } from "./records.ts";
+ 
+@@ -25,6 +26,23 @@ export function reviewed(action: Action) {
+   return { actionId: packet.id, fingerprint: action.fingerprint, ...mailContent(packet) };
+ }
+ 
++// spec/engine/index.md, "Honor one-click unsubscribe on a reviewed email"
++export const oneClick = "List-Unsubscribe=One-Click";
++
++function unsubscribe(packet: Action["packet"]): { unsubscribeDigest?: string } {
++  requireListCopy(packet);
++  const value = packet.unsubscribe;
++  if (value === undefined) return {};
++  const url = URL.parse(value);
++  const line = "Unsubscribe: " + value;
++  requireThat(packet.channel === "email" && packet.kind === "message" && !packet.parent && !packet.tracking &&
++    url?.protocol === "https:" && !url.port && url.hostname.includes(".") && value === url.origin + url.pathname &&
++    /^\/gtm\/unsubscribe\/[a-zA-Z0-9_-]{43}$/u.test(url.pathname) &&
++    packet.body.split(/\r?\n/u).at(-4) === line && packet.body.indexOf(value) === packet.body.lastIndexOf(value) &&
++    !packet.subject?.includes(value), "Invalid reviewed unsubscribe link or footer");
++  return { unsubscribeDigest: fingerprint("<" + value + ">") };
++}
++
+ export function mailContent(packet: Action["packet"]) {
+   requireThat(channels.has(packet.channel) && packet.contactId && ["message", "reply"].includes(packet.kind) &&
+     !packet.provider && !packet.asset && !packet.assetHash && !packet.imageUrl && !packet.amountCents,
+@@ -35,7 +53,7 @@ export function mailContent(packet: Action["packet"]) {
+   requireThat(subject && S.is(label)(subject) && !/[\p{Cf}\p{Cs}\p{Zl}\p{Zp}]/u.test(subject), "Unsafe or missing mail subject");
+   requireThat(S.is(text)(body) && !/\r(?!\n)/.test(body) && !/[\p{Cc}\p{Cs}]/u.test(body.replaceAll(/[\r\n\t]/g, "")),
+     "Unsafe or missing mail body");
+-  return { sender, target, subject };
++  return { sender, target, subject, ...unsubscribe(packet) };
+ }
+ 
+ function subjectLine(subject: string) {
+@@ -86,6 +104,7 @@ function canonicalBody(value: string) {
+ function compose(action: Action, unsent: boolean, parent?: MailThread) {
+   const { reservedAt, packet } = action;
+   requireThat(action.state.phase === "Reserved" && reservedAt !== undefined, "Reserve the approved action before drafting");
++  requireThat(!unsent || packet.unsubscribe === undefined, "Use mail-send for a reviewed unsubscribe message");
+   const identity = reviewed(action);
+   const { sender, target, subject } = identity;
+   if (packet.kind === "reply") {
+@@ -98,15 +117,17 @@ function compose(action: Action, unsent: boolean, parent?: MailThread) {
+   const bytes = Buffer.from([
+     "Date: " + date, "From: " + sender, "To: " + target, "Subject: " + subjectLine(subject), "Message-ID: " + mid,
+     ...(parent ? ["In-Reply-To: " + parent.messageId, "References: " + parent.messageId] : []),
++    ...(packet.unsubscribe ? ["List-Unsubscribe: <" + packet.unsubscribe + ">", "List-Unsubscribe-Post: " + oneClick] : []),
+     ...(unsent ? ["X-Unsent: 1"] : []), "MIME-Version: 1.0", ...content(action),
+   ].join("\r\n"));
+   return { bytes, identity, mid };
+ }
+ 
+-export function mailContentDigest(sender: string, target: string, subject: string, content: string | Buffer) {
++export function mailContentDigest(sender: string, target: string, subject: string, content: string | Buffer, unsubscribeDigest?: string) {
+   const value = typeof content === "string" ? content : new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(content);
+   const body = canonicalBody(value);
+-  return fingerprint([sender, target, subject, createHash("sha256").update(body).digest("hex")]);
++  return fingerprint([sender, target, subject, createHash("sha256").update(body).digest("hex"),
++    ...(unsubscribeDigest ? [unsubscribeDigest, oneClick] : [])]);
+ }
+ 
+ export function submission(action: Action) {
+@@ -114,7 +135,7 @@ export function submission(action: Action) {
+   requireThat(action.packet.kind === "message" && action.packet.channel === "email", "Direct mail needs a new email message");
+   const { bytes, identity, mid } = compose(action, false);
+   const { sender, target, subject } = identity;
+-  const digest = mailContentDigest(sender, target, subject, action.packet.body);
++  const digest = mailContentDigest(sender, target, subject, action.packet.body, identity.unsubscribeDigest);
+   return { raw: bytes.toString("base64url"), messageId: mid, digest };
+ }
+ 
+diff --git a/packages/engine/src/mail-replies.ts b/packages/engine/src/mail-replies.ts
+index 5b485a16f6f4850a3110befde57fc4df6d3daea0..7272713043683fb5a3d143262de32d6816564567 100644
+--- a/packages/engine/src/mail-replies.ts
++++ b/packages/engine/src/mail-replies.ts
+@@ -3,7 +3,7 @@ import { Schema as S } from "effect";
+ import { canonical } from "./contacts.ts";
+ import { classifyReply } from "./inbound.ts";
+ import { fingerprint, requireThat } from "./ledger.ts";
+-import { mailbox, messageId, providerId, type MailThread } from "./mail-mime.ts";
++import { mailbox, messageId, oneClick, providerId, type MailThread } from "./mail-mime.ts";
+ import { label, replyInput } from "./records.ts";
+ 
+ const fields = S.Array(S.Struct({ name: S.NonEmptyString, value: S.String }));
+@@ -134,16 +134,23 @@ function candidate(item: typeof metadata.Type, thread: MailThread, reviewOnly =
+   return { id: item.id, headers: data, daemon, reviewOnly };
+ }
+ 
+-function boundMessages(inbox: typeof inboxThread.Type, thread: MailThread, review: boolean) {
++// spec/engine/index.md, "Honor one-click unsubscribe on a reviewed email"
++type Anchor = MailThread & { unsubscribeDigest?: string; receipt?: string };
++
++function boundMessages(inbox: typeof inboxThread.Type, thread: Anchor, review: boolean) {
+   const { messages } = inbox;
+   requireThat(inbox.id === thread.threadId && messages.every(row => row.threadId === inbox.id) &&
+     new Set(messages.map(row => row.id)).size === messages.length, "Gmail returned inconsistent thread metadata");
+   const sent = messages.filter(item => {
+     if (!item.labelIds?.includes("SENT") || item.labelIds.includes("DRAFT")) return false;
++    if (thread.unsubscribeDigest) return item.payload.headers.some(field =>
++      field.name.toLowerCase() === "message-id" && field.value.trim() === thread.messageId);
+     const data = headers(item.payload.headers);
+     return data && data["message-id"] === thread.messageId && pair(data, thread.sender, thread.target);
+   });
+-  requireThat(sent.length === 1, "No unique sent message matches the saved thread and recipient");
++  requireThat(sent.length === 1 && (!thread.unsubscribeDigest ||
++    (sent[0].id === thread.receipt && sentIdentity(sent[0], thread) === thread.messageId)),
++    "No unique sent message matches the saved thread and recipient");
+   const matches = new Map<Candidate, string[] | undefined>();
+   const safety: Candidate[] = [];
+   const seen = new Set([thread.messageId]);
+@@ -190,9 +197,19 @@ function replySubject(value: string) {
+   } catch { return; }
+ }
+ 
++// spec/engine/index.md, "Honor one-click unsubscribe on a reviewed email"
++function sentHeaders(entries: typeof fields.Type, expected?: string) {
++  if (!expected) return headers(entries);
++  const list = entries.filter(field => /^list-/iu.test(field.name));
++  const link = list.find(field => field.name.toLowerCase() === "list-unsubscribe");
++  const post = list.find(field => field.name.toLowerCase() === "list-unsubscribe-post");
++  if (list.length !== 2 || !link || fingerprint(link.value) !== expected || post?.value !== oneClick) return;
++  return headers(entries.filter(field => !/^list-/iu.test(field.name)));
++}
++
+ // spec/engine/index.md, "Story: Review an action before release"
+-export function sentIdentity(item: typeof metadata.Type, expected: Pick<MailThread, "sender" | "target" | "subject">) {
+-  const data = headers(item.payload.headers);
++export function sentIdentity(item: typeof metadata.Type, expected: Pick<Anchor, "sender" | "target" | "subject" | "unsubscribeDigest">) {
++  const data = sentHeaders(item.payload.headers, expected.unsubscribeDigest);
+   requireThat(item.labelIds?.includes("SENT") && !item.labelIds.includes("DRAFT") && data &&
+     pair(data, expected.sender, expected.target) && S.is(messageId)(data["message-id"]) &&
+     replySubject(data.subject) === expected.subject && !("references" in data || "in-reply-to" in data) &&
+@@ -233,9 +250,19 @@ function deliveryStatus(data: Headers, parts: string[], target: string) {
+   return { headers: status, body: "Delivery " + status.action + " (" + status.status + ")" };
+ }
+ 
++// spec/engine/index.md, "Honor one-click unsubscribe on a reviewed email"
++function nestedList(node: typeof part.Type, depth = 0): boolean {
++  if (!node.parts?.length) return false;
++  return depth >= 8 || node.parts.some(raw => {
++    const parsed = S.decodeUnknownOption(part)(raw);
++    return parsed._tag !== "Some" || !!parsed.value.headers?.some(field => /^list-/iu.test(field.name.trim())) ||
++      nestedList(parsed.value, depth + 1);
++  });
++}
++
+ function readReply(thread: MailThread, expected: Candidate, message: typeof fullMessage.Type) {
+   const actual = candidate(message, thread, expected.reviewOnly);
+-  if (!actual || fingerprint(actual) !== fingerprint(expected)) return;
++  if (!actual || fingerprint(actual) !== fingerprint(expected) || nestedList(message.payload)) return;
+   const parts: string[] = [];
+   collect(message.payload, actual.daemon ? "message/delivery-status" : "text/plain", parts);
+   const content = actual.daemon ? deliveryStatus(actual.headers, parts, thread.target)
+@@ -250,7 +277,7 @@ function readReply(thread: MailThread, expected: Candidate, message: typeof full
+ }
+ 
+ export async function readThread(
+-  inbox: typeof inboxThread.Type, thread: MailThread, fetchMessage: (id: string) => Promise<typeof fullMessage.Type>,
++  inbox: typeof inboxThread.Type, thread: Anchor, fetchMessage: (id: string) => Promise<typeof fullMessage.Type>,
+   onReview?: (entry: MailReview) => void,
+ ) {
+   const { matches, ambiguous, safety } = boundMessages(inbox, thread, !!onReview);
+diff --git a/packages/engine/src/mail-send.ts b/packages/engine/src/mail-send.ts
+index 83bc94f9dd0dee20c07a68d25818c5e0a757f705..057fe4f74ba919a64801f2d8534bf64812dd7f3f 100644
+--- a/packages/engine/src/mail-send.ts
++++ b/packages/engine/src/mail-send.ts
+@@ -10,6 +10,7 @@ import { fingerprint, requireThat } from "./ledger.ts";
+ import { mailbox, mailContent, mailContentDigest, providerId, reviewed, submission } from "./mail-mime.ts";
+ import { fullMessage, inboxThread, metadata, sentIdentity } from "./mail-replies.ts";
+ import { id, label, type Tables } from "./records.ts";
++import { indexUnsubscribe, requireList } from "./unsubscribe.ts";
+ import { currentBrief } from "./revisions.ts";
+ 
+ const common = { id, fingerprint: id, reviewer: label };
+@@ -78,6 +79,7 @@ export function releaseSender(w: Workspace, productId: string, input: typeof rel
+   const permission = tables.permissions.find(contactId);
+   requireThat(permission?.contactId === contactId, "Commit the recipient consent review first");
+   const now = w.now();
++  requireList(tables, packet, now, true);
+   checkPermission(tables, productId, contact, "email", packet.campaign, now, packet);
+   const settings = account.mail;
+   requireThat(settings?.enabled && settings.configured, "Configure the sender with mail-verify");
+@@ -100,8 +102,9 @@ export function claimMail(w: Workspace, productId: string, input: typeof release
+     releaseSender(w, productId, input);
+     const tables = w.tables(productId);
+     const at = w.now();
+-    const row = reserve(tables, productId, input.id, at, input.fingerprint, { token, reading: input.reading });
++    const row = reserve(tables, productId, input.id, at, input.fingerprint, { token, reading: input.reading, directEmail: true });
+     const { raw, messageId, digest } = submission(row);
++    indexUnsubscribe(tables, row.packet, at);
+     tables.mail.put(input.id, { actionId: input.id, fingerprint: input.fingerprint, messageId, digest, created: at }, at, "Gmail send claim");
+     tables.actions.put(input.id, { ...row, providerSubmittedAt: at }, at, "one authorized Gmail attempt");
+     return raw;
+@@ -137,7 +140,11 @@ export function pendingMail(w: Workspace, productId: string, input: Request, tok
+     action.providerSubmittedAt === mail.created && mail.fingerprint === action.fingerprint && !mail.draftId &&
+     mail.actionId === input.id && !!known === !!mail.threadId && (!supplied || message === supplied) && S.is(providerId)(message),
+   "Recover one outstanding Gmail send using its Sent message ID after the active claim expires");
+-  return { ...reviewed(action), mail, known: !!known, message };
++  // spec/engine/index.md, "Honor one-click unsubscribe on a reviewed email"
++  const identity = reviewed(action);
++  requireThat(mailContentDigest(identity.sender, identity.target, identity.subject, action.packet.body, identity.unsubscribeDigest) === mail.digest,
++    "The Gmail send claim differs from the reviewed content");
++  return { ...identity, mail, known: !!known, message };
+ }
+ 
+ export async function verifySent(w: Workspace, productId: string, input: Request, lookup: Lookup, token?: string) {
+@@ -166,7 +173,7 @@ export async function verifySent(w: Workspace, productId: string, input: Request
+   const bytes = Buffer.from(data, "base64url");
+   const same = full.id === message && full.threadId === threadId && sentIdentity(full, expected) === actual &&
+     (!data.endsWith("=") || data.length % 4 === 0) && bytes.toString("base64url") === data.replace(/=+$/u, "") &&
+-    mailContentDigest(expected.sender, expected.target, expected.subject, bytes) === mail.digest;
++    mailContentDigest(expected.sender, expected.target, expected.subject, bytes, expected.unsubscribeDigest) === mail.digest;
+   requireThat(sentMail(expected.known, actual === mail.messageId, !!full.labelIds?.includes("SENT"), unique, same),
+     "Gmail Sent copy differs from the approved message");
+   return w.store.transaction(() => {
+diff --git a/packages/engine/src/mail.ts b/packages/engine/src/mail.ts
+index 3b4f9e5bb371ea31b8e20c30cd8d268adbf99737..d549dd1ccddfe8ea4801c3a9d65cb2c6c793388e 100644
+--- a/packages/engine/src/mail.ts
++++ b/packages/engine/src/mail.ts
+@@ -7,6 +7,7 @@ import { Schema as S } from "effect";
+ import { invalidateDevice } from "./authority.ts";
+ import { settle } from "./dispatch.ts";
+ import type { Workspace } from "./engine.ts";
++import { redactListCopy } from "./unsubscribe.ts";
+ import { fingerprint, requireThat } from "./ledger.ts";
+ import { emulatorConnection, startMailEmulator } from "./mail-emulator.ts";
+ import { checkedDraft, mailbox, providerId, reviewed, threadSchema, type MailDraft, type MailThread } from "./mail-mime.ts";
+@@ -142,10 +143,17 @@ export async function readGmailReplies(
+   requireThat(thread._tag === "Some" && thread.value.actionId === identity.actionId && thread.value.fingerprint === identity.fingerprint &&
+     thread.value.sender === identity.sender && thread.value.target === identity.target && thread.value.subject === identity.subject,
+   "Saved thread differs from the confirmed mail");
+-  const binding = thread.value;
++  // spec/engine/index.md, "Honor one-click unsubscribe on a reviewed email"
++  const binding = { ...thread.value, ...(identity.unsubscribeDigest ?
++    { unsubscribeDigest: identity.unsubscribeDigest, receipt: action.receipt } : {}) };
+   const request = await verified(binding.sender, transport);
+   const metadata = await request(inboxThread, "threads/" + binding.threadId + "?format=metadata");
+-  return readThread(metadata, binding, id => request(fullMessage, "messages/" + id + "?format=full"), onReview);
++  const result = await readThread(metadata, binding, id => request(fullMessage, "messages/" + id + "?format=full"), onReview);
++  const redact = (value: string) => redactListCopy(value, action.packet.unsubscribe);
++  return { review: result.review, replies: result.replies.map(reply => ({
++    ...reply, body: redact(reply.body), ...(reply.subject ? { subject: redact(reply.subject) } : {}),
++    ...(reply.headers ? { headers: Object.fromEntries(Object.entries(reply.headers).map(([key, value]) => [key, redact(value)])) } : {}),
++  })) };
+ }
+ 
+ // spec/engine/index.md, "Story: Review an action before release"
+diff --git a/packages/engine/src/main.ts b/packages/engine/src/main.ts
+index 1cb0ec0c1871042f9745dc8b286c3f80d4295a43..4d741b16b2827ba117592fc80ee4714118565b0a 100644
+--- a/packages/engine/src/main.ts
++++ b/packages/engine/src/main.ts
+@@ -52,7 +52,7 @@ const help = [
+   "  field-proof PRODUCT [@packet.json | -]   Review creator, street or venue evidence locally",
+   "  paid-close PRODUCT [@review.json]   allocation PRODUCT JSON",
+   "  economics PRODUCT @assumptions.json   Compare a reviewed target with settled ad results on an existing ledger",
+-  "  mail-send PRODUCT JSON    ad-results PRODUCT JSON    retention PRODUCT [JSON]",
++  "  mail-list PRODUCT @private.json    mail-send PRODUCT JSON    ad-results PRODUCT JSON    retention PRODUCT [JSON]",
+   "  agent-usage PRODUCT [JSON]",
+   "  cycle PRODUCT JSON   prospect-import PRODUCT @examples/launch/prospect-import.json",
+   "  company-scout PRODUCT @examples/launch/company-scout.json",
+@@ -259,7 +259,15 @@ async function portfolioCommand(w: Workspace, first?: string, out?: string) {
+   return { ...data, ...saved, dashboards };
+ }
+ 
+-function checkPrivateInput(command: string, second?: string, out?: string) {
++function checkPrivateInput(file: string, command: string, second?: string, out?: string) {
++  // spec/engine/index.md, "Honor one-click unsubscribe on a reviewed email"
++  if (command === "mail-list") requireThat(existsSync(file) && out === undefined &&
++    (second === "-" || second?.startsWith("@") && second.length > 1),
++  "Use mail-list PRODUCT @private.json or stdin with an existing workspace and no --out");
++  if (command === "portfolio") requireThat(existsSync(file) && second === undefined, "Use portfolio with an existing workspace and one optional selection");
++  // spec/engine/index.md, "Compare acquisition targets against paid results"
++  if (command === "economics") requireThat(existsSync(file) && out === undefined && second?.startsWith("@") && second.length > 1,
++    "Use economics PRODUCT @assumptions.json with an existing workspace and no --out");
+   // spec/engine/index.md, "Save reviewed Apollo matches as research contacts"
+   if (command === "apollo-import") {
+     requireThat(out === undefined && (second === "-" || (second?.startsWith("@") && second.length > 1)),
+@@ -281,10 +289,7 @@ function checkPrivateInput(command: string, second?: string, out?: string) {
+ async function workspaceCommand(command: string, first: string | undefined, second: string | undefined,
+   db: string | undefined, out: string | undefined, live: boolean) {
+   const file = db ?? (live ? ".autogtm/live.sqlite" : ".autogtm/simulation.sqlite");
+-  if (command === "portfolio") requireThat(existsSync(file) && second === undefined, "Use portfolio with an existing workspace and one optional selection");
+-  // spec/engine/index.md, "Compare acquisition targets against paid results"
+-  if (command === "economics") requireThat(existsSync(file) && out === undefined && second?.startsWith("@") && second.length > 1,
+-    "Use economics PRODUCT @assumptions.json with an existing workspace and no --out");
++  checkPrivateInput(file, command, second, out);
+   const w = new Workspace(file, !live);
+   try {
+     if (command === "portfolio") return await portfolioCommand(w, first, out);
+@@ -302,7 +307,6 @@ async function workspaceCommand(command: string, first: string | undefined, seco
+       const { roleReview } = await import("./role-review.ts");
+       return await roleReview(w, key, json(second));
+     }
+-    checkPrivateInput(command, second, out);
+     // spec/engine/index.md, "Story: Measure acquisition"
+     if (command === "field-proof") {
+       requireThat(out === undefined && (second === undefined || second.startsWith("@") || second === "-"),
+diff --git a/packages/engine/src/records.ts b/packages/engine/src/records.ts
+index d5ab51cf4a08b8bccd9b69088f8bfc33781b0601..3f8e2a6e7f20bd4338a99e8f569f72163887ce85 100644
+--- a/packages/engine/src/records.ts
++++ b/packages/engine/src/records.ts
+@@ -100,7 +100,7 @@ export const draft = S.Struct({
+ export const communityBinding = S.Struct({ key:id, digest:id, fingerprint:id, transport:label });
+ const replaces = S.Struct({ id, fingerprint: id, cancellationHash: id });
+ const actionHistory = S.decodeUnknownSync(S.Array(S.Struct({ at: amount, reason: label, hash: id })));
+-const packet = S.Struct({ ...draft.fields, fitHash:opt(id), replaces:opt(replaces), community:opt(communityBinding), briefHash:opt(id), opportunityHash:opt(id), productId: id, sender: label, target: label, accountHash:id, assetHash:opt(id) });
++const packet = S.Struct({ ...draft.fields, unsubscribe:opt(label), fitHash:opt(id), replaces:opt(replaces), community:opt(communityBinding), briefHash:opt(id), opportunityHash:opt(id), productId: id, sender: label, target: label, accountHash:id, assetHash:opt(id) });
+ const dispatch = S.Struct({ phase: S.Literals(["Draft", "Approved", "Reserved", "Uncertain", "Confirmed", "Cancelled"]), attempts: amount });
+ const metrics = S.Struct({ spentCents: amount, impressions: amount, clicks: amount });
+ export const performance = S.Struct({ actionId:id, observed:amount, evidence:text, ...metrics.fields });
+@@ -335,6 +335,11 @@ export function collections(store: Ledger, scope: string) {
+     opportunities: store.collection(scope, "opportunity", opportunity),
+     outcomeKeys: store.collection("workspace", "outcome-key", S.Struct({ claim: id })),
+     results: store.collection(scope, "result", result),
++    // spec/engine/index.md, "Honor one-click unsubscribe on a reviewed email"
++    mailLists: store.collection(scope, "mail-list", S.Struct({
++      origin: label, sender: id, proof: id, secret: S.String.check(S.isPattern(/^[a-zA-Z0-9_-]{43}$/u)), at: amount,
++    })),
++    unsubscribeTokens: store.collection(scope, "unsubscribe-token", S.Struct({ actionId: id })),
+     analyticsSources: store.collection(scope, "analytics-source", analyticsSource),
+     analyticsCounts: store.collection(scope, "analytics-counts", analyticsCounts),
+     analyticsSeen: store.collection(scope, "analytics-seen", S.Literal(true)),
+diff --git a/packages/engine/src/unsubscribe-http.ts b/packages/engine/src/unsubscribe-http.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..46035472031621b49c5c082ac6076abdcdb3effb
+--- /dev/null
++++ b/packages/engine/src/unsubscribe-http.ts
+@@ -0,0 +1,104 @@
++// spec/engine/index.md, "Honor one-click unsubscribe on a reviewed email"
++import type { IncomingMessage, ServerResponse } from "node:http";
++import type { Workspace } from "./engine.ts";
++import { styleHash, tokens } from "./html-kit.ts";
++import { unsubscribe } from "./unsubscribe.ts";
++
++const css = tokens + `* { box-sizing: border-box }
++body { min-height: 100svh; display: grid; place-items: center; margin: 0; padding: 1rem; background: var(--background); color: var(--foreground); font: 1rem/1.5 var(--font-sans) }
++.card { width: min(28rem, 100%); padding: clamp(1.25rem, 6vw, 2rem); border: 1px solid var(--border); border-radius: 1rem; background: var(--card); color: var(--card-foreground) }
++h1 { margin: 0; font-size: 1.75rem; line-height: 1.2; letter-spacing: -.04em }
++p { margin: .75rem 0 0 }
++button { margin-top: 1.5rem; width: 100%; padding: .75rem 1rem; border: 0; border-radius: var(--radius); background: var(--primary); color: var(--primary-foreground); font: inherit; font-weight: 600; cursor: pointer }
++button:focus-visible { outline: 2px solid var(--ring); outline-offset: 3px }
++`;
++const policy = "default-src 'none'; script-src 'none'; frame-ancestors 'none'; form-action 'self'; base-uri 'none'; " +
++  "style-src " + styleHash(css) + ";";
++const encoded = /^application\/x-www-form-urlencoded(?:[ \t]*;[ \t]*charset=(?:utf-8|"utf-8"))?$/i;
++const multipart = /^multipart\/form-data[ \t]*;[ \t]*boundary=(?:([a-z0-9'+_.-]{1,70})|"([a-z0-9'()+_,./:=? -]{0,69}[a-z0-9'()+_,./:=?-])")$/i;
++const disposition = /^content-disposition:[ \t]*form-data[ \t]*;[ \t]*name=(?:"([a-z-]+)"|([a-z-]+))$/i;
++const plain = /^content-type:[ \t]*text\/plain(?:[ \t]*;[ \t]*charset=(?:utf-8|"utf-8"))?$/i;
++
++function page(res: ServerResponse, recorded: boolean) {
++  const title = recorded ? "Unsubscribed" : "Unsubscribe from emails";
++  const message = recorded ? "Your request has been recorded." : "Stop receiving marketing emails from this sender.";
++  const form = recorded ? "" : `<form method="post" aria-labelledby="title">
++  <input type="hidden" name="List-Unsubscribe" value="One-Click">
++  <button type="submit" data-story='spec/engine/index.md, "Story: Review an action before release"' data-quint="unsubscribeAllowed">Unsubscribe</button>
++</form>`;
++  return res.writeHead(200, { "Content-Type":"text/html; charset=utf-8" }).end(`<!doctype html>
++<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
++<title>${title}</title><style>${css}</style></head>
++<body><main class="card"><h1 id="title">${title}</h1><p>${message}</p>${form}</main></body></html>`);
++}
++
++function oneClick(body: string, boundary: string | undefined) {
++  if (!boundary) return body === "List-Unsubscribe=One-Click";
++  const lines = body.split("\r\n");
++  if (lines.at(-1) === "") lines.pop();
++  if (lines.length === 6 && plain.test(lines[1])) lines.splice(1, 1);
++  else if (lines.length === 6 && plain.test(lines[2])) lines.splice(2, 1);
++  if (lines.length !== 5) return false;
++  const field = disposition.exec(lines[1]);
++  return lines[0] === "--" + boundary && (field?.[1] ?? field?.[2]) === "List-Unsubscribe" &&
++    lines[2] === "" && lines[3] === "One-Click" && lines[4] === "--" + boundary + "--";
++}
++
++async function readForm(req: IncomingMessage, length: number, boundary: string | undefined) {
++  const bytes = Buffer.alloc(length);
++  let offset = 0;
++  const chunks: AsyncIterable<unknown> = req;
++  for await (const part of chunks) {
++    if (!Buffer.isBuffer(part) || offset + part.length > length) return false;
++    offset += part.copy(bytes, offset);
++  }
++  return req.complete && offset === length && oneClick(bytes.toString("latin1"), boundary);
++}
++
++function allowedOrigin(req: IncomingMessage, firstParty: string, loopback: boolean) {
++  const { origin, host, referer } = req.headers;
++  const site = req.headers["sec-fetch-site"];
++  if (site !== undefined && site !== "same-origin") return false;
++  const port = String(req.socket.localPort);
++  const local = loopback && (host === "127.0.0.1:" + port || host === "localhost:" + port);
++  const expected = local && origin !== firstParty ? "http://" + host : firstParty;
++  if (referer !== undefined && URL.parse(referer)?.origin !== expected) return false;
++  if (origin === undefined && site === undefined && referer === undefined) return true;
++  if (origin === expected) return true;
++  return (origin === "null" || origin === undefined) && site === "same-origin" &&
++    req.headers["sec-fetch-mode"] === "navigate" && req.headers["sec-fetch-dest"] === "document" &&
++    (local || host === new URL(firstParty).host);
++}
++
++export async function unsubscribeHttp(workspace: Workspace, productId: string, req: IncomingMessage,
++  res: ServerResponse, proxied: boolean) {
++  if (proxied) res.setHeader("Referrer-Policy", "origin");
++  res.setHeader("Content-Security-Policy", policy);
++  res.setHeader("X-Frame-Options", "DENY");
++  res.setHeader("X-Robots-Tag", "noindex, nofollow, noarchive");
++  const token = /^\/gtm\/unsubscribe\/([A-Za-z0-9_-]{43})$/.exec(req.url ?? "")?.[1];
++  if (!token || req.method !== "GET" && req.method !== "POST") return res.writeHead(404).end();
++  const headers = req.headers;
++  if ("trailer" in headers || "content-encoding" in headers || "upgrade" in headers) return res.writeHead(400).end();
++  const size = headers["content-length"];
++  if (req.method === "GET") {
++    if (size !== undefined && size !== "0") return res.writeHead(400).end();
++    const state = unsubscribe(workspace, productId, token, false);
++    return state ? page(res, state.recorded) : res.writeHead(404).end();
++  }
++  if (size === undefined) return res.writeHead(411).end();
++  if (!/^[1-9]\d*$/.test(size)) return res.writeHead(400).end();
++  const length = Number(size);
++  if (length > 4096) return res.writeHead(413).end();
++  const type = headers["content-type"] ?? "";
++  const parts = multipart.exec(type);
++  const boundary = parts?.[1] ?? parts?.[2];
++  if (!boundary && !encoded.test(type)) return res.writeHead(415).end();
++  const valid = await readForm(req, length, boundary).catch(() => false);
++  if (req.socket.destroyed || res.destroyed) return;
++  if (!valid) return res.writeHead(400).end();
++  const origin = unsubscribe(workspace, productId, token, false)?.origin;
++  if (!origin) return res.writeHead(404).end();
++  if (!allowedOrigin(req, origin, workspace.simulated && !proxied)) return res.writeHead(403).end();
++  return unsubscribe(workspace, productId, token, true) ? page(res, true) : res.writeHead(404).end();
++}
+diff --git a/packages/engine/src/unsubscribe.ts b/packages/engine/src/unsubscribe.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..386c848874979b79eda2ade7a7a3f122579c9d75
+--- /dev/null
++++ b/packages/engine/src/unsubscribe.ts
+@@ -0,0 +1,122 @@
++// spec/engine/index.md, "Story: Review an action before release"
++// spec/engine/index.md, "Honor one-click unsubscribe on a reviewed email"
++import { createHmac, randomBytes } from "node:crypto";
++import { Schema as S } from "effect";
++import { listMailAllowed, listRelease, unsubscribeAllowed } from "../gen/engine.ts";
++import { active, identity } from "./authority.ts";
++import { block, counted, isSuppressed, sourceUrl } from "./contacts.ts";
++import type { Workspace } from "./engine.ts";
++import { fingerprint, parse, requireThat } from "./ledger.ts";
++import { id, label, type Action, type Contact, type Tables } from "./records.ts";
++
++const enrollment = S.Struct({
++  accountId: id, campaign: id, reviewer: label, evidence: label,
++  endpointTested: S.Literal(true), dkimHeaders: S.Literal(true),
++});
++
++type Account = ReturnType<Tables["accounts"]["get"]>;
++type Packet = Action["packet"];
++const listKey = (accountId: string, campaign: string) => fingerprint([accountId, campaign]);
++const path = "/gtm/unsubscribe/";
++const listUrl = /(?:https?:\/\/[^/\s<>]+)?\/gtm\/unsubscribe\/[a-zA-Z0-9_-]{43}/g;
++
++export function requireListCopy(packet: Packet) {
++  const links = [packet.subject, packet.body].join("\n").match(listUrl);
++  requireThat(packet.unsubscribe ? links?.length === 1 && links[0] === packet.unsubscribe : !links,
++    "Keep the recipient's unsubscribe link only in its reviewed email");
++}
++
++export function redactListCopy(value: string, link?: string) {
++  const masked = value.replaceAll(listUrl, "[link withheld]");
++  return link ? masked.replaceAll(link.slice(-43), "[withheld]") : masked;
++}
++
++export function registerList(tables: Tables, productId: string, value: unknown, at: number) {
++  const input = parse(enrollment, value);
++  const { accountId, campaign } = input;
++  const account = tables.accounts.get(accountId);
++  const site = sourceUrl(tables.products.get(productId).brief.url);
++  requireThat(active(tables, productId) && account.productId === productId && account.channel === "email" &&
++    !account.suspended && !account.takeover && !account.linkFree && account.postalAddress,
++  "Choose an active email account with a postal address that permits links");
++  requireThat(site.protocol === "https:" && !site.port && site.hostname.includes(".") &&
++    site.origin.length <= 240, "Use the product's first-party HTTPS origin on the standard port");
++  const mode = tables.mode.get("clock").simulated;
++  const proof = fingerprint([input, productId, mode, site.origin, identity(account)]);
++  const key = listKey(accountId, campaign);
++  const before = tables.mailLists.find(key);
++  const current = before?.proof === proof ? before : tables.mailLists.put(key, {
++    origin: site.origin, sender: identity(account), proof, secret: randomBytes(32).toString("base64url"), at,
++  }, at, "operator attested to list headers and unsubscribe endpoint");
++  return { accountId, campaign, origin: current.origin, proof, registeredAt: current.at, simulated: mode };
++}
++
++export function campaignUnsubscribe(tables: Tables, productId: string, account: Account, campaign: string,
++  actionId: string, target: string, contact: Contact, at: number) {
++  const list = tables.mailLists.find(listKey(account.id, campaign));
++  if (!list) return;
++  const reviewed = tables.permissions.find(contact.id);
++  const scoped = contact.basis === "consent" && !!contact.permission && contact.profiles.email === target &&
++    contact.scope?.channel === "email" && contact.scope.campaign === campaign &&
++    (contact.scope.expiresAt === undefined || contact.scope.expiresAt > at);
++  const origin = sourceUrl(tables.products.get(productId).brief.url).origin;
++  requireThat(listMailAllowed(scoped, reviewed?.contactId === contact.id && !contact.minor && !contact.banned &&
++    !isSuppressed(tables, contact.profiles), !account.linkFree, account.productId === productId &&
++    identity(account) === list.sender, origin === list.origin, account.channel === "email"),
++  "Check the current list, sender, first-party site and reviewed email opt-in");
++  const binding = [productId, tables.mode.get("clock").simulated, list.proof, account.id, campaign, actionId, contact.id, target];
++  const token = createHmac("sha256", Buffer.from(list.secret, "base64url")).update(JSON.stringify(binding)).digest("base64url");
++  return origin + path + token;
++}
++
++export function requireList(tables: Tables, packet: Packet, at: number, direct: boolean) {
++  requireListCopy(packet);
++  const { accountId, campaign, contactId, unsubscribe } = packet;
++  const registered = packet.kind === "message" && packet.channel === "email" && !!tables.mailLists.find(listKey(accountId, campaign));
++  if (!registered && !unsubscribe) return;
++  const expected = registered && contactId && campaignUnsubscribe(tables, packet.productId, tables.accounts.get(accountId),
++    campaign, packet.id, packet.target, tables.contacts.get(contactId), at);
++  const exact = !!expected && unsubscribe === expected && packet.body.split(/\r?\n/u).at(-4) === "Unsubscribe: " + expected;
++  requireThat(listRelease(registered, !!unsubscribe, exact, direct),
++    "Use a new campaign preview for this mailing list and release one reviewed message with mail-send");
++}
++
++export function indexUnsubscribe(tables: Tables, packet: Packet, at: number) {
++  if (!packet.unsubscribe) return;
++  const token = packet.unsubscribe.split("/").at(-1);
++  requireThat(token && !tables.unsubscribeTokens.find(fingerprint(token)), "Unsubscribe binding already claimed");
++  tables.unsubscribeTokens.put(fingerprint(token), { actionId: packet.id }, at, "bound one submitted message");
++}
++
++export function forgetUnsubscribe(tables: Tables, packet: Packet, at: number) {
++  if (!packet.unsubscribe) return;
++  const key = fingerprint(packet.unsubscribe.split("/").at(-1));
++  if (tables.unsubscribeTokens.find(key)) tables.unsubscribeTokens.erase(key, at);
++}
++
++export function unsubscribe(workspace: Workspace, productId: string, token: string, commit: boolean) {
++  return workspace.store.transaction(() => {
++    const tables = workspace.tables(productId);
++    const entry = tables.unsubscribeTokens.find(fingerprint(token));
++    if (!entry) return;
++    const { actionId } = entry;
++    const action = tables.actions.find(actionId);
++    const receipt = tables.mail.find(actionId);
++    if (!action || action.erased || !receipt || !action.packet.unsubscribe || !action.packet.contactId) return;
++    const { packet } = action;
++    const origin = new URL(action.packet.unsubscribe).origin;
++    const bound = packet.productId === productId && packet.id === actionId && packet.unsubscribe === origin + path + token &&
++      packet.kind === "message" && packet.channel === "email" && action.fingerprint === fingerprint(packet) &&
++      receipt.fingerprint === action.fingerprint && receipt.actionId === actionId;
++    const submitted = counted(action) && action.providerSubmittedAt === receipt.created && !receipt.draftId;
++    if (!bound || !submitted) return;
++    const recorded = !!tables.optouts.find(actionId);
++    if (unsubscribeAllowed(commit, bound, submitted, recorded)) {
++      const at = workspace.now();
++      block(tables, { email: packet.target }, at, "opt-out");
++      tables.optouts.put(actionId, { actionId, at }, at, "recipient requested unsubscribe");
++      workspace.purge(at);
++    }
++    return { origin, recorded: recorded || commit };
++  });
++}
+diff --git a/packages/engine/test/campaign.test.ts b/packages/engine/test/campaign.test.ts
+index b0bde0865290e752272c5a7b9b2ace06e3a65a57..6f799aa524369771b1bc465dfa94a25a74d01ba7 100644
+--- a/packages/engine/test/campaign.test.ts
++++ b/packages/engine/test/campaign.test.ts
+@@ -1,9 +1,18 @@
+ // spec/engine/index.md, "Story: Prepare campaign drafts"
++import { execFile } from "node:child_process";
++import { randomUUID } from "node:crypto";
+ import { mkdtempSync, rmSync } from "node:fs";
++import { fileURLToPath } from "node:url";
++import { promisify } from "node:util";
+ import { tmpdir } from "node:os";
+ import { join } from "node:path";
+ import { Schema as S } from "effect";
+-import { expect, test } from "vitest";
++import { expect, onTestFinished, test, vi } from "vitest";
++import { chromium } from "playwright";
++import { startCollector } from "../src/analytics.ts";
++import { agenda } from "../src/agenda.ts";
++import { draftMail, pollMail, verifyMail } from "../src/correspondence.ts";
++import { sendMail, startMailEmulator } from "../src/mail.ts";
+ import { session } from "../src/assistant-tools.ts";
+ import { deliver } from "../src/delivery.ts";
+ import { Workspace } from "../src/engine.ts";
+@@ -482,3 +491,261 @@ test("refreshing an unchanged publication preserves dated citations but losing t
+     await expect(deliver(w,brief.id,{id,fingerprint,intent:"rehearse"})).rejects.toThrow("Campaign evidence changed");
+   } finally { w.close(); }
+ });
++
++// spec/engine/index.md, "Story: Review an action before release"
++// spec/engine/index.md, "Honor one-click unsubscribe on a reviewed email"
++async function reviewedList() {
++  const dir = mkdtempSync(join(tmpdir(), "autogtm-list-"));
++  const db = join(dir, "private.sqlite");
++  const workspace = new Workspace(db);
++  const service = await startMailEmulator(account.sender);
++  onTestFinished(async () => {
++    await service.close();
++    workspace.close();
++    rmSync(dir, { recursive: true, force: true });
++  });
++  const { run, contact, complete } = setup(workspace);
++  complete();
++  const reviewer = "Studio owner";
++  const registration = { accountId: account.id, campaign: request.id, endpointTested: true, dkimHeaders: true,
++    reviewer, evidence: "Inspected a test message and the public endpoint." };
++  run("account", account);
++  expect(() => run("mail-list", registration)).toThrow("permits links");
++  run("account", { ...account, linkFree: false, warmupDay: 3 });
++  contact("ana", { profiles: { email: "ana@west.example", instagram: "@westvenue" } });
++  contact("bea");
++  const consent = { id: "ana", basis: "consent", permission: "Requested a trial outline by email",
++    adultConfirmed: true, source: prospect.sources[0], scope: { campaign: request.id, channel: "email" } };
++  const { preview } = S.decodeUnknownSync(S.Struct({ preview: S.String }))(run("contact-review", consent));
++  run("contact-review", { ...consent, preview, reviewer });
++  await verifyMail(workspace, brief.id, { id: account.id, allowlist: ["ana@west.example"] }, service);
++  const old = decode(run("campaign-preview", request));
++  expect(() => run("mail-list", { ...registration, endpointTested: false })).toThrow();
++  const receipt = run("mail-list", registration);
++  const before = workspace.store.verify();
++  expect(run("mail-list", registration)).toEqual(receipt);
++  expect(() => run("campaign-draft", { ...request, preview: old.preview })).toThrow("changed");
++  const check = decode(run("campaign-preview", request));
++  expect(check.eligible.map(row => row.contactId)).toEqual(["ana"]);
++  expect(check.held.map(row => row.contactId)).toEqual(["bea"]);
++  expect(check.preview).not.toBe(old.preview);
++  expect(workspace.store.verify()).toEqual(before);
++  const id = check.eligible[0].packet.id;
++  run("campaign-draft", { ...request, preview: check.preview });
++  const tables = workspace.tables(brief.id);
++  const { packet, fingerprint } = tables.actions.get(id);
++  const { unsubscribe } = packet;
++  if (!unsubscribe) throw new Error("Expected a reviewed unsubscribe URL");
++  expect(unsubscribe).toMatch(/^https:\/\/field\.example\/gtm\/unsubscribe\/[a-zA-Z0-9_-]{43}$/u);
++  expect(packet.body.split("\n").slice(-4)).toEqual([
++    "Unsubscribe: " + unsubscribe, brief.name, account.postalAddress, "Reply STOP to opt out.",
++  ]);
++  expect(JSON.stringify([receipt, run("audit")])).not.toContain(unsubscribe);
++  const approval = { id, fingerprint, reviewer };
++  const release = { ...approval, intent: "rehearse", expectedOperational: true, consent: preview };
++  const send = () => sendMail(workspace, brief.id, release, service);
++  const url = new URL(unsubscribe);
++  const collector = await startCollector(workspace, brief.id, {});
++  onTestFinished(() => collector.close());
++  const endpoint = collector.origin + url.pathname;
++  return { tables, workspace, db, run, service, approval, registration, send, id, url, endpoint, dir };
++}
++
++const optout = "List-Unsubscribe=One-Click";
++const postForm = (body = optout, extra: Record<string, string> = {}): RequestInit =>
++  ({ method: "POST", headers: { "content-type": "application/x-www-form-urlencoded", ...extra }, body, redirect: "error" });
++
++// spec/engine/index.md, "Story: Review an action before release"
++// spec/engine/index.md, "Story: Attribute replies and honor opt-outs"
++// spec/engine/index.md, "Honor one-click unsubscribe on a reviewed email"
++test("sends one exact pair, accepts an untracked opt-out while paused and suppresses aliases across the ledger", { timeout: 60000 }, async () => {
++  const { run, workspace, service, tables, approval, send, id, url, endpoint, db, dir } = await reviewedList();
++  const registration = fileURLToPath(new URL("../../../examples/launch/mail-list.json", import.meta.url));
++  const register = (workspacePath: string, argument: string, ...flags: string[]) => promisify(execFile)(process.execPath,
++    [fileURLToPath(new URL("../src/main.ts", import.meta.url)), "--db", workspacePath, "mail-list", brief.id, argument, ...flags]);
++  const beforeRegistration = workspace.store.verify();
++  const privateFile = join(dir, "copy.json");
++  await expect(register(db, "{}")).rejects.toThrow(/private.json/u);
++  await expect(register(db, "@" + registration, "--out", privateFile)).rejects.toThrow(/private.json/u);
++  await expect(register(privateFile, "@" + registration)).rejects.toThrow(/existing workspace/u);
++  expect(workspace.store.verify()).toEqual(beforeRegistration);
++  const other = setup(workspace, ["email"], "other");
++  const sibling = await startCollector(workspace, "other", {});
++  onTestFinished(() => sibling.close());
++  expect((await fetch(endpoint, postForm())).status).toBe(404);
++  run("approve", approval);
++  await expect(deliver(workspace, brief.id, { id, fingerprint: approval.fingerprint, intent: "rehearse" })).rejects.toThrow(/mail-send/u);
++  await expect(draftMail(workspace, brief.id, { id, fingerprint: approval.fingerprint, destination: "rehearse",
++    path: join(dir, "withheld.eml") }, service)).rejects.toThrow(/mail-send/u);
++  expect(service.messages).toHaveLength(0);
++  expect(tables.actions.get(id).state.phase).toBe("Approved");
++  expect(await send()).toMatchObject({ id, state: "Confirmed", sent: false, simulated: true });
++  expect(JSON.stringify(run("status"))).not.toContain(url.pathname);
++  const [sent] = service.messages;
++  expect(sent.payload.headers.filter(field => field.name.startsWith("List-"))).toEqual([
++    { name: "List-Unsubscribe", value: "<" + url.href + ">" }, { name: "List-Unsubscribe-Post", value: optout },
++  ]);
++  expect(Buffer.from(sent.payload.body?.data ?? "", "base64url").toString()).toContain("Unsubscribe: " + url.href);
++  await pollMail(workspace, brief.id, { id }, service);
++  const rotated = await register(db, "@" + registration);
++  expect(JSON.parse(rotated.stdout)).toMatchObject({ accountId: account.id, campaign: request.id, simulated: true });
++  expect(rotated.stdout).not.toMatch(/secret|unsubscribe\/|@west/u);
++  run("pause", { reason: "Pause outreach" });
++  const before = workspace.store.verify();
++  const form = await fetch(endpoint);
++  expect(form.status).toBe(200);
++  expect(await form.text()).not.toContain(url.pathname);
++  expect(form.headers.get("referrer-policy")).toBe("no-referrer");
++  expect(form.headers.get("cache-control")).toContain("no-store");
++  expect((await fetch(endpoint + "?track", postForm())).status).toBe(404);
++  expect((await fetch(sibling.origin + url.pathname, postForm())).status).toBe(404);
++  expect((await fetch(endpoint, postForm(optout, { origin: "https://another.example" }))).status).toBe(403);
++  expect((await fetch(endpoint, postForm(optout + "&" + optout))).status).toBe(400);
++  expect((await fetch(endpoint, postForm("x".repeat(4097)))).status).toBe(413);
++  expect((await fetch(endpoint, postForm(optout, { "content-type": "text/plain" }))).status).toBe(415);
++  const fields = new FormData();
++  fields.append("List-Unsubscribe", "One-Click");
++  fields.append("other", "data");
++  expect((await fetch(endpoint, { method: "POST", body: fields })).status).toBe(400);
++  expect(workspace.store.verify()).toEqual(before);
++  fields.delete("other");
++  const response = await fetch(endpoint, { method: "POST", body: fields, headers: { dnt: "1", "sec-gpc": "1" }, redirect: "error" });
++  expect(response.status).toBe(200);
++  expect(await response.text()).toContain("Unsubscribed");
++  const saved = workspace.store.verify();
++  expect((await fetch(endpoint, postForm())).status).toBe(200);
++  expect(workspace.store.verify()).toEqual(saved);
++  expect(tables.analyticsCounts.list()).toEqual([]);
++  expect(tables.replies.list()).toEqual([]);
++  expect(tables.optouts.list().map(row => row.actionId)).toEqual([id]);
++  expect(run("campaign-health", { campaign: request.id })).toMatchObject({ stoppedCount: 1 });
++  expect(run("contacts")).toEqual(expect.arrayContaining([
++    expect.objectContaining({ id: "ana", suppressed: true }), expect.objectContaining({ id: "bea", suppressed: false }),
++  ]));
++  const reopened = new Workspace(db);
++  try {
++    expect(reopened.tables(brief.id).optouts.list().map(row => row.actionId)).toEqual([id]);
++    expect(reopened.store.verify()).toEqual(saved);
++  } finally { reopened.close(); }
++  other.contact("other", { profiles: { instagram: "@westvenue" } });
++  expect(other.run("contacts")).toMatchObject([{ id: "other", suppressed: true }]);
++  expect(() => other.run("contact-review", { id: "other", basis: "consent", adultConfirmed: true,
++    permission: "Requested a follow-up", source: prospect.sources[0] })).toThrow("Suppressed or restricted contact");
++  run("resume", { reason: "Review the result" });
++  run("forget", { id: "ana" });
++  expect(tables.unsubscribeTokens.list()).toHaveLength(0);
++  expect(other.run("contacts")).toMatchObject([{ id: "other", suppressed: true }]);
++  expect((await fetch(endpoint, postForm())).status).toBe(404);
++  expect(JSON.stringify(run("status"))).not.toContain(url.pathname);
++});
++
++// spec/engine/index.md, "Story: Review an action before release"
++// spec/engine/index.md, "Honor one-click unsubscribe on a reviewed email"
++test("confirms only a deliberate button click on the offline form and the first-party service", { timeout: 60000 }, async () => {
++  const { run, approval, send, tables, endpoint } = await reviewedList();
++  run("approve", approval);
++  await send();
++  const browser = await chromium.launch();
++  try {
++    const page = await browser.newPage({ viewport: { width: 320, height: 740 } });
++    const url = new URL("../../../prototype/unsubscribe.html", import.meta.url);
++    for (const route of [url.href, endpoint]) {
++      await page.goto(route);
++      const button = page.getByRole("button", { name: "Unsubscribe", exact: true });
++      expect(await button.getAttribute("data-story")).toBe('spec/engine/index.md, "Story: Review an action before release"');
++      expect(await button.getAttribute("data-quint")).toBe("unsubscribeAllowed");
++      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
++      expect(tables.optouts.list()).toHaveLength(0);
++      await button.click();
++      await page.getByRole("heading", { name: "Unsubscribed", exact: true }).waitFor({ timeout: 5000 });
++      expect(tables.optouts.list()).toHaveLength(route === endpoint ? 1 : 0);
++    }
++    await page.goto(endpoint);
++    expect(await page.getByRole("heading", { name: "Unsubscribed", exact: true }).count()).toBe(1);
++    expect(await page.getByRole("button", { name: "Unsubscribe", exact: true }).count()).toBe(0);
++    expect(tables.optouts.list()).toHaveLength(1);
++  } finally { await browser.close(); }
++});
++
++// spec/engine/index.md, "Story: Review an action before release"
++// spec/engine/index.md, "Honor one-click unsubscribe on a reviewed email"
++test("changed registration holds the old action and a stripped pair cannot confirm a send", { timeout: 60000 }, async () => {
++  const old = await reviewedList();
++  old.run("approve", old.approval);
++  const pending = () => agenda(old.workspace, brief.id, { group: "publishing" }).items
++    .filter(item => item.channel === "email" && item.next.detail?.command === "action");
++  expect(pending()).toMatchObject([{ reason: "approved-review" }]);
++  old.run("mail-list", { ...old.registration, evidence: "Reviewed an updated signer" });
++  expect(pending()).toMatchObject([{ reason: "route-held", blocked: true }]);
++  expect(JSON.stringify(pending())).not.toContain(old.url.pathname);
++  await expect(old.send()).rejects.toThrow(/campaign preview/u);
++  expect(old.service.messages).toHaveLength(0);
++  const trial = await reviewedList();
++  trial.run("approve", trial.approval);
++  trial.service.fault = "stripped";
++  await expect(trial.send()).rejects.toThrow(/Do not resend/u);
++  expect(trial.tables.actions.get(trial.id).state.phase).toBe("Uncertain");
++  expect(trial.service.messages).toHaveLength(1);
++  await expect(trial.send()).rejects.toThrow();
++  expect(trial.service.messages).toHaveLength(1);
++  trial.run("mail-list", { ...trial.registration, evidence: "Rotated signer after the attempt" });
++  expect((await fetch(trial.endpoint, postForm())).status).toBe(200);
++  expect(trial.tables.optouts.list().map(row => row.actionId)).toEqual([trial.id]);
++  expect(trial.run("campaign-health", { campaign: request.id })).toMatchObject({ stoppedCount: 0 });
++});
++
++// spec/engine/index.md, "Story: Attribute replies and honor opt-outs"
++// spec/engine/index.md, "Honor one-click unsubscribe on a reviewed email"
++test("accepts a first-party confirmation through the trusted edge without including a token in the referrer", { timeout: 60000 }, async () => {
++  const { workspace, url, tables, run, approval, send } = await reviewedList();
++  const key = randomUUID();
++  vi.stubEnv("AUTOGTM_ANALYTICS_PROXY_KEY", key);
++  onTestFinished(() => { vi.unstubAllEnvs(); });
++  const proxy = await startCollector(workspace, brief.id, { trustedProxy: true });
++  onTestFinished(() => proxy.close());
++  run("approve", approval);
++  await send();
++  const target = proxy.origin + url.pathname;
++  const headers = { "x-autogtm-proxy-key": key, "x-autogtm-client-ip": "192.0.2.4" };
++  expect((await fetch(target, postForm())).status).toBe(403);
++  expect((await fetch(target, postForm(optout, { ...headers, origin: "https://other.example" }))).status).toBe(403);
++  const browser = await chromium.launch();
++  try {
++    const page = await browser.newPage({ serviceWorkers: "block" });
++    const methods: string[] = [];
++    const referring: string[] = [];
++    await page.route("**/*", async route => {
++      const request = route.request();
++      if (request.url() !== url.href) return route.abort();
++      methods.push(request.method());
++      if (request.method() === "POST") referring.push(request.headers().referer ?? "");
++      const response = await route.fetch({ url: target, headers: { ...request.headers(), ...headers }, maxRedirects: 0 });
++      return route.fulfill({ response });
++    });
++    await page.goto(url.href);
++    expect(tables.optouts.list()).toEqual([]);
++    await page.getByRole("button", { name: "Unsubscribe", exact: true }).click();
++    await page.getByRole("heading", { name: "Unsubscribed", exact: true }).waitFor({ timeout: 5000 });
++    expect(methods).toEqual(["GET", "POST"]);
++    expect(referring).toEqual([url.origin + "/"]);
++    expect(tables.optouts.list()).toHaveLength(1);
++    expect(tables.analyticsCounts.list()).toEqual([]);
++  } finally { await browser.close(); }
++});
++
++// spec/engine/index.md, "Story: Attribute replies and honor opt-outs"
++// spec/engine/index.md, "Honor one-click unsubscribe on a reviewed email"
++test("forgetting a recipient removes the binding and retains suppression even before an opt-out", async () => {
++  const { workspace, run, approval, send, endpoint, tables } = await reviewedList();
++  run("approve", approval);
++  await send();
++  expect(tables.optouts.list()).toHaveLength(0);
++  run("forget", { id: "ana" });
++  const after = workspace.store.verify();
++  expect((await fetch(endpoint, postForm())).status).toBe(404);
++  expect(workspace.store.verify()).toEqual(after);
++  const other = setup(workspace, ["email"], "other");
++  other.contact("ana");
++  other.contact("alias", { profiles: { instagram: "@westvenue" } });
++  expect(other.run("contacts")).toMatchObject([{ suppressed: true }, { suppressed: true }]);
++});
+diff --git a/packages/engine/test/handoff.test.ts b/packages/engine/test/handoff.test.ts
+index 84e23a5085e52780aad0089f3aa1244b9714506a..7133bd09d06e3d095a2c38f638d3de38fff6fe7b 100644
+--- a/packages/engine/test/handoff.test.ts
++++ b/packages/engine/test/handoff.test.ts
+@@ -189,11 +189,11 @@ test("the live reservation renders once as inert text and only an independent re
+   expect(run("action", { id:key.id })).toMatchObject({ state:{ phase:"Cancelled", attempts:1 } });
+ });
+ 
+-test("a later opt-out revokes a reserved email and clears private information before copying", { timeout:60000 }, async () => {
++async function reservedLetter(linkFree: boolean) {
+   const { workspace, run, reserve } = setup();
+   const address = "mira@market.example";
+   const footer = "100 Example Plaza, Brooklyn NY 11201";
+-  run("account", { ...account, id:"mail", channel:"email", sender:"studio@notes.example", postalAddress:footer,
++  run("account", { ...account, id:"mail", channel:"email", sender:"studio@notes.example", postalAddress:footer, linkFree,
+     mail:{ configured:true, enabled:true, allowlist:[address], verifiedAt:workspace.now() } });
+   const contact = { id:"mira", name:"Mira Demo", company:"Fictional Market", segment:"Venues", role:"buyer",
+     profiles:{ email:address }, sources:["https://market.example/team"], timeZone:"America/New_York", basis:"consent",
+@@ -204,6 +204,11 @@ test("a later opt-out revokes a reserved email and clears private information be
+   run("contact-review", { ...permission, preview, reviewer });
+   const key = await reserve({ id:"letter", accountId:"mail", channel:"email", kind:"message", source, campaign:"pilot",
+     subject:post.subject, contactId:contact.id, body:"A venue pilot\n" + footer + "\nReply STOP to opt out." });
++  return { workspace, run, key, address };
++}
++
++test("a later opt-out revokes a reserved email and clears private information before copying", { timeout:60000 }, async () => {
++  const { workspace, run, key, address } = await reservedLetter(true);
+   const { page, closed } = await previewHandoff(workspace, product, key);
+   try {
+     const { copy } = await controls(page);
+@@ -220,6 +225,31 @@ test("a later opt-out revokes a reserved email and clears private information be
+   expect(run("action", { id:key.id })).toMatchObject({ state:{ phase:"Reserved", attempts:1 } });
+ });
+ 
++// spec/engine/index.md, "Honor one-click unsubscribe on a reviewed email"
++test("registering the reserved campaign closes an older manual email without exposing its copy", { timeout:60000 }, async () => {
++  const { workspace, run, key, address } = await reservedLetter(false);
++  const { page, closed } = await previewHandoff(workspace, product, key);
++  try {
++    const { copy } = await controls(page);
++    expect(await page.locator("#target").textContent()).toBe(address);
++    const registration = { accountId:"mail", reviewer, endpointTested:true, dkimHeaders:true, evidence:"Verified endpoint and signer" };
++    run("mail-list", { ...registration, campaign:"unrelated" });
++    const other = await previewHandoff(workspace, product, key);
++    await other.page.close();
++    expect(await other.closed).toEqual({ id:key.id, opened:false });
++    run("mail-list", { ...registration, campaign:"pilot" });
++    const audit = run("audit");
++    await copy.click();
++    await page.getByRole("alert").waitFor();
++    expect(await page.locator("body").innerText()).not.toContain(address);
++    expect(await page.locator("main").textContent()).toBe("");
++    await expect(previewHandoff(workspace, product, key)).rejects.toThrow("list registration");
++    expect(run("audit")).toEqual(audit);
++  } finally { await page.close(); }
++  expect(await closed).toEqual({ id:key.id, opened:false });
++  expect(run("action", { id:key.id })).toMatchObject({ state:{ phase:"Reserved", attempts:1 } });
++});
++
+ test("changed publisher routes, help, account limits or product status revoke the same review", { timeout:60000 }, async () => {
+   const { workspace, run, reserve } = setup();
+   const key = await reserve(post);
+diff --git a/packages/engine/test/mail.test.ts b/packages/engine/test/mail.test.ts
+index edd47535eda30517045000755748b5aa453814e3..d080524c12d60267a6c02777d3de9ef05d258d5e 100644
+--- a/packages/engine/test/mail.test.ts
++++ b/packages/engine/test/mail.test.ts
+@@ -8,6 +8,7 @@ import { draftMail, mailReviews, pollMail, verifyMail } from "../src/corresponde
+ import { reserve } from "../src/dispatch.ts";
+ import { Workspace } from "../src/engine.ts";
+ import { fingerprint } from "../src/ledger.ts";
++import { submission } from "../src/mail-mime.ts";
+ import {
+   createGmailDraft, readGmailReplies, saveMailDraft, startMailEmulator, verifyGmailSender, type MailThread,
+ } from "../src/mail.ts";
+@@ -194,6 +195,89 @@ function incoming(thread: MailThread, id: string, value: string, extra: Record<s
+   };
+ }
+ 
++// spec/engine/index.md, "Honor one-click unsubscribe on a reviewed email"
++function reviewedListMessage() {
++  const { path, claim } = setup();
++  const action = claim();
++  const token = createHash("sha256").update(action.fingerprint).digest("base64url");
++  const unsubscribe = new URL("/gtm/unsubscribe/" + token, proposal.source).href;
++  const packet = { ...action.packet, unsubscribe, body: [
++    "Your requested outline.", "Unsubscribe: " + unsubscribe, "Walk", "100 Example Plaza", "Reply STOP to opt out.",
++  ].join("\n") };
++  const exact = { ...action, packet, fingerprint: fingerprint(packet) };
++  const { raw, messageId } = submission(exact);
++  const [head] = Buffer.from(raw, "base64url").toString().split("\r\n\r\n");
++  const headers = head.split("\r\n").map(line => {
++    const colon = line.indexOf(": ");
++    return { name: line.slice(0, colon), value: line.slice(colon + 2) };
++  });
++  const thread = { actionId: packet.id, fingerprint: exact.fingerprint, sender, target, subject, messageId, threadId: "threadOne" };
++  return { path, token, exact, headers, thread };
++}
++
++// spec/engine/index.md, "Honor one-click unsubscribe on a reviewed email"
++test("emits one exact header pair only on submission and refuses changed links or unsent copies", () => {
++  const { path, exact, headers } = reviewedListMessage();
++  const { unsubscribe } = exact.packet;
++  const list = headers.filter(header => /^list-/iu.test(header.name));
++  expect(list.map(row => row.name)).toEqual(["List-Unsubscribe", "List-Unsubscribe-Post"]);
++  expect(list[0].value === "<" + unsubscribe + ">").toBe(true);
++  expect(list[1].value).toBe("List-Unsubscribe=One-Click");
++  expect(headers.some(row => row.name === "X-Unsent")).toBe(false);
++  expect(() => saveMailDraft(exact, path)).toThrow("mail-send");
++  const unbound = { ...exact.packet, unsubscribe: undefined };
++  for (const packet of [unbound, { ...unbound, body, subject: unsubscribe },
++    { ...exact.packet, body: exact.packet.body + "\nhttps://other.example" + new URL(unsubscribe).pathname }]) {
++    const copied = { ...exact, packet, fingerprint: fingerprint(packet) };
++    expect(() => submission(copied)).toThrow();
++    expect(() => saveMailDraft(copied, path)).toThrow();
++  }
++  for (const extra of ["?altered", "#changed", "\r\nBcc: other@market.example", "/"]) {
++    const changed = unsubscribe + extra;
++    const packet = { ...exact.packet, unsubscribe: changed, body: exact.packet.body.replace(unsubscribe, changed) };
++    expect(() => submission({ ...exact, packet, fingerprint: fingerprint(packet) })).toThrow();
++  }
++  for (const text of [body, unsubscribe + "\n" + exact.packet.body, exact.packet.body + "\nExtra"]) {
++    const packet = { ...exact.packet, body: text };
++    expect(() => submission({ ...exact, packet, fingerprint: fingerprint(packet) })).toThrow();
++  }
++});
++
++// spec/engine/index.md, "Honor one-click unsubscribe on a reviewed email"
++// spec/engine/index.md, "Story: Attribute replies and honor opt-outs"
++test("accepts list headers only on the exact one-click Sent anchor and keeps inbound copies out of attribution", async () => {
++  const { exact, thread, headers, token } = reviewedListMessage();
++  const confirmed = { ...exact, receipt: "proof", state: { phase: "Confirmed" as const, attempts: 1 } };
++  const service = await emulator();
++  const sent: Message = { id: confirmed.receipt, threadId: thread.threadId, labelIds: ["SENT"],
++    payload: { mimeType: "text/plain", headers } };
++  service.messages.push(sent);
++  const read = () => readGmailReplies(confirmed, thread, service);
++  expect(await read()).toEqual({ replies: [], review: [] });
++  const regular = headers.filter(row => !/^list-/iu.test(row.name));
++  const [link, post] = headers.filter(row => /^list-/iu.test(row.name));
++  for (const changed of [
++    [], [link], [post], [link, post, { ...link, name: link.name.toLowerCase() }], [link, post, post],
++    [link, { ...post, value: "List-Unsubscribe=Other" }], [{ ...link, value: link.value.replace(token, "other") }, post],
++    [link, post, { name: "List-Id", value: "other" }], [link, post, { name: "Cc", value: "other@market.example" }],
++  ]) {
++    sent.payload.headers = [...regular, ...changed];
++    await expect(read()).rejects.toThrow();
++  }
++  sent.payload.headers = [...regular, post, { ...link, name: link.name.toLowerCase() }];
++  sent.id = "unrelated";
++  await expect(read()).rejects.toThrow();
++  sent.id = confirmed.receipt;
++  const nested = incoming(thread, "nested", "Yes");
++  nested.payload.parts = [{ mimeType: "message/rfc822", parts: [{ mimeType: "text/plain", headers: [link, post] }] }];
++  service.messages.push(incoming(thread, "direct", "Yes\n\n> Unsubscribe: " + exact.packet.unsubscribe), nested,
++    incoming(thread, "copied", "Yes", { [link.name]: link.value, [post.name]: post.value }));
++  const result = await read();
++  expect(result.replies.map(row => row.body)).toEqual(["Yes\n\n> Unsubscribe: [link withheld]"]);
++  expect(result.review).toEqual(["nested"]);
++  expect(JSON.stringify(result).includes(token)).toBe(false);
++});
++
+ async function inbox(owner = sender, recipient = target) {
+   const fixture = setup(subject, owner, recipient);
+   const { workspace, path, run, tables } = fixture;
+@@ -219,6 +303,33 @@ async function inbox(owner = sender, recipient = target) {
+   return { ...fixture, confirmed, service, sent, thread, record, poll };
+ }
+ 
++// spec/engine/index.md, "Honor one-click unsubscribe on a reviewed email"
++// spec/engine/index.md, "Story: Attribute replies and honor opt-outs"
++test("withholds a copied link on a separate thread without turning a quoted footer into a stop", async () => {
++  const { exact, token } = reviewedListMessage();
++  const { service, thread, record, tables, run } = await inbox();
++  const footer = "\n\nUnsubscribe: " + exact.packet.unsubscribe;
++  service.messages.push(incoming(thread, "forwarded", "Yes, let's meet." + footer, {
++    Subject: "Re: " + subject + " " + exact.packet.unsubscribe,
++  }));
++  const result = await record();
++  expect(result.replies).toMatchObject([{ body: "Yes, let's meet.\n\nUnsubscribe: [link withheld]" }]);
++  expect(JSON.stringify(result)).not.toContain(token);
++  expect(tables.replies.list()).toMatchObject([{ type: "positive", human: true }]);
++  expect(tables.suppressed.list()).toHaveLength(0);
++  const before = tables.actions.list();
++  for (const change of [{ body: body + footer }, { subject: exact.packet.unsubscribe }]) {
++    expect(() => run("draft", { ...proposal, ...change, id: "copy", campaign: "other" })).toThrow("unsubscribe link");
++    expect(() => run("draft", { ...proposal, ...change, id: "answer", kind: "reply", parent: proposal.id }))
++      .toThrow("unsubscribe link");
++  }
++  expect(tables.actions.list()).toEqual(before);
++  service.messages.push(incoming(thread, "stop", "Please unsubscribe me." + footer));
++  expect(JSON.stringify(await record())).not.toContain(token);
++  expect(tables.replies.list().at(-1)).toMatchObject({ type: "stop" });
++  expect(tables.suppressed.list()).toHaveLength(2);
++});
++
+ // spec/engine/index.md, "Story: Attribute replies and honor opt-outs"
+ // spec/engine/index.md, "Story: Review an action before release"
+ test("reads a direct reply once, skips attachments and quoted copy, and binds the next draft to the reviewed conversation", async () => {
+diff --git a/prototype/coverage.html b/prototype/coverage.html
+index 8114f450ffee1dc5bf76cc9b5f11d13473f323b2..d07538a0eaa378a4d2b90bcb018c3cda8a37e9be 100644
+--- a/prototype/coverage.html
++++ b/prototype/coverage.html
+@@ -284,7 +284,7 @@ td { vertical-align: top } td code { display: block; margin-top: .2rem }
+     <div class="stats">
+       <section class="panel stat" aria-label="Deliverables"><h2><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7l9-4 9 4-9 4z M3 12l9 4 9-4 M3 17l9 4 9-4"/></svg>Deliverables</h2><strong>204</strong></section><section class="panel stat warn" aria-label="Tasks" title="No numeric goal: field-notes"><h2><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2 6l2 2 4-5 M11 6h10 M2 16l2 2 4-5 M11 16h10"/></svg>Tasks</h2><strong>101</strong></section>
+       <section class="panel stat" aria-label="Channels" title="Channels assigned"><h2><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 3 5 21 M19 3l-4 18 M4 9h18 M2 15h18"/></svg>Channels</h2><strong>18 / 45</strong><svg class="bar" aria-hidden="true" width="100%" height="6"><rect width="40%" height="6" rx="3" fill="currentColor"/></svg></section>
+-      <section class="panel stat" aria-label="Exchanges"><h2><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h15l-4-4 M20 16H5l4 4"/></svg>Exchanges</h2><strong>250</strong></section><section class="panel stat" aria-label="Workspaces"><h2><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18z M3 12h18 M12 3q4 4.5 0 18 M12 3q-4 4.5 0 18"/></svg>Workspaces</h2><strong>49</strong></section><section class="panel stat" aria-label="Handoffs"><h2><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M7 17 17 7 M8 7h9v9"/></svg>Handoffs</h2><strong>35</strong></section>
++      <section class="panel stat" aria-label="Exchanges"><h2><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h15l-4-4 M20 16H5l4 4"/></svg>Exchanges</h2><strong>251</strong></section><section class="panel stat" aria-label="Workspaces"><h2><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18z M3 12h18 M12 3q4 4.5 0 18 M12 3q-4 4.5 0 18"/></svg>Workspaces</h2><strong>49</strong></section><section class="panel stat" aria-label="Handoffs"><h2><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M7 17 17 7 M8 7h9v9"/></svg>Handoffs</h2><strong>35</strong></section>
+       <section class="panel stat" aria-label="Views" title="Signed-in fixture layouts"><h2><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 4h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z M10 9l5 3-5 3z"/></svg>Views</h2><strong>32</strong></section>
+       <section class="panel stat" aria-label="References" title="5 with page elements"><h2><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M10.5 17a6.5 6.5 0 1 0 0-13 6.5 6.5 0 0 0 0 13z M15.5 15.5 21 21"/></svg>References</h2><strong>9</strong></section>
+     </div>
+@@ -336,18 +336,18 @@ td { vertical-align: top } td code { display: block; margin-top: .2rem }
+       <summary data-story="spec/engine/index.md, &quot;Story: Rehearse the plan offline&quot;"><b>Instagram</b><span>Storyboard an Instagram Reel and carousel</span><span class="row"><span class="n on warn" role="img" aria-label="Held" title="Hold for missing usage rights or a misleading before-and-after. No follower scraping, automated DMs or engagement exchanges."><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M8 5v14 M16 5v14"/></svg></span><span class="pill">Grace + local API</span></span></summary>
+       <div class="body"><div class="row"><span class="pill ok"><i class="dot"></i>field-notes</span></div>
+       <div class="row"><span class="pill">Publish post</span><span class="pill">Share Reel</span><span class="pill">Post comment</span><span class="pill">Send message</span><span class="pill">Send reply</span><span class="pill">Like</span><span class="pill">Save</span></div>
+-      <dl><dt>Outputs</dt><dd><div class="row"><span class="pill">reel-storyboard</span><span class="pill">carousel-copy</span></div></dd><dt>Measures</dt><dd><div class="row"><span class="pill" title="Use the platform&#39;s observed save count per asset and period. Separate paid from organic.">saves</span><span class="pill" title="Use observed shares per asset and period. Exclude brand reposts and known artificial engagement.">shares</span><span class="pill" title="Count distinct new users reaching the predefined first-value event within the attribution window, credited once by the agreed rule. Report unattributed activations separately.">referred-activations</span></div></dd><dt>Route</dt><dd><div class="row" title="Publish reviewed images and Reels. Verify public media and ownership before release."><span class="pill" title="Exact approval and an authorized provider account">reviewed provider post</span></div>
+-        <code>deliver · social-metrics · community-pull · community-release · review-handoff</code></dd><dt>API</dt><dd><div class="row"><span class="pill">social + community</span><span class="n on" role="img" aria-label="32 exchanges" title="32 exchanges"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h15l-4-4 M20 16H5l4 4"/></svg>32</span></div></dd><dt>Local</dt><dd><a href="/instagram/feed" data-story="spec/engine/index.md, &quot;Story: Rehearse the plan offline&quot;"><code>/instagram/feed</code></a></dd><dt>Handoff</dt><dd><code>https://www.instagram.com/</code></dd><dt>Reference</dt><dd><div class="row" title="Public sign-in page."><span class="pill ok">HTTP 200</span><code>https://www.instagram.com</code></div></dd></dl></div></details><details class="workspace" data-groups="assigned browser  ">
++      <dl><dt>Outputs</dt><dd><div class="row"><span class="pill">reel-storyboard</span><span class="pill">carousel-copy</span></div></dd><dt>Measures</dt><dd><div class="row"><span class="pill" title="Use the platform&#39;s observed save count per asset and period. Separate paid from organic.">saves</span><span class="pill" title="Use observed shares per asset and period. Exclude brand reposts and known artificial engagement.">shares</span><span class="pill" title="Count distinct new users reaching the predefined first-value event within the attribution window, credited once by the agreed rule. Report unattributed activations separately.">referred-activations</span></div></dd><dt>Route</dt><dd><div class="row" title="Publish reviewed images and Reels. Verify public media and ownership before release. Only the owner can continue a processed Reel before its first publish attempt."><span class="pill" title="Exact approval and an authorized provider account">reviewed provider post</span></div>
++        <code>deliver · social-metrics · community-pull · community-release · continue-reel · review-handoff · inbox-import</code></dd><dt>API</dt><dd><div class="row"><span class="pill">social + community</span><span class="n on" role="img" aria-label="32 exchanges" title="32 exchanges"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h15l-4-4 M20 16H5l4 4"/></svg>32</span></div></dd><dt>Local</dt><dd><a href="/instagram/feed" data-story="spec/engine/index.md, &quot;Story: Rehearse the plan offline&quot;"><code>/instagram/feed</code></a></dd><dt>Handoff</dt><dd><code>https://www.instagram.com/</code></dd><dt>Reference</dt><dd><div class="row" title="Public sign-in page."><span class="pill ok">HTTP 200</span><code>https://www.instagram.com</code></div></dd></dl></div></details><details class="workspace" data-groups="assigned browser  ">
+       <summary data-story="spec/engine/index.md, &quot;Story: Rehearse the plan offline&quot;"><b>Discord</b><span>Plan an invited Discord office hour</span><span class="row"><span class="n on warn" role="img" aria-label="Held" title="No personal account bots, member exports, private log collection, unsolicited invites or mass direct messages."><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M8 5v14 M16 5v14"/></svg></span><span class="pill warn">Browser</span></span></summary>
+       <div class="body"><div class="row"><span class="pill ok"><i class="dot"></i>alpha-phone / contributors</span></div>
+       <div class="row"><span class="pill">Send message</span><span class="pill">Send reply</span></div>
+       <dl><dt>Outputs</dt><dd><div class="row"><span class="pill">moderator-brief</span><span class="pill">session-agenda</span></div></dd><dt>Measures</dt><dd><div class="row"><span class="pill" title="Divide distinct attendees by confirmed registrations for one event. Report walk-ins separately.">attendance-rate</span><span class="pill" title="Count distinct new users reaching the predefined first-value event within the attribution window, credited once by the agreed rule. Report unattributed activations separately.">referred-activations</span></div></dd><dt>Route</dt><dd><div class="row" title="Check server permissions. Use only an invited channel and respect moderator decisions."><span class="pill" title="Human completion where supported">operator interface</span></div>
+-        <code>plan · action · review-handoff</code></dd><dt>Local</dt><dd><a href="/discord/channels/studio/workshops" data-story="spec/engine/index.md, &quot;Story: Rehearse the plan offline&quot;"><code>/discord/channels/studio/workshops</code></a></dd><dt>Handoff</dt><dd><code>https://discord.com/channels/@me</code></dd><dt>Conversation</dt><dd><code title="Workspace fixture">/discord/web/discord/channels/launch/build-room
++        <code>plan · action · review-handoff · inbox-import</code></dd><dt>Local</dt><dd><a href="/discord/channels/studio/workshops" data-story="spec/engine/index.md, &quot;Story: Rehearse the plan offline&quot;"><code>/discord/channels/studio/workshops</code></a></dd><dt>Handoff</dt><dd><code>https://discord.com/channels/@me</code></dd><dt>Conversation</dt><dd><code title="Workspace fixture">/discord/web/discord/channels/launch/build-room
+ /discord/web/discord/members
+ /discord/web/discord/channels/@me</code></dd></dl></div></details></div>
+ </section>
+ <section id="http" class="panel"><div class="head"><h2><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h15l-4-4 M20 16H5l4 4"/></svg>API contracts</h2>
+-    <span class="row"><span class="n on" role="img" aria-label="206 client requests" title="206 client requests to provider fixtures"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M22 2 11 13 M22 2l-7 20-4-9-9-4z"/></svg>206</span><span class="n on" role="img" aria-label="11 fixture probes" title="11 fixture probes"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18z M12 7a5 5 0 1 0 0 10 5 5 0 0 0 0-10z M12 11a1 1 0 1 0 0 2 1 1 0 0 0 0-2z"/></svg>11</span>
++    <span class="row"><span class="n on" role="img" aria-label="206 client requests" title="206 client requests to provider fixtures"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M22 2 11 13 M22 2l-7 20-4-9-9-4z"/></svg>206</span><span class="n on" role="img" aria-label="12 fixture probes" title="12 fixture probes"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18z M12 7a5 5 0 1 0 0 10 5 5 0 0 0 0-10z M12 11a1 1 0 1 0 0 2 1 1 0 0 0 0-2z"/></svg>12</span>
+       <span class="n on warn" role="img" aria-label="19 failure scenarios" title="19 failure scenarios"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M10.3 4a2 2 0 0 1 3.4 0l8 14a2 2 0 0 1-1.7 3H4a2 2 0 0 1-1.7-3z M12 9v4 M12 17h.01"/></svg>19</span><span class="n on" role="img" aria-label="33 app requests" title="33 app requests"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M13 2 3 14h8l-1 8 11-13h-9z"/></svg>33</span>
+       <span class="n on" role="img" aria-label="42 services" title="42 services"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4h16v4H4z M4 10h16v4H4z M4 16h16v4H4z"/></svg>42</span></span></div>
+     <div class="list"><details class="exchange"><summary data-story="spec/engine/index.md, &quot;Story: Rehearse the plan offline&quot;"><b title="mail">mail</b>
+diff --git a/prototype/lab.html b/prototype/lab.html
+index 928ab43b41701588d2c86da3c844137a2f51aa8b..5499c7c6f5390dc072cc947bc27575da7222b647 100644
+--- a/prototype/lab.html
++++ b/prototype/lab.html
+@@ -292,10 +292,10 @@ a.card > svg { width: 1.25rem; height: 1.25rem; color: var(--primary) }
+ .thread-view ol li { padding-block: .5rem }
+ </style>
+ <style>:where(.lab){--font:system-ui,-apple-system,"Segoe UI",sans-serif;--mono:ui-monospace,Menlo,monospace;
+-  --ink:var(--foreground,#1d2833);--muted:var(--muted-foreground,#5b6876);--line:var(--border,#dde2e8);--line-strong:#c8cfd7;--surface:var(--card,#fff);--canvas:var(--background,#f5f6f8);--sunken:#eef1f5;
+-  --accent:var(--primary,#3357bb);--on-accent:#fff;
+-  --success:#13804a;--success-soft:var(--ok-wash,#e2f5ea);--danger:#b3261e;--danger-soft:var(--destructive-wash,#fdecea);--warning:var(--warn,#9a5b00);--warning-soft:var(--warn-wash,#fff3d6);
+-  --chrome:#142537;--on-chrome:#fff;--chrome-accent:#ade3ca;--focus:#d78313;
++  --ink:var(--foreground,#1d2833);--muted:var(--muted-foreground,#5b6876);--line:var(--border,#dde2e8);--line-strong:var(--input,#c8cfd7);--surface:var(--card,#fff);--canvas:var(--background,#f5f6f8);--sunken:var(--secondary,#eef1f5);
++  --accent:var(--primary,#3357bb);--on-accent:var(--primary-foreground,#fff);
++  --success:#13804a;--success-soft:var(--ok-wash,#e2f5ea);--danger:var(--destructive,#b3261e);--danger-soft:var(--destructive-wash,#fdecea);--warning:var(--warn,#9a5b00);--warning-soft:var(--warn-wash,#fff3d6);
++  --chrome:#142537;--on-chrome:#fff;--chrome-accent:#ade3ca;--focus:var(--ring,#d78313);
+   --cat-marketplace:#7c3aed;--cat-social:#2563eb;--cat-media:#dc2626;--cat-services:#0f766e;--cat-knowledge:#b45309;--cat-productivity:#0891b2;
+   --radius-sm:.4rem;--radius:.6rem;--radius-lg:1rem;--radius-pill:999px;
+   --space-1:.25rem;--space-2:.5rem;--space-3:.75rem;--space-4:1rem;--space-5:1.5rem;--space-6:2rem;--space-7:3rem;
+@@ -379,13 +379,13 @@ yt-searchbox,yt-searchbox form{display:block}textarea[role=combobox]{min-height:
+       <div class="layout"><section><article><h2><svg class="icon" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12Zm13 0a3 3 0 1 1-6 0 3 3 0 1 1 6 0Z"/></svg>Review · Place test ad</h2>
+       <p class="row"><span class="stat" title="Destination"><svg class="icon" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 11 21 3l-8 18-2-8Z"/></svg>Brooklyn · Adult workshop audience</span></p>
+       <p class="copy">The workshop starts at 10 on Saturday.</p>
+-      <p class="stat warn" title="Test balance"><svg class="icon" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18v12H3ZM3 10h18M7 15h3"/></svg>500 USD cents</p>
++      <p class="stat warn" title="Test balance"><svg class="icon" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18v12H3ZM3 10h18M7 15h3"/></svg>$5.00</p>
+       <div class="row"><form method="post" action="/meta-ads/cancel"><input type="hidden" name="id" value="example"><button type="submit" class="secondary" data-story="spec/engine/index.md, &quot;Story: Rehearse the plan offline&quot;" data-quint="labCommit"><svg class="icon" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 6l12 12M6 18 18 6"/></svg>Cancel</button></form>
+       <form method="post" action="/meta-ads/decline"><input type="hidden" name="id" value="example"><button type="submit" class="secondary" data-story="spec/engine/index.md, &quot;Story: Rehearse the plan offline&quot;" data-quint="labCharge"><svg class="icon" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 2 20h20ZM12 10v4M12 17v.01"/></svg>Simulate decline</button></form>
+       <form method="post" action="/meta-ads/commit"><input type="hidden" name="id" value="example"><button type="submit" data-story="spec/engine/index.md, &quot;Story: Rehearse the plan offline&quot;" data-quint="labCharge"><svg class="icon" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18v12H3ZM3 10h18M7 15h3"/></svg>Pay with test balance</button></form></div></article></section>
+       <aside class="brief"><h2><svg class="icon" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0ZM17 12a5 5 0 1 1-10 0 5 5 0 1 1 10 0ZM13 12a1 1 0 1 1-2 0 1 1 0 1 1 2 0Z"/></svg>Compare Meta creative concepts</h2><ul><li>audience-and-placements</li><li>creative-test</li></ul><ul class="metrics" aria-label="Measures"><li><svg class="icon" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m12 3 2.9 6 6.6.9-4.8 4.6 1.2 6.5-5.9-3.1L6.1 21l1.2-6.5-4.8-4.6L9.1 9Z"/></svg>verified-spend</li><li><svg class="icon" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m12 3 2.9 6 6.6.9-4.8 4.6 1.2 6.5-5.9-3.1L6.1 21l1.2-6.5-4.8-4.6L9.1 9Z"/></svg>cost-per-activation</li><li><svg class="icon" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m12 3 2.9 6 6.6.9-4.8 4.6 1.2 6.5-5.9-3.1L6.1 21l1.2-6.5-4.8-4.6L9.1 9Z"/></svg>incremental-activations</li></ul>
+       <p class="row"><span class="stat" title="Recorded attempts"><svg class="icon" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6h12M9 12h12M9 18h12M4 6v.01M4 12v.01M4 18v.01"/></svg>0<span class="sr-only"> attempts</span></span>
+-      <output class="stat" aria-label="Net test spend" title="Net test spend"><svg class="icon" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18v12H3ZM3 10h18M7 15h3"/></svg>0 cents</output></p></aside></div></div>
++      <output class="stat" aria-label="Net test spend" title="Net test spend"><svg class="icon" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18v12H3ZM3 10h18M7 15h3"/></svg>$0.00</output></p></aside></div></div>
+ </details>
+ <details><summary data-story="spec/engine/index.md, &quot;Story: Rehearse the plan offline&quot;" data-quint="labCommit"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3h12v18l-3-2-3 2-3-2-3 2z M9 8h6 M9 12h6"/></svg>Result</summary>
+ <div class="lab meta-ads"><h2>Meta Ads</h2><nav aria-label="Workspace">
+@@ -408,7 +408,7 @@ yt-searchbox,yt-searchbox form{display:block}textarea[role=combobox]{min-height:
+       <form method="post" action="/meta-ads/refund"><input type="hidden" name="id" value="example"><button type="submit" data-story="spec/engine/index.md, &quot;Story: Rehearse the plan offline&quot;" data-quint="labCharge"><svg class="icon" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 4v6h6M3 10a9 9 0 1 1 1 7"/></svg>Refund test purchase</button></form></article></section>
+       <aside class="brief"><h2><svg class="icon" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0ZM17 12a5 5 0 1 1-10 0 5 5 0 1 1 10 0ZM13 12a1 1 0 1 1-2 0 1 1 0 1 1 2 0Z"/></svg>Compare Meta creative concepts</h2><ul><li>audience-and-placements</li><li>creative-test</li></ul><ul class="metrics" aria-label="Measures"><li><svg class="icon" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m12 3 2.9 6 6.6.9-4.8 4.6 1.2 6.5-5.9-3.1L6.1 21l1.2-6.5-4.8-4.6L9.1 9Z"/></svg>verified-spend</li><li><svg class="icon" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m12 3 2.9 6 6.6.9-4.8 4.6 1.2 6.5-5.9-3.1L6.1 21l1.2-6.5-4.8-4.6L9.1 9Z"/></svg>cost-per-activation</li><li><svg class="icon" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m12 3 2.9 6 6.6.9-4.8 4.6 1.2 6.5-5.9-3.1L6.1 21l1.2-6.5-4.8-4.6L9.1 9Z"/></svg>incremental-activations</li></ul>
+       <p class="row"><span class="stat" title="Recorded attempts"><svg class="icon" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6h12M9 12h12M9 18h12M4 6v.01M4 12v.01M4 18v.01"/></svg>1<span class="sr-only"> attempts</span></span>
+-      <output class="stat warn" aria-label="Net test spend" title="Net test spend"><svg class="icon" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18v12H3ZM3 10h18M7 15h3"/></svg>500 cents</output></p></aside></div></div>
++      <output class="stat warn" aria-label="Net test spend" title="Net test spend"><svg class="icon" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18v12H3ZM3 10h18M7 15h3"/></svg>$5.00</output></p></aside></div></div>
+ </details>
+ </div>
+ </section>
+diff --git a/prototype/unsubscribe.html b/prototype/unsubscribe.html
+new file mode 100644
+index 0000000000000000000000000000000000000000..c2f189ed642fd9a721305c10991bbca84956851b
+--- /dev/null
++++ b/prototype/unsubscribe.html
+@@ -0,0 +1,46 @@
++<!doctype html>
++<html lang="en">
++<head>
++<meta charset="utf-8">
++<meta name="viewport" content="width=device-width,initial-scale=1">
++<meta name="referrer" content="no-referrer">
++<meta http-equiv="Content-Security-Policy" content="default-src 'none'; base-uri 'none'; form-action 'none'; style-src 'sha256-TpzL/jw17B3l7IM5l7XVvvdU5z/67ihJgzWH8bIHYr8=';">
++<title>Unsubscribe from emails · Local simulation</title>
++<style>:root {
++  --background: oklch(0.976 0.001 286.4);
++  --foreground: oklch(0.21 0.006 285.9);
++  --card: oklch(1 0 0);
++  --card-foreground: var(--foreground);
++  --primary: oklch(0.511 0.23 277);
++  --primary-foreground: var(--card);
++  --ring: var(--primary);
++  --border: oklch(0.92 0.004 286.3);
++  --radius: 0.5rem;
++  --font-sans: ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, sans-serif;
++}
++* { box-sizing: border-box }
++body { min-height: 100svh; display: grid; place-items: center; margin: 0; padding: 1rem; background: var(--background); color: var(--foreground); font: 1rem/1.5 var(--font-sans) }
++.card { width: min(28rem, 100%); padding: clamp(1.25rem, 6vw, 2rem); border: 1px solid var(--border); border-radius: 1rem; background: var(--card); color: var(--card-foreground) }
++h1 { margin: 0; font-size: 1.75rem; line-height: 1.2; letter-spacing: -.04em }
++p { margin: .75rem 0 0 }
++button { margin-top: 1.5rem; width: 100%; padding: .75rem 1rem; border: 0; border-radius: var(--radius); background: var(--primary); color: var(--primary-foreground); font: inherit; font-weight: 600; cursor: pointer }
++button:focus-visible { outline: 2px solid var(--ring); outline-offset: 3px }
++small { display: block; margin-bottom: .75rem; font-weight: 600; color: var(--primary) }
++body:has(:popover-open) main { display: none }
++#result { max-width: calc(100% - 2rem) }
++</style>
++</head>
++<body>
++<main class="card">
++  <small>Local simulation</small>
++  <h1>Unsubscribe from emails</h1>
++  <p>Stop receiving marketing emails from this sender.</p>
++  <button type="button" popovertarget="result" popovertargetaction="show" data-story='spec/engine/index.md, "Story: Review an action before release"' data-quint="unsubscribeAllowed">Unsubscribe</button>
++</main>
++<section class="card" id="result" popover="manual" aria-labelledby="recorded">
++  <small>Local simulation</small>
++  <h1 id="recorded" tabindex="-1" autofocus>Unsubscribed</h1>
++  <p>No real preferences changed.</p>
++</section>
++</body>
++</html>
+diff --git a/resources/mail.json b/resources/mail.json
+index 9910bb1d61e2510183ecaad5b26d448638939e32..7610fe305e8cb07d6c054aa6f8b3aad6b717a4b2 100644
+--- a/resources/mail.json
++++ b/resources/mail.json
+@@ -76,6 +76,16 @@
+     "recoveryInstructions": "Do not resend. If Gmail accepted the message but access expired during verification, resolve the account hold first. After an interrupted process wait for its claim to expire. Only the original approving reviewer can recover a direct send. Recovery makes read-only Gmail requests. If no provider acknowledgement survived, inspect Sent and add messageId with the Gmail message resource ID. Recovery then requires the original RFC Message-ID too. A mismatch stays uncertain. Only independently confirmed non-submission permits cancellation.",
+     "rehearsalRetention": "A temporary loopback instance ends with the command. For multi-command recovery and reply rehearsal, keep the same local Gmail emulator running with MAIL_BASE_URL. Use synthetic identities only. Rehearsals never use a Google credential."
+   },
++  "unsubscribe": {
++    "command": "pnpm -s gtm mail-list PRODUCT @private.json",
++    "example": "examples/launch/mail-list.json",
++    "before": "An operator must first verify that the product's first-party HTTPS endpoint works and the outbound DKIM signature includes both list headers. This record captures an attestation. AutoGTM does not test public routing, DNS or DKIM.",
++    "registration": "Choose an active email account with a postal address that permits links. One registration covers only that sender, campaign and product. Use a private file or stdin with no --out. A new registration requires a new preview. Previous submitted links stay usable.",
++    "release": "Review one consenting contact for this exact email campaign. Generate a new campaign-preview, check the recipient-specific link and approve its exact fingerprint. Use mail-send for the expected operational message. There is no generic release, manual export or batch send.",
++    "receipt": "Both headers and the reviewed body must match the Sent copy. Keep an unclear submission on hold. Use recover and never submit it again.",
++    "service": "Use analytics-serve with the same workspace and product behind your first-party HTTPS proxy. Keep the endpoint reachable during pauses. Protect the loopback connection with the configured proxy key. Never record tokenized URLs or request bodies.",
++    "effect": "GET only displays the form. A single List-Unsubscribe=One-Click POST suppresses that recipient and linked aliases across this workspace. The POST requires no cookies or tracking permission. Repeated requests have no further effect. Erasure removes the binding but retains the suppression."
++  },
+   "sources": [
+     "https://developers.google.com/workspace/gmail/api/auth/scopes",
+     "https://developers.google.com/workspace/gmail/api/reference/rest/v1/users/getProfile",
+@@ -90,6 +100,8 @@
+     "https://developers.google.com/workspace/gmail/api/reference/rest/v1/users.messages/send",
+     "https://developers.google.com/workspace/gmail/api/guides/sending",
+     "https://developers.google.com/workspace/gmail/api/reference/rest/v1/Format",
+-    "https://developers.google.com/workspace/workspace-api-user-data-developer-policy"
++    "https://developers.google.com/workspace/workspace-api-user-data-developer-policy",
++    "https://www.rfc-editor.org/rfc/rfc8058",
++    "https://support.google.com/a/answer/81126?hl=en"
+   ]
+ }
+diff --git a/spec/engine/index.md b/spec/engine/index.md
+index c90164223a30dfdc65b698b301b291146fec8a0c..7870cc519840457b0b30d4fc31818ea28cdadf96 100644
+--- a/spec/engine/index.md
++++ b/spec/engine/index.md
+@@ -1749,6 +1749,71 @@ pure def lawSentMailNeedsEvidence(acknowledged: bool, originalId: bool, sent: bo
+     ((acknowledged or originalId) and sent and unique and samePacket)
+ ```
+ 
++### Honor one-click unsubscribe on a reviewed email
++
++An operator can register a product, one email sender and one campaign with
++`mail-list` using a private file or stdin in an existing workspace without an output file. The product supplies the HTTPS origin. Registration records
++the operator's dated evidence that the first-party endpoint is ready and
++the outbound signer covers both list headers. Provider confirmation still requires an independent check. Keep the random signing material private to that
++registration. Repeating the same registration changes nothing. When the operator registers new evidence, preserve the opt-out path for previously submitted mail.
++
++A registered campaign requires an active email opt-in for the exact campaign,
++a permission review, a sender that allows links and the current origin and
++sender. Bind one recipient-specific opaque URL to the product, account,
++campaign, recipient route, message and workspace mode. Put the exact URL in
++the reviewed text and both list headers in the reviewed Gmail submission.
++The headers are `List-Unsubscribe: <URL>` and
++`List-Unsubscribe-Post: List-Unsubscribe=One-Click`. Verify both on the sole
++Sent anchor, including subsequent inbox reads. Never emit them on a draft
++file, generic handoff, reply or unregistered send. Use the existing exact
++one-message release and recovery checks. A changed registration invalidates
++outstanding approvals. Keep the URL and signing material out of reports
++and mask quoted links in replies.
++
++The first-party collector accepts the exact path without query or fragment.
++GET shows a confirmation page before opt-out and the receipt afterward, without changing state. With a trusted proxy the form can send its first-party origin as referrer but never the token. Only an exact one-click
++form POST for a submitted message can suppress its recipient. Support a
++single field in a URL-encoded or multipart form. Reject a cross-site browser
++submission, extra fields and oversized bodies. Do not redirect, measure the
++request or require a tracking grant, cookies or a login. Keep serving
++opt-outs through a pause, loss of analytics consent or sender changes.
++Suppress aliases across products and purge cached matches in one transaction.
++Count one opt-out against the originating message only. Replays succeed
++without writing. Do not manufacture a reply or infer delivery. Erasure
++removes the token binding and keeps the recipient block.
++
++```quint
++pure def listMailAllowed(scoped: bool, reviewed: bool, linksAllowed: bool,
++    sameSender: bool, sameSite: bool, emailMessage: bool): bool =
++  scoped and reviewed and linksAllowed and sameSender and sameSite and emailMessage
++
++pure def listRelease(registered: bool, linked: bool, exact: bool, gmail: bool): bool =
++  if (registered or linked) registered and linked and exact and gmail
++  else true
++
++pure def unsubscribeAllowed(posted: bool, bound: bool, submitted: bool, recorded: bool): bool =
++  posted and bound and submitted and not(recorded)
++
++pure def lawListMailNeedsConsent(scoped: bool, reviewed: bool, linksAllowed: bool, sameSender: bool, sameSite: bool, emailMessage: bool): bool =
++  listMailAllowed(scoped, reviewed, linksAllowed, sameSender, sameSite, emailMessage)
++    implies (scoped and reviewed and linksAllowed and sameSender and sameSite and emailMessage)
++
++pure def lawListCannotDropHeaders(registered: bool, linked: bool, exact: bool, gmail: bool): bool =
++  ((registered or linked) and listRelease(registered, linked, exact, gmail))
++    implies (registered and linked and exact and gmail)
++
++pure def lawUnsubscribeRequiresPost(posted: bool, bound: bool, submitted: bool, recorded: bool): bool =
++  unsubscribeAllowed(posted, bound, submitted, recorded)
++    implies (posted and bound and submitted and not(recorded))
++
++pure def lawUnsubscribeGetAndReplayAreReadOnly(bound: bool, submitted: bool): bool =
++  not(unsubscribeAllowed(false, bound, submitted, false)) and
++    not(unsubscribeAllowed(true, bound, submitted, true))
++
++pure def lawSubmittedOptOutTakesEffect(recorded: bool): bool =
++  unsubscribeAllowed(true, true, true, recorded) == not(recorded)
++```
++
+ ### Check the current placement before suggesting release
+ 
+ A pending placement expires once its deadline passes and is held when it no

@@ -1,0 +1,112 @@
+How AutoGTM works
+A narrated field guide · December 14, 2026
+
+00:00:00  Overview
+A team spends every Friday fixing calendar conflicts. You have a tool that could help. How would you find out if they’d use it twice?
+Let’s follow that question through AutoGTM, from the first piece of evidence to the next experiment.
+
+00:00:15  Campaign pipeline
+Start small. Ask one operations team to import a calendar and find one conflict.
+Look for a source that explains how the team handles overlaps today.
+Find the person responsible for that workflow.
+Prepare a five-minute walkthrough using a sample calendar.
+A reviewer checks the message and its recipient before anyone sends it.
+Then follow the result. If people book demos but never finish the import, the next experiment belongs in setup.
+
+00:00:43  Target adapters
+What counts as a win depends on the project. A target adapter describes the milestones, who can verify them, and the evidence each one needs.
+For a job search, check the listing is still open and match the application to the role.
+The Network is a separate product. Its team could use this same system to track a requested invitation.
+An open source project might want a first contribution merged.
+Here’s how to test a new adapter. Start with all the evidence in place.
+Remove one requirement. The engine should hold the next step until someone supplies it.
+
+00:01:18  Audience experiments
+Take Alpha Phone. For an open source contributor, offer a starter issue and a reproducible build. Measure whether they can complete that first build.
+An enterprise buyer might need a technical evaluation. Give each audience its own offer, campaign, and success measure.
+That keeps a burst of developer interest from masking a weak response from buyers.
+
+00:01:40  Market research & fit
+How much does a piece of evidence actually tell us? A hiring page can establish an open role. It tells us very little about budget.
+Watch the score rise from fifty to seventy when we add a documented introduction. That helps prioritize research. Permission to contact someone is a separate decision.
+
+00:02:00  Agent coordination
+Email and search both need a clear offer. The planner assigns that work once, then lets the two teams share it.
+Add video, and you can see the extra work appear.
+Add paid distribution, and review now depends on a budget check. A missing report holds the tasks that need it.
+
+00:02:17  Apollo enrichment
+Suppose Apollo finds three operations leads at the same company. Check who owns scheduling and review that person before spending a lookup credit.
+Even a verified address can belong to someone who already opted out. Check the contact history before drafting.
+
+00:02:34  Channel explorer
+The catalog includes forty-five ways to plan work. Some produce a message. Others only gather evidence.
+For example, a Craigslist listing can help us understand demand. This route stops at research.
+For TikTok, the brief changes to a short video, with its own review questions and measures.
+
+00:02:54  Approval simulator
+Now imagine the team requested a demo. The reviewer sees the exact message, account, and recipient.
+Approval covers that version. Check again for changes and late opt-outs.
+Reserve one attempt. The operator submits it, and the connection drops.
+Did it send? A retry could deliver the message twice. Hold the reservation while someone checks the provider’s history.
+There’s the receipt. Attach it to the original action and count the send once.
+
+00:03:22  Accounts & budgets
+The same principle protects a budget. With a hundred-dollar limit, sixty spent and twenty-five pending, there’s only fifteen left.
+Try to commit twenty dollars and the engine holds the request. Pending charges still count.
+
+00:03:36  Video & creative
+For a creative example, switch to an audio walk called Daybreak. EffectCraft keeps the project editable.
+If we change the opening, we need to know which cut actually ran. Here’s the eight-second export.
+[Daybreak · Eight-second captioned export]
+
+00:03:57  Social publishing
+An upload can succeed while the platform is still processing the file. Keep the upload ID, check the status, then verify the published post on the intended account.
+Only then can we connect views and watch time to the right cut. Missing measurements should stay unknown.
+
+00:04:14  Replies & follow-up
+Back in our demo inbox, someone asks if they can try a calendar file on Friday. That’s interest. A meeting still needs confirmation.
+An automatic away message doesn’t count as a human reply.
+A request to stop should cancel queued outreach across linked accounts. Switching channels would ignore the person’s decision.
+
+00:04:35  First-party analytics
+A tracking pixel tells us that an image loaded. Mail software can fetch it before a person even opens the message.
+As we exclude likely preloads and proxy requests, the estimate falls. Even after filtering, some requests are ambiguous.
+For Alpha Phone, the simulated web report tracks visits, clicks, and a conversion signal. We still need independent confirmation of an activation.
+
+00:05:01  Reading the dashboard
+In this example, two hundred and thirty-four people replied out of twelve hundred and forty-eight. Eighty-six replied positively.
+The denominator matters. Suppose we sent one person two messages, and they answered once. Everyone we contacted replied.
+Count individual messages instead, and the same reply gives us fifty percent. Label the rate before comparing experiments.
+
+00:05:25  Campaign demo
+This local example follows Field Notes, a fictional audio walk. Mira wants to try a pilot. Ravi asks to be removed.
+The report records both replies, one interested buyer, and a simulated sale. No customer was contacted and no money changed hands.
+
+00:05:43  Growth experiments
+So what earns another week of work? For the scheduling tool, give one group an import checklist and keep the usual setup for a comparison group.
+Choose the time window in advance. Compare completed imports and repeat use, even if the other group clicked more often.
+
+00:06:00  Engine architecture
+A campaign record ties the brief to its evidence, tasks, approvals, receipts, and results. Agents and operators work against that record.
+The dashboard reads it back. Each product keeps its own audience, accounts, and spending limits.
+
+00:06:15  Evidence & limits
+Here’s a twenty-five step conversation we can rehearse locally. Two replies from one person count as one responder. Dispute a stop request, and the system keeps that person suppressed.
+For website tests, take the action in the shared emulator, then read back the changed state. A live account needs its own verification.
+
+00:06:36  Live release risks
+Three failure cases are especially useful. Change a draft after approval. Opt out through a different address. Lose the receipt after submission.
+In each case, check what actually happened at the destination. A success message inside the app alone proves very little.
+
+00:06:53  Recommended build order
+Before a pilot, tie the review to a specific plan and verify who approved it. Rehearse the whole path, including a failed delivery.
+Then supervise one invited group, reconcile every receipt, and leave paid traffic switched off.
+
+00:07:08  Pilot decision
+Here’s a decision the team can make. Offer ten demos. Look for three completed imports in week one and two teams coming back in week two.
+If people try it once and leave, ask what got in the way before expanding to another audience.
+
+00:07:23  Source guide
+The interactive presentation links to the target examples, implementation, tests, and research behind this walkthrough.
+Start with one audience and one useful outcome. For our scheduling team, the clearest signal comes next Friday, when they choose to use the tool again.

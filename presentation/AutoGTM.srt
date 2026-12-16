@@ -1,0 +1,639 @@
+1
+00:00:00,720 --> 00:00:03,655
+A team spends every Friday
+fixing calendar conflicts.
+
+2
+00:00:03,665 --> 00:00:05,561
+You have a tool that could help.
+
+3
+00:00:05,571 --> 00:00:08,283
+How would you find out
+if they’d use it twice?
+
+4
+00:00:08,655 --> 00:00:11,217
+Let’s follow that
+question through AutoGTM,
+
+5
+00:00:11,227 --> 00:00:14,682
+from the first piece of
+evidence to the next experiment.
+
+6
+00:00:15,447 --> 00:00:19,261
+Start small. Ask one operations
+team to import a calendar
+
+7
+00:00:19,271 --> 00:00:20,770
+and find one conflict.
+
+8
+00:00:21,155 --> 00:00:25,070
+Look for a source that explains how
+the team handles overlaps today.
+
+9
+00:00:25,455 --> 00:00:27,877
+Find the person responsible
+for that workflow.
+
+10
+00:00:28,255 --> 00:00:31,552
+Prepare a five-minute walkthrough
+using a sample calendar.
+
+11
+00:00:31,922 --> 00:00:35,752
+A reviewer checks the message and
+its recipient before anyone sends it.
+
+12
+00:00:36,122 --> 00:00:37,570
+Then follow the result.
+
+13
+00:00:37,580 --> 00:00:40,662
+If people book demos but
+never finish the import,
+
+14
+00:00:40,672 --> 00:00:42,960
+the next experiment belongs in setup.
+
+15
+00:00:43,713 --> 00:00:46,531
+What counts as a win
+depends on the project.
+
+16
+00:00:46,541 --> 00:00:50,415
+A target adapter describes the
+milestones, who can verify them,
+
+17
+00:00:50,425 --> 00:00:52,450
+and the evidence each one needs.
+
+18
+00:00:52,822 --> 00:00:55,581
+For a job search, check
+the listing is still open
+
+19
+00:00:55,591 --> 00:00:57,697
+and match the application to the role.
+
+20
+00:00:58,088 --> 00:01:00,160
+The Network is a separate product.
+
+21
+00:01:00,170 --> 00:01:04,286
+Its team could use this same system
+to track a requested invitation.
+
+22
+00:01:04,688 --> 00:01:08,369
+An open source project might
+want a first contribution merged.
+
+23
+00:01:08,755 --> 00:01:12,649
+Here’s how to test a new adapter.
+Start with all the evidence in place.
+
+24
+00:01:13,022 --> 00:01:16,508
+Remove one requirement. The
+engine should hold the next step
+
+25
+00:01:16,518 --> 00:01:18,025
+until someone supplies it.
+
+26
+00:01:18,780 --> 00:01:21,742
+Take Alpha Phone. For an
+open source contributor,
+
+27
+00:01:21,752 --> 00:01:24,593
+offer a starter issue
+and a reproducible build.
+
+28
+00:01:24,603 --> 00:01:27,645
+Measure whether they can
+complete that first build.
+
+29
+00:01:28,022 --> 00:01:31,418
+An enterprise buyer might
+need a technical evaluation.
+
+30
+00:01:31,428 --> 00:01:35,521
+Give each audience its own offer,
+campaign, and success measure.
+
+31
+00:01:35,922 --> 00:01:39,274
+That keeps a burst of developer
+interest from masking a weak
+
+32
+00:01:39,284 --> 00:01:40,434
+response from buyers.
+
+33
+00:01:41,213 --> 00:01:44,282
+How much does a piece of
+evidence actually tell us?
+
+34
+00:01:44,292 --> 00:01:46,761
+A hiring page can
+establish an open role.
+
+35
+00:01:46,771 --> 00:01:48,990
+It tells us very little about budget.
+
+36
+00:01:49,388 --> 00:01:53,141
+Watch the score rise from
+fifty to seventy when we add a
+
+37
+00:01:53,151 --> 00:01:56,581
+documented introduction.
+That helps prioritize research.
+
+38
+00:01:56,591 --> 00:01:59,960
+Permission to contact someone
+is a separate decision.
+
+39
+00:02:00,713 --> 00:02:03,140
+Email and search both
+need a clear offer.
+
+40
+00:02:03,150 --> 00:02:07,210
+The planner assigns that work once,
+then lets the two teams share it.
+
+41
+00:02:07,588 --> 00:02:10,288
+Add video, and you can
+see the extra work appear.
+
+42
+00:02:10,688 --> 00:02:14,542
+Add paid distribution, and review
+now depends on a budget check.
+
+43
+00:02:14,552 --> 00:02:17,377
+A missing report holds
+the tasks that need it.
+
+44
+00:02:18,147 --> 00:02:22,131
+Suppose Apollo finds three
+operations leads at the same company.
+
+45
+00:02:22,141 --> 00:02:25,145
+Check who owns scheduling
+and review that person
+
+46
+00:02:25,155 --> 00:02:27,161
+before spending a lookup credit.
+
+47
+00:02:27,555 --> 00:02:31,701
+Even a verified address can belong
+to someone who already opted out.
+
+48
+00:02:31,711 --> 00:02:34,201
+Check the contact
+history before drafting.
+
+49
+00:02:34,980 --> 00:02:38,253
+The catalog includes
+forty-five ways to plan work.
+
+50
+00:02:38,263 --> 00:02:41,669
+Some produce a message.
+Others only gather evidence.
+
+51
+00:02:42,055 --> 00:02:46,026
+For example, a Craigslist listing
+can help us understand demand.
+
+52
+00:02:46,036 --> 00:02:47,869
+This route stops at research.
+
+53
+00:02:48,255 --> 00:02:51,096
+For TikTok, the brief
+changes to a short video,
+
+54
+00:02:51,106 --> 00:02:53,621
+with its own review
+questions and measures.
+
+55
+00:02:54,380 --> 00:02:56,842
+Now imagine the team requested a demo.
+
+56
+00:02:56,852 --> 00:03:00,642
+The reviewer sees the exact
+message, account, and recipient.
+
+57
+00:03:01,022 --> 00:03:05,556
+Approval covers that version. Check
+again for changes and late opt-outs.
+
+58
+00:03:05,955 --> 00:03:10,169
+Reserve one attempt. The operator
+submits it, and the connection drops.
+
+59
+00:03:10,555 --> 00:03:13,765
+Did it send? A retry could
+deliver the message twice.
+
+60
+00:03:13,775 --> 00:03:17,500
+Hold the reservation while someone
+checks the provider’s history.
+
+61
+00:03:17,888 --> 00:03:20,915
+There’s the receipt. Attach
+it to the original action
+
+62
+00:03:20,925 --> 00:03:22,358
+and count the send once.
+
+63
+00:03:23,113 --> 00:03:25,326
+The same principle protects a budget.
+
+64
+00:03:25,336 --> 00:03:29,137
+With a hundred-dollar limit,
+sixty spent and twenty-five pending,
+
+65
+00:03:29,147 --> 00:03:30,698
+there’s only fifteen left.
+
+66
+00:03:31,088 --> 00:03:34,732
+Try to commit twenty dollars and
+the engine holds the request.
+
+67
+00:03:34,742 --> 00:03:36,348
+Pending charges still count.
+
+68
+00:03:37,113 --> 00:03:41,181
+For a creative example, switch
+to an audio walk called Daybreak.
+
+69
+00:03:41,191 --> 00:03:43,567
+EffectCraft keeps the project editable.
+
+70
+00:03:43,955 --> 00:03:47,804
+If we change the opening, we need
+to know which cut actually ran.
+
+71
+00:03:47,814 --> 00:03:49,534
+Here’s the eight-second export.
+
+72
+00:03:58,147 --> 00:04:02,471
+An upload can succeed while the
+platform is still processing the file.
+
+73
+00:04:02,481 --> 00:04:04,839
+Keep the upload ID, check the status,
+
+74
+00:04:04,849 --> 00:04:08,227
+then verify the published
+post on the intended account.
+
+75
+00:04:08,622 --> 00:04:12,109
+Only then can we connect views
+and watch time to the right cut.
+
+76
+00:04:12,119 --> 00:04:14,222
+Missing measurements
+should stay unknown.
+
+77
+00:04:14,980 --> 00:04:19,365
+Back in our demo inbox, someone
+asks if they can try a calendar file
+
+78
+00:04:19,375 --> 00:04:23,247
+on Friday. That’s interest.
+A meeting still needs confirmation.
+
+79
+00:04:23,622 --> 00:04:27,302
+An automatic away message
+doesn’t count as a human reply.
+
+80
+00:04:27,688 --> 00:04:31,849
+A request to stop should cancel queued
+outreach across linked accounts.
+
+81
+00:04:31,859 --> 00:04:34,953
+Switching channels would
+ignore the person’s decision.
+
+82
+00:04:35,713 --> 00:04:38,724
+A tracking pixel tells
+us that an image loaded.
+
+83
+00:04:38,734 --> 00:04:42,914
+Mail software can fetch it before
+a person even opens the message.
+
+84
+00:04:43,288 --> 00:04:47,843
+As we exclude likely preloads and
+proxy requests, the estimate falls.
+
+85
+00:04:47,853 --> 00:04:51,108
+Even after filtering,
+some requests are ambiguous.
+
+86
+00:04:51,488 --> 00:04:55,608
+For Alpha Phone, the simulated
+web report tracks visits, clicks,
+
+87
+00:04:55,618 --> 00:04:57,180
+and a conversion signal.
+
+88
+00:04:57,190 --> 00:05:00,716
+We still need independent
+confirmation of an activation.
+
+89
+00:05:01,480 --> 00:05:05,084
+In this example, two hundred
+and thirty-four people replied
+
+90
+00:05:05,094 --> 00:05:09,235
+out of twelve hundred and forty-eight.
+Eighty-six replied positively.
+
+91
+00:05:09,622 --> 00:05:13,846
+The denominator matters. Suppose
+we sent one person two messages,
+
+92
+00:05:13,856 --> 00:05:17,356
+and they answered once.
+Everyone we contacted replied.
+
+93
+00:05:17,755 --> 00:05:19,889
+Count individual messages instead,
+
+94
+00:05:19,899 --> 00:05:22,718
+and the same reply
+gives us fifty percent.
+
+95
+00:05:22,728 --> 00:05:25,532
+Label the rate before
+comparing experiments.
+
+96
+00:05:26,313 --> 00:05:30,476
+This local example follows Field
+Notes, a fictional audio walk.
+
+97
+00:05:30,486 --> 00:05:34,047
+Mira wants to try a pilot.
+Ravi asks to be removed.
+
+98
+00:05:34,422 --> 00:05:38,051
+The report records both replies,
+one interested buyer,
+
+99
+00:05:38,061 --> 00:05:43,201
+and a simulated sale. No customer was
+contacted and no money changed hands.
+
+100
+00:05:43,980 --> 00:05:46,062
+So what earns another week of work?
+
+101
+00:05:46,072 --> 00:05:49,467
+For the scheduling tool, give
+one group an import checklist
+
+102
+00:05:49,477 --> 00:05:52,290
+and keep the usual setup
+for a comparison group.
+
+103
+00:05:52,688 --> 00:05:54,762
+Choose the time window in advance.
+
+104
+00:05:54,772 --> 00:05:57,197
+Compare completed
+imports and repeat use,
+
+105
+00:05:57,207 --> 00:05:59,846
+even if the other group
+clicked more often.
+
+106
+00:06:00,613 --> 00:06:04,223
+A campaign record ties the
+brief to its evidence, tasks,
+
+107
+00:06:04,233 --> 00:06:06,289
+approvals, receipts, and results.
+
+108
+00:06:06,299 --> 00:06:09,179
+Agents and operators
+work against that record.
+
+109
+00:06:09,555 --> 00:06:13,316
+The dashboard reads it back.
+Each product keeps its own audience,
+
+110
+00:06:13,326 --> 00:06:15,028
+accounts, and spending limits.
+
+111
+00:06:15,780 --> 00:06:19,621
+Here’s a twenty-five step
+conversation we can rehearse locally.
+
+112
+00:06:19,631 --> 00:06:22,847
+Two replies from one person
+count as one responder.
+
+113
+00:06:22,857 --> 00:06:27,098
+Dispute a stop request, and the
+system keeps that person suppressed.
+
+114
+00:06:27,488 --> 00:06:31,086
+For website tests, take the
+action in the shared emulator,
+
+115
+00:06:31,096 --> 00:06:33,162
+then read back the changed state.
+
+116
+00:06:33,172 --> 00:06:35,756
+A live account needs
+its own verification.
+
+117
+00:06:36,513 --> 00:06:40,939
+Three failure cases are especially
+useful. Change a draft after approval.
+
+118
+00:06:40,949 --> 00:06:45,271
+Opt out through a different address.
+Lose the receipt after submission.
+
+119
+00:06:45,655 --> 00:06:49,393
+In each case, check what actually
+happened at the destination.
+
+120
+00:06:49,403 --> 00:06:52,920
+A success message inside the
+app alone proves very little.
+
+121
+00:06:53,680 --> 00:06:57,406
+Before a pilot, tie the review
+to a specific plan and verify
+
+122
+00:06:57,416 --> 00:07:01,627
+who approved it. Rehearse the whole
+path, including a failed delivery.
+
+123
+00:07:02,022 --> 00:07:05,567
+Then supervise one invited group,
+reconcile every receipt,
+
+124
+00:07:05,577 --> 00:07:07,836
+and leave paid traffic switched off.
+
+125
+00:07:08,613 --> 00:07:11,897
+Here’s a decision the team
+can make. Offer ten demos.
+
+126
+00:07:11,907 --> 00:07:15,458
+Look for three completed imports
+in week one and two teams
+
+127
+00:07:15,468 --> 00:07:16,987
+coming back in week two.
+
+128
+00:07:17,388 --> 00:07:20,657
+If people try it once and leave,
+ask what got in the way
+
+129
+00:07:20,667 --> 00:07:22,648
+before expanding to another audience.
+
+130
+00:07:23,413 --> 00:07:26,912
+The interactive presentation
+links to the target examples,
+
+131
+00:07:26,922 --> 00:07:30,507
+implementation, tests, and
+research behind this walkthrough.
+
+132
+00:07:31,113 --> 00:07:33,881
+Start with one audience
+and one useful outcome.
+
+133
+00:07:33,891 --> 00:07:37,571
+For our scheduling team, the
+clearest signal comes next Friday,
+
+134
+00:07:37,581 --> 00:07:39,957
+when they choose to use the tool again.
+

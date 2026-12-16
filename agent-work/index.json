@@ -1,0 +1,195 @@
+[
+  {
+    "branch": "codex/autogtm-campaign-rehearsal",
+    "base": "e6007c4e6514e9824f24004f9a83d929a547305d",
+    "staged_tree": "939941d42240ccc219fff441f9babba65d1f4779",
+    "working_tree": "8b49ac0fb1b503ad2b553c7e3901e36957876ea7",
+    "untracked": [],
+    "patches": [
+      {
+        "file": "agent-work/autogtm-campaign-rehearsal/staged.patch",
+        "sha256": "dc1da3fa0e226e45bf082a82d9612525c14236a34483783e45618a0845942d0d"
+      },
+      {
+        "file": "agent-work/autogtm-campaign-rehearsal/working.patch",
+        "sha256": "ab7a3ae69fbb166c032c01cfaa80e3c967ff5964366407124c9ead3e69835edd"
+      }
+    ]
+  },
+  {
+    "branch": "codex/autogtm-validation",
+    "base": "291d1ff84033eb7f283c2c80ba0b3f90987925bb",
+    "staged_tree": "01489bde5530f54ffe2bedc779999818ac258979",
+    "working_tree": "8c18f209728569074b8826e1511d1e57a1ba3b3f",
+    "untracked": [],
+    "patches": [
+      {
+        "file": "agent-work/autogtm-validation/staged.patch",
+        "sha256": "ee4dbc94aaec4c3b18c4ea18354a3bc0598ee64f279c1a4960888c0a003d81fa"
+      },
+      {
+        "file": "agent-work/autogtm-validation/working.patch",
+        "sha256": "9c23a1620311305066081cd706a6b53eb3071d330ba2b2f8b566bae732915d39"
+      }
+    ]
+  },
+  {
+    "branch": "codex/autogtm-funnel",
+    "base": "e6007c4e6514e9824f24004f9a83d929a547305d",
+    "staged_tree": "b49c501dff2dd6f9bbdcb5e03f3c4935d7b2aa62",
+    "working_tree": "9bb4db00262fa4cfb6ab480241ea9b0899d87797",
+    "untracked": [],
+    "patches": [
+      {
+        "file": "agent-work/autogtm-funnel/staged.patch",
+        "sha256": "fd78caa57658ac2dbe1b1bfecfae4b4a7d93c4e0fd76519be830ee12e03c557a"
+      },
+      {
+        "file": "agent-work/autogtm-funnel/working.patch",
+        "sha256": "79d95f8daa5d36950b3a630da3b97dfdfc1e96c3c9a2cd9a31da1ad7e634ddb0"
+      }
+    ]
+  },
+  {
+    "branch": "codex/autogtm-go-to-market",
+    "base": "e6007c4e6514e9824f24004f9a83d929a547305d",
+    "staged_tree": "c027c151a9c573ab6a5b3cc6036f7171a061be46",
+    "working_tree": "0349cafb266f13aa2fd89e218b211ff54ef7fe41",
+    "untracked": [],
+    "patches": [
+      {
+        "file": "agent-work/autogtm-go-to-market/staged.patch",
+        "sha256": "7c44be44bb4cf052239ef4ec3231461b5694254337d546dc126ec15768719e38"
+      },
+      {
+        "file": "agent-work/autogtm-go-to-market/working.patch",
+        "sha256": "64903cdf7f48232c502896b78c6deaa12f90502597cd83e6a7cef19e06cd4446"
+      }
+    ]
+  },
+  {
+    "branch": "codex/autogtm-shared-mobile-controls",
+    "base": "f9b926749b9fc5f150d2dbd253460362ad060d83",
+    "staged_tree": "8af5b9ec679b880a54771cc22ea3c4481f1f111c",
+    "working_tree": "3692eafdc6091f6073a0f65ced464e9adc75d1f1",
+    "untracked": [
+      "qa-receipt-trace.json"
+    ],
+    "patches": [
+      {
+        "file": "agent-work/autogtm-shared-mobile-controls/working.patch",
+        "sha256": "40037c2dd19d37107b3cfb0ca2ddeaff614d3f300b68271919754b0226f45477"
+      }
+    ]
+  },
+  {
+    "branch": "codex/autogtm-operator-checks",
+    "base": "e6007c4e6514e9824f24004f9a83d929a547305d",
+    "staged_tree": "0e7150de964e011ea5fc6528e4b4f65602f4ced6",
+    "working_tree": "7b1c900f1925e0679d63a0d08910fc2d00a70c1e",
+    "untracked": [],
+    "patches": [
+      {
+        "file": "agent-work/autogtm-operator-checks/staged.patch",
+        "sha256": "90a0073ded561fb894b6710dfc3415710a8d58d9ad45a13a72c759e71b1ab4fc"
+      },
+      {
+        "file": "agent-work/autogtm-operator-checks/working.patch",
+        "sha256": "491b173e4382939dc4cae54d395a067132a2a58aacb21959813a7182e1fe9d1c"
+      }
+    ]
+  },
+  {
+    "branch": "codex/autogtm-operator-guard",
+    "base": "e6007c4e6514e9824f24004f9a83d929a547305d",
+    "staged_tree": "433d990830d6efd1c113739c3318118a0a702030",
+    "working_tree": "69864f2cae58b107fadae6d1da7a46357b75d407",
+    "untracked": [],
+    "patches": [
+      {
+        "file": "agent-work/autogtm-operator-guard/staged.patch",
+        "sha256": "b19e035908b132256b33fc2c6fbc00df295c1a25ed953504f4c39129eba3072b"
+      },
+      {
+        "file": "agent-work/autogtm-operator-guard/working.patch",
+        "sha256": "491aa719bce0661c45f492557239b04861405ba85c3bb9758d19dc29667d36f7"
+      }
+    ]
+  },
+  {
+    "branch": "codex/autogtm-pilot",
+    "base": "e6007c4e6514e9824f24004f9a83d929a547305d",
+    "staged_tree": "fbc6a0c90db29b0b78d6471b8cc9959c0f283f85",
+    "working_tree": "4d9387ba7818e3a128407e3ecbc9cc2ce3de50df",
+    "untracked": [
+      "packages/engine/src/pilot-next.vibe",
+      "packages/engine/src/pilot-pages.vibe"
+    ],
+    "patches": [
+      {
+        "file": "agent-work/autogtm-pilot/staged.patch",
+        "sha256": "ae7608acacece936c35fc0e1c4e75602e573cbfdb978581140778ebabe15030f"
+      },
+      {
+        "file": "agent-work/autogtm-pilot/working.patch",
+        "sha256": "58c892517764542af8cb34829871e035267ce4d6193cba27ab0be667fbf45fe8"
+      }
+    ]
+  },
+  {
+    "branch": "codex/autogtm-response-window",
+    "base": "e6007c4e6514e9824f24004f9a83d929a547305d",
+    "staged_tree": "b63bea379727308b01d2beba88b21c1bd49a8722",
+    "working_tree": "95cc3a70ed44dcb2772625f46cbe1a261087a903",
+    "untracked": [],
+    "patches": [
+      {
+        "file": "agent-work/autogtm-response-window/staged.patch",
+        "sha256": "7cd5cc5e8513bbaed53becb2bafa7f2e1db4f1f7b46f8f41073d4dfdd86272af"
+      },
+      {
+        "file": "agent-work/autogtm-response-window/working.patch",
+        "sha256": "69603c70c85f24ab9eab9df3864071ca11f61231c9f07caea1a2f90dfb3a88ca"
+      }
+    ]
+  },
+  {
+    "branch": "codex/autogtm-reviewed",
+    "base": "672d199117f4f15adbef8e26edf827f263ba065a",
+    "staged_tree": "be2f3b35216525aa5c2db94dba979eecee36ed33",
+    "working_tree": "b42cc1fb911f6e36440d341e02b8e80f0992b3f8",
+    "untracked": [
+      "examples/launch/mail-list.json",
+      "packages/engine/src/unsubscribe-http.ts",
+      "packages/engine/src/unsubscribe.ts",
+      "prototype/unsubscribe.html"
+    ],
+    "patches": [
+      {
+        "file": "agent-work/autogtm-reviewed/staged.patch",
+        "sha256": "78faa894fff8132e6a281b31e2cb4805e460d6df62fd1076805a30c596ff0c18"
+      },
+      {
+        "file": "agent-work/autogtm-reviewed/working.patch",
+        "sha256": "2d20ba5bdfdc80b6a699430343b6f59fa914093ffeddca3ea0cadf2969a1535f"
+      }
+    ]
+  },
+  {
+    "branch": "codex/autogtm-unified-engine",
+    "base": "834c00a08d7c92df965ec447504fb4aa45726478",
+    "staged_tree": "0e777cc0dff147aa7a6c16e9a6ce1cfa25297f01",
+    "working_tree": "9b600f544b08690290014c1e069325e402ffc77f",
+    "untracked": [],
+    "patches": [
+      {
+        "file": "agent-work/autogtm-unified-engine/staged.patch",
+        "sha256": "b79032a4fa083f8798331cd0a5b7edd716adfdee7a4afd1067d418dfd259274d"
+      },
+      {
+        "file": "agent-work/autogtm-unified-engine/working.patch",
+        "sha256": "53b8cc5e77fc7f2e4cda0557101c6bf20c42a8c1abfb39d9e4df38e94df07fc0"
+      }
+    ]
+  }
+]

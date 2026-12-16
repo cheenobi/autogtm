@@ -1,0 +1,478 @@
+{
+  "streams": [
+    {
+      "index": 0,
+      "codec_name": "h264",
+      "codec_long_name": "H.264 / AVC / MPEG-4 AVC / MPEG-4 part 10",
+      "profile": "High",
+      "codec_type": "video",
+      "codec_tag_string": "avc1",
+      "codec_tag": "0x31637661",
+      "width": 1920,
+      "height": 1080,
+      "coded_width": 1920,
+      "coded_height": 1080,
+      "closed_captions": 0,
+      "film_grain": 0,
+      "has_b_frames": 2,
+      "pix_fmt": "yuv420p",
+      "level": 40,
+      "chroma_location": "left",
+      "field_order": "progressive",
+      "refs": 1,
+      "is_avc": "true",
+      "nal_length_size": "4",
+      "id": "0x1",
+      "r_frame_rate": "30/1",
+      "avg_frame_rate": "623295000/20776499",
+      "time_base": "1/90000",
+      "start_pts": 0,
+      "start_time": "0.000000",
+      "duration_ts": 41552998,
+      "duration": "461.699978",
+      "bit_rate": "342336",
+      "bits_per_raw_sample": "8",
+      "nb_frames": "13851",
+      "extradata_size": 46,
+      "disposition": {
+        "default": 1,
+        "dub": 0,
+        "original": 0,
+        "comment": 0,
+        "lyrics": 0,
+        "karaoke": 0,
+        "forced": 0,
+        "hearing_impaired": 0,
+        "visual_impaired": 0,
+        "clean_effects": 0,
+        "attached_pic": 0,
+        "timed_thumbnails": 0,
+        "non_diegetic": 0,
+        "captions": 0,
+        "descriptions": 0,
+        "metadata": 0,
+        "dependent": 0,
+        "still_image": 0
+      },
+      "tags": {
+        "language": "und",
+        "handler_name": "VideoHandler",
+        "vendor_id": "[0][0][0][0]",
+        "encoder": "Lavc60.31.102 libx264"
+      }
+    },
+    {
+      "index": 1,
+      "codec_name": "aac",
+      "codec_long_name": "AAC (Advanced Audio Coding)",
+      "profile": "LC",
+      "codec_type": "audio",
+      "codec_tag_string": "mp4a",
+      "codec_tag": "0x6134706d",
+      "sample_fmt": "fltp",
+      "sample_rate": "48000",
+      "channels": 1,
+      "channel_layout": "mono",
+      "bits_per_sample": 0,
+      "initial_padding": 0,
+      "id": "0x2",
+      "r_frame_rate": "0/0",
+      "avg_frame_rate": "0/0",
+      "time_base": "1/48000",
+      "start_pts": 0,
+      "start_time": "0.000000",
+      "duration_ts": 22161600,
+      "duration": "461.700000",
+      "bit_rate": "125546",
+      "nb_frames": "21644",
+      "extradata_size": 5,
+      "disposition": {
+        "default": 1,
+        "dub": 0,
+        "original": 0,
+        "comment": 0,
+        "lyrics": 0,
+        "karaoke": 0,
+        "forced": 0,
+        "hearing_impaired": 0,
+        "visual_impaired": 0,
+        "clean_effects": 0,
+        "attached_pic": 0,
+        "timed_thumbnails": 0,
+        "non_diegetic": 0,
+        "captions": 0,
+        "descriptions": 0,
+        "metadata": 0,
+        "dependent": 0,
+        "still_image": 0
+      },
+      "tags": {
+        "language": "eng",
+        "handler_name": "SoundHandler",
+        "vendor_id": "[0][0][0][0]"
+      }
+    },
+    {
+      "index": 2,
+      "codec_name": "mov_text",
+      "codec_long_name": "MOV text",
+      "codec_type": "subtitle",
+      "codec_tag_string": "tx3g",
+      "codec_tag": "0x67337874",
+      "id": "0x3",
+      "r_frame_rate": "0/0",
+      "avg_frame_rate": "0/0",
+      "time_base": "1/1000000",
+      "start_pts": 0,
+      "start_time": "0.000000",
+      "duration_ts": 459957000,
+      "duration": "459.957000",
+      "bit_rate": "129",
+      "nb_frames": "269",
+      "extradata_size": 68,
+      "disposition": {
+        "default": 1,
+        "dub": 0,
+        "original": 0,
+        "comment": 0,
+        "lyrics": 0,
+        "karaoke": 0,
+        "forced": 0,
+        "hearing_impaired": 0,
+        "visual_impaired": 0,
+        "clean_effects": 0,
+        "attached_pic": 0,
+        "timed_thumbnails": 0,
+        "non_diegetic": 0,
+        "captions": 0,
+        "descriptions": 0,
+        "metadata": 0,
+        "dependent": 0,
+        "still_image": 0
+      },
+      "tags": {
+        "language": "eng",
+        "handler_name": "SubtitleHandler"
+      }
+    },
+    {
+      "index": 3,
+      "codec_name": "bin_data",
+      "codec_long_name": "binary data",
+      "codec_type": "data",
+      "codec_tag_string": "text",
+      "codec_tag": "0x74786574",
+      "id": "0x4",
+      "r_frame_rate": "0/0",
+      "avg_frame_rate": "0/0",
+      "time_base": "1/1000",
+      "start_pts": 0,
+      "start_time": "0.000000",
+      "duration_ts": 461700,
+      "duration": "461.700000",
+      "bit_rate": "12",
+      "nb_frames": "23",
+      "extradata_size": 63,
+      "disposition": {
+        "default": 0,
+        "dub": 0,
+        "original": 0,
+        "comment": 0,
+        "lyrics": 0,
+        "karaoke": 0,
+        "forced": 0,
+        "hearing_impaired": 0,
+        "visual_impaired": 0,
+        "clean_effects": 0,
+        "attached_pic": 0,
+        "timed_thumbnails": 0,
+        "non_diegetic": 0,
+        "captions": 0,
+        "descriptions": 0,
+        "metadata": 0,
+        "dependent": 0,
+        "still_image": 0
+      },
+      "tags": {
+        "language": "eng",
+        "handler_name": "SubtitleHandler"
+      }
+    }
+  ],
+  "chapters": [
+    {
+      "id": 0,
+      "time_base": "1/1000",
+      "start": 0,
+      "start_time": "0.000000",
+      "end": 15067,
+      "end_time": "15.067000",
+      "tags": {
+        "title": "Overview"
+      }
+    },
+    {
+      "id": 1,
+      "time_base": "1/1000",
+      "start": 15067,
+      "start_time": "15.067000",
+      "end": 43333,
+      "end_time": "43.333000",
+      "tags": {
+        "title": "Campaign pipeline"
+      }
+    },
+    {
+      "id": 2,
+      "time_base": "1/1000",
+      "start": 43333,
+      "start_time": "43.333000",
+      "end": 78400,
+      "end_time": "78.400000",
+      "tags": {
+        "title": "Target adapters"
+      }
+    },
+    {
+      "id": 3,
+      "time_base": "1/1000",
+      "start": 78400,
+      "start_time": "78.400000",
+      "end": 100833,
+      "end_time": "100.833000",
+      "tags": {
+        "title": "Audience experiments"
+      }
+    },
+    {
+      "id": 4,
+      "time_base": "1/1000",
+      "start": 100833,
+      "start_time": "100.833000",
+      "end": 120333,
+      "end_time": "120.333000",
+      "tags": {
+        "title": "Market research & fit"
+      }
+    },
+    {
+      "id": 5,
+      "time_base": "1/1000",
+      "start": 120333,
+      "start_time": "120.333000",
+      "end": 137767,
+      "end_time": "137.767000",
+      "tags": {
+        "title": "Agent coordination"
+      }
+    },
+    {
+      "id": 6,
+      "time_base": "1/1000",
+      "start": 137767,
+      "start_time": "137.767000",
+      "end": 154600,
+      "end_time": "154.600000",
+      "tags": {
+        "title": "Apollo enrichment"
+      }
+    },
+    {
+      "id": 7,
+      "time_base": "1/1000",
+      "start": 154600,
+      "start_time": "154.600000",
+      "end": 174000,
+      "end_time": "174.000000",
+      "tags": {
+        "title": "Channel explorer"
+      }
+    },
+    {
+      "id": 8,
+      "time_base": "1/1000",
+      "start": 174000,
+      "start_time": "174.000000",
+      "end": 202733,
+      "end_time": "202.733000",
+      "tags": {
+        "title": "Approval simulator"
+      }
+    },
+    {
+      "id": 9,
+      "time_base": "1/1000",
+      "start": 202733,
+      "start_time": "202.733000",
+      "end": 216733,
+      "end_time": "216.733000",
+      "tags": {
+        "title": "Accounts & budgets"
+      }
+    },
+    {
+      "id": 10,
+      "time_base": "1/1000",
+      "start": 216733,
+      "start_time": "216.733000",
+      "end": 237767,
+      "end_time": "237.767000",
+      "tags": {
+        "title": "Video & creative"
+      }
+    },
+    {
+      "id": 11,
+      "time_base": "1/1000",
+      "start": 237767,
+      "start_time": "237.767000",
+      "end": 254600,
+      "end_time": "254.600000",
+      "tags": {
+        "title": "Social publishing"
+      }
+    },
+    {
+      "id": 12,
+      "time_base": "1/1000",
+      "start": 254600,
+      "start_time": "254.600000",
+      "end": 275333,
+      "end_time": "275.333000",
+      "tags": {
+        "title": "Replies & follow-up"
+      }
+    },
+    {
+      "id": 13,
+      "time_base": "1/1000",
+      "start": 275333,
+      "start_time": "275.333000",
+      "end": 301100,
+      "end_time": "301.100000",
+      "tags": {
+        "title": "First-party analytics"
+      }
+    },
+    {
+      "id": 14,
+      "time_base": "1/1000",
+      "start": 301100,
+      "start_time": "301.100000",
+      "end": 325933,
+      "end_time": "325.933000",
+      "tags": {
+        "title": "Reading the dashboard"
+      }
+    },
+    {
+      "id": 15,
+      "time_base": "1/1000",
+      "start": 325933,
+      "start_time": "325.933000",
+      "end": 343600,
+      "end_time": "343.600000",
+      "tags": {
+        "title": "Campaign demo"
+      }
+    },
+    {
+      "id": 16,
+      "time_base": "1/1000",
+      "start": 343600,
+      "start_time": "343.600000",
+      "end": 360233,
+      "end_time": "360.233000",
+      "tags": {
+        "title": "Growth experiments"
+      }
+    },
+    {
+      "id": 17,
+      "time_base": "1/1000",
+      "start": 360233,
+      "start_time": "360.233000",
+      "end": 375400,
+      "end_time": "375.400000",
+      "tags": {
+        "title": "Engine architecture"
+      }
+    },
+    {
+      "id": 18,
+      "time_base": "1/1000",
+      "start": 375400,
+      "start_time": "375.400000",
+      "end": 396133,
+      "end_time": "396.133000",
+      "tags": {
+        "title": "Evidence & limits"
+      }
+    },
+    {
+      "id": 19,
+      "time_base": "1/1000",
+      "start": 396133,
+      "start_time": "396.133000",
+      "end": 413300,
+      "end_time": "413.300000",
+      "tags": {
+        "title": "Live release risks"
+      }
+    },
+    {
+      "id": 20,
+      "time_base": "1/1000",
+      "start": 413300,
+      "start_time": "413.300000",
+      "end": 428233,
+      "end_time": "428.233000",
+      "tags": {
+        "title": "Recommended build order"
+      }
+    },
+    {
+      "id": 21,
+      "time_base": "1/1000",
+      "start": 428233,
+      "start_time": "428.233000",
+      "end": 443033,
+      "end_time": "443.033000",
+      "tags": {
+        "title": "Pilot decision"
+      }
+    },
+    {
+      "id": 22,
+      "time_base": "1/1000",
+      "start": 443033,
+      "start_time": "443.033000",
+      "end": 461700,
+      "end_time": "461.700000",
+      "tags": {
+        "title": "Source guide"
+      }
+    }
+  ],
+  "format": {
+    "filename": "AutoGTM.mp4",
+    "nb_streams": 4,
+    "nb_programs": 0,
+    "format_name": "mov,mp4,m4a,3gp,3g2,mj2",
+    "format_long_name": "QuickTime / MOV",
+    "start_time": "0.000000",
+    "duration": "461.700000",
+    "size": "27526725",
+    "bit_rate": "476962",
+    "probe_score": 100,
+    "tags": {
+      "major_brand": "isom",
+      "minor_version": "512",
+      "compatible_brands": "isomiso2avc1mp41",
+      "title": "How AutoGTM works",
+      "artist": "AutoGTM",
+      "encoder": "Lavf60.16.100",
+      "comment": "Go-to-market field guide. Local examples, December 14 2026."
+    }
+  }
+}
