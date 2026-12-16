@@ -1,7 +1,7 @@
 import { Schema as S } from "effect";
-import { aliasSuppressed, apolloAliasHeld, apolloOutreachSite, employerReference, employerStopIsPersonal, contactReview, correctAudience, correctedFit, correctedScope, eligiblePermission, employerCheckable, employerCorrection, employerProof, freshObservation, eligibleLead, fitCurrent, fitDecision, fitPoints, humanReply, mayOwn, messageFit, observedOrigin, permittedRoute, researchProvenance, researchRenewed, suppress, touchAllowed } from "../gen/engine.ts";
-import { craigslistOutboundAllowed, effectiveGmailDailyCap, canDispatchLocalGmail, shouldSuppressFromGmailPoll } from "../gen/engine__marketingPolicy.ts";
+import { aliasSuppressed, apolloAliasHeld, apolloOutreachSite, employerReference, employerStopIsPersonal, contactReview, correctAudience, correctedFit, correctedScope, eligiblePermission, employerCheckable, employerCorrection, employerProof, freshObservation, eligibleLead, fitCurrent, fitDecision, fitPoints, humanReply, mayOwn, messageFit, observedOrigin, permittedRoute, researchProvenance, researchRenewed, suppress, touchAllowed, craigslistOutboundAllowed, effectiveGmailDailyCap, localGmailDispatchable, shouldSuppressFromGmailPoll } from "../gen/engine.ts";
 import { replySignals } from "./inbound.vibe";
+import { candidateRefusal } from "./policy.vibe";
 import { decode, fingerprint, parse, requireThat } from "./ledger.vibe";
 import { id, label, permissionScope, prospect, replyInput, type Action, type Contact, type Experiment, type Tables } from "./records.vibe";
 import { publicUrl, restrictedResearchHost } from "./research.vibe";
@@ -20,7 +20,7 @@ const messaging = new Set([...postal, ...noSolicitation, "facebook", "threads", 
   "pinterest", "mastodon", "github", "newsletter", "community", "producthunt", "tiktok"]);
 const address = /^[^\s@,;<>]+@[a-z0-9.-]+\.[a-z]{2,}$/i;
 
-// spec/engine/marketingPolicy.md, "Story: Budget agents, models and contacts"
+// spec/engine/index.md, "Paid intake pauses under queue pressure"
 export function restrictedLine(tables: Tables) {
   return tables.accounts.list().some(account => messaging.has(account.channel) && (account.suspended || account.takeover));
 }
@@ -570,7 +570,10 @@ function reviewAudience(tables: Tables, productId: string, value: unknown, at: n
 }
 
 // spec/engine/index.md, "Story: Qualify companies and introductions"
-export function reviewContact(tables: Tables, productId: string, input: unknown, at: number) {
+type Inquired = { submitted: boolean; answered: boolean; queuePaused: boolean };
+
+export function reviewContact(tables: Tables, productId: string, input: unknown, at: number,
+  inquired: (contactId: string) => Inquired = () => ({ submitted: false, answered: false, queuePaused: false })) {
   if (input && typeof input === "object" && "operation" in input) {
     if (input.operation === "employer") return reviewEmployer(tables, productId, input, at);
     return input.operation === "audience" ? reviewAudience(tables, productId, input, at) : reviewFit(tables, productId, input, at);
@@ -608,6 +611,13 @@ export function reviewContact(tables: Tables, productId: string, input: unknown,
     sources:[...new Set([...row.sources,source])],
   },at);
   requireThat(review.basis !== "intro" || review.introduction, "Review a current introduction");
+  // spec/engine/index.md, "An out-of-network candidate is invited once, after value and a positive signal"
+  const candidate = inquired(key);
+  const refused = candidate.submitted ? candidateRefusal({ adult: review.adultConfirmed && !row.minor, qualityScore: score,
+    valueDelivered: candidate.answered, explicitPositiveSignal: true,
+    contactSafe: !row.minor && !row.banned && !isSuppressed(tables, profiles), queuePaused: candidate.queuePaused,
+    priorInviteCount: tables.permissions.find(key) ? 1 : 0 }) : undefined;
+  requireThat(!refused, refused ?? "");
   const preview = fingerprint({ productId, briefHash:revisionHash(brief,revision), row, data, score, pending });
   if (!reviewer) return { preview, contact:data, pending, committed:false };
   requireThat(contactReview(expected === preview, !!reviewer, isSuppressed(tables,profiles), !!data.permission, pending),
@@ -713,7 +723,7 @@ export function checkRecipient(tables: Tables, action: Action, at: number, used:
     const configured = !!settings?.configured && freshObservation(settings.verifiedAt, at, day);
     const leakFree = !/(?:-----BEGIN .*PRIVATE KEY-----|(?:password|api[_ -]?key|authorization|access[_ -]?token)\s*[:=]|(?:sk-|gh[pousr]_|xox[baprs]-)[a-z0-9_-]{14,})/i.test((packet.subject ?? "") + "\n" + packet.body);
     requireThat(address.test(account.sender) && canonical("email", packet.target) !== canonical("email", account.sender)
-      && canDispatchLocalGmail(true, simulated || !!settings?.enabled, simulated || configured, account.takeover,
+      && localGmailDispatchable(true, simulated || !!settings?.enabled, simulated || configured, account.takeover,
         true, simulated || allowlisted, !blocked, leakFree, used, gmailCap),
     "Sender identity or Gmail warm-up refused");
     requireThat(account.postalAddress && packet.body.includes(account.postalAddress) && /unsubscribe|opt out|reply stop/i.test(packet.body),

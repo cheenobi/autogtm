@@ -5,8 +5,7 @@ module impl {
   // spec/engine/index.md, "Story: Review an action before release"
   import { isIP } from "node:net";
   import { Schema as S } from "effect";
-  import { trialSlot, distributionPermitted, placementReadiness, placementRequired, initial, sameAccount } from "../gen/engine.ts";
-  import { maxPlatformReportRisk } from "../gen/engine__marketingPolicy.ts";
+  import { trialSlot, distributionPermitted, placementReadiness, placementRequired, initial, sameAccount, maxPlatformReportRisk } from "../gen/engine.ts";
   import { evidence, uncited } from "./agents.vibe";
   import { checkAsset } from "./assets.vibe";
   import { active, identity } from "./authority.vibe";

@@ -243,7 +243,18 @@ module t {
         expect(await fill(pay)).not.toBe(await fill(cancel));
         expect(await fill(cancel)).toBe(await fill(page.getByRole("button", { name: "Simulate decline" })));
         await activate(page.getByText("Result", { exact: true }), "labCommit");
-        expect(await page.locator("article[data-state=confirmed] p[role=status]").innerText()).toContain("confirmed");
+        const step = page.locator("details", { has: page.locator("article[data-state=confirmed]") });
+        const result = step.locator("article[data-state=confirmed]");
+        expect(await result.locator("p[role=status]").innerText()).toMatch(/^Confirmed · /u);
+        expect(await result.locator("dl.metric dt").allInnerTexts()).toEqual(["Spend", "Impressions", "Clicks"]);
+        expect(await result.locator("dl.metric dd").allInnerTexts()).toEqual(["$5.00", "434", "6"]);
+        expect(await result.locator("dl.metric div").last().getAttribute("title")).toBe("Clicks 6 · 1.38% click-through rate");
+        const brief = step.locator("aside.brief");
+        expect(await brief.getByRole("img", { name: "Outputs" }).count()).toBe(1);
+        expect(await brief.getByRole("img", { name: "Measures" }).count()).toBe(1);
+        expect(await brief.getByText("Creative test", { exact: true }).count()).toBe(1);
+        expect(await brief.getByText("Verified spend", { exact: true }).getAttribute("title")).toMatch(/\S/u);
+        expect(await step.innerText()).not.toMatch(/spentCents|verified-spend|creative-test|\bconfirmed\b/u);
         expect(await page.getByRole("button", { name: "Refund test purchase" }).getAttribute("data-quint")).toBe("labCharge");
         expect(await fill(page.getByRole("button", { name: "Refund test purchase" }))).toBe(await fill(pay));
       });
@@ -293,7 +304,7 @@ module t {
       expect(await entry.getByLabel("Receipt", { exact: true }).innerText()).toBe(receipt);
       expect(await entry.locator("p[role=status]").innerText()).toContain(state);
       if (label === "Billing") {
-        expect(await entry.getByRole("button", { name: "Refund test purchase" }).count()).toBe(state === "confirmed" ? 1 : 0);
+        expect(await entry.getByRole("button", { name: "Refund test purchase" }).count()).toBe(state === "Confirmed" ? 1 : 0);
         expect(await page.locator("article[data-state] h2").allTextContents()).not.toContain("Archive item");
       }
       await page.goto(detail);
@@ -396,7 +407,7 @@ module t {
           }
           if (charge) {
             expect(await page.getByLabel("Net test spend").innerText()).toBe("$5.00");
-            await checkHistory(page, "Billing", transaction, receipt, "confirmed");
+            await checkHistory(page, "Billing", transaction, receipt, "Confirmed");
             await press(page, "Refund test purchase", "labCharge");
             expect(await page.getByLabel("Net test spend").innerText()).toBe("$0.00");
             await checkHistory(page, "Billing", transaction, receipt, "Refunded");
@@ -562,7 +573,7 @@ module t {
         await press(page, "Look up receipt");
         const recovered = await page.getByLabel("Receipt", { exact: true }).innerText();
         expect(recovered.length).toBeGreaterThan(0);
-        await checkHistory(page, "Billing", id, recovered, "confirmed");
+        await checkHistory(page, "Billing", id, recovered, "Confirmed");
         expect(await spend.innerText()).toBe(charged);
         await press(page, "Refund test purchase", "labCharge");
         expect(await submit("refund", { id })).toBe(400);
@@ -678,14 +689,14 @@ module t {
           if (!key) throw new Error("Missing launch receipt ID");
           const receipt = await activity.getByLabel("Receipt", { exact: true }).innerText();
           expect(receipt.length).toBeGreaterThan(0);
-          await checkHistory(page, "Activity", key, receipt, "confirmed");
+          await checkHistory(page, "Activity", key, receipt, "Confirmed");
           if (product === "field-notes") {
             expect(await activity.getByRole("img", { name: "No audience success metric" }).count()).toBe(1);
             if (audience === "walk") {
               expect(await page.getByLabel("Net test revenue").innerText()).toBe("$5.00");
               const id = await activity.getAttribute("data-id");
               if (!id) throw new Error("Missing test purchase ID");
-              await checkHistory(page, "Billing", id, receipt, "confirmed");
+              await checkHistory(page, "Billing", id, receipt, "Confirmed");
               await press(page, "Refund test purchase", "labCharge");
               await activity.getByRole("status").filter({ hasText: /^Refunded/ }).waitFor();
               expect(await page.getByRole("button", { name: "Refund test purchase" }).count()).toBe(0);
@@ -703,7 +714,7 @@ module t {
             }
           } else {
             const scores = page.getByRole("group", { name: "Confirmed fixture outcomes" });
-            expect(await scores.getByRole("meter", { name: audience, exact: true }).getAttribute("value")).toBe("1");
+            expect(await scores.getByRole("meter", { name: audience[0].toUpperCase() + audience.slice(1), exact: true }).getAttribute("value")).toBe("1");
             expect(await scores.locator('meter[value="1"]').count()).toBe(1);
           }
           const detail = page.url();

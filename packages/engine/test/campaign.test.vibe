@@ -24,6 +24,10 @@ module t {
   import { fingerprint as researchKey } from "../src/ledger.vibe";
   import { planLaunch, type TaskReport } from "../src/strategy.vibe";
   import { unsubscribePrototype } from "../src/unsubscribe-http.vibe";
+  import { label } from "../src/html-kit.vibe";
+  import { renderDrafts, type CampaignPreview } from "../src/product-pages.vibe";
+  import { drafts as demoDrafts } from "../src/demo-workspace.vibe";
+  import { bound, cells, prototypePage, viewPage } from "./page-view.vibe";
 
   export function register(__metaUrl: string) {
     const __vibeReg = __pathToFileURL(__createRequire(__metaUrl).resolve("vibelang/register")).href;
@@ -50,11 +54,46 @@ module t {
       preview: S.String, eligible: S.Array(S.Struct({ contactId: S.String, packet: S.Struct({ id: S.String }) })),
       held: S.Array(S.Struct({ contactId: S.String, reason: S.String })),
     }));
+    const count = S.Int;
+    const previewed = S.decodeUnknownSync(S.Struct({
+      preview: S.String, drafts: S.Array(S.Unknown), held: S.Array(S.Struct({ contactId: S.String, reason: S.String })),
+      pacing: S.Struct({ productUsed: count, productCap: count, accountUsed: count, accountCap: count, requested: count, warmupDay: count }),
+      provenance: S.Array(S.Struct({ url: S.String, observedOn: S.String, claim: S.String, origin: S.String })),
+      eligible: S.Array(S.Struct({ contactId: S.String, name: S.String, company: S.String, score: S.Number })),
+    }));
+
+    // spec/engine/index.md, "A campaign audience needs backed sources and cap room"
+    async function showsDrafts(html: string, report: CampaignPreview) {
+      const { pacing, eligible, held } = report;
+      await viewPage(html, async page => {
+        const main = page.getByRole("main", { name: "Drafts", exact: true }).and(bound(page, "Prepare campaign drafts", "campaignRoom"));
+        expect(await main.isVisible()).toBe(true);
+        const capacity = main.getByRole("group", { name: "Capacity", exact: true }).and(bound(page, "Prepare campaign drafts", "campaignRoom"));
+        for (const [name, used, cap] of [["Product sends", pacing.productUsed, pacing.productCap], ["Account sends", pacing.accountUsed, pacing.accountCap],
+          ["Requested", 0, pacing.requested]] as const) {
+          expect(await capacity.getByRole("region", { name, exact: true }).locator("strong").textContent()).toBe(`${used + eligible.length}/${cap}`);
+        }
+        const recipients = main.getByRole("region", { name: "Recipients", exact: true }).and(bound(page, "Prepare campaign drafts", "campaignRoom"));
+        expect(await recipients.isVisible()).toBe(true);
+        expect(await cells(page, "Recipients", 1)).toEqual([...eligible.map(row => row.name), ...held.map(row => row.contactId)]);
+        expect(await cells(page, "Recipients", 4)).toEqual([...eligible.map(() => "Ready"), ...held.map(row => "Held: " + row.reason)]);
+        const sources = main.getByRole("region", { name: "Sources", exact: true }).and(bound(page, "Prepare campaign drafts", "sourceBacked"));
+        expect(await sources.isVisible()).toBe(true);
+        expect(await cells(page, "Sources", 2)).toEqual(report.provenance.map(row => label(row.origin)));
+        expect(await cells(page, "Sources", 4)).toEqual(report.provenance.map(row => row.claim));
+        expect(await main.getByRole("img", { name: "Preview " + report.preview, exact: true }).isVisible()).toBe(true);
+      });
+    }
+
+    // spec/engine/index.md, "A campaign audience needs backed sources and cap room"
+    test("shows the demo campaign preview in the drafts prototype rendered from the shared sample", { timeout: 60_000 }, async () => {
+      await showsDrafts(prototypePage("drafts.html", __metaUrl), demoDrafts);
+    });
 
     type Source = TaskReport["sources"][number];
 
-    function setup(workspace: Workspace, channels = ["email"], id = brief.id) {
-      const { product } = workspace.create({ brief: { ...brief, channels, id } });
+    function setup(workspace: Workspace, channels = ["email"], id = brief.id, plan: object = {}) {
+      const { product } = workspace.create({ brief: { ...brief, channels, id, ...plan } });
       const run = (command: string, value: unknown = {}) => workspace.run(id, command, value);
       const supplied = { id: "s", url: brief.url, observedOn: date(product.created), claim: brief.description };
       const worker = (taskId: string) => workspace.claim(id, { taskId, agent: "codex" });
@@ -181,7 +220,7 @@ module t {
 
     // spec/engine/index.md, "Story: Qualify companies and introductions"
     // spec/engine/index.md, "Story: Review an action before release"
-    test("previews matching profiles in fit order and atomically creates only the reviewed drafts", () => {
+    test("previews matching profiles in fit order and atomically creates only the reviewed drafts", { timeout: 60_000 }, async () => {
       const workspace = new Workspace(":memory:");
       try {
         const { run, complete, contact } = setup(workspace);
@@ -222,6 +261,7 @@ module t {
           { contactId: "badfit", reason: "Audience or market fit is missing" },
           { contactId: "private", reason: "No matching contact route" },
         ]));
+        await showsDrafts(renderDrafts(previewed(result)), previewed(result));
         expect(() => run("campaign-draft", input)).toThrow("preview hash");
         expect(() => run("campaign-draft", { ...input, preview, dueAt: 1 })).toThrow();
         expect(() => run("campaign-draft", { ...input, preview, subject: "An unrelated subject" })).toThrow("changed");
@@ -533,6 +573,28 @@ module t {
         expect(call("gtm_prepare_drafts",selection)).toMatchObject({result:{isError:true}});
         expect(run("assistant-offers")).toEqual([]);
       } finally { w.close(); }
+    });
+
+    // spec/engine/index.md, "Story: Freeze and isolate products"
+    // spec/engine/index.md, "Isolated brands never share a campaign"
+    test("a campaign may cite another brand only when the product plan does not keep the two apart", async () => {
+      for (const isolatedBrands of [["jobs.example"], ["www.venue.example"]]) {
+        const w = new Workspace(":memory:");
+        try {
+          const { run, complete, contact } = setup(w, ["email"], brief.id, { isolatedBrands });
+          const doc = { url: "https://venue.example/visit", html: "<title>Visitor program</title><p>Walks available</p>" };
+          const [page] = await w.research(brief.id, doc);
+          complete({ id: "walks", url: doc.url, observedOn: date(page.at), claim: page.facts[0] });
+          run("account", account);
+          contact("ana");
+          if (isolatedBrands[0] === "jobs.example") {
+            expect(decode(run("campaign-preview", request)).eligible.map(row => row.contactId)).toEqual(["ana"]);
+          } else {
+            expect(() => run("campaign-preview", request)).toThrow("Isolated brands never share a campaign: field.example and venue.example");
+            expect(w.tables(brief.id).actions.list()).toEqual([]);
+          }
+        } finally { w.close(); }
+      }
     });
 
     // spec/engine/index.md, "Story: Research markets"

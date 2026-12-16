@@ -1,0 +1,202 @@
+import { badge, bar, bind, count, counter, dot, escape, frame, hint, label, masthead, missing, mode, panel, plural, prototype, split, stat,
+  when, type Frame, type Icon } from "./html-kit.vibe";
+
+type Step = readonly [symbol: Icon, tone: string];
+
+function steps(name: string, values: readonly string[], known: ReadonlyMap<string, Step>) {
+  const counts = new Map<string, number>();
+  for (const value of values) counts.set(value, (counts.get(value) ?? 0) + 1);
+  const parts = [...counts].map(([value, total]) => ({ value: total, title: count(total) + " " + label(value), tone: known.get(value)?.[1] || "" }));
+  return parts.length ? split(name + ": " + parts.map(part => part.title).join(", "), parts) : "";
+}
+
+const step = (value: string, known: ReadonlyMap<string, Step>, title = label(value)) => {
+  const [symbol, tone] = known.get(value) ?? ["info", ""];
+  return badge(symbol, label(value), "pill" + (tone ? " " + tone : ""), title);
+};
+
+const position = (value: number) => `<b>${count(value)}</b>`;
+const command = (value: string) => `<code>${escape(value)}</code>`;
+
+// spec/engine/index.md, "Story: Research markets"
+// spec/engine/index.md, "Story: Enrich a contact"
+const boundaries = (story: string, quint: string, reads: number | null, credits: number, outreach: boolean) =>
+  `<span class="row" role="group" aria-label="Boundaries" ${bind(story, quint)}>${reads === null ? "" : counter("request", reads, "public reads")}${
+    counter("credits", credits, "match credits")}${outreach ? badge("send", "Outreach permitted", "pill warn") : badge("locked", "No outreach permission", "pill muted")}</span>`;
+
+export type MarketGaps = {
+  readonly simulated: boolean; readonly publicReads: number; readonly matchCredits: number; readonly outreachPermission: boolean;
+  readonly rows: readonly { readonly position: number; readonly step: string; readonly next: string; readonly identity?: string;
+    readonly missing?: { readonly companyName: boolean; readonly market: boolean; readonly terms: readonly number[] } }[];
+};
+
+const gapSteps = new Map<string, Step>([
+  ["withheld", ["stop", "bad"]], ["resolve-conflict", ["warning", "bad"]], ["check-identity", ["fingerprint", "warn"]],
+  ["verify-employer", ["verified", "ok"]], ["review-shortlist", ["approved", "ok"]], ["check-fit", ["filter", "warn"]],
+  ["repair-browser", ["website", "bad"]], ["check-redirect", ["exchange", "warn"]], ["supply-document", ["page", "warn"]],
+  ["review-read", ["request", "warn"]], ["check-host", ["services", "warn"]], ["inspect-source", ["ambiguous", "warn"]],
+]);
+
+function gaps(row: MarketGaps["rows"][number]) {
+  if (row.identity) return badge("fingerprint", "Identity " + label(row.identity), "pill warn");
+  if (!row.missing) return "";
+  const { companyName, market, terms } = row.missing;
+  return `<span class="row">${companyName ? badge("products", "Company name missing", "pill warn") : ""}${
+    market ? badge("website", "Market missing", "pill warn") : ""}${
+    terms.length ? counter("tag", terms.length, "missing terms", "warn", "· " + (terms.length === 1 ? "position " : "positions ") + terms.join(", ")) : ""}</span>`;
+}
+
+// spec/engine/index.md, "Story: Research markets"
+// spec/engine/index.md, "Explain missing evidence in a market run"
+export function renderResearch(report: MarketGaps, nav: Frame = {}): string {
+  const { rows } = report;
+  return frame(prototype("research"), "Research", masthead(nav), `<main class="wrap" aria-labelledby="title" ${bind("Research markets", "marketGapStep")}>
+<div class="top"><h1 id="title">Research</h1>${mode(report.simulated)}${
+    boundaries("Research markets", "mayInspect", report.publicReads, report.matchCredits, report.outreachPermission)}</div>
+${panel("shortlist", "research", bind("Research markets", "marketGapStep"), "Shortlist", ["Entry", "Step", "Missing"],
+    rows.map(row => [position(row.position), step(row.step, gapSteps, row.next), gaps(row)]),
+    { empty: "No entries.", head: steps("Steps", rows.map(row => row.step), gapSteps) })}
+</main>`);
+}
+
+export type BuyerQueue = {
+  readonly simulated: boolean; readonly matchCredits: number; readonly outreachPermission: boolean; readonly guidance: string;
+  readonly groups: readonly { readonly position: number; readonly status: string;
+    readonly buyers?: readonly { readonly contactId: string; readonly step: string; readonly next: string }[] }[];
+};
+
+const buyerSteps = new Map<string, Step>([
+  ["held", ["paused", "warn"]], ["receipt-review", ["receipts", "bad"]], ["evidence-review", ["ambiguous", "warn"]],
+  ["agenda-review", ["tasks", "warn"]], ["draft-review", ["draft", ""]], ["approval-review", ["approved", ""]],
+  ["response-review", ["replies", "warn"]], ["conversation-history", ["comments", ""]], ["confirmed", ["verified", "ok"]],
+  ["cancellation-review", ["cancelled", "muted"]], ["fit-review", ["target", ""]], ["permission-review", ["safety", ""]],
+  ["qualification-review", ["stages", ""]], ["pilot-review", ["simulation", "ok"]],
+]);
+
+// spec/engine/index.md, "Story: Enrich a contact"
+// spec/engine/index.md, "Review progress across shortlisted employers"
+export function renderBuyers(queue: BuyerQueue, nav: Frame = {}): string {
+  const rows = queue.groups.flatMap(group => group.buyers?.length
+    ? group.buyers.map(buyer => [position(group.position), command(buyer.contactId), step(buyer.step, buyerSteps), command(buyer.next)])
+    : [[position(group.position), missing("Buyers withheld"), step("held", buyerSteps), command("agenda")]]);
+  const reached = queue.groups.flatMap(group => group.buyers?.map(buyer => buyer.step) ?? ["held"]);
+  return frame(prototype("buyers"), "Buyers", masthead(nav), `<main class="wrap" aria-labelledby="title" ${bind("Enrich a contact", "buyerQueueProgress")}>
+<div class="top"><h1 id="title">Buyers</h1>${mode(queue.simulated)}${
+    boundaries("Enrich a contact", "matchAllowed", null, queue.matchCredits, queue.outreachPermission)}${hint(queue.guidance)}</div>
+${panel("buyers", "contact", bind("Enrich a contact", "buyerQueueCommand"), "Employers", ["Employer", "Buyer", "Step", "Next"], rows,
+    { empty: "No employers selected.", head: steps("Steps", reached, buyerSteps) })}
+</main>`);
+}
+
+export type CampaignPreview = {
+  readonly preview: string;
+  readonly pacing: { readonly productUsed: number; readonly productCap: number; readonly accountUsed: number; readonly accountCap: number;
+    readonly requested: number; readonly warmupDay: number };
+  readonly provenance: readonly { readonly url: string; readonly observedOn: string; readonly claim: string; readonly origin: string }[];
+  readonly eligible: readonly { readonly contactId: string; readonly name: string; readonly company: string; readonly score: number }[];
+  readonly held: readonly { readonly contactId: string; readonly reason: string }[];
+  readonly drafts: readonly unknown[];
+};
+
+const origins = new Map<string, Step>([["observed", ["website", "ok"]], ["supplied", ["page", ""]], ["attested", ["verified", "ok"]]]);
+const host = (url: string) => URL.canParse(url) ? new URL(url).host : url;
+
+function room(symbol: Icon, name: string, used: number, added: number, cap: number) {
+  const left = Math.max(0, cap - used - added);
+  const parts = [{ value: used, title: count(used) + " used", tone: "muted" }, { value: added, title: count(added) + " in this preview", tone: "" },
+    { value: left, title: count(left) + " left", tone: "room" }].filter(part => part.value);
+  return stat(symbol, name, `${count(used + added)}/${count(cap)}`, used + added > cap ? "bad" : "",
+    split(name + ": " + parts.map(part => part.title).join(", "), parts));
+}
+
+// spec/engine/index.md, "Story: Prepare campaign drafts"
+// spec/engine/index.md, "A campaign audience needs backed sources and cap room"
+export function renderDrafts(preview: CampaignPreview, nav: Frame = {}): string {
+  const { pacing, eligible, held, provenance } = preview;
+  const added = eligible.length;
+  const recipients = [
+    ...eligible.map(row => [`<b>${escape(row.name)}</b>`, escape(row.company),
+      `<div class="measure" title="Score ${count(row.score)}">${bar(row.score, 100)}<b>${count(row.score)}</b></div>`, badge("ready", "Ready", "pill ok")]),
+    ...held.map(row => [command(row.contactId), missing("Company withheld"), missing("Score withheld"),
+      badge("blocked", "Held: " + row.reason, "pill warn", row.reason)]),
+  ];
+  return frame(prototype("drafts"), "Drafts", masthead(nav), `<main class="wrap" aria-labelledby="title" ${bind("Prepare campaign drafts", "campaignRoom")}>
+<div class="top"><h1 id="title">Drafts</h1><span class="row" role="group" aria-label="Recipients">${counter("ready", added, "eligible recipients", "ok")}${
+    counter("blocked", held.length, "held recipients", "warn")}${counter("draft", preview.drafts.length, "drafts")}</span>${
+    badge("fingerprint", "Preview " + preview.preview, "pill muted")}</div>
+<div class="stats" role="group" aria-label="Capacity" ${bind("Prepare campaign drafts", "campaignRoom")}>
+${room("products", "Product sends", pacing.productUsed, added, pacing.productCap)}
+${room("account", "Account sends", pacing.accountUsed, added, pacing.accountCap)}
+${room("target", "Requested", 0, added, pacing.requested)}
+${stat("days", "Warm-up day", pacing.warmupDay)}
+</div>
+${panel("recipients", "audience", bind("Prepare campaign drafts", "campaignRoom"), "Recipients", ["Contact", "Company", "Score", "Status"], recipients,
+    { empty: "No matching contacts.", head: steps("Recipients", [...eligible.map(() => "ready"), ...held.map(() => "held")],
+      new Map([["ready", ["ready", "ok"]], ["held", ["blocked", "warn"]]])) })}
+${panel("sources", "page", bind("Prepare campaign drafts", "sourceBacked"), "Sources", ["Source", "Origin", "Observed", "Claim"],
+    provenance.map(row => [`<b>${escape(host(row.url))}</b>`, step(row.origin, origins), when(row.observedOn), escape(row.claim)]),
+    { empty: "No sources." })}
+</main>`);
+}
+
+type Opening = {
+  readonly key: string; readonly title: string; readonly change: string; readonly applicationDeadline?: string | null;
+  readonly signals: { readonly roles: readonly string[]; readonly skills: readonly string[] };
+};
+export type RoleWatch = {
+  readonly simulated: boolean;
+  readonly summary: { readonly boards: number; readonly current: number; readonly openings: number; readonly held: number;
+    readonly seen: number; readonly new: number; readonly changed: number; readonly closed: number; readonly removed: number };
+  readonly employers: readonly { readonly employer: string; readonly sources: readonly {
+    readonly provider: string; readonly board: string; readonly status: string; readonly lastMatched: number; readonly expired: number;
+    readonly last: { readonly observedAt: string; readonly complete: boolean; readonly count: number; readonly errors: readonly unknown[] };
+    readonly openings: readonly Opening[] }[] }[];
+  readonly changes: readonly { readonly change: string; readonly title: string; readonly source: { readonly employer: string } }[];
+};
+
+const changes = new Map<string, Step>([
+  ["new", ["increase", "ok"]], ["changed", ["exchange", "warn"]], ["seen", ["views", "muted"]], ["closed", ["cancelled", "muted"]],
+  ["removed", ["excluded", "bad"]], ["held", ["paused", "warn"]],
+]);
+const boards = new Map<string, Step>([["current", ["ready", "ok"]], ["stale", ["stale", "warn"]], ["held", ["paused", "warn"]], ["superseded", ["checkpoints", "muted"]]]);
+
+function read(last: RoleWatch["employers"][number]["sources"][number]["last"]) {
+  const name = (last.complete ? "Complete read" : "Incomplete read") + " · " + plural(last.count, "postings")
+    + (last.errors.length ? " · " + plural(last.errors.length, "errors") : "");
+  return `<span class="row">${dot(last.complete ? "ok" : "warn", name)}${when(last.observedAt)}</span>`;
+}
+
+const signals = ({ roles, skills }: Opening["signals"]) => `<span class="row">${counter("roles", roles.length, "role terms", "ok", roles.length ? "· " + roles.join(", ") : "")}${
+  counter("tag", skills.length, "skills", "ok", skills.length ? "· " + skills.join(", ") : "")}</span>`;
+
+// spec/engine/index.md, "Story: Find open roles"
+// spec/engine/index.md, "A board watch compares only complete readings"
+export function renderRoles(report: RoleWatch, nav: Frame = {}): string {
+  const { summary } = report;
+  const sources = report.employers.flatMap(({ employer, sources }) => sources.map(source => ({ employer, ...source })));
+  const openings = sources.flatMap(source => source.openings.map(opening => ({ employer: source.employer, ...opening })));
+  const tally = (["new", "changed", "seen", "closed", "removed", "held"] as const).map(key => {
+    const [symbol, tone] = changes.get(key) ?? ["info", ""];
+    return counter(symbol, summary[key], key + " postings", tone);
+  }).join("");
+  return frame(prototype("roles"), "Roles", masthead(nav), `<main class="wrap" aria-labelledby="title" ${bind("Find open roles", "watchChange")}>
+<div class="top"><h1 id="title">Roles</h1>${mode(report.simulated)}<span class="row" role="group" aria-label="Changes" ${bind("Find open roles", "watchChange")}>${tally}</span></div>
+<div class="stats">
+${stat("channel", "Current boards", `${count(summary.current)}/${count(summary.boards)}`, summary.current < summary.boards ? "warn" : "", bar(summary.current, summary.boards, "ok"))}
+${stat("roles", "Open roles", summary.openings, "", bar(summary.openings, summary.openings + summary.held))}
+</div>
+${panel("boards", "channel", bind("Find open roles", "roleReviewBoard"), "Boards", ["Employer", "Board", "Status", "Read", "Openings"],
+    sources.map(source => [`<b>${escape(source.employer)}</b>`, escape(label(source.provider)) + " · <code>" + escape(source.board) + "</code>",
+      step(source.status, boards), read(source.last),
+      `<div class="measure" title="${count(source.openings.length)} open of ${count(source.lastMatched)} matched">${bar(source.openings.length, source.lastMatched, "ok")}<b>${
+        count(source.openings.length)}</b>${source.expired ? counter("overdue", source.expired, "expired", "muted") : ""}</div>`]),
+    { empty: "No boards watched." })}
+${panel("openings", "roles", bind("Find open roles", "watchMatch"), "Openings", ["Role", "Employer", "Change", "Deadline", "Signals"],
+    openings.map(row => [`<b>${escape(row.title)}</b>`, escape(row.employer), step(row.change, changes),
+      row.applicationDeadline ? when(row.applicationDeadline) : missing("No deadline"), signals(row.signals)]),
+    { empty: "No current openings.", head: steps("Changes", openings.map(row => row.change), changes) })}
+${panel("changes", "checkpoints", bind("Find open roles", "observedRemoval"), "Changes", ["Role", "Employer", "Change"],
+    report.changes.map(row => [`<b>${escape(row.title)}</b>`, escape(row.source.employer), step(row.change, changes)]),
+    { empty: "No changes in this reading." })}
+</main>`);
+}

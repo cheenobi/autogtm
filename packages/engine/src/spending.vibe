@@ -3,8 +3,7 @@
 module impl {
   import { Schema as S } from "effect";
   import { acquisitionOwners } from "./acquisition.vibe";
-  import { adAllowed, capCharge, replyOptOut, responseBase } from "../gen/engine.ts";
-  import { queuePressurePaused } from "../gen/engine__marketingPolicy.ts";
+  import { adAllowed, capCharge, replyOptOut, responseBase, queuePressurePaused } from "../gen/engine.ts";
   import { active } from "./authority.vibe";
   import { day, restrictedLine } from "./contacts.vibe";
   import { parse, requireThat } from "./ledger.vibe";
@@ -80,7 +79,7 @@ module impl {
     return new Set(acquisitionOwners(confirmed, tables.results.list()).values()).size;
   }
 
-  // spec/engine/marketingPolicy.md, "Story: Cap payouts and deals"
+  // spec/engine/index.md, "Story: Buy and reconcile paid placements"
   export function campaignHealth(tables: Tables, campaign: string, all = tables.actions.list()) {
     const confirmed = new Map<string, Action>();
     const recipients = new Set<string>(), stopped = new Set<string>();
@@ -125,17 +124,22 @@ module impl {
     return { campaign, ...observed, ...campaignPolicy(observed) };
   }
 
+  // spec/engine/index.md, "Paid intake pauses under queue pressure"
+  export function queuePressure(tables: Tables, product: Action[], at: number): boolean {
+    const backlog = product.filter(item => item.state.phase === "Draft");
+    return queuePressurePaused(restrictedLine(tables), backlog.filter(item => item.created < at - day).length,
+      backlog.length, 100, product.filter(reserved).length, 20);
+  }
+
   // spec/engine/index.md, "Story: Review an action before release"
-  // spec/engine/marketingPolicy.md, "Story: Budget agents, models and contacts"
+  // spec/engine/index.md, "Paid intake pauses under queue pressure"
   export function checkSpend(tables: Tables, row: Action, all: Action[], at: number): void {
     const { packet } = row;
     const { limits } = tables.products.get(packet.productId);
     const paused = !active(tables, packet.productId);
     const product = all.filter(item => item.packet.productId === packet.productId);
     const costs = summarizeCost(product, at);
-    const backlog = product.filter(item => item.state.phase === "Draft");
-    const pressure = queuePressurePaused(restrictedLine(tables), backlog.filter(item => item.created < at - day).length,
-      backlog.length, 100, product.filter(reserved).length, 20);
+    const pressure = queuePressure(tables, product, at);
     const cents = packet.amountCents ?? 0;
     if (!adAllowed(cents, limits.perTask, costs.daily, limits.daily, costs.monthly, limits.monthly,
       limits.armed, paused, pressure, !!packet.rights, !!packet.review)) {
@@ -152,4 +156,4 @@ module impl {
   }
 
 }
-export { reserved, summarizeCost, campaignOutcome, campaignOutcomeClaim, acquisitions, campaignHealth, checkSpend } from impl;
+export { reserved, summarizeCost, campaignOutcome, campaignOutcomeClaim, acquisitions, campaignHealth, checkSpend, queuePressure } from impl;

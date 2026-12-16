@@ -10,14 +10,14 @@ module impl {
   import { socialTriage, forgetSocialTriage } from "./social-triage.vibe";
   import { forgetAnalytics } from "./analytics.vibe";
   import { forgetCoverage } from "./coverage.vibe";
-  import { forgetInquiries } from "./inquiries.vibe";
+  import { forgetInquiries, inquiryCandidate } from "./inquiries.vibe";
   import { forgetCandidates } from "./candidate-review.vibe";
   import { forgetMeetings } from "./meeting-review.vibe";
   import { campaign } from "./campaign.vibe";
   import { chatReview, purgeReviewSelections } from "./chat-review.vibe";
   import { reviewAsset } from "./assets.vibe";
   import { forgetUnsubscribe, registerList } from "./unsubscribe.vibe";
-  import { campaignHealth, campaignOutcome, campaignOutcomeClaim } from "./spending.vibe";
+  import { campaignHealth, campaignOutcome, campaignOutcomeClaim, queuePressure } from "./spending.vibe";
   import { active, enroll, invalidateDevice, lease, operator } from "./authority.vibe";
   import { addContact, block, canonical, isSuppressed, receive, reviewContact, sourceUrl, stopContact } from "./contacts.vibe";
   import { approve, propose, reserved, settle } from "./dispatch.vibe";
@@ -294,7 +294,8 @@ module impl {
           case "lease": return lease(tables, productId, value, at);
           // spec/engine/index.md, "Story: Qualify companies and introductions"
           case "contact": return addContact(tables, productId, value, at);
-          case "contact-review": return reviewContact(tables,productId,value,at);
+          case "contact-review": return reviewContact(tables,productId,value,at,contactId => ({
+            ...inquiryCandidate(this, productId, contactId), queuePaused: queuePressure(tables, tables.actions.list(), at) }));
           case "contacts": {
             const filter = parse(S.Struct({ company: S.optionalKey(label), segment: S.optionalKey(label), role: S.optionalKey(label), industry: S.optionalKey(label) }), value);
             return tables.contacts.list().filter(row => Object.entries(filter).every(([field,v]) => Reflect.get(row,field) === v))

@@ -20,6 +20,10 @@ module t {
   import { employerEvidence, marketGaps, marketRun, marketSources } from "../src/market-run.vibe";
   import { cycle } from "../src/cycle.vibe";
   import { brief, limits, prospect } from "../src/records.vibe";
+  import { label } from "../src/html-kit.vibe";
+  import { renderResearch, type MarketGaps } from "../src/product-pages.vibe";
+  import { research as demoResearch } from "../src/demo-workspace.vibe";
+  import { bound, cells, prototypePage, viewPage } from "./page-view.vibe";
   const __metaUrl = __pathToFileURL(__existsSync(__join(process.cwd(), "packages/engine/test")) ? __join(process.cwd(), "packages/engine/test/index.vibe") : __join(process.cwd(), "test/index.vibe")).href;
 
   const network = await vi.hoisted(async () => {
@@ -470,6 +474,30 @@ module t {
     }
   }, 90000);
 
+  // spec/engine/index.md, "Explain missing evidence in a market run"
+  async function showsResearch(html: string, report: MarketGaps) {
+    await viewPage(html, async page => {
+      const main = page.getByRole("main", { name: "Research", exact: true }).and(bound(page, "Research markets", "marketGapStep"));
+      expect(await main.isVisible()).toBe(true);
+      const shortlist = main.getByRole("region", { name: "Shortlist", exact: true }).and(bound(page, "Research markets", "marketGapStep"));
+      expect(await shortlist.isVisible()).toBe(true);
+      expect(await cells(page, "Shortlist", 1)).toEqual(report.rows.map(row => String(row.position)));
+      expect(await shortlist.locator("tbody tr > td:nth-child(2) [role=img]").evaluateAll(nodes =>
+        nodes.map(node => [node.getAttribute("aria-label"), node.getAttribute("title")]))).toEqual(report.rows.map(row => [label(row.step), row.next]));
+      const fit = report.rows.findIndex(row => row.missing?.market);
+      if (fit >= 0) expect(await shortlist.locator("tbody tr").nth(fit).getByRole("img", { name: "Market missing", exact: true }).count()).toBe(1);
+      const limits = main.getByRole("group", { name: "Boundaries", exact: true }).and(bound(page, "Research markets", "mayInspect"));
+      for (const name of ["0 public reads", "0 match credits", "No outreach permission"]) {
+        expect(await limits.getByRole("img", { name, exact: true }).isVisible()).toBe(true);
+      }
+    });
+  }
+
+  // spec/engine/index.md, "Explain missing evidence in a market run"
+  it("shows the demo market gaps in the research prototype rendered from the shared sample", async () => {
+    await showsResearch(prototypePage("research.html", __metaUrl), demoResearch);
+  }, 60000);
+
   // spec/engine/index.md, "Resume a reviewed market shortlist without making requests"
   // spec/engine/index.md, "Explain missing evidence in a market run"
   it("keeps a private rehearsal on disk, rechecks captures on resume and withholds a forgotten company", async () => {
@@ -517,6 +545,7 @@ module t {
       const fit = gaps();
       expect(fit.rows).toMatchObject([{ step: "check-fit", missing: { companyName: false, market: true, terms: [2] } }]);
       expect(JSON.stringify(fit)).not.toMatch(/Fictional Market|Brooklyn|market\.example|guided walks/u);
+      await showsResearch(renderResearch(fit), fit);
       await disk.research(id, { url: resource.offlineResearch.url,
         html: "<title>Fictional Market | Guided walks</title><p>An independent venue in Brooklyn.</p>" });
       expect(gaps().rows).toMatchObject([{ step: "check-identity", identity: "needs-name" }]);

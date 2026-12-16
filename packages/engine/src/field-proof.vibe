@@ -1,8 +1,7 @@
 // spec/engine/index.md, "Story: Measure acquisition"
 // spec/engine/index.md, "Review field evidence without releasing funds"
 import { Schema as S } from "effect";
-import { fieldAuditReady, fieldAuditStatus, fieldConsent, fieldCreator, fieldDeadline, fieldDecision, fieldOffer, fieldOpen, fieldStatus, fieldWindow } from "../gen/engine.ts";
-import { adultParticipantAge, bdDealWithinBounds, canApproveCreatorProof, canShipBdKitOrGoLive } from "../gen/engine__marketingPolicy.ts";
+import { fieldAuditReady, fieldAuditStatus, fieldConsent, fieldCreator, fieldDeadline, fieldDecision, fieldOffer, fieldOpen, fieldStatus, fieldWindow, supplyDemandCellReportable, adultParticipantAge, bdDealWithinBounds, creatorProofApprovable, bdKitOrGoLiveShippable } from "../gen/engine.ts";
 import { active } from "./authority.vibe";
 import { checkPermission, day, isSuppressed } from "./contacts.vibe";
 import type { Workspace } from "./engine.vibe";
@@ -12,15 +11,21 @@ import { publicUrl } from "./research.vibe";
 import { sum } from "./retention-ledger.vibe";
 import { revisionHash } from "./revisions.vibe";
 import { campaignHealth, summarizeCost } from "./spending.vibe";
+import { lineTypes, payoutRefusal } from "./policy.vibe";
 import { experimentFor } from "./targets.vibe";
 
 const digest = S.String.check(S.isPattern(/^[a-f0-9]{64}$/u));
 const assignment = id.check(S.isPattern(/^field-[a-z0-9-]{3,56}$/u));
 const desk = S.String.check(S.isPattern(/^[a-z][a-z0-9-]{1,47}$/u));
 const record = S.String.check(S.isPattern(/^record:[a-z][a-z0-9-]{1,63}$/u));
+const payout = S.Struct({
+  cents: amount.check(S.isGreaterThan(0)), tier: S.Int.check(S.isBetween({ minimum: 0, maximum: 4 })), line: S.Literals(lineTypes),
+  priorLifetimeCents: amount, annualCents: amount, taxForm: S.Boolean,
+});
 const worker = {
   evidenceUrl: label, verifiedAdultRange: S.Literal("18-120"), ftcDisclosed: S.Boolean,
   geoTimeValid: S.Boolean, verifiedSignups: amount, shiftDone: S.Boolean, releaseDigest: S.optionalKey(digest),
+  payout: S.optionalKey(payout),
 };
 const request = S.Struct({
   assignment, campaign: id, contactId: id, simulated: S.Boolean, observedAt: amount,
@@ -61,7 +66,7 @@ const mode = (simulated: boolean) => ({
   paymentAuthorized: false, activationAuthorized: false, outreachAuthorized: false,
 });
 
-// spec/engine/marketingPolicy.md, "Story: Keep brands, videos and reports safe"
+// spec/engine/index.md, "A video passes safety lint before voice and QA before publishing"
 function videoGuard(tables: Tables, productId: string, hash: string) {
   const owner = tables.assetOwners.find(hash);
   if (owner?.productId !== productId) return;
@@ -101,7 +106,7 @@ function safeguards(tables: Tables, productId: string, at: number, reviews: Rece
     if (creator && !video) return fail("Require an owned video with passing lint and QA");
     const other = promised - (offers.get(row.assignment) ?? 0);
     if (!fieldOffer(row.offer, limits.perTask, limits.armed, limits.daily - costs.daily - other, limits.monthly - costs.monthly - other))
-      return fail("Venue offer exceeds current armed budget including reservations and pending work");
+      return fail("Offer exceeds current armed budget including reservations and pending work");
     if (!health.has(row.campaign)) health.set(row.campaign, campaignHealth(tables, row.campaign, actions).allowed);
     const healthy = health.get(row.campaign) === true;
     if (!healthy) return fail("Review campaign health before recording field evidence");
@@ -141,8 +146,7 @@ function evidenceLink(raw: string, creator: boolean) {
   return url.href.replace(/\/+$/u, "");
 }
 
-// spec/engine/marketingPolicy.md, "Story: Pay verified participants"
-// spec/engine/marketingPolicy.md, "Story: Cap payouts and deals"
+// spec/engine/index.md, "Story: Buy and reconcile paid placements"
 function screen(input: Input, banned: boolean, video: string | null) {
   const p = input.proof;
   const keys = [input.evidenceDigest, fingerprint(["assignment", input.assignment])];
@@ -155,7 +159,7 @@ function screen(input: Input, banned: boolean, video: string | null) {
     requireThat(permalink, "Use a direct public HTTPS evidence permalink without credentials or tracking");
     const release = p.kind === "creator_video" || p.needsRelease;
     const completed = p.shiftDone || p.verifiedSignups > 0;
-    requireThat([18, 120].every(age => adultParticipantAge(age) && canApproveCreatorProof(
+    requireThat([18, 120].every(age => adultParticipantAge(age) && creatorProofApprovable(
       true, p.ftcDisclosed, p.geoTimeValid, completed, age, banned, release, !!p.releaseDigest)),
       "Review the adult range, disclosure, time and location, completed work and required releases");
     if (p.kind === "creator_video") {
@@ -168,6 +172,21 @@ function screen(input: Input, banned: boolean, video: string | null) {
   }
   requireThat(new Set(keys).size === keys.length, "Require distinct evidence, media and receipt digests");
   return keys;
+}
+
+// spec/engine/index.md, "A report cell of people is shown only with at least 5 adults and no minors"
+function cells(rows: { campaign: string; kind: Receipt["kind"]; consent: string; status: string; contact?: Contact }[]) {
+  const groups = new Map<string, { campaign: string; kind: Receipt["kind"]; adults: Set<string>; minor: boolean }>();
+  for (const row of rows) {
+    if (row.status === "held") continue;
+    const key = row.campaign + "\n" + row.kind;
+    const group = groups.get(key) ?? { campaign: row.campaign, kind: row.kind, adults: new Set<string>(), minor: false };
+    if (row.contact?.minor) group.minor = true;
+    else if (row.contact) group.adults.add(row.consent);
+    groups.set(key, group);
+  }
+  return [...groups.values()].map(({ campaign, kind, adults, minor }) => supplyDemandCellReportable(adults.size, minor)
+    ? { campaign, kind, participants: adults.size } : { campaign, kind, withheld: true });
 }
 
 function statements(input: Input, commitment: string) {
@@ -217,7 +236,9 @@ export function fieldProof(w: Workspace, productId: string, value: unknown = {})
     };
     if (value && typeof value === "object" && !Array.isArray(value) && Object.keys(value).length === 0) {
       const contacts = participants();
-      return { ...mode(w.simulated), op: "report" as const, reviews: saved.map(row => view(row, contacts.get(row.consent))) };
+      const reviewed = saved.map(row => ({ row, contact: contacts.get(row.consent), review: view(row, contacts.get(row.consent)) }));
+      return { ...mode(w.simulated), op: "report" as const, reviews: reviewed.map(entry => entry.review),
+        cells: cells(reviewed.map(({ row, contact, review }) => ({ ...row, status: review.status, contact }))) };
     }
     // spec/engine/index.md, "Close a due venue audit with separate evidence"
     const requested = decodeAudit(value);
@@ -271,7 +292,8 @@ export function fieldProof(w: Workspace, productId: string, value: unknown = {})
     const { assignment, campaign, observedAt, proof } = input;
     const contact = tables.contacts.get(input.contactId);
     const video = proof.kind === "creator_video" ? tables.media.get(proof.assetId).digest : null;
-    const context = { assignment, campaign, observedAt, kind: proof.kind, video, offer: proof.kind === "venue" ? proof.offeredCents : 0 };
+    const context = { assignment, campaign, observedAt, kind: proof.kind, video,
+      offer: proof.kind === "venue" ? proof.offeredCents : proof.payout?.cents ?? 0 };
     const { guard, authorizedAt, reason } = inspect(context, contact);
     requireThat(!reason, reason);
     const fresh = fieldWindow(observedAt, authorizedAt, at, utc(observedAt), utc(at));
@@ -290,6 +312,13 @@ export function fieldProof(w: Workspace, productId: string, value: unknown = {})
         tables.evidenceSequence("attestation", entry.key) !== entry.sequence), "Conflicting field assignment or review");
     }
     const unclaimed = keys.every(key => prior ? claims.find(key) === commitment : !claims.find(key));
+    // spec/engine/index.md, "Payouts pass anti-fraud, line, lifetime and tax limits"
+    if (proof.kind !== "venue" && proof.payout) {
+      const { cents, tier, line, priorLifetimeCents, annualCents, taxForm } = proof.payout;
+      const refused = payoutRefusal({ payoutTier: tier, amountCents: cents, line, priorLifetimeCents,
+        annualWorkerCents: annualCents, hasTaxForm: taxForm, mediaDuplicate: !unclaimed, clusterQuarantined: contact.banned });
+      requireThat(!refused, refused ?? "");
+    }
     requireThat(unclaimed, "Field assignment or evidence already claimed in this workspace");
     const sources = tables.products.get(productId).brief.evidence;
     const pending: ReturnType<typeof statements> = [];
@@ -312,7 +341,7 @@ export function fieldProof(w: Workspace, productId: string, value: unknown = {})
     }
     const supported = !pending.length && (proof.kind !== "venue" || (
       bdDealWithinBounds(proof.offeredCents, proof.maxVenueCents, testimony.length === 2, proof.contractSigned) &&
-      canShipBdKitOrGoLive(proof.offeredCents, proof.maxVenueCents, testimony.length === 2, proof.contractSigned, !!guard)));
+      bdKitOrGoLiveShippable(proof.offeredCents, proof.maxVenueCents, testimony.length === 2, proof.contractSigned, !!guard)));
     const preview = supported ? fingerprint([commitment, testimony, w.store.verify().head]) : null;
     if (!expected) return { ...mode(w.simulated), ...summary(context, at), op: "preview" as const, commitment, pending, attested, preview };
     requireThat(fieldDecision(expected === preview, desks.size === testimony.length + 1, fresh, !!guard, supported, unclaimed),

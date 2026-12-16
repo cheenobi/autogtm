@@ -9,6 +9,7 @@ module impl {
   import { makeVideo, renderVideo } from "./effectcraft.vibe";
   import { openRehearsal } from "./browser.vibe";
   import { renderDashboard } from "./dashboard.vibe";
+  import { appFile, demoPages } from "./demo-pages.vibe";
   import { deliver } from "./delivery.vibe";
   import { Workspace } from "./engine.vibe";
   import { parse, requireThat } from "./ledger.vibe";
@@ -36,8 +37,20 @@ module impl {
           stop,hold,review,descriptive,
         } };
       });
-      writeFileSync(output, renderDashboard(view, home), { flag: "wx", mode: 0o600 });
+      writeFileSync(output, renderDashboard(view, { home }), { flag: "wx", mode: 0o600 });
       return { output: resolve(output), simulated: workspace.simulated, totals: view.totals };
+    }
+
+    // spec/app/index.md, "Story: Browse the workspace"
+    // spec/engine/index.md, "See which products need attention in a workspace"
+    function workspacePages(folder: string) {
+      mkdirSync(folder, { mode: 0o700 });
+      const [overview, ...pages] = demoPages(appFile).map(([name, html]) => {
+        const path = join(folder, name);
+        writeFileSync(path, html, { flag: "wx", mode: 0o600 });
+        return path;
+      });
+      return { overview, pages };
     }
 
     async function demo(folder: string) {
@@ -109,7 +122,7 @@ module impl {
         } finally {
           await browser.close();
         }
-        return { db, id, tasks, media, project, ledger:w.store.verify(), ...dashboard(w, id, join(dir, "dashboard.html")) };
+        return { db, id, tasks, media, project, ledger:w.store.verify(), simulated:w.simulated, ...workspacePages(join(dir, "pages")) };
       } finally {
         w.close();
       }

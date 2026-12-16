@@ -1,10 +1,9 @@
 module impl {
-  import { answerAvailable, answerClaims, answerReviewBoundary, conversationAnswered, suppress, newswireBudget, audienceMatch, pageReelEligible, videoReceiptRequired, confirmationOrigin, serviceChannel } from "../gen/engine.ts";
+  import { answerAvailable, answerClaims, answerReviewBoundary, conversationAnswered, suppress, newswireBudget, audienceMatch, pageReelEligible, videoReceiptRequired, confirmationOrigin, serviceChannel, outreachSendable, contactSafetyEligible, gmailReviewTransitionAllowed } from "../gen/engine.ts";
   import { isPageReel, pageReelDisposition, requireDistinctPageReel } from "./page-reel-store.vibe";
   import { currentBrief, revisionHash } from "./revisions.vibe";
   import { Schema as S } from "effect";
   import { apply, pinEligible, xVideoEligible, distinctSentProof, mayReconcile, decodeEvent, decodeState, initial, publishable, sameAccount } from "../gen/engine.store.ts";
-  import { canSendOutreach, contactSafetyEligible } from "../gen/engine__marketingPolicy.ts";
   import { campaignDraftId, requireCampaignEvidence } from "./agents.vibe";
   import { checkTracking } from "./analytics.vibe";
   import { checkAsset, publishedAsset } from "./assets.vibe";
@@ -284,7 +283,7 @@ module impl {
       "Unapproved, pending schedule or unhealthy account");
     requireThat(onAccount.length < account.dailyCap, "Daily account cap reached");
     if (packet.contactId || packet.community) {
-      requireThat(canSendOutreach(contactSafetyEligible(false, false, false, product.paused), used.filter(item => item.packet.contactId || item.packet.community).length, product.limits.sends),
+      requireThat(outreachSendable(contactSafetyEligible(false, false, false, product.paused), used.filter(item => item.packet.contactId || item.packet.community).length, product.limits.sends),
         "Daily outreach cap reached");
       if (packet.contactId) checkRecipient(tables, row, at, onAccount.length, account.dailyCap, tables.mode.get("clock").simulated);
     }
@@ -344,6 +343,11 @@ module impl {
     }
     requireThat(!mail || distinctSentProof(confirmed, answer.evidence, mail.draftId ?? "", mail.draftMessageId ?? "", mail.messageId),
       "Confirm the sent receipt separately from the draft");
+    // spec/engine/index.md, "An operator reviews each expected email before local Gmail sends it"
+    if (mail && row.providerSubmittedAt === undefined && row.state.phase === "Reserved" && answer.outcome !== "uncertain") {
+      requireThat(gmailReviewTransitionAllowed("GmailReview", confirmed ? "GmailSent" : "GmailDiscarded", true, false,
+        answer.outcome === "cancelled", !!answer.reviewer), "An operator confirms the reviewed draft before it counts as sent");
+    }
     if (confirmed) requireThat(!tables.actions.list().some(other => (other.receipt === answer.evidence || other.receiptHash === fingerprint(answer.evidence)) && other.packet.channel === row.packet.channel),
       "Receipt already attributed");
     const state = transition(tables, row, confirmed ? { type: "confirm", evidence: true }

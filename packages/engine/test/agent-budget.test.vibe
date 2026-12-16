@@ -1,5 +1,4 @@
 // spec/engine/index.md, "Story: Coordinate parallel agents"
-// spec/engine/marketingPolicy.md, "Story: Budget agents, models and contacts"
 
 module t {
   import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";

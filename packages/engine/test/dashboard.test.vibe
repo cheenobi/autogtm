@@ -11,10 +11,10 @@ module t {
   import { registerAsset } from "../src/assets.vibe";
   import { renderDashboard, type Dashboard } from "../src/dashboard.vibe";
   import { dashboard } from "../src/demo.vibe";
+  import { demoPages, prototypeFile } from "../src/demo-pages.vibe";
   import { reserve } from "../src/dispatch.vibe";
   import { Workspace } from "../src/engine.vibe";
   import { outcomes } from "../src/outcomes.vibe";
-  import { dashboard as sample } from "./prototype-samples.vibe";
   import type { draft } from "../src/records.vibe";
   import { socialExamples } from "../src/social-input.vibe";
 
@@ -70,7 +70,7 @@ module t {
     // spec/engine/index.md, "Story: Lease a healthy account"
     // spec/engine/index.md, "Story: Review an action before release"
     test("embeds the same authorized stylesheet, local section links and story in both standalone documents", () => {
-      const rendered = renderDashboard(campaign, "portfolio.html");
+      const rendered = renderDashboard(campaign, { home: "portfolio.html" });
       const sheets = [...rendered.matchAll(/<style>([\s\S]+?)<\/style>/gu)].map(match => match[1]);
       expect(sheets).toHaveLength(2);
       const policy = sheets.map(sheet => `'sha256-${createHash("sha256").update(sheet).digest("base64")}'`).join(" ");
@@ -84,10 +84,11 @@ module t {
         expect(html).toContain(`<main aria-label="Campaign dashboard" data-story='spec/engine/index.md, "Story: Measure acquisition"' data-quint="responseBps"`);
         expect(html).not.toMatch(/<script|<iframe|<form|\ssrc=|\sstyle=|url\(/iu);
         const links = [...html.matchAll(/href="([^"]*)"/gu)].map(match => match[1]);
-        expect(links).toEqual(["portfolio.html", "#audiences", "#analytics", "#channels", "#video", "#pipeline", "#tasks", "#accounts", "#actions", "#top"]);
-        for (const href of links.slice(1)) expect(html).toContain(`id="${href.slice(1)}"`);
+        const pages = html === prototypeHtml ? ["campaign.html", "growth.html", "research.html", "buyers.html", "drafts.html"] : [];
+        expect(links).toEqual(["portfolio.html", ...pages, "#audiences", "#analytics", "#channels", "#video", "#pipeline", "#tasks", "#accounts", "#actions", "#top"]);
+        for (const href of links.filter(link => link.startsWith("#"))) expect(html).toContain(`id="${href.slice(1)}"`);
       }
-      expect(renderDashboard(sample, "portfolio.html")).toBe(prototypeHtml);
+      expect(new Map(demoPages(prototypeFile)).get("campaign.html")).toBe(prototypeHtml);
     });
 
     // spec/engine/index.md, "Story: Measure acquisition"
@@ -429,7 +430,7 @@ module t {
     // spec/engine/index.md, "Story: Work the operator agenda"
     test.each(["rendered", "prototype"])("%s dashboard stays readable and navigable offline on desktop and mobile", { timeout: 60_000 }, async version => {
       const prototype = version === "prototype";
-      const html = prototype ? prototypeHtml : renderDashboard(campaign, "portfolio.html");
+      const html = prototype ? prototypeHtml : renderDashboard(campaign, { home: "portfolio.html" });
       const server = createServer((_req, res) => {
         res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
         res.end(html);

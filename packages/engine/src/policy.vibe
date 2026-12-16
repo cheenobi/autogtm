@@ -1,13 +1,12 @@
+// spec/engine/index.md, "Story: Buy and reconcile paid placements"
+const moduleUrl = import.meta.url;
+
 module impl {
-  import {
-    canAcquireDeviceLeaseSafe,
-    canDispatchDeviceStep,
-    deviceBatterySafe,
-    deviceLeaseDurationAndCarrierSafe,
-    warmupDailyCap,
-  } from "../gen/engine__marketingDevice.ts";
+  import { readFileSync } from "node:fs";
+  import { Schema as S } from "effect";
   import {
     adultParticipantAge,
+    agentTurnDispatchable,
     antiFraudPayoutAllowed,
     banditArmEligible,
     banditCpaCeiling,
@@ -18,39 +17,39 @@ module impl {
     banditStopKillSampleReady,
     banditStopKillTriggered,
     bdDealWithinBounds,
+    bdKitOrGoLiveShippable,
     brandsCompatibleForCampaign,
-    canApproveCreatorProof,
-    canAuthorizeMatchCredits,
-    canAuthorizeTaskSpend,
-    canDispatchAgentTurn,
-    canDispatchLocalGmail,
-    canDispatchPlatformTouch,
-    canPromoteOutOfNetworkCandidate,
-    canSendOutreach,
-    canShipBdKitOrGoLive,
-    canTransitionGmailReview,
-    canTransitionVideoStage,
-    consumerLifetimeBonusCapCents,
     contactCooldownAllowed,
     contactSafetyEligible,
+    cpaPhasesTighten,
     craigslistOutboundAllowed,
+    creatorProofApprovable,
+    deviceBatterySafe,
+    deviceLeaseAcquirable,
+    deviceLeaseDurationAndCarrierSafe,
+    deviceStepDispatchable,
     effectiveGmailDailyCap,
     gmailDraftEligible,
     gmailOpeningRecoveryMinutes,
+    gmailReviewTransitionAllowed,
     likenessReleaseOk,
     llmBudgetWithinCaps,
-    minPayableVestingTier,
-    mvnoBonusCapCents,
+    localGmailDispatchable,
+    matchCreditsAuthorized,
+    outOfNetworkCandidatePromotable,
+    outreachSendable,
+    platformTouchDispatchable,
     queuePressurePaused,
-    shouldLockAgencyReserve,
+    shouldLockReserve,
     shouldSuppressFromGmailPoll,
     stopRateExceedsCeiling,
     supplyDemandCellReportable,
-    w9AnnualThresholdCents,
+    taskSpendAuthorized,
+    videoStageTransitionAllowed,
+    warmupDailyCap,
     type GmailReviewState,
-    type MarketingBrand,
     type VideoStage,
-  } from "../gen/engine__marketingPolicy.ts";
+  } from "../gen/engine.ts";
 
   type Decision = { allowed: boolean; reasons: string[] };
   type Checks = Record<string, boolean>;
@@ -62,6 +61,85 @@ module impl {
     [K in keyof S]: S[K] extends readonly string[] ? S[K][number]
       : S[K] extends number ? number : S[K] extends boolean ? boolean : string;
   };
+
+  const cents = S.Int.check(S.isGreaterThanOrEqualTo(0));
+  const name = S.NonEmptyString.check(S.isMaxLength(64));
+  const lines = ["postpaid", "prepaid", "mvno", "voip", "landline", "unknown"] as const;
+  type Line = typeof lines[number];
+  const policySchema = S.Struct({
+    rails: S.Array(S.Struct({ name, taskKinds: S.NonEmptyArray(name) })),
+    payout: S.Struct({
+      minPayableTier: cents, cappedLineCents: cents, uncappedTier: cents, lifetimeCapCents: cents,
+      taxFormThresholdCents: cents, cappedLines: S.Array(S.Literals(lines)),
+    }),
+    cpaPhases: S.Array(S.Struct({ name, maxCpaCents: cents })).check(S.makeFilter(phases =>
+      phases.every((phase, index) => index === 0 || cpaPhasesTighten(phases[index - 1].maxCpaCents, phase.maxCpaCents)) ||
+        "Each CPA phase must be tighter than the one before")),
+    reserve: S.Struct({ unlockDay: cents, noShowCeilingBps: cents.check(S.isLessThanOrEqualTo(10000)) }),
+  });
+  type Policy = typeof policySchema.Type;
+  let loaded: Policy | undefined;
+
+  export function initPolicy(baseUrl: string) {
+    loaded = S.decodeUnknownSync(policySchema)(JSON.parse(readFileSync(new URL("../../../resources/policy.json", baseUrl), "utf8")));
+  }
+
+  function policy(): Policy {
+    if (!loaded) throw new Error("policy not initialized");
+    return loaded;
+  }
+
+  export type PayoutReading = {
+    payoutTier: number; amountCents: number; line: Line; priorLifetimeCents: number;
+    annualWorkerCents: number; hasTaxForm: boolean; mediaDuplicate: boolean; clusterQuarantined: boolean;
+  };
+  export const lineTypes = lines;
+
+  // spec/engine/index.md, "Payouts pass anti-fraud, line, lifetime and tax limits"
+  export function payoutRefusal(p: PayoutReading): string | undefined {
+    const { payout } = policy();
+    if (p.line === "unknown" || p.payoutTier < 0 || p.payoutTier > 4) return "Unknown phone line or payout tier";
+    const capped = payout.cappedLines.includes(p.line);
+    if (antiFraudPayoutAllowed(payout, p.payoutTier, p.amountCents, capped, p.line === "voip", p.priorLifetimeCents,
+      p.annualWorkerCents, p.hasTaxForm, p.mediaDuplicate, p.clusterQuarantined)) return;
+    if (p.payoutTier < payout.minPayableTier) return "Payout tier is not payable";
+    if (p.line === "voip") return "VoIP payouts are blocked";
+    if (p.mediaDuplicate) return "Duplicate proof media";
+    if (p.clusterQuarantined) return "Worker cluster is quarantined";
+    if (capped && p.amountCents > payout.cappedLineCents) return "Capped line payout exceeds its cap";
+    if (p.payoutTier < payout.uncappedTier && p.priorLifetimeCents + p.amountCents > payout.lifetimeCapCents) {
+      return "Lifetime payout exceeds its cap";
+    }
+    if (p.annualWorkerCents + p.amountCents > payout.taxFormThresholdCents && !p.hasTaxForm) {
+      return "Annual payout requires a tax form on file";
+    }
+    return "Invalid payout amount or prior totals";
+  }
+
+  export function brandOf(value: string): string {
+    const raw = /^[a-z][a-z0-9+.-]*:\/\//iu.test(value) ? value : "https://" + value;
+    return (URL.canParse(raw) ? new URL(raw).hostname : value).toLowerCase().replace(/^www\./u, "");
+  }
+
+  // spec/engine/index.md, "Isolated brands never share a campaign"
+  export function brandRefusal(own: string, targets: readonly string[], isolatedFrom: readonly string[]): string | undefined {
+    const source = brandOf(own);
+    const isolated = isolatedFrom.map(other => ({ first: source, second: brandOf(other) }));
+    const crossed = targets.map(brandOf).find(target => !brandsCompatibleForCampaign(source, target, isolated));
+    return crossed && "Isolated brands never share a campaign: " + source + " and " + crossed;
+  }
+
+  export type Candidate = {
+    adult: boolean; qualityScore: number; valueDelivered: boolean; explicitPositiveSignal: boolean;
+    contactSafe: boolean; queuePaused: boolean; priorInviteCount: number;
+  };
+
+  // spec/engine/index.md, "An out-of-network candidate is invited once, after value and a positive signal"
+  export function candidateRefusal(p: Candidate): string | undefined {
+    return outOfNetworkCandidatePromotable(p.adult, p.qualityScore, p.valueDelivered, p.explicitPositiveSignal,
+      p.contactSafe, p.queuePaused, p.priorInviteCount) ? undefined :
+      "Invite an out-of-network candidate once, after a confirmed answer, with a fit of 70 or more and no intake pause";
+  }
 
   function choices<T extends string>(example: T, ...others: T[]): readonly [T, ...T[]] {
     return [example, ...others];
@@ -96,128 +174,33 @@ module impl {
     return { example, evaluate };
   }
 
-  // spec/engine/marketingPolicy.md, "Story: Pay verified participants"
-  const worker = { workerAge: 28, ageVerified: true, workerBanned: false };
-  const taskKind = choices("creator_video", "street_fliering", "event_activation", "agency_booking",
-    "print_order", "digital_outreach", "oss_dev_bounty");
-  const spend = {
-    taskKind, tier: 3, amountCents: 7500, perTaskCapCents: 10000,
-    dailySpentCents: 10000, dailyReservedCents: 2500, dailyCapCents: 20000,
-    monthlySpentCents: 82000, monthlyReservedCents: 3500, monthlyCapCents: 100000,
-    billingArmed: true, lockdown: false, useSlopCash: false, slopCashEnabled: false, slopCashEnvEnabled: false,
-  };
-  const proof = {
-    ...worker, taskKind, evidenceUrl: "https://evidence.example.org/launch/clip-31",
-    ftcDisclosed: true, geoTimeValid: true, verifiedSignups: 3, shiftDone: false,
-    needsRelease: true, hasRelease: true,
-  };
-
-  function hiring(p: Input<typeof worker>): Checks {
-    return {
-      "Worker age must be verified and adult": p.ageVerified && adultParticipantAge(p.workerAge),
-      "Worker is banned": !p.workerBanned,
-    };
+  function refusal(reason: string | undefined, passed: string): Checks {
+    return reason ? { [reason]: false } : { [passed]: true };
   }
 
-  function spending(p: Input<typeof spend>): Checks {
-    const daily = p.dailySpentCents + p.dailyReservedCents;
-    const monthly = p.monthlySpentCents + p.monthlyReservedCents;
-    const valid = [p.dailySpentCents, p.dailyReservedCents, p.monthlySpentCents, p.monthlyReservedCents]
-      .every(amount => amount >= 0) && Number.isSafeInteger(daily) && Number.isSafeInteger(monthly);
-    if (!valid) return { "Invalid spend or reservation ledger": false };
-    if (p.tier < 1 || p.tier > 4) return { "Invalid spend tier": false };
-    const railEnabled = p.slopCashEnabled && p.slopCashEnvEnabled;
-    const bounty = p.taskKind === "oss_dev_bounty";
-    const allowed = canAuthorizeTaskSpend(
-      p.tier, p.amountCents, p.perTaskCapCents, daily, p.dailyCapCents, monthly, p.monthlyCapCents,
-      p.billingArmed, p.lockdown, p.useSlopCash, railEnabled, bounty,
-    );
-    if (!allowed) {
-      if (p.useSlopCash && !bounty) return { "Only open-source developer bounties can use slop.cash": false };
-      if (p.useSlopCash && !railEnabled) return { "The slop.cash rail is disabled": false };
-      if (p.tier > 2 && (!p.billingArmed || p.lockdown)) return { "Billing is disarmed or in lockdown": false };
-    }
-    return { "Amount must be positive and fit task, daily and monthly caps including reservations": allowed };
-  }
-
-  function proofChecks(p: Input<typeof proof>): Checks {
-    const evidence = /^https?:\/\/[^/\s]/i.test(p.evidenceUrl) && URL.canParse(p.evidenceUrl);
-    const release = p.taskKind === "creator_video" || p.needsRelease;
-    return {
-      ...hiring(p),
-      "A signed likeness release is required": likenessReleaseOk(release, p.hasRelease),
-      "Proof needs valid evidence, disclosure, location, timing and completed work": p.verifiedSignups >= 0 &&
-        canApproveCreatorProof(evidence, p.ftcDisclosed, p.geoTimeValid, p.verifiedSignups > 0 || p.shiftDone,
-          p.workerAge, p.workerBanned, release, p.hasRelease),
-    };
-  }
-
-  // spec/engine/marketingPolicy.md, "Story: Cap payouts and deals"
-  const fraud = {
-    vestingTier: 2, amountCents: 200, phoneLineType: choices("postpaid", "prepaid", "mvno", "voip", "landline", "unknown"),
-    priorLifetimeCents: 1800, annualWorkerCents: 1800, hasW9: false, mediaDuplicate: false, clusterQuarantined: false,
-  };
-
-  function antiFraud(p: Input<typeof fraud>): Checks {
-    if (p.phoneLineType === "unknown" || p.vestingTier < 0 || p.vestingTier > 4) {
-      return { "Unknown phone line or vesting tier": false };
-    }
-    const prepaid = p.phoneLineType === "prepaid" || p.phoneLineType === "mvno";
-    const allowed = antiFraudPayoutAllowed(
-      p.vestingTier, p.amountCents, prepaid, p.phoneLineType === "voip", p.priorLifetimeCents,
-      p.annualWorkerCents, p.hasW9, p.mediaDuplicate, p.clusterQuarantined,
-    );
-    if (!allowed) {
-      if (p.vestingTier < minPayableVestingTier) return { "Vesting tier is not payable": false };
-      if (p.phoneLineType === "voip") return { "VoIP payouts are blocked": false };
-      if (p.mediaDuplicate) return { "Duplicate proof media": false };
-      if (p.clusterQuarantined) return { "Worker cluster is quarantined": false };
-      if (prepaid && p.amountCents > mvnoBonusCapCents) return { "Prepaid or MVNO bonus exceeds cap": false };
-      if (p.vestingTier < 4 && p.priorLifetimeCents + p.amountCents > consumerLifetimeBonusCapCents) {
-        return { "Lifetime consumer bonus exceeds cap": false };
-      }
-      if (p.annualWorkerCents + p.amountCents > w9AnnualThresholdCents && !p.hasW9) {
-        return { "Annual payout requires a verified W-9": false };
-      }
-    }
-    return { "Invalid payout amount or prior totals": allowed };
-  }
-
-  const deal = {
-    offeredCents: 15000, maxVenueCents: 20000, contractSigned: true,
-    callbackPin: "037412", expectedPin: "037412", dtmfCallbackVerified: true,
-  };
-
-  function verifiedCallback(p: Input<typeof deal>): boolean {
-    return p.dtmfCallbackVerified && /^[0-9]{6}$/.test(p.callbackPin) && p.callbackPin === p.expectedPin;
-  }
-
-  const rate = { contactedCount: 200, stoppedCount: 10, maxStopRateBps: banditMaxStopRateBps };
   const maxCpaMultiplierBps = 25000;
   const minCpaExposures = 100;
   const defaultTargetCpaCents = 858;
-  const arm = {
-    ...rate, minStopSamples: banditMinStopSamples, cpaCents: 3100,
-    cpaPhase: choices("q3_q4_growth", "q1_q2_calibration", "q5_plus_steady", "target"),
-    targetCpaCents: 1600, maxCpaMultiplierBps,
-  };
+  type Rate = { contactedCount: number; stoppedCount: number; maxStopRateBps: number };
 
-  function validRate(p: Input<typeof rate>): boolean {
+  function validRate(p: Rate): boolean {
     return p.stoppedCount >= 0 && p.stoppedCount <= p.contactedCount &&
       p.maxStopRateBps >= 0 && p.maxStopRateBps <= 10000;
   }
 
-  function withinStopLimit(p: Input<typeof rate>): boolean {
+  function withinStopLimit(p: Rate): boolean {
     return validRate(p) && !stopRateExceedsCeiling(p.contactedCount, p.stoppedCount, p.maxStopRateBps);
   }
 
-  function observedBps(p: Input<typeof rate>): number {
+  function observedBps(p: Rate): number {
     return p.contactedCount > 0 ? Math.floor(p.stoppedCount * 10000 / p.contactedCount) : 0;
   }
 
-  function cpaCeiling(p: Input<typeof arm>): number {
-    const exact = p.cpaPhase !== "target" || Number.isSafeInteger(p.targetCpaCents * p.maxCpaMultiplierBps + 5000);
-    return exact ? banditCpaCeiling(p.cpaPhase, p.targetCpaCents, p.maxCpaMultiplierBps) : NaN;
+  // spec/engine/index.md, "A bandit arm stays within its CPA and STOP-rate ceilings"
+  function cpaCeiling(phase: string, targetCpaCents: number, multiplierBps: number): number {
+    const fixed = policy().cpaPhases.find(row => row.name === phase)?.maxCpaCents ?? -1;
+    const exact = fixed >= 0 || Number.isSafeInteger(targetCpaCents * multiplierBps + 5000);
+    return exact ? banditCpaCeiling(fixed, targetCpaCents, multiplierBps) : NaN;
   }
 
   function wilsonLowerBound95(stops: number, contacts: number): number {
@@ -229,52 +212,6 @@ module impl {
       (1 + adjustment);
   }
 
-  function bandit(p: Input<typeof arm>): Checks {
-    const ceiling = cpaCeiling(p);
-    if (!validRate(p) || p.minStopSamples < 0 || p.targetCpaCents < 0 ||
-        p.maxCpaMultiplierBps < 0 || !Number.isSafeInteger(ceiling)) {
-      return { "Invalid bandit counts or limits": false };
-    }
-    const early = wilsonLowerBound95(p.stoppedCount, p.contactedCount) > p.maxStopRateBps / 10000;
-    const ready = banditStopKillSampleReady(p.contactedCount, p.minStopSamples, early);
-    if (banditStopKillTriggered(p.contactedCount, p.stoppedCount, p.maxStopRateBps, p.minStopSamples, early)) {
-      const cause = early ? "Wilson lower bound for STOP" : "Exact STOP rate";
-      return { [`${cause} exceeds ${p.maxStopRateBps} bps (${p.stoppedCount}/${p.contactedCount})`]: false };
-    }
-    return {
-      [`CPA must be between 0 and ${ceiling} cents (assessed ${p.cpaCents})`]:
-        banditArmEligible(p.cpaCents, ceiling, ready ? observedBps(p) : 0, p.maxStopRateBps),
-    };
-  }
-
-  // spec/engine/marketingPolicy.md, "Story: Cap payouts and deals"
-  // spec/engine/index.md, "Story: Measure acquisition"
-  export function campaignPolicy(observed: {
-    contactedCount: number; stoppedCount: number; exposures: number; acquisitions: number;
-    spentCents: number; ftcFailCount: number; attestedCpaCents: number | null; invalidSignals: number;
-  }) {
-    const { contactedCount, stoppedCount, exposures, acquisitions, spentCents, ftcFailCount, attestedCpaCents } = observed;
-    const unitCost = acquisitions ? spentCents / acquisitions : null;
-    const cpaSampleReady = exposures >= minCpaExposures;
-    const assessed = cpaSampleReady ? Math.ceil(unitCost ?? spentCents) : 0;
-    const input: Input<typeof arm> = {
-      contactedCount, stoppedCount, maxStopRateBps: banditMaxStopRateBps, minStopSamples: banditMinStopSamples,
-      cpaPhase: "target", targetCpaCents: defaultTargetCpaCents, maxCpaMultiplierBps,
-      cpaCents: Math.max(assessed, attestedCpaCents ?? 0),
-    };
-    const { reasons } = evaluatePolicy({ kind: "bandit", ...input });
-    if (observed.invalidSignals) reasons.unshift("Invalid campaign FTC or CPA attestation");
-    if (ftcFailCount > 0) reasons.unshift(`FTC disclosure failures (${ftcFailCount})`);
-    return {
-      allowed: reasons.length === 0, reasons, cpaCents: unitCost === null ? null : Math.round(unitCost),
-      cpaSampleReady, minCpaExposures, minStopSamples: input.minStopSamples,
-      assessedCpaCents: cpaSampleReady || attestedCpaCents !== null ? input.cpaCents : null, targetCpaCents: input.targetCpaCents,
-      maxCpaCents: cpaCeiling(input), stopRateBps: observedBps(input), maxStopRateBps: input.maxStopRateBps,
-      wilsonLowerBound95: wilsonLowerBound95(stoppedCount, contactedCount),
-    };
-  }
-
-  // spec/engine/marketingPolicy.md, "Story: Budget agents, models and contacts"
   const queue = {
     lineRestricted: false, reviewOverdue: 0, reviewOpen: 6, reviewBacklogLimit: 20,
     outboundWaiting: 24, outboundBacklogLimit: 200,
@@ -300,7 +237,7 @@ module impl {
       contactCooldownAllowed(p.isCold, p.isQuietHours, p.daysSinceCold, p.coldTouches30d, p.unansweredCold, p.opTouchesToday);
   }
 
-  // spec/engine/marketingPolicy.md, "Story: Send Gmail from a device"
+  // spec/engine/index.md, "Story: Review an action before release"
   const gmail = {
     ...touch, isCold: false, accountConfigured: true, needsTakeover: false, leakCheckPass: true,
     gmailWarmupDay: 6, maxCapOverride: 0, gmailSentToday: 8,
@@ -318,7 +255,7 @@ module impl {
     return {
       "Gmail contact cooldown is active": cooldown(p),
       "Gmail session, contact, leak check, allowlist or quota blocks dispatch": p.gmailWarmupDay >= 0 &&
-        canDispatchLocalGmail(send, p.sendEnabled, p.accountConfigured, p.needsTakeover,
+        localGmailDispatchable(send, p.sendEnabled, p.accountConfigured, p.needsTakeover,
           p.allowlistOnly, p.recipientAllowlisted, contactSafe(p), p.leakCheckPass, p.gmailSentToday, cap),
     };
   }
@@ -332,25 +269,22 @@ module impl {
     };
   }
 
-  // spec/engine/marketingPolicy.md, "Story: Keep brands, videos and reports safe"
-  const brands = {
-    sourceBrand: choices<MarketingBrand>("BrandFriends", "BrandSlop", "BrandPeon", "BrandNtwrk"),
-    targetBrand: choices<MarketingBrand>("BrandNtwrk", "BrandSlop", "BrandPeon", "BrandFriends"),
-  };
+  // spec/engine/index.md, "Isolated brands never share a campaign"
+  const brands = { sourceBrand: "dating.example", targetBrand: "maps.example", isolatedBrand: "jobs.example" };
   const stages = choices<VideoStage>("VideoQa", "VideoTrend", "VideoScript", "VideoVoiceRender",
     "VideoPublished", "VideoMeasured", "VideoKilled");
 
   function brandChecks(p: Input<typeof brands>): Checks {
-    return { "Campaign brands are isolated": brandsCompatibleForCampaign(p.sourceBrand, p.targetBrand) };
+    return refusal(brandRefusal(p.sourceBrand, [p.targetBrand], [p.isolatedBrand]), "Campaign brands are isolated");
   }
 
-  // spec/engine/marketingDevice.md, "Story: Protect attached phones"
+  // spec/engine/index.md, "Story: Lease a healthy account"
   const phone = {
     ...contact, deviceOnline: true, leasedByOther: false, needsTakeover: false, batteryPct: 62,
     tempC: 29, actionsToday: 10, warmupDay: 7,
   };
 
-  function deviceReadings(p: Input<typeof phone>): Parameters<typeof canDispatchDeviceStep> {
+  function deviceReadings(p: Input<typeof phone>): Parameters<typeof deviceStepDispatchable> {
     return [p.deviceOnline, p.leasedByOther, p.needsTakeover, p.batteryPct, p.tempC, p.actionsToday,
       p.warmupDay, p.lockdown, p.targetStopped];
   }
@@ -360,176 +294,321 @@ module impl {
       "Contact is blocked": contactSafe(p),
       "Battery or temperature outside safe range": deviceBatterySafe(p.batteryPct, p.tempC),
       "Invalid or exhausted device quota": p.actionsToday >= 0 && p.actionsToday < warmupDailyCap(p.warmupDay),
-      "Device cannot dispatch this step": canDispatchDeviceStep(...deviceReadings(p)),
+      "Device cannot dispatch this step": deviceStepDispatchable(...deviceReadings(p)),
     };
   }
 
-  const enquiries = {
-    // spec/engine/marketingPolicy.md, "Story: Pay verified participants"
-    hire: enquiry(worker, hiring),
-    spend: enquiry(spend, spending),
-    proof: enquiry(proof, proofChecks),
-    // spec/engine/marketingPolicy.md, "Story: Pay verified participants"
-    // spec/engine/marketingPolicy.md, "Story: Cap payouts and deals"
-    payout: enquiry({
-      ...fraud, ...spend, ...proof, tier: 4, vestingTier: 4, proofVerified: true,
-      priorLifetimeCents: 56000, annualWorkerCents: 48000, hasW9: true,
-    }, p => ({
-      "Human payout requires tier 4 spending and verified proof": p.tier === 4 && p.proofVerified,
-      ...spending(p),
-      ...proofChecks(p),
-      ...antiFraud(p),
-    })),
-    antiFraud: enquiry(fraud, antiFraud),
-    bdDeal: enquiry(deal, p => ({
-      "Venue offer requires a verified six-digit callback, signed contract and sufficient budget":
-        bdDealWithinBounds(p.offeredCents, p.maxVenueCents, verifiedCallback(p), p.contractSigned),
-    })),
-    stopRate: enquiry(rate, p => ({
-      "Invalid counts or excessive campaign STOP rate": withinStopLimit(p),
-    })),
-    armSpend: enquiry({ ...rate, cpaCents: 1750, maxCpaCents: 2000 }, p => ({
-      "Arm is ineligible for spend at this CPA or exact STOP rate": withinStopLimit(p) &&
-        banditArmEligible(p.cpaCents, p.maxCpaCents, observedBps(p), p.maxStopRateBps),
-    })),
-    bandit: enquiry(arm, bandit),
+  function registry() {
+    const { rails, cpaPhases, reserve } = policy();
 
-    // spec/engine/marketingPolicy.md, "Story: Budget agents, models and contacts"
-    agent: enquiry({
-      ...contact, agentPaused: false, rateLimited: false, sessionHealthy: true, turnsToday: 21, dailyTurnCap: 60,
-    }, p => ({
-      "Agent target is blocked": contactSafe(p),
-      "Agent session, quota, STOP or lockdown blocks this turn": canDispatchAgentTurn(
-        p.agentPaused, p.rateLimited, p.sessionHealthy, p.turnsToday, p.dailyTurnCap, p.targetStopped, p.lockdown,
-      ),
-    })),
-    // spec/engine/marketingPolicy.md, "Story: Budget agents, models and contacts"
-    outreach: enquiry({ ...touch, sentToday: 11, dailyOutreachCap: 50, isCraigslistChannel: false }, p => ({
-      "Contact is blocked": contactSafe(p),
-      "Contact cooldown or quiet hours block outreach": cooldown(p),
-      "Craigslist is read-only": craigslistOutboundAllowed(p.isCraigslistChannel, true),
-      "Outreach is suppressed or over quota": canSendOutreach(contactSafe(p), p.sentToday, p.dailyOutreachCap),
-    })),
-    llm: enquiry({
-      tokensUsedToday: 8000, estimatedTokens: 2000, dailyTokenCap: 10000,
-      costMicrosToday: 250000, estimatedCostMicros: 50000, dailyCostCapMicros: 300000,
-    }, p => ({
-      "Invalid or exhausted daily token or cost budget": llmBudgetWithinCaps(
-        p.tokensUsedToday, p.estimatedTokens, p.dailyTokenCap,
-        p.costMicrosToday, p.estimatedCostMicros, p.dailyCostCapMicros,
-      ),
-    })),
-    backlog: enquiry(queue, p => ({ "Line or queue pressure pauses intake": !queuePaused(p) })),
+    // spec/engine/index.md, "Story: Buy and reconcile paid placements"
+    const worker = { workerAge: 28, ageVerified: true, workerBanned: false };
+    const taskKind = choices("creator_video", "street_fliering", "event_activation", "agency_booking",
+      "print_order", "digital_outreach", "oss_dev_bounty");
+    const spend = {
+      taskKind, tier: 3, amountCents: 7500, perTaskCapCents: 10000,
+      dailySpentCents: 10000, dailyReservedCents: 2500, dailyCapCents: 20000,
+      monthlySpentCents: 82000, monthlyReservedCents: 3500, monthlyCapCents: 100000,
+      billingArmed: true, lockdown: false, rail: choices("none", ...rails.map(row => row.name)),
+      railEnabled: false, railEnvEnabled: false,
+    };
+    const proof = {
+      ...worker, taskKind, evidenceUrl: "https://evidence.example.org/launch/clip-31",
+      ftcDisclosed: true, geoTimeValid: true, verifiedSignups: 3, shiftDone: false,
+      needsRelease: true, hasRelease: true,
+    };
 
-    // spec/engine/marketingPolicy.md, "Story: Gate enrichment and outreach risk"
-    apollo: enquiry({
-      ...contact, creditsUsedToday: 48, requestedCredits: 2, dailyCreditCap: 50,
-      creditsUsedMonth: 998, monthlyCreditCap: 1000, billingArmed: true, isSuppressed: false,
-    }, p => ({
-      "Apollo contact safety, billing or credit limit failed": canAuthorizeMatchCredits(
-        p.creditsUsedToday, p.requestedCredits, p.dailyCreditCap, p.creditsUsedMonth, p.monthlyCreditCap,
-        p.billingArmed, p.lockdown, p.isSuppressed || !contactSafe(p), p.isKnownMinor,
-      ),
-    })),
-    platform: enquiry({
-      ...touch, sentToday: 3, effectiveDailyCap: 8, reportRiskScore: 12, hasUnsolicitedUrl: false,
-      requiresLinkFree: true, channelSuspended: false, isCraigslistChannel: false,
-    }, p => ({
-      "Craigslist is read-only": craigslistOutboundAllowed(p.isCraigslistChannel, true),
-      "Platform safety, cooldown, quota, risk or link rules block this touch": canDispatchPlatformTouch(
-        p.sentToday, p.effectiveDailyCap, p.reportRiskScore, p.hasUnsolicitedUrl, p.requiresLinkFree,
-        contactSafe(p), cooldown(p), p.channelSuspended,
-      ),
-    })),
-    intake: enquiry({
-      ...contact, ...queue, statedAge: 34, ageVerified: true, qualityScore: 85,
-      valueDelivered: true, explicitPositiveSignal: true, priorInviteCount: 0,
-    }, p => ({
-      "Candidate is ineligible for a first warm invitation": p.ageVerified && canPromoteOutOfNetworkCandidate(
-        p.statedAge, p.qualityScore, p.valueDelivered, p.explicitPositiveSignal, contactSafe(p),
-        queuePaused(p), p.priorInviteCount,
-      ),
-    })),
+    function hiring(p: Input<typeof worker>): Checks {
+      return {
+        "Worker age must be verified and adult": p.ageVerified && adultParticipantAge(p.workerAge),
+        "Worker is banned": !p.workerBanned,
+      };
+    }
 
-    // spec/engine/marketingPolicy.md, "Story: Send Gmail from a device"
-    gmailDraft: enquiry(draft, gmailDraft),
-    gmailReview: enquiry({
-      ...draft, fromState: gmailStates, toState: choices<GmailReviewState>("GmailSent", ...gmailStates),
-      draftVerified: true, minutesSinceClaim: 2, partialDiscarded: false, operatorConfirmedSend: true,
-    }, p => ({
-      ...(p.toState === "GmailOpening" || p.toState === "GmailReview" || p.toState === "GmailSent"
-        ? gmailDraft(p, p.toState === "GmailSent") : {}),
-      "Invalid Gmail review transition or missing verification": p.minutesSinceClaim >= 0 && canTransitionGmailReview(
-        p.fromState, p.toState, p.draftVerified, p.minutesSinceClaim >= gmailOpeningRecoveryMinutes,
-        p.partialDiscarded, p.operatorConfirmedSend,
-      ),
-    })),
-    gmailSend: enquiry(gmail, p => localGmail(p, true)),
-    gmailSuppress: enquiry({
-      isBounce: false, isSelfAuthor: false, isBulkNewsletter: false, isTrackedContact: true,
-      hasStopKeyword: true, hasMinorSignal: false,
-    }, p => ({
-      "Poll item does not justify suppression": shouldSuppressFromGmailPoll(
-        p.isBounce, p.isSelfAuthor, p.isBulkNewsletter, p.isTrackedContact, p.hasStopKeyword, p.hasMinorSignal,
-      ),
-    })),
+    function spending(p: Input<typeof spend>): Checks {
+      const daily = p.dailySpentCents + p.dailyReservedCents;
+      const monthly = p.monthlySpentCents + p.monthlyReservedCents;
+      const valid = [p.dailySpentCents, p.dailyReservedCents, p.monthlySpentCents, p.monthlyReservedCents]
+        .every(amount => amount >= 0) && Number.isSafeInteger(daily) && Number.isSafeInteger(monthly);
+      if (!valid) return { "Invalid spend or reservation ledger": false };
+      if (p.tier < 1 || p.tier > 4) return { "Invalid spend tier": false };
+      const useRail = p.rail !== "none";
+      const railEnabled = p.railEnabled && p.railEnvEnabled;
+      const allowsKind = rails.some(row => row.name === p.rail && row.taskKinds.includes(p.taskKind));
+      const allowed = taskSpendAuthorized(
+        p.tier, p.amountCents, p.perTaskCapCents, daily, p.dailyCapCents, monthly, p.monthlyCapCents,
+        p.billingArmed, p.lockdown, useRail, railEnabled, allowsKind,
+      );
+      if (!allowed) {
+        if (useRail && !allowsKind) return { [`The ${p.rail} rail pays only its allowed task kinds`]: false };
+        if (useRail && !railEnabled) return { [`The ${p.rail} rail is disabled`]: false };
+        if (p.tier > 2 && (!p.billingArmed || p.lockdown)) return { "Billing is disarmed or in lockdown": false };
+      }
+      return { "Amount must be positive and fit task, daily and monthly caps including reservations": allowed };
+    }
 
-    // spec/engine/marketingPolicy.md, "Story: Keep brands, videos and reports safe"
-    brand: enquiry(brands, brandChecks),
-    video: enquiry({
-      ...brands, fromStage: stages, toStage: choices<VideoStage>("VideoPublished", ...stages),
-      safetyLintPass: true, qaApproved: true,
-    }, p => ({
-      ...brandChecks(p),
-      "Video stage transition, safety lint or QA failed": canTransitionVideoStage(
-        p.fromStage, p.toStage, p.safetyLintPass, p.qaApproved,
-      ),
-    })),
-    // spec/engine/marketingPolicy.md, "Story: Cap payouts and deals"
-    bdKit: enquiry({ ...contact, ...deal }, p => ({
-      "Venue kit or activation fails callback, contract, budget or contact safety": canShipBdKitOrGoLive(
-        p.offeredCents, p.maxVenueCents, verifiedCallback(p), p.contractSigned, contactSafe(p),
-      ),
-    })),
-    banditStep: enquiry({ prevWeightBps: 4000, nextWeightBps: 6000, maxStepDeltaBps: banditMaxStepDeltaBps }, p => ({
-      "Bandit reallocation exceeds weight or step limits": banditStepDeltaAllowed(
-        p.prevWeightBps, p.nextWeightBps, p.maxStepDeltaBps,
-      ),
-    })),
-    agencyRelease: enquiry({ dayOfCampaign: 15, directNoShowBps: 1500, agencyArmAlive: true }, p => ({
-      "Invalid campaign day or no-show rate": p.dayOfCampaign >= 1 && p.directNoShowBps >= 0 && p.directNoShowBps <= 10000,
-      "Agency reserve is locked": !shouldLockAgencyReserve(p.dayOfCampaign, p.directNoShowBps, p.agencyArmAlive),
-    })),
-    // spec/engine/marketingPolicy.md, "Story: Keep brands, videos and reports safe"
-    report: enquiry({ adultCount: 5, includesMinor: false }, p => ({
-      "Cell is too small or includes a minor": supplyDemandCellReportable(p.adultCount, p.includesMinor),
-    })),
-    craigslist: enquiry({ isCraigslistChannel: true, isAutomatedOutbound: false }, p => ({
-      "Craigslist is read-only": craigslistOutboundAllowed(p.isCraigslistChannel, p.isAutomatedOutbound),
-    })),
+    function proofChecks(p: Input<typeof proof>): Checks {
+      const evidence = /^https?:\/\/[^/\s]/i.test(p.evidenceUrl) && URL.canParse(p.evidenceUrl);
+      const release = p.taskKind === "creator_video" || p.needsRelease;
+      return {
+        ...hiring(p),
+        "A signed likeness release is required": likenessReleaseOk(release, p.hasRelease),
+        "Proof needs valid evidence, disclosure, location, timing and completed work": p.verifiedSignups >= 0 &&
+          creatorProofApprovable(evidence, p.ftcDisclosed, p.geoTimeValid, p.verifiedSignups > 0 || p.shiftDone,
+            p.workerAge, p.workerBanned, release, p.hasRelease),
+      };
+    }
 
-    // spec/engine/marketingDevice.md, "Story: Protect attached phones"
-    deviceStep: enquiry(phone, deviceChecks),
-    deviceLease: enquiry({ ...phone, leaseSeconds: 180, isVoipSim: false }, p => ({
-      ...deviceChecks(p),
-      "Invalid lease duration or VoIP SIM": deviceLeaseDurationAndCarrierSafe(p.leaseSeconds, p.isVoipSim),
-      "Unsafe device lease": canAcquireDeviceLeaseSafe(...deviceReadings(p), p.leaseSeconds, p.isVoipSim),
-    })),
-  };
+    const fraud = {
+      payoutTier: 2, amountCents: 200, phoneLineType: choices<Line>("postpaid", ...lines),
+      priorLifetimeCents: 1800, annualWorkerCents: 1800, hasTaxForm: false, mediaDuplicate: false, clusterQuarantined: false,
+    };
 
-  const registry = new Map(Object.entries(enquiries));
+    function antiFraud(p: Input<typeof fraud>): Checks {
+      return refusal(payoutRefusal({ ...p, line: p.phoneLineType }), "Payout passes anti-fraud, line, lifetime and tax limits");
+    }
 
-  export const policyExamples: Record<string, unknown> = Object.fromEntries(
-    Array.from(registry, ([kind, policy]): [string, Fields] => [kind, { kind, ...policy.example }]),
-  );
+    const deal = {
+      offeredCents: 15000, maxVenueCents: 20000, contractSigned: true,
+      callbackPin: "037412", expectedPin: "037412", dtmfCallbackVerified: true,
+    };
+
+    function verifiedCallback(p: Input<typeof deal>): boolean {
+      return p.dtmfCallbackVerified && /^[0-9]{6}$/.test(p.callbackPin) && p.callbackPin === p.expectedPin;
+    }
+
+    const rate = { contactedCount: 200, stoppedCount: 10, maxStopRateBps: banditMaxStopRateBps };
+    const phases = cpaPhases.map(row => row.name);
+    const arm = {
+      ...rate, minStopSamples: banditMinStopSamples, cpaCents: 3100,
+      cpaPhase: choices(phases.at(1) ?? "target", ...phases, "target"),
+      targetCpaCents: 1600, maxCpaMultiplierBps,
+    };
+
+    function bandit(p: Input<typeof arm>): Checks {
+      const ceiling = cpaCeiling(p.cpaPhase, p.targetCpaCents, p.maxCpaMultiplierBps);
+      if (!validRate(p) || p.minStopSamples < 0 || p.targetCpaCents < 0 ||
+          p.maxCpaMultiplierBps < 0 || !Number.isSafeInteger(ceiling)) {
+        return { "Invalid bandit counts or limits": false };
+      }
+      const early = wilsonLowerBound95(p.stoppedCount, p.contactedCount) > p.maxStopRateBps / 10000;
+      const ready = banditStopKillSampleReady(p.contactedCount, p.minStopSamples, early);
+      if (banditStopKillTriggered(p.contactedCount, p.stoppedCount, p.maxStopRateBps, p.minStopSamples, early)) {
+        const cause = early ? "Wilson lower bound for STOP" : "Exact STOP rate";
+        return { [`${cause} exceeds ${p.maxStopRateBps} bps (${p.stoppedCount}/${p.contactedCount})`]: false };
+      }
+      return {
+        [`CPA must be between 0 and ${ceiling} cents (assessed ${p.cpaCents})`]:
+          banditArmEligible(p.cpaCents, ceiling, ready ? observedBps(p) : 0, p.maxStopRateBps),
+      };
+    }
+
+    return new Map(Object.entries({
+      // spec/engine/index.md, "Story: Buy and reconcile paid placements"
+      hire: enquiry(worker, hiring),
+      spend: enquiry(spend, spending),
+      proof: enquiry(proof, proofChecks),
+      payout: enquiry({
+        ...fraud, ...spend, ...proof, tier: 4, payoutTier: 4, proofVerified: true,
+        priorLifetimeCents: 56000, annualWorkerCents: 48000, hasTaxForm: true,
+      }, p => ({
+        "Human payout requires tier 4 spending and verified proof": p.tier === 4 && p.proofVerified,
+        ...spending(p),
+        ...proofChecks(p),
+        ...antiFraud(p),
+      })),
+      antiFraud: enquiry(fraud, antiFraud),
+      bdDeal: enquiry(deal, p => ({
+        "Venue offer requires a verified six-digit callback, signed contract and sufficient budget":
+          bdDealWithinBounds(p.offeredCents, p.maxVenueCents, verifiedCallback(p), p.contractSigned),
+      })),
+      bdKit: enquiry({ ...contact, ...deal }, p => ({
+        "Venue kit or activation fails callback, contract, budget or contact safety": bdKitOrGoLiveShippable(
+          p.offeredCents, p.maxVenueCents, verifiedCallback(p), p.contractSigned, contactSafe(p),
+        ),
+      })),
+      stopRate: enquiry(rate, p => ({
+        "Invalid counts or excessive campaign STOP rate": withinStopLimit(p),
+      })),
+      armSpend: enquiry({ ...rate, cpaCents: 1750, maxCpaCents: 2000 }, p => ({
+        "Arm is ineligible for spend at this CPA or exact STOP rate": withinStopLimit(p) &&
+          banditArmEligible(p.cpaCents, p.maxCpaCents, observedBps(p), p.maxStopRateBps),
+      })),
+      bandit: enquiry(arm, bandit),
+      banditStep: enquiry({ prevWeightBps: 4000, nextWeightBps: 6000, maxStepDeltaBps: banditMaxStepDeltaBps }, p => ({
+        "Bandit reallocation exceeds weight or step limits": banditStepDeltaAllowed(
+          p.prevWeightBps, p.nextWeightBps, p.maxStepDeltaBps,
+        ),
+      })),
+      reserveRelease: enquiry({
+        dayOfCampaign: reserve.unlockDay, directNoShowBps: reserve.noShowCeilingBps, reserveArmAlive: true,
+      }, p => ({
+        "Invalid campaign day or no-show rate": p.dayOfCampaign >= 1 && p.directNoShowBps >= 0 && p.directNoShowBps <= 10000,
+        "Reserve is locked": !shouldLockReserve(reserve.unlockDay, reserve.noShowCeilingBps,
+          p.dayOfCampaign, p.directNoShowBps, p.reserveArmAlive),
+      })),
+      backlog: enquiry(queue, p => ({ "Line or queue pressure pauses intake": !queuePaused(p) })),
+
+      // spec/engine/index.md, "Story: Coordinate parallel agents"
+      agent: enquiry({
+        ...contact, agentPaused: false, rateLimited: false, sessionHealthy: true, turnsToday: 21, dailyTurnCap: 60,
+      }, p => ({
+        "Agent target is blocked": contactSafe(p),
+        "Agent session, quota, STOP or lockdown blocks this turn": agentTurnDispatchable(
+          p.agentPaused, p.rateLimited, p.sessionHealthy, p.turnsToday, p.dailyTurnCap, p.targetStopped, p.lockdown,
+        ),
+      })),
+      llm: enquiry({
+        tokensUsedToday: 8000, estimatedTokens: 2000, dailyTokenCap: 10000,
+        costMicrosToday: 250000, estimatedCostMicros: 50000, dailyCostCapMicros: 300000,
+      }, p => ({
+        "Invalid or exhausted daily token or cost budget": llmBudgetWithinCaps(
+          p.tokensUsedToday, p.estimatedTokens, p.dailyTokenCap,
+          p.costMicrosToday, p.estimatedCostMicros, p.dailyCostCapMicros,
+        ),
+      })),
+
+      // spec/engine/index.md, "Story: Review an action before release"
+      outreach: enquiry({ ...touch, sentToday: 11, dailyOutreachCap: 50, isCraigslistChannel: false }, p => ({
+        "Contact is blocked": contactSafe(p),
+        "Contact cooldown or quiet hours block outreach": cooldown(p),
+        "Craigslist is read-only": craigslistOutboundAllowed(p.isCraigslistChannel, true),
+        "Outreach is suppressed or over quota": outreachSendable(contactSafe(p), p.sentToday, p.dailyOutreachCap),
+      })),
+      platform: enquiry({
+        ...touch, sentToday: 3, effectiveDailyCap: 8, reportRiskScore: 12, hasUnsolicitedUrl: false,
+        requiresLinkFree: true, channelSuspended: false, isCraigslistChannel: false,
+      }, p => ({
+        "Craigslist is read-only": craigslistOutboundAllowed(p.isCraigslistChannel, true),
+        "Platform safety, cooldown, quota, risk or link rules block this touch": platformTouchDispatchable(
+          p.sentToday, p.effectiveDailyCap, p.reportRiskScore, p.hasUnsolicitedUrl, p.requiresLinkFree,
+          contactSafe(p), cooldown(p), p.channelSuspended,
+        ),
+      })),
+      craigslist: enquiry({ isCraigslistChannel: true, isAutomatedOutbound: false }, p => ({
+        "Craigslist is read-only": craigslistOutboundAllowed(p.isCraigslistChannel, p.isAutomatedOutbound),
+      })),
+      gmailDraft: enquiry(draft, gmailDraft),
+      gmailReview: enquiry({
+        ...draft, fromState: gmailStates, toState: choices<GmailReviewState>("GmailSent", ...gmailStates),
+        draftVerified: true, minutesSinceClaim: 2, partialDiscarded: false, operatorConfirmedSend: true,
+      }, p => ({
+        ...(p.toState === "GmailOpening" || p.toState === "GmailReview" || p.toState === "GmailSent"
+          ? gmailDraft(p, p.toState === "GmailSent") : {}),
+        "Invalid Gmail review transition or missing verification": p.minutesSinceClaim >= 0 && gmailReviewTransitionAllowed(
+          p.fromState, p.toState, p.draftVerified, p.minutesSinceClaim >= gmailOpeningRecoveryMinutes,
+          p.partialDiscarded, p.operatorConfirmedSend,
+        ),
+      })),
+      gmailSend: enquiry(gmail, p => localGmail(p, true)),
+
+      // spec/engine/index.md, "Story: Attribute replies and honor opt-outs"
+      gmailSuppress: enquiry({
+        isBounce: false, isSelfAuthor: false, isBulkNewsletter: false, isTrackedContact: true,
+        hasStopKeyword: true, hasMinorSignal: false,
+      }, p => ({
+        "Poll item does not justify suppression": shouldSuppressFromGmailPoll(
+          p.isBounce, p.isSelfAuthor, p.isBulkNewsletter, p.isTrackedContact, p.hasStopKeyword, p.hasMinorSignal,
+        ),
+      })),
+
+      // spec/engine/index.md, "Story: Enrich a contact"
+      apollo: enquiry({
+        ...contact, creditsUsedToday: 48, requestedCredits: 2, dailyCreditCap: 50,
+        creditsUsedMonth: 998, monthlyCreditCap: 1000, billingArmed: true, isSuppressed: false,
+      }, p => ({
+        "Apollo contact safety, billing or credit limit failed": matchCreditsAuthorized(
+          p.creditsUsedToday, p.requestedCredits, p.dailyCreditCap, p.creditsUsedMonth, p.monthlyCreditCap,
+          p.billingArmed, p.lockdown, p.isSuppressed || !contactSafe(p), p.isKnownMinor,
+        ),
+      })),
+
+      // spec/engine/index.md, "Story: Qualify companies and introductions"
+      intake: enquiry({
+        ...contact, ...queue, statedAge: 34, ageVerified: true, qualityScore: 85,
+        valueDelivered: true, explicitPositiveSignal: true, priorInviteCount: 0,
+      }, p => refusal(candidateRefusal({
+        adult: p.ageVerified && adultParticipantAge(p.statedAge), qualityScore: p.qualityScore,
+        valueDelivered: p.valueDelivered, explicitPositiveSignal: p.explicitPositiveSignal,
+        contactSafe: contactSafe(p), queuePaused: queuePaused(p), priorInviteCount: p.priorInviteCount,
+      }), "Candidate is eligible for a first warm invitation")),
+
+      // spec/engine/index.md, "Story: Freeze and isolate products"
+      brand: enquiry(brands, brandChecks),
+
+      // spec/engine/index.md, "Story: Produce videos"
+      video: enquiry({
+        ...brands, fromStage: stages, toStage: choices<VideoStage>("VideoPublished", ...stages),
+        safetyLintPass: true, qaApproved: true, showsPerson: true, hasRelease: true,
+      }, p => ({
+        ...brandChecks(p),
+        "A video that shows a person needs a signed likeness release": likenessReleaseOk(p.showsPerson, p.hasRelease),
+        "Video stage transition, safety lint or QA failed": videoStageTransitionAllowed(
+          p.fromStage, p.toStage, p.safetyLintPass, p.qaApproved,
+        ),
+      })),
+
+      // spec/engine/index.md, "Story: Measure acquisition"
+      report: enquiry({ adultCount: 5, includesMinor: false }, p => ({
+        "Cell is too small or includes a minor": supplyDemandCellReportable(p.adultCount, p.includesMinor),
+      })),
+
+      // spec/engine/index.md, "Story: Lease a healthy account"
+      deviceStep: enquiry(phone, deviceChecks),
+      deviceLease: enquiry({ ...phone, leaseSeconds: 180, isVoipSim: false }, p => ({
+        ...deviceChecks(p),
+        "Invalid lease duration or VoIP SIM": deviceLeaseDurationAndCarrierSafe(p.leaseSeconds, p.isVoipSim),
+        "Unsafe device lease": deviceLeaseAcquirable(...deviceReadings(p), p.leaseSeconds, p.isVoipSim),
+      })),
+    }));
+  }
+
+  let enquiries: ReturnType<typeof registry> | undefined;
+
+  function current() {
+    enquiries ??= registry();
+    return enquiries;
+  }
+
+  // spec/engine/index.md, "Story: Buy and reconcile paid placements"
+  // spec/engine/index.md, "Story: Measure acquisition"
+  export function campaignPolicy(observed: {
+    contactedCount: number; stoppedCount: number; exposures: number; acquisitions: number;
+    spentCents: number; ftcFailCount: number; attestedCpaCents: number | null; invalidSignals: number;
+  }) {
+    const { contactedCount, stoppedCount, exposures, acquisitions, spentCents, ftcFailCount, attestedCpaCents } = observed;
+    const unitCost = acquisitions ? spentCents / acquisitions : null;
+    const cpaSampleReady = exposures >= minCpaExposures;
+    const assessed = cpaSampleReady ? Math.ceil(unitCost ?? spentCents) : 0;
+    const input = {
+      contactedCount, stoppedCount, maxStopRateBps: banditMaxStopRateBps, minStopSamples: banditMinStopSamples,
+      cpaPhase: "target", targetCpaCents: defaultTargetCpaCents, maxCpaMultiplierBps,
+      cpaCents: Math.max(assessed, attestedCpaCents ?? 0),
+    };
+    const { reasons } = evaluatePolicy({ kind: "bandit", ...input });
+    if (observed.invalidSignals) reasons.unshift("Invalid campaign FTC or CPA attestation");
+    if (ftcFailCount > 0) reasons.unshift(`FTC disclosure failures (${ftcFailCount})`);
+    return {
+      allowed: reasons.length === 0, reasons, cpaCents: unitCost === null ? null : Math.round(unitCost),
+      cpaSampleReady, minCpaExposures, minStopSamples: input.minStopSamples,
+      assessedCpaCents: cpaSampleReady || attestedCpaCents !== null ? input.cpaCents : null, targetCpaCents: input.targetCpaCents,
+      maxCpaCents: cpaCeiling(input.cpaPhase, input.targetCpaCents, input.maxCpaMultiplierBps),
+      stopRateBps: observedBps(input), maxStopRateBps: input.maxStopRateBps,
+      wilsonLowerBound95: wilsonLowerBound95(stoppedCount, contactedCount),
+    };
+  }
+
+  export function policyExamples(): Record<string, unknown> {
+    return Object.fromEntries(Array.from(current(), ([kind, entry]): [string, Fields] => [kind, { kind, ...entry.example }]));
+  }
 
   export function evaluatePolicy(value: unknown): Decision {
     if (!isRecord(value) || !Object.hasOwn(value, "kind")) throw new TypeError("Expected a policy enquiry with a kind");
     const { kind, ...fields } = value;
-    const policy = typeof kind === "string" ? registry.get(kind) : undefined;
-    if (!policy) throw new TypeError("Unknown policy kind");
+    const entry = typeof kind === "string" ? current().get(kind) : undefined;
+    if (!entry) throw new TypeError("Unknown policy kind");
     try {
-      return policy.evaluate(fields);
+      return entry.evaluate(fields);
     } catch (error) {
       if (error instanceof RangeError) return { allowed: false, reasons: ["Policy arithmetic exceeds the safe integer range"] };
       throw error;
@@ -537,4 +616,7 @@ module impl {
   }
 }
 
-export { campaignPolicy, policyExamples, evaluatePolicy } from impl;
+import { initPolicy } from impl;
+initPolicy(moduleUrl);
+export { campaignPolicy, policyExamples, evaluatePolicy, payoutRefusal, brandRefusal, brandOf, candidateRefusal, lineTypes } from impl;
+export type { PayoutReading, Candidate } from impl;

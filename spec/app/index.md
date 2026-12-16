@@ -1,6 +1,8 @@
 # App
 
-The app in `apps/app` shows the workspace overview and each product's dashboard.
+The app in `apps/app` shows the workspace overview and each product's pages. It shows the one demo
+workspace that `gtm demo` writes and the prototypes render: five products, with Field Notes' dashboard, growth,
+research, buyers and drafts pages and Paper Trail's roles page.
 
 ## Story: Browse the workspace
 
@@ -8,7 +10,9 @@ The app in `apps/app` shows the workspace overview and each product's dashboard.
 
 ### The app shows the overview or one product's dashboard
 
-It opens on the overview, and a reload shows the page it showed last, or the overview if that product is gone.
+It opens on the overview, and a reload shows the page it showed last, or the overview if that page is gone.
+A product with several pages links them as tabs on each of its pages; `open` names the page, and a product's
+first page carries the product's own name.
 
 ```quint
 type View = { open: str }

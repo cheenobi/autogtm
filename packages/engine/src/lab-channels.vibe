@@ -1,6 +1,6 @@
 // spec/engine/index.md, "Story: Rehearse the plan offline"
 // spec/engine/index.md, "Story: Publish social posts"
-// spec/engine/marketingPolicy.md, "Story: Send Gmail from a device"
+// spec/engine/index.md, "Story: Review an action before release"
 module impl {
   import { createHash, randomUUID } from "node:crypto";
   import { readFileSync } from "node:fs";

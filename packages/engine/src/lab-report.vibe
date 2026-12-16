@@ -2,8 +2,8 @@
 // spec/engine/index.md, "An evidence view narrows what it shows and keeps each response once"
 module impl {
   import { createHash } from "node:crypto";
-  import { badge, bar, bind, brand, count, counter, day, embedded, escape, hint, icon, label, missing, money, tip, nav, pill, prototype, split, type Icon } from "./html-kit.vibe";
-  import { actions, inlineModel } from "./lab-catalog.vibe";
+  import { badge, bar, bind, brand, channelName, count, counter, day, embedded, escape, hint, icon, label, missing, money, plural, tip, nav, pill, prototype, split, type Icon } from "./html-kit.vibe";
+  import { actions, inlineModel, measures, outputs } from "./lab-catalog.vibe";
   import { coverage, traces } from "./lab-coverage.vibe";
   import { requireThat } from "./ledger.vibe";
 
@@ -16,9 +16,6 @@ module impl {
   export const reportScript = "sha256-" + createHash("sha256").update(script).digest("base64");
   const binding = (action: string) => bind("Rehearse the plan offline", action);
   const pills = (items: readonly string[], tone = "") => `<div class="row">${items.map(item => pill(item, tone)).join("")}</div>`;
-  const outputs = (keys: readonly string[]) => pills(keys.map(label));
-  const measures = (keys: readonly string[], metrics: Readonly<Record<string, string>>) =>
-    `<div class="row">${keys.map(key => pill(label(key), "", metrics[key])).join("")}</div>`;
   const tag = (tone: string) => "n on" + (tone ? " " + tone : "");
   const figure = (symbol: Icon, value: string, noun: string, tone = "", detail = "") =>
     `<span class="${tag(tone)}" ${tip(value + " " + noun, value + " " + noun + (detail ? " " + detail : ""), !!detail)}>${icon(symbol)}${escape(value)}</span>`;
@@ -28,13 +25,13 @@ module impl {
   function audienceTable(row: Plan["audiences"][number], name: string, metrics: Coverage["metrics"]) {
     const titles = new Map(row.work.map(task => [task.id, task.title.replace(row.id + " · ", "")]));
     const tasks = row.work.map(task => `<tr id="task-${escape(task.id)}"><th scope="row">${escape(titles.get(task.id) ?? task.id)}</th>
-      <td data-label="Outputs">${outputs(task.deliverables)}</td><td data-label="Measures">${measures(task.metrics, metrics)}</td>
+      <td data-label="Outputs">${outputs(task.deliverables)}</td><td data-label="Measures">${measures(task.metrics)}</td>
       <td data-label="Needs">${task.dependsOn.map(dep => `<a href="#task-${escape(dep)}">${escape(titles.get(dep) ?? dep)}</a>`).join(" · ")}</td></tr>`).join("");
     const goal = row.successMetric === "outcome" ? row.terminal + " invitation" : row.successMetric;
-    return `<details class="audience"><summary ${binding("labShows")}><b>${escape(row.id ?? name)}</b>
+    return `<details class="audience"><summary ${binding("labShows")}><b>${escape(row.id ? label(row.id) : name)}</b>
       ${goal ? pill(label(goal), "ok", metrics[row.successMetric ?? ""] ?? "Success metric") : pill("No metric", "warn", "No audience success metric")}<span class="row">${counter("tasks", row.tasks, "tasks")}${counter("outputs", row.outputs, "outputs")}</span></summary>
       <div class="body"><p class="row">${escape(row.audience)}${row.hypothesis ? hint(row.hypothesis) : ""}</p>
-      ${pills(row.channels)}
+      ${pills(row.channels.map(channelName))}
       <table><thead><tr><th>Task</th><th>Outputs</th><th>Measures</th><th>Needs</th></tr></thead><tbody>${tasks}</tbody></table></div>
     </details>`;
   }
@@ -49,7 +46,7 @@ module impl {
       ${badge("budget", spend, tag(limits.armed ? "warn" : "ok"))}
       ${badge("agents", limits.agentBudget ? "Agent budget" : "No agent budget", tag(limits.agentBudget ? "ok" : "warn"))}
       ${counter("excluded", exclusions.length, "exclusions", "bad", exclusions.length ? "(" + exclusions.join("; ") + ")" : "")}</span></div>
-      ${split("Outputs by audience", row.audiences.map(audience => ({ value: audience.outputs, title: (audience.id ?? row.name) + " · " + audience.outputs })))}
+      ${split("Outputs by audience", row.audiences.map(audience => ({ value: audience.outputs, title: (audience.id ? label(audience.id) : row.name) + " · " + plural(audience.outputs, "outputs") })))}
       ${row.audiences.map(audience => audienceTable(audience, row.name, metrics)).join("")}</article>`;
   }
 
@@ -98,7 +95,7 @@ module impl {
       ${exampleTargets ? exampleTable(exampleTargets) : ""}
       </section>`;
   }
-  function siteRows({ contracts, metrics }: Coverage, served: boolean) {
+  function siteRows({ contracts }: Coverage, served: boolean) {
     return contracts.map(row => {
       const boards = row.api.includes("boards");
       const groups = [row.assignments.length ? "assigned" : "", row.api.length ? "api" : "browser", row.graceArticles ? "grace" : "", boards ? "shape" : ""];
@@ -108,7 +105,7 @@ module impl {
       const local = `<code>${escape(row.local)}</code>`;
       const facts = [
         ["Outputs", row.deliverables.length ? outputs(row.deliverables) : ""],
-        ["Measures", row.metrics.length ? measures(row.metrics, metrics) : ""],
+        ["Measures", row.metrics.length ? measures(row.metrics) : ""],
         ["Route", row.operator ? `<div class="row" title="${escape(row.operator.publication ?? row.operator.checks)}">${pill(row.operator.mode, "", row.operator.review)}</div>
           <code>${escape(row.operator.commands.join(" · "))}</code>` : ""],
         ["API", row.api.length ? `<div class="row">${pill(row.api.join(" + "))}${counter("exchange", row.exchanges, "exchanges")}</div>` : ""],

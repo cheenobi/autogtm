@@ -68,8 +68,8 @@ module t {
     return { dir, db, w, run, consent, packet, inspect, attest, complete, commit, report, health };
   }
 
-  // spec/engine/marketingPolicy.md, "Story: Cap payouts and deals"
-  // spec/engine/marketingPolicy.md, "Story: Keep brands, videos and reports safe"
+  // spec/engine/index.md, "Story: Buy and reconcile paid placements"
+  // spec/engine/index.md, "A video passes safety lint before voice and QA before publishing"
   // spec/engine/index.md, "Story: Qualify companies and introductions"
   test("checks a signed venue and separate business callback evidence through the CLI without spending, shipping or activation", async () => {
     const { dir, db, w, run, consent, packet, inspect, attest, commit, report, health } = setup();
@@ -125,7 +125,7 @@ module t {
     expect(() => new Workspace(db, false)).toThrow(/Cannot mix/);
   }, 60_000);
 
-  // spec/engine/marketingPolicy.md, "Story: Pay verified participants"
+  // spec/engine/index.md, "Story: Buy and reconcile paid placements"
   // spec/engine/index.md, "Story: Freeze and isolate products"
   test("checks work and disclosure, rejects stale reviews and preserves the global STOP across independent products", () => {
     const { w, run, consent, packet, inspect, attest, commit, report, health } = setup();
@@ -173,8 +173,8 @@ module t {
     expect(JSON.stringify([storage, report()])).not.toMatch(/host-01|@example|coop\.example|review-desk|field-desk|permission-desk|geoTimeValid/u);
   });
 
-  // spec/engine/marketingPolicy.md, "Story: Pay verified participants"
-  // spec/engine/marketingPolicy.md, "Story: Keep brands, videos and reports safe"
+  // spec/engine/index.md, "Story: Buy and reconcile paid placements"
+  // spec/engine/index.md, "A video passes safety lint before voice and QA before publishing"
   // spec/engine/index.md, "Story: Produce videos"
   test("requires the reviewed creator video, all disclosure checks and release, then holds on QA revocation", () => {
     const { w, dir, run, consent, packet, inspect, complete, commit, report } = setup();
@@ -215,6 +215,24 @@ module t {
     expect(() => commit(request)).toThrow(/owned video/);
   });
 
+  // spec/engine/index.md, "A report cell of people is shown only with at least 5 adults and no minors"
+  test("withholds the participant count of a campaign cell until five adults are reviewed", () => {
+    const { run, consent, packet, complete, commit, report } = setup();
+    for (const n of [1, 2, 3, 4, 5]) {
+      const id = "host-0" + n;
+      run("contact", { ...sample.contact, id, profiles: { email: id + "@example.test" } });
+      consent({ ...sample.permission, id });
+      const work = packet("street");
+      commit(complete({ ...work, contactId: id, assignment: "field-shift-0" + n, evidenceDigest: fingerprint("shift " + n),
+        proof: { ...work.proof, evidenceUrl: "https://coop.example.org/public/flyer-0" + n } }));
+      const cell = { campaign: "open-week", kind: "street_fliering" };
+      expect(report()).toMatchObject({ cells: [n < 5 ? { ...cell, withheld: true } : { ...cell, participants: 5 }] });
+    }
+    run("stop", { contactId: "host-05", reason: "Rehearsal withdrawal" });
+    expect(report()).toMatchObject({ cells: [{ campaign: "open-week", kind: "street_fliering", withheld: true }] });
+    expect(JSON.stringify(report())).not.toMatch(/host-0|"participants"/u);
+  });
+
   test("keeps prior evidence visible when a permission, brief, campaign, workspace limit or attestation changes", () => {
     const { w, run, packet, consent, inspect, attest, complete, commit, report } = setup();
     run("contact", sample.contact);
@@ -247,6 +265,14 @@ module t {
     expect(commit(refreshed)).toMatchObject({ replay: true });
     expect(() => inspect(other)).toThrow(/budget/);
     const shift = packet("street");
+    // spec/engine/index.md, "Payouts pass anti-fraud, line, lifetime and tax limits"
+    const payout = { cents: 50, tier: 2, line: "prepaid", priorLifetimeCents: 0, annualCents: 0, taxForm: false };
+    expect(inspect({ ...shift, proof: { ...shift.proof, payout } }).pending).toHaveLength(1);
+    expect(() => inspect({ ...shift, proof: { ...shift.proof, payout: { ...payout, tier: 1 } } })).toThrow("Payout tier is not payable");
+    expect(() => inspect({ ...shift, proof: { ...shift.proof, payout: { ...payout, line: "voip" } } })).toThrow("VoIP payouts are blocked");
+    expect(() => inspect({ ...shift, proof: { ...shift.proof, payout: { ...payout, priorLifetimeCents: 1990 } } }))
+      .toThrow("Lifetime payout exceeds its cap");
+    expect(() => inspect({ ...shift, proof: { ...shift.proof, payout: { ...payout, cents: 51 } } })).toThrow(/budget/);
     const reviewedShift = complete(shift);
     expect(commit(reviewedShift)).toMatchObject({ review: { status: "reviewed" } });
     run("advance", { milliseconds: 5000 });

@@ -131,7 +131,6 @@ module t {
   // spec/engine/index.md, "Story: Review an action before release"
   // spec/engine/index.md, "Story: Coordinate parallel agents"
   // spec/engine/index.md, "Story: Measure acquisition"
-  // spec/engine/marketingPolicy.md, "Story: Send Gmail from a device"
   test("keeps tracked MIME on the reviewed draft route and stops collecting after a revised exclusion", async () => {
     const { w, run, tables, approve, confirm, revise, directory, html } = setup();
     const service = await startMailEmulator(sender);

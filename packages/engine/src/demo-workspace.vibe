@@ -1,18 +1,28 @@
+// spec/engine/index.md, "Story: Rehearse the plan offline"
 // spec/engine/index.md, "Story: Measure acquisition"
 // spec/engine/index.md, "Compare growth checkpoints within one product brief"
 // spec/engine/index.md, "Story: Work the operator agenda"
 // spec/engine/index.md, "See which products need attention in a workspace"
 // spec/app/index.md, "Story: Browse the workspace"
+// spec/engine/index.md, "Story: Research markets"
+// spec/engine/index.md, "Story: Enrich a contact"
+// spec/engine/index.md, "Story: Prepare campaign drafts"
+// spec/engine/index.md, "Story: Find open roles"
 module impl {
   import { readFileSync } from "node:fs";
   import { Schema as S } from "effect";
-  import { agendaPriority, growthChange, growthFocus, portfolioPriority } from "../gen/engine.ts";
-  import type { Group } from "../src/agenda.vibe";
-  import type { Dashboard } from "../src/dashboard.vibe";
-  import { advice, measures, type GrowthKey, type GrowthReport } from "../src/growth.vibe";
-  import type { Portfolio } from "../src/portfolio.vibe";
+  import { agendaPriority, buyerQueueCommand, growthChange, growthFocus, portfolioPriority } from "../gen/engine.ts";
+  import type { Group } from "./agenda.vibe";
+  import { buyerGuidance } from "./buyer-queue.vibe";
+  import type { Dashboard } from "./dashboard.vibe";
+  import { advice, measures, type GrowthKey, type GrowthReport } from "./growth.vibe";
+  import { directions } from "./market-run.vibe";
+  import type { Portfolio } from "./portfolio.vibe";
+  import type { BuyerQueue, CampaignPreview, MarketGaps, RoleWatch } from "./product-pages.vibe";
 
   type Row = Portfolio["rows"][number];
+  export type Views = { readonly dashboard?: Dashboard; readonly growth?: GrowthReport; readonly research?: MarketGaps;
+    readonly buyers?: BuyerQueue; readonly drafts?: CampaignPreview; readonly roles?: RoleWatch };
   type Reading = Omit<Row, "priority" | "next" | "pending" | "safety" | "receipts">;
 
   export function init(metaUrl: string) {
@@ -129,7 +139,6 @@ module impl {
       counts: { products: rows.length, paused: rows.filter(row => row.paused).length,
         safety: rows.filter(row => row.safety).length, receipts: rows.filter(row => row.receipts).length },
     };
-    const pages = new Map([[demo.product, "campaign.html"]]);
     const week = 7 * 86400000;
     const readings: Record<GrowthKey, readonly [current: number | null, baseline: number | null]> = {
       submitted: [17, 11], pending: [3, 2], overdue: [0, 0], answered: [12, 8], withdrawn: [2, 1],
@@ -154,9 +163,61 @@ module impl {
         return { key, group, label, unit, value, before, change: value === null || before === null ? null : growthChange(before, value) };
       }),
     };
-    return { dashboard, portfolio, pages, growth };
+    const gap = (position: number, step: string, missing?: NonNullable<MarketGaps["rows"][number]["missing"]>) =>
+      ({ position, step, next: directions.get(step) ?? "", ...(missing ? { missing } : {}) });
+    const research: MarketGaps = { simulated: dashboard.simulated, publicReads: 0, matchCredits: 0, outreachPermission: false, rows: [
+      gap(1, "verify-employer"), gap(2, "review-shortlist"), gap(3, "check-fit", { companyName: false, market: true, terms: [2] }),
+      gap(4, "check-redirect"), gap(5, "withheld"),
+    ] };
+    const buyer = (contactId: string, step: string) => ({ contactId, step, next: buyerQueueCommand(step) });
+    const buyers: BuyerQueue = { simulated: dashboard.simulated, matchCredits: 0, outreachPermission: false, guidance: buyerGuidance, groups: [
+      { position: 1, status: "review", buyers: [buyer("mira", "response-review"), buyer("lena", "confirmed")] },
+      { position: 2, status: "review", buyers: [buyer("ravi", "draft-review"), buyer("jun", "fit-review")] },
+      { position: 3, status: "held" },
+    ] };
+    const drafts: CampaignPreview = {
+      preview: "5d1b0c7e9a4f3b2c8e6d0a1f7c9b3e5d2a4c6e8f0b1d3f5a7c9e1b3d5f7a9c0e",
+      pacing: { productUsed: 12, productCap: 50, accountUsed: 8, accountCap: 25, requested: 3, warmupDay: 9 },
+      eligible: [{ contactId: "mira", name: "Mira Demo", company: "Fictional Market", score: 92 },
+        { contactId: "lena", name: "Lena Demo", company: "Larkspur Market", score: 85 }],
+      held: [{ contactId: "ravi", reason: "Review the existing conversation" }],
+      provenance: [
+        { url: "https://field-notes.example/pilot", observedOn: "2026-12-10", claim: "Our pilot pairs independent sellers with a short audio walk.", origin: "observed" },
+        { url: "https://field-notes.example/", observedOn: "2026-12-01", claim: "Field Notes records three-minute audio walks through independent markets.", origin: "supplied" },
+      ],
+      drafts: [],
+    };
+    const opening = (key: string, title: string, change: string, applicationDeadline: string | null, roles: string[], skills: string[]) =>
+      ({ key, title, change, applicationDeadline, signals: { roles, skills } });
+    const reading = (observedAt: string, complete: boolean, total: number) => ({ observedAt, complete, count: total, errors: [] });
+    const roles: RoleWatch = {
+      simulated: dashboard.simulated,
+      summary: { boards: 3, current: 2, openings: 4, held: 1, seen: 2, new: 1, changed: 1, closed: 1, removed: 0 },
+      employers: [
+        { employer: "Northwind Press", sources: [{ provider: "greenhouse", board: "northwind", status: "current", lastMatched: 3, expired: 0,
+          last: reading("2026-12-13T15:40:00.000Z", true, 42), openings: [
+            opening("nw-301", "Product Designer", "new", "2026-12-31T23:59:00.000Z", ["Designer"], ["Figma", "Research"]),
+            opening("nw-288", "Senior Product Designer", "seen", "2027-01-15T00:00:00.000Z", ["Designer"], ["Figma"]),
+            opening("nw-275", "Design Researcher", "changed", null, ["Researcher"], ["Research"]),
+          ] }] },
+        { employer: "Sample Test Lab", sources: [{ provider: "lever", board: "sample-lab", status: "current", lastMatched: 1, expired: 1,
+          last: reading("2026-12-13T15:42:00.000Z", true, 18), openings: [
+            opening("sl-114", "Content Designer", "seen", "2027-01-08T00:00:00.000Z", ["Designer"], []),
+          ] }] },
+        { employer: "Example Studio", sources: [{ provider: "ashby", board: "example", status: "stale", lastMatched: 1, expired: 0,
+          last: reading("2026-12-09T10:05:00.000Z", false, 7), openings: [] }] },
+      ],
+      changes: [
+        { change: "new", title: "Product Designer", source: { employer: "Northwind Press" } },
+        { change: "changed", title: "Design Researcher", source: { employer: "Northwind Press" } },
+        { change: "closed", title: "Visual Designer", source: { employer: "Sample Test Lab" } },
+      ],
+    };
+    const views = new Map<string, Views>([[demo.product, { dashboard, growth, research, buyers, drafts }], ["paper-trail", { roles }]]);
+    return { dashboard, portfolio, growth, research, buyers, drafts, roles, views };
   }
 }
 
 import { init } from impl;
-export const { dashboard, portfolio, pages, growth } = init(import.meta.url);
+export type { Views } from impl;
+export const { dashboard, portfolio, growth, research, buyers, drafts, roles, views } = init(import.meta.url);

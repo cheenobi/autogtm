@@ -1,14 +1,13 @@
 // spec/engine/index.md, "Story: Measure acquisition"
 // spec/engine/index.md, "Story: Buy and reconcile paid placements"
 // spec/engine/index.md, "Size a trial budget from mature, independent results"
-// spec/engine/marketingPolicy.md, "Story: Cap payouts and deals"
 module impl {
   import { Schema as S } from "effect";
   import {
     trialAssessment, trialBudget, trialEvidence, trialFloor, trialGoal, trialMature, trialShare, trialStopReady,
     outcomeEligible, outcomeSource, outcomeValue,
+    banditMaxStepDeltaBps, banditStepDeltaAllowed, maxPlatformReportRisk, queuePressurePaused,
   } from "../gen/engine.ts";
-  import { banditMaxStepDeltaBps, banditStepDeltaAllowed, maxPlatformReportRisk, queuePressurePaused } from "../gen/engine__marketingPolicy.ts";
   import { acquisitionOwners } from "./acquisition.vibe";
   import { paidChecks } from "./ad-results.vibe";
   import { active, identity } from "./authority.vibe";

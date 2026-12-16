@@ -1,5 +1,5 @@
 // spec/engine/index.md, "Story: Produce videos"
-// spec/engine/marketingPolicy.md, "Story: Keep brands, videos and reports safe"
+// spec/engine/index.md, "A video passes safety lint before voice and QA before publishing"
 
 module t {
   import { copyFileSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
@@ -93,6 +93,9 @@ module t {
     expect(() => checkAsset(tables, packet)).toThrow(/QA/);
     expect(() => review({ ...qa, stage: "VideoPublished" })).toThrow(/receipt/);
     expect(() => review({ ...qa, stage: "VideoMeasured" })).toThrow(/receipt/);
+    // spec/engine/index.md, "A proof or video that needs a likeness release is approved only with one"
+    expect(() => review({ ...qa, showsPerson: true })).toThrow(/likeness release/);
+    expect(review({ ...qa, showsPerson: true, release: "b".repeat(64) })).toMatchObject({ qaApproved: true });
     expect(review(qa)).toMatchObject({ lintEvidence: render.evidence, qaEvidence: qa.evidence });
     expect(() => review({ stage: "VideoQa", evidence: "Missing decision" })).toThrow(/stage/);
     checkAsset(tables, packet);

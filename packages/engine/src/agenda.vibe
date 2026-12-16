@@ -7,8 +7,8 @@ module impl {
   import {
     agendaContact, agendaDiscovery, agendaOpportunity, agendaPriority, agendaTiming, agendaVisible, fieldAuditReminder, eligiblePermission, manualReservation, mayReconcile, motionStage, suppress,
     replyOptOut, unansweredReview, unansweredReviewAt,
+    maxPlatformReportRisk,
   } from "../gen/engine.ts";
-  import { maxPlatformReportRisk } from "../gen/engine__marketingPolicy.ts";
   import { openCharges } from "./agent-budget.vibe";
   import { paidChecks } from "./ad-results.vibe";
   import { experimentSummary } from "./experiment.vibe";

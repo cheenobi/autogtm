@@ -25,9 +25,35 @@ module t {
   import { recordTransition, reserve } from "../src/dispatch.vibe";
   import { Workspace } from "../src/engine.vibe";
   import { fingerprint } from "../src/ledger.vibe";
+  import { label } from "../src/html-kit.vibe";
+  import { renderBuyers, type BuyerQueue } from "../src/product-pages.vibe";
+  import { buyers as demoBuyers } from "../src/demo-workspace.vibe";
+  import { bound, cells, prototypePage, viewPage } from "./page-view.vibe";
 
   export function register(__metaUrl: string) {
     const __vibeReg = __pathToFileURL(__createRequire(__metaUrl).resolve("vibelang/register")).href;
+    // spec/engine/index.md, "Review progress across shortlisted employers"
+    async function showsBuyers(html: string, report: BuyerQueue) {
+      const rows = report.groups.flatMap(group => group.buyers?.map(buyer => [String(group.position), buyer.contactId, label(buyer.step), buyer.next])
+        ?? [[String(group.position), "Buyers withheld", "Held", "agenda"]]);
+      await viewPage(html, async page => {
+        const main = page.getByRole("main", { name: "Buyers", exact: true }).and(bound(page, "Enrich a contact", "buyerQueueProgress"));
+        expect(await main.isVisible()).toBe(true);
+        const employers = main.getByRole("region", { name: "Employers", exact: true }).and(bound(page, "Enrich a contact", "buyerQueueCommand"));
+        expect(await employers.isVisible()).toBe(true);
+        expect(await Promise.all([1, 2, 3, 4].map(column => cells(page, "Employers", column))))
+          .toEqual([0, 1, 2, 3].map(column => rows.map(row => row[column])));
+        const limits = main.getByRole("group", { name: "Boundaries", exact: true }).and(bound(page, "Enrich a contact", "matchAllowed"));
+        for (const name of ["0 match credits", "No outreach permission"]) expect(await limits.getByRole("img", { name, exact: true }).isVisible()).toBe(true);
+        expect(await main.getByRole("img", { name: report.guidance, exact: true }).isVisible()).toBe(true);
+      });
+    }
+
+    // spec/engine/index.md, "Review progress across shortlisted employers"
+    test("shows the demo buyer queue in the buyers prototype rendered from the shared sample", { timeout: 60_000 }, async () => {
+      await showsBuyers(prototypePage("buyers.html", __metaUrl), demoBuyers);
+    });
+
     const product = "walk";
     const reviewer = "Research desk";
     const subject = "000000000000000000000001";
@@ -752,8 +778,9 @@ module t {
         expect(() => queue({ reviewer })).toThrow("Queue held");
         expect(() => queue({ groups: [{ ...orbit, binding: { ...orbit.binding, runId: "absent" } }] })).toThrow(/save a shortlist/u);
         expect(() => buyerQueue(db, false, product, input)).toThrow("Cannot mix");
-        expect(queue({ groups: [harbor, { ...orbit, personIds: [...orbit.personIds, "unknown"] }] }).groups)
-          .toEqual([second, { position: 1, status: "held" }]);
+        const partial = queue({ groups: [harbor, { ...orbit, personIds: [...orbit.personIds, "unknown"] }] });
+        expect(partial.groups).toEqual([second, { position: 1, status: "held" }]);
+        await showsBuyers(renderBuyers(partial), partial);
         expect(queue({ groups: [{ ...harbor, personIds: orbit.personIds }, { ...orbit, personIds: harbor.personIds }] }).groups)
           .toEqual([{ position: 2, status: "held" }, { position: 1, status: "held" }]);
         expect(w.store.verify()).toEqual(before);

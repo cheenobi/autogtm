@@ -137,7 +137,7 @@ function checkEmployer(tables: Tables, at: number, productId: string, current: S
 }
 
 // spec/engine/index.md, "Explain missing evidence in a market run"
-const directions = new Map([
+export const directions = new Map([
   ["withheld", "Stop work on this entry. Respect the restriction."],
   ["resolve-conflict", "Resolve the contradictory evidence or shared profile before reviewing this company."],
   ["verify-employer", "Open employer-evidence for the saved shortlist. Verify the exact identity independently before enrichment."],

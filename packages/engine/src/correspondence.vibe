@@ -1,10 +1,9 @@
 // spec/engine/index.md, "Story: Review an action before release"
 // spec/engine/index.md, "Story: Attribute replies and honor opt-outs"
-// spec/engine/marketingPolicy.md, "Story: Send Gmail from a device"
 module impl {
   import { randomUUID } from "node:crypto";
   import { Schema as S } from "effect";
-  import { mayRecover, suppress } from "../gen/engine.ts";
+  import { gmailReviewTransitionAllowed, mayRecover, suppress } from "../gen/engine.ts";
   import { active, reading } from "./authority.vibe";
   import { block, isSuppressed, receive, targetFor } from "./contacts.vibe";
   import { reserve, settle } from "./dispatch.vibe";
@@ -93,7 +92,9 @@ module impl {
       return workspace.store.transaction(() => {
         const at = workspace.now();
         const current = tables.actions.get(packet.id);
-        requireThat(current.flight?.tokenHash === fingerprint(token) && current.state.phase === "Reserved", "Mail claim changed during creation");
+        // spec/engine/index.md, "An operator reviews each expected email before local Gmail sends it"
+        const verified = current.flight?.tokenHash === fingerprint(token) && current.state.phase === "Reserved";
+        requireThat(gmailReviewTransitionAllowed("GmailOpening", "GmailReview", verified, false, false, false), "Mail claim changed during creation");
         const saved = tables.mail.put(packet.id,{actionId:packet.id,fingerprint:action.fingerprint,messageId:draft.messageId,digest:draft.sha256,created:at,
           ...(provider ? {threadId:provider.threadId,draftId:provider.draftId,draftMessageId:provider.draftMessageId} : {})},at,"unsent draft saved");
         const handoff = {...current,result:"Review the unsent draft. Reconcile a distinct sent receipt or verified discard."};

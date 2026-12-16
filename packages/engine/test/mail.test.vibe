@@ -509,7 +509,7 @@ module t {
   });
 
   // spec/engine/index.md, "Story: Attribute replies and honor opt-outs"
-  // spec/engine/marketingPolicy.md, "Story: Send Gmail from a device"
+  // spec/engine/index.md, "An inbox message suppresses a contact only on a bounce or a tracked person's STOP or minor signal"
   test.each(["stop", "report", "bounce"])("suppresses an unresolved %s without attributing a human response", async reason => {
     const { workspace, service, thread, tables, run, poll } = await inbox();
     const parent = { "In-Reply-To": "<not-in-thread@market.example>" };
@@ -571,7 +571,7 @@ module t {
   ];
 
   // spec/engine/index.md, "Story: Attribute replies and honor opt-outs"
-  // spec/engine/marketingPolicy.md, "Story: Send Gmail from a device"
+  // spec/engine/index.md, "An inbox message suppresses a contact only on a bounce or a tracked person's STOP or minor signal"
   test.each(envelopes)("reviews a $name envelope for safety without granting it attribution", async ({ name, headers, text, reason }) => {
     const { workspace, service, thread, tables, poll, run, record } = await inbox();
     service.messages.push(incoming(thread, name, text, headers));
@@ -639,7 +639,7 @@ module t {
   });
 
   // spec/engine/index.md, "Story: Attribute replies and honor opt-outs"
-  // spec/engine/marketingPolicy.md, "Story: Send Gmail from a device"
+  // spec/engine/index.md, "An inbox message suppresses a contact only on a bounce or a tracked person's STOP or minor signal"
   test("a forged author, wrong destination or another recipient cannot seed ancestry or suppress a contact", async () => {
     const { workspace, service, thread, tables, run, poll } = await inbox();
     const foreign = "other@market.example";
@@ -813,7 +813,7 @@ module t {
 
   // spec/engine/index.md, "Story: Review an action before release"
   // spec/engine/index.md, "Story: Attribute replies and honor opt-outs"
-  // spec/engine/marketingPolicy.md, "Story: Send Gmail from a device"
+  // spec/engine/index.md, "An operator reviews each expected email before local Gmail sends it"
   test("refreshes the same identity, saves one unsent draft, confirms a distinct send, then suppresses its matched reply", async () => {
     const { workspace, path, tables, run } = setup();
     const service = await emulator();
@@ -834,6 +834,8 @@ module t {
     service.messages.push({id:"sent",threadId:saved.threadId,labelIds:["SENT"],
       payload:{mimeType:"text/plain",headers:fields({From:sender,To:target,Subject:subject,"Message-ID":saved.messageId})}},
       incoming(thread,"answer","Please unsubscribe me."));
+    expect(() => run("reconcile",{id:proposal.id,outcome:"confirmed",evidence:"sent"})).toThrow(/reviewer/);
+    expect(tables.actions.get(proposal.id).state.phase).toBe("Reserved");
     run("reconcile",{...claim,evidence:"sent"});
     const first = await pollMail(workspace,product,{id:proposal.id},service);
     expect(first.replies).toMatchObject([{type:"stop"}]);
@@ -1041,7 +1043,7 @@ module t {
   });
 
   // spec/engine/index.md, "Suppression follows the recipient across products and channels"
-  // spec/engine/marketingPolicy.md, "Story: Send Gmail from a device"
+  // spec/engine/index.md, "An inbox message suppresses a contact only on a bounce or a tracked person's STOP or minor signal"
   test("a Gmail minor disclosure keeps suppression separate from verified campaign opt-outs", async () => {
     const { workspace, service, thread, tables, run, poll } = await inbox();
     const parent = {"In-Reply-To":"<missing@market.example>"};

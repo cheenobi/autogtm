@@ -2,8 +2,7 @@
 // spec/engine/index.md, "Story: Publish social posts"
 module impl {
   import { Schema as S } from "effect";
-  import { creatorCheckpoint, flightReady, lateCreatorReceipt, reelWindow } from "../gen/engine.ts";
-  import { maxPlatformReportRisk } from "../gen/engine__marketingPolicy.ts";
+  import { creatorCheckpoint, flightReady, lateCreatorReceipt, reelWindow, maxPlatformReportRisk } from "../gen/engine.ts";
   import { checkAsset } from "./assets.vibe";
   import { active, deviceObservation, holder, identity, type reading } from "./authority.vibe";
   import { counted, day, ownsSender } from "./contacts.vibe";

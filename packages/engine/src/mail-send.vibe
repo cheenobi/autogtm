@@ -1,5 +1,4 @@
 // spec/engine/index.md, "Story: Review an action before release"
-// spec/engine/marketingPolicy.md, "Story: Send Gmail from a device"
 module impl {
   import { Schema as S } from "effect";
   import { directMail, freshObservation, mayReconcile, mayRecover, sentMail } from "../gen/engine.ts";

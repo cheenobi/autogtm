@@ -82,11 +82,15 @@ module t {
 
     test("matches one current contact, requires a later confirmed response and honors withdrawal during a pause", () => {
       const { w, run, read, review, submit, withdraw, tables, account } = setup();
-      run("contact", known);
+      run("contact", { ...known, fit: { audience: true, market: true, stage: true, size: true } });
       account();
       const previous = tables.contacts.get(known.id);
       expect(read(review(submit))).toMatchObject({ created: false, matched: true, permissionGranted: false });
       expect(tables.contacts.get(known.id)).toEqual(previous);
+      // spec/engine/index.md, "An out-of-network candidate is invited once, after value and a positive signal"
+      const invite = { id: known.id, source: origin + "/", permission: "Separate permission", basis: "consent",
+        adultConfirmed: true, scope: known.scope };
+      expect(() => run("contact-review", invite)).toThrow(/out-of-network candidate/);
       run("draft", letter);
       const exact = tables.actions.get(letter.id).fingerprint;
       const answer = { ...scope, op: "answer", proof: fingerprint("response"), actionId: letter.id, fingerprint: exact };
@@ -100,6 +104,10 @@ module t {
       expect(read(review(answer))).toMatchObject({ event: "answer", committed: true });
       expect(() => read({ ...answer, proof: fingerprint("repeat") })).toThrow();
       expect(read()).toMatchObject({ pending: 0, matched: 1, answered: 1 });
+      const { preview } = S.decodeUnknownSync(S.Struct({ preview: S.String }))(run("contact-review", invite));
+      expect(run("contact-review", { ...invite, preview, reviewer })).toMatchObject({ committed: true });
+      expect(tables.permissions.get(known.id)).toMatchObject({ reviewer, digest: preview });
+      expect(() => run("contact-review", invite)).toThrow(/out-of-network candidate/);
       run("pause", { reason: "Stop new tasks" });
       expect(read(review(withdraw))).toMatchObject({ suppressed: true, permissionGranted: false });
       expect(isSuppressed(tables, { x: "danademo" })).toBe(true);

@@ -5,7 +5,7 @@ module impl {
   import { channelActions, channelSites, type Site as ChannelSite } from "../../../emulators/.shared/emulators/gtm/web/lab-catalog.ts";
   import { referenceCapture } from "../../../emulators/.shared/emulators/gtm/web/lab-reference.ts";
   import { surfaces } from "./browser-surfaces.vibe";
-  import { bind } from "./html-kit.vibe";
+  import { bind, label as name, pill } from "./html-kit.vibe";
   import { requireThat } from "./ledger.vibe";
   import { channels } from "./strategy.vibe";
 
@@ -99,12 +99,22 @@ module impl {
       "Update the offline journeys for the current channel briefs");
     return sites;
   }
+
+  export function metricNames(metaUrl: string) {
+    const metricNotes = S.decodeUnknownSync(S.Record(words, words))(
+      JSON.parse(readFileSync(new URL("../../../resources/strategy/metrics.json", metaUrl), "utf8")));
+    const outputs = (keys: readonly string[], lead = "") => `<div class="row">${lead}${keys.map(key => pill(name(key))).join("")}</div>`;
+    const measures = (keys: readonly string[], lead = "") =>
+      `<div class="row">${lead}${keys.map(key => pill(name(key), "", metricNotes[key])).join("")}</div>`;
+    return { metricNotes, outputs, measures };
+  }
 }
 
 export { feeds, inboxFor, publicElements, referenceFor, type Article } from "../../../emulators/.shared/emulators/gtm/web/lab-catalog.ts";
 export { graceDetails } from "./lab-grace.vibe";
 export { actions, labStory, launchCopy, ownBindings, type Goal, type Operation, type Site } from impl;
-import { channelBriefs, launchCatalog, models } from impl;
+import { channelBriefs, launchCatalog, metricNames, models } from impl;
 export const { landings, launchSites, goalFor, referencePage, sourceDetails } = launchCatalog(import.meta.url);
 export const sites = channelBriefs(import.meta.url);
+export const { metricNotes, outputs, measures } = metricNames(import.meta.url);
 export const inlineModel = models(import.meta.url);

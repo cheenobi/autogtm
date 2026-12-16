@@ -6,7 +6,6 @@
 // spec/engine/index.md, "Story: Qualify companies and introductions"
 // spec/engine/index.md, "Story: Coordinate parallel agents"
 // spec/engine/index.md, "Story: Review an action before release"
-// spec/engine/marketingPolicy.md, "Story: Send Gmail from a device"
 // spec/engine/index.md, "Story: Attribute replies and honor opt-outs"
 // spec/engine/index.md, "Story: Measure acquisition"
 module t {

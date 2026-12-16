@@ -20,7 +20,8 @@ module t {
   import { reserve } from "../src/dispatch.vibe";
   import { Workspace } from "../src/engine.vibe";
   import { portfolio, renderPortfolio } from "../src/portfolio.vibe";
-  import * as sample from "./prototype-samples.vibe";
+  import * as sample from "../src/demo-workspace.vibe";
+  import { appFile, demoPages, prototypeFile } from "../src/demo-pages.vibe";
 
   export function register(baseUrl: string) {
     const brief = {
@@ -53,8 +54,9 @@ module t {
       onTestFinished(() => rmSync(dir, { recursive: true, force: true }));
       const cli = fileURLToPath(new URL("../src/main.vibe", baseUrl));
       const vibelangRegister = pathToFileURL(createRequire(baseUrl).resolve("vibelang/register")).href;
-      const run = (...args: string[]) => promisify(execFile)(process.execPath, ["--import", vibelangRegister, cli, "--db", db, "portfolio", ...args]);
-      return { dir, db, run };
+      const gtm = (...args: string[]) => promisify(execFile)(process.execPath, ["--import", vibelangRegister, cli, ...args]);
+      const run = (...args: string[]) => gtm("--db", db, "portfolio", ...args);
+      return { dir, db, run, gtm };
     }
 
     test("prioritizes frozen products and receipts while protecting the rest of the ledger", async () => {
@@ -121,16 +123,24 @@ module t {
       } finally { replay.close(); }
     }, 60_000);
 
-    test("prototype overview links its demo product to the dashboard rendered from the same sample", () => {
+    // spec/engine/index.md, "Story: Rehearse the plan offline"
+    test("prototype overview links its demo products to the pages rendered from the same sample", async () => {
       const file = (name: string) => fileURLToPath(new URL("../../../prototype/" + name, baseUrl));
+      const pages = demoPages(prototypeFile);
+      for (const [name, html] of pages) expect(readFileSync(file(name), "utf8")).toBe(html);
       const html = readFileSync(file("portfolio.html"), "utf8");
-      expect(renderPortfolio(sample.portfolio, sample.pages)).toBe(html);
       const links = [...html.matchAll(/<a href="([^"#][^"]*)"[^>]*>([^<]*)<\/a>/gu)].map(([, href, name]) => [name, href]);
-      expect(links).toEqual([...sample.pages]);
-      for (const [, href] of links) expect(existsSync(file(href))).toBe(true);
+      expect(links).toEqual([["field-notes", "campaign.html"], ["paper-trail", "roles.html"]]);
       expect(readFileSync(file("campaign.html"), "utf8")).toContain(`<h1>${sample.dashboard.product}</h1>`);
       expect(sample.portfolio.rows.map(row => row.priority)).toEqual([...sample.portfolio.rows.map(row => row.priority)].sort((a, b) => a - b));
-    });
+      const { dir, gtm } = fixture();
+      const written = JSON.parse((await gtm("demo", "--out", dir)).stdout) as { overview: string; pages: string[]; ledger: { count: number } };
+      expect([written.overview, ...written.pages].map(path => [path.slice(path.lastIndexOf("/") + 1), readFileSync(path, "utf8")]))
+        .toEqual(demoPages(appFile));
+      expect(demoPages(appFile).map(([name]) => name)).toEqual(["index.html", "field-notes.html", "field-notes-growth.html",
+        "field-notes-research.html", "field-notes-buyers.html", "field-notes-drafts.html", "paper-trail.html"]);
+      expect(written.ledger.count).toBeGreaterThan(0);
+    }, 120_000);
 
     test.each(["running CLI", "prototype"])("%s workspace overview reads offline at three viewport sizes", async version => {
       const { dir, db, run } = fixture();
@@ -160,7 +170,7 @@ module t {
           expect(await queue.count()).toBe(proto ? 5 : 3);
           const first = queue.first();
           expect(await first.innerText()).toContain(proto ? "field-notes" : "zeta");
-          expect(await queue.getByRole("link").count()).toBe(proto ? 1 : 3);
+          expect(await queue.getByRole("link").count()).toBe(proto ? 2 : 3);
           const link = first.getByRole("link", { name: proto ? "field-notes" : "zeta", exact: true });
           expect(await link.getAttribute("href")).toBe(proto ? "campaign.html" : "zeta.html");
           expect(await link.getAttribute("data-story")).toBe('spec/app/index.md, "Story: Browse the workspace"');

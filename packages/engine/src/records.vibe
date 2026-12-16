@@ -35,7 +35,7 @@ export const experiment = S.Struct({
 export type Experiment = typeof experiment.Type;
 export const brief = S.Struct({
   id, motion: opt(motion), name: label, url: label, description: text, audience: text, goals: strings, markets: list,
-  channels: list, evidence: opt(strings), exclusions: opt(strings),
+  channels: list, evidence: opt(strings), exclusions: opt(strings), isolatedBrands: opt(list),
   target: opt(target), audiences: opt(S.mutable(S.NonEmptyArray(experiment).check(S.isMaxLength(100)))),
 });
 

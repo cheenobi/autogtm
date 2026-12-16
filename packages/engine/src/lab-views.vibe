@@ -4,8 +4,8 @@ module impl {
   import { icon as mark, tip, type LabIcon } from "../../../emulators/.shared/emulators/gtm/web/lab-icons.ts";
   import { bind, createLabPages, form, hidden, labStyles, link } from "../../../emulators/.shared/emulators/gtm/web/lab-pages.ts";
   import { labCharge } from "../gen/engine.ts";
-  import { icon, missing, money, prototype, type Icon } from "./html-kit.vibe";
-  import { actions, goalFor, labStory, landings, launchCopy, launchSites, ownBindings, sites, type Site } from "./lab-catalog.vibe";
+  import { badge, bar, count, icon, label, missing, money, percent, prototype, type Icon } from "./html-kit.vibe";
+  import { actions, goalFor, labStory, landings, launchCopy, launchSites, measures, outputs, ownBindings, sites, type Site } from "./lab-catalog.vibe";
   import { pinAlt } from "./lab-channels.vibe";
   import type { Entry } from "./lab-services.vibe";
   import { requireThat } from "./ledger.vibe";
@@ -48,15 +48,49 @@ module impl {
   function outcomes({ result: { outcome }, refunded }: Entry) {
     if (!outcome) return "";
     const top = Math.max(1, ...outcome.audiences.map(row => row.successes));
-    const scores = outcome.audiences.map(row => `<span class="stat${row.successes ? " ok" : ""}" title="${html(row.id)}: ${row.successes}">
-      ${icon(row.successes ? "ready" : "waiting", 16, "icon")}${html(row.id)}<meter aria-label="${html(row.id)}" min="0" max="${top}" value="${row.successes}">${row.successes}</meter></span>`);
-    return `<section aria-label="Simulated outcomes"><h3>${html(outcome.campaign)}</h3>
+    const scores = outcome.audiences.map(row => `<span class="stat${row.successes ? " ok" : ""}" title="${html(label(row.id))}: ${row.successes}">
+      ${icon(row.successes ? "ready" : "waiting", 16, "icon")}${html(label(row.id))}<meter aria-label="${html(label(row.id))}" min="0" max="${top}" value="${row.successes}">${row.successes}</meter></span>`);
+    return `<section aria-label="Simulated outcomes"><h3>${html(label(outcome.campaign))}</h3>
       ${scores.length ? `<p class="row" role="group" aria-label="Confirmed fixture outcomes">${scores.join("")}</p>` : missing("No audience success metric", "measurement")}
       <output class="stat" aria-label="Net test revenue" title="Net test revenue">${icon("revenue", 16, "icon")}${money(refunded ? 0 : outcome.revenueCents)}</output></section>`;
   }
 
-  export const { accessPage, workspacePage, feedPage, composePage, reviewPage, resultPage, inboxPage, composeLink } =
-    createLabPages<Entry>({ documentPage, actions, charged, paid, pinAlt, billing, outcome: outcomes });
+  const shared = createLabPages<Entry>({ documentPage, actions, charged, paid, pinAlt, billing, outcome: outcomes });
+  export const { accessPage, feedPage, composePage, reviewPage, inboxPage, composeLink } = shared;
+
+  function swap(page: string, pattern: RegExp, replace: (found: string, ...groups: string[]) => string) {
+    requireThat(pattern.test(page), "The shared lab page changed its markup");
+    return page.replace(pattern, replace);
+  }
+
+  export function workspacePage(site: Site, entries: Entry[], content: string) {
+    const page = shared.workspacePage({ ...site, deliverables: [], metrics: [] }, entries, content);
+    const brief = (site.deliverables.length ? outputs(site.deliverables, badge("outputs", "Outputs", "quiet")) : "") +
+      (site.metrics.length ? measures(site.metrics, badge("measurement", "Measures", "quiet")) : "");
+    return swap(page, /<aside class="brief"><h2>[\s\S]*?<\/h2>/, found => found + brief);
+  }
+
+  type Figure = readonly [symbol: Icon, name: string, value: number | null, detail?: string, total?: number];
+  function figures({ result: { metrics, spend, reel } }: Entry) {
+    const rows: readonly Figure[] = metrics
+      ? [["views", "Views", metrics.views], ["likes", "Likes", metrics.likes], ["comments", "Comments", metrics.comments], ["shares", "Shares", metrics.shares]]
+      : spend ? [["spend", "Spend", spend.spentCents], ["views", "Impressions", spend.impressions], ["action", "Clicks", spend.clicks, "click-through rate", spend.impressions]]
+      : reel ? [["video", "Plays", reel.available ? reel.plays : null, label(reel.period) + (reel.excludesReplays ? ", replays excluded" : "")]] : [];
+    const tiles = rows.map(([symbol, name, value, detail, total]) => {
+      const shown = value === null ? "" : symbol === "spend" ? money(value) : count(value);
+      const rate = value !== null && total ? percent(Math.round(value / total * 10000)) + " " : "";
+      const title = name + " " + (shown || "not reported") + (detail ? " · " + rate + detail : "");
+      return `<div title="${html(title)}"><dt>${icon(symbol, 16, "icon")}${name}</dt><dd>${shown ? html(shown) : missing(name + " not reported")}${
+        rate && value !== null && total ? bar(value, total) : ""}</dd></div>`;
+    });
+    return tiles.length ? `<dl class="metric" data-metrics="${html(JSON.stringify(metrics ?? spend ?? reel))}">${tiles.join("")}</dl>` : "";
+  }
+
+  export function resultPage(site: Site, entry: Entry, entries: Entry[]) {
+    const page = swap(shared.resultPage(site, entry, entries), /(<p role="status" class="state [^"]*">(?:<svg[\s\S]*?<\/svg>)?)(\w+) · /,
+      (_, head: string, state: string) => head + label(state) + " · ");
+    return entry.result.metrics ?? entry.result.spend ?? entry.result.reel ? swap(page, /<dl class="metric"[\s\S]*?<\/dl>/, () => figures(entry)) : page;
+  }
 
   function alphaPage(site: Site, query: URLSearchParams) {
     const sections = landings.get(site.id)?.sections;
@@ -135,8 +169,8 @@ module impl {
     const entry: Entry = { packet, refunded: false, result: { state: "confirmed", text: "Test ad delivered to a synthetic audience",
       receipt: "sim-meta-ads-example", spend: { spentCents: 500, clicks: 6, impressions: 434 } } };
     const heading = "<h1>" + html(site.label) + "</h1>";
-    const main = (page: string) => page.slice(page.indexOf(">", page.indexOf("<main")) + 1, page.lastIndexOf("</main>")).trim()
-      .replace(heading, "").replace(/<(\/?)h1\b/g, "<$1h2");
+    const main = (page: string, name: string) => page.slice(page.indexOf(">", page.indexOf("<main")) + 1, page.lastIndexOf("</main>")).trim()
+      .replace(heading, "").replace(/<(\/?)h1\b/g, "<$1h2").replace('<nav aria-label="Workspace">', () => `<nav aria-label="${name} workspace">`);
     const steps = [
       ["Sites", "rows", "labAccess", directory()],
       ["Sign in", "lock", "labAccess", accessPage(site, "out")],
@@ -144,7 +178,7 @@ module impl {
       ["Result", "receipt", "labCommit", workspacePage(site, [entry], resultPage(site, entry, [entry]))],
     ] as const;
     const body = `<section class="lab">\n<h1>Campaign lab</h1>\n<div class="steps">\n${steps.map(([name, symbol, action, page], index) =>
-      `<details${index ? "" : " open"}><summary ${bind(action)}>${icon(symbol)}${name}</summary>\n${main(page)}\n</details>`).join("\n")}\n</div>\n</section>\n`;
+      `<details${index ? "" : " open"}><summary ${bind(action)}>${icon(symbol)}${name}</summary>\n${main(page, name)}\n</details>`).join("\n")}\n</div>\n</section>\n`;
     return document.replace(/(<\/style>\s*<style>[\s\S]*?<\/style>)(?:\s*<style>[\s\S]*?<\/style>)?/, (_, own: string) => own + "\n" + labStyle)
       .replace(/<section class="lab">[\s\S]*?<\/main>/, () => ownBindings(body) + "</main>");
   }

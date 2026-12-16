@@ -117,6 +117,13 @@ module impl {
     return { key, verifiedAt, receiptHash: fingerprint(action.receipt) };
   }
 
+  // spec/engine/index.md, "An out-of-network candidate is invited once, after value and a positive signal"
+  export function inquiryCandidate(w: Workspace, productId: string, contactId: string) {
+    const participant = person(productId, contactId);
+    const rows = entries(w, productId).list().filter(row => row.participant === participant);
+    return { submitted: rows.some(row => row.op === "submit"), answered: rows.some(row => row.op === "answer") };
+  }
+
   export function inquiry(w: Workspace, productId: string, value?: unknown) {
     const read = () => {
       const at = w.now(), tables = w.tables(productId), ledger = entries(w, productId);
@@ -182,4 +189,4 @@ module impl {
     return value === undefined && w.store.db.isTransaction ? read() : w.store.transaction(read);
   }
 }
-export { forgetInquiries, inquiry, inquiryInput } from impl;
+export { forgetInquiries, inquiry, inquiryCandidate, inquiryInput } from impl;

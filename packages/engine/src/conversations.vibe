@@ -4,8 +4,7 @@
 module impl {
   import { randomUUID } from "node:crypto";
   import { Schema as S } from "effect";
-  import { communityEligible, communityReadRoom, communityScanStep, suppress, touchAllowed } from "../gen/engine.ts";
-  import { canSendOutreach, contactSafetyEligible, maxPlatformReportRisk } from "../gen/engine__marketingPolicy.ts";
+  import { communityEligible, communityReadRoom, communityScanStep, suppress, touchAllowed, outreachSendable, contactSafetyEligible, maxPlatformReportRisk } from "../gen/engine.ts";
   import { active, identity, invalidateDevice, reading } from "./authority.vibe";
   import { communityReplyFingerprint, pullCommunity, replyCommunity,
     type CommunityComment, type CommunityPage, type CommunityPost, type CommunityTransport } from "./community.vibe";
@@ -311,7 +310,7 @@ module impl {
       const sent = used.filter(row => row.packet.contactId || row.packet.community).length;
       const onAccount = used.filter(row => row.packet.accountId === linked.account.id);
       const touches = claims.list().filter(row => row.author === author(linked.comment) && at - row.at < day).length;
-      requireThat(!onAccount.some(reserved) && canSendOutreach(contactSafetyEligible(false, false, false, !active(tables, productId)), sent,
+      requireThat(!onAccount.some(reserved) && outreachSendable(contactSafetyEligible(false, false, false, !active(tables, productId)), sent,
         tables.products.get(productId).limits.sends) && touchAllowed(false, false, false, false, false, 0, 0, 0, 0,
         touches, onAccount.length, linked.account.dailyCap, linked.account.risk, false, linked.account.suspended),
       "Community activity or quota holds this reply");

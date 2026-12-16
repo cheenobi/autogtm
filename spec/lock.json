@@ -3,13 +3,13 @@
   "specs": {
     "spec/app/index.md": {
       "@document": [
-        "6412e15e8c43"
+        "39e66155e51f"
       ],
       "## Story: Browse the workspace": [
         "1212e4714b6f"
       ],
       "Story: Browse the workspace / The app shows the overview or one product's dashboard": [
-        "f1a970a9558e",
+        "3854e22d60f2",
         "be7542aa41fc",
         "01cbf21198be"
       ],
@@ -44,168 +44,9 @@
         "451390f6a60b"
       ]
     },
-    "spec/engine/marketingPolicy.md": {
-      "@document": [
-        "0691b1a7b5d2"
-      ],
-      "## Story: Pay verified participants": [
-        "ef574a62275f"
-      ],
-      "Story: Pay verified participants / Paid participants are aged 18 to 120": [
-        "d9383165c0ed",
-        "27fffefbce74"
-      ],
-      "Story: Pay verified participants / Spend stays within its per-task, daily and monthly caps": [
-        "6aaef72f1cda",
-        "a6bcb8965a25"
-      ],
-      "Story: Pay verified participants / Only open-source developer bounties use slop.cash": [
-        "e3b0c44298fc",
-        "b53392e8e269",
-        "ed57b66fc5b5"
-      ],
-      "Story: Pay verified participants / Paid human work needs complete proof from an adult in good standing": [
-        "c5f4fdcf4924",
-        "cb81cf085def",
-        "8b66cc447fa9"
-      ],
-      "Story: Pay verified participants / A proof that needs a likeness release is approved only with one": [
-        "e3b0c44298fc",
-        "fa80d0199403",
-        "e5436f7f1dd0"
-      ],
-      "## Story: Cap payouts and deals": [
-        "3c1c28efe078"
-      ],
-      "Story: Cap payouts and deals / Payouts pass anti-fraud, carrier, lifetime and tax limits": [
-        "17ce41f79e93",
-        "e11e4e7a97fe"
-      ],
-      "Story: Cap payouts and deals / A venue deal or go-live stays within budget and needs a verified callback, a signed contract and a safe contact": [
-        "81b092d0dfa6",
-        "f4ffe83d65bf"
-      ],
-      "Story: Cap payouts and deals / A bandit arm stays within its CPA and STOP-rate ceilings": [
-        "95407785978e",
-        "12b7fc2006b4"
-      ],
-      "Story: Cap payouts and deals / The STOP rate is compared exactly with its ceiling": [
-        "5dedecfb3f39",
-        "9251c102c3ce"
-      ],
-      "Story: Cap payouts and deals / Bandit weights move at most the step limit": [
-        "07cf11d971bf",
-        "15d04c1b3c65"
-      ],
-      "Story: Cap payouts and deals / The agency reserve unlocks from day 15 while no-shows stay at or below 15%": [
-        "2c82d3e75730",
-        "8804907c0fd8"
-      ],
-      "## Story: Budget agents, models and contacts": [
-        "5c03e0d088f5"
-      ],
-      "Story: Budget agents, models and contacts / Minors, opt-outs and bans are never contacted, and cold touches cool down": [
-        "bfab04042f0f",
-        "f5cc0502f079"
-      ],
-      "Story: Budget agents, models and contacts / Agents and outreach stop on STOP, ban, minor, lockdown or a spent quota": [
-        "e83fc2c23877",
-        "6f2e7a31c6a9",
-        "a1462f965caa"
-      ],
-      "Story: Budget agents, models and contacts / Model calls stay within daily token and cost caps": [
-        "782c97678f32",
-        "bb57b1c22190"
-      ],
-      "Story: Budget agents, models and contacts / Paid intake pauses under queue pressure": [
-        "a2820c5f60f8",
-        "3cbd5851ac79"
-      ],
-      "## Story: Gate enrichment and outreach risk": [
-        "be6071fc62e0"
-      ],
-      "Story: Gate enrichment and outreach risk / Match credits stay within caps and contact safety": [
-        "ec7e76ea831d",
-        "956563ccc8b0"
-      ],
-      "Story: Gate enrichment and outreach risk / A platform touch refuses suspended channels, report risk above 24 and unsolicited links": [
-        "727e2c17ddc0",
-        "0f9a61a92c53",
-        "0fc9669f26d1"
-      ],
-      "Story: Gate enrichment and outreach risk / An out-of-network candidate is invited once, after value and a positive signal": [
-        "100cfa9600fa",
-        "d7b367a7bd3b",
-        "8b66cc447fa9"
-      ],
-      "## Story: Send Gmail from a device": [
-        "ec15be8c5d37"
-      ],
-      "Story: Send Gmail from a device / An operator reviews each expected email before local Gmail sends it": [
-        "438fbc5f20f5",
-        "d26d2f3f9bb3"
-      ],
-      "Story: Send Gmail from a device / Gmail warm-up caps rise from 5 to 50 sends a day": [
-        "01d9f1b536f1",
-        "386381f1fb16"
-      ],
-      "Story: Send Gmail from a device / Local Gmail stops on takeover, a missing account, an allowlist miss or a spent cap": [
-        "9c5f8ebfcb12",
-        "df179537bb0e"
-      ],
-      "Story: Send Gmail from a device / An inbox message suppresses a contact only on a bounce or a tracked person's STOP or minor signal": [
-        "591c213755e2",
-        "8e2cfcb1a029"
-      ],
-      "## Story: Keep brands, videos and reports safe": [
-        "ec391059e590"
-      ],
-      "Story: Keep brands, videos and reports safe / slop.date and peon.biz never mix": [
-        "5cabe61118b5",
-        "eb83bdd88677"
-      ],
-      "Story: Keep brands, videos and reports safe / A video passes safety lint before voice and QA before publishing": [
-        "88d07b192ac1",
-        "9b86afbfa437"
-      ],
-      "Story: Keep brands, videos and reports safe / A supply or demand cell is reported only with at least 5 adults and no minors": [
-        "e3b0c44298fc",
-        "db369ade9912"
-      ],
-      "Story: Keep brands, videos and reports safe / Craigslist gets no automated outbound": [
-        "e3b0c44298fc",
-        "a837b7897c6f"
-      ]
-    },
-    "spec/engine/marketingDevice.md": {
-      "@document": [
-        "29748244bdbc"
-      ],
-      "## Story: Protect attached phones": [
-        "8515ae54c859"
-      ],
-      "Story: Protect attached phones / A phone runs between 35 and 80 percent battery and 0 and 41 °C": [
-        "e3b0c44298fc",
-        "c9b6a443f606"
-      ],
-      "Story: Protect attached phones / The daily warm-up cap never decreases": [
-        "dcf323bcdca1",
-        "ce73d57e94e0"
-      ],
-      "Story: Protect attached phones / A phone step needs the device online, unleased, safe, under its warm-up cap and free of takeover, lockdown and STOP": [
-        "e3b0c44298fc",
-        "9afa2b340de1",
-        "74ee438f0da8"
-      ],
-      "Story: Protect attached phones / A lease lasts at most 300 seconds and never uses a VoIP SIM": [
-        "0fff8db798fc",
-        "08c56530e446",
-        "a81c947f3f35"
-      ]
-    },
     "spec/engine/index.md": {
       "@document": [
-        "af4f0a5bfa51"
+        "1c0155af76be"
       ],
       "## Story: Plan a launch": [
         "573069675a5b"
@@ -345,18 +186,22 @@
         "028a684be284",
         "c70c6c81c9b3"
       ],
+      "Story: Attribute replies and honor opt-outs / An inbox message suppresses a contact only on a bounce or a tracked person's STOP or minor signal": [
+        "591c213755e2",
+        "8e2cfcb1a029"
+      ],
       "## Story: Coordinate parallel agents": [
         "b863b70de481"
       ],
       "Story: Coordinate parallel agents / Only the current worker may return a report for a ready task": [
         "a4015b534d07",
-        "e220bc786eac",
-        "0fc9669f26d1"
+        "10fb6d37da5f",
+        "bce73e37a3b4"
       ],
       "Story: Coordinate parallel agents / Reserve and reconcile each CLI agent call": [
         "61f52a792a41",
-        "43d088e5e5b0",
-        "5890076eae59"
+        "18bc279dcb62",
+        "17f5e4f7d94f"
       ],
       "Story: Coordinate parallel agents / Export a portable operator skill without opening a workspace": [
         "c52dd4be942a",
@@ -379,6 +224,15 @@
         "98f1d608b8cb",
         "b11002efdd8a",
         "7b2943f3fcc6"
+      ],
+      "Story: Coordinate parallel agents / Agents and outreach stop on STOP, ban, minor, lockdown or a spent quota": [
+        "e83fc2c23877",
+        "56a570d709b0",
+        "e6ced5484d0a"
+      ],
+      "Story: Coordinate parallel agents / Model calls stay within daily token and cost caps": [
+        "782c97678f32",
+        "bb57b1c22190"
       ],
       "## Story: Work the operator agenda": [
         "eff478efee44"
@@ -426,6 +280,10 @@
         "20772391e457",
         "557f51b50727"
       ],
+      "Story: Qualify companies and introductions / An out-of-network candidate is invited once, after value and a positive signal": [
+        "1a09ac1b250a",
+        "8fc119f971a3"
+      ],
       "## Story: Review an action before release": [
         "0b04600dd906"
       ],
@@ -450,8 +308,8 @@
       ],
       "Story: Review an action before release / Dispatch only within the product and contact limits": [
         "ba87e42d7550",
-        "c2a2489b540d",
-        "16a475f379a8"
+        "0af3f8de65e0",
+        "77dd1fff1006"
       ],
       "Story: Review an action before release / Permission covers one route and a stated purpose": [
         "c3029474849f",
@@ -473,13 +331,38 @@
         "47958716fed6",
         "2d734e45dec7"
       ],
+      "Story: Review an action before release / Minors, opt-outs and bans are never contacted, and cold touches cool down": [
+        "bfab04042f0f",
+        "f5cc0502f079"
+      ],
+      "Story: Review an action before release / A platform touch refuses suspended channels, report risk above 24 and unsolicited links": [
+        "727e2c17ddc0",
+        "9a8ca8cbe33e",
+        "bce73e37a3b4"
+      ],
+      "Story: Review an action before release / An operator reviews each expected email before local Gmail sends it": [
+        "47d42c50f6fa",
+        "11e64c3b6ff4"
+      ],
+      "Story: Review an action before release / Gmail warm-up caps rise from 5 to 50 sends a day": [
+        "01d9f1b536f1",
+        "386381f1fb16"
+      ],
+      "Story: Review an action before release / Local Gmail stops on takeover, a missing account, an allowlist miss or a spent cap": [
+        "9c5f8ebfcb12",
+        "420929d3c159"
+      ],
+      "Story: Review an action before release / Craigslist gets no automated outbound": [
+        "e3b0c44298fc",
+        "a837b7897c6f"
+      ],
       "## Story: Lease a healthy account": [
         "45248349a5f9"
       ],
       "Story: Lease a healthy account / A session needs a safe device lease and no challenge": [
         "0a1398007bf2",
-        "d9c025170492",
-        "91059477061e"
+        "bc510c8f37b3",
+        "624517541799"
       ],
       "Story: Lease a healthy account / Bind an enrolled device to one product and one active session": [
         "d3e55cf51649",
@@ -491,13 +374,31 @@
       ],
       "Story: Lease a healthy account / Check the placement device before offering a handoff": [
         "4e4c81186f47",
-        "0d0a156e71f3",
-        "264100887ecc"
+        "7bd6f4c0902c",
+        "6bf85b190c3d"
       ],
       "Story: Lease a healthy account / A leased device is rechecked at execution": [
         "f2882241a2a6",
-        "ec7d75ad1c4b",
-        "e826c3d97e6a"
+        "76324d692b88",
+        "5b3320ec4e35"
+      ],
+      "Story: Lease a healthy account / A phone runs between 35 and 80 percent battery and 0 and 41 °C": [
+        "e3b0c44298fc",
+        "c9b6a443f606"
+      ],
+      "Story: Lease a healthy account / The daily warm-up cap never decreases": [
+        "dcf323bcdca1",
+        "ce73d57e94e0"
+      ],
+      "Story: Lease a healthy account / A phone step needs the device online, unleased, safe, under its warm-up cap and free of takeover, lockdown and STOP": [
+        "e3b0c44298fc",
+        "382cc30bbbd5",
+        "aa784e8aea2f"
+      ],
+      "Story: Lease a healthy account / A lease lasts at most 300 seconds and never uses a VoIP SIM": [
+        "0fff8db798fc",
+        "0af46a8d9c94",
+        "01f0acd6e65c"
       ],
       "## Story: Measure acquisition": [
         "5e3647258d9b"
@@ -561,7 +462,7 @@
         "e41505840888"
       ],
       "Story: Measure acquisition / Review field evidence without releasing funds": [
-        "1237e27e9176",
+        "14b2e99da520",
         "a0ab54fdd5e9"
       ],
       "Story: Measure acquisition / Close a due venue audit with separate evidence": [
@@ -577,13 +478,17 @@
         "e5e9034d590f",
         "ce0c7f39c34c"
       ],
+      "Story: Measure acquisition / A report cell of people is shown only with at least 5 adults and no minors": [
+        "47ce3fe48822",
+        "db369ade9912"
+      ],
       "## Story: Buy and reconcile paid placements": [
         "b9803fa8f49b"
       ],
       "Story: Buy and reconcile paid placements / An ad buy needs an armed workspace, cap room, rights and review": [
         "e29c05b9a39c",
-        "d34917109acb",
-        "34f4cb5dbc85"
+        "207bf794c733",
+        "ae8af5f113d7"
       ],
       "Story: Buy and reconcile paid placements / A live paid placement needs a reviewed plan": [
         "c9203591150d",
@@ -630,13 +535,64 @@
         "cd6b3e8efebc",
         "557f51b50727"
       ],
+      "Story: Buy and reconcile paid placements / Paid participants are aged 18 to 120": [
+        "d9383165c0ed",
+        "27fffefbce74"
+      ],
+      "Story: Buy and reconcile paid placements / Spend stays within its per-task, daily and monthly caps": [
+        "d3b6a2f5638f",
+        "4d086c6c4865"
+      ],
+      "Story: Buy and reconcile paid placements / A restricted rail pays only the task kinds it allows": [
+        "0c92e7213e2a",
+        "7b55d3012b3e",
+        "a8b60bc18248"
+      ],
+      "Story: Buy and reconcile paid placements / Paid human work needs complete proof from an adult in good standing": [
+        "c5f4fdcf4924",
+        "0b7269d2c418",
+        "f86f4001b482"
+      ],
+      "Story: Buy and reconcile paid placements / A proof or video that needs a likeness release is approved only with one": [
+        "5849052d8b33",
+        "0edb2c7814c6",
+        "ee0fcc246816"
+      ],
+      "Story: Buy and reconcile paid placements / Payouts pass anti-fraud, line, lifetime and tax limits": [
+        "1929483100b3",
+        "68d62a8d7408"
+      ],
+      "Story: Buy and reconcile paid placements / A venue deal or go-live stays within budget and needs a verified callback, a signed contract and a safe contact": [
+        "81b092d0dfa6",
+        "91e28e511018"
+      ],
+      "Story: Buy and reconcile paid placements / A bandit arm stays within its CPA and STOP-rate ceilings": [
+        "10fdaa416aa2",
+        "6a501f7a744d"
+      ],
+      "Story: Buy and reconcile paid placements / The STOP rate is compared exactly with its ceiling": [
+        "5dedecfb3f39",
+        "9251c102c3ce"
+      ],
+      "Story: Buy and reconcile paid placements / Bandit weights move at most the step limit": [
+        "07cf11d971bf",
+        "15d04c1b3c65"
+      ],
+      "Story: Buy and reconcile paid placements / A held reserve unlocks from its unlock day while no-shows stay at or below the ceiling": [
+        "2faf7ed567bd",
+        "ba8489c95347"
+      ],
+      "Story: Buy and reconcile paid placements / Paid intake pauses under queue pressure": [
+        "a2820c5f60f8",
+        "3cbd5851ac79"
+      ],
       "## Story: Enrich a contact": [
         "6026cc145b86"
       ],
       "Story: Enrich a contact / A match needs an approved selection and credit room": [
         "fa57cc902e56",
-        "f21daaf6d121",
-        "9e670a800fa7"
+        "fecea0ec064d",
+        "a096435ea2a9"
       ],
       "Story: Enrich a contact / A match must keep the selected employer": [
         "cdb1e31cd6ee",
@@ -664,6 +620,10 @@
         "cf5cfe446e3a",
         "12fb4917497f",
         "557f51b50727"
+      ],
+      "Story: Enrich a contact / Match credits stay within caps and contact safety": [
+        "ec7e76ea831d",
+        "0206f689b38c"
       ],
       "## Story: Qualify a deal": [
         "80d8fb31fb4a"
@@ -795,6 +755,10 @@
         "fbb3ddb3b743",
         "c910691c12df",
         "d970b0d7c916"
+      ],
+      "Story: Produce videos / A video passes safety lint before voice and QA before publishing": [
+        "88d07b192ac1",
+        "ad09a3e6b2cb"
       ],
       "## Story: Publish social posts": [
         "22dcb990efab"
@@ -933,13 +897,17 @@
         "b8d9a298f330",
         "320dd9e5f3f7"
       ],
+      "Story: Freeze and isolate products / Isolated brands never share a campaign": [
+        "72a9953f9f9e",
+        "dda56f0d1446"
+      ],
       "## Story: Rehearse the plan offline": [
         "8a336a6bdb38"
       ],
       "Story: Rehearse the plan offline / Only a local simulation may submit to the rehearsal service": [
         "c50cd5c119cf",
-        "4f3df96817fd",
-        "981b44efdf2e"
+        "88ae76ecb109",
+        "2c5590d0abbe"
       ],
       "Story: Rehearse the plan offline / A fictional account grants access only after the local challenge and consent": [
         "dddb9c20d24b",
@@ -964,7 +932,7 @@
     },
     "spec/index.md": {
       "@document": [
-        "2cfdc9fe0ff0"
+        "6f66ea7d52ff"
       ]
     }
   },

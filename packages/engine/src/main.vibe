@@ -409,7 +409,7 @@ module impl {
         requireThat(portableSkill(positionals.length === 1, db !== undefined, !!live, out !== undefined),
           "Use agent-skill alone without a workspace or output path");
         return operatorSkill();
-      case "policy-examples": return policyExamples;
+      case "policy-examples": return policyExamples();
       case "policy": return evaluatePolicy(json(first));
       // spec/engine/index.md, "Honor prior opt-outs before importing contacts"
       case "suppression-import": {

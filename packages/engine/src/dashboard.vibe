@@ -1,6 +1,6 @@
 // spec/engine/index.md, "Story: Measure acquisition"
-import { asOfMark, badge, bar, brand, count, counter, dot, duration, escape as escapeHtml, finance, held, hint, icon, label, missing, mode, tip, nav,
-  panel as table, percent, plural, prototype, ring, spend, split, state, toTop, when, withheld, type Icon } from "./html-kit.vibe";
+import { asOfMark, badge, bar, channelName as networkName, count, counter, dot, duration, escape as escapeHtml, finance, held, hint, icon, label, missing, mode, tip, nav,
+  masthead, panel as table, percent, plural, prototype, ring, spend, split, state, toTop, when, withheld, type Frame, type Icon } from "./html-kit.vibe";
 
 type Measures = {
   sent: number;
@@ -72,14 +72,7 @@ const mask = (value: string) => value.replace(/https?:\/\/[^\s<>"']+/giu, "[link
 const escape = (value: string) => escapeHtml(mask(value));
 const page = prototype("campaign");
 
-const networks = new Map([
-  ["linkedin", "LinkedIn"], ["youtube", "YouTube"], ["tiktok", "TikTok"], ["github", "GitHub"],
-  ["hackernews", "Hacker News"], ["producthunt", "Product Hunt"], ["seo", "SEO"], ["aeo", "AEO"],
-]);
-
-function channelName(name: string): string {
-  return escape(name).split("-").map(part => networks.get(part) ?? label(part)).join(" ");
-}
+const channelName = (name: string) => escape(networkName(name));
 
 function channelLabel(name: string): string {
   const symbol: Icon = name.endsWith("-ads") ? "ads" : name === "email" ? "email"
@@ -284,7 +277,7 @@ function funnel(row: NonNullable<Dashboard["analytics"]>["campaigns"][number]): 
     step(row.pageViews, "Page views"), step(row.ctaClicks, "CTA clicks"), step(row.conversionSignals, "Conversion signals", count(row.conversionSignals), "ok")];
 }
 
-export function renderDashboard(snapshot: Dashboard, home = ""): string {
+export function renderDashboard(snapshot: Dashboard, frame: Frame = {}): string {
   const { channels, videos, pipeline, tasks, accounts, actions, progress } = snapshot;
   const peak = (key: "sent" | "replies" | "impressions" | "clicks" | "conversions") => channels.reduce((max, row) => Math.max(row[key] ?? 0, max), 0);
   const agents = tasks.some(row => row.agent);
@@ -301,7 +294,7 @@ ${page.styles}
 </head>
 <body id="top">
 <header><div class="wrap">
-${brand(home)}
+${masthead(frame)}
 ${nav("Dashboard sections", Object.entries(panels).map(([key, [symbol]]) => ["#" + key, label(key), symbol] as const))}
 </div></header>
 <main aria-label="Campaign dashboard" data-story='spec/engine/index.md, "Story: Measure acquisition"' data-quint="responseBps" class="wrap">

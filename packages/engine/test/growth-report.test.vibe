@@ -13,8 +13,8 @@ module t {
   import { expect, onTestFinished, test } from "vitest";
   import { Workspace } from "../src/engine.vibe";
   import { growth } from "../src/growth.vibe";
-  import { renderGrowth } from "../src/growth-report.vibe";
-  import * as sample from "./prototype-samples.vibe";
+  import { demoPages, prototypeFile } from "../src/demo-pages.vibe";
+  import * as sample from "../src/demo-workspace.vibe";
 
   const product = "private-checkpoint";
   const report = S.Struct({
@@ -103,7 +103,7 @@ module t {
   export function register(base: string) {
     test.each(["prototype", "CLI export"])("%s presents private growth figures offline", async version => {
       const source = version === "prototype" ? { url: new URL("../../../prototype/growth.html", base).href, data: undefined } : await exported(base);
-      if (!source.data) expect(readFileSync(fileURLToPath(source.url), "utf8")).toBe(renderGrowth(sample.growth));
+      if (!source.data) expect(readFileSync(fileURLToPath(source.url), "utf8")).toBe(new Map(demoPages(prototypeFile)).get("growth.html"));
       const browser = await chromium.launch({ headless: true });
       try {
         const page = await browser.newPage({ serviceWorkers: "block", offline: true });
@@ -112,7 +112,12 @@ module t {
         page.on("pageerror", error => errors.push(error.message));
         page.on("console", entry => { if (entry.type() === "error") errors.push(entry.text()); });
         await page.goto(source.url);
-        expect(await page.locator("script, form, button, [href], [src], [srcset]").count()).toBe(0);
+        expect(await page.locator("script, form, button, [src], [srcset]").count()).toBe(0);
+        // spec/app/index.md, "Story: Browse the workspace"
+        expect(await page.locator("[href]").evaluateAll(nodes => nodes.map(node => node.getAttribute("href")))).toEqual(source.data ? []
+          : ["portfolio.html", "campaign.html", "growth.html", "research.html", "buyers.html", "drafts.html"]);
+        if (!source.data) expect(await page.getByRole("navigation", { name: "Product pages" }).getByRole("link", { name: "Growth", exact: true })
+          .getAttribute("aria-current")).toBe("page");
         await checkReadings(page, source.data);
         for (const width of [1440, 768, 390, 320]) {
           await page.setViewportSize({ width, height: 850 });

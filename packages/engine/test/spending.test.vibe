@@ -74,7 +74,7 @@ module t {
 
   // spec/engine/index.md, "Story: Review an action before release"
   // spec/engine/index.md, "Story: Attribute replies and honor opt-outs"
-  // spec/engine/marketingPolicy.md, "Story: Cap payouts and deals"
+  // spec/engine/index.md, "Story: Buy and reconcile paid placements"
   test("a late STOP from one of two recipients blocks a reviewed ad despite repeat touches", () => {
     const { workspace, tables, run, ad, message, check, finish, claim } = rehearsal();
     finish(message("invite", "mira"));
@@ -101,7 +101,7 @@ module t {
     expect(claim(ad("other", 1200, "other")).state.phase).toBe("Reserved");
   });
 
-  // spec/engine/marketingPolicy.md, "Story: Cap payouts and deals"
+  // spec/engine/index.md, "Story: Buy and reconcile paid placements"
   test("confirmed ad exposure samples CPA without diluting STOP, and full refunds remove a distinct acquisition", () => {
     const { workspace, tables, run, ad, message, check, finish, claim } = rehearsal();
     finish(message("a", "mira"));
@@ -134,7 +134,7 @@ module t {
     expect(() => claim(buy)).toThrow(/STOP/);
   });
 
-  // spec/engine/marketingPolicy.md, "Story: Cap payouts and deals"
+  // spec/engine/index.md, "Story: Buy and reconcile paid placements"
   test("a fractional CPA breach survives display rounding, duplicate outcomes and a lower external estimate", () => {
     const { workspace, run, ad, finish, claim } = rehearsal();
     for (const actionId of ["first", "second", "third"]) {
@@ -349,7 +349,7 @@ module t {
   });
 
   // spec/engine/index.md, "Suppression follows the recipient across products and channels"
-  // spec/engine/marketingPolicy.md, "Story: Cap payouts and deals"
+  // spec/engine/index.md, "Story: Buy and reconcile paid placements"
   test.each(["I am 15. I reported you for spam. STOP.", "I’m 16. STOP.", "I'm a minor. I reported you for spam."])(
     "a minor disclosure and a simultaneous opt-out count once without human credit for %j", body => {
       const { workspace, tables, run, message, finish, ad, claim } = rehearsal();

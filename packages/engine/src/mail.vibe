@@ -158,7 +158,6 @@ module impl {
   }
 
   // spec/engine/index.md, "Story: Review an action before release"
-  // spec/engine/marketingPolicy.md, "Story: Send Gmail from a device"
   export async function sendMail(w: Workspace, productId: string, value: unknown, service?: { origin: string }) {
     const parsed = sendRequest(value);
     requireThat(parsed._tag === "Some", "Check one email, authorize an expected operational message, or recover one Gmail send");

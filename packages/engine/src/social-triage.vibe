@@ -3,8 +3,7 @@
 module impl {
   import { createHash } from "node:crypto";
   import { Schema as S } from "effect";
-  import { humanReply, suppress, triagePost, triageResolution, triageRevision, triageStatus } from "../gen/engine.ts";
-  import { maxPlatformReportRisk } from "../gen/engine__marketingPolicy.ts";
+  import { humanReply, suppress, triagePost, triageResolution, triageRevision, triageStatus, maxPlatformReportRisk } from "../gen/engine.ts";
   import { active, identity } from "./authority.vibe";
   import { classifyPublicComment } from "./community-read.vibe";
   import { block, day, isSuppressed, linkAliases, ownsSender } from "./contacts.vibe";

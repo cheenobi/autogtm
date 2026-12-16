@@ -1,7 +1,7 @@
 // spec/engine/index.md, "Story: Measure acquisition"
 // spec/engine/index.md, "Compare growth checkpoints within one product brief"
 import type { GrowthReport } from "./growth.vibe";
-import { badge, bar, bind, brand, count, escape, hint, icon, label, missing, mode, money, tip, panel, percent, prototype, when, type Icon } from "./html-kit.vibe";
+import { badge, bar, bind, count, escape, frame, hint, icon, label, masthead, missing, mode, money, tip, panel, percent, prototype, when, type Frame, type Icon } from "./html-kit.vibe";
 
 const page = prototype("growth");
 const motions = new Map([["product", "Product sales"], ["job", "Job search"], ["recruit", "Recruiting"], ["gpu", "GPU capacity"],
@@ -69,23 +69,10 @@ const checkpoint = (at: number | null) => at === null ? unavailable : when(at);
 const term = (symbol: Icon, name: string, value: string) =>
   `<div title="${name}"><dt><span class="sr-only">${name}</span>${icon(symbol)}</dt><dd>${value}</dd></div>`;
 
-export function renderGrowth(report: GrowthReport): string {
+export function renderGrowth(report: GrowthReport, nav: Frame = {}): string {
   const { simulated, asOf, baselineAt, motion, saved, focus, rows } = report;
   const [symbol, tone, reason] = focusMarks.get(focus.reason) ?? ["target", "", "Review"];
-  return `<!doctype html>
-<html lang="en">
-<head>
-<meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'none'; style-src ${page.policy}; base-uri 'none'; form-action 'none'">
-<meta name="referrer" content="no-referrer">
-<meta name="format-detection" content="telephone=no,email=no,address=no">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Growth checkpoints · AutoGTM</title>
-${page.styles}
-</head>
-<body>
-<header><div class="wrap">${brand()}</div></header>
-<main class="wrap" aria-labelledby="title" ${bind("Measure acquisition", "growthComparison")}>
+  return frame(page, "Growth checkpoints", masthead(nav), `<main class="wrap" aria-labelledby="title" ${bind("Measure acquisition", "growthComparison")}>
 <div class="top"><h1 id="title">Growth checkpoints</h1>${mode(simulated)}${badge("motion", "Motion: " + motionName(motion))}${hint(note)}</div>
 <div class="context">
 <dl>${term("asOf", "Current", checkpoint(asOf))}
@@ -97,8 +84,5 @@ ${term("checkpoints", "Saved checkpoints", count(saved))}</dl>
 </section>
 </div>
 ${tables(rows)}
-</main>
-</body>
-</html>
-`;
+</main>`);
 }

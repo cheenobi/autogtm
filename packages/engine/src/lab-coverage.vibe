@@ -1,13 +1,13 @@
 // spec/engine/index.md, "Story: Rehearse the plan offline"
 module impl {
   import { readFileSync } from "node:fs";
+  import { effectiveGmailDailyCap } from "../gen/engine.ts";
   import { Schema as S } from "effect";
-  import { effectiveGmailDailyCap } from "../gen/engine__marketingPolicy.ts";
   import { day } from "./contacts.vibe";
   import { distributionPlan } from "./distribution-check.vibe";
   import { experimentPlan, experimentSample } from "./experiment.vibe";
   import { interfaces } from "./interfaces.vibe";
-  import { sites, feeds, graceDetails, landings, launchSites, publicElements, referenceFor, sourceDetails, type Site } from "./lab-catalog.vibe";
+  import { sites, feeds, graceDetails, landings, launchSites, metricNotes as metrics, publicElements, referenceFor, sourceDetails, type Site } from "./lab-catalog.vibe";
   import { conversationRoutes } from "../../../emulators/.shared/emulators/gtm/web/lab-conversations.ts";
   import { launchFixture } from "./launch-demo.vibe";
   import { requireThat } from "./ledger.vibe";
@@ -25,7 +25,6 @@ module impl {
     const registry = read("emulators/manifest", S.Struct({ entries: S.Array(S.Struct({
       status: S.NonEmptyString, service: S.NonEmptyString, port: S.optionalKey(S.Int),
     })) })).entries;
-    const metrics = read("resources/strategy/metrics", S.Record(S.NonEmptyString, S.NonEmptyString));
     const output = read("resources/strategy/channels", S.Record(S.NonEmptyString, S.Struct({
       work: S.NonEmptyString, hold: S.NonEmptyString, role: S.NonEmptyString,
     })));

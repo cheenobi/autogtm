@@ -1,7 +1,7 @@
 # Marketing engine
 
-AutoGTM runs a durable work queue under the
-[campaign policy](./marketingPolicy.md) and [device safety](./marketingDevice.md).
+AutoGTM runs a durable work queue under a product-neutral campaign policy
+whose brands, rails, tiers and caps are data.
 
 ## Story: Plan a launch
 
@@ -1358,6 +1358,54 @@ pure def lawInboxProofBound(pending: bool, confirmed: bool, identical: bool, rev
     (pending and confirmed and identical and reviewer and receipt)
 ```
 
+### An inbox message suppresses a contact only on a bounce or a tracked person's STOP or minor signal
+
+Self-sent mail, bulk newsletters and untracked senders never suppress.
+
+```quint
+pure def shouldSuppressFromGmailPoll(
+  isBounce: bool,
+  isSelfAuthor: bool,
+  isBulkNewsletter: bool,
+  isTrackedContact: bool,
+  hasStopKeyword: bool,
+  hasMinorSignal: bool
+): bool =
+  isBounce or (
+    not(isSelfAuthor)
+      and not(isBulkNewsletter)
+      and isTrackedContact
+      and (hasStopKeyword or hasMinorSignal)
+  )
+
+pure def lawTrackedStopSuppresses(isBounce: bool, hasMinorSignal: bool): bool =
+  shouldSuppressFromGmailPoll(isBounce, false, false, true, true, hasMinorSignal)
+
+pure def lawSelfSendNeverTriggersSuppression(
+  isBulkNewsletter: bool,
+  isTrackedContact: bool,
+  hasStopKeyword: bool,
+  hasMinorSignal: bool
+): bool =
+  not(shouldSuppressFromGmailPoll(false, true, isBulkNewsletter, isTrackedContact, hasStopKeyword, hasMinorSignal))
+
+pure def lawBulkNewsletterNeverTriggersSuppression(
+  isSelfAuthor: bool,
+  isTrackedContact: bool,
+  hasStopKeyword: bool,
+  hasMinorSignal: bool
+): bool =
+  not(shouldSuppressFromGmailPoll(false, isSelfAuthor, true, isTrackedContact, hasStopKeyword, hasMinorSignal))
+
+pure def lawUntrackedPersonalEmailNeverTriggersSuppression(
+  isSelfAuthor: bool,
+  isBulkNewsletter: bool,
+  hasStopKeyword: bool,
+  hasMinorSignal: bool
+): bool =
+  not(shouldSuppressFromGmailPoll(false, isSelfAuthor, isBulkNewsletter, false, hasStopKeyword, hasMinorSignal))
+```
+
 ## Story: Coordinate parallel agents
 
 > As an operator, I want each agent and connected assistant to get only the
@@ -1375,7 +1423,7 @@ with sources.
 ```quint
 pure def assignable(pending: bool, dependenciesReady: bool, leaseUntil: int, now: int, turns: int, cap: int, paused: bool): bool =
   pending and dependenciesReady and now >= leaseUntil
-    and P::canDispatchAgentTurn(false, false, true, turns, cap, false, paused)
+    and agentTurnDispatchable(false, false, true, turns, cap, false, paused)
 
 pure def ownsWork(holder: str, worker: str, leaseUntil: int, now: int): bool =
   holder != "" and holder == worker and now < leaseUntil
@@ -1404,7 +1452,7 @@ pure def agentBudgetRoom(active: bool, clear: bool, fixedPlan: bool, confirmedPl
     tokens: int, estimatedTokens: int, tokenCap: int, cost: int, estimatedCost: int, costCap: int): bool =
   active and clear and estimatedTokens > 0 and fixedPlan == confirmedPlan
     and (if (fixedPlan) estimatedCost == 0 else estimatedCost > 0)
-    and P::llmBudgetWithinCaps(tokens, estimatedTokens, tokenCap, cost, estimatedCost, costCap)
+    and llmBudgetWithinCaps(tokens, estimatedTokens, tokenCap, cost, estimatedCost, costCap)
 
 pure def agentExposure(reservation: int, observed: int, reconciledCost: bool): int =
   if (reconciledCost or observed > reservation) observed else reservation
@@ -1618,6 +1666,116 @@ pure def lawChatReviewNoInventedQuote(revisions: int, checks: int): bool =
 
 pure def lawChatReviewRemainsAdvice(stillCurrent: bool, consent: bool, opened: bool): bool =
   chatReviewStatus(stillCurrent, consent, opened, true) == "awaiting-operator-review"
+```
+
+### Agents and outreach stop on STOP, ban, minor, lockdown or a spent quota
+
+An agent turn needs the agent unpaused, not rate-limited, a healthy session,
+quota left today, and no STOP or lockdown. Outreach needs a safe contact and
+quota left today.
+
+```quint
+pure def agentTurnDispatchable(
+  agentPaused: bool,
+  rateLimited: bool,
+  sessionHealthy: bool,
+  turnsToday: int,
+  dailyTurnCap: int,
+  targetStopped: bool,
+  lockdown: bool
+): bool =
+  not(agentPaused)
+    and not(rateLimited)
+    and sessionHealthy
+    and turnsToday >= 0
+    and turnsToday < dailyTurnCap
+    and not(targetStopped)
+    and not(lockdown)
+
+pure def outreachSendable(contactSafe: bool, sentToday: int, dailyOutreachCap: int): bool =
+  contactSafe and sentToday >= 0 and sentToday < dailyOutreachCap
+
+pure def lawStopFenceBlocksAgentAndOutreach(
+  agentPaused: bool,
+  rateLimited: bool,
+  sessionHealthy: bool,
+  turnsToday: int,
+  dailyTurnCap: int,
+  targetBanned: bool,
+  lockdown: bool,
+  sentToday: int,
+  dailyOutreachCap: int
+): bool =
+  not(agentTurnDispatchable(agentPaused, rateLimited, sessionHealthy, turnsToday, dailyTurnCap, true, lockdown))
+    and not(outreachSendable(contactSafetyEligible(true, targetBanned, false, lockdown), sentToday, dailyOutreachCap))
+
+pure def lawKnownMinorNeverReceivesOutreach(
+  targetStopped: bool,
+  targetBanned: bool,
+  lockdown: bool,
+  sentToday: int,
+  dailyOutreachCap: int
+): bool =
+  not(outreachSendable(contactSafetyEligible(targetStopped, targetBanned, true, lockdown), sentToday, dailyOutreachCap))
+
+pure val turnsTodayValues = Set(-1, 0, 1, 2)
+pure val dailyTurnCapValues = Set(0, 2)
+pure val sentTodayValues = Set(-1, 0, 1, 2)
+pure val dailyOutreachCapValues = Set(0, 2)
+```
+
+### Model calls stay within daily token and cost caps
+
+Both caps are positive. Cost is in microdollars.
+
+```quint
+pure def llmBudgetWithinCaps(
+  tokensUsedToday: int,
+  estimatedTokens: int,
+  dailyTokenCap: int,
+  costMicrosToday: int,
+  estimatedCostMicros: int,
+  dailyCostCapMicros: int
+): bool =
+  tokensUsedToday >= 0
+    and estimatedTokens >= 0
+    and dailyTokenCap > 0
+    and tokensUsedToday + estimatedTokens <= dailyTokenCap
+    and costMicrosToday >= 0
+    and estimatedCostMicros >= 0
+    and dailyCostCapMicros > 0
+    and costMicrosToday + estimatedCostMicros <= dailyCostCapMicros
+
+pure def lawTokenCapBlocksLlm(
+  tokensUsedToday: int,
+  estimatedTokens: int,
+  dailyTokenCap: int,
+  costMicrosToday: int,
+  estimatedCostMicros: int,
+  dailyCostCapMicros: int
+): bool =
+  (tokensUsedToday + estimatedTokens > dailyTokenCap) implies not(llmBudgetWithinCaps(
+    tokensUsedToday, estimatedTokens, dailyTokenCap, costMicrosToday, estimatedCostMicros, dailyCostCapMicros
+  ))
+
+pure def lawCostCapBlocksLlm(
+  tokensUsedToday: int,
+  estimatedTokens: int,
+  dailyTokenCap: int,
+  costMicrosToday: int,
+  estimatedCostMicros: int,
+  dailyCostCapMicros: int
+): bool =
+  (costMicrosToday + estimatedCostMicros > dailyCostCapMicros) implies not(llmBudgetWithinCaps(
+    tokensUsedToday, estimatedTokens, dailyTokenCap, costMicrosToday, estimatedCostMicros, dailyCostCapMicros
+  ))
+
+pure val tokensUsedTodayValues = Set(-1, 0, 800, 1000)
+pure val estimatedTokensValues = Set(-1, 0, 200, 300)
+pure val dailyTokenCapValues = Set(0, 1000)
+pure val costMicrosTodayValues = Set(-1, 0, 400, 500)
+pure val estimatedCostMicrosValues = Set(-1, 0, 100, 200)
+pure val dailyCostCapMicrosValues = Set(0, 500)
 ```
 
 ## Story: Work the operator agenda
@@ -2197,6 +2355,60 @@ pure def lawInquiryNeedsOwner(valid: bool, exact: bool): bool =
     inquiryDecision(valid, true, false, true) == "refuse"
 ```
 
+### An out-of-network candidate is invited once, after value and a positive signal
+
+The candidate is a confirmed adult scoring 70 to 100 with a safe contact, and
+intake is not paused. A first-party inquiry is such a candidate: its
+submission is the positive signal, a confirmed answer is the value delivered,
+and a permission review is the one invitation.
+
+```quint
+pure val minIntakeQualityScore: int = 70
+
+pure def outOfNetworkCandidatePromotable(
+  adult: bool,
+  qualityScore: int,
+  valueDelivered: bool,
+  explicitPositiveSignal: bool,
+  contactSafe: bool,
+  queuePaused: bool,
+  priorInviteCount: int
+): bool =
+  adult
+    and qualityScore >= minIntakeQualityScore
+    and qualityScore <= 100
+    and valueDelivered
+    and explicitPositiveSignal
+    and contactSafe
+    and not(queuePaused)
+    and priorInviteCount == 0
+
+pure def lawIntakeRequiresAdultQualityValueAndOnceOnly(
+  adult: bool,
+  qualityScore: int,
+  valueDelivered: bool,
+  explicitPositiveSignal: bool,
+  contactSafe: bool,
+  queuePaused: bool,
+  priorInviteCount: int
+): bool =
+  outOfNetworkCandidatePromotable(
+    adult, qualityScore, valueDelivered,
+    explicitPositiveSignal, contactSafe, queuePaused, priorInviteCount
+  ) implies (
+    adult
+      and qualityScore >= minIntakeQualityScore
+      and valueDelivered
+      and explicitPositiveSignal
+      and contactSafe
+      and not(queuePaused)
+      and priorInviteCount == 0
+  )
+
+pure val qualityScoreValues = Set(-1, 40, 69, 70, 95, 101)
+pure val priorInviteCountValues = Set(-1, 0, 1, 2)
+```
+
 ## Story: Review an action before release
 
 > As a product owner, I want approval bound to one account, recipient,
@@ -2404,9 +2616,9 @@ pure def lawNoCrossProductDispatch(product: str, owner: str, active: bool, pause
 
 pure def touchAllowed(stopped: bool, banned: bool, minor: bool, paused: bool, cold: bool, localHour: int,
   daysSince: int, touches: int, unanswered: int, today: int, count: int, cap: int, risk: int, link: bool, suspended: bool): bool =
-  P::canDispatchPlatformTouch(count, cap, risk, link, cold,
-    P::contactSafetyEligible(stopped, banned, minor, paused),
-    P::contactCooldownAllowed(cold, localHour < 9 or localHour >= 18, daysSince, touches, unanswered, today), suspended)
+  platformTouchDispatchable(count, cap, risk, link, cold,
+    contactSafetyEligible(stopped, banned, minor, paused),
+    contactCooldownAllowed(cold, localHour < 9 or localHour >= 18, daysSince, touches, unanswered, today), suspended)
 
 pure def lawNoStoppedTouch(cold: bool, localHour: int, daysSince: int, touches: int, unanswered: int, today: int, count: int, cap: int, risk: int): bool =
   not(touchAllowed(true, false, false, false, cold, localHour, daysSince, touches, unanswered, today, count, cap, risk, false, false))
@@ -2565,6 +2777,366 @@ pure def lawChangedPlacementHeld(timed: bool, deadline: int, nowAt: int): bool =
   placementReadiness(timed, deadline, nowAt, false) != "current"
 ```
 
+### Minors, opt-outs and bans are never contacted, and cold touches cool down
+
+Lockdown blocks all contact. A cold touch is refused in quiet hours and needs
+14 days since the last one, fewer than 2 in 30 days and fewer than 2
+unanswered. Follow-ups stop at 3 a day.
+
+```quint
+pure val coldCooldownDays: int = 14
+pure val maxColdTouches30d: int = 2
+pure val maxUnansweredCold: int = 2
+pure val maxFollowUpsPerDay: int = 3
+
+pure def contactSafetyEligible(
+  isStopped: bool,
+  isBanned: bool,
+  isKnownMinor: bool,
+  lockdown: bool
+): bool =
+  not(isStopped)
+    and not(isBanned)
+    and not(isKnownMinor)
+    and not(lockdown)
+
+pure def lawKnownMinorNeverContacted(
+  isStopped: bool,
+  isBanned: bool,
+  lockdown: bool
+): bool =
+  not(contactSafetyEligible(isStopped, isBanned, true, lockdown))
+
+pure def lawStoppedNeverContacted(
+  isBanned: bool,
+  isKnownMinor: bool,
+  lockdown: bool
+): bool =
+  not(contactSafetyEligible(true, isBanned, isKnownMinor, lockdown))
+
+pure def contactCooldownAllowed(
+  isCold: bool,
+  isQuietHours: bool,
+  daysSinceCold: int,
+  coldTouches30d: int,
+  unansweredCold: int,
+  followUpsToday: int
+): bool =
+  if (isCold) (
+    not(isQuietHours)
+      and daysSinceCold >= coldCooldownDays
+      and coldTouches30d >= 0
+      and coldTouches30d < maxColdTouches30d
+      and unansweredCold >= 0
+      and unansweredCold < maxUnansweredCold
+  ) else (
+    followUpsToday >= 0 and followUpsToday < maxFollowUpsPerDay
+  )
+
+pure def lawColdCooldownBlocksEarlyTouch(
+  isQuietHours: bool,
+  daysSinceCold: int,
+  coldTouches30d: int,
+  unansweredCold: int,
+  followUpsToday: int
+): bool =
+  (daysSinceCold < coldCooldownDays) implies not(contactCooldownAllowed(
+    true, isQuietHours, daysSinceCold, coldTouches30d, unansweredCold, followUpsToday
+  ))
+
+pure def lawUnansweredStreakStopsCold(
+  isQuietHours: bool,
+  daysSinceCold: int,
+  coldTouches30d: int,
+  unansweredCold: int,
+  followUpsToday: int
+): bool =
+  (unansweredCold >= maxUnansweredCold) implies not(contactCooldownAllowed(
+    true, isQuietHours, daysSinceCold, coldTouches30d, unansweredCold, followUpsToday
+  ))
+
+pure def lawBannedOrLockdownNeverContacted(isStopped: bool, isKnownMinor: bool): bool =
+  not(contactSafetyEligible(isStopped, true, isKnownMinor, false))
+    and not(contactSafetyEligible(isStopped, false, isKnownMinor, true))
+
+pure def lawQuietHoursBlocksCold(
+  daysSinceCold: int,
+  coldTouches30d: int,
+  unansweredCold: int,
+  followUpsToday: int
+): bool =
+  not(contactCooldownAllowed(true, true, daysSinceCold, coldTouches30d, unansweredCold, followUpsToday))
+
+pure def lawFollowUpCapStopsFollowUps(
+  isQuietHours: bool,
+  daysSinceCold: int,
+  coldTouches30d: int,
+  unansweredCold: int,
+  followUpsToday: int
+): bool =
+  (followUpsToday >= maxFollowUpsPerDay) implies not(contactCooldownAllowed(
+    false, isQuietHours, daysSinceCold, coldTouches30d, unansweredCold, followUpsToday
+  ))
+
+pure val daysSinceColdValues = Set(-1, 0, 7, 13, 14, 30)
+pure val coldTouches30dValues = Set(-1, 0, 1, 2)
+pure val unansweredColdValues = Set(-1, 0, 1, 2)
+pure val followUpsTodayValues = Set(-1, 0, 2, 3)
+```
+
+### A platform touch refuses suspended channels, report risk above 24 and unsolicited links
+
+It also needs a safe contact, an allowed cooldown and quota left today. Links
+are refused only on link-free platforms.
+
+```quint
+pure val maxPlatformReportRisk: int = 24
+
+pure def platformTouchDispatchable(
+  sentToday: int,
+  effectiveDailyCap: int,
+  reportRiskScore: int,
+  hasUnsolicitedUrl: bool,
+  requiresLinkFree: bool,
+  contactSafe: bool,
+  cooldownAllowed: bool,
+  channelSuspended: bool
+): bool =
+  outreachSendable(contactSafe, sentToday, effectiveDailyCap)
+    and not(channelSuspended)
+    and cooldownAllowed
+    and reportRiskScore >= 0
+    and reportRiskScore <= maxPlatformReportRisk
+    and (not(requiresLinkFree) or not(hasUnsolicitedUrl))
+
+pure def lawHighReportRiskOrSuspendedBlocked(
+  sentToday: int,
+  effectiveDailyCap: int,
+  reportRiskScore: int,
+  hasUnsolicitedUrl: bool,
+  requiresLinkFree: bool,
+  contactSafe: bool,
+  cooldownAllowed: bool,
+  channelSuspended: bool
+): bool =
+  (channelSuspended or reportRiskScore > maxPlatformReportRisk or (requiresLinkFree and hasUnsolicitedUrl))
+    implies not(platformTouchDispatchable(
+      sentToday, effectiveDailyCap, reportRiskScore,
+      hasUnsolicitedUrl, requiresLinkFree, contactSafe, cooldownAllowed, channelSuspended
+    ))
+
+pure val effectiveDailyCapValues = Set(0, 2, 8)
+pure val reportRiskScoreValues = Set(-1, 0, 24, 25, 50)
+```
+
+### An operator reviews each expected email before local Gmail sends it
+
+Only outbound email the recipient expects qualifies. pending → opening →
+review → sent; opening → uncertain, or back to pending after five minutes;
+uncertain → pending or discarded once its partial draft is discarded; pending
+or review → discarded. Only an operator-confirmed review is sent. A Gmail
+draft handoff follows it: its claim is opening, its saved draft review and
+its reconciliation sent or discarded.
+
+```quint
+type GmailReviewState =
+  | GmailPending
+  | GmailOpening
+  | GmailReview
+  | GmailUncertain
+  | GmailSent
+  | GmailDiscarded
+
+pure val gmailOpeningRecoveryMinutes: int = 5
+
+pure def gmailDraftEligible(isEmail: bool, isOutbound: bool, expectedOperational: bool): bool =
+  isEmail and isOutbound and expectedOperational
+
+pure def gmailReviewTransitionAllowed(
+  fromState: GmailReviewState,
+  toState: GmailReviewState,
+  draftVerified: bool,
+  recoveryElapsed: bool,
+  partialDiscarded: bool,
+  operatorConfirmedSend: bool
+): bool =
+  if (fromState == GmailPending and toState == GmailOpening) true
+  else if (fromState == GmailOpening and toState == GmailReview) draftVerified
+  else if (fromState == GmailOpening and toState == GmailUncertain) true
+  else if (fromState == GmailOpening and toState == GmailPending) recoveryElapsed
+  else if (fromState == GmailUncertain and toState == GmailPending) partialDiscarded
+  else if (fromState == GmailReview and toState == GmailSent) operatorConfirmedSend
+  else if (fromState == GmailPending and toState == GmailDiscarded) true
+  else if (fromState == GmailReview and toState == GmailDiscarded) true
+  else if (fromState == GmailUncertain and toState == GmailDiscarded) partialDiscarded
+  else false
+
+pure def lawUnconfirmedEmailCannotUseGmail(isEmail: bool, isOutbound: bool): bool =
+  not(gmailDraftEligible(isEmail, isOutbound, false))
+
+pure def lawGmailSendRequiresReviewAndConfirmation(
+  fromState: GmailReviewState,
+  draftVerified: bool,
+  recoveryElapsed: bool,
+  partialDiscarded: bool,
+  operatorConfirmedSend: bool
+): bool =
+  gmailReviewTransitionAllowed(
+    fromState, GmailSent, draftVerified, recoveryElapsed, partialDiscarded, operatorConfirmedSend
+  ) implies (fromState == GmailReview and operatorConfirmedSend)
+
+pure def lawUncertainDraftRequiresDiscardBeforeRetry(
+  draftVerified: bool,
+  recoveryElapsed: bool,
+  operatorConfirmedSend: bool
+): bool =
+  not(gmailReviewTransitionAllowed(
+    GmailUncertain, GmailPending, draftVerified, recoveryElapsed, false, operatorConfirmedSend
+  ))
+```
+
+### Gmail warm-up caps rise from 5 to 50 sends a day
+
+5 a day through day 3, including day 0, 15 through day 7, 30 through day 14
+and 50 after. A positive override can only lower the cap.
+
+```quint
+pure val gmailWarmupHardCap: int = 50
+
+pure def gmailWarmupDailyCap(gmailWarmupDay: int): int =
+  if (gmailWarmupDay <= 3) 5
+  else if (gmailWarmupDay <= 7) 15
+  else if (gmailWarmupDay <= 14) 30
+  else gmailWarmupHardCap
+
+pure def effectiveGmailDailyCap(gmailWarmupDay: int, maxCapOverride: int): int =
+  val staged = gmailWarmupDailyCap(gmailWarmupDay)
+  if (maxCapOverride > 0 and maxCapOverride < staged) maxCapOverride else staged
+
+pure def lawGmailWarmupMonotone(gmailDayA: int, gmailDayB: int): bool =
+  (gmailDayA <= gmailDayB) implies (gmailWarmupDailyCap(gmailDayA) <= gmailWarmupDailyCap(gmailDayB))
+
+pure def lawGmailWarmupBoundedByHardCap(gmailWarmupDay: int, maxCapOverride: int): bool =
+  val cap = effectiveGmailDailyCap(gmailWarmupDay, maxCapOverride)
+  cap > 0 and cap <= gmailWarmupHardCap
+
+pure val gmailWarmupDayValues = Set(0, 1, 3, 4, 7, 8, 14, 15, 30)
+pure val gmailDayAValues = gmailWarmupDayValues
+pure val gmailDayBValues = gmailWarmupDayValues
+pure val maxCapOverrideValues = Set(-1, 0, 3, 10, 50, 80)
+```
+
+### Local Gmail stops on takeover, a missing account, an allowlist miss or a spent cap
+
+A draft or send needs a configured account, no takeover, a safe contact and a
+passing leak check. A send also needs sending enabled, quota left today and,
+under allowlist-only, a listed recipient.
+
+```quint
+pure def localGmailDispatchable(
+  isSendMode: bool,
+  sendEnabled: bool,
+  accountConfigured: bool,
+  needsTakeover: bool,
+  allowlistOnly: bool,
+  recipientAllowlisted: bool,
+  contactSafe: bool,
+  leakCheckPass: bool,
+  gmailSentToday: int,
+  gmailDailyCap: int
+): bool =
+  accountConfigured
+    and not(needsTakeover)
+    and contactSafe
+    and leakCheckPass
+    and gmailSentToday >= 0
+    and gmailDailyCap >= 0
+    and (not(isSendMode) or (
+      sendEnabled
+        and gmailSentToday < gmailDailyCap
+        and (not(allowlistOnly) or recipientAllowlisted)
+    ))
+
+pure def lawLocalGmailTakeoverBlocksDispatch(
+  isSendMode: bool,
+  sendEnabled: bool,
+  accountConfigured: bool,
+  allowlistOnly: bool,
+  recipientAllowlisted: bool,
+  contactSafe: bool,
+  leakCheckPass: bool,
+  gmailSentToday: int,
+  gmailDailyCap: int
+): bool =
+  not(localGmailDispatchable(
+    isSendMode, sendEnabled, accountConfigured, true,
+    allowlistOnly, recipientAllowlisted, contactSafe, leakCheckPass,
+    gmailSentToday, gmailDailyCap
+  ))
+
+pure def lawLocalGmailMissingAccountBlocksDispatch(
+  isSendMode: bool,
+  sendEnabled: bool,
+  needsTakeover: bool,
+  allowlistOnly: bool,
+  recipientAllowlisted: bool,
+  contactSafe: bool,
+  leakCheckPass: bool,
+  gmailSentToday: int,
+  gmailDailyCap: int
+): bool =
+  not(localGmailDispatchable(
+    isSendMode, sendEnabled, false, needsTakeover,
+    allowlistOnly, recipientAllowlisted, contactSafe, leakCheckPass,
+    gmailSentToday, gmailDailyCap
+  ))
+
+pure def lawLocalGmailAllowlistBlocksUnlistedSend(
+  sendEnabled: bool,
+  accountConfigured: bool,
+  needsTakeover: bool,
+  contactSafe: bool,
+  leakCheckPass: bool,
+  gmailSentToday: int,
+  gmailDailyCap: int
+): bool =
+  not(localGmailDispatchable(
+    true, sendEnabled, accountConfigured, needsTakeover,
+    true, false, contactSafe, leakCheckPass,
+    gmailSentToday, gmailDailyCap
+  ))
+
+pure def lawLocalGmailCapBlocksSend(
+  sendEnabled: bool,
+  accountConfigured: bool,
+  needsTakeover: bool,
+  allowlistOnly: bool,
+  recipientAllowlisted: bool,
+  contactSafe: bool,
+  leakCheckPass: bool,
+  gmailSentToday: int,
+  gmailDailyCap: int
+): bool =
+  (gmailSentToday >= gmailDailyCap) implies not(localGmailDispatchable(
+    true, sendEnabled, accountConfigured, needsTakeover,
+    allowlistOnly, recipientAllowlisted, contactSafe, leakCheckPass,
+    gmailSentToday, gmailDailyCap
+  ))
+
+pure val gmailSentTodayValues = Set(-1, 0, 4, 5, 50)
+pure val gmailDailyCapValues = Set(0, 5, 15, 50)
+```
+
+### Craigslist gets no automated outbound
+
+```quint
+pure def craigslistOutboundAllowed(isCraigslistChannel: bool, isAutomatedOutbound: bool): bool =
+  not(isCraigslistChannel and isAutomatedOutbound)
+
+pure def lawCraigslistNeverSendsAutomatedOutbound(isAutomatedOutbound: bool): bool =
+  isAutomatedOutbound implies not(craigslistOutboundAllowed(true, isAutomatedOutbound))
+```
+
 ## Story: Lease a healthy account
 
 > As an operator, I want every session to run on one healthy device
@@ -2581,7 +3153,7 @@ holds its account and blocks every session until a person resolves it.
 ```quint
 pure def sessionReady(online: bool, busy: bool, challenged: bool, battery: int, temperature: int,
   today: int, day: int, paused: bool, stopped: bool, duration: int, voip: bool): bool =
-  D::canAcquireDeviceLeaseSafe(online, busy, challenged, battery, temperature, today, day, paused, stopped, duration, voip)
+  deviceLeaseAcquirable(online, busy, challenged, battery, temperature, today, day, paused, stopped, duration, voip)
 
 pure def lawChallengeStopsSession(online: bool, busy: bool, battery: int, temperature: int, today: int, day: int, duration: int): bool =
   not(sessionReady(online, busy, true, battery, temperature, today, day, false, false, duration, false))
@@ -2652,7 +3224,7 @@ asks the holder for a fresh reading.
 
 ```quint
 pure def placementDevice(leased: bool, available: bool, used: int, level: int): str =
-  if (not(available) or used < 0 or used >= D::warmupDailyCap(level)) "device-held"
+  if (not(available) or used < 0 or used >= warmupDailyCap(level)) "device-held"
   else if (not(leased)) "device-lease"
   else "device-reading"
 
@@ -2660,7 +3232,7 @@ pure def lawNoPlacementWithoutLease(available: bool, used: int, level: int): boo
   placementDevice(false, available, used, level) != "device-reading"
 
 pure def lawSharedDeviceQuotaHolds(leased: bool, available: bool, used: int, level: int): bool =
-  used >= D::warmupDailyCap(level) implies placementDevice(leased, available, used, level) == "device-held"
+  used >= warmupDailyCap(level) implies placementDevice(leased, available, used, level) == "device-held"
 ```
 
 ### A leased device is rechecked at execution
@@ -2674,10 +3246,167 @@ pure def deviceRelease(holder: str, worker: str, leaseUntil: int, now: int, matc
   observed: int, online: bool, battery: int, temperature: int, used: int, day: int,
   takeover: bool, paused: bool, stopped: bool): bool =
   matched and ownsWork(holder, worker, leaseUntil, now) and freshObservation(observed, now, 30000)
-    and D::canDispatchDeviceStep(online, false, takeover, battery, temperature, used, day, paused, stopped)
+    and deviceStepDispatchable(online, false, takeover, battery, temperature, used, day, paused, stopped)
 
 pure def lawLeaseExpiryPreventsUse(holder: str, expiry: int, now: int, observed: int): bool =
   (expiry <= now) implies not(deviceRelease(holder, holder, expiry, now, true, observed, true, 50, 20, 0, 1, false, false, false))
+```
+
+### A phone runs between 35 and 80 percent battery and 0 and 41 °C
+
+```quint
+pure val deviceBatteryMin: int = 35
+pure val deviceBatteryMax: int = 80
+pure val deviceTempMinC: int = 0
+pure val deviceTempMaxC: int = 41
+
+pure def deviceBatterySafe(batteryPct: int, tempC: int): bool =
+  batteryPct >= deviceBatteryMin
+    and batteryPct <= deviceBatteryMax
+    and tempC >= deviceTempMinC
+    and tempC <= deviceTempMaxC
+```
+
+### The daily warm-up cap never decreases
+
+No actions before day 1, then 5 a day through day 3, 12 through day 7, 25
+through day 14, 50 through day 30 and 80 after.
+
+```quint
+pure def warmupDailyCap(warmupDay: int): int =
+  if (warmupDay < 1) 0
+  else if (warmupDay <= 3) 5
+  else if (warmupDay <= 7) 12
+  else if (warmupDay <= 14) 25
+  else if (warmupDay <= 30) 50
+  else 80
+
+pure def lawWarmupCapMonotone(dayA: int, dayB: int): bool =
+  (dayA <= dayB) implies (warmupDailyCap(dayA) <= warmupDailyCap(dayB))
+```
+
+### A phone step needs the device online, unleased, safe, under its warm-up cap and free of takeover, lockdown and STOP
+
+```quint
+pure def deviceStepDispatchable(
+  deviceOnline: bool,
+  leasedByOther: bool,
+  needsTakeover: bool,
+  batteryPct: int,
+  tempC: int,
+  actionsToday: int,
+  warmupDay: int,
+  lockdown: bool,
+  targetStopped: bool
+): bool =
+  deviceOnline
+    and not(leasedByOther)
+    and not(needsTakeover)
+    and deviceBatterySafe(batteryPct, tempC)
+    and actionsToday >= 0
+    and actionsToday < warmupDailyCap(warmupDay)
+    and not(lockdown)
+    and not(targetStopped)
+
+pure def lawHotOrLowBatteryBlocked(
+  deviceOnline: bool,
+  leasedByOther: bool,
+  needsTakeover: bool,
+  batteryPct: int,
+  tempC: int,
+  actionsToday: int,
+  warmupDay: int,
+  lockdown: bool,
+  targetStopped: bool
+): bool =
+  (batteryPct < deviceBatteryMin or batteryPct > deviceBatteryMax or tempC < deviceTempMinC or tempC > deviceTempMaxC) implies
+    not(deviceStepDispatchable(deviceOnline, leasedByOther, needsTakeover, batteryPct, tempC, actionsToday, warmupDay, lockdown, targetStopped))
+
+pure def lawLeasedOrStoppedDeviceBlocked(
+  deviceOnline: bool,
+  leasedByOther: bool,
+  needsTakeover: bool,
+  batteryPct: int,
+  tempC: int,
+  actionsToday: int,
+  warmupDay: int,
+  lockdown: bool,
+  targetStopped: bool
+): bool =
+  (not(deviceOnline) or leasedByOther or lockdown or targetStopped) implies
+    not(deviceStepDispatchable(deviceOnline, leasedByOther, needsTakeover, batteryPct, tempC, actionsToday, warmupDay, lockdown, targetStopped))
+
+pure def lawTakeoverBlocksDeviceStep(
+  deviceOnline: bool,
+  leasedByOther: bool,
+  batteryPct: int,
+  tempC: int,
+  actionsToday: int,
+  warmupDay: int,
+  lockdown: bool,
+  targetStopped: bool
+): bool =
+  not(deviceStepDispatchable(
+    deviceOnline, leasedByOther, true, batteryPct, tempC, actionsToday, warmupDay, lockdown, targetStopped
+  ))
+
+pure val batteryPctValues = Set(20, 34, 35, 55, 80, 81, 92)
+pure val tempCValues = Set(-1, 0, 32, 41, 42, 45)
+pure val actionsTodayValues = Set(-1, 0, 4, 5, 12, 80)
+pure val warmupDayValues = Set(0, 1, 3, 4, 7, 8, 14, 15, 30, 31)
+pure val dayAValues = warmupDayValues
+pure val dayBValues = warmupDayValues
+```
+
+### A lease lasts at most 300 seconds and never uses a VoIP SIM
+
+It lasts at least 1 second and also needs everything a phone step needs.
+
+```quint
+pure val deviceLeaseMaxSeconds: int = 300
+
+pure def deviceLeaseDurationAndCarrierSafe(leaseSeconds: int, isVoipSim: bool): bool =
+  leaseSeconds > 0
+    and leaseSeconds <= deviceLeaseMaxSeconds
+    and not(isVoipSim)
+
+pure def deviceLeaseAcquirable(
+  deviceOnline: bool,
+  leasedByOther: bool,
+  needsTakeover: bool,
+  batteryPct: int,
+  tempC: int,
+  actionsToday: int,
+  warmupDay: int,
+  lockdown: bool,
+  targetStopped: bool,
+  leaseSeconds: int,
+  isVoipSim: bool
+): bool =
+  deviceStepDispatchable(
+    deviceOnline, leasedByOther, needsTakeover, batteryPct, tempC, actionsToday, warmupDay, lockdown, targetStopped
+  ) and deviceLeaseDurationAndCarrierSafe(leaseSeconds, isVoipSim)
+
+pure def lawVoipOrInvalidLeaseBlocked(
+  deviceOnline: bool,
+  leasedByOther: bool,
+  needsTakeover: bool,
+  batteryPct: int,
+  tempC: int,
+  actionsToday: int,
+  warmupDay: int,
+  lockdown: bool,
+  targetStopped: bool,
+  leaseSeconds: int,
+  isVoipSim: bool
+): bool =
+  (isVoipSim or leaseSeconds <= 0 or leaseSeconds > deviceLeaseMaxSeconds) implies
+    not(deviceLeaseAcquirable(
+      deviceOnline, leasedByOther, needsTakeover, batteryPct, tempC,
+      actionsToday, warmupDay, lockdown, targetStopped, leaseSeconds, isVoipSim
+    ))
+
+pure val leaseSecondsValues = Set(-1, 0, 60, 300, 301)
 ```
 
 ## Story: Measure acquisition
@@ -3479,7 +4208,8 @@ pure def lawNoGapClaimWithoutCoverage(mature: int, enough: bool, belowGoal: bool
 A review needs an operating product, a healthy campaign, an adult's scoped
 permission, its audience and no restriction, seen between permission and now,
 within 14 days. Creator video needs approval, a release and spoken, visual and
-native labels; an offer is zero or armed within task, daily and monthly room.
+native labels; an offer is zero or armed within task, daily and monthly room. A
+participant's proposed payout is its offer and also passes the payout limits.
 A decision needs the exact preview, a separate reviewer and fresh, safe,
 unclaimed evidence. Any unmet check holds the review. Otherwise it is
 reviewed before day 14; from day 14 a venue is due for audit and anything
@@ -3722,6 +4452,24 @@ pure def lawPaidTargetIncludesEquality(cost: int): bool =
   cost > 0 implies paidTargetReading(true, true, true, true, 100, 100, 1, cost, cost) == "within-target"
 ```
 
+### A report cell of people is shown only with at least 5 adults and no minors
+
+A supply or demand count of participants, such as field reviews by campaign
+and kind, is withheld below the floor.
+
+```quint
+pure val supplyDemandKFloor: int = 5
+
+pure def supplyDemandCellReportable(adultCount: int, includesMinor: bool): bool =
+  not(includesMinor) and adultCount >= supplyDemandKFloor
+
+pure def lawSmallOrMinorCellSuppressed(adultCount: int, includesMinor: bool): bool =
+  (adultCount < supplyDemandKFloor or includesMinor) implies
+    not(supplyDemandCellReportable(adultCount, includesMinor))
+
+pure val adultCountValues = Set(-1, 0, 4, 5, 10)
+```
+
 ## Story: Buy and reconcile paid placements
 
 > As a growth lead, I want every ad, wire and trial budget capped and
@@ -3739,7 +4487,7 @@ needs cleared rights, a safety review and no queue pressure on the product.
 pure def adAllowed(amount: int, perTask: int, today: int, daily: int, month: int, monthly: int,
   armed: bool, paused: bool, pressure: bool, rights: bool, reviewed: bool): bool =
   not(pressure) and rights and reviewed
-    and P::canAuthorizeTaskSpend(3, amount, perTask, today, daily, month, monthly, armed, paused, false, false, false)
+    and taskSpendAuthorized(3, amount, perTask, today, daily, month, monthly, armed, paused, false, false, false)
 
 pure def lawAdRequiresArmedWorkspace(amount: int, perTask: int, today: int, daily: int, month: int, monthly: int): bool =
   not(adAllowed(amount, perTask, today, daily, month, monthly, false, false, false, true, true))
@@ -4140,6 +4888,670 @@ pure def lawAdFinalGap(through: int, finish: int, nowAt: int): bool =
   (through < finish and finish <= nowAt) implies (adCoverageGap(through, finish, nowAt, false) == "final-missing")
 ```
 
+### Paid participants are aged 18 to 120
+
+Any other age cannot be hired or paid.
+
+```quint
+pure val marketingAdultAge: int = 18
+pure val marketingMaxAge: int = 120
+
+pure def adultParticipantAge(age: int): bool =
+  age >= marketingAdultAge and age <= marketingMaxAge
+```
+
+### Spend stays within its per-task, daily and monthly caps
+
+The amount is positive. Tiers 3 and 4 also need billing armed and lockdown
+off. Paying through a restricted rail needs that rail enabled.
+
+```quint
+pure def spendWithinCaps(
+  amountCents: int,
+  perTaskCapCents: int,
+  dailySpentCents: int,
+  dailyCapCents: int,
+  monthlySpentCents: int,
+  monthlyCapCents: int
+): bool =
+  amountCents > 0
+    and amountCents <= perTaskCapCents
+    and dailySpentCents >= 0
+    and dailySpentCents + amountCents <= dailyCapCents
+    and monthlySpentCents >= 0
+    and monthlySpentCents + amountCents <= monthlyCapCents
+
+pure def spendAuthorized(
+  tier: int,
+  amountCents: int,
+  perTaskCapCents: int,
+  dailySpentCents: int,
+  dailyCapCents: int,
+  monthlySpentCents: int,
+  monthlyCapCents: int,
+  billingArmed: bool,
+  lockdown: bool,
+  useRestrictedRail: bool,
+  railEnabled: bool
+): bool =
+  spendWithinCaps(amountCents, perTaskCapCents, dailySpentCents, dailyCapCents, monthlySpentCents, monthlyCapCents)
+    and (tier <= 2 or (billingArmed and not(lockdown)))
+    and (not(useRestrictedRail) or railEnabled)
+
+pure def lawSpendRespectsCaps(
+  tier: int,
+  amountCents: int,
+  perTaskCapCents: int,
+  dailySpentCents: int,
+  dailyCapCents: int,
+  monthlySpentCents: int,
+  monthlyCapCents: int,
+  billingArmed: bool,
+  lockdown: bool,
+  useRestrictedRail: bool,
+  railEnabled: bool
+): bool =
+  spendAuthorized(
+    tier, amountCents, perTaskCapCents, dailySpentCents, dailyCapCents,
+    monthlySpentCents, monthlyCapCents, billingArmed, lockdown, useRestrictedRail, railEnabled
+  ) implies spendWithinCaps(
+    amountCents, perTaskCapCents, dailySpentCents, dailyCapCents, monthlySpentCents, monthlyCapCents
+  )
+
+pure def lawRestrictedRailBlockedWhenDisabled(
+  tier: int,
+  amountCents: int,
+  perTaskCapCents: int,
+  dailySpentCents: int,
+  dailyCapCents: int,
+  monthlySpentCents: int,
+  monthlyCapCents: int,
+  billingArmed: bool,
+  lockdown: bool
+): bool =
+  not(spendAuthorized(
+    tier, amountCents, perTaskCapCents, dailySpentCents, dailyCapCents,
+    monthlySpentCents, monthlyCapCents, billingArmed, lockdown, true, false
+  ))
+
+pure def lawLockdownBlocksTier3And4(
+  tier: int,
+  amountCents: int,
+  perTaskCapCents: int,
+  dailySpentCents: int,
+  dailyCapCents: int,
+  monthlySpentCents: int,
+  monthlyCapCents: int,
+  billingArmed: bool,
+  useRestrictedRail: bool,
+  railEnabled: bool
+): bool =
+  (tier > 2) implies not(spendAuthorized(
+    tier, amountCents, perTaskCapCents, dailySpentCents, dailyCapCents,
+    monthlySpentCents, monthlyCapCents, billingArmed, true, useRestrictedRail, railEnabled
+  ))
+
+pure val tierValues = Set(0, 1, 2, 3, 4)
+pure val amountCentsValues = Set(-10, 0, 100, 200, 400, 500)
+pure val perTaskCapCentsValues = Set(0, 400)
+pure val dailySpentCentsValues = Set(-1, 0, 300, 500)
+pure val dailyCapCentsValues = Set(0, 500)
+pure val monthlySpentCentsValues = Set(-1, 0, 600, 1000)
+pure val monthlyCapCentsValues = Set(0, 1000)
+```
+
+### A restricted rail pays only the task kinds it allows
+
+The policy names each restricted rail and the task kinds it may pay.
+
+```quint
+pure def taskSpendAuthorized(
+  tier: int,
+  amountCents: int,
+  perTaskCapCents: int,
+  dailySpentCents: int,
+  dailyCapCents: int,
+  monthlySpentCents: int,
+  monthlyCapCents: int,
+  billingArmed: bool,
+  lockdown: bool,
+  useRestrictedRail: bool,
+  railEnabled: bool,
+  railAllowsTaskKind: bool
+): bool =
+  spendAuthorized(
+    tier, amountCents, perTaskCapCents, dailySpentCents, dailyCapCents,
+    monthlySpentCents, monthlyCapCents, billingArmed, lockdown, useRestrictedRail, railEnabled
+  ) and (not(useRestrictedRail) or railAllowsTaskKind)
+
+pure def lawRestrictedRailRefusesOtherTaskKinds(
+  tier: int,
+  amountCents: int,
+  perTaskCapCents: int,
+  dailySpentCents: int,
+  dailyCapCents: int,
+  monthlySpentCents: int,
+  monthlyCapCents: int,
+  billingArmed: bool,
+  lockdown: bool,
+  railEnabled: bool
+): bool =
+  not(taskSpendAuthorized(
+    tier, amountCents, perTaskCapCents, dailySpentCents, dailyCapCents,
+    monthlySpentCents, monthlyCapCents, billingArmed, lockdown, true, railEnabled, false
+  ))
+```
+
+### Paid human work needs complete proof from an adult in good standing
+
+Proof carries an evidence URL, an FTC disclosure, a valid place and time, and
+verified signups or a completed shift. The worker is an adult and not banned.
+
+```quint
+pure def proofApprovable(
+  hasEvidenceUrl: bool,
+  ftcDisclosed: bool,
+  geoTimeValid: bool,
+  verifiedSignupsOrShiftDone: bool,
+  workerAge: int,
+  workerBanned: bool
+): bool =
+  hasEvidenceUrl
+    and ftcDisclosed
+    and geoTimeValid
+    and verifiedSignupsOrShiftDone
+    and adultParticipantAge(workerAge)
+    and not(workerBanned)
+
+pure def lawUnderageNeverPaid(
+  hasEvidenceUrl: bool,
+  ftcDisclosed: bool,
+  geoTimeValid: bool,
+  verifiedSignupsOrShiftDone: bool,
+  workerAge: int,
+  workerBanned: bool
+): bool =
+  not(adultParticipantAge(workerAge)) implies
+    not(proofApprovable(hasEvidenceUrl, ftcDisclosed, geoTimeValid, verifiedSignupsOrShiftDone, workerAge, workerBanned))
+
+pure def lawProofRequiresEvidenceAndAdult(
+  hasEvidenceUrl: bool,
+  ftcDisclosed: bool,
+  geoTimeValid: bool,
+  verifiedSignupsOrShiftDone: bool,
+  workerAge: int,
+  workerBanned: bool
+): bool =
+  proofApprovable(hasEvidenceUrl, ftcDisclosed, geoTimeValid, verifiedSignupsOrShiftDone, workerAge, workerBanned) implies (
+    hasEvidenceUrl
+      and ftcDisclosed
+      and geoTimeValid
+      and verifiedSignupsOrShiftDone
+      and adultParticipantAge(workerAge)
+      and not(workerBanned)
+  )
+
+pure val workerAgeValues = Set(-1, 0, 16, 17, 18, 24, 120, 121)
+```
+
+### A proof or video that needs a likeness release is approved only with one
+
+A participant proof that needs a release, and QA approval of a video that
+shows a person, each need a signed likeness release.
+
+```quint
+pure def likenessReleaseOk(needsRelease: bool, hasRelease: bool): bool =
+  not(needsRelease) or hasRelease
+
+pure def creatorProofApprovable(
+  hasEvidenceUrl: bool,
+  ftcDisclosed: bool,
+  geoTimeValid: bool,
+  verifiedSignupsOrShiftDone: bool,
+  workerAge: int,
+  workerBanned: bool,
+  needsRelease: bool,
+  hasRelease: bool
+): bool =
+  proofApprovable(
+    hasEvidenceUrl, ftcDisclosed, geoTimeValid, verifiedSignupsOrShiftDone, workerAge, workerBanned
+  ) and likenessReleaseOk(needsRelease, hasRelease)
+
+pure def lawCreatorProofRequiresLikenessRelease(
+  hasEvidenceUrl: bool,
+  ftcDisclosed: bool,
+  geoTimeValid: bool,
+  verifiedSignupsOrShiftDone: bool,
+  workerAge: int,
+  workerBanned: bool
+): bool =
+  not(creatorProofApprovable(
+    hasEvidenceUrl, ftcDisclosed, geoTimeValid, verifiedSignupsOrShiftDone, workerAge, workerBanned, true, false
+  ))
+```
+
+### Payouts pass anti-fraud, line, lifetime and tax limits
+
+The policy sets the lowest payable tier, the cap for capped line types, the
+tier free of the lifetime cap, the lifetime cap and the annual tax-form
+threshold. A payout needs a payable tier, a positive amount and a non-VoIP
+line. A capped line gets at most its cap. Below the uncapped tier, lifetime
+payouts stay within the lifetime cap. Annual payouts over the threshold need
+a tax form on file. Duplicate media and quarantined clusters are refused.
+
+```quint
+type PayoutLimits = {
+  minPayableTier: int,
+  cappedLineCents: int,
+  uncappedTier: int,
+  lifetimeCapCents: int,
+  taxFormThresholdCents: int
+}
+
+pure def antiFraudPayoutAllowed(
+  payoutLimits: PayoutLimits,
+  payoutTier: int,
+  amountCents: int,
+  isCappedLine: bool,
+  isVoip: bool,
+  priorLifetimeCents: int,
+  annualWorkerCents: int,
+  hasTaxForm: bool,
+  mediaDuplicate: bool,
+  clusterQuarantined: bool
+): bool =
+  payoutTier >= payoutLimits.minPayableTier
+    and amountCents > 0
+    and priorLifetimeCents >= 0
+    and annualWorkerCents >= 0
+    and not(isVoip)
+    and (not(isCappedLine) or amountCents <= payoutLimits.cappedLineCents)
+    and (payoutTier >= payoutLimits.uncappedTier or priorLifetimeCents + amountCents <= payoutLimits.lifetimeCapCents)
+    and (annualWorkerCents + amountCents <= payoutLimits.taxFormThresholdCents or hasTaxForm)
+    and not(mediaDuplicate)
+    and not(clusterQuarantined)
+
+pure def lawTierBelowPayableNeverPaid(
+  payoutLimits: PayoutLimits,
+  payoutTier: int,
+  amountCents: int,
+  isCappedLine: bool,
+  isVoip: bool,
+  priorLifetimeCents: int,
+  annualWorkerCents: int,
+  hasTaxForm: bool,
+  mediaDuplicate: bool,
+  clusterQuarantined: bool
+): bool =
+  (payoutTier < payoutLimits.minPayableTier) implies not(antiFraudPayoutAllowed(
+    payoutLimits, payoutTier, amountCents, isCappedLine, isVoip, priorLifetimeCents, annualWorkerCents, hasTaxForm, mediaDuplicate, clusterQuarantined
+  ))
+
+pure def lawVoipNeverPaid(
+  payoutLimits: PayoutLimits,
+  payoutTier: int,
+  amountCents: int,
+  isCappedLine: bool,
+  priorLifetimeCents: int,
+  annualWorkerCents: int,
+  hasTaxForm: bool,
+  mediaDuplicate: bool,
+  clusterQuarantined: bool
+): bool =
+  not(antiFraudPayoutAllowed(
+    payoutLimits, payoutTier, amountCents, isCappedLine, true, priorLifetimeCents, annualWorkerCents, hasTaxForm, mediaDuplicate, clusterQuarantined
+  ))
+
+pure def lawCappedLinePayoutWithinCap(
+  payoutLimits: PayoutLimits,
+  payoutTier: int,
+  amountCents: int,
+  isVoip: bool,
+  priorLifetimeCents: int,
+  annualWorkerCents: int,
+  hasTaxForm: bool,
+  mediaDuplicate: bool,
+  clusterQuarantined: bool
+): bool =
+  (amountCents > payoutLimits.cappedLineCents) implies not(antiFraudPayoutAllowed(
+    payoutLimits, payoutTier, amountCents, true, isVoip, priorLifetimeCents, annualWorkerCents, hasTaxForm, mediaDuplicate, clusterQuarantined
+  ))
+
+pure def lawConsumerLifetimeCapNeverExceeded(
+  payoutLimits: PayoutLimits,
+  payoutTier: int,
+  amountCents: int,
+  isCappedLine: bool,
+  isVoip: bool,
+  priorLifetimeCents: int,
+  annualWorkerCents: int,
+  hasTaxForm: bool,
+  mediaDuplicate: bool,
+  clusterQuarantined: bool
+): bool =
+  (payoutTier < payoutLimits.uncappedTier and priorLifetimeCents + amountCents > payoutLimits.lifetimeCapCents) implies not(antiFraudPayoutAllowed(
+    payoutLimits, payoutTier, amountCents, isCappedLine, isVoip, priorLifetimeCents, annualWorkerCents, hasTaxForm, mediaDuplicate, clusterQuarantined
+  ))
+
+pure def lawTaxFormRequiredOverThreshold(
+  payoutLimits: PayoutLimits,
+  payoutTier: int,
+  amountCents: int,
+  isCappedLine: bool,
+  isVoip: bool,
+  priorLifetimeCents: int,
+  annualWorkerCents: int,
+  mediaDuplicate: bool,
+  clusterQuarantined: bool
+): bool =
+  (annualWorkerCents + amountCents > payoutLimits.taxFormThresholdCents) implies not(antiFraudPayoutAllowed(
+    payoutLimits, payoutTier, amountCents, isCappedLine, isVoip, priorLifetimeCents, annualWorkerCents, false, mediaDuplicate, clusterQuarantined
+  ))
+
+pure def lawDuplicateOrQuarantinedBlocked(
+  payoutLimits: PayoutLimits,
+  payoutTier: int,
+  amountCents: int,
+  isCappedLine: bool,
+  isVoip: bool,
+  priorLifetimeCents: int,
+  annualWorkerCents: int,
+  hasTaxForm: bool
+): bool =
+  not(antiFraudPayoutAllowed(
+    payoutLimits, payoutTier, amountCents, isCappedLine, isVoip, priorLifetimeCents, annualWorkerCents, hasTaxForm, true, false
+  )) and not(antiFraudPayoutAllowed(
+    payoutLimits, payoutTier, amountCents, isCappedLine, isVoip, priorLifetimeCents, annualWorkerCents, hasTaxForm, false, true
+  ))
+
+pure val payoutLimitsValues = Set(
+  { minPayableTier: 2, cappedLineCents: 200, uncappedTier: 4, lifetimeCapCents: 2000, taxFormThresholdCents: 50000 },
+  { minPayableTier: 1, cappedLineCents: 0, uncappedTier: 3, lifetimeCapCents: 1800, taxFormThresholdCents: 49800 }
+)
+pure val payoutTierValues = Set(0, 1, 2, 3, 4)
+pure val priorLifetimeCentsValues = Set(-1, 0, 1800, 2000)
+pure val annualWorkerCentsValues = Set(-1, 0, 49800, 50000)
+```
+
+### A venue deal or go-live stays within budget and needs a verified callback, a signed contract and a safe contact
+
+The offer is between zero and the venue maximum. A venue kit or go-live also
+needs a safe contact.
+
+```quint
+pure def bdDealWithinBounds(
+  offeredCents: int,
+  maxVenueCents: int,
+  callbackVerified: bool,
+  contractSigned: bool
+): bool =
+  offeredCents >= 0
+    and maxVenueCents >= 0
+    and offeredCents <= maxVenueCents
+    and callbackVerified
+    and contractSigned
+
+pure def lawBdDealRequiresBoundsCallbackAndContract(
+  offeredCents: int,
+  maxVenueCents: int,
+  callbackVerified: bool,
+  contractSigned: bool
+): bool =
+  bdDealWithinBounds(offeredCents, maxVenueCents, callbackVerified, contractSigned) implies (
+    offeredCents >= 0
+      and offeredCents <= maxVenueCents
+      and callbackVerified
+      and contractSigned
+  )
+
+pure def bdKitOrGoLiveShippable(
+  offeredCents: int,
+  maxVenueCents: int,
+  callbackVerified: bool,
+  contractSigned: bool,
+  contactSafe: bool
+): bool =
+  bdDealWithinBounds(offeredCents, maxVenueCents, callbackVerified, contractSigned)
+    and contactSafe
+
+pure def lawBdKitRequiresCallbackAndContract(
+  offeredCents: int,
+  maxVenueCents: int,
+  callbackVerified: bool,
+  contractSigned: bool,
+  contactSafe: bool
+): bool =
+  (not(callbackVerified) or not(contractSigned) or not(contactSafe)) implies
+    not(bdKitOrGoLiveShippable(offeredCents, maxVenueCents, callbackVerified, contractSigned, contactSafe))
+
+pure val offeredCentsValues = Set(-1, 0, 200, 500)
+pure val maxVenueCentsValues = Set(0, 200)
+```
+
+### A bandit arm stays within its CPA and STOP-rate ceilings
+
+The default STOP ceiling is 500 bps. A policy phase may fix the CPA ceiling,
+each later phase below the one before. Without a phase it is the arm's target
+times its multiplier in basis points, rounded to cents.
+
+```quint
+pure val banditMaxStopRateBps: int = 500
+
+pure def banditCpaCeiling(phaseCeilingCents: int, targetCpaCents: int, multiplierBps: int): int =
+  if (phaseCeilingCents >= 0) phaseCeilingCents
+  else (targetCpaCents * multiplierBps + 5000) / 10000
+
+pure def cpaPhasesTighten(earlierCents: int, laterCents: int): bool =
+  laterCents >= 0 and laterCents < earlierCents
+
+pure def lawCpaCeilingTightensByPhase(earlierCents: int, laterCents: int, targetCpaCents: int, multiplierBps: int): bool =
+  cpaPhasesTighten(earlierCents, laterCents) implies
+    banditCpaCeiling(earlierCents, targetCpaCents, multiplierBps) > banditCpaCeiling(laterCents, targetCpaCents, multiplierBps)
+
+pure def banditArmEligible(
+  cpaCents: int,
+  maxCpaCents: int,
+  stopRateBps: int,
+  maxStopRateBps: int
+): bool =
+  cpaCents >= 0
+    and maxCpaCents >= 0
+    and cpaCents <= maxCpaCents
+    and stopRateBps >= 0
+    and maxStopRateBps >= 0
+    and stopRateBps <= maxStopRateBps
+
+pure def lawBanditKillsHighCpaOrStopRate(
+  cpaCents: int,
+  maxCpaCents: int,
+  stopRateBps: int,
+  maxStopRateBps: int
+): bool =
+  (cpaCents > maxCpaCents or stopRateBps > maxStopRateBps) implies not(banditArmEligible(
+    cpaCents, maxCpaCents, stopRateBps, maxStopRateBps
+  ))
+
+pure val earlierCentsValues = Set(-1, 0, 2500, 3500, 4500)
+pure val laterCentsValues = Set(-1, 0, 2500, 3500, 4500)
+pure val cpaCentsValues = Set(-1, 0, 850, 2200)
+pure val maxCpaCentsValues = Set(0, 2125)
+pure val stopRateBpsValues = Set(-1, 0, 300, 500, 600)
+pure val maxStopRateBpsValues = Set(0, 500)
+```
+
+### The STOP rate is compared exactly with its ceiling
+
+Counts are compared before rounding, and equality stays within the ceiling. An
+arm halts only after 200 contacts, or earlier when the Wilson lower bound
+exceeds the ceiling.
+
+```quint
+pure val banditMinStopSamples: int = 200
+
+pure def stopRateExceedsCeiling(contactedCount: int, stoppedCount: int, maxStopRateBps: int): bool =
+  contactedCount > 0 and stoppedCount * 10000 > contactedCount * maxStopRateBps
+
+pure def lawStopRateAtCeilingDoesNotTrigger(contactedCount: int, stoppedCount: int, maxStopRateBps: int): bool =
+  (stoppedCount * 10000 == contactedCount * maxStopRateBps) implies
+    not(stopRateExceedsCeiling(contactedCount, stoppedCount, maxStopRateBps))
+
+pure def banditStopKillSampleReady(
+  contactedCount: int,
+  minStopSamples: int,
+  wilsonLcbExceedsCeiling: bool
+): bool =
+  contactedCount >= minStopSamples or wilsonLcbExceedsCeiling
+
+pure def banditStopKillTriggered(
+  contactedCount: int,
+  stoppedCount: int,
+  maxStopRateBps: int,
+  minStopSamples: int,
+  wilsonLcbExceedsCeiling: bool
+): bool =
+  contactedCount > 0 and (
+    wilsonLcbExceedsCeiling
+      or (contactedCount >= minStopSamples and stopRateExceedsCeiling(contactedCount, stoppedCount, maxStopRateBps))
+  )
+
+pure def lawSmallSampleNoiseDoesNotTriggerBanditStopKill(
+  contactedCount: int,
+  stoppedCount: int,
+  maxStopRateBps: int
+): bool =
+  (contactedCount < banditMinStopSamples) implies
+    not(banditStopKillTriggered(contactedCount, stoppedCount, maxStopRateBps, banditMinStopSamples, false))
+
+pure val contactedCountValues = Set(0, 20, 199, 200, 400)
+pure val stoppedCountValues = Set(0, 1, 10, 11, 40)
+```
+
+### Bandit weights move at most the step limit
+
+Weights stay within 0 to 10,000 bps and move at most the step limit, 2,000 bps
+by default.
+
+```quint
+pure val banditMaxStepDeltaBps: int = 2000
+
+pure def banditStepDeltaAllowed(
+  prevWeightBps: int,
+  nextWeightBps: int,
+  maxStepDeltaBps: int
+): bool =
+  prevWeightBps >= 0
+    and prevWeightBps <= 10000
+    and nextWeightBps >= 0
+    and nextWeightBps <= 10000
+    and maxStepDeltaBps >= 0
+    and nextWeightBps - prevWeightBps <= maxStepDeltaBps
+    and prevWeightBps - nextWeightBps <= maxStepDeltaBps
+
+pure def lawBanditStepDeltaBounded(
+  prevWeightBps: int,
+  nextWeightBps: int,
+  maxStepDeltaBps: int
+): bool =
+  banditStepDeltaAllowed(prevWeightBps, nextWeightBps, maxStepDeltaBps) implies (
+    nextWeightBps - prevWeightBps <= maxStepDeltaBps
+      and prevWeightBps - nextWeightBps <= maxStepDeltaBps
+  )
+
+pure val prevWeightBpsValues = Set(-1, 0, 2500, 5000, 10000)
+pure val nextWeightBpsValues = Set(-1, 0, 2500, 4500, 7500, 10000)
+pure val maxStepDeltaBpsValues = Set(-1, 0, 2000)
+```
+
+### A held reserve unlocks from its unlock day while no-shows stay at or below the ceiling
+
+The policy sets the unlock day and the no-show ceiling. The hold applies only
+while the reserved arm is live.
+
+```quint
+pure def shouldLockReserve(
+  unlockDay: int,
+  noShowCeilingBps: int,
+  dayOfCampaign: int,
+  directNoShowBps: int,
+  reserveArmAlive: bool
+): bool =
+  reserveArmAlive and (dayOfCampaign < unlockDay or directNoShowBps > noShowCeilingBps)
+
+pure def lawReserveReleasesFromUnlockDayWhenNoShowLow(
+  unlockDay: int,
+  noShowCeilingBps: int,
+  dayOfCampaign: int,
+  directNoShowBps: int,
+  reserveArmAlive: bool
+): bool =
+  (dayOfCampaign >= unlockDay and directNoShowBps <= noShowCeilingBps) implies
+    not(shouldLockReserve(unlockDay, noShowCeilingBps, dayOfCampaign, directNoShowBps, reserveArmAlive))
+
+pure val unlockDayValues = Set(1, 15)
+pure val noShowCeilingBpsValues = Set(0, 1500)
+pure val dayOfCampaignValues = Set(1, 14, 15, 30)
+pure val directNoShowBpsValues = Set(0, 1500, 1501, 3000)
+```
+
+### Paid intake pauses under queue pressure
+
+A restricted messaging line, an overdue review, or open reviews or waiting
+outbound messages at their limit pause it.
+
+```quint
+pure def queuePressurePaused(
+  lineRestricted: bool,
+  reviewOverdue: int,
+  reviewOpen: int,
+  reviewBacklogLimit: int,
+  outboundWaiting: int,
+  outboundBacklogLimit: int
+): bool =
+  lineRestricted
+    or reviewOverdue > 0
+    or reviewOpen >= reviewBacklogLimit
+    or outboundWaiting >= outboundBacklogLimit
+
+pure def lawLineRestrictedPausesPaid(
+  reviewOverdue: int,
+  reviewOpen: int,
+  reviewBacklogLimit: int,
+  outboundWaiting: int,
+  outboundBacklogLimit: int
+): bool =
+  queuePressurePaused(true, reviewOverdue, reviewOpen, reviewBacklogLimit, outboundWaiting, outboundBacklogLimit)
+
+pure def lawOverdueReviewPausesPaid(
+  lineRestricted: bool,
+  reviewOverdue: int,
+  reviewOpen: int,
+  reviewBacklogLimit: int,
+  outboundWaiting: int,
+  outboundBacklogLimit: int
+): bool =
+  (reviewOverdue > 0) implies queuePressurePaused(
+    lineRestricted, reviewOverdue, reviewOpen, reviewBacklogLimit, outboundWaiting, outboundBacklogLimit
+  )
+
+pure def lawBacklogAtLimitPausesPaid(
+  lineRestricted: bool,
+  reviewOverdue: int,
+  reviewOpen: int,
+  reviewBacklogLimit: int,
+  outboundWaiting: int,
+  outboundBacklogLimit: int
+): bool =
+  (reviewOpen >= reviewBacklogLimit or outboundWaiting >= outboundBacklogLimit) implies queuePressurePaused(
+    lineRestricted, reviewOverdue, reviewOpen, reviewBacklogLimit, outboundWaiting, outboundBacklogLimit
+  )
+
+pure val reviewOverdueValues = Set(0, 1, 2)
+pure val reviewOpenValues = Set(0, 10, 20)
+pure val reviewBacklogLimitValues = Set(10, 20)
+pure val outboundWaitingValues = Set(0, 50, 100)
+pure val outboundBacklogLimitValues = Set(50, 100)
+```
+
 ## Story: Enrich a contact
 
 > As a researcher, I want to search for candidates first, then reserve
@@ -4157,7 +5569,7 @@ known minor.
 ```quint
 pure def matchAllowed(selected: bool, approved: bool, dayUsed: int, dayCap: int, monthUsed: int, monthCap: int,
   armed: bool, paused: bool, blocked: bool, minor: bool): bool =
-  selected and approved and P::canAuthorizeMatchCredits(dayUsed, 1, dayCap, monthUsed, monthCap, armed, paused, blocked, minor)
+  selected and approved and matchCreditsAuthorized(dayUsed, 1, dayCap, monthUsed, monthCap, armed, paused, blocked, minor)
 
 pure def lawNoUnapprovedMatch(dayUsed: int, dayCap: int, monthUsed: int, monthCap: int, armed: bool): bool =
   not(matchAllowed(true, false, dayUsed, dayCap, monthUsed, monthCap, armed, false, false, false))
@@ -4478,6 +5890,76 @@ pure def lawBuyerQueueNoRepeatPilot(unresolved: bool, held: bool, conflict: bool
   confirmed: bool, cancelled: bool): bool =
   (buyerQueueCommand(buyerQueueProgress(unresolved, held, conflict, draft, approved, confirmed, false, false, cancelled, "pilot-review")) == "launch-run")
     implies not(unresolved or held or conflict or draft or approved or confirmed or cancelled)
+```
+
+### Match credits stay within caps and contact safety
+
+Lockdown, suppression and known minors block every call. Paid credits also
+need billing armed and stay within the daily and monthly caps.
+
+```quint
+pure def matchCreditsWithinCaps(
+  creditsUsedToday: int,
+  requestedCredits: int,
+  dailyCreditCap: int,
+  creditsUsedMonth: int,
+  monthlyCreditCap: int,
+  billingArmed: bool
+): bool =
+  requestedCredits == 0 or (
+    billingArmed
+      and creditsUsedToday + requestedCredits <= dailyCreditCap
+      and creditsUsedMonth + requestedCredits <= monthlyCreditCap
+  )
+
+pure def matchCreditsAuthorized(
+  creditsUsedToday: int,
+  requestedCredits: int,
+  dailyCreditCap: int,
+  creditsUsedMonth: int,
+  monthlyCreditCap: int,
+  billingArmed: bool,
+  lockdown: bool,
+  isSuppressed: bool,
+  isKnownMinor: bool
+): bool =
+  requestedCredits >= 0
+    and creditsUsedToday >= 0
+    and creditsUsedMonth >= 0
+    and dailyCreditCap >= 0
+    and monthlyCreditCap >= 0
+    and not(lockdown)
+    and not(isSuppressed)
+    and not(isKnownMinor)
+    and matchCreditsWithinCaps(creditsUsedToday, requestedCredits, dailyCreditCap, creditsUsedMonth, monthlyCreditCap, billingArmed)
+
+pure def lawMatchCreditsRespectCapsAndSafety(
+  creditsUsedToday: int,
+  requestedCredits: int,
+  dailyCreditCap: int,
+  creditsUsedMonth: int,
+  monthlyCreditCap: int,
+  billingArmed: bool,
+  lockdown: bool,
+  isSuppressed: bool,
+  isKnownMinor: bool
+): bool =
+  matchCreditsAuthorized(
+    creditsUsedToday, requestedCredits, dailyCreditCap,
+    creditsUsedMonth, monthlyCreditCap, billingArmed,
+    lockdown, isSuppressed, isKnownMinor
+  ) implies (
+    not(lockdown)
+      and not(isSuppressed)
+      and not(isKnownMinor)
+      and matchCreditsWithinCaps(creditsUsedToday, requestedCredits, dailyCreditCap, creditsUsedMonth, monthlyCreditCap, billingArmed)
+  )
+
+pure val creditsUsedTodayValues = Set(-1, 0, 49, 50)
+pure val requestedCreditsValues = Set(-1, 0, 1, 5)
+pure val dailyCreditCapValues = Set(0, 50)
+pure val creditsUsedMonthValues = Set(-1, 0, 999, 1000)
+pure val monthlyCreditCapValues = Set(0, 1000)
 ```
 
 ## Story: Qualify a deal
@@ -5542,6 +7024,57 @@ pure def lawVideoHighlightNeedsObservation(confirmed: bool, video: bool, measure
     (confirmed and video and measured and observed >= verifiedAt and observed <= asOf and observed >= previous)
 ```
 
+### A video passes safety lint before voice and QA before publishing
+
+A video moves trend → script → voice → QA → published → measured. QA may
+send it back to script, and any stage may kill it; killed is final. Voice
+needs safety lint, and publishing needs both safety lint and QA approval.
+
+```quint
+type VideoStage =
+  | VideoTrend
+  | VideoScript
+  | VideoVoiceRender
+  | VideoQa
+  | VideoPublished
+  | VideoMeasured
+  | VideoKilled
+
+pure def videoStageTransitionAllowed(
+  fromStage: VideoStage,
+  toStage: VideoStage,
+  safetyLintPass: bool,
+  qaApproved: bool
+): bool =
+  if (toStage == VideoKilled) fromStage != VideoKilled
+  else if (fromStage == VideoTrend and toStage == VideoScript) true
+  else if (fromStage == VideoScript and toStage == VideoVoiceRender) safetyLintPass
+  else if (fromStage == VideoVoiceRender and toStage == VideoQa) true
+  else if (fromStage == VideoQa and toStage == VideoPublished) (safetyLintPass and qaApproved)
+  else if (fromStage == VideoQa and toStage == VideoScript) true
+  else if (fromStage == VideoPublished and toStage == VideoMeasured) true
+  else false
+
+pure def lawVideoPublishRequiresSafetyAndQa(
+  fromStage: VideoStage,
+  safetyLintPass: bool,
+  qaApproved: bool
+): bool =
+  videoStageTransitionAllowed(fromStage, VideoPublished, safetyLintPass, qaApproved) implies (
+    fromStage == VideoQa and safetyLintPass and qaApproved
+  )
+
+pure def lawVoiceRequiresSafetyLint(qaApproved: bool): bool =
+  not(videoStageTransitionAllowed(VideoScript, VideoVoiceRender, false, qaApproved))
+
+pure def lawVideoKilledIsTerminal(
+  toStage: VideoStage,
+  safetyLintPass: bool,
+  qaApproved: bool
+): bool =
+  not(videoStageTransitionAllowed(VideoKilled, toStage, safetyLintPass, qaApproved))
+```
+
 ## Story: Publish social posts
 
 > As a social account owner, I want to publish reviewed assets at the
@@ -6574,6 +8107,34 @@ pure def lawActiveSocialClaimHolds(untilAt: int, at: int): bool =
   (untilAt > at) implies not(recoverSocial(true, true, untilAt, at))
 ```
 
+### Isolated brands never share a campaign
+
+A product plan lists the brands kept apart from it, in either direction. No
+campaign, video or cross-promotion of one carries the other's signals: a
+campaign whose sources or copy name an isolated brand is refused.
+
+```quint
+type BrandPair = { first: str, second: str }
+
+pure def brandsCompatibleForCampaign(sourceBrand: str, targetBrand: str, isolated: List[BrandPair]): bool =
+  not(isolated.includes({ first: sourceBrand, second: targetBrand })
+    or isolated.includes({ first: targetBrand, second: sourceBrand }))
+
+pure def lawIsolatedBrandsStrictlyIsolated(sourceBrand: str, targetBrand: str, isolated: List[BrandPair]): bool =
+  isolated.includes({ first: sourceBrand, second: targetBrand }) implies (
+    not(brandsCompatibleForCampaign(sourceBrand, targetBrand, isolated))
+      and not(brandsCompatibleForCampaign(targetBrand, sourceBrand, isolated))
+  )
+
+pure val sourceBrandValues = Set("dating.example", "jobs.example", "maps.example")
+pure val targetBrandValues = sourceBrandValues
+pure val isolatedValues = Set(
+  List(),
+  List({ first: "dating.example", second: "jobs.example" }),
+  List({ first: "jobs.example", second: "maps.example" }, { first: "dating.example", second: "maps.example" })
+)
+```
+
 ## Story: Rehearse the plan offline
 
 > As an operator, I want to exercise the launch plan and each channel's
@@ -6591,11 +8152,8 @@ no evidence of real publication, and a live handoff leaves submission to the
 operator.
 
 ```quint
-import marketingPolicy as P from "./marketingPolicy"
-import marketingDevice as D from "./marketingDevice"
-
 pure def rehearse(simulated: bool, local: bool, craigslist: bool, outbound: bool): bool =
-  simulated and local and P::craigslistOutboundAllowed(craigslist, outbound)
+  simulated and local and craigslistOutboundAllowed(craigslist, outbound)
 
 pure def lawNoLiveRehearsal(local: bool, craigslist: bool, outbound: bool): bool =
   not(rehearse(false, local, craigslist, outbound))

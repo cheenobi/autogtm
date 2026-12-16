@@ -1,5 +1,4 @@
 // spec/engine/index.md, "Story: Review an action before release"
-// spec/engine/marketingPolicy.md, "Story: Send Gmail from a device"
 module t {
   import { mkdtempSync, rmSync } from "node:fs";
   import { tmpdir } from "node:os";

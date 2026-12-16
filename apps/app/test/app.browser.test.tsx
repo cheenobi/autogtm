@@ -45,6 +45,8 @@ const heading = () => document.querySelector("h1")?.textContent;
 const announced = () => page.getByRole("status").element().textContent;
 const focused = () => document.activeElement?.tagName === "H1" ? document.activeElement.textContent : document.activeElement?.tagName;
 
+const figure = (name: string) => [...document.querySelectorAll("main dt")].find((term) => term.textContent === name)?.nextElementSibling?.textContent;
+
 async function follow(selector: string) {
   await expect.poll(shown(selector)).toBe(true);
   document.querySelector<HTMLAnchorElement>(selector)?.click();
@@ -56,10 +58,13 @@ it("Open a product from the overview, reload, then return home", async () => {
   await expect.element(page.getByRole("main", { name: "Workspace overview" })).toBeVisible();
   expect(document.querySelector('[data-quint="open"]')?.getAttribute("data-story")).toBe('spec/app/index.md, "Story: Browse the workspace"');
   expect(storedView()).toBeNull();
+  expect([...document.querySelectorAll(".queue > li > b")].map((row) => row.textContent))
+    .toEqual(["field-notes", "summit-compute", "fieldwork-seed", "paper-trail", "civic-lab"]);
 
   await follow('.queue a[href="field-notes.html"]');
   await expect.poll(storedView).toEqual({ open: "field-notes" });
   await expect.poll(heading).toBe("Field Notes");
+  expect([figure("Recipients"), figure("Responders"), figure("Positive"), figure("Revenue")]).toEqual(["1,248", "234", "86", "$14,600.00"]);
   // spec/app/index.md, "Every step announces the page it shows, once"
   await expect.poll(announced).toBe("Field Notes");
   await expect.poll(focused).toBe("Field Notes");
@@ -74,6 +79,41 @@ it("Open a product from the overview, reload, then return home", async () => {
   expect(document.title).toBe("Workspace overview · AutoGTM");
   const status = page.getByRole("status");
   await expect.element(status).toHaveAttribute("data-quint", "home");
+});
+
+// spec/app/index.md, "The app shows the overview or one product's dashboard"
+it("Move between a product's pages from its tabs, then open another product's only page", async () => {
+  await open();
+  await follow('.queue a[href="field-notes.html"]');
+  await expect.poll(heading).toBe("Field Notes");
+  const tabs = page.getByRole("navigation", { name: "Product pages" });
+  await expect.element(tabs.getByRole("link", { name: "Dashboard", exact: true })).toHaveAttribute("aria-current", "page");
+  expect([...document.querySelectorAll('nav[aria-label="Product pages"] a')].map((link) =>
+    [link.textContent, link.getAttribute("href"), link.getAttribute("data-story"), link.getAttribute("data-quint")])).toEqual(
+    [["Dashboard", "field-notes.html"], ["Growth", "field-notes-growth.html"], ["Research", "field-notes-research.html"],
+      ["Buyers", "field-notes-buyers.html"], ["Drafts", "field-notes-drafts.html"]]
+      .map(([name, href]) => [name, href, 'spec/app/index.md, "Story: Browse the workspace"', "open"]));
+  for (const [name, title, story, quint] of [
+    ["Growth", "Growth checkpoints", "Measure acquisition", "growthComparison"], ["Research", "Research", "Research markets", "marketGapStep"],
+    ["Buyers", "Buyers", "Enrich a contact", "buyerQueueProgress"], ["Drafts", "Drafts", "Prepare campaign drafts", "campaignRoom"],
+  ] as const) {
+    await follow(`nav[aria-label="Product pages"] a[href="field-notes-${name.toLowerCase()}.html"]`);
+    await expect.poll(storedView).toEqual({ open: "field-notes-" + name.toLowerCase() });
+    await expect.poll(heading).toBe(title);
+    await expect.poll(announced).toBe(title);
+    await expect.element(page.getByRole("main", { name: title })).toHaveAttribute("data-story", `spec/engine/index.md, "Story: ${story}"`);
+    await expect.element(page.getByRole("main", { name: title })).toHaveAttribute("data-quint", quint);
+    await expect.element(tabs.getByRole("link", { name, exact: true })).toHaveAttribute("aria-current", "page");
+  }
+  await follow('nav[aria-label="Product pages"] a[href="field-notes.html"]');
+  await expect.poll(storedView).toEqual({ open: "field-notes" });
+  await follow("header a.brand");
+  await expect.poll(storedView).toEqual({ open: "" });
+  await follow('.queue a[href="paper-trail.html"]');
+  await expect.poll(storedView).toEqual({ open: "paper-trail" });
+  await expect.poll(heading).toBe("Roles");
+  await expect.element(page.getByRole("main", { name: "Roles" })).toHaveAttribute("data-quint", "watchChange");
+  expect(document.querySelector('nav[aria-label="Product pages"]')).toBeNull();
 });
 
 // spec/app/index.md, "The app shows the overview or one product's dashboard"

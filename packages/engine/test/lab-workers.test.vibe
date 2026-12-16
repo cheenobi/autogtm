@@ -1,6 +1,5 @@
 // spec/engine/index.md, "Story: Rehearse the plan offline"
 // spec/engine/index.md, "Story: Coordinate parallel agents"
-// spec/engine/marketingPolicy.md, "Story: Budget agents, models and contacts"
 // spec/engine/index.md, "Story: Plan a launch"
 module t {
   import { createRequire as __createRequire } from "node:module";

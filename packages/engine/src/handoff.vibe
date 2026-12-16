@@ -5,8 +5,7 @@ module impl {
   import { promisify } from "node:util";
   import { Schema as S } from "effect";
   import { chromium } from "playwright";
-  import { handoffAvailable, handoffProceed, sameAccount } from "../gen/engine.ts";
-  import { canSendOutreach, contactSafetyEligible } from "../gen/engine__marketingPolicy.ts";
+  import { handoffAvailable, handoffProceed, sameAccount, outreachSendable, contactSafetyEligible } from "../gen/engine.ts";
   import { requireCampaignEvidence } from "./agents.vibe";
   import { checkAsset } from "./assets.vibe";
   import { active, identity } from "./authority.vibe";
@@ -118,7 +117,7 @@ module impl {
       requireThat(!onAccount.some(reserved) && onAccount.length < account.dailyCap, "Another claim or a revised account cap blocks review");
       if (packet.contactId) {
         requireThat(tables.permissions.find(packet.contactId), "Require a current operator permission review");
-        requireThat(canSendOutreach(contactSafetyEligible(false, false, false, product.paused), used.filter(other => other.packet.contactId || other.packet.community).length,
+        requireThat(outreachSendable(contactSafetyEligible(false, false, false, product.paused), used.filter(other => other.packet.contactId || other.packet.community).length,
           product.limits.sends), "Outreach capacity has changed");
         safe("Check current contact permission, suppression, local time and sender safety",
           () => checkRecipient(tables, row, at, onAccount.length, account.dailyCap));

@@ -187,7 +187,6 @@ module impl {
   }
 
   // spec/engine/index.md, "Story: Review an action before release"
-  // spec/engine/marketingPolicy.md, "Story: Send Gmail from a device"
   // spec/engine/index.md, "Story: Attribute replies and honor opt-outs"
   async function rehearse(w: Workspace, example: Example) {
     const { brief, limits, account, optIn } = example;

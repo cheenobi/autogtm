@@ -1,12 +1,12 @@
 # @autogtm/app
 
-The workspace in one page: the overview and each product's dashboard, as the engine renders them, remembering which
+The workspace in one page: the overview and each product's pages, as the engine renders them, remembering which
 was open. Its requirements are [`spec/app/index.md`](../../spec/app/index.md).
 
 | Piece | Does | Checked by |
 |---|---|---|
 | `spec/app/index.md` | the view: the overview or one product, opened and returned from | `model`, `always`, `sometimes`, `replay`, `proof` |
-| `workspace.ts` | renders the engine's rehearsal workspace with `gtm demo` and `gtm portfolio` into the bundle as `virtual:workspace` | `test:browser`, `test:deploy` |
+| `workspace.ts` | bundles the demo workspace pages `gtm demo` writes, the same overview and product pages as `prototype/`, as `virtual:workspace` | `test:browser`, `test:deploy` |
 | `src/browse.vibe` | the view kept in localStorage, moved by each workspace link followed | `types`, `traces`, `tests` |
 | `src/page.ts` | the page a view shows, and the event a link is | `test:browser` |
 | `src/App.tsx` | the page shown and its links; a product the workspace no longer has returns to the overview | `types`, lint, `test:browser` |
