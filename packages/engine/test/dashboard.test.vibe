@@ -409,9 +409,12 @@ module t {
     // spec/engine/applications.md, "Each application shows the furthest it reached, and an attempt never reads as sent"
     // spec/engine/applications.md, "Story: Prepare an application"
     // spec/engine/applications.md, "Story: Never apply twice"
+    // spec/engine/applications.md, "No more sends count toward a day than its limit, and the count starts again at midnight"
+    // spec/engine/applications.md, "A rehearsal never sends to a real site"
     // spec/engine/gigs.md, "Story: Count money received"
+    // spec/engine/gigs.md, "Revenue is the payments received, and a payment without proof is shown as unverified"
     test("shows the openings waiting on the owner and the open gigs with verified revenue only once a product has them", { timeout: 60_000 }, async () => {
-      const { w, view } = rehearsal(["email"]);
+      const { w, run, view } = rehearsal(["email"]);
       const product = "studio";
       expect(view("quiet").html).not.toMatch(/id="(applications|gigs)"|#applications|#gigs|applications\.md|gigs\.md/u);
       const fields = [{ key: "name", label: "Full name", kind: "text" as const, required: true, options: [] }];
@@ -471,6 +474,16 @@ module t {
         expect(markup).toContain('href="#gigs"');
       }
       const browser = await chromium.launch({ headless: true });
+      const applicationsBoard = async (markup: string) => {
+        const page = await browser.newPage({ viewport: { width: 1440, height: 900 }, serviceWorkers: "block", offline: true });
+        onTestFinished(() => page.close());
+        await page.setContent(markup);
+        const board = page.getByRole("region", { name: "Applications", exact: true }).and(
+          page.locator(`[data-story='spec/engine/applications.md, "Story: Submit only when everything allows it"'][data-quint="reachOf"]`));
+        const today = (sent: number) => board.getByRole("img", { name: `${String(sent)} of 2 sends today`, exact: true }).and(
+          page.locator(`[data-story='spec/engine/applications.md, "Story: Submit only when everything allows it"'][data-quint="alwaysWithinTheDailyLimit"]`));
+        return { board, today, paused: board.getByRole("group", { name: "Application switches", exact: true }).getByText("Paused", { exact: true }) };
+      };
       try {
         for (const width of [1440, 320]) {
           const page = await browser.newPage({ viewport: { width, height: 900 }, serviceWorkers: "block", offline: true });
@@ -478,7 +491,11 @@ module t {
           expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
           const board = page.getByRole("region", { name: "Applications", exact: true }).and(
             page.locator(`[data-story='spec/engine/applications.md, "Story: Submit only when everything allows it"'][data-quint="reachOf"]`));
-          expect(await board.getByText("Live", { exact: true }).isVisible()).toBe(true);
+          const live = board.getByRole("group", { name: "Application switches", exact: true }).getByText("Live switch on", { exact: true });
+          expect(await live.isVisible()).toBe(true);
+          expect(await live.getAttribute("title")).toBe("A simulated workspace: sends only reach local forms");
+          expect(await live.getAttribute("class")).toBe("pill muted");
+          expect(await board.getByText("Live", { exact: true }).count()).toBe(0);
           expect(await board.getByText("Paused", { exact: true }).count()).toBe(0);
           const today = board.getByRole("img", { name: "2 of 2 sends today", exact: true }).and(
             page.locator(`[data-story='spec/engine/applications.md, "Story: Submit only when everything allows it"'][data-quint="alwaysWithinTheDailyLimit"]`));
@@ -507,19 +524,32 @@ module t {
           expect(await open.getByRole("heading").allTextContents()).toEqual(["Research", "Proposed", "Hired"]);
           expect(await open.locator("strong").allTextContents()).toEqual(["1", "1", "1"]);
           const received = money.locator(`[data-story='spec/engine/gigs.md, "Story: Count money received"'][data-quint="paymentVerified"]`);
-          expect(await received.locator("dt").allTextContents()).toEqual(["Verified revenue", "Unverified", "Pending"]);
-          expect(await received.locator("dd").allTextContents()).toEqual(["$100.00", "$50.00", "$350.00"]);
+          expect(await received.locator("dt").allTextContents()).toEqual(["Revenue", "Verified", "Unverified", "Pending"]);
+          expect(await received.locator("dd").allTextContents()).toEqual(["$150.00", "$100.00", "$50.00", "$350.00"]);
           expect(await money.getByRole("img", { name: "1 unverified payment", exact: true }).isVisible()).toBe(true);
           await page.close();
         }
-      } finally { await browser.close(); }
 
-      await apply({ op: "settle", id: "silent", went: true });
-      await apply({ op: "switch", pause: true });
-      const settled = view("settled").html;
-      expect(settled).not.toContain("Globex");
-      expect(settled).toContain(">Paused</span>");
-      expect(settled).toContain('aria-label="2 of 2 sends today"');
+        await apply({ op: "settle", id: "silent", went: true });
+        await apply({ op: "switch", pause: true });
+        const settled = await applicationsBoard(view("settled").html);
+        expect(await settled.board.getByText("Globex").count()).toBe(0);
+        expect(await settled.paused.isVisible()).toBe(true);
+        expect(await settled.today(2).innerText()).toBe("2/2");
+
+        const day = 86_400_000;
+        run("advance", { milliseconds: Math.floor(w.now() / day + 1) * day - w.now() });
+        const midnight = await applicationsBoard(view("midnight").html);
+        expect(await midnight.today(0).innerText()).toBe("0/2");
+        expect(await midnight.today(2).count()).toBe(0);
+        expect(await midnight.paused.isVisible()).toBe(true);
+
+        await apply({ op: "switch", pause: false });
+        expect(await apply({ op: "run" })).toMatchObject({ worked: [expect.objectContaining({ id: "later", stage: "Submitted" })] });
+        const resumed = await applicationsBoard(view("resumed").html);
+        expect(await resumed.today(1).innerText()).toBe("1/2");
+        expect(await resumed.paused.count()).toBe(0);
+      } finally { await browser.close(); }
     });
 
     // spec/engine/index.md, "Story: Measure acquisition"
@@ -536,9 +566,18 @@ module t {
         actions: [{ id: attack, campaign: attack, channel: attack, kind: attack, phase: attack, body: "private-message" }],
         videos: [{ ...campaign.videos[0], label: attack, channel: attack }],
         accounts: [{ id: attack, channel: attack, status: attack, sender: "private-sender" }],
+        applications: { live: true, realSites: false, paused: true, sentToday: 0, dailyLimit: 2,
+          reach: { Discovered: 1, Prepared: 0, Attempted: 0, Sent: 0, OtherSideConfirmed: 0 },
+          waiting: [{ id: "owner", employer: attack + " hr@example.test", role: attack + " https://example.test/private-link", stage: "ForOwner",
+            step: "finishByHand" as const, reason: attack + " Write to jobs@example.test" }] },
+        gigs: { stages: [{ stage: attack + " client@example.test", count: 1 }], revenueCents: 0, verifiedCents: 0, unverifiedCents: 0, unverified: 0, pendingCents: 0 },
       };
       const html = renderDashboard(source);
-      expect(html).toContain("&lt;/style&gt;&lt;img src=x onerror=&quot;alert(&#39;oops&#39;)&quot;&gt;&amp;");
+      const safe = "&lt;/style&gt;&lt;img src=x onerror=&quot;alert(&#39;oops&#39;)&quot;&gt;&amp;";
+      expect(html).toContain(safe);
+      expect(html).toContain(`<b>${safe} [email]</b><span class="quiet">${safe} [link]</span>`);
+      expect(html).toContain(`<td>${safe} Write to [email]</td>`);
+      expect(html).toContain(`<h3>${safe} [email]</h3>`);
       expect(html).not.toMatch(/<img|<script|example\.test|private-(recipient|message|link|sender)/i);
       expect(html).toContain("default-src 'none'");
       expect(html).toContain("script-src 'none'");

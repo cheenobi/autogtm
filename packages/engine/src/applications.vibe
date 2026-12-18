@@ -12,7 +12,7 @@ module impl {
   import type { FormPage, FormSite, Plan, Planner, SubmitResult } from "./form-site.vibe";
   import { fingerprint, parse, requireThat } from "./ledger.vibe";
   import {
-    canonicalUrl, employerKey, machineState, opening, openingStore, OpeningRefusal, ownState, roleKey, step,
+    canonicalUrl, employerKey, machineState, opening, openingStore, OpeningRefusal, ownState, roleKey, step, utcDay,
     type OpeningRow, type Schedule, type Switches,
   } from "./opening-store.vibe";
   import { openingsCommand, type OpeningSource, type Posting } from "./openings.vibe";
@@ -61,7 +61,6 @@ module impl {
   export type Deps = { site?: FormSite; planner?: Planner };
 
   const dayMs = 86400000;
-  const utcDay = (at: number) => new Date(at).toISOString().slice(0, 10);
   const brief = (why: string) => why.replace(/\p{Cc}+/gu, " ").replace(/\s+/gu, " ").trim().slice(0, 300) || "No reason given";
   const siteOf = (url: string) => URL.parse(url)?.hostname.toLowerCase().replace(/^www\./u, "") ?? "";
   const codesToday = (s: Switches, site: string, at: number) => (s.codes[site] ?? []).filter(t => utcDay(t) === utcDay(at)).length;

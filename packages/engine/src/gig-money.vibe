@@ -55,6 +55,7 @@ module impl {
     return st.projects.put(projectId, { ...project, hours: project.hours + hours }, st.at, "hours logged");
   }
 
+  // spec/engine/gigs.md, "Revenue is the payments received, and a payment without proof is shown as unverified"
   export function revenue(st: GigStore) {
     const payments = st.payments.list();
     const sum = (rows: readonly { grossCents: number }[]) => rows.reduce((a, r) => a + r.grossCents, 0);
@@ -67,12 +68,13 @@ module impl {
     const pending = sum(pendingRows) + contracted;
     const fees = received.reduce((a, p) => a + p.feeCents, 0);
     const expenses = st.expenses.list().reduce((a, e) => a + e.amountCents, 0);
-    const unverified = received.filter(p => !paymentVerified(!!p.externalId, !!p.sourceUrl));
+    const verified = received.filter(p => paymentVerified(!!p.externalId, !!p.sourceUrl));
+    const unverified = received.filter(p => !verified.includes(p));
     const hours = st.projects.list().reduce((a, p) => a + p.hours, 0);
     const revenueTotal = revenueCents(sum(received), pending);
     const net = revenueTotal - fees - expenses;
     return {
-      revenueCents: revenueTotal, pendingCents: pending, refundedCents: sum(payments.filter(p => p.status === "refunded")),
+      revenueCents: revenueTotal, verifiedCents: sum(verified), pendingCents: pending, refundedCents: sum(payments.filter(p => p.status === "refunded")),
       feesCents: fees, estimatedFees: received.some(p => p.feeEstimated), expensesCents: expenses, netCents: net,
       unverified: { count: unverified.length, cents: sum(unverified), payments: unverified.map(p => p.id) },
       hours, effectiveHourlyCents: hours > 0 ? netHourly(net, hours) : null,

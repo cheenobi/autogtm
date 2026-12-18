@@ -84,10 +84,10 @@ export type Dashboard = {
   };
   accounts: { id: string; channel: string; status: string }[];
   applications?: {
-    live: boolean; paused: boolean; sentToday: number; dailyLimit: number; reach: Record<Reach, number>;
+    live: boolean; realSites: boolean; paused: boolean; sentToday: number; dailyLimit: number; reach: Record<Reach, number>;
     waiting: { id: string; employer: string; role: string; stage: string; step: OwnerStep; reason: string | null }[];
   };
-  gigs?: { stages: { stage: string; count: number }[]; revenueCents: number; unverifiedCents: number; unverified: number; pendingCents: number };
+  gigs?: { stages: { stage: string; count: number }[]; revenueCents: number; verifiedCents: number; unverifiedCents: number; unverified: number; pendingCents: number };
 };
 
 type Channel = Dashboard["channels"][number];
@@ -304,6 +304,7 @@ function funnel(row: NonNullable<Dashboard["analytics"]>["campaigns"][number]): 
 }
 
 // spec/engine/applications.md, "Story: Submit only when everything allows it"
+// spec/engine/applications.md, "A rehearsal never sends to a real site"
 function applications(data: Dashboard["applications"]): string {
   if (!data) return "";
   const total = reaches.reduce((sum, key) => sum + data.reach[key], 0);
@@ -311,7 +312,8 @@ function applications(data: Dashboard["applications"]): string {
     plural(data.reach[key], "openings")}">${bar(data.reach[key], total, key === "Sent" || key === "OtherSideConfirmed" ? "ok" : "")}</span></li>`).join("")}</ol>`;
   const today = count(data.sentToday) + " of " + plural(data.dailyLimit, "sends") + " today";
   const switches = `<span class="row" role="group" aria-label="Application switches">${
-    data.live ? pill("Live", "ok", "The live switch is on") : pill("Dry run", "muted", "The live switch is off")}${data.paused ? pill("Paused", "warn", "Everything is paused") : ""}${
+    data.live ? pill("Live switch on", data.realSites ? "ok" : "muted", data.realSites ? "Sends reach real sites" : "A simulated workspace: sends only reach local forms")
+      : pill("Live switch off", "muted", "A dry run: nothing is sent")}${data.paused ? pill("Paused", "warn", "Everything is paused") : ""}${
     `<span class="measure" ${tip(today)} ${bind("Submit only when everything allows it", "alwaysWithinTheDailyLimit", applicationsFile)}>${
       bar(data.sentToday, data.dailyLimit, data.sentToday >= data.dailyLimit ? "warn" : "")}<b>${count(data.sentToday)}/${count(data.dailyLimit)}</b></span>`}</span>`;
   const rows = data.waiting.map(row => {
@@ -329,7 +331,7 @@ function gigs(data: Dashboard["gigs"]): string {
   const open = data.stages.reduce((sum, row) => sum + row.count, 0);
   const stages = `<ol class="stages" aria-label="Open gigs by stage" ${bind("Count money received", "gigStage", gigsFile)}>${data.stages.map(row =>
     `<li><h3>${escape(label(row.stage))}</h3><strong>${count(row.count)}</strong><span title="${plural(row.count, "open gigs")}">${bar(row.count, open)}</span></li>`).join("")}</ol>`;
-  const shown = [["verified", "Verified revenue", data.revenueCents - data.unverifiedCents], ["ambiguous", "Unverified", data.unverifiedCents],
+  const shown = [["revenue", "Revenue", data.revenueCents], ["verified", "Verified", data.verifiedCents], ["ambiguous", "Unverified", data.unverifiedCents],
     ["committed", "Pending", data.pendingCents]] as const;
   const received = `<dl class="finance" ${bind("Count money received", "paymentVerified", gigsFile)}>${shown.map(([concept, name, cents]) =>
     `<div title="${name} ${money(cents)}"><dt>${icon(concept, 16)}${name}</dt><dd>${money(cents)}</dd></div>`).join("")}</dl>`;
