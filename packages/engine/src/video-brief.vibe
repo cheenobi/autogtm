@@ -22,7 +22,7 @@ module impl {
       deliverables: S.Record(id, S.NonEmptyArray(id)), platforms: S.Record(id, preset),
       invitations: S.NonEmptyArray(label), review: S.NonEmptyArray(label), usage: S.NonEmptyArray(text), exampleStoryboard: text,
     });
-    const resource = new URL("../../../resources/video-brief.json", moduleUrl);
+    const resource = new URL("../data/media/video-brief.json", moduleUrl);
     const settings = parse(S.fromJsonString(guide), readFileSync(resource, "utf8"));
     const platforms = new Map(Object.entries(settings.platforms));
     const deliverables = new Map(Object.entries(settings.deliverables));

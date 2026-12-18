@@ -13,7 +13,7 @@ import { adReceiptKey } from "./ad-binding.vibe";
 import { distributionSource } from "./distribution-check.vibe";
 import type { Workspace } from "./engine.vibe";
 import { fingerprint, parse, requireThat, type Ledger } from "./ledger.vibe";
-import { adStatement as statement, amount, id, type Action } from "./records.vibe";
+import { adStatement as statement, amount, personAlias, type Action } from "./records.vibe";
 import { adMeasurement, bookCost, coverageEnd, latestPerformance, observedCharge, providerStop } from "./measurements.vibe";
 import { observePerformance } from "./report.vibe";
 import { paidCreativeAdvice } from "./rights-audit.vibe";
@@ -24,13 +24,13 @@ const { channel, format, clickKind, proof: hash, clicks } = statement.fields;
 const guide = parse(S.Struct({
   scope: S.String, freeze: S.String, correction: S.String, workflow: S.Array(S.String),
   channels: S.Record(channel, S.Struct({ dashboard: S.String, clickKind, fields: S.String, sources: S.Array(S.String) })),
-}), readJson("../../../resources/ad-results.json", import.meta.url));
+}), readJson("../data/acquisition/ad-results.json", import.meta.url));
 const supplied = S.Struct({ ...statement.fields, mediaCents: opt(S.NullOr(amount)), otherCents: opt(S.NullOr(amount)),
   impressions: opt(S.NullOr(amount)), clicks: opt(S.NullOr(clicks)) });
 const complete = S.is(statement);
 const decode = S.decodeUnknownOption(S.Struct({
   rows: opt(S.Array(supplied).check(S.isBetweenLength(1, 50))), preview: opt(hash),
-  reviewer: opt(id.check(S.isPattern(/^[a-z][a-z0-9-]{1,63}$/u))),
+  reviewer: opt(personAlias),
 }), { onExcessProperty: "error" });
 const struct = S.Struct;
 const reviewed = struct({ batch: hash, reviewerHash: hash, proofs: S.Array(hash), at: amount });

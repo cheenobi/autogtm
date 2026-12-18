@@ -6,12 +6,11 @@ module impl {
   import {
     trialAssessment, trialBudget, trialEvidence, trialFloor, trialGoal, trialMature, trialShare, trialStopReady,
     outcomeEligible, outcomeSource, outcomeValue,
-    banditMaxStepDeltaBps, banditStepDeltaAllowed, maxPlatformReportRisk, queuePressurePaused,
+    banditMaxStepDeltaBps, banditStepDeltaAllowed, maxPlatformReportRisk,
   } from "../gen/engine.ts";
   import { acquisitionOwners } from "./acquisition.vibe";
   import { paidChecks } from "./ad-results.vibe";
   import { active, identity } from "./authority.vibe";
-  import { day, restrictedLine } from "./contacts.vibe";
   import { distributionCapacity, distributionSource, distributionUsage } from "./distribution-check.vibe";
   import type { Workspace } from "./engine.vibe";
   import { experimentSummary } from "./experiment.vibe";
@@ -23,7 +22,7 @@ module impl {
   import { adStatement, id, type Action, type Tables } from "./records.vibe";
   import { sum } from "./retention-ledger.vibe";
   import { currentBrief } from "./revisions.vibe";
-  import { campaignHealth, reserved, summarizeCost } from "./spending.vibe";
+  import { campaignHealth, queuePressure, reserved, summarizeCost } from "./spending.vibe";
   import { experimentFor } from "./targets.vibe";
 
   const request = S.Struct({ campaign: id });
@@ -107,7 +106,6 @@ module impl {
       const channels = (audience?.channels ?? brief.channels).filter(supported).toSorted();
       const health = campaignHealth(tables, campaign, actions);
       const cost = summarizeCost(actions, now);
-      const drafts = actions.filter(row => row.state.phase === "Draft");
       const pending = actions.filter(row => row.state.phase === "Draft" || row.state.phase === "Approved");
       const pendingCents = sum(pending.map(row => row.packet.amountCents ?? 0));
       const daily = Math.max(0, limits.daily - cost.daily);
@@ -121,8 +119,7 @@ module impl {
       if (!health.allowed) holds.add("campaign-policy");
       if (!trialStopReady(health.contactedCount, health.stoppedCount)) holds.add("stop-risk");
       if ((health.attestedCpaCents ?? 0) > health.targetCpaCents) holds.add("reported-cpa-above-target");
-      if (queuePressurePaused(restrictedLine(tables), drafts.filter(row => row.created < now - day).length,
-        drafts.length, 100, actions.filter(reserved).length, 20)) holds.add("queue-pressure");
+      if (queuePressure(tables, actions, now)) holds.add("queue-pressure");
       if (actions.some(row => row.state.phase !== "Cancelled" && chargeable(w.simulated, row.packet) && !row.packet.amountCents)) {
         holds.add("unknown-budget");
       }

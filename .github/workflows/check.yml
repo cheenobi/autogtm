@@ -25,11 +25,11 @@ jobs:
           node-version: 26
           cache: pnpm
       - run: pnpm install --frozen-lockfile --prefer-offline
-      - run: node emulators/shared.mjs --check
+      - run: node packages/emulators/shared.mjs --check
       - name: Read the offline campaign plan immediately after installation
         run: pnpm --silent qa:plan > /dev/null
       - run: pnpm exec playwright install chromium
-      - run: sh emulators/provision.sh
+      - run: sh packages/emulators/provision.sh
       - run: pnpm qa:full
       - run: pnpm qa:social
       - name: Rehearse planning, buyer review, interviews, hiring, tenders and video attribution offline
@@ -49,8 +49,8 @@ jobs:
       - name: Check that site and provider listeners live in Vibestack Emulators
         run: |
           if git grep -nE '(^|[^[:alnum:]_])(createServer|createSecureServer|new (http\.|https\.)?Server|Bun\.serve|Deno\.serve)[[:space:]]*\(|\.listen[[:space:]]*\(' -- \
-            'emulators/*.*js' 'emulators/*.ts' 'packages/engine/src/*.vibe' 'packages/engine/test/*.vibe' 'packages/engine/*.ts' 'packages/engine/*.*js' \
-            ':(exclude)emulators/contract-check.mjs' ':(exclude)emulators/traffic.mjs' \
+            'packages/emulators/*.*js' 'packages/emulators/*.ts' 'packages/engine/src/*.vibe' 'packages/engine/test/*.vibe' 'packages/engine/*.ts' 'packages/engine/*.*js' \
+            ':(exclude)packages/emulators/contract-check.mjs' ':(exclude)packages/emulators/traffic.mjs' \
             ':(exclude)packages/engine/src/analytics-http.vibe' ':(exclude)packages/engine/src/assistant-http.vibe' \
             ':(exclude)packages/engine/test/browser.test.vibe' ':(exclude)packages/engine/test/dashboard.test.vibe'
           then
@@ -75,12 +75,12 @@ jobs:
           key: static-cache-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.nvmrc', 'pnpm-lock.yaml', 'eslint.config.js', 'stylelint.config.js', 'packages/design-system/tokens.json') }}-${{ github.sha }}
           restore-keys: static-cache-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.nvmrc', 'pnpm-lock.yaml', 'eslint.config.js', 'stylelint.config.js', 'packages/design-system/tokens.json') }}-
       - run: pnpm install --frozen-lockfile --ignore-scripts --prefer-offline
-      - run: node emulators/shared.mjs
+      - run: node packages/emulators/shared.mjs
       - run: pnpm run --if-present lint
       - run: pnpm exec spec tasks @autogtm/design-system#check
         if: hashFiles('packages/design-system/package.json') != ''
       - run: pnpm exec vibestack emulate status
-      - run: pnpm exec vibestack emulate audit
+      - run: pnpm exec vibestack emulate audit --manifest packages/emulators/manifest.json
       - run: pnpm exec vibestack qa status --summary
       - if: >-
           success() && steps.static-cache.outputs.cache-primary-key != '' && steps.static-cache.outputs.cache-hit != 'true' &&
@@ -143,7 +143,7 @@ jobs:
             spec-cache-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('pnpm-lock.yaml', '.nvmrc') }}-
             spec-cache-${{ runner.os }}-${{ runner.arch }}-
       - run: pnpm install --frozen-lockfile --prefer-offline
-      - run: node emulators/shared.mjs --check
+      - run: node packages/emulators/shared.mjs --check
       - run: pnpm exec vibestack ci cache pull
         env:
           TURBO_API: ${{ vars.TURBO_API }}

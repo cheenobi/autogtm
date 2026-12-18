@@ -1,13 +1,15 @@
 // spec/engine/index.md, "Story: Publish social posts"
-export { reelExample, xVideoExample } from "../../../emulators/.shared/emulators/gtm/api/social-fixtures.ts";
+export { reelExample, xVideoExample } from "../../emulators/.shared/emulators/gtm/api/social-fixtures.vibe";
 
 module impl {
   import { createHash } from "node:crypto";
   import { Schema as S } from "effect";
+  import { sha256Hex } from "./ledger.vibe";
+  import { videoTrack } from "./mp4.vibe";
   import { numberId, SocialFailure } from "./social-network.vibe";
   import type { SocialAccount, SocialExamples, SocialMetricsInput, SocialPublishInput } from "./social-types.vibe";
 
-  import { socialExamples as examples } from "../../../emulators/.shared/emulators/gtm/api/social-fixtures.ts";
+  import { socialExamples as examples } from "../../emulators/.shared/emulators/gtm/api/social-fixtures.vibe";
 
   export const socialExamples: SocialExamples = examples;
   const videoDigest = (bytes: Buffer) => createHash("sha256").update(bytes).digest("hex");
@@ -25,7 +27,7 @@ module impl {
   const video = S.NonEmptyString.check(S.isMaxLength(22369624));
   const publish = S.Union([
     S.Struct({ channel: S.Literal("x"), accountId: S.String, text: copy, original: S.Literal(true),
-      assetHash: S.String.check(S.isPattern(/^[a-f0-9]{64}$/)), videoBase64: video }),
+      assetHash: sha256Hex, videoBase64: video }),
     S.Struct({ channel: S.Literals(["x", "facebook", "mastodon", "bluesky"]), accountId: S.String, text: copy }),
     S.Struct({ channel: S.Literal("instagram"), accountId: S.String, text: copy, imageUrl: S.String.check(S.isMaxLength(2048)) }),
     S.Struct({ channel: S.Literal("instagram"), accountId: S.String, text: copy, videoUrl: S.String.check(S.isMaxLength(2048)), videoBase64: video }),
@@ -65,32 +67,6 @@ module impl {
       (input.channel === "youtube" && (/[<>@＠\p{Cs}\p{Cc}]/u.test(input.title) || /[<>]/.test(content) || Buffer.byteLength(content) > 5000))) {
       throw new SocialFailure("rejected", "Check post length, characters and channel restrictions. Mentions are unsupported.");
     }
-  }
-
-  function videoTrack(bytes:Buffer) {
-    let video = false;
-    let media = false;
-    let boxes = 0;
-    const hierarchy = ["moov","trak","mdia"];
-    function scan(start:number,end:number,level:number):boolean {
-      let pos = start;
-      while (pos + 8 <= end) {
-        if (++boxes > 4096) return false;
-        const length = bytes.readUInt32BE(pos);
-        const kind = bytes.toString("latin1",pos+4,pos+8);
-        const header = length === 1 ? 16 : 8;
-        if (pos + header > end) return false;
-        const size = length === 1 ? Number(bytes.readBigUInt64BE(pos+8)) : length || end-pos;
-        if (size < header || pos+size > end) return false;
-        if (level === 0 && kind === "mdat" && size > header) media = true;
-        if (level === 3 && kind === "hdlr" && size >= header+12 &&
-          bytes.toString("latin1",pos+header+8,pos+header+12) === "vide") video = true;
-        if (kind === hierarchy[level] && !scan(pos+header,pos+size,level+1)) return false;
-        pos += size;
-      }
-      return pos === end;
-    }
-    return scan(0,bytes.length,0) && video && media;
   }
 
   export function readPublish(input: unknown, local?: string) {

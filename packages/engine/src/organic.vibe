@@ -1,10 +1,10 @@
 // spec/engine/index.md, "Story: Publish social posts"
 import { pinPublication, publishPin, readPin } from "./pins.vibe";
-import { startPinsEmulator } from "./pins-emulator.vibe";
+import { startPinsEmulator } from "../../emulators/.shared/emulators/gtm/api/pins-emulator.vibe";
 import { professionalPublication, publishProfessional, readProfessional } from "./professional.vibe";
-import { startProfessionalEmulator } from "./professional-emulator.vibe";
+import { startProfessionalEmulator } from "../../emulators/.shared/emulators/gtm/api/professional-emulator.vibe";
 import { threadsPublication, publishThreads, readThreads } from "./threads.vibe";
-import { startThreadsEmulator } from "./threads-emulator.vibe";
+import { startThreadsEmulator } from "../../emulators/.shared/emulators/gtm/api/threads-emulator.vibe";
 import { xVideoPublication } from "./social-xvideo.vibe";
 import { publication, youtubeRequest } from "./social-metrics.vibe";
 import { fingerprint, requireThat } from "./ledger.vibe";

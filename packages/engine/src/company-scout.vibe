@@ -70,9 +70,11 @@ module impl {
 
   export function direct(raw: string, target: boolean) {
     if (raw.length > 320 || !/^https:\/\/[a-z0-9.-]+(?:\/[\w/-]*(?:\.html?)?)?$/iu.test(raw)
-      || raw.slice(8).includes("//") || unsafePart.test(raw.slice(8)) || sensitive.test(raw)) return;
+      || raw.slice(8).includes("//") || sensitive.test(raw)) return;
     const url = research.publicUrl(raw);
     if (!url || !/\.[a-z]{2,63}$/u.test(url.hostname) || (target && !landing.test(url.pathname))) return;
+    const hostWithoutTld = url.hostname.slice(0, url.hostname.lastIndexOf("."));
+    if (unsafePart.test(hostWithoutTld + url.pathname)) return;
     const labels = url.hostname.split(".");
     if (labels.some((_, index) => restricted.has(labels.slice(index).join(".")))) return;
     return url;

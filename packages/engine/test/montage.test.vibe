@@ -41,7 +41,7 @@ module t {
     it("assembles the example as a silent hero with a trimmed take, a dissolve and a cut, ready for an editable project", async () => {
       const dir = await mkdtemp("montage-test-");
       try {
-        const file = new URL("../../../examples/video/montage.json", moduleUrl);
+        const file = new URL("../fixtures/video/montage.json", moduleUrl);
         const example: unknown = JSON.parse(await readFile(file, "utf8"));
         const shots = [
           { path: "shots/market.png", rightsConfirmed: true, durationMs: 2000, fit: "contain" },

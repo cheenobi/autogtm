@@ -2,27 +2,28 @@
 module impl {
   import { readFileSync } from "node:fs";
   import { Schema as S } from "effect";
-  import { channelActions, channelSites, type Site as ChannelSite } from "../../../emulators/.shared/emulators/gtm/web/lab-catalog.ts";
-  import { referenceCapture } from "../../../emulators/.shared/emulators/gtm/web/lab-reference.ts";
+  import { channelActions, channelSites, type Site as ChannelSite } from "../../emulators/.shared/emulators/gtm/web/lab-catalog.vibe";
+  import { referenceCapture } from "../../emulators/.shared/emulators/gtm/web/lab-reference.vibe";
   import { surfaces } from "./browser-surfaces.vibe";
   import { bind, label as name, pill } from "./html-kit.vibe";
   import { requireThat } from "./ledger.vibe";
   import { channels } from "./strategy.vibe";
 
-  const story = "Rehearse the plan offline";
-  export const labStory = 'spec/engine/index.md, "Story: Rehearse the plan offline"';
+  export const labBinding = (action: string) => bind("Rehearse the plan offline", action);
   const own = new Set(["labAccess", "labCommit", "labCharge"]);
   const access = new Set(["signIn", "verify", "signOut"]);
   const charges = new Set(["Billing", "Pay with test balance", "Simulate decline", "Refund test purchase"]);
   const citation = /data-story="spec\/index\.md, &quot;Story: [^&"]+&quot;" data-quint="(\w+)"/g;
-  const label = (page: string, at: number) => {
+  const actionFor = (page: string, at: number, action: string) => {
+    if (own.has(action)) return action;
+    if (access.has(action)) return "labAccess";
     const start = page.lastIndexOf("<", at), end = page.indexOf(">", at) + 1, tag = page.slice(start, end);
+    if (tag.includes(' href="/"')) return "labAccess";
     const close = page.indexOf("</" + (/^<(\w+)/.exec(tag)?.[1] ?? ""), end);
-    return /title="([^"]*)"/.exec(tag)?.[1] ?? /value="([^"]*)"/.exec(tag)?.[1] ?? page.slice(end, close).replace(/<[^>]*>/g, "").trim();
+    const label = /title="([^"]*)"/.exec(tag)?.[1] ?? /value="([^"]*)"/.exec(tag)?.[1] ?? page.slice(end, close).replace(/<[^>]*>/g, "").trim();
+    return charges.has(label) ? "labCharge" : "labCommit";
   };
-  export const ownBindings = (page: string) => page.replace(citation, (_, action: string, at: number) =>
-    bind(story, own.has(action) ? action : access.has(action) ? "labAccess" : charges.has(label(page, at)) ? "labCharge" : "labCommit"))
-    .replace(/(href="\/coverage"[^>]*? )data-story="[^"]*">/g, (_, start: string) => start + bind(story, "labShows") + ">");
+  export const ownBindings = (page: string) => page.replace(citation, (_, action: string, at: number) => labBinding(actionFor(page, at, action)));
 
   // spec/engine/index.md, "An evidence view narrows what it shows and keeps each response once"
   export function models(metaUrl: string) {
@@ -62,7 +63,7 @@ module impl {
   const isGoal = (kind: string): kind is Goal => Object.hasOwn(outcomeActions, kind);
 
   export function launchCatalog(metaUrl: string) {
-    const resource = (name: string) => new URL("../../../resources/lab/" + name, metaUrl);
+    const resource = (name: string) => new URL("../data/lab/" + name, metaUrl);
     const landings = new Map(Object.entries(S.decodeUnknownSync(S.Record(words, S.Struct({
       source: words, provenance: words, title: words, head: S.Array(words), content: S.optionalKey(words),
       sections: S.optionalKey(S.Array(S.Struct({
@@ -92,7 +93,7 @@ module impl {
   export function channelBriefs(metaUrl: string) {
     const briefs = new Map(Object.entries(S.decodeUnknownSync(S.Record(words, S.Struct({
       title: words, metrics: S.NonEmptyArray(words), deliverables: S.NonEmptyArray(words),
-    })))(JSON.parse(readFileSync(new URL("../../../resources/strategy/channels.json", metaUrl), "utf8")))));
+    })))(JSON.parse(readFileSync(new URL("../data/strategy/channels.json", metaUrl), "utf8")))));
     const sites: Map<string, Site> = channelSites(briefs);
 
     requireThat(channels.length === surfaces.size && channels.every(id => sites.has(id) && surfaces.has(id)),
@@ -102,7 +103,7 @@ module impl {
 
   export function metricNames(metaUrl: string) {
     const metricNotes = S.decodeUnknownSync(S.Record(words, words))(
-      JSON.parse(readFileSync(new URL("../../../resources/strategy/metrics.json", metaUrl), "utf8")));
+      JSON.parse(readFileSync(new URL("../data/strategy/metrics.json", metaUrl), "utf8")));
     const outputs = (keys: readonly string[], lead = "") => `<div class="row">${lead}${keys.map(key => pill(name(key))).join("")}</div>`;
     const measures = (keys: readonly string[], lead = "") =>
       `<div class="row">${lead}${keys.map(key => pill(name(key), "", metricNotes[key])).join("")}</div>`;
@@ -110,9 +111,9 @@ module impl {
   }
 }
 
-export { feeds, inboxFor, publicElements, referenceFor, type Article } from "../../../emulators/.shared/emulators/gtm/web/lab-catalog.ts";
+export { feeds, inboxFor, publicElements, referenceFor, type Article } from "../../emulators/.shared/emulators/gtm/web/lab-catalog.vibe";
 export { graceDetails } from "./lab-grace.vibe";
-export { actions, labStory, launchCopy, ownBindings, type Goal, type Operation, type Site } from impl;
+export { actions, labBinding, launchCopy, ownBindings, type Goal, type Operation, type Site } from impl;
 import { channelBriefs, launchCatalog, metricNames, models } from impl;
 export const { landings, launchSites, goalFor, referencePage, sourceDetails } = launchCatalog(import.meta.url);
 export const sites = channelBriefs(import.meta.url);

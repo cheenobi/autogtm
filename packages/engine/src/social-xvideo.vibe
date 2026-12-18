@@ -102,6 +102,9 @@ module impl {
       await verifyXPost(client,accountId,postId,key,review,local);
       return {state:"confirmed", receipt:xReceipt("verified",accountId,review,key,postId),text:"Verified X post and attached video."};
     } catch (error) {
+      if (error instanceof SocialChallenge) {
+        return { state: "takeover", text: error.message, ...(receipt ? { receipt } : {}) };
+      }
       if (error instanceof SocialWriteStopped) {
         const held = previous ?? receipt;
         return {state:"uncertain",text:error.message,...(held ? {receipt:held} : {})};

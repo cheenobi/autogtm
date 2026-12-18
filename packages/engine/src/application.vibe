@@ -9,13 +9,12 @@ import type { Workspace } from "./engine.vibe";
 import { findingStatus, mention, roleDescription } from "./job-excerpts.vibe";
 import { publicJobLinks, safeJobText as safe } from "./job-privacy.vibe";
 import { jobWatch, watchAuthority, watchedRole } from "./job-watch.vibe";
-import { fingerprint, requireThat } from "./ledger.vibe";
+import { fingerprint, requireThat, sha256Hex } from "./ledger.vibe";
 import { reconcileWatchedRole, watchedId, watchedOpportunity } from "./opportunities.vibe";
-import { id, label, type Tables } from "./records.vibe";
+import { id, label, personAlias, type Tables } from "./records.vibe";
 import { revisionHash } from "./revisions.vibe";
 import { beforeApplicationDeadline, opportunityDetails } from "./vertical.vibe";
 
-const alias = id.check(S.isPattern(/^[a-z][a-z0-9-]{1,63}$/u));
 const requirement = label.check(S.isBetweenLength(4, 200));
 const experience = S.Struct({
   source: S.String.check(S.isPattern(/^record:[A-Za-z0-9][A-Za-z0-9._-]{0,99}$/u)),
@@ -28,9 +27,9 @@ const entry = S.Union([
     topic: label.check(S.isBetweenLength(2, 80)), experience }),
 ]);
 const command = S.Struct({
-  watch: id, posting: S.String.check(S.isTrimmed(), S.isBetweenLength(10, 2048)), applicant: alias,
+  watch: id, posting: S.String.check(S.isTrimmed(), S.isBetweenLength(10, 2048)), applicant: personAlias,
   campaign: S.optionalKey(id), reconcile: S.optionalKey(id), matrix: S.Array(entry).check(S.isBetweenLength(1, 12)),
-  preview: S.optionalKey(S.String.check(S.isPattern(/^[a-f0-9]{64}$/u))), reviewer: S.optionalKey(alias),
+  preview: S.optionalKey(sha256Hex), reviewer: S.optionalKey(personAlias),
 });
 type Request = typeof command.Type;
 const decode = S.decodeUnknownOption(command, { onExcessProperty: "error" });

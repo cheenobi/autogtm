@@ -1,8 +1,6 @@
 // spec/engine/index.md, "Story: Prepare campaign drafts"
 
 module t {
-  import { createRequire as __createRequire } from "node:module";
-  import { pathToFileURL as __pathToFileURL } from "node:url";
   import { execFile } from "node:child_process";
   import { randomUUID } from "node:crypto";
   import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -12,6 +10,7 @@ module t {
   import { join } from "node:path";
   import { Schema as S } from "effect";
   import { expect, onTestFinished, test, vi } from "vitest";
+  import { vibelangRegister } from "./cli-paths.vibe";
   import { chromium } from "playwright";
   import { startCollector } from "../src/analytics.vibe";
   import { agenda } from "../src/agenda.vibe";
@@ -30,7 +29,6 @@ module t {
   import { bound, cells, prototypePage, viewPage } from "./page-view.vibe";
 
   export function register(__metaUrl: string) {
-    const __vibeReg = __pathToFileURL(__createRequire(__metaUrl).resolve("vibelang/register")).href;
     const brief = {
       id: "field", name: "Field Notes", url: "https://field.example/", description: "Audio walks through independent markets.",
       markets: ["Northeast"], audience: "Venue operators", channels: ["email"], goals: ["Arrange a trial"], evidence: ["record:walk"],
@@ -692,9 +690,9 @@ module t {
     // spec/engine/index.md, "Honor one-click unsubscribe on a reviewed email"
     test("sends one exact pair, accepts an untracked opt-out while paused and suppresses aliases across the ledger", { timeout: 60000 }, async () => {
       const { run, workspace, service, tables, approval, send, id, url, endpoint, db, dir } = await reviewedList();
-      const registration = fileURLToPath(new URL("../../../examples/launch/mail-list.json", __metaUrl));
+      const registration = fileURLToPath(new URL("../fixtures/launch/mail-list.json", __metaUrl));
       const register = (workspacePath: string, argument: string, ...flags: string[]) => promisify(execFile)(process.execPath,
-        ["--import", __vibeReg, fileURLToPath(new URL("../src/main.vibe", __metaUrl)), "--db", workspacePath, "mail-list", brief.id, argument, ...flags]);
+        ["--import", vibelangRegister, fileURLToPath(new URL("../src/main.vibe", __metaUrl)), "--db", workspacePath, "mail-list", brief.id, argument, ...flags]);
       const beforeRegistration = workspace.store.verify();
       const privateFile = join(dir, "copy.json");
       await expect(register(db, "{}")).rejects.toThrow(/private.json/u);

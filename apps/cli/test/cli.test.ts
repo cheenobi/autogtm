@@ -249,7 +249,7 @@ describe("project CLI", () => {
             summary: "Audit services, check emulators, capture real APIs or verify parity",
             usage: "pnpm cli emulate <audit|status|capture|verify> [options] [--json]",
             flags: {
-              manifest: { kind: "string", description: "Manifest (default emulators/manifest.json)" },
+              manifest: { kind: "string", description: "Manifest (default packages/emulators/manifest.json)" },
               "strict-verified": { kind: "boolean", description: "Fail on an unverified or stale emulator" },
               service: { kind: "string", description: "Service (capture, verify)" },
               url: { kind: "string", description: "Live API URL (capture)" },
@@ -317,7 +317,7 @@ describe("project CLI", () => {
     expect(parsed.command).toBe("status");
     expect(parsed.data.specs).toContain("spec/index.md");
     expect(parsed.data.specs).toEqual(expect.arrayContaining(["spec/app/index.md", "spec/engine/index.md"]));
-    expect(parsed.data.packages.map((pkg) => pkg.name)).toEqual(["@autogtm/app", "@autogtm/cli", "@autogtm/design-system", "@autogtm/engine", "@autogtm/ui"]);
+    expect(parsed.data.packages.map((pkg) => pkg.name)).toEqual(["@autogtm/app", "@autogtm/cli", "@autogtm/design-system", "@autogtm/engine"]);
 
     const filtered = createRecorder();
     expect(await runCli({ argv: ["status", "-p", "@autogtm/cli", "--json"], commands, rootDir: templateRoot, cwd: templateRoot, io: filtered.io })).toBe(0);
@@ -891,7 +891,7 @@ describe("project CLI", () => {
       });
     } finally { fs.rmSync(empty, { recursive: true, force: true }); }
 
-    const { entries } = loadManifest(templateRoot);
+    const { entries } = loadManifest(templateRoot, "packages/emulators/manifest.json");
     const verified = entries.filter(entry => entry.status === "verified").length;
     expect(entries.map(entry => entry.service)).toEqual(expect.arrayContaining([
       "marketing", "apollo", "social", "boards", "community", "mail", "greenhouse", "lever", "ashbyhq",

@@ -8,7 +8,7 @@ module impl {
   import { active, identity, invalidateDevice, reading } from "./authority.vibe";
   import { communityReplyFingerprint, pullCommunity, replyCommunity,
     type CommunityComment, type CommunityPage, type CommunityPost, type CommunityTransport } from "./community.vibe";
-  import { seedCommunityPost } from "./community-emulator.vibe";
+  import { seedCommunityPost } from "./community-input.vibe";
   import { incomingText, timestamp } from "./community-input.vibe";
   import { block, counted, day, isSuppressed, linkAliases } from "./contacts.vibe";
   import { propose, reserve, reserved, settle } from "./dispatch.vibe";

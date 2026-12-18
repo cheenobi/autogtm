@@ -29,16 +29,19 @@ const sectors = "AI|Artificial intelligence|Machine learning|AI infrastructure|D
 const regions = "US|USA|UK|EU|Global|North America|Latin America|South America|Europe|Asia|Southeast Asia|Asia Pacific|Africa|Middle East|Oceania|Nordics|DACH|MENA|APAC|EMEA|New York|California|San Francisco|Boston|London|Berlin|Paris|Toronto";
 const match = (list: string, term: string) => list.split("|").find(value => value.toLowerCase() === term.toLowerCase());
 
-function geography(term: string) {
-  const known = match(regions, term);
-  if (known) return known;
+const countryNames = (() => {
+  const names = new Map<string, string>();
   const countries = new Intl.DisplayNames(["en"], { type: "region", fallback: "none" });
   const alphabet = [..."ABCDEFGHIJKLMNOPQRSTUVWXYZ"];
   for (const first of alphabet) for (const last of alphabet) {
     const name = countries.of(first + last);
-    if (name && name.toLowerCase() === term.toLowerCase()) return name;
+    if (name) names.set(name.toLowerCase(), name);
   }
-  return undefined;
+  return names;
+})();
+
+function geography(term: string) {
+  return match(regions, term) ?? countryNames.get(term.toLowerCase());
 }
 
 // spec/engine/index.md, "Preview a launch in ChatGPT before creating a workspace"

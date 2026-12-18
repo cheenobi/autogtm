@@ -3,14 +3,14 @@
 
 module t {
   import { execFile } from "node:child_process";
-  import { createRequire } from "node:module";
-  import { fileURLToPath, pathToFileURL } from "node:url";
+  import { fileURLToPath } from "node:url";
   import { promisify } from "node:util";
   import { Schema as S } from "effect";
   import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
   import { tmpdir } from "node:os";
   import { join } from "node:path";
   import { expect, onTestFinished, test } from "vitest";
+  import { vibelangRegister } from "./cli-paths.vibe";
   import { cycle } from "../src/cycle.vibe";
   import { Workspace } from "../src/engine.vibe";
   import { jobWatch } from "../src/job-watch.vibe";
@@ -18,7 +18,7 @@ module t {
 
   export function register(baseUrl: string) {
     const productId = "field-notes";
-    const fixture:unknown = JSON.parse(readFileSync(new URL("../../../examples/launch/product.json",baseUrl),"utf8"));
+    const fixture:unknown = JSON.parse(readFileSync(new URL("../fixtures/launch/product.json",baseUrl),"utf8"));
     const reviewer = "studio-manager";
     const read = {op:"report"};
 
@@ -55,12 +55,11 @@ module t {
     test("social-plan reopens an exact publication, separates exports and refreshes metrics without sending", async () => {
       const {w,db,tables,run,select,invoke,preview} = setup();
       const cli = fileURLToPath(new URL("../src/main.vibe",baseUrl));
-      const loader = pathToFileURL(createRequire(baseUrl).resolve("vibelang/register")).href;
       const execute = promisify(execFile);
       const request = async (value?:unknown) => {
         const path = db+".json";
         if (value !== undefined) writeFileSync(path,JSON.stringify(value),{mode:0o600});
-        const result = await execute(process.execPath,["--import",loader,cli,"--db",db,"social-plan",productId,
+        const result = await execute(process.execPath,["--import",vibelangRegister,cli,"--db",db,"social-plan",productId,
           ...(value === undefined ? [] : ["@"+path])],{env:{NODE_COMPILE_CACHE:db+".cache"}});
         return S.decodeUnknownSync(S.JsonObject)(JSON.parse(result.stdout));
       };

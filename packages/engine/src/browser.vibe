@@ -8,7 +8,7 @@ module impl {
   import { isAbsolute, join, resolve } from "node:path";
   import { fileURLToPath, pathToFileURL } from "node:url";
   import { chromium, type BrowserContext, type Page } from "playwright";
-  import { startBrowserEmulator } from "../../../emulators/.shared/emulators/gtm/web/browser-emulator.ts";
+  import { startBrowserEmulator } from "../../emulators/.shared/emulators/gtm/web/browser-emulator.vibe";
   import { drawCreative } from "./browser-creative.vibe";
   import {
     accountStates, actionDigest, digest, forms, story, surfaces, validateAction,
@@ -69,7 +69,7 @@ module impl {
   }
 
   export function websiteCommands(metaUrl: string) {
-    const sharedWebsites = fileURLToPath(new URL("../../../emulators/.shared", metaUrl));
+    const sharedWebsites = fileURLToPath(new URL("../../emulators/.shared", metaUrl));
 
     async function websiteTwins(options: WebsiteOptions) {
       const baseUrl = localOrigin(process.env.VIBESTACK_TWINS_URL ?? "http://127.0.0.1:4319");

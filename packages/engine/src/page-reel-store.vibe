@@ -3,10 +3,9 @@ import { Schema as S } from "effect";
 import {
   pageReelAttributionAllowed, pageReelDispositionAllowed, pageReelDuplicate, pageReelPendingReceipt,
 } from "../gen/engine.ts";
-import { fingerprint, requireThat, type Ledger } from "./ledger.vibe";
+import { fingerprint, requireThat, sha256Hex as hash, type Ledger } from "./ledger.vibe";
 import type { Action, Tables } from "./records.vibe";
 
-const hash = S.String.check(S.isPattern(/^[a-f0-9]{64}$/));
 const timestamp = S.Int.check(S.isBetween({minimum:1,maximum:9_000_000_000_000}));
 const receipt = S.String.check(S.isPattern(/^page-reel:[1-9]\d{0,29}$/));
 const attestation = S.Struct({

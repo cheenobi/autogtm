@@ -47,7 +47,7 @@ module t {
     });
 
     test("resolves every play to a pinned review and uses all thirteen projects", () => {
-      const path = new URL("../../../resources/research/expansion.json", baseUrl);
+      const path = new URL("../data/research/expansion.json", baseUrl);
       const list = S.NonEmptyArray(S.NonEmptyString);
       const source = S.Struct({
         repo: S.NonEmptyString, url: S.NonEmptyString, commit: S.NonEmptyString,

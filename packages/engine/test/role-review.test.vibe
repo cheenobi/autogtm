@@ -1,15 +1,13 @@
 // spec/engine/index.md, "Story: Find open roles"
 module t {
-  import { existsSync as __existsSync } from "node:fs";
-  import { join as __join } from "node:path";
-  import { pathToFileURL as __pathToFileURL } from "node:url";
   import { readFileSync } from "node:fs";
   import { Schema as S } from "effect";
   import { createEmulatorControlClient } from "vibestack/emulate";
   import { afterEach, beforeEach, expect, it } from "vitest";
+  import { testUrl } from "./cli-paths.vibe";
   import { application } from "../src/application.vibe";
   import { boardEvidence } from "./board-evidence.vibe";
-  import { startBoardsEmulator } from "../src/boards-emulator.vibe";
+  import { startBoardsEmulator } from "../../emulators/.shared/emulators/gtm/api/boards-emulator.vibe";
   import { day } from "../src/contacts.vibe";
   import { Workspace } from "../src/engine.vibe";
   import { jobWatch } from "../src/job-watch.vibe";
@@ -17,17 +15,15 @@ module t {
   import { brief } from "../src/records.vibe";
   import { roleReview } from "../src/role-review.vibe";
 
-  const __baseUrl = __pathToFileURL(__existsSync(__join(process.cwd(), "packages/engine/test")) ? __join(process.cwd(), "packages/engine/test/index.vibe") : __join(process.cwd(), "test/index.vibe")).href;
-
   const file = (path: string) => {
-    const value: unknown = JSON.parse(readFileSync(new URL("../../../" + path, __baseUrl), "utf8"));
+    const value: unknown = JSON.parse(readFileSync(new URL("../../../" + path, testUrl), "utf8"));
     return S.decodeUnknownSync(S.JsonObject)(value);
   };
   const { rehearsal } = S.decodeUnknownSync(S.Struct({
     rehearsal: S.Struct({ create: S.Struct({ brief }), attest: S.Array(S.JsonObject), watch: S.String, application: S.String }),
-  }))(file("resources/application.json"));
-  const query = file("examples/motions/role-review.json");
-  const several = file("examples/motions/role-review-boards.json");
+  }))(file("packages/engine/data/operations/application.json"));
+  const query = file("packages/engine/fixtures/motions/role-review.json");
+  const several = file("packages/engine/fixtures/motions/role-review-boards.json");
   const product = rehearsal.create.brief.id;
   const board = { employer: "Example Studio", provider: "greenhouse", board: "example" };
   const scan = { op: "scan", id: "writing", boards: [board], roles: ["Engineer"] };
@@ -258,7 +254,7 @@ module t {
   }, 60_000);
 
   it("separates board regions and checks location independently of remote work", async () => {
-    await jobWatch(w, product, file("examples/motions/watch-eu.json"));
+    await jobWatch(w, product, file("packages/engine/fixtures/motions/watch-eu.json"));
     const result = await roleReview(w, product, several);
     expect(result.suggestions).toHaveLength(1);
     const [eu] = result.suggestions;

@@ -7,12 +7,11 @@ module impl {
   import { queue } from "./agents.vibe";
   import { active } from "./authority.vibe";
   import type { Workspace } from "./engine.vibe";
-  import { fingerprint, requireThat } from "./ledger.vibe";
+  import { fingerprint, requireThat, sha256Hex as hash } from "./ledger.vibe";
   import { amount, id } from "./records.vibe";
 
   const opt = S.optionalKey;
   const agent = S.Literals(["codex", "claude"]);
-  const hash = S.String.check(S.isPattern(/^[a-f0-9]{64}$/u));
   const invocation = S.String.check(S.isUUID(4));
   export const workerAssignment = S.Struct({
     agent, model: opt(id), shareBriefAndEvidence: S.Literal(true),

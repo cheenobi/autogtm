@@ -16,7 +16,7 @@ module t {
   import { planLaunch } from "../src/strategy.vibe";
 
   export function register(__metaUrl: string) {
-    const example = (name: string) => readFileSync(new URL("../../../examples/launch/" + name, __metaUrl), "utf8");
+    const example = (name: string) => readFileSync(new URL("../fixtures/launch/" + name, __metaUrl), "utf8");
     const product: unknown = JSON.parse(example("product.json"));
     const config = S.decodeUnknownSync(S.Struct({
       productId: S.String, professionalAdults: S.Literal(true), defaults: S.Struct({ timeZone: S.String }),
@@ -759,7 +759,7 @@ module t {
         example:S.Struct({operation:S.Literal("employer"),id:S.String,adultConfirmed:S.Literal(true),employerDomain:S.String,
           source:S.Struct({url:S.String,observedOn:S.String,claim:S.String})}),
       }),
-    }))(JSON.parse(readFileSync(new URL("../../../resources/prospect-import.json",__metaUrl),"utf8"))).employerReview;
+    }))(JSON.parse(readFileSync(new URL("../data/acquisition/prospect-import.json",__metaUrl),"utf8"))).employerReview;
     const linkedCsv = employerSample.rehearsalCsv;
     const recruiterOnly = {roles:["recruiter"]};
     const verifyNote = "Verified the fictional organization and checked professional affiliation independently.";

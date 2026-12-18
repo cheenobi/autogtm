@@ -1,6 +1,6 @@
 // spec/engine/index.md, "Story: Rehearse the plan offline"
 module impl {
-  import { readFileSync } from "node:fs";
+  import { readFixture } from "./fixtures.vibe";
   import { Schema as S } from "effect";
   import type { openRehearsal } from "./browser.vibe";
   import { deliver } from "./delivery.vibe";
@@ -42,9 +42,7 @@ module impl {
     };
   }
 
-  export function createLaunchJourneys(metaUrl: string, browser: () => ReturnType<typeof openRehearsal>) {
-    const fixture = (name: string): unknown =>
-      JSON.parse(readFileSync(new URL("../../../examples/launch/" + name + ".json", metaUrl), "utf8"));
+  export function launchJourneys(browser: () => ReturnType<typeof openRehearsal>) {
     const purchases = new Map<string, Workspace>();
     function close() {
       for (const workspace of purchases.values()) workspace.close();
@@ -65,7 +63,7 @@ module impl {
       const goal = goalFor(id, kind);
       const workspace = new Workspace(":memory:");
       try {
-        const { product } = workspace.create(fixture(id === "field-notes" ? "product" : id));
+        const { product } = workspace.create(readFixture("launch/" + (id === "field-notes" ? "product" : id)));
         const { brief } = product;
         const audience = brief.audiences?.find(item => item.id === goal);
         requireThat(workspace.simulated && brief.id === id && (audience?.channels.includes("email") || id === "field-notes"), "Unknown campaign");
@@ -124,7 +122,4 @@ module impl {
   }
 }
 
-import type { openRehearsal } from "./browser.vibe";
-import { createLaunchJourneys } from impl;
-
-export const launchJourneys = (browser: () => ReturnType<typeof openRehearsal>) => createLaunchJourneys(import.meta.url, browser);
+export { launchJourneys } from impl;

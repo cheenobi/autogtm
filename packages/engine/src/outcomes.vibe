@@ -7,14 +7,12 @@ module impl {
   import { active } from "./authority.vibe";
   import { day } from "./contacts.vibe";
   import type { Workspace } from "./engine.vibe";
-  import { fingerprint, parse, requireThat } from "./ledger.vibe";
-  import { amount, id, resultInput, type Action, type Tables } from "./records.vibe";
+  import { fingerprint, parse, requireThat, sha256Hex as hash } from "./ledger.vibe";
+  import { amount, id, personAlias, resultInput, type Action, type Tables } from "./records.vibe";
   import { reportingMetrics } from "./measurements.vibe";
-  import { attribute, audience, responseThreads, type ResponseThread } from "./report.vibe";
+  import { attribute, audience, replyIndex, responseThreads, type ResponseThread } from "./report.vibe";
 
   const opt = S.optionalKey;
-  const hash = S.String.check(S.isPattern(/^[a-f0-9]{64}$/u));
-  const reviewer = id.check(S.isPattern(/^[a-z][a-z0-9-]{1,63}$/u));
   const period = S.Literals(["week", "month"]);
   const entry = S.Struct({
     source: S.Literals(["product", "billing", "crm", "hiring", "finance"]),
@@ -23,7 +21,7 @@ module impl {
   });
   const decode = S.decodeUnknownOption(S.Union([
     S.Struct({ period: opt(period) }),
-    S.Struct({ events: S.Array(entry).check(S.isBetweenLength(1, 100)), preview: opt(hash), reviewer: opt(reviewer) }),
+    S.Struct({ events: S.Array(entry).check(S.isBetweenLength(1, 100)), preview: opt(hash), reviewer: opt(personAlias) }),
   ]), { onExcessProperty: "error" });
   export const outcomeReview = S.Struct({ batch: hash, reviewerHash: hash, refs: S.Array(hash), at: amount });
   type Period = typeof period.Type;
@@ -114,13 +112,7 @@ module impl {
       groups.set(key, row);
       return row.sums;
     }
-    const threads = new Map<string, Reply[]>();
-    for (const reply of replies) {
-      const delivery = reply.review ? reply.actionId : reply.deliveryId ?? reply.actionId;
-      const thread = threads.get(delivery) ?? [];
-      thread.push(reply);
-      threads.set(delivery, thread);
-    }
+    const threads = replyIndex(replies);
     for (const row of actions.values()) {
       const { packet, verifiedAt } = row;
       if (!verifiedAt) continue;

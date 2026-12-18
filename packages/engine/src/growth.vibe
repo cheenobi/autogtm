@@ -8,13 +8,12 @@ module impl {
   import { coverageCounts } from "./coverage.vibe";
   import type { Workspace } from "./engine.vibe";
   import { inquiry } from "./inquiries.vibe";
-  import { fingerprint, requireThat } from "./ledger.vibe";
+  import { fingerprint, requireThat, sha256Hex as digest } from "./ledger.vibe";
   import { meetingReview } from "./meeting-review.vibe";
   import { pipeline } from "./pipeline.vibe";
   import { amount } from "./records.vibe";
   import { snapshot } from "./report.vibe";
 
-  const digest = S.String.check(S.isPattern(/^[a-f0-9]{64}$/u));
   const decode = S.decodeUnknownOption(S.Union([
     S.Struct({ op: S.Literal("report"), since: S.optionalKey(digest) }),
     S.Struct({ op: S.Literal("history"), offset: S.optionalKey(amount) }),

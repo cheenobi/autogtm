@@ -1,13 +1,13 @@
 // spec/engine/index.md, "Story: Rehearse the plan offline"
 module impl {
   import { randomUUID } from "node:crypto";
-  import { once } from "node:events";
-  import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
-  import { scenarios } from "../../../emulators/.shared/emulators/gtm/web/browser-surfaces.ts";
-  import type { Attachment } from "../../../emulators/.shared/emulators/gtm/web/lab-catalog.ts";
-  import { conversationLink, conversationPage, conversationReview } from "../../../emulators/.shared/emulators/gtm/web/lab-conversations.ts";
-  import { activeVersion, detailPath, reaction, selected } from "../../../emulators/.shared/emulators/gtm/web/lab-feed.ts";
-  import { booking, mailFolder } from "../../../emulators/.shared/emulators/gtm/web/lab-listings.ts";
+  import type { IncomingMessage, ServerResponse } from "node:http";
+  import { listenFixture } from "../../emulators/.shared/emulators/data/fixture-server.vibe";
+  import { scenarios } from "../../emulators/.shared/emulators/gtm/web/browser-surfaces.vibe";
+  import type { Attachment } from "../../emulators/.shared/emulators/gtm/web/lab-catalog.vibe";
+  import { conversationLink, conversationPage, conversationReview } from "../../emulators/.shared/emulators/gtm/web/lab-conversations.vibe";
+  import { activeVersion, detailPath, reaction, selected } from "../../emulators/.shared/emulators/gtm/web/lab-feed.vibe";
+  import { booking, mailFolder } from "../../emulators/.shared/emulators/gtm/web/lab-listings.vibe";
   import { labAccess, labCommit } from "../gen/engine.ts";
   import { feeds, goalFor, inboxFor, launchCopy, launchSites, ownBindings, referencePage, sites, type Article, type Operation, type Site } from "./lab-catalog.vibe";
   import { graceLink, gracePage } from "./lab-grace.vibe";
@@ -370,34 +370,27 @@ module impl {
       observers.add(listener);
       return () => observers.delete(listener);
     };
-    const server = createServer({ requestTimeout: 10000, headersTimeout: 5000 }, (req, res) => {
-      const respond: Respond = (shared, status = 200, script) => {
-        const html = ownBindings(shared);
-        const path = req.url;
-        if (observers.size && path && req.headers["sec-fetch-dest"] === "document") {
-          res.once("finish", () => {
-            for (const observe of observers) observe({ path, html, status });
-          });
-        }
-        send(res, html, status, script);
-      };
-      void serve(req, res, services, states, respond).catch(() => {
-        if (!res.headersSent) respond(noticePage("Refused", "Invalid or stale fixture request"), 400);
-      });
-    });
     try {
-      server.listen(port, "127.0.0.1");
-      await once(server, "listening");
-      const address = server.address();
-      check(address && typeof address !== "string");
+      const server = await listenFixture((req, res) => {
+        const respond: Respond = (shared, status = 200, script) => {
+          const html = ownBindings(shared);
+          const path = req.url;
+          if (observers.size && path && req.headers["sec-fetch-dest"] === "document") {
+            res.once("finish", () => {
+              for (const observe of observers) observe({ path, html, status });
+            });
+          }
+          send(res, html, status, script);
+        };
+        void serve(req, res, services, states, respond).catch(() => {
+          if (!res.headersSent) respond(noticePage("Refused", "Invalid or stale fixture request"), 400);
+        });
+      }, port);
       const close = async () => {
-        const done = once(server, "close");
-        server.close();
-        server.closeAllConnections();
-        await done;
+        await server.close();
         await services.close();
       };
-      return { origin: "http://127.0.0.1:" + address.port, close, observePages, endpoints: services.endpoints };
+      return { origin: server.origin, close, observePages, endpoints: services.endpoints };
     } catch (error) {
       await services.close();
       throw error;

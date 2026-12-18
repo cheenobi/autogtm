@@ -1,8 +1,6 @@
 // spec/engine/index.md, "Story: Qualify a deal"
 // spec/engine/index.md, "Story: Qualify companies and introductions"
 module t {
-  import { createRequire as __createRequire } from "node:module";
-  import { pathToFileURL as __pathToFileURL } from "node:url";
   import { spawnSync } from "node:child_process";
   import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
   import { fileURLToPath } from "node:url";
@@ -11,8 +9,9 @@ module t {
   import { Schema as S } from "effect";
   import { createEmulatorControlClient } from "vibestack/emulate";
   import { expect, onTestFinished, test } from "vitest";
+  import { vibelangRegister } from "./cli-paths.vibe";
   import { agenda } from "../src/agenda.vibe";
-  import { startBoardsEmulator } from "../src/boards-emulator.vibe";
+  import { startBoardsEmulator } from "../../emulators/.shared/emulators/gtm/api/boards-emulator.vibe";
   import { problemStudy } from "../src/problem-study.vibe";
   import { candidateInput, candidateReview } from "../src/candidate-review.vibe";
   import { day } from "../src/contacts.vibe";
@@ -23,7 +22,6 @@ module t {
   import { inspectOpportunity, motionExamples } from "../src/vertical.vibe";
 
   export function register(__metaUrl: string) {
-    const __vibeReg = __pathToFileURL(__createRequire(__metaUrl).resolve("vibelang/register")).href;
     type Motion = keyof typeof motionExamples;
     const date = (at: number) => new Date(at).toISOString().slice(0, 10);
     const proof = S.Struct({ url: S.String, observedOn: S.String, claim: S.String });
@@ -141,11 +139,11 @@ module t {
       const folder = mkdtempSync(join(tmpdir(), "opportunity-preview-"));
       onTestFinished(() => rmSync(folder, { recursive: true, force: true }));
       const file = join(folder, "studio.sqlite");
-      const example = fileURLToPath(new URL("../../../examples/motions/opportunity-preview.json", __metaUrl));
+      const example = fileURLToPath(new URL("../fixtures/motions/opportunity-preview.json", __metaUrl));
       const raw = readFileSync(example, "utf8");
       const data: unknown = JSON.parse(raw);
       const main = fileURLToPath(new URL("../src/main.vibe", __metaUrl));
-      const cli = (...args: string[]) => spawnSync(process.execPath, ["--import", __vibeReg, main, "--db", file, "opportunity-preview", brief.id, ...args],
+      const cli = (...args: string[]) => spawnSync(process.execPath, ["--import", vibelangRegister, main, "--db", file, "opportunity-preview", brief.id, ...args],
         { encoding: "utf8", input: raw });
       expect(cli("@" + example, "--live").stderr).toContain("existing workspace");
       expect(existsSync(file)).toBe(false);
@@ -343,7 +341,7 @@ module t {
       onTestFinished(() => rmSync(folder, { recursive: true, force: true }));
       const db = join(folder, "studio.sqlite"), file = join(folder, "private.json");
       const cli = fileURLToPath(new URL("../src/main.vibe", __metaUrl));
-      const command = (...args: string[]) => spawnSync(process.execPath, ["--import", __vibeReg, cli, "--db", db,
+      const command = (...args: string[]) => spawnSync(process.execPath, ["--import", vibelangRegister, cli, "--db", db,
         "candidate-review", brief.id, ...args], { encoding: "utf8", env: { NODE_COMPILE_CACHE: join(folder, "modules") } });
       const context = await boardFixtures(setup("recruit", db));
       const { workspace, run, add, attest, observe, listing, product } = context;
@@ -403,7 +401,7 @@ module t {
     test("records two candidates by private CLI without moving a shared employer search", { timeout: 90_000 }, async () => {
       const { workspace, run, tables, approveCandidate, command, file, request, save, scope, at } = await searchMandate("campaign");
       const sample = S.decodeUnknownSync(S.JsonObject)(JSON.parse(readFileSync(
-        new URL("../../../examples/motions/candidate-review.json", __metaUrl), "utf8")));
+        new URL("../fixtures/motions/candidate-review.json", __metaUrl), "utf8")));
       const consent = { ...sample, opportunityId: scope.opportunityId, occurredAt: at, expiresAt: at + 400 };
       const guest = { ...scope, contactId: "guest" }, other = { ...scope, contactId: "other" };
       const mandate = tables.opportunities.get(scope.opportunityId);

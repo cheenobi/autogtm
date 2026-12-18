@@ -19,9 +19,9 @@ module t {
     const file = (path: string) => readFileSync(new URL("../../../" + path, moduleUrl), "utf8");
     const product = S.fromJsonString(S.Struct({ brief }));
     const guide = S.fromJsonString(S.Struct({ exampleStoryboard: S.String }));
-    const field = S.decodeUnknownSync(product)(file("examples/launch/product.json")).brief;
-    const { exampleStoryboard } = S.decodeUnknownSync(guide)(file("resources/video-brief.json"));
-    const example = parse(S.fromJsonString(S.JsonObject), file("examples/video/brief.json"));
+    const field = S.decodeUnknownSync(product)(file("packages/engine/fixtures/launch/product.json")).brief;
+    const { exampleStoryboard } = S.decodeUnknownSync(guide)(file("packages/engine/data/media/video-brief.json"));
+    const example = parse(S.fromJsonString(S.JsonObject), file("packages/engine/fixtures/video/brief.json"));
     const json = S.fromJsonString(S.Json);
     const previewField = S.Struct({ preview: S.String });
     const reviewer = "studio-editor";

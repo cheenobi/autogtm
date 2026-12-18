@@ -22,13 +22,13 @@ module t {
   import { draftPageReel } from "../src/page-reel-input.vibe";
   import { pageReelStorage, requirePageReelReceipt } from "../src/page-reel-store.vibe";
   import { attestPageReel, pageReelEvidence, pageReelPublication, publishPageReel, type PageReelTransport } from "../src/page-reels.vibe";
-  import { startPageReelsEmulator, type PageReelsScenario } from "../src/page-reels-emulator.vibe";
+  import { startPageReelsEmulator, type PageReelsScenario } from "../../emulators/.shared/emulators/gtm/api/page-reels-emulator.vibe";
   import { draft } from "../src/records.vibe";
   import { socialExamples } from "../src/social-input.vibe";
 
   export function run(moduleUrl: string) {
     const product = "notes";
-    const source:unknown = JSON.parse(readFileSync(new URL("../../../examples/video/page-reel.json",moduleUrl),"utf8"));
+    const source:unknown = JSON.parse(readFileSync(new URL("../fixtures/video/page-reel.json",moduleUrl),"utf8"));
     const post = S.decodeUnknownSync(draft,{onExcessProperty:"error"})(source);
     const key = post.id;
     const bytes = Buffer.from(socialExamples.tiktok.videoBase64,"base64");

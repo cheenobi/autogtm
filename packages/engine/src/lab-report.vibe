@@ -1,9 +1,8 @@
 // spec/engine/index.md, "Story: Rehearse the plan offline"
 // spec/engine/index.md, "An evidence view narrows what it shows and keeps each response once"
 module impl {
-  import { createHash } from "node:crypto";
-  import { badge, bar, bind, brand, channelName, count, counter, day, embedded, escape, hint, icon, label, missing, money, plural, tip, nav, pill, prototype, split, type Icon } from "./html-kit.vibe";
-  import { actions, inlineModel, measures, outputs } from "./lab-catalog.vibe";
+  import { badge, bar, brand, channelName, contentHash, count, counter, day, embedded, escape, hint, icon, label, missing, money, plural, tip, nav, pill, prototype, split, type Icon } from "./html-kit.vibe";
+  import { actions, inlineModel, labBinding as binding, measures, outputs } from "./lab-catalog.vibe";
   import { coverage, traces } from "./lab-coverage.vibe";
   import { requireThat } from "./ledger.vibe";
 
@@ -13,8 +12,7 @@ module impl {
   const script = template.match(/<script>([\s\S]*?)<\/script>/)?.[1];
   requireThat(script, "Missing coverage filter");
   requireThat(inlineModel(source) === source, "prototype/coverage.html has a stale model. Run pnpm prototypes");
-  export const reportScript = "sha256-" + createHash("sha256").update(script).digest("base64");
-  const binding = (action: string) => bind("Rehearse the plan offline", action);
+  export const reportScript = contentHash(script);
   const pills = (items: readonly string[], tone = "") => `<div class="row">${items.map(item => pill(item, tone)).join("")}</div>`;
   const tag = (tone: string) => "n on" + (tone ? " " + tone : "");
   const figure = (symbol: Icon, value: string, noun: string, tone = "", detail = "") =>

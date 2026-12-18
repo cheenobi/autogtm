@@ -6,7 +6,7 @@ module impl {
 
   const catalog = S.Struct({ plays: S.Record(motionId, S.NonEmptyArray(play)) });
   export function makePlaysFor(baseUrl: string) {
-    const path = new URL("../../../resources/research/expansion.json", baseUrl);
+    const path = new URL("../data/research/expansion.json", baseUrl);
     const { plays } = S.decodeUnknownSync(catalog)(JSON.parse(readFileSync(path, "utf8")));
     const byMotion = new Map(Object.entries(plays));
 

@@ -5,7 +5,7 @@ module impl {
   import { parseArgs } from "node:util";
   import { Schema as S } from "effect";
   import { discoverJobs } from "./boards.vibe";
-  import { startBoardsEmulator } from "./boards-emulator.vibe";
+  import { startBoardsEmulator } from "../../emulators/.shared/emulators/gtm/api/boards-emulator.vibe";
   import { openRehearsal, renderCreative, websiteTwins } from "./browser.vibe";
   import { registerAsset } from "./assets.vibe";
   import { versions } from "./cutdown.vibe";
@@ -73,7 +73,7 @@ module impl {
     "  Safety    stop  forget  lockdown  unlock  pause  resume  limits  lease  account  challenge",
     "            resolve  advance  audit  status",
     "",
-    "Inputs: examples/   Settings and recovery: README.md",
+    "Inputs: packages/engine/fixtures/   Settings and recovery: README.md",
   ].join("\n");
 
   function json(input?: string): unknown {
@@ -88,6 +88,8 @@ module impl {
     requireThat(file && (!ext || file.endsWith(ext)), "Specify --out with a new " + (ext ?? "") + " path");
     return resolve(file);
   }
+
+  const dbPath = (db: string | undefined, live?: boolean) => db ?? (live ? ".autogtm/live.sqlite" : ".autogtm/simulation.sqlite");
 
   function save(file: string, data: string | Buffer) {
     writeFileSync(file, data, { mode:0o600, flag:"wx" });
@@ -126,7 +128,7 @@ module impl {
   // spec/engine/index.md, "Story: Publish social posts"
   // spec/engine/index.md, "Prepare a private cut plan from approved video versions"
   async function setupCuts(product:string|undefined, input:string|undefined, db:string|undefined, out:string|undefined, live:boolean) {
-    const path = db ?? (live ? ".autogtm/live.sqlite" : ".autogtm/simulation.sqlite");
+    const path = dbPath(db, live);
     requireThat(existsSync(path) && input && input.startsWith("@") && input.length > 1 && out && out.endsWith(".json"),
       "Use cut-setup PRODUCT @review.json --out new-plan.json with an existing workspace");
     const { privateJson } = await import("./private-input.vibe");
@@ -147,7 +149,7 @@ module impl {
   // spec/engine/index.md, "Audit the origin of each video measurement"
   async function compareCuts(command:"video-compare"|"video-evidence", first:string|undefined, second:string|undefined,
     db:string|undefined, out:string|undefined, live:boolean) {
-    const path = db ?? (live ? ".autogtm/live.sqlite" : ".autogtm/simulation.sqlite");
+    const path = dbPath(db, live);
     requireThat(existsSync(path) && out === undefined && second !== undefined && second.startsWith("@") && second.length > 1,
       "Use " + command + " PRODUCT @private.json with an existing workspace and no --out");
     const productId = parse(id,first);
@@ -165,7 +167,7 @@ module impl {
   // spec/engine/index.md, "Story: Measure acquisition"
   async function inspectAcquisition(command: "campaign-links" | "landing-review" | "placement-review" | "assisted-sales" | "funnel",
     first: string | undefined, second: string | undefined, db: string | undefined, out: string | undefined, live: boolean) {
-    const path = db ?? (live ? ".autogtm/live.sqlite" : ".autogtm/simulation.sqlite");
+    const path = dbPath(db, live);
     requireThat(existsSync(path) && out === undefined && second !== undefined && second.startsWith("@") && second.length > 1,
       "Use " + command + " PRODUCT @private.json on an existing ledger without --out");
     const productId = parse(id, first);
@@ -235,7 +237,7 @@ module impl {
       case "launch-run": {
         requireThat(first && out === undefined && db !== ":memory:", "Use launch-run @offer.json [@start.json] or launch-run PRODUCT [@step.json] without --out");
         const { launchRun } = await import("./launch-run.vibe");
-        return launchRun(db ?? (live ? ".autogtm/live.sqlite" : ".autogtm/simulation.sqlite"), !live, first, second);
+        return launchRun(dbPath(db, live), !live, first, second);
       }
       case "launch-kit": {
         requireThat(!live && db === undefined && out === undefined && positionals.length === 2,
@@ -302,7 +304,7 @@ module impl {
       // spec/engine/index.md, "Story: Research markets"
       // spec/engine/index.md, "Review current procurement records for a sales opportunity"
       case "tender-review": {
-        const path = db ?? (live ? ".autogtm/live.sqlite" : ".autogtm/simulation.sqlite");
+        const path = dbPath(db, live);
         requireThat(existsSync(path) && out === undefined && second?.startsWith("@") && second.length > 1,
           "Use tender-review PRODUCT @filter.json on an existing ledger without --out");
         const { tenderReview } = await import("./tender-review.vibe");
@@ -312,7 +314,7 @@ module impl {
       case "problem-study": return studyCommand(first,second,db,out,!!live);
       // spec/engine/index.md, "Review first-party inquiries without granting permission"
       case "inquiry": {
-        const path = db ?? (live ? ".autogtm/live.sqlite" : ".autogtm/simulation.sqlite");
+        const path = dbPath(db, live);
         requireThat(existsSync(path) && out === undefined && (second === undefined || second.startsWith("@") && second.length > 1),
           "Use inquiry PRODUCT with an existing workspace, an optional @private.json and no --out");
         const productId = parse(id, first);
@@ -326,29 +328,25 @@ module impl {
       // spec/engine/index.md, "Inspect fund evidence before describing a mandate"
       case "investor-scout":
       case "investor-evidence": {
-        const path = db ?? (live ? ".autogtm/live.sqlite" : ".autogtm/simulation.sqlite");
+        const path = dbPath(db, live);
         requireThat(existsSync(path) && out === undefined && second?.startsWith("@") && second.length > 1,
           "Use " + command + " PRODUCT @private.json with an existing workspace and no --out");
-        const { inquiryInput: privateReview } = await import("./inquiries.vibe");
+        const { privateJson } = await import("./private-input.vibe");
         const { investorScout, investorEvidence } = await import("./investor-scout.vibe");
-        let value: unknown;
-        try { value = privateReview(second.slice(1)); }
-        catch { throw new Error("Use an owner-only UTF-8 fund search file of at most 16 KiB"); }
+        const value = privateJson(second.slice(1), 16384, "Use an owner-only UTF-8 fund search file of at most 16 KiB");
         const workspace = new Workspace(path, !live);
         try { return (command === "investor-scout" ? investorScout : investorEvidence)(workspace, parse(id, first), value); }
         finally { workspace.close(); }
       }
       // spec/engine/index.md, "Review distinct editorial coverage and republication"
       case "coverage": {
-        const path = db ?? (live ? ".autogtm/live.sqlite" : ".autogtm/simulation.sqlite");
+        const path = dbPath(db, live);
         requireThat(existsSync(path) && out === undefined && (second === undefined || second.startsWith("@") && second.length > 1),
           "Use coverage PRODUCT with an existing workspace, optional @review.json and no --out");
         const productId = parse(id, first);
-        const { inquiryInput: privateReview } = await import("./inquiries.vibe");
+        const { privateJson } = await import("./private-input.vibe");
         const { coverage } = await import("./coverage.vibe");
-        let value: unknown;
-        try { value = second === undefined ? undefined : privateReview(second.slice(1)); }
-        catch { throw new Error("Use an owner-only UTF-8 coverage file of at most 16 KiB"); }
+        const value = second === undefined ? undefined : privateJson(second.slice(1), 16384, "Use an owner-only UTF-8 coverage file of at most 16 KiB");
         const workspace = new Workspace(path, !live);
         try { return coverage(workspace, productId, value); }
         finally { workspace.close(); }
@@ -365,7 +363,7 @@ module impl {
       // spec/engine/index.md, "Story: Measure acquisition"
       // spec/engine/index.md, "Plan independent metric and comment checks for published posts"
       case "social-plan": {
-        const path = db ?? (live ? ".autogtm/live.sqlite" : ".autogtm/simulation.sqlite");
+        const path = dbPath(db, live);
         requireThat(existsSync(path) && out === undefined && (second === undefined || (second.startsWith("@") && second.length > 1)),
           "Use social-plan PRODUCT with an optional @private.json on an existing ledger without --out");
         const productId = parse(id,first);
@@ -392,7 +390,7 @@ module impl {
       // spec/engine/index.md, "Story: Measure acquisition"
       // spec/engine/index.md, "Compare growth checkpoints within one product brief"
       case "growth": {
-        const path = db ?? (live ? ".autogtm/live.sqlite" : ".autogtm/simulation.sqlite");
+        const path = dbPath(db, live);
         requireThat(existsSync(path), "Use growth with an existing workspace");
         const { growth } = await import("./growth.vibe");
         const workspace = new Workspace(path, !live);
@@ -413,7 +411,7 @@ module impl {
       case "policy": return evaluatePolicy(json(first));
       // spec/engine/index.md, "Honor prior opt-outs before importing contacts"
       case "suppression-import": {
-        const path = db ?? (live ? ".autogtm/live.sqlite" : ".autogtm/simulation.sqlite");
+        const path = dbPath(db, live);
         requireThat(existsSync(path) && out === undefined && second?.startsWith("@") && second.length > 1,
           "Use suppression-import PRODUCT @private.json in an existing workspace without --out");
         const productId = parse(id,first);
@@ -425,7 +423,7 @@ module impl {
       // spec/engine/index.md, "Story: Measure acquisition"
       // spec/engine/index.md, "Compare replies after seven full days"
       case "reply-window": {
-        const file = db ?? (live ? ".autogtm/live.sqlite" : ".autogtm/simulation.sqlite");
+        const file = dbPath(db, live);
         requireThat(existsSync(file) && second === undefined && out === undefined,
           "Use reply-window PRODUCT on an existing workspace without input or --out");
         const { replyWindow } = await import("./reply-window.vibe");
@@ -434,7 +432,7 @@ module impl {
       // spec/engine/index.md, "Story: Qualify a deal"
       // spec/engine/index.md, "Plan private record references before discovery"
       case "record-plan": {
-        const file = db ?? (live ? ".autogtm/live.sqlite" : ".autogtm/simulation.sqlite");
+        const file = dbPath(db, live);
         requireThat(existsSync(file) && second === undefined && out === undefined,
           "Use record-plan PRODUCT with an existing workspace, no input and no --out");
         const { recordPlan } = await import("./record-plan.vibe");
@@ -465,7 +463,7 @@ module impl {
       // spec/engine/index.md, "Story: Publish social posts"
       // spec/engine/index.md, "Draft channel-specific video cuts together"
       case "cut-plan": {
-        const path = db ?? (live ? ".autogtm/live.sqlite" : ".autogtm/simulation.sqlite");
+        const path = dbPath(db, live);
         requireThat(existsSync(path) && out === undefined && second?.startsWith("@") && second.length > 1,
           "Use cut-plan PRODUCT @private.json with an existing workspace and no --out");
         const productId = parse(id, first);
@@ -527,9 +525,19 @@ module impl {
     const overview = output(out, ".html");
     const dashboards = data.rows.map(row => join(dirname(overview), row.product + ".html"));
     requireThat(dashboards.every(path => path !== overview && !existsSync(path)), "Use a folder without these product dashboards");
-    const saved = save(overview, renderPortfolio(data));
-    data.rows.forEach((row, index) => dashboard(w, row.product, dashboards[index], encodeURIComponent(basename(overview))));
-    return { ...data, ...saved, dashboards };
+    const written: string[] = [];
+    try {
+      const saved = save(overview, renderPortfolio(data));
+      written.push(overview);
+      for (let index = 0; index < data.rows.length; index++) {
+        dashboard(w, data.rows[index].product, dashboards[index], encodeURIComponent(basename(overview)));
+        written.push(dashboards[index]);
+      }
+      return { ...data, ...saved, dashboards };
+    } catch (error) {
+      for (const file of written) rmSync(file, { force: true });
+      throw error;
+    }
   }
 
   function checkPrivateInput(file: string, command: string, second?: string, out?: string) {
@@ -595,7 +603,7 @@ module impl {
 
   // spec/engine/index.md, "Test a problem hypothesis with independent teams"
   async function studyCommand(first:string|undefined, second:string|undefined, db:string|undefined, out:string|undefined, live:boolean) {
-    const path = db ?? (live ? ".autogtm/live.sqlite" : ".autogtm/simulation.sqlite");
+    const path = dbPath(db, live);
     requireThat(existsSync(path) && out === undefined && second && second.startsWith("@") && second.length > 1,
       "Use problem-study PRODUCT @private.json with an existing workspace and no --out");
     const { privateJson } = await import("./private-input.vibe");
@@ -605,7 +613,7 @@ module impl {
 
   async function employerCommand(command: "market-gaps" | "employer-evidence" | "shortlist-match" | "shortlist-contacts" | "buyer-queue", first: string | undefined,
     second: string | undefined, db: string | undefined, out: string | undefined, live: boolean) {
-    const path = db ?? (live ? ".autogtm/live.sqlite" : ".autogtm/simulation.sqlite");
+    const path = dbPath(db, live);
     const stdin = (command === "employer-evidence" || command === "market-gaps") && second === "-";
     requireThat(existsSync(path) && out === undefined && second && (stdin || (second.startsWith("@") && second.length > 1)),
       "Use " + command + " PRODUCT @private.json with an existing workspace and no --out");
@@ -644,7 +652,7 @@ module impl {
 
   async function workspaceCommand(command: string, first: string | undefined, second: string | undefined,
     db: string | undefined, out: string | undefined, live: boolean) {
-    const file = db ?? (live ? ".autogtm/live.sqlite" : ".autogtm/simulation.sqlite");
+    const file = dbPath(db, live);
     checkPrivateInput(file, command, second, out);
     if (command === "candidate-review") return candidateCommand(file, !live, parse(id, first), second, out);
     if (command === "opportunity-preview") return previewOpportunity(file, !live, parse(id, first), json(second));

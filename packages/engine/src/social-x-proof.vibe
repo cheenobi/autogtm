@@ -2,13 +2,13 @@
 module impl {
   import { createHash } from "node:crypto";
   import { Schema as S } from "effect";
+  import { sha256Hex as hash } from "./ledger.vibe";
   import { numberId, sameId, single, type SocialClient } from "./social-network.vibe";
   import type { SocialMetrics } from "./social-types.vibe";
 
-  import { xId } from "../../../emulators/.shared/emulators/gtm/api/social-ids.ts";
+  import { xId } from "../../emulators/.shared/emulators/gtm/api/social-ids.vibe";
   export { xId };
   export const xKey = S.String.check(S.isPattern(/^13_[1-9]\d{0,18}$/));
-  const hash = S.String.check(S.isPattern(/^[a-f0-9]{64}$/));
   const time = S.Int.check(S.isBetween({minimum:1, maximum:Number.MAX_SAFE_INTEGER}));
   export const xReview = S.Struct({
     text: S.NonEmptyString.check(S.isTrimmed(), S.isMaxLength(280)), assetHash: hash, submittedAt: time,

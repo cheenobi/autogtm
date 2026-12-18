@@ -8,27 +8,34 @@ module impl {
   import { Schema as S } from "effect";
   import { requireThat } from "./ledger.vibe";
 
+  const chart = ["core", "table", "bar"] as const;
+  const overview = ["core", "table", "stat", "bar"] as const;
+  const product = [...overview, "productPage"] as const;
   export const prototypes = {
-    growth: ["core", "table", "bar"],
-    campaign: ["core", "table", "bar"],
-    portfolio: ["core", "table", "stat", "bar"],
-    coverage: ["core", "table", "stat", "bar", "fields", "disclosure"],
+    growth: chart,
+    campaign: chart,
+    index: overview,
+    coverage: [...overview, "fields", "disclosure"],
     handoff: ["core", "buttons", "fields"],
-    inspection: ["core", "table", "stat", "bar", "buttons", "fields", "disclosure"],
+    inspection: [...overview, "buttons", "fields", "disclosure"],
     pages: ["core", "fields"],
     lab: ["core", "table", "buttons", "fields"],
-    index: ["core"],
     unsubscribe: ["core", "buttons"],
-    research: ["core", "table", "stat", "bar", "productPage"],
-    buyers: ["core", "table", "stat", "bar", "productPage"],
-    drafts: ["core", "table", "stat", "bar", "productPage"],
-    roles: ["core", "table", "stat", "bar", "productPage"],
+    research: product,
+    buyers: product,
+    drafts: product,
+    roles: product,
   } as const;
 
   type Prototype = keyof typeof prototypes;
 
-  export const styleHash = (css: string) => "'sha256-" + createHash("sha256").update(css).digest("base64") + "'";
-  export const scriptHash = styleHash;
+  export const contentHash = (text: string) => "sha256-" + createHash("sha256").update(text).digest("base64");
+  export function inlinePolicy(html: string) {
+    const styles = [...html.matchAll(/<style>([\s\S]*?)<\/style>/gu)].map(match => match[1]);
+    const scripts = [...html.matchAll(/<script>([\s\S]*?)<\/script>/gu)].map(match => match[1]);
+    const hashes = (blocks: string[]) => blocks.map(block => "'" + contentHash(block) + "'").join(" ");
+    return { styles, policy: hashes(styles), scripts: hashes(scripts) };
+  }
 
   export function init(metaUrl: string) {
     const tokens = readFileSync(new URL("../../design-system/generated/tokens.css", metaUrl), "utf8");
@@ -216,10 +223,8 @@ td:first-child:has(b:only-child) { white-space: nowrap }
 
     function prototype(name: Prototype) {
       const html = readFileSync(new URL("../../../prototype/" + name + ".html", metaUrl), "utf8");
-      const styles = [...html.matchAll(/<style>([\s\S]*?)<\/style>/gu)].map(match => match[1]);
+      const { styles, policy, scripts } = inlinePolicy(html);
       requireThat(styles[0] === sharedStyle(name), "prototype/" + name + ".html has a stale shared style. Run pnpm prototypes");
-      const policy = styles.map(styleHash).join(" ");
-      const scripts = [...html.matchAll(/<script>([\s\S]*?)<\/script>/gu)].map(match => scriptHash(match[1])).join(" ");
       requireThat(!/style-src 'sha256-/u.test(html) || html.includes("style-src " + policy + ";"), "prototype/" + name + ".html has a stale style policy. Run pnpm prototypes");
       requireThat(!/script-src 'sha256-/u.test(html) || html.includes("script-src " + scripts + ";"), "prototype/" + name + ".html has a stale script policy. Run pnpm prototypes");
       return { html, styles: styles.map(css => "<style>" + css + "</style>").join("\n"), policy, scripts };
@@ -570,9 +575,9 @@ ${lead}${body}
 }
 
 export {
-  asOfMark, badge, bar, bind, brand, channelName, concepts, count, counter, day, dot, duration, embed, embedded, escape, finance, finances, frame, held, hint,
-  icon, jump, label, missing, mode, money, nav, nonzero, panel, paths, percent, pill, plural, prototypes, reportedMoney, ring, scriptHash, spend, split,
-  stamp, stat, state, styleHash, masthead, tip, toTop, when, withheld, type Concept, type Finance, type Frame, type Icon, type Tab,
+  asOfMark, badge, bar, bind, brand, channelName, contentHash, count, counter, day, dot, duration, embed, embedded, escape, finance, frame, held, hint,
+  icon, inlinePolicy, jump, label, masthead, missing, mode, money, nav, nonzero, panel, paths, percent, pill, plural, prototypes, ring, spend, split,
+  stamp, stat, state, tip, toTop, when, withheld, type Finance, type Frame, type Icon,
 } from impl;
 import { init } from impl;
 

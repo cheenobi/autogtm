@@ -4,9 +4,10 @@ import { paidEvidenceStore } from "./paid-guard.vibe";
 import { Schema as S } from "effect";
 import { browserAdEstimate, socialReceiptTrusted } from "../gen/engine.ts";
 import { actionDigest } from "./browser-surfaces.vibe";
-import { decode, fingerprint, type Ledger } from "./ledger.vibe";
+import { decode, fingerprint, sha256Hex as digest, type Ledger } from "./ledger.vibe";
 
 export const id = S.String.check(S.isPattern(/^[a-zA-Z0-9][a-zA-Z0-9._-]{0,99}$/));
+export const personAlias = id.check(S.isPattern(/^[a-z][a-z0-9-]{1,63}$/u));
 export const text = S.NonEmptyString.check(S.isTrimmed(), S.isMaxLength(20000));
 export const label = text.check(S.isMaxLength(320), S.isPattern(/^[^\p{Cc}]+$/u));
 export const amount = S.Int.check(S.isGreaterThanOrEqualTo(0), S.isLessThanOrEqualTo(9000000000000));
@@ -105,7 +106,6 @@ const packet = S.Struct({ ...draft.fields, unsubscribe:opt(label), fitHash:opt(i
 const dispatch = struct({ phase: S.Literals(["Draft", "Approved", "Reserved", "Uncertain", "Confirmed", "Cancelled"]), attempts: amount });
 const metrics = struct({ spentCents: amount, impressions: amount, clicks: amount });
 export const performance = S.Struct({ actionId:id, observed:amount, evidence:text, ...metrics.fields });
-const digest = S.String.check(S.isPattern(/^[a-f0-9]{64}$/u));
 export const adStatement = S.Struct({
   actionId: id.check(S.isPattern(/^distribution-[a-f0-9]{64}$/u)), fingerprint: digest, receipt: digest,
   channel: S.Literals(["meta-ads", "x-ads", "linkedin-ads", "google-ads", "tiktok-ads"]),
@@ -143,10 +143,9 @@ export const replyInput = S.Struct({
 // spec/engine/index.md, "Story: Attribute replies and honor opt-outs"
 export const inboxCredit = "owner reply credited";
 export const inboxWithdrawal = "owner reply disputed";
-const inboxHash = S.String.check(S.isPattern(/^[a-f0-9]{64}$/u));
 export const ownerMessage = S.Struct({
-  id, scope:inboxHash, root:inboxHash, thread:inboxHash, binding:inboxHash, digest:inboxHash, proof:inboxHash, reviewerHash:inboxHash,
-  receivedAt:amount, parent:opt(id), matched:S.Boolean, disputed:opt(S.Boolean), uncredited:opt(S.Boolean), content:opt(inboxHash),
+  id, scope:digest, root:digest, thread:digest, binding:digest, digest:digest, proof:digest, reviewerHash:digest,
+  receivedAt:amount, parent:opt(id), matched:S.Boolean, disputed:opt(S.Boolean), uncredited:opt(S.Boolean), content:opt(digest),
 });
 const reply = S.Struct({ id, actionId: id, deliveryId:opt(id),
   origin:opt(S.Literals(["manual","gmail","owner-export"])), simulated:opt(flag), receivedAt:opt(amount), minorOptOut:opt(flag),
@@ -172,7 +171,7 @@ export const resultInput = S.Struct({
   id, actionId: id, event: S.Literals(events),
   valueCents: opt(amount), evidence: text, originalId: opt(id),
 });
-const result = S.Struct({ ...resultInput.fields, at: amount, subject: opt(S.String.check(S.isPattern(/^[a-f0-9]{64}$/u))) });
+const result = S.Struct({ ...resultInput.fields, at: amount, subject: opt(digest) });
 
 const asset = struct({ id, digest: id, format: label, description: text, created: amount });
 export const videoMetrics = S.Struct({
@@ -296,7 +295,8 @@ export function collections(store: Ledger, scope: string) {
     assetOwners: store.collection("workspace", "asset-owner", S.Struct({ productId: id, assetId: id })),
     creative: store.collection(scope, "creative", S.Struct({ id, productId: id, digest: id,
       stage: S.Literals(["VideoTrend","VideoScript","VideoVoiceRender","VideoQa","VideoPublished","VideoMeasured","VideoKilled"]),
-      safetyLintPass: flag, qaApproved: flag, qaApprovedAt: opt(amount), lintEvidence: opt(text), qaEvidence: opt(text), evidence: opt(text), updated: amount })),
+      safetyLintPass: flag, qaApproved: flag, qaApprovedAt: opt(amount), showsPerson: opt(flag), release: opt(id),
+      lintEvidence: opt(text), qaEvidence: opt(text), evidence: opt(text), updated: amount })),
     suppressed: store.collection("workspace", "suppression", block),
     accounts: store.collection(scope, "account", account),
     publishers: () => store.collection("workspace", "product", product).list().flatMap(({ brief }) =>

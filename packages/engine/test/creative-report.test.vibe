@@ -2,14 +2,14 @@
 // spec/engine/index.md, "Story: Measure acquisition"
 module t {
   import { execFile } from "node:child_process";
-  import { createRequire } from "node:module";
-  import { fileURLToPath, pathToFileURL } from "node:url";
+  import { fileURLToPath } from "node:url";
   import { promisify } from "node:util";
   import { videoCompare } from "../src/video-compare.vibe";
   import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
   import { tmpdir } from "node:os";
   import { join } from "node:path";
   import { expect, onTestFinished, test } from "vitest";
+  import { vibelangRegister } from "./cli-paths.vibe";
   import { registerAsset } from "../src/assets.vibe";
   import { creativeReport } from "../src/creative-report.vibe";
   import { reserve } from "../src/dispatch.vibe";
@@ -149,9 +149,8 @@ module t {
       const plan = { campaign, baseline:"first", variants:["second"], metric:"completion", minBase:100, minAgeHours:1 };
       const compare = (overrides:object = {}) => videoCompare(tables,workspace.now(),product,{...plan,...overrides});
       const cli = fileURLToPath(new URL("../src/main.vibe",url));
-      const loader = pathToFileURL(createRequire(url).resolve("vibelang/register")).href;
       const request = (input:string,...flags:string[]) => promisify(execFile)(process.execPath,
-        ["--import",loader,cli,"--db",db,"video-compare",product,input,...flags],{env:{ NODE_COMPILE_CACHE:db+".cache" }});
+        ["--import",vibelangRegister,cli,"--db",db,"video-compare",product,input,...flags],{env:{ NODE_COMPILE_CACHE:db+".cache" }});
       for (const change of [{variants:[]},{variants:["first"]},{minBase:0},{minAgeHours:-1},{metric:"sales"},{extra:1},
         {variants:Array.from({length:12},(_,i) => "alt-"+i)}]) expect(() => compare(change)).toThrow();
       review("sunrise");

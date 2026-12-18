@@ -7,14 +7,14 @@ module t {
   import { execFile } from "node:child_process";
   import { createHash } from "node:crypto";
   import { existsSync } from "node:fs";
-  import { createRequire } from "node:module";
-  import { fileURLToPath, pathToFileURL } from "node:url";
+  import { fileURLToPath } from "node:url";
   import { promisify } from "node:util";
   import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
   import { tmpdir } from "node:os";
   import { join } from "node:path";
   import { Schema as S } from "effect";
   import { expect, onTestFinished, test } from "vitest";
+  import { vibelangRegister } from "./cli-paths.vibe";
   import { adResults } from "../src/ad-results.vibe";
   import { allocation } from "../src/allocation.vibe";
   import { analyticsCommand } from "../src/analytics.vibe";
@@ -37,7 +37,7 @@ module t {
   import { socialExamples } from "../src/social-input.vibe";
 
   export function run(baseUrl: string) {
-    const file = (name: string): unknown => JSON.parse(readFileSync(new URL("../../../examples/launch/" + name + ".json", baseUrl), "utf8"));
+    const file = (name: string): unknown => JSON.parse(readFileSync(new URL("../fixtures/launch/" + name + ".json", baseUrl), "utf8"));
     const product = parse(S.Struct({ brief, limits }), file("product"));
     const demo = parse(S.Struct({ rows: S.Array(S.JsonObject) }), file("ad-results")).rows[0];
     const scenario = S.decodeUnknownSync(S.Struct({
@@ -233,9 +233,8 @@ module t {
         }
       }
       const cli = fileURLToPath(new URL("../src/main.vibe", baseUrl));
-      const loader = pathToFileURL(createRequire(baseUrl).resolve("vibelang/register")).href;
       const command = (...args: string[]) => promisify(execFile)(process.execPath,
-        ["--import", loader, cli, "--db", db, "assisted-sales", productId, ...args]);
+        ["--import", vibelangRegister, cli, "--db", db, "assisted-sales", productId, ...args]);
       writeFileSync(file, JSON.stringify(selected), { mode: 0o600 });
       writeFileSync(file + ".shared", JSON.stringify(selected), { mode: 0o644 });
       writeFileSync(file + ".wrong", JSON.stringify({ ...selected, simulated: false }), { mode: 0o600 });
@@ -627,8 +626,7 @@ module t {
       onTestFinished(() => rmSync(folder, { recursive: true, force: true }));
       const db = join(folder, "workspace.sqlite");
       const cli = fileURLToPath(new URL("../src/main.vibe", baseUrl));
-      const loader = pathToFileURL(createRequire(baseUrl).resolve("vibelang/register")).href;
-      const command = (...args: string[]) => promisify(execFile)(process.execPath, ["--import", loader, cli, "--db", db, "rights-audit", ...args]);
+      const command = (...args: string[]) => promisify(execFile)(process.execPath, ["--import", vibelangRegister, cli, "--db", db, "rights-audit", ...args]);
       await expect(command("missing")).rejects.toMatchObject({ code: 1 });
       expect(existsSync(db)).toBe(false);
       const { w, productId, launch, run, tables, advance, at, query, preview, submit } = setup("tiktok-ads", db);

@@ -1,11 +1,7 @@
 // spec/engine/index.md, "Story: Measure acquisition"
 // spec/engine/index.md, "Review field evidence without releasing funds"
 module t {
-  import { existsSync as __existsSync } from "node:fs";
-  import { join as __join } from "node:path";
-  import { pathToFileURL as __pathToFileURL } from "node:url";
   import { execFile } from "node:child_process";
-  import { createRequire } from "node:module";
   import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
   import { tmpdir } from "node:os";
   import { join } from "node:path";
@@ -13,6 +9,7 @@ module t {
   import { promisify } from "node:util";
   import { Schema as S } from "effect";
   import { expect, onTestFinished, test } from "vitest";
+  import { testUrl, vibelangRegister } from "./cli-paths.vibe";
   import { registerAsset } from "../src/assets.vibe";
   import { agenda } from "../src/agenda.vibe";
   import { Workspace } from "../src/engine.vibe";
@@ -21,17 +18,14 @@ module t {
   import { brief, defaults, id } from "../src/records.vibe";
   import { socialExamples } from "../src/social-input.vibe";
 
-  const __baseUrl = __pathToFileURL(__existsSync(__join(process.cwd(), "packages/engine/test")) ? __join(process.cwd(), "packages/engine/test/index.vibe") : __join(process.cwd(), "test/index.vibe")).href;
-
   const sample = S.decodeUnknownSync(S.Struct({
     create: S.Struct({ brief }), contact: S.JsonObject, permission: S.JsonObject,
     creatorContact: S.JsonObject, creatorPermission: S.JsonObject,
     street: S.JsonObject, venue: S.JsonObject, creator: S.JsonObject,
-  }))(JSON.parse(readFileSync(new URL("../../../resources/field-proof.json", __baseUrl), "utf8")));
+  }))(JSON.parse(readFileSync(new URL("../data/operations/field-proof.json", testUrl), "utf8")));
   const product = sample.create.brief.id;
   const day = 86_400_000;
-  const command = fileURLToPath(new URL("../src/main.vibe", __baseUrl));
-  const vibelangRegister = __pathToFileURL(createRequire(__baseUrl).resolve("vibelang/register")).href;
+  const command = fileURLToPath(new URL("../src/main.vibe", testUrl));
   const execute = promisify(execFile);
   const previewHash = S.decodeUnknownSync(S.Struct({ preview: id }));
   const desk = { reviewer: "compliance", reason: "Pause to review original evidence" };

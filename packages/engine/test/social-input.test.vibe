@@ -20,7 +20,7 @@ module t {
 
     // spec/engine/index.md, "Story: Publish social posts"
     it("documents every provider, validates the example packets and reserves their account IDs for rehearsal", () => {
-      const path = new URL("../../../resources/social/capabilities.json", baseUrl);
+      const path = new URL("../data/social/capabilities.json", baseUrl);
       const { channels } = S.decodeUnknownSync(S.Struct({ channels: S.Record(S.String, capability) }))(JSON.parse(readFileSync(path, "utf8")));
       const examples = { ...socialExamples, linkedin:linkedinExample, threads:threadsExample, pinterest:pinsExample };
       expect(Object.keys(channels).sort()).toEqual(Object.keys(examples).sort());

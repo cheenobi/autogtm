@@ -2,20 +2,20 @@
 module t {
   import { execFile } from "node:child_process";
   import { createHash } from "node:crypto";
-  import { createRequire } from "node:module";
-  import { fileURLToPath, pathToFileURL } from "node:url";
+  import { fileURLToPath } from "node:url";
   import { promisify } from "node:util";
   import { mkdtempSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
   import { tmpdir } from "node:os";
   import { join } from "node:path";
   import { Schema as S } from "effect";
   import { expect, onTestFinished, test } from "vitest";
+  import { vibelangRegister } from "./cli-paths.vibe";
   import { Workspace } from "../src/engine.vibe";
   import { searchExport, searchPerformance } from "../src/search-performance.vibe";
 
   export function run(baseUrl: string) {
-    const reports = "emulators/.shared/emulators/gtm/fixtures/reports/";
-    const example = (name: string) => readFileSync(new URL("../../../" + (name.endsWith(".csv") ? reports : "examples/launch/") + name, baseUrl), "utf8");
+    const reports = "packages/emulators/.shared/emulators/gtm/fixtures/reports/";
+    const example = (name: string) => readFileSync(new URL("../../../" + (name.endsWith(".csv") ? reports : "packages/engine/fixtures/launch/") + name, baseUrl), "utf8");
     const product: unknown = JSON.parse(example("product.json"));
     const site = "https://field-notes.example/";
     const productId = "field-notes", reviewer = "owner-review";
@@ -95,12 +95,11 @@ module t {
     test("follows a measured click loss through an offline page audit to a separate answer observation in the CLI", async () => {
       const { w, db, before, after } = setup();
       const cli = fileURLToPath(new URL("../src/main.vibe", baseUrl));
-      const loader = pathToFileURL(createRequire(baseUrl).resolve("vibelang/register")).href;
       async function invoke(command: string, input: unknown, ...flags: string[]) {
         const path = db + ".input.json";
         writeFileSync(path, JSON.stringify(input), { mode: 0o600 });
         const { stdout } = await promisify(execFile)(process.execPath,
-          ["--import", loader, cli, "--db", db, command, productId, "@" + path, ...flags]);
+          ["--import", vibelangRegister, cli, "--db", db, command, productId, "@" + path, ...flags]);
         return S.decodeUnknownSync(S.JsonObject)(JSON.parse(stdout));
       }
 

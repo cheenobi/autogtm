@@ -2,13 +2,12 @@
 module impl {
   import { Schema as S } from "effect";
   import { pageReelChallenge, pageReelConfirmed, pageReelPublished, pageReelReadback, pageReelTime, pageReelTransfer } from "../gen/engine.ts";
-  import { parse, requireThat } from "./ledger.vibe";
+  import { parse, requireThat, sha256Hex as digest } from "./ledger.vibe";
   import type { PageReelReview } from "./page-reel-input.vibe";
   import { pageReelPlays } from "./page-reel-store.vibe";
   import { numberId } from "./social-network.vibe";
   import { captionDigest } from "./social-reels.vibe";
 
-  const digest = S.String.check(S.isPattern(/^[a-f0-9]{64}$/));
   const time = S.String.check(S.isPattern(/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d{1,3})?(?:Z|\+00:?00)$/));
   const phase = S.Struct({status:S.NonEmptyString});
   const transferred = S.Int.check(S.isGreaterThanOrEqualTo(0));

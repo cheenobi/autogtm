@@ -3,13 +3,13 @@
 module t {
   import { execFile } from "node:child_process";
   import { chmodSync, existsSync, mkdtempSync, renameSync, rmSync, writeFileSync } from "node:fs";
-  import { createRequire } from "node:module";
   import { tmpdir } from "node:os";
   import { join } from "node:path";
-  import { fileURLToPath, pathToFileURL } from "node:url";
+  import { fileURLToPath } from "node:url";
   import { promisify } from "node:util";
   import { Schema as S } from "effect";
   import { expect, onTestFinished, test } from "vitest";
+  import { vibelangRegister } from "./cli-paths.vibe";
   import { day } from "../src/contacts.vibe";
   import { Workspace } from "../src/engine.vibe";
   import { fingerprint } from "../src/ledger.vibe";
@@ -189,11 +189,10 @@ module t {
 
     test("reopens a real private study from the CLI and refuses unsafe input and output",async () => {
       const {w,path,folder} = setup();
-      const loader = pathToFileURL(createRequire(metaUrl).resolve("vibelang/register")).href;
       const cli = fileURLToPath(new URL("../src/main.vibe",metaUrl));
       const file = join(folder,"private.json"), out = join(folder,"response.json");
       const call = (...args:string[]) => promisify(execFile)(process.execPath,
-        ["--import",loader,cli,"--db",path,"problem-study",productId,...args]);
+        ["--import",vibelangRegister,cli,"--db",path,"problem-study",productId,...args]);
       const before = w.store.verify();
       writeFileSync(file,JSON.stringify(plan),{mode:0o600});
       await expect(call(JSON.stringify(plan))).rejects.toMatchObject({stdout:"",stderr:expect.stringContaining("@private")});

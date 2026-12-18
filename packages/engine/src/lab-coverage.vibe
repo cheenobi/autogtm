@@ -8,7 +8,7 @@ module impl {
   import { experimentPlan, experimentSample } from "./experiment.vibe";
   import { interfaces } from "./interfaces.vibe";
   import { sites, feeds, graceDetails, landings, launchSites, metricNotes as metrics, publicElements, referenceFor, sourceDetails, type Site } from "./lab-catalog.vibe";
-  import { conversationRoutes } from "../../../emulators/.shared/emulators/gtm/web/lab-conversations.ts";
+  import { conversationRoutes } from "../../emulators/.shared/emulators/gtm/web/lab-conversations.vibe";
   import { launchFixture } from "./launch-demo.vibe";
   import { requireThat } from "./ledger.vibe";
   import { accountInput, amount, brief, limits, defaults } from "./records.vibe";
@@ -21,11 +21,11 @@ module impl {
     function read<T>(path: string, schema: S.Decoder<T>) {
       return S.decodeUnknownSync(schema)(JSON.parse(readFileSync(new URL("../../../" + path + ".json", metaUrl), "utf8")));
     }
-    const launches = ["alpha-phone", "the-network", "product"].map(name => read("examples/launch/" + name, input));
-    const registry = read("emulators/manifest", S.Struct({ entries: S.Array(S.Struct({
+    const launches = ["alpha-phone", "the-network", "product"].map(name => read("packages/engine/fixtures/launch/" + name, input));
+    const registry = read("packages/emulators/manifest", S.Struct({ entries: S.Array(S.Struct({
       status: S.NonEmptyString, service: S.NonEmptyString, port: S.optionalKey(S.Int),
     })) })).entries;
-    const output = read("resources/strategy/channels", S.Record(S.NonEmptyString, S.Struct({
+    const output = read("packages/engine/data/strategy/channels", S.Record(S.NonEmptyString, S.Struct({
       work: S.NonEmptyString, hold: S.NonEmptyString, role: S.NonEmptyString,
     })));
     const exchange = S.Struct({
@@ -34,9 +34,9 @@ module impl {
       location: S.Boolean, headers: S.Array(S.String),
       outcome: S.optionalKey(S.Literals(["rejected", "takeover", "uncertain"])),
     });
-    const baseline = ["emulators/traffic", "emulators/app-traffic"]
+    const baseline = ["packages/emulators/.shared/emulators/gtm/fixtures/traffic", "packages/emulators/app-traffic"]
       .flatMap(name => read(name, S.Struct({ records: S.Array(exchange) })).records);
-    const failures = read("emulators/traffic-failures", S.Struct({
+    const failures = read("packages/emulators/.shared/emulators/gtm/fixtures/traffic-failures", S.Struct({
       probes: S.Array(S.Struct({ service: S.NonEmptyString, scenario: S.NonEmptyString })), records: S.Array(exchange),
     }));
     const traces = [...baseline, ...failures.records].map(row => {
@@ -72,17 +72,17 @@ module impl {
     }
 
     function exampleTargets() {
-      const { plan } = read("examples/launch/experiment", S.Struct({ plan: experimentPlan }));
-      const { exampleSample } = read("resources/experiment", S.Struct({ exampleSample: experimentSample }));
-      const retention = read("examples/launch/retention", S.Struct({
+      const { plan } = read("packages/engine/fixtures/launch/experiment", S.Struct({ plan: experimentPlan }));
+      const { exampleSample } = read("packages/engine/data/acquisition/experiment", S.Struct({ exampleSample: experimentSample }));
+      const retention = read("packages/engine/fixtures/launch/retention", S.Struct({
         period: S.NonEmptyString, window: amount,
         goal: S.Struct({ metric: S.NonEmptyString, minimumSample: amount, rateBps: amount }),
       }));
-      const account = read("examples/launch/account", accountInput);
-      const product = read("examples/launch/product", S.Struct({ brief, limits }));
+      const account = read("packages/engine/fixtures/launch/account", accountInput);
+      const product = read("packages/engine/fixtures/launch/product", S.Struct({ brief, limits }));
       const owner = product.limits;
       const placement = S.Struct({ plan: distributionPlan });
-      const distribution = read("examples/launch/distribution", S.Struct({ ad: placement, wire: placement }));
+      const distribution = read("packages/engine/fixtures/launch/distribution", S.Struct({ ad: placement, wire: placement }));
       const wire = distribution.wire.plan;
       const ad = distribution.ad.plan;
       requireThat(wire.channel === "newswire" && ad.channel === "meta-ads" && product.brief.id === "field-notes" &&
@@ -122,7 +122,7 @@ module impl {
     }
 
     function exampleSummary() {
-      const example = read("examples/launch/demo-launch", launchFixture);
+      const example = read("packages/engine/fixtures/launch/demo-launch", launchFixture);
       const demo = plan(example);
       const deliverables = demo.audiences.flatMap(group => group.work.flatMap(task => task.deliverables));
       requireThat(deliverables.every(name => Object.hasOwn(example.work, name)), "Incomplete demo assignments");

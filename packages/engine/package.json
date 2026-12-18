@@ -22,6 +22,7 @@
     "vitest": "catalog:"
   },
   "dependencies": {
+    "@autogtm/design-system": "workspace:*",
     "playwright": "catalog:",
     "effect": "catalog:",
     "vibelang-runtime": "catalog:"

@@ -9,7 +9,7 @@ module t {
 
   export function run(baseUrl: string) {
     const contacts = S.decodeUnknownSync(S.fromJsonString(S.Array(prospect)), { onExcessProperty: "error" })(
-      readFileSync(new URL("../../../examples/launch/roster.json", baseUrl), "utf8"),
+      readFileSync(new URL("../fixtures/launch/roster.json", baseUrl), "utf8"),
     );
     const [buyer, investor, candidate, recruiter] = contacts;
     const brief = {

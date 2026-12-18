@@ -108,7 +108,7 @@ module t {
     const keys = [{ time: 0, x: 50, y: 60, opacity: 0 }, { time: 0.425, x: 50, y: 50.25, opacity: 100 }];
 
     it("writes schema 2 with native groups, typed keys, titled layers, stable references and timed captions", async () => {
-      const example: unknown = JSON.parse(await readFile(new URL("../../../examples/video/launch.json", moduleUrl), "utf8"));
+      const example: unknown = JSON.parse(await readFile(new URL("../fixtures/video/launch.json", moduleUrl), "utf8"));
       const project = makeVideo(example);
       const comp = inspect(JSON.parse(JSON.stringify(project)));
       expect(comp).toMatchObject({ width: 720, height: 1280, duration: 8 * second, frame_rate: { num: 30, den: 1 } });

@@ -6,11 +6,11 @@ module t {
   import { mkdtempSync, rmSync } from "node:fs";
   import { tmpdir } from "node:os";
   import { join } from "node:path";
-  import { createRequire } from "node:module";
-  import { fileURLToPath, pathToFileURL } from "node:url";
+  import { fileURLToPath } from "node:url";
   import { promisify } from "node:util";
   import { Schema as S } from "effect";
   import { expect, onTestFinished, test } from "vitest";
+  import { vibelangRegister } from "./cli-paths.vibe";
   import { adResults } from "../src/ad-results.vibe";
   import { agenda } from "../src/agenda.vibe";
   import { actionDigest } from "../src/browser-surfaces.vibe";
@@ -24,7 +24,6 @@ module t {
   export function run(baseUrl: string) {
     const execute = promisify(execFile);
     const cli = fileURLToPath(new URL("../src/main.vibe", baseUrl));
-    const vibelangRegister = pathToFileURL(createRequire(baseUrl).resolve("vibelang/register")).href;
     const product = "sponsor";
     const channel = "google-ads";
     const reviewer = "placement-review";

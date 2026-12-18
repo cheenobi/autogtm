@@ -6,10 +6,9 @@ module impl {
   import { identity } from "./authority.vibe";
   import { block, canonical, counted, day, inboundDisposition, isSuppressed, ownsSender, receive, targetFor } from "./contacts.vibe";
   import type { Workspace } from "./engine.vibe";
-  import { fingerprint, requireThat } from "./ledger.vibe";
-  import { amount, id, inboxCredit, inboxWithdrawal, type ownerMessage, label, text, type Action, type Tables } from "./records.vibe";
+  import { fingerprint, requireThat, sha256Hex as hash } from "./ledger.vibe";
+  import { amount, id, inboxCredit, inboxWithdrawal, personAlias, type ownerMessage, label, text, type Action, type Tables } from "./records.vibe";
 
-  const hash = S.String.check(S.isPattern(/^[a-f0-9]{64}$/u));
   const opt = S.optionalKey;
   const token = label.check(S.isPattern(/^[^\s\p{Cs}]+$/u));
   const selection = S.Struct({
@@ -23,7 +22,7 @@ module impl {
     op:S.Literal("import"), source:S.Literal("owner-export"), permitted:S.Literal(true), simulated:S.Boolean, selection,
     from:label, to:label, threadId:opt(token), sentAt:opt(amount), observedAt:amount,
     events:S.Array(event).check(S.isBetweenLength(1, 25)), proof:hash, preview:opt(hash),
-    reviewer:opt(id.check(S.isPattern(/^[a-z][a-z0-9-]{1,63}$/u))),
+    reviewer:opt(personAlias),
   });
   const decode = S.decodeUnknownOption(S.Union([
     S.Struct({ op:opt(S.Literal("targets")), offset:opt(amount), limit:opt(S.Int.check(S.isBetween({minimum:1,maximum:25}))) }),

@@ -1,5 +1,5 @@
 module t {
-  import { startFeedProbe } from "./provider-http.vibe";
+  import { startFeedProbe } from "../../emulators/.shared/emulators/gtm/fixtures/provider-http.vibe";
   import { expect, test } from "vitest";
   import { importJobs, inspectOpportunity, jobFeedExamples, motionExamples } from "../src/vertical.vibe";
 

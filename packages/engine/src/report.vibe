@@ -17,7 +17,7 @@ export function attribute(tables: Tables, input: unknown, at: number, subject?: 
   const event = parse(resultInput, input);
   const old = tables.results.find(event.id);
   if (old) {
-    requireThat(fingerprint(old) === fingerprint({ ...event, at: old.at }), "Conflicting event ID");
+    requireThat(fingerprint(old) === fingerprint({ ...event, at: old.at, ...(subject ? { subject } : {}) }), "Conflicting event ID");
     return old;
   }
   const action = tables.actions.get(event.actionId);

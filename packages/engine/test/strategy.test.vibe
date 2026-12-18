@@ -134,7 +134,7 @@ module t {
     });
 
     test("ties research and primary guidance to actual assignments and measurable pilots", () => {
-      const read = (file: string): unknown => JSON.parse(readFileSync(new URL("../../../resources/strategy/" + file, baseUrl), "utf8"));
+      const read = (file: string): unknown => JSON.parse(readFileSync(new URL("../data/strategy/" + file, baseUrl), "utf8"));
       const names = S.NonEmptyArray(S.NonEmptyString);
       const study = S.decodeUnknownSync(S.Struct({
         repositories: S.NonEmptyArray(S.Struct({

@@ -150,4 +150,4 @@ ${stat("receipts", "Receipts", counts.receipts, counts.receipts ? "warn" : "", s
 ${toTop()}`);
 }
 
-const page = prototype("portfolio");
+const page = prototype("index");

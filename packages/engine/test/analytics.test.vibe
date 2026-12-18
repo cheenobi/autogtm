@@ -3,14 +3,14 @@ module t {
   import { execFile } from "node:child_process";
   import { createHash, randomUUID } from "node:crypto";
   import { chmodSync, lstatSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
-  import { createRequire } from "node:module";
   import { tmpdir } from "node:os";
   import { join } from "node:path";
-  import { fileURLToPath, pathToFileURL } from "node:url";
+  import { fileURLToPath } from "node:url";
   import { promisify } from "node:util";
   import { Schema as S } from "effect";
   import { chromium } from "playwright";
   import { expect, onTestFinished, test, vi } from "vitest";
+  import { vibelangRegister } from "./cli-paths.vibe";
   import { analyticsCommand, analyticsReport, startCollector } from "../src/analytics.vibe";
   import { draftMail } from "../src/correspondence.vibe";
   import { deliver } from "../src/delivery.vibe";
@@ -87,8 +87,7 @@ module t {
       const ledger = w.store.verify();
       const packet = join(dir, "review.json");
       const cli = fileURLToPath(new URL("../src/main.vibe", baseUrl));
-      const loader = pathToFileURL(createRequire(baseUrl).resolve("vibelang/register")).href;
-      const run = (...args:string[]) => promisify(execFile)(process.execPath, ["--import",loader,cli,"--db",db,"campaign-links",brief.id,...args]);
+      const run = (...args:string[]) => promisify(execFile)(process.execPath, ["--import",vibelangRegister,cli,"--db",db,"campaign-links",brief.id,...args]);
       writeFileSync(packet,JSON.stringify(plan),{mode:0o600});
       const { stdout } = await run("@"+packet);
       expect(JSON.parse(stdout)).toEqual(preview);
@@ -257,8 +256,7 @@ module t {
       const before = w.store.verify();
       const path = join(dir,"landing.json");
       const cli = fileURLToPath(new URL("../src/main.vibe",baseUrl));
-      const loader = pathToFileURL(createRequire(baseUrl).resolve("vibelang/register")).href;
-      const run = (...args:string[]) => promisify(execFile)(process.execPath,["--import",loader,cli,"--db",db,"landing-review",brief.id,...args]);
+      const run = (...args:string[]) => promisify(execFile)(process.execPath,["--import",vibelangRegister,cli,"--db",db,"landing-review",brief.id,...args]);
       writeFileSync(path,JSON.stringify(packet),{mode:0o600});
       const { stdout } = await run("@"+path);
       const report = review();
@@ -460,10 +458,9 @@ module t {
       writeFileSync(existing, "owner copy", { mode: 0o600 });
       symlinkSync(existing, alias);
       const cli = fileURLToPath(new URL("../src/main.vibe", baseUrl));
-      const loader = pathToFileURL(createRequire(baseUrl).resolve("vibelang/register")).href;
       const request = (input: object, file: string) => {
         writeFileSync(path, JSON.stringify(input), { mode: 0o600 });
-        return promisify(execFile)(process.execPath, ["--import", loader, cli, "--db", db, "analytics", "walk", "@" + path, "--out", file]);
+        return promisify(execFile)(process.execPath, ["--import", vibelangRegister, cli, "--db", db, "analytics", "walk", "@" + path, "--out", file]);
       };
       const before = w.store.verify();
       for (const blocked of [alias, existing, join(dir, "missing", "receipt.json")]) {

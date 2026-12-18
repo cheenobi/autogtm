@@ -243,21 +243,26 @@ module impl {
       });
       if (args.intent === "handoff") return { action: claimed, handoff: handoff(packet), replies: [] };
       let outcome: BrowserOutcome | SocialOutcome;
+      let rawMemberReceipt: string | undefined;
       try {
         if (provider) {
           const flight = new SocialFlight(workspace,productId,args,token,{originHash,snapshot:ownSocial?.snapshot});
           outcome = flight.outcome(await releasePublication(packet.channel,request,local,member,flight));
           if (originHash) requireThat(local && fingerprint(await rehearsalIdentity(local)) === originHash, "Rehearsal service changed");
           if (memberPost && !workspace.simulated && outcome.receipt) {
-            process.stderr.write("Check this publication on LinkedIn before leaving this session. " + outcome.receipt + "\n");
-            outcome = {...outcome, receipt:"local-" + fingerprint(outcome.receipt)};
+            rawMemberReceipt = outcome.receipt;
+            outcome = {...outcome, receipt:"local-" + fingerprint(rawMemberReceipt)};
           }
         } else {
           requireThat(browser && workspace.simulated, "Missing rehearsal browser");
           outcome = await browser.run(packet);
         }
-      } catch {
+      } catch (error) {
+        if (error instanceof Error && error.message === "Rehearsal service changed") throw error;
         outcome = { state:"uncertain", text:"Interrupted before receipt. Inspect provider history." };
+      }
+      if (rawMemberReceipt && process.stderr.writable) {
+        process.stderr.write("Check this publication on LinkedIn before leaving this session. " + rawMemberReceipt + "\n");
       }
       const done = finish(workspace,tables,args.id,outcome,token,originHash,ownSocial?.snapshot(),args.reading?.token);
       const replies: unknown[] = [];

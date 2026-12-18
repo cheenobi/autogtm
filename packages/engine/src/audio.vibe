@@ -2,13 +2,14 @@
 module impl {
   import { execFile } from "node:child_process";
   import { createHash } from "node:crypto";
-  import { constants, createReadStream, lstatSync } from "node:fs";
+  import { constants, lstatSync } from "node:fs";
   import { chmod, link, lstat, mkdtemp, open, realpath, rm, writeFile } from "node:fs/promises";
-  import { dirname, isAbsolute, join, resolve } from "node:path";
+  import { delimiter, dirname, isAbsolute, join, resolve } from "node:path";
   import { promisify } from "node:util";
   import { Schema as S } from "effect";
   import { mixAllowed } from "../gen/engine.ts";
   import { parse, requireThat } from "./ledger.vibe";
+  import { mp4Digest } from "./mp4.vibe";
 
   const integer = (minimum: number, maximum: number) => S.Int.check(S.isBetween({ minimum, maximum }));
   const path = S.NonEmptyString.check(S.isMaxLength(240), S.isPattern(/^(?:\.autogtm\/)?(?:\w[\w -]*\/)*\w[\w .-]*\.(?:wav|mp4)$/i));
@@ -39,11 +40,12 @@ module impl {
   });
   const probe = S.Struct({
     streams: S.Array(S.Union([video, audio])).check(S.isBetweenLength(1, 2)),
-    format: S.Struct({ duration: S.String, tags: S.Struct({ major_brand: S.Literals(["isom", "iso2", "mp41", "mp42", "avc1"]) }) }),
+    format: S.Struct({ duration: S.String, tags: S.Struct({ major_brand: S.Literals(["isom", "iso2", "iso4", "iso5", "iso6", "mp41", "mp42", "avc1"]) }) }),
   });
 
   async function tool(cwd: string, program: "ffmpeg" | "ffprobe", args: string[]) {
-    const PATH = (process.env.PATH ?? "").split(":").filter(isAbsolute).join(":");
+    const PATH = (process.env.PATH ?? "").split(delimiter).filter(isAbsolute).join(delimiter);
+    requireThat(PATH, "Missing absolute PATH entries for local " + program);
     try {
       const { stdout } = await run(program, ["-v", "error", "-max_alloc", String(maxMovie), ...args], {
         cwd, timeout: 60000, killSignal: "SIGKILL", maxBuffer: 65536, env: { PATH, HOME: cwd, TMPDIR: cwd },
@@ -228,14 +230,10 @@ module impl {
       requireThat(hash === before.hash && width === before.width && height === before.height && fps === before.fps &&
         frames === before.frames && duration === before.duration && sound?.channels === 2 && sound.sample_rate === "48000",
       "The mix did not preserve the video or produce stereo AAC at 48 kHz");
-      const digest = createHash("sha256");
-      for await (const chunk of createReadStream(file)) {
-        requireThat(Buffer.isBuffer(chunk), "Invalid MP4 data");
-        digest.update(chunk);
-      }
+      const sha256 = await mp4Digest(file);
       await chmod(file, 0o600);
       await link(file, destination);
-      return { output, bytes: info.size, mediaType: "video/mp4" as const, sha256: digest.digest("hex"),
+      return { output, bytes: info.size, mediaType: "video/mp4" as const, sha256,
         width, height, duration, frames, fps, tracks: tracks.length, audioCodec: sound.codec_name, replacedAudio: replaceAudio };
     } finally {
       await rm(dir, { force: true, recursive: true });

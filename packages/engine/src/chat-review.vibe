@@ -14,10 +14,9 @@ module impl {
   import { exactExcerpts, privateContent, privateFeedback, projection, reviewFeedback, reviewPacket, usefulFeedback } from "./chat-review-content.vibe";
   import { day } from "./contacts.vibe";
   import type { Workspace } from "./engine.vibe";
-  import { fingerprint, parse, requireThat } from "./ledger.vibe";
+  import { fingerprint, parse, requireThat, sha256Hex as hash } from "./ledger.vibe";
   import { amount, id } from "./records.vibe";
 
-  const hash = S.String.check(S.isPattern(/^[a-f0-9]{64}$/u));
   const selection = S.Struct({ input: S.JsonObject, claimIds: S.Array(id).check(S.isBetweenLength(1, 6)) });
   const command = S.Union([
     S.Struct({ operation: S.Literal("preview"), ...selection.fields, preview: hash, ...projection,

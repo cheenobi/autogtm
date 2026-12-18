@@ -11,7 +11,7 @@ module impl {
   const header = (value: string) => value.normalize("NFKC").trim().toLowerCase().replace(/[ _-]+/gu, "");
 
   export function create(baseUrl: string) {
-    const fields = S.decodeUnknownSync(guide)(JSON.parse(readFileSync(new URL("../../../resources/prospect-import.json", baseUrl), "utf8")));
+    const fields = S.decodeUnknownSync(guide)(JSON.parse(readFileSync(new URL("../data/acquisition/prospect-import.json", baseUrl), "utf8")));
     const columns = new Map(Object.entries(fields.columns).flatMap(([key, values]) => values.map(value => [header(value), key] as const)));
     for (const key of ["restrictions", "privateRoutes", "ignored"] as const) {
       for (const value of fields[key]) columns.set(header(value), key);
@@ -90,7 +90,7 @@ module impl {
       const keys = head.map((name, index) => {
         const normalized = header(name);
         const key = columns.get(normalized);
-        requireThat(key, "Unsupported CSV column " + (index + 1) + ". Use the professional fields in resources/prospect-import.json");
+        requireThat(key, "Unsupported CSV column " + (index + 1) + ". Use the professional fields in packages/engine/data/acquisition/prospect-import.json");
         const distinct = ["restrictions", "privateRoutes", "ignored"].includes(key) ? ":" + normalized : key;
         requireThat(!seen.has(distinct), "Duplicate or ambiguous CSV column " + (index + 1));
         seen.add(distinct);

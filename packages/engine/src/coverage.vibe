@@ -7,15 +7,14 @@ module impl {
   import { day, sourceUrl } from "./contacts.vibe";
   import { distributionSource, type DistributionPlan } from "./distribution-check.vibe";
   import type { Workspace } from "./engine.vibe";
-  import { fingerprint, requireThat } from "./ledger.vibe";
+  import { fingerprint, requireThat, sha256Hex as hash } from "./ledger.vibe";
   import { link, pressUrl } from "./press-selection.vibe";
-  import { amount, id, type Action } from "./records.vibe";
+  import { amount, id, personAlias, type Action } from "./records.vibe";
   import { publicUrl, restrictedResearchHost } from "./research.vibe";
 
-  const hash = S.String.check(S.isPattern(/^[a-f0-9]{64}$/u));
   const scope = { productId: id, simulated: S.Boolean };
   const common = { ...scope, selection: hash, canonicalUrl: link, proof: hash, observedAt: amount,
-    reviewer: S.optionalKey(id.check(S.isPattern(/^[a-z][a-z0-9-]{1,63}$/u))), preview: S.optionalKey(hash) };
+    reviewer: S.optionalKey(personAlias), preview: S.optionalKey(hash) };
   const inspection = { ...common, contentSha256: hash, publishedAt: amount, publisherOrigin: link,
     productMention: S.Literal(true), disclosuresChecked: S.Literal(true),
     relationship: S.Literals(["independent", "issuer", "sponsored"]), reporting: S.Literals(["original", "reprint"]) };

@@ -43,7 +43,7 @@ module impl {
   const guidance = S.Struct({ group, summary: label, blocked: S.Boolean });
   let catalog = new Map<string, typeof guidance.Type>();
   export function initCatalog(url: string) {
-    const resource = new URL("../../../resources/agenda.json", url);
+    const resource = new URL("../data/operations/agenda.json", url);
     catalog = new Map(Object.entries(parse(S.Record(id, guidance), JSON.parse(readFileSync(resource, "utf8")))));
   }
   const citation = S.decodeUnknownOption(S.fromJsonString(S.Struct({ taskId: id, revision: id })));

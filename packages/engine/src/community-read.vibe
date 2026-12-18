@@ -60,7 +60,7 @@ async function scanPages(scan: CommunityScan | undefined, parameter: "pageToken"
       item.threadId === prior.threadId || item.key === prior.key)))) {
       const combined = restrict([...rows, ...page.comments]);
       const unique = new Map(combined.map(item => [item.key, item]));
-      return { ...page, comments: [...unique.values()], hasMore: true };
+      return { ...page, comments: [...unique.values()], hasMore: count === 0 ? page.hasMore : true };
     }
     rows.push(...page.comments);
     const observed = suffix ? { ...page, comments: restrict(rows) } : page;

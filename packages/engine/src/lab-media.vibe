@@ -5,7 +5,7 @@ module impl {
   import { createHash } from "node:crypto";
   import { mkdtemp, readFile, rm } from "node:fs/promises";
   import type { ServerResponse } from "node:http";
-  import type { Attachment } from "../../../emulators/.shared/emulators/gtm/web/lab-catalog.ts";
+  import type { Attachment } from "../../emulators/.shared/emulators/gtm/web/lab-catalog.vibe";
   import { tmpdir } from "node:os";
   import { join } from "node:path";
   import { promisify } from "node:util";
@@ -69,7 +69,7 @@ module impl {
     const dir = await mkdtemp(join(tmpdir(), "autogtm-creative-"));
     try {
       const path = join(dir, "market.mp4");
-      const brief: unknown = JSON.parse(await readFile(new URL("../../../examples/video/launch.json", metaUrl), "utf8"));
+      const brief: unknown = JSON.parse(await readFile(new URL("../fixtures/video/launch.json", metaUrl), "utf8"));
       const video = await renderVideo(makeVideo(brief), path);
       const { stdout } = await execute("ffmpeg", ["-nostdin", "-loglevel", "error", "-protocol_whitelist", "file",
         "-ss", "1.5", "-i", path, "-frames:v", "1", "-threads", "1", "-f", "image2pipe", "-vcodec", "mjpeg", "pipe:1"],

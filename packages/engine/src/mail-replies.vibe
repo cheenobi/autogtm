@@ -3,7 +3,7 @@ module impl {
   import { Schema as S } from "effect";
   import { canonical } from "./contacts.vibe";
   import { classifyReply } from "./inbound.vibe";
-  import { fingerprint, requireThat } from "./ledger.vibe";
+  import { fingerprint, requireThat, sha256Hex as digest } from "./ledger.vibe";
   import { mailbox, messageId, oneClick, providerId, type MailThread } from "./mail-mime.vibe";
   import { label, replyInput } from "./records.vibe";
 
@@ -17,7 +17,6 @@ module impl {
     parts: S.optionalKey(S.Array(S.Unknown)),
   });
   export const fullMessage = S.Struct({ ...envelope, payload: S.Struct({ ...part.fields, headers: fields }) });
-  const digest = S.String.check(S.isPattern(/^[a-f0-9]{64}$/));
   const signal = S.Literals(["stop", "report", "bounce", "decline", "minor"]);
   export const mailReview = S.Struct({
     id: digest, actionDigest: digest,

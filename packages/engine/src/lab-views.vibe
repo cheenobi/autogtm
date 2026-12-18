@@ -1,16 +1,16 @@
 // spec/engine/index.md, "Story: Rehearse the plan offline"
 module impl {
   import { escapeHtml as html } from "vibestack/emulate";
-  import { icon as mark, tip, type LabIcon } from "../../../emulators/.shared/emulators/gtm/web/lab-icons.ts";
-  import { bind, createLabPages, form, hidden, labStyles, link } from "../../../emulators/.shared/emulators/gtm/web/lab-pages.ts";
+  import { icon as mark, tip, type LabIcon } from "../../emulators/.shared/emulators/gtm/web/lab-icons.vibe";
+  import { bind, createLabPages, form, hidden, labStyles, link } from "../../emulators/.shared/emulators/gtm/web/lab-pages.vibe";
   import { labCharge } from "../gen/engine.ts";
   import { badge, bar, count, icon, label, missing, money, percent, prototype, type Icon } from "./html-kit.vibe";
-  import { actions, goalFor, labStory, landings, launchCopy, launchSites, measures, outputs, ownBindings, sites, type Site } from "./lab-catalog.vibe";
+  import { actions, goalFor, labBinding, landings, launchCopy, launchSites, measures, outputs, ownBindings, sites, type Site } from "./lab-catalog.vibe";
   import { pinAlt } from "./lab-channels.vibe";
   import type { Entry } from "./lab-services.vibe";
   import { requireThat } from "./ledger.vibe";
 
-  const template = prototype("lab").html;
+  let template = prototype("lab").html;
   const labStyle = "<style>" + labStyles.replaceAll("var(--quiet,", "var(--muted-foreground,").replaceAll("var(--bad-wash,", "var(--destructive-wash,") + "</style>";
 
   function documentPage(title: string, content: string) {
@@ -27,11 +27,11 @@ module impl {
     const groups = new Map<string, string[]>();
     for (const site of [...launchSites.values(), ...sites.values()]) {
       const cards = groups.get(site.section) ?? [];
-      cards.push(`<a class="card" href="/${site.id}/${site.home}" title="${html(site.title)}" ${bind("labAccess")}>${sectionIcon(site.section)}<strong>${html(site.label)}</strong></a>`);
+      cards.push(`<a class="card" href="/${site.id}/${site.home}" title="${html(site.title)}" ${labBinding("labAccess")}>${sectionIcon(site.section)}<strong>${html(site.label)}</strong></a>`);
       groups.set(site.section, cards);
     }
     return documentPage("Sites", `<h1 class="sr-only">Choose a test workspace</h1><div class="row">
-      <a class="pill" href="/coverage" aria-label="Launch coverage" title="Launch coverage" data-story="${html(labStory)}">${icon("chart", 16)}</a></div>
+      <a class="pill" href="/coverage" aria-label="Launch coverage" title="Launch coverage" ${labBinding("labShows")}>${icon("chart", 16)}</a></div>
       ${[...groups].map(([name, cards]) => `<section id="${name}"><h2>${sectionIcon(name)}${name}</h2><div class="grid">${cards.join("")}</div></section>`).join("")}`);
   }
 
@@ -87,8 +87,7 @@ module impl {
   }
 
   export function resultPage(site: Site, entry: Entry, entries: Entry[]) {
-    const page = swap(shared.resultPage(site, entry, entries), /(<p role="status" class="state [^"]*">(?:<svg[\s\S]*?<\/svg>)?)(\w+) · /,
-      (_, head: string, state: string) => head + label(state) + " · ");
+    const page = shared.resultPage(site, entry, entries);
     return entry.result.metrics ?? entry.result.spend ?? entry.result.reel ? swap(page, /<dl class="metric"[\s\S]*?<\/dl>/, () => figures(entry)) : page;
   }
 
@@ -179,8 +178,9 @@ module impl {
     ] as const;
     const body = `<section class="lab">\n<h1>Campaign lab</h1>\n<div class="steps">\n${steps.map(([name, symbol, action, page], index) =>
       `<details${index ? "" : " open"}><summary ${bind(action)}>${icon(symbol)}${name}</summary>\n${main(page, name)}\n</details>`).join("\n")}\n</div>\n</section>\n`;
-    return document.replace(/(<\/style>\s*<style>[\s\S]*?<\/style>)(?:\s*<style>[\s\S]*?<\/style>)?/, (_, own: string) => own + "\n" + labStyle)
+    template = document.replace(/(<\/style>\s*<style>[\s\S]*?<\/style>)(?:\s*<style>[\s\S]*?<\/style>)?/, (_, own: string) => own + "\n" + labStyle)
       .replace(/<section class="lab">[\s\S]*?<\/main>/, () => ownBindings(body) + "</main>");
+    return template;
   }
 }
 

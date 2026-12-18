@@ -6,14 +6,14 @@ import { apolloContactId, apolloImportReceipt, exactLinks, namesEmployer } from 
 import { checkPermission, currentFit, excluded, isSuppressed, routes, targetFor } from "./contacts.vibe";
 import { withSnapshot } from "./engine.vibe";
 import { enrichment } from "./enrichment.vibe";
-import { type Ledger, requireThat } from "./ledger.vibe";
+import { sha256Hex, type Ledger, requireThat } from "./ledger.vibe";
 import { employerBinding, reviewedEmployers } from "./market-run.vibe";
 import { opportunityBinding } from "./opportunities.vibe";
 import { id, type Contact, type Tables } from "./records.vibe";
 import { terminal } from "./targets.vibe";
 
 export const buyerSelection = S.Struct({
-  productId: id, binding: employerBinding, receipt: S.String.check(S.isPattern(/^[a-f0-9]{64}$/u)),
+  productId: id, binding: employerBinding, receipt: sha256Hex,
   personIds: S.Array(id).check(S.isBetweenLength(1, 25)), campaign: id, channel: S.Literals(["email", "sales"]),
 });
 type Selection = typeof buyerSelection.Type;

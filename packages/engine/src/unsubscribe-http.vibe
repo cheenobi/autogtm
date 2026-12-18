@@ -2,7 +2,7 @@
 module impl {
   import type { IncomingMessage, ServerResponse } from "node:http";
   import type { Workspace } from "./engine.vibe";
-  import { brand, icon, mode, prototype } from "./html-kit.vibe";
+  import { bind, brand, icon, mode, prototype } from "./html-kit.vibe";
   import { unsubscribe } from "./unsubscribe.vibe";
 
   const template = prototype("unsubscribe");
@@ -15,7 +15,7 @@ module impl {
 
   const request = (method: string) => `<section class="panel card" id="request" aria-labelledby="title">${icon("email", 20, "tile-icon")}<h1 id="title">Unsubscribe from emails</h1><p>Stop receiving marketing emails from this sender.</p>
 <form ${method} aria-labelledby="title"><input type="hidden" name="List-Unsubscribe" value="One-Click">
-<button type="submit" class="primary" data-story='spec/engine/index.md, "Story: Review an action before release"' data-quint="unsubscribeAllowed">Unsubscribe</button></form>
+<button type="submit" class="primary" ${bind("Review an action before release", "unsubscribeAllowed")}>Unsubscribe</button></form>
 </section>`;
   const recorded = (id: string, section = "") => `<section class="panel card"${section} aria-labelledby="${id}">${icon("optOut", 20, "tile-icon ok")}<h1 id="${id}">Unsubscribed</h1></section>`;
 
@@ -57,15 +57,19 @@ ${template.styles}
       lines[2] === "" && lines[3] === "One-Click" && lines[4] === "--" + boundary + "--";
   }
 
-  async function readForm(req: IncomingMessage, length: number, boundary: string | undefined) {
-    const bytes = Buffer.alloc(length);
+  async function readForm(req: IncomingMessage, length: number | undefined, boundary: string | undefined): Promise<"ok" | "invalid" | "too-large"> {
+    const limit = length ?? 4096;
+    const parts: Buffer[] = [];
     let offset = 0;
     const chunks: AsyncIterable<unknown> = req;
     for await (const part of chunks) {
-      if (!Buffer.isBuffer(part) || offset + part.length > length) return false;
-      offset += part.copy(bytes, offset);
+      if (!Buffer.isBuffer(part)) return "invalid";
+      if (offset + part.length > limit) return length === undefined ? "too-large" : "invalid";
+      offset += part.length;
+      parts.push(part);
     }
-    return req.complete && offset === length && oneClick(bytes.toString("latin1"), boundary);
+    if (!req.complete || offset === 0 || (length !== undefined && offset !== length)) return "invalid";
+    return oneClick(Buffer.concat(parts).toString("latin1"), boundary) ? "ok" : "invalid";
   }
 
   function allowedOrigin(req: IncomingMessage, firstParty: string, loopback: boolean) {
@@ -99,17 +103,22 @@ ${template.styles}
       const state = unsubscribe(workspace, productId, token, false);
       return state ? page(res, state.recorded, workspace.simulated) : res.writeHead(404).end();
     }
-    if (size === undefined) return res.writeHead(411).end();
-    if (!/^[1-9]\d*$/.test(size)) return res.writeHead(400).end();
-    const length = Number(size);
-    if (length > 4096) return res.writeHead(413).end();
+    let length: number | undefined;
+    if (size === undefined) {
+      if ((headers["transfer-encoding"] ?? "").toLowerCase() !== "chunked") return res.writeHead(411).end();
+    } else {
+      if (!/^[1-9]\d*$/.test(size)) return res.writeHead(400).end();
+      length = Number(size);
+      if (length > 4096) return res.writeHead(413).end();
+    }
     const type = headers["content-type"] ?? "";
     const parts = multipart.exec(type);
     const boundary = parts?.[1] ?? parts?.[2];
     if (!boundary && !encoded.test(type)) return res.writeHead(415).end();
-    const valid = await readForm(req, length, boundary).catch(() => false);
+    const form = await readForm(req, length, boundary).catch(() => "invalid" as const);
     if (req.socket.destroyed || res.destroyed) return;
-    if (!valid) return res.writeHead(400).end();
+    if (form === "too-large") return res.writeHead(413).end();
+    if (form !== "ok") return res.writeHead(400).end();
     const origin = unsubscribe(workspace, productId, token, false)?.origin;
     if (!origin) return res.writeHead(404).end();
     if (!allowedOrigin(req, origin, workspace.simulated && !proxied)) return res.writeHead(403).end();

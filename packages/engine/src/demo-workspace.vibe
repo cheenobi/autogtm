@@ -27,11 +27,11 @@ module impl {
 
   export function init(metaUrl: string) {
     const guidance = S.decodeUnknownSync(S.Record(S.String, S.Struct({ group: S.String, summary: S.String, blocked: S.Boolean })))(
-      JSON.parse(readFileSync(new URL("../../../resources/agenda.json", metaUrl), "utf8")));
+      JSON.parse(readFileSync(new URL("../data/operations/agenda.json", metaUrl), "utf8")));
 
     const dashboard = {
       progress: { total: 3, open: 3, achieved: 0, lost: 0, incompleteHistory: 0, stages: [
-        { stage: "research", current: 1, reached: 3, eligible: 3 }, { stage: "intro", current: 1, reached: 2, eligible: 3 },
+        { stage: "research", current: 0, reached: 3, eligible: 3 }, { stage: "intro", current: 1, reached: 2, eligible: 3 },
         { stage: "contacted", current: 0, reached: 2, eligible: 3 }, { stage: "meeting", current: 1, reached: 2, eligible: 3 },
         { stage: "proposal", current: 1, reached: 1, eligible: 3 }, { stage: "won", current: 0, reached: 0, eligible: 3 },
         { stage: "lost", current: 0, reached: 0, eligible: 3 },

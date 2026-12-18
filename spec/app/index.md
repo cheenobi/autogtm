@@ -1,8 +1,12 @@
 # App
 
-The app in `apps/app` shows the workspace overview and each product's pages. It shows the one demo
-workspace that `gtm demo` writes and the prototypes render: five products, with Field Notes' dashboard, growth,
-research, buyers and drafts pages and Paper Trail's roles page.
+The app in `apps/app`, the prototype in `prototype/index.html` and the files that `gtm demo` writes
+share one workspace. Its overview lists five products. Field Notes links to a dashboard, growth,
+research, buyers and drafts. Paper Trail links to roles. The other three products appear only
+in the overview.
+
+`productValues` supplies sample names for model exploration. The app gets its links from the pages
+available in the workspace and remembers the last page. The standalone HTML files use ordinary links.
 
 ## Story: Browse the workspace
 

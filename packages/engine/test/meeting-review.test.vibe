@@ -1,8 +1,6 @@
 // spec/engine/index.md, "Story: Qualify a deal"
 // spec/engine/index.md, "Distinguish a booking from a completed conversation"
 module t {
-  import { createRequire as __createRequire } from "node:module";
-  import { pathToFileURL as __pathToFileURL } from "node:url";
   import { execFile } from "node:child_process";
   import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
   import { tmpdir } from "node:os";
@@ -11,6 +9,7 @@ module t {
   import { promisify } from "node:util";
   import { Schema as S } from "effect";
   import { expect, onTestFinished, test } from "vitest";
+  import { vibelangRegister } from "./cli-paths.vibe";
   import { day } from "../src/contacts.vibe";
   import { reserve } from "../src/dispatch.vibe";
   import { Workspace } from "../src/engine.vibe";
@@ -19,7 +18,6 @@ module t {
   import { motionExamples } from "../src/vertical.vibe";
 
   export function register(__metaUrl: string) {
-    const __vibeReg = __pathToFileURL(__createRequire(__metaUrl).resolve("vibelang/register")).href;
     const reviewer = "private-owner", productId = "private-studio", contactId = "private-guest", opportunityId = "private-deal";
     const proof = S.Struct({ url: S.String, observedOn: S.String, claim: S.String });
     const sources = S.decodeUnknownSync(S.Struct({ review: S.Struct({ sources: S.Array(proof) }) }));
@@ -216,7 +214,7 @@ module t {
       onTestFinished(() => rmSync(dir, { recursive: true, force: true }));
       const db = join(dir, "workspace.sqlite"), file = join(dir, "review.json"), out = join(dir, "result.json");
       const cli = fileURLToPath(new URL("../src/main.vibe", __metaUrl));
-      const command = (...args: string[]) => promisify(execFile)(process.execPath, ["--import", __vibeReg, cli, "--db", db, "meeting-review", productId, ...args],
+      const command = (...args: string[]) => promisify(execFile)(process.execPath, ["--import", vibelangRegister, cli, "--db", db, "meeting-review", productId, ...args],
         { env: { ...process.env, NODE_COMPILE_CACHE: join(dir, "modules") } });
       return { db, file, out, command };
     }
@@ -227,7 +225,7 @@ module t {
       expect(existsSync(db)).toBe(false);
       const { booking, read } = setup("product", db);
       const example = S.decodeUnknownSync(S.JsonObject)(JSON.parse(readFileSync(
-        new URL("../../../examples/launch/meeting.json", __metaUrl), "utf8")));
+        new URL("../fixtures/launch/meeting.json", __metaUrl), "utf8")));
       const request = { ...example, productId, opportunityId, contactId, occurredAt: booking.occurredAt,
         startsAt: booking.startsAt, endsAt: booking.endsAt };
       writeFileSync(file, JSON.stringify(request));

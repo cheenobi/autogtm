@@ -20,8 +20,8 @@ module impl {
     const fixture = S.decodeUnknownSync(S.Struct({
       rehearsal: S.Struct({
         create: S.Struct({ brief }), attest: S.Array(S.JsonObject),
-        watch: S.Literal("examples/motions/watch.json"), review: S.Literal("examples/motions/role-review.json"),
-        application: S.Literal("examples/motions/application.json"),
+        watch: S.Literal("packages/engine/fixtures/motions/watch.json"), review: S.Literal("packages/engine/fixtures/motions/role-review.json"),
+        application: S.Literal("packages/engine/fixtures/motions/application.json"),
       }),
       gap: S.Struct({ kind: S.Literal("gap"), requirement: S.String }),
     }));
@@ -40,7 +40,7 @@ module impl {
     }
 
     async function practice(db: string) {
-      const { rehearsal, gap } = fixture(read("resources/application.json"));
+      const { rehearsal, gap } = fixture(read("packages/engine/data/operations/application.json"));
       const product = rehearsal.create.brief.id;
       const sample = parse(exercise, read(rehearsal.application));
       const query = read(rehearsal.review);

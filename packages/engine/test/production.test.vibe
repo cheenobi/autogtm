@@ -23,7 +23,7 @@ module t {
     const run = promisify(execFile);
     const hash = (content: Buffer) => createHash("sha256").update(content).digest("hex");
     const file = (path: string) => parse(S.fromJsonString(S.JsonObject), readFileSync(path, "utf8"));
-    const sample = file(join(moduleDir, "../../../examples/video/production.json"));
+    const sample = file(join(moduleDir, "../fixtures/video/production.json"));
     const brief = {
       id: "walk", name: "Field Notes", description: "Listen to market stories along a self-guided walk.",
       url: "https://walk.example/", audience: "Local visitors", markets: ["Queens"], channels: ["video"], goals: ["Book a walk"],

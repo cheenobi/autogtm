@@ -12,7 +12,7 @@ module t {
 
   export function register(baseUrl: string) {
     function example(file: string): unknown {
-      return JSON.parse(readFileSync(new URL("../../../examples/" + file + ".json", baseUrl), "utf8"));
+      return JSON.parse(readFileSync(new URL("../fixtures/" + file + ".json", baseUrl), "utf8"));
     }
     const adapter = S.decodeUnknownSync(target)(example("targets/contribution"));
     const readLaunch = S.decodeUnknownSync(S.Struct({ brief }));

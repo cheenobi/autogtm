@@ -38,7 +38,7 @@ module impl {
     }
     signal("page");
     document.addEventListener("click", e => {
-      if (e.isTrusted && e.target.closest("[data-gtm-cta]")) signal("cta");
+      if (e.isTrusted && e.target instanceof Element && e.target.closest("[data-gtm-cta]")) signal("cta");
     });
     document.addEventListener("autogtm:conversion", () => signal("conversion"));
   })();

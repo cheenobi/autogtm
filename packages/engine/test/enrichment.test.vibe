@@ -1,7 +1,5 @@
 // spec/engine/index.md, "Story: Enrich a contact"
 module t {
-  import { createRequire as __createRequire } from "node:module";
-  import { pathToFileURL as __pathToFileURL } from "node:url";
   import { execFile } from "node:child_process";
   import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
   import { tmpdir } from "node:os";
@@ -11,6 +9,7 @@ module t {
   import { Schema as S } from "effect";
   import { createEmulatorControlClient } from "vibestack/emulate";
   import { expect, onTestFinished, test, vi } from "vitest";
+  import { vibelangRegister } from "./cli-paths.vibe";
   import { startApolloEmulator } from "../src/apollo.vibe";
   import { apolloImport } from "../src/apollo-import.vibe";
   import { buyerQueue } from "../src/buyer-queue.vibe";
@@ -31,7 +30,6 @@ module t {
   import { bound, cells, prototypePage, viewPage } from "./page-view.vibe";
 
   export function register(__metaUrl: string) {
-    const __vibeReg = __pathToFileURL(__createRequire(__metaUrl).resolve("vibelang/register")).href;
     // spec/engine/index.md, "Review progress across shortlisted employers"
     async function showsBuyers(html: string, report: BuyerQueue) {
       const rows = report.groups.flatMap(group => group.buyers?.map(buyer => [String(group.position), buyer.contactId, label(buyer.step), buyer.next])
@@ -295,7 +293,7 @@ module t {
     const sample = S.decodeUnknownSync(S.Struct({
       segment: S.String, role: S.String, timeZone: S.String, adultConfirmed: S.Literal(true),
       matches: S.NonEmptyArray(S.Struct({ id: S.String, source: S.Struct({ url: S.String, claim: S.String }) })),
-    }))(JSON.parse(readFileSync(new URL("../../../examples/launch/apollo-import.json", __metaUrl), "utf8")));
+    }))(JSON.parse(readFileSync(new URL("../fixtures/launch/apollo-import.json", __metaUrl), "utf8")));
     const page = { url: sample.matches[0].source.url, html: "<main><h1>Orbit Tools</h1><p>We supply independent venues in London.</p></main>" };
     const previewOf = S.decodeUnknownSync(S.Struct({ preview: S.String }));
     const reviewSource = S.Struct({ url: S.String, observedOn: S.String, claim: S.String });
@@ -454,7 +452,7 @@ module t {
       const saved = await save();
       const input = join(folder, "review.json");
       writeFileSync(input, JSON.stringify(resume), { mode: 0o600 });
-      const command = (...args: string[]) => promisify(execFile)(process.execPath, ["--import", __vibeReg,
+      const command = (...args: string[]) => promisify(execFile)(process.execPath, ["--import", vibelangRegister,
         fileURLToPath(new URL("../src/main.vibe", __metaUrl)), "--db", db, "employer-evidence", product, ...args]);
       const before = w.store.verify();
       await expect(command(JSON.stringify(resume))).rejects.toMatchObject({ stdout: "", stderr: expect.stringContaining("private.json") });
@@ -479,7 +477,7 @@ module t {
       const authorized = { productId: product, maximumCredits: 1, binding: currentBinding(inspect()), selection: choice };
       const match = join(folder, "approved.json");
       writeFileSync(match, JSON.stringify(authorized), { mode: 0o600 });
-      const receipt = await promisify(execFile)(process.execPath, ["--import", __vibeReg,
+      const receipt = await promisify(execFile)(process.execPath, ["--import", vibelangRegister,
         fileURLToPath(new URL("../src/main.vibe", __metaUrl)), "--db", db, "shortlist-match", product, "@" + match]);
       expect(JSON.parse(receipt.stdout)).toMatchObject({ cached: false, person: { id: choice.id, verified: true } });
       expect(await matchShortlist(w, product, authorized)).toMatchObject({ cached: true, person: { id: choice.id } });
@@ -498,7 +496,7 @@ module t {
       run("contact", { ...lead, id: "namesake", segment: batch.segment, profiles: { email: "avery@other.example" },
         sources: ["https://other.example/about"], basis: "consent", permission: "Requested a pilot" });
       expect(run("contacts", { company: company.name })).toMatchObject([{ id: "namesake" }, { id: person.id }]);
-      const cli = (file: string, ...flags: string[]) => promisify(execFile)(process.execPath, ["--import", __vibeReg,
+      const cli = (file: string, ...flags: string[]) => promisify(execFile)(process.execPath, ["--import", vibelangRegister,
         fileURLToPath(new URL("../src/main.vibe", __metaUrl)), "--db", db, "shortlist-contacts", product, file, ...flags]);
       const stable = w.store.verify();
       writeFileSync(input, JSON.stringify(selected));
@@ -747,7 +745,7 @@ module t {
         const [harbor, orbit] = input.groups;
         const queue = (change: object = {}) => buyerQueue(db, true, product, { ...input, ...change });
         const file = join(folder, "queue.json");
-        const cli = (source = "@" + file, ...flags: string[]) => promisify(execFile)(process.execPath, ["--import", __vibeReg,
+        const cli = (source = "@" + file, ...flags: string[]) => promisify(execFile)(process.execPath, ["--import", vibelangRegister,
           fileURLToPath(new URL("../src/main.vibe", __metaUrl)), "--db", db, "buyer-queue", product, source, ...flags]);
         writeFileSync(file, JSON.stringify(input), { mode: 0o600 });
         const before = w.store.verify();
@@ -907,7 +905,7 @@ module t {
       const batch = await matchedBatch(context);
       const tables = w.tables(product);
       const input = join(folder, "private.json");
-      const command = (arg: string, ...flags: string[]) => promisify(execFile)(process.execPath, ["--import", __vibeReg,
+      const command = (arg: string, ...flags: string[]) => promisify(execFile)(process.execPath, ["--import", vibelangRegister,
         fileURLToPath(new URL("../src/main.vibe", __metaUrl)), "--db", db, "apollo-import", product, arg, ...flags,
       ]);
       const before = w.store.verify();

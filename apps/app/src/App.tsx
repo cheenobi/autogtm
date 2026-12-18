@@ -1,5 +1,4 @@
 // spec/app/index.md, "Story: Browse the workspace"
-import { Alert } from "@autogtm/ui";
 import { Exit, type ManagedRuntime } from "effect";
 import { type MouseEvent, type RefObject, useRef, useState } from "react";
 import type { View } from "../gen/app.ts";
@@ -16,6 +15,7 @@ function Shown({ view, moved }: { view: View; moved: RefObject<boolean> }) {
   const page = pageFor(view);
   if (!page) return null;
   const arrive = (shown: HTMLDivElement | null) => {
+    if (shown && document.title !== page.title) document.title = page.title;
     const heading = moved.current ? shown?.querySelector("h1") : undefined;
     if (!heading) return;
     moved.current = false;
@@ -39,16 +39,30 @@ export function App({ runtime }: AppProps) {
 
   if (cause) {
     return (
-      <main className="m-6">
+      <main className="m-6 space-y-4">
         <h1 className="sr-only">AutoGTM workspace</h1>
-        <Alert variant="destructive">Cannot read the saved view</Alert>
+        <div role="alert" className="rounded-lg border border-destructive bg-destructive-wash px-4 py-3 text-sm text-destructive">
+          Cannot read the saved view
+        </div>
+        <button
+          type="button"
+          className="rounded-md border border-border bg-card px-3 py-1.5 text-sm font-medium text-foreground"
+          onClick={() => {
+            localStorage.removeItem("view");
+            window.location.reload();
+          }}
+        >
+          Reset saved view
+        </button>
       </main>
     );
   }
   if (!state) return null;
 
   const follow = async (click: MouseEvent) => {
-    const link = (click.target as Element).closest("a");
+    if (click.defaultPrevented || click.button !== 0 || click.metaKey || click.ctrlKey || click.shiftKey || click.altKey) return;
+    if (!(click.target instanceof Element)) return;
+    const link = click.target.closest("a");
     const event = link && eventAt(link.getAttribute("href") ?? "");
     if (!event) return;
     click.preventDefault();

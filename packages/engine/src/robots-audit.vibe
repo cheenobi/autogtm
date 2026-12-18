@@ -28,7 +28,7 @@ type Group = { tokens: Set<string>; rules: Rule[]; started: boolean };
 function policy(body: string) {
   const groups: Group[] = [];
   let group: Group | undefined;
-  const lines = body.split(/\r\n?|\n/u);
+  const lines = body.replace(/^\uFEFF/u, "").split(/\r\n?|\n/u);
   for (const [index, raw] of lines.entries()) {
     const line = index + 1;
     const hold = (reason: string) => ({ groups: [], issue: { reason, line } });
@@ -43,7 +43,7 @@ function policy(body: string) {
     if (field === "sitemap" && /^https?:\/\/\S+$/iu.test(value) && URL.canParse(value)) continue;
     if (field === "user-agent") {
       const token = value.toLowerCase();
-      if (!/^(?:\*|[a-z_-]+)$/u.test(token) || token === "msnbot") return hold("unsupported-agent");
+      if (!/^(?:\*|[a-z0-9_-]+)$/u.test(token) || token === "msnbot") return hold("unsupported-agent");
       if (!group || group.started) {
         group = { tokens: new Set(), rules: [], started: false };
         groups.push(group);

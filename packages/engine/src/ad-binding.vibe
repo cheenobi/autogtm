@@ -2,10 +2,9 @@
 // spec/engine/index.md, "Story: Review an action before release"
 import { Schema as S } from "effect";
 import { adReceiptAllowed } from "../gen/engine.ts";
-import { decode, fingerprint, requireThat, type Ledger } from "./ledger.vibe";
+import { decode, fingerprint, requireThat, sha256Hex as digest, type Ledger } from "./ledger.vibe";
 import type { Action } from "./records.vibe";
 
-const digest = S.String.check(S.isPattern(/^[a-f0-9]{64}$/u));
 const legacySchema = S.Struct({
   productId: S.String, actionId: S.String, channel: S.String, fingerprint: digest,
   receipt: S.NullOr(S.String), receiptHash: S.NullOr(digest),

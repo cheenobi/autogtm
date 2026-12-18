@@ -16,7 +16,7 @@ module t {
     const campaign = { campaign: "field-notes", brief, variants: [first] };
 
     it("reopens and independently edits all three campaign cuts with matching tracking metadata and timed captions", async () => {
-      const sample = await readFile(new URL("../../../examples/video/versions.json", moduleUrl), "utf8");
+      const sample = await readFile(new URL("../fixtures/video/versions.json", moduleUrl), "utf8");
       const result = versions(parse(json, sample));
       expect(result.manifest).toMatchObject({ campaign: "sound-walks", productId: "daybreak", versions: [
         { id: "guess-the-sound", channel: "tiktok", aspect: "9:16", width: 720, height: 1280, duration: 6 },

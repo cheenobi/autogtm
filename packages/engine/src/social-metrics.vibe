@@ -2,7 +2,7 @@
 module impl {
   import { Schema as S } from "effect";
   import { creatorTime, creatorTimestampPresent, tiktokPublished, youtubePublished } from "../gen/engine.ts";
-  import { fingerprint } from "./ledger.vibe";
+  import { fingerprint, sha256Hex as hash } from "./ledger.vibe";
   import { pagePostId, postUri, readMetrics } from "./social-input.vibe";
   import {
     connect, graph, nodeId, numberId, ok, rehearsal, sameId, single, SocialFailure, tiktokId, tiktokQuery, verifyAccount,
@@ -34,7 +34,6 @@ module impl {
     name: S.Literals(["views", "likes", "comments", "shares"]),
     period: S.Literal("lifetime"), values: S.Array(S.Struct({ value: count })),
   })) });
-  const hash = S.String.check(S.isPattern(/^[a-f0-9]{64}$/));
   const published = S.String.check(S.isPattern(/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d{1,9})?Z$/));
   const youtube = S.Struct({ items: S.Array(S.Struct({
     ...youtubeVideo.fields,

@@ -19,7 +19,7 @@ function shown({ dashboard, growth, research, buyers, drafts, roles }: Views): S
     ...page("drafts", "Drafts", "draft", drafts, renderDrafts), ...page("roles", "Roles", "roles", roles, renderRoles)];
 }
 
-export const prototypeFile = (_product: string, page: Page) => (page === "overview" ? "portfolio" : page === "dashboard" ? "campaign" : page) + ".html";
+export const prototypeFile = (_product: string, page: Page) => (page === "overview" ? "index" : page === "dashboard" ? "campaign" : page) + ".html";
 
 export function appFile(product: string, page: Page) {
   if (page === "overview") return "index.html";

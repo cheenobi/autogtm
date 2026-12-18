@@ -1,5 +1,5 @@
 // spec/engine/index.md, "Story: Measure acquisition"
-import { asOfMark, badge, bar, channelName as networkName, count, counter, dot, duration, escape as escapeHtml, finance, frame, held, hint, icon, jump, label, missing, mode, tip,
+import { asOfMark, badge, bar, bind, channelName as networkName, count, counter, dot, duration, escape as escapeHtml, finance, frame, held, hint, icon, jump, label, missing, mode, tip,
   masthead, panel as table, percent, plural, prototype, ring, spend, split, state, toTop, when, withheld, type Frame, type Icon } from "./html-kit.vibe";
 
 type Measures = {
@@ -111,14 +111,14 @@ function engagement(channel: string, values: readonly (number | null | undefined
 // spec/engine/index.md, "Story: Lease a healthy account"
 // spec/engine/index.md, "Story: Review an action before release"
 const panels = {
-  audiences: ["audience", `data-story='spec/engine/index.md, "Story: Plan a launch"' data-quint="audienceMatch"`],
-  analytics: ["analytics", `data-story='spec/engine/index.md, "Story: Measure acquisition"' data-quint="countSignal"`],
-  channels: ["measurement", `data-story='spec/engine/index.md, "Story: Measure acquisition"' data-quint="attributable"`],
-  video: ["video", `data-story='spec/engine/index.md, "Story: Produce videos"' data-quint="videoSample"`],
-  pipeline: ["pipeline", `data-story='spec/engine/index.md, "Story: Qualify companies and introductions"' data-quint="fitPoints"`],
-  tasks: ["tasks", `data-story='spec/engine/index.md, "Story: Coordinate parallel agents"' data-quint="assignable"`],
-  accounts: ["account", `data-story='spec/engine/index.md, "Story: Lease a healthy account"' data-quint="sessionReady"`],
-  actions: ["action", `data-story='spec/engine/index.md, "Story: Review an action before release"' data-quint="evidenceLabel"`],
+  audiences: ["audience", bind("Plan a launch", "audienceMatch")],
+  analytics: ["analytics", bind("Measure acquisition", "countSignal")],
+  channels: ["measurement", bind("Measure acquisition", "attributable")],
+  video: ["video", bind("Produce videos", "videoSample")],
+  pipeline: ["pipeline", bind("Qualify companies and introductions", "fitPoints")],
+  tasks: ["tasks", bind("Coordinate parallel agents", "assignable")],
+  accounts: ["account", bind("Lease a healthy account", "sessionReady")],
+  actions: ["action", bind("Review an action before release", "evidenceLabel")],
 } as const satisfies Record<string, readonly [Icon, string]>;
 
 function panel(key: keyof typeof panels, title: string, columns: string[], rows: string[][], options: Parameters<typeof table>[6]): string {
@@ -130,11 +130,11 @@ function panel(key: keyof typeof panels, title: string, columns: string[], rows:
 function stages(progress: Dashboard["progress"]) {
   if (!progress?.total) return "";
   const items = progress.stages.map(row => {
-    const tone = ["won", "committed", "hired"].includes(row.stage) ? "ok" : row.stage === "lost" ? "bad" : "";
+    const tone = ["won", "committed", "hired", "accepted"].includes(row.stage) ? "ok" : row.stage === "lost" ? "bad" : "";
     const reach = row.eligible ? count(row.reached) + " of " + count(row.eligible) + " reached" : "No complete history";
     return `<li><h3>${escape(label(row.stage))}</h3><strong>${count(row.reached)}</strong><span title="${reach}">${bar(row.reached, row.eligible, tone)}</span></li>`;
   });
-  return `<ol class="stages" aria-label="Opportunity progress" data-story='spec/engine/index.md, "Story: Qualify a deal"' data-quint="pipelineHistory">${items.join("")}</ol>`;
+  return `<ol class="stages" aria-label="Opportunity progress" ${bind("Qualify a deal", "pipelineHistory")}>${items.join("")}</ol>`;
 }
 
 type Metric = { name: string; value: string; mark?: string };
@@ -165,7 +165,7 @@ function viewed(channel: string, video: Highlight["latestVideo"]): string {
 
 // spec/engine/index.md, "Story: Produce videos"
 const latest = ({ channel, latestVideo }: Highlight) =>
-  `<span class="latest" title="Latest ${channelName(channel)} video" data-story='spec/engine/index.md, "Story: Produce videos"' data-quint="videoHighlight">${icon("asOf", 16)}<span class="sr-only">Latest ${channelName(channel)} video</span>${when(latestVideo.observed)}</span>`;
+  `<span class="latest" title="Latest ${channelName(channel)} video" ${bind("Produce videos", "videoHighlight")}>${icon("asOf", 16)}<span class="sr-only">Latest ${channelName(channel)} video</span>${when(latestVideo.observed)}</span>`;
 
 // spec/engine/index.md, "Story: Produce videos"
 function videoRows(channels: Dashboard["channels"], videos: Dashboard["videos"]): string[][] {
@@ -194,7 +194,7 @@ function videoRows(channels: Dashboard["channels"], videos: Dashboard["videos"])
 // spec/engine/index.md, "Story: Measure acquisition"
 function growth(totals: Dashboard["totals"]) {
   const rate = totals.measuredResponseBps ?? null;
-  return `<section class="panel growth" aria-label="Growth" data-story='spec/engine/index.md, "Story: Measure acquisition"' data-quint="shownRate">
+  return `<section class="panel growth" aria-label="Growth" ${bind("Measure acquisition", "shownRate")}>
 <h2>${icon("growth")}Growth</h2>
 <div class="outreach">
 <div class="rate">
@@ -211,7 +211,7 @@ ${metrics([{ name: "Recipients", value: noted(totals.delivered, "Recipients") },
 // spec/engine/index.md, "Story: Buy and reconcile paid placements"
 function funds(totals: Dashboard["totals"]) {
   const unmeasured = totals.unmeasuredPlacements ?? 0;
-  return `<section class="panel finance" aria-label="Spend and revenue" data-story='spec/engine/index.md, "Story: Buy and reconcile paid placements"' data-quint="capCharge">
+  return `<section class="panel finance" aria-label="Spend and revenue" ${bind("Buy and reconcile paid placements", "capCharge")}>
 <div class="head"><h2>${icon("finance")}Spend &amp; revenue</h2>${unmeasured ? dot("warn", plural(unmeasured, "missing spend reports")) : ""}${
   hint("Each confirmed placement counts at the higher of its authorized and measured costs")}</div>
 ${finance(totals)}
@@ -224,7 +224,7 @@ function overview({ product, simulated, asOf, tasks, alerts, totals, operations:
   const progress = tasks.length ? `${count(ready)} of ${count(tasks.length)} tasks ready` : "No tasks yet";
   return `<div class="intro">
 <div class="top"><h1>${escape(product)}</h1>${mode(simulated)}${progressData ? held(!!progressData.locked, !!progressData.paused,
-  `data-story='spec/engine/index.md, "Story: Freeze and isolate products"' data-quint="operational"`) : ""}${asOfMark(asOf)}</div>
+  bind("Freeze and isolate products", "operational")) : ""}${asOfMark(asOf)}</div>
 <div class="motion" title="${progress}">${icon("tasks")}${bar(ready, tasks.length)}<b>${tasks.length ? count(ready) + "/" + count(tasks.length) : missing(progress)}</b></div>
 </div>
 ${alerts.length ? `<section class="alert" aria-label="Alerts">${icon("warning")}
@@ -247,11 +247,11 @@ function operations(data:Dashboard["operations"]) {
     { value: data.receipts, title: plural(data.receipts, receipts), tone: "warn" },
     { value: data.publishing, title: count(data.publishing) + " publishing", tone: "" },
     { value: other, title: plural(other, "other items"), tone: "muted" }];
-  return `<section class="panel agenda" aria-label="Work queue" data-story='spec/engine/index.md, "Story: Work the operator agenda"' data-quint="agendaPriority">
+  return `<section class="panel agenda" aria-label="Work queue" ${bind("Work the operator agenda", "agendaPriority")}>
 <div class="head"><h2>${icon("tasks")}Work queue</h2><strong title="${total}">${count(data.pending)}</strong></div>
 ${split(total + ": " + parts.map(part => part.title).join(", "), parts)}
 <div class="row">${counter("safety", data.safety, "safety checks", "bad")}${counter("receipts", data.receipts, receipts, "warn")}${
-    counter("publish", data.publishing, "publishing", "", "", `data-story='spec/engine/index.md, "Story: Publish social posts"' data-quint="publishable"`)}${
+    counter("publish", data.publishing, "publishing", "", "", bind("Publish social posts", "publishable"))}${
     counter("tasks", other, "other items", "muted")}</div>
 </section>`;
 }
@@ -259,7 +259,7 @@ ${split(total + ": " + parts.map(part => part.title).join(", "), parts)}
 // spec/engine/index.md, "Story: Measure acquisition"
 function experiments(data: Dashboard["operations"]) {
   if (!data) return "";
-  return `<span class="row" role="group" aria-label="Growth experiments" data-story='spec/engine/index.md, "Story: Measure acquisition"' data-quint="experimentDecision">${
+  return `<span class="row" role="group" aria-label="Growth experiments" ${bind("Measure acquisition", "experimentDecision")}>${
     counter("stop", data.stop, "stop decisions", "bad", "· a guardrail rate passed its ceiling")}${
     counter("paused", data.hold, "hold decisions", "warn", "· waiting for the window to close, complete data or the minimum sample")}${
     counter("randomized", data.review, "review decisions", "", "· randomized with verified assignment")}${
@@ -282,7 +282,7 @@ export function renderDashboard(snapshot: Dashboard, nav: Frame = {}): string {
   const peak = (key: "sent" | "replies" | "impressions" | "clicks" | "conversions") => channels.reduce((max, row) => Math.max(row[key] ?? 0, max), 0);
   const agents = tasks.some(row => row.agent);
   return frame(page, snapshot.product, masthead(nav) + jump("Dashboard sections", Object.entries(panels).map(([key, [symbol]]) => ["#" + key, label(key), symbol] as const)),
-    `<main aria-label="Campaign dashboard" data-story='spec/engine/index.md, "Story: Measure acquisition"' data-quint="responseBps" class="wrap">
+    `<main aria-label="Campaign dashboard" ${bind("Measure acquisition", "responseBps")} class="wrap">
 ${overview(snapshot)}
 ${panel("audiences", "Audiences", ["Audience", "Campaign", "Funnel", "Measured spend", "Goal"],
     (snapshot.audiences ?? []).map(row => [`<b title="${escape(row.hypothesis)}">${escape(row.audience)}</b>`, escape(row.campaign), reach(row),

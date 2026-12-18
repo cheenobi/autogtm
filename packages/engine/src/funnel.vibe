@@ -5,11 +5,10 @@ import { funnelAdvance, funnelLoss, funnelPair, funnelPilot, funnelRank, funnelW
 import { active } from "./authority.vibe";
 import { day } from "./contacts.vibe";
 import { experimentExists, experimentPlan, experimentStrategy } from "./experiment.vibe";
-import { fingerprint, parse, requireThat, type Ledger } from "./ledger.vibe";
+import { fingerprint, parse, requireThat, sha256Hex as digest, type Ledger } from "./ledger.vibe";
 import { id, type Tables } from "./records.vibe";
 
 const fields = experimentPlan.fields;
-const digest = S.String.check(S.isPattern(/^[a-f0-9]{64}$/u));
 const step = S.String.check(S.isPattern(/^[a-z][a-z-]{0,39}$/u));
 const count = S.Int.check(S.isBetween({ minimum: 0, maximum: 1_000_000_000 }));
 const observation = S.Struct({

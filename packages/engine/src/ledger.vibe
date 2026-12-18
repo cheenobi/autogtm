@@ -7,6 +7,8 @@ module impl {
   import { DatabaseSync } from "node:sqlite";
   import { Schema as S } from "effect";
 
+  export const sha256Hex = S.String.check(S.isPattern(/^[a-f0-9]{64}$/u));
+
   export function requireThat(value: unknown, why: string): asserts value {
     if (!value) throw new Error(why);
   }
@@ -140,7 +142,7 @@ module impl {
     // spec/engine/index.md, "Track candidates independently under a watched mandate"
     // spec/engine/index.md, "Review paid signups alongside later direct sales"
     reviewProofs() {
-      const claims = this.collection("workspace", "private-review-proof", S.String.check(S.isPattern(/^[a-f0-9]{64}$/u)));
+      const claims = this.collection("workspace", "private-review-proof", sha256Hex);
       const proofKey = (value: string) => fingerprint(["private-review-proof", value]);
       return { claims, proofKey };
     }
@@ -190,4 +192,4 @@ module impl {
   }
 }
 
-export { requireThat, fingerprint, parse, decode, Ledger } from impl;
+export { requireThat, fingerprint, parse, decode, sha256Hex, Ledger } from impl;

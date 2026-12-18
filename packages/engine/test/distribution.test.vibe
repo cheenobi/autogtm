@@ -3,20 +3,17 @@
 // spec/engine/index.md, "Story: Prepare campaign drafts"
 // spec/engine/index.md, "Story: Review an action before release"
 module t {
-  import { existsSync as __existsSync } from "node:fs";
-  import { join as __join } from "node:path";
-  import { pathToFileURL as __pathToFileURL } from "node:url";
   import { paidClose } from "../src/paid-close.vibe";
   import { agenda } from "../src/agenda.vibe";
   import { execFile } from "node:child_process";
-  import { createRequire } from "node:module";
   import { fileURLToPath } from "node:url";
   import { promisify } from "node:util";
-  import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+  import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
   import { tmpdir } from "node:os";
   import { join } from "node:path";
   import { Schema as S } from "effect";
   import { expect, onTestFinished, test } from "vitest";
+  import { testUrl, vibelangRegister } from "./cli-paths.vibe";
   import { registerAsset } from "../src/assets.vibe";
   import { day } from "../src/contacts.vibe";
   import { reserve } from "../src/dispatch.vibe";
@@ -29,10 +26,9 @@ module t {
   import { brief, limits, prospect, type Action } from "../src/records.vibe";
   import { socialExamples } from "../src/social-input.vibe";
 
-  const __baseUrl = __pathToFileURL(__existsSync(__join(process.cwd(), "packages/engine/test")) ? __join(process.cwd(), "packages/engine/test/index.vibe") : __join(process.cwd(), "test/index.vibe")).href;
 
   function examples() {
-    const file = (name: string): unknown => JSON.parse(readFileSync(new URL("../../../examples/launch/" + name, __baseUrl), "utf8"));
+    const file = (name: string): unknown => JSON.parse(readFileSync(new URL("../fixtures/launch/" + name, testUrl), "utf8"));
     const product = parse(S.Struct({ brief, limits }), file("product.json"));
     const plan = S.Struct({ op: S.Literal("preview"), plan: distributionPlan });
     const scenario = parse(S.Struct({
@@ -275,11 +271,10 @@ module t {
     const dir = mkdtempSync(join(tmpdir(), "press-coverage-"));
     onTestFinished(() => rmSync(dir, { recursive: true, force: true }));
     const db = join(dir, "private.sqlite"), file = join(dir, "review.json");
-    const cli = fileURLToPath(new URL("../src/main.vibe", __baseUrl));
-    const loader = __pathToFileURL(createRequire(__baseUrl).resolve("vibelang/register")).href;
-    const command = (...args: string[]) => promisify(execFile)(process.execPath, ["--import", loader, cli, "--db", db, "coverage", productId, ...args]);
+    const cli = fileURLToPath(new URL("../src/main.vibe", testUrl));
+    const command = (...args: string[]) => promisify(execFile)(process.execPath, ["--import", vibelangRegister, cli, "--db", db, "coverage", productId, ...args]);
     await expect(command()).rejects.toMatchObject({ code: 1 });
-    expect(__existsSync(db)).toBe(false);
+    expect(existsSync(db)).toBe(false);
     const { workspace, run, draft, approve, claim } = setup("product", new Workspace(db));
     const action = draft(press);
     approve(action);
@@ -289,7 +284,7 @@ module t {
     run("reconcile", { id: action.packet.id, outcome: "confirmed", reviewer: "Desk", evidence: "Private receipt" });
     run("attribute", citation);
     const example = S.decodeUnknownSync(S.JsonObject)(JSON.parse(readFileSync(
-      new URL("../../../examples/launch/coverage.json", __baseUrl), "utf8")));
+      new URL("../fixtures/launch/coverage.json", testUrl), "utf8")));
     const request = { ...example, selection: reported(workspace, "/outcomes/0").selection,
       publishedAt: workspace.now(), observedAt: workspace.now() };
     writeFileSync(file, JSON.stringify(request), { mode: 0o600 });
@@ -326,8 +321,8 @@ module t {
   const issue = parse(S.Struct({
     op: S.Literal("refresh"), productId: S.String, observedAt: S.String, topics: S.Array(S.String),
     feeds: S.Array(S.Struct({ publisherUrl: S.String, xml: S.String })),
-  }), JSON.parse(readFileSync(new URL("../../../examples/launch/press-feed.json", __baseUrl), "utf8")));
-  const writer = parse(prospect, JSON.parse(readFileSync(new URL("../../../examples/launch/press-reporter.json", __baseUrl), "utf8")));
+  }), JSON.parse(readFileSync(new URL("../fixtures/launch/press-feed.json", testUrl), "utf8")));
+  const writer = parse(prospect, JSON.parse(readFileSync(new URL("../fixtures/launch/press-reporter.json", testUrl), "utf8")));
 
   async function article(workspace: Workspace) {
     const view = await pressWatch(workspace, productId, {});
@@ -745,8 +740,7 @@ module t {
     ]) expect(close({ record: { ...bill, ...changes } })).toMatchObject({ op: "preview", canCommit: false });
     expect(() => close({ record: { ...bill, paymentCard: "private" } })).toThrow();
     expect(run("status", {})).toMatchObject({ totals: { measuredSpendCents: null, budgetExposureCents: amount } });
-    const cli = fileURLToPath(new URL("../src/main.vibe", __baseUrl));
-    const vibelangRegister = __pathToFileURL(createRequire(__baseUrl).resolve("vibelang/register")).href;
+    const cli = fileURLToPath(new URL("../src/main.vibe", testUrl));
     const inspect = async (input: object): Promise<unknown> => {
       const result = await promisify(execFile)(process.execPath, ["--import", vibelangRegister, cli, "paid-close", productId, JSON.stringify(input), "--db", db]);
       return JSON.parse(result.stdout);

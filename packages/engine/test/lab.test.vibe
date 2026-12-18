@@ -101,12 +101,6 @@ module t {
       await control.click(timeout === undefined ? {} : { timeout });
     }
 
-    async function browse(control: Locator, action: string) {
-      expect(await control.getAttribute("data-story")).toBe(story);
-      expect(await control.getAttribute("data-quint")).toBe(action);
-      await control.click();
-    }
-
     function press(page: Page, name: string, action = "labCommit", timeout?: number) {
       return activate(page.getByRole("button", { name, exact: true }), action, timeout);
     }
@@ -234,6 +228,10 @@ module t {
         expect(await page.locator('a.card[href^="/meta-ads/"]').getAttribute("data-quint")).toBe("labAccess");
         await activate(page.getByText("Sign in", { exact: true }), "labAccess");
         expect(await page.getByRole("button", { name: "Use fixture account" }).getAttribute("data-quint")).toBe("labAccess");
+        const all = page.getByRole("link", { name: "All sites", exact: true });
+        expect(await all.getAttribute("data-story")).toBe(story);
+        expect(await all.getAttribute("data-quint")).toBe("labAccess");
+        expect(await all.getAttribute("href")).toBe("/");
         await activate(page.getByText("Checkout", { exact: true }), "labCharge");
         const pay = page.getByRole("button", { name: "Pay with test balance" });
         const cancel = page.getByRole("button", { name: "Cancel" });
@@ -245,7 +243,7 @@ module t {
         await activate(page.getByText("Result", { exact: true }), "labCommit");
         const step = page.locator("details", { has: page.locator("article[data-state=confirmed]") });
         const result = step.locator("article[data-state=confirmed]");
-        expect(await result.locator("p[role=status]").innerText()).toMatch(/^Confirmed · /u);
+        expect(await result.locator("p[role=status]").getByRole("img", { name: "Confirmed", exact: true }).count()).toBe(1);
         expect(await result.locator("dl.metric dt").allInnerTexts()).toEqual(["Spend", "Impressions", "Clicks"]);
         expect(await result.locator("dl.metric dd").allInnerTexts()).toEqual(["$5.00", "434", "6"]);
         expect(await result.locator("dl.metric div").last().getAttribute("title")).toBe("Clicks 6 · 1.38% click-through rate");
@@ -302,7 +300,12 @@ module t {
       const entry = page.locator('article[data-id="' + id + '"]');
       expect(await entry.count()).toBe(1);
       expect(await entry.getByLabel("Receipt", { exact: true }).innerText()).toBe(receipt);
-      expect(await entry.locator("p[role=status]").innerText()).toContain(state);
+      const status = entry.locator("p[role=status]");
+      if (state === "Confirmed" || state === "Refunded") {
+        expect(await status.getByRole("img", { name: state, exact: true }).count()).toBe(1);
+      } else {
+        expect(await status.innerText()).toContain(state);
+      }
       if (label === "Billing") {
         expect(await entry.getByRole("button", { name: "Refund test purchase" }).count()).toBe(state === "Confirmed" ? 1 : 0);
         expect(await page.locator("article[data-state] h2").allTextContents()).not.toContain("Archive item");
@@ -406,10 +409,10 @@ module t {
             expect(await page.getByRole("link", { name: "Archive item" }).count()).toBe(0);
           }
           if (charge) {
-            expect(await page.getByLabel("Net test spend").innerText()).toBe("$5.00");
+            expect(await page.getByLabel("Net test spend").innerText()).toBe("$5.00 net spend");
             await checkHistory(page, "Billing", transaction, receipt, "Confirmed");
             await press(page, "Refund test purchase", "labCharge");
-            expect(await page.getByLabel("Net test spend").innerText()).toBe("$0.00");
+            expect(await page.getByLabel("Net test spend").innerText()).toBe("$0.00 net spend");
             await checkHistory(page, "Billing", transaction, receipt, "Refunded");
           }
           if (["Publish post", "Share Reel", "Publish video", "Save record"].includes(name)) {
@@ -523,6 +526,9 @@ module t {
         }
         expect(await submit("access/login", {})).toBe(400);
         await page.goto(path + "activity");
+        await follow(page, "All sites", "labAccess");
+        expect(await page.getByRole("heading", { level: 1 }).innerText()).toBe("Choose a test workspace");
+        await page.goto(path + "activity");
         expect(await submit("access/allow", {})).toBe(400);
         expect(await submit("access/login", {}, "https://unrelated.example")).toBe(400);
         expect(await submit("access/login", { unexpected: "value" })).toBe(400);
@@ -543,8 +549,9 @@ module t {
         const spend = page.getByLabel("Net test spend");
         const home = page.url();
         const previous = await spend.innerText();
-        expect(previous).toMatch(/^\$\d+\.\d\d$/);
-        const charged = "$" + (Number(previous.slice(1)) + 5).toFixed(2);
+        const match = /^\$(\d+\.\d\d) net spend$/.exec(previous);
+        expect(match).not.toBeNull();
+        const charged = "$" + (Number(match?.[1] ?? "0") + 5).toFixed(2) + " net spend";
         await follow(page, "Place test ad");
         await press(page, "Review fixture");
         const stale = await page.locator('form[action$="/commit"] input[name="id"]').inputValue();
@@ -698,7 +705,7 @@ module t {
               if (!id) throw new Error("Missing test purchase ID");
               await checkHistory(page, "Billing", id, receipt, "Confirmed");
               await press(page, "Refund test purchase", "labCharge");
-              await activity.getByRole("status").filter({ hasText: /^Refunded/ }).waitFor();
+              await activity.getByRole("status").getByRole("img", { name: "Refunded", exact: true }).waitFor();
               expect(await page.getByRole("button", { name: "Refund test purchase" }).count()).toBe(0);
               const duplicate = await page.request.post(lab.origin + "/field-notes/refund", {
                 headers: { origin: lab.origin }, form: { id }, maxRedirects: 0,
@@ -708,9 +715,9 @@ module t {
               await reloadPage(page, activity);
               expect(await activity.getAttribute("data-id")).toBe(id);
               await checkHistory(page, "Billing", id, receipt, "Refunded");
-              expect(await activity.innerText()).toContain("Refunded");
+              expect(await activity.getByRole("status").getByRole("img", { name: "Refunded", exact: true }).count()).toBe(1);
               expect(await page.getByLabel("Net test revenue").innerText()).toBe("$0.00");
-              expect(await page.getByLabel("Net test spend").innerText()).toBe("$0.00");
+              expect(await page.getByLabel("Net test spend").innerText()).toBe("$0.00 net spend");
             }
           } else {
             const scores = page.getByRole("group", { name: "Confirmed fixture outcomes" });
@@ -795,7 +802,7 @@ module t {
           if (preview) await page.goto(coveragePrototype);
           else {
             await page.goto(lab.origin);
-            await browse(page.getByRole("link", { name: "Launch coverage", exact: true }), "labShows");
+            await activate(page.getByRole("link", { name: "Launch coverage", exact: true }), "labShows");
           }
           const total = preview ? 2 : 49;
           const rows = page.locator(".workspace:visible");
@@ -805,13 +812,13 @@ module t {
             expect(await element.getAttribute("data-story")).toBe(story);
             expect(await element.getAttribute("data-quint")).toBe("labShows");
           }
-          await browse(page.getByRole("link", { name: "Sites", exact: true }), "labShows");
+          await activate(page.getByRole("link", { name: "Sites", exact: true }), "labShows");
           expect(await rows.count()).toBe(total);
           await scope.selectOption("grace");
           expect(await rows.count()).toBe(preview ? 1 : 3);
           await search.fill("Instagram");
           expect(await rows.count()).toBe(1);
-          await browse(rows.locator("summary").filter({ hasText: "Instagram" }), "labShows");
+          await activate(rows.locator("summary").filter({ hasText: "Instagram" }), "labShows");
           expect(await rows.innerText()).toContain("Reel storyboard");
           const local = rows.getByRole("link", { name: /^\/instagram\// });
           expect(await local.getAttribute("data-story")).toBe(story);
@@ -841,7 +848,7 @@ module t {
           expect(await rows.count()).toBe(0);
           await search.fill("");
           expect(await rows.count()).toBe(total);
-          await browse(page.getByRole("link", { name: "Audiences", exact: true }), "labShows");
+          await activate(page.getByRole("link", { name: "Audiences", exact: true }), "labShows");
           expect(await page.locator(".audience").count()).toBe(6);
           const review = await page.locator("#targets").innerText();
           expect(review).toContain("2,000 needed");
@@ -856,18 +863,18 @@ module t {
           expect(await page.getByRole("img", { name: "No agent budget", exact: true }).count()).toBe(3);
           expect(await page.locator("#plan").getByRole("img", { name: total + " workspaces", exact: true }).count()).toBe(1);
           expect(await page.locator(".audience tbody tr").count()).toBe(101);
-          await browse(page.locator(".audience summary").filter({ hasText: "contributors" }), "labShows");
+          await activate(page.locator(".audience summary").filter({ hasText: "contributors" }), "labShows");
           const outputs = await page.locator('.audience td[data-label="Outputs"]').evaluateAll(cells =>
             cells.map(cell => [...cell.querySelectorAll(".pill")].map(item => item.textContent).join(" · ")));
           expect(outputs.filter(text => text === "Reproduction guide · Release note").length).toBe(1);
-          await browse(page.getByRole("link", { name: "API contracts", exact: true }), "labShows");
-          await browse(page.locator(".exchange summary").filter({ hasText: "mail" }), "labShows");
+          await activate(page.getByRole("link", { name: "API contracts", exact: true }), "labShows");
+          await activate(page.locator(".exchange summary").filter({ hasText: "mail" }), "labShows");
           expect(await page.locator(".exchange tbody tr").count()).toBe(251);
           for (const [name, expected] of [["assistant", "gtm_submit_review"], ["analytics", "/gtm/{source}/conversion/{id}"]]) {
             const group = page.locator(".exchange").filter({ has: page.getByText(name, { exact: true }) });
-            await browse(group.locator("summary"), "labShows");
+            await activate(group.locator("summary"), "labShows");
             expect(await group.innerText()).toContain(expected);
-            await browse(group.locator("summary"), "labShows");
+            await activate(group.locator("summary"), "labShows");
           }
           expect(await page.locator(".exchange[open]").innerText()).toContain("/gmail/v1/users/me/messages/send");
           expect(await page.locator(".exchange[open]").innerText()).toContain("/gmail/v1/users/me/drafts");
@@ -1140,7 +1147,7 @@ module t {
       await plan.locator("h1").first().waitFor();
       expect(await plan.locator("body > header").isHidden()).toBe(true);
       if (!preview) expect(await plan.locator(".audience tbody tr").count()).toBe(101);
-      await browse(tab("Browser archive"), "labShows");
+      await activate(tab("Browser archive"), "labShows");
       const archive = page.frameLocator('iframe[title="Browser archive"]');
       await archive.locator("h1").first().waitFor();
       expect(await archive.locator("body > header").isHidden()).toBe(true);
@@ -1148,7 +1155,7 @@ module t {
       await control.selectOption("instagram");
       await archive.getByRole("combobox", { name: "Inspect" }).selectOption("tags");
       expect(await archive.locator("pre").innerText()).toContain("html × 1");
-      await browse(tab("API contracts"), "labShows");
+      await activate(tab("API contracts"), "labShows");
       const search = page.getByRole("searchbox", { name: "Route or scenario" });
       for (const [control, action] of [[select("Service"), "labShows"], [select("Source"), "labShows"], [select("Response"), "labShows"], [search, "labShows"], [select("Exchange"), "labStep"]] as const) {
         expect(await control.getAttribute("data-story")).toBe(story);
@@ -1156,12 +1163,12 @@ module t {
       }
       const list = select("Exchange");
       expect(await list.locator("option").count()).toBe(preview ? 3 : 251);
-      for (const id of ["request-body", "response-body"]) await browse(page.locator("#" + id + " > summary"), "labShows");
+      for (const id of ["request-body", "response-body"]) await activate(page.locator("#" + id + " > summary"), "labShows");
       expect(await tab("Previous").isDisabled()).toBe(true);
       const first = await page.locator("#route").innerText();
-      await browse(tab("Next"), "labStep");
+      await activate(tab("Next"), "labStep");
       expect(await page.locator("#route").innerText()).not.toBe("");
-      await browse(tab("Previous"), "labStep");
+      await activate(tab("Previous"), "labStep");
       expect(await page.locator("#route").innerText()).toBe(first);
       await select("Service").selectOption("mail");
       await select("Source").selectOption("probe");
@@ -1173,7 +1180,7 @@ module t {
       expect(await list.isDisabled()).toBe(true);
       expect(await page.locator("#request").textContent()).toBe("");
       expect(await page.locator("#empty").isVisible()).toBe(true);
-      await browse(tab("Reset filters"), "labShows");
+      await activate(tab("Reset filters"), "labShows");
       await select("Response").selectOption("fault");
       await search.fill("linkedin/rate-limit");
       await list.selectOption({ index: await list.locator("option").count() - 1 });
@@ -1181,7 +1188,7 @@ module t {
       expect(await page.locator("#output").innerText()).toContain('"status": 429');
       expect(await page.locator("#outcome").innerText()).toContain("rejected");
       expect(await tab("Next").isDisabled()).toBe(true);
-      await browse(tab("Reset filters"), "labShows");
+      await activate(tab("Reset filters"), "labShows");
       if (!preview) {
         await select("Source").selectOption("application");
         expect(await list.locator("option").count()).toBe(33);
@@ -1189,9 +1196,9 @@ module t {
         expect(await list.locator("option").count()).toBeGreaterThan(0);
       }
       await page.setViewportSize({ width: 375, height: 812 });
-      await browse(tab("Reset filters"), "labShows");
+      await activate(tab("Reset filters"), "labShows");
       expect(await page.locator("body").evaluate(el => el.scrollWidth <= innerWidth)).toBe(true);
-      await browse(tab("Workers"), "labShows");
+      await activate(tab("Workers"), "labShows");
       const jobs = select("Run");
       expect(await jobs.getAttribute("data-story")).toBe(story);
       expect(await jobs.getAttribute("data-quint")).toBe("labShows");
@@ -1204,7 +1211,7 @@ module t {
         if (!preview) expect(await page.locator("#jobRows").getByRole("cell", { name: "Refused", exact: true }).count()).toBeGreaterThan(0);
       }
       expect(await page.locator("body").evaluate(el => el.scrollWidth <= innerWidth)).toBe(true);
-      await browse(tab("Launch coverage"), "labShows");
+      await activate(tab("Launch coverage"), "labShows");
       expect(await page.locator("#plan").isVisible()).toBe(true);
     }
 

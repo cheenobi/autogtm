@@ -1,15 +1,13 @@
 // spec/engine/index.md, "Story: Research markets"
 module t {
-  import { existsSync as __existsSync } from "node:fs";
-  import { join as __join } from "node:path";
-  import { pathToFileURL as __pathToFileURL, fileURLToPath } from "node:url";
-  import { createRequire } from "node:module";
+  import { fileURLToPath } from "node:url";
   import { spawnSync } from "node:child_process";
-  import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+  import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
   import { tmpdir } from "node:os";
   import { join } from "node:path";
   import { Schema as S } from "effect";
   import { afterEach, aroundAll, beforeEach, expect, it, vi } from "vitest";
+  import { testUrl, vibelangRegister } from "./cli-paths.vibe";
   import { companyScout } from "../src/company-scout.vibe";
   import { eventWatch } from "../src/event-watch.vibe";
   import { Workspace } from "../src/engine.vibe";
@@ -24,23 +22,22 @@ module t {
   import { renderResearch, type MarketGaps } from "../src/product-pages.vibe";
   import { research as demoResearch } from "../src/demo-workspace.vibe";
   import { bound, cells, prototypePage, viewPage } from "./page-view.vibe";
-  const __metaUrl = __pathToFileURL(__existsSync(__join(process.cwd(), "packages/engine/test")) ? __join(process.cwd(), "packages/engine/test/index.vibe") : __join(process.cwd(), "test/index.vibe")).href;
 
   const network = await vi.hoisted(async () => {
-    const fixtures = await import("../../../emulators/.shared/emulators/gtm/fixtures/research.ts");
+    const fixtures = await import("../../emulators/.shared/emulators/gtm/fixtures/research.vibe");
     const transport = fixtures.researchTransport();
     return { fixtures, ...transport, lookup: vi.fn(transport.lookup), get: vi.fn(transport.get) };
   });
   vi.mock("node:dns/promises", () => ({ lookup: network.lookup }));
   vi.mock("node:https", () => ({ get: network.get }));
 
-  const file = (name: string): unknown => JSON.parse(readFileSync(new URL("../../../examples/launch/" + name + ".json", __metaUrl), "utf8"));
+  const file = (name: string): unknown => JSON.parse(readFileSync(new URL("../fixtures/launch/" + name + ".json", testUrl), "utf8"));
   const launch = parse(S.Struct({ brief, limits }), file("product"));
   const sample = parse(S.Record(S.String, S.Json), file("company-scout"));
   const resource = S.decodeUnknownSync(S.Struct({
     exampleSelection: S.Struct({ selectedUrls: S.Array(S.String) }),
     offlineResearch: S.Struct({ url: S.String, html: S.String }),
-  }))(JSON.parse(readFileSync(new URL("../../../resources/company-scout.json", __metaUrl), "utf8")));
+  }))(JSON.parse(readFileSync(new URL("../data/acquisition/company-scout.json", testUrl), "utf8")));
   const id = launch.brief.id;
   const { address, directoryCard: card, directoryText: text, directoryUrl, pageHeaders } = network.fixtures;
   let browser: ResearchBrowser;
@@ -495,7 +492,7 @@ module t {
 
   // spec/engine/index.md, "Explain missing evidence in a market run"
   it("shows the demo market gaps in the research prototype rendered from the shared sample", async () => {
-    await showsResearch(prototypePage("research.html", __metaUrl), demoResearch);
+    await showsResearch(prototypePage("research.html", testUrl), demoResearch);
   }, 60000);
 
   // spec/engine/index.md, "Resume a reviewed market shortlist without making requests"
@@ -503,10 +500,9 @@ module t {
   it("keeps a private rehearsal on disk, rechecks captures on resume and withholds a forgotten company", async () => {
     const folder = mkdtempSync(join(tmpdir(), "market-run-"));
     const db = join(folder, "simulation.sqlite");
-    const main = fileURLToPath(new URL("../src/main.vibe", __metaUrl));
-    const register = __pathToFileURL(createRequire(__metaUrl).resolve("vibelang/register")).href;
+    const main = fileURLToPath(new URL("../src/main.vibe", testUrl));
     const cli = (input: unknown, ...args: string[]) => spawnSync(process.execPath,
-      ["--import", register, main, "--db", db, "market-run", id, ...args], { encoding: "utf8", input: JSON.stringify(input) });
+      ["--import", vibelangRegister, main, "--db", db, "market-run", id, ...args], { encoding: "utf8", input: JSON.stringify(input) });
     const disk = new Workspace(db, true, browser);
     try {
       disk.create(launch);
@@ -520,7 +516,7 @@ module t {
       const resume = started.next.resume.input;
       const gaps = () => marketGaps(db, true, id, resume);
       const detail = (value: unknown, ...args: string[]) => spawnSync(process.execPath,
-        ["--import", register, main, "--db", db, "market-gaps", id, ...args],
+        ["--import", vibelangRegister, main, "--db", db, "market-gaps", id, ...args],
         { encoding: "utf8", input: JSON.stringify(value) });
       const empty = disk.store.verify();
       expect(gaps()).toMatchObject({ op: "market-gaps", publicReads: 0, matchCredits: 0, outreachPermission: false,
@@ -534,8 +530,8 @@ module t {
       expect(disk.store.verify()).toEqual(empty);
       expect(cli(null, JSON.stringify(resume)).stderr).toContain("private.json");
       expect(cli(resume, "-", "--out", db + ".out").stderr).toContain("no --out");
-      expect(__existsSync(db + ".out")).toBe(false);
-      const failedBrowser = spawnSync(process.execPath, ["--import", register, main, "--db", db, "research", id, "-"],
+      expect(existsSync(db + ".out")).toBe(false);
+      const failedBrowser = spawnSync(process.execPath, ["--import", vibelangRegister, main, "--db", db, "research", id, "-"],
         { encoding: "utf8", input: JSON.stringify(resource.offlineResearch),
           env: { ...process.env, PLAYWRIGHT_BROWSERS_PATH: join(folder, "missing-browser") } });
       expect(failedBrowser.status, failedBrowser.stderr).toBe(0);

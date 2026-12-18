@@ -11,8 +11,8 @@ module t {
   import { visibility } from "../src/visibility.vibe";
 
   export function run(baseUrl: string) {
-    const scenario = parse(S.Record(S.String, S.Json), JSON.parse(readFileSync(new URL("../../../resources/visibility.json", baseUrl), "utf8")));
-    const product: unknown = JSON.parse(readFileSync(new URL("../../../examples/launch/product.json", baseUrl), "utf8"));
+    const scenario = parse(S.Record(S.String, S.Json), JSON.parse(readFileSync(new URL("../data/acquisition/visibility.json", baseUrl), "utf8")));
+    const product: unknown = JSON.parse(readFileSync(new URL("../fixtures/launch/product.json", baseUrl), "utf8"));
     const productId = "field-notes";
     const url = "https://field-notes.example/pilot";
     const sourceUrl = "https://answers.example/record";

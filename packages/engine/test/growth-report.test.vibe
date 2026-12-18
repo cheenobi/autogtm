@@ -3,7 +3,6 @@
 module t {
   import { execFile } from "node:child_process";
   import { mkdtempSync, readFileSync, rmSync, statSync } from "node:fs";
-  import { createRequire } from "node:module";
   import { tmpdir } from "node:os";
   import { join } from "node:path";
   import { fileURLToPath, pathToFileURL } from "node:url";
@@ -11,6 +10,7 @@ module t {
   import { Schema as S } from "effect";
   import { chromium, type Page } from "playwright";
   import { expect, onTestFinished, test } from "vitest";
+  import { vibelangRegister } from "./cli-paths.vibe";
   import { Workspace } from "../src/engine.vibe";
   import { growth } from "../src/growth.vibe";
   import { demoPages, prototypeFile } from "../src/demo-pages.vibe";
@@ -44,8 +44,7 @@ module t {
     const db = join(dir, "workspace.sqlite"), file = join(dir, "growth.html");
     const { before, token, ledger } = seed(db);
     const cli = fileURLToPath(new URL("../src/main.vibe", base));
-    const register = pathToFileURL(createRequire(base).resolve("vibelang/register")).href;
-    const { stdout } = await promisify(execFile)(process.execPath, ["--import", register, cli, "--db", db, "growth", product, "--out", file]);
+    const { stdout } = await promisify(execFile)(process.execPath, ["--import", vibelangRegister, cli, "--db", db, "growth", product, "--out", file]);
     const data = S.decodeUnknownSync(S.fromJsonString(report))(stdout);
     expect(data).toMatchObject({ simulated: true, saved: 1, baselineAt: before, asOf: before + 86400000 });
     expect(data.rows).toEqual(expect.arrayContaining([
@@ -115,7 +114,7 @@ module t {
         expect(await page.locator("script, form, button, [src], [srcset]").count()).toBe(0);
         // spec/app/index.md, "Story: Browse the workspace"
         expect(await page.locator("[href]").evaluateAll(nodes => nodes.map(node => node.getAttribute("href")))).toEqual(source.data ? []
-          : ["portfolio.html", "campaign.html", "growth.html", "research.html", "buyers.html", "drafts.html"]);
+          : ["index.html", "campaign.html", "growth.html", "research.html", "buyers.html", "drafts.html"]);
         if (!source.data) expect(await page.getByRole("navigation", { name: "Product pages" }).getByRole("link", { name: "Growth", exact: true })
           .getAttribute("aria-current")).toBe("page");
         await checkReadings(page, source.data);

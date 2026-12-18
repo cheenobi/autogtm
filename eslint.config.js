@@ -12,21 +12,19 @@ const config = vibestackConfig({
   root: import.meta.dirname,
   design: "packages/design-system",
   plugins: { js, tseslint, vibelang, react, reactHooks, refresh, boundaries, tailwind },
-  commented: {
-    "packages/ui/.storybook/preview.ts": 1, "packages/ui/vite.config.ts": 1, "packages/ui/vitest.config.ts": 1,
-  },
 });
 
 const project = config.find(entry => entry.settings?.["boundaries/elements"]);
 const [severity, dependencies] = project.rules["boundaries/dependencies"];
 export default [
   ...config,
+  { ignores: ["packages/emulators/.shared/**"] },
   {
     files: ["packages/engine/**/*.{ts,vibe}"],
     settings: {
       "boundaries/elements": [
         ...project.settings["boundaries/elements"],
-        { type: "gtm-emulators", pattern: "emulators/.shared/emulators/gtm" },
+        { type: "gtm-emulators", pattern: ["packages/emulators/.shared/emulators/gtm", "packages/emulators/.shared/emulators/data"] },
       ],
     },
     rules: {

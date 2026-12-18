@@ -25,7 +25,7 @@ module t {
     const example = S.decodeUnknownSync(S.Struct({
       op:S.String, source:S.String, permitted:S.Boolean, simulated:S.Boolean, proof:id, from:S.String, to:S.String, threadId:id,
       events:S.Array(S.Struct({messageId:id, inReplyTo:id, automatic:S.Boolean, body:S.String})),
-    }))(JSON.parse(readFileSync(new URL("../../../examples/launch/inbox-import.json",__metaUrl),"utf8")));
+    }))(JSON.parse(readFileSync(new URL("../fixtures/launch/inbox-import.json",__metaUrl),"utf8")));
     const product = "notes";
     const reviewer = "desk";
     const email = "venue@hall.example";

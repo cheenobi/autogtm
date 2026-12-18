@@ -3,13 +3,13 @@
 module t {
   import { execFile } from "node:child_process";
   import { chmodSync, existsSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
-  import { createRequire } from "node:module";
   import { tmpdir } from "node:os";
   import { dirname, join } from "node:path";
-  import { fileURLToPath, pathToFileURL } from "node:url";
+  import { fileURLToPath } from "node:url";
   import { promisify } from "node:util";
   import { Schema as S } from "effect";
   import { expect, onTestFinished, test, vi } from "vitest";
+  import { vibelangRegister } from "./cli-paths.vibe";
   import { registerAsset } from "../src/assets.vibe";
   import { creativeReport } from "../src/creative-report.vibe";
   import { versions } from "../src/cutdown.vibe";
@@ -26,7 +26,7 @@ module t {
   export function setBaseUrl(url: string) { baseUrl = url; }
 
   const product = "field-notes";
-  const example = (path:string):unknown => JSON.parse(readFileSync(new URL("../../../examples/"+path+".json",baseUrl),"utf8"));
+  const example = (path:string):unknown => JSON.parse(readFileSync(new URL("../fixtures/"+path+".json",baseUrl),"utf8"));
 
   function setup() {
     const dir = mkdtempSync(join(tmpdir(),"gtm-release-"));
@@ -154,8 +154,7 @@ module t {
   test("prepares an owner-only plan from verified version files without authorizing or saving drafts", async () => {
     const {w,file,run,directory,review,save,batch} = await approvedVersions();
     const cli = fileURLToPath(new URL("../src/main.vibe",baseUrl));
-    const loader = pathToFileURL(createRequire(baseUrl).resolve("vibelang/register")).href;
-    const invoke = (...args:string[]) => promisify(execFile)(process.execPath,["--import",loader,cli,"--db",file,...args],
+    const invoke = (...args:string[]) => promisify(execFile)(process.execPath,["--import",vibelangRegister,cli,"--db",file,...args],
       { env:{...process.env,NODE_COMPILE_CACHE:join(directory,"modules")} });
     const request = join(directory,"review.json"), output = join(directory,"plan.json");
     writeFileSync(request,JSON.stringify(review),{mode:0o600});
@@ -236,9 +235,8 @@ module t {
     const { file, w, input, run } = await channelCuts();
     const folder = dirname(file), request = join(folder,"cuts.json");
     const cli = fileURLToPath(new URL("../src/main.vibe",baseUrl));
-    const loader = pathToFileURL(createRequire(baseUrl).resolve("vibelang/register")).href;
     const invoke = (arg:string) => promisify(execFile)(process.execPath,
-      ["--import",loader,cli,"--db",file,"cut-plan",product,arg],
+      ["--import",vibelangRegister,cli,"--db",file,"cut-plan",product,arg],
       {env:{...process.env,NODE_COMPILE_CACHE:join(folder,"modules")}});
     const submit = (plan:unknown) => {
       writeFileSync(request,JSON.stringify(plan),{mode:0o600});

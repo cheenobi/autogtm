@@ -1,8 +1,6 @@
 // spec/engine/index.md, "Story: Rehearse the plan offline"
 // spec/engine/index.md, "Only a local simulation may submit to the rehearsal service"
 module t {
-  import { createRequire as __createRequire } from "node:module";
-  import { pathToFileURL as __pathToFileURL } from "node:url";
   import { execFile } from "node:child_process";
   import { randomUUID } from "node:crypto";
   import { mkdtempSync, readdirSync, rmSync } from "node:fs";
@@ -13,10 +11,10 @@ module t {
   import { Schema as S } from "effect";
   import { chromium, type Browser } from "playwright";
   import { expect, test } from "vitest";
+  import { vibelangRegister } from "./cli-paths.vibe";
   import { sharedWebsites } from "../src/browser.vibe";
 
   export function register(__metaUrl: string) {
-    const __vibeReg = __pathToFileURL(__createRequire(__metaUrl).resolve("vibelang/register")).href;
     const fixtures = [
       ["instagram","sunrise","Sunrise over the bay"],
       ["x","launch","Lantern is live"],
@@ -54,7 +52,7 @@ module t {
     }
 
     async function links(checkout:string,origin:string,run:string,completed:boolean) {
-      const {stdout} = await promisify(execFile)(process.execPath, ["--import", __vibeReg, cli,"twins",JSON.stringify({run,sites})],{
+      const {stdout} = await promisify(execFile)(process.execPath, ["--import", vibelangRegister, cli,"twins",JSON.stringify({run,sites})],{
         env:{VIBESTACK_EMULATORS_DIR:checkout,VIBESTACK_TWINS_URL:origin},encoding:"utf8",timeout:30_000,
       });
       const result = handoff(JSON.parse(stdout));
@@ -166,7 +164,7 @@ module t {
           return after;
         };
         expect((await page.goto(url))?.status()).toBe(200);
-        expect(await page.getByText("Local simulation",{exact:true}).isVisible()).toBe(true);
+        expect(await page.getByText("Simulation",{exact:true}).isVisible()).toBe(true);
         const progress = page.locator("details.mission > summary");
         const complete = () => progress.getByText("Task completed",{exact:true}).isVisible();
         const researched = () => progress.getByText("Research complete",{exact:true}).isVisible();
@@ -284,7 +282,7 @@ module t {
     test("protects the real ledger, local files and the read-only allowlist before loading a website companion", { timeout: 30_000 }, async () => {
       const dir = mkdtempSync(join(tmpdir(), "isolated-sites-"));
       const request = JSON.stringify({ run: "practice", sites, browse:true });
-      const call = (...args: string[]) => promisify(execFile)(process.execPath, ["--import", __vibeReg, cli, "twins", ...args], {
+      const call = (...args: string[]) => promisify(execFile)(process.execPath, ["--import", vibelangRegister, cli, "twins", ...args], {
         cwd:dir, env:{}, encoding:"utf8", timeout:10_000,
       });
       try {
@@ -302,7 +300,7 @@ module t {
       {timeout:180_000},async () => {
         const checkout = sharedWebsites;
         if (!checkout || !isAbsolute(checkout)) throw new Error("Expected the pinned shared website directory");
-        const source:unknown = await import(pathToFileURL(join(checkout,"src/server.ts")).href);
+        const source:unknown = await import(pathToFileURL(join(checkout,"src/server.vibe")).href);
         if (!isServer(source)) throw new Error("Missing local practice server");
         const server = await source.startTwins({port:0});
         try {

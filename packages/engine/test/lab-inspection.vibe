@@ -2,8 +2,7 @@
 // spec/engine/index.md, "An evidence view narrows what it shows and keeps each response once"
 module impl {
   import { execFile } from "node:child_process";
-  import { createRequire } from "node:module";
-  import { fileURLToPath, pathToFileURL } from "node:url";
+  import { fileURLToPath } from "node:url";
   import { promisify } from "node:util";
   import { gzipSync } from "node:zlib";
   import { Schema as S } from "effect";
@@ -12,6 +11,7 @@ module impl {
   import { inlineModel } from "../src/lab-catalog.vibe";
   import { reportPage } from "../src/lab-report.vibe";
   import { requireThat } from "../src/ledger.vibe";
+  import { vibelangRegister } from "./cli-paths.vibe";
 
   const execute = promisify(execFile);
   const decode = S.decodeUnknownSync(S.JsonObject);
@@ -19,11 +19,10 @@ module impl {
   export async function runInspection(metaUrl: string, pages: string) {
     const root = new URL("../../../", metaUrl);
     const file = (name: string) => fileURLToPath(new URL(name, root));
-    const vibelangRegister = pathToFileURL(createRequire(metaUrl).resolve("vibelang/register")).href;
 
     async function run(script: string, args: string[] = []) {
       const PLAYWRIGHT_BROWSERS_PATH = chromium.executablePath().split(/[/\\]chromium-\d+[/\\]/)[0];
-      const { stdout } = await execute(process.execPath, ["--import", vibelangRegister, file("emulators/" + script + ".mjs"), ...args], {
+      const { stdout } = await execute(process.execPath, ["--import", vibelangRegister, file("packages/emulators/" + script + ".mjs"), ...args], {
         env: { PLAYWRIGHT_BROWSERS_PATH }, maxBuffer: 4_000_000, encoding: "utf8",
       });
       const result = decode(JSON.parse(stdout));
@@ -33,8 +32,8 @@ module impl {
 
     const api = await run("traffic", ["--examples"]);
     const agents = await run("workers");
-    const delivery = await run("scenario", [file("examples/launch/qa.json")]);
-    const measurement = await run("scenario", [file("examples/launch/qa-measurement.json")]);
+    const delivery = await run("scenario", [file("packages/emulators/scenarios/qa.json")]);
+    const measurement = await run("scenario", [file("packages/emulators/scenarios/qa-measurement.json")]);
     const data = { plan: embed(reportPage().replace(/<section id="http"[\s\S]*?<\/section>/, "")), pages: embed(pages), api, agents, delivery, measurement };
     const payload = gzipSync(JSON.stringify(data)).toString("base64");
     const template = prototype("inspection").html;

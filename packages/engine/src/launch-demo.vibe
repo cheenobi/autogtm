@@ -1,6 +1,7 @@
 // spec/engine/index.md, "Story: Prepare campaign drafts"
 module impl {
-  import { mkdirSync, mkdtempSync, readFileSync } from "node:fs";
+  import { readFixture } from "./fixtures.vibe";
+  import { mkdirSync, mkdtempSync } from "node:fs";
   import { join, resolve } from "node:path";
   import { Schema as S } from "effect";
   import { launchDemonstrated } from "../gen/engine.ts";
@@ -262,9 +263,8 @@ module impl {
 
   // spec/engine/index.md, "Story: Rehearse the plan offline"
   // spec/engine/index.md, "A sale rehearsal sends once, wins once and honors STOP"
-  export async function runDemoLaunch(folder: string, moduleUrl: string) {
-    const file = new URL("../../../examples/launch/demo-launch.json", moduleUrl);
-    const example = parse(launchFixture, JSON.parse(readFileSync(file, "utf8")));
+  export async function demoLaunch(folder: string) {
+    const example = parse(launchFixture, readFixture("launch/demo-launch"));
     mkdirSync(folder, { recursive: true, mode: 0o700 });
     const dir = mkdtempSync(join(resolve(folder), "launch-"));
     const db = join(dir, "simulation.sqlite");
@@ -321,8 +321,4 @@ module impl {
     }
   }
 }
-export { launchFixture } from impl;
-import { runDemoLaunch } from impl;
-export function demoLaunch(folder: string) {
-  return runDemoLaunch(folder, import.meta.url);
-}
+export { demoLaunch, launchFixture } from impl;

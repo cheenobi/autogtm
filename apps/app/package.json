@@ -13,7 +13,6 @@
   },
   "dependencies": {
     "@autogtm/design-system": "workspace:*",
-    "@autogtm/ui": "workspace:*",
     "effect": "catalog:",
     "react": "catalog:",
     "react-dom": "catalog:",
@@ -31,7 +30,6 @@
     "@vitejs/plugin-react": "catalog:",
     "@vitest/browser-playwright": "catalog:",
     "alchemy": "catalog:",
-    "happy-dom": "catalog:",
     "playwright": "catalog:",
     "tailwindcss": "catalog:",
     "typescript": "catalog:",

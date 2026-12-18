@@ -6,7 +6,7 @@ import type { Workspace } from "./engine.vibe";
 import { findingStatus, mention, roleDescription } from "./job-excerpts.vibe";
 import { publicJobLinks, safeJobText as safe } from "./job-privacy.vibe";
 import { jobWatch, watchAuthority, workplaceLabel } from "./job-watch.vibe";
-import { decode as decodeRecord, requireThat } from "./ledger.vibe";
+import { decode as decodeRecord, requireThat, sha256Hex } from "./ledger.vibe";
 import { amount, id, label } from "./records.vibe";
 import { revisionHash } from "./revisions.vibe";
 import { beforeApplicationDeadline } from "./vertical.vibe";
@@ -16,7 +16,7 @@ const terms = S.Array(term).check(S.isBetweenLength(1, 12));
 const request = S.Struct({
   watches: S.Array(id).check(S.isBetweenLength(1, 5)), roles: terms, skills: S.optionalKey(terms), locations: S.optionalKey(terms),
   workplaces: S.optionalKey(S.Array(S.Literals(["remote", "hybrid", "onsite"])).check(S.isBetweenLength(1, 3))),
-  choose: S.optionalKey(S.String.check(S.isPattern(/^[a-f0-9]{64}$/u))),
+  choose: S.optionalKey(sha256Hex),
 });
 const decode = S.decodeUnknownOption(request, { onExcessProperty: "error" });
 const struct = S.Struct;

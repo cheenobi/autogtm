@@ -7,7 +7,7 @@ module impl {
   import { SocialFlight } from "./social-flight.vibe";
   import type { SocialAccount, SocialChannel, SocialTransport } from "./social-types.vibe";
 
-  import { numberId, videoId } from "../../../emulators/.shared/emulators/gtm/api/social-ids.ts";
+  import { numberId, videoId } from "../../emulators/.shared/emulators/gtm/api/social-ids.vibe";
   export { numberId, videoId };
 
   const providers = {
@@ -103,7 +103,10 @@ module impl {
     const parts: Buffer[] = [];
     let size = 0;
     for await (const chunk of response) {
-      if (!Buffer.isBuffer(chunk) || size + chunk.length > 262144) throw new Error("Invalid response size");
+      if (!Buffer.isBuffer(chunk) || size + chunk.length > 262144) {
+        response.destroy();
+        throw new Error("Invalid response size");
+      }
       size += chunk.length;
       parts.push(chunk);
     }
@@ -111,7 +114,7 @@ module impl {
     return decodeSocialResponse(Buffer.concat(parts), schema);
   }
 
-  type Session = { channel: SocialChannel; origin: string; local?: string; authorization: string; signal: AbortSignal; flight?:SocialFlight };
+  type Session = { channel: SocialChannel; origin: string; local?: string; authorization: string; flight?:SocialFlight };
   type Request = { method?: string; headers?: Record<string, string>; body?: Uint8Array | string };
 
   const xDuplicate = S.Struct({ status: S.Literal(403), detail: S.Literal("You are not allowed to create a Tweet with duplicate content.") });
@@ -124,7 +127,10 @@ module impl {
       const parts: Buffer[] = [];
       let size = 0;
       for await (const chunk of response) {
-        if (!Buffer.isBuffer(chunk) || (size += chunk.length) > 4096) return false;
+        if (!Buffer.isBuffer(chunk) || (size += chunk.length) > 4096) {
+          response.destroy();
+          return false;
+        }
         parts.push(chunk);
       }
       return response.complete && S.is(xDuplicate)(JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(Buffer.concat(parts))));
@@ -139,7 +145,8 @@ module impl {
     if (authenticated) headers.authorization = session.authorization;
     if (init.body !== undefined) headers["content-length"] = String(Buffer.byteLength(init.body));
     const start = () => new Promise<IncomingMessage>((resolve, reject) => {
-      const options = { method: init.method ?? "GET", headers, signal: session.signal, agent: false, rejectUnauthorized: true };
+      const signal = AbortSignal.timeout(session.local ? 3000 : 30000);
+      const options = { method: init.method ?? "GET", headers, signal, agent: false, rejectUnauthorized: true };
       const request = session.local ? http(url, options, resolve) : https(url, options, resolve);
       request.once("error", reject);
       request.end(init.body);
@@ -183,7 +190,6 @@ module impl {
     if (local !== undefined) rehearsal({ origin: local });
     const session: Session = {
       channel, flight, origin: local ?? providers[channel], local, authorization: bearer(channel, local),
-      signal: AbortSignal.timeout(local ? 3000 : 30000),
     };
     async function request<T>(schema: S.Decoder<T>, path: string, data?: object) {
       if (!path.startsWith("/") || path.startsWith("//")) throw new Error("Expected a provider path");
@@ -222,7 +228,7 @@ module impl {
       if (init.statusCode !== 200) throw new Error("Invalid upload session");
       const url = uploadAddress(init.headers.location ?? "", "youtube", session.local);
       const response = await send(session, url, { method: "PUT", body: bytes, headers: { "content-type": "video/mp4" } });
-      if (response.statusCode !== 201) {
+      if (response.statusCode !== 200 && response.statusCode !== 201) {
         response.destroy();
         throw new Error("Missing upload acknowledgement");
       }

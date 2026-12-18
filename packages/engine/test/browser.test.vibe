@@ -2,7 +2,6 @@
 module t {
   import { execFile, spawnSync } from "node:child_process";
   import { randomUUID } from "node:crypto";
-  import { createRequire } from "node:module";
   import { appendFileSync, copyFileSync, cpSync, mkdtempSync, rmSync } from "node:fs";
   import { tmpdir } from "node:os";
   import { dirname, isAbsolute, join } from "node:path";
@@ -15,6 +14,7 @@ module t {
   import { chromium } from "playwright";
   import { createEmulatorControlClient } from "vibestack/emulate";
   import { expect, onTestFinished, test } from "vitest";
+  import { vibelangRegister } from "./cli-paths.vibe";
   import { handoff, openRehearsal, sharedWebsites, type BrowserAction, type Creative } from "../src/browser.vibe";
   import { channels } from "../src/strategy.vibe";
 
@@ -213,7 +213,7 @@ module t {
     async function twinOrigin() {
       const checkout = sharedWebsites;
       if (!checkout || !isAbsolute(checkout)) throw new Error("Expected an absolute path to the shared emulator checkout");
-      const client: unknown = await import(pathToFileURL(join(checkout, "src/server.ts")).href);
+      const client: unknown = await import(pathToFileURL(join(checkout, "src/server.vibe")).href);
       if (!hasTwinsServer(client)) throw new Error("Missing shared website server");
       const server = await client.startTwins({ port: 0 });
       onTestFinished(() => server.close());
@@ -237,7 +237,6 @@ module t {
 
     async function runTwins(origin: string, options: { run: string; sites?: string[]; browse?: boolean }, practice?: string) {
       const main = fileURLToPath(new URL("../src/main.vibe", baseUrl));
-      const vibelangRegister = pathToFileURL(createRequire(baseUrl).resolve("vibelang/register")).href;
       return promisify(execFile)(process.execPath, ["--import", vibelangRegister, main, "twins", JSON.stringify(options)], {
         env: { ...process.env, VIBESTACK_EMULATORS_DIR: sharedWebsites, VIBESTACK_TWINS_URL: origin, VIBESTACK_TWINS_PRACTICE: practice },
         encoding: "utf8", timeout: 150_000,
@@ -398,7 +397,6 @@ module t {
 
     test("refuses off-origin endpoints and redirects before submitting any copy", { timeout: 60_000 }, async () => {
       const main = fileURLToPath(new URL("../src/main.vibe", baseUrl));
-      const vibelangRegister = pathToFileURL(createRequire(baseUrl).resolve("vibelang/register")).href;
       const twins = (args: string[], origin: string) => spawnSync(process.execPath, ["--import", vibelangRegister, main, "twins", ...args], {
         env: { ...process.env, VIBESTACK_EMULATORS_DIR: ".", VIBESTACK_TWINS_URL: origin }, encoding: "utf8",
       });

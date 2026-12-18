@@ -6,7 +6,7 @@ module impl {
   import { identity } from "./authority.vibe";
   import { distinctXPost, settle } from "./dispatch.vibe";
   import type { Workspace } from "./engine.vibe";
-  import { fingerprint, parse, requireThat } from "./ledger.vibe";
+  import { fingerprint, parse, requireThat, sha256Hex } from "./ledger.vibe";
   import { publicationStats } from "./organic.vibe";
   import { id, label, type Action } from "./records.vibe";
   import { measure } from "./report.vibe";
@@ -18,7 +18,7 @@ module impl {
   import { recoverXVideo, XVideoHold } from "./social-xvideo.vibe";
 
   export const socialLookup = S.Union([
-    S.Struct({id,postId:numberId,fingerprint:id,reviewer:label,assetHash:S.optionalKey(S.String.check(S.isPattern(/^[a-f0-9]{64}$/)))}),
+    S.Struct({id,postId:numberId,fingerprint:id,reviewer:label,assetHash:S.optionalKey(sha256Hex)}),
     S.Struct({id}),
   ]);
 

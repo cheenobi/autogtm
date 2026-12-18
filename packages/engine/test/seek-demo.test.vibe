@@ -7,11 +7,11 @@ module t {
   import { mkdtempSync, readFileSync, readdirSync, rmSync, statSync } from "node:fs";
   import { tmpdir } from "node:os";
   import { dirname, join } from "node:path";
-  import { createRequire } from "node:module";
-  import { fileURLToPath, pathToFileURL } from "node:url";
+  import { fileURLToPath } from "node:url";
   import { promisify } from "node:util";
   import { Schema as S } from "effect";
   import { expect, test } from "vitest";
+  import { vibelangRegister } from "./cli-paths.vibe";
   import { application } from "../src/application.vibe";
   import { Workspace } from "../src/engine.vibe";
   import { jobWatch } from "../src/job-watch.vibe";
@@ -19,7 +19,6 @@ module t {
   export function run(moduleUrl: string) {
     const execute = promisify(execFile);
     const cli = fileURLToPath(new URL("../src/main.vibe", moduleUrl));
-    const vibelangRegister = pathToFileURL(createRequire(moduleUrl).resolve("vibelang/register")).href;
     const read = (path: string): unknown => JSON.parse(readFileSync(path, "utf8"));
     const containing = (part: string): unknown => expect.stringContaining(part);
     const locate = S.decodeUnknownSync(S.Struct({
@@ -71,7 +70,7 @@ module t {
         expect(next.argv).toEqual(["pnpm", "gtm", "--db", db, "application", product, "@" + practice.gapInput]);
         // spec/engine/index.md, "Start a market run with reviewed browser results"
         const resume = (command: string, example: string) => run(["--db", db, command, product,
-          "@" + fileURLToPath(new URL("../../../examples/motions/" + example + ".json", moduleUrl))]);
+          "@" + fileURLToPath(new URL("../fixtures/motions/" + example + ".json", moduleUrl))]);
         const discovered = await resume("market-run", "board-discovery");
         expect(JSON.parse(discovered.stdout)).toMatchObject({ op: "discover", kind: "boards",
           browser: { fields: ["name", "url"] }, next: { productId: product, input: { op: "sources", results: [] } } });

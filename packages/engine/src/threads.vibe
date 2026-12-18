@@ -2,12 +2,13 @@
 module impl {
   import { createHash } from "node:crypto";
   import { Schema as S } from "effect";
+  import { sha256Hex } from "./ledger.vibe";
   import { nodeId, numberId, rehearsal, sameId, SocialChallenge, SocialFailure } from "./social-network.vibe";
   import { SocialFlight } from "./social-flight.vibe";
   import type { SocialMetrics, SocialOutcome, SocialTransport } from "./social-types.vibe";
 
-  import { threadsExample } from "../../../emulators/.shared/emulators/gtm/api/social-fixtures.ts";
-  import { copy, validText } from "../../../emulators/.shared/emulators/gtm/api/threads-text.ts";
+  import { threadsExample } from "../../emulators/.shared/emulators/gtm/api/social-fixtures.vibe";
+  import { copy, validText } from "../../emulators/.shared/emulators/gtm/api/threads-text.vibe";
   export { threadsExample };
 
   const account = { channel: S.Literal("threads"), accountId: numberId };
@@ -26,7 +27,7 @@ module impl {
     timestamp: S.String.check(S.isPattern(/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d{1,9})?(?:Z|[+-]00:?00)$/)),
   };
   const post = S.Struct({ ...media, text: copy });
-  const replay = S.Struct({ ...media, rehearsal_text_sha256: S.String.check(S.isPattern(/^[a-f0-9]{64}$/)) });
+  const replay = S.Struct({ ...media, rehearsal_text_sha256: sha256Hex });
   const localPost = S.Union([post, replay]);
   const count = S.Int.check(S.isBetween({ minimum: 0, maximum: Number.MAX_SAFE_INTEGER }));
   const insights = S.Struct({ data: S.Array(S.Struct({
@@ -93,7 +94,6 @@ module impl {
     const origin = local ?? official;
     const token = local ? "rehearsal-threads" : process.env.AUTOGTM_SOCIAL_THREADS_TOKEN;
     if (!S.is(bearer)(token)) throw new SocialFailure("takeover", "Configure the Threads user access token.");
-    const signal = AbortSignal.timeout(local ? 3000 : 30000);
     async function request<T>(schema: S.Decoder<T>, path: string, form?: Record<string, string>) {
       const target = origin + "/v1.0/" + path;
       const url = new URL(target);
@@ -101,15 +101,15 @@ module impl {
         throw new Error("Unapproved Threads endpoint");
       }
       const headers = new Headers({ authorization: "Bearer " + token, accept: "application/json" });
-      const options: RequestInit & { duplex?: "half" } = {
-        method: form ? "POST" : "GET", redirect: "error", credentials: "omit", cache: "no-store", signal, headers,
+      const options: RequestInit = {
+        method: form ? "POST" : "GET", redirect: "error", credentials: "omit", cache: "no-store",
+        signal: AbortSignal.timeout(local ? 3000 : 30000), headers,
       };
       if (form) {
-        const encoded = new Blob([new URLSearchParams(form).toString()]);
+        const encoded = new URLSearchParams(form).toString();
         headers.set("content-type", "application/x-www-form-urlencoded;charset=UTF-8");
-        headers.set("content-length", String(encoded.size));
-        options.duplex = "half";
-        options.body = encoded.stream();
+        headers.set("content-length", String(Buffer.byteLength(encoded)));
+        options.body = encoded;
       }
       const start = () => fetch(url, options);
       const response = await (form ? SocialFlight.write(local,flight,start) : start());
@@ -161,7 +161,8 @@ module impl {
           if (row.values?.length === 1) result[row.name === "replies" ? "comments" : row.name] = row.values[0].value;
         }
         return result;
-      } catch {
+      } catch (error) {
+        if (error instanceof SocialChallenge) throw error;
         return { views: null, likes: null, comments: null, shares: null };
       }
     }

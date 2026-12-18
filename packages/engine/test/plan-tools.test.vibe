@@ -3,12 +3,12 @@
 module t {
   import { spawnSync } from "node:child_process";
   import { chmodSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-  import { createRequire } from "node:module";
   import { tmpdir } from "node:os";
   import { join } from "node:path";
-  import { fileURLToPath, pathToFileURL } from "node:url";
+  import { fileURLToPath } from "node:url";
   import { Schema as S } from "effect";
   import { expect, onTestFinished, test } from "vitest";
+  import { vibelangRegister } from "./cli-paths.vibe";
   import { Workspace } from "../src/engine.vibe";
   import { investorScout } from "../src/investor-scout.vibe";
   import { launchRun } from "../src/launch-run.vibe";
@@ -32,9 +32,8 @@ module t {
     onTestFinished(() => rmSync(root, { recursive: true, force: true }));
     const cwd = join(root, "empty");
     mkdirSync(cwd, { mode: 0o700 });
-    const loader = pathToFileURL(createRequire(url).resolve("vibelang/register")).href;
     const main = fileURLToPath(new URL("../src/main.vibe", url));
-    const send = (args: string[], input = "") => spawnSync(process.execPath, ["--import", loader, main, ...args], {
+    const send = (args: string[], input = "") => spawnSync(process.execPath, ["--import", vibelangRegister, main, ...args], {
       cwd, env: { NODE_COMPILE_CACHE: join(root, "modules") }, input, encoding: "utf8",
     });
     const save = (name: string, value: unknown) => {
@@ -111,7 +110,7 @@ module t {
 
   export function register(url: string) {
     const pilot = (motion: string) => {
-      const source = new URL("../../../examples/launch/pilots/" + motion + ".json", url);
+      const source = new URL("../fixtures/launch/pilots/" + motion + ".json", url);
       const { name, offer, audience, markets, goal, url: page } = object(JSON.parse(readFileSync(source, "utf8")));
       return { motion, name, url: page, offer, audience, markets, goal };
     };

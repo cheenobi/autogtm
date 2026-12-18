@@ -16,7 +16,7 @@ module impl {
   import { pageReelReview, readPageReel, type PageReelReview } from "./page-reel-input.vibe";
   import { pageReelAccessChallenge, PageReelConflict, pageReelMetrics, verifyPageReel, type PageReelMetrics } from "./page-reel-proof.vibe";
   import { pageReelStorage, requireDistinctVideo, requirePageReelReceipt, type PageReelProgress as Progress } from "./page-reel-store.vibe";
-  import { startPageReelsEmulator, type PageReelsScenario } from "./page-reels-emulator.vibe";
+  import { startPageReelsEmulator, type PageReelsScenario } from "../../emulators/.shared/emulators/gtm/api/page-reels-emulator.vibe";
   import { amount, id, label, type Action, type Tables } from "./records.vibe";
   import { SocialFlight, SocialWriteStopped } from "./social-flight.vibe";
   import { numberId, rehearsal, SocialChallenge } from "./social-network.vibe";
@@ -135,11 +135,21 @@ module impl {
     const chunks:Buffer[] = [];
     let size = 0;
     for await (const chunk of res) {
-      requireThat(Buffer.isBuffer(chunk) && (size += chunk.length) <= 262144,"Invalid Page Reels response size");
+      if (!Buffer.isBuffer(chunk) || (size += chunk.length) > 262144) {
+        res.destroy();
+        throw new Error("Invalid Page Reels response size");
+      }
       chunks.push(chunk);
     }
     requireThat(res.complete,"Truncated Page Reels response");
     const raw = new TextDecoder("utf-8",{fatal:true}).decode(Buffer.concat(chunks));
+    if (status !== 200) {
+      let parsed: unknown;
+      try { parsed = JSON.parse(raw); }
+      catch { parsed = undefined; }
+      if (parsed !== undefined && pageReelAccessChallenge(path,status,[],parsed)) throw new SocialChallenge();
+      throw new Error("Page Reels request not acknowledged");
+    }
     const value:unknown = JSON.parse(raw, (_key:string, field:unknown, context?:{source?:string}) => {
       if (typeof field === "number") {
         requireThat(Number.isSafeInteger(field) && /^(?:0|[1-9]\d*)$/.test(context?.source ?? ""),
@@ -149,7 +159,6 @@ module impl {
     });
     uniqueFields(raw);
     if (pageReelAccessChallenge(path,status,[],value)) throw new SocialChallenge();
-    requireThat(status === 200,"Page Reels request not acknowledged");
     return parse(schema,value);
   }
 

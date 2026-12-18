@@ -7,30 +7,29 @@ module impl {
   import { active, identity } from "./authority.vibe";
   import { creativeReport } from "./creative-report.vibe";
   import type { Workspace } from "./engine.vibe";
-  import { fingerprint, parse, requireThat, type Ledger } from "./ledger.vibe";
+  import { fingerprint, parse, requireThat, sha256Hex as hash, type Ledger } from "./ledger.vibe";
   import { requirePageReelReceipt } from "./page-reel-store.vibe";
-  import { amount, id, label, type Action, type Tables } from "./records.vibe";
+  import { amount, id, label, personAlias, type Action, type Tables } from "./records.vibe";
   import { measure } from "./report.vibe";
   import { numberId, videoId } from "./social-network.vibe";
   import { parseXReceipt } from "./social-x-proof.vibe";
 
   export function init(moduleUrl: string) {
     const opt = S.optionalKey;
-    const hash = S.String.check(S.isPattern(/^[0-9a-f]{64}$/));
     const channel = S.Literals(["youtube", "tiktok", "instagram", "facebook", "x"]);
     const field = S.Literals(["publication", "views", "impressions", "watchSeconds", "watchMinutes", "watchHours",
       "averageViewedPercent", "completions", "likes", "comments", "shares"]);
     const guide = parse(S.Struct({
       scope: label, steps: S.Array(label), semantics: S.Array(label), sources: S.Record(channel, label),
       headings: S.Record(field, S.Array(label)),
-    }), JSON.parse(readFileSync(new URL("../../../resources/video-insights.json", moduleUrl), "utf8")));
+    }), JSON.parse(readFileSync(new URL("../data/media/video-insights.json", moduleUrl), "utf8")));
     const columns = S.Array(S.Struct({ heading: label, field })).check(S.isBetweenLength(2, 9));
     const refs = { actionId: id, fingerprint: hash, digest: hash, receiptHash: hash };
     const row = S.Struct({ ...refs, values: S.Array(S.NullOr(S.String.check(S.isMaxLength(40)))).check(S.isBetweenLength(2, 9)) });
     const batch = S.Struct({
       campaign: id, channel, accountId: id, period: S.Literal("lifetime"), observed: amount, proof: hash,
       columns, completionBase: opt(S.Literal("views")), rows: S.Array(row).check(S.isBetweenLength(1, 25)),
-      preview: opt(hash), reviewer: opt(id.check(S.isPattern(/^[a-z][a-z0-9-]{1,63}$/))),
+      preview: opt(hash), reviewer: opt(personAlias),
     });
     const filters = S.Struct({ campaign: opt(id), channel: opt(channel), original: opt(id) });
     const decode = S.decodeUnknownOption(S.Union([batch, filters]), { onExcessProperty: "error" });

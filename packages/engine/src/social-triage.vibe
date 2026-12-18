@@ -8,15 +8,14 @@ module impl {
   import { classifyPublicComment } from "./community-read.vibe";
   import { block, day, isSuppressed, linkAliases, ownsSender } from "./contacts.vibe";
   import type { Workspace } from "./engine.vibe";
-  import { fingerprint, requireThat } from "./ledger.vibe";
-  import { amount, id, text, type Tables } from "./records.vibe";
+  import { fingerprint, requireThat, sha256Hex as hash } from "./ledger.vibe";
+  import { amount, id, personAlias, text, type Tables } from "./records.vibe";
 
-  const hash = S.String.check(S.isPattern(/^[a-f0-9]{64}$/u));
   const opt = S.optionalKey;
   const channel = S.Literals(["x", "facebook", "tiktok", "threads", "linkedin", "pinterest", "bluesky", "mastodon"]);
   const selection = S.Struct({ productId:id, channel, postId:id, campaign:id, fingerprint:hash, receiptHash:hash });
   const paging = { offset:opt(amount), limit:opt(S.Int.check(S.isBetween({ minimum:1, maximum:25 }))) };
-  const review = { selection, proof:hash, preview:opt(hash), reviewer:opt(id.check(S.isPattern(/^[a-z][a-z0-9-]{1,63}$/))) };
+  const review = { selection, proof:hash, preview:opt(hash), reviewer:opt(personAlias) };
   const event = S.Struct({
     commentHash:hash, authorHash:hash, updatedAt:amount, unanswered:S.Boolean,
     text:text.check(S.isMaxLength(5000), S.isPattern(/^[^\p{Cs}]+$/u)),

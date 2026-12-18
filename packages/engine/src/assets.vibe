@@ -7,7 +7,7 @@ module impl {
   import { closeSync, constants, fstatSync, openSync, readFileSync } from "node:fs";
   import { Schema as S } from "effect";
   import type { Workspace } from "./engine.vibe";
-  import { parse, requireThat } from "./ledger.vibe";
+  import { parse, requireThat, sha256Hex } from "./ledger.vibe";
   import { id, label, text, type Action, type Tables } from "./records.vibe";
 
   type Creative = ReturnType<Tables["creative"]["get"]>;
@@ -16,7 +16,7 @@ module impl {
   const review = S.Struct({
     id, stage: S.Literals(["VideoScript", "VideoVoiceRender", "VideoQa", "VideoPublished", "VideoMeasured", "VideoKilled"]),
     evidence: text, safetyLintPass: S.optionalKey(S.Boolean), qaApproved: S.optionalKey(S.Boolean),
-    showsPerson: S.optionalKey(S.Boolean), release: S.optionalKey(S.String.check(S.isPattern(/^[a-f0-9]{64}$/u))),
+    showsPerson: S.optionalKey(S.Boolean), release: S.optionalKey(sha256Hex),
   });
 
   function readMedia(path: string) {
@@ -80,8 +80,9 @@ module impl {
     const { row, video } = owned(tables, key);
     requireThat(row.stage !== "VideoKilled", "Killed creative is terminal");
     const next = { ...row, stage, evidence, updated: at };
+    const { qaApprovedAt: _cleared, ...revoked } = next;
     if (stage === row.stage && (safetyLintPass === false || qaApproved === false)) {
-      return tables.creative.put(key, { ...next, qaApproved: false,
+      return tables.creative.put(key, { ...revoked, qaApproved: false,
         ...(qaApproved === false ? { qaEvidence: evidence } : {}),
         ...(safetyLintPass === false ? { safetyLintPass: false, lintEvidence: evidence } : {}) }, at, "creative approval revoked");
     }
@@ -91,7 +92,7 @@ module impl {
     requireThat(qaUpdate ||
       videoStageTransitionAllowed(row.stage, stage, safetyLintPass === true, qaApproved === true), "Invalid video stage or failed safety lint");
     if (stage === "VideoKilled") {
-      return tables.creative.put(key, { ...next, qaApproved: false }, at, "creative killed");
+      return tables.creative.put(key, { ...revoked, qaApproved: false }, at, "creative killed");
     }
     if (stage === "VideoQa") {
       const passed = video ? row.safetyLintPass && safetyLintPass !== false : safetyLintPass ?? row.safetyLintPass;
@@ -101,6 +102,8 @@ module impl {
         "A video that shows a person needs a signed likeness release");
       return tables.creative.put(key, { ...next, safetyLintPass: passed, qaApproved: qaApproved === true,
         ...(video && qaApproved ? { qaApprovedAt: at } : {}),
+        ...(showsPerson !== undefined ? { showsPerson } : {}),
+        ...(release !== undefined ? { release } : {}),
         ...((!video && safetyLintPass !== undefined) || safetyLintPass === false ? { lintEvidence: evidence } : {}),
         ...(qaApproved !== undefined ? { qaEvidence: evidence } : {}) }, at, "creative QA reviewed");
     }

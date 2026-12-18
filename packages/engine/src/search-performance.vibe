@@ -3,13 +3,12 @@ import { Schema as S } from "effect";
 import { consoleComparable, consoleCorrection, consolePriority, consoleReview, responseBps } from "../gen/engine.ts";
 import { active } from "./authority.vibe";
 import type { Workspace } from "./engine.vibe";
-import { fingerprint, requireThat } from "./ledger.vibe";
-import { amount, id } from "./records.vibe";
+import { fingerprint, requireThat, sha256Hex as hash } from "./ledger.vibe";
+import { amount, id, personAlias } from "./records.vibe";
 import { revisionHash } from "./revisions.vibe";
 import { knownZeros, ownedPrefix, page, searchPages } from "./search-pages.vibe";
 
 const opt = S.optionalKey;
-const hash = S.String.check(S.isPattern(/^[a-f0-9]{64}$/u));
 const date = S.String.check(S.isPattern(/^\d{4}-\d{2}-\d{2}$/u));
 const pacific = new Intl.DateTimeFormat("sv-SE", { timeZone: "America/Los_Angeles" });
 const filters = S.Struct({
@@ -30,7 +29,7 @@ const snapshot = S.Struct({
 });
 export const searchExport = S.Struct({
   op: S.Literal("import"), productId: id, csvFile: S.NonEmptyString.check(S.isMaxLength(4096)), metadata,
-  knownZeros: opt(knownZeros), correction: opt(correction), preview: opt(hash), reviewer: opt(id.check(S.isPattern(/^[a-z][a-z0-9-]{1,63}$/u))),
+  knownZeros: opt(knownZeros), correction: opt(correction), preview: opt(hash), reviewer: opt(personAlias),
 });
 const decode = S.decodeUnknownOption(S.Union([
   S.Struct({ op: S.tagDefaultOmit("report"), receipt: opt(hash) }),

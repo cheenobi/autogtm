@@ -1,6 +1,4 @@
 module t {
-  import { createRequire as __createRequire } from "node:module";
-  import { pathToFileURL as __pathToFileURL } from "node:url";
   import { execFile } from "node:child_process";
   import { chmodSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
   import { fileURLToPath } from "node:url";
@@ -10,6 +8,7 @@ module t {
   import { DatabaseSync } from "node:sqlite";
   import { Schema as S } from "effect";
   import { expect, onTestFinished, test } from "vitest";
+  import { vibelangRegister } from "./cli-paths.vibe";
   import { registerAsset } from "../src/assets.vibe";
   import { deviceObservation, devicePreflight, lease } from "../src/authority.vibe";
   import { openRehearsal } from "../src/browser.vibe";
@@ -27,8 +26,7 @@ module t {
   import { motionExamples } from "../src/vertical.vibe";
 
   export function register(__metaUrl: string) {
-    const __vibeReg = __pathToFileURL(__createRequire(__metaUrl).resolve("vibelang/register")).href;
-    const load = (name:string):unknown => JSON.parse(readFileSync(new URL("../../../examples/launch/" + name + ".json", __metaUrl),"utf8"));
+    const load = (name:string):unknown => JSON.parse(readFileSync(new URL("../fixtures/launch/" + name + ".json", __metaUrl),"utf8"));
     const plan = parse(S.Struct({brief,limits}),load("product"));
     const account = parse(accountInput,load("account"));
     const lead = parse(prospect,load("prospect"));
@@ -154,7 +152,7 @@ module t {
       const release = approve(message);
       run("lockdown", { reviewer, reason:"Import prior opt-outs" });
       const command = fileURLToPath(new URL("../src/main.vibe",__metaUrl));
-      const cli = (input:string, ...args:string[]) => promisify(execFile)(process.execPath, ["--import", __vibeReg, command,"--db",db,"suppression-import",id,input,...args],{cwd:root});
+      const cli = (input:string, ...args:string[]) => promisify(execFile)(process.execPath, ["--import", vibelangRegister, command,"--db",db,"suppression-import",id,input,...args],{cwd:root});
       const batch = { productId:id, simulated:true, ownerMapped:true, sourceSha256:"1".repeat(64), expectedRows:5,
         routes:[{channel:"email",target:lead.profiles.email},{channel:"email",target:"fictional-former@music.example"},
           {channel:"sms",target:"+12025550129"},{channel:"whatsapp",target:"+12025550129"},{channel:"x",target:"@anotherdemo"}] };
@@ -230,6 +228,10 @@ module t {
       expect(() => submit({...batch,preview:stale,reviewer})).toThrow("fresh exact preview");
       const preview = get();
       expect(submit({...batch,preview,reviewer})).toMatchObject({added:1,retained:2,committed:true});
+      const noopBatch = { ...batch, sourceSha256: "4".repeat(64) };
+      const noopPreview = S.decodeUnknownSync(S.Struct({ preview: S.String }))(submit(noopBatch)).preview;
+      expect(submit({ ...noopBatch, preview: noopPreview, reviewer })).toMatchObject({ added: 0, retained: 2, committed: true, replayed: false });
+      expect(submit({ ...noopBatch, preview: noopPreview, reviewer })).toMatchObject({ added: 0, retained: 2, committed: true, replayed: true });
       expect(tables.suppressed.get(key)).toEqual(prior);
       expect(tables.suppressed.find(ledgerKey("phone:"))).toBeUndefined();
       expect(tables.suppressed.get(ledgerKey("linkedin:demo-recipient"))).toMatchObject({reason:"imported"});

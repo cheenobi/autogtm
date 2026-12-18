@@ -51,7 +51,8 @@ module impl {
       }
       try {
         await auditReel(client, accountId, readReelReceipt(post.id, review), local);
-      } catch {
+      } catch (error) {
+        if (error instanceof SocialChallenge) throw error;
         return { state: "uncertain", ...pending, text: "Unverified Reel. Recheck the returned media ID before reconciliation." };
       }
     }
@@ -98,7 +99,7 @@ module impl {
             ...(waiting ? {processingReel:true as const} : {}) };
         }
         client.checkpoint(pending.receipt,"publishing");
-        return publishInstagram(client,accountId,draft.id,pending,"videoUrl" in data ? { caption:data.text,submittedAt } : undefined);
+        return publishInstagram(client,accountId,draft.id,pending,"videoUrl" in data ? { caption:data.text,submittedAt } : undefined,local);
       }
       case "mastodon": {
         const post = await request(status, "/api/v1/statuses", { status: data.text, visibility: "public" });

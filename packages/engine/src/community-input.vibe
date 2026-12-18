@@ -3,18 +3,17 @@
 module impl {
   import { Schema as S } from "effect";
   import type { CommunityClaim, CommunityPost, CommunityReplyInput, CommunityReserve, CommunityTransport } from "./community-types.vibe";
-  import { fingerprint, parse, requireThat } from "./ledger.vibe";
+  import { fingerprint, parse, requireThat, sha256Hex as hash } from "./ledger.vibe";
   import { readMetrics, socialExamples } from "./social-input.vibe";
   import { connect, numberId, rehearsal, sameId, SocialFailure, videoId } from "./social-network.vibe";
 
-  import { seedPath } from "../../../emulators/.shared/emulators/gtm/api/community-emulator.ts";
+  import { seedPath } from "../../emulators/.shared/emulators/gtm/api/community-emulator.vibe";
 
   export const pageLimit = 25;
   export const youtubeId = S.String.check(S.isPattern(/^[A-Za-z0-9_-][A-Za-z0-9_.-]{0,159}$/));
   export const youtubeAuthor = S.String.check(S.isPattern(/^UC[A-Za-z0-9_-]{22}$/));
   export const timestamp = S.String.check(S.isPattern(/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d{1,9})?(?:Z|[+-]\d\d:?\d\d)$/));
   export const incomingText = S.NonEmptyString.check(S.isMaxLength(10000));
-  const hash = S.String.check(S.isPattern(/^[a-f0-9]{64}$/));
   const post = S.Struct({
     channel: S.Literals(["youtube", "instagram"]), accountId: S.NonEmptyString,
     receipt: S.NonEmptyString, state: S.Literal("confirmed"),

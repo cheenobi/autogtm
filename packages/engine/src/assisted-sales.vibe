@@ -12,21 +12,20 @@ import { checkTracking } from "./analytics.vibe";
 import { active, identity } from "./authority.vibe";
 import { sourceUrl, targetFor } from "./contacts.vibe";
 import { distributionSource } from "./distribution-check.vibe";
-import { fingerprint, requireThat, type Ledger } from "./ledger.vibe";
+import { fingerprint, requireThat, sha256Hex as hash, type Ledger } from "./ledger.vibe";
 import { adMeasurement, latestPerformance } from "./measurements.vibe";
 import { outcomeReview } from "./outcomes.vibe";
-import { amount, collections, id, type Action, type Tables } from "./records.vibe";
+import { amount, collections, id, personAlias, type Action, type Tables } from "./records.vibe";
 import { sum } from "./retention-ledger.vibe";
 import { revisionHash } from "./revisions.vibe";
 import { experimentFor } from "./targets.vibe";
 
-const hash = S.String.check(S.isPattern(/^[a-f0-9]{64}$/u));
 const link = S.Struct({
   signupRef: hash, subject: hash, saleRef: hash, sourceId: hash, consentProof: hash, linkProof: hash,
   sameCustomer: S.Boolean, measurementConsent: S.Boolean, grantedAt: amount, expiresAt: amount, reviewedAt: amount,
 });
 const decode = S.decodeUnknownOption(S.Struct({
-  productId: id, simulated: S.Boolean, campaign: id, reviewer: id.check(S.isPattern(/^[a-z][a-z0-9-]{1,63}$/u)),
+  productId: id, simulated: S.Boolean, campaign: id, reviewer: personAlias,
   links: S.Array(link).check(S.isBetweenLength(1, 25)),
 }), { onExcessProperty: "error" });
 type Event = ReturnType<Tables["results"]["get"]>;

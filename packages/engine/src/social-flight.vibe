@@ -7,7 +7,7 @@ module impl {
   import { active, deviceObservation, holder, identity, type reading } from "./authority.vibe";
   import { counted, day, ownsSender } from "./contacts.vibe";
   import type { Workspace } from "./engine.vibe";
-  import { fingerprint, parse, requireThat } from "./ledger.vibe";
+  import { fingerprint, parse, requireThat, sha256Hex as commitment } from "./ledger.vibe";
   import type { Action, Tables } from "./records.vibe";
   import { currentBrief } from "./revisions.vibe";
   import { reserved } from "./spending.vibe";
@@ -64,7 +64,6 @@ module impl {
   type Rehearsal = {originHash?:string; snapshot?:()=>unknown};
 
   // spec/engine/index.md, "YouTube and TikTok publications are confirmed by exact provider status"
-  const commitment = S.String.check(S.isPattern(/^[a-f0-9]{64}$/));
 
   function uploadCommitment(workspace:Workspace, row:Action) {
     const {packet, fingerprint:request, reviewedBy, reservedAt, providerSubmittedAt, pendingReceipt, providerStage} = row;

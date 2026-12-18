@@ -7,17 +7,16 @@ module impl {
   import { checkPermission, day, employerSiteStopped, excluded, fitBinding, isSuppressed } from "./contacts.vibe";
   import type { Workspace } from "./engine.vibe";
   import { boundPosting, watchBinding } from "./job-history.vibe";
-  import { fingerprint, requireThat } from "./ledger.vibe";
+  import { fingerprint, requireThat, sha256Hex as hash } from "./ledger.vibe";
   import { listOpportunities } from "./opportunities.vibe";
   import { privateJson } from "./private-input.vibe";
-  import { amount, id, type Contact, type Tables } from "./records.vibe";
+  import { amount, id, personAlias, type Contact, type Tables } from "./records.vibe";
   import { opportunityDetails } from "./vertical.vibe";
 
-  const hash = S.String.check(S.isPattern(/^[a-f0-9]{64}$/u));
   const opt = S.optionalKey;
   const scope = { productId: id, simulated: S.Boolean, opportunityId: id, contactId: id, campaign: id };
   const review = { ...scope, occurredAt: amount, proof: hash, preview: opt(hash),
-    reviewer: opt(id.check(S.isPattern(/^[a-z][a-z0-9-]{1,63}$/u))) };
+    reviewer: opt(personAlias) };
   const subsequent = S.Literals(["introduced", "interview", "offer", "accepted", "withdrawn", "rejected"]);
   const request = S.Union([
     S.Struct({ ...scope, op: S.Literal("history") }),

@@ -3,14 +3,14 @@ module t {
   import { execFile } from "node:child_process";
   import { createHash } from "node:crypto";
   import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-  import { createRequire } from "node:module";
   import { tmpdir } from "node:os";
   import { join } from "node:path";
-  import { fileURLToPath, pathToFileURL } from "node:url";
+  import { fileURLToPath } from "node:url";
   import { promisify } from "node:util";
   import { Schema as S } from "effect";
   import { createEmulatorControlClient } from "vibestack/emulate";
   import { afterEach, aroundAll, beforeEach, expect, it, onTestFinished } from "vitest";
+  import { vibelangRegister } from "./cli-paths.vibe";
   import { apolloSearch, startApolloEmulator } from "../src/apollo.vibe";
   import { Workspace } from "../src/engine.vibe";
   import type { ResearchBrowser } from "../src/research.vibe";
@@ -54,7 +54,7 @@ module t {
   }
 
   export function run(baseUrl: string) {
-    const file = (name: string): unknown => JSON.parse(readFileSync(new URL("../../../examples/launch/" + name + ".json", baseUrl), "utf8"));
+    const file = (name: string): unknown => JSON.parse(readFileSync(new URL("../fixtures/launch/" + name + ".json", baseUrl), "utf8"));
     const launch = parse(S.Struct({ brief, limits }), file("product"));
     const contact = parse(prospect, file("prospect"));
     const input = parse(S.Record(S.String, S.Json), file("market-map"));
@@ -84,9 +84,8 @@ module t {
     it("checks an exact private GPU tender package in the CLI without copying or acting on a buyer", {timeout:60000}, async () => {
       const {workspace,product,run,notice,doc,db,filter,file,review,time,write} = tenders();
       const cli = fileURLToPath(new URL("../src/main.vibe",baseUrl));
-      const loader = pathToFileURL(createRequire(baseUrl).resolve("vibelang/register")).href;
       const call = (...args:string[]) => promisify(execFile)(process.execPath,
-        ["--import",loader,cli,"--db",db,"tender-review",product.id,...args],{env:{NODE_COMPILE_CACHE:db+".cache"}});
+        ["--import",vibelangRegister,cli,"--db",db,"tender-review",product.id,...args],{env:{NODE_COMPILE_CACHE:db+".cache"}});
       const first = notice(1,{tenderPeriod:{startDate:time(0),endDate:time(29.5*hour).replace("Z","+05:30")}});
       const second = notice(2,{title:"GPU v2 export",items:[]});
       const embedded = {...second.compiledRelease,id:"notice",tag:["tender"]};

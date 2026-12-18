@@ -11,13 +11,13 @@ module t {
 
   export function run(baseUrl: string) {
     const productId = "field-notes";
-    const product: unknown = JSON.parse(readFileSync(new URL("../../../examples/launch/product.json", baseUrl), "utf8"));
+    const product: unknown = JSON.parse(readFileSync(new URL("../fixtures/launch/product.json", baseUrl), "utf8"));
     const example = S.Struct({
       op: S.Literal("refresh"), productId: S.String, observedAt: S.String, topics: S.Array(S.String),
       feeds: S.Array(S.Struct({ publisherUrl: S.String, xml: S.String })),
     });
-    const sample = parse(example, JSON.parse(readFileSync(new URL("../../../examples/launch/press-feed.json", baseUrl), "utf8")));
-    const readExample: unknown = JSON.parse(readFileSync(new URL("../../../examples/launch/press-read.json", baseUrl), "utf8"));
+    const sample = parse(example, JSON.parse(readFileSync(new URL("../fixtures/launch/press-feed.json", baseUrl), "utf8")));
+    const readExample: unknown = JSON.parse(readFileSync(new URL("../fixtures/launch/press-read.json", baseUrl), "utf8"));
     const [rss, atom] = sample.feeds;
     const publisherUrl = "https://city-weekly.example/";
     const canonicalUrl = publisherUrl + "guides/42";

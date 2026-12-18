@@ -2,24 +2,24 @@
 // spec/engine/index.md, "Review owner-declared video placements against independent outcomes"
 module impl {
   import { Schema as S } from "effect";
-  import { placementCopy, placementOwner, placementSelection } from "../gen/engine.ts";
+  import { outcomeSource, placementFirstPayer, placementCopy, placementOwner, placementSelection } from "../gen/engine.ts";
   import { localDate } from "./campaign-links.vibe";
   import { links } from "./contacts.vibe";
   import { landingDetails } from "./landing-review.vibe";
-  import { fingerprint, requireThat, type Ledger } from "./ledger.vibe";
-  import { placementOutcomes } from "./placement-outcomes.vibe";
-  import { id, type Action, type Tables } from "./records.vibe";
+  import { fingerprint, requireThat, sha256Hex as hash, type Ledger } from "./ledger.vibe";
+  import { outcomeReview } from "./outcomes.vibe";
+  import { id, personAlias, type Action, type Tables } from "./records.vibe";
+  import { sum } from "./retention-ledger.vibe";
   import { revisionHash } from "./revisions.vibe";
   import { publicationChecks } from "./rights-audit.vibe";
   import { videoTargets } from "./video-insights.vibe";
 
-  const hash = S.String.check(S.isPattern(/^[a-f0-9]{64}$/u));
   const selection = S.Struct({
     landing:S.JsonObject,
     bindings:S.Array(S.Struct({ position:S.Int.check(S.isBetween({minimum:1,maximum:25})), actionId:id }))
       .check(S.isBetweenLength(1,25)),
     attestation:S.optionalKey(S.Struct({ preview:hash, proof:hash,
-      reviewer:id.check(S.isPattern(/^[a-z][a-z0-9-]{1,63}$/u)), exclusive:S.Boolean, unchanged:S.Boolean })),
+      reviewer:personAlias, exclusive:S.Boolean, unchanged:S.Boolean })),
   });
   const decode = S.decodeUnknownOption(selection,{onExcessProperty:"error"});
   type Input = typeof selection.Type;
@@ -87,6 +87,78 @@ module impl {
         (!!row.receipt && fingerprint(row.receipt) === proof)) || tables.media.list().some(row => row.digest === proof) ||
       tables.samples.list().some(row => row.evidence === proof);
     return {matched,reused};
+  }
+
+  type Event = ReturnType<Tables["results"]["get"]>;
+  type Period = { startsOn:string; through:string; timeZone:string };
+
+  function firstSales(sales:Event[], refunds:Map<string,Event[]>) {
+    const balance = (sale:Event) => (sale.valueCents ?? 0) -
+      sum((refunds.get(sale.id) ?? []).map(row => row.valueCents ?? 0));
+    const first = new Map<string,Event>();
+    const ambiguous = new Set<string>();
+    for (const sale of sales) {
+      if (!sale.subject) continue;
+      if (balance(sale) <= 0) continue;
+      const prior = first.get(sale.subject);
+      if (!prior) first.set(sale.subject,sale);
+      else if (prior.at === sale.at && prior.actionId !== sale.actionId) ambiguous.add(sale.subject);
+    }
+    return (sale:Event) => {
+      const key = sale.subject ?? "";
+      return placementFirstPayer(!!sale.subject,balance(sale),first.get(key)?.id === sale.id,ambiguous.has(key));
+    };
+  }
+
+  // spec/engine/index.md, "Review first-party outcomes against confirmed delivery"
+  function placementOutcomes(tables:Tables, at:number, store:Ledger, productId:string, period:Period) {
+    const {brief} = tables.products.get(productId);
+    const motion = brief.target?.id ?? brief.motion ?? "product";
+    const reviews = store.collection(productId,"outcome-review",outcomeReview);
+    const batches = reviews.list();
+    const reviewed = new Set(batches.filter(review => review.at <= at).flatMap(review => review.refs));
+    const erased = new Set(tables.actions.list().filter(row => row.erased).map(row => row.packet.id));
+    const events:Event[] = [];
+    const refunds = new Map<string,Event[]>();
+    for (const row of tables.results.list()) {
+      if (row.at > at || erased.has(row.actionId)) continue;
+      if (row.event === "refund" && row.originalId) {
+        const prior = refunds.get(row.originalId) ?? [];
+        prior.push(row);
+        refunds.set(row.originalId,prior);
+      }
+      if (!reviewed.has(row.id) || !["signup","activation","meeting","sale"].includes(row.event)) continue;
+      const source = /^first-party:(product|crm|billing):([a-f0-9]{64})$/u.exec(row.evidence);
+      const claim = tables.outcomeKeys.find(row.id)?.claim;
+      requireThat(source && claim && claim === tables.outcomeKeys.find(source[2])?.claim &&
+        outcomeSource(motion,source[1],row.event),"Check the original outcome review");
+      events.push(row);
+    }
+    const first = firstSales(events.filter(row => row.event === "sale").sort((a,b) => a.at-b.at),refunds);
+    const start = Date.parse(period.startsOn), end = Date.parse(period.through);
+    const read = (actionId:string, verifiedAt:number) => {
+      const rows = events.filter(row => {
+        if (row.actionId !== actionId || row.at <= verifiedAt) return false;
+        const day = localDate(period.timeZone,row.at);
+        return day >= start && day <= end;
+      });
+      const count = (kind:string) => rows.filter(row => row.event === kind).length;
+      const sales = rows.filter(row => row.event === "sale");
+      const credits = sales.flatMap(row => refunds.get(row.id) ?? []);
+      const gross = sum(sales.map(row => row.valueCents ?? 0));
+      const deductions = sum(credits.map(row => row.valueCents ?? 0));
+      const recorded = {
+        signupEvents:count("signup"), activationEvents:count("activation"), crmMeetingEvents:count("meeting"),
+        sales:sales.length, salesWithoutSubject:sales.filter(row => !row.subject).length,
+        firstPayingSubjects:sales.filter(first).length, grossCents:sales.length ? gross : null,
+        refundedCents:sales.length ? deductions : null, manualRefunds:credits.filter(row => !reviewed.has(row.id)).length,
+        netCents:sales.length ? gross-deductions : null,
+      };
+      return { recorded, stamp:fingerprint([rows,credits,recorded]) };
+    };
+    const claimed = (proof:string) => !!tables.outcomeKeys.find(proof) || !!tables.results.find(proof) ||
+      !!reviews.find(proof) || batches.some(review => review.batch === proof);
+    return {read,claimed};
   }
 
   export function placementReview(tables:Tables, at:number, store:Ledger, productId:string, value:unknown) {

@@ -2,8 +2,6 @@
 // spec/engine/index.md, "Story: Coordinate parallel agents"
 // spec/engine/index.md, "Story: Plan a launch"
 module t {
-  import { createRequire as __createRequire } from "node:module";
-  import { pathToFileURL as __pathToFileURL } from "node:url";
   import { readFileSync } from "node:fs";
   import { mkdtemp, rm, writeFile } from "node:fs/promises";
   import { tmpdir } from "node:os";
@@ -14,9 +12,9 @@ module t {
   import { Schema as S } from "effect";
   import { chromium } from "playwright";
   import { expect, test } from "vitest";
+  import { vibelangRegister } from "./cli-paths.vibe";
 
   export function register(__metaUrl: string) {
-    const __vibeReg = __pathToFileURL(__createRequire(__metaUrl).resolve("vibelang/register")).href;
     const execute = promisify(execFile);
     const hash = S.String.check(S.isPattern(/^[a-f0-9]{64}$/u));
     const source = S.Struct({
@@ -24,12 +22,12 @@ module t {
       revision: S.String.check(S.isPattern(/^[a-f0-9]{40}$/u)), sha256: hash, treeSha256: hash,
     });
     const shared = S.decodeUnknownSync(S.fromJsonString(source))(
-      readFileSync(new URL("../../../emulators/shared.lock.json", __metaUrl), "utf8"),
+      readFileSync(new URL("../../emulators/shared.lock.json", __metaUrl), "utf8"),
     );
 
     test("checks all launch deliverables through both local CLI protocols, including invalid reports", async () => {
-      const runner = fileURLToPath(new URL("../../../emulators/workers.mjs", __metaUrl));
-      const { stdout } = await execute(process.execPath, ["--import", __vibeReg, runner], {
+      const runner = fileURLToPath(new URL("../../emulators/workers.mjs", __metaUrl));
+      const { stdout } = await execute(process.execPath, ["--import", vibelangRegister, runner], {
         env: { AUTOGTM_CODEX: "/unavailable", PATH: "/unavailable" }, encoding: "utf8",
       });
       const result: unknown = JSON.parse(stdout);
@@ -45,16 +43,16 @@ module t {
     }, 120000);
 
     test("keeps the paid pilot fixture separate from the three launch plans", async () => {
-      const runner = fileURLToPath(new URL("../../../emulators/coverage.mjs", __metaUrl));
-      const demo = fileURLToPath(new URL("../../../examples/launch/demo-launch.json", __metaUrl));
-      const { stdout } = await execute(process.execPath, ["--import", __vibeReg, runner, demo], { env: {}, encoding: "utf8" });
+      const runner = fileURLToPath(new URL("../../emulators/coverage.mjs", __metaUrl));
+      const demo = fileURLToPath(new URL("../fixtures/launch/demo-launch.json", __metaUrl));
+      const { stdout } = await execute(process.execPath, ["--import", vibelangRegister, runner, demo], { env: {}, encoding: "utf8" });
       const one: unknown = JSON.parse(stdout);
       expect(one).toMatchObject({
         shared, summary: { tasks: 10, outputs: 20, assignedChannels: 1 },
         plans: [{ product: "bench-notes", audiences: [{ successMetric: "sale" }] }],
       });
       expect(one).not.toHaveProperty("separateDemo");
-      const plans: unknown = JSON.parse((await execute(process.execPath, ["--import", __vibeReg, runner], { env: {}, encoding: "utf8" })).stdout);
+      const plans: unknown = JSON.parse((await execute(process.execPath, ["--import", vibelangRegister, runner], { env: {}, encoding: "utf8" })).stdout);
       const { websites } = S.decodeUnknownSync(S.Struct({ websites: S.Array(S.Struct({
         id: S.NonEmptyString, title: S.NonEmptyString, path: S.NonEmptyString, apiPath: S.NonEmptyString,
       })) }))(plans);
@@ -76,14 +74,14 @@ module t {
     }, 30000);
 
     test("matches the local HTTP request and response contracts with no provider credentials", async () => {
-      const runner = fileURLToPath(new URL("../../../emulators/traffic.mjs", __metaUrl));
-      const { stdout } = await execute(process.execPath, ["--import", __vibeReg, runner], { env: {}, encoding: "utf8" });
+      const runner = fileURLToPath(new URL("../../emulators/traffic.mjs", __metaUrl));
+      const { stdout } = await execute(process.execPath, ["--import", vibelangRegister, runner], { env: {}, encoding: "utf8" });
       const result: unknown = JSON.parse(stdout);
       expect(result).toEqual({
         synthetic: true, shared, exchanges: 251,
         counts: { professional: 22, threads: 19, pinterest: 21, "page-reels": 30, social: 82, community: 15, boards: 9, apollo: 4, mail: 16, assistant: 22, analytics: 11 },
       });
-      const output = await execute(process.execPath, ["--import", __vibeReg, runner, "--examples"], { env: {}, encoding: "utf8" });
+      const output = await execute(process.execPath, ["--import", vibelangRegister, runner, "--examples"], { env: {}, encoding: "utf8" });
       const dump = S.decodeUnknownSync(S.Struct({
         shared: source, sources: S.Struct({ client: S.Int, probe: S.Int, application: S.Int }),
         examples: S.Array(S.Struct({
@@ -139,7 +137,7 @@ module t {
     }, 60000);
 
     test("starts every registered HTTP service independently and checks its declared minimum contract", async () => {
-      const runner = fileURLToPath(new URL("../../../emulators/contract-check.mjs", __metaUrl));
+      const runner = fileURLToPath(new URL("../../emulators/contract-check.mjs", __metaUrl));
       const { stdout } = await execute(process.execPath, [runner], { env: {}, encoding: "utf8" });
       const result: unknown = JSON.parse(stdout);
       const services = ["lab", "boards", "apollo", "mail", "community", "social", "professional", "threads", "pinterest", "page-reels", "marketing"];
@@ -153,9 +151,9 @@ module t {
     }, 120000);
 
     test("checks the saved CLI scenario across ledger restarts and denies unlisted commands", async () => {
-      const runner = fileURLToPath(new URL("../../../emulators/scenario.mjs", __metaUrl));
-      const fixture = fileURLToPath(new URL("../../../examples/launch/qa.json", __metaUrl));
-      const { stdout } = await execute(process.execPath, ["--import", __vibeReg, runner, fixture], {
+      const runner = fileURLToPath(new URL("../../emulators/scenario.mjs", __metaUrl));
+      const fixture = fileURLToPath(new URL("../../emulators/scenarios/qa.json", __metaUrl));
+      const { stdout } = await execute(process.execPath, ["--import", vibelangRegister, runner, fixture], {
         env: { PLAYWRIGHT_BROWSERS_PATH: chromium.executablePath().split(/[/\\]chromium-\d+[/\\]/)[0] }, encoding: "utf8",
       });
       const result: unknown = JSON.parse(stdout);
@@ -178,7 +176,7 @@ module t {
           ["inbox-import", { op: "import", simulated: true, path: "../private.json" }, "Use in-memory records"],
         ] as const) {
           await writeFile(invalid, JSON.stringify({ product: "test", steps: [{ id: "check", command, input }] }));
-          const denied = execute(process.execPath, ["--import", __vibeReg, runner, invalid], { env: {} });
+          const denied = execute(process.execPath, ["--import", vibelangRegister, runner, invalid], { env: {} });
           await expect(denied).rejects.toMatchObject({code:1});
           await expect(denied).rejects.toHaveProperty("stderr", expect.stringContaining(reason));
         }
@@ -187,7 +185,7 @@ module t {
           { command: "search-performance", input: { op: "import", csvFile: "../private.csv" } },
           { command: "deliver", input: { intent: "publish" } }, { command: "press-watch", input: { op: "public-read" } }]) {
           await writeFile(invalid, JSON.stringify({ product: "test", steps: [{ id: "check", ...pair }] }));
-          await expect(execute(process.execPath, ["--import", __vibeReg, runner, invalid], { env: {} })).rejects.toMatchObject({ code: 1 });
+          await expect(execute(process.execPath, ["--import", vibelangRegister, runner, invalid], { env: {} })).rejects.toMatchObject({ code: 1 });
         }
       } finally {
         await rm(dir, { recursive: true, force: true });
@@ -196,9 +194,9 @@ module t {
 
     // spec/engine/index.md, "Review owned Search Console page exports"
     test("replays the CLI measurement scenario and keeps missing pages distinct from a measured zero", async () => {
-      const runner = fileURLToPath(new URL("../../../emulators/scenario.mjs", __metaUrl));
-      const measurement = fileURLToPath(new URL("../../../examples/launch/qa-measurement.json", __metaUrl));
-      const output = await execute(process.execPath, ["--import", __vibeReg, runner, measurement], { env: {}, encoding: "utf8" });
+      const runner = fileURLToPath(new URL("../../emulators/scenario.mjs", __metaUrl));
+      const measurement = fileURLToPath(new URL("../../emulators/scenarios/qa-measurement.json", __metaUrl));
+      const output = await execute(process.execPath, ["--import", vibelangRegister, runner, measurement], { env: {}, encoding: "utf8" });
       const evidence = S.decodeUnknownSync(S.Struct({ results: S.Array(S.JsonObject) }))(JSON.parse(output.stdout));
       expect(evidence.results.length).toBe(13);
       expect(evidence.results.find(row => row.id === "stale")?.state).toBe("refused");
@@ -209,9 +207,9 @@ module t {
 
     // spec/engine/index.md, "Close a due venue audit with separate evidence"
     test("audits a venue in the CLI across restarts and refuses premature or unattested evidence", async () => {
-      const runner = fileURLToPath(new URL("../../../emulators/scenario.mjs", __metaUrl));
-      const field = fileURLToPath(new URL("../../../examples/launch/qa-field.json", __metaUrl));
-      const audited = await execute(process.execPath, ["--import", __vibeReg, runner, field], { env: {}, encoding: "utf8" });
+      const runner = fileURLToPath(new URL("../../emulators/scenario.mjs", __metaUrl));
+      const field = fileURLToPath(new URL("../../emulators/scenarios/qa-field.json", __metaUrl));
+      const audited = await execute(process.execPath, ["--import", vibelangRegister, runner, field], { env: {}, encoding: "utf8" });
       const review = S.decodeUnknownSync(S.Struct({ synthetic: S.Boolean, results: S.Array(S.JsonObject) }))(JSON.parse(audited.stdout));
       expect(review.synthetic).toBe(true);
       expect(review.results).toHaveLength(22);
@@ -224,9 +222,9 @@ module t {
     // spec/engine/index.md, "Story: Attribute replies and honor opt-outs"
     // spec/engine/index.md, "Put safety and receipts first in a read-only operator queue"
     test("rehearses one requested guide, replays the private export and blocks competing and stale answers", async () => {
-      const runner = fileURLToPath(new URL("../../../emulators/scenario.mjs", __metaUrl));
-      const fixture = fileURLToPath(new URL("../../../examples/launch/qa-conversation.json", __metaUrl));
-      const { stdout } = await execute(process.execPath, ["--import", __vibeReg, runner, fixture], {
+      const runner = fileURLToPath(new URL("../../emulators/scenario.mjs", __metaUrl));
+      const fixture = fileURLToPath(new URL("../../emulators/scenarios/qa-conversation.json", __metaUrl));
+      const { stdout } = await execute(process.execPath, ["--import", vibelangRegister, runner, fixture], {
         env: { PLAYWRIGHT_BROWSERS_PATH: chromium.executablePath().split(/[/\\]chromium-\d+[/\\]/)[0] }, encoding: "utf8",
       });
       const review = S.decodeUnknownSync(S.Struct({ synthetic: S.Boolean, results: S.Array(S.JsonObject) }))(JSON.parse(stdout));

@@ -1,8 +1,8 @@
 // spec/engine/index.md, "Story: Publish social posts"
 // spec/engine/index.md, "YouTube and TikTok publications are confirmed by exact provider status"
 module impl {
-  import { startSocialEmulator as startShared } from "../../../emulators/.shared/emulators/gtm/api/social-emulator.ts";
-  import { socialExamples } from "../../../emulators/.shared/emulators/gtm/api/social-fixtures.ts";
+  import { startSocialEmulator as startShared } from "../../emulators/.shared/emulators/gtm/api/social-emulator.vibe";
+  import { socialExamples } from "../../emulators/.shared/emulators/gtm/api/social-fixtures.vibe";
 
   const fictional = /^Rehearsal (?:studio|gallery|museum) (?:workshop|class|tour) [1-9]\d{0,2}\.$/u;
   export function startSocialEmulator(

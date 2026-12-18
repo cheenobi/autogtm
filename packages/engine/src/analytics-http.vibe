@@ -145,7 +145,6 @@ module impl {
       });
     });
     server.maxConnections = 32;
-    server.maxHeadersCount = 0;
     server.maxRequestsPerSocket = 1;
     server.on("checkContinue", (_req, res) => res.writeHead(417).end());
     server.listen(port, "127.0.0.1");

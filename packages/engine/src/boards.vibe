@@ -91,7 +91,10 @@ module impl {
     const chunks: Buffer[] = [];
     let length = 0;
     for await (const chunk of response) {
-      if (!Buffer.isBuffer(chunk) || (length += chunk.length) > remaining) throw new Failure("size", "Board exceeds 32 MiB");
+      if (!Buffer.isBuffer(chunk) || (length += chunk.length) > remaining) {
+        response.destroy();
+        throw new Failure("size", "Board exceeds 32 MiB");
+      }
       chunks.push(chunk);
     }
     if (!response.complete) throw new Failure("http", "Incomplete board response");

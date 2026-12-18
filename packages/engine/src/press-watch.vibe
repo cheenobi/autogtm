@@ -18,7 +18,7 @@ module impl {
   const guide = S.Struct({namespaces:S.Struct({atom:label,dc:label,content:label,xmlns:label}),topics:S.NonEmptyArray(label)});
   let loadedGuide: typeof guide.Type | undefined;
   export function initGuide(baseUrl: string) {
-    loadedGuide = S.decodeUnknownSync(guide)(JSON.parse(readFileSync(new URL("../../../resources/press.json", baseUrl), "utf8")));
+    loadedGuide = S.decodeUnknownSync(guide)(JSON.parse(readFileSync(new URL("../data/acquisition/press.json", baseUrl), "utf8")));
   }
   function getGuide() {
     if (!loadedGuide) throw new Error("press guide not initialized");
@@ -65,13 +65,19 @@ module impl {
     return url;
   }
 
+  const rssZones: Record<string, string> = {
+    GMT: "Z", UTC: "Z", UT: "Z",
+    EST: "-05:00", EDT: "-04:00", CST: "-06:00", CDT: "-05:00",
+    MST: "-07:00", MDT: "-06:00", PST: "-08:00", PDT: "-07:00",
+  };
+
   function instant(value: string) {
-    const rss = /^(?:(Mon|Tue|Wed|Thu|Fri|Sat|Sun), )?(\d{1,2}) ([A-Z][a-z]{2}) (\d{4}) (\d\d:\d\d)(:\d\d)? (GMT|UTC|UT|[+-]\d{4})$/u.exec(value);
+    const rss = /^(?:(Mon|Tue|Wed|Thu|Fri|Sat|Sun), )?(\d{1,2}) ([A-Z][a-z]{2}) (\d{4}) (\d\d:\d\d)(:\d\d)? (GMT|UTC|UT|EST|EDT|CST|CDT|MST|MDT|PST|PDT|[+-]\d{4})$/u.exec(value);
     let iso = value;
     if (rss) {
       const [, , day, month, year, time, seconds, zone] = rss;
       const index = "Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec".split(" ").indexOf(month) + 1;
-      const offset = zone.length === 5 ? zone.slice(0, 3) + ":" + zone.slice(3) : "Z";
+      const offset = zone.length === 5 ? zone.slice(0, 3) + ":" + zone.slice(3) : (rssZones[zone] ?? "Z");
       iso = year + "-" + String(index).padStart(2, "0") + "-" + day.padStart(2, "0") + "T" + time + (seconds ?? ":00") + offset;
     }
     const day = iso.slice(0, 10);
@@ -104,7 +110,7 @@ module impl {
   async function prepare(data: Refresh | typeof read.Type, now: number, permitted: () => boolean) {
     const selected = data.topics.map(value => value.normalize("NFKC").toLowerCase().replace(/ +/gu, " ")).sort();
     requireThat(new Set(selected).size === selected.length && selected.every(topic => getGuide().topics.includes(topic)),
-      "Choose distinct non-sensitive topics from the report's getGuide().topics");
+      "Choose distinct non-sensitive topics from the report's topic list");
     let at: number;
     let sources: Refresh["feeds"];
     if (data.op === "read") {

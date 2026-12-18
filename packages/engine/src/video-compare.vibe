@@ -5,12 +5,11 @@ module impl {
   import { creatorTime, cutReviewClock, cutReviewDecision, cutReviewEvidence, cutReviewMetrics, cutReviewPair,
     cutReviewSelection, cutReviewSource } from "../gen/engine.ts";
   import { compareRates, publications } from "./creative-report.vibe";
-  import { fingerprint, requireThat } from "./ledger.vibe";
+  import { fingerprint, requireThat, sha256Hex as digest } from "./ledger.vibe";
   import { reviewedStatement } from "./measurements.vibe";
   import { amount, id, type Action, type Tables } from "./records.vibe";
   import { publicationChecks } from "./rights-audit.vibe";
 
-  const digest = S.String.check(S.isPattern(/^[a-f0-9]{64}$/u));
   const creatorCheck = S.Struct({ actionId:id, fingerprint:digest, receiptHash:digest, observed:amount, reviewer:id,
     caption:S.String.check(S.isMaxLength(10000)), proof:digest, unchanged:S.Literal(true) });
   const selection = S.Struct({

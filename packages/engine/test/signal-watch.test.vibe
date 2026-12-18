@@ -1,10 +1,6 @@
 // spec/engine/index.md, "Story: Research markets"
 // spec/engine/index.md, "Classify company signals before proposing research"
 module t {
-  import { createRequire as __createRequire } from "node:module";
-  import { existsSync as __existsSync } from "node:fs";
-  import { join as __join } from "node:path";
-  import { pathToFileURL as __pathToFileURL } from "node:url";
   import { execFile } from "node:child_process";
   import { mkdtempSync, readFileSync, rmSync } from "node:fs";
   import { tmpdir } from "node:os";
@@ -13,7 +9,8 @@ module t {
   import { promisify } from "node:util";
   import { Schema as S } from "effect";
   import { afterEach, aroundAll, beforeEach, expect, it, vi } from "vitest";
-  import { marketSignals } from "../../../emulators/.shared/emulators/gtm/fixtures/provider-responses.ts";
+  import { testUrl, vibelangRegister } from "./cli-paths.vibe";
+  import { marketSignals } from "../../emulators/.shared/emulators/gtm/fixtures/provider-responses.vibe";
   import { day } from "../src/contacts.vibe";
   import { Workspace } from "../src/engine.vibe";
   import { fingerprint, parse } from "../src/ledger.vibe";
@@ -21,18 +18,16 @@ module t {
   import { brief, limits } from "../src/records.vibe";
   import type { ResearchBrowser } from "../src/research.vibe";
   import { signalWatch } from "../src/signal-watch.vibe";
-  const __metaUrl = __pathToFileURL(__existsSync(__join(process.cwd(), "packages/engine/test")) ? __join(process.cwd(), "packages/engine/test/index.vibe") : __join(process.cwd(), "test/index.vibe")).href;
-  const __vibeReg = __pathToFileURL(__createRequire(__metaUrl).resolve("vibelang/register")).href;
 
   const network = await vi.hoisted(async () => {
-    const { address, researchTransport } = await import("../../../emulators/.shared/emulators/gtm/fixtures/research.ts");
+    const { address, researchTransport } = await import("../../emulators/.shared/emulators/gtm/fixtures/research.vibe");
     const transport = researchTransport();
     return { address, ...transport, lookup: vi.fn(transport.lookup), get: vi.fn(transport.get) };
   });
   vi.mock("node:dns/promises", () => ({ lookup: network.lookup }));
   vi.mock("node:https", () => ({ get: network.get }));
 
-  const file = (name: string) => fileURLToPath(new URL("../../../examples/launch/" + name + ".json", __metaUrl));
+  const file = (name: string) => fileURLToPath(new URL("../fixtures/launch/" + name + ".json", testUrl));
   const data = (name: string): unknown => JSON.parse(readFileSync(file(name), "utf8"));
   const launch = parse(S.Struct({ brief, limits }), data("product"));
   const input = parse(S.Record(S.String, S.Json), data("signal-watch"));
@@ -75,8 +70,8 @@ module t {
     advance();
     const [current] = await read(rfp + "</p><p>" + hiring);
     const audit = w.store.verify();
-    const run = (arg: string) => promisify(execFile)(process.execPath, ["--import", __vibeReg, 
-      fileURLToPath(new URL("../src/main.vibe", __metaUrl)), "--db", db, "signal-watch", product, arg,
+    const run = (arg: string) => promisify(execFile)(process.execPath, ["--import", vibelangRegister,
+      fileURLToPath(new URL("../src/main.vibe", testUrl)), "--db", db, "signal-watch", product, arg,
     ]);
     const { stdout } = await run("@" + file("signal-watch"));
     const result = report();

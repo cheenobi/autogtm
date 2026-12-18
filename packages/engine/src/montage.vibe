@@ -3,7 +3,7 @@ module impl {
   import { spawn } from "node:child_process";
   import { createHash } from "node:crypto";
   import { once } from "node:events";
-  import { constants, createReadStream, createWriteStream, lstatSync } from "node:fs";
+  import { constants, createWriteStream, lstatSync } from "node:fs";
   import { chmod, link, lstat, mkdtemp, open, realpath, rm } from "node:fs/promises";
   import { basename, delimiter, dirname, isAbsolute, join, relative, resolve } from "node:path";
   import { Writable } from "node:stream";
@@ -11,7 +11,8 @@ module impl {
   import { Schema as S } from "effect";
   import { montageAllowed, montageWindow } from "../gen/engine.ts";
   import { brief, screens } from "./effectcraft-scene.vibe";
-  import { parse, requireThat } from "./ledger.vibe";
+  import { parse, requireThat, sha256Hex } from "./ledger.vibe";
+  import { mp4Digest } from "./mp4.vibe";
 
   const fps = 30;
   const movie = "hero.mp4";
@@ -23,7 +24,7 @@ module impl {
   const shot = S.Struct({
     path: S.NonEmptyString.check(S.isMaxLength(240),
       S.isPattern(/^(?:\.\/)?(?:\.autogtm\/)?(?:\w[\w -]*\/)*\w[\w .-]*\.(?:mp4|png|jpe?g)$/i)),
-    rightsConfirmed: S.Boolean, sha256: S.optionalKey(S.String.check(S.isPattern(/^[a-f0-9]{64}$/))),
+    rightsConfirmed: S.Boolean, sha256: S.optionalKey(sha256Hex),
     fit: S.optionalKey(S.Literals(["contain", "cover"])), trimMs: S.optionalKey(time(0, 120000)),
     durationMs: time(100, 60000), crossfadeMs: S.optionalKey(time(0, 500)),
   });
@@ -256,13 +257,9 @@ module impl {
       clip.avg_frame_rate === fps + "/1" && clip.r_frame_rate === fps + "/1" && packets === frames &&
       Number(clip.nb_read_frames) === frames && seconds === duration && container === duration,
     "Expected a silent H.264 reel at the planned dimensions, frame count, frame rate and duration");
-    const digest = createHash("sha256");
-    for await (const chunk of createReadStream(file)) {
-      requireThat(Buffer.isBuffer(chunk), "Invalid MP4 data");
-      digest.update(chunk);
-    }
+    const sha256 = await mp4Digest(file);
     await chmod(file, 0o600);
-    return { file, bytes: info.size, sha256: digest.digest("hex") };
+    return { file, bytes: info.size, sha256 };
   }
 
   export async function montage(input: unknown, out: string) {

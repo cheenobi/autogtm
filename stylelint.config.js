@@ -4,6 +4,7 @@ export default {
     ".claude/**",
     ".muse/worktrees/**",
     ".worktrees/**",
+    "packages/emulators/.shared/**",
     "**/node_modules/**",
     "**/gen/**",
     "**/dist/**",

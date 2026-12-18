@@ -17,7 +17,7 @@ module t {
   import { setupReview } from "./chat-review-fixture.vibe";
 
   const network = await vi.hoisted(async () => {
-    const fixtures = await import("../../../emulators/.shared/emulators/gtm/fixtures/research.ts");
+    const fixtures = await import("../../emulators/.shared/emulators/gtm/fixtures/research.vibe");
     const transport = fixtures.researchTransport();
     return { fixtures, ...transport, lookup: vi.fn(transport.lookup), get: vi.fn(transport.get) };
   });

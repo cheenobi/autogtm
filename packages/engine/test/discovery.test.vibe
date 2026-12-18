@@ -2,13 +2,13 @@
 module t {
   import { execFile } from "node:child_process";
   import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-  import { createRequire } from "node:module";
   import { tmpdir } from "node:os";
   import { join } from "node:path";
-  import { fileURLToPath, pathToFileURL } from "node:url";
+  import { fileURLToPath } from "node:url";
   import { promisify } from "node:util";
   import { Schema as S } from "effect";
   import { afterEach, aroundAll, beforeEach, expect, it, onTestFinished } from "vitest";
+  import { vibelangRegister } from "./cli-paths.vibe";
   import { robotsAudit } from "../src/robots-audit.vibe";
   import { discovery } from "../src/discovery.vibe";
   import { Workspace } from "../src/engine.vibe";
@@ -17,7 +17,7 @@ module t {
   import { brief, limits } from "../src/records.vibe";
 
   export function run(baseUrl: string) {
-    const file = (name: string): unknown => JSON.parse(readFileSync(new URL("../../../examples/launch/" + name + ".json", baseUrl), "utf8"));
+    const file = (name: string): unknown => JSON.parse(readFileSync(new URL("../fixtures/launch/" + name + ".json", baseUrl), "utf8"));
     const launch = parse(S.Struct({ brief, limits }), file("product"));
     const example = parse(S.Struct({ url: S.String, topics: S.Array(S.String), html: S.String, previousHtml: S.String }), file("discovery"));
     const { url, html } = example;
@@ -72,8 +72,7 @@ module t {
       const dir = mkdtempSync(join(tmpdir(), "robots-audit-"));
       const db = join(dir, "workspace.sqlite"), snapshot = join(dir, "snapshot.json"), out = join(dir, "export.json");
       const cli = fileURLToPath(new URL("../src/main.vibe", baseUrl));
-      const loader = pathToFileURL(createRequire(baseUrl).resolve("vibelang/register")).href;
-      const audit = (...args: string[]) => promisify(execFile)(process.execPath, ["--import", loader, cli, "--db", db, "robots-audit", id, ...args]);
+      const audit = (...args: string[]) => promisify(execFile)(process.execPath, ["--import", vibelangRegister, cli, "--db", db, "robots-audit", id, ...args]);
       onTestFinished(() => rmSync(dir, { recursive: true, force: true }));
       await expect(audit("@" + snapshot)).rejects.toMatchObject({ code: 1 });
       expect(existsSync(db)).toBe(false);
@@ -131,7 +130,7 @@ module t {
       expect(result.pages[4].readings[1]).toMatchObject({ line: 5, result: "disallow" });
       expect(result.pages[7].readings[2]).toMatchObject({ group: "agent", result: "no-match" });
       expect(result.pages[7].readings[3]).toMatchObject({ group: "wildcard", result: "disallow" });
-      const anchored = inspect("User-agent: *\nDisallow: /\nAllow: /$\nAllow: /a*b*c$", ["", "a", "abc", "axbybc", "abc/"]);
+      const anchored = inspect("\uFEFFUser-agent: bot2\nDisallow: /private\nUser-agent: *\nDisallow: /\nAllow: /$\nAllow: /a*b*c$", ["", "a", "abc", "axbybc", "abc/"]);
       expect(anchored.pages.map(page => page.readings[0].result)).toEqual(["allow", "disallow", "allow", "allow", "disallow"]);
       expect(inspect("User-agent: *\nAllow: /a\nDisallow: /a*", ["a"]).pages[0].readings[0])
         .toMatchObject({ result: "review", issue: "trailing-wildcard-conflict", line: null });

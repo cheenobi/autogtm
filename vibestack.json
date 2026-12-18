@@ -1,12 +1,12 @@
 {
   "remote": {
     "include": [],
-    "setupInputs": ["pnpm-lock.yaml", "pnpm-workspace.yaml", "package.json", ".npmrc", "pnpmfile.cjs", "patches/**", "emulators/shared.lock.json", "emulators/shared.mjs"],
-    "setup": ["pnpm install --frozen-lockfile --prefer-offline", "node emulators/shared.mjs", "pnpm --silent gen", "pnpm --silent qa:plan > /dev/null"],
+    "setupInputs": ["pnpm-lock.yaml", "pnpm-workspace.yaml", "package.json", ".npmrc", "pnpmfile.cjs", "packages/emulators/shared.lock.json", "packages/emulators/shared.mjs"],
+    "setup": ["pnpm install --frozen-lockfile --prefer-offline", "node packages/emulators/shared.mjs", "pnpm --silent gen", "pnpm --silent qa:plan > /dev/null"],
     "env": ["VIBESTACK_QA_TIMEOUT_MS=1200000", "VITEST_MAX_WORKERS=2", "TURBO_CONCURRENCY=2"],
     "commands": { "qa:sites": { "watch": true }, "qa:twins": { "watch": true } },
-    "provision": ["pnpm exec vibestack doctor --install", "sh emulators/provision.sh"],
-    "provisionInputs": ["emulators/provision.sh"]
+    "provision": ["pnpm exec vibestack doctor --install", "sh packages/emulators/provision.sh"],
+    "provisionInputs": ["packages/emulators/provision.sh"]
   },
   "spec": {
     "owners": {

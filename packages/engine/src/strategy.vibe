@@ -58,7 +58,7 @@ module impl {
     type Skill = typeof skillSchema.Type;
 
     function resource<T>(file: string, schema: S.Decoder<T>): T {
-      const path = new URL("../../../resources/strategy/" + file, baseUrl);
+      const path = new URL("../data/strategy/" + file, baseUrl);
       return S.decodeUnknownSync(schema, { onExcessProperty: "error" })(JSON.parse(readFileSync(path, "utf8")));
     }
 

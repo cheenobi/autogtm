@@ -2,17 +2,14 @@
 // spec/engine/index.md, "Story: Qualify companies and introductions"
 // spec/engine/index.md, "Story: Research markets"
 module t {
-  import { existsSync as __existsSync } from "node:fs";
-  import { join as __join } from "node:path";
-  import { pathToFileURL as __pathToFileURL } from "node:url";
   import { spawnSync } from "node:child_process";
-  import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-  import { createRequire } from "node:module";
+  import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
   import { fileURLToPath } from "node:url";
   import { tmpdir } from "node:os";
   import { join } from "node:path";
   import { Schema as S } from "effect";
   import { afterEach, aroundAll, beforeEach, expect, it } from "vitest";
+  import { testUrl, vibelangRegister } from "./cli-paths.vibe";
   import { agenda } from "../src/agenda.vibe";
   import { day } from "../src/contacts.vibe";
   import { Workspace } from "../src/engine.vibe";
@@ -22,12 +19,10 @@ module t {
   import { investorEvidence, investorScout } from "../src/investor-scout.vibe";
   import { brief } from "../src/records.vibe";
 
-  const __baseUrl = __pathToFileURL(__existsSync(__join(process.cwd(), "packages/engine/test")) ? __join(process.cwd(), "packages/engine/test/index.vibe") : __join(process.cwd(), "test/index.vibe")).href;
-
-  const file = (path: string): unknown => JSON.parse(readFileSync(new URL("../../../" + path, __baseUrl), "utf8"));
+  const file = (path: string): unknown => JSON.parse(readFileSync(new URL("../../../" + path, testUrl), "utf8"));
   const documents = S.Struct({ launch: S.Struct({ brief }), research: S.Array(S.Struct({ url: S.String, html: S.String })) });
-  const { launch, research } = S.decodeUnknownSync(documents)(file("resources/investor-map.json"));
-  const example = file("examples/motions/investor-map.json");
+  const { launch, research } = S.decodeUnknownSync(documents)(file("packages/engine/data/acquisition/investor-map.json"));
+  const example = file("packages/engine/fixtures/motions/investor-map.json");
   const id = launch.brief.id;
   const url = "https://fund.example/mandate";
   const round = { targetUsd: 300000, checkUsd: 100000, sectors: ["AI"], stage: "Seed", geographies: ["United States"] };
@@ -68,10 +63,10 @@ module t {
   const linked = (contactId: string) => map({ funds: [{ ...fund, contactId }] });
 
   // spec/engine/index.md, "Review public fund pages before proposing investor research"
-  const search = file("examples/motions/investor-scout.json");
+  const search = file("packages/engine/fixtures/motions/investor-scout.json");
   const { discoveryResults: results } = S.decodeUnknownSync(S.Struct({
     discoveryResults: S.Array(S.Struct({ name: S.String, url: S.String })),
-  }))(file("resources/investor-map.json"));
+  }))(file("packages/engine/data/acquisition/investor-map.json"));
   const reviewer = "fund-reviewer";
   const begin = (workspace: Workspace) => {
     const packet = investorScout(workspace, id, search);
@@ -90,10 +85,9 @@ module t {
     const directory = mkdtempSync(join(tmpdir(), "fund-scout-"));
     const db = join(directory, "round.sqlite");
     const path = join(directory, "private.json");
-    const main = fileURLToPath(new URL("../src/main.vibe", __baseUrl));
-    const register = __pathToFileURL(createRequire(__baseUrl).resolve("vibelang/register")).href;
+    const main = fileURLToPath(new URL("../src/main.vibe", testUrl));
     const run = (...args: string[]) => spawnSync(process.execPath,
-      ["--import", register, main, "--db", db, "investor-scout", id, ...args], { encoding: "utf8" });
+      ["--import", vibelangRegister, main, "--db", db, "investor-scout", id, ...args], { encoding: "utf8" });
     const cli = (value: unknown) => {
       writeFileSync(path, JSON.stringify(value), { mode:0o600 });
       const result = run("@" + path);
@@ -124,7 +118,7 @@ module t {
       expect(plan.research.input).toEqual({ intent: "public-read", urls: research.map(page => page.url) });
       expect(run(JSON.stringify(search)).stderr).toContain("@private.json");
       expect(run("@" + path, "--out", path + ".out").stderr).toContain("no --out");
-      expect(__existsSync(path + ".out")).toBe(false);
+      expect(existsSync(path + ".out")).toBe(false);
       writeFileSync(path, JSON.stringify({ ...approval, results: [...results].reverse() }));
       expect(run("@" + path).stderr).toContain("exact preview");
       chmodSync(path, 0o644);
@@ -142,7 +136,7 @@ module t {
       expect(investorMap(disk, id, plan.map.input).rollup.candidates).toBe(0);
       // spec/engine/index.md, "Inspect fund evidence before describing a mandate"
       const inspect = () => spawnSync(process.execPath,
-        ["--import", register, main, "--db", db, "investor-evidence", id, "@" + path], { encoding: "utf8" });
+        ["--import", vibelangRegister, main, "--db", db, "investor-evidence", id, "@" + path], { encoding: "utf8" });
       writeFileSync(path, JSON.stringify(plan.map), { mode: 0o600 });
       expect(inspect().stderr).toContain("owner-only");
       chmodSync(path, 0o600);

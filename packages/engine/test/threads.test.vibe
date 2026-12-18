@@ -1,12 +1,12 @@
 // spec/engine/index.md, "Story: Publish social posts"
 module t {
   import { createHash } from "node:crypto";
-  import { startThreadsProbe } from "./provider-http.vibe";
+  import { startThreadsProbe } from "../../emulators/.shared/emulators/gtm/fixtures/provider-http.vibe";
   import { Schema as S } from "effect";
   import { expect, it, onTestFinished } from "vitest";
   import { reserve } from "../src/dispatch.vibe";
   import { Workspace } from "../src/engine.vibe";
-  import { startThreadsEmulator } from "../src/threads-emulator.vibe";
+  import { startThreadsEmulator } from "../../emulators/.shared/emulators/gtm/api/threads-emulator.vibe";
   import { publishThreads, readThreads, threadsExample, threadsPublication } from "../src/threads.vibe";
 
   export function run() {

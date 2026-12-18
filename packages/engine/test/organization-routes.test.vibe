@@ -1,13 +1,11 @@
 // spec/engine/index.md, "Story: Research markets"
 module t {
-  import { existsSync as __existsSync } from "node:fs";
-  import { join as __join } from "node:path";
-  import { pathToFileURL as __pathToFileURL } from "node:url";
   import { mkdtempSync, readFileSync, rmSync } from "node:fs";
   import { tmpdir } from "node:os";
   import { join } from "node:path";
   import { Schema as S } from "effect";
   import { afterEach, aroundAll, beforeEach, expect, it, vi } from "vitest";
+  import { testUrl } from "./cli-paths.vibe";
   import { Workspace } from "../src/engine.vibe";
   import { parse } from "../src/ledger.vibe";
   import { marketMap } from "../src/market-map.vibe";
@@ -15,17 +13,15 @@ module t {
   import { brief, limits, prospect } from "../src/records.vibe";
   import type { ResearchBrowser } from "../src/research.vibe";
 
-  const __baseUrl = __pathToFileURL(__existsSync(__join(process.cwd(), "packages/engine/test")) ? __join(process.cwd(), "packages/engine/test/index.vibe") : __join(process.cwd(), "test/index.vibe")).href;
-
   const network = await vi.hoisted(async () => {
-    const fixtures = await import("../../../emulators/.shared/emulators/gtm/fixtures/research.ts");
+    const fixtures = await import("../../emulators/.shared/emulators/gtm/fixtures/research.vibe");
     const transport = fixtures.researchTransport();
     return { fixtures, ...transport, lookup: vi.fn(transport.lookup), get: vi.fn(transport.get) };
   });
   vi.mock("node:dns/promises", () => ({ lookup: network.lookup }));
   vi.mock("node:https", () => ({ get: network.get }));
 
-  const file = (name: string): unknown => JSON.parse(readFileSync(new URL("../../../examples/launch/" + name + ".json", __baseUrl), "utf8"));
+  const file = (name: string): unknown => JSON.parse(readFileSync(new URL("../fixtures/launch/" + name + ".json", testUrl), "utf8"));
   const launch = parse(S.Struct({ brief, limits }), file("product"));
   const sample = parse(S.Struct({ organization: S.Struct({ name: S.String, domain: S.String }), url: S.String,
     html: S.String, reviewer: S.String }), file("organization-routes"));

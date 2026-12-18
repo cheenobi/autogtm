@@ -5,7 +5,7 @@ import { fieldAuditReady, fieldAuditStatus, fieldConsent, fieldCreator, fieldDea
 import { active } from "./authority.vibe";
 import { checkPermission, day, isSuppressed } from "./contacts.vibe";
 import type { Workspace } from "./engine.vibe";
-import { fingerprint, requireThat } from "./ledger.vibe";
+import { fingerprint, requireThat, sha256Hex as digest } from "./ledger.vibe";
 import { amount, id, label, type Contact, type Tables } from "./records.vibe";
 import { publicUrl } from "./research.vibe";
 import { sum } from "./retention-ledger.vibe";
@@ -14,7 +14,6 @@ import { campaignHealth, summarizeCost } from "./spending.vibe";
 import { lineTypes, payoutRefusal } from "./policy.vibe";
 import { experimentFor } from "./targets.vibe";
 
-const digest = S.String.check(S.isPattern(/^[a-f0-9]{64}$/u));
 const assignment = id.check(S.isPattern(/^field-[a-z0-9-]{3,56}$/u));
 const desk = S.String.check(S.isPattern(/^[a-z][a-z0-9-]{1,47}$/u));
 const record = S.String.check(S.isPattern(/^record:[a-z][a-z0-9-]{1,63}$/u));

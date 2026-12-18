@@ -2,7 +2,6 @@
 // spec/engine/index.md, "Distinguish a booking from a completed conversation"
 // spec/engine/index.md, "Complete an existing appointment after a milestone"
 module impl {
-  import { closeSync, constants, fstatSync, openSync, readFileSync } from "node:fs";
   import { Schema as S } from "effect";
   import {
     meetingAllowed, meetingApproval, meetingFloor, meetingOverlap, meetingPending, meetingProgress, meetingQualified, meetingReplyValid, meetingScope,
@@ -11,17 +10,17 @@ module impl {
   import { active } from "./authority.vibe";
   import { day, excluded } from "./contacts.vibe";
   import type { Workspace } from "./engine.vibe";
-  import { fingerprint, requireThat } from "./ledger.vibe";
+  import { fingerprint, requireThat, sha256Hex as hash } from "./ledger.vibe";
   import { listOpportunities } from "./opportunities.vibe";
-  import { amount, id, type Opportunity, type Tables } from "./records.vibe";
+  import { privateBytes } from "./private-input.vibe";
+  import { amount, id, personAlias, type Opportunity, type Tables } from "./records.vibe";
   import { terminal } from "./targets.vibe";
 
   const opt = S.optionalKey;
-  const hash = S.String.check(S.isPattern(/^[a-f0-9]{64}$/u));
   const participantScope = { productId: id, simulated: S.Boolean, opportunityId: id, contactId: id };
   const scope = { ...participantScope, ref: hash };
   const review = { ...scope, occurredAt: amount, proof: hash, preview: opt(hash),
-    reviewer: opt(id.check(S.isPattern(/^[a-z][a-z0-9-]{1,63}$/u))) };
+    reviewer: opt(personAlias) };
   const interval = { startsAt: amount, endsAt: amount };
   const link = S.Struct({ actionId: id, fingerprint: hash, replyId: id });
   const completion = S.Struct({ attended: S.Literal(true), intendedRole: S.Boolean, fitVerified: S.Boolean,
@@ -47,19 +46,7 @@ module impl {
     fingerprint([productId, row.id, row.contactId, row.motion, row.campaign]);
 
   export function meetingInput(file: string): unknown {
-    let bytes: Uint8Array;
-    try {
-      const fd = openSync(file, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
-      try {
-        const stat = fstatSync(fd);
-        requireThat(stat.isFile() && stat.nlink === 1 && !(stat.mode & 0o077) && stat.size <= 16384 &&
-          (!process.getuid || stat.uid === process.getuid()), "Private file required");
-        bytes = readFileSync(fd);
-      } finally { closeSync(fd); }
-    } catch {
-      throw new Error("Use an owner-only UTF-8 meeting file of at most 16 KiB");
-    }
-    requireThat(bytes.length <= 16384, "Use a meeting file of at most 16 KiB");
+    const bytes = privateBytes(file, 16384, "Use an owner-only UTF-8 meeting file of at most 16 KiB");
     try {
       return JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes));
     } catch {

@@ -1,16 +1,15 @@
 // spec/engine/index.md, "Story: Attribute replies and honor opt-outs"
 // spec/engine/index.md, "Honor prior opt-outs before importing contacts"
 module impl {
-  import { closeSync, constants, fstatSync, openSync, readFileSync } from "node:fs";
   import { Schema as S } from "effect";
   import { addPriorStop, priorStopDecision, priorStopsValid } from "../gen/engine.ts";
   import { day, senderKeys } from "./contacts.vibe";
   import type { Workspace } from "./engine.vibe";
-  import { fingerprint, requireThat } from "./ledger.vibe";
+  import { fingerprint, requireThat, sha256Hex as digest } from "./ledger.vibe";
+  import { privateJson } from "./private-input.vibe";
   import { amount, id, label, type Tables } from "./records.vibe";
 
   const route = S.Struct({ channel: S.Literals(["email", "sms", "whatsapp", "linkedin", "x", "instagram"]), target: label });
-  const digest = S.String.check(S.isPattern(/^[a-f0-9]{64}$/u));
   const decode = S.decodeUnknownOption(S.Struct({
     productId: id, simulated: S.Boolean, ownerMapped: S.Boolean, sourceSha256: digest,
     expectedRows: amount, routes: S.Array(route).check(S.isMaxLength(500)),
@@ -19,18 +18,8 @@ module impl {
   const receipt = S.Struct({ batch: digest, reviewerHash: digest, routes: amount, added: amount, retained: amount });
 
   function privateBatch(file: string) {
-    try {
-      const fd = openSync(file, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
-      try {
-        const stat = fstatSync(fd);
-        requireThat(stat.isFile() && stat.nlink === 1 && !(stat.mode & 0o077) && stat.size <= 1_000_000 &&
-          (!process.getuid || stat.uid === process.getuid()), "Private file required");
-        const decoded = decode(JSON.parse(new TextDecoder("utf-8", {fatal:true}).decode(readFileSync(fd))));
-        if (decoded._tag === "Some") return decoded.value;
-      } finally { closeSync(fd); }
-    } catch {
-      throw new Error("Use a private owner-only UTF-8 file of at most 1 MB for prior opt-outs");
-    }
+    const decoded = decode(privateJson(file, 1_000_000, "Use a private owner-only UTF-8 file of at most 1 MB for prior opt-outs"));
+    if (decoded._tag === "Some") return decoded.value;
     throw new Error("Check the source digest, workspace mode, owner confirmation and up to 500 mapped opt-out routes");
   }
 
@@ -100,10 +89,8 @@ module impl {
       requireThat(decision === "commit", "Review the private source again");
       // spec/engine/index.md, "Honor employer-site suppression on Apollo outreach"
       for (const key of writes) tables.suppressed.put(key, { at, reason:"imported", personalOnly:true }, at, "prior opt-out");
-      if (writes.length) {
-        store.put(preview, { batch, reviewerHash, ...counts }, at, "prior opt-out receipt");
-        w.purge(at);
-      }
+      store.put(preview, { batch, reviewerHash, ...counts }, at, "prior opt-out receipt");
+      if (writes.length) w.purge(at);
       return { ...base, ...counts, committed:true, replayed:false };
     });
   }

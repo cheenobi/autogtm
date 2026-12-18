@@ -8,7 +8,7 @@ module t {
   import { registerAsset } from "../src/assets.vibe";
   import { deliver, syncSocial } from "../src/delivery.vibe";
   import { Workspace } from "../src/engine.vibe";
-  import { startPinsEmulator, type PinsFault } from "../src/pins-emulator.vibe";
+  import { startPinsEmulator, type PinsFault } from "../../emulators/.shared/emulators/gtm/api/pins-emulator.vibe";
   import { pinPublication, pinsExample, publishPin, readPin } from "../src/pins.vibe";
   import { rehearsalIdentity } from "../src/social-network.vibe";
 

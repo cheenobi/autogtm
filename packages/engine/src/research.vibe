@@ -139,7 +139,7 @@ module impl {
         if (!Buffer.isBuffer(chunk) || (size += chunk.length) > max) throw new Refusal("Unexpected public media size");
         hash.update(chunk);
       }
-      if (!size || hash.digest("hex") !== digest) throw new Refusal("Hosted media differs from the approved file");
+      if (!response.complete || !size || hash.digest("hex") !== digest) throw new Refusal("Hosted media differs from the approved file");
     } finally {
       response.destroy();
     }
@@ -158,6 +158,7 @@ module impl {
       if (size > limit) throw new Refusal(tooLarge);
       chunks.push(chunk);
     }
+    if (!response.complete) throw new Refusal("Incomplete page data.");
     return Buffer.concat(chunks);
   }
 
@@ -168,7 +169,8 @@ module impl {
     }
     const bytes = await boundedBody(response, maxBytes, "HTML exceeds 2 MiB.");
     const charset = /charset\s*=\s*["']?([\w-]+)/i.exec(type)?.[1];
-    return new TextDecoder(charset).decode(bytes);
+    try { return new TextDecoder(charset).decode(bytes); }
+    catch { return new TextDecoder("utf-8").decode(bytes); }
   }
 
   export async function readPublicFeed(value: string, permitted: () => boolean) {
@@ -308,7 +310,7 @@ module impl {
 
     async close() {
       this.#closed = true;
-      const browser = await this.#launch ?? this.#browser;
+      const browser = (await this.#launch?.catch(() => undefined)) ?? this.#browser;
       await browser?.close();
     }
   }

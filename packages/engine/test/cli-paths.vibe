@@ -1,0 +1,12 @@
+module impl {
+  import { createRequire } from "node:module";
+  import { pathToFileURL } from "node:url";
+
+  export function registerUrl(url: string) {
+    return pathToFileURL(createRequire(url).resolve("vibelang/register")).href;
+  }
+}
+
+import { registerUrl } from impl;
+export const testUrl = import.meta.url;
+export const vibelangRegister = registerUrl(testUrl);

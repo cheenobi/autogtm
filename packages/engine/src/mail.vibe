@@ -10,7 +10,7 @@ module impl {
   import type { Workspace } from "./engine.vibe";
   import { redactListCopy } from "./unsubscribe.vibe";
   import { fingerprint, requireThat } from "./ledger.vibe";
-  import { emulatorConnection, startMailEmulator } from "./mail-emulator.vibe";
+  import { emulatorConnection, startMailEmulator } from "../../emulators/.shared/emulators/gtm/api/mail-emulator.vibe";
   import { checkedDraft, mailbox, providerId, reviewed, threadSchema, type MailDraft, type MailThread } from "./mail-mime.vibe";
   import { acknowledgeMail, acknowledgement, claimMail, pendingMail, releaseSender, sendRequest, verifySent } from "./mail-send.vibe";
   import { fullMessage, inboxThread, readThread, type MailReview } from "./mail-replies.vibe";
@@ -77,12 +77,12 @@ module impl {
     requireThat(mailbox(sender), "Expected a single Gmail sender");
     const live = transport === "gmail";
     const token = checkMailCredential(live);
-    const signal = AbortSignal.timeout(live ? 30_000 : 5000);
     async function request<T>(schema: S.Decoder<T>, resource: string | { raw: string; threadId?: string } | { submission: string }) {
       const send = typeof resource !== "string" && "submission" in resource;
       const body = typeof resource === "string" ? undefined : JSON.stringify(send ? { raw: resource.submission } : { message: resource });
       try {
         const response = await new Promise<IncomingMessage>((resolve, reject) => {
+          const signal = AbortSignal.timeout(live ? 30_000 : 5000);
           const options = { method: body ? "POST" : "GET", signal, rejectUnauthorized: true,
             ...(createConnection ? { createConnection } : { agent: false }) };
           const url = base + (typeof resource === "string" ? resource : send ? "messages/send" : "drafts");

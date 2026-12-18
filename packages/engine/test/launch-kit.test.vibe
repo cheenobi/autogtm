@@ -1,8 +1,6 @@
 // spec/engine/index.md, "Story: Plan a launch"
 // spec/engine/index.md, "A launch kit proposes one unarmed pilot campaign"
 module t {
-  import { createRequire as __createRequire } from "node:module";
-  import { pathToFileURL as __pathToFileURL } from "node:url";
   import { execFile } from "node:child_process";
   import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
   import { tmpdir } from "node:os";
@@ -11,6 +9,7 @@ module t {
   import { promisify } from "node:util";
   import { Schema as S } from "effect";
   import { expect, test } from "vitest";
+  import { vibelangRegister } from "./cli-paths.vibe";
   import { Workspace } from "../src/engine.vibe";
   import { launchKit } from "../src/launch-kit.vibe";
   import { launchRun } from "../src/launch-run.vibe";
@@ -18,10 +17,9 @@ module t {
   import { brief, id, limits } from "../src/records.vibe";
 
   export function register(__metaUrl: string) {
-    const __vibeReg = __pathToFileURL(__createRequire(__metaUrl).resolve("vibelang/register")).href;
     const execute = promisify(execFile);
     const cli = fileURLToPath(new URL("../src/main.vibe", __metaUrl));
-    const file = fileURLToPath(new URL("../../../examples/launch/kit.json", __metaUrl));
+    const file = fileURLToPath(new URL("../fixtures/launch/kit.json", __metaUrl));
     const sample = S.decodeUnknownSync(S.JsonObject)(JSON.parse(readFileSync(file, "utf8")));
     const preview = S.decodeUnknownSync(S.Struct({
       create: S.Struct({ brief, limits }),
@@ -97,7 +95,7 @@ module t {
         return "@"+name;
       };
       const run = (first:string,value?:unknown,path=db,command="launch-run") => execute(process.execPath,
-        ["--import",__vibeReg,cli,"--db",path,command,first,...(value === undefined ? [] : [save("step.json",value)])],
+        ["--import",vibelangRegister,cli,"--db",path,command,first,...(value === undefined ? [] : [save("step.json",value)])],
         {cwd:dir,env:{NODE_COMPILE_CACHE:join(dir,"modules")}});
       const data = async (first:string,value?:unknown) => S.decodeUnknownSync(S.JsonObject)(JSON.parse((await run(first,value)).stdout));
       const failure = {code:1,stdout:""};
@@ -245,7 +243,7 @@ module t {
       const root = mkdtempSync(join(tmpdir(), "connections-"));
       const cache = mkdtempSync(join(tmpdir(), "setting-cache-"));
       const file = join(root, "unwanted.db");
-      const run = (...flags: string[]) => execute(process.execPath, ["--import", __vibeReg, cli, "connections", ...flags],
+      const run = (...flags: string[]) => execute(process.execPath, ["--import", vibelangRegister, cli, "connections", ...flags],
         { cwd: root, env: {
           NODE_COMPILE_CACHE: cache, APOLLO_API_KEY: "sensitive-api-value", AUTOGTM_GMAIL_TOKEN: "   ",
           AUTOGTM_SOCIAL_X_TOKEN: "sensitive-user-token", AUTOGTM_SOCIAL_X_VIDEO: "sensitive-disabled",
@@ -296,7 +294,7 @@ module t {
       const root = mkdtempSync(join(tmpdir(), "operator skill-"));
       const path = join(root, "private.db");
       const cache = mkdtempSync(join(tmpdir(), "op-cache-"));
-      const run = (...flags: string[]) => execute(process.execPath, ["--import", __vibeReg, cli, "agent-skill", ...flags],
+      const run = (...flags: string[]) => execute(process.execPath, ["--import", vibelangRegister, cli, "agent-skill", ...flags],
         { cwd: root, env: { AUTOGTM_CODEX: "private-worker-name", AUTOGTM_OPERATOR: "private-owner-name", NODE_COMPILE_CACHE: cache } });
       try {
         const { stdout } = await run();
@@ -310,7 +308,7 @@ module t {
         const commands = ["launch-kit", "launch-run", "market-run", "job-watch", "apollo-import", "investor-map", "investor-evidence",
           "robots-audit", "rights-audit", "growth", "cut-setup", "cut-plan", "landing-review", "campaign-links", "funnel", "employer-evidence", "shortlist-match",
           "shortlist-contacts", "record-plan", "video-compare", "connections", "plan-tools", "plan-tools-http", "buyer-queue", "placement-review"];
-        const help = await execute(process.execPath, ["--import", __vibeReg, cli, "--help"], { cwd: root });
+        const help = await execute(process.execPath, ["--import", vibelangRegister, cli, "--help"], { cwd: root });
         for (const command of commands) {
           expect(stdout).toContain(command);
           expect(help.stdout).toContain(command);
@@ -329,7 +327,7 @@ module t {
     test("previews without a workspace, then creates the reviewed pilot and claims its real first task", async () => {
       const root = mkdtempSync(join(tmpdir(), "launch kit-"));
       const db = join(root, "pilot.sqlite");
-      const run = (...args: string[]) => execute(process.execPath, ["--import", __vibeReg, cli, ...args], { cwd: root });
+      const run = (...args: string[]) => execute(process.execPath, ["--import", vibelangRegister, cli, ...args], { cwd: root });
       const kit = ["launch-kit", "@" + file];
       try {
         for (const args of [["--db", db], ["--out", join(root, "kit.json")], ["--live"], ["@more.json"]]) {

@@ -39,7 +39,7 @@ module t {
     it("mixes the original demo under a trailer, verifies copied video, strips metadata and refuses accidental replacement", async () => {
       const dir = await mkdtemp("audio-test-");
       try {
-        const file = new URL("../../../examples/video/mix.json", moduleUrl);
+        const file = new URL("../fixtures/video/mix.json", moduleUrl);
         const example: unknown = JSON.parse(await readFile(file, "utf8"));
         expect(example).toEqual({ video: ".autogtm/edit.mp4", replaceAudio: false, tracks: [music] });
         const video = await trailer(dir);

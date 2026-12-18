@@ -95,7 +95,7 @@ module t {
     expect(() => review({ ...qa, stage: "VideoMeasured" })).toThrow(/receipt/);
     // spec/engine/index.md, "A proof or video that needs a likeness release is approved only with one"
     expect(() => review({ ...qa, showsPerson: true })).toThrow(/likeness release/);
-    expect(review({ ...qa, showsPerson: true, release: "b".repeat(64) })).toMatchObject({ qaApproved: true });
+    expect(review({ ...qa, showsPerson: true, release: "b".repeat(64) })).toMatchObject({ qaApproved: true, showsPerson: true, release: "b".repeat(64) });
     expect(review(qa)).toMatchObject({ lintEvidence: render.evidence, qaEvidence: qa.evidence });
     expect(() => review({ stage: "VideoQa", evidence: "Missing decision" })).toThrow(/stage/);
     checkAsset(tables, packet);
@@ -138,6 +138,7 @@ module t {
     });
     expect(workspace.store.verify()).toEqual(before);
     review({ stage: "VideoMeasured", qaApproved: false, evidence: "Review withdrawn" });
+    expect(tables.creative.get(input.id).qaApprovedAt).toBeUndefined();
     expect(() => checkAsset(other, first)).toThrow(/QA/);
     expect(() => checkAsset(other, next)).toThrow(/QA/);
     expect(() => review(qa)).toThrow(/stage/);

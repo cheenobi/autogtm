@@ -113,7 +113,7 @@ module t {
 
     // spec/engine/index.md, "Story: Publish social posts"
     it("documents the selected channels, bounds and official references", () => {
-      const path = new URL("../../../resources/social/community.json", baseUrl);
+      const path = new URL("../data/social/community.json", baseUrl);
       const source = S.Struct({
         channels: S.Record(S.String, S.Struct({ tokenEnv: S.String, docs: S.NonEmptyArray(S.String) })),
         limits: S.Struct({ maximumPageSize: S.Int }),

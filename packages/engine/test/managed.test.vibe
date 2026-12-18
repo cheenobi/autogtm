@@ -1,9 +1,10 @@
 module t {
   import { Schema as S } from "effect";
   import { expect, onTestFinished, test } from "vitest";
-  import { seedCommunityPost, startCommunityEmulator } from "../src/community-emulator.vibe";
+  import { seedCommunityPost } from "../src/community-input.vibe";
+  import { startCommunityEmulator } from "../../emulators/.shared/emulators/gtm/api/community-emulator.vibe";
   import { pullCommunity, replyCommunity, type CommunityPost } from "../src/community.vibe";
-  import { demoSender, startMailEmulator } from "../src/mail-emulator.vibe";
+  import { demoSender, startMailEmulator } from "../../emulators/.shared/emulators/gtm/api/mail-emulator.vibe";
   import { verifyGmailSender } from "../src/mail.vibe";
   import { socialExamples } from "../src/social-input.vibe";
 

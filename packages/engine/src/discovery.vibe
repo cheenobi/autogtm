@@ -27,7 +27,7 @@ module impl {
   });
   let loadedGuide: typeof guideSchema.Type | undefined;
   export function initGuide(baseUrl: string) {
-    loadedGuide = parse(guideSchema, JSON.parse(readFileSync(new URL("../../../resources/discovery.json", baseUrl), "utf8")));
+    loadedGuide = parse(guideSchema, JSON.parse(readFileSync(new URL("../data/acquisition/discovery.json", baseUrl), "utf8")));
   }
   function getGuide() {
     if (!loadedGuide) throw new Error("discovery guide not initialized");

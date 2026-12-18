@@ -2,8 +2,6 @@
 // spec/engine/index.md, "Story: Buy and reconcile paid placements"
 // spec/engine/index.md, "Size a trial budget from mature, independent results"
 module t {
-  import { createRequire as __createRequire } from "node:module";
-  import { pathToFileURL as __pathToFileURL } from "node:url";
   import { execFile } from "node:child_process";
   import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
   import { tmpdir } from "node:os";
@@ -12,6 +10,7 @@ module t {
   import { promisify } from "node:util";
   import { Schema as S } from "effect";
   import { expect, onTestFinished, test } from "vitest";
+  import { vibelangRegister } from "./cli-paths.vibe";
   import { adResults } from "../src/ad-results.vibe";
   import { allocation } from "../src/allocation.vibe";
   import { day } from "../src/contacts.vibe";
@@ -25,7 +24,6 @@ module t {
   import { paidClose } from "../src/paid-close.vibe";
 
   export function register(__metaUrl: string) {
-    const __vibeReg = __pathToFileURL(__createRequire(__metaUrl).resolve("vibelang/register")).href;
     const product = "walks", campaign = "spring", channel = "google-ads", reviewer = "review-desk";
     const assumption = { productId: product, campaign, goal: "signup", currency: "USD", reviewed: true };
     const url = "https://routes.example/market";
@@ -420,12 +418,12 @@ module t {
       const db = join(dir, "workspace.sqlite");
       const w = new Workspace(db);
       onTestFinished(() => { w.close(); rmSync(dir, { recursive: true, force: true }); });
-      const launch: unknown = JSON.parse(readFileSync(new URL("../../../examples/launch/alpha-phone.json", __metaUrl), "utf8"));
+      const launch: unknown = JSON.parse(readFileSync(new URL("../fixtures/launch/alpha-phone.json", __metaUrl), "utf8"));
       w.create(launch);
       const command = fileURLToPath(new URL("../src/main.vibe", __metaUrl));
-      const sample = "@" + fileURLToPath(new URL("../../../examples/launch/economics.json", __metaUrl));
+      const sample = "@" + fileURLToPath(new URL("../fixtures/launch/economics.json", __metaUrl));
       const cli = (path: string, ...args: string[]) =>
-        promisify(execFile)(process.execPath, ["--import", __vibeReg, command, "--db", path, "economics", "alpha-phone", ...args], { cwd: dir });
+        promisify(execFile)(process.execPath, ["--import", vibelangRegister, command, "--db", path, "economics", "alpha-phone", ...args], { cwd: dir });
       const before = w.store.verify();
       const result: unknown = JSON.parse((await cli(db, sample)).stdout);
       expect(result).toMatchObject({ productId: "alpha-phone", campaign: "alpha-enthusiasts", authorizesSpend: false,

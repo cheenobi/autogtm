@@ -13,7 +13,7 @@ module t {
   import { fingerprint } from "../src/ledger.vibe";
   import { draftPageReel } from "../src/page-reel-input.vibe";
   import { attestPageReel, pageReelEvidence, pageReelPublication, publishPageReel, type PageReelTransport } from "../src/page-reels.vibe";
-  import { startPageReelsEmulator, type PageReelsScenario } from "../src/page-reels-emulator.vibe";
+  import { startPageReelsEmulator, type PageReelsScenario } from "../../emulators/.shared/emulators/gtm/api/page-reels-emulator.vibe";
   import { socialExamples } from "../src/social-input.vibe";
   import { videoInsights } from "../src/video-insights.vibe";
 

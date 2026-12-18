@@ -1,14 +1,14 @@
 // spec/engine/index.md, "Story: Publish social posts"
 module t {
   import { execFile } from "node:child_process";
-  import { createRequire } from "node:module";
-  import { fileURLToPath, pathToFileURL } from "node:url";
+  import { fileURLToPath } from "node:url";
   import { promisify } from "node:util";
   import { loadManifest } from "vibestack/emulate";
   import { expect, it } from "vitest";
+  import { vibelangRegister } from "./cli-paths.vibe";
   import {
     startContainerProbe, startUploadProbe, startXMetricsProbe, startXPostProbe,
-  } from "./provider-http.vibe";
+  } from "../../emulators/.shared/emulators/gtm/fixtures/provider-http.vibe";
   import { publishSocial, socialExamples, socialMetrics, startSocialEmulator } from "../src/social.vibe";
 
   export function run(__metaUrl: string) {
@@ -223,29 +223,27 @@ module t {
     // spec/engine/index.md, "A publication recovers only on an exact provider readback"
     it("replays only the pinned Mastodon counter projection and checks account and post bindings offline", async () => {
       const execute = promisify(execFile);
-      const loader = pathToFileURL(createRequire(__metaUrl).resolve("vibelang/register")).href;
-      const script = fileURLToPath(new URL("../../../emulators/mastodon-compat.mjs", __metaUrl));
+      const script = fileURLToPath(new URL("../../emulators/mastodon-compat.mjs", __metaUrl));
       const root = fileURLToPath(new URL("../../../", __metaUrl));
-      const before = loadManifest(root);
-      const runProbe = (args: string[]) => execute(process.execPath, ["--import", loader, script, ...args], { env: {}, encoding: "utf8" });
+      const before = loadManifest(root, "packages/emulators/manifest.json");
+      const runProbe = (args: string[]) => execute(process.execPath, ["--import", vibelangRegister, script, ...args], { env: {}, encoding: "utf8" });
       const { stdout } = await runProbe([]);
       const report: unknown = JSON.parse(stdout);
       expect(report).toEqual({
         evidence: "offline-status-projection", observedAt: expect.any(String), credentialed: false,
         registryUpdated: false, exactMetrics: true, rejectedOtherOwner: true, rejectedOtherPost: true, synthetic: true,
       });
-      await expect(runProbe(["--url", "https://example.invalid/"])).rejects.toThrow("Usage: node emulators/mastodon-compat.mjs");
-      expect(loadManifest(root)).toEqual(before);
+      await expect(runProbe(["--url", "https://example.invalid/"])).rejects.toThrow("Usage: node packages/emulators/mastodon-compat.mjs");
+      expect(loadManifest(root, "packages/emulators/manifest.json")).toEqual(before);
     }, 30000);
 
     // spec/engine/index.md, "A publication recovers only on an exact provider readback"
     it("replays only the pinned Bluesky AppView projection and checks account and post bindings offline", async () => {
       const execute = promisify(execFile);
-      const loader = pathToFileURL(createRequire(__metaUrl).resolve("vibelang/register")).href;
-      const script = fileURLToPath(new URL("../../../emulators/bluesky-compat.mjs", __metaUrl));
+      const script = fileURLToPath(new URL("../../emulators/bluesky-compat.mjs", __metaUrl));
       const root = fileURLToPath(new URL("../../../", __metaUrl));
-      const before = loadManifest(root);
-      const runProbe = (args: string[]) => execute(process.execPath, ["--import", loader, script, ...args], { env: {}, encoding: "utf8" });
+      const before = loadManifest(root, "packages/emulators/manifest.json");
+      const runProbe = (args: string[]) => execute(process.execPath, ["--import", vibelangRegister, script, ...args], { env: {}, encoding: "utf8" });
       const { stdout } = await runProbe([]);
       const report: unknown = JSON.parse(stdout);
       expect(report).toEqual({
@@ -254,9 +252,9 @@ module t {
         missingCountersAreNull: true, zeroLikes: true, zeroReposts: true, rejectedNegative: true, rejectedText: true,
         rejectedNoCounts: true, rejectedMissingPost: true, rejectedAmbiguousPost: true,
       });
-      await expect(runProbe(["--public", "--extra"])).rejects.toThrow("Usage: node emulators/bluesky-compat.mjs");
-      await expect(runProbe(["--url", "https://example.invalid/"])).rejects.toThrow("Usage: node emulators/bluesky-compat.mjs");
-      expect(loadManifest(root)).toEqual(before);
+      await expect(runProbe(["--public", "--extra"])).rejects.toThrow("Usage: node packages/emulators/bluesky-compat.mjs");
+      await expect(runProbe(["--url", "https://example.invalid/"])).rejects.toThrow("Usage: node packages/emulators/bluesky-compat.mjs");
+      expect(loadManifest(root, "packages/emulators/manifest.json")).toEqual(before);
     }, 30000);
 
     // spec/engine/index.md, "Story: Publish social posts"

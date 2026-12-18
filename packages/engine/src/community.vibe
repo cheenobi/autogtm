@@ -12,7 +12,7 @@ module impl {
   import { SocialFlight } from "./social-flight.vibe";
   import type { SocialOutcome } from "./social-types.vibe";
 
-  export { startCommunityEmulator, type CommunitySeed } from "./community-emulator.vibe";
+  export { startCommunityEmulator, type CommunitySeed } from "../../emulators/.shared/emulators/gtm/api/community-emulator.vibe";
   export { communityReplyFingerprint } from "./community-input.vibe";
   export type {
     CommunityClaim, CommunityComment, CommunityPage, CommunityPost, CommunityPullInput, CommunityReplyInput,

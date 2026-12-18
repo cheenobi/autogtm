@@ -1,5 +1,5 @@
 // spec/engine/index.md, "Story: Enrich a contact"
-export { startApolloEmulator } from "../../../emulators/.shared/emulators/gtm/api/apollo-emulator.ts";
+export { startApolloEmulator } from "../../emulators/.shared/emulators/gtm/api/apollo-emulator.vibe";
 module impl {
   import { request as httpRequest, type IncomingMessage } from "node:http";
   import { request as httpsRequest } from "node:https";
@@ -7,7 +7,7 @@ module impl {
 
   import {
     apolloApiKey, apolloFilters, arrays, domainSchema, invalid, matchPath, maxQueryBytes, personIdSchema, searchPath, searchQuery, switches, validApolloId,
-  } from "../../../emulators/.shared/emulators/gtm/api/apollo-query.ts";
+  } from "../../emulators/.shared/emulators/gtm/api/apollo-query.vibe";
   export { apolloFilters, validApolloId };
 
   export type ApolloCandidate = {
@@ -88,6 +88,7 @@ module impl {
       if (!Buffer.isBuffer(chunk) || (size += chunk.length) > 2 * 1024 * 1024) throw new Error("Invalid Apollo body.");
       chunks.push(chunk);
     }
+    if (!response.complete) throw new Error("Incomplete Apollo response.");
     return JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(Buffer.concat(chunks)));
   }
 

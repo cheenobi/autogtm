@@ -2,13 +2,13 @@
 module t {
   import { execFile } from "node:child_process";
   import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-  import { createRequire } from "node:module";
   import { tmpdir } from "node:os";
   import { join } from "node:path";
-  import { fileURLToPath, pathToFileURL } from "node:url";
+  import { fileURLToPath } from "node:url";
   import { promisify } from "node:util";
   import { Schema as S } from "effect";
   import { expect, onTestFinished, test } from "vitest";
+  import { vibelangRegister } from "./cli-paths.vibe";
   import { agenda } from "../src/agenda.vibe";
   import { day } from "../src/contacts.vibe";
   import { withSnapshot, Workspace } from "../src/engine.vibe";
@@ -20,8 +20,8 @@ module t {
 
   export function run(baseUrl: string) {
     const file = (path: string): unknown => JSON.parse(readFileSync(new URL("../../../" + path, baseUrl), "utf8"));
-    const pilot = parse(S.Struct({ op: S.Literal("preview"), plan: experimentPlan }), file("examples/launch/experiment.json"));
-    const { exampleSample } = S.decodeUnknownSync(S.Struct({ exampleSample: experimentSample }))(file("resources/experiment.json"));
+    const pilot = parse(S.Struct({ op: S.Literal("preview"), plan: experimentPlan }), file("packages/engine/fixtures/launch/experiment.json"));
+    const { exampleSample } = S.decodeUnknownSync(S.Struct({ exampleSample: experimentSample }))(file("packages/engine/data/acquisition/experiment.json"));
     const iso = (at: number) => new Date(at).toISOString().slice(0, 10);
     const brief = { id: "field-notes", name: "Field Notes", description: "A self-guided audio walk.",
       audience: "Visitors", markets: ["Brooklyn"], channels: ["email"], goals: ["Complete a walk"],
@@ -94,8 +94,7 @@ module t {
       const file = join(dir, "input.json");
       writeFileSync(file, JSON.stringify(body), { mode: 0o600 });
       const main = fileURLToPath(new URL("../src/main.vibe", baseUrl));
-      const loader = pathToFileURL(createRequire(baseUrl).resolve("vibelang/register")).href;
-      const read = () => promisify(execFile)(process.execPath, ["--import", loader, main, "--db", db, "funnel", brief.id, "@" + file]);
+      const read = () => promisify(execFile)(process.execPath, ["--import", vibelangRegister, main, "--db", db, "funnel", brief.id, "@" + file]);
       const { stdout } = await read();
       const result = review();
       expect(JSON.parse(stdout)).toEqual(result);
@@ -306,9 +305,8 @@ module t {
       for (const value of [plan.id, plan.hypothesis, reviewer, sample.url]) expect(shared).not.toContain(value);
       const { next } = warning.items[0];
       const main = fileURLToPath(new URL("../src/main.vibe", baseUrl));
-      const loader = pathToFileURL(createRequire(baseUrl).resolve("vibelang/register")).href;
       const { stdout } = await promisify(execFile)(process.execPath,
-        ["--import", loader, main, "--db", db, next.command, brief.id, JSON.stringify(next.input)]);
+        ["--import", vibelangRegister, main, "--db", db, next.command, brief.id, JSON.stringify(next.input)]);
       expect(JSON.parse(stdout)).toMatchObject({ op: "report", authorizesSpend: false,
         experiments: [{ id: plan.id, decision: "stop", breaches: [{ through: early.through }] }] });
       expect(w.store.verify()).toEqual(before);

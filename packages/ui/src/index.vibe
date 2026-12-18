@@ -1,2 +1,0 @@
-export * from "./lib/cn.vibe";
-export * from "./components/Alert.tsx";

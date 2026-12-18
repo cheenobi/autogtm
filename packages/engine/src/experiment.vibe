@@ -5,14 +5,13 @@ import { evidence, queue } from "./agents.vibe";
 import { active } from "./authority.vibe";
 import { day } from "./contacts.vibe";
 import type { Workspace } from "./engine.vibe";
-import { fingerprint, parse, requireThat, type Ledger } from "./ledger.vibe";
+import { fingerprint, parse, requireThat, sha256Hex as hash, type Ledger } from "./ledger.vibe";
 import { amount, id, label, type Tables } from "./records.vibe";
 import { revisionHash } from "./revisions.vibe";
 import { audienceTask, experimentFor } from "./targets.vibe";
 
 const alias = id.check(S.isPattern(/^[a-z][a-z0-9-]{0,63}$/u));
 const phrase = label.check(S.isPattern(/^(?!.*(?:\d[ .()-]*){7})[\p{L}\p{M}\p{N} ,.'’%()+-]+$/u));
-const hash = S.String.check(S.isPattern(/^[a-f0-9]{64}$/u));
 const date = S.String.check(S.isPattern(/^\d{4}-\d{2}-\d{2}$/u));
 const count = S.Int.check(S.isGreaterThanOrEqualTo(0), S.isLessThanOrEqualTo(1_000_000_000));
 const bps = count.check(S.isLessThanOrEqualTo(10000));

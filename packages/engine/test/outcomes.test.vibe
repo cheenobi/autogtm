@@ -4,13 +4,13 @@ module t {
   import { createHash } from "node:crypto";
   import { execFile } from "node:child_process";
   import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
-  import { createRequire } from "node:module";
   import { tmpdir } from "node:os";
   import { join } from "node:path";
-  import { fileURLToPath, pathToFileURL } from "node:url";
+  import { fileURLToPath } from "node:url";
   import { promisify } from "node:util";
   import { Schema as S } from "effect";
   import { expect, onTestFinished, test } from "vitest";
+  import { vibelangRegister } from "./cli-paths.vibe";
   import { day } from "../src/contacts.vibe";
   import { reserve } from "../src/dispatch.vibe";
   import { Workspace } from "../src/engine.vibe";
@@ -24,7 +24,7 @@ module t {
     const reviewer = "private-operator";
     const product = "private-branch";
     const template = S.decodeUnknownSync(S.Struct({ events: S.Array(S.JsonObject) }))(JSON.parse(
-      readFileSync(new URL("../../../examples/launch/outcomes.json", baseUrl), "utf8")));
+      readFileSync(new URL("../fixtures/launch/outcomes.json", baseUrl), "utf8")));
     const limits = { turns: 10, sends: 10, armed: true, perTask: 800, daily: 3000, monthly: 3000 };
     const brief = { id: product, name: "Private product", description: "Practice", url: source, audience: "Independent venues",
       markets: ["North"], goals: ["Reach a venue"], channels: ["email","x","meta-ads"] };
@@ -271,9 +271,8 @@ module t {
         expect(report()).toMatchObject({ simulated:true, days:7, outbound:false, total:counts, byChannel:[{ channel:"email", ...counts }],
           byCampaign:[{ campaign:"private-campaign", ...counts }] });
         const cli = fileURLToPath(new URL("../src/main.vibe",baseUrl));
-        const loader = pathToFileURL(createRequire(baseUrl).resolve("vibelang/register")).href;
         const request = (path:string,...more:string[]) => promisify(execFile)(process.execPath,
-          ["--import",loader,cli,"--db",path,"reply-window",product,...more],{ env:{NODE_COMPILE_CACHE:join(dir,"compiler")} });
+          ["--import",vibelangRegister,cli,"--db",path,"reply-window",product,...more],{ env:{NODE_COMPILE_CACHE:join(dir,"compiler")} });
         const result = await request(file);
         expect(JSON.parse(result.stdout)).toEqual(report());
         for (const key of [from, "second-contact", "Thank you", "welcome", "private-contact", source, file])
@@ -417,7 +416,7 @@ module t {
 
     test("first-party reports identify the selected target adapter", () => {
       const { w } = setup();
-      const adapter: unknown = JSON.parse(readFileSync(new URL("../../../examples/targets/contribution.json", baseUrl), "utf8"));
+      const adapter: unknown = JSON.parse(readFileSync(new URL("../fixtures/targets/contribution.json", baseUrl), "utf8"));
       const id = "contributor-community";
       w.create({ brief: { ...brief, id }, limits }, adapter);
       expect(outcomes(w, id)).toMatchObject({ op: "report", motion: "contribution" });

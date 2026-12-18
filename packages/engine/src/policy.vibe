@@ -81,7 +81,7 @@ module impl {
   let loaded: Policy | undefined;
 
   export function initPolicy(baseUrl: string) {
-    loaded = S.decodeUnknownSync(policySchema)(JSON.parse(readFileSync(new URL("../../../resources/policy.json", baseUrl), "utf8")));
+    loaded = S.decodeUnknownSync(policySchema)(JSON.parse(readFileSync(new URL("../data/operations/policy.json", baseUrl), "utf8")));
   }
 
   function policy(): Policy {

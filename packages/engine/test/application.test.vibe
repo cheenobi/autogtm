@@ -6,7 +6,7 @@ module t {
   import { createEmulatorControlClient } from "vibestack/emulate";
   import { afterEach, beforeEach, expect, it } from "vitest";
   import { application } from "../src/application.vibe";
-  import { startBoardsEmulator } from "../src/boards-emulator.vibe";
+  import { startBoardsEmulator } from "../../emulators/.shared/emulators/gtm/api/boards-emulator.vibe";
   import { day } from "../src/contacts.vibe";
   import { Workspace } from "../src/engine.vibe";
   import { jobWatch } from "../src/job-watch.vibe";
@@ -18,7 +18,7 @@ module t {
     const { rehearsal, gap } = S.decodeUnknownSync(S.Struct({
       rehearsal: S.Struct({ create: S.Struct({ brief }), attest: S.Array(S.JsonObject), watch: S.String, application: S.String }),
       gap: S.JsonObject,
-    }))(file("resources/application.json"));
+    }))(file("packages/engine/data/operations/application.json"));
     const input = S.decodeUnknownSync(S.Struct({
       watch: S.String, posting: S.String, applicant: S.String,
       matrix: S.Array(S.Struct({ kind: S.String, requirement: S.String, topic: S.String,

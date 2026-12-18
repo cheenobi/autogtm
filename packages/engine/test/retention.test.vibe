@@ -11,7 +11,7 @@ module t {
   import { retention } from "../src/retention.vibe";
 
   export function run(baseUrl: string) {
-    const example: unknown = JSON.parse(readFileSync(new URL("../../../examples/launch/retention.json", baseUrl), "utf8"));
+    const example: unknown = JSON.parse(readFileSync(new URL("../fixtures/launch/retention.json", baseUrl), "utf8"));
     const sha = (value: string) => createHash("sha256").update(value).digest("hex");
     const proof = (key: string) => ({ ref: sha("ref-" + key), proof: sha("proof-" + key) });
     const date = (at: number) => new Date(at).toISOString().slice(0, 10);

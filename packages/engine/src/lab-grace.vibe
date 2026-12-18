@@ -4,15 +4,14 @@ module impl {
   import { readFileSync } from "node:fs";
   import { Schema as S } from "effect";
   import { escapeHtml as html } from "vibestack/emulate";
-  import { inboxFor, type Article, type Attachment, type Entry, type Site } from "../../../emulators/.shared/emulators/gtm/web/lab-catalog.ts";
-  import { reaction, selected } from "../../../emulators/.shared/emulators/gtm/web/lab-feed.ts";
-  import { icon as mark, tip } from "../../../emulators/.shared/emulators/gtm/web/lab-icons.ts";
-  import { bind as binding } from "../../../emulators/.shared/emulators/gtm/web/lab-pages.ts";
+  import { inboxFor, type Article, type Attachment, type Entry, type Site } from "../../emulators/.shared/emulators/gtm/web/lab-catalog.vibe";
+  import { reaction, selected } from "../../emulators/.shared/emulators/gtm/web/lab-feed.vibe";
+  import { icon as mark, tip } from "../../emulators/.shared/emulators/gtm/web/lab-icons.vibe";
+  import { bind as binding } from "../../emulators/.shared/emulators/gtm/web/lab-pages.vibe";
   import { icon, tokens } from "./html-kit.vibe";
-  import { requireThat } from "./ledger.vibe";
+  import { requireThat, sha256Hex as sha } from "./ledger.vibe";
 
   const text = S.NonEmptyString;
-  const sha = S.String.check(S.isPattern(/^[a-f0-9]{64}$/));
   const views = S.Struct({
     style: text, styleHash: sha, items: S.NonEmptyArray(text),
     pages: S.NonEmptyArray(S.Struct({
@@ -20,7 +19,7 @@ module impl {
     })),
   });
   export function graceCatalog(metaUrl: string) {
-    const raw = readFileSync(new URL("../../../emulators/.shared/emulators/gtm/web/social-views.json", metaUrl), "utf8");
+    const raw = readFileSync(new URL("../../emulators/.shared/emulators/gtm/web/social-views.json", metaUrl), "utf8");
     const source = S.decodeUnknownSync(S.Struct({
       products: S.Struct({ instagram: views, facebook: views, youtube: views }),
       assets: S.Record(sha, S.String.check(S.isPattern(/^data:image\/svg\+xml[^<>"'\s]+$/))),

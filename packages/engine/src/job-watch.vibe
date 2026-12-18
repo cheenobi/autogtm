@@ -3,7 +3,7 @@ module impl {
   import { Schema as S } from "effect";
   import { researchPermitted, watchChange, watchMatch, watchScreen } from "../gen/engine.ts";
   import { active } from "./authority.vibe";
-  import { startBoardsEmulator } from "./boards-emulator.vibe";
+  import { startBoardsEmulator } from "../../emulators/.shared/emulators/gtm/api/boards-emulator.vibe";
   import { boardPostingId, discoverJobs, type BoardSnapshot } from "./boards.vibe";
   import type { Workspace } from "./engine.vibe";
   import { findingStatus, mention, roleDescription, roleExcerpt } from "./job-excerpts.vibe";

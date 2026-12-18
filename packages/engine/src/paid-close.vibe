@@ -7,12 +7,12 @@ import { distributionSource } from "./distribution-check.vibe";
 import type { Workspace } from "./engine.vibe";
 import { fingerprint, parse, requireThat } from "./ledger.vibe";
 import { adMeasurement, bookCost, latestPerformance, observedCharge, paidWire, providerStop } from "./measurements.vibe";
-import { adStatement, id, paidObservation, type Action, type Tables } from "./records.vibe";
+import { adStatement, paidObservation, personAlias, type Action, type Tables } from "./records.vibe";
 
 const digest = adStatement.fields.proof;
 const input = S.Struct({
   record: S.optionalKey(paidObservation), preview: S.optionalKey(digest),
-  reviewer: S.optionalKey(id.check(S.isPattern(/^[a-z][a-z0-9-]{1,63}$/u))),
+  reviewer: S.optionalKey(personAlias),
 });
 type RecordInput = typeof paidObservation.Type;
 type Proof = Pick<RecordInput, "actionId" | "channel" | "fingerprint" | "receipt" | "quote">;

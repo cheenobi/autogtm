@@ -1,13 +1,14 @@
 // spec/engine/index.md, "Story: Measure acquisition"
 // spec/engine/index.md, "Compare session exports with tagged campaign links"
 module impl {
+  import { createHash } from "node:crypto";
   import { Schema as S } from "effect";
   import { linkEngagement, linkMedium, linkPeriod, linkPlacement, linkRevision, linkSessions, linkTotal } from "../gen/engine.ts";
   import { active } from "./authority.vibe";
   import { restricted } from "./contacts.vibe";
   import { direct } from "./company-scout.vibe";
-  import { campaignSessions } from "./campaign-sessions.vibe";
   import { fingerprint, requireThat } from "./ledger.vibe";
+  import { boundedCsv } from "./prospect-csv.vibe";
   import { amount, id, label, type Tables } from "./records.vibe";
   import { ownedPrefix } from "./search-pages.vibe";
   import { experimentFor } from "./targets.vibe";
@@ -39,7 +40,50 @@ module impl {
     } catch { throw new Error("Use the time zone of the reporting property"); }
   }
 
-  type Session = ReturnType<typeof campaignSessions>["rows"][number];
+  const columns = [
+    ["Session manual campaign ID", "sessionManualCampaignId"],
+    ["Session manual campaign name", "sessionManualCampaignName"],
+    ["Session manual source", "sessionManualSource"],
+    ["Session manual medium", "sessionManualMedium"],
+    ["Session manual ad content", "sessionManualAdContent"],
+    ["Sessions", "sessions"], ["Engaged sessions", "engagedSessions"],
+  ];
+  const dimension = S.is(label);
+  const total = /^(?:(?:grand[ _-]?|sub[ _-]?)?totals?|reserved_(?:total|minimum|maximum|count))$/iu;
+  type Session = {
+    campaignId: string; campaignName: string; source: string; medium: string; content: string;
+    sessions: number | null; engaged: number | null;
+  };
+
+  function count(value: string, record: number) {
+    if (/^(?: *|\p{Pd}+|N\/A)$/iu.test(value)) return null;
+    requireThat(/^(?:0|[1-9]\d{0,9})$/u.test(value) && Number(value) <= 1_000_000_000,
+      "Expected a plain session count or missing value in CSV record " + record);
+    return Number(value);
+  }
+
+  function campaignSessions(path: string) {
+    const { raw, head, data } = boundedCsv(path, 100, true);
+    for (const [line] of raw.matchAll(/[^\r\n]+/gu)) {
+      requireThat(Buffer.byteLength(line) <= 4096, "Use CSV lines of at most 4096 bytes");
+    }
+    const positions = columns.map(aliases => head.findIndex(name => aliases.includes(name)));
+    requireThat(head.length === columns.length && positions.every(index => index >= 0),
+      "Use exactly the five GA4 manual session dimensions, Sessions and Engaged sessions, each once");
+    const rows = data.map((cells, index): Session => {
+      const record = index + 2;
+      requireThat(cells.length === columns.length, "Wrong column count in CSV record " + record);
+      const ordered = positions.map(position => cells[position]);
+      requireThat(ordered.slice(0, 5).every(value => dimension(value) && !/[\p{Cf}\p{Zl}\p{Zp}]/u.test(value) && !total.test(value)),
+        "Use five nonempty session dimensions without summary rows in CSV record " + record);
+      const [campaignId, campaignName, source, medium, content] = ordered;
+      const sessions = count(ordered[5], record), engaged = count(ordered[6], record);
+      requireThat(sessions === null || engaged === null || engaged <= sessions, "Engaged sessions exceed sessions in CSV record " + record);
+      return { campaignId, campaignName, source, medium, content, sessions, engaged };
+    });
+    return { digest: createHash("sha256").update(raw).digest("hex"), rows };
+  }
+
   type Tags = Omit<Session, "sessions" | "engaged">;
   export const tagKey = (tags: Tags) => fingerprint([tags.campaignId, tags.campaignName, tags.source, tags.medium, tags.content]);
   const shown = (value: number) => value < 0 ? null : value;
