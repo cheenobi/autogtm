@@ -1,8 +1,11 @@
 // spec/app/index.md, "Story: Browse the workspace"
-import { execFileSync } from "node:child_process";
+import { execFile } from "node:child_process";
 import { createRequire } from "node:module";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { promisify } from "node:util";
 import type { Plugin } from "vite";
+
+const runFile = promisify(execFile);
 
 const id = "virtual:workspace";
 
@@ -26,29 +29,33 @@ const watched = [
   "../../packages/engine/src/html-kit.vibe",
 ];
 
-function render() {
+async function render() {
   const moduleUrl = new URL("../../packages/engine/src/demo-pages.vibe", import.meta.url).href;
   const vibelangRegister = pathToFileURL(createRequire(import.meta.url).resolve("vibelang/register")).href;
   const script = `import { appFile, demoPages } from ${JSON.stringify(moduleUrl)}; process.stdout.write(JSON.stringify(demoPages(appFile)));`;
-  const entries = JSON.parse(execFileSync(process.execPath, ["--import", vibelangRegister, "--input-type=module", "-e", script], {
+  const { stdout } = await runFile(process.execPath, ["--import", vibelangRegister, "--input-type=module", "-e", script], {
     encoding: "utf8",
     maxBuffer: 16 * 1024 * 1024,
-  })) as (readonly [string, string])[];
+  });
+  const entries = JSON.parse(stdout) as (readonly [string, string])[];
   const byName = new Map(entries);
   const overviewHtml = byName.get("index.html");
   if (overviewHtml === undefined) throw new Error("Missing demo overview page");
   const products = Object.fromEntries(entries.filter(([name]) => name !== "index.html").map(([name, html]) => [name.slice(0, -".html".length), page(html)]));
-  return { overview: page(overviewHtml), products };
+  return "export default " + JSON.stringify({ overview: page(overviewHtml), products });
 }
 
-let rendered: string | undefined;
+let rendered: Promise<string> | undefined;
 
 export const workspace: Plugin = {
   name: "autogtm-workspace",
   resolveId: (source) => source === id ? "\0" + id : undefined,
   load(source) {
     if (source !== "\0" + id) return undefined;
-    rendered ??= "export default " + JSON.stringify(render());
+    rendered ??= render().catch((error: unknown) => {
+      rendered = undefined;
+      throw error;
+    });
     return rendered;
   },
   configureServer(server) {
