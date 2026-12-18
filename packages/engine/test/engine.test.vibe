@@ -230,8 +230,12 @@ module t {
       expect(submit({...batch,preview,reviewer})).toMatchObject({added:1,retained:2,committed:true});
       const noopBatch = { ...batch, sourceSha256: "4".repeat(64) };
       const noopPreview = S.decodeUnknownSync(S.Struct({ preview: S.String }))(submit(noopBatch)).preview;
-      expect(submit({ ...noopBatch, preview: noopPreview, reviewer })).toMatchObject({ added: 0, retained: 2, committed: true, replayed: false });
-      expect(submit({ ...noopBatch, preview: noopPreview, reviewer })).toMatchObject({ added: 0, retained: 2, committed: true, replayed: true });
+      const confirm = () => submit({ ...noopBatch, preview: noopPreview, reviewer });
+      const counts = { routes: 2, added: 0, retained: 3, committed: true };
+      expect(confirm()).toMatchObject({ ...counts, replayed: false });
+      const receipt = w.store.verify();
+      expect(confirm()).toMatchObject({ ...counts, replayed: true });
+      expect(w.store.verify()).toEqual(receipt);
       expect(tables.suppressed.get(key)).toEqual(prior);
       expect(tables.suppressed.find(ledgerKey("phone:"))).toBeUndefined();
       expect(tables.suppressed.get(ledgerKey("linkedin:demo-recipient"))).toMatchObject({reason:"imported"});
