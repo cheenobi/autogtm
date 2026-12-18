@@ -43,7 +43,7 @@ module impl {
     return url;
   }
 
-  // spec/engine/index.md, "Preview a launch in ChatGPT before creating a workspace"
+  // spec/engine/index.md, "Offline commands open no ledger and grant nothing"
   function configure(product: { productId: string } | null, input: unknown) {
     try {
       if (product) parse(id, product.productId);
@@ -158,7 +158,7 @@ module impl {
     return listen(config, () => session(workspace, productId, config.review));
   }
 
-  // spec/engine/index.md, "Preview a launch in ChatGPT before creating a workspace"
+  // spec/engine/index.md, "Offline commands open no ledger and grant nothing"
   export async function startPlanHttp(settings: unknown) {
     return listen(configure(null, settings), planningSession);
   }

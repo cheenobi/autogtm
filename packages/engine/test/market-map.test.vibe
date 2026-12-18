@@ -334,7 +334,7 @@ module t {
       expect(marketMap(w, id, input).companies[0]).toMatchObject({ decision: "refresh", apolloSearch: null, signals: [] });
     }, 120_000);
 
-    // spec/engine/index.md, "Story: Enrich a contact"
+    // spec/engine/index.md, "Story: Qualify contacts"
     it("prepares an exact organization and title search and spends no credits when a reviewer rehearses the proposal", async () => {
       await w.research(id, { url: "https://orbit.example/about", html: "<h1>Orbit Tools</h1><p>We run maker spaces in Queens.</p>" });
       const service = await startApolloEmulator();

@@ -1,4 +1,4 @@
-// spec/engine/index.md, "Story: Work the operator agenda"
+// spec/engine/index.md, "Story: Coordinate parallel agents"
 // spec/engine/index.md, "See which products need attention in a workspace"
 import { Schema as S } from "effect";
 import { portfolioPriority, portfolioSelection } from "../gen/engine.ts";
@@ -97,7 +97,7 @@ const used = (measured: number | null, exposure: number) => measured !== null &&
 
 // spec/engine/index.md, "Story: Freeze and isolate products"
 // spec/engine/index.md, "Story: Coordinate parallel agents"
-// spec/engine/index.md, "Story: Qualify a deal"
+// spec/engine/index.md, "Story: Advance an opportunity"
 // spec/engine/index.md, "Story: Attribute replies and honor opt-outs"
 // spec/engine/index.md, "Story: Buy and reconcile paid placements"
 function queued(row: Row, page: string | undefined) {
@@ -111,7 +111,7 @@ function queued(row: Row, page: string | undefined) {
 <div class="counts">${nonzero("tasks", row.pending, "pending")}${nonzero("safety", row.safety, "safety checks", "bad")}${nonzero("receipts", row.receipts, "receipts", "warn")}</div>
 <div class="meter" title="${figure} tasks ready" ${bind("Coordinate parallel agents", "assignable")}>${bar(row.tasks.ready, row.tasks.total)}<span>${figure}</span></div>
 ${badge(symbol, name, "check" + (tone ? " " + tone : ""), guidance)}
-<div class="lanes">${lane("Pipeline", "pipeline", bind("Qualify a deal", "pipelineHistory"), [outcomes(p)])}
+<div class="lanes">${lane("Pipeline", "pipeline", bind("Advance an opportunity", "pipelineHistory"), [outcomes(p)])}
 ${lane("Outreach", "email", bind("Attribute replies and honor opt-outs", "humanReply"), [counter("recipients", o.delivered, "recipients"),
     ...o.delivered ? [counter("replies", o.replies, "responders"), counter("positive", o.positive, "positive replies", "ok")] : [],
     nonzero("ambiguous", o.ambiguousReplies, "ambiguous replies", "warn"), rate(o.measuredResponseBps, o.ambiguousReplies, o.delivered)])}
@@ -123,7 +123,7 @@ ${lane("Spend & revenue", "finance", bind("Buy and reconcile paid placements", "
 const share = (part: number, whole: number, affected: string, tone: string) => split(`${count(part)} ${affected} · ${count(whole - part)} clear`,
   [{ value: part, title: count(part) + " " + affected, tone }, { value: whole - part, title: count(whole - part) + " clear", tone: "ok" }]);
 
-// spec/engine/index.md, "Story: Work the operator agenda"
+// spec/engine/index.md, "Story: Coordinate parallel agents"
 // spec/engine/index.md, "See which products need attention in a workspace"
 // spec/engine/index.md, "Story: Freeze and isolate products"
 export function renderPortfolio({ rows, counts, asOf, simulated, selection }: Portfolio,
@@ -132,7 +132,7 @@ export function renderPortfolio({ rows, counts, asOf, simulated, selection }: Po
   const paused = rows.filter(row => row.paused && !row.locked).length;
   const active = counts.products - frozen - paused;
   const status = [`${count(active)} active`, `${count(paused)} paused`, `${count(frozen)} frozen`];
-  return frame(page, "Workspace overview", brand(), `<main aria-label="Workspace overview" class="wrap" ${bind("Work the operator agenda", "portfolioPriority")}>
+  return frame(page, "Workspace overview", brand(), `<main aria-label="Workspace overview" class="wrap" ${bind("Coordinate parallel agents", "portfolioPriority")}>
 <div class="top"><h1>Workspace overview</h1>${mode(simulated)}${
   selection === "selected" ? badge("filter", "Selected products") : ""
 }${asOfMark(asOf)}</div>

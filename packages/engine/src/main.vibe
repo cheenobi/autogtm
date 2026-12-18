@@ -218,7 +218,7 @@ module impl {
     requireThat(positionals.length <= 3, "Too many arguments. Pass one JSON object or @file.");
     switch (command) {
       // spec/engine/index.md, "Story: Coordinate parallel agents"
-      // spec/engine/index.md, "Preview a launch in ChatGPT before creating a workspace"
+      // spec/engine/index.md, "Offline commands open no ledger and grant nothing"
       case "plan-tools": case "plan-tools-http": {
         const { planningSettings, servePlanTools } = await import("./plan-tools.vibe");
         const settings = planningSettings(command === "plan-tools-http", positionals.slice(1), db !== undefined, !!live, out !== undefined);
@@ -245,7 +245,7 @@ module impl {
         const { launchKit } = await import("./launch-kit.vibe");
         return launchKit(json(first));
       }
-      // spec/engine/index.md, "Story: Find open roles"
+      // spec/engine/index.md, "Story: Find openings"
       case "demo-job": {
         requireThat(!live && db === undefined && positionals.length === 1, "Job examples are isolated rehearsals");
         const { demoJob } = await import("./seek-demo.vibe");
@@ -276,8 +276,8 @@ module impl {
         validateTarget(adapter);
         return playsFor(adapter);
       }
-      // spec/engine/index.md, "Story: Review an action before release"
-      // spec/engine/index.md, "Inspect local provider settings before account setup"
+      // spec/engine/index.md, "Story: Coordinate parallel agents"
+      // spec/engine/index.md, "Offline commands open no ledger and grant nothing"
       case "connections": {
         const { connections } = await import("./connections.vibe");
         return connections(positionals.slice(1), db !== undefined, !!live, out !== undefined);
@@ -353,7 +353,7 @@ module impl {
       }
       // spec/engine/index.md, "Story: Research markets"
       // spec/engine/index.md, "Check employer evidence for a saved shortlist before enrichment"
-      // spec/engine/index.md, "Story: Enrich a contact"
+      // spec/engine/index.md, "Story: Qualify contacts"
       // spec/engine/index.md, "Match one reviewed shortlist employer without losing the evidence"
       // spec/engine/index.md, "Select imported buyers for one reviewed shortlist employer"
       // spec/engine/index.md, "Review progress across shortlisted employers"
@@ -402,7 +402,7 @@ module impl {
         } finally { workspace.close(); }
       }
       // spec/engine/index.md, "Story: Coordinate parallel agents"
-      // spec/engine/index.md, "Export a portable operator skill without opening a workspace"
+      // spec/engine/index.md, "Offline commands open no ledger and grant nothing"
       case "agent-skill":
         requireThat(portableSkill(positionals.length === 1, db !== undefined, !!live, out !== undefined),
           "Use agent-skill alone without a workspace or output path");
@@ -429,7 +429,7 @@ module impl {
         const { replyWindow } = await import("./reply-window.vibe");
         return replyWindow(file, !live, parse(id, first));
       }
-      // spec/engine/index.md, "Story: Qualify a deal"
+      // spec/engine/index.md, "Story: Advance an opportunity"
       // spec/engine/index.md, "Plan private record references before discovery"
       case "record-plan": {
         const file = dbPath(db, live);
@@ -662,7 +662,7 @@ module impl {
       if (command === "create") return w.create(json(first), second === undefined ? undefined : json(second));
       const key = parse(id, first);
       if (command === "tools") return await assistantCommand(w, key, second, out);
-      // spec/engine/index.md, "Story: Find open roles"
+      // spec/engine/index.md, "Story: Find openings"
       if (command === "role-review") {
         requireThat(out === undefined && second?.startsWith("@"), "Use role-review PRODUCT @review.json without --out");
         const { roleReview } = await import("./role-review.vibe");
@@ -724,7 +724,7 @@ module impl {
           const { eventWatch } = await import("./event-watch.vibe");
           return await eventWatch(w, key, value);
         }
-        // spec/engine/index.md, "Story: Qualify a deal"
+        // spec/engine/index.md, "Story: Advance an opportunity"
         case "pipeline": {
           const { pipeline } = await import("./pipeline.vibe");
           return pipeline(w, key, value);

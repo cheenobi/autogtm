@@ -16,7 +16,7 @@ module t {
   }
 
   export function register() {
-    // spec/engine/index.md, "Story: Qualify a deal"
+    // spec/engine/index.md, "Story: Advance an opportunity"
     test("normalizes public board JSON over local HTTP into evidence a job seeker or agency can review", async () => {
       const service = await startFeedProbe();
       try {
@@ -58,7 +58,7 @@ module t {
       }
     });
 
-    // spec/engine/index.md, "Story: Qualify a deal"
+    // spec/engine/index.md, "Story: Advance an opportunity"
     test("preserves distinct openings, excludes unavailable roles and never treats an edit as publication", () => {
       const first = { id: 10, title: "Editor", absolute_url: "https://careers.example/jobs/10", updated_at: "2026-04-02" };
       const second = { ...first, id: 11, absolute_url: "https://careers.example/jobs/11" };
@@ -70,7 +70,7 @@ module t {
       expect(importJobs([])).toEqual([]);
     });
 
-    // spec/engine/index.md, "Story: Qualify a deal"
+    // spec/engine/index.md, "Story: Advance an opportunity"
     test("keeps optional and long board metadata usable in intake and drops unrelated fields", () => {
       const [role] = importJobs([{
         ...lever[0], categories: { department: null, team: "Infrastructure", allLocations: ["A".repeat(1500), "B".repeat(1500)] },
@@ -86,7 +86,7 @@ module t {
       expect(missing({ ...job, role: { ...role, url: "https://postings.example/job/other" } })).toEqual(["role"]);
     });
 
-    // spec/engine/index.md, "Story: Qualify a deal"
+    // spec/engine/index.md, "Story: Advance an opportunity"
     test("refuses malformed, mixed, duplicate or unsafe feeds without emitting partial results", () => {
       const [posting] = greenhouse.jobs;
       for (const invalid of [
@@ -104,7 +104,7 @@ module t {
       ]) expect(() => importJobs(invalid)).toThrow();
     });
 
-    // spec/engine/index.md, "Story: Qualify a deal"
+    // spec/engine/index.md, "Story: Advance an opportunity"
     test.each(Object.entries(motionExamples))("walks the %s example and lists actionable gaps in an empty file", (motion, example) => {
       const ready = inspectOpportunity(example);
       expect(ready).toMatchObject({ motion, ready: true, gaps: [] });
@@ -113,7 +113,7 @@ module t {
       expect(missing({ motion }).length).toBeGreaterThan(1);
     });
 
-    // spec/engine/index.md, "Story: Qualify a deal"
+    // spec/engine/index.md, "Story: Advance an opportunity"
     test("separates product evidence from unsupported buyer and fit claims", () => {
       const result = inspectOpportunity(product);
       expect(result.checklist).toContainEqual(expect.objectContaining({ key: "buyer", source: "record:discovery-notes" }));
@@ -123,7 +123,7 @@ module t {
       })).toEqual(["buyer", "need", "fit", "proof"]);
     });
 
-    // spec/engine/index.md, "Story: Qualify a deal"
+    // spec/engine/index.md, "Story: Advance an opportunity"
     test("requires a posting and application materials, then uses the latest evidenced event for follow-up", () => {
       const start = { motion: "job", role: job.role, materials: job.materials };
       expect(inspectOpportunity(start).nextStep).toContain("apply");
@@ -140,7 +140,7 @@ module t {
       expect(missing({ ...job, followUpOn: "2026-04-31" })).toEqual(["followUpOn"]);
     });
 
-    // spec/engine/index.md, "Story: Qualify a deal"
+    // spec/engine/index.md, "Story: Advance an opportunity"
     test("checks the agency mandate, scope and professional route independently of an opening", () => {
       expect(missing({ motion: "recruit", role: importJobs(lever)[0] })).toEqual(["mandate", "agencyFit", "route"]);
       expect(missing({
@@ -152,7 +152,7 @@ module t {
       expect(inspectOpportunity({ ...introduced, interview: job.interview }).nextStep).toContain("interview follow-up");
     });
 
-    // spec/engine/index.md, "Story: Qualify a deal"
+    // spec/engine/index.md, "Story: Advance an opportunity"
     test("refuses undeclared personal fields and hiring decisions without echoing their values", () => {
       for (const invalid of [
         null, { motion: "screen" }, { ...job, candidate: "extra" }, { ...recruit, hire: true },
@@ -160,7 +160,7 @@ module t {
       ]) expect(() => inspectOpportunity(invalid)).toThrow(/^Invalid opportunity\./);
     });
 
-    // spec/engine/index.md, "Story: Qualify a deal"
+    // spec/engine/index.md, "Story: Advance an opportunity"
     test("distinguishes serving targets from training topology and recovery evidence", () => {
       expect(missing({ ...gpu, workload: "unknown" })).toEqual(["workload"]);
       expect(missing({ ...gpu, latency: {}, throughput: {} })).toEqual(["latency", "throughput"]);
@@ -177,7 +177,7 @@ module t {
       expect(review.checklist.map(item => item.key)).not.toContain("latency");
     });
 
-    // spec/engine/index.md, "Story: Qualify a deal"
+    // spec/engine/index.md, "Story: Advance an opportunity"
     test("checks the full GPU window, inventory, commercial review and workload proof", () => {
       expect(inspectOpportunity({ ...gpu, availability: { ...gpu.request, source: "record:inventory" } }).ready).toBe(true);
       expect(missing({ ...gpu, availability: { ...gpu.availability, count: 1, region: "test-east", gpu: "Other", from: "2030-01-11" } }))
@@ -189,7 +189,7 @@ module t {
       })).toEqual(["request", "availability", "terms", "proof"]);
     });
 
-    // spec/engine/index.md, "Story: Qualify a deal"
+    // spec/engine/index.md, "Story: Advance an opportunity"
     test("keeps venture fit and a reviewed introduction separate from commitments", () => {
       expect(missing({ ...fundraise, introduction: { ...fundraise.introduction, confirmed: false } })).toEqual(["introduction"]);
       expect(missing({

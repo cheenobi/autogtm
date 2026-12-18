@@ -1,4 +1,4 @@
-// spec/engine/index.md, "Story: Qualify companies and introductions"
+// spec/engine/index.md, "Story: Qualify contacts"
 const moduleUrl = import.meta.url;
 
 module impl {

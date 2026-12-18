@@ -1,4 +1,4 @@
-// spec/engine/index.md, "Story: Enrich a contact"
+// spec/engine/index.md, "Story: Qualify contacts"
 // spec/engine/index.md, "Select imported buyers for one reviewed shortlist employer"
 import { Schema as S } from "effect";
 import { shortlistBuyer, shortlistBuyerSelection, shortlistBuyerStep } from "../gen/engine.ts";

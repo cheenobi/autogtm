@@ -220,7 +220,7 @@ module t {
 
     // spec/engine/index.md, "Review upcoming events from one public calendar"
     // spec/engine/index.md, "Story: Attribute replies and honor opt-outs"
-    // spec/engine/index.md, "Put safety and receipts first in a read-only operator queue"
+    // spec/engine/index.md, "An answer covers only the human messages recorded before it"
     test("rehearses one requested guide, replays the private export and blocks competing and stale answers", async () => {
       const runner = fileURLToPath(new URL("../../emulators/scenario.mjs", __metaUrl));
       const fixture = fileURLToPath(new URL("../../emulators/scenarios/qa-conversation.json", __metaUrl));

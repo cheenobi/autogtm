@@ -1,5 +1,5 @@
-// spec/engine/index.md, "Story: Find open roles"
-// spec/engine/index.md, "Story: Qualify a deal"
+// spec/engine/index.md, "Story: Find openings"
+// spec/engine/index.md, "Story: Advance an opportunity"
 import { Schema as S } from "effect";
 import { applicationEvidence, applicationExport, applicationReady, earlierPostingDeadline } from "../gen/engine.ts";
 import { evidence } from "./agents.vibe";
@@ -122,7 +122,7 @@ function tracked(tables: Tables, product: string, opening: ReturnType<typeof wat
 }
 
 // spec/engine/index.md, "Story: Freeze and isolate products"
-// spec/engine/index.md, "Story: Find open roles"
+// spec/engine/index.md, "Story: Find openings"
 export async function application(w: Workspace, productId: string, value: unknown) {
   const parsed = decode(value);
   requireThat(parsed._tag === "Some", "Supply one watch, exact posting URL, applicant alias and 1–12 requirements with first-person evidence or gaps");

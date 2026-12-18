@@ -1,5 +1,5 @@
 // spec/engine/index.md, "Story: Plan a launch"
-// spec/engine/index.md, "Story: Qualify a deal"
+// spec/engine/index.md, "Story: Advance an opportunity"
 import { Schema as S } from "effect";
 import { audienceMatch, crmSegment, researchAudience, targetAdvance } from "../gen/engine.ts";
 import { requireThat } from "./ledger.vibe";

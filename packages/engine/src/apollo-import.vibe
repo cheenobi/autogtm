@@ -1,4 +1,4 @@
-// spec/engine/index.md, "Story: Enrich a contact"
+// spec/engine/index.md, "Story: Qualify contacts"
 // spec/engine/index.md, "Save reviewed Apollo matches as research contacts"
 module impl {
   import { Schema as S } from "effect";

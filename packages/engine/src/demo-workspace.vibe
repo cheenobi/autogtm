@@ -1,13 +1,13 @@
 // spec/engine/index.md, "Story: Rehearse the plan offline"
 // spec/engine/index.md, "Story: Measure acquisition"
 // spec/engine/index.md, "Compare growth checkpoints within one product brief"
-// spec/engine/index.md, "Story: Work the operator agenda"
+// spec/engine/index.md, "Story: Coordinate parallel agents"
 // spec/engine/index.md, "See which products need attention in a workspace"
 // spec/app/index.md, "Story: Browse the workspace"
 // spec/engine/index.md, "Story: Research markets"
-// spec/engine/index.md, "Story: Enrich a contact"
+// spec/engine/index.md, "Story: Qualify contacts"
 // spec/engine/index.md, "Story: Prepare campaign drafts"
-// spec/engine/index.md, "Story: Find open roles"
+// spec/engine/index.md, "Story: Find openings"
 module impl {
   import { readFileSync } from "node:fs";
   import { Schema as S } from "effect";

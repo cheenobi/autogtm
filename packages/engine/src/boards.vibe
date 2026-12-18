@@ -1,4 +1,4 @@
-// spec/engine/index.md, "Story: Find open roles"
+// spec/engine/index.md, "Story: Find openings"
 module impl {
   import { createHash } from "node:crypto";
   import { get as http, type IncomingMessage } from "node:http";

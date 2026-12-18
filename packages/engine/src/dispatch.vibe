@@ -179,7 +179,7 @@ module impl {
     return tables.actions.put(packet.id, { ...row, packet, fingerprint: fingerprint(packet) }, at, "draft");
   }
 
-  // spec/engine/index.md, "Put safety and receipts first in a read-only operator queue"
+  // spec/engine/index.md, "An answer covers only the human messages recorded before it"
   // spec/engine/index.md, "Story: Attribute replies and honor opt-outs"
   const replyHold = "Check the newer human response or the existing answer and its receipt before replying";
 

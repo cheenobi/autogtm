@@ -1,4 +1,4 @@
-// spec/engine/index.md, "Story: Qualify a deal"
+// spec/engine/index.md, "Story: Advance an opportunity"
 // spec/engine/index.md, "Review public fund pages before proposing investor research"
 import { Schema as S } from "effect";
 import { fundEvidenceState, fundPageNeedsRead, fundPageReview, fundPassage } from "../gen/engine.ts";
@@ -44,7 +44,7 @@ function geography(term: string) {
   return match(regions, term) ?? countryNames.get(term.toLowerCase());
 }
 
-// spec/engine/index.md, "Preview a launch in ChatGPT before creating a workspace"
+// spec/engine/index.md, "Offline commands open no ledger and grant nothing"
 export function scoutMarket(value: string) {
   return S.is(fundScope.fields.round.fields.sectors)([value]) && !!(match(sectors, value) || geography(value));
 }

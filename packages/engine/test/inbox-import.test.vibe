@@ -423,7 +423,7 @@ module t {
       expect(JSON.stringify([accepted,run("audit"),messages.list(),tables.replies.list(),tables.suppressed.list()])).not.toContain(body);
     });
 
-    // spec/engine/index.md, "Put safety and receipts first in a read-only operator queue"
+    // spec/engine/index.md, "An answer covers only the human messages recorded before it"
     test.each(["draft","approved"])("a disputed latest question never transfers its %s answer to an older message", async phase => {
       const { workspace, tables, run, intake, commit, batch, route } = await fixture();
       intake(commit(batch));
@@ -547,7 +547,7 @@ module t {
       }
     });
 
-    // spec/engine/index.md, "Put safety and receipts first in a read-only operator queue"
+    // spec/engine/index.md, "An answer covers only the human messages recorded before it"
     // spec/engine/index.md, "Count each reached recipient once"
     test("a later owner export stales the prepared answer to that exact follow-up", async () => {
       const { workspace, run, tables, route, current, confirm, batch, intake, commit } = await nestedHandoff();

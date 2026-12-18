@@ -186,7 +186,7 @@ module t {
     }
   });
 
-  // spec/engine/index.md, "Story: Enrich a contact"
+  // spec/engine/index.md, "Story: Qualify contacts"
   test("free Apollo searches still require safe contacts, and paid enrichment needs both credit budgets", () => {
     accepted("apollo");
     const search = { requestedCredits: 0, billingArmed: false };
@@ -205,7 +205,7 @@ module t {
       { lockdown: true }, { isCraigslistChannel: true });
   });
 
-  // spec/engine/index.md, "Story: Qualify companies and introductions"
+  // spec/engine/index.md, "Story: Qualify contacts"
   test("a warm invite requires adult verification, value, positive signal, quality, no backlog and no earlier invite", () => {
     accepted("intake", { statedAge: 18, qualityScore: 70 });
     refused("intake", { ageVerified: false }, { statedAge: 17 }, { statedAge: 121 }, { targetStopped: true },

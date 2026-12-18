@@ -888,7 +888,7 @@ module t {
     },
   );
 
-  // spec/engine/index.md, "Put safety and receipts first in a read-only operator queue"
+  // spec/engine/index.md, "An answer covers only the human messages recorded before it"
   // spec/engine/index.md, "Story: Attribute replies and honor opt-outs"
   // spec/engine/index.md, "Story: Review an action before release"
   test("reopens a human conversation for a later question even at the same instant and holds outdated answers", async () => {
@@ -946,7 +946,7 @@ module t {
     expect(run("contacts", {})).toMatchObject([{ suppressed: true }]);
   });
 
-  // spec/engine/index.md, "Put safety and receipts first in a read-only operator queue"
+  // spec/engine/index.md, "An answer covers only the human messages recorded before it"
   // spec/engine/index.md, "Story: Attribute replies and honor opt-outs"
   // spec/engine/index.md, "Story: Review an action before release"
   test.each(["confirmed","cancelled"])("allows one answer per matched inbound through a %s receipt and concurrent private alternatives", async outcome => {
@@ -1015,7 +1015,7 @@ module t {
     expect(service.drafts).toHaveLength(1);
   });
 
-  // spec/engine/index.md, "Put safety and receipts first in a read-only operator queue"
+  // spec/engine/index.md, "An answer covers only the human messages recorded before it"
   // spec/engine/index.md, "Story: Review an action before release"
   // spec/engine/index.md, "Story: Attribute replies and honor opt-outs"
   test("keeps ownership on one inbound message even when a later question precedes cancellation of an old approval", async () => {

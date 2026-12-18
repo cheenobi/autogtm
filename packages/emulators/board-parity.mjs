@@ -1,4 +1,4 @@
-// spec/engine/index.md, "Story: Find open roles"
+// spec/engine/index.md, "Story: Find openings"
 import "./shared.mjs";
 import { resolve } from "node:path";
 import "vibelang/register";

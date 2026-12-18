@@ -1,4 +1,4 @@
-// spec/engine/index.md, "Story: Work the operator agenda"
+// spec/engine/index.md, "Story: Coordinate parallel agents"
 module t {
   import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
   import { tmpdir } from "node:os";
@@ -128,7 +128,7 @@ module t {
     run("reconcile", { id, outcome: "confirmed", evidence: "private-receipt-" + id, reviewer });
   }
 
-  // spec/engine/index.md, "Put safety and receipts first in a read-only operator queue"
+  // spec/engine/index.md, "Check a sole unanswered direct message after fourteen days"
   test("surfaces a single private thread check fourteen days after confirmation and never treats silence as a reply", () => {
     const dir = mkdtempSync(join(tmpdir(), "agenda-threads-"));
     const path = join(dir, "private.sqlite");
@@ -178,7 +178,7 @@ module t {
     }
   });
 
-  // spec/engine/index.md, "Put safety and receipts first in a read-only operator queue"
+  // spec/engine/index.md, "An answer covers only the human messages recorded before it"
   // spec/engine/index.md, "Story: Attribute replies and honor opt-outs"
   test("keeps separate reminders for two parent messages to one person and closes only the answered parent", () => {
     const { w, tables, run, approve, next } = setup();
@@ -220,7 +220,7 @@ module t {
     expect(reminders()).toEqual([]);
   });
 
-  // spec/engine/index.md, "Put safety and receipts first in a read-only operator queue"
+  // spec/engine/index.md, "Check a sole unanswered direct message after fourteen days"
   test("lets saved dates, earlier outcomes, cross-product work and any response override derived reminders", () => {
     const { w, run, next, tables } = setup();
     run("advance", { milliseconds: day + 12 * 3_600_000 - w.now() % day });
@@ -503,7 +503,7 @@ module t {
     expect(tables.actions.get(post.id).receipt).toBe(evidence);
   });
 
-  // spec/engine/index.md, "Story: Qualify a deal"
+  // spec/engine/index.md, "Story: Advance an opportunity"
   test("keeps custom milestones open until the adapter's final stage", () => {
     const target = { id:"renewal", name:"Renewal", outcome:"Renewed", guidance:"Confirm a second booking", roles:["buyer"],
       stages:["research","won","renewed"], requirements:[{ key:"request", requirement:"Confirm the request" }] };

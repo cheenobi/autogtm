@@ -40,7 +40,7 @@ module impl {
   const source = S.Struct({ url: label, observedOn: label, claim: text });
 
   // spec/engine/index.md, "Story: Research markets"
-  // spec/engine/index.md, "Story: Enrich a contact"
+  // spec/engine/index.md, "Story: Qualify contacts"
   async function sourceBuyer(w: Workspace, example: Example, segment: string) {
     const { brief, directory, documents, optIn } = example;
     const product = brief.id;
@@ -114,7 +114,7 @@ module impl {
     return template.id;
   }
 
-  // spec/engine/index.md, "Story: Qualify companies and introductions"
+  // spec/engine/index.md, "Story: Qualify contacts"
   function qualifyBuyer(w: Workspace, example: Example, campaign: string, url: string, created: number) {
     const { brief, optIn, pilot } = example;
     const run = (command: string, input: unknown) => w.run(brief.id, command, input);
@@ -152,7 +152,7 @@ module impl {
     return { tool, drafts: body.drafts, confirmedByAssistant: body.confirmed };
   }
 
-  // spec/engine/index.md, "Story: Qualify companies and introductions"
+  // spec/engine/index.md, "Story: Qualify contacts"
   // spec/engine/index.md, "Story: Measure acquisition"
   function progress(w: Workspace, example: Example, actionId: string) {
     const { brief, pilot } = example;

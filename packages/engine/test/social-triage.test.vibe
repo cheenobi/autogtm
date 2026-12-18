@@ -102,7 +102,7 @@ module t {
       return { w, file, run, tables, triage, selection, event, batch, prepare, save, queue, post };
     }
 
-    // spec/engine/index.md, "Story: Work the operator agenda"
+    // spec/engine/index.md, "Story: Coordinate parallel agents"
     // spec/engine/index.md, "Plan independent metric and comment checks for published posts"
     test.each(["x","facebook","threads","linkedin","mastodon","bluesky","tiktok","pinterest"] as const)(
       "links private operator evidence to one actual emulated %s post without a provider reply", async channel => {

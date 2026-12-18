@@ -1,4 +1,4 @@
-// spec/engine/index.md, "Story: Enrich a contact"
+// spec/engine/index.md, "Story: Qualify contacts"
 // spec/engine/index.md, "Review progress across shortlisted employers"
 import { Schema as S } from "effect";
 import { buyerQueueCommand, buyerQueueConflict, buyerQueueEvidence, buyerQueueProgress, buyerQueueScope, buyerQueueStaleFit } from "../gen/engine.ts";
@@ -20,7 +20,7 @@ export const buyerGuidance = "Check agenda first for receipts, restrictions and 
 const hold = "Queue held. Use one saved shortlist, distinct employer positions and up to 25 distinct buyers.";
 
 // spec/engine/index.md, "Count each reached recipient once"
-// spec/engine/index.md, "Put safety and receipts first in a read-only operator queue"
+// spec/engine/index.md, "Check a sole unanswered direct message after fourteen days"
 function threadReview(tables: Tables, at: number, exact: Action[], history: ReturnType<Tables["deliveryHistory"]>) {
   const sent = exact.filter(row => row.state.phase === "Confirmed");
   const verified = sent.filter(row => row.receipt && row.verifiedAt && row.verifiedAt <= at);

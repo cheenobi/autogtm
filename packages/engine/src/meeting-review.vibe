@@ -1,4 +1,4 @@
-// spec/engine/index.md, "Story: Qualify a deal"
+// spec/engine/index.md, "Story: Advance an opportunity"
 // spec/engine/index.md, "Distinguish a booking from a completed conversation"
 // spec/engine/index.md, "Complete an existing appointment after a milestone"
 module impl {

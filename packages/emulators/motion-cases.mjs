@@ -56,7 +56,7 @@ export function scenario(motion) {
     productId, origin, refs, brief, campaign: motion + "-pilot" };
 }
 
-// spec/engine/index.md, "Story: Find open roles"
+// spec/engine/index.md, "Story: Find openings"
 function opening({ motion, template, application, refs }, run, attest, observedOn) {
   const seeking = motion === "job";
   const sample = example("watch");

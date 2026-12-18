@@ -1,5 +1,5 @@
-// spec/engine/index.md, "Story: Find open roles"
-// spec/engine/index.md, "Story: Qualify a deal"
+// spec/engine/index.md, "Story: Find openings"
+// spec/engine/index.md, "Story: Advance an opportunity"
 module t {
   import { readFileSync } from "node:fs";
   import { Schema as S } from "effect";

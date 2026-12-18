@@ -79,7 +79,7 @@ function videoGuard(tables: Tables, productId: string, hash: string) {
 }
 
 // spec/engine/index.md, "Story: Freeze and isolate products"
-// spec/engine/index.md, "Story: Qualify companies and introductions"
+// spec/engine/index.md, "Story: Qualify contacts"
 function safeguards(tables: Tables, productId: string, at: number, reviews: Receipt[]) {
   const product = tables.products.get(productId);
   const { brief, limits } = product;

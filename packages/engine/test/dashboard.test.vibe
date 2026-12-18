@@ -23,7 +23,7 @@ module t {
     const panelBindings = [
       ["audiences", "Plan a launch", "audienceMatch"], ["analytics", "Measure acquisition", "countSignal"],
       ["channels", "Measure acquisition", "attributable"], ["video", "Produce videos", "videoSample"],
-      ["pipeline", "Qualify companies and introductions", "fitPoints"], ["tasks", "Coordinate parallel agents", "assignable"],
+      ["pipeline", "Qualify contacts", "fitPoints"], ["tasks", "Coordinate parallel agents", "assignable"],
       ["accounts", "Lease a healthy account", "sessionReady"], ["actions", "Review an action before release", "evidenceLabel"],
     ] as const;
     const campaign: Dashboard = {
@@ -65,7 +65,7 @@ module t {
     // spec/engine/index.md, "Story: Measure acquisition"
     // spec/engine/index.md, "Story: Plan a launch"
     // spec/engine/index.md, "Story: Produce videos"
-    // spec/engine/index.md, "Story: Qualify companies and introductions"
+    // spec/engine/index.md, "Story: Qualify contacts"
     // spec/engine/index.md, "Story: Coordinate parallel agents"
     // spec/engine/index.md, "Story: Lease a healthy account"
     // spec/engine/index.md, "Story: Review an action before release"
@@ -427,7 +427,7 @@ module t {
 
     // spec/engine/index.md, "Story: Measure acquisition"
     // spec/engine/index.md, "Story: Produce videos"
-    // spec/engine/index.md, "Story: Work the operator agenda"
+    // spec/engine/index.md, "Story: Coordinate parallel agents"
     test.each(["rendered", "prototype"])("%s dashboard stays readable and navigable offline on desktop and mobile", { timeout: 60_000 }, async version => {
       const prototype = version === "prototype";
       const html = prototype ? prototypeHtml : renderDashboard(campaign, { home: "index.html" });
@@ -502,7 +502,7 @@ module t {
             expect(await alerts.getByRole("listitem").count()).toBe(prototype ? 1 : 2);
             expect(await alerts.getByText(/Reconcile boost-042/).isVisible()).toBe(true);
             const work = main.getByRole("region", {name:"Work queue",exact:true}).and(
-              page.locator(`[data-story='spec/engine/index.md, "Story: Work the operator agenda"'][data-quint="agendaPriority"]`));
+              page.locator(`[data-story='spec/engine/index.md, "Story: Coordinate parallel agents"'][data-quint="agendaPriority"]`));
             expect(await work.getByText(prototype ? "12" : "9",{exact:true}).isVisible()).toBe(true);
             expect(await work.getByRole("img", {name: prototype ? "12 queue items: 1 safety check, 2 receipts to check, 3 publishing, 6 other items"
               : "9 queue items: 2 safety checks, 1 receipt to check, 0 publishing, 6 other items", exact:true}).isVisible()).toBe(true);
@@ -512,10 +512,10 @@ module t {
             const pilots = main.locator("#audiences").getByRole("group", {name:"Growth experiments",exact:true}).and(
               page.locator(`[data-story='spec/engine/index.md, "Story: Measure acquisition"'][data-quint="experimentDecision"]`));
             expect(await pilots.getByRole("img", {name:prototype ? "2 review decisions" : "1 review decision",exact:true}).isVisible()).toBe(true);
-            // spec/engine/index.md, "Story: Qualify a deal"
+            // spec/engine/index.md, "Story: Advance an opportunity"
             const pipeline = main.locator("#pipeline");
             const progress = pipeline.getByRole("list", { name: "Opportunity progress" }).and(
-              page.locator(`[data-story='spec/engine/index.md, "Story: Qualify a deal"'][data-quint="pipelineHistory"]`));
+              page.locator(`[data-story='spec/engine/index.md, "Story: Advance an opportunity"'][data-quint="pipelineHistory"]`));
             expect(await progress.getByTitle(prototype ? "3 of 3 reached" : "5 of 7 reached", {exact:true}).isVisible()).toBe(true);
             expect(await progress.getByRole("heading", { name: "Lost", exact: true }).isVisible()).toBe(true);
             expect(await progress.locator("li").last().locator("svg.bar.bad").count()).toBe(1);

@@ -1,4 +1,4 @@
-// spec/engine/index.md, "Story: Qualify a deal"
+// spec/engine/index.md, "Story: Advance an opportunity"
 module impl {
   import { readFixture } from "./fixtures.vibe";
   import { isIP } from "node:net";
@@ -118,7 +118,7 @@ module impl {
     return jobs;
   }
 
-  // spec/engine/index.md, "Story: Find open roles"
+  // spec/engine/index.md, "Story: Find openings"
   const attributes = S.Struct({
     workplaceType: nullable, isRemote: opt(S.NullOr(S.Boolean)), employmentType: nullable, country: nullable,
     categories: opt(S.NullOr(S.Struct({ commitment: nullable }))),

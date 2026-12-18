@@ -1,4 +1,4 @@
-// spec/engine/index.md, "Story: Work the operator agenda"
+// spec/engine/index.md, "Story: Coordinate parallel agents"
 // spec/engine/index.md, "Plan independent metric and comment checks for published posts"
 module impl {
   import { Schema as S } from "effect";

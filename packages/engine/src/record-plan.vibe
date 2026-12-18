@@ -1,4 +1,4 @@
-// spec/engine/index.md, "Story: Qualify a deal"
+// spec/engine/index.md, "Story: Advance an opportunity"
 // spec/engine/index.md, "Plan private record references before discovery"
 module impl {
   import { recordPlanEvent, recordPlanField, recordPlanStep } from "../gen/engine.ts";

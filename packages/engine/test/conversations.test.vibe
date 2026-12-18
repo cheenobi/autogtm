@@ -393,7 +393,7 @@ module t {
       } finally { await close(); }
     });
 
-    // spec/engine/index.md, "Story: Work the operator agenda"
+    // spec/engine/index.md, "Story: Coordinate parallel agents"
     // spec/engine/index.md, "Plan independent metric and comment checks for published posts"
     test.each(["youtube","instagram"] as const)("a partial %s comment cycle leaves an independent measurement plan", async channel => {
       const { workspace, service, social, run, post, close } = await setup(channel);

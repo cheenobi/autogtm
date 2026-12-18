@@ -142,7 +142,7 @@ module t {
       }
     });
 
-    // spec/engine/index.md, "Preview a launch in ChatGPT before creating a workspace"
+    // spec/engine/index.md, "Offline commands open no ledger and grant nothing"
     // spec/engine/index.md, "A connected assistant gets one narrow view"
     test("keeps the launch preview on a separate path and scope from the operator workspace", async () => {
       const { workspace, config, issue } = fixture();

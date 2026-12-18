@@ -64,7 +64,7 @@ module t {
 
   // spec/engine/index.md, "Story: Buy and reconcile paid placements"
   // spec/engine/index.md, "A video passes safety lint before voice and QA before publishing"
-  // spec/engine/index.md, "Story: Qualify companies and introductions"
+  // spec/engine/index.md, "Story: Qualify contacts"
   test("checks a signed venue and separate business callback evidence through the CLI without spending, shipping or activation", async () => {
     const { dir, db, w, run, consent, packet, inspect, attest, commit, report, health } = setup();
     run("contact", sample.contact);

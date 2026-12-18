@@ -1,4 +1,4 @@
-// spec/engine/index.md, "Story: Find open roles"
+// spec/engine/index.md, "Story: Find openings"
 module t {
   import { execFile } from "node:child_process";
   import { fileURLToPath } from "node:url";

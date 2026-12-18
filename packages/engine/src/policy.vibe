@@ -25,7 +25,6 @@ module impl {
     craigslistOutboundAllowed,
     creatorProofApprovable,
     deviceBatterySafe,
-    deviceLeaseAcquirable,
     deviceLeaseDurationAndCarrierSafe,
     deviceStepDispatchable,
     effectiveGmailDailyCap,
@@ -40,6 +39,7 @@ module impl {
     outreachSendable,
     platformTouchDispatchable,
     queuePressurePaused,
+    sessionReady,
     shouldLockReserve,
     shouldSuppressFromGmailPoll,
     stopRateExceedsCeiling,
@@ -512,7 +512,7 @@ module impl {
         ),
       })),
 
-      // spec/engine/index.md, "Story: Enrich a contact"
+      // spec/engine/index.md, "Story: Qualify contacts"
       apollo: enquiry({
         ...contact, creditsUsedToday: 48, requestedCredits: 2, dailyCreditCap: 50,
         creditsUsedMonth: 998, monthlyCreditCap: 1000, billingArmed: true, isSuppressed: false,
@@ -523,7 +523,7 @@ module impl {
         ),
       })),
 
-      // spec/engine/index.md, "Story: Qualify companies and introductions"
+      // spec/engine/index.md, "Story: Qualify contacts"
       intake: enquiry({
         ...contact, ...queue, statedAge: 34, ageVerified: true, qualityScore: 85,
         valueDelivered: true, explicitPositiveSignal: true, priorInviteCount: 0,
@@ -558,7 +558,7 @@ module impl {
       deviceLease: enquiry({ ...phone, leaseSeconds: 180, isVoipSim: false }, p => ({
         ...deviceChecks(p),
         "Invalid lease duration or VoIP SIM": deviceLeaseDurationAndCarrierSafe(p.leaseSeconds, p.isVoipSim),
-        "Unsafe device lease": deviceLeaseAcquirable(...deviceReadings(p), p.leaseSeconds, p.isVoipSim),
+        "Unsafe device lease": sessionReady(...deviceReadings(p), p.leaseSeconds, p.isVoipSim),
       })),
     }));
   }

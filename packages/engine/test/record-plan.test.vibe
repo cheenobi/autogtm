@@ -1,4 +1,4 @@
-// spec/engine/index.md, "Story: Qualify a deal"
+// spec/engine/index.md, "Story: Advance an opportunity"
 // spec/engine/index.md, "Plan private record references before discovery"
 module t {
   import { execFile } from "node:child_process";
@@ -23,7 +23,7 @@ module t {
   const planned = S.decodeUnknownSync(S.Struct({review:packet,scopes:S.NonEmptyArray(scope)}));
   type Call = (name:string,input?:unknown,flags?:string[]) => Promise<unknown>;
 
-  // spec/engine/index.md, "Story: Find open roles"
+  // spec/engine/index.md, "Story: Find openings"
   // spec/engine/index.md, "Start a market run with reviewed browser results"
   async function discover(call: Call, selected: typeof scope.Type) {
     const state = object(await call(selected.resume.command,selected.resume.input));

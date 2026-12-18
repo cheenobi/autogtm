@@ -1,4 +1,4 @@
-// spec/engine/index.md, "Preview a launch in ChatGPT before creating a workspace"
+// spec/engine/index.md, "Offline commands open no ledger and grant nothing"
 // spec/engine/index.md, "A launch kit proposes one unarmed pilot campaign"
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";

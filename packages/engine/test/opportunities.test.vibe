@@ -1,5 +1,5 @@
-// spec/engine/index.md, "Story: Qualify a deal"
-// spec/engine/index.md, "Story: Qualify companies and introductions"
+// spec/engine/index.md, "Story: Advance an opportunity"
+// spec/engine/index.md, "Story: Qualify contacts"
 module t {
   import { spawnSync } from "node:child_process";
   import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -288,7 +288,7 @@ module t {
     // spec/engine/index.md, "Revise only the exact reviewed brief"
     // spec/engine/index.md, "Preview qualification without changing the opportunity"
     // spec/engine/index.md, "A hiring step needs current watch evidence and never authorizes outreach"
-    // spec/engine/index.md, "Story: Find open roles"
+    // spec/engine/index.md, "Story: Find openings"
     test("qualifies a watched search and verifies its introduction separately from its planned milestone", async () => {
       const folder = mkdtempSync(join(tmpdir(), "recruit-records-"));
       onTestFinished(() => rmSync(folder, { recursive: true, force: true }));
@@ -638,7 +638,7 @@ module t {
     }
 
     // spec/engine/index.md, "A hiring step needs current watch evidence and never authorizes outreach"
-    // spec/engine/index.md, "Story: Find open roles"
+    // spec/engine/index.md, "Story: Find openings"
     // spec/engine/index.md, "Put safety and receipts first in a read-only operator queue"
     // spec/engine/index.md, "Preview qualification without changing the opportunity"
     // spec/engine/index.md, "An excluded posting stays excluded and keeps its opening across revisions"
@@ -712,7 +712,7 @@ module t {
 
     // spec/engine/index.md, "Outreach needs current evidence and a ready, matched, open opportunity"
     // spec/engine/index.md, "A hiring step needs current watch evidence and never authorizes outreach"
-    // spec/engine/index.md, "Story: Find open roles"
+    // spec/engine/index.md, "Story: Find openings"
     test.each(recruitingEdits)("invalidates a recruiter's approval for a %s posting across filters and requires a fresh qualification", async change => {
       const { workspace, tables, run, support, approve, observe, opening, listing, details, control } = await hiringBoard("recruit");
       support(details);
@@ -772,7 +772,7 @@ module t {
     }, 60_000);
 
     // spec/engine/index.md, "A hiring step needs current watch evidence and never authorizes outreach"
-    // spec/engine/index.md, "Story: Find open roles"
+    // spec/engine/index.md, "Story: Find openings"
     test.each(["lists", "additional", "additionalPlain"] as const)("holds a qualified Lever posting after only %s changes", async field => {
       const { workspace, run, control, tables, support, approve } = await boardFixtures(setup("recruit"));
       const hostedUrl = "https://jobs.lever.co/example/one";
@@ -814,7 +814,7 @@ module t {
     }, 60_000);
 
     // spec/engine/index.md, "A hiring step needs current watch evidence and never authorizes outreach"
-    // spec/engine/index.md, "Story: Find open roles"
+    // spec/engine/index.md, "Story: Find openings"
     test("preserves approval through operational metadata, formatting and unrelated listings but never refreshes after a release attempt", async () => {
       const { workspace, run, support, approve, observe, listing, details, tables } = await hiringBoard("recruit");
       support(details);
@@ -885,7 +885,7 @@ module t {
     }, 60_000);
 
     // spec/engine/index.md, "A hiring step needs current watch evidence and never authorizes outreach"
-    // spec/engine/index.md, "Story: Find open roles"
+    // spec/engine/index.md, "Story: Find openings"
     test("keeps an older recruiting ledger on hold through a rescan until explicit refresh and requalification", async () => {
       const { workspace, tables, run, observe, support, listing, details, opening } = await hiringBoard("recruit");
       support(details);

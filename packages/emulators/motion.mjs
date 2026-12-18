@@ -121,7 +121,7 @@ function intake({ opportunityId, details, link }) {
   return { contactId, draft, inquiry, receipt, fitHash: fitted.preview };
 }
 
-// spec/engine/index.md, "Story: Qualify a deal"
+// spec/engine/index.md, "Story: Advance an opportunity"
 function checkSources(sources, revision, details) {
   const expected = {
     job: ["contact", "role", "posting", "materials"],

@@ -1,4 +1,4 @@
-// spec/engine/index.md, "Story: Qualify companies and introductions"
+// spec/engine/index.md, "Story: Qualify contacts"
 module impl {
   import { Schema as S } from "effect";
   import { employerCheckable, freshObservation, prospectBatch } from "../gen/engine.ts";

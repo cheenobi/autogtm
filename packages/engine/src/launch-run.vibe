@@ -59,7 +59,7 @@ module impl {
   }
 
   // spec/engine/index.md, "Resume a reviewed market shortlist without making requests"
-  // spec/engine/index.md, "Story: Find open roles"
+  // spec/engine/index.md, "Story: Find openings"
   function research(w: Workspace, product: Product, selected?: Experiment) {
     const { brief } = product;
     const { id:productId, markets, goals, motion } = brief;
@@ -79,7 +79,7 @@ module impl {
         ...(markets.length === 1 ? [] : ["market"]), ...chooseGoal] };
   }
 
-  // spec/engine/index.md, "Story: Work the operator agenda"
+  // spec/engine/index.md, "Story: Coordinate parallel agents"
   function progress(w: Workspace, tables: Tables, product: Product, at: number, run: Run, selected?: Experiment) {
     const { productId } = run;
     const plan = queue(tables, productId, at);

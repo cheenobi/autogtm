@@ -1,4 +1,4 @@
-// spec/engine/index.md, "Story: Qualify companies and introductions"
+// spec/engine/index.md, "Story: Qualify contacts"
 import { Schema as S } from "effect";
 import { active } from "./authority.vibe";
 import { addContact, isSuppressed, matchingContact, routes } from "./contacts.vibe";

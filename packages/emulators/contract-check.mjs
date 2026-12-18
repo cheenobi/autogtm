@@ -46,7 +46,7 @@ async function managed(name, run) {
   }
 }
 
-// spec/engine/index.md, "Story: Enrich a contact"
+// spec/engine/index.md, "Story: Qualify contacts"
 async function apollo(call) {
   const { apolloRoute } = await import("../engine/src/apollo.vibe");
   const { page, route, personId } = await providerProbes.apollo(call);

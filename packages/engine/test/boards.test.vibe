@@ -1,4 +1,4 @@
-// spec/engine/index.md, "Story: Find open roles"
+// spec/engine/index.md, "Story: Find openings"
 module t {
   import { createHash } from "node:crypto";
   import { createEmulatorControlClient } from "vibestack/emulate";

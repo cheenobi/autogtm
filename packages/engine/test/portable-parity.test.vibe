@@ -65,7 +65,7 @@ module t {
   });
 
   // spec/engine/index.md, "Story: Freeze and isolate products"
-  // spec/engine/index.md, "Story: Qualify companies and introductions"
+  // spec/engine/index.md, "Story: Qualify contacts"
   // spec/engine/index.md, "Story: Attribute replies and honor opt-outs"
   test("an opt-out reaches a pending invitation, a localized profile and a later import after erasure", () => {
     const { w, tables, run, approve, claim } = setup();
@@ -128,7 +128,7 @@ module t {
   const email = { ...account("email", "studio@venue.example"), postalAddress: "1 Pilot Lane" };
   const guest = "guest@venue.example";
 
-  // spec/engine/index.md, "Story: Qualify companies and introductions"
+  // spec/engine/index.md, "Story: Qualify contacts"
   // spec/engine/index.md, "Story: Review an action before release"
   test("Craigslist sources and mailbox routes remain research only at review, drafting and reservation", () => {
     const { run, approve, claim, tables } = setup();

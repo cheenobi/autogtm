@@ -106,7 +106,7 @@ function engagement(channel: string, values: readonly (number | null | undefined
 // spec/engine/index.md, "Story: Measure acquisition"
 // spec/engine/index.md, "Story: Buy and reconcile paid placements"
 // spec/engine/index.md, "Story: Produce videos"
-// spec/engine/index.md, "Story: Qualify companies and introductions"
+// spec/engine/index.md, "Story: Qualify contacts"
 // spec/engine/index.md, "Story: Coordinate parallel agents"
 // spec/engine/index.md, "Story: Lease a healthy account"
 // spec/engine/index.md, "Story: Review an action before release"
@@ -115,7 +115,7 @@ const panels = {
   analytics: ["analytics", bind("Measure acquisition", "countSignal")],
   channels: ["measurement", bind("Measure acquisition", "attributable")],
   video: ["video", bind("Produce videos", "videoSample")],
-  pipeline: ["pipeline", bind("Qualify companies and introductions", "fitPoints")],
+  pipeline: ["pipeline", bind("Qualify contacts", "fitPoints")],
   tasks: ["tasks", bind("Coordinate parallel agents", "assignable")],
   accounts: ["account", bind("Lease a healthy account", "sessionReady")],
   actions: ["action", bind("Review an action before release", "evidenceLabel")],
@@ -126,7 +126,7 @@ function panel(key: keyof typeof panels, title: string, columns: string[], rows:
   return table(key, symbol, binding, title, columns, rows, options);
 }
 
-// spec/engine/index.md, "Story: Qualify a deal"
+// spec/engine/index.md, "Story: Advance an opportunity"
 function stages(progress: Dashboard["progress"]) {
   if (!progress?.total) return "";
   const items = progress.stages.map(row => {
@@ -134,7 +134,7 @@ function stages(progress: Dashboard["progress"]) {
     const reach = row.eligible ? count(row.reached) + " of " + count(row.eligible) + " reached" : "No complete history";
     return `<li><h3>${escape(label(row.stage))}</h3><strong>${count(row.reached)}</strong><span title="${reach}">${bar(row.reached, row.eligible, tone)}</span></li>`;
   });
-  return `<ol class="stages" aria-label="Opportunity progress" ${bind("Qualify a deal", "pipelineHistory")}>${items.join("")}</ol>`;
+  return `<ol class="stages" aria-label="Opportunity progress" ${bind("Advance an opportunity", "pipelineHistory")}>${items.join("")}</ol>`;
 }
 
 type Metric = { name: string; value: string; mark?: string };
@@ -236,7 +236,7 @@ ${operations(progressData)}
 </div>`;
 }
 
-// spec/engine/index.md, "Story: Work the operator agenda"
+// spec/engine/index.md, "Story: Coordinate parallel agents"
 // spec/engine/index.md, "Story: Measure acquisition"
 function operations(data:Dashboard["operations"]) {
   if (!data) return "";
@@ -247,7 +247,7 @@ function operations(data:Dashboard["operations"]) {
     { value: data.receipts, title: plural(data.receipts, receipts), tone: "warn" },
     { value: data.publishing, title: count(data.publishing) + " publishing", tone: "" },
     { value: other, title: plural(other, "other items"), tone: "muted" }];
-  return `<section class="panel agenda" aria-label="Work queue" ${bind("Work the operator agenda", "agendaPriority")}>
+  return `<section class="panel agenda" aria-label="Work queue" ${bind("Coordinate parallel agents", "agendaPriority")}>
 <div class="head"><h2>${icon("tasks")}Work queue</h2><strong title="${total}">${count(data.pending)}</strong></div>
 ${split(total + ": " + parts.map(part => part.title).join(", "), parts)}
 <div class="row">${counter("safety", data.safety, "safety checks", "bad")}${counter("receipts", data.receipts, receipts, "warn")}${

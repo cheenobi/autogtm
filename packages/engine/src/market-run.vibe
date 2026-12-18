@@ -225,7 +225,7 @@ export function reviewedEmployers(store: Ledger, tables: Tables, productId: stri
   return { rows, crmSelection: current.crmSelection };
 }
 
-// spec/engine/index.md, "Story: Enrich a contact"
+// spec/engine/index.md, "Story: Qualify contacts"
 // spec/engine/index.md, "Match one reviewed shortlist employer without losing the evidence"
 export const employerBinding = S.Struct({ runId: id, position: S.Int.check(S.isBetween({ minimum: 1, maximum: 10 })), review: id });
 const matchInput = S.decodeUnknownOption(S.Struct({
@@ -259,7 +259,7 @@ function reviewPacket({ productId, id }: Run) {
 
 type Product = ReturnType<Tables["products"]["get"]>;
 
-// spec/engine/index.md, "Story: Find open roles"
+// spec/engine/index.md, "Story: Find openings"
 // spec/engine/index.md, "Start a market run with reviewed browser results"
 function pilotWatch(w: Workspace, { brief }: Product, key: string, audienceId?: string) {
   const productId = brief.id;

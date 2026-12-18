@@ -1,4 +1,4 @@
-// spec/engine/index.md, "Story: Find open roles"
+// spec/engine/index.md, "Story: Find openings"
 module t {
   import { readFileSync } from "node:fs";
   import { Schema as S } from "effect";
@@ -49,7 +49,7 @@ module t {
     await server.close();
   });
 
-  // spec/engine/index.md, "Story: Qualify a deal"
+  // spec/engine/index.md, "Story: Advance an opportunity"
   // spec/engine/index.md, "A role review matches preferences only on a current board and a certain quote"
   it("quotes the saved description, waits for a choice and passes only its identifiers to application", async () => {
     const control = createEmulatorControlClient(server.origin);
@@ -126,7 +126,7 @@ module t {
   }, 60_000);
 
   // spec/engine/index.md, "An excluded posting stays excluded and keeps its opening across revisions"
-  // spec/engine/index.md, "Story: Qualify a deal"
+  // spec/engine/index.md, "Story: Advance an opportunity"
   it("retains a late Ashby duty across private paragraphs for review and an unsubmitted application", async () => {
     const control = createEmulatorControlClient(server.origin);
     for (const item of rehearsal.attest) w.run(product, "attest", item);

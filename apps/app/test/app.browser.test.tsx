@@ -98,7 +98,7 @@ it("Move between a product's pages from its tabs, then open another product's on
       .map(([name, href]) => [name, href, 'spec/app/index.md, "Story: Browse the workspace"', "open"]));
   for (const [name, title, story, quint] of [
     ["Growth", "Growth checkpoints", "Measure acquisition", "growthComparison"], ["Research", "Research", "Research markets", "marketGapStep"],
-    ["Buyers", "Buyers", "Enrich a contact", "buyerQueueProgress"], ["Drafts", "Drafts", "Prepare campaign drafts", "campaignRoom"],
+    ["Buyers", "Buyers", "Qualify contacts", "buyerQueueProgress"], ["Drafts", "Drafts", "Prepare campaign drafts", "campaignRoom"],
   ] as const) {
     await follow(name, `field-notes-${name.toLowerCase()}.html`);
     await expect.poll(storedView).toEqual({ open: "field-notes-" + name.toLowerCase() });
@@ -119,7 +119,7 @@ it("Move between a product's pages from its tabs, then open another product's on
   await expect.poll(focused).toBe("Roles");
   await open();
   await expect.poll(heading).toBe("Roles");
-  await expect.element(page.getByRole("main", { name: "Roles" })).toHaveAttribute("data-story", 'spec/engine/index.md, "Story: Find open roles"');
+  await expect.element(page.getByRole("main", { name: "Roles" })).toHaveAttribute("data-story", 'spec/engine/index.md, "Story: Find openings"');
   await expect.element(page.getByRole("main", { name: "Roles" })).toHaveAttribute("data-quint", "watchChange");
   expect(document.querySelector('nav[aria-label="Product pages"]')).toBeNull();
   await follow("AutoGTM", "index.html");

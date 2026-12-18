@@ -19,7 +19,7 @@ const position = (value: number) => `<b>${count(value)}</b>`;
 const command = (value: string) => `<code>${escape(value)}</code>`;
 
 // spec/engine/index.md, "Story: Research markets"
-// spec/engine/index.md, "Story: Enrich a contact"
+// spec/engine/index.md, "Story: Qualify contacts"
 const boundaries = (story: string, quint: string, reads: number | null, credits: number, outreach: boolean) =>
   `<span class="row" role="group" aria-label="Boundaries" ${bind(story, quint)}>${reads === null ? "" : counter("request", reads, "public reads")}${
     counter("credits", credits, "match credits")}${outreach ? badge("send", "Outreach permitted", "pill warn") : badge("locked", "No outreach permission", "pill muted")}</span>`;
@@ -73,17 +73,17 @@ const buyerSteps = new Map<string, Step>([
   ["qualification-review", ["stages", ""]], ["pilot-review", ["simulation", "ok"]],
 ]);
 
-// spec/engine/index.md, "Story: Enrich a contact"
+// spec/engine/index.md, "Story: Qualify contacts"
 // spec/engine/index.md, "Review progress across shortlisted employers"
 export function renderBuyers(queue: BuyerQueue, nav: Frame = {}): string {
   const rows = queue.groups.flatMap(group => group.buyers?.length
     ? group.buyers.map(buyer => [position(group.position), command(buyer.contactId), step(buyer.step, buyerSteps), command(buyer.next)])
     : [[position(group.position), missing("Buyers withheld"), step("held", buyerSteps), command("agenda")]]);
   const reached = queue.groups.flatMap(group => group.buyers?.map(buyer => buyer.step) ?? ["held"]);
-  return frame(prototype("buyers"), "Buyers", masthead(nav), `<main class="wrap" aria-labelledby="title" ${bind("Enrich a contact", "buyerQueueProgress")}>
+  return frame(prototype("buyers"), "Buyers", masthead(nav), `<main class="wrap" aria-labelledby="title" ${bind("Qualify contacts", "buyerQueueProgress")}>
 <div class="top"><h1 id="title">Buyers</h1>${mode(queue.simulated)}${
-    boundaries("Enrich a contact", "matchAllowed", null, queue.matchCredits, queue.outreachPermission)}${hint(queue.guidance)}</div>
-${panel("buyers", "contact", bind("Enrich a contact", "buyerQueueCommand"), "Employers", ["Employer", "Buyer", "Step", "Next"], rows,
+    boundaries("Qualify contacts", "matchAllowed", null, queue.matchCredits, queue.outreachPermission)}${hint(queue.guidance)}</div>
+${panel("buyers", "contact", bind("Qualify contacts", "buyerQueueCommand"), "Employers", ["Employer", "Buyer", "Step", "Next"], rows,
     { empty: "No employers selected.", head: steps("Steps", reached, buyerSteps) })}
 </main>`);
 }
@@ -169,7 +169,7 @@ function read(last: RoleWatch["employers"][number]["sources"][number]["last"]) {
 const signals = ({ roles, skills }: Opening["signals"]) => `<span class="row">${counter("roles", roles.length, "role terms", "ok", roles.length ? "· " + roles.join(", ") : "")}${
   counter("tag", skills.length, "skills", "ok", skills.length ? "· " + skills.join(", ") : "")}</span>`;
 
-// spec/engine/index.md, "Story: Find open roles"
+// spec/engine/index.md, "Story: Find openings"
 // spec/engine/index.md, "A board watch compares only complete readings"
 export function renderRoles(report: RoleWatch, nav: Frame = {}): string {
   const { summary } = report;
@@ -179,23 +179,23 @@ export function renderRoles(report: RoleWatch, nav: Frame = {}): string {
     const [symbol, tone] = changes.get(key) ?? ["info", ""];
     return counter(symbol, summary[key], key + " postings", tone);
   }).join("");
-  return frame(prototype("roles"), "Roles", masthead(nav), `<main class="wrap" aria-labelledby="title" ${bind("Find open roles", "watchChange")}>
-<div class="top"><h1 id="title">Roles</h1>${mode(report.simulated)}<span class="row" role="group" aria-label="Changes" ${bind("Find open roles", "watchChange")}>${tally}</span></div>
+  return frame(prototype("roles"), "Roles", masthead(nav), `<main class="wrap" aria-labelledby="title" ${bind("Find openings", "watchChange")}>
+<div class="top"><h1 id="title">Roles</h1>${mode(report.simulated)}<span class="row" role="group" aria-label="Changes" ${bind("Find openings", "watchChange")}>${tally}</span></div>
 <div class="stats">
 ${stat("channel", "Current boards", `${count(summary.current)}/${count(summary.boards)}`, summary.current < summary.boards ? "warn" : "", bar(summary.current, summary.boards, "ok"))}
 ${stat("roles", "Open roles", summary.openings, "", bar(summary.openings, summary.openings + summary.held))}
 </div>
-${panel("boards", "channel", bind("Find open roles", "roleReviewBoard"), "Boards", ["Employer", "Board", "Status", "Read", "Openings"],
+${panel("boards", "channel", bind("Find openings", "roleReviewBoard"), "Boards", ["Employer", "Board", "Status", "Read", "Openings"],
     sources.map(source => [`<b>${escape(source.employer)}</b>`, escape(label(source.provider)) + " · <code>" + escape(source.board) + "</code>",
       step(source.status, boards), read(source.last),
       `<div class="measure" title="${count(source.openings.length)} open of ${count(source.lastMatched)} matched">${bar(source.openings.length, source.lastMatched, "ok")}<b>${
         count(source.openings.length)}</b>${source.expired ? counter("overdue", source.expired, "expired", "muted") : ""}</div>`]),
     { empty: "No boards watched." })}
-${panel("openings", "roles", bind("Find open roles", "watchMatch"), "Openings", ["Role", "Employer", "Change", "Deadline", "Signals"],
+${panel("openings", "roles", bind("Find openings", "watchMatch"), "Openings", ["Role", "Employer", "Change", "Deadline", "Signals"],
     openings.map(row => [`<b>${escape(row.title)}</b>`, escape(row.employer), step(row.change, changes),
       row.applicationDeadline ? when(row.applicationDeadline) : missing("No deadline"), signals(row.signals)]),
     { empty: "No current openings.", head: steps("Changes", openings.map(row => row.change), changes) })}
-${panel("changes", "checkpoints", bind("Find open roles", "observedRemoval"), "Changes", ["Role", "Employer", "Change"],
+${panel("changes", "checkpoints", bind("Find openings", "observedRemoval"), "Changes", ["Role", "Employer", "Change"],
     report.changes.map(row => [`<b>${escape(row.title)}</b>`, escape(row.source.employer), step(row.change, changes)]),
     { empty: "No changes in this reading." })}
 </main>`);

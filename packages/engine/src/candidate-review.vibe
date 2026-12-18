@@ -1,4 +1,4 @@
-// spec/engine/index.md, "Story: Qualify a deal"
+// spec/engine/index.md, "Story: Advance an opportunity"
 // spec/engine/index.md, "Track candidates independently under a watched mandate"
 module impl {
   import { Schema as S } from "effect";

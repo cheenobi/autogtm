@@ -1,5 +1,5 @@
 // spec/engine/index.md, "Story: Coordinate parallel agents"
-// spec/engine/index.md, "Preview a launch in ChatGPT before creating a workspace"
+// spec/engine/index.md, "Offline commands open no ledger and grant nothing"
 import { Schema as S } from "effect";
 import { planningTool, planningTransport } from "../gen/engine.ts";
 import { assistantProtocol, extendedInitialize, serveProtocol } from "./assistant-tools.vibe";

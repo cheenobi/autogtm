@@ -1,5 +1,5 @@
 {
-  "story": "spec/engine/index.md, \"Story: Qualify a deal\"",
+  "story": "spec/engine/index.md, \"Story: Advance an opportunity\"",
   "module": "packages/engine/src/investor-map.vibe",
   "scope": "Fictional private rehearsal only. In a fresh simulation, create the launch below, run research once for each document and use packages/engine/fixtures/motions/investor-map.json as the investor-map input for seed-round.",
   "launch": {

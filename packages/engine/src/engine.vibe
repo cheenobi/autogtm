@@ -147,7 +147,7 @@ module impl {
       return tables;
     }
 
-    // spec/engine/index.md, "Story: Enrich a contact"
+    // spec/engine/index.md, "Story: Qualify contacts"
     apollo(productId: string) {
       return enrichment(this.store, this.tables(productId), productId, this.simulated, () => this.now());
     }
@@ -292,7 +292,7 @@ module impl {
               command + " " + fingerprint(input.evidence));
           }
           case "lease": return lease(tables, productId, value, at);
-          // spec/engine/index.md, "Story: Qualify companies and introductions"
+          // spec/engine/index.md, "Story: Qualify contacts"
           case "contact": return addContact(tables, productId, value, at);
           case "contact-review": return reviewContact(tables,productId,value,at,contactId => ({
             ...inquiryCandidate(this, productId, contactId), queuePaused: queuePressure(tables, tables.actions.list(), at) }));
@@ -348,7 +348,7 @@ module impl {
             this.purge(at, { productId, segment: contact.segment });
             return { erased: true };
           }
-          // spec/engine/index.md, "Story: Qualify a deal"
+          // spec/engine/index.md, "Story: Advance an opportunity"
           // spec/engine/index.md, "Preview qualification without changing the opportunity"
           case "opportunity-preview": return qualify(tables, productId, value, at, true);
           case "opportunity": return qualify(tables, productId, value, at);

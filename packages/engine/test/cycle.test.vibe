@@ -1,4 +1,4 @@
-// spec/engine/index.md, "Story: Work the operator agenda"
+// spec/engine/index.md, "Story: Coordinate parallel agents"
 // spec/engine/index.md, "Story: Publish social posts"
 
 module t {
@@ -50,7 +50,7 @@ module t {
       return {w,db,tables,run,invoke,select,preview};
     }
 
-    // spec/engine/index.md, "Story: Work the operator agenda"
+    // spec/engine/index.md, "Story: Coordinate parallel agents"
     // spec/engine/index.md, "Plan independent metric and comment checks for published posts"
     test("social-plan reopens an exact publication, separates exports and refreshes metrics without sending", async () => {
       const {w,db,tables,run,select,invoke,preview} = setup();
@@ -167,7 +167,7 @@ module t {
       expect(tables.actions.get(item.id).state.attempts).toBe(0);
     });
 
-    // spec/engine/index.md, "Story: Find open roles"
+    // spec/engine/index.md, "Story: Find openings"
     test("rechecks an existing board selection and refuses a stale watch preview", async () => {
       const w = new Workspace(":memory:");
       onTestFinished(() => w.close());

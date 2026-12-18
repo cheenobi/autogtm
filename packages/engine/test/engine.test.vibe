@@ -65,7 +65,7 @@ module t {
     }
 
     // spec/engine/index.md, "Story: Review an action before release"
-    // spec/engine/index.md, "Story: Qualify companies and introductions"
+    // spec/engine/index.md, "Story: Qualify contacts"
     // spec/engine/index.md, "Story: Rehearse the plan offline"
     // spec/engine/index.md, "Story: Attribute replies and honor opt-outs"
     test("persists a single confirmed browser delivery and counts unique human replies through erasure", {timeout:60_000}, async () => {
@@ -119,7 +119,7 @@ module t {
 
     // spec/engine/index.md, "Story: Freeze and isolate products"
     // spec/engine/index.md, "Story: Attribute replies and honor opt-outs"
-    // spec/engine/index.md, "Story: Qualify companies and introductions"
+    // spec/engine/index.md, "Story: Qualify contacts"
     test("propagates opt-outs through existing alias chains, future imports and a prior approval", () => {
       const {w,run,add,tables,approve} = setup();
       add("bridge");
@@ -392,7 +392,7 @@ module t {
       expect(w.run(id,"lease",{...request,deviceId})).toMatchObject({worker:"operator",used:0});
     });
 
-    // spec/engine/index.md, "Story: Enrich a contact"
+    // spec/engine/index.md, "Story: Qualify contacts"
     test("holds one credit per match, verifies the exact search, purges stopped subjects and expires stale selections", async () => {
       const {w,run} = setup();
       const apollo = w.apollo(id);
@@ -435,8 +435,8 @@ module t {
       expect(() => new Workspace(file,false)).toThrow("Untracked");
     });
 
-    // spec/engine/index.md, "Story: Qualify a deal"
-    // spec/engine/index.md, "Story: Qualify companies and introductions"
+    // spec/engine/index.md, "Story: Advance an opportunity"
+    // spec/engine/index.md, "Story: Qualify contacts"
     test("tracks an opportunity from supported evidence to a terminal outcome in each motion", () => {
       for (const [motion,details] of Object.entries(motionExamples)) {
         const w = new Workspace(":memory:");
@@ -574,7 +574,7 @@ module t {
       expect(tables.actions.get("other").state.phase).toBe("Draft");
     });
 
-    // spec/engine/index.md, "Story: Qualify companies and introductions"
+    // spec/engine/index.md, "Story: Qualify contacts"
     // spec/engine/index.md, "Story: Attribute replies and honor opt-outs"
     test("permission is a separate review with immutable prior routes and an opt-out fence", () => {
       const {run,tables} = setup();
@@ -663,7 +663,7 @@ module t {
     });
 
     // spec/engine/index.md, "Story: Review an action before release"
-    // spec/engine/index.md, "Story: Qualify companies and introductions"
+    // spec/engine/index.md, "Story: Qualify contacts"
     test("an email or investor introduction cannot silently become text permission", () => {
       const { w,run,approve,tables } = setup();
       run("account",{...account,id:"sms",channel:"sms",sender:"+12025550101"});
@@ -797,7 +797,7 @@ module t {
       expect(tables.samples.list()).toHaveLength(0);
     });
 
-    // spec/engine/index.md, "Story: Qualify companies and introductions"
+    // spec/engine/index.md, "Story: Qualify contacts"
     // spec/engine/index.md, "Story: Review an action before release"
     test("checks exclusions against existing contacts as well as new domains after a reviewed change of audience", () => {
       const {run,tables} = setup();

@@ -188,7 +188,7 @@ module t {
   });
 
   // spec/engine/index.md, "Story: Coordinate parallel agents"
-  // spec/engine/index.md, "Story: Qualify a deal"
+  // spec/engine/index.md, "Story: Advance an opportunity"
   // spec/engine/index.md, "Story: Plan a launch"
   test("keeps an intermediate custom milestone open and retires only the configured outcome from the operator queue", () => {
     const target = { id: "tour-license", name: "Tour license", outcome: "Guide launched", guidance: "Review the signed pilot.",

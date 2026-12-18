@@ -21,7 +21,7 @@ module impl {
 
   // spec/engine/index.md, "Story: Coordinate parallel agents"
   // spec/engine/index.md, "Story: Measure acquisition"
-  // spec/engine/index.md, "Story: Qualify a deal"
+  // spec/engine/index.md, "Story: Advance an opportunity"
   export function dashboard(workspace: Workspace, productId: string, output: string, home = "") {
     requireThat(output.endsWith(".html"), "Use a new .html path");
     const view = workspace.store.transaction(() => {

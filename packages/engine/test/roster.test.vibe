@@ -1,4 +1,4 @@
-// spec/engine/index.md, "Story: Qualify companies and introductions"
+// spec/engine/index.md, "Story: Qualify contacts"
 module t {
   import { readFileSync } from "node:fs";
   import { Schema as S } from "effect";

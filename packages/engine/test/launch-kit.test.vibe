@@ -237,8 +237,8 @@ module t {
       } finally { w.close(); rmSync(dir,{recursive:true,force:true}); }
     });
 
-    // spec/engine/index.md, "Story: Review an action before release"
-    // spec/engine/index.md, "Inspect local provider settings before account setup"
+    // spec/engine/index.md, "Story: Coordinate parallel agents"
+    // spec/engine/index.md, "Offline commands open no ledger and grant nothing"
     test("reports only selected setup names, keeps video controls separate and never opens a ledger", async () => {
       const root = mkdtempSync(join(tmpdir(), "connections-"));
       const cache = mkdtempSync(join(tmpdir(), "setting-cache-"));
@@ -289,7 +289,7 @@ module t {
     }, 90000);
 
     // spec/engine/index.md, "Story: Coordinate parallel agents"
-    // spec/engine/index.md, "Export a portable operator skill without opening a workspace"
+    // spec/engine/index.md, "Offline commands open no ledger and grant nothing"
     test("exports one public skill from an empty directory and refuses workspace arguments before any file access", async () => {
       const root = mkdtempSync(join(tmpdir(), "operator skill-"));
       const path = join(root, "private.db");

@@ -203,7 +203,7 @@ module impl {
       }, refused);
     }
 
-    // spec/engine/index.md, "Preview a launch in ChatGPT before creating a workspace"
+    // spec/engine/index.md, "Offline commands open no ledger and grant nothing"
     function assistantProtocol(availableTools: () => unknown[], prepare: (params: unknown) => () => unknown,
       refused: string, version = (params: unknown) => parse(initialize, params).protocolVersion) {
       let phase: "new" | "starting" | "ready" = "new";
@@ -257,7 +257,7 @@ module impl {
       return serveProtocol(session(workspace, productId, pin), input, output);
     }
 
-    // spec/engine/index.md, "Preview a launch in ChatGPT before creating a workspace"
+    // spec/engine/index.md, "Offline commands open no ledger and grant nothing"
     async function serveProtocol(handle: ReturnType<typeof assistantProtocol>,
       input: Readable = process.stdin, output: Writable = process.stdout): Promise<void> {
       const frame = Buffer.alloc(65536);

@@ -1,4 +1,4 @@
-// spec/engine/index.md, "Story: Find open roles"
+// spec/engine/index.md, "Story: Find openings"
 module t {
   import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
   import { startBoardScanProbe } from "../../emulators/.shared/emulators/gtm/fixtures/provider-http.vibe";
@@ -74,20 +74,20 @@ module t {
       const sources = report.employers.flatMap(row => row.sources.map(source => ({ employer: row.employer, ...source })));
       const openings = sources.flatMap(source => source.openings);
       await viewPage(html, async page => {
-        const main = page.getByRole("main", { name: "Roles", exact: true }).and(bound(page, "Find open roles", "watchChange"));
+        const main = page.getByRole("main", { name: "Roles", exact: true }).and(bound(page, "Find openings", "watchChange"));
         expect(await main.isVisible()).toBe(true);
-        const tally = main.getByRole("group", { name: "Changes", exact: true }).and(bound(page, "Find open roles", "watchChange"));
+        const tally = main.getByRole("group", { name: "Changes", exact: true }).and(bound(page, "Find openings", "watchChange"));
         expect(await tally.getByRole("img").evaluateAll(nodes => nodes.map(node => node.getAttribute("aria-label")))).toEqual(
           (["new", "changed", "seen", "closed", "removed", "held"] as const).map(key =>
             `${report.summary[key]} ${key} posting${report.summary[key] === 1 ? "" : "s"}`));
-        expect(await main.getByRole("region", { name: "Boards", exact: true }).and(bound(page, "Find open roles", "roleReviewBoard")).isVisible()).toBe(true);
+        expect(await main.getByRole("region", { name: "Boards", exact: true }).and(bound(page, "Find openings", "roleReviewBoard")).isVisible()).toBe(true);
         expect(await cells(page, "Boards", 1)).toEqual(sources.map(source => source.employer));
         expect(await cells(page, "Boards", 3)).toEqual(sources.map(source => label(source.status)));
-        const listed = main.getByRole("region", { name: "Openings", exact: true }).and(bound(page, "Find open roles", "watchMatch"));
+        const listed = main.getByRole("region", { name: "Openings", exact: true }).and(bound(page, "Find openings", "watchMatch"));
         expect(await listed.isVisible()).toBe(true);
         expect(await cells(page, "Openings", 1)).toEqual(openings.map(row => row.title));
         expect(await cells(page, "Openings", 3)).toEqual(openings.map(row => label(row.change)));
-        expect(await main.getByRole("region", { name: "Changes", exact: true }).and(bound(page, "Find open roles", "observedRemoval")).isVisible()).toBe(true);
+        expect(await main.getByRole("region", { name: "Changes", exact: true }).and(bound(page, "Find openings", "observedRemoval")).isVisible()).toBe(true);
         expect(await cells(page, "Changes", 1)).toEqual(report.changes.map(row => row.title));
       });
     }

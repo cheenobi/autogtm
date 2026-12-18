@@ -269,7 +269,7 @@ module t {
       } finally { reopened.close(); }
     });
 
-    // spec/engine/index.md, "Story: Work the operator agenda"
+    // spec/engine/index.md, "Story: Coordinate parallel agents"
     // spec/engine/index.md, "Put safety and receipts first in a read-only operator queue"
     // spec/engine/index.md, "Review a preregistered growth experiment"
     // spec/engine/index.md, "Compare growth checkpoints within one product brief"

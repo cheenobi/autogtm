@@ -63,7 +63,7 @@ module impl {
     }
 
     // spec/engine/index.md, "Story: Coordinate parallel agents"
-    // spec/engine/index.md, "Export a portable operator skill without opening a workspace"
+    // spec/engine/index.md, "Offline commands open no ledger and grant nothing"
     function operatorSkill() {
       const content = resource("operator.json", S.Struct({
         description: S.NonEmptyString.check(S.isPattern(/^[^\r\n]+$/u)),

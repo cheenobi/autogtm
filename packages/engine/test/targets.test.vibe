@@ -159,7 +159,7 @@ module t {
       ] });
     });
 
-    // spec/engine/index.md, "Story: Qualify a deal"
+    // spec/engine/index.md, "Story: Advance an opportunity"
     test("tests reusable target definitions with complete and missing evidence and expected outcomes", () => {
       const cases = example("targets/contribution-cases");
       expect(testTarget(adapter).checks.map(check => check.ready)).toEqual([true, false, false]);
@@ -175,7 +175,7 @@ module t {
       expect(claim("contributors").prompt).toContain("Scope a first patch");
     });
 
-    // spec/engine/index.md, "Story: Qualify a deal"
+    // spec/engine/index.md, "Story: Advance an opportunity"
     // spec/engine/index.md, "A target adapter defines what counts as a win"
     test("requires verified target evidence, a matching campaign and sequential dated receipts", () => {
       const { run, observedOn, tables } = setup({ brief: network });

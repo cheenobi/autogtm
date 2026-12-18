@@ -1,12 +1,15 @@
-# Marketing engine
+# Go-to-market engine
 
-AutoGTM runs a durable work queue under a product-neutral campaign policy
-whose brands, rails, tiers and caps are data.
+One engine serves every motion: a job search, recruiting, product and GPU
+sales, brand promotion and fundraising. AutoGTM runs a durable work queue
+under a motion-neutral campaign policy whose brands, rails, tiers and caps
+are data.
 
 ## Story: Plan a launch
 
-> As a founder, I want my product, markets, customers, exclusions and evidence
-> to shape the research, distribution and measurement work.
+> As a founder, freelancer, job seeker or brand owner, I want what I offer, my
+> markets, audiences, exclusions and evidence to shape the research,
+> distribution and measurement work.
 
 ### Every launch needs a product, audience, market, goal and channel
 
@@ -175,7 +178,7 @@ pure def researchAudience(total: int, specified: bool, known: bool): bool =
   if (specified) total > 0 and known else total == 0 or total == 1
 
 pure def crmSegment(scoped: bool, known: bool): bool =
-  not(scoped) or known
+  scoped implies known
 
 pure def lawNoAmbiguousResearchAudience(total: int, known: bool): bool =
   total > 1 implies not(researchAudience(total, false, known))
@@ -196,6 +199,85 @@ pure def reviseBrief(exact: bool, authorized: bool, sameIdentity: bool, busy: bo
 
 pure def lawNoRelabel(busy: bool, exact: bool, authorized: bool, changed: bool): bool =
   not(reviseBrief(exact, authorized, false, busy, changed))
+```
+
+## Story: Freeze and isolate products
+
+> As an operator, I want a workspace lockdown and one owner for each sender
+> and its aliases.
+
+### A workspace lockdown overrides every product and agent
+
+Work runs only for an authorized operator with no workspace lockdown or
+product pause; resuming a product cannot lift a lockdown.
+
+```quint
+pure def operational(locked: bool, paused: bool, authorized: bool): bool =
+  authorized and not(locked) and not(paused)
+
+pure def lawLockdownOverridesResume(paused: bool, authorized: bool): bool =
+  not(operational(true, paused, authorized))
+```
+
+### One canonical sender belongs to a single account and product
+
+An enrolled sender may be used only by the same product and identity.
+Suppressing a route also suppresses every linked alias.
+
+```quint
+pure def mayOwn(enrolled: bool, sameProduct: bool, sameId: bool): bool =
+  not(enrolled) or (sameProduct and sameId)
+
+pure def lawNoSecondOwner(sameId: bool): bool =
+  not(mayOwn(true, false, sameId))
+
+pure def aliasSuppressed(existing: bool, linked: bool, blocked: bool): bool =
+  existing or (linked and blocked)
+
+pure def lawBlockSpreads(existing: bool): bool =
+  aliasSuppressed(existing, true, true)
+```
+
+### Each social write needs the current reservation and no lockdown
+
+Each social write needs the current reservation, the current revision, the
+owning account, good health and an operational product (no lockdown or
+pause).
+
+```quint
+pure def flightReady(claim: bool, currentRevision: bool, owned: bool, healthy: bool, running: bool): bool =
+  claim and currentRevision and owned and healthy and running
+
+pure def lawStoppedFlightNeverWrites(claim: bool, currentRevision: bool, owned: bool, healthy: bool): bool =
+  not(flightReady(claim, currentRevision, owned, healthy, false))
+```
+
+### Isolated brands never share a campaign
+
+A product plan lists the brands kept apart from it, in either direction. No
+campaign, video or cross-promotion of one carries the other's signals: a
+campaign whose sources or copy name an isolated brand is refused.
+
+```quint
+type BrandPair = { first: str, second: str }
+
+pure def brandsCompatibleForCampaign(sourceBrand: str, targetBrand: str, isolated: List[BrandPair]): bool =
+  not(isolated.includes({ first: sourceBrand, second: targetBrand })
+    or isolated.includes({ first: targetBrand, second: sourceBrand }))
+
+pure def lawIsolatedBrandsStrictlyIsolated(sourceBrand: str, targetBrand: str, isolated: List[BrandPair]): bool =
+  isolated.includes({ first: sourceBrand, second: targetBrand }) implies (
+    not(brandsCompatibleForCampaign(sourceBrand, targetBrand, isolated))
+      and not(brandsCompatibleForCampaign(targetBrand, sourceBrand, isolated))
+  )
+
+pure val sourceBrandValues = Set("dating.example", "jobs.example", "maps.example")
+pure val targetBrandValues = sourceBrandValues
+pure val isolatedValues = Set(
+  List(),
+  List({ first: "dating.example", second: "jobs.example" }),
+  List({ first: "jobs.example", second: "maps.example" }, { first: "dating.example", second: "maps.example" })
+)
 ```
 
 ## Story: Research markets
@@ -331,10 +413,12 @@ pure def lawTenderReviewNeedsEvidence(duplicate: bool, evidence: str, stage: str
     (not(duplicate) and evidence == "ready" and stage == "ready" and period == "ready" and matched > 0)
 ```
 
-### A real public read is an explicit action
+### Recheck every public read
 
-Offline documents need no request. A public page is read only on explicit
-request, and nothing is read while the product is paused.
+Offline documents need no request. A public read needs an explicit request,
+an active product and the state it started with, and nothing is read while
+the product is paused. A pause or freeze during a read ends it for good, and
+a batch writes only if its sources are unchanged.
 
 ```quint
 pure def mayInspect(publicRead: bool, requested: bool, paused: bool): bool =
@@ -342,15 +426,7 @@ pure def mayInspect(publicRead: bool, requested: bool, paused: bool): bool =
 
 pure def lawNoImplicitRead(paused: bool): bool =
   not(mayInspect(true, false, paused))
-```
 
-### Recheck every public read
-
-A public read needs an explicit request, an active product and the state
-it started with. A pause or freeze during it ends it for good. A batch writes
-only if its sources are unchanged.
-
-```quint
 pure def researchPermitted(publicRead: bool, requested: bool, active: bool, stable: bool): bool =
   stable and mayInspect(publicRead, requested, not(active))
 
@@ -860,10 +936,23 @@ pure def lawNewSignalNeedsBaseline(comparable: bool, repeated: bool): bool =
     (comparable and not(repeated))
 ```
 
-### Follow published bylines by topic
+### Bind a watched pitch to the current writer and topic
 
 A story counts only from the publisher's own host, dated no later than its
-observation. A beat needs a signed byline and a matching topic.
+observation, and a beat needs a signed byline and a matching topic. When
+press research has seen the article, select a signed byline and matching
+topic on its current revision. Bind the publisher, feed, product, workspace
+mode, observation, writer, headline, canonical URL and topic to the review.
+The named contact and outlet must match the selected writer and publication.
+The cited headline still needs separate page evidence or an operator
+attestation.
+
+Use a public feed in live mode. A public reading takes precedence over a
+supplied document. Hold conflicting, unsigned or unmapped revisions, an
+article absent from a newer reading of its feed, and observations aged 30
+days or more. Recheck when drafting, approving and reserving. Dropping the
+selection cannot clear a hold. Preserve the independent editorial checks
+for a source outside the watch, including consent, suppression and embargo.
 
 ```quint
 pure def pressSource(publisherHost: str, articleHost: str, dated: int, observed: int): bool =
@@ -878,25 +967,7 @@ pure def pressBeat(bylines: int, matches: int): bool =
 pure def lawNoInferredByline(matches: int): bool = not(pressBeat(0, matches))
 
 pure def lawNoUnmatchedBeat(bylines: int): bool = not(pressBeat(bylines, 0))
-```
 
-### Bind a watched pitch to the current writer and topic
-
-When press research has seen the article, select a signed byline and
-matching topic on its current revision. Bind the publisher, feed, product,
-workspace mode, observation, writer, headline, canonical URL and topic to
-the review. The named contact and outlet must match the selected writer
-and publication. The cited headline still needs separate page evidence or
-an operator attestation.
-
-Use a public feed in live mode. A public reading takes precedence over a
-supplied document. Hold conflicting, unsigned or unmapped revisions, an
-article absent from a newer reading of its feed, and observations aged 30
-days or more. Recheck when drafting, approving and reserving. Dropping the
-selection cannot clear a hold. Preserve the independent editorial checks
-for a source outside the watch, including consent, suppression and embargo.
-
-```quint
 pure def pressSelectionReady(known: bool, selected: bool, sameRevision: bool, exact: bool,
     simulated: bool, publicFeed: bool, seen: int, nowAt: int): bool =
   not(known or selected) or (known and selected and sameRevision and exact and (simulated or publicFeed)
@@ -1155,6 +1226,687 @@ pure def lawOrganizationRefusesStop(named: bool, firstParty: bool, exact: bool, 
   not(organizationSelection(exact, latest, fresh, active, organizationRoute(named, firstParty, false, true)))
 ```
 
+## Story: Review an action before release
+
+> As an owner, I want approval bound to one account, recipient,
+> message, cost and product, even when several workers are active.
+
+### Claim a reviewed action once and reconcile uncertainty
+
+An exact draft is approved, then reserved once when policy allows. A
+reserved action whose receipt is lost becomes uncertain. Evidence confirms
+a reserved or uncertain action. A draft or approved action can be
+cancelled; a reserved or uncertain one only with verified non-delivery.
+Each action is attempted at most once. Only an approved, reserved action can
+contact anyone; reminders, previews, reviews and exports grant nothing else.
+
+```quint
+type Phase = Draft | Approved | Reserved | Uncertain | Confirmed | Cancelled
+type Dispatch = { phase: Phase, attempts: int }
+pure val initial: Dispatch = { phase: Draft, attempts: 0 }
+
+pure def inFlight(phase: Phase): bool = phase == Reserved or phase == Uncertain
+
+pure def canApprove(d: Dispatch, exact: bool): bool = d.phase == Draft and exact
+pure def approve(d: Dispatch, exact: bool): Dispatch = { ...d, phase: Approved }
+
+pure def canReserve(d: Dispatch, allowed: bool): bool = d.phase == Approved and allowed
+pure def reserve(d: Dispatch, allowed: bool): Dispatch = { phase: Reserved, attempts: d.attempts + 1 }
+
+pure def canLoseReceipt(d: Dispatch): bool = d.phase == Reserved
+pure def loseReceipt(d: Dispatch): Dispatch = { ...d, phase: Uncertain }
+
+pure def canConfirm(d: Dispatch, evidence: bool): bool =
+  evidence and inFlight(d.phase)
+pure def confirm(d: Dispatch, evidence: bool): Dispatch = { ...d, phase: Confirmed }
+
+pure def canCancel(d: Dispatch, verified: bool): bool =
+  d.phase == Draft or d.phase == Approved or (verified and inFlight(d.phase))
+pure def cancel(d: Dispatch, verified: bool): Dispatch = { ...d, phase: Cancelled }
+
+pure def alwaysOneAttempt(d: Dispatch): bool =
+  if (d.phase == Draft or d.phase == Approved) d.attempts == 0
+  else if (d.phase == Cancelled) d.attempts == 0 or d.attempts == 1
+  else d.attempts == 1
+
+pure def stepNoRetry(before: Dispatch, after: Dispatch): bool =
+  before.attempts <= after.attempts and after.attempts <= 1
+
+pure def sometimesRecovered(d: Dispatch): bool = d.phase == Confirmed
+pure def sometimesAmbiguous(d: Dispatch): bool = d.phase == Uncertain
+pure val eval_witness_sometimesRecovered = (("approve", true), ("reserve", true), "loseReceipt", ("confirm", true))
+```
+
+### A reservation stays exclusive while the provider is running
+
+Only the holder may settle an active attempt. Anyone else needs a review
+after its window expires.
+
+```quint
+pure def mayReconcile(activeUntil: int, now: int, owns: bool, reviewed: bool): bool =
+  owns or (reviewed and activeUntil <= now)
+
+pure def lawActiveAttemptCannotBeCancelled(activeUntil: int, now: int, reviewed: bool): bool =
+  (activeUntil > now) implies not(mayReconcile(activeUntil, now, false, reviewed))
+```
+
+### Label each action's evidence
+
+First match wins: Withheld once erased, Cancelled, Check provider history
+while reserved or uncertain, Awaiting release until confirmed, Human
+attestation. Otherwise the source labels it: a Sent copy, a provider
+receipt, operator evidence or unrecorded; in simulation a simulated copy, an
+emulated receipt or a browser rehearsal. Only a social network service gives
+a receipt, trusted only when confirmed, unerased and not promoted by
+metrics. Craigslist and Hacker News are never service channels.
+
+```quint
+pure def socialReceiptTrusted(phase: Phase, receipt: bool, erased: bool, promoted: bool): bool =
+  phase == Confirmed and receipt and not(erased) and not(promoted)
+
+pure def lawNoHistoricalMetricsProof(phase: Phase, receipt: bool, erased: bool): bool =
+  not(socialReceiptTrusted(phase, receipt, erased, true))
+
+pure def lawProviderReceiptMustSurvive(phase: Phase, receipt: bool, erased: bool, promoted: bool): bool =
+  socialReceiptTrusted(phase, receipt, erased, promoted) implies (phase == Confirmed and receipt and not(erased))
+
+pure def serviceChannel(network: str): bool =
+  network == "x" or network == "instagram" or network == "facebook" or
+  network == "bluesky" or network == "mastodon" or network == "youtube" or
+  network == "tiktok" or network == "threads" or network == "linkedin" or
+  network == "pinterest"
+
+pure def confirmationOrigin(sentCopy: bool, service: bool, localBrowser: bool): str =
+  if (sentCopy) "sent"
+  else if (service) "provider"
+  else if (localBrowser) "emulator"
+  else "operator"
+
+pure def evidenceLabel(simulated: bool, phase: Phase, erased: bool, attestation: bool, signal: str): str =
+  if (erased) "Withheld"
+  else if (phase == Cancelled) "Cancelled"
+  else if (inFlight(phase)) "Check provider history"
+  else if (phase != Confirmed) "Awaiting release"
+  else if (attestation) "Human attestation"
+  else if (signal == "sent") (if (simulated) "Simulated Sent copy" else "Gmail Sent copy")
+  else if (signal == "provider") (if (simulated) "Emulated receipt" else "Provider receipt")
+  else if (signal == "emulator" and simulated) "Browser rehearsal"
+  else if (signal == "operator") "Operator evidence"
+  else "Source unrecorded"
+
+pure def lawNoAutomaticReadOnlyPost(network: str): bool =
+  (network == "craigslist" or network == "hackernews") implies not(serviceChannel(network))
+
+pure def lawExplicitReceiptSource(sentCopy: bool, service: bool, localBrowser: bool): bool =
+  (confirmationOrigin(sentCopy, service, localBrowser) == "provider") implies service
+
+pure def lawSimulationStaysDistinct(phase: Phase, attestation: bool, signal: str): bool =
+  evidenceLabel(true, phase, false, attestation, signal) != "Provider receipt" and
+  evidenceLabel(true, phase, false, attestation, signal) != "Gmail Sent copy"
+
+pure def lawReceiptNeedsConfirmation(phase: Phase, simulated: bool, signal: str): bool =
+  (evidenceLabel(simulated, phase, false, false, signal) == "Provider receipt") implies
+    (phase == Confirmed and not(simulated) and signal == "provider")
+
+pure def lawRetainHumanMediaCredit(simulated: bool, signal: str): bool =
+  evidenceLabel(simulated, Confirmed, false, true, signal) == "Human attestation"
+```
+
+### Review a reserved packet in a private browser
+
+A private browser review opens only for the exact, supervised reservation
+of a healthy account, with its one attempt. A live manual reservation is
+distinct from an uncertain delivery. Copying and opening the publisher wait
+until the operator finds no earlier submission and checks identity and
+rights; the publisher opens once per view, and neither records a delivery.
+
+Each show, reopen, copy or handoff of a reserved reply rechecks the latest
+matched human message and competing claims; later human evidence makes an
+older answer unavailable. Clear the private view on the next protected
+interaction. A review failure never settles, retries or releases the
+reservation; verify provider history and reconcile the original action
+separately.
+
+```quint
+pure def reservedOnce(d: Dispatch): bool =
+  d.phase == Reserved and d.attempts == 1
+
+pure def handoffAvailable(d: Dispatch, exact: bool, supervised: bool, healthy: bool): bool =
+  reservedOnce(d) and exact and supervised and healthy
+
+pure def manualReservation(d: Dispatch, live: bool, manual: bool): bool =
+  live and manual and reservedOnce(d)
+
+pure def handoffProceed(inspection: str, identityChecked: bool, rightsChecked: bool, opened: bool): bool =
+  inspection == "absent" and identityChecked and rightsChecked and not(opened)
+
+pure def lawUncertainIsNotAManualReservation(d: Dispatch, live: bool, manual: bool): bool =
+  (d.phase == Uncertain) implies not(manualReservation(d, live, manual))
+
+pure def lawHandoffNeedsFreshInspection(inspection: str, opened: bool): bool =
+  handoffProceed(inspection, true, true, opened) implies (inspection == "absent" and not(opened))
+
+pure def lawHandoffNeedsBothChecks(identityChecked: bool, rightsChecked: bool): bool =
+  handoffProceed("absent", identityChecked, rightsChecked, false) implies (identityChecked and rightsChecked)
+```
+
+### Dispatch only within the product and contact limits
+
+A campaign uses only an active account of its own, unpaused product. A
+stopped, banned or known minor contact is never touched, and lockdown blocks
+all contact. A cold touch is sent only from 9:00 to 18:00 in the recipient's
+time, 14 days after the last one, with fewer than 2 in 30 days and fewer
+than 2 unanswered; follow-ups stop at 3 a day. Each touch also needs quota
+left today, an unsuspended channel and a report risk of at most 24, and a
+link-free platform refuses an unsolicited link.
+
+```quint
+pure def underCap(used: int, cap: int): bool =
+  used >= 0 and used < cap
+
+pure def roomFor(used: int, amount: int, cap: int): bool =
+  used + amount <= cap
+
+pure def outreachSendable(contactSafe: bool, sentToday: int, dailyOutreachCap: int): bool =
+  contactSafe and underCap(sentToday, dailyOutreachCap)
+
+pure val coldCooldownDays: int = 14
+pure val maxColdTouches30d: int = 2
+pure val maxUnansweredCold: int = 2
+pure val maxFollowUpsPerDay: int = 3
+
+pure def contactSafetyEligible(
+  isStopped: bool,
+  isBanned: bool,
+  isKnownMinor: bool,
+  lockdown: bool
+): bool =
+  not(isStopped)
+    and not(isBanned)
+    and not(isKnownMinor)
+    and not(lockdown)
+
+pure def lawKnownMinorNeverContacted(
+  isStopped: bool,
+  isBanned: bool,
+  lockdown: bool
+): bool =
+  not(contactSafetyEligible(isStopped, isBanned, true, lockdown))
+
+pure def lawStoppedNeverContacted(
+  isBanned: bool,
+  isKnownMinor: bool,
+  lockdown: bool
+): bool =
+  not(contactSafetyEligible(true, isBanned, isKnownMinor, lockdown))
+
+pure def contactCooldownAllowed(
+  isCold: bool,
+  isQuietHours: bool,
+  daysSinceCold: int,
+  coldTouches30d: int,
+  unansweredCold: int,
+  followUpsToday: int
+): bool =
+  if (isCold) (
+    not(isQuietHours)
+      and daysSinceCold >= coldCooldownDays
+      and underCap(coldTouches30d, maxColdTouches30d)
+      and underCap(unansweredCold, maxUnansweredCold)
+  ) else underCap(followUpsToday, maxFollowUpsPerDay)
+
+pure def lawColdCooldownBlocksEarlyTouch(
+  isQuietHours: bool,
+  daysSinceCold: int,
+  coldTouches30d: int,
+  unansweredCold: int,
+  followUpsToday: int
+): bool =
+  (daysSinceCold < coldCooldownDays) implies not(contactCooldownAllowed(
+    true, isQuietHours, daysSinceCold, coldTouches30d, unansweredCold, followUpsToday
+  ))
+
+pure def lawUnansweredStreakStopsCold(
+  isQuietHours: bool,
+  daysSinceCold: int,
+  coldTouches30d: int,
+  unansweredCold: int,
+  followUpsToday: int
+): bool =
+  (unansweredCold >= maxUnansweredCold) implies not(contactCooldownAllowed(
+    true, isQuietHours, daysSinceCold, coldTouches30d, unansweredCold, followUpsToday
+  ))
+
+pure def lawBannedOrLockdownNeverContacted(isStopped: bool, isKnownMinor: bool): bool =
+  not(contactSafetyEligible(isStopped, true, isKnownMinor, false))
+    and not(contactSafetyEligible(isStopped, false, isKnownMinor, true))
+
+pure def lawQuietHoursBlocksCold(
+  daysSinceCold: int,
+  coldTouches30d: int,
+  unansweredCold: int,
+  followUpsToday: int
+): bool =
+  not(contactCooldownAllowed(true, true, daysSinceCold, coldTouches30d, unansweredCold, followUpsToday))
+
+pure def lawFollowUpCapStopsFollowUps(
+  isQuietHours: bool,
+  daysSinceCold: int,
+  coldTouches30d: int,
+  unansweredCold: int,
+  followUpsToday: int
+): bool =
+  (followUpsToday >= maxFollowUpsPerDay) implies not(contactCooldownAllowed(
+    false, isQuietHours, daysSinceCold, coldTouches30d, unansweredCold, followUpsToday
+  ))
+
+pure val daysSinceColdValues = Set(-1, 0, 7, 13, 14, 30)
+pure val coldTouches30dValues = Set(-1, 0, 1, 2)
+pure val unansweredColdValues = Set(-1, 0, 1, 2)
+pure val followUpsTodayValues = Set(-1, 0, 2, 3)
+
+pure val maxPlatformReportRisk: int = 24
+
+pure def platformTouchDispatchable(
+  sentToday: int,
+  effectiveDailyCap: int,
+  reportRiskScore: int,
+  hasUnsolicitedUrl: bool,
+  requiresLinkFree: bool,
+  contactSafe: bool,
+  cooldownAllowed: bool,
+  channelSuspended: bool
+): bool =
+  outreachSendable(contactSafe, sentToday, effectiveDailyCap)
+    and not(channelSuspended)
+    and cooldownAllowed
+    and reportRiskScore >= 0
+    and reportRiskScore <= maxPlatformReportRisk
+    and (not(requiresLinkFree) or not(hasUnsolicitedUrl))
+
+pure def lawHighReportRiskOrSuspendedBlocked(
+  sentToday: int,
+  effectiveDailyCap: int,
+  reportRiskScore: int,
+  hasUnsolicitedUrl: bool,
+  requiresLinkFree: bool,
+  contactSafe: bool,
+  cooldownAllowed: bool,
+  channelSuspended: bool
+): bool =
+  (channelSuspended or reportRiskScore > maxPlatformReportRisk or (requiresLinkFree and hasUnsolicitedUrl))
+    implies not(platformTouchDispatchable(
+      sentToday, effectiveDailyCap, reportRiskScore,
+      hasUnsolicitedUrl, requiresLinkFree, contactSafe, cooldownAllowed, channelSuspended
+    ))
+
+pure val effectiveDailyCapValues = Set(0, 2, 8)
+pure val reportRiskScoreValues = Set(-1, 0, 24, 25, 50)
+
+pure def sameAccount(product: str, owner: str, active: bool, paused: bool): bool =
+  product != "" and product == owner and active and not(paused)
+
+pure def lawNoCrossProductDispatch(product: str, owner: str, active: bool, paused: bool): bool =
+  sameAccount(product, owner, active, paused) implies product == owner
+
+pure def touchAllowed(stopped: bool, banned: bool, minor: bool, paused: bool, cold: bool, localHour: int,
+  daysSince: int, touches: int, unanswered: int, today: int, count: int, cap: int, risk: int, link: bool, suspended: bool): bool =
+  platformTouchDispatchable(count, cap, risk, link, cold,
+    contactSafetyEligible(stopped, banned, minor, paused),
+    contactCooldownAllowed(cold, localHour < 9 or localHour >= 18, daysSince, touches, unanswered, today), suspended)
+
+pure def lawNoStoppedTouch(cold: bool, localHour: int, daysSince: int, touches: int, unanswered: int, today: int, count: int, cap: int, risk: int): bool =
+  not(touchAllowed(true, false, false, false, cold, localHour, daysSince, touches, unanswered, today, count, cap, risk, false, false))
+```
+
+### Permission covers one route and a stated purpose
+
+Live outreach needs a permission review for this person, and brief
+exclusions always apply. Permission covers its own route and purpose while
+active. SMS and WhatsApp also need consent, even after an introduction.
+
+```quint
+pure def eligiblePermission(simulated: bool, reviewed: bool, excluded: bool): bool =
+  not(excluded) and (simulated or reviewed)
+
+pure def lawCheckLivePermission(excluded: bool): bool =
+  not(eligiblePermission(false, false, excluded))
+
+pure def permittedRoute(sameRoute: bool, samePurpose: bool, active: bool, mobile: bool, consent: bool): bool =
+  sameRoute and samePurpose and active and (not(mobile) or consent)
+
+pure def lawNoMobileThroughIntroduction(sameRoute: bool, samePurpose: bool, active: bool): bool =
+  not(permittedRoute(sameRoute, samePurpose, active, true, false))
+```
+
+### Recovery is read-only on the product's own healthy account
+
+Recovering replies, receipts, sent mail or a pending publication, even during
+a pause, only reads the provider and needs the product's own healthy account.
+A pending publication is recovered only once it holds no unexpired
+reservation; settling still follows "A reservation stays exclusive while the
+provider is running". Only a reply from the single verified recipient on the
+bound thread counts as a response, never a copy or Reply-To address; bulk
+mail is left unread.
+
+```quint
+pure def mayRecover(owner: bool, healthy: bool, readOnly: bool): bool =
+  owner and healthy and readOnly
+
+pure def lawNoWriteThroughRecovery(owner: bool, healthy: bool): bool =
+  not(mayRecover(owner, healthy, false))
+
+pure def recoverSocial(pending: bool, reserved: bool, untilAt: int, at: int): bool =
+  pending and (not(reserved) or mayReconcile(untilAt, at, false, true))
+
+pure def lawActiveSocialClaimHolds(untilAt: int, at: int): bool =
+  (untilAt > at) implies not(recoverSocial(true, true, untilAt, at))
+```
+
+### Release one expected email with verified consent
+
+A direct send needs approval of the exact packet, the operator's
+confirmation that it is expected, active opt-in, a permission review, an
+allowlisted recipient and the current revision. It is confirmed only by a
+unique Gmail Sent copy of the same packet, found through the provider's
+acknowledgement or the original Message-ID, and a saved draft only by sent
+evidence that differs from the draft and local message identifiers.
+
+The email is new, unscheduled plain text from the enrolled address, with a
+clear sender, postal address and STOP instructions, and never sent by
+schedule, agent or batch. The submission is never retried: a lost or
+ambiguous outcome stays charged and uncertain. A Sent copy does not prove
+delivery.
+
+```quint
+pure def directMail(approved: bool, exact: bool, expected: bool, consent: bool,
+  reviewed: bool, listed: bool, currentRevision: bool): bool =
+  approved and exact and expected and consent and reviewed and listed and currentRevision
+
+pure def lawDirectMailNeedsConsent(approved: bool, exact: bool, expected: bool,
+  reviewed: bool, listed: bool, currentRevision: bool): bool =
+  not(directMail(approved, exact, expected, false, reviewed, listed, currentRevision))
+
+pure def sentMail(acknowledged: bool, originalId: bool, sent: bool, unique: bool, samePacket: bool): bool =
+  (acknowledged or originalId) and sent and unique and samePacket
+
+pure def lawSentMailNeedsEvidence(acknowledged: bool, originalId: bool, sent: bool, unique: bool, samePacket: bool): bool =
+  sentMail(acknowledged, originalId, sent, unique, samePacket) implies
+    ((acknowledged or originalId) and sent and unique and samePacket)
+
+pure def distinctSentProof(confirmed: bool, evidence: str, draftId: str, draftMessage: str, localMessage: str): bool =
+  not(confirmed) or (evidence != "" and evidence != draftId and evidence != draftMessage and evidence != localMessage)
+
+pure def lawDraftIsNeverProof(draftId: str, draftMessage: str, localMessage: str): bool =
+  not(distinctSentProof(true, draftId, draftId, draftMessage, localMessage))
+```
+
+### Honor one-click unsubscribe on a reviewed email
+
+An operator can register a product, one email sender and one campaign with
+`mail-list` using a private file or stdin in an existing workspace without
+an output file. The product supplies the HTTPS origin. Registration records
+the operator's dated evidence that the first-party endpoint is ready and
+the outbound signer covers both list headers; provider confirmation still
+needs an independent check. Keep the random signing
+material private to that registration. Repeating the same registration
+changes nothing. When the operator registers new evidence, preserve the
+opt-out path for previously submitted mail.
+
+A registered campaign requires an active email opt-in for the exact
+campaign, a permission review, a sender that allows links and the current
+origin and sender. Bind one recipient-specific opaque URL to the product, account,
+campaign, recipient route, message and workspace mode. Put the exact URL in
+the reviewed text and both list headers in the reviewed Gmail submission.
+The headers are `List-Unsubscribe: <URL>` and
+`List-Unsubscribe-Post: List-Unsubscribe=One-Click`. Verify both on the sole
+Sent anchor, including subsequent inbox reads. Never emit them on a draft
+file, generic handoff, reply or unregistered send. Use the existing exact
+one-message release and recovery checks. A changed registration invalidates
+outstanding approvals. Keep the URL and signing material out of reports
+and mask quoted links in replies.
+
+The first-party collector accepts the exact path without query or fragment.
+GET shows a confirmation page before opt-out and the receipt afterward,
+without changing state. With a trusted proxy the form can send its
+first-party origin as referrer but never the token. Only an exact one-click
+form POST for a submitted message can suppress its recipient. Support a
+single field in a URL-encoded or multipart form. Reject a cross-site browser
+submission, extra fields and oversized bodies. Do not redirect, measure the
+request or require a tracking grant, cookies or a login. Keep serving
+opt-outs through a pause, loss of analytics consent or sender changes.
+Suppress aliases across products and purge cached matches in one transaction.
+Count one opt-out against the originating message only. Replays succeed
+without writing. Do not manufacture a reply or infer delivery. Erasure
+removes the token binding and keeps the recipient block.
+
+```quint
+pure def listMailAllowed(scoped: bool, reviewed: bool, linksAllowed: bool,
+    sameSender: bool, sameSite: bool, emailMessage: bool): bool =
+  scoped and reviewed and linksAllowed and sameSender and sameSite and emailMessage
+
+pure def listRelease(registered: bool, linked: bool, exact: bool, gmail: bool): bool =
+  (registered or linked) implies (registered and linked and exact and gmail)
+
+pure def unsubscribeAllowed(posted: bool, bound: bool, submitted: bool, recorded: bool): bool =
+  posted and bound and submitted and not(recorded)
+
+pure def lawListMailNeedsConsent(scoped: bool, reviewed: bool, linksAllowed: bool, sameSender: bool, sameSite: bool, emailMessage: bool): bool =
+  listMailAllowed(scoped, reviewed, linksAllowed, sameSender, sameSite, emailMessage)
+    implies (scoped and reviewed and linksAllowed and sameSender and sameSite and emailMessage)
+
+pure def lawListCannotDropHeaders(registered: bool, linked: bool, exact: bool, gmail: bool): bool =
+  ((registered or linked) and listRelease(registered, linked, exact, gmail))
+    implies (registered and linked and exact and gmail)
+
+pure def lawUnsubscribeRequiresPost(posted: bool, bound: bool, submitted: bool, recorded: bool): bool =
+  unsubscribeAllowed(posted, bound, submitted, recorded)
+    implies (posted and bound and submitted and not(recorded))
+
+pure def lawUnsubscribeGetAndReplayAreReadOnly(bound: bool, submitted: bool): bool =
+  not(unsubscribeAllowed(false, bound, submitted, false)) and
+    not(unsubscribeAllowed(true, bound, submitted, true))
+
+pure def lawSubmittedOptOutTakesEffect(recorded: bool): bool =
+  unsubscribeAllowed(true, true, true, recorded) == not(recorded)
+```
+
+### Check the current placement before suggesting release
+
+A pending placement expires once its deadline passes and is held when it no
+longer matches the approved packet. Only a current placement may be
+suggested for release.
+
+```quint
+pure def placementReadiness(timed: bool, deadline: int, nowAt: int, exact: bool): str =
+  if (timed and nowAt >= deadline) "placement-expired"
+  else if (not(exact)) "placement-held"
+  else "current"
+
+pure def lawExpiredPlacementHeld(deadline: int, nowAt: int, exact: bool): bool =
+  nowAt >= deadline implies placementReadiness(true, deadline, nowAt, exact) == "placement-expired"
+
+pure def lawChangedPlacementHeld(timed: bool, deadline: int, nowAt: int): bool =
+  placementReadiness(timed, deadline, nowAt, false) != "current"
+```
+
+### An operator reviews each expected email before local Gmail sends it
+
+Only outbound email the recipient expects qualifies. pending → opening →
+review → sent; opening → uncertain, or back to pending after five minutes;
+uncertain → pending or discarded once its partial draft is discarded; pending
+or review → discarded. Only an operator-confirmed review is sent. A Gmail
+draft handoff follows it: its claim is opening, its saved draft review and
+its reconciliation sent or discarded.
+
+```quint
+type GmailReviewState =
+  | GmailPending
+  | GmailOpening
+  | GmailReview
+  | GmailUncertain
+  | GmailSent
+  | GmailDiscarded
+
+pure val gmailOpeningRecoveryMinutes: int = 5
+
+pure def gmailDraftEligible(isEmail: bool, isOutbound: bool, expectedOperational: bool): bool =
+  isEmail and isOutbound and expectedOperational
+
+pure def gmailReviewTransitionAllowed(
+  fromState: GmailReviewState,
+  toState: GmailReviewState,
+  draftVerified: bool,
+  recoveryElapsed: bool,
+  partialDiscarded: bool,
+  operatorConfirmedSend: bool
+): bool =
+  if (fromState == GmailPending and toState == GmailOpening) true
+  else if (fromState == GmailOpening and toState == GmailReview) draftVerified
+  else if (fromState == GmailOpening and toState == GmailUncertain) true
+  else if (fromState == GmailOpening and toState == GmailPending) recoveryElapsed
+  else if (fromState == GmailUncertain and toState == GmailPending) partialDiscarded
+  else if (fromState == GmailReview and toState == GmailSent) operatorConfirmedSend
+  else if (fromState == GmailPending and toState == GmailDiscarded) true
+  else if (fromState == GmailReview and toState == GmailDiscarded) true
+  else if (fromState == GmailUncertain and toState == GmailDiscarded) partialDiscarded
+  else false
+
+pure def lawUnconfirmedEmailCannotUseGmail(isEmail: bool, isOutbound: bool): bool =
+  not(gmailDraftEligible(isEmail, isOutbound, false))
+
+pure def lawGmailSendRequiresReviewAndConfirmation(
+  fromState: GmailReviewState,
+  draftVerified: bool,
+  recoveryElapsed: bool,
+  partialDiscarded: bool,
+  operatorConfirmedSend: bool
+): bool =
+  gmailReviewTransitionAllowed(
+    fromState, GmailSent, draftVerified, recoveryElapsed, partialDiscarded, operatorConfirmedSend
+  ) implies (fromState == GmailReview and operatorConfirmedSend)
+
+pure def lawUncertainDraftRequiresDiscardBeforeRetry(
+  draftVerified: bool,
+  recoveryElapsed: bool,
+  operatorConfirmedSend: bool
+): bool =
+  not(gmailReviewTransitionAllowed(
+    GmailUncertain, GmailPending, draftVerified, recoveryElapsed, false, operatorConfirmedSend
+  ))
+```
+
+### Local Gmail stops on takeover, a missing account, an allowlist miss or a spent cap
+
+A draft or send needs a configured account, no takeover, a safe contact and a
+passing leak check. A send also needs sending enabled, quota left today and,
+under allowlist-only, a listed recipient.
+
+```quint
+pure def localGmailDispatchable(
+  isSendMode: bool,
+  sendEnabled: bool,
+  accountConfigured: bool,
+  needsTakeover: bool,
+  allowlistOnly: bool,
+  recipientAllowlisted: bool,
+  contactSafe: bool,
+  leakCheckPass: bool,
+  gmailSentToday: int,
+  gmailDailyCap: int
+): bool =
+  accountConfigured
+    and not(needsTakeover)
+    and contactSafe
+    and leakCheckPass
+    and gmailSentToday >= 0
+    and gmailDailyCap >= 0
+    and (not(isSendMode) or (
+      sendEnabled
+        and gmailSentToday < gmailDailyCap
+        and (not(allowlistOnly) or recipientAllowlisted)
+    ))
+
+pure def lawLocalGmailTakeoverBlocksDispatch(
+  isSendMode: bool,
+  sendEnabled: bool,
+  accountConfigured: bool,
+  allowlistOnly: bool,
+  recipientAllowlisted: bool,
+  contactSafe: bool,
+  leakCheckPass: bool,
+  gmailSentToday: int,
+  gmailDailyCap: int
+): bool =
+  not(localGmailDispatchable(
+    isSendMode, sendEnabled, accountConfigured, true,
+    allowlistOnly, recipientAllowlisted, contactSafe, leakCheckPass,
+    gmailSentToday, gmailDailyCap
+  ))
+
+pure def lawLocalGmailMissingAccountBlocksDispatch(
+  isSendMode: bool,
+  sendEnabled: bool,
+  needsTakeover: bool,
+  allowlistOnly: bool,
+  recipientAllowlisted: bool,
+  contactSafe: bool,
+  leakCheckPass: bool,
+  gmailSentToday: int,
+  gmailDailyCap: int
+): bool =
+  not(localGmailDispatchable(
+    isSendMode, sendEnabled, false, needsTakeover,
+    allowlistOnly, recipientAllowlisted, contactSafe, leakCheckPass,
+    gmailSentToday, gmailDailyCap
+  ))
+
+pure def lawLocalGmailAllowlistBlocksUnlistedSend(
+  sendEnabled: bool,
+  accountConfigured: bool,
+  needsTakeover: bool,
+  contactSafe: bool,
+  leakCheckPass: bool,
+  gmailSentToday: int,
+  gmailDailyCap: int
+): bool =
+  not(localGmailDispatchable(
+    true, sendEnabled, accountConfigured, needsTakeover,
+    true, false, contactSafe, leakCheckPass,
+    gmailSentToday, gmailDailyCap
+  ))
+
+pure def lawLocalGmailCapBlocksSend(
+  sendEnabled: bool,
+  accountConfigured: bool,
+  needsTakeover: bool,
+  allowlistOnly: bool,
+  recipientAllowlisted: bool,
+  contactSafe: bool,
+  leakCheckPass: bool,
+  gmailSentToday: int,
+  gmailDailyCap: int
+): bool =
+  (gmailSentToday >= gmailDailyCap) implies not(localGmailDispatchable(
+    true, sendEnabled, accountConfigured, needsTakeover,
+    allowlistOnly, recipientAllowlisted, contactSafe, leakCheckPass,
+    gmailSentToday, gmailDailyCap
+  ))
+
+pure val gmailSentTodayValues = Set(-1, 0, 4, 5, 50)
+pure val gmailDailyCapValues = Set(0, 5, 15, 50)
+```
+
+### Craigslist gets no automated outbound
+
+```quint
+pure def craigslistOutboundAllowed(isCraigslistChannel: bool, isAutomatedOutbound: bool): bool =
+  not(isCraigslistChannel and isAutomatedOutbound)
+
+pure def lawCraigslistNeverSendsAutomatedOutbound(isAutomatedOutbound: bool): bool =
+  isAutomatedOutbound implies not(craigslistOutboundAllowed(true, isAutomatedOutbound))
+```
+
 ## Story: Attribute replies and honor opt-outs
 
 > As a recipient, I want a refusal to stop contact even if a second agent
@@ -1247,21 +1999,6 @@ pure def lawPriorStopReplay(exact: bool): bool =
 
 pure def lawPriorStopPreserved(linked: bool): bool =
   not(addPriorStop(linked, true)) and not(addPriorStop(false, linked))
-```
-
-### Recovery is read-only on the product's own healthy account
-
-Recovering replies and receipts, even during a pause, never writes to the
-provider and needs the product's own healthy account. Only a reply from the single
-verified recipient on the bound thread counts as a response, never a copy
-or Reply-To address; bulk mail is left unread.
-
-```quint
-pure def mayRecover(owner: bool, healthy: bool, readOnly: bool): bool =
-  owner and healthy and readOnly
-
-pure def lawNoWriteThroughRecovery(owner: bool, healthy: bool): bool =
-  not(mayRecover(owner, healthy, false))
 ```
 
 ### Count an owner export only on the confirmed conversation
@@ -1409,8 +2146,115 @@ pure def lawUntrackedPersonalEmailNeverTriggersSuppression(
 ## Story: Coordinate parallel agents
 
 > As an operator, I want each agent and connected assistant to get only the
-> work and view it is granted, and to report its sources before a dependent
-> agent uses the result.
+> work and view it is granted, to report its sources before a dependent agent
+> uses the result, and one queue that puts safety, receipts and the next
+> campaign step first.
+
+### Agents and outreach stop on STOP, ban, minor, lockdown or a spent quota
+
+An agent turn needs the agent unpaused, not rate-limited, a healthy session,
+quota left today, and no STOP or lockdown. Outreach needs a safe contact and
+quota left today.
+
+```quint
+pure def agentTurnDispatchable(
+  agentPaused: bool,
+  rateLimited: bool,
+  sessionHealthy: bool,
+  turnsToday: int,
+  dailyTurnCap: int,
+  targetStopped: bool,
+  lockdown: bool
+): bool =
+  not(agentPaused)
+    and not(rateLimited)
+    and sessionHealthy
+    and underCap(turnsToday, dailyTurnCap)
+    and not(targetStopped)
+    and not(lockdown)
+
+pure def lawStopFenceBlocksAgentAndOutreach(
+  agentPaused: bool,
+  rateLimited: bool,
+  sessionHealthy: bool,
+  turnsToday: int,
+  dailyTurnCap: int,
+  targetBanned: bool,
+  lockdown: bool,
+  sentToday: int,
+  dailyOutreachCap: int
+): bool =
+  not(agentTurnDispatchable(agentPaused, rateLimited, sessionHealthy, turnsToday, dailyTurnCap, true, lockdown))
+    and not(outreachSendable(contactSafetyEligible(true, targetBanned, false, lockdown), sentToday, dailyOutreachCap))
+
+pure def lawKnownMinorNeverReceivesOutreach(
+  targetStopped: bool,
+  targetBanned: bool,
+  lockdown: bool,
+  sentToday: int,
+  dailyOutreachCap: int
+): bool =
+  not(outreachSendable(contactSafetyEligible(targetStopped, targetBanned, true, lockdown), sentToday, dailyOutreachCap))
+
+pure val turnsTodayValues = Set(-1, 0, 1, 2)
+pure val dailyTurnCapValues = Set(0, 2)
+pure val sentTodayValues = Set(-1, 0, 1, 2)
+pure val dailyOutreachCapValues = Set(0, 2)
+```
+
+### Model calls stay within daily token and cost caps
+
+Both caps are positive. Cost is in microdollars.
+
+```quint
+pure def llmBudgetWithinCaps(
+  tokensUsedToday: int,
+  estimatedTokens: int,
+  dailyTokenCap: int,
+  costMicrosToday: int,
+  estimatedCostMicros: int,
+  dailyCostCapMicros: int
+): bool =
+  tokensUsedToday >= 0
+    and estimatedTokens >= 0
+    and dailyTokenCap > 0
+    and roomFor(tokensUsedToday, estimatedTokens, dailyTokenCap)
+    and costMicrosToday >= 0
+    and estimatedCostMicros >= 0
+    and dailyCostCapMicros > 0
+    and roomFor(costMicrosToday, estimatedCostMicros, dailyCostCapMicros)
+
+pure def lawTokenCapBlocksLlm(
+  tokensUsedToday: int,
+  estimatedTokens: int,
+  dailyTokenCap: int,
+  costMicrosToday: int,
+  estimatedCostMicros: int,
+  dailyCostCapMicros: int
+): bool =
+  (tokensUsedToday + estimatedTokens > dailyTokenCap) implies not(llmBudgetWithinCaps(
+    tokensUsedToday, estimatedTokens, dailyTokenCap, costMicrosToday, estimatedCostMicros, dailyCostCapMicros
+  ))
+
+pure def lawCostCapBlocksLlm(
+  tokensUsedToday: int,
+  estimatedTokens: int,
+  dailyTokenCap: int,
+  costMicrosToday: int,
+  estimatedCostMicros: int,
+  dailyCostCapMicros: int
+): bool =
+  (costMicrosToday + estimatedCostMicros > dailyCostCapMicros) implies not(llmBudgetWithinCaps(
+    tokensUsedToday, estimatedTokens, dailyTokenCap, costMicrosToday, estimatedCostMicros, dailyCostCapMicros
+  ))
+
+pure val tokensUsedTodayValues = Set(-1, 0, 800, 1000)
+pure val estimatedTokensValues = Set(-1, 0, 200, 300)
+pure val dailyTokenCapValues = Set(0, 1000)
+pure val costMicrosTodayValues = Set(-1, 0, 400, 500)
+pure val estimatedCostMicrosValues = Set(-1, 0, 100, 200)
+pure val dailyCostCapMicrosValues = Set(0, 500)
+```
 
 ### Only the current worker may return a report for a ready task
 
@@ -1477,16 +2321,32 @@ pure def lawNoDuplicateAgentReceipt(observed: int, tokens: int, micros: int): bo
   not(agentReceiptAllowed(true, false, observed, tokens, micros))
 ```
 
-### Export a portable operator skill without opening a workspace
+### Offline commands open no ledger and grant nothing
 
-An operator can take one reusable AutoGTM skill to another agent.
-`agent-skill` prints a single skill with its name, purpose, routes from a
-brief to a reviewed outcome, approval boundaries and recovery instructions.
-Use the published playbooks only. No product facts, private paths,
-credentials, prices, permission or customer data belong in this export.
-Do not read a database, run workers, install anything, contact a service
-or create files. Take no product or input. Refuse a database, live mode or
-output path. The receiving agent gains no authority.
+An offline command takes no database, live mode or output path. It opens no
+ledger, writes no files, contacts no service and grants no access, approval
+or release.
+
+A portable operator skill takes no product or input and carries only the
+published playbooks, never product facts, private paths, credentials, prices,
+permissions or customer data.
+
+A launch preview runs on its own planning resource and scope, with the same
+issuer, operator, client and session checks as product tools. It reads one
+private settings file over HTTP and none locally, and offers only the launch
+kit. It accepts one built-in motion, public name, HTTPS page, offer, audience,
+markets and goal, and rejects private references, files, credentials, contact
+instructions, financial terms, review IDs and extra fields without quoting
+them. It returns the normal unarmed kit and the fields discovery still needs,
+never an internal identifier or approval; the owner reviews the saved offer
+before a simulation.
+
+A provider settings check reads only the fixed setting names of every provider
+or one named one. A nonblank value records presence only, a different access
+or publication switch is a hold, and extra requirements such as video
+publication never hold a text post. A complete set leaves identity, token,
+scopes, ownership, permission and provider approval unverified, and the check
+never returns values, fragments, lengths, fingerprints or account identifiers.
 
 ```quint
 pure def offlineOnly(database: bool, liveMode: bool, fileOutput: bool): bool =
@@ -1498,29 +2358,7 @@ pure def portableSkill(noInputs: bool, database: bool, liveMode: bool, fileOutpu
 pure def lawPortableSkillIsIsolated(noInputs: bool, database: bool, liveMode: bool, fileOutput: bool): bool =
   portableSkill(noInputs, database, liveMode, fileOutput) implies
     (not(database) and not(liveMode) and not(fileOutput) and noInputs)
-```
 
-### Preview a launch in ChatGPT before creating a workspace
-
-A separate planning connection offers only `gtm_launch_kit`. Accept one
-built-in motion, public name, HTTPS page, offer, audience, markets and goal.
-Reject private record references, file inputs, credentials, contact
-instructions, financial terms and extra fields without quoting them.
-Require watch-compatible locations for hiring and a recognized sector or
-geography for investor discovery. Treat the offer as unverified. Use the
-normal unarmed kit to return a saveable offer, proposed channels, limits, hypothesis and the
-fields still needed for discovery. Release no internal identifiers,
-confirmation key or approval. The owner must review the saved offer in
-`launch-run` before starting a simulation.
-
-Start the local stream without arguments. For HTTP read only one private
-settings file and require the separate planning resource and token scope
-with the same issuer, operator, client and session checks as product tools.
-Never open a workspace, write files, start research, visit the page,
-contact anyone or access product or campaign review tools. Refuse a
-database, live mode or output path, and any review ID.
-
-```quint
 pure def planningTransport(httpMode: bool, inputCount: int, settingsFile: bool, database: bool,
     liveMode: bool, fileOutput: bool): bool =
   offlineOnly(database, liveMode, fileOutput) and
@@ -1540,6 +2378,28 @@ pure def lawPlanningResourceIsSeparate(resourcePath: str, reviewMode: bool): boo
 
 pure def lawPlanningOnlyPreviews(toolKey: str, publicOffer: bool): bool =
   planningTool(toolKey, publicOffer) implies (toolKey == "gtm_launch_kit" and publicOffer)
+
+pure def connectionSelection(provider: str, selected: bool, extra: bool, database: bool, liveMode: bool, fileOutput: bool): bool =
+  not(extra) and offlineOnly(database, liveMode, fileOutput) and
+  (if (selected) provider == "email" or provider == "apollo" or serviceChannel(provider) else provider == "")
+
+pure def connectionSetting(present: bool, expected: bool): str =
+  if (not(present)) "missing" else if (not(expected)) "check-setting" else "present"
+
+pure def connectionAssessment(missing: bool, different: bool): str =
+  if (missing) "missing" else if (different) "held" else "unverified"
+
+pure def lawLocalSettingsNeverOpenWorkspace(provider: str, selected: bool, extra: bool, database: bool, liveMode: bool, fileOutput: bool): bool =
+  connectionSelection(provider, selected, extra, database, liveMode, fileOutput) implies
+    (not(extra or database or liveMode or fileOutput) and
+      (not(selected) or provider == "email" or provider == "apollo" or serviceChannel(provider)))
+
+pure def lawLocalSettingsNeverVerifyAccess(missing: bool, different: bool): bool =
+  (connectionAssessment(missing, different) == "unverified") == not(missing or different) and
+  connectionAssessment(missing, different) != "verified"
+
+pure def lawLocalSettingsReportPresenceOnly(present: bool, expected: bool): bool =
+  (connectionSetting(present, expected) == "present") == (present and expected)
 ```
 
 ### A connected assistant gets one narrow view
@@ -1549,8 +2409,10 @@ and audience, the selected product's scope and a current token.
 
 It sees only the selected product's tasks and summaries, each behind a
 session key that hides its audience, campaign and worker token, and only
-facts shared for assistant use. It cannot approve, release, publish, change
-a contact or buy enrichment.
+facts shared for assistant use. It may prepare drafts from a reviewed
+campaign preview of 1 to 25 recipients while the offer stands and has not
+expired, but cannot approve, release, publish, change a contact or buy
+enrichment.
 
 ```quint
 pure def assistantAllowed(authenticated: bool, client: bool, audience: bool, scoped: bool, currentToken: bool): bool =
@@ -1558,14 +2420,7 @@ pure def assistantAllowed(authenticated: bool, client: bool, audience: bool, sco
 
 pure def lawNoForeignAssistant(authenticated: bool, client: bool, scoped: bool, currentToken: bool): bool =
   not(assistantAllowed(authenticated, client, false, scoped, currentToken))
-```
 
-### An offered audience grants draft preparation only
-
-The assistant may prepare drafts from a reviewed campaign preview of 1 to 25
-recipients while the offer stands and has not expired.
-
-```quint
 pure def assistantPreviewSize(count: int): bool =
   count > 0 and count <= 25
 
@@ -1668,121 +2523,6 @@ pure def lawChatReviewRemainsAdvice(stillCurrent: bool, consent: bool, opened: b
   chatReviewStatus(stillCurrent, consent, opened, true) == "awaiting-operator-review"
 ```
 
-### Agents and outreach stop on STOP, ban, minor, lockdown or a spent quota
-
-An agent turn needs the agent unpaused, not rate-limited, a healthy session,
-quota left today, and no STOP or lockdown. Outreach needs a safe contact and
-quota left today.
-
-```quint
-pure def agentTurnDispatchable(
-  agentPaused: bool,
-  rateLimited: bool,
-  sessionHealthy: bool,
-  turnsToday: int,
-  dailyTurnCap: int,
-  targetStopped: bool,
-  lockdown: bool
-): bool =
-  not(agentPaused)
-    and not(rateLimited)
-    and sessionHealthy
-    and turnsToday >= 0
-    and turnsToday < dailyTurnCap
-    and not(targetStopped)
-    and not(lockdown)
-
-pure def outreachSendable(contactSafe: bool, sentToday: int, dailyOutreachCap: int): bool =
-  contactSafe and sentToday >= 0 and sentToday < dailyOutreachCap
-
-pure def lawStopFenceBlocksAgentAndOutreach(
-  agentPaused: bool,
-  rateLimited: bool,
-  sessionHealthy: bool,
-  turnsToday: int,
-  dailyTurnCap: int,
-  targetBanned: bool,
-  lockdown: bool,
-  sentToday: int,
-  dailyOutreachCap: int
-): bool =
-  not(agentTurnDispatchable(agentPaused, rateLimited, sessionHealthy, turnsToday, dailyTurnCap, true, lockdown))
-    and not(outreachSendable(contactSafetyEligible(true, targetBanned, false, lockdown), sentToday, dailyOutreachCap))
-
-pure def lawKnownMinorNeverReceivesOutreach(
-  targetStopped: bool,
-  targetBanned: bool,
-  lockdown: bool,
-  sentToday: int,
-  dailyOutreachCap: int
-): bool =
-  not(outreachSendable(contactSafetyEligible(targetStopped, targetBanned, true, lockdown), sentToday, dailyOutreachCap))
-
-pure val turnsTodayValues = Set(-1, 0, 1, 2)
-pure val dailyTurnCapValues = Set(0, 2)
-pure val sentTodayValues = Set(-1, 0, 1, 2)
-pure val dailyOutreachCapValues = Set(0, 2)
-```
-
-### Model calls stay within daily token and cost caps
-
-Both caps are positive. Cost is in microdollars.
-
-```quint
-pure def llmBudgetWithinCaps(
-  tokensUsedToday: int,
-  estimatedTokens: int,
-  dailyTokenCap: int,
-  costMicrosToday: int,
-  estimatedCostMicros: int,
-  dailyCostCapMicros: int
-): bool =
-  tokensUsedToday >= 0
-    and estimatedTokens >= 0
-    and dailyTokenCap > 0
-    and tokensUsedToday + estimatedTokens <= dailyTokenCap
-    and costMicrosToday >= 0
-    and estimatedCostMicros >= 0
-    and dailyCostCapMicros > 0
-    and costMicrosToday + estimatedCostMicros <= dailyCostCapMicros
-
-pure def lawTokenCapBlocksLlm(
-  tokensUsedToday: int,
-  estimatedTokens: int,
-  dailyTokenCap: int,
-  costMicrosToday: int,
-  estimatedCostMicros: int,
-  dailyCostCapMicros: int
-): bool =
-  (tokensUsedToday + estimatedTokens > dailyTokenCap) implies not(llmBudgetWithinCaps(
-    tokensUsedToday, estimatedTokens, dailyTokenCap, costMicrosToday, estimatedCostMicros, dailyCostCapMicros
-  ))
-
-pure def lawCostCapBlocksLlm(
-  tokensUsedToday: int,
-  estimatedTokens: int,
-  dailyTokenCap: int,
-  costMicrosToday: int,
-  estimatedCostMicros: int,
-  dailyCostCapMicros: int
-): bool =
-  (costMicrosToday + estimatedCostMicros > dailyCostCapMicros) implies not(llmBudgetWithinCaps(
-    tokensUsedToday, estimatedTokens, dailyTokenCap, costMicrosToday, estimatedCostMicros, dailyCostCapMicros
-  ))
-
-pure val tokensUsedTodayValues = Set(-1, 0, 800, 1000)
-pure val estimatedTokensValues = Set(-1, 0, 200, 300)
-pure val dailyTokenCapValues = Set(0, 1000)
-pure val costMicrosTodayValues = Set(-1, 0, 400, 500)
-pure val estimatedCostMicrosValues = Set(-1, 0, 100, 200)
-pure val dailyCostCapMicrosValues = Set(0, 500)
-```
-
-## Story: Work the operator agenda
-
-> As an operator, I want one queue that puts safety, receipts and the next
-> campaign step first.
-
 ### Put safety and receipts first in a read-only operator queue
 
 During a freeze the queue shows only safety and receipt checks. Order:
@@ -1790,34 +2530,12 @@ safety, receipts, overdue, due, blocked, agent work, other work, setup, then
 later work. Undated work ranks by group; dated later work always ranks
 last. A contact shows its restriction first, then a hold, missing
 permission or a dated follow-up. A linked outgoing message stays held until
-its own evidence is current.
-
-An answer covers only the human messages recorded before it was drafted. A
-later message makes an unreserved answer stale, so the message stays
-visible until a newer answer is confirmed. Keep one private reminder per
-parent action for its latest unanswered, matched human reply. When two
-messages to the same contact each receive a question, answering one
-question leaves the other reminder open.
-
-When a domain exclusion applies, a reviewed CSV contact without an employer
-domain stays restricted, since it cannot be checked. When that is its only restriction and
-no action is pending, show one blocked private employer review while
-operating. The reminder grants no fit, permission or delivery.
+its own evidence is current. When a domain exclusion applies, a reviewed CSV
+contact without an employer domain stays restricted; when that is its only
+restriction and no action is pending, the queue shows one blocked private
+employer review.
 
 ```quint
-pure def conversationAnswered(incomingSeq: int, confirmedDraftSeq: int): bool =
-  answerCurrent(confirmedDraftSeq, incomingSeq)
-
-pure def answerCurrent(draftSeq: int, lastIncoming: int): bool =
-  lastIncoming > 0 and draftSeq > lastIncoming
-
-pure def lawPendingAnswerStaysVisible(incomingSeq: int): bool =
-  not(conversationAnswered(incomingSeq, 0))
-
-pure def lawLateQuestionNeedsFreshAnswer(draftSeq: int, incomingSeq: int): bool =
-  incomingSeq >= draftSeq implies
-    (not(answerCurrent(draftSeq, incomingSeq)) and not(conversationAnswered(incomingSeq, draftSeq)))
-
 pure def agendaVisible(operating: bool, category: str): bool =
   operating or category == "safety" or category == "receipts"
 
@@ -1850,22 +2568,37 @@ pure def lawNoRestrictedFollowUp(authorized: bool, busy: bool, dated: bool): boo
   agendaContact(true, authorized, busy, dated) == "restricted"
 ```
 
-Multiple private drafts may address one unanswered message. At most one
-may be approved or proceed to delivery. Compare the first ledger entry
-of each answer against the latest matched human response on the same
-parent. Recheck on drafting, approval and reservation. An approval,
-reservation, uncertain attempt or confirmation holds competing answers.
-A cancelled answer releases that claim only after an audited cancellation
-with evidence. Newer matched responses may be answered separately. Keep
-the reminder open until confirmed and apply all other restrictions.
+### An answer covers only the human messages recorded before it
 
-Withdrawing a previously credited human reply invalidates any earlier
-answer on that parent. An older surviving question cannot authorize the
-withdrawn answer. Check the ledger order again before release and on a
-reserved handoff. A withdrawal alone never authorizes a new reply. Keep
-existing delivery claims until independently reconciled.
+A later human message makes an unreserved answer stale, so the message stays
+visible until a newer answer is confirmed. Keep one private reminder per
+parent action for its latest unanswered, matched human reply; answering one
+of two questions to the same contact leaves the other reminder open.
+
+Several private drafts may address one unanswered message, but at most one
+may be approved or proceed to delivery. Recheck the latest matched human
+response on the same parent on drafting, approval, reservation, release and a
+reserved handoff. An approval, reservation, uncertain attempt or confirmation
+holds competing answers; a cancelled answer releases its claim only after an
+audited cancellation with evidence. Withdrawing a credited human reply
+invalidates earlier answers on that parent, an older surviving question
+cannot revive them, a withdrawal alone never authorizes a new reply, and
+existing delivery claims stay until independently reconciled.
 
 ```quint
+pure def answerCurrent(draftSeq: int, lastIncoming: int): bool =
+  lastIncoming > 0 and draftSeq > lastIncoming
+
+pure def conversationAnswered(incomingSeq: int, confirmedDraftSeq: int): bool =
+  answerCurrent(confirmedDraftSeq, incomingSeq)
+
+pure def lawPendingAnswerStaysVisible(incomingSeq: int): bool =
+  not(conversationAnswered(incomingSeq, 0))
+
+pure def lawLateQuestionNeedsFreshAnswer(draftSeq: int, incomingSeq: int): bool =
+  incomingSeq >= draftSeq implies
+    (not(answerCurrent(draftSeq, incomingSeq)) and not(conversationAnswered(incomingSeq, draftSeq)))
+
 pure def answerReviewBoundary(incomingSeq: int, withdrawalSeq: int): int =
   if (incomingSeq > 0 and withdrawalSeq > incomingSeq) withdrawalSeq else incomingSeq
 
@@ -1899,17 +2632,15 @@ pure def lawCancelledAnswerReleases(draftSeq: int, incomingSeq: int): bool =
   not(answerClaims(Cancelled, draftSeq, incomingSeq, true))
 ```
 
+### Check a sole unanswered direct message after fourteen days
+
 A sole confirmed, reviewed direct message sent with consent or a documented
-introduction can surface one private thread check after fourteen full days
-from confirmation. Show it only when there is no saved follow-up date, no
-other active or confirmed direct attempt across the recipient's linked
-workspace routes, no recorded response of any kind, no unresolved mail
-review and no attributed outcome. Recheck current permission, fit, account,
-brief, campaign, opportunity and safety before surfacing the check. Hold
-changed or unavailable context. Respect freezes and erasure. A repeated
-read has the same reference. Point only to the original action in private.
-A missing response never establishes silence, permission, a reply thread
-or a reason to send, and the check creates, releases and schedules no work.
+introduction surfaces one private thread check fourteen full days after
+confirmation. It needs no saved follow-up date, no other active or confirmed
+direct attempt on the recipient's linked routes, no recorded response, no
+unresolved mail review and no attributed outcome, and a recheck of current
+permission, fit, account, brief, campaign, opportunity and safety. A missing
+response never establishes silence, permission or a reason to send.
 
 ```quint
 pure def unansweredReviewAt(verified: int): int = verified + 2 * weekMs
@@ -2009,68 +2740,16 @@ pure def lawStoppedCycleCannotProceed(currentRevision: bool, held: bool, clean: 
   not(cycleCanContinue(false, currentRevision, held, clean))
 ```
 
-### Plan independent metric and comment checks for published posts
+## Story: Qualify contacts
 
-Show the current product's published provider posts by campaign. Offer one
-private page of at most ten posts at a time. Keep the exact action identifiers
-and fingerprints. Omit erased actions, recipients, post text, provider identifiers
-and raw receipts. Reject a cursor when its ordered selection changes.
+> As a founder, freelancer, job seeker or brand owner, I want every buyer,
+> client, employer, partner, journalist or investor I import, enrich or hear
+> from scored on reviewed fit and kept in research until a person documents
+> permission to contact them, spending credits only on a single reviewed,
+> relevant work profile.
 
-Only an active product with the same healthy owner and a complete provider
-receipt may propose a check. Keep archived, changed, partial or attested
-receipts on hold. Show the last recorded sample age, leaving unseen counts
-unknown. Only propose a metric read if the clock can advance the prior
-sample. A same-time sample still permits an eligible comment check.
-A running cycle holds the next provider plan. Use a separate, unused
-cycle ID for each metrics or comment proposal. A partial comment page cannot
-consume a metrics cycle. Never offer live LinkedIn member analytics.
-
-Native comment plans cover eligible Instagram and YouTube publications only.
-For the other supported channels show the existing exact owner export selection.
-Neither a private nor a made-for-kids upload can enter a native comment plan.
-A proposal reads, approves, publishes and replies to nothing. Preview and
-review each cycle normally before it can run.
-
-```quint
-pure def monitorRoute(eligible: bool, free: bool, native: bool, restricted: bool, manual: bool): str =
-  if (not(eligible)) "hold"
-  else if (native) (if (free and not(restricted)) "native" else "hold")
-  else if (manual) "export"
-  else "hold"
-
-pure def monitorMetrics(eligible: bool, free: bool, simulated: bool, member: bool, advances: bool): bool =
-  eligible and free and advances and (simulated or not(member))
-
-pure def monitorBatch(count: int, distinct: int, unused: bool): bool =
-  count > 0 and count <= 10 and count == distinct and unused
-
-pure def lawMonitorHold(free: bool, native: bool, restricted: bool, manual: bool, sim: bool, member: bool): bool =
-  monitorRoute(false, free, native, restricted, manual) == "hold" and
-    not(monitorMetrics(false, free, sim, member, true))
-
-pure def lawMonitorNative(eligible: bool, free: bool, native: bool, restricted: bool, manual: bool): bool =
-  (monitorRoute(eligible, free, native, restricted, manual) == "native") implies
-    (eligible and free and native and not(restricted))
-
-pure def lawMonitorExport(eligible: bool, free: bool, native: bool, restricted: bool, manual: bool): bool =
-  (monitorRoute(eligible, free, native, restricted, manual) == "export") implies
-    (eligible and not(native) and manual)
-
-pure def lawMonitorPrivate(eligible: bool, free: bool): bool =
-  not(monitorMetrics(eligible, free, false, true, true))
-
-pure def lawMonitorFresh(eligible: bool, free: bool, sim: bool, member: bool): bool =
-  not(monitorMetrics(eligible, free, sim, member, false))
-
-pure def lawMonitorBound(count: int, distinct: int, unused: bool): bool =
-  monitorBatch(count, distinct, unused) implies (count >= 1 and count <= 10 and count == distinct and unused)
-```
-
-## Story: Qualify companies and introductions
-
-> As a founder, I want every buyer, partner, journalist or investor I import
-> or hear from scored on reviewed fit and kept in research until a person
-> documents permission to contact them.
+Imports, selections and reviews grant no permission, draft nothing and contact
+no one; only a match spends credit.
 
 ### Unknown fit earns no credit and evidence comes before outreach
 
@@ -2184,14 +2863,11 @@ The agenda points to private correction before fit or permission review.
 pure def correctAudience(unmapped: bool, selected: bool, eligible: bool, unused: bool, compatible: bool): bool =
   unmapped and selected and eligible and unused and compatible
 
-pure def correctedRequires(repaired: bool, met: bool): bool =
-  not(repaired) or met
-
 pure def correctedScope(repaired: bool, scoped: bool): bool =
-  correctedRequires(repaired, scoped)
+  repaired implies scoped
 
 pure def correctedFit(repaired: bool, reviewed: bool): bool =
-  correctedRequires(repaired, reviewed)
+  repaired implies reviewed
 
 pure def lawNoAudienceCorrectionAfterUse(unmapped: bool, selected: bool, eligible: bool, compatible: bool): bool =
   not(correctAudience(unmapped, selected, eligible, false, compatible))
@@ -2409,598 +3085,427 @@ pure val qualityScoreValues = Set(-1, 40, 69, 70, 95, 101)
 pure val priorInviteCountValues = Set(-1, 0, 1, 2)
 ```
 
-## Story: Review an action before release
+### A match needs an approved selection and credit room
 
-> As a product owner, I want approval bound to one account, recipient,
-> message, cost and product, even when several workers are active.
-
-### Claim a reviewed action once and reconcile uncertainty
-
-An exact draft is approved, then reserved once when policy allows. A
-reserved action whose receipt is lost becomes uncertain. Evidence confirms
-a reserved or uncertain action. A draft or approved action can be
-cancelled; a reserved or uncertain one only with verified non-delivery.
-Each action is attempted at most once. Only an approved, reserved action can
-contact anyone; reminders, previews, reviews and exports grant nothing else.
+Matching a profile spends one credit. It needs a selected search result and
+an approved decision. Lockdown, suppression and known minors block every
+call, and paid credits also need billing armed and room in the daily and
+monthly credit caps.
 
 ```quint
-type Phase = Draft | Approved | Reserved | Uncertain | Confirmed | Cancelled
-type Dispatch = { phase: Phase, attempts: int }
-pure val initial: Dispatch = { phase: Draft, attempts: 0 }
-
-pure def canApprove(d: Dispatch, exact: bool): bool = d.phase == Draft and exact
-pure def approve(d: Dispatch, exact: bool): Dispatch = { ...d, phase: Approved }
-
-pure def canReserve(d: Dispatch, allowed: bool): bool = d.phase == Approved and allowed
-pure def reserve(d: Dispatch, allowed: bool): Dispatch = { phase: Reserved, attempts: d.attempts + 1 }
-
-pure def canLoseReceipt(d: Dispatch): bool = d.phase == Reserved
-pure def loseReceipt(d: Dispatch): Dispatch = { ...d, phase: Uncertain }
-
-pure def canConfirm(d: Dispatch, evidence: bool): bool =
-  evidence and (d.phase == Reserved or d.phase == Uncertain)
-pure def confirm(d: Dispatch, evidence: bool): Dispatch = { ...d, phase: Confirmed }
-
-pure def canCancel(d: Dispatch, verified: bool): bool =
-  d.phase == Draft or d.phase == Approved or (verified and (d.phase == Reserved or d.phase == Uncertain))
-pure def cancel(d: Dispatch, verified: bool): Dispatch = { ...d, phase: Cancelled }
-
-pure def alwaysOneAttempt(d: Dispatch): bool =
-  if (d.phase == Draft or d.phase == Approved) d.attempts == 0
-  else if (d.phase == Cancelled) d.attempts == 0 or d.attempts == 1
-  else d.attempts == 1
-
-pure def stepNoRetry(before: Dispatch, after: Dispatch): bool =
-  before.attempts <= after.attempts and after.attempts <= 1
-
-pure def sometimesRecovered(d: Dispatch): bool = d.phase == Confirmed
-pure def sometimesAmbiguous(d: Dispatch): bool = d.phase == Uncertain
-pure val eval_witness_sometimesRecovered = (("approve", true), ("reserve", true), "loseReceipt", ("confirm", true))
-```
-
-### Label each action's evidence
-
-First match wins: Withheld once erased, Cancelled, Check provider history
-while reserved or uncertain, Awaiting release until confirmed, Human
-attestation. Otherwise the source labels it: a Sent copy, a provider
-receipt, operator evidence or unrecorded; in simulation a simulated copy, an
-emulated receipt or a browser rehearsal. Only a social network service gives
-a receipt, trusted only when confirmed, unerased and not promoted by
-metrics. Craigslist and Hacker News are never service channels.
-
-```quint
-pure def socialReceiptTrusted(phase: Phase, receipt: bool, erased: bool, promoted: bool): bool =
-  phase == Confirmed and receipt and not(erased) and not(promoted)
-
-pure def lawNoHistoricalMetricsProof(phase: Phase, receipt: bool, erased: bool): bool =
-  not(socialReceiptTrusted(phase, receipt, erased, true))
-
-pure def lawProviderReceiptMustSurvive(phase: Phase, receipt: bool, erased: bool, promoted: bool): bool =
-  socialReceiptTrusted(phase, receipt, erased, promoted) implies (phase == Confirmed and receipt and not(erased))
-
-pure def serviceChannel(network: str): bool =
-  network == "x" or network == "instagram" or network == "facebook" or
-  network == "bluesky" or network == "mastodon" or network == "youtube" or
-  network == "tiktok" or network == "threads" or network == "linkedin" or
-  network == "pinterest"
-
-pure def confirmationOrigin(sentCopy: bool, service: bool, localBrowser: bool): str =
-  if (sentCopy) "sent"
-  else if (service) "provider"
-  else if (localBrowser) "emulator"
-  else "operator"
-
-pure def evidenceLabel(simulated: bool, phase: Phase, erased: bool, attestation: bool, signal: str): str =
-  if (erased) "Withheld"
-  else if (phase == Cancelled) "Cancelled"
-  else if (phase == Reserved or phase == Uncertain) "Check provider history"
-  else if (phase != Confirmed) "Awaiting release"
-  else if (attestation) "Human attestation"
-  else if (signal == "sent") (if (simulated) "Simulated Sent copy" else "Gmail Sent copy")
-  else if (signal == "provider") (if (simulated) "Emulated receipt" else "Provider receipt")
-  else if (signal == "emulator" and simulated) "Browser rehearsal"
-  else if (signal == "operator") "Operator evidence"
-  else "Source unrecorded"
-
-pure def lawNoAutomaticReadOnlyPost(network: str): bool =
-  (network == "craigslist" or network == "hackernews") implies not(serviceChannel(network))
-
-pure def lawExplicitReceiptSource(sentCopy: bool, service: bool, localBrowser: bool): bool =
-  (confirmationOrigin(sentCopy, service, localBrowser) == "provider") implies service
-
-pure def lawSimulationStaysDistinct(phase: Phase, attestation: bool, signal: str): bool =
-  evidenceLabel(true, phase, false, attestation, signal) != "Provider receipt" and
-  evidenceLabel(true, phase, false, attestation, signal) != "Gmail Sent copy"
-
-pure def lawReceiptNeedsConfirmation(phase: Phase, simulated: bool, signal: str): bool =
-  (evidenceLabel(simulated, phase, false, false, signal) == "Provider receipt") implies
-    (phase == Confirmed and not(simulated) and signal == "provider")
-
-pure def lawRetainHumanMediaCredit(simulated: bool, signal: str): bool =
-  evidenceLabel(simulated, Confirmed, false, true, signal) == "Human attestation"
-```
-
-### Inspect local provider settings before account setup
-
-An operator can use `connections` without a workspace to check the names of
-missing local settings for Apollo, email and each publishing service. Check
-all supported providers or one named provider. Take no product, file or
-input object. Refuse a database, live mode or output path. Read only the fixed names
-for the requested services. A nonblank value only records presence. For
-an explicit access or publication switch, report a different setting as a
-hold. List extra requirements such as video publication separately so they
-do not hold a text post.
-
-Never return values, token fragments, lengths, fingerprints or account
-identifiers. Make no request, open no ledger and grant no access or
-release. A complete set still leaves identity, token, scopes, ownership,
-permission and provider approval unverified. Show the human check required
-for each route.
-
-```quint
-pure def connectionSelection(provider: str, selected: bool, extra: bool, database: bool, liveMode: bool, fileOutput: bool): bool =
-  not(extra) and offlineOnly(database, liveMode, fileOutput) and
-  (if (selected) provider == "email" or provider == "apollo" or serviceChannel(provider) else provider == "")
-
-pure def connectionSetting(present: bool, expected: bool): str =
-  if (not(present)) "missing" else if (not(expected)) "check-setting" else "present"
-
-pure def connectionAssessment(missing: bool, different: bool): str =
-  if (missing) "missing" else if (different) "held" else "unverified"
-
-pure def lawLocalSettingsNeverOpenWorkspace(provider: str, selected: bool, extra: bool, database: bool, liveMode: bool, fileOutput: bool): bool =
-  connectionSelection(provider, selected, extra, database, liveMode, fileOutput) implies
-    (not(extra or database or liveMode or fileOutput) and
-      (not(selected) or provider == "email" or provider == "apollo" or serviceChannel(provider)))
-
-pure def lawLocalSettingsNeverVerifyAccess(missing: bool, different: bool): bool =
-  (connectionAssessment(missing, different) == "unverified") == not(missing or different) and
-  connectionAssessment(missing, different) != "verified"
-
-pure def lawLocalSettingsReportPresenceOnly(present: bool, expected: bool): bool =
-  (connectionSetting(present, expected) == "present") == (present and expected)
-```
-
-### Review a reserved packet in a private browser
-
-A private browser review opens only for the exact, supervised reservation
-of a healthy account, with its one attempt. A live manual reservation is
-distinct from an uncertain delivery. Copying and opening the publisher wait
-until the operator finds no earlier submission and checks identity and
-rights; the publisher opens once per view, and neither records a delivery.
-
-Each show, reopen, copy or handoff of a reserved reply rechecks the latest
-matched human message and competing claims; later human evidence makes an
-older answer unavailable. Clear the private view on the next protected
-interaction. A review failure never settles, retries or releases the
-reservation; verify provider history and reconcile the original action
-separately.
-
-```quint
-pure def reservedOnce(d: Dispatch): bool =
-  d.phase == Reserved and d.attempts == 1
-
-pure def handoffAvailable(d: Dispatch, exact: bool, supervised: bool, healthy: bool): bool =
-  reservedOnce(d) and exact and supervised and healthy
-
-pure def manualReservation(d: Dispatch, live: bool, manual: bool): bool =
-  live and manual and reservedOnce(d)
-
-pure def handoffProceed(inspection: str, identityChecked: bool, rightsChecked: bool, opened: bool): bool =
-  inspection == "absent" and identityChecked and rightsChecked and not(opened)
-
-pure def lawUncertainIsNotAManualReservation(d: Dispatch, live: bool, manual: bool): bool =
-  (d.phase == Uncertain) implies not(manualReservation(d, live, manual))
-
-pure def lawHandoffNeedsFreshInspection(inspection: str, opened: bool): bool =
-  handoffProceed(inspection, true, true, opened) implies (inspection == "absent" and not(opened))
-
-pure def lawHandoffNeedsBothChecks(identityChecked: bool, rightsChecked: bool): bool =
-  handoffProceed("absent", identityChecked, rightsChecked, false) implies (identityChecked and rightsChecked)
-```
-
-### Dispatch only within the product and contact limits
-
-A campaign uses only an active account of its own, unpaused product. Each
-touch must pass every contact limit: never a stopped, banned or minor contact,
-never on a suspended channel, and within the cooldowns, daily cap and
-report-risk limit. A cold touch is sent only from 9:00 to 18:00 in the
-recipient's time and carries no unsolicited link.
-
-```quint
-pure def sameAccount(product: str, owner: str, active: bool, paused: bool): bool =
-  product != "" and product == owner and active and not(paused)
-
-pure def lawNoCrossProductDispatch(product: str, owner: str, active: bool, paused: bool): bool =
-  sameAccount(product, owner, active, paused) implies product == owner
-
-pure def touchAllowed(stopped: bool, banned: bool, minor: bool, paused: bool, cold: bool, localHour: int,
-  daysSince: int, touches: int, unanswered: int, today: int, count: int, cap: int, risk: int, link: bool, suspended: bool): bool =
-  platformTouchDispatchable(count, cap, risk, link, cold,
-    contactSafetyEligible(stopped, banned, minor, paused),
-    contactCooldownAllowed(cold, localHour < 9 or localHour >= 18, daysSince, touches, unanswered, today), suspended)
-
-pure def lawNoStoppedTouch(cold: bool, localHour: int, daysSince: int, touches: int, unanswered: int, today: int, count: int, cap: int, risk: int): bool =
-  not(touchAllowed(true, false, false, false, cold, localHour, daysSince, touches, unanswered, today, count, cap, risk, false, false))
-```
-
-### Permission covers one route and a stated purpose
-
-Live outreach needs a permission review for this person, and brief
-exclusions always apply. Permission covers its own route and purpose while
-active. SMS and WhatsApp also need consent, even after an introduction.
-
-```quint
-pure def eligiblePermission(simulated: bool, reviewed: bool, excluded: bool): bool =
-  not(excluded) and (simulated or reviewed)
-
-pure def lawCheckLivePermission(excluded: bool): bool =
-  not(eligiblePermission(false, false, excluded))
-
-pure def permittedRoute(sameRoute: bool, samePurpose: bool, active: bool, mobile: bool, consent: bool): bool =
-  sameRoute and samePurpose and active and (not(mobile) or consent)
-
-pure def lawNoMobileThroughIntroduction(sameRoute: bool, samePurpose: bool, active: bool): bool =
-  not(permittedRoute(sameRoute, samePurpose, active, true, false))
-```
-
-### A mail draft cannot serve as proof of dispatch
-
-A saved draft is confirmed only by sent evidence that differs from the
-draft and local message identifiers.
-
-```quint
-pure def distinctSentProof(confirmed: bool, evidence: str, draftId: str, draftMessage: str, localMessage: str): bool =
-  not(confirmed) or (evidence != "" and evidence != draftId and evidence != draftMessage and evidence != localMessage)
-
-pure def lawDraftIsNeverProof(draftId: str, draftMessage: str, localMessage: str): bool =
-  not(distinctSentProof(true, draftId, draftId, draftMessage, localMessage))
-```
-
-### Release one expected email with verified consent
-
-A direct send needs approval of the exact packet, the operator's
-confirmation that it is expected, active opt-in, a permission review, an
-allowlisted recipient and the current revision. It is confirmed only by a
-unique Gmail Sent copy of the same packet, found through the provider's
-acknowledgement or the original Message-ID.
-
-The email is new, unscheduled plain text from the enrolled address, with a
-clear sender, postal address and STOP instructions, and never sent by
-schedule, agent or batch. The submission is never retried: a lost or
-ambiguous outcome stays charged and uncertain, and recovery only reads
-Gmail. A Sent copy does not prove delivery.
-
-```quint
-pure def directMail(approved: bool, exact: bool, expected: bool, consent: bool,
-  reviewed: bool, listed: bool, currentRevision: bool): bool =
-  approved and exact and expected and consent and reviewed and listed and currentRevision
-
-pure def lawDirectMailNeedsConsent(approved: bool, exact: bool, expected: bool,
-  reviewed: bool, listed: bool, currentRevision: bool): bool =
-  not(directMail(approved, exact, expected, false, reviewed, listed, currentRevision))
-
-pure def sentMail(acknowledged: bool, originalId: bool, sent: bool, unique: bool, samePacket: bool): bool =
-  (acknowledged or originalId) and sent and unique and samePacket
-
-pure def lawSentMailNeedsEvidence(acknowledged: bool, originalId: bool, sent: bool, unique: bool, samePacket: bool): bool =
-  sentMail(acknowledged, originalId, sent, unique, samePacket) implies
-    ((acknowledged or originalId) and sent and unique and samePacket)
-```
-
-### Honor one-click unsubscribe on a reviewed email
-
-An operator can register a product, one email sender and one campaign with
-`mail-list` using a private file or stdin in an existing workspace without
-an output file. The product supplies the HTTPS origin. Registration records
-the operator's dated evidence that the first-party endpoint is ready and
-the outbound signer covers both list headers; provider confirmation still
-needs an independent check. Keep the random signing
-material private to that registration. Repeating the same registration
-changes nothing. When the operator registers new evidence, preserve the
-opt-out path for previously submitted mail.
-
-A registered campaign requires an active email opt-in for the exact
-campaign, a permission review, a sender that allows links and the current
-origin and sender. Bind one recipient-specific opaque URL to the product, account,
-campaign, recipient route, message and workspace mode. Put the exact URL in
-the reviewed text and both list headers in the reviewed Gmail submission.
-The headers are `List-Unsubscribe: <URL>` and
-`List-Unsubscribe-Post: List-Unsubscribe=One-Click`. Verify both on the sole
-Sent anchor, including subsequent inbox reads. Never emit them on a draft
-file, generic handoff, reply or unregistered send. Use the existing exact
-one-message release and recovery checks. A changed registration invalidates
-outstanding approvals. Keep the URL and signing material out of reports
-and mask quoted links in replies.
-
-The first-party collector accepts the exact path without query or fragment.
-GET shows a confirmation page before opt-out and the receipt afterward,
-without changing state. With a trusted proxy the form can send its
-first-party origin as referrer but never the token. Only an exact one-click
-form POST for a submitted message can suppress its recipient. Support a
-single field in a URL-encoded or multipart form. Reject a cross-site browser
-submission, extra fields and oversized bodies. Do not redirect, measure the
-request or require a tracking grant, cookies or a login. Keep serving
-opt-outs through a pause, loss of analytics consent or sender changes.
-Suppress aliases across products and purge cached matches in one transaction.
-Count one opt-out against the originating message only. Replays succeed
-without writing. Do not manufacture a reply or infer delivery. Erasure
-removes the token binding and keeps the recipient block.
-
-```quint
-pure def listMailAllowed(scoped: bool, reviewed: bool, linksAllowed: bool,
-    sameSender: bool, sameSite: bool, emailMessage: bool): bool =
-  scoped and reviewed and linksAllowed and sameSender and sameSite and emailMessage
-
-pure def listRelease(registered: bool, linked: bool, exact: bool, gmail: bool): bool =
-  (registered or linked) implies (registered and linked and exact and gmail)
-
-pure def unsubscribeAllowed(posted: bool, bound: bool, submitted: bool, recorded: bool): bool =
-  posted and bound and submitted and not(recorded)
-
-pure def lawListMailNeedsConsent(scoped: bool, reviewed: bool, linksAllowed: bool, sameSender: bool, sameSite: bool, emailMessage: bool): bool =
-  listMailAllowed(scoped, reviewed, linksAllowed, sameSender, sameSite, emailMessage)
-    implies (scoped and reviewed and linksAllowed and sameSender and sameSite and emailMessage)
-
-pure def lawListCannotDropHeaders(registered: bool, linked: bool, exact: bool, gmail: bool): bool =
-  ((registered or linked) and listRelease(registered, linked, exact, gmail))
-    implies (registered and linked and exact and gmail)
-
-pure def lawUnsubscribeRequiresPost(posted: bool, bound: bool, submitted: bool, recorded: bool): bool =
-  unsubscribeAllowed(posted, bound, submitted, recorded)
-    implies (posted and bound and submitted and not(recorded))
-
-pure def lawUnsubscribeGetAndReplayAreReadOnly(bound: bool, submitted: bool): bool =
-  not(unsubscribeAllowed(false, bound, submitted, false)) and
-    not(unsubscribeAllowed(true, bound, submitted, true))
-
-pure def lawSubmittedOptOutTakesEffect(recorded: bool): bool =
-  unsubscribeAllowed(true, true, true, recorded) == not(recorded)
-```
-
-### Check the current placement before suggesting release
-
-A pending placement expires once its deadline passes and is held when it no
-longer matches the approved packet. Only a current placement may be
-suggested for release.
-
-```quint
-pure def placementReadiness(timed: bool, deadline: int, nowAt: int, exact: bool): str =
-  if (timed and nowAt >= deadline) "placement-expired"
-  else if (not(exact)) "placement-held"
-  else "current"
-
-pure def lawExpiredPlacementHeld(deadline: int, nowAt: int, exact: bool): bool =
-  nowAt >= deadline implies placementReadiness(true, deadline, nowAt, exact) == "placement-expired"
-
-pure def lawChangedPlacementHeld(timed: bool, deadline: int, nowAt: int): bool =
-  placementReadiness(timed, deadline, nowAt, false) != "current"
-```
-
-### Minors, opt-outs and bans are never contacted, and cold touches cool down
-
-Lockdown blocks all contact. A cold touch is refused in quiet hours and needs
-14 days since the last one, fewer than 2 in 30 days and fewer than 2
-unanswered. Follow-ups stop at 3 a day.
-
-```quint
-pure val coldCooldownDays: int = 14
-pure val maxColdTouches30d: int = 2
-pure val maxUnansweredCold: int = 2
-pure val maxFollowUpsPerDay: int = 3
-
-pure def contactSafetyEligible(
-  isStopped: bool,
-  isBanned: bool,
-  isKnownMinor: bool,
-  lockdown: bool
+pure def matchCreditsWithinCaps(
+  creditsUsedToday: int,
+  requestedCredits: int,
+  dailyCreditCap: int,
+  creditsUsedMonth: int,
+  monthlyCreditCap: int,
+  billingArmed: bool
 ): bool =
-  not(isStopped)
-    and not(isBanned)
-    and not(isKnownMinor)
-    and not(lockdown)
-
-pure def lawKnownMinorNeverContacted(
-  isStopped: bool,
-  isBanned: bool,
-  lockdown: bool
-): bool =
-  not(contactSafetyEligible(isStopped, isBanned, true, lockdown))
-
-pure def lawStoppedNeverContacted(
-  isBanned: bool,
-  isKnownMinor: bool,
-  lockdown: bool
-): bool =
-  not(contactSafetyEligible(true, isBanned, isKnownMinor, lockdown))
-
-pure def contactCooldownAllowed(
-  isCold: bool,
-  isQuietHours: bool,
-  daysSinceCold: int,
-  coldTouches30d: int,
-  unansweredCold: int,
-  followUpsToday: int
-): bool =
-  if (isCold) (
-    not(isQuietHours)
-      and daysSinceCold >= coldCooldownDays
-      and coldTouches30d >= 0
-      and coldTouches30d < maxColdTouches30d
-      and unansweredCold >= 0
-      and unansweredCold < maxUnansweredCold
-  ) else (
-    followUpsToday >= 0 and followUpsToday < maxFollowUpsPerDay
+  requestedCredits == 0 or (
+    billingArmed
+      and roomFor(creditsUsedToday, requestedCredits, dailyCreditCap)
+      and roomFor(creditsUsedMonth, requestedCredits, monthlyCreditCap)
   )
 
-pure def lawColdCooldownBlocksEarlyTouch(
-  isQuietHours: bool,
-  daysSinceCold: int,
-  coldTouches30d: int,
-  unansweredCold: int,
-  followUpsToday: int
+pure def matchCreditsAuthorized(
+  creditsUsedToday: int,
+  requestedCredits: int,
+  dailyCreditCap: int,
+  creditsUsedMonth: int,
+  monthlyCreditCap: int,
+  billingArmed: bool,
+  lockdown: bool,
+  isSuppressed: bool,
+  isKnownMinor: bool
 ): bool =
-  (daysSinceCold < coldCooldownDays) implies not(contactCooldownAllowed(
-    true, isQuietHours, daysSinceCold, coldTouches30d, unansweredCold, followUpsToday
-  ))
+  requestedCredits >= 0
+    and creditsUsedToday >= 0
+    and creditsUsedMonth >= 0
+    and dailyCreditCap >= 0
+    and monthlyCreditCap >= 0
+    and not(lockdown)
+    and not(isSuppressed)
+    and not(isKnownMinor)
+    and matchCreditsWithinCaps(creditsUsedToday, requestedCredits, dailyCreditCap, creditsUsedMonth, monthlyCreditCap, billingArmed)
 
-pure def lawUnansweredStreakStopsCold(
-  isQuietHours: bool,
-  daysSinceCold: int,
-  coldTouches30d: int,
-  unansweredCold: int,
-  followUpsToday: int
+pure def lawMatchCreditsRespectCapsAndSafety(
+  creditsUsedToday: int,
+  requestedCredits: int,
+  dailyCreditCap: int,
+  creditsUsedMonth: int,
+  monthlyCreditCap: int,
+  billingArmed: bool,
+  lockdown: bool,
+  isSuppressed: bool,
+  isKnownMinor: bool
 ): bool =
-  (unansweredCold >= maxUnansweredCold) implies not(contactCooldownAllowed(
-    true, isQuietHours, daysSinceCold, coldTouches30d, unansweredCold, followUpsToday
-  ))
+  matchCreditsAuthorized(
+    creditsUsedToday, requestedCredits, dailyCreditCap,
+    creditsUsedMonth, monthlyCreditCap, billingArmed,
+    lockdown, isSuppressed, isKnownMinor
+  ) implies (
+    not(lockdown)
+      and not(isSuppressed)
+      and not(isKnownMinor)
+      and matchCreditsWithinCaps(creditsUsedToday, requestedCredits, dailyCreditCap, creditsUsedMonth, monthlyCreditCap, billingArmed)
+  )
 
-pure def lawBannedOrLockdownNeverContacted(isStopped: bool, isKnownMinor: bool): bool =
-  not(contactSafetyEligible(isStopped, true, isKnownMinor, false))
-    and not(contactSafetyEligible(isStopped, false, isKnownMinor, true))
+pure val creditsUsedTodayValues = Set(-1, 0, 49, 50)
+pure val requestedCreditsValues = Set(-1, 0, 1, 5)
+pure val dailyCreditCapValues = Set(0, 50)
+pure val creditsUsedMonthValues = Set(-1, 0, 999, 1000)
+pure val monthlyCreditCapValues = Set(0, 1000)
 
-pure def lawQuietHoursBlocksCold(
-  daysSinceCold: int,
-  coldTouches30d: int,
-  unansweredCold: int,
-  followUpsToday: int
-): bool =
-  not(contactCooldownAllowed(true, true, daysSinceCold, coldTouches30d, unansweredCold, followUpsToday))
+pure def matchAllowed(selected: bool, approved: bool, dayUsed: int, dayCap: int, monthUsed: int, monthCap: int,
+  armed: bool, paused: bool, blocked: bool, minor: bool): bool =
+  selected and approved and matchCreditsAuthorized(dayUsed, 1, dayCap, monthUsed, monthCap, armed, paused, blocked, minor)
 
-pure def lawFollowUpCapStopsFollowUps(
-  isQuietHours: bool,
-  daysSinceCold: int,
-  coldTouches30d: int,
-  unansweredCold: int,
-  followUpsToday: int
-): bool =
-  (followUpsToday >= maxFollowUpsPerDay) implies not(contactCooldownAllowed(
-    false, isQuietHours, daysSinceCold, coldTouches30d, unansweredCold, followUpsToday
-  ))
-
-pure val daysSinceColdValues = Set(-1, 0, 7, 13, 14, 30)
-pure val coldTouches30dValues = Set(-1, 0, 1, 2)
-pure val unansweredColdValues = Set(-1, 0, 1, 2)
-pure val followUpsTodayValues = Set(-1, 0, 2, 3)
+pure def lawNoUnapprovedMatch(dayUsed: int, dayCap: int, monthUsed: int, monthCap: int, armed: bool): bool =
+  not(matchAllowed(true, false, dayUsed, dayCap, monthUsed, monthCap, armed, false, false, false))
 ```
 
-### A platform touch refuses suspended channels, report risk above 24 and unsolicited links
+### A match must keep the selected employer
 
-It also needs a safe contact, an allowed cooldown and quota left today. Links
-are refused only on link-free platforms.
+A matched profile must be in scope, name the selected employer and match the
+expected domain when one is given. A changed employer invalidates the match.
 
 ```quint
-pure val maxPlatformReportRisk: int = 24
+pure def matchEmployer(selected: str, observed: str, expectedDomain: str, actualDomain: str, inScope: bool): bool =
+  inScope and selected != "" and selected == observed and (expectedDomain == "" or expectedDomain == actualDomain)
 
-pure def platformTouchDispatchable(
-  sentToday: int,
-  effectiveDailyCap: int,
-  reportRiskScore: int,
-  hasUnsolicitedUrl: bool,
-  requiresLinkFree: bool,
-  contactSafe: bool,
-  cooldownAllowed: bool,
-  channelSuspended: bool
-): bool =
-  outreachSendable(contactSafe, sentToday, effectiveDailyCap)
-    and not(channelSuspended)
-    and cooldownAllowed
-    and reportRiskScore >= 0
-    and reportRiskScore <= maxPlatformReportRisk
-    and (not(requiresLinkFree) or not(hasUnsolicitedUrl))
-
-pure def lawHighReportRiskOrSuspendedBlocked(
-  sentToday: int,
-  effectiveDailyCap: int,
-  reportRiskScore: int,
-  hasUnsolicitedUrl: bool,
-  requiresLinkFree: bool,
-  contactSafe: bool,
-  cooldownAllowed: bool,
-  channelSuspended: bool
-): bool =
-  (channelSuspended or reportRiskScore > maxPlatformReportRisk or (requiresLinkFree and hasUnsolicitedUrl))
-    implies not(platformTouchDispatchable(
-      sentToday, effectiveDailyCap, reportRiskScore,
-      hasUnsolicitedUrl, requiresLinkFree, contactSafe, cooldownAllowed, channelSuspended
-    ))
-
-pure val effectiveDailyCapValues = Set(0, 2, 8)
-pure val reportRiskScoreValues = Set(-1, 0, 24, 25, 50)
+pure def lawMatchRejectsEmployerChange(selected: str, observed: str, expectedDomain: str, actualDomain: str): bool =
+  (selected != observed or (expectedDomain != "" and expectedDomain != actualDomain))
+    implies not(matchEmployer(selected, observed, expectedDomain, actualDomain, true))
 ```
 
-### An operator reviews each expected email before local Gmail sends it
+### Match one reviewed shortlist employer without losing the evidence
 
-Only outbound email the recipient expects qualifies. pending → opening →
-review → sent; opening → uncertain, or back to pending after five minutes;
-uncertain → pending or discarded once its partial draft is discarded; pending
-or review → discarded. Only an operator-confirmed review is sent. A Gmail
-draft handoff follows it: its claim is opening, its saved draft review and
-its reconciliation sent or discarded.
+For a shortlist match require the product, a current reviewed employer
+binding and one exact, adult-confirmed Apollo search selection. The
+operator must name the reviewer and explicitly authorize at most one
+credit. The search must be scoped to that single employer domain and
+its company name must match the reviewed source. A masked search result
+can rely on the single exact domain filter only when the result omits
+the domain. A cached or returned profile must supply that exact domain.
+Recheck the saved
+shortlist, employer evidence and restrictions with the current UTC
+clock in the reservation transaction, including for cached results.
+If anything is stale, changed, suppressed or mismatched, refuse
+before reserving credit. The ordinary Apollo budget and cache rules apply.
+
+Recheck at response time. A change while a match is outstanding
+does not let a provider result become a usable match or free the credit.
+Keep an uncertain credit for reconciliation. A match never authorizes an
+import, a send or contact.
 
 ```quint
-type GmailReviewState =
-  | GmailPending
-  | GmailOpening
-  | GmailReview
-  | GmailUncertain
-  | GmailSent
-  | GmailDiscarded
+pure def shortlistDomain(expectedHost: str, filterHost: str, candidateHost: str, searching: bool): bool =
+  expectedHost != "" and filterHost == expectedHost
+    and (candidateHost == expectedHost or (searching and candidateHost == ""))
 
-pure val gmailOpeningRecoveryMinutes: int = 5
+pure def lawShortlistNamesReturnedDomain(expectedHost: str, filterHost: str, candidateHost: str): bool =
+  shortlistDomain(expectedHost, filterHost, candidateHost, false)
+    implies (expectedHost != "" and candidateHost == expectedHost and filterHost == expectedHost)
 
-pure def gmailDraftEligible(isEmail: bool, isOutbound: bool, expectedOperational: bool): bool =
-  isEmail and isOutbound and expectedOperational
+pure def lawShortlistMasksOnlySearch(expectedHost: str, filterHost: str, candidateHost: str, searching: bool): bool =
+  (shortlistDomain(expectedHost, filterHost, candidateHost, searching) and candidateHost != expectedHost)
+    implies (searching and candidateHost == "" and filterHost == expectedHost)
 
-pure def gmailReviewTransitionAllowed(
-  fromState: GmailReviewState,
-  toState: GmailReviewState,
-  draftVerified: bool,
-  recoveryElapsed: bool,
-  partialDiscarded: bool,
-  operatorConfirmedSend: bool
-): bool =
-  if (fromState == GmailPending and toState == GmailOpening) true
-  else if (fromState == GmailOpening and toState == GmailReview) draftVerified
-  else if (fromState == GmailOpening and toState == GmailUncertain) true
-  else if (fromState == GmailOpening and toState == GmailPending) recoveryElapsed
-  else if (fromState == GmailUncertain and toState == GmailPending) partialDiscarded
-  else if (fromState == GmailReview and toState == GmailSent) operatorConfirmedSend
-  else if (fromState == GmailPending and toState == GmailDiscarded) true
-  else if (fromState == GmailReview and toState == GmailDiscarded) true
-  else if (fromState == GmailUncertain and toState == GmailDiscarded) partialDiscarded
-  else false
+pure def shortlistMatch(ready: bool, aligned: bool, unchanged: bool, sameDomain: bool,
+    sameName: bool, restricted: bool, maximumCredits: int): bool =
+  ready and aligned and unchanged and sameDomain and sameName
+    and not(restricted) and maximumCredits == 1
 
-pure def lawUnconfirmedEmailCannotUseGmail(isEmail: bool, isOutbound: bool): bool =
-  not(gmailDraftEligible(isEmail, isOutbound, false))
+pure def lawNoStaleShortlistMatch(ready: bool, aligned: bool, unchanged: bool,
+    sameDomain: bool, sameName: bool, restricted: bool, maximumCredits: int): bool =
+  shortlistMatch(ready, aligned, unchanged, sameDomain, sameName, restricted, maximumCredits)
+    implies (ready and aligned and unchanged and not(restricted))
 
-pure def lawGmailSendRequiresReviewAndConfirmation(
-  fromState: GmailReviewState,
-  draftVerified: bool,
-  recoveryElapsed: bool,
-  partialDiscarded: bool,
-  operatorConfirmedSend: bool
-): bool =
-  gmailReviewTransitionAllowed(
-    fromState, GmailSent, draftVerified, recoveryElapsed, partialDiscarded, operatorConfirmedSend
-  ) implies (fromState == GmailReview and operatorConfirmedSend)
-
-pure def lawUncertainDraftRequiresDiscardBeforeRetry(
-  draftVerified: bool,
-  recoveryElapsed: bool,
-  operatorConfirmedSend: bool
-): bool =
-  not(gmailReviewTransitionAllowed(
-    GmailUncertain, GmailPending, draftVerified, recoveryElapsed, false, operatorConfirmedSend
-  ))
+pure def lawOnlyOneReviewedEmployer(ready: bool, aligned: bool, unchanged: bool,
+    sameDomain: bool, sameName: bool, restricted: bool, maximumCredits: int): bool =
+  shortlistMatch(ready, aligned, unchanged, sameDomain, sameName, restricted, maximumCredits)
+    implies (sameDomain and sameName and maximumCredits == 1)
 ```
 
-### Gmail warm-up caps rise from 5 to 50 sends a day
+### Save reviewed Apollo matches as research contacts
 
-5 a day through day 3, including day 0, 15 through day 7, 30 through day 14
-and 50 after. A positive override can only lower the cap.
+A local import takes 1 to 25 selected profiles for one product, segment,
+role and time zone. Each needs a current verified business match, its
+selection fingerprint and a dated fact naming that employer on its own
+public site, still present in the latest direct observation. Only
+simulations can use supplied HTML. Review the adults independently.
+
+Keep each match's exact set of linked routes. Reject an expanded identity,
+a shared route in the batch, any route owned elsewhere in this workspace,
+a suppressed route or an excluded contact. A refusal must not identify the
+person, conflicting product or blocked row. Ordinary rosters keep their
+own checks.
+
+Preview privately. Bind the ordered selections, current matches, employer
+observations and capture order, product, brief revision, workspace mode
+and destination. A named operator can commit only the whole unchanged
+preview. Recheck everything in one transaction. Never spend a credit,
+request a page, add fit, grant permission or prepare a message here. Keep
+the verified employer for future exclusion and affiliation checks.
+Require separate fit and permission reviews before outreach.
 
 ```quint
+pure def apolloImportMember(verified: bool, employer: bool, exactRoutes: bool,
+    owned: bool, restricted: bool): bool =
+  verified and employer and exactRoutes and not(owned) and not(restricted)
+
+pure def apolloImportReady(count: int, eligible: int, operating: bool,
+    mapped: bool, distinct: bool): bool =
+  count >= 1 and count <= maxSelection and eligible == count and operating and mapped and distinct
+
+pure def apolloImportAllowed(count: int, eligible: int, operating: bool,
+    mapped: bool, distinct: bool, exact: bool, reviewed: bool): bool =
+  apolloImportReady(count, eligible, operating, mapped, distinct) and exact and reviewed
+
+pure def lawApolloImportKeepsOwnership(verified: bool, employer: bool,
+    exactRoutes: bool, owned: bool, restricted: bool): bool =
+  (owned or restricted or not(exactRoutes)) implies
+    not(apolloImportMember(verified, employer, exactRoutes, owned, restricted))
+
+pure def lawApolloImportIsAtomic(count: int, eligible: int, operating: bool,
+    mapped: bool, distinct: bool, exact: bool, reviewed: bool): bool =
+  apolloImportAllowed(count, eligible, operating, mapped, distinct, exact, reviewed)
+    implies (eligible == count and eligible > 0 and eligible <= maxSelection and
+      operating and mapped and distinct and exact and reviewed)
+```
+
+### Honor employer-site suppression on Apollo outreach
+
+For an imported Apollo contact, check the exact recorded employer page
+and both forms of the employer's home page at draft preparation,
+approval and release. If the recorded employer page is missing or the site
+was suppressed or excluded, hold that outreach. Treat the same homepage with or without www and a
+trailing slash as one site. Apply a workspace site stop to an exact
+copy of the imported Apollo ID or verified work email across products,
+including mail addresses stored under another channel such as sales.
+Never disclose the other product. Keep brief exclusions local.
+
+A personal stop remains on the person's linked routes. A website on
+that same record cannot turn a personal stop into a company-wide stop.
+A shared employer page on an Apollo record serves as employer evidence. It does
+not identify the individual. Keep individual routes linked and honor
+direct website stops across equivalent addresses. Never downgrade an
+existing site stop. Retain a hold for an older site record with no origin.
+Keep the person's opt-out and inbound reconciliation available. Unrelated
+contacts keep their own rules.
+
+```quint
+pure def employerStopIsPersonal(existsAlready: bool, personal: bool, directSite: bool): bool =
+  not(directSite) and (not(existsAlready) or personal)
+
+pure def employerReference(apollo: bool, workplace: bool, employerPage: bool): bool =
+  apollo and workplace and employerPage
+
+pure def lawEmployerReferenceRequiresWorkIdentity(apollo: bool, workplace: bool, employerPage: bool): bool =
+  employerReference(apollo, workplace, employerPage) implies (apollo and workplace and employerPage)
+
+pure def apolloAliasHeld(samePerson: bool, sameAddress: bool, siteStopped: bool): bool =
+  (samePerson or sameAddress) and siteStopped
+
+pure def lawEmployerSiteStopPersists(directSite: bool): bool =
+  not(employerStopIsPersonal(true, false, directSite))
+
+pure def lawPersonalStopNeverExpandsToEmployer(existsAlready: bool): bool =
+  employerStopIsPersonal(existsAlready, true, false) and not(employerStopIsPersonal(existsAlready, true, true))
+
+pure def lawApolloAliasNeedsExactMatch(siteStopped: bool): bool =
+  not(apolloAliasHeld(false, false, siteStopped)) and apolloAliasHeld(false, true, true) and apolloAliasHeld(true, false, true)
+
+pure def apolloOutreachSite(imported: bool, missing: bool, restricted: bool): bool =
+  not(imported) or (not(missing) and not(restricted))
+
+pure def lawNoSuppressedApolloSite(missing: bool): bool =
+  not(apolloOutreachSite(true, missing, true))
+
+pure def lawApolloSiteIndependentWithoutImport(missing: bool, restricted: bool): bool =
+  apolloOutreachSite(false, missing, restricted)
+```
+
+### Select imported buyers for one reviewed shortlist employer
+
+Review one current product or GPU employer binding, its committed Apollo
+import receipt, campaign and contact route. Choose 1 to 25 distinct Apollo
+person IDs. Resolve each to one distinct local buyer in that audience and
+input order. Check the exact receipt, professional identity, employer name
+and domain, audience and route together. Similar company names, higher lead
+scores and membership in another audience never substitute for that match.
+Require the current verified match and exact linked identities again.
+Refuse the whole selection if any buyer is missing, ambiguous, restricted or
+stale. Do not return another contact as a fallback.
+
+Privately show the matched local IDs and first unresolved review for each
+buyer. Check fit, permission and qualification in that order. For a
+configured campaign require explicit campaign permission and a single
+ready open opportunity in that campaign. GPU sales always require an
+opportunity. An unscoped product sale can proceed without one.
+Only then suggest a pilot preview. This read grants no permission, drafts
+nothing, spends no credit and contacts no person or provider.
+
+```quint
+pure def shortlistBuyer(currentEmployer: bool, forSale: bool, exactImport: bool,
+  sameCompany: bool, sameAudience: bool, buyer: bool, restricted: bool): bool =
+  currentEmployer and forSale and exactImport and sameCompany and sameAudience and buyer and not(restricted)
+
+pure def shortlistBuyerSelection(total: int, uniquePeople: int, matched: int, localIds: int): bool =
+  total >= 1 and total <= maxSelection and total == uniquePeople and matched == total and localIds == total
+
+pure def shortlistBuyerStep(fit: bool, permission: bool, qualified: bool): str =
+  if (not(fit)) "fit-review" else if (not(permission)) "permission-review"
+  else if (not(qualified)) "qualification-review" else "pilot-review"
+
+pure def lawShortlistBuyerRequiresExactEmployer(currentEmployer: bool, exactImport: bool,
+  sameCompany: bool, sameAudience: bool, restricted: bool): bool =
+  shortlistBuyer(currentEmployer, true, exactImport, sameCompany, sameAudience, true, restricted) implies
+    (currentEmployer and exactImport and sameCompany and sameAudience and not(restricted))
+
+pure def lawNoPartialBuyerSelection(total: int, uniquePeople: int, matched: int, localIds: int): bool =
+  shortlistBuyerSelection(total, uniquePeople, matched, localIds) implies
+    (total > 0 and total <= maxSelection and uniquePeople == total and matched == total and localIds == total)
+
+pure def lawPilotBuyerNeedsAllReviews(fit: bool, permission: bool, qualified: bool): bool =
+  (shortlistBuyerStep(fit, permission, qualified) == "pilot-review") implies (fit and permission and qualified)
+```
+
+### Review progress across shortlisted employers
+
+In one private read, resume a product or GPU sales queue from one saved
+shortlist, committed Apollo import, campaign and route. Require an
+owner-only review file. Choose 1 to 10 distinct employer positions and
+1 to 25 distinct people in total, at least one per position. Reject
+duplicate people even across employers. Recheck each employer and all its
+buyers together under the single-employer selection rule. For a held group
+show only its position and hold. Preserve group and buyer order. Show only
+opaque local contact IDs, review steps and command names for valid groups.
+Never include addresses, names, source text, action IDs or receipt details.
+
+Check the exact product, buyer, destination, route and campaign before
+showing progress. Always direct the operator to the agenda for outstanding
+receipts, restrictions and replies, even for held groups. Prioritize
+reconciling an exact outstanding attempt. Surface ambiguous or bounced
+evidence for review. Open or delivered work for that buyer or a linked address,
+including silent delivery under another route or campaign, can only lead
+to an opaque agenda check. Disregard erased records. Never credit another
+product, campaign or address with a delivery or response.
+
+Review an existing draft or approval before preparing anything else.
+Flag lapsed buyer checks on pending work or an unanswered response.
+A pending message tied to a replaced fit review needs evidence review
+even when the new fit review is positive. Count
+only receipt-backed confirmations and matched human replies along the
+same thread, checking each parent and account. Distinguish an unanswered
+response from an answered conversation and from confirmation alone.
+Cancellation requires history review. Only a buyer without such work can
+return to fit, permission, qualification or pilot review. This view never
+spends credits, grants permission, creates work, sends or retries.
+
+```quint
+pure def buyerQueueScope(groups: int, positions: int, runs: int, people: int, distinctPeople: int): bool =
+  groups >= 1 and groups <= 10 and positions == groups and runs == 1 and
+    people >= groups and people <= maxSelection and distinctPeople == people
+
+pure def buyerQueueConflict(related: bool, exact: bool, erased: bool, cancelled: bool, sameCampaign: bool): bool =
+  related and not(exact or erased) and (sameCampaign or not(cancelled))
+
+pure def buyerQueueEvidence(sent: int, verified: int, complete: bool, disputed: bool,
+  reported: int, credited: int): bool =
+  sent == verified and complete and not(disputed) and reported == credited
+
+pure def buyerQueueStaleFit(message: bool, pending: bool, matches: bool): bool =
+  message and pending and not(matches)
+
+pure def lawBuyerQueueHoldReplacedFit(message: bool, pending: bool): bool =
+  (buyerQueueStaleFit(message, pending, false) == (message and pending)) and
+    not(buyerQueueStaleFit(message, pending, true))
+
+pure def buyerQueueProgress(unresolved: bool, held: bool, conflict: bool, draft: bool, approved: bool,
+  confirmed: bool, human: bool, unanswered: bool, cancelled: bool, reviewStep: str): str =
+  if (unresolved) "receipt-review"
+  else if (held) "evidence-review"
+  else if (conflict or (draft and approved)) "agenda-review"
+  else if ((draft or approved or unanswered) and reviewStep != "pilot-review") "evidence-review"
+  else if (draft) "draft-review"
+  else if (approved) "approval-review"
+  else if (confirmed and human and unanswered) "response-review"
+  else if (confirmed and human) "conversation-history"
+  else if (confirmed) "confirmed"
+  else if (cancelled) "cancellation-review"
+  else reviewStep
+
+pure def buyerQueueCommand(progress: str): str =
+  if (progress == "fit-review" or progress == "permission-review") "contact-review"
+  else if (progress == "qualification-review") "opportunity-preview"
+  else if (progress == "pilot-review") "launch-run"
+  else if (progress == "confirmed" or progress == "conversation-history" or progress == "cancellation-review") "status"
+  else "agenda"
+
+pure def lawBuyerQueueBoundaries(groups: int, positions: int, runs: int, people: int, distinctPeople: int): bool =
+  buyerQueueScope(groups, positions, runs, people, distinctPeople) implies
+    (groups > 0 and groups <= 10 and positions == groups and runs == 1 and
+      people >= groups and people <= maxSelection and distinctPeople == people)
+
+pure def lawBuyerQueueValidRange(groups: int, people: int): bool =
+  (groups >= 1 and groups <= 10 and people >= groups and people <= maxSelection)
+    implies buyerQueueScope(groups, groups, 1, people, people)
+
+pure def lawBuyerQueueAliasHeld(sameCampaign: bool): bool =
+  buyerQueueConflict(true, false, false, false, sameCampaign) and
+    not(buyerQueueConflict(true, false, true, false, sameCampaign))
+
+pure def lawBuyerQueueCompleteThread(sent: int, verified: int, complete: bool, disputed: bool,
+  reported: int, credited: int): bool =
+  buyerQueueEvidence(sent, verified, complete, disputed, reported, credited) implies
+    (sent == verified and complete and not(disputed) and reported == credited)
+
+pure def lawBuyerQueueReceiptFirst(held: bool, conflict: bool, draft: bool, approved: bool,
+  confirmed: bool, human: bool, unanswered: bool, cancelled: bool): bool =
+  buyerQueueProgress(true, held, conflict, draft, approved, confirmed, human, unanswered, cancelled, "pilot-review") == "receipt-review"
+
+pure def lawBuyerQueueCheckEvidenceFirst(conflict: bool, approved: bool, unanswered: bool): bool =
+  buyerQueueProgress(false, true, conflict, false, approved, true, true, unanswered, false, "pilot-review") == "evidence-review"
+
+pure def lawBuyerQueueReviewExpiredPermission(approved: bool): bool =
+  buyerQueueProgress(false, false, false, not(approved), approved, false, false, false, false, "permission-review") == "evidence-review"
+
+pure def lawBuyerQueueUnansweredNeedsConfirmedHuman(confirmed: bool, human: bool, unanswered: bool): bool =
+  (buyerQueueProgress(false, false, false, false, false, confirmed, human, unanswered, false, "pilot-review") == "response-review")
+    implies (confirmed and human and unanswered)
+
+pure def lawBuyerQueueNoRepeatPilot(unresolved: bool, held: bool, conflict: bool, draft: bool, approved: bool,
+  confirmed: bool, cancelled: bool): bool =
+  (buyerQueueCommand(buyerQueueProgress(unresolved, held, conflict, draft, approved, confirmed, false, false, cancelled, "pilot-review")) == "launch-run")
+    implies not(unresolved or held or conflict or draft or approved or confirmed or cancelled)
+```
+
+## Story: Lease a healthy account
+
+> As an operator, I want every session to run on one healthy device
+> bound to its product, and a security challenge to pause all further work
+> until a person resolves it.
+
+### Warm-up caps never decrease
+
+A device takes no actions before day 1, then 5 a day through day 3, 12
+through day 7, 25 through day 14, 50 through day 30 and 80 after. A Gmail
+sender sends 5 a day through day 3, including day 0, 15 through day 7, 30
+through day 14 and 50 after; a positive override can only lower its cap.
+
+```quint
+pure def warmupDailyCap(warmupDay: int): int =
+  if (warmupDay < 1) 0
+  else if (warmupDay <= 3) 5
+  else if (warmupDay <= 7) 12
+  else if (warmupDay <= 14) 25
+  else if (warmupDay <= 30) 50
+  else 80
+
+pure def lawWarmupCapMonotone(dayA: int, dayB: int): bool =
+  (dayA <= dayB) implies (warmupDailyCap(dayA) <= warmupDailyCap(dayB))
+
 pure val gmailWarmupHardCap: int = 50
 
 pure def gmailWarmupDailyCap(gmailWarmupDay: int): int =
@@ -3026,134 +3531,130 @@ pure val gmailDayBValues = gmailWarmupDayValues
 pure val maxCapOverrideValues = Set(-1, 0, 3, 10, 50, 80)
 ```
 
-### Local Gmail stops on takeover, a missing account, an allowlist miss or a spent cap
+### A phone step needs the device online, unleased, safe, under its warm-up cap and free of takeover, lockdown and STOP
 
-A draft or send needs a configured account, no takeover, a safe contact and a
-passing leak check. A send also needs sending enabled, quota left today and,
-under allowlist-only, a listed recipient.
+A phone is safe between 35 and 80 percent battery and 0 and 41 °C.
 
 ```quint
-pure def localGmailDispatchable(
-  isSendMode: bool,
-  sendEnabled: bool,
-  accountConfigured: bool,
+pure val deviceBatteryMin: int = 35
+pure val deviceBatteryMax: int = 80
+pure val deviceTempMinC: int = 0
+pure val deviceTempMaxC: int = 41
+
+pure def deviceBatterySafe(batteryPct: int, tempC: int): bool =
+  batteryPct >= deviceBatteryMin
+    and batteryPct <= deviceBatteryMax
+    and tempC >= deviceTempMinC
+    and tempC <= deviceTempMaxC
+
+pure def deviceStepDispatchable(
+  deviceOnline: bool,
+  leasedByOther: bool,
   needsTakeover: bool,
-  allowlistOnly: bool,
-  recipientAllowlisted: bool,
-  contactSafe: bool,
-  leakCheckPass: bool,
-  gmailSentToday: int,
-  gmailDailyCap: int
+  batteryPct: int,
+  tempC: int,
+  actionsToday: int,
+  warmupDay: int,
+  lockdown: bool,
+  targetStopped: bool
 ): bool =
-  accountConfigured
+  deviceOnline
+    and not(leasedByOther)
     and not(needsTakeover)
-    and contactSafe
-    and leakCheckPass
-    and gmailSentToday >= 0
-    and gmailDailyCap >= 0
-    and (not(isSendMode) or (
-      sendEnabled
-        and gmailSentToday < gmailDailyCap
-        and (not(allowlistOnly) or recipientAllowlisted)
-    ))
+    and deviceBatterySafe(batteryPct, tempC)
+    and underCap(actionsToday, warmupDailyCap(warmupDay))
+    and not(lockdown)
+    and not(targetStopped)
 
-pure def lawLocalGmailTakeoverBlocksDispatch(
-  isSendMode: bool,
-  sendEnabled: bool,
-  accountConfigured: bool,
-  allowlistOnly: bool,
-  recipientAllowlisted: bool,
-  contactSafe: bool,
-  leakCheckPass: bool,
-  gmailSentToday: int,
-  gmailDailyCap: int
-): bool =
-  not(localGmailDispatchable(
-    isSendMode, sendEnabled, accountConfigured, true,
-    allowlistOnly, recipientAllowlisted, contactSafe, leakCheckPass,
-    gmailSentToday, gmailDailyCap
-  ))
-
-pure def lawLocalGmailMissingAccountBlocksDispatch(
-  isSendMode: bool,
-  sendEnabled: bool,
+pure def lawHotOrLowBatteryBlocked(
+  deviceOnline: bool,
+  leasedByOther: bool,
   needsTakeover: bool,
-  allowlistOnly: bool,
-  recipientAllowlisted: bool,
-  contactSafe: bool,
-  leakCheckPass: bool,
-  gmailSentToday: int,
-  gmailDailyCap: int
+  batteryPct: int,
+  tempC: int,
+  actionsToday: int,
+  warmupDay: int,
+  lockdown: bool,
+  targetStopped: bool
 ): bool =
-  not(localGmailDispatchable(
-    isSendMode, sendEnabled, false, needsTakeover,
-    allowlistOnly, recipientAllowlisted, contactSafe, leakCheckPass,
-    gmailSentToday, gmailDailyCap
-  ))
+  (batteryPct < deviceBatteryMin or batteryPct > deviceBatteryMax or tempC < deviceTempMinC or tempC > deviceTempMaxC) implies
+    not(deviceStepDispatchable(deviceOnline, leasedByOther, needsTakeover, batteryPct, tempC, actionsToday, warmupDay, lockdown, targetStopped))
 
-pure def lawLocalGmailAllowlistBlocksUnlistedSend(
-  sendEnabled: bool,
-  accountConfigured: bool,
+pure def lawLeasedOrStoppedDeviceBlocked(
+  deviceOnline: bool,
+  leasedByOther: bool,
   needsTakeover: bool,
-  contactSafe: bool,
-  leakCheckPass: bool,
-  gmailSentToday: int,
-  gmailDailyCap: int
+  batteryPct: int,
+  tempC: int,
+  actionsToday: int,
+  warmupDay: int,
+  lockdown: bool,
+  targetStopped: bool
 ): bool =
-  not(localGmailDispatchable(
-    true, sendEnabled, accountConfigured, needsTakeover,
-    true, false, contactSafe, leakCheckPass,
-    gmailSentToday, gmailDailyCap
+  (not(deviceOnline) or leasedByOther or lockdown or targetStopped) implies
+    not(deviceStepDispatchable(deviceOnline, leasedByOther, needsTakeover, batteryPct, tempC, actionsToday, warmupDay, lockdown, targetStopped))
+
+pure def lawTakeoverBlocksDeviceStep(
+  deviceOnline: bool,
+  leasedByOther: bool,
+  batteryPct: int,
+  tempC: int,
+  actionsToday: int,
+  warmupDay: int,
+  lockdown: bool,
+  targetStopped: bool
+): bool =
+  not(deviceStepDispatchable(
+    deviceOnline, leasedByOther, true, batteryPct, tempC, actionsToday, warmupDay, lockdown, targetStopped
   ))
 
-pure def lawLocalGmailCapBlocksSend(
-  sendEnabled: bool,
-  accountConfigured: bool,
-  needsTakeover: bool,
-  allowlistOnly: bool,
-  recipientAllowlisted: bool,
-  contactSafe: bool,
-  leakCheckPass: bool,
-  gmailSentToday: int,
-  gmailDailyCap: int
-): bool =
-  (gmailSentToday >= gmailDailyCap) implies not(localGmailDispatchable(
-    true, sendEnabled, accountConfigured, needsTakeover,
-    allowlistOnly, recipientAllowlisted, contactSafe, leakCheckPass,
-    gmailSentToday, gmailDailyCap
-  ))
-
-pure val gmailSentTodayValues = Set(-1, 0, 4, 5, 50)
-pure val gmailDailyCapValues = Set(0, 5, 15, 50)
+pure val batteryPctValues = Set(20, 34, 35, 55, 80, 81, 92)
+pure val tempCValues = Set(-1, 0, 32, 41, 42, 45)
+pure val actionsTodayValues = Set(-1, 0, 4, 5, 12, 80)
+pure val warmupDayValues = Set(0, 1, 3, 4, 7, 8, 14, 15, 30, 31)
+pure val dayAValues = warmupDayValues
+pure val dayBValues = warmupDayValues
 ```
-
-### Craigslist gets no automated outbound
-
-```quint
-pure def craigslistOutboundAllowed(isCraigslistChannel: bool, isAutomatedOutbound: bool): bool =
-  not(isCraigslistChannel and isAutomatedOutbound)
-
-pure def lawCraigslistNeverSendsAutomatedOutbound(isAutomatedOutbound: bool): bool =
-  isAutomatedOutbound implies not(craigslistOutboundAllowed(true, isAutomatedOutbound))
-```
-
-## Story: Lease a healthy account
-
-> As an operator, I want every session to run on one healthy device
-> bound to its product, and a security challenge to pause all further work
-> until a person resolves it.
 
 ### A session needs a safe device lease and no challenge
 
-A session needs a safe device lease: online, unheld, within battery,
-temperature and warm-up limits, no lockdown, stopped target or VoIP SIM,
-and 1 to 300 seconds long. A challenge
-holds its account and blocks every session until a person resolves it.
+A session needs a safe device lease: everything a phone step needs, no VoIP
+SIM, and 1 to 300 seconds long. A challenge holds its account and blocks
+every session until a person resolves it.
 
 ```quint
+pure val deviceLeaseMaxSeconds: int = 300
+
+pure def deviceLeaseDurationAndCarrierSafe(leaseSeconds: int, isVoipSim: bool): bool =
+  leaseSeconds > 0
+    and leaseSeconds <= deviceLeaseMaxSeconds
+    and not(isVoipSim)
+
+pure def lawVoipOrInvalidLeaseBlocked(
+  deviceOnline: bool,
+  leasedByOther: bool,
+  needsTakeover: bool,
+  batteryPct: int,
+  tempC: int,
+  actionsToday: int,
+  warmupDay: int,
+  lockdown: bool,
+  targetStopped: bool,
+  leaseSeconds: int,
+  isVoipSim: bool
+): bool =
+  (isVoipSim or leaseSeconds <= 0 or leaseSeconds > deviceLeaseMaxSeconds) implies
+    not(sessionReady(
+      deviceOnline, leasedByOther, needsTakeover, batteryPct, tempC,
+      actionsToday, warmupDay, lockdown, targetStopped, leaseSeconds, isVoipSim
+    ))
+
+pure val leaseSecondsValues = Set(-1, 0, 60, 300, 301)
+
 pure def sessionReady(online: bool, busy: bool, challenged: bool, battery: int, temperature: int,
-  today: int, day: int, paused: bool, stopped: bool, duration: int, voip: bool): bool =
-  deviceLeaseAcquirable(online, busy, challenged, battery, temperature, today, day, paused, stopped, duration, voip)
+    today: int, day: int, lockdown: bool, stopped: bool, duration: int, voip: bool): bool =
+  deviceStepDispatchable(online, busy, challenged, battery, temperature, today, day, lockdown, stopped)
+    and deviceLeaseDurationAndCarrierSafe(duration, voip)
 
 pure def lawChallengeStopsSession(online: bool, busy: bool, battery: int, temperature: int, today: int, day: int, duration: int): bool =
   not(sessionReady(online, busy, true, battery, temperature, today, day, false, false, duration, false))
@@ -3224,7 +3725,7 @@ asks the holder for a fresh reading.
 
 ```quint
 pure def placementDevice(leased: bool, available: bool, used: int, level: int): str =
-  if (not(available) or used < 0 or used >= warmupDailyCap(level)) "device-held"
+  if (not(available and underCap(used, warmupDailyCap(level)))) "device-held"
   else if (not(leased)) "device-lease"
   else "device-reading"
 
@@ -3250,163 +3751,6 @@ pure def deviceRelease(holder: str, worker: str, leaseUntil: int, now: int, matc
 
 pure def lawLeaseExpiryPreventsUse(holder: str, expiry: int, now: int, observed: int): bool =
   (expiry <= now) implies not(deviceRelease(holder, holder, expiry, now, true, observed, true, 50, 20, 0, 1, false, false, false))
-```
-
-### A phone runs between 35 and 80 percent battery and 0 and 41 °C
-
-```quint
-pure val deviceBatteryMin: int = 35
-pure val deviceBatteryMax: int = 80
-pure val deviceTempMinC: int = 0
-pure val deviceTempMaxC: int = 41
-
-pure def deviceBatterySafe(batteryPct: int, tempC: int): bool =
-  batteryPct >= deviceBatteryMin
-    and batteryPct <= deviceBatteryMax
-    and tempC >= deviceTempMinC
-    and tempC <= deviceTempMaxC
-```
-
-### The daily warm-up cap never decreases
-
-No actions before day 1, then 5 a day through day 3, 12 through day 7, 25
-through day 14, 50 through day 30 and 80 after.
-
-```quint
-pure def warmupDailyCap(warmupDay: int): int =
-  if (warmupDay < 1) 0
-  else if (warmupDay <= 3) 5
-  else if (warmupDay <= 7) 12
-  else if (warmupDay <= 14) 25
-  else if (warmupDay <= 30) 50
-  else 80
-
-pure def lawWarmupCapMonotone(dayA: int, dayB: int): bool =
-  (dayA <= dayB) implies (warmupDailyCap(dayA) <= warmupDailyCap(dayB))
-```
-
-### A phone step needs the device online, unleased, safe, under its warm-up cap and free of takeover, lockdown and STOP
-
-```quint
-pure def deviceStepDispatchable(
-  deviceOnline: bool,
-  leasedByOther: bool,
-  needsTakeover: bool,
-  batteryPct: int,
-  tempC: int,
-  actionsToday: int,
-  warmupDay: int,
-  lockdown: bool,
-  targetStopped: bool
-): bool =
-  deviceOnline
-    and not(leasedByOther)
-    and not(needsTakeover)
-    and deviceBatterySafe(batteryPct, tempC)
-    and actionsToday >= 0
-    and actionsToday < warmupDailyCap(warmupDay)
-    and not(lockdown)
-    and not(targetStopped)
-
-pure def lawHotOrLowBatteryBlocked(
-  deviceOnline: bool,
-  leasedByOther: bool,
-  needsTakeover: bool,
-  batteryPct: int,
-  tempC: int,
-  actionsToday: int,
-  warmupDay: int,
-  lockdown: bool,
-  targetStopped: bool
-): bool =
-  (batteryPct < deviceBatteryMin or batteryPct > deviceBatteryMax or tempC < deviceTempMinC or tempC > deviceTempMaxC) implies
-    not(deviceStepDispatchable(deviceOnline, leasedByOther, needsTakeover, batteryPct, tempC, actionsToday, warmupDay, lockdown, targetStopped))
-
-pure def lawLeasedOrStoppedDeviceBlocked(
-  deviceOnline: bool,
-  leasedByOther: bool,
-  needsTakeover: bool,
-  batteryPct: int,
-  tempC: int,
-  actionsToday: int,
-  warmupDay: int,
-  lockdown: bool,
-  targetStopped: bool
-): bool =
-  (not(deviceOnline) or leasedByOther or lockdown or targetStopped) implies
-    not(deviceStepDispatchable(deviceOnline, leasedByOther, needsTakeover, batteryPct, tempC, actionsToday, warmupDay, lockdown, targetStopped))
-
-pure def lawTakeoverBlocksDeviceStep(
-  deviceOnline: bool,
-  leasedByOther: bool,
-  batteryPct: int,
-  tempC: int,
-  actionsToday: int,
-  warmupDay: int,
-  lockdown: bool,
-  targetStopped: bool
-): bool =
-  not(deviceStepDispatchable(
-    deviceOnline, leasedByOther, true, batteryPct, tempC, actionsToday, warmupDay, lockdown, targetStopped
-  ))
-
-pure val batteryPctValues = Set(20, 34, 35, 55, 80, 81, 92)
-pure val tempCValues = Set(-1, 0, 32, 41, 42, 45)
-pure val actionsTodayValues = Set(-1, 0, 4, 5, 12, 80)
-pure val warmupDayValues = Set(0, 1, 3, 4, 7, 8, 14, 15, 30, 31)
-pure val dayAValues = warmupDayValues
-pure val dayBValues = warmupDayValues
-```
-
-### A lease lasts at most 300 seconds and never uses a VoIP SIM
-
-It lasts at least 1 second and also needs everything a phone step needs.
-
-```quint
-pure val deviceLeaseMaxSeconds: int = 300
-
-pure def deviceLeaseDurationAndCarrierSafe(leaseSeconds: int, isVoipSim: bool): bool =
-  leaseSeconds > 0
-    and leaseSeconds <= deviceLeaseMaxSeconds
-    and not(isVoipSim)
-
-pure def deviceLeaseAcquirable(
-  deviceOnline: bool,
-  leasedByOther: bool,
-  needsTakeover: bool,
-  batteryPct: int,
-  tempC: int,
-  actionsToday: int,
-  warmupDay: int,
-  lockdown: bool,
-  targetStopped: bool,
-  leaseSeconds: int,
-  isVoipSim: bool
-): bool =
-  deviceStepDispatchable(
-    deviceOnline, leasedByOther, needsTakeover, batteryPct, tempC, actionsToday, warmupDay, lockdown, targetStopped
-  ) and deviceLeaseDurationAndCarrierSafe(leaseSeconds, isVoipSim)
-
-pure def lawVoipOrInvalidLeaseBlocked(
-  deviceOnline: bool,
-  leasedByOther: bool,
-  needsTakeover: bool,
-  batteryPct: int,
-  tempC: int,
-  actionsToday: int,
-  warmupDay: int,
-  lockdown: bool,
-  targetStopped: bool,
-  leaseSeconds: int,
-  isVoipSim: bool
-): bool =
-  (isVoipSim or leaseSeconds <= 0 or leaseSeconds > deviceLeaseMaxSeconds) implies
-    not(deviceLeaseAcquirable(
-      deviceOnline, leasedByOther, needsTakeover, batteryPct, tempC,
-      actionsToday, warmupDay, lockdown, targetStopped, leaseSeconds, isVoipSim
-    ))
-
-pure val leaseSecondsValues = Set(-1, 0, 60, 300, 301)
 ```
 
 ## Story: Measure acquisition
@@ -3448,6 +3792,12 @@ pure def responseBase(confirmed: bool, hasRecipient: bool, bounced: bool, follow
 
 pure def lawBouncesAreExcluded(confirmed: bool, hasRecipient: bool, followUp: bool): bool =
   not(responseBase(confirmed, hasRecipient, true, followUp))
+
+pure def greater(a: int, b: int): int =
+  if (a > b) a else b
+
+pure def lesser(a: int, b: int): int =
+  if (a < b) a else b
 
 pure def responseBps(responses: int, contacted: int): int =
   if (contacted <= 0 or responses <= 0) 0 else if (responses >= contacted) 10000 else (responses * 10000) / contacted
@@ -3581,8 +3931,11 @@ falls below control, falls below the minimum, or is inconclusive.
 pure def experimentRegistration(exact: bool, active: bool, now: int, begins: int, ends: int): bool =
   exact and active and now < begins and begins < ends
 
+pure def exceedsBps(count: int, base: int, ceilingBps: int): bool =
+  base > 0 and count * 10000 > base * ceilingBps
+
 pure def experimentHarm(events: int, eligible: int, ceilingBps: int): bool =
-  eligible > 0 and events * 10000 > eligible * ceilingBps
+  exceedsBps(events, eligible, ceilingBps)
 
 pure def experimentDecision(breach: bool, closed: bool, complete: bool, control: int, treatment: int,
   minimum: int, randomized: bool, verified: bool): str =
@@ -4203,105 +4556,6 @@ pure def lawNoGapClaimWithoutCoverage(mature: int, enough: bool, belowGoal: bool
   retentionDecision(mature, false, enough, belowGoal, refunds) != "investigate-gap"
 ```
 
-### Review field evidence without releasing funds
-
-A review needs an operating product, a healthy campaign, an adult's scoped
-permission, its audience and no restriction, seen between permission and now,
-within 14 days. Creator video needs approval, a release and spoken, visual and
-native labels; an offer is zero or armed within task, daily and monthly room. A
-participant's proposed payout is its offer and also passes the payout limits.
-A decision needs the exact preview, a separate reviewer and fresh, safe,
-unclaimed evidence. Any unmet check holds the review. Otherwise it is
-reviewed before day 14; from day 14 a venue is due for audit and anything
-else expires.
-
-```quint
-pure def fieldDeadline(observedDay: int): int = observedDay + 14
-
-pure def fieldOpen(dueOn: int, today: int): bool = today < dueOn
-
-pure def fieldWindow(observedAt: int, authorizedAt: int, now: int, observedDay: int, today: int): bool =
-  observedAt >= authorizedAt and observedAt <= now and observedDay <= today and fieldOpen(fieldDeadline(observedDay), today)
-
-pure def fieldConsent(operating: bool, healthy: bool, scoped: bool, adult: bool, restricted: bool, sameAudience: bool): bool =
-  operating and healthy and scoped and adult and not(restricted) and sameAudience
-
-pure def fieldCreator(approvedVideo: bool, signedRelease: bool, spoken: bool, visible: bool, nativeLabel: bool): bool =
-  approvedVideo and signedRelease and spoken and visible and nativeLabel
-
-pure def fieldOffer(cents: int, perTask: int, armed: bool, dailyLeft: int, monthlyLeft: int): bool =
-  cents == 0 or (armed and cents > 0 and cents <= perTask and cents <= dailyLeft and cents <= monthlyLeft)
-
-pure def fieldDecision(exact: bool, separate: bool, fresh: bool, safe: bool, supported: bool, unclaimed: bool): bool =
-  exact and separate and fresh and safe and supported and unclaimed
-
-pure def fieldStatus(guarded: bool, venue: bool, observedDay: int, today: int): str =
-  if (not(guarded)) "held"
-  else if (today >= fieldDeadline(observedDay)) (if (venue) "audit-due" else "expired")
-  else "reviewed"
-
-pure def lawFieldReviewNeedsIndependentEvidence(fresh: bool, safe: bool, supported: bool, unclaimed: bool): bool =
-  not(fieldDecision(true, false, fresh, safe, supported, unclaimed)) and
-  not(fieldDecision(false, true, fresh, safe, supported, unclaimed))
-
-pure def lawFieldStopAlwaysHolds(operating: bool, healthy: bool, scoped: bool, adult: bool, sameAudience: bool): bool =
-  not(fieldConsent(operating, healthy, scoped, adult, true, sameAudience))
-
-pure def lawFieldDeadlineCloses(observedAt: int, authorizedAt: int, now: int, observedDay: int): bool =
-  not(fieldWindow(observedAt, authorizedAt, now, observedDay, fieldDeadline(observedDay))) and
-  fieldStatus(true, true, observedDay, fieldDeadline(observedDay)) == "audit-due"
-
-pure def lawNoDuplicateFieldClaim(exact: bool, separate: bool, fresh: bool, safe: bool, supported: bool): bool =
-  not(fieldDecision(exact, separate, fresh, safe, supported, false))
-
-pure def lawFieldOfferHonorsOtherWork(cents: int, perTask: int, allowance: int, existing: int): bool =
-  (cents > 0 and fieldOffer(cents, perTask, true, allowance - existing, allowance - existing))
-    implies cents + existing <= allowance
-
-pure def lawNoDisarmedFieldOffer(cents: int, perTask: int, dailyLeft: int, monthlyLeft: int): bool =
-  fieldOffer(cents, perTask, false, dailyLeft, monthlyLeft) implies cents == 0
-
-pure def lawCreatorNeedsRelease(approvedVideo: bool, spoken: bool, visible: bool, nativeLabel: bool): bool =
-  not(fieldCreator(approvedVideo, false, spoken, visible, nativeLabel))
-```
-
-### Close a due venue audit with separate evidence
-
-Only a venue due for audit can be audited, against its exact original
-commitment and current holds. The observation falls from the audit deadline
-and not in the future. It needs the exact preview, a separate attester and
-new, unclaimed evidence.
-
-Supporting evidence marks the venue audited, otherwise held; an audit never
-lifts another hold. A due or held audit stays on the agenda, ranked with
-receipts, until audited.
-
-```quint
-pure def fieldAuditReady(venue: bool, exact: bool, supported: bool, observedAt: int, deadline: int, nowAt: int): bool =
-  venue and exact and supported and observedAt >= deadline and observedAt <= nowAt
-
-pure def fieldAuditStatus(initialStatus: str, recorded: bool, supported: bool): str =
-  if (not(recorded) or initialStatus != "audit-due") initialStatus
-  else if (supported) "audited" else "held"
-
-pure def fieldAuditReminder(due: bool, status: str): str =
-  if (not(due) or status == "audited") "none"
-  else if (status == "audit-due") "venue-audit" else "venue-audit-held"
-
-pure def lawVenueCannotCloseBeforeDeadline(venue: bool, observedAt: int, deadline: int, nowAt: int): bool =
-  (not(venue) or observedAt < deadline or observedAt > nowAt) implies
-    not(fieldAuditReady(venue, true, true, observedAt, deadline, nowAt))
-
-pure def lawAuditCannotLiftHold(recorded: bool, supported: bool): bool =
-  fieldAuditStatus("held", recorded, supported) == "held"
-
-pure def lawAuditRequiresSupportingEvidence(supported: bool): bool =
-  (fieldAuditStatus("audit-due", true, supported) == "audited") == supported
-
-pure def lawAuditedLeavesAgenda(due: bool): bool =
-  fieldAuditReminder(due, "audited") == "none"
-```
-
 ### Compare growth checkpoints within one product brief
 
 An operator can inspect progress, save the exact aggregate they reviewed
@@ -4378,80 +4632,6 @@ pure def lawGrowthNeverActsWhenFrozen(risks: int, receipts: int, overdue: int, m
   growthFocus(true, risks, receipts, overdue, meetingsDue, ambiguous, unmeasured, awaitingReview, pending) == "freeze"
 ```
 
-### Compare acquisition targets against paid results
-
-Compare one reviewed USD assumption for the exact product, campaign and
-goal. Use a positive target in whole cents or, for product and GPU sales,
-multiply the net contribution per sale after variable costs and expected
-refunds by the assumed conversion from the paid goal to a sale. Round
-down to whole cents, including zero. Conversion ranges from zero to
-10,000 basis points. For a sale it is 10,000. Bound the contribution so
-that the intermediate product remains an exact integer.
-
-Only a signup, activation or sale matching the selected audience can be
-compared. Other motions permit explicit signup or activation cost targets
-only. Never infer sales, revenue or contribution from a job, hire or
-investment. The campaign gate blends recipients and paid impressions,
-can count unpaid outcomes and can include an authorized cost or a higher
-attested cost. Report it separately from settled ad costs and mature
-first-party acquisitions on each channel.
-
-Keep missing evidence distinct from zero acquisitions. Withhold the
-comparison for a mismatched goal, disputed attribution, an immature
-placement, insufficient impressions or a missing denominator or cost.
-Compare the channel cost rounded up to the assumed target. A positive
-difference means the cost exceeded that target. Preserve every trial
-hold.
-
-```quint
-pure def economicsScope(motion: str, goal: str, expected: str, reviewed: bool,
-    sameProduct: bool, derived: bool): bool =
-  reviewed and sameProduct and trialGoal(goal, expected) and
-    (salesMotion(motion) or (not(derived) and goal != "sale"))
-
-pure def lawEconomicsNeedsReview(motion: str, goal: str, expected: str, reviewed: bool,
-    sameProduct: bool, derived: bool): bool =
-  economicsScope(motion, goal, expected, reviewed, sameProduct, derived)
-    implies (reviewed and sameProduct and trialGoal(goal, expected))
-
-pure def lawContributionOnlyForSales(motion: str, goal: str, expected: str): bool =
-  economicsScope(motion, goal, expected, true, true, true)
-    implies salesMotion(motion)
-
-pure def breakEvenCpa(contribution: int, conversion: int, sale: bool): int =
-  if (contribution < 0 or contribution > 900719925474 or conversion < 0 or conversion > 10000
-      or (sale and conversion != 10000)) -1
-  else (contribution * conversion) / 10000
-
-pure def lawBreakEvenRoundsDown(contribution: int, conversion: int, sale: bool): bool =
-  breakEvenCpa(contribution, conversion, sale) >= 0 implies
-    (breakEvenCpa(contribution, conversion, sale) * 10000 <= contribution * conversion and
-      contribution * conversion - breakEvenCpa(contribution, conversion, sale) * 10000 < 10000)
-
-pure def paidTargetGap(cost: int, target: int): int = cost - target
-
-pure def paidTargetReading(complete: bool, aligned: bool, credible: bool, mature: bool,
-    impressions: int, minimum: int, acquired: int, cost: int, target: int): str =
-  if (not(complete)) "missing-paid-evidence"
-  else if (not(aligned)) "different-goal"
-  else if (not(credible) or acquired > impressions) "review-attribution"
-  else if (not(mature)) "immature-placement"
-  else if (minimum <= 0 or impressions < minimum) "insufficient-impressions"
-  else if (acquired <= 0) "no-mature-acquisitions"
-  else if (cost <= 0 or target < 0) "review-cost"
-  else if (paidTargetGap(cost, target) > 0) "above-target"
-  else "within-target"
-
-pure def lawPaidComparisonNeedsEvidence(complete: bool, aligned: bool, credible: bool, mature: bool,
-    impressions: int, minimum: int, acquired: int, cost: int, target: int): bool =
-  paidTargetReading(complete, aligned, credible, mature, impressions, minimum, acquired, cost, target) == "within-target"
-    implies (complete and aligned and credible and mature and minimum > 0 and impressions >= minimum
-      and acquired > 0 and acquired <= impressions and cost > 0 and cost <= target)
-
-pure def lawPaidTargetIncludesEquality(cost: int): bool =
-  cost > 0 implies paidTargetReading(true, true, true, true, 100, 100, 1, cost, cost) == "within-target"
-```
-
 ### A report cell of people is shown only with at least 5 adults and no minors
 
 A supply or demand count of participants, such as field reviews by campaign
@@ -4475,6 +4655,143 @@ pure val adultCountValues = Set(-1, 0, 4, 5, 10)
 > As a growth lead, I want every ad, wire and trial budget capped and
 > reviewed before it is bought, and held until provider reports and the
 > final bill reconcile.
+
+### Spend stays within its per-task, daily and monthly caps
+
+The amount is positive. Tiers 3 and 4 also need billing armed and lockdown
+off. Paying through a restricted rail needs that rail enabled and a task kind
+the policy lets it pay.
+
+```quint
+pure def spendWithinCaps(
+  amountCents: int,
+  perTaskCapCents: int,
+  dailySpentCents: int,
+  dailyCapCents: int,
+  monthlySpentCents: int,
+  monthlyCapCents: int
+): bool =
+  amountCents > 0
+    and amountCents <= perTaskCapCents
+    and dailySpentCents >= 0
+    and roomFor(dailySpentCents, amountCents, dailyCapCents)
+    and monthlySpentCents >= 0
+    and roomFor(monthlySpentCents, amountCents, monthlyCapCents)
+
+pure def spendAuthorized(
+  tier: int,
+  amountCents: int,
+  perTaskCapCents: int,
+  dailySpentCents: int,
+  dailyCapCents: int,
+  monthlySpentCents: int,
+  monthlyCapCents: int,
+  billingArmed: bool,
+  lockdown: bool,
+  useRestrictedRail: bool,
+  railEnabled: bool
+): bool =
+  spendWithinCaps(amountCents, perTaskCapCents, dailySpentCents, dailyCapCents, monthlySpentCents, monthlyCapCents)
+    and (tier <= 2 or (billingArmed and not(lockdown)))
+    and (not(useRestrictedRail) or railEnabled)
+
+pure def lawSpendRespectsCaps(
+  tier: int,
+  amountCents: int,
+  perTaskCapCents: int,
+  dailySpentCents: int,
+  dailyCapCents: int,
+  monthlySpentCents: int,
+  monthlyCapCents: int,
+  billingArmed: bool,
+  lockdown: bool,
+  useRestrictedRail: bool,
+  railEnabled: bool
+): bool =
+  spendAuthorized(
+    tier, amountCents, perTaskCapCents, dailySpentCents, dailyCapCents,
+    monthlySpentCents, monthlyCapCents, billingArmed, lockdown, useRestrictedRail, railEnabled
+  ) implies spendWithinCaps(
+    amountCents, perTaskCapCents, dailySpentCents, dailyCapCents, monthlySpentCents, monthlyCapCents
+  )
+
+pure def lawRestrictedRailBlockedWhenDisabled(
+  tier: int,
+  amountCents: int,
+  perTaskCapCents: int,
+  dailySpentCents: int,
+  dailyCapCents: int,
+  monthlySpentCents: int,
+  monthlyCapCents: int,
+  billingArmed: bool,
+  lockdown: bool
+): bool =
+  not(spendAuthorized(
+    tier, amountCents, perTaskCapCents, dailySpentCents, dailyCapCents,
+    monthlySpentCents, monthlyCapCents, billingArmed, lockdown, true, false
+  ))
+
+pure def lawLockdownBlocksTier3And4(
+  tier: int,
+  amountCents: int,
+  perTaskCapCents: int,
+  dailySpentCents: int,
+  dailyCapCents: int,
+  monthlySpentCents: int,
+  monthlyCapCents: int,
+  billingArmed: bool,
+  useRestrictedRail: bool,
+  railEnabled: bool
+): bool =
+  (tier > 2) implies not(spendAuthorized(
+    tier, amountCents, perTaskCapCents, dailySpentCents, dailyCapCents,
+    monthlySpentCents, monthlyCapCents, billingArmed, true, useRestrictedRail, railEnabled
+  ))
+
+pure val tierValues = Set(0, 1, 2, 3, 4)
+pure val amountCentsValues = Set(-10, 0, 100, 200, 400, 500)
+pure val perTaskCapCentsValues = Set(0, 400)
+pure val dailySpentCentsValues = Set(-1, 0, 300, 500)
+pure val dailyCapCentsValues = Set(0, 500)
+pure val monthlySpentCentsValues = Set(-1, 0, 600, 1000)
+pure val monthlyCapCentsValues = Set(0, 1000)
+
+pure def taskSpendAuthorized(
+  tier: int,
+  amountCents: int,
+  perTaskCapCents: int,
+  dailySpentCents: int,
+  dailyCapCents: int,
+  monthlySpentCents: int,
+  monthlyCapCents: int,
+  billingArmed: bool,
+  lockdown: bool,
+  useRestrictedRail: bool,
+  railEnabled: bool,
+  railAllowsTaskKind: bool
+): bool =
+  spendAuthorized(
+    tier, amountCents, perTaskCapCents, dailySpentCents, dailyCapCents,
+    monthlySpentCents, monthlyCapCents, billingArmed, lockdown, useRestrictedRail, railEnabled
+  ) and (not(useRestrictedRail) or railAllowsTaskKind)
+
+pure def lawRestrictedRailRefusesOtherTaskKinds(
+  tier: int,
+  amountCents: int,
+  perTaskCapCents: int,
+  dailySpentCents: int,
+  dailyCapCents: int,
+  monthlySpentCents: int,
+  monthlyCapCents: int,
+  billingArmed: bool,
+  lockdown: bool,
+  railEnabled: bool
+): bool =
+  not(taskSpendAuthorized(
+    tier, amountCents, perTaskCapCents, dailySpentCents, dailyCapCents,
+    monthlySpentCents, monthlyCapCents, billingArmed, lockdown, true, railEnabled, false
+  ))
+```
 
 ### An ad buy needs an armed workspace, cap room, rights and review
 
@@ -4529,7 +4846,7 @@ refusal can end its attempt without that check.
 
 ```quint
 pure def heldPlacement(d: Dispatch, paid: bool): bool =
-  paid and (d.phase == Reserved or d.phase == Uncertain)
+  paid and inFlight(d.phase)
 
 pure def rehearsalRefusal(simulated: bool, owned: bool, supplied: bool): bool =
   simulated and owned and not(supplied)
@@ -4541,7 +4858,7 @@ pure def paidEvidenceAvailable(count: int, distinctCount: int, occupied: bool): 
   count > 0 and distinctCount == count and not(occupied)
 
 pure def lawReservedPaidStaysHeld(d: Dispatch): bool =
-  (d.phase == Reserved or d.phase == Uncertain) implies heldPlacement(d, true)
+  inFlight(d.phase) implies heldPlacement(d, true)
 
 pure def lawNoRehearsalReleaseInLive(owned: bool, supplied: bool): bool =
   not(rehearsalRefusal(false, owned, supplied))
@@ -4582,12 +4899,6 @@ view are reported in basis points. A placement charges its caps the greater
 of its authorized and observed cost.
 
 ```quint
-pure def greater(a: int, b: int): int =
-  if (a > b) a else b
-
-pure def lesser(a: int, b: int): int =
-  if (a < b) a else b
-
 pure def capCharge(authorized: int, observed: int): int =
   greater(authorized, observed)
 
@@ -4641,7 +4952,7 @@ channel.
 
 ```quint
 pure def measurementEligible(distributionAd: bool, statementBound: bool): bool =
-  not(distributionAd) or statementBound
+  distributionAd implies statementBound
 
 pure def lawUnboundAdExcluded(statementBound: bool): bool =
   measurementEligible(true, statementBound) == statementBound
@@ -4806,7 +5117,7 @@ pure def lawTrialNeedsCredibleDelivery(independent: bool, occurred: int, launch:
     not(trialEvidence(independent, occurred, launch, emptyThrough))
 
 pure def trialSlot(outstanding: bool, inUse: int, dailyLimit: int): bool =
-  not(outstanding) and inUse >= 0 and inUse < dailyLimit
+  not(outstanding) and underCap(inUse, dailyLimit)
 
 pure def lawTrialHonorsAccountCapacity(outstanding: bool, inUse: int, dailyLimit: int): bool =
   (outstanding or inUse >= dailyLimit) implies not(trialSlot(outstanding, inUse, dailyLimit))
@@ -4888,9 +5199,85 @@ pure def lawAdFinalGap(through: int, finish: int, nowAt: int): bool =
   (through < finish and finish <= nowAt) implies (adCoverageGap(through, finish, nowAt, false) == "final-missing")
 ```
 
-### Paid participants are aged 18 to 120
+### Compare acquisition targets against paid results
 
-Any other age cannot be hired or paid.
+Compare one reviewed USD assumption for the exact product, campaign and
+goal. Use a positive target in whole cents or, for product and GPU sales,
+multiply the net contribution per sale after variable costs and expected
+refunds by the assumed conversion from the paid goal to a sale. Round
+down to whole cents, including zero. Conversion ranges from zero to
+10,000 basis points. For a sale it is 10,000. Bound the contribution so
+that the intermediate product remains an exact integer.
+
+Only a signup, activation or sale matching the selected audience can be
+compared. Other motions permit explicit signup or activation cost targets
+only. Never infer sales, revenue or contribution from a job, hire or
+investment. The campaign gate blends recipients and paid impressions,
+can count unpaid outcomes and can include an authorized cost or a higher
+attested cost. Report it separately from settled ad costs and mature
+first-party acquisitions on each channel.
+
+Keep missing evidence distinct from zero acquisitions. Withhold the
+comparison for a mismatched goal, disputed attribution, an immature
+placement, insufficient impressions or a missing denominator or cost.
+Compare the channel cost rounded up to the assumed target. A positive
+difference means the cost exceeded that target. Preserve every trial
+hold.
+
+```quint
+pure def economicsScope(motion: str, goal: str, expected: str, reviewed: bool,
+    sameProduct: bool, derived: bool): bool =
+  reviewed and sameProduct and trialGoal(goal, expected) and
+    (salesMotion(motion) or (not(derived) and goal != "sale"))
+
+pure def lawEconomicsNeedsReview(motion: str, goal: str, expected: str, reviewed: bool,
+    sameProduct: bool, derived: bool): bool =
+  economicsScope(motion, goal, expected, reviewed, sameProduct, derived)
+    implies (reviewed and sameProduct and trialGoal(goal, expected))
+
+pure def lawContributionOnlyForSales(motion: str, goal: str, expected: str): bool =
+  economicsScope(motion, goal, expected, true, true, true)
+    implies salesMotion(motion)
+
+pure def breakEvenCpa(contribution: int, conversion: int, sale: bool): int =
+  if (contribution < 0 or contribution > 900719925474 or conversion < 0 or conversion > 10000
+      or (sale and conversion != 10000)) -1
+  else (contribution * conversion) / 10000
+
+pure def lawBreakEvenRoundsDown(contribution: int, conversion: int, sale: bool): bool =
+  breakEvenCpa(contribution, conversion, sale) >= 0 implies
+    (breakEvenCpa(contribution, conversion, sale) * 10000 <= contribution * conversion and
+      contribution * conversion - breakEvenCpa(contribution, conversion, sale) * 10000 < 10000)
+
+pure def paidTargetGap(cost: int, target: int): int = cost - target
+
+pure def paidTargetReading(complete: bool, aligned: bool, credible: bool, mature: bool,
+    impressions: int, minimum: int, acquired: int, cost: int, target: int): str =
+  if (not(complete)) "missing-paid-evidence"
+  else if (not(aligned)) "different-goal"
+  else if (not(credible) or acquired > impressions) "review-attribution"
+  else if (not(mature)) "immature-placement"
+  else if (minimum <= 0 or impressions < minimum) "insufficient-impressions"
+  else if (acquired <= 0) "no-mature-acquisitions"
+  else if (cost <= 0 or target < 0) "review-cost"
+  else if (paidTargetGap(cost, target) > 0) "above-target"
+  else "within-target"
+
+pure def lawPaidComparisonNeedsEvidence(complete: bool, aligned: bool, credible: bool, mature: bool,
+    impressions: int, minimum: int, acquired: int, cost: int, target: int): bool =
+  paidTargetReading(complete, aligned, credible, mature, impressions, minimum, acquired, cost, target) == "within-target"
+    implies (complete and aligned and credible and mature and minimum > 0 and impressions >= minimum
+      and acquired > 0 and acquired <= impressions and cost > 0 and cost <= target)
+
+pure def lawPaidTargetIncludesEquality(cost: int): bool =
+  cost > 0 implies paidTargetReading(true, true, true, true, 100, 100, 1, cost, cost) == "within-target"
+```
+
+### Paid human work needs complete proof from an adult in good standing
+
+Proof carries an evidence URL, an FTC disclosure, a valid place and time, and
+verified signups or a completed shift. The worker is aged 18 to 120 and not
+banned; any other age cannot be hired or paid.
 
 ```quint
 pure val marketingAdultAge: int = 18
@@ -4898,156 +5285,7 @@ pure val marketingMaxAge: int = 120
 
 pure def adultParticipantAge(age: int): bool =
   age >= marketingAdultAge and age <= marketingMaxAge
-```
 
-### Spend stays within its per-task, daily and monthly caps
-
-The amount is positive. Tiers 3 and 4 also need billing armed and lockdown
-off. Paying through a restricted rail needs that rail enabled.
-
-```quint
-pure def spendWithinCaps(
-  amountCents: int,
-  perTaskCapCents: int,
-  dailySpentCents: int,
-  dailyCapCents: int,
-  monthlySpentCents: int,
-  monthlyCapCents: int
-): bool =
-  amountCents > 0
-    and amountCents <= perTaskCapCents
-    and dailySpentCents >= 0
-    and dailySpentCents + amountCents <= dailyCapCents
-    and monthlySpentCents >= 0
-    and monthlySpentCents + amountCents <= monthlyCapCents
-
-pure def spendAuthorized(
-  tier: int,
-  amountCents: int,
-  perTaskCapCents: int,
-  dailySpentCents: int,
-  dailyCapCents: int,
-  monthlySpentCents: int,
-  monthlyCapCents: int,
-  billingArmed: bool,
-  lockdown: bool,
-  useRestrictedRail: bool,
-  railEnabled: bool
-): bool =
-  spendWithinCaps(amountCents, perTaskCapCents, dailySpentCents, dailyCapCents, monthlySpentCents, monthlyCapCents)
-    and (tier <= 2 or (billingArmed and not(lockdown)))
-    and (not(useRestrictedRail) or railEnabled)
-
-pure def lawSpendRespectsCaps(
-  tier: int,
-  amountCents: int,
-  perTaskCapCents: int,
-  dailySpentCents: int,
-  dailyCapCents: int,
-  monthlySpentCents: int,
-  monthlyCapCents: int,
-  billingArmed: bool,
-  lockdown: bool,
-  useRestrictedRail: bool,
-  railEnabled: bool
-): bool =
-  spendAuthorized(
-    tier, amountCents, perTaskCapCents, dailySpentCents, dailyCapCents,
-    monthlySpentCents, monthlyCapCents, billingArmed, lockdown, useRestrictedRail, railEnabled
-  ) implies spendWithinCaps(
-    amountCents, perTaskCapCents, dailySpentCents, dailyCapCents, monthlySpentCents, monthlyCapCents
-  )
-
-pure def lawRestrictedRailBlockedWhenDisabled(
-  tier: int,
-  amountCents: int,
-  perTaskCapCents: int,
-  dailySpentCents: int,
-  dailyCapCents: int,
-  monthlySpentCents: int,
-  monthlyCapCents: int,
-  billingArmed: bool,
-  lockdown: bool
-): bool =
-  not(spendAuthorized(
-    tier, amountCents, perTaskCapCents, dailySpentCents, dailyCapCents,
-    monthlySpentCents, monthlyCapCents, billingArmed, lockdown, true, false
-  ))
-
-pure def lawLockdownBlocksTier3And4(
-  tier: int,
-  amountCents: int,
-  perTaskCapCents: int,
-  dailySpentCents: int,
-  dailyCapCents: int,
-  monthlySpentCents: int,
-  monthlyCapCents: int,
-  billingArmed: bool,
-  useRestrictedRail: bool,
-  railEnabled: bool
-): bool =
-  (tier > 2) implies not(spendAuthorized(
-    tier, amountCents, perTaskCapCents, dailySpentCents, dailyCapCents,
-    monthlySpentCents, monthlyCapCents, billingArmed, true, useRestrictedRail, railEnabled
-  ))
-
-pure val tierValues = Set(0, 1, 2, 3, 4)
-pure val amountCentsValues = Set(-10, 0, 100, 200, 400, 500)
-pure val perTaskCapCentsValues = Set(0, 400)
-pure val dailySpentCentsValues = Set(-1, 0, 300, 500)
-pure val dailyCapCentsValues = Set(0, 500)
-pure val monthlySpentCentsValues = Set(-1, 0, 600, 1000)
-pure val monthlyCapCentsValues = Set(0, 1000)
-```
-
-### A restricted rail pays only the task kinds it allows
-
-The policy names each restricted rail and the task kinds it may pay.
-
-```quint
-pure def taskSpendAuthorized(
-  tier: int,
-  amountCents: int,
-  perTaskCapCents: int,
-  dailySpentCents: int,
-  dailyCapCents: int,
-  monthlySpentCents: int,
-  monthlyCapCents: int,
-  billingArmed: bool,
-  lockdown: bool,
-  useRestrictedRail: bool,
-  railEnabled: bool,
-  railAllowsTaskKind: bool
-): bool =
-  spendAuthorized(
-    tier, amountCents, perTaskCapCents, dailySpentCents, dailyCapCents,
-    monthlySpentCents, monthlyCapCents, billingArmed, lockdown, useRestrictedRail, railEnabled
-  ) and (not(useRestrictedRail) or railAllowsTaskKind)
-
-pure def lawRestrictedRailRefusesOtherTaskKinds(
-  tier: int,
-  amountCents: int,
-  perTaskCapCents: int,
-  dailySpentCents: int,
-  dailyCapCents: int,
-  monthlySpentCents: int,
-  monthlyCapCents: int,
-  billingArmed: bool,
-  lockdown: bool,
-  railEnabled: bool
-): bool =
-  not(taskSpendAuthorized(
-    tier, amountCents, perTaskCapCents, dailySpentCents, dailyCapCents,
-    monthlySpentCents, monthlyCapCents, billingArmed, lockdown, true, railEnabled, false
-  ))
-```
-
-### Paid human work needs complete proof from an adult in good standing
-
-Proof carries an evidence URL, an FTC disclosure, a valid place and time, and
-verified signups or a completed shift. The worker is an adult and not banned.
-
-```quint
 pure def proofApprovable(
   hasEvidenceUrl: bool,
   ftcDisclosed: bool,
@@ -5101,7 +5339,7 @@ shows a person, each need a signed likeness release.
 
 ```quint
 pure def likenessReleaseOk(needsRelease: bool, hasRelease: bool): bool =
-  not(needsRelease) or hasRelease
+  needsRelease implies hasRelease
 
 pure def creatorProofApprovable(
   hasEvidenceUrl: bool,
@@ -5166,8 +5404,8 @@ pure def antiFraudPayoutAllowed(
     and annualWorkerCents >= 0
     and not(isVoip)
     and (not(isCappedLine) or amountCents <= payoutLimits.cappedLineCents)
-    and (payoutTier >= payoutLimits.uncappedTier or priorLifetimeCents + amountCents <= payoutLimits.lifetimeCapCents)
-    and (annualWorkerCents + amountCents <= payoutLimits.taxFormThresholdCents or hasTaxForm)
+    and (payoutTier >= payoutLimits.uncappedTier or roomFor(priorLifetimeCents, amountCents, payoutLimits.lifetimeCapCents))
+    and (roomFor(annualWorkerCents, amountCents, payoutLimits.taxFormThresholdCents) or hasTaxForm)
     and not(mediaDuplicate)
     and not(clusterQuarantined)
 
@@ -5328,11 +5566,113 @@ pure val offeredCentsValues = Set(-1, 0, 200, 500)
 pure val maxVenueCentsValues = Set(0, 200)
 ```
 
+### Review field evidence without releasing funds
+
+A review needs an operating product, a healthy campaign, an adult's scoped
+permission, its audience and no restriction, seen between permission and now,
+within 14 days. Creator video needs approval, a release and spoken, visual and
+native labels; an offer is zero or armed within task, daily and monthly room. A
+participant's proposed payout is its offer and also passes the payout limits.
+A decision needs the exact preview, a separate reviewer and fresh, safe,
+unclaimed evidence. Any unmet check holds the review. Otherwise it is
+reviewed before day 14; from day 14 a venue is due for audit and anything
+else expires.
+
+```quint
+pure def fieldDeadline(observedDay: int): int = observedDay + 14
+
+pure def fieldOpen(dueOn: int, today: int): bool = today < dueOn
+
+pure def fieldWindow(observedAt: int, authorizedAt: int, now: int, observedDay: int, today: int): bool =
+  observedAt >= authorizedAt and observedAt <= now and observedDay <= today and fieldOpen(fieldDeadline(observedDay), today)
+
+pure def fieldConsent(operating: bool, healthy: bool, scoped: bool, adult: bool, restricted: bool, sameAudience: bool): bool =
+  operating and healthy and scoped and adult and not(restricted) and sameAudience
+
+pure def fieldCreator(approvedVideo: bool, signedRelease: bool, spoken: bool, visible: bool, nativeLabel: bool): bool =
+  approvedVideo and signedRelease and spoken and visible and nativeLabel
+
+pure def fieldOffer(cents: int, perTask: int, armed: bool, dailyLeft: int, monthlyLeft: int): bool =
+  cents == 0 or (armed and cents > 0 and cents <= perTask and cents <= dailyLeft and cents <= monthlyLeft)
+
+pure def fieldDecision(exact: bool, separate: bool, fresh: bool, safe: bool, supported: bool, unclaimed: bool): bool =
+  exact and separate and fresh and safe and supported and unclaimed
+
+pure def fieldStatus(guarded: bool, venue: bool, observedDay: int, today: int): str =
+  if (not(guarded)) "held"
+  else if (today >= fieldDeadline(observedDay)) (if (venue) "audit-due" else "expired")
+  else "reviewed"
+
+pure def lawFieldReviewNeedsIndependentEvidence(fresh: bool, safe: bool, supported: bool, unclaimed: bool): bool =
+  not(fieldDecision(true, false, fresh, safe, supported, unclaimed)) and
+  not(fieldDecision(false, true, fresh, safe, supported, unclaimed))
+
+pure def lawFieldStopAlwaysHolds(operating: bool, healthy: bool, scoped: bool, adult: bool, sameAudience: bool): bool =
+  not(fieldConsent(operating, healthy, scoped, adult, true, sameAudience))
+
+pure def lawFieldDeadlineCloses(observedAt: int, authorizedAt: int, now: int, observedDay: int): bool =
+  not(fieldWindow(observedAt, authorizedAt, now, observedDay, fieldDeadline(observedDay))) and
+  fieldStatus(true, true, observedDay, fieldDeadline(observedDay)) == "audit-due"
+
+pure def lawNoDuplicateFieldClaim(exact: bool, separate: bool, fresh: bool, safe: bool, supported: bool): bool =
+  not(fieldDecision(exact, separate, fresh, safe, supported, false))
+
+pure def lawFieldOfferHonorsOtherWork(cents: int, perTask: int, allowance: int, existing: int): bool =
+  (cents > 0 and fieldOffer(cents, perTask, true, allowance - existing, allowance - existing))
+    implies cents + existing <= allowance
+
+pure def lawNoDisarmedFieldOffer(cents: int, perTask: int, dailyLeft: int, monthlyLeft: int): bool =
+  fieldOffer(cents, perTask, false, dailyLeft, monthlyLeft) implies cents == 0
+
+pure def lawCreatorNeedsRelease(approvedVideo: bool, spoken: bool, visible: bool, nativeLabel: bool): bool =
+  not(fieldCreator(approvedVideo, false, spoken, visible, nativeLabel))
+```
+
+### Close a due venue audit with separate evidence
+
+Only a venue due for audit can be audited, against its exact original
+commitment and current holds. The observation falls from the audit deadline
+and not in the future. It needs the exact preview, a separate attester and
+new, unclaimed evidence.
+
+Supporting evidence marks the venue audited, otherwise held; an audit never
+lifts another hold. A due or held audit stays on the agenda, ranked with
+receipts, until audited.
+
+```quint
+pure def fieldAuditReady(venue: bool, exact: bool, supported: bool, observedAt: int, deadline: int, nowAt: int): bool =
+  venue and exact and supported and observedAt >= deadline and observedAt <= nowAt
+
+pure def fieldAuditStatus(initialStatus: str, recorded: bool, supported: bool): str =
+  if (not(recorded) or initialStatus != "audit-due") initialStatus
+  else if (supported) "audited" else "held"
+
+pure def fieldAuditReminder(due: bool, status: str): str =
+  if (not(due) or status == "audited") "none"
+  else if (status == "audit-due") "venue-audit" else "venue-audit-held"
+
+pure def lawVenueCannotCloseBeforeDeadline(venue: bool, observedAt: int, deadline: int, nowAt: int): bool =
+  (not(venue) or observedAt < deadline or observedAt > nowAt) implies
+    not(fieldAuditReady(venue, true, true, observedAt, deadline, nowAt))
+
+pure def lawAuditCannotLiftHold(recorded: bool, supported: bool): bool =
+  fieldAuditStatus("held", recorded, supported) == "held"
+
+pure def lawAuditRequiresSupportingEvidence(supported: bool): bool =
+  (fieldAuditStatus("audit-due", true, supported) == "audited") == supported
+
+pure def lawAuditedLeavesAgenda(due: bool): bool =
+  fieldAuditReminder(due, "audited") == "none"
+```
+
 ### A bandit arm stays within its CPA and STOP-rate ceilings
 
 The default STOP ceiling is 500 bps. A policy phase may fix the CPA ceiling,
 each later phase below the one before. Without a phase it is the arm's target
-times its multiplier in basis points, rounded to cents.
+times its multiplier in basis points, rounded to cents. STOP counts are
+compared with the ceiling before rounding, and equality stays within it. An
+arm halts only after 200 contacts, or earlier when the Wilson lower bound
+exceeds the ceiling.
 
 ```quint
 pure val banditMaxStopRateBps: int = 500
@@ -5377,19 +5717,11 @@ pure val cpaCentsValues = Set(-1, 0, 850, 2200)
 pure val maxCpaCentsValues = Set(0, 2125)
 pure val stopRateBpsValues = Set(-1, 0, 300, 500, 600)
 pure val maxStopRateBpsValues = Set(0, 500)
-```
 
-### The STOP rate is compared exactly with its ceiling
-
-Counts are compared before rounding, and equality stays within the ceiling. An
-arm halts only after 200 contacts, or earlier when the Wilson lower bound
-exceeds the ceiling.
-
-```quint
 pure val banditMinStopSamples: int = 200
 
 pure def stopRateExceedsCeiling(contactedCount: int, stoppedCount: int, maxStopRateBps: int): bool =
-  contactedCount > 0 and stoppedCount * 10000 > contactedCount * maxStopRateBps
+  exceedsBps(stoppedCount, contactedCount, maxStopRateBps)
 
 pure def lawStopRateAtCeilingDoesNotTrigger(contactedCount: int, stoppedCount: int, maxStopRateBps: int): bool =
   (stoppedCount * 10000 == contactedCount * maxStopRateBps) implies
@@ -5552,422 +5884,208 @@ pure val outboundWaitingValues = Set(0, 50, 100)
 pure val outboundBacklogLimitValues = Set(50, 100)
 ```
 
-## Story: Enrich a contact
+## Story: Find openings
 
-> As a researcher, I want to search for candidates first, then reserve
-> credits for a single reviewed, relevant work profile.
+> As a job seeker or freelancer, I want to track openings on a chosen public
+> board without treating a failed or partial read as a wave of closures.
 
-Only a match spends credit; imports and reviews grant no permission.
+### A role is removed only by a complete read of the same board
 
-### A match needs an approved selection and credit room
-
-Matching a profile spends one credit. It needs a selected search result, an
-approved decision, room in the daily and monthly credit caps, an armed
-workspace without lockdown, and a subject who is neither suppressed nor a
-known minor.
+A posting is removed only when a complete, error-free read of the same board
+no longer shows it.
 
 ```quint
-pure def matchAllowed(selected: bool, approved: bool, dayUsed: int, dayCap: int, monthUsed: int, monthCap: int,
-  armed: bool, paused: bool, blocked: bool, minor: bool): bool =
-  selected and approved and matchCreditsAuthorized(dayUsed, 1, dayCap, monthUsed, monthCap, armed, paused, blocked, minor)
+pure def observedRemoval(sameBoard: bool, complete: bool, prior: bool, present: bool, errors: int): bool =
+  sameBoard and complete and prior and not(present) and errors == 0
 
-pure def lawNoUnapprovedMatch(dayUsed: int, dayCap: int, monthUsed: int, monthCap: int, armed: bool): bool =
-  not(matchAllowed(true, false, dayUsed, dayCap, monthUsed, monthCap, armed, false, false, false))
+pure def lawNoRemovalOnPartialRead(sameBoard: bool, prior: bool, present: bool, errors: int): bool =
+  not(observedRemoval(sameBoard, false, prior, present, errors))
 ```
 
-### A match must keep the selected employer
+### A board watch compares only complete readings
 
-A matched profile must be in scope, name the selected employer and match the
-expected domain when one is given. A changed employer invalidates the match.
+An incomplete read holds the watch and keeps the previous baseline. A
+complete read marks each posting closed or removed, absent, new, seen or
+changed. A posting matches when it is fresh, fits the role, workplace,
+location, contract and skills, and is not excluded; a workplace or contract
+filter matches only an explicit label.
+
+An opening is open only on a reading that checked its deadline and, if it
+has one, only before that exclusive deadline.
 
 ```quint
-pure def matchEmployer(selected: str, observed: str, expectedDomain: str, actualDomain: str, inScope: bool): bool =
-  inScope and selected != "" and selected == observed and (expectedDomain == "" or expectedDomain == actualDomain)
+pure def vacancyOpen(checked: bool, timed: bool, deadline: int, nowAt: int): bool =
+  checked and (not(timed) or nowAt < deadline)
 
-pure def lawMatchRejectsEmployerChange(selected: str, observed: str, expectedDomain: str, actualDomain: str): bool =
-  (selected != observed or (expectedDomain != "" and expectedDomain != actualDomain))
-    implies not(matchEmployer(selected, observed, expectedDomain, actualDomain, true))
+pure def lawVacancyDeadlineIsExclusive(checked: bool, deadline: int, nowAt: int): bool =
+  nowAt >= deadline implies not(vacancyOpen(checked, true, deadline, nowAt))
+
+pure def lawUncheckedDeadlineNeedsRefresh(timed: bool, deadline: int, nowAt: int): bool =
+  not(vacancyOpen(false, timed, deadline, nowAt))
+
+pure def watchChange(complete: bool, prior: bool, present: bool, closed: bool, same: bool): str =
+  if (not(complete)) "held"
+  else if (observedRemoval(true, complete, prior, present, 0)) (if (closed) "closed" else "removed")
+  else if (not(present)) "absent"
+  else if (not(prior)) "new"
+  else if (same) "seen" else "changed"
+
+pure def watchMatch(fresh: bool, role: bool, place: bool, location: bool, contract: bool, skills: bool, excluded: bool): bool =
+  fresh and role and place and location and contract and skills and not(excluded)
+
+pure def lawWatchNeedsExplicitTerms(place: bool, contract: bool): bool =
+  watchMatch(true, true, place, true, contract, true, false) implies (place and contract)
+
+pure def lawIncompleteWatchHolds(prior: bool, present: bool, closed: bool, same: bool): bool =
+  watchChange(false, prior, present, closed, same) == "held"
 ```
 
-### Match one reviewed shortlist employer without losing the evidence
+### A role review matches preferences only on a current board and a certain quote
 
-For a shortlist match require the product, a current reviewed employer
-binding and one exact, adult-confirmed Apollo search selection. The
-operator must name the reviewer and explicitly authorize at most one
-credit. The search must be scoped to that single employer domain and
-its company name must match the reviewed source. A masked search result
-can rely on the single exact domain filter only when the result omits
-the domain. A cached or returned profile must supply that exact domain.
-Recheck the saved
-shortlist, employer evidence and restrictions with the current UTC
-clock in the reservation transaction, including for cached results.
-If anything is stale, changed, suppressed or mismatched, refuse
-before reserving credit. The ordinary Apollo budget and cache rules apply.
+Role review is for an operating job search with safe input. A board is held
+if incomplete, stale if not current, and superseded if a newer reading
+exists; otherwise it is current. A preference is matched only by a certain
+quote, unmet by contrary text, and otherwise unknown.
 
-Recheck at response time. A change while a match is outstanding
-does not let a provider result become a usable match or free the credit.
-Keep an uncertain credit for reconciliation. A match never authorizes an
-import, a send or contact.
+A posting is shown only from a current board, once, safely and with a
+matching title: as a suggestion without gaps, otherwise for review. The
+applicant chooses exactly one described posting.
 
 ```quint
-pure def shortlistDomain(expectedHost: str, filterHost: str, candidateHost: str, searching: bool): bool =
-  expectedHost != "" and filterHost == expectedHost
-    and (candidateHost == expectedHost or (searching and candidateHost == ""))
+pure def roleReviewAllowed(motion: str, operating: bool, safe: bool): bool =
+  motion == "job" and operating and safe
 
-pure def lawShortlistNamesReturnedDomain(expectedHost: str, filterHost: str, candidateHost: str): bool =
-  shortlistDomain(expectedHost, filterHost, candidateHost, false)
-    implies (expectedHost != "" and candidateHost == expectedHost and filterHost == expectedHost)
+pure def roleReviewBoard(complete: bool, boardCurrent: bool, latest: bool): str =
+  if (not(complete)) "held"
+  else if (not(boardCurrent)) "stale"
+  else if (not(latest)) "superseded"
+  else "current"
 
-pure def lawShortlistMasksOnlySearch(expectedHost: str, filterHost: str, candidateHost: str, searching: bool): bool =
-  (shortlistDomain(expectedHost, filterHost, candidateHost, searching) and candidateHost != expectedHost)
-    implies (searching and candidateHost == "" and filterHost == expectedHost)
+pure def roleReviewFinding(quoted: bool, contrary: bool, uncertain: bool): str =
+  if (not(quoted) or uncertain) "unknown"
+  else if (contrary) "unmet" else "matched"
 
-pure def shortlistMatch(ready: bool, aligned: bool, unchanged: bool, sameDomain: bool,
-    sameName: bool, restricted: bool, maximumCredits: int): bool =
-  ready and aligned and unchanged and sameDomain and sameName
-    and not(restricted) and maximumCredits == 1
+pure def lawUncertainRoleTextCannotMatch(quoted: bool, contrary: bool): bool =
+  roleReviewFinding(quoted, contrary, true) == "unknown"
 
-pure def lawNoStaleShortlistMatch(ready: bool, aligned: bool, unchanged: bool,
-    sameDomain: bool, sameName: bool, restricted: bool, maximumCredits: int): bool =
-  shortlistMatch(ready, aligned, unchanged, sameDomain, sameName, restricted, maximumCredits)
-    implies (ready and aligned and unchanged and not(restricted))
+pure def roleReviewResult(boardCurrent: bool, unique: bool, safe: bool, title: bool, gaps: int): str =
+  if (not(boardCurrent and unique and safe and title)) "omit"
+  else if (gaps == 0) "suggestion" else "review"
 
-pure def lawOnlyOneReviewedEmployer(ready: bool, aligned: bool, unchanged: bool,
-    sameDomain: bool, sameName: bool, restricted: bool, maximumCredits: int): bool =
-  shortlistMatch(ready, aligned, unchanged, sameDomain, sameName, restricted, maximumCredits)
-    implies (sameDomain and sameName and maximumCredits == 1)
+pure def roleReviewChoice(matches: int, described: bool): bool =
+  matches == 1 and described
+
+pure def lawRoleReviewOnlyForSeekers(motion: str, operating: bool, safe: bool): bool =
+  roleReviewAllowed(motion, operating, safe) implies (motion == "job" and operating and safe)
+
+pure def lawRoleReviewHoldsOldBoards(complete: bool, boardCurrent: bool, latest: bool): bool =
+  (roleReviewBoard(complete, boardCurrent, latest) == "current") implies (complete and boardCurrent and latest)
+
+pure def lawSupersededBoardCannotSuggest(complete: bool, boardCurrent: bool): bool =
+  roleReviewBoard(complete, boardCurrent, false) != "current"
+
+pure def lawRoleReviewNeedsQuote(quoted: bool, contrary: bool, uncertain: bool): bool =
+  (roleReviewFinding(quoted, contrary, uncertain) == "matched") implies
+    (quoted and not(contrary or uncertain))
+
+pure def lawRoleReviewNeedsEvidence(boardCurrent: bool, unique: bool, safe: bool, title: bool, gaps: int): bool =
+  (roleReviewResult(boardCurrent, unique, safe, title, gaps) != "omit") implies
+    (boardCurrent and unique and safe and title)
+
+pure def lawRoleReviewSeparatesGaps(gaps: int): bool =
+  (gaps > 0) implies (roleReviewResult(true, true, true, true, gaps) == "review")
+
+pure def lawRoleReviewNeedsChoice(matches: int, described: bool): bool =
+  roleReviewChoice(matches, described) implies (matches == 1 and described)
 ```
 
-### Save reviewed Apollo matches as research contacts
+### An excluded posting stays excluded and keeps its opening across revisions
 
-A local import takes 1 to 25 selected profiles for one product, segment,
-role and time zone. Each needs a current verified business match, its
-selection fingerprint and a dated fact naming that employer on its own
-public site, still present in the latest direct observation. Only
-simulations can use supplied HTML. Review the adults independently.
-
-Keep each match's exact set of linked routes. Reject an expanded identity,
-a shared route in the batch, any route owned elsewhere in this workspace,
-a suppressed route or an excluded contact. A refusal must not identify the
-person, conflicting product or blocked row. Ordinary rosters keep their
-own checks.
-
-Preview privately. Bind the ordered selections, current matches, employer
-observations and capture order, product, brief revision, workspace mode
-and destination. A named operator can commit only the whole unchanged
-preview. Recheck everything in one transaction. Never spend a credit,
-request a page, add fit, grant permission or prepare a message here. Keep
-the verified employer for future exclusion and affiliation checks.
-Require separate fit and permission reviews before outreach.
+A posting passes only if it was checked when exclusions apply and is not
+excluded, so redaction cannot undo an exclusion. It stays the same opening
+when already linked, or when its ID matches on the same board or on one
+without board data. Keep a watched opening on one opportunity and in one
+campaign. Check saved posting identities and both the posting and application
+links when assigning a role, including a manual link or the first role on a
+research record. Unwatched manual roles can still track separate contacts.
 
 ```quint
-pure def apolloImportMember(verified: bool, employer: bool, exactRoutes: bool,
-    owned: bool, restricted: bool): bool =
-  verified and employer and exactRoutes and not(owned) and not(restricted)
+pure def watchScreen(required: bool, checked: bool, excluded: bool): bool =
+  (not(required) or checked) and not(excluded)
 
-pure def apolloImportReady(count: int, eligible: int, operating: bool,
-    mapped: bool, distinct: bool): bool =
-  count >= 1 and count <= maxSelection and eligible == count and operating and mapped and distinct
+pure def watchSameOpening(linked: bool, sameId: bool, sameBoard: bool, unknownBoard: bool): bool =
+  linked or (sameId and (sameBoard or unknownBoard))
 
-pure def apolloImportAllowed(count: int, eligible: int, operating: bool,
-    mapped: bool, distinct: bool, exact: bool, reviewed: bool): bool =
-  apolloImportReady(count, eligible, operating, mapped, distinct) and exact and reviewed
+pure def lawWatchExclusionSurvivesRedaction(required: bool, checked: bool): bool =
+  not(watchScreen(required, checked, true))
 
-pure def lawApolloImportKeepsOwnership(verified: bool, employer: bool,
-    exactRoutes: bool, owned: bool, restricted: bool): bool =
-  (owned or restricted or not(exactRoutes)) implies
-    not(apolloImportMember(verified, employer, exactRoutes, owned, restricted))
-
-pure def lawApolloImportIsAtomic(count: int, eligible: int, operating: bool,
-    mapped: bool, distinct: bool, exact: bool, reviewed: bool): bool =
-  apolloImportAllowed(count, eligible, operating, mapped, distinct, exact, reviewed)
-    implies (eligible == count and eligible > 0 and eligible <= maxSelection and
-      operating and mapped and distinct and exact and reviewed)
+pure def lawWatchPostingSurvivesMove(linked: bool): bool =
+  watchSameOpening(linked, true, true, false)
 ```
 
-### Honor employer-site suppression on Apollo outreach
+### A posting change is recorded on the same opening only after the applicant's review
 
-For an imported Apollo contact, check the exact recorded employer page
-and both forms of the employer's home page at draft preparation,
-approval and release. If the recorded employer page is missing or the site
-was suppressed or excluded, hold that outreach. Treat the same homepage with or without www and a
-trailing slash as one site. Apply a workspace site stop to an exact
-copy of the imported Apollo ID or verified work email across products,
-including mail addresses stored under another channel such as sales.
-Never disclose the other product. Keep brief exclusions local.
-
-A personal stop remains on the person's linked routes. A website on
-that same record cannot turn a personal stop into a company-wide stop.
-A shared employer page on an Apollo record serves as employer evidence. It does
-not identify the individual. Keep individual routes linked and honor
-direct website stops across equivalent addresses. Never downgrade an
-existing site stop. Retain a hold for an older site record with no origin.
-Keep the person's opt-out and inbound reconciliation available. Unrelated
-contacts keep their own rules.
+A posting change is reconciled onto the same opening in the same scope, at
+the research stage and not yet pursued, with current watch proof and an
+actual change. It shows a preview and records only after the applicant's
+review. A new deadline replaces the saved one only when earlier or when none
+was saved.
 
 ```quint
-pure def employerStopIsPersonal(existsAlready: bool, personal: bool, directSite: bool): bool =
-  not(directSite) and (not(existsAlready) or personal)
+pure def earlierPostingDeadline(hasSaved: bool, savedAt: int, hasNew: bool, observedAt: int): bool =
+  hasNew and (not(hasSaved) or observedAt < savedAt)
 
-pure def employerReference(apollo: bool, workplace: bool, employerPage: bool): bool =
-  apollo and workplace and employerPage
+pure def lawRetainEarlierDeadline(savedAt: int, observedAt: int): bool =
+  observedAt >= savedAt implies not(earlierPostingDeadline(true, savedAt, true, observedAt))
 
-pure def lawEmployerReferenceRequiresWorkIdentity(apollo: bool, workplace: bool, employerPage: bool): bool =
-  employerReference(apollo, workplace, employerPage) implies (apollo and workplace and employerPage)
+pure def lawReviewNewDeadline(observedAt: int): bool =
+  earlierPostingDeadline(false, 0, true, observedAt)
 
-pure def apolloAliasHeld(samePerson: bool, sameAddress: bool, siteStopped: bool): bool =
-  (samePerson or sameAddress) and siteStopped
+pure def postingReconciliation(sameOpening: bool, sameScope: bool, research: bool, pursued: bool, currentProof: bool, changed: bool, reviewed: bool): str =
+  if (not(sameOpening and sameScope and research and currentProof and changed) or pursued) "refuse"
+  else if (reviewed) "record"
+  else "preview"
 
-pure def lawEmployerSiteStopPersists(directSite: bool): bool =
-  not(employerStopIsPersonal(true, false, directSite))
+pure def lawPostingRevisionRequiresReview(sameOpening: bool, sameScope: bool, research: bool, pursued: bool, currentProof: bool, changed: bool, reviewed: bool): bool =
+  (postingReconciliation(sameOpening, sameScope, research, pursued, currentProof, changed, reviewed) == "record") implies
+    (sameOpening and sameScope and research and not(pursued) and currentProof and changed and reviewed)
 
-pure def lawPersonalStopNeverExpandsToEmployer(existsAlready: bool): bool =
-  employerStopIsPersonal(existsAlready, true, false) and not(employerStopIsPersonal(existsAlready, true, true))
-
-pure def lawApolloAliasNeedsExactMatch(siteStopped: bool): bool =
-  not(apolloAliasHeld(false, false, siteStopped)) and apolloAliasHeld(false, true, true) and apolloAliasHeld(true, false, true)
-
-pure def apolloOutreachSite(imported: bool, missing: bool, restricted: bool): bool =
-  not(imported) or (not(missing) and not(restricted))
-
-pure def lawNoSuppressedApolloSite(missing: bool): bool =
-  not(apolloOutreachSite(true, missing, true))
-
-pure def lawApolloSiteIndependentWithoutImport(missing: bool, restricted: bool): bool =
-  apolloOutreachSite(false, missing, restricted)
+pure def lawPursuedPostingCannotMove(reviewed: bool): bool =
+  postingReconciliation(true, true, true, true, true, true, reviewed) == "refuse"
 ```
 
-### Select imported buyers for one reviewed shortlist employer
+### An application needs one open posting, quoted examples and an exact approval
 
-Review one current product or GPU employer binding, its committed Apollo
-import receipt, campaign and contact route. Choose 1 to 25 distinct Apollo
-person IDs. Resolve each to one distinct local buyer in that audience and
-input order. Check the exact receipt, professional identity, employer name
-and domain, audience and route together. Similar company names, higher lead
-scores and membership in another audience never substitute for that match.
-Require the current verified match and exact linked identities again.
-Refuse the whole selection if any buyer is missing, ambiguous, restricted or
-stale. Do not return another contact as a fallback.
-
-Privately show the matched local IDs and first unresolved review for each
-buyer. Check fit, permission and qualification in that order. For a
-configured campaign require explicit campaign permission and a single
-ready open opportunity in that campaign. GPU sales always require an
-opportunity. An unscoped product sale can proceed without one.
-Only then suggest a pilot preview. This read grants no permission, drafts
-nothing, spends no credit and contacts no person or provider.
+Evidence is a direct or transferable example quoted from the posting and
+anchored in approved experience, or a quoted gap that claims no experience.
+An application needs one available opening in an operating job search and at
+least one example. Export needs the applicant's approval of the exact
+preview.
 
 ```quint
-pure def shortlistBuyer(currentEmployer: bool, forSale: bool, exactImport: bool,
-  sameCompany: bool, sameAudience: bool, buyer: bool, restricted: bool): bool =
-  currentEmployer and forSale and exactImport and sameCompany and sameAudience and buyer and not(restricted)
+pure def applicationEvidence(kind: str, quoted: bool, anchored: bool, approved: bool): bool =
+  if (kind == "gap") quoted and not(approved)
+  else quoted and (kind == "direct" or kind == "transferable") and anchored and approved
 
-pure def shortlistBuyerSelection(total: int, uniquePeople: int, matched: int, localIds: int): bool =
-  total >= 1 and total <= maxSelection and total == uniquePeople and matched == total and localIds == total
+pure def applicationReady(job: bool, operating: bool, matches: int, available: bool, examples: int): bool =
+  job and operating and matches == 1 and available and examples > 0
 
-pure def shortlistBuyerStep(fit: bool, permission: bool, qualified: bool): str =
-  if (not(fit)) "fit-review" else if (not(permission)) "permission-review"
-  else if (not(qualified)) "qualification-review" else "pilot-review"
+pure def applicationExport(ready: bool, owner: bool, exact: bool): bool =
+  ready and owner and exact
 
-pure def lawShortlistBuyerRequiresExactEmployer(currentEmployer: bool, exactImport: bool,
-  sameCompany: bool, sameAudience: bool, restricted: bool): bool =
-  shortlistBuyer(currentEmployer, true, exactImport, sameCompany, sameAudience, true, restricted) implies
-    (currentEmployer and exactImport and sameCompany and sameAudience and not(restricted))
+pure def lawApplicationNeedsExamples(job: bool, operating: bool, matches: int, available: bool): bool =
+  not(applicationReady(job, operating, matches, available, 0))
 
-pure def lawNoPartialBuyerSelection(total: int, uniquePeople: int, matched: int, localIds: int): bool =
-  shortlistBuyerSelection(total, uniquePeople, matched, localIds) implies
-    (total > 0 and total <= maxSelection and uniquePeople == total and matched == total and localIds == total)
-
-pure def lawPilotBuyerNeedsAllReviews(fit: bool, permission: bool, qualified: bool): bool =
-  (shortlistBuyerStep(fit, permission, qualified) == "pilot-review") implies (fit and permission and qualified)
+pure def lawApplicationNeedsReview(ready: bool, owner: bool, exact: bool): bool =
+  applicationExport(ready, owner, exact) implies (ready and owner and exact)
 ```
 
-### Review progress across shortlisted employers
+## Story: Advance an opportunity
 
-In one private read, resume a product or GPU sales queue from one saved
-shortlist, committed Apollo import, campaign and route. Require an
-owner-only review file. Choose 1 to 10 distinct employer positions and
-1 to 25 distinct people in total, at least one per position. Reject
-duplicate people even across employers. Recheck each employer and all its
-buyers together under the single-employer selection rule. For a held group
-show only its position and hold. Preserve group and buyer order. Show only
-opaque local contact IDs, review steps and command names for valid groups.
-Never include addresses, names, source text, action IDs or receipt details.
-
-Check the exact product, buyer, destination, route and campaign before
-showing progress. Always direct the operator to the agenda for outstanding
-receipts, restrictions and replies, even for held groups. Prioritize
-reconciling an exact outstanding attempt. Surface ambiguous or bounced
-evidence for review. Open or delivered work for that buyer or a linked address,
-including silent delivery under another route or campaign, can only lead
-to an opaque agenda check. Disregard erased records. Never credit another
-product, campaign or address with a delivery or response.
-
-Review an existing draft or approval before preparing anything else.
-Flag lapsed buyer checks on pending work or an unanswered response.
-A pending message tied to a replaced fit review needs evidence review
-even when the new fit review is positive. Count
-only receipt-backed confirmations and matched human replies along the
-same thread, checking each parent and account. Distinguish an unanswered
-response from an answered conversation and from confirmation alone.
-Cancellation requires history review. Only a buyer without such work can
-return to fit, permission, qualification or pilot review. This view never
-spends credits, grants permission, creates work, sends or retries.
-
-```quint
-pure def buyerQueueScope(groups: int, positions: int, runs: int, people: int, distinctPeople: int): bool =
-  groups >= 1 and groups <= 10 and positions == groups and runs == 1 and
-    people >= groups and people <= maxSelection and distinctPeople == people
-
-pure def buyerQueueConflict(related: bool, exact: bool, erased: bool, cancelled: bool, sameCampaign: bool): bool =
-  related and not(exact or erased) and (sameCampaign or not(cancelled))
-
-pure def buyerQueueEvidence(sent: int, verified: int, complete: bool, disputed: bool,
-  reported: int, credited: int): bool =
-  sent == verified and complete and not(disputed) and reported == credited
-
-pure def buyerQueueStaleFit(message: bool, pending: bool, matches: bool): bool =
-  message and pending and not(matches)
-
-pure def lawBuyerQueueHoldReplacedFit(message: bool, pending: bool): bool =
-  (buyerQueueStaleFit(message, pending, false) == (message and pending)) and
-    not(buyerQueueStaleFit(message, pending, true))
-
-pure def buyerQueueProgress(unresolved: bool, held: bool, conflict: bool, draft: bool, approved: bool,
-  confirmed: bool, human: bool, unanswered: bool, cancelled: bool, reviewStep: str): str =
-  if (unresolved) "receipt-review"
-  else if (held) "evidence-review"
-  else if (conflict or (draft and approved)) "agenda-review"
-  else if ((draft or approved or unanswered) and reviewStep != "pilot-review") "evidence-review"
-  else if (draft) "draft-review"
-  else if (approved) "approval-review"
-  else if (confirmed and human and unanswered) "response-review"
-  else if (confirmed and human) "conversation-history"
-  else if (confirmed) "confirmed"
-  else if (cancelled) "cancellation-review"
-  else reviewStep
-
-pure def buyerQueueCommand(progress: str): str =
-  if (progress == "fit-review" or progress == "permission-review") "contact-review"
-  else if (progress == "qualification-review") "opportunity-preview"
-  else if (progress == "pilot-review") "launch-run"
-  else if (progress == "confirmed" or progress == "conversation-history" or progress == "cancellation-review") "status"
-  else "agenda"
-
-pure def lawBuyerQueueBoundaries(groups: int, positions: int, runs: int, people: int, distinctPeople: int): bool =
-  buyerQueueScope(groups, positions, runs, people, distinctPeople) implies
-    (groups > 0 and groups <= 10 and positions == groups and runs == 1 and
-      people >= groups and people <= maxSelection and distinctPeople == people)
-
-pure def lawBuyerQueueValidRange(groups: int, people: int): bool =
-  (groups >= 1 and groups <= 10 and people >= groups and people <= maxSelection)
-    implies buyerQueueScope(groups, groups, 1, people, people)
-
-pure def lawBuyerQueueAliasHeld(sameCampaign: bool): bool =
-  buyerQueueConflict(true, false, false, false, sameCampaign) and
-    not(buyerQueueConflict(true, false, true, false, sameCampaign))
-
-pure def lawBuyerQueueCompleteThread(sent: int, verified: int, complete: bool, disputed: bool,
-  reported: int, credited: int): bool =
-  buyerQueueEvidence(sent, verified, complete, disputed, reported, credited) implies
-    (sent == verified and complete and not(disputed) and reported == credited)
-
-pure def lawBuyerQueueReceiptFirst(held: bool, conflict: bool, draft: bool, approved: bool,
-  confirmed: bool, human: bool, unanswered: bool, cancelled: bool): bool =
-  buyerQueueProgress(true, held, conflict, draft, approved, confirmed, human, unanswered, cancelled, "pilot-review") == "receipt-review"
-
-pure def lawBuyerQueueCheckEvidenceFirst(conflict: bool, approved: bool, unanswered: bool): bool =
-  buyerQueueProgress(false, true, conflict, false, approved, true, true, unanswered, false, "pilot-review") == "evidence-review"
-
-pure def lawBuyerQueueReviewExpiredPermission(approved: bool): bool =
-  buyerQueueProgress(false, false, false, not(approved), approved, false, false, false, false, "permission-review") == "evidence-review"
-
-pure def lawBuyerQueueUnansweredNeedsConfirmedHuman(confirmed: bool, human: bool, unanswered: bool): bool =
-  (buyerQueueProgress(false, false, false, false, false, confirmed, human, unanswered, false, "pilot-review") == "response-review")
-    implies (confirmed and human and unanswered)
-
-pure def lawBuyerQueueNoRepeatPilot(unresolved: bool, held: bool, conflict: bool, draft: bool, approved: bool,
-  confirmed: bool, cancelled: bool): bool =
-  (buyerQueueCommand(buyerQueueProgress(unresolved, held, conflict, draft, approved, confirmed, false, false, cancelled, "pilot-review")) == "launch-run")
-    implies not(unresolved or held or conflict or draft or approved or confirmed or cancelled)
-```
-
-### Match credits stay within caps and contact safety
-
-Lockdown, suppression and known minors block every call. Paid credits also
-need billing armed and stay within the daily and monthly caps.
-
-```quint
-pure def matchCreditsWithinCaps(
-  creditsUsedToday: int,
-  requestedCredits: int,
-  dailyCreditCap: int,
-  creditsUsedMonth: int,
-  monthlyCreditCap: int,
-  billingArmed: bool
-): bool =
-  requestedCredits == 0 or (
-    billingArmed
-      and creditsUsedToday + requestedCredits <= dailyCreditCap
-      and creditsUsedMonth + requestedCredits <= monthlyCreditCap
-  )
-
-pure def matchCreditsAuthorized(
-  creditsUsedToday: int,
-  requestedCredits: int,
-  dailyCreditCap: int,
-  creditsUsedMonth: int,
-  monthlyCreditCap: int,
-  billingArmed: bool,
-  lockdown: bool,
-  isSuppressed: bool,
-  isKnownMinor: bool
-): bool =
-  requestedCredits >= 0
-    and creditsUsedToday >= 0
-    and creditsUsedMonth >= 0
-    and dailyCreditCap >= 0
-    and monthlyCreditCap >= 0
-    and not(lockdown)
-    and not(isSuppressed)
-    and not(isKnownMinor)
-    and matchCreditsWithinCaps(creditsUsedToday, requestedCredits, dailyCreditCap, creditsUsedMonth, monthlyCreditCap, billingArmed)
-
-pure def lawMatchCreditsRespectCapsAndSafety(
-  creditsUsedToday: int,
-  requestedCredits: int,
-  dailyCreditCap: int,
-  creditsUsedMonth: int,
-  monthlyCreditCap: int,
-  billingArmed: bool,
-  lockdown: bool,
-  isSuppressed: bool,
-  isKnownMinor: bool
-): bool =
-  matchCreditsAuthorized(
-    creditsUsedToday, requestedCredits, dailyCreditCap,
-    creditsUsedMonth, monthlyCreditCap, billingArmed,
-    lockdown, isSuppressed, isKnownMinor
-  ) implies (
-    not(lockdown)
-      and not(isSuppressed)
-      and not(isKnownMinor)
-      and matchCreditsWithinCaps(creditsUsedToday, requestedCredits, dailyCreditCap, creditsUsedMonth, monthlyCreditCap, billingArmed)
-  )
-
-pure val creditsUsedTodayValues = Set(-1, 0, 49, 50)
-pure val requestedCreditsValues = Set(-1, 0, 1, 5)
-pure val dailyCreditCapValues = Set(0, 50)
-pure val creditsUsedMonthValues = Set(-1, 0, 999, 1000)
-pure val monthlyCreditCapValues = Set(0, 1000)
-```
-
-## Story: Qualify a deal
-
-> As a job seeker, recruiter, seller or founder raising money, I want each
-> opportunity to advance only on current evidence of an open role, hiring
-> mandate, buyer need, GPU requirement or fund fit, and to carry value only
-> from confirmed outcomes.
+> As a job seeker, freelancer, recruiter, seller or founder raising money, I
+> want each opportunity to advance only on current evidence of an open role or
+> listing, hiring mandate, buyer need, GPU requirement or fund fit, and to
+> carry value only from confirmed outcomes.
 
 ### Plan private record references before discovery
 
@@ -6052,30 +6170,6 @@ pure def lawTargetWinIsFinal(ready: bool, finalIndex: int, followingIndex: int, 
   not(targetAdvance(ready, finalIndex, followingIndex, finalIndex, lost))
 ```
 
-### Hiring paths move from research to applied or introduced, interview, offer and accepted
-
-When ready, a job moves from research to applied and a recruiting mandate
-from research to introduced, then both go to interview, offer and accepted.
-Any stage but accepted or lost may be lost. Product, fundraising and GPU
-deals follow the sales stages; they advance when ready and may be lost at any
-stage. Nothing reaches an offer without readiness.
-
-```quint
-pure def motionStage(motion: str, priorStage: str, following: str, ready: bool, cents: int): bool =
-  if (motion == "job" or motion == "recruit")
-    if (following == "lost") priorStage != "accepted" and priorStage != "lost"
-    else ready and (
-      (priorStage == "research" and following == (if (motion == "job") "applied" else "introduced"))
-      or ((priorStage == "applied" or priorStage == "introduced") and following == "interview")
-      or (priorStage == "interview" and following == "offer")
-      or (priorStage == "offer" and following == "accepted"))
-  else (motion == "product" or motion == "fundraise" or motion == "gpu")
-    and (ready or following == "lost") and advances(priorStage, following, motion == "fundraise", cents)
-
-pure def lawNoAutomaticOffer(motion: str, priorStage: str, cents: int): bool =
-  not(motionStage(motion, priorStage, "offer", false, cents))
-```
-
 ### Separate interest from commitments and realized revenue
 
 An opportunity moves forward from research to introduction, contact and
@@ -6100,6 +6194,30 @@ pure def lawCommitmentsRequireValue(priorStage: str, investor: bool, cents: int)
 
 pure def lawWinsRequireValue(priorStage: str, investor: bool): bool =
   not(advances(priorStage, "won", investor, 0))
+```
+
+### Hiring paths move from research to applied or introduced, interview, offer and accepted
+
+When ready, a job moves from research to applied and a recruiting mandate
+from research to introduced, then both go to interview, offer and accepted.
+Any stage but accepted or lost may be lost. Product, fundraising and GPU
+deals follow the sales stages; they advance when ready and may be lost at any
+stage. Nothing reaches an offer without readiness.
+
+```quint
+pure def motionStage(motion: str, priorStage: str, following: str, ready: bool, cents: int): bool =
+  if (motion == "job" or motion == "recruit")
+    if (following == "lost") priorStage != "accepted" and priorStage != "lost"
+    else ready and (
+      (priorStage == "research" and following == (if (motion == "job") "applied" else "introduced"))
+      or ((priorStage == "applied" or priorStage == "introduced") and following == "interview")
+      or (priorStage == "interview" and following == "offer")
+      or (priorStage == "offer" and following == "accepted"))
+  else (motion == "product" or motion == "fundraise" or motion == "gpu")
+    and (ready or following == "lost") and advances(priorStage, following, motion == "fundraise", cents)
+
+pure def lawNoAutomaticOffer(motion: str, priorStage: str, cents: int): bool =
+  not(motionStage(motion, priorStage, "offer", false, cents))
 ```
 
 ### Preview qualification without changing the opportunity
@@ -6626,6 +6744,71 @@ pure def lawFundEvidenceOnlyForReview(conflict: bool, refresh: bool, passages: i
     (not(conflict or refresh) and passages > 0)
 ```
 
+## Story: Prepare campaign drafts
+
+> As an operator, I want to inspect a sourced template and the selected
+> audience before any outreach draft is created.
+
+### A campaign audience needs backed sources and cap room
+
+A source counts when observed, supplied or attested and not failed; outside
+simulation only a read page counts as observed. Each draft must fit the
+requested size and the product and account caps. Drafts are created only
+from the exact previewed template and audience. A campaign mail footer
+needs email consent scoped to this campaign.
+
+```quint
+pure def campaignMailFooter(email: bool, consent: bool, matched: bool): bool =
+  email and consent and matched
+
+pure def lawCampaignFooterNeedsScope(email: bool, consent: bool): bool =
+  not(campaignMailFooter(email, consent, false))
+
+pure def observedOrigin(simulated: bool, origin: str): bool = simulated or origin == "page"
+
+pure def lawDocumentIsNotAPublicRead(simulated: bool): bool =
+  observedOrigin(simulated, "document") == simulated
+
+pure def sourceBacked(observed: bool, supplied: bool, attested: bool, failed: bool): bool =
+  not(failed) and (observed or supplied or attested)
+
+pure def lawNoUnbackedSource(failed: bool): bool =
+  not(sourceBacked(false, false, false, failed))
+
+pure def campaignRoom(selected: int, requested: int, productUsed: int, productCap: int, accountUsed: int, accountCap: int): bool =
+  underCap(selected, requested) and productUsed >= 0 and accountUsed >= 0
+    and selected + productUsed < productCap and selected + accountUsed < accountCap
+
+pure def lawNoOverCapDrafts(selected: int, requested: int, productUsed: int, productCap: int, accountUsed: int, accountCap: int): bool =
+  campaignRoom(selected, requested, productUsed, productCap, accountUsed, accountCap)
+    implies (selected < requested and selected + productUsed + 1 <= productCap and selected + accountUsed + 1 <= accountCap)
+```
+
+### Only a cancelled, undelivered draft can be replaced
+
+A predecessor qualifies when it is cancelled with no attempts, untouched by
+delivery, reviewed, in scope and intact. A replacement is a single draft
+linked to exactly that predecessor with its exact fingerprint.
+
+```quint
+pure def campaignPredecessor(cancelled: bool, attempts: int, untouched: bool, reviewed: bool,
+    scoped: bool, intact: bool): bool =
+  cancelled and attempts == 0 and untouched and reviewed and scoped and intact
+
+pure def campaignReplacement(single: bool, previous: int, linked: int, exact: bool): bool =
+  single and previous > 0 and previous == linked and exact
+
+pure def lawNoCampaignRetryAfterAttempt(attempts: int, untouched: bool, reviewed: bool,
+    scoped: bool, intact: bool): bool =
+  attempts > 0 implies not(campaignPredecessor(true, attempts, untouched, reviewed, scoped, intact))
+
+pure def lawReviewBeforeReplacement(untouched: bool, scoped: bool, intact: bool): bool =
+  not(campaignPredecessor(true, 0, untouched, false, scoped, intact))
+
+pure def lawNoCampaignFork(single: bool, previous: int, linked: int, exact: bool): bool =
+  previous > linked implies not(campaignReplacement(single, previous, linked, exact))
+```
+
 ## Story: Produce videos
 
 > As a creative lead, I want editable video variants, proof of rights and
@@ -6701,56 +6884,6 @@ pure def lawArchiveCannotStopAd(archived: bool, stopState: str): bool =
 
 pure def lawOpenPostNeedsReview(stopState: str): bool =
   creativeAdvice(false, false, false, stopState) == "review-archive"
-```
-
-### A creator import holds 1 to 25 reviewed publications with ordered readings
-
-An import holds 1 to 25 distinct publications from an operating product and
-is committed by a named reviewer on the exact preview. Each reading is
-observed after verification and the previous reading and not in the future.
-Without views it carries no playback, completions or watch time; watch time
-and average viewing need positive views.
-
-```quint
-pure def insightObservation(verified: int, lastTime: int, observed: int, at: int, hasViews: bool, views: int,
-    completed: int, watched: int, average: bool, playback: bool, counted: bool): bool =
-  counted and videoReadingCurrent(verified, observed, observed, at) and
-  videoSample(true, lastTime, observed, views, completed) and watched >= 0 and
-  (hasViews or (not(playback) and views == 0 and completed == 0 and watched == 0)) and
-  (views > 0 or (watched == 0 and not(average)))
-
-pure def insightBatch(sizeOfBatch: int, publications: int, operating: bool, named: bool, exact: bool): bool =
-  sizeOfBatch >= 1 and sizeOfBatch <= 25 and publications == sizeOfBatch and operating and named and exact
-
-pure def lawCreatorExportNeedsExactSelection(sizeOfBatch: int, publications: int, operating: bool, named: bool, exact: bool): bool =
-  (sizeOfBatch != publications or not(operating) or not(named) or not(exact))
-    implies not(insightBatch(sizeOfBatch, publications, operating, named, exact))
-```
-
-### Only a provider-confirmed Page Reel imports insights
-
-Only a provider-confirmed, not locally attested Page Reel imports insights.
-
-```quint
-pure def pageReelInsightImport(providerConfirmed: bool, locallyAttested: bool): bool =
-  providerConfirmed and not(locallyAttested)
-
-pure def lawPageReelLocalProofCannotImport(providerConfirmed: bool, locallyAttested: bool): bool =
-  not(pageReelInsightImport(providerConfirmed, true)) and
-  not(pageReelInsightImport(false, locallyAttested)) and pageReelInsightImport(true, false)
-```
-
-### A sound mix has 1 to 8 licensed tracks and replaces audio only on request
-
-Mix 1 to 8 licensed tracks that fit the video. A video with sound needs an
-explicit request to replace it, and a silent video cannot request one.
-
-```quint
-pure def mixAllowed(licensed: bool, tracks: int, hasAudio: bool, replaceAudio: bool, fits: bool): bool =
-  licensed and tracks > 0 and tracks <= 8 and hasAudio == replaceAudio and fits
-
-pure def lawNoUnlicensedMix(tracks: int, hasAudio: bool, replaceAudio: bool, fits: bool): bool =
-  not(mixAllowed(false, tracks, hasAudio, replaceAudio, fits))
 ```
 
 ### Creatives rank only on paired rates from the same window
@@ -6950,6 +7083,72 @@ pure def lawVideoOriginsNeverMixed(sizeOfBatch: int, eligible: int, sources: int
     (eligible == sizeOfBatch and sources == 1 and origin != "unknown" and origin != "manual" and origin != "missing")
 ```
 
+### A creator import holds 1 to 25 reviewed publications with ordered readings
+
+An import holds 1 to 25 distinct publications from an operating product and
+is committed by a named reviewer on the exact preview. Each reading is
+observed after verification and the previous reading and not in the future.
+Without views it carries no playback, completions or watch time; watch time
+and average viewing need positive views.
+
+```quint
+pure def insightObservation(verified: int, lastTime: int, observed: int, at: int, hasViews: bool, views: int,
+    completed: int, watched: int, average: bool, playback: bool, counted: bool): bool =
+  counted and videoReadingCurrent(verified, observed, observed, at) and
+  videoSample(true, lastTime, observed, views, completed) and watched >= 0 and
+  (hasViews or (not(playback) and views == 0 and completed == 0 and watched == 0)) and
+  (views > 0 or (watched == 0 and not(average)))
+
+pure def insightBatch(sizeOfBatch: int, publications: int, operating: bool, named: bool, exact: bool): bool =
+  sizeOfBatch >= 1 and sizeOfBatch <= 25 and publications == sizeOfBatch and operating and named and exact
+
+pure def lawCreatorExportNeedsExactSelection(sizeOfBatch: int, publications: int, operating: bool, named: bool, exact: bool): bool =
+  (sizeOfBatch != publications or not(operating) or not(named) or not(exact))
+    implies not(insightBatch(sizeOfBatch, publications, operating, named, exact))
+```
+
+### Only a provider-confirmed Page Reel imports insights
+
+Only a provider-confirmed, not locally attested Page Reel imports insights.
+
+```quint
+pure def pageReelInsightImport(providerConfirmed: bool, locallyAttested: bool): bool =
+  providerConfirmed and not(locallyAttested)
+
+pure def lawPageReelLocalProofCannotImport(providerConfirmed: bool, locallyAttested: bool): bool =
+  not(pageReelInsightImport(providerConfirmed, true)) and
+  not(pageReelInsightImport(false, locallyAttested)) and pageReelInsightImport(true, false)
+```
+
+### A sound mix has 1 to 8 licensed tracks and replaces audio only on request
+
+Mix 1 to 8 licensed tracks that fit the video. A video with sound needs an
+explicit request to replace it, and a silent video cannot request one.
+
+```quint
+pure def mixAllowed(licensed: bool, tracks: int, hasAudio: bool, replaceAudio: bool, fits: bool): bool =
+  licensed and tracks > 0 and tracks <= 8 and hasAudio == replaceAudio and fits
+
+pure def lawNoUnlicensedMix(tracks: int, hasAudio: bool, replaceAudio: bool, fits: bool): bool =
+  not(mixAllowed(false, tracks, hasAudio, replaceAudio, fits))
+```
+
+### Production needs a current revision, fitting media and an exact reviewed preview
+
+Production needs an operating product, the current revision and media that
+fits the edit. Rendering needs a reviewer's approval of the exact preview.
+
+```quint
+pure def productionAllowed(operating: bool, currentRevision: bool, fits: bool,
+  writing: bool, reviewed: bool, exact: bool): bool =
+  operating and currentRevision and fits and (not(writing) or (reviewed and exact))
+
+pure def lawFreshReviewedProduction(operating: bool, currentRevision: bool, fits: bool,
+  reviewed: bool, exact: bool): bool =
+  productionAllowed(operating, currentRevision, fits, true, reviewed, exact) implies
+    (operating and currentRevision and fits and reviewed and exact)
+```
+
 ### A video brief has sourced excerpts and one cut per hook
 
 A video brief needs an operating product, the current brief revision,
@@ -6992,22 +7191,6 @@ pure def lawEachShotHasSoloTime(first: bool, video: bool, trimMs: int, durationM
 pure def lawOnlyBoundedOriginalReels(licensed: bool, shots: int, fits: bool, lengthMs: int, seconds: int): bool =
   montageAllowed(licensed, shots, fits, lengthMs, seconds) implies
     (licensed and fits and shots > 0 and shots <= 8 and lengthMs >= 1000 and lengthMs <= 60000)
-```
-
-### Production needs a current revision, fitting media and an exact reviewed preview
-
-Production needs an operating product, the current revision and media that
-fits the edit. Rendering needs a reviewer's approval of the exact preview.
-
-```quint
-pure def productionAllowed(operating: bool, currentRevision: bool, fits: bool,
-  writing: bool, reviewed: bool, exact: bool): bool =
-  operating and currentRevision and fits and (not(writing) or (reviewed and exact))
-
-pure def lawFreshReviewedProduction(operating: bool, currentRevision: bool, fits: bool,
-  reviewed: bool, exact: bool): bool =
-  productionAllowed(operating, currentRevision, fits, true, reviewed, exact) implies
-    (operating and currentRevision and fits and reviewed and exact)
 ```
 
 ### A video highlight is the latest observation since confirmation
@@ -7240,6 +7423,63 @@ pure def lawSchedulerCannotSpend(post: bool, scheduled: bool, authorized: bool, 
   (cost > 0) implies not(selectedPost(post, scheduled, authorized, exact, cost))
 ```
 
+### Plan independent metric and comment checks for published posts
+
+Show the current product's published provider posts by campaign. Offer one
+private page of at most ten posts at a time. Keep the exact action identifiers
+and fingerprints. Omit erased actions, recipients, post text, provider identifiers
+and raw receipts. Reject a cursor when its ordered selection changes.
+
+Only an active product with the same healthy owner and a complete provider
+receipt may propose a check. Keep archived, changed, partial or attested
+receipts on hold. Show the last recorded sample age, leaving unseen counts
+unknown. Only propose a metric read if the clock can advance the prior
+sample. A same-time sample still permits an eligible comment check.
+A running cycle holds the next provider plan. Use a separate, unused
+cycle ID for each metrics or comment proposal. A partial comment page cannot
+consume a metrics cycle. Never offer live LinkedIn member analytics.
+
+Native comment plans cover eligible Instagram and YouTube publications only.
+For the other supported channels show the existing exact owner export selection.
+Neither a private nor a made-for-kids upload can enter a native comment plan.
+A proposal reads, approves, publishes and replies to nothing. Preview and
+review each cycle normally before it can run.
+
+```quint
+pure def monitorRoute(eligible: bool, free: bool, native: bool, restricted: bool, manual: bool): str =
+  if (not(eligible)) "hold"
+  else if (native) (if (free and not(restricted)) "native" else "hold")
+  else if (manual) "export"
+  else "hold"
+
+pure def monitorMetrics(eligible: bool, free: bool, simulated: bool, member: bool, advances: bool): bool =
+  eligible and free and advances and (simulated or not(member))
+
+pure def monitorBatch(count: int, distinct: int, unused: bool): bool =
+  count > 0 and count <= 10 and count == distinct and unused
+
+pure def lawMonitorHold(free: bool, native: bool, restricted: bool, manual: bool, sim: bool, member: bool): bool =
+  monitorRoute(false, free, native, restricted, manual) == "hold" and
+    not(monitorMetrics(false, free, sim, member, true))
+
+pure def lawMonitorNative(eligible: bool, free: bool, native: bool, restricted: bool, manual: bool): bool =
+  (monitorRoute(eligible, free, native, restricted, manual) == "native") implies
+    (eligible and free and native and not(restricted))
+
+pure def lawMonitorExport(eligible: bool, free: bool, native: bool, restricted: bool, manual: bool): bool =
+  (monitorRoute(eligible, free, native, restricted, manual) == "export") implies
+    (eligible and not(native) and manual)
+
+pure def lawMonitorPrivate(eligible: bool, free: bool): bool =
+  not(monitorMetrics(eligible, free, false, true, true))
+
+pure def lawMonitorFresh(eligible: bool, free: bool, sim: bool, member: bool): bool =
+  not(monitorMetrics(eligible, free, sim, member, false))
+
+pure def lawMonitorBound(count: int, distinct: int, unused: bool): bool =
+  monitorBatch(count, distinct, unused) implies (count >= 1 and count <= 10 and count == distinct and unused)
+```
+
 ### Reply once to a fresh comment on a confirmed publication
 
 Reply once to a fresh comment on a confirmed publication, only after a
@@ -7267,10 +7507,10 @@ from the first page and require a complete, consistent result.
 ```quint
 pure def communityScanStep(maximum: int, completed: int, fresh: bool): bool =
   maximum >= 1 and maximum <= 4 and
-    completed >= 0 and completed < maximum and (completed == 0 or fresh)
+    underCap(completed, maximum) and (completed == 0 or fresh)
 
 pure def communityReadRoom(used: int, allowance: int): bool =
-  used >= 0 and used < allowance
+  underCap(used, allowance)
 
 pure def lawCommunityScanBound(maximum: int, completed: int, fresh: bool): bool =
   communityScanStep(maximum, completed, fresh) implies
@@ -7772,367 +8012,6 @@ pure def lawPageReelExactReadMatches(local: bool): bool =
   pageReelReadback(false, "same", "same", "same", "missing", "missing", false, true, true, true) == "matched" and
   pageReelReadback(true, "same", "same", "missing", "same", "same", false, true, true, true) == "matched" and
   pageReelReadback(local, "same", "same", "different", "missing", "missing", false, true, false, false) == "conflict"
-```
-
-## Story: Prepare campaign drafts
-
-> As an operator, I want to inspect a sourced template and the selected
-> audience before any outreach draft is created.
-
-### A campaign audience needs backed sources and cap room
-
-A source counts when observed, supplied or attested and not failed; outside
-simulation only a read page counts as observed. Each draft must fit the
-requested size and the product and account caps. Drafts are created only
-from the exact previewed template and audience. A campaign mail footer
-needs email consent scoped to this campaign.
-
-```quint
-pure def campaignMailFooter(email: bool, consent: bool, matched: bool): bool =
-  email and consent and matched
-
-pure def lawCampaignFooterNeedsScope(email: bool, consent: bool): bool =
-  not(campaignMailFooter(email, consent, false))
-
-pure def observedOrigin(simulated: bool, origin: str): bool = cutEvidenceAllowed(simulated, origin != "page")
-
-pure def lawDocumentIsNotAPublicRead(simulated: bool): bool =
-  observedOrigin(simulated, "document") == simulated
-
-pure def sourceBacked(observed: bool, supplied: bool, attested: bool, failed: bool): bool =
-  not(failed) and (observed or supplied or attested)
-
-pure def lawNoUnbackedSource(failed: bool): bool =
-  not(sourceBacked(false, false, false, failed))
-
-pure def campaignRoom(selected: int, requested: int, productUsed: int, productCap: int, accountUsed: int, accountCap: int): bool =
-  selected >= 0 and selected < requested and productUsed >= 0 and accountUsed >= 0
-    and selected + productUsed < productCap and selected + accountUsed < accountCap
-
-pure def lawNoOverCapDrafts(selected: int, requested: int, productUsed: int, productCap: int, accountUsed: int, accountCap: int): bool =
-  campaignRoom(selected, requested, productUsed, productCap, accountUsed, accountCap)
-    implies (selected < requested and selected + productUsed + 1 <= productCap and selected + accountUsed + 1 <= accountCap)
-```
-
-### Only a cancelled, undelivered draft can be replaced
-
-A predecessor qualifies when it is cancelled with no attempts, untouched by
-delivery, reviewed, in scope and intact. A replacement is a single draft
-linked to exactly that predecessor with its exact fingerprint.
-
-```quint
-pure def campaignPredecessor(cancelled: bool, attempts: int, untouched: bool, reviewed: bool,
-    scoped: bool, intact: bool): bool =
-  cancelled and attempts == 0 and untouched and reviewed and scoped and intact
-
-pure def campaignReplacement(single: bool, previous: int, linked: int, exact: bool): bool =
-  single and previous > 0 and previous == linked and exact
-
-pure def lawNoCampaignRetryAfterAttempt(attempts: int, untouched: bool, reviewed: bool,
-    scoped: bool, intact: bool): bool =
-  attempts > 0 implies not(campaignPredecessor(true, attempts, untouched, reviewed, scoped, intact))
-
-pure def lawReviewBeforeReplacement(untouched: bool, scoped: bool, intact: bool): bool =
-  not(campaignPredecessor(true, 0, untouched, false, scoped, intact))
-
-pure def lawNoCampaignFork(single: bool, previous: int, linked: int, exact: bool): bool =
-  previous > linked implies not(campaignReplacement(single, previous, linked, exact))
-```
-
-## Story: Find open roles
-
-> As a job seeker, I want to track open roles on a chosen public board
-> without treating a failed or partial read as a wave of closures.
-
-### A role is removed only by a complete read of the same board
-
-A posting is removed only when a complete, error-free read of the same board
-no longer shows it.
-
-```quint
-pure def observedRemoval(sameBoard: bool, complete: bool, prior: bool, present: bool, errors: int): bool =
-  sameBoard and complete and prior and not(present) and errors == 0
-
-pure def lawNoRemovalOnPartialRead(sameBoard: bool, prior: bool, present: bool, errors: int): bool =
-  not(observedRemoval(sameBoard, false, prior, present, errors))
-```
-
-### A board watch compares only complete readings
-
-An incomplete read holds the watch and keeps the previous baseline. A
-complete read marks each posting closed or removed, absent, new, seen or
-changed. A posting matches when it is fresh, fits the role, workplace,
-location, contract and skills, and is not excluded; a workplace or contract
-filter matches only an explicit label.
-
-An opening is open only on a reading that checked its deadline and, if it
-has one, only before that exclusive deadline.
-
-```quint
-pure def vacancyOpen(checked: bool, timed: bool, deadline: int, nowAt: int): bool =
-  checked and (not(timed) or nowAt < deadline)
-
-pure def lawVacancyDeadlineIsExclusive(checked: bool, deadline: int, nowAt: int): bool =
-  nowAt >= deadline implies not(vacancyOpen(checked, true, deadline, nowAt))
-
-pure def lawUncheckedDeadlineNeedsRefresh(timed: bool, deadline: int, nowAt: int): bool =
-  not(vacancyOpen(false, timed, deadline, nowAt))
-
-pure def watchChange(complete: bool, prior: bool, present: bool, closed: bool, same: bool): str =
-  if (not(complete)) "held"
-  else if (observedRemoval(true, complete, prior, present, 0)) (if (closed) "closed" else "removed")
-  else if (not(present)) "absent"
-  else if (not(prior)) "new"
-  else if (same) "seen" else "changed"
-
-pure def watchMatch(fresh: bool, role: bool, place: bool, location: bool, contract: bool, skills: bool, excluded: bool): bool =
-  fresh and role and place and location and contract and skills and not(excluded)
-
-pure def lawWatchNeedsExplicitTerms(place: bool, contract: bool): bool =
-  watchMatch(true, true, place, true, contract, true, false) implies (place and contract)
-
-pure def lawIncompleteWatchHolds(prior: bool, present: bool, closed: bool, same: bool): bool =
-  watchChange(false, prior, present, closed, same) == "held"
-```
-
-### A role review matches preferences only on a current board and a certain quote
-
-Role review is for an operating job search with safe input. A board is held
-if incomplete, stale if not current, and superseded if a newer reading
-exists; otherwise it is current. A preference is matched only by a certain
-quote, unmet by contrary text, and otherwise unknown.
-
-A posting is shown only from a current board, once, safely and with a
-matching title: as a suggestion without gaps, otherwise for review. The
-applicant chooses exactly one described posting.
-
-```quint
-pure def roleReviewAllowed(motion: str, operating: bool, safe: bool): bool =
-  motion == "job" and operating and safe
-
-pure def roleReviewBoard(complete: bool, boardCurrent: bool, latest: bool): str =
-  if (not(complete)) "held"
-  else if (not(boardCurrent)) "stale"
-  else if (not(latest)) "superseded"
-  else "current"
-
-pure def roleReviewFinding(quoted: bool, contrary: bool, uncertain: bool): str =
-  if (not(quoted) or uncertain) "unknown"
-  else if (contrary) "unmet" else "matched"
-
-pure def lawUncertainRoleTextCannotMatch(quoted: bool, contrary: bool): bool =
-  roleReviewFinding(quoted, contrary, true) == "unknown"
-
-pure def roleReviewResult(boardCurrent: bool, unique: bool, safe: bool, title: bool, gaps: int): str =
-  if (not(boardCurrent and unique and safe and title)) "omit"
-  else if (gaps == 0) "suggestion" else "review"
-
-pure def roleReviewChoice(matches: int, described: bool): bool =
-  matches == 1 and described
-
-pure def lawRoleReviewOnlyForSeekers(motion: str, operating: bool, safe: bool): bool =
-  roleReviewAllowed(motion, operating, safe) implies (motion == "job" and operating and safe)
-
-pure def lawRoleReviewHoldsOldBoards(complete: bool, boardCurrent: bool, latest: bool): bool =
-  (roleReviewBoard(complete, boardCurrent, latest) == "current") implies (complete and boardCurrent and latest)
-
-pure def lawSupersededBoardCannotSuggest(complete: bool, boardCurrent: bool): bool =
-  roleReviewBoard(complete, boardCurrent, false) != "current"
-
-pure def lawRoleReviewNeedsQuote(quoted: bool, contrary: bool, uncertain: bool): bool =
-  (roleReviewFinding(quoted, contrary, uncertain) == "matched") implies
-    (quoted and not(contrary or uncertain))
-
-pure def lawRoleReviewNeedsEvidence(boardCurrent: bool, unique: bool, safe: bool, title: bool, gaps: int): bool =
-  (roleReviewResult(boardCurrent, unique, safe, title, gaps) != "omit") implies
-    (boardCurrent and unique and safe and title)
-
-pure def lawRoleReviewSeparatesGaps(gaps: int): bool =
-  (gaps > 0) implies (roleReviewResult(true, true, true, true, gaps) == "review")
-
-pure def lawRoleReviewNeedsChoice(matches: int, described: bool): bool =
-  roleReviewChoice(matches, described) implies (matches == 1 and described)
-```
-
-### An excluded posting stays excluded and keeps its opening across revisions
-
-A posting passes only if it was checked when exclusions apply and is not
-excluded, so redaction cannot undo an exclusion. It stays the same opening
-when already linked, or when its ID matches on the same board or on one
-without board data. Keep a watched opening on one opportunity and in one
-campaign. Check saved posting identities and both the posting and application
-links when assigning a role, including a manual link or the first role on a
-research record. Unwatched manual roles can still track separate contacts.
-
-```quint
-pure def watchScreen(required: bool, checked: bool, excluded: bool): bool =
-  (not(required) or checked) and not(excluded)
-
-pure def watchSameOpening(linked: bool, sameId: bool, sameBoard: bool, unknownBoard: bool): bool =
-  linked or (sameId and (sameBoard or unknownBoard))
-
-pure def lawWatchExclusionSurvivesRedaction(required: bool, checked: bool): bool =
-  not(watchScreen(required, checked, true))
-
-pure def lawWatchPostingSurvivesMove(linked: bool): bool =
-  watchSameOpening(linked, true, true, false)
-```
-
-### A posting change is recorded on the same opening only after the applicant's review
-
-A posting change is reconciled onto the same opening in the same scope, at
-the research stage and not yet pursued, with current watch proof and an
-actual change. It shows a preview and records only after the applicant's
-review. A new deadline replaces the saved one only when earlier or when none
-was saved.
-
-```quint
-pure def earlierPostingDeadline(hasSaved: bool, savedAt: int, hasNew: bool, observedAt: int): bool =
-  hasNew and (not(hasSaved) or observedAt < savedAt)
-
-pure def lawRetainEarlierDeadline(savedAt: int, observedAt: int): bool =
-  observedAt >= savedAt implies not(earlierPostingDeadline(true, savedAt, true, observedAt))
-
-pure def lawReviewNewDeadline(observedAt: int): bool =
-  earlierPostingDeadline(false, 0, true, observedAt)
-
-pure def postingReconciliation(sameOpening: bool, sameScope: bool, research: bool, pursued: bool, currentProof: bool, changed: bool, reviewed: bool): str =
-  if (not(sameOpening and sameScope and research and currentProof and changed) or pursued) "refuse"
-  else if (reviewed) "record"
-  else "preview"
-
-pure def lawPostingRevisionRequiresReview(sameOpening: bool, sameScope: bool, research: bool, pursued: bool, currentProof: bool, changed: bool, reviewed: bool): bool =
-  (postingReconciliation(sameOpening, sameScope, research, pursued, currentProof, changed, reviewed) == "record") implies
-    (sameOpening and sameScope and research and not(pursued) and currentProof and changed and reviewed)
-
-pure def lawPursuedPostingCannotMove(reviewed: bool): bool =
-  postingReconciliation(true, true, true, true, true, true, reviewed) == "refuse"
-```
-
-### An application needs one open posting, quoted examples and an exact approval
-
-Evidence is a direct or transferable example quoted from the posting and
-anchored in approved experience, or a quoted gap that claims no experience.
-An application needs one available opening in an operating job search and at
-least one example. Export needs the applicant's approval of the exact
-preview.
-
-```quint
-pure def applicationEvidence(kind: str, quoted: bool, anchored: bool, approved: bool): bool =
-  if (kind == "gap") quoted and not(approved)
-  else quoted and (kind == "direct" or kind == "transferable") and anchored and approved
-
-pure def applicationReady(job: bool, operating: bool, matches: int, available: bool, examples: int): bool =
-  job and operating and matches == 1 and available and examples > 0
-
-pure def applicationExport(ready: bool, owner: bool, exact: bool): bool =
-  ready and owner and exact
-
-pure def lawApplicationNeedsExamples(job: bool, operating: bool, matches: int, available: bool): bool =
-  not(applicationReady(job, operating, matches, available, 0))
-
-pure def lawApplicationNeedsReview(ready: bool, owner: bool, exact: bool): bool =
-  applicationExport(ready, owner, exact) implies (ready and owner and exact)
-```
-
-## Story: Freeze and isolate products
-
-> As an operator, I want a workspace lockdown and one owner for each sender
-> and its aliases.
-
-### A workspace lockdown overrides every product and agent
-
-Work runs only for an authorized operator with no workspace lockdown or
-product pause; resuming a product cannot lift a lockdown.
-
-```quint
-pure def operational(locked: bool, paused: bool, authorized: bool): bool =
-  authorized and not(locked) and not(paused)
-
-pure def lawLockdownOverridesResume(paused: bool, authorized: bool): bool =
-  not(operational(true, paused, authorized))
-```
-
-### One canonical sender belongs to a single account and product
-
-An enrolled sender may be used only by the same product and identity.
-Suppressing a route also suppresses every linked alias.
-
-```quint
-pure def mayOwn(enrolled: bool, sameProduct: bool, sameId: bool): bool =
-  not(enrolled) or (sameProduct and sameId)
-
-pure def lawNoSecondOwner(sameId: bool): bool =
-  not(mayOwn(true, false, sameId))
-
-pure def aliasSuppressed(existing: bool, linked: bool, blocked: bool): bool =
-  existing or (linked and blocked)
-
-pure def lawBlockSpreads(existing: bool): bool =
-  aliasSuppressed(existing, true, true)
-```
-
-### A reservation stays exclusive while the provider is running
-
-Only the holder may settle an active attempt. Anyone else needs a review
-after its window expires.
-
-```quint
-pure def mayReconcile(activeUntil: int, now: int, owns: bool, reviewed: bool): bool =
-  owns or (reviewed and activeUntil <= now)
-
-pure def lawActiveAttemptCannotBeCancelled(activeUntil: int, now: int, reviewed: bool): bool =
-  (activeUntil > now) implies not(mayReconcile(activeUntil, now, false, reviewed))
-```
-
-### Each social write needs the current reservation and no lockdown
-
-Each social write needs the current reservation, the current revision, the
-owning account, good health and an operational product (no lockdown or
-pause). A pending publication is recovered only once it holds no unexpired
-reservation. Recovery only reads the provider; settling still follows "A
-reservation stays exclusive while the provider is running".
-
-```quint
-pure def flightReady(claim: bool, currentRevision: bool, owned: bool, healthy: bool, running: bool): bool =
-  claim and currentRevision and owned and healthy and running
-
-pure def lawStoppedFlightNeverWrites(claim: bool, currentRevision: bool, owned: bool, healthy: bool): bool =
-  not(flightReady(claim, currentRevision, owned, healthy, false))
-
-pure def recoverSocial(pending: bool, reserved: bool, untilAt: int, at: int): bool =
-  pending and (not(reserved) or mayReconcile(untilAt, at, false, true))
-
-pure def lawActiveSocialClaimHolds(untilAt: int, at: int): bool =
-  (untilAt > at) implies not(recoverSocial(true, true, untilAt, at))
-```
-
-### Isolated brands never share a campaign
-
-A product plan lists the brands kept apart from it, in either direction. No
-campaign, video or cross-promotion of one carries the other's signals: a
-campaign whose sources or copy name an isolated brand is refused.
-
-```quint
-type BrandPair = { first: str, second: str }
-
-pure def brandsCompatibleForCampaign(sourceBrand: str, targetBrand: str, isolated: List[BrandPair]): bool =
-  not(isolated.includes({ first: sourceBrand, second: targetBrand })
-    or isolated.includes({ first: targetBrand, second: sourceBrand }))
-
-pure def lawIsolatedBrandsStrictlyIsolated(sourceBrand: str, targetBrand: str, isolated: List[BrandPair]): bool =
-  isolated.includes({ first: sourceBrand, second: targetBrand }) implies (
-    not(brandsCompatibleForCampaign(sourceBrand, targetBrand, isolated))
-      and not(brandsCompatibleForCampaign(targetBrand, sourceBrand, isolated))
-  )
-
-pure val sourceBrandValues = Set("dating.example", "jobs.example", "maps.example")
-pure val targetBrandValues = sourceBrandValues
-pure val isolatedValues = Set(
-  List(),
-  List({ first: "dating.example", second: "jobs.example" }),
-  List({ first: "jobs.example", second: "maps.example" }, { first: "dating.example", second: "maps.example" })
-)
 ```
 
 ## Story: Rehearse the plan offline

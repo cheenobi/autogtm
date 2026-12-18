@@ -58,7 +58,7 @@ module impl {
   const unsafePart = /(?:^|[./_-])(?:ad|ads|adserver|referral|affiliates?|click|clicks|go|out|r|redir|redirects?|redirector|short|track|tracking|utm|links?|ref|share|cdn|media|assets?|static|images?|files?|downloads?|private|members?|staff|team|profiles?|users?|in|u|person|individuals?|bios?|resumes?|cv|directory-of-people|employees?|attendees?|staffers?|creators?|messages?|dms?|people|authors?|speakers?|personal|contact|forms?|apply|join|subscribe|booking|invite|mail|support|chat|pixel|payment|checkout|search)(?:$|[./_-])/iu;
   const landing = /^\/(?:(?:about(?:-us)?|company|products?|solutions|customers|careers|press|news|newsroom|research|services|partners|portfolio|pricing|case-studies|updates|industries|overview)\/?)?$/iu;
 
-  // spec/engine/index.md, "Preview a launch in ChatGPT before creating a workspace"
+  // spec/engine/index.md, "Offline commands open no ledger and grant nothing"
   export function planningPage(raw: string) {
     const page = research.publicUrl(raw);
     if (!page || (raw !== page.origin && raw !== page.origin + page.pathname) || !/\.[a-z]{2,63}$/u.test(page.hostname) ||

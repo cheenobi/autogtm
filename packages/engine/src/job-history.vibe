@@ -1,4 +1,4 @@
-// spec/engine/index.md, "Story: Find open roles"
+// spec/engine/index.md, "Story: Find openings"
 // spec/engine/index.md, "A hiring step needs current watch evidence and never authorizes outreach"
 import { Schema as S } from "effect";
 import { freshObservation, hiringWatchReady, recruitingTerms, roleReviewBoard, watchSameOpening } from "../gen/engine.ts";

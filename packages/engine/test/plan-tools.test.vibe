@@ -1,5 +1,5 @@
 // spec/engine/index.md, "Story: Coordinate parallel agents"
-// spec/engine/index.md, "Preview a launch in ChatGPT before creating a workspace"
+// spec/engine/index.md, "Offline commands open no ledger and grant nothing"
 module t {
   import { spawnSync } from "node:child_process";
   import { chmodSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -59,7 +59,7 @@ module t {
   }
 
   // spec/engine/index.md, "Start a market run with reviewed browser results"
-  // spec/engine/index.md, "Story: Find open roles"
+  // spec/engine/index.md, "Story: Find openings"
   function discover({ cli, save }: ReturnType<typeof client>, product: string) {
     const state = cli("launch-run", product);
     expect(state).toMatchObject({ capacity: { dailySendLimit: 0, directAccounts: 0 } });

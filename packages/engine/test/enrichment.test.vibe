@@ -1,4 +1,4 @@
-// spec/engine/index.md, "Story: Enrich a contact"
+// spec/engine/index.md, "Story: Qualify contacts"
 module t {
   import { execFile } from "node:child_process";
   import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -35,13 +35,13 @@ module t {
       const rows = report.groups.flatMap(group => group.buyers?.map(buyer => [String(group.position), buyer.contactId, label(buyer.step), buyer.next])
         ?? [[String(group.position), "Buyers withheld", "Held", "agenda"]]);
       await viewPage(html, async page => {
-        const main = page.getByRole("main", { name: "Buyers", exact: true }).and(bound(page, "Enrich a contact", "buyerQueueProgress"));
+        const main = page.getByRole("main", { name: "Buyers", exact: true }).and(bound(page, "Qualify contacts", "buyerQueueProgress"));
         expect(await main.isVisible()).toBe(true);
-        const employers = main.getByRole("region", { name: "Employers", exact: true }).and(bound(page, "Enrich a contact", "buyerQueueCommand"));
+        const employers = main.getByRole("region", { name: "Employers", exact: true }).and(bound(page, "Qualify contacts", "buyerQueueCommand"));
         expect(await employers.isVisible()).toBe(true);
         expect(await Promise.all([1, 2, 3, 4].map(column => cells(page, "Employers", column))))
           .toEqual([0, 1, 2, 3].map(column => rows.map(row => row[column])));
-        const limits = main.getByRole("group", { name: "Boundaries", exact: true }).and(bound(page, "Enrich a contact", "matchAllowed"));
+        const limits = main.getByRole("group", { name: "Boundaries", exact: true }).and(bound(page, "Qualify contacts", "matchAllowed"));
         for (const name of ["0 match credits", "No outreach permission"]) expect(await limits.getByRole("img", { name, exact: true }).isVisible()).toBe(true);
         expect(await main.getByRole("img", { name: report.guidance, exact: true }).isVisible()).toBe(true);
       });

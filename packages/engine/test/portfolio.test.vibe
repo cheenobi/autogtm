@@ -1,7 +1,7 @@
-// spec/engine/index.md, "Story: Work the operator agenda"
+// spec/engine/index.md, "Story: Coordinate parallel agents"
 // spec/engine/index.md, "See which products need attention in a workspace"
 // spec/engine/index.md, "Story: Freeze and isolate products"
-// spec/engine/index.md, "Story: Qualify a deal"
+// spec/engine/index.md, "Story: Advance an opportunity"
 // spec/engine/index.md, "Story: Attribute replies and honor opt-outs"
 // spec/engine/index.md, "Story: Measure acquisition"
 // spec/engine/index.md, "Story: Buy and reconcile paid placements"
@@ -180,7 +180,7 @@ module t {
           page.on("console", message => { if (message.type() === "error") errors.push(message.text()); });
           await page.goto(url);
           const main = page.getByRole("main", { name: "Workspace overview", exact: true }).and(page.locator(
-            `[data-story='spec/engine/index.md, "Story: Work the operator agenda"'][data-quint="portfolioPriority"]`));
+            `[data-story='spec/engine/index.md, "Story: Coordinate parallel agents"'][data-quint="portfolioPriority"]`));
           expect(await main.isVisible()).toBe(true);
           expect(await page.locator("section#queue").count()).toBe(1);
           expect(await page.getByRole("link", { name: "Back to top", exact: true }).getAttribute("href")).toBe("#top");
@@ -199,7 +199,7 @@ module t {
           expect(await state.getAttribute("title")).toBe(proto ? "Active" : "Paused");
           expect(await state.getAttribute("data-story")).toBe('spec/engine/index.md, "Story: Freeze and isolate products"');
           expect(await state.getAttribute("data-quint")).toBe("operational");
-          const lanes = [["Pipeline", "Qualify a deal", "pipelineHistory"],
+          const lanes = [["Pipeline", "Advance an opportunity", "pipelineHistory"],
             ["Outreach", "Attribute replies and honor opt-outs", "humanReply"], ["Spend & revenue", "Buy and reconcile paid placements", "capCharge"]];
           expect(await first.getByRole("group").evaluateAll(nodes => nodes.map(node => node.getAttribute("aria-label")))).toEqual(lanes.map(([name]) => name));
           for (const [lane, story, action] of lanes) {

@@ -1,4 +1,4 @@
-// spec/engine/index.md, "Story: Work the operator agenda"
+// spec/engine/index.md, "Story: Coordinate parallel agents"
 module impl {
   import { conversationState } from "./dispatch.vibe";
   import { execution } from "./execution.vibe";
@@ -111,7 +111,7 @@ module impl {
     return { tasks, revisions, counts: Object.fromEntries(states) };
   }
 
-  // spec/engine/index.md, "Story: Qualify a deal"
+  // spec/engine/index.md, "Story: Advance an opportunity"
   // spec/engine/index.md, "Story: Prepare campaign drafts"
   function guide(w: Workspace, tables: Tables, productId: string, at: number, add: Add,
     tasks: ReturnType<typeof queue>["tasks"], accounts: Account[], candidates: Map<string, { row: Contact; index: number }>,
@@ -206,7 +206,7 @@ module impl {
     return new Set(reviews.map(row => row.actionDigest));
   }
 
-  // spec/engine/index.md, "Put safety and receipts first in a read-only operator queue"
+  // spec/engine/index.md, "Check a sole unanswered direct message after fourteen days"
   function soleThreads(w: Workspace, tables: Tables, productId: string, actions: Action[]) {
     const threads = new Map<string, string | null>();
     for (const { brief } of tables.products.list()) {
@@ -221,7 +221,7 @@ module impl {
     return new Set(threads.values());
   }
 
-  // spec/engine/index.md, "Story: Qualify a deal"
+  // spec/engine/index.md, "Story: Advance an opportunity"
   // spec/engine/index.md, "Story: Measure acquisition"
   function acquisitionQueue(w: Workspace, productId: string, tables: Tables, actions: Action[], at: number, paused: boolean, add: Add) {
     // spec/engine/index.md, "Put safety and receipts first in a read-only operator queue"
@@ -276,7 +276,7 @@ module impl {
     return placements;
   }
 
-  // spec/engine/index.md, "Put safety and receipts first in a read-only operator queue"
+  // spec/engine/index.md, "An answer covers only the human messages recorded before it"
   function conversationQueue(tables: Tables, actions: Action[], add: Add) {
     const byAction = new Map(actions.map(row => [row.packet.id, row]));
     const stopped = new Set<string>();
@@ -497,7 +497,7 @@ module impl {
       return jobs.get(packet.id)?.status === "due" ? "post-due" : "approved-review";
     }
 
-    // spec/engine/index.md, "Put safety and receipts first in a read-only operator queue"
+    // spec/engine/index.md, "Check a sole unanswered direct message after fourteen days"
     let sole: ReturnType<typeof soleThreads> | undefined;
     function reviewThread(row: Action, index: number) {
       const { packet, verifiedAt = 0 } = row;

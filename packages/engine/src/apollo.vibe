@@ -1,4 +1,4 @@
-// spec/engine/index.md, "Story: Enrich a contact"
+// spec/engine/index.md, "Story: Qualify contacts"
 export { startApolloEmulator } from "../../emulators/.shared/emulators/gtm/api/apollo-emulator.vibe";
 module impl {
   import { request as httpRequest, type IncomingMessage } from "node:http";

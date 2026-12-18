@@ -109,7 +109,7 @@ function companies(results: readonly Result[], context: Search) {
   return { query, urls: results.map(item => item.url) };
 }
 
-// spec/engine/index.md, "Story: Find open roles"
+// spec/engine/index.md, "Story: Find openings"
 function board(item: Result, context: Search): Source {
   const url = URL.parse(item.url);
   const provider = url && providers.get(url.hostname);
@@ -126,7 +126,7 @@ function board(item: Result, context: Search): Source {
   return { employer: item.name, provider, board: match[1], ...(url.hostname === "jobs.eu.lever.co" ? { region: "eu" as const } : {}) };
 }
 
-// spec/engine/index.md, "Story: Find open roles"
+// spec/engine/index.md, "Story: Find openings"
 // spec/engine/index.md, "Test several audience hypotheses for the same product"
 function watch(w: Workspace, data: typeof sources.Type, context: Search) {
   const { id: key, productId, titles, matchTerms } = data;

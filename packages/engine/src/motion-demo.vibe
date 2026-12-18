@@ -1,5 +1,5 @@
-// spec/engine/index.md, "Story: Qualify a deal"
-// spec/engine/index.md, "Story: Qualify companies and introductions"
+// spec/engine/index.md, "Story: Advance an opportunity"
+// spec/engine/index.md, "Story: Qualify contacts"
 // spec/engine/index.md, "Story: Rehearse the plan offline"
 // spec/engine/index.md, "Story: Attribute replies and honor opt-outs"
 module impl {

@@ -1,5 +1,5 @@
-// spec/engine/index.md, "Story: Qualify a deal"
-// spec/engine/index.md, "Story: Qualify companies and introductions"
+// spec/engine/index.md, "Story: Advance an opportunity"
+// spec/engine/index.md, "Story: Qualify contacts"
 import { Schema as S } from "effect";
 import { affectedApproval, audienceMatch, currentEvidence, hiringProcessRecorded, motionStage, postingReconciliation,
   qualificationDecision, qualifiedOutreach, recruitingRefresh } from "../gen/engine.ts";
@@ -51,7 +51,7 @@ function roleKey(details: Details) {
     details.motion === "recruit" && role.board && [role.department, role.location, role.evidence?.source, role.evidence?.fact]]) : undefined;
 }
 
-// spec/engine/index.md, "Story: Find open roles"
+// spec/engine/index.md, "Story: Find openings"
 // spec/engine/index.md, "An excluded posting stays excluded and keeps its opening across revisions"
 export function watchedId(product: string, role: Opening) {
   return "watch-" + fingerprint([product, role.provider, site(role), postingId(role)]);
@@ -374,7 +374,7 @@ function prepare(tables: Tables, row: Opportunity, old?: Opportunity, adapter?: 
   return row;
 }
 
-// spec/engine/index.md, "Story: Find open roles"
+// spec/engine/index.md, "Story: Find openings"
 // spec/engine/index.md, "A hiring step needs current watch evidence and never authorizes outreach"
 function refreshSearch(tables: Tables, product: string, input: typeof refresh.Type, at: number) {
   const old = tables.opportunities.get(input.id);

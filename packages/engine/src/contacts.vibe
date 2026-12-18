@@ -187,7 +187,7 @@ export function sourceUrl(value: string) {
   return url;
 }
 
-// spec/engine/index.md, "Story: Qualify companies and introductions"
+// spec/engine/index.md, "Story: Qualify contacts"
 const craigslist = /(?:^|[\s.@/])craigslist\.(?:org|com|(?:com?\.)?[a-z]{2})\.*(?=[/:?#\s>]|$)/i;
 export function restricted(value: string) {
   const raw = value.normalize("NFKC").replaceAll(/\p{Cf}/gu, "");
@@ -251,7 +251,7 @@ export function excluded(tables: Tables, productId:string,
   });
 }
 
-// spec/engine/index.md, "Story: Qualify companies and introductions"
+// spec/engine/index.md, "Story: Qualify contacts"
 function validateContact(tables: Tables, productId: string, input: unknown, at: number) {
   const data = parse(prospect, input);
   requireThat(!excluded(tables,productId,data), "Excluded by brief");
@@ -316,7 +316,7 @@ export function fitBinding(row?: Contact): Pick<Action["packet"], "fitHash"> {
   return row?.fitReview ? { fitHash:row.fitReview.preview } : {};
 }
 
-// spec/engine/index.md, "Story: Qualify companies and introductions"
+// spec/engine/index.md, "Story: Qualify contacts"
 function reviewFit(tables: Tables, productId: string, value: unknown, at: number) {
   const { id:key, fit, source, reviewer, preview:expected } = parse(fitRequest, value);
   requireThat(!!reviewer === !!expected, "Supply the exact fit preview and reviewer together");
@@ -569,7 +569,7 @@ function reviewAudience(tables: Tables, productId: string, value: unknown, at: n
   return { ...result, committed:true };
 }
 
-// spec/engine/index.md, "Story: Qualify companies and introductions"
+// spec/engine/index.md, "Story: Qualify contacts"
 type Inquired = { submitted: boolean; answered: boolean; queuePaused: boolean };
 
 export function reviewContact(tables: Tables, productId: string, input: unknown, at: number,
