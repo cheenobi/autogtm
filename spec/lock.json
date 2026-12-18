@@ -124,6 +124,11 @@
         "bcc14242d182",
         "785de76ca815"
       ],
+      "Story: Queue an opening once / An opening a board gave no form for is queued again only with the same posting from the employer's own board": [
+        "ad54af354382",
+        "50bbc67876f1",
+        "c5fc613806a7"
+      ],
       "## Story: Prepare an application": [
         "25521c3c2825"
       ],
@@ -206,8 +211,8 @@
         "c5fc613806a7"
       ],
       "Story: Submit only when everything allows it / A site's human check goes to the owner and the click does not count for the day": [
-        "4bfc7bad5288",
-        "5c6c34398a9f",
+        "1d07032a12fb",
+        "c8ad092cf06b",
         "c5fc613806a7"
       ],
       "Story: Submit only when everything allows it / A run that stops gives its opening back unless the click was under way, and the owner settles an uncertain click": [

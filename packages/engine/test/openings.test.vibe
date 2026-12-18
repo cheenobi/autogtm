@@ -6,8 +6,11 @@ module t {
   import { afterAll, beforeAll, describe, expect, it } from "vitest";
   import { startOpeningsEmulator } from "../../emulators/openings/emulator.vibe";
   import { parsePay } from "../src/answers.vibe";
+  import { applications } from "../src/applications.vibe";
   import { Workspace } from "../src/engine.vibe";
-  import { manualListing, openingsCommand, readOpenings, type OpeningSource } from "../src/openings.vibe";
+  import type { FormPage, FormSite, Planner } from "../src/form-site.vibe";
+  import { openingStore } from "../src/opening-store.vibe";
+  import { boardNames, manualListing, openingsCommand, readOpenings, type OpeningSource } from "../src/openings.vibe";
 
   export function register() {
     let service: Awaited<ReturnType<typeof startOpeningsEmulator>>;
@@ -81,6 +84,98 @@ module t {
           expect(await openingsCommand(w, "seeker", { op: "manual", url: "https://jobs.lever.co/examplestudio/0f1e2d3c-aaaa-bbbb-cccc-1234567890ab/apply" }))
             .toMatchObject({ provider: "lever", canonical: "https://jobs.lever.co/examplestudio/0f1e2d3c-aaaa-bbbb-cccc-1234567890ab" });
           await expect(openingsCommand(w, "seeker", { op: "read", source: "nowhere" })).rejects.toThrow();
+        } finally {
+          w.close();
+          rmSync(dir, { recursive: true, force: true });
+        }
+      });
+    });
+
+    describe("an opening a board gave no form for", () => {
+      const wwr = "https://weworkremotely.com/remote-jobs/";
+      const fields = [{ key: "name", label: "Full name", kind: "text" as const, required: true, options: [] }];
+      const stuck = [
+        ["northwind", "Northwind Payroll, Inc.", "Staff Product Designer", "northwind-payroll-inc-staff-product-designer", "no application form found"],
+        ["benefits", "Northwind Payroll, Inc.", "Benefits Designer", "northwind-payroll-inc-benefits-designer", "a sign-in or account wall"],
+        ["fabrikam", "Fabrikam Health", "Senior Product Designer", "fabrikam-health-senior-product-designer", "no application form found"],
+        ["contoso", "Contoso Labs", "Product Designer", "contoso-labs-product-designer", "no application form found"],
+        ["tailspin", "Tailspin Studio", "Brand Designer", "tailspin-studio-brand-designer", "no application form found"],
+      ] as const;
+
+      // spec/engine/applications.md, "An opening a board gave no form for is queued again only with the same posting from the employer's own board"
+      it("tries the employer's whole name, run together and hyphenated, never a part of it", () => {
+        expect(boardNames("Northwind Payroll, Inc.")).toEqual(["northwindpayroll", "northwind-payroll"]);
+        expect(boardNames("Contoso LLC")).toEqual(["contoso"]);
+        expect(boardNames("hims &#038; hers")).toEqual(["himsandhers", "hims-and-hers"]);
+        expect(boardNames("")).toEqual([]);
+      });
+
+      // spec/engine/applications.md, "An opening a board gave no form for is queued again only with the same posting from the employer's own board"
+      it("queues the same posting with the employer's form and leaves a different title, too little text and no board with the owner", async () => {
+        const dir = mkdtempSync(join(tmpdir(), "employer-form-"));
+        const w = new Workspace(join(dir, "simulation.sqlite"));
+        try {
+          w.create({ brief: {
+            id: "seeker", motion: "job", name: "Design roles", description: "Find design roles.", audience: "Hiring teams",
+            url: "https://lab.example/", markets: ["Remote"], goals: ["Apply to a role"], channels: ["research"],
+          } });
+          const reads: string[] = [];
+          const walls = new Map<string, string>(stuck.map(([, , , slug, wall]) => [wwr + slug, wall]));
+          const site: FormSite = {
+            read: url => {
+              reads.push(url);
+              const wall = walls.get(url);
+              const page: FormPage = wall ? { url, fields: [], hasSubmit: false, ownerOnly: wall } : { url, fields, hasSubmit: true };
+              return Promise.resolve(page);
+            },
+            submit: () => Promise.reject(new Error("Nothing is sent in this journey")),
+            close: () => Promise.resolve(),
+          };
+          const planner: Planner = () => ({ values: { name: "Sam Example" }, missing: [] });
+          const apply = (value: unknown) => applications(w, "seeker", value, { site, planner });
+          const find = async (extra: Record<string, unknown> = {}) => {
+            const result = await openingsCommand(w, "seeker", { op: "find-form", source: "weworkremotely", board: "remote-product-jobs", ...extra });
+            if (result.op !== "find-form") throw new Error("Expected a find-form result");
+            return result;
+          };
+          const row = (id: string) => openingStore(w.store, "seeker").rows.get(id);
+          for (const [id, employer, role, slug] of stuck) {
+            expect(await apply({ op: "add", id, kind: "job", url: wwr + slug, employer, role, source: "weworkremotely",
+              titleBps: 9000, descriptionBps: 8000, resumeBps: 7000 })).toMatchObject({ added: true });
+          }
+          expect(await find()).toMatchObject({ looked: [], found: [], kept: [] });
+          await apply({ op: "run" });
+          expect(row("northwind")).toMatchObject({ reason: "Only the owner can send this: no application form found", state: { stage: "ForOwner", ownerOnly: true } });
+
+          const first = await find();
+          expect(first).toMatchObject({ op: "find-form", mode: "emulated", errors: [], found: [
+            { id: "northwind", provider: "greenhouse", board: "northwindpayroll", url: "https://job-boards.greenhouse.io/northwindpayroll/jobs/7002" },
+          ] });
+          expect(first.looked).toEqual([
+            { employer: "Northwind Payroll, Inc.", status: "found", found: 1, boards: ["greenhouse:northwindpayroll"] },
+            { employer: "Fabrikam Health", status: "no match", found: 0, boards: ["greenhouse:fabrikamhealth", "greenhouse:fabrikam-health",
+              "ashby:fabrikamhealth", "ashby:fabrikam-health", "lever:fabrikamhealth", "lever:fabrikam-health"] },
+            { employer: "Contoso Labs", status: "no match", found: 0, boards: ["greenhouse:contosolabs", "greenhouse:contoso-labs",
+              "ashby:contosolabs", "ashby:contoso-labs", "lever:contosolabs", "lever:contoso-labs"] },
+            { employer: "Tailspin Studio", status: "no board", found: 0, boards: ["greenhouse:tailspinstudio", "greenhouse:tailspin-studio",
+              "ashby:tailspinstudio", "ashby:tailspin-studio", "lever:tailspinstudio", "lever:tailspin-studio"] },
+          ]);
+          expect(first.kept.map(item => item.id)).toEqual(["fabrikam", "contoso", "tailspin"]);
+          expect(row("northwind")).toMatchObject({
+            url: "https://job-boards.greenhouse.io/northwindpayroll/jobs/7002", canonical: wwr + "northwind-payroll-inc-staff-product-designer",
+            reason: "The employer's own form on greenhouse board northwindpayroll", state: { stage: "Queued", ownerOnly: false, clicks: 0 },
+          });
+          for (const id of ["benefits", "fabrikam", "contoso", "tailspin"]) expect(row(id).state).toMatchObject({ stage: "ForOwner", clicks: 0 });
+          expect(row("benefits").reason).toBe("Only the owner can send this: a sign-in or account wall");
+
+          expect(await find()).toMatchObject({ looked: [], found: [] });
+          expect((await find({ force: true })).looked.map(item => item.employer)).toEqual(["Fabrikam Health", "Contoso Labs", "Tailspin Studio"]);
+          w.run("seeker", "advance", { milliseconds: 86400000 });
+          expect((await find()).looked).toHaveLength(3);
+
+          expect(await apply({ op: "run" })).toMatchObject({ worked: [{ id: "northwind", stage: "Ready" }] });
+          expect(reads.at(-1)).toBe("https://job-boards.greenhouse.io/northwindpayroll/jobs/7002");
+          for (const id of ["benefits", "fabrikam", "contoso", "tailspin"]) expect(row(id).state.stage).toBe("ForOwner");
         } finally {
           w.close();
           rmSync(dir, { recursive: true, force: true });
