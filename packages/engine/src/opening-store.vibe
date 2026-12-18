@@ -77,8 +77,9 @@ module impl {
       "Use a public http or https link");
     const host = url.hostname.toLowerCase().replace(/^www\./u, "");
     const kept = [...url.searchParams.entries()].filter(([key]) => !tracking.test(key)).sort(([a], [b]) => a.localeCompare(b));
-    const upwork = host.endsWith("upwork.com") && /~0[0-9a-f]{10,}/u.exec(url.href)?.[0];
-    if (upwork) return "https://upwork.com/jobs/" + upwork;
+    const upworkHost = "upwork.com";
+    const upwork = (host === upworkHost || host.endsWith("." + upworkHost)) && /~0[0-9a-f]{10,}/u.exec(url.href)?.[0];
+    if (upwork) return "https://" + upworkHost + "/jobs/" + upwork;
     const path = url.pathname.replace(/\/+$/u, "");
     const query = kept.length ? "?" + new URLSearchParams(kept).toString() : "";
     return "https://" + host + path + query;
