@@ -768,7 +768,14 @@ async function serve(flags: DeviceFlags, ctx: CliContext): Promise<CommandResult
   }
 }
 
-export function runDevice({ flags }: { readonly flags: DeviceFlags; readonly positionals: readonly string[] }, ctx: CliContext): Promise<CommandResult> {
+export function runDevice({ flags, positionals }: { readonly flags: DeviceFlags; readonly positionals: readonly string[] }, ctx: CliContext): Promise<CommandResult> {
+  if (positionals.length > 0) {
+    return Promise.resolve({
+      ok: false,
+      message: `Unexpected positional arguments: ${positionals.join(", ")}.`,
+      exitCode: 2,
+    });
+  }
   return serve(flags, ctx).catch((error: unknown) => {
     if (error instanceof Refusal) return { ok: false, message: error.message, exitCode: error.exitCode };
     throw error;

@@ -35,7 +35,7 @@ const deviceCommand = defineLazyCommand({
 const emulateCommand = defineLazyCommand({
   name: "emulate",
   summary: "Audit services, check emulators, capture real APIs or verify parity",
-  usage: "pnpm cli emulate <audit|status|capture|verify> [options] [--json]",
+  usage: "pnpm cli emulate <audit|status|capture|verify|start|stop|ps> [options] [--json]",
   flags: {
     manifest: { kind: "string", description: "Manifest (default packages/emulators/manifest.json)" },
     "strict-verified": { kind: "boolean", description: "Fail on an unverified or stale emulator" },
@@ -50,6 +50,7 @@ const emulateCommand = defineLazyCommand({
     path: { kind: "string", description: "Emulator request path (verify)" },
     "allow-extra-keys": { kind: "boolean", description: "Allow extra response keys (verify)" },
     "ignore-key": { kind: "string", multiple: true, description: "Response key to skip when diffing" },
+    timeout: { kind: "string", description: "Startup timeout in ms (start)" },
   },
   load: async () => (await import("./emulate.ts")).runEmulate,
 });
@@ -57,7 +58,7 @@ const emulateCommand = defineLazyCommand({
 const qaCommand = defineLazyCommand({
   name: "qa",
   summary: "Plan, run, record or inspect story QA",
-  usage: "pnpm cli qa <plan|run|record|status|clean> [options] [--json]",
+  usage: "pnpm cli qa <plan|run|record|status|trace|clean> [options] [--json]",
   flags: {
     changed: { kind: "boolean", description: "Only stories touched by local or branch changes" },
     base: { kind: "string", description: "Base git ref for --changed" },

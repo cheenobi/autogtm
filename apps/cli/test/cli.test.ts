@@ -247,7 +247,7 @@ describe("project CLI", () => {
           {
             name: "emulate",
             summary: "Audit services, check emulators, capture real APIs or verify parity",
-            usage: "pnpm cli emulate <audit|status|capture|verify> [options] [--json]",
+            usage: "pnpm cli emulate <audit|status|capture|verify|start|stop|ps> [options] [--json]",
             flags: {
               manifest: { kind: "string", description: "Manifest (default packages/emulators/manifest.json)" },
               "strict-verified": { kind: "boolean", description: "Fail on an unverified or stale emulator" },
@@ -262,12 +262,13 @@ describe("project CLI", () => {
               path: { kind: "string", description: "Emulator request path (verify)" },
               "allow-extra-keys": { kind: "boolean", description: "Allow extra response keys (verify)" },
               "ignore-key": { kind: "string", multiple: true, description: "Response key to skip when diffing" },
+              timeout: { kind: "string", description: "Startup timeout in ms (start)" },
             },
           },
           {
             name: "qa",
             summary: "Plan, run, record or inspect story QA",
-            usage: "pnpm cli qa <plan|run|record|status|clean> [options] [--json]",
+            usage: "pnpm cli qa <plan|run|record|status|trace|clean> [options] [--json]",
             flags: {
               changed: { kind: "boolean", description: "Only stories touched by local or branch changes" },
               base: { kind: "string", description: "Base git ref for --changed" },
@@ -353,6 +354,14 @@ describe("project CLI", () => {
       ok: false,
       command: "status",
     });
+
+    const extraStatus = createRecorder();
+    expect(await runCli({ argv: ["status", "extra", "--json"], commands, rootDir: templateRoot, cwd: templateRoot, io: extraStatus.io })).toBe(2);
+    expect(parseJson(extraStatus.out())).toMatchObject({ ok: false, command: "status" });
+
+    const extraDevice = createRecorder();
+    expect(await runCli({ argv: ["device", "extra", "--json"], commands, rootDir: templateRoot, cwd: templateRoot, io: extraDevice.io })).toBe(2);
+    expect(parseJson(extraDevice.out())).toMatchObject({ ok: false, command: "device" });
 
     const failing = defineCommand({
       name: "boom",
@@ -820,6 +829,8 @@ describe("project CLI", () => {
       ["deploy", "--dry-run", "--destroy", "--json"],
       ["deploy", "--dry-run", "--verify", "--json"],
       ["deploy", "--destroy", "--verify", "--json"],
+      ["deploy", "staging", "--json"],
+      ["deploy", "--url", "https://example.com", "--json"],
     ]) {
       const conflict = createRecorder();
       expect(await runCli({

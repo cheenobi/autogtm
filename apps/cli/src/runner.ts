@@ -61,8 +61,7 @@ export interface RegisteredCommand {
   readonly summary: string;
   readonly usage?: string;
   readonly flags: FlagSpecs;
-  readonly execute: (argv: readonly string[], ctx: CliContext) => Promise<CommandResult>;
-  readonly parse?: (argv: readonly string[]) =>
+  readonly parse: (argv: readonly string[]) =>
     | { readonly kind: "ok"; readonly json: boolean; readonly help: boolean; readonly run: (ctx: CliContext) => Promise<CommandResult> }
     | { readonly kind: "error"; readonly json: boolean; readonly help: boolean; readonly message: string };
 }
@@ -190,21 +189,6 @@ function registerCommand<F extends FlagSpecs>(
           message,
         };
       }
-    },
-    execute: async (argv, ctx) => {
-      let parsed: ReturnType<typeof parseArgs>;
-      try {
-        parsed = parseArgs({
-          args: [...argv],
-          options: parseConfig,
-          allowPositionals: true,
-          strict: true,
-        });
-      } catch (error: unknown) {
-        const message = error instanceof Error ? error.message : String(error);
-        return { ok: false, message, exitCode: 2 };
-      }
-      return runParsed(parsed, ctx);
     },
   };
 }
@@ -405,33 +389,21 @@ export async function runCli(options: RunCliOptions): Promise<number> {
     return 2;
   }
 
-  let json: boolean;
-  let result: CommandResult;
-  if (command.parse) {
-    const parsed = command.parse(tail);
-    json = leading.json || parsed.json;
-    if (parsed.kind === "error") {
-      if (leading.help || parsed.help) {
-        emitHelp(options.io, json, options.commands, command);
-        return 0;
-      }
-      emitFailure(options.io, json, command.name, parsed.message);
-      return 2;
-    }
+  const parsed = command.parse(tail);
+  const json = leading.json || parsed.json;
+  if (parsed.kind === "error") {
     if (leading.help || parsed.help) {
       emitHelp(options.io, json, options.commands, command);
       return 0;
     }
-    result = await parsed.run({ rootDir: options.rootDir, cwd: options.cwd, json, io: options.io });
-  } else {
-    const cmdFlags = detectCommandGlobalFlags(command.flags, tail);
-    json = leading.json || cmdFlags.json;
-    if (leading.help || cmdFlags.help) {
-      emitHelp(options.io, json, options.commands, command);
-      return 0;
-    }
-    result = await command.execute(tail, { rootDir: options.rootDir, cwd: options.cwd, json, io: options.io });
+    emitFailure(options.io, json, command.name, parsed.message);
+    return 2;
   }
+  if (leading.help || parsed.help) {
+    emitHelp(options.io, json, options.commands, command);
+    return 0;
+  }
+  const result = await parsed.run({ rootDir: options.rootDir, cwd: options.cwd, json, io: options.io });
   if (!result.ok) {
     emitFailure(options.io, json, command.name, result.message, result.data);
     return result.exitCode ?? 1;

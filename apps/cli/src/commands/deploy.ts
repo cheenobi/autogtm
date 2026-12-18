@@ -98,14 +98,20 @@ async function runAlchemy(
 }
 
 export async function runDeploy(
-  { flags }: { readonly flags: DeployFlags; readonly positionals: readonly string[] },
+  { flags, positionals }: { readonly flags: DeployFlags; readonly positionals: readonly string[] },
   ctx: CliContext,
 ): Promise<CommandResult> {
+  if (positionals.length > 0) {
+    return { ok: false, message: `Unexpected argument "${positionals[0]}". Use --stage <name> to select a stage.`, exitCode: 2 };
+  }
   if (flags["dry-run"] && flags.destroy) {
     return { ok: false, message: "Cannot combine --dry-run and --destroy.", exitCode: 2 };
   }
   if (flags.verify && (flags["dry-run"] || flags.destroy)) {
     return { ok: false, message: "Cannot combine --verify with --dry-run or --destroy.", exitCode: 2 };
+  }
+  if (flags.url !== undefined && !flags.verify) {
+    return { ok: false, message: "Flag --url requires --verify.", exitCode: 2 };
   }
   if (flags.stage !== undefined && flags.stage.trim().length === 0) {
     return { ok: false, message: "Flag --stage requires a non-empty stage name.", exitCode: 2 };
@@ -121,7 +127,7 @@ export async function runDeploy(
   if (flags.verify && flags.url && !flags.destroy && !flags["dry-run"]) {
     const receipt = await verifyDeploymentEndpoints(
       flags.url,
-      [{ path: "/", expectedStatus: 200 }],
+      [{ path: "/", expectedStatus: 200, bodyIncludes: ['id="root"'] }],
       { throwOnFailure: false },
     );
     const data: DeploySummary = {
@@ -192,7 +198,7 @@ export async function runDeploy(
     }
     receipt = await verifyDeploymentEndpoints(
       detectedUrl,
-      [{ path: "/", expectedStatus: 200 }],
+      [{ path: "/", expectedStatus: 200, bodyIncludes: ['id="root"'] }],
       { throwOnFailure: false },
     );
   }
