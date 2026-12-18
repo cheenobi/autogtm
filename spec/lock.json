@@ -197,7 +197,7 @@
       ],
       "Story: Submit only when everything allows it / No more sends count toward a day than its limit, and the count starts again at midnight": [
         "f4fc6a383b91",
-        "fe7b97dbdfec",
+        "8fdc1186fa35",
         "c5fc613806a7"
       ],
       "Story: Submit only when everything allows it / Only the site's confirmation makes it submitted, and the other side's word is a further step": [
@@ -212,7 +212,7 @@
       ],
       "Story: Submit only when everything allows it / A run that stops gives its opening back unless the click was under way, and the owner settles an uncertain click": [
         "e3b0c44298fc",
-        "4295e4a9450c",
+        "853721f99b82",
         "c5fc613806a7"
       ],
       "Story: Submit only when everything allows it / Each application shows the furthest it reached, and an attempt never reads as sent": [

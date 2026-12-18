@@ -310,6 +310,8 @@ pure def alwaysWithinTheDailyLimit(w: Opening): bool = 0 <= w.countedToday and w
 pure def canNewDay(w: Opening): bool = w.countedToday > 0
 
 pure def newDay(w: Opening): Opening = { ...w, countedToday: 0 }
+
+pure def sometimesSentOnAnEarlierDay(w: Opening): bool = w.stage == Submitted and w.clicks > 0 and w.countedToday == 0
 ```
 
 ### Only the site's confirmation makes it submitted, and the other side's word is a further step
@@ -384,6 +386,8 @@ pure def ownerSaysItDidNot(w: Opening): Opening =
   { ...w, stage: Queued, countedToday: if (w.countedToday > 0) w.countedToday - 1 else 0 }
 
 pure def sometimesUncertain(w: Opening): bool = w.stage == Uncertain
+
+pure def sometimesQueuedAgainAfterAClick(w: Opening): bool = w.stage == Queued and w.clicks > 0
 ```
 
 ### Each application shows the furthest it reached, and an attempt never reads as sent

@@ -70,7 +70,12 @@ async function accepted(key: string, event: Event): Promise<boolean> {
   }
 }
 
-export const options: Options = { keys: ["one"] };
+export const options: Options = {
+  keys: ["one"],
+  steps: 40,
+  stateKey: (s) => [s.stage, s.live, s.paused, s.history, s.claimed, s.countedToday > 0, s.countedToday < s.limit, s.ownerOnly,
+    s.backed, s.possibleDuplicate, s.cleared, s.humanCheck].join("|"),
+};
 export const driver: Driver = {
   reset() {
     workspace.store.transaction(() => {
