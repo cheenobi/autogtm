@@ -238,12 +238,7 @@ module impl {
       milestones.stage("contacted", "Checked the Sent copy of the requested orientation outline.");
       async function receive(id: string, body: string) {
         run("advance", { milliseconds: 60_000 });
-        service.messages.push({ id, threadId: message.threadId, labelIds: ["INBOX"], payload: {
-          mimeType: "text/plain", body: { data: Buffer.from(body).toString("base64url") },
-          headers: [{ name: "From", value: optIn.email }, { name: "To", value: account.sender },
-            { name: "Message-ID", value: "<" + id + "@orbit.example>" },
-            { name: "In-Reply-To", value: tables.mail.get(actionId).messageId }],
-        } });
+        service.seedReply(message.id, id, body);
         const polled = await pollMail(w, product, { id: actionId }, service);
         requireThat(!polled.review.length, "Check the reply thread");
       }

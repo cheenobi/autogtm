@@ -3,27 +3,13 @@ import "./shared.mjs";
 import { fork } from "node:child_process";
 import { once } from "node:events";
 import { readFileSync } from "node:fs";
-import { createServer } from "node:net";
 import "vibelang/register";
 
 const { checkContract, Mismatch, providerProbes, requireThat } = await import("./.shared/qa/gtm-contracts.mjs");
 const json = file => JSON.parse(readFileSync(new URL(file, import.meta.url), "utf8"));
-const host = "127.0.0.1";
-
-async function start() {
-  const socket = createServer();
-  socket.listen(0, host);
-  await once(socket, "listening");
-  const {port} = socket.address();
-  await new Promise(resolve => socket.close(resolve));
-  process.env.PORT = String(port);
-  await import("./service.mjs");
-  process.send(port);
-}
-
 async function managed(name, run) {
-  const child = fork(import.meta.filename, [name], {
-    env: {}, execArgv: [], stdio: ["ignore", "ignore", "ignore", "ipc"],
+  const child = fork(new URL("./service.mjs", import.meta.url), [name], {
+    env: { PORT: "0" }, execArgv: [], stdio: ["ignore", "ignore", "ignore", "ipc"],
   });
   const closed = once(child, "exit");
   try {
@@ -91,22 +77,24 @@ async function check(name, probe, entry) {
 
 async function main() {
   const {entries} = json("./manifest.json");
-  const contracts = json("./contracts.json");
+  const contracts = json("./.shared/qa/gtm-kit.json");
+  const local = json("./contracts.json");
+  const plan = { ...contracts.services, ...local.services };
   const services = entries.filter(entry => entry.startCommand);
   const names = Object.keys(probes).sort();
   const registered = services.map(entry => entry.service).sort();
-  const declared = Object.keys(contracts.services).sort();
+  const declared = Object.keys(plan).sort();
   const complete = new Set(services.map(row => row.port)).size === services.length &&
     [declared, registered].every(list => JSON.stringify(list) === JSON.stringify(names)) &&
-    names.every(name => name === "marketing" || contracts.services[name]?.sources?.length > 0);
+    names.every(name => name === "marketing" || plan[name]?.sources?.length > 0);
   const results = [];
   for (const [name, probe] of Object.entries(probes)) {
-    const { minimum, localOnly } = contracts.services[name] ?? {};
-    results.push({...await check(name, probe, services.find(row => row.service === name)), minimum, localOnly});
+    const { minimum, localOnly } = plan[name] ?? {};
+    results.push({...await check(name, probe, services.find(row => row.service === name)), minimum, localOnly, clientChecks: local.clientChecks[name]});
   }
   const pass = complete && results.every(row => row.pass);
   const summary = {
-    pass, scope: contracts.scope, reviewed: contracts.reviewed, sources: "packages/emulators/contracts.json",
+    pass, scope: contracts.scope, reviewed: contracts.reviewed, sources: ["packages/emulators/.shared/qa/gtm-kit.json", "packages/emulators/contracts.json"],
     transport: "IPv4 loopback", registryUpdated: false, registryMatchesPlan: complete, results,
   };
   process.stdout.write(JSON.stringify(summary, null, 2) + "\n");
@@ -114,10 +102,7 @@ async function main() {
 }
 
 if (import.meta.main) {
-  if (process.send && Object.hasOwn(probes, process.argv[2])) {
-    process.once("disconnect", () => process.kill(process.pid, "SIGTERM"));
-    await start();
-  } else if (process.argv.length === 2) {
+  if (process.argv.length === 2) {
     try { await main(); } catch {
       process.stdout.write(JSON.stringify({pass: false, error: "Unable to read the local registry or contract plan"}) + "\n");
       process.exitCode = 1;

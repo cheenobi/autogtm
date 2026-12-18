@@ -1,4 +1,5 @@
-import { readdirSync } from "node:fs";
+import "./shared.mjs";
+import { readdirSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { computeContractHash, loadManifest, saveManifest } from "vibestack/emulate";
 import "vibelang/register";
@@ -8,7 +9,10 @@ const { surfaces } = await import("../engine/src/browser-surfaces.vibe");
 const root = resolve(import.meta.dirname, "../..");
 const registry = "packages/emulators/manifest.json";
 const manifest = loadManifest(root, registry);
-const managed = new Set(["MARKETING_BASE_URL", "APOLLO_BASE_URL", "SOCIAL_BASE_URL", "BOARDS_BASE_URL", "COMMUNITY_BASE_URL", "MAIL_BASE_URL", "THREADS_BASE_URL", "PROFESSIONAL_BASE_URL", "PINS_BASE_URL", "PAGE_REELS_BASE_URL", "LAB_BASE_URL"]);
+const upstream = loadManifest(root, "packages/emulators/.shared/emulators/manifest.json");
+const providers = upstream.entries.filter(entry => entry.kind === "http");
+const kit = JSON.parse(readFileSync(new URL("./.shared/qa/gtm-kit.json", import.meta.url), "utf8"));
+const managed = new Set(["LAB_BASE_URL", ...providers.map(row => row.baseUrlEnv)]);
 const sources = "packages/engine/src/";
 const all = readdirSync(resolve(root, sources)).sort();
 const filesFor = prefix => all.filter(name => name.startsWith(prefix) && name.endsWith(".vibe")).map(name => sources + name);
@@ -49,36 +53,29 @@ const entries = [
     "packages/engine/data/acquisition/experiment.json", sources + "interfaces.vibe", sources + "launch-demo.vibe", "packages/engine/data/strategy/metrics.json", "packages/engine/fixtures/video/launch.json", "packages/engine/fixtures/video/page-reel.json", "prototype/lab.html", "prototype/coverage.html", "packages/engine/data/strategy/channels.json", "packages/engine/data/lab/launch-pages.json", "packages/engine/data/lab/reference-pages.json",
     ...["alpha-phone", "the-network", "product", "prospect", "account", "apollo"].map(name => "packages/engine/fixtures/launch/" + name + ".json")],
     "Synthetic browser journeys and in-process local services. No provider credentials. Local fixtures cannot establish current upstream parity.", 47850),
-  entry("marketing", "MARKETING_BASE_URL", browser,
-    "Shared browser workflows with isolated accounts and synthetic replies. Use fictional data. Live provider compatibility remains unverified.", 47833),
-  entry("apollo", "APOLLO_BASE_URL", apollo,
-    "Professional search and selection by ID with redacted results, enrichment credit receipts and uncertain delivery.", 47834),
-  entry("boards", "BOARDS_BASE_URL", boards,
-    "Public job board feeds for the example board. Use paged for multiple Lever pages. No submissions.", 47836),
-  entry("professional", "PROFESSIONAL_BASE_URL", professional,
-    "Text review, immediate member sharing and confirmation against synthetic fixture data.", 47840),
-  entry("pinterest", "PINS_BASE_URL", [...filesFor("pins"),sources+"social-network.vibe",...browser],
-    "Original image Pin to a public owned board or a supervised browser rehearsal.", 47842),
-  entry("threads", "THREADS_BASE_URL", [...threads,...browser],
-    "Use threads for text publishing and receipts or marketing for a supervised browser rehearsal.", 47841),
-  entry("community", "COMMUNITY_BASE_URL", community,
-    "Instagram and YouTube comment rehearsal. POST /__control/seed with the channel and receipt for a question and STOP. Limit 100 posts per channel.", 47837),
-  entry("page-reels", "PAGE_REELS_BASE_URL", pageReels,
-    "Original Facebook Page Reel approvals, upload phases, publication evidence and lifetime starts. Use Page 102.", 47843),
-  entry("mail", "MAIL_BASE_URL", mail,
-    "Gmail profile, draft and thread rehearsal for studio@field-notes.example. Draft access alone cannot submit. A separate rehearsal capability enables synthetic Sent receipts.", 47838),
 ];
+const clients = new Map([
+  ["marketing", browser], ["apollo", apollo], ["boards", boards], ["professional", professional],
+  ["pinterest", [...filesFor("pins"), sources + "social-network.vibe", ...browser]],
+  ["threads", [...threads, ...browser]], ["community", community], ["page-reels", pageReels],
+  ["mail", mail], ["social", social],
+]);
+for (const { service, baseUrlEnv, port } of providers) {
+  const files = clients.get(service);
+  if (!files || !kit.services[service]) throw new Error("Missing client contract for " + service);
+  const { minimum, localOnly } = kit.services[service];
+  entries.push(entry(service, baseUrlEnv, files, [minimum, localOnly].filter(Boolean).join(" "),
+    service === "page-reels" ? 47843 : port));
+  clients.delete(service);
+}
+if (clients.size) throw new Error("Missing shared services " + [...clients.keys()].join(", "));
 for (const provider of ["greenhouse", "lever", "ashbyhq"]) {
   entries.push(entry(provider, "BOARDS_BASE_URL", boards, "One anonymous jobs GET only. Refer to packages/emulators/.shared/emulators/gtm/fixtures/board-evidence.json for the observed route and known gaps."));
 }
-if (social.includes(sources + "social-emulator.vibe")) {
-  entries.push(entry("social", "SOCIAL_BASE_URL", social,
-    "Provider-specific account checks, posts, uploads and metrics against local API simulations.", 47835));
-  for (const host of ["x", "t", "facebook", "instagram", "google", "youtube", "tiktok", "tiktokapis", "bsky", "mastodon"]) {
-    const group = groups.get(host) ?? { channels: [] };
-    group.api = true;
-    groups.set(host, group);
-  }
+for (const host of ["x", "t", "facebook", "instagram", "google", "youtube", "tiktok", "tiktokapis", "bsky", "mastodon"]) {
+  const group = groups.get(host) ?? { channels: [] };
+  group.api = true;
+  groups.set(host, group);
 }
 for (const [service, { channels, api }] of groups) {
   if (service === "threads" || service === "pinterest") continue;

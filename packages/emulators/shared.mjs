@@ -10,50 +10,28 @@ export const checkout = join(import.meta.dirname, ".shared");
 const sha = bytes => createHash("sha256").update(bytes).digest("hex");
 const read = file => JSON.parse(readFileSync(file, "utf8"));
 const revisionId = /^[0-9a-f]{40}$/;
-const sections = ["LICENSE", "package.json", "vibestack.json", "spec", "src", "qa", "emulators", "research"];
-const sharedTsconfig = JSON.stringify({
-  compilerOptions: {
-    target: "ES2024",
-    module: "NodeNext",
-    strict: true,
-    noEmit: true,
-    allowImportingTsExtensions: true,
-    types: ["node"],
-    lib: ["ES2024", "DOM", "DOM.Iterable"],
-    skipLibCheck: true,
-    verbatimModuleSyntax: true,
-    erasableSyntaxOnly: true,
-    rootDirs: [".", ".vibe/declarations"],
-  },
-  include: [
-    "src",
-    "gen",
-    "emulators/environment.vibe",
-    "emulators/gtm",
-    "emulators/data/fixture-server.vibe",
-    "emulators/data/fixture-server.host.ts",
-    "emulators/services/x-api.vibe",
-    "emulators/services/x-fixtures.vibe",
-    "emulators/services/x-media.vibe",
-    "emulators/services/x-media.host.ts",
-    "emulators/services/api-error.host.ts",
-  ],
-  vibe: { sidecarDir: ".vibe/declarations" },
-}, null, 2) + "\n";
-const gtm = (folder, ...names) => names.map(name => "emulators/gtm/" + folder + "/" + name);
-const imported = [
-  ...gtm("api", "apollo-emulator.vibe", "apollo-query.vibe", "boards-emulator.vibe", "boards-feed.vibe", "community-emulator.vibe",
-    "mail-address.vibe", "mail-emulator.vibe", "page-reels-emulator.vibe", "pins-content.vibe", "pins-emulator.vibe", "professional-emulator.vibe",
-    "shared.vibe", "social-emulator.vibe", "social-fixtures.vibe", "social-ids.vibe", "threads-emulator.vibe", "threads-text.vibe",
-    "fixtures/ashby.json", "fixtures/greenhouse.json", "fixtures/lever.json"),
-  ...gtm("fixtures", "agent-fixture.mjs", "bluesky-receipt.json", "mastodon-receipt.json", "provider-http.host.ts", "provider-http.vibe",
-    "provider-responses.vibe", "research.vibe", "traffic.json", "traffic-failures.json",
-    "reports/search-performance-before.csv", "reports/search-performance-after.csv"),
-  ...gtm("web", "browser-emulator.vibe", "browser-surfaces.vibe", "lab-catalog.vibe", "lab-conversations.vibe", "lab-feed.vibe", "lab-icons.vibe",
-    "lab-listings.vibe", "lab-pages.vibe", "lab-reference.vibe", "social-views.json"),
-  "emulators/data/fixture-server.host.ts", "emulators/data/fixture-server.vibe",
-  "emulators/gtm/service.vibe", "src/catalog.vibe", "src/cli.vibe", "src/server.vibe", "qa/agent.mjs", "qa/board-parity.mjs", "qa/gtm-contracts.mjs",
-];
+function extract(archive, revision, dir) {
+  const prefix = "vibestack-emulators-" + revision + "/";
+  function unpack(files) {
+    const names = files.map(file => {
+      if (!/^[a-zA-Z0-9_-][a-zA-Z0-9_./-]*$/.test(file) || file.includes("..")) throw new Error("Invalid kit path " + file);
+      return prefix + file;
+    });
+    execFileSync("tar", ["-xzf", "-", "-C", dir, "--strip-components=1", ...names], { input: archive });
+  }
+  unpack(["qa/gtm-kit.json", "emulators/manifest.json"]);
+  const kit = read(join(dir, "qa/gtm-kit.json"));
+  const file = join(dir, "emulators/manifest.json");
+  const registry = read(file);
+  const names = new Set(["websites", ...Object.keys(kit.services)]);
+  const entries = registry.entries.filter(entry => names.has(entry.service));
+  if (kit.version !== 1 || entries.length !== names.size || new Set(entries.map(entry => entry.service)).size !== names.size) {
+    throw new Error("Incomplete shared provider registry");
+  }
+  const sources = new Set([...kit.files, ...entries.flatMap(entry => entry.files)]);
+  unpack([...sources]);
+  writeFileSync(file, JSON.stringify({ ...registry, entries }, null, 2) + "\n");
+}
 
 function tree(dir) {
   const hash = createHash("sha256");
@@ -72,7 +50,7 @@ function tree(dir) {
 
 function pinned() {
   const lock = read(lockfile);
-  if (lock.version !== 2 || lock.repository !== repo || typeof lock.revision !== "string" || !revisionId.test(lock.revision) ||
+  if (lock.version !== 3 || lock.repository !== repo || typeof lock.revision !== "string" || !revisionId.test(lock.revision) ||
     ![lock.sha256, lock.treeSha256].every(value => typeof value === "string" && /^[0-9a-f]{64}$/.test(value))) {
     throw new Error("Invalid shared emulator pin");
   }
@@ -106,14 +84,9 @@ async function install(revision, expected) {
   const previous = join(scratch, "previous");
   try {
     mkdirSync(next);
-    execFileSync("tar", ["-xzf", "-", "-C", next, "--strip-components=1",
-      ...sections.map(name => "vibestack-emulators-" + revision + "/" + name)], { input: archive });
-    writeFileSync(join(next, "tsconfig.json"), sharedTsconfig);
+    extract(archive, revision, next);
     const pkg = fileURLToPath(import.meta.resolve("vibestack/package.json"));
     execFileSync(process.execPath, [join(pkg, "..", read(pkg).bin.spec), "gen"], { cwd: next, stdio: ["ignore", 2, 2] });
-    for (const file of imported) {
-      if (!lstatSync(join(next, file)).isFile()) throw new Error("Missing shared file " + file);
-    }
     const treeSha256 = tree(next);
     if (expected && treeSha256 !== expected.treeSha256) throw new Error("Shared emulator source or generated files changed");
     if (existsSync(checkout)) renameSync(checkout, previous);
@@ -123,7 +96,7 @@ async function install(revision, expected) {
       if (existsSync(previous)) renameSync(previous, checkout);
       throw error;
     }
-    if (!expected) writeFileSync(lockfile, JSON.stringify({ version: 2, repository: repo, revision, sha256, treeSha256 }, null, 2) + "\n");
+    if (!expected) writeFileSync(lockfile, JSON.stringify({ version: 3, repository: repo, revision, sha256, treeSha256 }, null, 2) + "\n");
   } finally {
     rmSync(scratch, { recursive: true, force: true });
   }

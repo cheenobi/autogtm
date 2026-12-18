@@ -15,11 +15,12 @@ module t {
   import { channels } from "../src/strategy.vibe";
 
   import { capturePages } from "./lab-archive.vibe";
-  import { inspection } from "./lab-inspection.vibe";
+  import { createInspection } from "./lab-inspection.vibe";
 
   export function register(metaUrl: string) {
     const exporting = process.env.AUTOGTM_QA_PACK === "1";
     const archive = capturePages();
+    const inspection = createInspection();
     const exportPath = join(homedir(), "browser-pages.html");
     const exportedPage = pathToFileURL(exportPath).href;
     const inspectionPath = join(homedir(), "inspection.html");

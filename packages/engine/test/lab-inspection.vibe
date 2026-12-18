@@ -16,7 +16,7 @@ module impl {
   const execute = promisify(execFile);
   const decode = S.decodeUnknownSync(S.JsonObject);
 
-  export async function runInspection(metaUrl: string, pages: string) {
+  export function inspectionRenderer(metaUrl: string) {
     const root = new URL("../../../", metaUrl);
     const file = (name: string) => fileURLToPath(new URL(name, root));
 
@@ -30,18 +30,30 @@ module impl {
       return result;
     }
 
-    const api = await run("traffic", ["--examples"]);
-    const agents = await run("workers");
-    const delivery = await run("scenario", [file("packages/emulators/scenarios/qa.json")]);
-    const measurement = await run("scenario", [file("packages/emulators/scenarios/qa-measurement.json")]);
-    const data = { plan: embed(reportPage().replace(/<section id="http"[\s\S]*?<\/section>/, "")), pages: embed(pages), api, agents, delivery, measurement };
-    const payload = gzipSync(JSON.stringify(data)).toString("base64");
-    const template = prototype("inspection").html;
-    requireThat(inlineModel(template) === template, "prototype/inspection.html has a stale model. Run pnpm prototypes");
-    return template.replace('id="payload"></script>', 'id="payload">' + payload + "</script>");
+    async function collect() {
+      const [api, agents] = await Promise.all([run("traffic", ["--examples"]), run("workers")]);
+      const [delivery, measurement] = await Promise.all([
+        run("scenario", [file("packages/emulators/scenarios/qa.json")]),
+        run("scenario", [file("packages/emulators/scenarios/qa-measurement.json")]),
+      ]);
+      return { api, agents, delivery, measurement };
+    }
+
+    let evidence: ReturnType<typeof collect> | undefined;
+    return async (pages: string) => {
+      evidence ??= collect();
+      const data = {
+        plan: embed(reportPage().replace(/<section id="http"[\s\S]*?<\/section>/, "")),
+        pages: embed(pages), ...await evidence,
+      };
+      const payload = gzipSync(JSON.stringify(data)).toString("base64");
+      const template = prototype("inspection").html;
+      requireThat(inlineModel(template) === template, "prototype/inspection.html has a stale model. Run pnpm prototypes");
+      return template.replace('id="payload"></script>', 'id="payload">' + payload + "</script>");
+    };
   }
 }
 
-import { runInspection } from impl;
+import { inspectionRenderer } from impl;
 
-export const inspection = (pages: string) => runInspection(import.meta.url, pages);
+export const createInspection = () => inspectionRenderer(import.meta.url);
