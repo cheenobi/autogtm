@@ -3,9 +3,11 @@ module impl {
   import { readFileSync } from "node:fs";
   import { createEmulatorServer, sendBytes, sendJson } from "vibestack/emulate";
 
+  const field = (value: unknown, key: string): unknown =>
+    value && typeof value === "object" ? Object.entries(value).find(([k]) => k === key)?.[1] : undefined;
   const list = (value: unknown, key: string): unknown[] => {
-    const field = value && typeof value === "object" ? Object.entries(value).find(([k]) => k === key)?.[1] : undefined;
-    return Array.isArray(field) ? field : [];
+    const found = field(value, key);
+    return Array.isArray(found) ? found : [];
   };
   const page = (rows: unknown[], query: URLSearchParams, size: number) => {
     const offset = Math.max(0, Number(query.get("offset") ?? 0) || 0);
@@ -43,8 +45,23 @@ module impl {
           const { offset, limit, rows: slice } = page(rows, query, 2);
           return sendJson(res, 200, { offset, limit, totalCount: rows.length, jobs: slice });
         }
-        if (/^\/weworkremotely\/categories\/[\w-]+\.rss$/.test(path)) {
-          return sendBytes(res, 200, Buffer.from(fixture("weworkremotely.rss")), "application/rss+xml; charset=utf-8");
+        const category = /^\/weworkremotely\/categories\/([\w-]+)\.rss$/.exec(path);
+        if (category) {
+          const feed = category[1] === "remote-product-jobs" ? "weworkremotely-product.rss" : "weworkremotely.rss";
+          return sendBytes(res, 200, Buffer.from(fixture(feed)), "application/rss+xml; charset=utf-8");
+        }
+        // spec/engine/applications.md, "An opening a board gave no form for is queued again only with the same posting from the employer's own board"
+        const employer = /^\/(?:v1\/boards\/([\w-]+)\/jobs|posting-api\/job-board\/([\w-]+)|v0\/postings\/([\w-]+))$/.exec(path);
+        if (employer) {
+          const [, greenhouse, ashby, lever] = employer;
+          const board = field(field(json("employer-boards.json"), greenhouse ? "greenhouse" : ashby ? "ashby" : "lever"), greenhouse ?? ashby ?? lever ?? "");
+          if (!Array.isArray(board)) return sendJson(res, 404, { error: "Unknown board" });
+          const rows: unknown[] = board;
+          if (greenhouse) return sendJson(res, 200, { jobs: rows, meta: { total: rows.length } });
+          if (ashby) return sendJson(res, 200, { apiVersion: "1", jobs: rows });
+          const skip = Math.max(0, Number(query.get("skip") ?? 0) || 0);
+          const limit = Math.min(50, Math.max(1, Number(query.get("limit") ?? 50) || 50));
+          return sendJson(res, 200, rows.slice(skip, skip + limit));
         }
         return sendJson(res, 404, { error: "Unknown source" });
       },

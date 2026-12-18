@@ -2,11 +2,15 @@
 module impl {
   import { Schema as S } from "effect";
   import { observedRemoval, researchPermitted } from "../gen/engine.ts";
+  import { canFindEmployerForm, employerFormMatches, employerLookupDue } from "../gen/engine__applications.ts";
   import { startOpeningsEmulator } from "../../emulators/openings/emulator.vibe";
+  import { openingEvent } from "./applications.vibe";
   import { active } from "./authority.vibe";
+  import { discoverJobs } from "./boards.vibe";
   import type { Workspace } from "./engine.vibe";
   import { fingerprint, requireThat } from "./ledger.vibe";
-  import { canonicalUrl } from "./opening-store.vibe";
+  import { canonicalUrl, employerKey, machineState, openingStore, roleKey, type OpeningRow } from "./opening-store.vibe";
+  import { amount, label } from "./records.vibe";
 
   const sources = ["smartrecruiters", "workable", "remoteok", "remotive", "himalayas", "jobicy", "weworkremotely"] as const;
   export type OpeningSource = typeof sources[number];
@@ -349,17 +353,103 @@ module impl {
     throw new Error("Paste a Greenhouse, Lever, Ashby, SmartRecruiters or Workable job link");
   }
 
+  const suffix = /\b(inc|incorporated|llc|ltd|limited|corp|corporation|co|company|plc|gmbh|pbc)\b\.?/gu;
+
+  // spec/engine/applications.md, "An opening a board gave no form for is queued again only with the same posting from the employer's own board"
+  export function boardNames(employer: string): string[] {
+    const folded = plainText(employer).normalize("NFKD").replace(/\p{M}+/gu, "").toLowerCase().replaceAll("&", " and ");
+    const words = folded.replace(suffix, " ").match(/[a-z0-9]+/gu) ?? [];
+    return words.length ? [...new Set([words.join(""), words.join("-")])] : [];
+  }
+
+  function postingWords(text: string): Set<string> {
+    const folded = text.normalize("NFKD").replace(/\p{M}+/gu, "").toLowerCase().replaceAll("&", " and ");
+    return new Set((folded.match(/[a-z0-9][a-z0-9+#.-]*/gu) ?? []).map(word => word.replace(/[.-]+$/u, "")).filter(word => word.length > 3));
+  }
+
+  function sameText(a: string, b: string, sameTitle: boolean) {
+    const [short, long] = [postingWords(a), postingWords(b)].sort((x, y) => x.size - y.size);
+    return employerFormMatches(sameTitle, short.size, [...short].filter(word => long.has(word)).length);
+  }
+
+  const noForm = /: (no application form found|The form has no fields|The form has no submit button)$/u;
+  const directBoard = /(^|\.)(greenhouse\.io|lever\.co|ashbyhq\.com)$/u;
+  const providers = ["greenhouse", "ashby", "lever"] as const;
+  const lookup = S.Struct({ at: amount, status: label, found: amount });
+  type Lookup = { employer: string; status: "found" | "no match" | "no board"; boards: string[]; found: number };
+
+  // spec/engine/applications.md, "An opening a board gave no form for is queued again only with the same posting from the employer's own board"
+  // spec/engine/applications.md, "A site's human check goes to the owner and the click does not count for the day"
+  async function findForms(w: Workspace, productId: string, input: { source: OpeningSource; board?: string; force?: boolean },
+    transport: { origin: string } | undefined, verify: () => void) {
+    const store = openingStore(w.store, productId);
+    const lookups = w.store.collection(productId, "employer-form-lookup", lookup);
+    const s = store.switches();
+    const stuck = store.rows.list().filter(row => !directBoard.test(URL.parse(row.url)?.hostname ?? "") &&
+      canFindEmployerForm(machineState(row, s), !noForm.test(row.reason ?? "")));
+    const reading = stuck.length ? await readOpenings({ source: input.source, ...(input.board ? { board: input.board } : {}) }, transport, w.now()) : undefined;
+    const listings = new Map((reading?.postings ?? []).map(p => [canonicalUrl(p.url), p.description]));
+    const groups = new Map<string, OpeningRow[]>();
+    for (const row of stuck) if (listings.has(row.canonical)) groups.set(employerKey(row.employer), [...groups.get(employerKey(row.employer)) ?? [], row]);
+    const found: { id: string; provider: string; board: string; url: string }[] = [];
+    const looked: Lookup[] = [];
+    const errors: string[] = [...(reading?.errors ?? []).map(e => input.source + ": " + e.message)];
+    const texts = new Map<string, string>();
+    const keep = (text: string, description: string) => ({ excluded: false, excerpt: plainText(description || text) });
+    for (const [key, rows] of groups) {
+      const last = lookups.find(key);
+      const since = last ? Math.floor((w.now() - last.at) / 60000) : 0;
+      if (!employerLookupDue(looked.length, last !== undefined, since, input.force ?? false)) continue;
+      const result: Lookup = { employer: rows[0].employer, status: "no board", boards: [], found: 0 };
+      looked.push(result);
+      const open = new Map(rows.map(row => [row.id, row]));
+      for (const provider of providers) for (const name of boardNames(rows[0].employer)) {
+        if (!open.size) break;
+        result.boards.push(provider + ":" + name);
+        const snapshot = await discoverJobs({ provider, board: name, limit: 1000 }, transport, verify, keep, w.now())
+          .catch((error: unknown) => { errors.push(provider + ":" + name + ": " + (error instanceof Error ? error.message : String(error))); });
+        if (!snapshot) continue;
+        for (const e of snapshot.errors) if (e.status !== 404 && e.status !== 410) errors.push(provider + ":" + name + ": " + e.message);
+        if (snapshot.jobs.length && result.status === "no board") result.status = "no match";
+        for (const item of snapshot.context ?? []) texts.set(provider + ":" + item.id, item.screening?.excerpt ?? "");
+        for (const job of snapshot.jobs) for (const row of [...open.values()]) {
+          if (!sameText(listings.get(row.canonical) ?? "", texts.get(provider + ":" + job.id) ?? "", roleKey(row.role) === roleKey(job.title))) continue;
+          const twin = store.rows.list().find(other => other.id !== row.id && [canonicalUrl(job.url), canonicalUrl(job.applyUrl)].includes(other.canonical));
+          if (twin) { errors.push(row.id + ": the employer's posting is already opening " + twin.id); open.delete(row.id); continue; }
+          openingEvent(w, productId, row.id, { type: "findEmployerForm", ownerSite: false });
+          w.store.transaction(() => {
+            const at = w.now();
+            const current = store.rows.get(row.id);
+            store.rows.put(row.id, { ...current, url: job.applyUrl, reason: "The employer's own form on " + provider + " board " + name, updated: at }, at, "employer form");
+          });
+          found.push({ id: row.id, provider, board: name, url: job.applyUrl });
+          open.delete(row.id);
+          result.status = "found";
+          result.found++;
+        }
+      }
+      w.store.transaction(() => lookups.put(key, { at: w.now(), status: result.status, found: result.found }, w.now(), "employer form lookup"));
+    }
+    const moved = new Set(found.map(item => item.id));
+    return {
+      op: "find-form" as const, source: input.source, ...(reading ? { mode: reading.mode } : {}), looked, found,
+      kept: stuck.filter(row => !moved.has(row.id)).map(row => ({ id: row.id, employer: row.employer, listed: listings.has(row.canonical) })),
+      errors,
+    };
+  }
+
   const opt = S.optionalKey;
   const command = S.Union([
     S.Struct({ op: S.Literal("read"), source, board: opt(slug), intent: opt(S.Literal("public-read")),
       limit: opt(S.Int.check(S.isBetween({ minimum: 1, maximum: 1000 }))) }),
     S.Struct({ op: S.Literal("manual"), url: S.String.check(S.isMaxLength(2048)) }),
+    S.Struct({ op: S.Literal("find-form"), source, board: opt(slug), intent: opt(S.Literal("public-read")), force: opt(S.Boolean) }),
   ]);
   const baseline = S.Struct({ ids: S.Array(S.String) });
 
   export async function openingsCommand(w: Workspace, productId: string, value: unknown) {
     const decoded = S.decodeUnknownOption(command, { onExcessProperty: "error" })(value);
-    requireThat(decoded._tag === "Some", "Specify read {source, board?, intent?} or manual {url}");
+    requireThat(decoded._tag === "Some", "Specify read {source, board?, intent?}, manual {url} or find-form {source, board?, intent?, force?}");
     const input = decoded.value;
     if (input.op === "manual") {
       const listing = manualListing(input.url);
@@ -375,6 +465,7 @@ module impl {
     const service = w.simulated && !origin ? await startOpeningsEmulator() : undefined;
     const transport = service ? { origin: service.origin } : origin ? { origin } : undefined;
     try {
+      if (input.op === "find-form") return await findForms(w, productId, input, transport, verify);
       const reading = await readOpenings({ source: input.source, ...(input.board ? { board: input.board } : {}),
         ...(input.limit ? { limit: input.limit } : {}), previous: baselines.find(key)?.ids ?? [] }, transport, w.now());
       return w.store.transaction(() => {
@@ -387,6 +478,6 @@ module impl {
 }
 
 export {
-  employmentLabel, manualListing, openingsCommand, plainText, readOpenings,
+  boardNames, employmentLabel, manualListing, openingsCommand, plainText, readOpenings,
   type ManualListing, type OpeningSource, type OpeningsReading, type Posting, type Workplace,
 } from impl;

@@ -64,7 +64,7 @@ async function accepted(key: string, event: Event): Promise<boolean> {
       return result.op === "history" && result.historySet;
     }
     case "claim": case "reserveForOwner": case "listMissingFact": case "rest": case "holdDuplicate": case "clickSubmit":
-    case "newDay": case "siteConfirms": case "siteChallenges": case "siteStaysSilent": case "processStops":
+    case "newDay": case "siteConfirms": case "siteChallenges": case "siteStaysSilent": case "processStops": case "findEmployerForm":
       openingEvent(workspace, product, key, event);
       return true;
   }

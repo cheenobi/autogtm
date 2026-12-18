@@ -100,6 +100,51 @@ pure def lawAnExcludedOpeningIsNeverQueued(titleBps: int, descriptionBps: int, r
   minimum > 0 implies not(worthQueueing(relevanceBps(titleBps, descriptionBps, resumeBps, true), minimum, ageDays))
 ```
 
+### An opening a board gave no form for is queued again only with the same posting from the employer's own board
+
+The employer's public Greenhouse, Ashby and Lever boards are tried under its whole name run together and
+hyphenated, without a legal suffix and never a part of it alone; at most six employers a run, each at
+most once a day unless the owner forces it. A posting there is the same one only when its normalized
+title is the same and at least 60% of the shorter text's distinct words longer than three letters, at
+least 40 of them, are in the longer one. The opening then takes the employer's form and goes back to the
+queue. One held because its site is the owner's or after a human check stays with the owner.
+
+```quint
+pure val employerLookupsPerRun = 6
+
+pure def employerLookupDue(looked: int, lookedBefore: bool, minutesSince: int, force: bool): bool =
+  looked < employerLookupsPerRun and (force or not(lookedBefore) or minutesSince >= 1440)
+
+pure def samePosting(shortWords: int, sharedWords: int): bool =
+  shortWords >= 40 and 100 * sharedWords >= 60 * shortWords
+
+pure def employerFormMatches(sameTitle: bool, shortWords: int, sharedWords: int): bool =
+  sameTitle and samePosting(shortWords, sharedWords)
+
+pure def lawTooLittleTextNeverMatches(sameTitle: bool, shortWords: int, sharedWords: int): bool =
+  shortWords < 40 implies not(employerFormMatches(sameTitle, shortWords, sharedWords))
+
+pure def lawADifferentTitleNeverMatches(shortWords: int, sharedWords: int): bool =
+  not(employerFormMatches(false, shortWords, sharedWords))
+
+pure def lawMostlyDifferentTextNeverMatches(sameTitle: bool, shortWords: int, sharedWords: int): bool =
+  100 * sharedWords < 60 * shortWords implies not(employerFormMatches(sameTitle, shortWords, sharedWords))
+
+pure def lawAtMostSixEmployersARun(looked: int, lookedBefore: bool, minutesSince: int, force: bool): bool =
+  looked >= employerLookupsPerRun implies not(employerLookupDue(looked, lookedBefore, minutesSince, force))
+
+pure def lawAnEmployerIsLookedUpOnceADay(looked: int, minutesSince: int): bool =
+  minutesSince < 1440 implies not(employerLookupDue(looked, true, minutesSince, false))
+
+pure def canFindEmployerForm(w: Opening, ownerSite: bool): bool =
+  w.stage == ForOwner and not(w.humanCheck) and not(ownerSite)
+
+pure def findEmployerForm(w: Opening, ownerSite: bool): Opening = { ...w, stage: Queued, ownerOnly: false }
+
+pure val eval_witness_canFindEmployerForm =
+  (("discover", false, false, true), "claim", ("reserveForOwner", true), ("findEmployerForm", false))
+```
+
 ## Story: Prepare an application
 
 > As a job seeker or freelancer, I want each agent to read the form, answer it from my records without
@@ -361,7 +406,9 @@ pure def sometimesEmployerConfirmed(w: Opening): bool = w.stage == Confirmed
 
 ### A site's human check goes to the owner and the click does not count for the day
 
-Three emailed codes from one site within a day send every later form on that site to the owner.
+Three emailed codes from one site within a day send every later form on that site to the owner. Only
+the owner moves an opening held for the owner, except one held for want of a form that never met a
+human check: it goes back to the queue when the employer's own form is found.
 
 ```quint
 pure def siteNeedsOwner(codesToday: int): bool = codesToday >= 3
@@ -373,7 +420,9 @@ pure def siteChallenges(w: Opening): Opening =
     countedToday: if (w.countedToday > 0) w.countedToday - 1 else 0 }
 
 pure def stepForOwnerIsMovedOnlyByTheOwner(before: Opening, via: str, after: Opening): bool =
-  before.stage == ForOwner implies (after.stage == ForOwner or via == "finishByHand" or via == "reportExternal")
+  before.stage == ForOwner implies
+    (after.stage == ForOwner or via == "finishByHand" or via == "reportExternal"
+     or (via == "findEmployerForm" and not(before.humanCheck) and after.stage == Queued))
 
 pure def canFinishByHand(w: Opening): bool = w.stage == ForOwner
 
