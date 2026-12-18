@@ -17,7 +17,7 @@ module impl {
 
   export const opening = S.Struct({
     id, kind: S.Literals(["job", "gig"]), url: label, canonical: label, employer: label, role: label,
-    requisition: opt(label), profile: opt(id), source: label, postedAt: opt(amount), relevance: amount,
+    requisition: opt(label), profile: opt(id), source: label, agency: opt(label), postedAt: opt(amount), relevance: amount,
     state: openingState, reason: opt(label), payCents: opt(amount), sentAt: opt(amount),
     sentBy: opt(S.Literals(["agent", "owner"])), outcome: opt(label), created: amount, updated: amount,
   });
@@ -25,7 +25,7 @@ module impl {
 
   export const switches = S.Struct({
     live: flag, paused: flag, history: flag, countedToday: amount, day: label, dailyLimit: amount,
-    employerLimit: amount, codes: S.Record(label, S.Array(amount)), cleared: S.Record(label, amount),
+    employerLimit: amount, codes: S.Record(label, S.Array(amount)), cleared: S.Record(label, amount), agencies: opt(S.Array(label)),
   });
   export type Switches = typeof switches.Type;
 
@@ -33,13 +33,25 @@ module impl {
     live: false, paused: false, history: false, countedToday: 0, day: "", dailyLimit: 2, employerLimit: 2, codes: {}, cleared: {},
   };
 
+  const schedule = S.Struct({
+    days: S.Array(S.Int.check(S.isBetween({ minimum: 0, maximum: 6 }))), fromHour: amount, toHour: amount, everyMinutes: amount,
+    timeZone: label, sources: S.Array(S.Struct({ source: label, board: opt(label) })), titles: S.Array(label), minimum: amount,
+    lastTick: opt(amount),
+  });
+  export type Schedule = typeof schedule.Type;
+
+  const defaultSchedule: Schedule = { days: [], fromHour: 0, toHour: 24, everyMinutes: 240, timeZone: "UTC", sources: [], titles: [], minimum: 0 };
+
   export function openingStore(store: Ledger, productId: string) {
     const rows = store.collection(productId, "opening", opening);
     const settings = store.collection(productId, "opening-switches", switches);
+    const plans = store.collection(productId, "opening-schedule", schedule);
     return {
       rows,
       switches: () => settings.find("switches") ?? defaultSwitches,
       setSwitches: (value: Switches, at: number, reason: string) => settings.put("switches", value, at, reason),
+      schedule: () => plans.find("schedule") ?? defaultSchedule,
+      setSchedule: (value: Schedule, at: number, reason: string) => plans.put("schedule", value, at, reason),
     };
   }
 
@@ -97,4 +109,7 @@ module impl {
   }
 }
 
-export { canonicalUrl, defaultSwitches, employerKey, machineState, opening, openingState, openingStore, OpeningRefusal, ownState, roleKey, step, switches, type OpeningRow, type Switches } from impl;
+export {
+  canonicalUrl, defaultSwitches, employerKey, machineState, opening, openingState, openingStore, OpeningRefusal, ownState, roleKey, step,
+  switches, type OpeningRow, type Schedule, type Switches,
+} from impl;
