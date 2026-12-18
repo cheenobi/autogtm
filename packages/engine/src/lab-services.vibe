@@ -1,15 +1,13 @@
 // spec/engine/index.md, "Story: Rehearse the plan offline"
 module impl {
+  import { startGtmSuite } from "../../emulators/.shared/emulators/gtm/service.vibe";
   import { readFixture } from "./fixtures.vibe";
   import { Schema as S } from "effect";
-  import { apolloEnrich, apolloSearch, startApolloEmulator } from "./apollo.vibe";
-  import { startBoardsEmulator } from "../../emulators/.shared/emulators/gtm/api/boards-emulator.vibe";
+  import { apolloEnrich, apolloSearch } from "./apollo.vibe";
   import { discoverJobs } from "./boards.vibe";
   import type { Attachment } from "../../emulators/.shared/emulators/gtm/web/lab-catalog.vibe";
-  import { startBrowserEmulator } from "../../emulators/.shared/emulators/gtm/web/browser-emulator.vibe";
   import { openRehearsal, type BrowserAction } from "./browser.vibe";
   import { seedCommunityPost } from "./community-input.vibe";
-  import { startCommunityEmulator } from "../../emulators/.shared/emulators/gtm/api/community-emulator.vibe";
   import { pullCommunity, replyCommunity, type CommunityComment } from "./community.vibe";
   import { workspaceExamples } from "../../emulators/.shared/emulators/gtm/web/lab-listings.vibe";
   import { feeds, type Article, type Operation, type Site } from "./lab-catalog.vibe";
@@ -17,12 +15,7 @@ module impl {
   import { labMedia } from "./lab-media.vibe";
   import { launchJourneys } from "./lab-launch.vibe";
   import { fingerprint, requireThat } from "./ledger.vibe";
-  import { startMailEmulator } from "../../emulators/.shared/emulators/gtm/api/mail-emulator.vibe";
-  import { startPageReelsEmulator } from "../../emulators/.shared/emulators/gtm/api/page-reels-emulator.vibe";
   import type { PageReelMetrics } from "./page-reel-proof.vibe";
-  import { startPinsEmulator } from "../../emulators/.shared/emulators/gtm/api/pins-emulator.vibe";
-  import { startProfessionalEmulator } from "../../emulators/.shared/emulators/gtm/api/professional-emulator.vibe";
-  import { startThreadsEmulator } from "../../emulators/.shared/emulators/gtm/api/threads-emulator.vibe";
   import { publication, youtubeRequest } from "./social-metrics.vibe";
   import { publishSocial, reelExample, socialExamples, startSocialEmulator, type SocialMetrics } from "./social.vibe";
 
@@ -45,26 +38,9 @@ module impl {
     };
     try {
       const media = labMedia();
-      const professional = await startProfessionalEmulator();
-      cleanup.push(professional.close);
-      const threads = await startThreadsEmulator();
-      cleanup.push(threads.close);
-      const pins = await startPinsEmulator();
-      cleanup.push(pins.close);
-      const pageReels = await startPageReelsEmulator();
-      cleanup.push(pageReels.close);
-      const boards = await startBoardsEmulator();
-      cleanup.push(boards.close);
-      const apollo = await startApolloEmulator();
-      cleanup.push(apollo.close);
-      const mail = await startMailEmulator();
-      cleanup.push(mail.close);
-      const community = await startCommunityEmulator();
-      cleanup.push(community.close);
-      const social = await startSocialEmulator();
-      cleanup.push(social.close);
-      const marketing = await startBrowserEmulator();
-      cleanup.push(() => marketing.stop());
+      const suite = await startGtmSuite(startSocialEmulator);
+      cleanup.push(suite.close);
+      const { professional, threads, pins, pageReels, boards, apollo, mail, community, social, marketing } = suite;
       let instance: ReturnType<typeof openRehearsal> | undefined;
       function getBrowser() {
         instance ??= openRehearsal({ origin: marketing.origin }).catch((error: unknown) => {
@@ -179,9 +155,7 @@ module impl {
         return { state: row.state, receipt: row.receipt, text: row.text, spend: row.metrics };
       }
       return { close, media, articles, perform, finish, reconcile, refund: journeys.refund,
-        endpoints: { boards: boards.origin, apollo: apollo.origin, mail: mail.origin, community: community.origin,
-          professional: professional.origin, threads: threads.origin, pins: pins.origin, page_reels: pageReels.origin,
-          social: social.origin, marketing: marketing.origin } };
+        endpoints: suite.endpoints };
     } catch (error) {
       await close();
       throw error;

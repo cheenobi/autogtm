@@ -2,44 +2,14 @@
 // spec/engine/index.md, "A publication recovers only on an exact provider readback"
 import "./shared.mjs";
 import assert from "node:assert/strict";
-import { get } from "node:https";
 import "vibelang/register";
 
 const { publishSocial, socialExamples, socialMetrics, startSocialEmulator } =
   await import("../engine/src/social.vibe");
 
-export async function publicJSON(endpoint) {
-  const url = new URL(endpoint);
-  assert(url.protocol === "https:" && !url.username && !url.password && !url.port);
-  assert(["mastodon.social", "public.api.bsky.app"].includes(url.hostname));
-  const response = await new Promise((resolve, reject) => {
-    get(url, {
-      agent: false, rejectUnauthorized: true, signal: AbortSignal.timeout(12000),
-      headers: { accept: "application/json", "accept-encoding": "identity" },
-    }, resolve).once("error", reject);
-  });
-  try {
-    assert.equal(response.statusCode, 200);
-    assert.match(response.headers["content-type"] ?? "", /^application\/json(?:\s*;|$)/i);
-    assert.equal(response.headers["content-encoding"] ?? "identity", "identity");
-    let size = 0;
-    const parts = [];
-    for await (const part of response) {
-      size += part.length;
-      assert(size <= 262144);
-      parts.push(part);
-    }
-    assert(response.complete);
-    const data = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(Buffer.concat(parts)));
-    assert(data && typeof data === "object" && !Array.isArray(data));
-    assert(!("error" in data || "errors" in data || data.success === false));
-    return data;
-  } finally {
-    response.destroy();
-  }
-}
+const { readSocialReceipt, captureSocialReceipt, startSocialReplay } = await import("./.shared/qa/gtm-social.mjs");
 
-export async function checkDecoder({ lookup, service, identity, status, accepts, rejects }) {
+async function checkDecoder({ lookup, service, identity, status, accepts, rejects }) {
   try {
     const verified = {};
     for (const [name, [scenario, metrics]] of Object.entries(accepts)) {
@@ -70,7 +40,7 @@ export async function checkDecoder({ lookup, service, identity, status, accepts,
   }
 }
 
-export async function checkEmulator(channel, other) {
+async function checkEmulator(channel, other) {
   const service = await startSocialEmulator();
   try {
     assert.match(service.origin, /^http:\/\/127\.0\.0\.1:\d+$/);
@@ -90,5 +60,31 @@ export async function checkEmulator(channel, other) {
     await assert.rejects(socialMetrics(mismatched, service), /Authenticated account differs/);
   } finally {
     await service.close();
+  }
+}
+
+export async function checkSocialCompatibility(channel) {
+  const args = process.argv.slice(2);
+  const live = args.length === 1 && args[0] === "--public";
+  if (args.length && !live) throw new Error("Usage: node packages/emulators/" + channel + "-compat.mjs [--public]");
+  const bluesky = channel === "bluesky";
+  let stage = live ? (bluesky ? "anonymous AppView read" : "anonymous public read") : "pinned receipt";
+  try {
+    const sample = live ? await captureSocialReceipt(channel) : readSocialReceipt(channel);
+    stage = bluesky ? "post decoder and binding" : "status decoder and binding";
+    const replay = await startSocialReplay(channel, sample);
+    const checks = await checkDecoder(replay);
+    stage = "synthetic emulator";
+    await checkEmulator(channel, replay.other);
+    const { exactMetrics, rejectedOtherOwner, rejectedOtherPost } = checks;
+    process.stdout.write(JSON.stringify(live ? sample : {
+      evidence: bluesky ? "offline-appview-projection" : "offline-status-projection",
+      observedAt: sample.observedAt, credentialed: false, registryUpdated: false,
+      ...(bluesky ? checks : { exactMetrics, rejectedOtherOwner, rejectedOtherPost }), synthetic: true,
+    }) + "\n");
+  } catch (error) {
+    if (error instanceof Error && /^Unexpected result for [A-Za-z]+$/.test(error.message)) process.stderr.write(error.message + ".\n");
+    process.stderr.write((bluesky ? "Bluesky" : "Mastodon") + " compatibility check failed during " + stage + ".\n");
+    process.exitCode = 1;
   }
 }
