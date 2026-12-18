@@ -1543,7 +1543,9 @@ pnpm qa:full
 
 The [provider HTTP probes](https://github.com/lalalune/vibestack-emulators/blob/main/emulators/gtm/fixtures/provider-http.vibe) serve the shared provider responses. They cover malformed Apollo replies, uncertain publication, comment pagination, video upload redirects, Threads errors and job feeds. A gateway in front of the shared board service can also interrupt a paginated scan. AutoGTM tests drive the real clients and check requests, receipts, refusals and persisted state. Keep provider responses in the shared project, and probes and client expectations here.
 
-The shared package serves the saved Bluesky and Mastodon counters and the invalid responses used to check the clients. AutoGTM checks the result, request order and number of attempts for each case. CI flags new HTTP listeners in the engine and rehearsal tools for review. The existing exceptions cover the app’s analytics, assistant and dashboard, a port check, the request recorder and a browser test for unexpected requests.
+The provider probes replay the saved Bluesky and Mastodon counters and invalid responses. AutoGTM checks the result, request order and number of attempts for each case.
+
+CI checks each listener call in the engine and rehearsal tools against the reviewed calls for analytics, the assistant, the browser and dashboard tests, and the local contract and traffic probes. The campaign lab and provider fixtures use the shared listeners.
 
 Make changes to website behavior in the shared repository. Run `pnpm manifest`, `pnpm gtm:test` and `pnpm check --frozen` there. After reviewing and publishing the shared commit, update AutoGTM from its repository root with `REVIEWED_COMMIT` set to its full 40-character ID. The standalone [browser archive](prototype/pages.html) contains two inert responses captured from the shared server by `pnpm prototypes`. Tests compare the sign-in and feed HTML and both digests with a fresh browser journey. Review the new lock, previews and contract changes together. The board check uses the saved public response shapes.
 

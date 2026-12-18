@@ -46,18 +46,32 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
-      - name: Check that site and provider listeners live in Vibestack Emulators
+      - name: Check for unreviewed site and provider listeners
         run: |
-          if git grep -nE '(^|[^[:alnum:]_])(createServer|createSecureServer|new (http\.|https\.)?Server|Bun\.serve|Deno\.serve)[[:space:]]*\(|\.listen[[:space:]]*\(' -- \
+          export LC_ALL=C
+          git grep --no-line-number -E '(^|[^[:alnum:]_])(createServer|createSecureServer|new (http\.|https\.)?Server|Bun\.serve|Deno\.serve)[[:space:]]*\(|\.listen[[:space:]]*\(' -- \
             'packages/emulators/*.*js' 'packages/emulators/*.ts' 'packages/engine/src/*.vibe' 'packages/engine/test/*.vibe' 'packages/engine/*.ts' 'packages/engine/*.*js' \
-            ':(exclude)packages/emulators/contract-check.mjs' ':(exclude)packages/emulators/traffic.mjs' \
-            ':(exclude)packages/engine/src/analytics-http.vibe' ':(exclude)packages/engine/src/assistant-http.vibe' \
-            ':(exclude)packages/engine/test/browser.test.vibe' ':(exclude)packages/engine/test/dashboard.test.vibe'
-          then
+            > "$RUNNER_TEMP/listeners" || test "$?" = 1
+          sort -o "$RUNNER_TEMP/listeners" "$RUNNER_TEMP/listeners"
+          unexpected=$(comm -13 - "$RUNNER_TEMP/listeners" <<'REVIEWED'
+          packages/emulators/contract-check.mjs:  const socket = createServer();
+          packages/emulators/contract-check.mjs:  socket.listen(0, host);
+          packages/emulators/traffic.mjs:  const server = createServer((req, res) => {
+          packages/emulators/traffic.mjs:  server.listen(0, "127.0.0.1");
+          packages/engine/src/analytics-http.vibe:    const server = createServer({
+          packages/engine/src/analytics-http.vibe:    server.listen(port, "127.0.0.1");
+          packages/engine/src/assistant-http.vibe:    const server = createServer({
+          packages/engine/src/assistant-http.vibe:    server.listen(config.port, "127.0.0.1");
+          packages/engine/test/browser.test.vibe:      const sink = createServer((_req, res) => { leaked = true; res.end(); });
+          packages/engine/test/browser.test.vibe:      sink.listen(0, "127.0.0.1");
+          packages/engine/test/dashboard.test.vibe:      const server = createServer((_req, res) => {
+          packages/engine/test/dashboard.test.vibe:      server.listen(0, "127.0.0.1");
+          REVIEWED
+          )
+          if [[ -n "$unexpected" ]]; then
+            echo "$unexpected"
             echo 'Move provider fixtures to lalalune/vibestack-emulators. Review any new AutoGTM-owned listener separately.'
             exit 1
-          else
-            test "$?" = 1
           fi
       - uses: pnpm/action-setup@v6
       - uses: actions/setup-node@v7
