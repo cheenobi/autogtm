@@ -232,7 +232,6 @@ module impl {
       try {
         value = await client.get(path + "&queryType=" + name + "&aggregation=TOTAL");
       } catch (error) {
-        if (error instanceof SocialChallenge) throw error;
         if (error instanceof SocialFailure) break;
         throw error;
       }

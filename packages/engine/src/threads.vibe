@@ -101,15 +101,16 @@ module impl {
         throw new Error("Unapproved Threads endpoint");
       }
       const headers = new Headers({ authorization: "Bearer " + token, accept: "application/json" });
-      const options: RequestInit = {
+      const options: RequestInit & { duplex?: "half" } = {
         method: form ? "POST" : "GET", redirect: "error", credentials: "omit", cache: "no-store",
         signal: AbortSignal.timeout(local ? 3000 : 30000), headers,
       };
       if (form) {
-        const encoded = new URLSearchParams(form).toString();
+        const encoded = new Blob([new URLSearchParams(form).toString()]);
         headers.set("content-type", "application/x-www-form-urlencoded;charset=UTF-8");
-        headers.set("content-length", String(Buffer.byteLength(encoded)));
-        options.body = encoded;
+        headers.set("content-length", String(encoded.size));
+        options.duplex = "half";
+        options.body = encoded.stream();
       }
       const start = () => fetch(url, options);
       const response = await (form ? SocialFlight.write(local,flight,start) : start());
@@ -161,8 +162,7 @@ module impl {
           if (row.values?.length === 1) result[row.name === "replies" ? "comments" : row.name] = row.values[0].value;
         }
         return result;
-      } catch (error) {
-        if (error instanceof SocialChallenge) throw error;
+      } catch {
         return { views: null, likes: null, comments: null, shares: null };
       }
     }
