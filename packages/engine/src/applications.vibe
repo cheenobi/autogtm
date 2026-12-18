@@ -1,18 +1,21 @@
 // spec/engine/applications.md, "Story: Queue an opening once"
 module impl {
+  import { realpathSync, writeFileSync } from "node:fs";
+  import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
   import { Schema as S } from "effect";
   import {
-    canReportExternal, decodeEvent, isOnRecord, mailMatches, mailScore, mayBeSentNow, priorHold, reachOf,
-    realSiteClickAllowed, relevanceBps, sameOpening, siteNeedsOwner, submitOutcome, worthQueueing,
-    type Event, type Opening, type Stage,
+    canReportExternal, decodeEvent, isOnRecord, mailMatches, mailScore, mayBeSentNow, onlyOwnerAtDiscovery, priorHold, reachOf,
+    realSiteClickAllowed, reimportedAsSent, relevanceBps, sameOpening, scheduledMinimum, scheduleWait, siteNeedsOwner, submitOutcome,
+    wantedBps, worthQueueing, type Event, type Opening, type Reach, type Stage,
   } from "../gen/engine__applications.store.ts";
   import type { Workspace } from "./engine.vibe";
   import type { FormPage, FormSite, Plan, Planner, SubmitResult } from "./form-site.vibe";
   import { fingerprint, parse, requireThat } from "./ledger.vibe";
   import {
     canonicalUrl, employerKey, machineState, opening, openingStore, OpeningRefusal, ownState, roleKey, step,
-    type OpeningRow, type Switches,
+    type OpeningRow, type Schedule, type Switches,
   } from "./opening-store.vibe";
+  import { openingsCommand, type OpeningSource, type Posting } from "./openings.vibe";
   import { amount, id, label } from "./records.vibe";
 
   const opt = S.optionalKey;
@@ -21,7 +24,7 @@ module impl {
   const addInput = S.Struct({
     op: S.Literal("add"), id, kind, url: label, employer: label, role: label, requisition: opt(label), profile: opt(id),
     source: label, postedAt: opt(amount), titleBps: bps, descriptionBps: bps, resumeBps: bps, excluded: opt(S.Boolean),
-    minimum: opt(bps), ageDays: opt(amount), ownerOnly: opt(label),
+    minimum: opt(bps), ageDays: opt(amount), ownerOnly: opt(label), agency: opt(label),
   });
   const message = S.Struct({
     from: label, subject: S.String.check(S.isMaxLength(2000)), body: S.String.check(S.isMaxLength(200000)), to: opt(label),
@@ -30,10 +33,18 @@ module impl {
     url: opt(label), employer: opt(label), role: opt(label), appliedAt: opt(amount), kind: opt(kind),
     by: opt(S.Literals(["owner", "browser"])),
   };
+  const boardSources = ["smartrecruiters", "workable", "remoteok", "remotive", "himalayas", "jobicy", "weworkremotely"] as const satisfies readonly OpeningSource[];
+  const hour = (minimum: number, maximum: number) => S.Int.check(S.isBetween({ minimum, maximum }));
   const request = S.Union([
     addInput,
     S.Struct({ op: S.Literal("switch"), live: opt(S.Union([S.Literal("SUBMIT LIVE"), S.Literal(false)])), pause: opt(S.Boolean),
-      limit: opt(S.Int.check(S.isBetween({ minimum: 0, maximum: 200 }))) }),
+      limit: opt(S.Int.check(S.isBetween({ minimum: 0, maximum: 200 }))), agencies: opt(S.Array(label).check(S.isMaxLength(100))) }),
+    S.Struct({ op: S.Literal("schedule"), days: S.Array(hour(0, 6)).check(S.isMaxLength(7)), fromHour: opt(hour(0, 23)), toHour: opt(hour(1, 24)),
+      everyMinutes: opt(hour(1, 10080)), timeZone: opt(label), titles: opt(S.Array(label).check(S.isMaxLength(50))), minimum: opt(bps),
+      sources: S.Array(S.Struct({ source: S.Literals(boardSources), board: opt(S.String.check(S.isPattern(/^[a-zA-Z0-9][a-zA-Z0-9_-]{0,99}$/u))) }))
+        .check(S.isMaxLength(25)) }),
+    S.Struct({ op: S.Literal("tick"), limit: opt(S.Int.check(S.isGreaterThanOrEqualTo(1), S.isLessThanOrEqualTo(1000))) }),
+    S.Struct({ op: S.Literal("export"), out: opt(label) }),
     S.Struct({ op: S.Literal("history"), csv: S.String.check(S.isMaxLength(5000000)) }),
     S.Struct({ op: S.Literal("report"), id: opt(id), ...elsewhere }),
     S.Struct({ op: S.Literal("run"), limit: opt(S.Int.check(S.isGreaterThanOrEqualTo(1), S.isLessThanOrEqualTo(1000))) }),
@@ -160,15 +171,20 @@ module impl {
       if (!("canonical" in judged)) return { op: "add" as const, added: false, ...judged };
       const s = store.switches();
       const site = siteOf(input.url);
-      const why = input.ownerOnly ?? reading?.ownerOnly ??
+      const other = input.ownerOnly ?? reading?.ownerOnly ??
         (siteNeedsOwner(codesToday(s, site, at)) ? site + " asked for emailed codes three times today" : undefined);
+      const { requisition, profile, postedAt, agency } = input;
+      // spec/engine/applications.md, "A staffing agency's opening is the owner's until the owner hands that agency to the agents"
+      const handedOver = !!agency && (s.agencies ?? []).some(name => employerKey(name) === employerKey(agency));
+      const onlyOwner = onlyOwnerAtDiscovery(other !== undefined, !!agency, handedOver);
+      const why = other ?? (onlyOwner ? "the staffing agency " + agency + " applies through the owner until the owner hands it to the agents" : undefined);
       const maybe = mayDuplicate(store, s, employerKey(input.employer), roleKey(input.role), at);
       const next = step(machineState(undefined, s),
-        { type: "discover", onlyOwner: why !== undefined, maybeDuplicate: maybe, known: reading?.known ?? false });
-      const { requisition, profile, postedAt } = input;
+        { type: "discover", onlyOwner, maybeDuplicate: maybe, known: reading?.known ?? false });
       store.rows.put(input.id, parse(opening, {
         id: input.id, kind: input.kind, url: input.url, employer: input.employer, role: input.role, source: input.source,
         ...(requisition ? { requisition } : {}), ...(profile ? { profile } : {}), ...(postedAt === undefined ? {} : { postedAt }),
+        ...(agency ? { agency } : {}),
         canonical: judged.canonical, relevance: judged.relevance, state: ownState(next),
         ...(why ? { reason: brief("Only the owner can send this: " + why) } : {}), created: at, updated: at,
       }), at, "discover");
@@ -212,6 +228,8 @@ module impl {
     return { id: key, recorded: true, created: true, stage: next.stage };
   }
 
+  const reaches: readonly Reach[] = ["Discovered", "Prepared", "Attempted", "Sent", "OtherSideConfirmed"];
+
   function csvRows(input: string) {
     const rows: string[][] = [];
     let row: string[] = [];
@@ -243,15 +261,22 @@ module impl {
     const head = (rows[0] ?? []).map(cell => cell.toLowerCase());
     const named = head.some(cell => /employer|company/u.test(cell));
     const column = (pattern: RegExp, fallback: number) => named ? head.findIndex(cell => pattern.test(cell)) : fallback;
-    const cols = { employer: column(/employer|company/u, 0), role: column(/role|title|position/u, 1), url: column(/url|link/u, 2), date: column(/date|applied/u, 3) };
+    const cols = {
+      employer: column(/employer|company/u, 0), role: column(/role|title|position/u, 1), url: column(/url|link/u, 2),
+      date: column(/date|applied|^sent at$/u, 3), reach: column(/^reach$/u, -1),
+    };
     const results = [];
     let rejected = 0;
+    let notSent = 0;
     for (const cells of named ? rows.slice(1) : rows) {
-      const cell = (index: number) => index >= 0 ? cells[index]?.replace(/\p{Cc}+/gu, " ").trim().slice(0, 300) || undefined : undefined;
+      const cell = (index: number) => index >= 0 ? cells[index]?.replace(/\p{Cc}+/gu, " ").trim().replace(/^'(?=[=+\-@])/u, "").slice(0, 300) || undefined : undefined;
       const employer = cell(cols.employer), role = cell(cols.role), url = cell(cols.url), date = cell(cols.date);
       const when = date ? Date.parse(date) : Number.NaN;
+      // spec/engine/applications.md, "The exported tracker lists every opening and imports back as exactly the applications on record"
+      const reach = cols.reach >= 0 ? reaches.find(name => name.toLowerCase() === (cell(cols.reach) ?? "").toLowerCase()) ?? null : undefined;
+      if (reach && !reimportedAsSent(reach)) { notSent++; continue; }
       try {
-        requireThat(employer && role, "A row needs an employer and a role");
+        requireThat(employer && role && reach !== null, "A row needs an employer, a role and a known reach");
         results.push(record(store, at, { employer, role, ...(url ? { url } : {}), ...(Number.isFinite(when) && when >= 0 ? { appliedAt: when } : {}) }, "history import"));
       } catch (error) {
         if (error instanceof OpeningRefusal) throw error;
@@ -262,7 +287,10 @@ module impl {
     const s = store.switches();
     const historySet = !s.history;
     if (historySet) moveAll(store, { type: "importHistory" }, at);
-    return { op: "history" as const, imported: results.filter(r => r.recorded).length, matched: results.filter(r => !r.recorded).length, rejected, historySet };
+    return {
+      op: "history" as const, imported: results.filter(r => r.recorded).length, matched: results.filter(r => !r.recorded).length, rejected, historySet,
+      ...(notSent ? { notSent } : {}),
+    };
   }
 
   // spec/engine/applications.md, "No more sends count toward a day than its limit, and the count starts again at midnight"
@@ -465,6 +493,102 @@ module impl {
     };
   }
 
+  const csvCell = (value: string) => {
+    const safe = /^[=+\-@]/u.test(value) ? "'" + value : value;
+    return /[",\r\n]/u.test(safe) ? "\"" + safe.replaceAll("\"", "\"\"") + "\"" : safe;
+  };
+
+  // spec/engine/applications.md, "The exported tracker lists every opening and imports back as exactly the applications on record"
+  function tracker(store: Store) {
+    const s = store.switches();
+    const lines = store.rows.list().sort((a, b) => a.created - b.created || a.id.localeCompare(b.id)).map(row => [
+      row.employer, row.role, /^https?:/u.test(row.url) ? row.url : "", row.source, row.state.stage, reachOf(machineState(row, s)),
+      row.sentAt === undefined ? "" : new Date(row.sentAt).toISOString(), row.sentBy ?? "", row.outcome ?? "",
+    ].map(csvCell).join(","));
+    return { rows: lines.length, csv: ["employer,role,url,source,stage,reach,sent at,sent by,outcome", ...lines].join("\r\n") + "\r\n" };
+  }
+
+  function ownerOnlyFile(out: string, body: string) {
+    const file = resolve(out);
+    const folder = realpathSync(process.cwd());
+    const inside = relative(folder, join(realpathSync(dirname(file)), basename(file)));
+    requireThat(inside && !isAbsolute(inside) && inside.split(sep)[0] !== ".." && inside.endsWith(".csv"),
+      "Write the export to a new .csv file inside the working folder");
+    writeFileSync(resolve(folder, inside), body, { flag: "wx", mode: 0o600 });
+    return inside;
+  }
+
+  const weekdays = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+
+  function zoneKnown(timeZone: string) {
+    try { return new Intl.DateTimeFormat("en-US", { timeZone }).resolvedOptions().timeZone !== ""; } catch { return false; }
+  }
+
+  function localTime(at: number, timeZone: string) {
+    const parts = new Intl.DateTimeFormat("en-US", { timeZone, weekday: "short", hour: "numeric", hourCycle: "h23" }).formatToParts(at);
+    const part = (type: string) => parts.find(item => item.type === type)?.value ?? "";
+    return { day: weekdays.indexOf(part("weekday")), hour: Number(part("hour")) };
+  }
+
+  // spec/engine/applications.md, "A scheduled run is due only on an allowed day, inside the owner's hours and once its interval has passed"
+  function notDue(plan: Schedule, at: number) {
+    const { day, hour } = localTime(at, plan.timeZone);
+    const since = plan.lastTick === undefined ? 0 : Math.floor((at - plan.lastTick) / 60000);
+    const wait = scheduleWait([...plan.days], day, plan.fromHour, plan.toHour, hour, plan.everyMinutes, plan.lastTick !== undefined, since);
+    if (wait === "day") return plan.days.length ? "Not a scheduled day in " + plan.timeZone : "No day is scheduled";
+    if (wait === "hours") return "Outside the scheduled hours " + plan.fromHour + "-" + plan.toHour + " " + plan.timeZone;
+    if (wait === "interval") return "Ran " + since + " minutes ago: runs every " + plan.everyMinutes + " minutes";
+    return undefined;
+  }
+
+  const plain = (value: string) => value.replace(/\p{Cc}+/gu, " ").replace(/\s+/gu, " ").trim().slice(0, 320);
+
+  // spec/engine/applications.md, "A scheduled run queues each new posting like any other opening and then works the queue once"
+  function scheduledListing(plan: Schedule, source: string, board: string | undefined, posting: Posting) {
+    const wanted = plan.titles.length > 0;
+    const names = (text: string) => plan.titles.some(title => fold(text).includes(fold(title)));
+    const postedAt = posting.postedAt ? Date.parse(posting.postedAt) : Number.NaN;
+    return parse(addInput, {
+      op: "add", id: "board-" + fingerprint([source, board ?? "", posting.id]).slice(0, 16), kind: "job", url: posting.url,
+      employer: plain(posting.employer), role: plain(posting.role), source: source + (board ? "/" + board : ""),
+      ...(Number.isFinite(postedAt) && postedAt >= 0 ? { postedAt } : {}),
+      titleBps: wantedBps(wanted, names(posting.role)), descriptionBps: wantedBps(wanted, names(posting.description)), resumeBps: 0,
+      minimum: scheduledMinimum(wanted, plan.minimum),
+    });
+  }
+
+  async function tick(w: Workspace, productId: string, store: Store, limit: number, deps?: Deps) {
+    requireThat(deps?.site && deps.planner, "A run needs a form site and a planner");
+    const due = w.store.transaction(() => {
+      const at = w.now();
+      const plan = store.schedule();
+      const reason = notDue(plan, at);
+      if (reason === undefined) store.setSchedule({ ...plan, lastTick: at }, at, "tick");
+      return { at, plan, reason };
+    });
+    if (due.reason !== undefined) return { op: "tick" as const, ran: false as const, reason: due.reason };
+    const read = [];
+    const added: string[] = [];
+    let known = 0, skipped = 0;
+    for (const { source, board } of due.plan.sources) {
+      const where = { source, ...(board ? { board } : {}) };
+      let reading: Awaited<ReturnType<typeof openingsCommand>>;
+      try { reading = await openingsCommand(w, productId, { op: "read", ...where, intent: "public-read" }); }
+      catch (error) { read.push({ ...where, error: brief(error instanceof Error ? error.message : String(error)) }); continue; }
+      if (reading.op !== "read") continue;
+      read.push({ ...where, postings: reading.postings.length, complete: reading.complete, errors: reading.errors.length });
+      for (const posting of reading.postings) {
+        let listing: AddInput;
+        try { listing = scheduledListing(due.plan, source, board, posting); } catch { skipped++; continue; }
+        const result = await add(w, store, listing, deps);
+        if (result.added) added.push(listing.id);
+        else if ("duplicateOf" in result) known++;
+        else skipped++;
+      }
+    }
+    return { op: "tick" as const, ran: true as const, at: due.at, read, added, known, skipped, run: await run(w, store, limit, deps) };
+  }
+
   // spec/engine/applications.md, "Story: Submit only when everything allows it"
   export async function applications(w: Workspace, productId: string, value: unknown, deps?: Deps) {
     const input = parse(request, value);
@@ -474,11 +598,17 @@ module impl {
     switch (input.op) {
       case "add": return add(w, store, input, deps);
       case "switch": return write(at => {
-        requireThat(input.live !== undefined || input.pause !== undefined || input.limit !== undefined, "Turn the live switch or the pause, or set the daily limit");
+        requireThat(input.live !== undefined || input.pause !== undefined || input.limit !== undefined || input.agencies !== undefined,
+          "Turn the live switch or the pause, set the daily limit or hand agencies to the agents");
         // spec/engine/applications.md, "No more sends count toward a day than its limit, and the count starts again at midnight"
         if (input.limit !== undefined) moveAll(store, { type: "setLimit", limit: input.limit }, at);
         if (input.live !== undefined) moveAll(store, { type: input.live ? "turnLiveOn" : "turnLiveOff" }, at);
         if (input.pause !== undefined) moveAll(store, { type: input.pause ? "pauseAll" : "resumeAll" }, at);
+        // spec/engine/applications.md, "A staffing agency's opening is the owner's until the owner hands that agency to the agents"
+        if (input.agencies !== undefined) {
+          const before = store.switches();
+          store.setSwitches({ ...before, day: before.day || utcDay(at), agencies: [...new Set(input.agencies)] }, at, "agencies");
+        }
         const s = store.switches();
         // spec/engine/applications.md, "A rehearsal never sends to a real site"
         const realSites = realSiteClickAllowed(w.simulated, s.live);
@@ -489,6 +619,24 @@ module impl {
         return { op: "report" as const, ...record(store, at, input, input.by === "browser" ? "a browser session" : "by the owner") };
       });
       case "run": return run(w, store, input.limit ?? 25, deps);
+      // spec/engine/applications.md, "Story: Run on the owner's schedule"
+      case "schedule": return write(at => {
+        const timeZone = input.timeZone ?? "UTC";
+        requireThat(zoneKnown(timeZone), "Name an IANA time zone such as Europe/Paris");
+        const plan = store.schedule();
+        const next: Schedule = {
+          days: [...new Set(input.days)].sort((a, b) => a - b), fromHour: input.fromHour ?? 0, toHour: input.toHour ?? 24,
+          everyMinutes: input.everyMinutes ?? 240, timeZone, sources: input.sources, titles: input.titles ?? [], minimum: input.minimum ?? 0,
+          ...(plan.lastTick === undefined ? {} : { lastTick: plan.lastTick }),
+        };
+        requireThat(next.fromHour < next.toHour, "Start the hours before they end");
+        return { op: "schedule" as const, schedule: store.setSchedule(next, at, "schedule") };
+      });
+      case "tick": return tick(w, productId, store, input.limit ?? 25, deps);
+      case "export": {
+        const { rows, csv } = tracker(store);
+        return input.out === undefined ? { op: "export" as const, rows, csv } : { op: "export" as const, rows, output: ownerOnlyFile(input.out, csv), bytes: Buffer.byteLength(csv) };
+      }
       case "settle": return write(at => {
         const row = move(store, input.id, { type: input.went ? "ownerSaysItWentThrough" : "ownerSaysItDidNot" }, at,
           input.went ? { sentAt: at, sentBy: "agent", reason: "The owner says it went through" } : { reason: "The owner says it did not go out" });

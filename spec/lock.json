@@ -137,6 +137,10 @@
         "591b10ca33cf",
         "c5fc613806a7"
       ],
+      "Story: Prepare an application / A staffing agency's opening is the owner's until the owner hands that agency to the agents": [
+        "255696e6721a",
+        "d2bf4c54de50"
+      ],
       "Story: Prepare an application / A fact found nowhere in the owner's records is listed and never guessed": [
         "14f395e3714d",
         "348906bb23bd",
@@ -220,6 +224,11 @@
         "bc5cd4c6cd0d",
         "c5fc613806a7"
       ],
+      "Story: Submit only when everything allows it / The exported tracker lists every opening and imports back as exactly the applications on record": [
+        "a9e4a9ee7372",
+        "d1800c02474d",
+        "4f4924bab544"
+      ],
       "## Story: Answer a form from the owner's records": [
         "fd63eeecc463"
       ],
@@ -255,6 +264,18 @@
       "Story: Answer a form from the owner's records / A reply in the inbox moves only the application it names": [
         "9e09379ba9ad",
         "71193098ea0c"
+      ],
+      "## Story: Run on the owner's schedule": [
+        "31c9f1db3b59"
+      ],
+      "Story: Run on the owner's schedule / A scheduled run is due only on an allowed day, inside the owner's hours and once its interval has passed": [
+        "ccc2433d479d",
+        "99f99c6d8342"
+      ],
+      "Story: Run on the owner's schedule / A scheduled run queues each new posting like any other opening and then works the queue once": [
+        "55ca08caa2d6",
+        "c232a1a50e8e",
+        "1b5f411d17a0"
       ]
     },
     "spec/engine/gigs.md": {

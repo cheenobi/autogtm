@@ -136,6 +136,24 @@ pure def reserveForOwner(w: Opening, needsOwnerNow: bool): Opening = { ...w, sta
 pure def alwaysOwnerOnlyIsNeverClicked(w: Opening): bool = w.ownerOnly implies w.clicks == 0
 ```
 
+### A staffing agency's opening is the owner's until the owner hands that agency to the agents
+
+Handing an agency over makes its later openings like any other; it never overrides another reason the
+owner must send one.
+
+```quint
+pure def onlyOwnerAtDiscovery(otherReason: bool, fromAgency: bool, handedOver: bool): bool =
+  otherReason or (fromAgency and not(handedOver))
+
+pure def lawAnAgencyIsTheOwnersUntilHandedOver(otherReason: bool): bool = onlyOwnerAtDiscovery(otherReason, true, false)
+
+pure def lawHandingOverLeavesEveryOtherReason(fromAgency: bool, handedOver: bool): bool =
+  onlyOwnerAtDiscovery(true, fromAgency, handedOver)
+
+pure def lawAHandedOverAgencyIsLikeAnyOtherSource(otherReason: bool): bool =
+  onlyOwnerAtDiscovery(otherReason, true, true) == onlyOwnerAtDiscovery(otherReason, false, false)
+```
+
 ### A fact found nowhere in the owner's records is listed and never guessed
 
 The agent answers from what the records hold. Only a missing fact sets the opening aside, in one line,
@@ -408,6 +426,19 @@ pure def alwaysAttemptedIsNotSubmitted(w: Opening): bool =
 pure def sometimesAttemptedAndNotSent(w: Opening): bool = reachOf(w) == Attempted and w.sent == 0
 ```
 
+### The exported tracker lists every opening and imports back as exactly the applications on record
+
+A row of the export shows the employer, role, link, source, stage, reach, when and by whom it was sent and
+the other side's word. Read back as history, a row counts as an earlier application only when its reach
+says it went out; a file without a reach column is all earlier applications.
+
+```quint
+pure def reimportedAsSent(r: Reach): bool = r == Sent or r == OtherSideConfirmed
+
+pure def lawATrackerRowImportsExactlyWhenOnRecord(w: Opening): bool =
+  reimportedAsSent(reachOf(w)) == isOnRecord(w.stage)
+```
+
 ## Story: Answer a form from the owner's records
 
 > As a job seeker or freelancer, I want every field answered from my own records, never from a guess or
@@ -533,4 +564,65 @@ pure def mailMatches(employer: bool, role: bool, address: bool, sentOrUncertain:
   mailScore(employer, role, address, sentOrUncertain) >= 3
 
 pure def lawARoleAloneNeverMatches(address: bool): bool = not(mailMatches(false, true, false, false))
+```
+
+## Story: Run on the owner's schedule
+
+> As a job seeker or freelancer, I want the agents to look for openings and work them only on the days and
+> hours I choose, so that a run never surprises me and never repeats within the interval I set.
+
+### A scheduled run is due only on an allowed day, inside the owner's hours and once its interval has passed
+
+Days and hours are read in the owner's time zone. A tick that is not due changes nothing; a tick that is
+due records when it ran before anything else, so a second tick within the interval waits.
+
+```quint
+pure def scheduleWait(days: Set[int], day: int, fromHour: int, toHour: int, hour: int,
+                      everyMinutes: int, ranBefore: bool, minutesSince: int): str =
+  if (not(days.contains(day))) "day"
+  else if (hour < fromHour or hour >= toHour) "hours"
+  else if (ranBefore and minutesSince < everyMinutes) "interval"
+  else ""
+
+pure def scheduleDue(days: Set[int], day: int, fromHour: int, toHour: int, hour: int,
+                     everyMinutes: int, ranBefore: bool, minutesSince: int): bool =
+  scheduleWait(days, day, fromHour, toHour, hour, everyMinutes, ranBefore, minutesSince) == ""
+
+pure def lawNothingIsDueWithNoDays(day: int, fromHour: int, toHour: int, hour: int,
+                                   everyMinutes: int, ranBefore: bool, minutesSince: int): bool =
+  not(scheduleDue(Set(), day, fromHour, toHour, hour, everyMinutes, ranBefore, minutesSince))
+
+pure def lawNothingIsDueOutsideTheHours(days: Set[int], day: int, fromHour: int, toHour: int, hour: int,
+                                        everyMinutes: int, ranBefore: bool, minutesSince: int): bool =
+  (hour < fromHour or hour >= toHour) implies
+    not(scheduleDue(days, day, fromHour, toHour, hour, everyMinutes, ranBefore, minutesSince))
+
+pure def lawASecondTickWithinTheIntervalWaits(days: Set[int], day: int, fromHour: int, toHour: int, hour: int,
+                                              everyMinutes: int, minutesSince: int): bool =
+  minutesSince < everyMinutes implies
+    not(scheduleDue(days, day, fromHour, toHour, hour, everyMinutes, true, minutesSince))
+
+pure def lawAnAllowedHourIsDueOnceTheIntervalPassed(days: Set[int], day: int, fromHour: int, toHour: int, hour: int,
+                                                    everyMinutes: int, ranBefore: bool, minutesSince: int): bool =
+  (days.contains(day) and fromHour <= hour and hour < toHour and (not(ranBefore) or minutesSince >= everyMinutes))
+    implies scheduleDue(days, day, fromHour, toHour, hour, everyMinutes, ranBefore, minutesSince)
+```
+
+### A scheduled run queues each new posting like any other opening and then works the queue once
+
+Each source is read as `openings` reads it, and each posting is added as one listing, so the same opening
+and relevance rules apply. A title or description that names one of the owner's wanted titles scores in
+full, and with no wanted titles every posting does; nothing is compared with a resume. With wanted titles
+the minimum is at least the title's share, so a role naming none of them is skipped.
+
+```quint
+pure def wantedBps(wanted: bool, named: bool): int = if (named or not(wanted)) 10000 else 0
+
+pure def scheduledMinimum(wanted: bool, minimum: int): int = if (wanted and minimum < 5500) 5500 else minimum
+
+pure def lawWithoutWantedTitlesEveryPostingScoresInFull(named: bool): bool = wantedBps(false, named) == 10000
+
+pure def lawARoleNamingNoWantedTitleIsSkipped(descriptionBps: int, minimum: int, ageDays: int): bool =
+  descriptionBps <= 10000 implies
+    not(worthQueueing(relevanceBps(wantedBps(true, false), descriptionBps, 0, false), scheduledMinimum(true, minimum), ageDays))
 ```

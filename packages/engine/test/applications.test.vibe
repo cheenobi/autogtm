@@ -1,5 +1,7 @@
 module t {
-  import { expect, it, onTestFinished } from "vitest";
+  import { mkdtempSync, readFileSync, rmSync, statSync } from "node:fs";
+  import { join, relative } from "node:path";
+  import { expect, it, onTestFinished, vi } from "vitest";
   import { agenda } from "../src/agenda.vibe";
   import { applications } from "../src/applications.vibe";
   import { Workspace } from "../src/engine.vibe";
@@ -258,6 +260,119 @@ module t {
     expect(await call({ op: "confirm", id: "q", kind: "interview" })).toMatchObject({ moved: true, stage: "Confirmed" });
     expect(await call({ op: "confirm", id: "q", kind: "rejection" })).toMatchObject({ moved: false, outcome: "rejection" });
     await expect(call({ op: "confirm", id: "s", kind: "offer" })).rejects.toThrow("Refused employerConfirms from Queued");
+  });
+
+  // spec/engine/applications.md, "Story: Run on the owner's schedule"
+  it("ticks only on the owner's days and hours, once per interval, queueing new board postings like any other", async () => {
+    vi.useFakeTimers({ toFake: ["Date"], now: Date.UTC(2026, 11, 16, 10) });
+    onTestFinished(() => { vi.useRealTimers(); });
+    const { w, call, store, row, advance, reads, submits } = setup();
+    vi.useRealTimers();
+    const unchanged = () => ({ rows: store.rows.list(), schedule: store.schedule() });
+    const before = unchanged();
+    expect(await call({ op: "tick" })).toEqual({ op: "tick", ran: false, reason: "No day is scheduled" });
+    await expect(call({ op: "schedule", days: [3], fromHour: 17, toHour: 9, sources: [] })).rejects.toThrow("Start the hours before they end");
+    await expect(call({ op: "schedule", days: [3], timeZone: "Mars/Olympus", sources: [] })).rejects.toThrow("Name an IANA time zone");
+    await expect(call({ op: "schedule", days: [7], sources: [] })).rejects.toThrow();
+    await expect(call({ op: "schedule", days: [3], sources: [{ source: "linkedin" }] })).rejects.toThrow();
+    expect(await call({ op: "schedule", days: [3, 3, 1], fromHour: 9, toHour: 17, everyMinutes: 60, timeZone: "America/New_York",
+      titles: ["Product Designer", "UX Designer"], sources: [{ source: "remotive" }, { source: "remoteok" }, { source: "workable" }] }))
+      .toMatchObject({ schedule: { days: [1, 3], fromHour: 9, toHour: 17, everyMinutes: 60, minimum: 0 } });
+    expect(await call({ op: "tick" })).toEqual({ op: "tick", ran: false, reason: "Outside the scheduled hours 9-17 America/New_York" });
+    expect(unchanged()).toEqual({ ...before, schedule: expect.objectContaining({ days: [1, 3] }) });
+    expect(store.schedule().lastTick).toBeUndefined();
+    advance(5 * 3600000);
+    const ticked = await call({ op: "tick" });
+    expect(ticked).toMatchObject({ op: "tick", ran: true, at: w.now(), known: 0, skipped: 3, read: [
+      { source: "remotive", postings: 2, complete: true, errors: 0 },
+      { source: "remoteok", postings: 2, complete: true, errors: 0 },
+      { source: "workable", error: "Name the employer's board" },
+    ], run: { worked: [{ stage: "Ready", reason: "Dry run: the live switch is off" }] } });
+    const [id] = ticked.op === "tick" ? ticked.added ?? [] : [];
+    expect(id).toMatch(/^board-/u);
+    expect(row(id ?? "")).toMatchObject({ employer: "Example Remote", role: "Product Designer", source: "remotive", relevance: 5500, state: { stage: "Ready" } });
+    expect(reads).toEqual(["https://remotive.com/remote-jobs/design/product-designer-2001", "https://remotive.com/remote-jobs/design/product-designer-2001"]);
+    expect(store.schedule().lastTick).toBe(w.now());
+    advance(30 * 60000);
+    const settled = unchanged();
+    expect(await call({ op: "tick" })).toEqual({ op: "tick", ran: false, reason: "Ran 30 minutes ago: runs every 60 minutes" });
+    expect(unchanged()).toEqual(settled);
+    expect(reads).toHaveLength(2);
+    advance(30 * 60000);
+    expect(await call({ op: "tick" })).toMatchObject({ ran: true, added: [], known: 1, skipped: 3, run: { worked: [] } });
+    expect(store.rows.list()).toHaveLength(1);
+    await call({ op: "schedule", days: [4], sources: [{ source: "remotive" }] });
+    expect(await call({ op: "tick" })).toEqual({ op: "tick", ran: false, reason: "Not a scheduled day in UTC" });
+    expect(submits).toEqual([]);
+  });
+
+  // spec/engine/applications.md, "The exported tracker lists every opening and imports back as exactly the applications on record"
+  it("exports every opening as a CSV that imports back as exactly the applications on record", async () => {
+    const { call, row, job, goLive } = setup();
+    await goLive();
+    await job("a", "Acme", "Writer", { titleBps: 10000 });
+    await job("b", "Globex", "=Lead, \"Docs\"");
+    await call({ op: "run" });
+    await call({ op: "confirm", id: "a", kind: "interview" });
+    await job("c", "Initech", "Analyst");
+    const sentAt = new Date(row("a").sentAt ?? 0).toISOString();
+    const exported = await call({ op: "export" });
+    const csv = exported.op === "export" ? exported.csv ?? "" : "";
+    expect(exported).toMatchObject({ op: "export", rows: 4 });
+    expect(csv.split("\r\n")).toEqual([
+      "employer,role,url,source,stage,reach,sent at,sent by,outcome",
+      "Acme,Writer,https://boards.example/a,greenhouse,Confirmed,OtherSideConfirmed," + sentAt + ",agent,interview",
+      "Globex,\"'=Lead, \"\"Docs\"\"\",https://boards.example/b,greenhouse,Submitted,Sent," + sentAt + ",agent,",
+      "Initech,Analyst,https://boards.example/c,greenhouse,Queued,Discovered,,,",
+      "Archive Ltd,Archivist,https://archive.example/1,history import,ByOwner,Sent,2026-01-02T00:00:00.000Z,owner,",
+      "",
+    ]);
+    expect(await call({ op: "history", csv })).toEqual({ op: "history", imported: 0, matched: 3, rejected: 0, historySet: false, notSent: 1 });
+    expect(row("c").state.stage).toBe("Queued");
+    const fresh = setup();
+    expect(await fresh.call({ op: "history", csv })).toEqual({ op: "history", imported: 3, matched: 0, rejected: 0, historySet: true, notSent: 1 });
+    expect(fresh.store.rows.list().map(item => [item.employer, item.role, item.sentAt, item.state.stage])).toEqual(expect.arrayContaining([
+      ["Globex", "=Lead, \"Docs\"", Date.parse(sentAt), "ByOwner"], ["Acme", "Writer", Date.parse(sentAt), "ByOwner"],
+    ]));
+    expect(await fresh.job("b2", "Globex", "=Lead, \"Docs\"", { url: "https://boards.example/b" })).toMatchObject({ added: false });
+    expect(await fresh.job("c", "Initech", "Analyst")).toMatchObject({ added: true });
+    await expect(fresh.call({ op: "history", csv: "employer,role,url,reach\nAcme,Writer,,Shipped" })).rejects.toThrow("Import at least one earlier application");
+    const folder = mkdtempSync(join(process.cwd(), ".tracker-"));
+    onTestFinished(() => rmSync(folder, { recursive: true, force: true }));
+    const out = join(relative(process.cwd(), folder), "tracker.csv");
+    expect(await call({ op: "export", out })).toEqual({ op: "export", rows: 4, output: out, bytes: Buffer.byteLength(csv) });
+    expect(statSync(out).mode & 0o777).toBe(0o600);
+    expect(readFileSync(out, "utf8")).toBe(csv);
+    await expect(call({ op: "export", out })).rejects.toThrow();
+    for (const outside of ["../tracker.csv", "/tmp/tracker.csv", join(relative(process.cwd(), folder), "tracker.txt")]) {
+      await expect(call({ op: "export", out: outside })).rejects.toThrow("Write the export to a new .csv file inside the working folder");
+    }
+  });
+
+  // spec/engine/applications.md, "A staffing agency's opening is the owner's until the owner hands that agency to the agents"
+  it("keeps a staffing agency's openings for the owner until that agency is handed to the agents", async () => {
+    const { call, store, row, job, submits } = setup();
+    const owners = "the staffing agency 24 Seven applies through the owner until the owner hands it to the agents";
+    expect(await job("s1", "Client One", "Designer", { agency: "24 Seven" })).toMatchObject({ added: true, ownerOnly: owners });
+    expect(await call({ op: "switch", agencies: ["Onward Search"] })).toMatchObject({ switches: { agencies: ["Onward Search"] } });
+    expect(await job("s2", "Client Two", "Editor", { agency: "24 Seven" })).toMatchObject({ ownerOnly: owners });
+    expect(await call({ op: "switch", agencies: ["24 seven", "Onward Search"] })).toMatchObject({ switches: { agencies: ["24 seven", "Onward Search"] } });
+    expect(await job("s3", "Client Three", "Writer", { agency: "24 Seven" })).toMatchObject({ ownerOnly: null, backed: true });
+    expect(await job("s4", "Client Four", "Writer", { agency: "24 Seven", ownerOnly: "The agency portal needs a sign-in" }))
+      .toMatchObject({ ownerOnly: "The agency portal needs a sign-in" });
+    expect(row("s3")).toMatchObject({ agency: "24 Seven", state: { ownerOnly: false } });
+    const ran = await call({ op: "run" });
+    expect(ran.op === "run" ? ran.worked : []).toEqual(expect.arrayContaining([
+      { id: "s1", stage: "ForOwner", reason: "Only the owner can send this: " + owners },
+      { id: "s2", stage: "ForOwner", reason: "Only the owner can send this: " + owners },
+      { id: "s3", stage: "Ready", reason: "Dry run: the live switch is off" },
+      { id: "s4", stage: "ForOwner", reason: "Only the owner can send this: The agency portal needs a sign-in" },
+    ]));
+    expect(row("s1").state).toMatchObject({ ownerOnly: true, clicks: 0 });
+    expect(await call({ op: "switch", agencies: [] })).toMatchObject({ switches: { agencies: [] } });
+    expect(await job("s5", "Client Five", "Writer", { agency: "24 Seven" })).toMatchObject({ ownerOnly: owners });
+    expect(store.switches().agencies).toEqual([]);
+    expect(submits).toEqual([]);
   });
 
   export const loaded = true;
