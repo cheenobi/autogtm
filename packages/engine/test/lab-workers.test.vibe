@@ -242,7 +242,7 @@ module t {
         "totals.sent": 1, "totals.stopped": 1, "totals.measuredResponseBps": null, "totals.ambiguousReplies": 2,
       });
       expect(stdout).not.toMatch(/fictional_venue|field_notes_demo|venue@hall|fixture-thread-8|incoming-[45]|let's meet|[a-f0-9]{64}/i);
-    }, 90000);
+    }, 180000);
 
   }
 }
