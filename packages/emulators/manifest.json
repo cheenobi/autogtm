@@ -480,7 +480,7 @@
         "packages/engine/fixtures/launch/apollo.json"
       ],
       "status": "unverified",
-      "contractHash": "ddaec91b791a014b178ef3268e8280e6fefa6657d7bef62ca179d1ff7dc848cc",
+      "contractHash": "14ccd6f65badfc121f15aeb1c8c30ef594e7ddcda7259922573a6b35d1b9a701",
       "notes": "Synthetic browser journeys and in-process local services. No provider credentials. Local fixtures cannot establish current upstream parity.",
       "startCommand": "node packages/emulators/service.mjs lab",
       "port": 47850,
@@ -524,7 +524,7 @@
         "packages/engine/src/browser.vibe"
       ],
       "status": "unverified",
-      "contractHash": "d01ffca392d313b87eae6222abe7accd5d360d627b443dfe41270061ef48caf9",
+      "contractHash": "5c995b58486ec0449d5ca661523b8581592e388395401f14a8c9056a7958d654",
       "notes": "Rehearse linkedin, linkedin-ads via marketing at /action/{channel}/{kind}. Use professional for a local member-initiated text share."
     },
     {
@@ -708,7 +708,7 @@
         "packages/engine/src/social-network.vibe"
       ],
       "status": "unverified",
-      "contractHash": "d5e448ea12cb030c494e9fc766698b63d4fb8f2731c9548589b7096a729014cf",
+      "contractHash": "f7092f945d131618346549ae55dc10fad2fa3d8cd3320451854d99672723b28f",
       "notes": "Text review, immediate member sharing and confirmation against synthetic fixture data.",
       "startCommand": "node packages/emulators/service.mjs professional",
       "port": 47840,
@@ -859,7 +859,7 @@
         "packages/engine/src/browser.vibe"
       ],
       "status": "unverified",
-      "contractHash": "058b3186521215592f589d7622f065027f6928fe4bfc597b9aa9fd57b5acb58f",
+      "contractHash": "de1498b87b5a47c1257ca956ef850b4279b502e970bbf8ec05e153b47bc954aa",
       "notes": "Use threads for text publishing and receipts or marketing for a supervised browser rehearsal.",
       "startCommand": "node packages/emulators/service.mjs threads",
       "port": 47841,

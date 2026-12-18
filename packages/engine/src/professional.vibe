@@ -133,6 +133,9 @@ module impl {
       const status = response.statusCode;
       if (status === (data ? 201 : 200)) return response;
       response.destroy();
+      if (status === 403 && path.startsWith("/rest/memberCreatorPostAnalytics?") && response.headers["www-authenticate"] === undefined) {
+        throw new SocialFailure("rejected", "LinkedIn post analytics are unavailable.");
+      }
       if (status === 401 || status === 403) throw new SocialChallenge(flight);
       if (status === 429) throw new SocialFailure("rejected", "LinkedIn rate limit reached.");
       if (status === 400 || status === 404 || status === 405 || status === 413 || status === 415) {
@@ -232,6 +235,7 @@ module impl {
       try {
         value = await client.get(path + "&queryType=" + name + "&aggregation=TOTAL");
       } catch (error) {
+        if (error instanceof SocialChallenge) throw error;
         if (error instanceof SocialFailure) break;
         throw error;
       }

@@ -117,6 +117,9 @@ module impl {
       const status = response.status;
       if (response.redirected || response.url !== target || (status !== 200 && !(form && status === 201))) {
         await response.body?.cancel();
+        if (status === 403 && url.pathname.endsWith("/insights") && !response.headers.has("www-authenticate")) {
+          throw new SocialFailure("rejected", "Threads insights are unavailable.");
+        }
         if (status === 401 || status === 403) throw new SocialChallenge(flight);
         if ([400, 404, 405, 410, 413, 415, 422, 429].includes(status)) {
           throw new SocialFailure("rejected", "Threads refused the request.");
@@ -162,7 +165,8 @@ module impl {
           if (row.values?.length === 1) result[row.name === "replies" ? "comments" : row.name] = row.values[0].value;
         }
         return result;
-      } catch {
+      } catch (error) {
+        if (error instanceof SocialChallenge) throw error;
         return { views: null, likes: null, comments: null, shares: null };
       }
     }
