@@ -46,18 +46,27 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
-      - name: Check that site and provider listeners live in Vibestack Emulators
+      - name: Check for unreviewed site and provider listeners
         run: |
-          if git grep -nE '(^|[^[:alnum:]_])(createServer|createSecureServer|new (http\.|https\.)?Server|Bun\.serve|Deno\.serve)[[:space:]]*\(|\.listen[[:space:]]*\(' -- \
+          export LC_ALL=C
+          git grep --no-line-number -E '(^|[^[:alnum:]_])(createServer|createSecureServer|new (http\.|https\.)?Server|Bun\.serve|Deno\.serve)[[:space:]]*\(|\.listen[[:space:]]*\(' -- \
             'emulators/*.*js' 'emulators/*.ts' 'packages/engine/src/*.vibe' 'packages/engine/test/*.vibe' 'packages/engine/*.ts' 'packages/engine/*.*js' \
             ':(exclude)emulators/contract-check.mjs' ':(exclude)emulators/traffic.mjs' \
             ':(exclude)packages/engine/src/analytics-http.vibe' ':(exclude)packages/engine/src/assistant-http.vibe' \
-            ':(exclude)packages/engine/test/browser.test.vibe' ':(exclude)packages/engine/test/dashboard.test.vibe'
-          then
+            ':(exclude)packages/engine/test/browser.test.vibe' ':(exclude)packages/engine/test/dashboard.test.vibe' \
+            > "$RUNNER_TEMP/listeners" || test "$?" = 1
+          sort -o "$RUNNER_TEMP/listeners" "$RUNNER_TEMP/listeners"
+          unexpected=$(comm -13 - "$RUNNER_TEMP/listeners" <<'REVIEWED'
+          packages/engine/src/lab.vibe:      server.listen(port, "127.0.0.1");
+          packages/engine/src/lab.vibe:    const server = createServer({ requestTimeout: 10000, headersTimeout: 5000 }, (req, res) => {
+          packages/engine/test/provider-http.vibe:      server.listen(0, "127.0.0.1", resolve);
+          packages/engine/test/provider-http.vibe:    const server = createServer({ requestTimeout: 10000, headersTimeout: 5000 }, listener);
+          REVIEWED
+          )
+          if [[ -n "$unexpected" ]]; then
+            echo "$unexpected"
             echo 'Move provider fixtures to lalalune/vibestack-emulators. Review any new AutoGTM-owned listener separately.'
             exit 1
-          else
-            test "$?" = 1
           fi
       - uses: pnpm/action-setup@v6
       - uses: actions/setup-node@v7
