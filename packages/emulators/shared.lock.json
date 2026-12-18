@@ -1,7 +1,7 @@
 {
-  "version": 2,
+  "version": 3,
   "repository": "lalalune/vibestack-emulators",
-  "revision": "7b9c8cc32247f3d650c1f707d4cbfb2a966324d7",
-  "sha256": "6bded1a71a0b5354958fd245bbef1552db23a3c0378dfae0ea4dd012d6f2d9db",
-  "treeSha256": "1fd7f11f7a5e042ad8db1d7c744846d44a9413c7d141696ce035ad68febd796d"
+  "revision": "2bb4fee6ac3ffa8023f4d23eb6af72f05d1ab61c",
+  "sha256": "9c0c18466c71ca0763835573cde31ca7227bb61b5e8193b30121b4b98135cf95",
+  "treeSha256": "bcf186ae9750458902204f5b2d67b1e45042207bd4f849b988ce7835546464fc"
 }

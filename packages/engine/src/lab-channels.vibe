@@ -13,7 +13,7 @@ module impl {
   import { Workspace } from "./engine.vibe";
   import type { Packet, Result } from "./lab-services.vibe";
   import { requireThat } from "./ledger.vibe";
-  import { demoSender, type startMailEmulator } from "../../emulators/.shared/emulators/gtm/api/mail-emulator.vibe";
+  import type { startMailEmulator } from "../../emulators/.shared/emulators/gtm/api/mail-emulator.vibe";
   import { sendMail } from "./mail.vibe";
   import { draftPageReel } from "./page-reel-input.vibe";
   import { pageReelPublication, publishPageReel } from "./page-reels.vibe";
@@ -25,7 +25,7 @@ module impl {
   import { publishThreads, threadsExample, threadsPublication } from "./threads.vibe";
 
   type Local = { origin: string };
-  type Mailbox = Pick<Awaited<ReturnType<typeof startMailEmulator>>, "messages">;
+  type Mailbox = Pick<Awaited<ReturnType<typeof startMailEmulator>>, "messages" | "seedReply">;
   export const pinAlt = "Daybreak, Field Notes. Hear the city wake up. A neighborhood sound walk.";
   const previewFrom = S.decodeUnknownSync(S.Struct({ preview: S.NonEmptyString }));
 
@@ -72,13 +72,7 @@ module impl {
       if (scenario === "positive" || scenario === "stop") {
         const reply = scenario === "stop" ? "STOP" : "Yes, please send the pilot details.";
         const key = randomUUID().replaceAll("-", "").slice(0, 16);
-        mailbox.messages.push({ id: key, threadId: sent.threadId, labelIds: ["INBOX"], payload: {
-          mimeType: "text/plain", body: { data: Buffer.from(reply).toString("base64url") }, headers: [
-            { name: "From", value: packet.target }, { name: "To", value: demoSender },
-            { name: "Message-ID", value: "<" + key + "@market.example>" },
-            { name: "In-Reply-To", value: tables.mail.get(id).messageId },
-          ],
-        } });
+        mailbox.seedReply(receipt, key, reply);
         const polled = await pollMail(workspace, product, { id }, service);
         requireThat(polled.replies.length === 1 && (scenario !== "stop" ||
           (polled.replies[0].type === "stop" && tables.suppressed.list().length > 0)), "Expected the provider reply");
