@@ -88,27 +88,40 @@ function attest({ url, observedOn: when, claim }, actor = reviewer) {
 function intake({ opportunityId, details, link }) {
   const { productId, origin, story, campaign, brief, raising } = data;
   const inquiry = { productId, simulated: true, origin, ref: digest("fixture form"), email: story.email };
-  const receipt = review("inquiry", { ...inquiry, op: "submit", proof: digest("fixture submission"), occurredAt: at,
-    purpose: story.purpose, role: story.role, name: story.person, company: story.company, segment: story.segment,
-    campaign, timeZone: "UTC", adultConfirmed: true });
-  assert.ok(receipt.created && !receipt.permissionGranted);
-  assert.equal(run("inquiry").pending, 1);
-  const people = run("contacts");
-  assert.equal(people.length, 1);
-  const [person] = people;
-  assert.ok(person.basis === "research" && !person.fit.audience && person.profiles.email === story.email);
-  const contactId = person.id;
+  const profile = { role: story.role, name: story.person, company: story.company, segment: story.segment, timeZone: "UTC" };
+  const contactId = "recipient";
   const account = { id: "desk", channel: "email", sender: "desk@" + productId + ".example",
     postalAddress: "100 Example Plaza", dailyCap: 1, warmupDay: 10, risk: 0, suspended: false, linkFree: true };
   run("account", account);
   const draft = { id: "response", accountId: account.id, kind: "message", channel: "email", contactId, campaign,
     opportunityId, source: brief.url, scenario: "positive", subject: story.subject,
     body: story.message + "\n\n" + account.sender + " · " + account.postalAddress + "\nReply STOP to opt out." };
-  run("draft", draft, /permission/iu, "intake without permission");
+  const form = { ...profile, op: "submit", occurredAt: at, purpose: story.purpose, campaign, adultConfirmed: true };
+  const fresh = { ...inquiry, ref: digest("new inquiry"), email: "new@intake.example" };
+  const created = review("inquiry", { ...fresh, ...form, name: "Morgan Example", proof: digest("new submission") });
+  assert.ok(created.created && !created.permissionGranted);
+  const people = run("contacts");
+  assert.equal(people.length, 1);
+  const [person] = people;
+  assert.ok(person.basis === "research" && !person.fit.audience && person.profiles.email === fresh.email);
+  run("draft", { ...draft, contactId: person.id }, /permission/iu, "intake without permission");
+  // spec/engine/index.md, "An out-of-network candidate is invited once, after value and a positive signal"
+  run("contact-review", { id: person.id, basis: "consent", source: brief.url, adultConfirmed: true,
+    permission: "Form submission only" }, /out-of-network candidate/u, "invitation before confirmed answer");
+  review("inquiry", { ...fresh, op: "withdraw", occurredAt: at, proof: digest("new withdrawal") });
+
+  run("contact", { ...profile, id: contactId, profiles: { email: story.email }, sources: [brief.url], verifiedOn: observedOn,
+    minor: false, banned: false, basis: "research", fit: { audience: false, market: false, stage: false, size: false } });
   const basis = raising ? { basis: "intro", introduction: details.introduction.fact, source: details.thesisFit.source }
     : { basis: "consent", source: brief.url };
   review("contact-review", { ...basis, id: contactId, adultConfirmed: true, permission: story.permission,
     scope: { channel: "email", campaign, expiresAt: at + day } });
+  const before = run("contacts");
+  const receipt = review("inquiry", { ...inquiry, ...form, proof: digest("fixture submission") });
+  assert.ok(receipt.matched && !receipt.created && !receipt.permissionGranted);
+  assert.equal(run("inquiry").pending, 1);
+  assert.deepEqual(run("contacts"), before);
+  run("draft", { ...draft, campaign: "unrelated" }, /permission/iu, "intake outside permission scope");
   const fit = { operation: "fit", id: contactId, adultConfirmed: true, source: { url: record("fit"), observedOn },
     fit: { audience: true, market: true, stage: true, size: true } };
   const pending = run("contact-review", fit);
@@ -227,7 +240,8 @@ function replyToInquiry({ draft, inquiry, fitHash }, variation) {
   const identity = { actionId: exact.id, fingerprint: exact.fingerprint };
   review("inquiry", { ...inquiry, op: "answer", proof: digest("fixture sent record"), ...identity });
   const queue = run("inquiry");
-  assert.ok(queue.submitted === 1 && queue.answered === 1 && queue.pending === 0);
+  assert.ok(queue.submitted === 2 && queue.created === 1 && queue.matched === 1 &&
+    queue.withdrawn === 1 && queue.answered === 1 && queue.pending === 0);
   return { queue, before, held, identity, reply: { ...identity, replyId: response.id } };
 }
 
@@ -361,7 +375,7 @@ function rehearse() {
   assert.equal(statSync(db).mode & 0o077, 0);
   assert.equal(existsSync(db + ".operator-key"), false);
   return {
-    simulated: true, motion, cliProcesses: calls, inquiries: queue.submitted, answered: queue.answered,
+    simulated: true, motion, cliProcesses: calls, inquiries: queue.submitted, answered: queue.answered, withdrawn: queue.withdrawn,
     pending: queue.pending, permissionGrantedByIntake: lead.receipt.permissionGranted, ...prepared.summary,
     previewHold: story.hold, affectedApprovals: held.affectedApprovals, qualificationRevisions: history.length,
     rehearsedEmails: totals.delivered, simulatedReplies: totals.humanReplySources.simulated, responseBps: totals.responseBps,
