@@ -95,6 +95,22 @@ module impl {
         { id: "search", channel: "google-ads", status: "ready" }, { id: "paid-social", channel: "meta-ads", status: "ready" },
         { id: "videos", channel: "youtube", status: "ready" },
       ],
+      applications: {
+        live: true, paused: false, sentToday: 1, dailyLimit: 2,
+        reach: { Discovered: 3, Prepared: 1, Attempted: 1, Sent: 4, OtherSideConfirmed: 1 },
+        waiting: [
+          { id: "harbor-guide", employer: "Harbor Museum", role: "Audio guide producer", stage: "ForOwner", step: "finishByHand",
+            reason: "Only the owner can send this: LinkedIn Easy Apply" },
+          { id: "civic-sound", employer: "Civic Arts Trust", role: "Sound designer", stage: "NeedsAnswers", step: "answer",
+            reason: "Missing: Are you authorized to work in Canada?" },
+          { id: "river-walks", employer: "River Walks", role: "Field recordist", stage: "Uncertain", step: "ownerSaysItWentThrough",
+            reason: "No answer from the site after the click" },
+          { id: "larkspur-host", employer: "Larkspur Market", role: "Podcast host", stage: "Blocked", step: "requeue",
+            reason: "May repeat an application on record at Larkspur Market" },
+        ],
+      },
+      gigs: { stages: [{ stage: "research", count: 3 }, { stage: "proposed", count: 2 }, { stage: "hired", count: 1 }],
+        revenueCents: 145000, unverifiedCents: 25000, unverified: 1, pendingCents: 60000 },
     } satisfies Dashboard;
 
     function queued(reading: Reading, counts: { pending: number; safety: number; receipts: number }, reason: string, timing = ""): Row {
