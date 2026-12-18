@@ -10,6 +10,8 @@ export type FormField = {
   upload?: "resume" | "cover_letter" | "other";
 };
 
+export const noApplicationForm = "no application form found";
+
 export type FormPage = {
   url: string;
   ownerOnly?: string;

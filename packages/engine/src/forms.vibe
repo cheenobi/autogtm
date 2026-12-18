@@ -3,7 +3,7 @@ module impl {
   import { basename } from "node:path";
   import { chromium, type Browser, type BrowserContext, type Page } from "playwright";
   import { realSiteClickAllowed, submitOutcome } from "../gen/engine__applications.ts";
-  import type { FieldKind, Filled, FilledValue, FormField, FormPage, FormSite, SubmitResult } from "./form-site.vibe";
+  import { noApplicationForm, type FieldKind, type Filled, type FilledValue, type FormField, type FormPage, type FormSite, type SubmitResult } from "./form-site.vibe";
 
   type RawField = { idx: number; kind: string; label: string; required: boolean; options: string[]; name: string; id: string };
   type Extracted = { fields: RawField[]; hasSubmit: boolean; url: string };
@@ -325,7 +325,7 @@ module impl {
       }));
       const application = found.fields.some(f => f.kind === "file" || /resume|cv/i.test(f.label));
       if (password && WALL.test(body) && !application) return "a sign-in or account wall";
-      if (!found.hasSubmit || !found.fields.length) return "no application form found";
+      if (!found.hasSubmit || !found.fields.length) return noApplicationForm;
       return undefined;
     };
 

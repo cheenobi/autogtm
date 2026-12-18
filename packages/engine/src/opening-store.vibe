@@ -11,7 +11,7 @@ module impl {
     "Submitting", "Uncertain", "Submitted", "ByOwner", "Confirmed"]);
 
   export const openingState = S.Struct({
-    stage, ownerOnly: flag, possibleDuplicate: flag, cleared: flag, backed: flag, claimed: flag, humanCheck: flag,
+    stage, ownerOnly: flag, formless: opt(flag), possibleDuplicate: flag, cleared: flag, backed: flag, claimed: flag, humanCheck: flag,
     clicks: amount, sent: amount,
   });
 
@@ -58,7 +58,7 @@ module impl {
   export function machineState(row: OpeningRow | undefined, s: Switches): Opening {
     const own = row?.state ?? { ...initial };
     return {
-      stage: own.stage, ownerOnly: own.ownerOnly, possibleDuplicate: own.possibleDuplicate, cleared: own.cleared,
+      stage: own.stage, ownerOnly: own.ownerOnly, formless: own.formless ?? false, possibleDuplicate: own.possibleDuplicate, cleared: own.cleared,
       backed: own.backed, claimed: own.claimed, humanCheck: own.humanCheck, clicks: own.clicks, sent: own.sent,
       live: s.live, paused: s.paused, history: s.history, countedToday: s.countedToday, limit: s.dailyLimit,
     };
@@ -76,7 +76,7 @@ module impl {
 
   export function ownState(next: Opening): typeof openingState.Type {
     return parse(openingState, {
-      stage: next.stage, ownerOnly: next.ownerOnly, possibleDuplicate: next.possibleDuplicate, cleared: next.cleared,
+      stage: next.stage, ownerOnly: next.ownerOnly, formless: next.formless, possibleDuplicate: next.possibleDuplicate, cleared: next.cleared,
       backed: next.backed, claimed: next.claimed, humanCheck: next.humanCheck, clicks: next.clicks, sent: next.sent,
     });
   }

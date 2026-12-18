@@ -99,8 +99,8 @@
         "7ff57b05724c"
       ],
       "Domain / What is known about one opening": [
-        "46bf029336a2",
-        "e991f40a5175",
+        "ecfd58f87e46",
+        "49350fca0197",
         "5695a1fa77bc"
       ],
       "## Story: Queue an opening once": [
@@ -108,13 +108,13 @@
       ],
       "Story: Queue an opening once / An opening starts as a listing nobody has judged, never clicked": [
         "e3b0c44298fc",
-        "478257ffd5c9",
-        "c5fc613806a7"
+        "ab11de8383ea",
+        "bacd568abfa7"
       ],
       "Story: Queue an opening once / A listing is judged once and then queued": [
-        "051b6a8a8e34",
-        "f84de82bbdc7",
-        "c5fc613806a7"
+        "c15c7a48ac62",
+        "50ad5e336b68",
+        "bacd568abfa7"
       ],
       "Story: Queue an opening once / The same listing from another source is the same opening": [
         "262de43a458f",
@@ -125,9 +125,9 @@
         "785de76ca815"
       ],
       "Story: Queue an opening once / An opening a board gave no form for is queued again only with the same posting from the employer's own board": [
-        "ad54af354382",
-        "50bbc67876f1",
-        "c5fc613806a7"
+        "f3b658012b1c",
+        "8ea9ca725357",
+        "bacd568abfa7"
       ],
       "## Story: Prepare an application": [
         "25521c3c2825"
@@ -135,12 +135,12 @@
       "Story: Prepare an application / One agent at a time works on an opening, and none while everything is paused": [
         "5ffb1ea0205a",
         "817948eae4b9",
-        "c5fc613806a7"
+        "bacd568abfa7"
       ],
       "Story: Prepare an application / What only the owner can send is reserved for the owner and never clicked": [
-        "b86f9b127290",
-        "591b10ca33cf",
-        "c5fc613806a7"
+        "63b68eb6a476",
+        "aa1e92d5ee50",
+        "bacd568abfa7"
       ],
       "Story: Prepare an application / A staffing agency's opening is the owner's until the owner hands that agency to the agents": [
         "255696e6721a",
@@ -149,12 +149,12 @@
       "Story: Prepare an application / A fact found nowhere in the owner's records is listed and never guessed": [
         "14f395e3714d",
         "348906bb23bd",
-        "c5fc613806a7"
+        "bacd568abfa7"
       ],
       "Story: Prepare an application / A prepared application that may not be sent now rests as ready": [
         "0c13a451f8c2",
         "f0d14121a02a",
-        "c5fc613806a7"
+        "bacd568abfa7"
       ],
       "## Story: Never apply twice": [
         "4bc09b79f839"
@@ -162,12 +162,12 @@
       "Story: Never apply twice / An application goes out at most once and is on record exactly when it has": [
         "e3b0c44298fc",
         "9504e85b2f50",
-        "c5fc613806a7"
+        "bacd568abfa7"
       ],
       "Story: Never apply twice / A possible duplicate is set aside and nothing is typed": [
         "0a8040f0d3a8",
         "282edbb4547b",
-        "c5fc613806a7"
+        "bacd568abfa7"
       ],
       "Story: Never apply twice / An earlier application to the same employer holds the opening": [
         "b8b0c9602eb1",
@@ -176,7 +176,7 @@
       "Story: Never apply twice / A click with no answer from the site waits for the owner and is never retried": [
         "e3b0c44298fc",
         "7d178f2c115f",
-        "c5fc613806a7"
+        "bacd568abfa7"
       ],
       "## Story: Record applications made elsewhere": [
         "5af39dcea733"
@@ -184,12 +184,12 @@
       "Story: Record applications made elsewhere / Reporting an application puts it on record and ends an agent's work on it": [
         "93c07cd3b6d9",
         "2d4461c4b435",
-        "c5fc613806a7"
+        "bacd568abfa7"
       ],
       "Story: Record applications made elsewhere / Earlier applications reach the ledger from any reading of them, and a ledger without them holds sends": [
         "e3b0c44298fc",
         "a2e6f14c8c38",
-        "c5fc613806a7"
+        "bacd568abfa7"
       ],
       "## Story: Submit only when everything allows it": [
         "a609ba377ead"
@@ -197,42 +197,42 @@
       "Story: Submit only when everything allows it / The switches are the owner's": [
         "e3b0c44298fc",
         "97b103fb6769",
-        "c5fc613806a7"
+        "bacd568abfa7"
       ],
       "Story: Submit only when everything allows it / The click is made only on a prepared application that may be sent now, and nothing else is asked": [
         "a27448cc9781",
         "f55463283ef1",
-        "c5fc613806a7"
+        "bacd568abfa7"
       ],
       "Story: Submit only when everything allows it / No more sends count toward a day than its limit, and the count starts again at midnight": [
         "f4fc6a383b91",
         "8fdc1186fa35",
-        "c5fc613806a7"
+        "bacd568abfa7"
       ],
       "Story: Submit only when everything allows it / Only the site's confirmation makes it submitted, and the other side's word is a further step": [
         "82be1f35c2c9",
         "72924cc06402",
-        "c5fc613806a7"
+        "bacd568abfa7"
       ],
       "Story: Submit only when everything allows it / A site's human check goes to the owner and the click does not count for the day": [
-        "1d07032a12fb",
-        "c8ad092cf06b",
-        "c5fc613806a7"
+        "1865b10b1b6e",
+        "b0988feae5fb",
+        "bacd568abfa7"
       ],
       "Story: Submit only when everything allows it / A run that stops gives its opening back unless the click was under way, and the owner settles an uncertain click": [
         "e3b0c44298fc",
         "853721f99b82",
-        "c5fc613806a7"
+        "bacd568abfa7"
       ],
       "Story: Submit only when everything allows it / Each application shows the furthest it reached, and an attempt never reads as sent": [
         "e3b0c44298fc",
         "bc5cd4c6cd0d",
-        "c5fc613806a7"
+        "bacd568abfa7"
       ],
       "Story: Submit only when everything allows it / The exported tracker lists every opening and imports back as exactly the applications on record": [
         "a9e4a9ee7372",
         "d1800c02474d",
-        "4f4924bab544"
+        "dcec4e4b5910"
       ],
       "## Story: Answer a form from the owner's records": [
         "fd63eeecc463"
@@ -244,7 +244,7 @@
       "Story: Answer a form from the owner's records / Negated or reversed wording is inverted or asked, never answered as written": [
         "65442dcd8421",
         "3f2f397dbc8d",
-        "554a39ff6889"
+        "78b071532b24"
       ],
       "Story: Answer a form from the owner's records / A consent box is ticked only when the form needs it, and marketing is always No": [
         "cea392201540",

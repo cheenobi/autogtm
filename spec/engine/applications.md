@@ -22,7 +22,8 @@ way than an agent's click.
 
 ### What is known about one opening
 
-`ownerOnly`: only the owner can send it. `backed`: every required answer and every claim in it comes from
+`ownerOnly`: only the owner can send it. `formless`: it is held for the owner only because the page had no
+form, with no other reason the owner must send it. `backed`: every required answer and every claim in it comes from
 the owner's records. `possibleDuplicate`: the ledger holds an application that may be this one, and
 `cleared` says the owner judged it different. `clicks` counts agents' submit clicks and `sent` how often
 it is known to have gone out. `history`: the ledger holds the owner's earlier applications.
@@ -30,7 +31,7 @@ it is known to have gone out. `history`: the ledger holds the owner's earlier ap
 
 ```quint
 type Opening = {
-  stage: Stage, ownerOnly: bool, possibleDuplicate: bool, cleared: bool, backed: bool, claimed: bool,
+  stage: Stage, ownerOnly: bool, formless: bool, possibleDuplicate: bool, cleared: bool, backed: bool, claimed: bool,
   humanCheck: bool, clicks: int, sent: int, live: bool, paused: bool, history: bool, countedToday: int, limit: int
 }
 
@@ -52,7 +53,7 @@ pure def mayBeSentNow(w: Opening): bool =
 
 ```quint
 pure val initial: Opening = {
-  stage: Found, ownerOnly: false, possibleDuplicate: false, cleared: false, backed: false, claimed: false,
+  stage: Found, ownerOnly: false, formless: false, possibleDuplicate: false, cleared: false, backed: false, claimed: false,
   humanCheck: false, clicks: 0, sent: 0, live: false, paused: false, history: false, countedToday: 0, limit: 2
 }
 
@@ -61,14 +62,21 @@ pure def alwaysAFoundListingIsUntouched(w: Opening): bool = w.stage == Found imp
 
 ### A listing is judged once and then queued
 
-Whether only the owner can send it, whether it may duplicate an application on record and whether the
-owner's records back every answer are fixed when it is read.
+Whether only the owner can send it and whether that is only because its page had no form, whether it may
+duplicate an application on record and whether the owner's records back every answer are fixed when it
+is read. Whether only the owner can send it and whether the records back every answer are read again
+only when the employer's own form replaces the board's (see "An opening a board gave no form for is
+queued again only with the same posting from the employer's own board").
 
 ```quint
-pure def canDiscover(w: Opening, onlyOwner: bool, maybeDuplicate: bool, known: bool): bool = w.stage == Found
+pure def heldOnlyForWantOfAForm(noForm: bool, otherReason: bool): bool = noForm and not(otherReason)
 
-pure def discover(w: Opening, onlyOwner: bool, maybeDuplicate: bool, known: bool): Opening =
-  { ...w, stage: Queued, ownerOnly: onlyOwner, possibleDuplicate: maybeDuplicate, backed: known }
+pure def lawAnotherReasonIsNeverOnlyForWantOfAForm(noForm: bool): bool = not(heldOnlyForWantOfAForm(noForm, true))
+
+pure def canDiscover(w: Opening, onlyOwner: bool, maybeDuplicate: bool, known: bool, noForm: bool): bool = w.stage == Found
+
+pure def discover(w: Opening, onlyOwner: bool, maybeDuplicate: bool, known: bool, noForm: bool): Opening =
+  { ...w, stage: Queued, ownerOnly: onlyOwner, formless: onlyOwner and noForm, possibleDuplicate: maybeDuplicate, backed: known }
 ```
 
 ### The same listing from another source is the same opening
@@ -106,8 +114,10 @@ The employer's public Greenhouse, Ashby and Lever boards are tried under its who
 hyphenated, without a legal suffix and never a part of it alone; at most six employers a run, each at
 most once a day unless the owner forces it. A posting there is the same one only when its normalized
 title is the same and at least 60% of the shorter text's distinct words longer than three letters, at
-least 40 of them, are in the longer one. The opening then takes the employer's form and goes back to the
-queue. One held because its site is the owner's or after a human check stays with the owner.
+least 40 of them, are in the longer one. Only an opening held for the owner only because its page had no
+form then takes the employer's form and goes back to the queue, where that form is judged again from the
+start. One held for any other reason, such as a site only the owner can use, an account wall or an
+emailed code, or one that met a human check, stays with the owner.
 
 ```quint
 pure val employerLookupsPerRun = 6
@@ -136,13 +146,12 @@ pure def lawAtMostSixEmployersARun(looked: int, lookedBefore: bool, minutesSince
 pure def lawAnEmployerIsLookedUpOnceADay(looked: int, minutesSince: int): bool =
   minutesSince < 1440 implies not(employerLookupDue(looked, true, minutesSince, false))
 
-pure def canFindEmployerForm(w: Opening, ownerSite: bool): bool =
-  w.stage == ForOwner and not(w.humanCheck) and not(ownerSite)
+pure def canFindEmployerForm(w: Opening): bool = w.stage == ForOwner and w.formless and not(w.humanCheck)
 
-pure def findEmployerForm(w: Opening, ownerSite: bool): Opening = { ...w, stage: Queued, ownerOnly: false }
+pure def findEmployerForm(w: Opening): Opening = { ...w, stage: Queued, ownerOnly: false, formless: false, backed: false }
 
 pure val eval_witness_canFindEmployerForm =
-  (("discover", false, false, true), "claim", ("reserveForOwner", true), ("findEmployerForm", false))
+  (("discover", true, false, true, true), "claim", ("reserveForOwner", false, false), "findEmployerForm")
 ```
 
 ## Story: Prepare an application
@@ -171,12 +180,14 @@ pure def alwaysClaimedWhileAnAgentWorks(w: Opening): bool =
 ### What only the owner can send is reserved for the owner and never clicked
 
 An opening found to need the owner while it is prepared, such as a site that now asks for a code, goes
-to the owner too.
+to the owner too, and whether that is only because its page now has no form is recorded with it.
 
 ```quint
-pure def canReserveForOwner(w: Opening, needsOwnerNow: bool): bool = w.stage == Preparing and (w.ownerOnly or needsOwnerNow)
+pure def canReserveForOwner(w: Opening, needsOwnerNow: bool, noForm: bool): bool =
+  w.stage == Preparing and (w.ownerOnly or needsOwnerNow)
 
-pure def reserveForOwner(w: Opening, needsOwnerNow: bool): Opening = { ...w, stage: ForOwner, claimed: false }
+pure def reserveForOwner(w: Opening, needsOwnerNow: bool, noForm: bool): Opening =
+  { ...w, stage: ForOwner, claimed: false, formless: if (w.ownerOnly) w.formless else noForm }
 
 pure def alwaysOwnerOnlyIsNeverClicked(w: Opening): bool = w.ownerOnly implies w.clicks == 0
 ```
@@ -407,8 +418,9 @@ pure def sometimesEmployerConfirmed(w: Opening): bool = w.stage == Confirmed
 ### A site's human check goes to the owner and the click does not count for the day
 
 Three emailed codes from one site within a day send every later form on that site to the owner. Only
-the owner moves an opening held for the owner, except one held for want of a form that never met a
-human check: it goes back to the queue when the employer's own form is found.
+the owner moves an opening held for the owner, except one held only for want of a form that never met a
+human check: it goes back to the queue, its answers to be judged again, when the employer's own form is
+found.
 
 ```quint
 pure def siteNeedsOwner(codesToday: int): bool = codesToday >= 3
@@ -416,13 +428,14 @@ pure def siteNeedsOwner(codesToday: int): bool = codesToday >= 3
 pure def canSiteChallenges(w: Opening): bool = w.stage == Submitting
 
 pure def siteChallenges(w: Opening): Opening =
-  { ...w, stage: ForOwner, claimed: false, humanCheck: true,
+  { ...w, stage: ForOwner, claimed: false, humanCheck: true, formless: false,
     countedToday: if (w.countedToday > 0) w.countedToday - 1 else 0 }
 
 pure def stepForOwnerIsMovedOnlyByTheOwner(before: Opening, via: str, after: Opening): bool =
   before.stage == ForOwner implies
     (after.stage == ForOwner or via == "finishByHand" or via == "reportExternal"
-     or (via == "findEmployerForm" and not(before.humanCheck) and after.stage == Queued))
+     or (via == "findEmployerForm" and before.formless and not(before.humanCheck)
+         and after.stage == Queued and not(after.backed)))
 
 pure def canFinishByHand(w: Opening): bool = w.stage == ForOwner
 

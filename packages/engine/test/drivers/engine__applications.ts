@@ -27,11 +27,12 @@ const planner: Planner = () => ({ values: { name: "Sam Example" }, missing: know
 const url = (key: string) => "https://jobs.example/apply/" + key;
 const send = (value: unknown) => applications(workspace, product, value, { site, planner });
 
-async function discover(key: string, onlyOwner: boolean, maybeDuplicate: boolean, knownFacts: boolean) {
+async function discover(key: string, onlyOwner: boolean, maybeDuplicate: boolean, knownFacts: boolean, noForm: boolean) {
   if (maybeDuplicate) for (const other of ["Editor", "Designer"]) {
     await send({ op: "report", employer, role: other, url: "https://jobs.example/earlier/" + other });
   }
-  page = onlyOwner ? { url: "", fields, hasSubmit: true, ownerOnly: "LinkedIn Easy Apply" } : { url: "", fields, hasSubmit: true };
+  page = !onlyOwner ? { url: "", fields, hasSubmit: true }
+    : noForm ? { url: "", fields: [], hasSubmit: false } : { url: "", fields, hasSubmit: true, ownerOnly: "LinkedIn Easy Apply" };
   known = knownFacts;
   const added = await send({ op: "add", id: key, kind: "job", url: url(key), employer, role, source: "board",
     titleBps: 9000, descriptionBps: 8000, resumeBps: 7000 });
@@ -40,7 +41,7 @@ async function discover(key: string, onlyOwner: boolean, maybeDuplicate: boolean
 
 async function accepted(key: string, event: Event): Promise<boolean> {
   switch (event.type) {
-    case "discover": return discover(key, event.onlyOwner, event.maybeDuplicate, event.known);
+    case "discover": return discover(key, event.onlyOwner, event.maybeDuplicate, event.known, event.noForm);
     case "answer": await send({ op: "answered", id: key }); return true;
     case "requeue": await send({ op: "requeue", id: key }); return true;
     case "finishByHand": await send({ op: "finish", id: key }); return true;
@@ -74,7 +75,7 @@ export const options: Options = {
   keys: ["one"],
   steps: 40,
   stateKey: (s) => [s.stage, s.live, s.paused, s.history, s.claimed, s.countedToday > 0, s.countedToday < s.limit, s.ownerOnly,
-    s.backed, s.possibleDuplicate, s.cleared, s.humanCheck].join("|"),
+    s.formless, s.backed, s.possibleDuplicate, s.cleared, s.humanCheck].join("|"),
 };
 export const driver: Driver = {
   reset() {
