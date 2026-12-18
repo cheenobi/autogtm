@@ -33,8 +33,13 @@
         "packages/engine/src/vertical.vibe",
         "packages/engine/src/fixtures.vibe"
       ],
-      "status": "unverified",
+      "status": "verified",
       "contractHash": "6b361d320b0250a3a1b60364542350de12f30f02c75b94c7e07722a3998f49f9",
+      "verifiedAt": "2026-12-18T05:23:28.899Z",
+      "verifiedEndpoints": [
+        "GET /posting-api/job-board/example"
+      ],
+      "capturesDir": "packages/emulators/.shared/emulators/gtm/fixtures/captures/ashbyhq",
       "notes": "One anonymous jobs GET only. Refer to packages/emulators/.shared/emulators/gtm/fixtures/board-evidence.json for the observed route and known gaps."
     },
     {
@@ -310,8 +315,13 @@
         "packages/engine/src/vertical.vibe",
         "packages/engine/src/fixtures.vibe"
       ],
-      "status": "unverified",
+      "status": "verified",
       "contractHash": "6b361d320b0250a3a1b60364542350de12f30f02c75b94c7e07722a3998f49f9",
+      "verifiedAt": "2026-12-18T05:23:27.645Z",
+      "verifiedEndpoints": [
+        "GET /v1/boards/open/jobs"
+      ],
+      "capturesDir": "packages/emulators/.shared/emulators/gtm/fixtures/captures/greenhouse",
       "notes": "One anonymous jobs GET only. Refer to packages/emulators/.shared/emulators/gtm/fixtures/board-evidence.json for the observed route and known gaps."
     },
     {
@@ -489,8 +499,13 @@
         "packages/engine/src/vertical.vibe",
         "packages/engine/src/fixtures.vibe"
       ],
-      "status": "unverified",
+      "status": "verified",
       "contractHash": "6b361d320b0250a3a1b60364542350de12f30f02c75b94c7e07722a3998f49f9",
+      "verifiedAt": "2026-12-18T05:23:28.313Z",
+      "verifiedEndpoints": [
+        "GET /v0/postings/example"
+      ],
+      "capturesDir": "packages/emulators/.shared/emulators/gtm/fixtures/captures/lever",
       "notes": "One anonymous jobs GET only. Refer to packages/emulators/.shared/emulators/gtm/fixtures/board-evidence.json for the observed route and known gaps."
     },
     {
