@@ -1,0 +1,528 @@
+// spec/engine/applications.md, "Story: Queue an opening once"
+module impl {
+  import { Schema as S } from "effect";
+  import {
+    canReportExternal, decodeEvent, isOnRecord, mailMatches, mailScore, mayBeSentNow, priorHold, reachOf,
+    realSiteClickAllowed, relevanceBps, sameOpening, siteNeedsOwner, submitOutcome, worthQueueing,
+    type Event, type Opening, type Stage,
+  } from "../gen/engine__applications.store.ts";
+  import type { Workspace } from "./engine.vibe";
+  import type { FormPage, FormSite, Plan, Planner, SubmitResult } from "./form-site.vibe";
+  import { fingerprint, parse, requireThat } from "./ledger.vibe";
+  import {
+    canonicalUrl, employerKey, machineState, opening, openingStore, OpeningRefusal, ownState, roleKey, step,
+    type OpeningRow, type Switches,
+  } from "./opening-store.vibe";
+  import { amount, id, label } from "./records.vibe";
+
+  const opt = S.optionalKey;
+  const bps = S.Int.check(S.isGreaterThanOrEqualTo(0), S.isLessThanOrEqualTo(10000));
+  const kind = S.Literals(["job", "gig"]);
+  const addInput = S.Struct({
+    op: S.Literal("add"), id, kind, url: label, employer: label, role: label, requisition: opt(label), profile: opt(id),
+    source: label, postedAt: opt(amount), titleBps: bps, descriptionBps: bps, resumeBps: bps, excluded: opt(S.Boolean),
+    minimum: opt(bps), ageDays: opt(amount), ownerOnly: opt(label),
+  });
+  const message = S.Struct({
+    from: label, subject: S.String.check(S.isMaxLength(2000)), body: S.String.check(S.isMaxLength(200000)), to: opt(label),
+  });
+  const elsewhere = {
+    url: opt(label), employer: opt(label), role: opt(label), appliedAt: opt(amount), kind: opt(kind),
+    by: opt(S.Literals(["owner", "browser"])),
+  };
+  const request = S.Union([
+    addInput,
+    S.Struct({ op: S.Literal("switch"), live: opt(S.Union([S.Literal("SUBMIT LIVE"), S.Literal(false)])), pause: opt(S.Boolean),
+      limit: opt(S.Int.check(S.isBetween({ minimum: 0, maximum: 200 }))) }),
+    S.Struct({ op: S.Literal("history"), csv: S.String.check(S.isMaxLength(5000000)) }),
+    S.Struct({ op: S.Literal("report"), id: opt(id), ...elsewhere }),
+    S.Struct({ op: S.Literal("run"), limit: opt(S.Int.check(S.isGreaterThanOrEqualTo(1), S.isLessThanOrEqualTo(1000))) }),
+    S.Struct({ op: S.Literal("settle"), id, went: S.Boolean }),
+    S.Struct({ op: S.Literals(["requeue", "finish", "answered"]), id }),
+    S.Struct({ op: S.Literal("confirm"), id, kind: S.Literals(["confirmation", "interview", "offer", "rejection"]) }),
+    S.Struct({ op: S.Literal("mail"), messages: S.Array(message).check(S.isMaxLength(500)), address: opt(label) }),
+    S.Struct({ op: S.Literal("status") }),
+  ]);
+  type AddInput = typeof addInput.Type;
+  type Store = ReturnType<typeof openingStore>;
+  type Change = Partial<Pick<OpeningRow, "sentAt" | "sentBy" | "outcome" | "payCents">> & { reason?: string | null };
+  type Elsewhere = { id?: string; url?: string; employer?: string; role?: string; appliedAt?: number; kind?: "job" | "gig"; by?: string };
+  export type Deps = { site?: FormSite; planner?: Planner };
+
+  const dayMs = 86400000;
+  const utcDay = (at: number) => new Date(at).toISOString().slice(0, 10);
+  const brief = (why: string) => why.replace(/\p{Cc}+/gu, " ").replace(/\s+/gu, " ").trim().slice(0, 300) || "No reason given";
+  const siteOf = (url: string) => URL.parse(url)?.hostname.toLowerCase().replace(/^www\./u, "") ?? "";
+  const codesToday = (s: Switches, site: string, at: number) => (s.codes[site] ?? []).filter(t => utcDay(t) === utcDay(at)).length;
+  const waiting: readonly Stage[] = ["ForOwner", "NeedsAnswers", "Uncertain", "Blocked"];
+
+  function saveSwitches(store: Store, s: Switches, next: Opening, at: number, why: string, patch: Partial<Switches> = {}) {
+    const updated: Switches = {
+      ...s, live: next.live, paused: next.paused, history: next.history, countedToday: next.countedToday, dailyLimit: next.limit,
+      day: s.day || utcDay(at), ...patch,
+    };
+    return fingerprint(updated) === fingerprint(s) ? s : store.setSwitches(updated, at, why);
+  }
+
+  function move(store: Store, key: string, event: Event, at: number, change: Change = {}): OpeningRow {
+    const row = store.rows.find(key);
+    if (!row) throw new OpeningRefusal("Unknown opening " + key);
+    const s = store.switches();
+    const next = step(machineState(row, s), event);
+    saveSwitches(store, s, next, at, event.type);
+    const { reason, ...rest } = change;
+    const { reason: old, ...kept } = row;
+    const note = reason === null ? undefined : reason === undefined ? old : brief(reason);
+    return store.rows.put(key, { ...kept, ...rest, ...(note ? { reason: note } : {}), state: ownState(next), updated: at }, at, event.type);
+  }
+
+  // spec/engine/applications.md, "The switches are the owner's"
+  function moveAll(store: Store, event: Event, at: number, patch: Partial<Switches> = {}) {
+    const s = store.switches();
+    return saveSwitches(store, s, step(machineState(undefined, s), event), at, event.type, patch);
+  }
+
+  const switchEvents = new Set<Event["type"]>(["turnLiveOn", "turnLiveOff", "pauseAll", "resumeAll", "newDay", "importHistory", "setLimit"]);
+
+  export function openingEvent(w: Workspace, productId: string, key: string, input: unknown) {
+    const decoded = decodeEvent(input);
+    if (!decoded.ok) throw new OpeningRefusal("Unknown opening event");
+    const event = decoded.value;
+    requireThat(event.type !== "discover", "Add an opening to discover it");
+    w.tables(productId);
+    const store = openingStore(w.store, productId);
+    return w.store.transaction(() => {
+      const at = w.now();
+      if (switchEvents.has(event.type)) moveAll(store, event, at);
+      else move(store, key, event, at);
+      return machineState(store.rows.find(key), store.switches());
+    });
+  }
+
+  // spec/engine/applications.md, "The same listing from another source is the same opening"
+  // spec/engine/applications.md, "An opening is queued for the search profile it fits best"
+  function judge(store: Store, input: AddInput, at: number) {
+    const existing = store.rows.find(input.id);
+    if (existing) return { duplicateOf: existing.id };
+    const canonical = canonicalUrl(input.url);
+    const employer = employerKey(input.employer);
+    const role = roleKey(input.role);
+    const twin = store.rows.list().find(row => {
+      const sameRole = employerKey(row.employer) === employer && roleKey(row.role) === role;
+      return sameOpening(row.canonical === canonical, sameRole && !!input.requisition && row.requisition === input.requisition,
+        sameRole, Math.max(0, Math.floor((at - row.created) / dayMs)), row.state.sent > 0);
+    });
+    if (twin) return { duplicateOf: twin.id };
+    const relevance = relevanceBps(input.titleBps, input.descriptionBps, input.resumeBps, input.excluded ?? false);
+    const age = input.ageDays ?? (input.postedAt === undefined ? 0 : Math.max(0, Math.floor((at - input.postedAt) / dayMs)));
+    const minimum = input.minimum ?? 0;
+    if (!worthQueueing(relevance, minimum, age)) {
+      return { skipped: age > 45 ? "Posted " + age + " days ago" : "Relevance " + relevance + " is below " + minimum };
+    }
+    return { canonical, relevance };
+  }
+
+  // spec/engine/applications.md, "An earlier application to the same employer holds the opening"
+  function mayDuplicate(store: Store, s: Switches, employer: string, role: string, at: number) {
+    const rows = store.rows.list().filter(row => employerKey(row.employer) === employer);
+    const when = (row: OpeningRow) => row.sentAt ?? row.updated;
+    const prior = rows.filter(row => row.state.sent > 0);
+    const recent = prior.filter(row => at - when(row) <= 30 * dayMs);
+    const sameRole = prior.filter(row => roleKey(row.role) === role);
+    const withoutRole = recent.filter(row => roleKey(row.role) === "");
+    const holding = [...sameRole, ...withoutRole, ...(recent.length >= s.employerLimit ? recent : [])];
+    const clearedAt = s.cleared[employer];
+    return priorHold(false, sameRole.length > 0, withoutRole.length > 0, recent.length, s.employerLimit,
+      holding.some(row => when(row) > (clearedAt ?? 0)), clearedAt !== undefined);
+  }
+
+  function ownerReason(page: FormPage, plan?: Plan) {
+    return page.ownerOnly ?? plan?.ownerOnly ??
+      (!page.hasSubmit ? "The form has no submit button" : page.fields.length === 0 ? "The form has no fields" : undefined);
+  }
+
+  const details = (row: { kind: "job" | "gig"; employer: string; role: string; url: string }) =>
+    ({ kind: row.kind, employer: row.employer, role: row.role, url: row.url });
+
+  // spec/engine/applications.md, "A listing is judged once and then queued"
+  async function add(w: Workspace, store: Store, input: AddInput, deps?: Deps) {
+    const first = w.store.transaction(() => judge(store, input, w.now()));
+    if (!("canonical" in first)) return { op: "add" as const, added: false, ...first };
+    const reading = deps?.site && deps.planner ? await (async () => {
+      const page = await deps.site?.read(input.url);
+      requireThat(page && deps.planner, "Read the listing's form");
+      const plan = deps.planner(page, details(input));
+      return { ownerOnly: ownerReason(page, plan), known: plan.missing.length === 0 };
+    })() : undefined;
+    return w.store.transaction(() => {
+      const at = w.now();
+      const judged = judge(store, input, at);
+      if (!("canonical" in judged)) return { op: "add" as const, added: false, ...judged };
+      const s = store.switches();
+      const site = siteOf(input.url);
+      const why = input.ownerOnly ?? reading?.ownerOnly ??
+        (siteNeedsOwner(codesToday(s, site, at)) ? site + " asked for emailed codes three times today" : undefined);
+      const maybe = mayDuplicate(store, s, employerKey(input.employer), roleKey(input.role), at);
+      const next = step(machineState(undefined, s),
+        { type: "discover", onlyOwner: why !== undefined, maybeDuplicate: maybe, known: reading?.known ?? false });
+      const { requisition, profile, postedAt } = input;
+      store.rows.put(input.id, parse(opening, {
+        id: input.id, kind: input.kind, url: input.url, employer: input.employer, role: input.role, source: input.source,
+        ...(requisition ? { requisition } : {}), ...(profile ? { profile } : {}), ...(postedAt === undefined ? {} : { postedAt }),
+        canonical: judged.canonical, relevance: judged.relevance, state: ownState(next),
+        ...(why ? { reason: brief("Only the owner can send this: " + why) } : {}), created: at, updated: at,
+      }), at, "discover");
+      return { op: "add" as const, added: true, id: input.id, relevance: judged.relevance, ownerOnly: why ?? null, possibleDuplicate: maybe, backed: next.backed };
+    });
+  }
+
+  // spec/engine/applications.md, "Reporting an application puts it on record and ends an agent's work on it"
+  function record(store: Store, at: number, entry: Elsewhere, how: string) {
+    const rows = store.rows.list();
+    const canonical = entry.url ? canonicalUrl(entry.url) : undefined;
+    const employer = entry.employer ? employerKey(entry.employer) : "";
+    const role = entry.role ? roleKey(entry.role) : "";
+    let row = entry.id ? store.rows.find(entry.id) : undefined;
+    if (entry.id && !row) throw new OpeningRefusal("Unknown opening " + entry.id);
+    row ??= canonical ? rows.find(item => item.canonical === canonical) : undefined;
+    row ??= entry.employer && entry.role ? rows
+      .filter(item => employerKey(item.employer) === employer && roleKey(item.role) === role)
+      .sort((a, b) => Number(a.state.sent > 0) - Number(b.state.sent > 0) || b.created - a.created).at(0) : undefined;
+    const sentAt = Math.min(entry.appliedAt ?? at, at);
+    const reason = "Applied elsewhere (" + how + ")";
+    if (row) {
+      const stage = row.state.stage;
+      if (isOnRecord(stage)) return { id: row.id, recorded: false, created: false, stage };
+      if (!canReportExternal(machineState(row, store.switches()))) {
+        return { id: row.id, recorded: false, created: false, stage, reason: "An agent's click is under way or unsettled: settle it instead" };
+      }
+      const moved = move(store, row.id, { type: "reportExternal" }, at, { sentAt, sentBy: "owner", reason });
+      return { id: row.id, recorded: true, created: false, stage: moved.state.stage };
+    }
+    requireThat(entry.employer && entry.role, "Name the employer and the role of an application made elsewhere");
+    const link = canonical ?? "elsewhere:" + employer + "/" + role;
+    const key = "elsewhere-" + fingerprint([link, employer, role]).slice(0, 16);
+    const s = store.switches();
+    const found = step(machineState(undefined, s), { type: "discover", onlyOwner: false, maybeDuplicate: false, known: false });
+    const next = step(found, { type: "reportExternal" });
+    store.rows.put(key, parse(opening, {
+      id: key, kind: entry.kind ?? "job", url: entry.url ?? link, canonical: link, employer: entry.employer, role: entry.role,
+      source: how, relevance: 0, state: ownState(next), reason, sentAt, sentBy: "owner", created: at, updated: at,
+    }), at, "reportExternal");
+    return { id: key, recorded: true, created: true, stage: next.stage };
+  }
+
+  function csvRows(input: string) {
+    const rows: string[][] = [];
+    let row: string[] = [];
+    let cell = "";
+    let quoted = false;
+    for (let i = 0; i < input.length; i++) {
+      const c = input[i];
+      if (quoted) {
+        if (c === "\"" && input[i + 1] === "\"") { cell += "\""; i++; }
+        else if (c === "\"") quoted = false;
+        else cell += c;
+      } else if (c === "\"") quoted = true;
+      else if (c === ",") { row.push(cell.trim()); cell = ""; }
+      else if (c === "\n" || c === "\r") {
+        if (c === "\r" && input[i + 1] === "\n") i++;
+        row.push(cell.trim()); cell = "";
+        if (row.some(Boolean)) rows.push(row);
+        row = [];
+      } else cell += c;
+    }
+    row.push(cell.trim());
+    if (row.some(Boolean)) rows.push(row);
+    return rows;
+  }
+
+  // spec/engine/applications.md, "Earlier applications reach the ledger from any reading of them, and a ledger without them holds sends"
+  function history(store: Store, at: number, csv: string) {
+    const rows = csvRows(csv);
+    const head = (rows[0] ?? []).map(cell => cell.toLowerCase());
+    const named = head.some(cell => /employer|company/u.test(cell));
+    const column = (pattern: RegExp, fallback: number) => named ? head.findIndex(cell => pattern.test(cell)) : fallback;
+    const cols = { employer: column(/employer|company/u, 0), role: column(/role|title|position/u, 1), url: column(/url|link/u, 2), date: column(/date|applied/u, 3) };
+    const results = [];
+    let rejected = 0;
+    for (const cells of named ? rows.slice(1) : rows) {
+      const cell = (index: number) => index >= 0 ? cells[index]?.replace(/\p{Cc}+/gu, " ").trim().slice(0, 300) || undefined : undefined;
+      const employer = cell(cols.employer), role = cell(cols.role), url = cell(cols.url), date = cell(cols.date);
+      const when = date ? Date.parse(date) : Number.NaN;
+      try {
+        requireThat(employer && role, "A row needs an employer and a role");
+        results.push(record(store, at, { employer, role, ...(url ? { url } : {}), ...(Number.isFinite(when) && when >= 0 ? { appliedAt: when } : {}) }, "history import"));
+      } catch (error) {
+        if (error instanceof OpeningRefusal) throw error;
+        rejected++;
+      }
+    }
+    requireThat(results.length > 0, "Import at least one earlier application with an employer and a role");
+    const s = store.switches();
+    const historySet = !s.history;
+    if (historySet) moveAll(store, { type: "importHistory" }, at);
+    return { op: "history" as const, imported: results.filter(r => r.recorded).length, matched: results.filter(r => !r.recorded).length, rejected, historySet };
+  }
+
+  // spec/engine/applications.md, "No more sends count toward a day than its limit, and the count starts again at midnight"
+  // spec/engine/applications.md, "A run that stops gives its opening back unless the click was under way, and the owner settles an uncertain click"
+  function startRun(store: Store, at: number) {
+    const s = store.switches();
+    const today = utcDay(at);
+    if (s.day !== today) {
+      const codes = Object.fromEntries(Object.entries(s.codes).map(([site, times]) => [site, times.filter(t => utcDay(t) === today)]).filter(([, times]) => times.length));
+      const current = machineState(undefined, s);
+      saveSwitches(store, s, current.countedToday > 0 ? step(current, { type: "newDay" }) : current, at, "newDay", { day: today, codes });
+    }
+    let recovered = 0;
+    for (const row of store.rows.list()) {
+      if (row.state.stage !== "Preparing" && row.state.stage !== "Submitting") continue;
+      move(store, row.id, { type: "processStops" }, at, {
+        reason: row.state.stage === "Submitting" ? "A run stopped during the click: the owner settles whether it went out" : "A run stopped before it finished",
+      });
+      recovered++;
+    }
+    return recovered;
+  }
+
+  function whyResting(state: Opening, simulated: boolean) {
+    if (!state.live) return "Dry run: the live switch is off";
+    if (state.paused) return "Everything is paused";
+    if (!state.history) return "The ledger holds no earlier applications: import them first";
+    if (!mayBeSentNow(state)) return "Today's limit of sends is reached";
+    return simulated ? "Rehearsal" : "Ready";
+  }
+
+  // spec/engine/applications.md, "One agent at a time works on an opening, and none while everything is paused"
+  function pick(store: Store, at: number, tried: Set<string>, skipped: { id: string; reason: string }[]) {
+    const s = store.switches();
+    if (s.paused) return "paused" as const;
+    const candidates = store.rows.list().filter(row => !tried.has(row.id) && (row.state.stage === "Queued" ||
+      (row.state.stage === "Ready" && mayBeSentNow(machineState(row, s))))).sort((a, b) => b.relevance - a.relevance || a.created - b.created);
+    for (const row of candidates) {
+      tried.add(row.id);
+      const site = siteOf(row.url);
+      // spec/engine/applications.md, "A site's human check goes to the owner and the click does not count for the day"
+      const claimed = move(store, row.id, { type: "claim" }, at);
+      if (!row.state.ownerOnly && siteNeedsOwner(codesToday(s, site, at))) {
+        const held = move(store, row.id, { type: "reserveForOwner", needsOwnerNow: true }, at,
+          { reason: site + " asked for emailed codes three times today: its forms wait for the owner" });
+        skipped.push({ id: held.id, reason: held.reason ?? "" });
+        continue;
+      }
+      return claimed;
+    }
+    return undefined;
+  }
+
+  type Worked = { id: string; stage: Stage; reason?: string; rehearsal?: boolean };
+
+  async function work(w: Workspace, store: Store, claimed: OpeningRow, site: FormSite, planner: Planner): Promise<Worked> {
+    const act = (event: Event, change: Change = {}) => w.store.transaction(() => move(store, claimed.id, event, w.now(), change));
+    const done = (row: OpeningRow, rehearsal?: boolean): Worked =>
+      ({ id: row.id, stage: row.state.stage, ...(row.reason ? { reason: row.reason } : {}), ...(rehearsal === undefined ? {} : { rehearsal }) });
+    // spec/engine/applications.md, "What only the owner can send is reserved for the owner and never clicked"
+    if (claimed.state.ownerOnly) return done(act({ type: "reserveForOwner", needsOwnerNow: false }, { reason: claimed.reason ?? "Only the owner can send this" }));
+    // spec/engine/applications.md, "A possible duplicate is set aside and nothing is typed"
+    if (claimed.state.possibleDuplicate && !claimed.state.cleared) {
+      return done(act({ type: "holdDuplicate" }, { reason: "May repeat an application on record at " + claimed.employer }));
+    }
+    let page: FormPage;
+    try { page = await site.read(claimed.url); }
+    catch (error) { return done(act({ type: "processStops" }, { reason: "Could not read the form: " + String(error instanceof Error ? error.message : error) })); }
+    const plan = planner(page, details(claimed));
+    const owner = ownerReason(page, plan);
+    if (owner) return done(act({ type: "reserveForOwner", needsOwnerNow: true }, { reason: "The form now needs the owner: " + owner }));
+    // spec/engine/applications.md, "A fact found nowhere in the owner's records is listed and never guessed"
+    if (plan.missing.length) {
+      return done(claimed.state.backed
+        ? act({ type: "processStops" }, { reason: "The form now asks: " + plan.missing.join("; ") })
+        : act({ type: "listMissingFact" }, { reason: "Missing: " + plan.missing.join("; ") }));
+    }
+    const pay = plan.payCents === undefined ? {} : { payCents: plan.payCents };
+    const ready = w.store.transaction(() => {
+      const at = w.now();
+      const s = store.switches();
+      let row = store.rows.get(claimed.id);
+      if (!row.state.backed) {
+        if (s.paused) return { row: move(store, row.id, { type: "processStops" }, at, { reason: "Everything was paused" }), clicked: false };
+        move(store, row.id, { type: "listMissingFact" }, at);
+        move(store, row.id, { type: "answer" }, at);
+        row = move(store, row.id, { type: "claim" }, at, { reason: "Every answer comes from the owner's records" });
+      }
+      const state = machineState(row, store.switches());
+      // spec/engine/applications.md, "A prepared application that may not be sent now rests as ready"
+      if (!mayBeSentNow(state)) return { row: move(store, row.id, { type: "rest" }, at, { ...pay, reason: whyResting(state, w.simulated) }), clicked: false };
+      // spec/engine/applications.md, "The click is made only on a prepared application that may be sent now, and nothing else is asked"
+      return { row: move(store, row.id, { type: "clickSubmit" }, at, { ...pay, reason: null }), clicked: true, rehearsal: !realSiteClickAllowed(w.simulated, state.live) };
+    });
+    if (!ready.clicked) return done(ready.row);
+    let result: SubmitResult | undefined;
+    try { result = await site.submit(claimed.url, plan.values); } catch { result = undefined; }
+    // spec/engine/applications.md, "Only the site's confirmation makes it submitted, and the other side's word is a further step"
+    const outcome = result ? submitOutcome(result.confirmed, result.captcha, result.code, result.invalid) : "uncertain";
+    const local = ready.rehearsal ? " (a rehearsal: sent only to a local form)" : "";
+    return done(w.store.transaction(() => {
+      const at = w.now();
+      if (outcome === "submitted") return move(store, claimed.id, { type: "siteConfirms" }, at, { sentAt: at, sentBy: "agent", reason: local ? "Confirmed" + local : null });
+      if (outcome === "challenge") {
+        const row = move(store, claimed.id, { type: "siteChallenges" }, at, { reason: result?.code ? "The site emailed a code" : "The site asked for a captcha" });
+        if (result?.code) {
+          const s = store.switches();
+          const site = siteOf(claimed.url);
+          store.setSwitches({ ...s, codes: { ...s.codes, [site]: [...(s.codes[site] ?? []).filter(t => utcDay(t) === utcDay(at)), at] } }, at, "code");
+        }
+        return row;
+      }
+      // spec/engine/applications.md, "A click with no answer from the site waits for the owner and is never retried"
+      if (outcome === "failed") return move(store, claimed.id, { type: "processStops" }, at, { reason: "The site showed errors after the click: the owner settles whether it went out" });
+      return move(store, claimed.id, { type: "siteStaysSilent" }, at, { reason: "No answer from the site after the click" });
+    }), ready.rehearsal);
+  }
+
+  async function run(w: Workspace, store: Store, limit: number, deps?: Deps) {
+    const site = deps?.site;
+    const planner = deps?.planner;
+    requireThat(site && planner, "A run needs a form site and a planner");
+    const recovered = w.store.transaction(() => startRun(store, w.now()));
+    const tried = new Set<string>();
+    const skipped: { id: string; reason: string }[] = [];
+    const worked: Worked[] = [];
+    let stopped: "paused" | undefined;
+    while (worked.length < limit) {
+      const claimed = w.store.transaction(() => pick(store, w.now(), tried, skipped));
+      if (claimed === "paused") { stopped = claimed; break; }
+      if (!claimed) break;
+      worked.push(await work(w, store, claimed, site, planner));
+    }
+    return { op: "run" as const, recovered, worked, skipped, ...(stopped ? { stopped } : {}), switches: store.switches() };
+  }
+
+  const mailClasses = [
+    ["confirmation", /thank(s| you) for (applying|your application|your interest)|application (received|submitted|confirmation)|we('ve| have) received your application|received your application/iu],
+    ["rejection", /(not|won't) (be )?(moving|move) forward|decided to (move forward|pursue) (with )?other|unfortunately|no longer (being )?considered|position has been filled|not selected/iu],
+    ["interview", /(schedule|set up|book) (a|an|some)? ?(time|call|chat|interview)|interview|next steps?|availability|phone screen|meet with/iu],
+    ["assessment", /assessment|take.home|exercise|portfolio review|design challenge|test task/iu],
+  ] as const;
+
+  function classify(subject: string, body: string) {
+    const text = subject + "\n" + body.slice(0, 4000);
+    const confirmation = mailClasses[0][1].test(text);
+    return mailClasses.find(([name, pattern]) => !(name === "interview" && confirmation) && pattern.test(text))?.[0] ?? "other";
+  }
+
+  const fold = (value: string) => " " + value.normalize("NFKC").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim() + " ";
+
+  // spec/engine/applications.md, "A reply in the inbox moves only the application it names"
+  function mail(store: Store, at: number, messages: readonly (typeof message.Type)[], address?: string) {
+    return messages.map(item => {
+      const kind = classify(item.subject, item.body);
+      if (kind === "other") return { kind, matched: null };
+      const text = fold(item.from + " " + item.subject + " " + item.body.slice(0, 3000));
+      const compact = text.replaceAll(" ", "");
+      const scored = store.rows.list().map(row => {
+        const employer = employerKey(row.employer);
+        const role = roleKey(row.role);
+        const named = employer.length >= 3 && (text.includes(" " + employer + " ") || compact.includes(employer.replaceAll(" ", "")));
+        const flags = [named, !!role && text.includes(" " + role + " "), !!address && item.to?.toLowerCase() === address.toLowerCase(),
+          row.state.sent > 0 || row.state.stage === "Uncertain"] as const;
+        return { row, flags, score: mailScore(...flags) };
+      }).sort((a, b) => b.score - a.score || b.row.updated - a.row.updated);
+      const best = scored.at(0);
+      if (!best || !mailMatches(...best.flags)) return { kind, matched: null, score: best?.score ?? 0 };
+      const { row } = best;
+      const outcome = { outcome: kind };
+      if (kind === "confirmation" || kind === "interview") {
+        if (canReportExternal(machineState(row, store.switches()))) move(store, row.id, { type: "reportExternal" }, at, { sentAt: at, sentBy: "owner", reason: "A " + kind + " arrived by mail" });
+        const current = store.rows.get(row.id);
+        const moved = current.state.stage === "Submitted" || current.state.stage === "ByOwner"
+          ? move(store, row.id, { type: "employerConfirms" }, at, outcome)
+          : store.rows.put(row.id, { ...current, ...outcome, updated: at }, at, kind);
+        return { kind, matched: row.id, score: best.score, stage: moved.state.stage };
+      }
+      const kept = store.rows.put(row.id, { ...row, ...outcome, updated: at }, at, kind);
+      return { kind, matched: row.id, score: best.score, stage: kept.state.stage };
+    });
+  }
+
+  // spec/engine/applications.md, "Each application shows the furthest it reached, and an attempt never reads as sent"
+  function status(store: Store) {
+    const s = store.switches();
+    const rows = store.rows.list();
+    const openings = rows.map(row => ({
+      id: row.id, kind: row.kind, employer: row.employer, role: row.role, url: row.url, stage: row.state.stage,
+      reach: reachOf(machineState(row, s)), relevance: row.relevance, clicks: row.state.clicks,
+      ...(row.reason ? { reason: row.reason } : {}), ...(row.sentBy ? { sentBy: row.sentBy } : {}),
+      ...(row.sentAt === undefined ? {} : { sentAt: row.sentAt }), ...(row.outcome ? { outcome: row.outcome } : {}),
+    }));
+    const count = (keys: readonly string[]) => Object.fromEntries([...new Set(keys)].map(k => [k, keys.filter(x => x === k).length]));
+    return {
+      op: "status" as const, switches: s, openings,
+      byReach: count(openings.map(row => row.reach)),
+      bySentBy: count(rows.flatMap(row => row.sentBy ? [row.sentBy] : [])),
+      waiting: rows.filter(row => waiting.includes(row.state.stage)).map(row => ({ id: row.id, stage: row.state.stage, reason: row.reason ?? null })),
+    };
+  }
+
+  // spec/engine/applications.md, "Story: Submit only when everything allows it"
+  export async function applications(w: Workspace, productId: string, value: unknown, deps?: Deps) {
+    const input = parse(request, value);
+    w.tables(productId);
+    const store = openingStore(w.store, productId);
+    const write = <T>(change: (at: number) => T) => w.store.transaction(() => change(w.now()));
+    switch (input.op) {
+      case "add": return add(w, store, input, deps);
+      case "switch": return write(at => {
+        requireThat(input.live !== undefined || input.pause !== undefined || input.limit !== undefined, "Turn the live switch or the pause, or set the daily limit");
+        // spec/engine/applications.md, "No more sends count toward a day than its limit, and the count starts again at midnight"
+        if (input.limit !== undefined) moveAll(store, { type: "setLimit", limit: input.limit }, at);
+        if (input.live !== undefined) moveAll(store, { type: input.live ? "turnLiveOn" : "turnLiveOff" }, at);
+        if (input.pause !== undefined) moveAll(store, { type: input.pause ? "pauseAll" : "resumeAll" }, at);
+        const s = store.switches();
+        // spec/engine/applications.md, "A rehearsal never sends to a real site"
+        const realSites = realSiteClickAllowed(w.simulated, s.live);
+        return { op: "switch" as const, switches: s, realSites, ...(s.live && !realSites ? { note: "A simulated workspace: sends only reach local forms" } : {}) };
+      });
+      case "history": return write(at => history(store, at, input.csv));
+      case "report": return write(at => {
+        return { op: "report" as const, ...record(store, at, input, input.by === "browser" ? "a browser session" : "by the owner") };
+      });
+      case "run": return run(w, store, input.limit ?? 25, deps);
+      case "settle": return write(at => {
+        const row = move(store, input.id, { type: input.went ? "ownerSaysItWentThrough" : "ownerSaysItDidNot" }, at,
+          input.went ? { sentAt: at, sentBy: "agent", reason: "The owner says it went through" } : { reason: "The owner says it did not go out" });
+        return { op: "settle" as const, id: row.id, stage: row.state.stage };
+      });
+      case "requeue": return write(at => {
+        const row = move(store, input.id, { type: "requeue" }, at, { reason: null });
+        const s = store.switches();
+        store.setSwitches({ ...s, day: s.day || utcDay(at), cleared: { ...s.cleared, [employerKey(row.employer)]: at } }, at, "cleared");
+        return { op: "requeue" as const, id: row.id, stage: row.state.stage };
+      });
+      case "finish": return write(at => {
+        const row = move(store, input.id, { type: "finishByHand" }, at, { sentAt: at, sentBy: "owner", reason: "Finished by the owner" });
+        return { op: "finish" as const, id: row.id, stage: row.state.stage };
+      });
+      case "answered": return write(at => {
+        const row = move(store, input.id, { type: "answer" }, at, { reason: null });
+        return { op: "answered" as const, id: row.id, stage: row.state.stage };
+      });
+      case "confirm": return write(at => {
+        const row = store.rows.find(input.id);
+        if (!row) throw new OpeningRefusal("Unknown opening " + input.id);
+        const outcome = { outcome: input.kind };
+        if (input.kind === "rejection" || row.state.stage === "Confirmed") {
+          const kept = store.rows.put(row.id, { ...row, ...outcome, updated: at }, at, input.kind);
+          return { op: "confirm" as const, id: row.id, moved: false, stage: kept.state.stage, outcome: input.kind };
+        }
+        const moved = move(store, row.id, { type: "employerConfirms" }, at, outcome);
+        return { op: "confirm" as const, id: row.id, moved: true, stage: moved.state.stage, outcome: input.kind };
+      });
+      case "mail": return write(at => ({ op: "mail" as const, messages: mail(store, at, input.messages, input.address) }));
+      case "status": return status(store);
+    }
+  }
+}
+
+export { applications, openingEvent, type Deps } from impl;

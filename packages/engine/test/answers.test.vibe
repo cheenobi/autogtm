@@ -1,0 +1,208 @@
+// spec/engine/applications.md, "Story: Answer a form from the owner's records"
+module t {
+  import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+  import { tmpdir } from "node:os";
+  import { join } from "node:path";
+  import { afterEach, beforeEach, describe, expect, it } from "vitest";
+  import { answerBook, answersCommand, chooseOption, coverLetter, parsePay, planner, quotePay, recordQuote, resolve } from "../src/answers.vibe";
+  import { Workspace } from "../src/engine.vibe";
+  import type { FormField, FormPage } from "../src/form-site.vibe";
+
+  export function register() {
+    const productId = "seeker";
+    const opening = { kind: "job" as const, employer: "Example Studio", role: "Product Designer", url: "https://jobs.example.test/apply/1" };
+    let dir: string;
+    let w: Workspace;
+    let resume: string;
+    const run = (value: unknown) => answersCommand(w, productId, value);
+    const field = (label: string, kind: FormField["kind"], required: boolean, options: string[] = [], extra: Partial<FormField> = {}): FormField =>
+      ({ key: label.toLowerCase().replace(/[^a-z0-9]+/g, "-").slice(0, 40), label, kind, required, options, ...extra });
+    const page = (...fields: FormField[]): FormPage => ({ url: opening.url, fields, hasSubmit: true });
+    const plan = (form: FormPage, scope = {}) => planner(w, productId, scope)(form, opening);
+
+    beforeEach(() => {
+      dir = mkdtempSync(join(tmpdir(), "answers-"));
+      resume = join(dir, "resume.pdf");
+      writeFileSync(resume, "resume");
+      w = new Workspace(join(dir, "simulation.sqlite"));
+      run({ op: "profile", facts: {
+        firstName: "Maya", lastName: "Rivera", email: "maya@example.test", phone: "+1 714 555 0100", city: "Costa Mesa", state: "CA",
+        country: "United States", linkedin: "https://www.linkedin.com/in/example", portfolio: "https://portfolio.example",
+        workAuthorized: true, needsSponsorship: false, usCitizen: true, over18: true, smsConsent: false, pastEmployers: ["Other Agency"],
+        resume, coverLetter: "Dear [Company] team, I would like to join as [Role].",
+        payFloors: { year: 90000, hour: 50 },
+      } });
+    });
+
+    afterEach(() => {
+      w.close();
+      rmSync(dir, { recursive: true, force: true });
+    });
+
+    describe("answers come from the owner's records", () => {
+      // spec/engine/applications.md, "An answer fills a field only from an exact match that its tier agrees on"
+      it("fills from the most specific tier and asks when that tier disagrees", () => {
+        run({ op: "answer", question: "When can you start?", answer: "In two weeks" });
+        run({ op: "answer", question: "When can you start?", answer: "In one month", scope: "employer", scopeValue: "Example Studio Inc." });
+        expect(resolve(w, productId, "When can you start?", { employer: "Example Studio" })).toMatchObject({ action: "fill", value: "In one month" });
+        expect(resolve(w, productId, "When can you start?", { employer: "Another Co" })).toMatchObject({ action: "fill", value: "In two weeks" });
+        run({ op: "answer", question: "Start availability", patterns: ["when can you start"], answer: "Right away", scope: "employer", scopeValue: "Example Studio" });
+        expect(resolve(w, productId, "When can you start?", { employer: "Example Studio" })).toMatchObject({ action: "ask" });
+        expect(resolve(w, productId, "When can you start?", { employer: "Another Co" })).toMatchObject({ action: "fill", value: "In two weeks" });
+      });
+
+      // spec/engine/applications.md, "An answer fills a field only from an exact match that its tier agrees on"
+      it("offers a resemblance only as a suggestion and an unconfirmed answer never fills", () => {
+        run({ op: "answer", question: "How many years of motion design experience do you have?", answer: "8" });
+        const near = resolve(w, productId, "How many years of motion design experience have you got?", {});
+        expect(near).toMatchObject({ action: "suggest", value: "8" });
+        expect(near.matchBps).toBeLessThan(9000);
+        expect(resolve(w, productId, "How many years of motion design experience do you have?", {})).toMatchObject({ action: "fill", value: "8" });
+        run({ op: "answer", question: "What is your favorite typeface?", answer: "Inter", confirm: false });
+        expect(resolve(w, productId, "What is your favorite typeface?", {})).toMatchObject({ action: "suggest", value: "Inter" });
+        expect(resolve(w, productId, "What is your shoe size?", {})).toMatchObject({ action: "ask", matchBps: 0 });
+      });
+
+      // spec/engine/applications.md, "Negated or reversed wording is inverted or asked, never answered as written"
+      it("inverts negated sponsorship wording and asks wording it does not recognize", () => {
+        expect(resolve(w, productId, "Will you now or in the future require visa sponsorship?", {})).toMatchObject({ action: "fill", value: "No" });
+        expect(resolve(w, productId, "Will you NOT require sponsorship to work in the US?", {})).toMatchObject({ action: "fill", value: "Yes" });
+        expect(resolve(w, productId, "Can you work in the United States without sponsorship?", {})).toMatchObject({ action: "fill", value: "Yes" });
+        expect(resolve(w, productId, "Are you legally authorized to work in the United States?", {})).toMatchObject({ action: "fill", value: "Yes" });
+        expect(resolve(w, productId, "Are you authorized to work in Canada?", {})).toMatchObject({ action: "ask" });
+        expect(resolve(w, productId, "Are you not unable to work here without restrictions?", {})).toMatchObject({ action: "ask" });
+        expect(resolve(w, productId, "Are you willing to relocate?", {})).toMatchObject({ action: "ask" });
+        run({ op: "profile", facts: { willingToRelocate: true } });
+        expect(resolve(w, productId, "Are you willing to relocate?", {})).toMatchObject({ action: "fill", value: "Yes" });
+        expect(resolve(w, productId, "Are you willing to relocate to Berlin at your own expense?", {})).toMatchObject({ action: "ask" });
+        expect(resolve(w, productId, "Are you at least 18 years of age?", {})).toMatchObject({ action: "fill", value: "Yes" });
+      });
+
+      // spec/engine/applications.md, "A consent box is ticked only when the form needs it, and marketing is always No"
+      it("ticks consents only where the form needs them and never marketing or account creation", () => {
+        expect(resolve(w, productId, "May we send you marketing email?", {})).toMatchObject({ action: "fill", value: "No" });
+        const boxes = plan(page(
+          field("I certify that the information in this application is true", "checkbox", true),
+          field("I acknowledge the privacy notice", "checkbox", false),
+          field("Example Studio has my consent to contact me about future job opportunities", "checkbox", false),
+          field("Send me the Example Studio newsletter", "checkbox", false),
+          field("I agree to receive SMS text messages about my application", "checkbox", false),
+        ));
+        expect(Object.values(boxes.values)).toEqual([true, false, false, false, false]);
+        run({ op: "profile", facts: { smsConsent: true } });
+        expect(Object.values(plan(page(field("I agree to receive SMS text messages about my application", "checkbox", false))).values)).toEqual([true]);
+        const account = plan(page(field("Create an account to track my application", "checkbox", true)));
+        expect(account.ownerOnly).toBe("account creation");
+        expect(plan(page(field("Yes, send me marketing email", "checkbox", true))).ownerOnly).toBe("a required marketing consent");
+      });
+
+      // spec/engine/applications.md, "An option is chosen only by a clear match"
+      it("chooses an option only by a clear match and asks a close second", () => {
+        expect(chooseOption("Yes", ["No", "Yes - Intern", "Yes - Full Time Employment"]).choice).toBeUndefined();
+        expect(chooseOption("No", ["No", "Yes - Intern", "Yes - Full Time Employment"]).choice).toBe("No");
+        expect(chooseOption("Costa Mesa", ["Brooklyn, New York, United States", "Costa Mesa, California, United States"]).choice)
+          .toBe("Costa Mesa, California, United States");
+        expect(chooseOption("United States", ["Canada", "USA", "United Kingdom"]).choice).toBe("USA");
+        expect(chooseOption("No", ["Yes - I consent to receiving SMS text messages", "No - I do not consent to receiving SMS text messages"]).choice)
+          .toBe("No - I do not consent to receiving SMS text messages");
+        const form = plan(page(
+          field("Have you ever been previously employed by Example Studio?", "checkbox", true, ["No", "Yes - Intern", "Yes - Full Time"]),
+          field("Phone", "radio", true, ["Yes - I consent to receiving SMS text messages", "No - I do not consent to receiving SMS text messages"]),
+          field("Location (City)", "combobox", true, ["Costa Mesa, California, United States", "Costa Mesa Heights, Texas, United States"]),
+        ));
+        expect(Object.values(form.values)).toEqual([["No"], "No - I do not consent to receiving SMS text messages"]);
+        expect(form.missing).toEqual(["Location (City)"]);
+      });
+
+      // spec/engine/applications.md, "Pay is quoted from the posted range by the owner's strategy and never below the floor"
+      it("reads posted pay and quotes it by strategy, floor and prior quote", () => {
+        expect(parsePay("Salary: $120,000 - $150,000 a year plus equity")).toEqual({ low: 120000, high: 150000, unit: "year" });
+        expect(parsePay("Pay is $45-$60/hr")).toEqual({ low: 45, high: 60, unit: "hour" });
+        expect(parsePay("Range $100-120k")).toEqual({ low: 100000, high: 120000, unit: "year" });
+        expect(parsePay("$55 - $70 depending on experience")).toEqual({ low: 55, high: 70, unit: "hour" });
+        expect(parsePay("$500 - $800 per day")).toBeUndefined();
+        expect(parsePay("$3,000 - $4,000 per month")).toBeUndefined();
+        expect(parsePay("Signing bonus $5,000 - $10,000")).toBeUndefined();
+        expect(parsePay("$5 - $8 an hour")).toBeUndefined();
+        expect(parsePay("Project budget $2,000 - $4,000; or $60 - $80 an hour")).toEqual({ low: 60, high: 80, unit: "hour" });
+        const posted = { employer: "Example Studio", payText: "$100,000 - $140,000 a year" };
+        expect(quotePay(w, productId, posted)).toMatchObject({ action: "quote", amount: 100000, unit: "year" });
+        run({ op: "profile", facts: { payStrategy: "middle" } });
+        expect(quotePay(w, productId, posted)).toMatchObject({ action: "quote", amount: 120000 });
+        run({ op: "profile", facts: { payStrategy: "highest" } });
+        expect(quotePay(w, productId, posted)).toMatchObject({ action: "quote", amount: 140000 });
+        run({ op: "profile", facts: { payStrategy: "lowest" } });
+        expect(quotePay(w, productId, { employer: "Example Studio", payText: "$80,000 - $120,000 a year" })).toMatchObject({ action: "quote", amount: 90000 });
+        expect(quotePay(w, productId, { employer: "Example Studio", payText: "$60,000 - $80,000 a year" })).toMatchObject({ action: "skip" });
+        expect(quotePay(w, productId, { employer: "Example Studio", unit: "hour" })).toMatchObject({ action: "quote", amount: 50 });
+        expect(quotePay(w, productId, { employer: "Example Studio" })).toMatchObject({ action: "ask" });
+        recordQuote(w, productId, "Example Studio, Inc.", 105000, "year");
+        expect(quotePay(w, productId, posted)).toMatchObject({ action: "quote", amount: 105000 });
+        expect(quotePay(w, productId, { employer: "Example Studio", payText: "$60,000 - $80,000 a year" })).toMatchObject({ action: "quote", amount: 105000 });
+        expect(run({ op: "pay", employer: "Another Co", payText: "$45-$60/hr" })).toMatchObject({ action: "quote", amount: 50, posted: { low: 45, high: 60 } });
+        const salary = plan(page(field("What are your salary expectations?", "text", true)));
+        expect(salary.values).toEqual({ "what-are-your-salary-expectations-": "$105,000/year" });
+        expect(salary.payCents).toBe(10500000);
+      });
+
+      // spec/engine/applications.md, "A legal agreement is accepted only in the version shown, and what was sent keeps its identity"
+      it("ticks an agreement only for the version the owner consented to", () => {
+        const terms = page(field("I agree to the Example Studio Candidate Terms (version 3)", "checkbox", true));
+        run({ op: "profile", facts: { agreements: { "Example Studio Candidate Terms": 2 } } });
+        const stale = plan(terms);
+        expect(Object.values(stale.values)).toEqual([false]);
+        expect(stale.missing).toEqual(["I agree to the Example Studio Candidate Terms (version 3)"]);
+        run({ op: "profile", facts: { agreements: { "Example Studio Candidate Terms": 3 } } });
+        const fresh = plan(terms);
+        expect(Object.values(fresh.values)).toEqual([true]);
+        expect(fresh.missing).toEqual([]);
+      });
+
+      // spec/engine/applications.md, "A legal agreement is accepted only in the version shown, and what was sent keeps its identity"
+      it("versions each opening's cover letter and keeps what was written before", () => {
+        const first = coverLetter(w, productId, opening);
+        expect(first).toMatchObject({ version: 1, text: "Dear Example Studio team, I would like to join as Product Designer." });
+        expect(readFileSync(first?.path ?? "", "utf8")).toBe(first?.text);
+        expect(coverLetter(w, productId, opening)?.version).toBe(1);
+        run({ op: "profile", facts: { coverLetter: "Hello [Company], I am applying for [Role]." } });
+        expect(coverLetter(w, productId, opening)).toMatchObject({ version: 2, text: "Hello Example Studio, I am applying for Product Designer." });
+        const stored = answerBook(w, productId).letters.list()[0];
+        expect(stored.versions.map(v => v.text)).toEqual([first?.text, "Hello Example Studio, I am applying for Product Designer."]);
+        const uploads = plan(page(field("Resume/CV", "file", true, [], { upload: "resume" }), field("Cover Letter", "file", false, [], { upload: "cover_letter" })));
+        expect(Object.values(uploads.values)).toEqual([resume, coverLetter(w, productId, opening)?.path]);
+      });
+    });
+
+    describe("a form only the owner can finish", () => {
+      // spec/engine/applications.md, "Story: Answer a form from the owner's records"
+      it("reserves password fields, account boxes and other uploads for the owner", () => {
+        expect(plan(page(field("Access code for your portfolio", "password", true))).ownerOnly).toBe("a password field");
+        expect(plan(page(field("Site PIN", "password", false), field("Email", "text", true)))).toEqual({ values: { email: "maya@example.test" }, missing: [] });
+        expect(plan(page(field("Portfolio PDF", "file", true, [], { upload: "other" }))).ownerOnly).toBe("an upload other than the resume");
+        expect(plan({ ...page(field("Email", "text", true)), ownerOnly: "a captcha" })).toEqual({ values: {}, missing: [], ownerOnly: "a captcha" });
+      });
+
+      // spec/engine/applications.md, "Story: Answer a form from the owner's records"
+      it("lists a missing fact once, never invents an essay and fills it once answered", () => {
+        const form = page(
+          field("First Name", "text", true), field("Legal name signature", "text", true),
+          field("Why do you want to work here?", "textarea", true), field("Gender", "select", false, ["Male", "Female", "Decline"]),
+        );
+        const first = plan(form);
+        expect(first.values).toEqual({ "first-name": "Maya", "legal-name-signature": "Maya Rivera" });
+        expect(first.missing).toEqual(["Why do you want to work here?"]);
+        plan(form);
+        const asked = run({ op: "questions" });
+        expect(asked).toMatchObject({ questions: [{ question: "Why do you want to work here?", scope: "global" }] });
+        run({ op: "answer", question: "Why do you want to work here?", answer: "I admire the studio's work." });
+        expect(run({ op: "questions" })).toEqual({ op: "questions", questions: [] });
+        expect(plan(form).values).toMatchObject({ "why-do-you-want-to-work-here-": "I admire the studio's work." });
+        expect(() => run({ op: "answer", question: "Social security number", answer: "My SSN is 123-45-6789" })).toThrow();
+        expect(plan(page(field("Are you legally authorized to work in the United States?", "textarea", true))).missing).toEqual([]);
+      });
+    });
+  }
+}
+
+import { register } from t;
+register();

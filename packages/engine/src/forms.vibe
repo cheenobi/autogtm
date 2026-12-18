@@ -1,0 +1,476 @@
+// spec/engine/applications.md, "Story: Prepare an application"
+module impl {
+  import { basename } from "node:path";
+  import { chromium, type Browser, type BrowserContext, type Page } from "playwright";
+  import { realSiteClickAllowed, submitOutcome } from "../gen/engine__applications.ts";
+  import type { FieldKind, Filled, FilledValue, FormField, FormPage, FormSite, SubmitResult } from "./form-site.vibe";
+
+  type RawField = { idx: number; kind: string; label: string; required: boolean; options: string[]; name: string; id: string };
+  type Extracted = { fields: RawField[]; hasSubmit: boolean; url: string };
+  type Shown = string | string[] | null;
+
+  export function loopbackHttp(url: string): boolean {
+    const parsed = URL.parse(url);
+    return !!parsed && parsed.protocol === "http:" && ["127.0.0.1", "localhost", "[::1]"].includes(parsed.hostname) &&
+      !parsed.username && !parsed.password;
+  }
+
+  // spec/engine/applications.md, "A rehearsal never sends to a real site"
+  export function siteAllowed(url: string, live: boolean): boolean {
+    if (loopbackHttp(url)) return true;
+    const parsed = URL.parse(url);
+    return !!parsed && parsed.protocol === "https:" && realSiteClickAllowed(false, live);
+  }
+
+  export function outcomeOf(result: SubmitResult): string {
+    return submitOutcome(result.confirmed, result.captcha, result.code, result.invalid);
+  }
+
+  function extract(): Extracted {
+    const SKIP = /^(g-recaptcha-response|h-captcha-response|cf-turnstile-response)/i;
+    const CONTAINER = [".ashby-application-form-field-entry", "li.application-question", "div.application-question", ".field-wrapper",
+      "fieldset", ".form-group", ".form-field", '[class*="FormField"]', '[class*="form-field"]', '[data-qa*="question"]', ".question",
+      ".field", '[class*="question"]'].join(",");
+    const root = document.querySelector('form.application--form, #application-form, form#application_form, .ashby-application-form-container, form[action*="apply"], form') ?? document.body;
+    const clean = (s: string | null | undefined) => (s ?? "").replace(/\s+/g, " ").replace(/[✱*]+\s*$/g, "").replace(/^\s*[✱*]+/, "").trim();
+    const mark = (s: string | null | undefined) => /[✱*]\s*$/.test((s ?? "").trim()) || /\(required\)/i.test(s ?? "");
+    const own = (node: Element | null) => {
+      let out = "";
+      const walk = (n: Element) => {
+        for (const c of n.childNodes) {
+          if (c.nodeType === 3) out += (c.textContent ?? "") + " ";
+          else if (c instanceof Element) {
+            if (["input", "select", "textarea", "option", "ul", "ol", "button", "svg", "script", "style"].includes(c.tagName.toLowerCase())) continue;
+            if (c.classList.contains("application-field") || c.classList.contains("select-shell")) continue;
+            walk(c);
+          }
+        }
+      };
+      if (node) walk(node);
+      return out.replace(/\s+/g, " ").trim();
+    };
+    const visible = (el: HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement) => {
+      if (el.type === "file") return true;
+      const r = el.getBoundingClientRect(), s = getComputedStyle(el);
+      if (s.display === "none" || s.visibility === "hidden") return false;
+      return (r.width > 0 && r.height > 0) || el.type === "radio" || el.type === "checkbox";
+    };
+    const containerOf = (el: Element | null) => el?.closest(CONTAINER) ?? null;
+    const optionLabel = (lab: Element) => lab instanceof HTMLLabelElement &&
+      (!!lab.querySelector('input[type="radio"], input[type="checkbox"]') || (lab.control instanceof HTMLInputElement && lab.control.type === "radio"));
+    const containerLabel = (c: Element | null) => {
+      if (!c) return "";
+      const sel = '.application-label, legend, .ashby-application-form-question-title, label[class*="question" i], label[class*="heading" i], [class*="questionTitle"], [class*="question-title"], .label, label';
+      for (const cand of c.querySelectorAll(sel)) {
+        if (optionLabel(cand)) continue;
+        const t = own(cand);
+        if (t) return t;
+      }
+      return "";
+    };
+    const labelFor = (el: HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement) => {
+      let raw = el.labels?.length ? own(el.labels[0]) : "";
+      const by = el.getAttribute("aria-labelledby");
+      if (!raw && by) raw = by.split(/\s+/).map(i => own(document.getElementById(i))).join(" ");
+      if (!raw) raw = el.getAttribute("aria-label") ?? "";
+      if (raw.length < 2) raw = containerLabel(containerOf(el)) || raw;
+      if (!raw) raw = ("placeholder" in el ? el.placeholder : "") || el.name || el.id || "";
+      return raw;
+    };
+    const required = (el: Element, raw: string) => {
+      if ((el as HTMLInputElement).required || el.getAttribute("aria-required") === "true" || mark(raw)) return true;
+      const c = containerOf(el);
+      const lab = c?.querySelector("label, legend, .application-label");
+      if (lab && (mark(lab.textContent) || /required/i.test(lab.className))) return true;
+      const flag = c?.querySelector('.required, [class*="required" i], .asterisk');
+      return !!flag && /[✱*]|required/i.test(flag.textContent ?? "") || !!c?.querySelector('[class*="_required_"]');
+    };
+    const fields: RawField[] = [];
+    const elements = new Map<number, Element>();
+    const groups = new Map<string, RawField>();
+    const handled = new Set<Element>();
+    let idx = 0;
+    for (const g of root.querySelectorAll('[class*="_yesno_"], [class*="yesno"], [role="radiogroup"]')) {
+      const buttons = [...g.querySelectorAll("button")];
+      if (buttons.length < 2) continue;
+      const c = containerOf(g.parentElement ?? g) ?? g.parentElement;
+      const raw = containerLabel(c) || (g.getAttribute("aria-label") ?? "");
+      const i = idx++;
+      g.setAttribute("data-js-f", String(i));
+      elements.set(i, g);
+      buttons.forEach((b, j) => b.setAttribute("data-js-o", i + ":" + j));
+      g.querySelectorAll("input").forEach(x => handled.add(x));
+      fields.push({ idx: i, kind: "buttons", label: clean(raw), required: mark(raw) || !!c?.querySelector('[class*="required" i]') || /_required_/.test(c?.innerHTML ?? ""),
+        options: buttons.map(b => clean(b.textContent)), name: "", id: "" });
+    }
+    for (const el of root.querySelectorAll<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>("input, select, textarea")) {
+      if (handled.has(el)) continue;
+      const type = (el.type || el.tagName).toLowerCase();
+      if (["hidden", "submit", "button", "reset", "image", "search"].includes(type)) continue;
+      if (SKIP.test(el.name) || SKIP.test(el.id)) continue;
+      if (el.closest('.iti__dropdown-content, .ashby-application-form-autofill-pane, .autofill_button, .grecaptcha-badge, [class*="autofill"]')) continue;
+      if (el.closest(".select-shell, .select__container") && el.getAttribute("role") !== "combobox" && !el.id) continue;
+      if (el.disabled || (!visible(el) && type !== "file")) continue;
+      if (el instanceof HTMLInputElement && (type === "radio" || (type === "checkbox" && el.name &&
+        root.querySelectorAll(`input[type="checkbox"][name="${CSS.escape(el.name)}"]`).length > 1))) {
+        const key = type + ":" + (el.name || "anon" + idx);
+        let g = groups.get(key);
+        if (!g) {
+          const c = el.closest('fieldset, li.application-question, div.application-question, .ashby-application-form-field-entry, .field-wrapper, .form-group, [role="radiogroup"], [role="group"]') ?? containerOf(el);
+          const raw = containerLabel(c) || (c?.getAttribute("aria-label") ?? "") || el.name;
+          g = { idx: idx++, kind: type === "radio" ? "radio" : "checkbox_group", label: clean(raw), required: mark(raw), options: [], name: el.name, id: "" };
+          groups.set(key, g);
+          fields.push(g);
+          el.setAttribute("data-js-f", String(g.idx));
+          elements.set(g.idx, el);
+        }
+        const text = el.labels?.length ? own(el.labels[0]) : (el.getAttribute("aria-label") ?? el.value);
+        el.setAttribute("data-js-o", g.idx + ":" + g.options.length);
+        g.options.push(clean(text));
+        if (el.required) g.required = true;
+        continue;
+      }
+      let raw = labelFor(el);
+      if (type === "file" && /^(attach|upload|choose|browse|select)( file)?s?$/i.test(clean(raw))) raw = containerLabel(containerOf(el)) || raw;
+      if (type === "file" && !clean(raw)) {
+        let box = el.parentElement;
+        for (let k = 0; k < 3 && box && !clean(box.innerText); k++) box = box.parentElement;
+        if (box && clean(box.innerText).length <= 120) raw = clean(box.innerText);
+      }
+      const i = idx++;
+      el.setAttribute("data-js-f", String(i));
+      elements.set(i, el);
+      const field: RawField = { idx: i, kind: type, label: clean(raw), required: required(el, raw), options: [], name: el.name, id: el.id };
+      if (type === "checkbox" && /^i (agree|accept|consent) to (the |our )?(terms|privacy|conditions)/i.test(field.label)) field.required = true;
+      if (el instanceof HTMLSelectElement) {
+        field.kind = "select";
+        field.options = [...el.options].filter(o => o.value !== "" || o.index > 0).map(o => clean(o.text));
+      } else if (el instanceof HTMLTextAreaElement) field.kind = "textarea";
+      else if (el.getAttribute("role") === "combobox") {
+        field.kind = "combobox";
+        const list = document.getElementById(el.getAttribute("aria-controls") ?? "");
+        field.options = el.dataset.options ? el.dataset.options.split("|") : list ? [...list.querySelectorAll('[role="option"]')].map(o => clean(o.textContent)) : [];
+      } else if (!["file", "checkbox", "password"].includes(type)) field.kind = "text";
+      fields.push(field);
+    }
+    fields.sort((a, b) => {
+      const x = elements.get(a.idx), y = elements.get(b.idx);
+      return x && y && x.compareDocumentPosition(y) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1;
+    });
+    const isSubmit = (b: Element) => {
+      const t = ((b.textContent ?? "") || (b as HTMLInputElement).value || "").trim();
+      return /submit|send application|apply now|^apply$/i.test(t) && !/upload|autofill/i.test(t);
+    };
+    const submit = [...root.querySelectorAll('button[type="submit"], input[type="submit"], button')].find(isSubmit) ??
+      [...document.querySelectorAll('button, input[type="submit"]')].find(isSubmit);
+    submit?.setAttribute("data-js-submit", "1");
+    return { fields, hasSubmit: !!submit, url: location.href };
+  }
+
+  function shown(indexes: number[]): Record<number, Shown> {
+    const out: Record<number, Shown> = {};
+    for (const i of indexes) {
+      const el = document.querySelector(`[data-js-f="${i}"]`);
+      if (!el) {
+        out[i] = null;
+        continue;
+      }
+      if (el instanceof HTMLSelectElement) out[i] = el.selectedIndex >= 0 ? el.options[el.selectedIndex].text.trim() : "";
+      else if (el instanceof HTMLInputElement && el.type === "file") out[i] = el.files?.length ? el.files[0].name : "";
+      else if (el instanceof HTMLInputElement && (el.type === "radio" || el.type === "checkbox")) {
+        const options = [...document.querySelectorAll<HTMLInputElement>(`[data-js-o^="${i}:"]`)];
+        out[i] = options.length ? options.filter(o => o.checked).map(o => o.getAttribute("data-js-o") ?? "") : el.checked ? ["checked"] : [];
+      } else if (el.querySelectorAll("button[data-js-o]").length) {
+        const b = [...el.querySelectorAll("button[data-js-o]")].find(x => x.getAttribute("aria-pressed") === "true" || /active|selected|_active_/i.test(x.className));
+        out[i] = b?.getAttribute("data-js-o") ? [b.getAttribute("data-js-o") ?? ""] : [];
+      } else if (el.getAttribute("role") === "combobox") {
+        const ctl = el.closest('.select__control, [class*="control"], .select-shell') ?? el.parentElement;
+        const single = ctl?.querySelector('.select__single-value, [class*="singleValue"], [class*="single-value"]');
+        out[i] = (single?.textContent || (el as HTMLInputElement).value || "").trim();
+      } else out[i] = el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement ? el.value : "";
+    }
+    return out;
+  }
+
+  function pageErrors(): string[] {
+    const out: string[] = [];
+    const vis = (e: Element) => {
+      const r = e.getBoundingClientRect(), s = getComputedStyle(e);
+      return r.width > 0 && r.height > 0 && s.visibility !== "hidden" && s.display !== "none";
+    };
+    for (const e of document.querySelectorAll('[aria-invalid="true"]')) if (vis(e)) out.push("invalid: " + (e.getAttribute("aria-label") ?? e.id));
+    for (const e of document.querySelectorAll<HTMLElement>('.error, .error-message, .field-error, [role="alert"], .helper-text--error, [class*="_error_"]')) {
+      const t = e.innerText.trim();
+      if (t && vis(e) && t.length < 300) out.push(t);
+    }
+    return [...new Set(out)].slice(0, 12);
+  }
+
+  function fieldsShowing(): number {
+    let count = 0;
+    for (const e of document.querySelectorAll("input, textarea, select")) {
+      const t = (e.getAttribute("type") ?? e.tagName).toLowerCase();
+      const r = e.getBoundingClientRect(), s = getComputedStyle(e);
+      if (["hidden", "submit", "button", "reset", "image", "search"].includes(t) || r.width === 0 || r.height === 0 || s.display === "none" || s.visibility === "hidden") continue;
+      count++;
+    }
+    return count;
+  }
+
+  const CONFIRM = /thank(s| you)[^.!]{0,40}?(for )?(apply|applying|your application|submitting|your interest)|application (has been |was |is )?(successfully )?(submitted|received|complete)|we('ve| have) received your application|successfully submitted|application submitted/i;
+  const NOT_CONFIRMATION = /\b(before|until|once|when|if|unless|after|while|wait|as soon as|not|never|cannot|problem|sorry)\b|n't\b/i;
+  const BAD_NEWS = /\b(errors?|failed|failure|unable|unsuccessful(ly)?|incomplete|invalid)\b/i;
+  const VALIDATION = /required|invalid|please (enter|fill|select|complete|upload|provide)|can't be blank|must be/i;
+  const THANKS_URL = /\/(confirmation|thanks|thank-you|success)\b/;
+  const CODE_STEP = /(verification|security) code (was|has been) sent to\b[\s\S]{0,200}?\benter the\b[\s\S]{0,40}?\bcode\b/i;
+  const EMAILED_CODE = /\b(enter|type) the (\d+[- ]\w+ )?(verification |security |one[- ]time )?code (we|that we) (sent|emailed)\b|\bcheck your (email|inbox) for (a|the|your) (verification |security )?code\b/i;
+  const WALL = /\b(sign in|log in|login|create (an |your )?account|register)\b/i;
+  const sentences = (s: string) => (s.match(/[^.!?\n]+/g) ?? []).map(x => x.replace(/\s+/g, " ").trim().toLowerCase()).filter(x => /\w/.test(x));
+
+  function confirmation(body: string, before: Set<string>) {
+    for (const sentence of body.match(/[^.!?\n]+/g) ?? []) {
+      const hit = CONFIRM.exec(sentence);
+      if (!hit) continue;
+      const wording = hit[0].replace(/\s+/g, " ").toLowerCase();
+      if ([...before].some(s => s.includes(wording))) continue;
+      if (NOT_CONFIRMATION.test(sentence.slice(0, (hit.index ?? 0) + hit[0].length)) || BAD_NEWS.test(sentence)) continue;
+      return true;
+    }
+    return false;
+  }
+
+  async function captchaShowing(page: Page) {
+    for (const selector of ["iframe[src*='recaptcha'][src*='bframe']", "iframe[src*='hcaptcha'][src*='challenge']", "iframe[title*='challenge' i]", "iframe[src*='turnstile']"]) {
+      const frames = page.locator(selector);
+      for (let i = 0; i < await frames.count(); i++) {
+        const box = await frames.nth(i).boundingBox().catch(() => null);
+        if (box && box.width >= 150 && box.height >= 150 && await frames.nth(i).isVisible()) return true;
+      }
+    }
+    return false;
+  }
+
+  async function declineCookies(page: Page) {
+    for (const name of ["Deny", "Reject all", "Reject All", "Decline", "Only necessary", "Necessary only", "Reject"]) {
+      const button = page.getByRole("button", { name, exact: true });
+      if (await button.count() && await button.first().isVisible()) {
+        await button.first().click({ timeout: 2000 });
+        return;
+      }
+    }
+  }
+
+  function uploadOf(raw: RawField): FormField["upload"] {
+    const t = (raw.label + " " + raw.name + " " + raw.id).toLowerCase();
+    if (/cover/.test(t)) return "cover_letter";
+    if (/resume|\bcv\b|curriculum/.test(t)) return "resume";
+    const words = raw.label.toLowerCase().match(/[a-z]+/g) ?? [];
+    const generic = new Set("attach attachment upload file files document drop drag click here your a an the or and to from please choose browse select pdf doc docx txt rtf max size mb kb format formats accepted".split(" "));
+    return words.every(word => generic.has(word)) ? "resume" : "other";
+  }
+
+  const kinds: readonly FieldKind[] = ["text", "textarea", "select", "radio", "checkbox", "file", "password", "combobox"];
+
+  function kindOf(raw: RawField): FieldKind {
+    if (raw.kind === "buttons") return "radio";
+    if (raw.kind === "checkbox_group") return "checkbox";
+    return kinds.find(k => k === raw.kind) ?? "text";
+  }
+
+  function keyed(raws: RawField[]) {
+    const used = new Set<string>();
+    return raws.map(raw => {
+      let key = raw.id || raw.name || "f" + raw.idx;
+      if (used.has(key)) key = key + "#" + raw.idx;
+      used.add(key);
+      return { raw, key };
+    });
+  }
+
+  export type BrowserFormSite = FormSite & { fill(url: string, values: Filled): Promise<{ readBack: boolean; shown: Record<string, FilledValue | null> }> };
+
+  export function browserFormSite(options: { live: boolean; timeoutMs?: number; headless?: boolean }): BrowserFormSite {
+    const timeout = options.timeoutMs ?? 45_000;
+    let browser: Promise<Browser> | undefined;
+    let context: Promise<BrowserContext> | undefined;
+
+    const guard = (url: string) => {
+      if (!siteAllowed(url, options.live)) throw new Error("A rehearsal reads and sends only to a loopback look-alike form");
+    };
+
+    const open = async (url: string) => {
+      guard(url);
+      browser ??= chromium.launch({ headless: options.headless ?? true });
+      context ??= browser.then(async b => {
+        const made = await b.newContext({ acceptDownloads: false, serviceWorkers: "block" });
+        await made.route("**/*", route => siteAllowed(route.request().url(), options.live) || /^(data|blob|about):/.test(route.request().url())
+          ? route.continue() : route.abort("blockedbyclient"));
+        return made;
+      });
+      const page = await (await context).newPage();
+      await page.goto(url, { waitUntil: "domcontentloaded" });
+      await page.waitForLoadState("load").catch(() => undefined);
+      guard(page.url());
+      await declineCookies(page);
+      return page;
+    };
+
+    const ownerOnly = async (page: Page, found: Extracted) => {
+      if (await captchaShowing(page)) return "a captcha";
+      const body = await page.locator("body").innerText().catch(() => "");
+      if (CODE_STEP.test(body) || EMAILED_CODE.test(body)) return "an emailed code";
+      const password = await page.locator('input[type="password"]').evaluateAll(nodes => nodes.some(n => {
+        const r = n.getBoundingClientRect();
+        return r.width > 0 && r.height > 0;
+      }));
+      const application = found.fields.some(f => f.kind === "file" || /resume|cv/i.test(f.label));
+      if (password && WALL.test(body) && !application) return "a sign-in or account wall";
+      if (!found.hasSubmit || !found.fields.length) return "no application form found";
+      return undefined;
+    };
+
+    const formOf = (found: Extracted, wall?: string): FormPage => ({
+      url: found.url, ...(wall ? { ownerOnly: wall } : {}), hasSubmit: found.hasSubmit,
+      fields: keyed(found.fields).map(({ raw, key }) => {
+        const kind = kindOf(raw);
+        return { key, label: raw.label, kind, required: raw.required, options: raw.options,
+          ...(kind === "file" ? { upload: uploadOf(raw) } : {}) };
+      }),
+    });
+
+    async function place(page: Page, raw: RawField, value: FilledValue) {
+      const field = page.locator(`[data-js-f="${raw.idx}"]`);
+      const option = (text: string) => raw.options.indexOf(text);
+      if (raw.kind === "password") return;
+      if (raw.kind === "file" && typeof value === "string") return field.setInputFiles(value);
+      if (raw.kind === "select" && typeof value === "string") return void await field.selectOption({ label: value });
+      if (raw.kind === "combobox" && typeof value === "string") {
+        await field.click();
+        await field.fill(value);
+        const choice = page.getByRole("option", { name: value, exact: true });
+        if (await choice.count()) await choice.first().click();
+        else await field.press("Enter");
+        return;
+      }
+      if (raw.kind === "checkbox" && typeof value === "boolean") return field.setChecked(value);
+      if (["radio", "checkbox_group", "buttons"].includes(raw.kind)) {
+        const wanted = typeof value === "string" ? [value] : Array.isArray(value) ? value : [];
+        for (const text of wanted) {
+          const j = option(text);
+          if (j < 0) throw new Error("Option is not on the form");
+          const target = page.locator(`[data-js-o="${raw.idx}:${j}"]`);
+          if (raw.kind === "buttons") await target.click();
+          else await target.check();
+        }
+        return;
+      }
+      if (typeof value === "string") await field.fill(value);
+    }
+
+    function matches(raw: RawField, value: FilledValue, got: Shown): boolean {
+      if (got === null) return false;
+      if (raw.kind === "file") return typeof value === "string" && got === basename(value);
+      if (raw.kind === "checkbox") return (Array.isArray(got) && got.length > 0) === (value === true);
+      if (["radio", "checkbox_group", "buttons"].includes(raw.kind)) {
+        const wanted = (typeof value === "string" ? [value] : Array.isArray(value) ? [...value] : []).map(t => raw.idx + ":" + raw.options.indexOf(t)).sort();
+        return Array.isArray(got) && JSON.stringify([...got].sort()) === JSON.stringify(wanted);
+      }
+      if (raw.kind === "combobox") return typeof got === "string" && typeof value === "string" && got.toLowerCase().includes(value.toLowerCase());
+      return typeof got === "string" && typeof value === "string" && got.trim() === value.trim();
+    }
+
+    async function fillPage(page: Page, values: Filled) {
+      const found = await page.evaluate(extract);
+      const fields = keyed(found.fields);
+      const unknown = Object.keys(values).filter(key => !fields.some(f => f.key === key));
+      if (unknown.length) throw new Error("The form no longer has " + unknown.join(", "));
+      const chosen = fields.filter(f => values[f.key] !== undefined && f.raw.kind !== "password");
+      for (const { raw, key } of chosen) await place(page, raw, values[key]);
+      const got = await page.evaluate(shown, chosen.map(f => f.raw.idx));
+      const view: Record<string, FilledValue | null> = {};
+      let readBack = true;
+      for (const { raw, key } of chosen) {
+        const seen = got[raw.idx];
+        const texts = Array.isArray(seen) ? seen.map(code => raw.options[Number(code.split(":")[1])] ?? code) : seen;
+        view[key] = raw.kind === "checkbox" ? Array.isArray(seen) && seen.length > 0 :
+          ["radio", "buttons"].includes(raw.kind) && Array.isArray(texts) ? texts[0] ?? "" : texts;
+        if (!matches(raw, values[key], seen)) readBack = false;
+      }
+      return { found, readBack, shown: view };
+    }
+
+    async function classify(page: Page): Promise<SubmitResult> {
+      const none: SubmitResult = { confirmed: false, captcha: false, code: false, invalid: false, readBack: true };
+      const button = page.locator('[data-js-submit="1"]');
+      if (!await button.count()) return { ...none, invalid: true };
+      const blocked = await button.first().evaluate(b => {
+        const form = b instanceof HTMLButtonElement || b instanceof HTMLInputElement ? b.form : null;
+        return !!form && !form.noValidate && !form.checkValidity();
+      });
+      if (blocked) return { ...none, invalid: true };
+      const start = page.url();
+      const before = new Set(sentences(await page.locator("body").innerText()));
+      await button.first().click({ timeout: 5000 }).catch(() => undefined);
+      const began = Date.now();
+      const invalidAfter = Math.min(6000, timeout / 4);
+      while (Date.now() - began < timeout) {
+        await page.waitForTimeout(250);
+        const seen = await look().catch(() => undefined);
+        if (seen) return seen;
+      }
+      return none;
+
+      async function look(): Promise<SubmitResult | undefined> {
+        const body = await page.locator("body").innerText().catch(() => "");
+        const url = page.url();
+        const errors = (await page.evaluate(pageErrors).catch(() => [] as string[])).filter(e => e.startsWith("invalid:") || VALIDATION.test(e));
+        if (await captchaShowing(page)) return { ...none, captcha: true };
+        if (CODE_STEP.test(body)) return { ...none, code: true };
+        if ((confirmation(body, before) && errors.length === 0) || (url !== start && THANKS_URL.test(url) && !THANKS_URL.test(start))) {
+          return { ...none, confirmed: true };
+        }
+        const formStill = await button.count() > 0 || await page.evaluate(fieldsShowing).catch(() => 1) > 0;
+        if (errors.length && url.split("#")[0] === start.split("#")[0] && formStill && Date.now() - began >= invalidAfter) {
+          return { ...none, invalid: true };
+        }
+        return undefined;
+      }
+    }
+
+    return {
+      async read(url) {
+        const page = await open(url);
+        try {
+          const found = await page.evaluate(extract);
+          return formOf(found, await ownerOnly(page, found));
+        } finally { await page.close(); }
+      },
+      async fill(url, values) {
+        const page = await open(url);
+        try {
+          const { readBack, shown: view } = await fillPage(page, values);
+          return { readBack, shown: view };
+        } finally { await page.close(); }
+      },
+      // spec/engine/applications.md, "Only the site's confirmation makes it submitted, and the other side's word is a further step"
+      async submit(url, values) {
+        const page = await open(url);
+        try {
+          const { found, readBack } = await fillPage(page, values);
+          const wall = await ownerOnly(page, found);
+          if (!readBack || wall) return { confirmed: false, captcha: wall === "a captcha", code: wall === "an emailed code", invalid: false, readBack };
+          guard(page.url());
+          return await classify(page);
+        } finally { await page.close(); }
+      },
+      async close() {
+        const running = browser;
+        browser = undefined;
+        context = undefined;
+        if (running) await (await running).close();
+      },
+    };
+  }
+}
+
+export { browserFormSite, loopbackHttp, outcomeOf, siteAllowed, type BrowserFormSite } from impl;

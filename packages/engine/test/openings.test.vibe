@@ -1,0 +1,123 @@
+// spec/engine/applications.md, "Story: Queue an opening once"
+module t {
+  import { mkdtempSync, rmSync } from "node:fs";
+  import { tmpdir } from "node:os";
+  import { join } from "node:path";
+  import { afterAll, beforeAll, describe, expect, it } from "vitest";
+  import { startOpeningsEmulator } from "../../emulators/openings/emulator.vibe";
+  import { parsePay } from "../src/answers.vibe";
+  import { Workspace } from "../src/engine.vibe";
+  import { manualListing, openingsCommand, readOpenings, type OpeningSource } from "../src/openings.vibe";
+
+  export function register() {
+    let service: Awaited<ReturnType<typeof startOpeningsEmulator>>;
+    let transport: { origin: string };
+
+    beforeAll(async () => {
+      service = await startOpeningsEmulator();
+      transport = { origin: service.origin };
+    });
+
+    afterAll(async () => {
+      await service.stop();
+    });
+
+    const at = Date.parse("2026-12-17T12:00:00Z");
+
+    describe("reading openings from public sources", () => {
+      // spec/engine/applications.md, "Story: Queue an opening once"
+      it.each([
+        ["smartrecruiters", "examplestudio", 3, { employer: "Example Studio", role: "Senior Product Designer", workplace: "remote",
+          employment: "full-time", url: "https://jobs.smartrecruiters.com/examplestudio/744000010001", location: "Austin, TX, United States" }],
+        ["workable", "exampleworks", 2, { employer: "Example Works", role: "Brand Designer", id: "A1B2C3D4E5", workplace: "remote",
+          payText: "Salary: $95,000 - $120,000 per year" }],
+        ["remoteok", undefined, 2, { employer: "Example Labs", role: "UX Designer", payText: "$90,000 - $130,000 a year", workplace: "remote" }],
+        ["remotive", undefined, 2, { employer: "Example Remote", role: "Product Designer", payText: "$110k - $140k", employment: "full-time" }],
+        ["himalayas", undefined, 3, { employer: "Example Peaks", role: "Senior Brand Designer", payText: "$100,000 - $130,000 a year",
+          location: "United States" }],
+        ["jobicy", undefined, 2, { employer: "Example Jobs Co", role: "Graphic Designer", payText: "$70,000 - $85,000 a year" }],
+        ["weworkremotely", "remote-design-jobs", 2, { employer: "Example Remote Studio", role: "Senior Designer", employment: "full-time",
+          url: "https://weworkremotely.com/remote-jobs/example-remote-studio-senior-designer", payText: "Pay: $120,000 - $150,000 a year" }],
+      ])("reads %s completely through the emulator", async (source, board, count, first) => {
+        const reading = await readOpenings({ source: source as OpeningSource, ...(board ? { board } : {}) }, transport, at);
+        expect(reading).toMatchObject({ source, mode: "emulated", complete: true, errors: [], removed: [] });
+        expect(reading.postings).toHaveLength(count);
+        expect(reading.postings[0]).toMatchObject(first);
+        for (const posting of reading.postings) {
+          expect(posting.url.startsWith("https://")).toBe(true);
+          expect(posting.postedAt === null || !Number.isNaN(Date.parse(posting.postedAt))).toBe(true);
+        }
+        const paid = reading.postings.find(p => p.payText);
+        if (paid) expect(parsePay(paid.payText ?? "")).toBeDefined();
+      });
+
+      // spec/engine/index.md, "A role is removed only by a complete read of the same board"
+      it("removes a listing only after a complete read and never after a partial or failed one", async () => {
+        const previous = ["744000010001", "744000099999"];
+        const full = await readOpenings({ source: "smartrecruiters", board: "examplestudio", previous }, transport, at);
+        expect(full).toMatchObject({ complete: true, removed: ["744000099999"] });
+        const partial = await readOpenings({ source: "smartrecruiters", board: "partial", previous }, transport, at);
+        expect(partial).toMatchObject({ complete: false, removed: [] });
+        expect(partial.errors[0]).toMatchObject({ field: "page" });
+        const broken = await readOpenings({ source: "workable", board: "broken", previous }, transport, at);
+        expect(broken).toMatchObject({ complete: false, removed: [], postings: [], errors: [{ field: "http", status: 500 }] });
+        const limited = await readOpenings({ source: "himalayas", limit: 1, previous: ["https://himalayas.app/gone"] }, transport, at);
+        expect(limited).toMatchObject({ complete: false, removed: [] });
+        await expect(readOpenings({ source: "workable" }, transport, at)).rejects.toThrow(/board/);
+        await expect(readOpenings({ source: "remotive" }, { origin: "https://remotive.com" }, at)).rejects.toThrow(/loopback/);
+      });
+
+      // spec/engine/applications.md, "Story: Queue an opening once"
+      it("reads through a simulated workspace with its own emulator", async () => {
+        const dir = mkdtempSync(join(tmpdir(), "openings-"));
+        const w = new Workspace(join(dir, "simulation.sqlite"));
+        try {
+          w.create({ brief: {
+            id: "seeker", motion: "job", name: "Design roles", description: "Find design roles.", audience: "Hiring teams",
+            url: "https://lab.example/", markets: ["Remote"], goals: ["Apply to a role"], channels: ["research"],
+          } });
+          const reading = await openingsCommand(w, "seeker", { op: "read", source: "jobicy" });
+          expect(reading).toMatchObject({ op: "read", mode: "emulated", complete: true });
+          expect(await openingsCommand(w, "seeker", { op: "manual", url: "https://jobs.lever.co/examplestudio/0f1e2d3c-aaaa-bbbb-cccc-1234567890ab/apply" }))
+            .toMatchObject({ provider: "lever", canonical: "https://jobs.lever.co/examplestudio/0f1e2d3c-aaaa-bbbb-cccc-1234567890ab" });
+          await expect(openingsCommand(w, "seeker", { op: "read", source: "nowhere" })).rejects.toThrow();
+        } finally {
+          w.close();
+          rmSync(dir, { recursive: true, force: true });
+        }
+      });
+    });
+
+    describe("a pasted link", () => {
+      // spec/engine/applications.md, "The same listing from another source is the same opening"
+      it("parses supported application links to one canonical posting", () => {
+        expect(manualListing("https://boards.greenhouse.io/examplestudio/jobs/4012345?gh_src=abc")).toEqual({
+          provider: "greenhouse", board: "examplestudio", postingId: "4012345",
+          url: "https://job-boards.greenhouse.io/examplestudio/jobs/4012345", applyUrl: "https://job-boards.greenhouse.io/examplestudio/jobs/4012345",
+        });
+        expect(manualListing("https://boards.greenhouse.io/embed/job_app?for=examplestudio&token=4012345").url)
+          .toBe("https://job-boards.greenhouse.io/examplestudio/jobs/4012345");
+        expect(manualListing("https://jobs.eu.lever.co/examplestudio/0f1e2d3c-aaaa-bbbb-cccc-1234567890ab")).toMatchObject({
+          provider: "lever", applyUrl: "https://jobs.eu.lever.co/examplestudio/0f1e2d3c-aaaa-bbbb-cccc-1234567890ab/apply",
+        });
+        expect(manualListing("https://jobs.ashbyhq.com/examplestudio/5a6b7c8d-1111-2222-3333-444455556666/application")).toMatchObject({
+          provider: "ashby", postingId: "5a6b7c8d-1111-2222-3333-444455556666",
+          url: "https://jobs.ashbyhq.com/examplestudio/5a6b7c8d-1111-2222-3333-444455556666",
+        });
+        expect(manualListing("https://jobs.smartrecruiters.com/examplestudio/744000010001-senior-product-designer")).toMatchObject({
+          provider: "smartrecruiters", postingId: "744000010001", url: "https://jobs.smartrecruiters.com/examplestudio/744000010001",
+        });
+        expect(manualListing("https://apply.workable.com/exampleworks/j/A1B2C3D4E5/apply/")).toMatchObject({
+          provider: "workable", board: "exampleworks", postingId: "A1B2C3D4E5", url: "https://apply.workable.com/exampleworks/j/A1B2C3D4E5/",
+        });
+        for (const bad of ["https://greenhouse.io.example.com/examplestudio/jobs/1", "http://jobs.lever.co/examplestudio/abc",
+          "https://jobs.lever.co/examplestudio", "https://www.linkedin.com/jobs/view/123", "https://user:pw@jobs.ashbyhq.com/a/b"]) {
+          expect(() => manualListing(bad)).toThrow();
+        }
+      });
+    });
+  }
+}
+
+import { register } from t;
+register();

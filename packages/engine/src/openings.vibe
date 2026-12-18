@@ -1,0 +1,392 @@
+// spec/engine/applications.md, "Story: Queue an opening once"
+module impl {
+  import { Schema as S } from "effect";
+  import { observedRemoval, researchPermitted } from "../gen/engine.ts";
+  import { startOpeningsEmulator } from "../../emulators/openings/emulator.vibe";
+  import { active } from "./authority.vibe";
+  import type { Workspace } from "./engine.vibe";
+  import { fingerprint, requireThat } from "./ledger.vibe";
+  import { canonicalUrl } from "./opening-store.vibe";
+
+  const sources = ["smartrecruiters", "workable", "remoteok", "remotive", "himalayas", "jobicy", "weworkremotely"] as const;
+  export type OpeningSource = typeof sources[number];
+  const source = S.Literals(sources);
+  const slug = S.String.check(S.isPattern(/^[a-zA-Z0-9][a-zA-Z0-9_-]{0,99}$/));
+  const object = S.Record(S.String, S.Unknown);
+  const maxBytes = 32 * 1024 * 1024;
+  const maxPages = 25;
+
+  export type Workplace = "remote" | "hybrid" | "onsite";
+  export type Posting = {
+    id: string; url: string; employer: string; role: string; location: string; workplace: Workplace | null;
+    employment: string | null; postedAt: string | null; description: string; payText: string | null;
+  };
+  export type Issue = { page: number; row?: number; field: string; message: string; status?: number };
+  export type OpeningsReading = {
+    source: OpeningSource; board?: string; mode: "emulated" | "live"; fetchedAt: string; postings: Posting[];
+    errors: Issue[]; complete: boolean; removed: string[];
+  };
+
+  class Failure extends Error {
+    readonly field: string;
+    readonly status?: number;
+    constructor(field: string, message: string, status?: number) {
+      super(message);
+      this.field = field;
+      this.status = status;
+    }
+  }
+
+  const entities: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: "\"", apos: "'", nbsp: " " };
+  export function plainText(html: string): string {
+    return html.replace(/<!\[CDATA\[([\s\S]*?)\]\]>/gu, "$1").replace(/<(br|\/p|\/li|\/h\d|\/div)\b[^>]*>/giu, "\n").replace(/<[^>]*>/gu, " ")
+      .replace(/&(#x[0-9a-f]+|#\d+|\w+);/giu, (all, code: string) => code.startsWith("#x") ? String.fromCodePoint(parseInt(code.slice(2), 16)) :
+        code.startsWith("#") ? String.fromCodePoint(Number(code.slice(1))) : entities[code.toLowerCase()] ?? all)
+      .replace(/[ \t\r\f\v]+/gu, " ").replace(/\s*\n\s*/gu, "\n").trim().slice(0, 20000);
+  }
+
+  const str = (row: Record<string, unknown>, key: string) => {
+    const value = row[key];
+    return typeof value === "string" ? value.trim() : typeof value === "number" && Number.isFinite(value) ? String(value) : "";
+  };
+  const field = (row: Record<string, unknown>, key: string) => {
+    const value = row[key];
+    return S.is(object)(value) ? value : {};
+  };
+
+  export function employmentLabel(value: string): string | null {
+    const s = value.toLowerCase().replace(/[_\s-]+/gu, "");
+    if (!s) return null;
+    if (s.includes("contract") || s.includes("freelance")) return "contract";
+    if (s.includes("intern")) return "internship";
+    if (s.includes("temp")) return "temporary";
+    if (s.includes("parttime")) return "part-time";
+    if (s.includes("fulltime") || s.includes("permanent") || s.includes("regular")) return "full-time";
+    return null;
+  }
+
+  function isoDate(value: unknown): string | null {
+    if (typeof value === "number" && Number.isFinite(value) && value > 0) return new Date(value < 1e12 ? value * 1000 : value).toISOString();
+    if (typeof value !== "string" || !value.trim()) return null;
+    const time = Date.parse(/^\d{4}-\d{2}-\d{2} \d/u.test(value) ? value.replace(" ", "T") + "Z" : value);
+    if (!Number.isFinite(time)) throw new Failure("postedAt", "Expected a valid date");
+    return new Date(time).toISOString();
+  }
+
+  function money(low: unknown, high: unknown, unit: "year" | "hour") {
+    const a = typeof low === "number" && low > 0 ? low : undefined, b = typeof high === "number" && high > 0 ? high : undefined;
+    if (!a && !b) return null;
+    return "$" + (a ?? b ?? 0).toLocaleString("en-US") + " - $" + (b ?? a ?? 0).toLocaleString("en-US") + (unit === "year" ? " a year" : " an hour");
+  }
+
+  function posting(value: Omit<Posting, "url"> & { url: string }): Posting {
+    const url = URL.parse(value.url);
+    if (!url || url.protocol !== "https:" || url.username || url.password) throw new Failure("url", "Posting must link to a public https page");
+    if (!value.id || value.id.length > 2048) throw new Failure("id", "Missing posting identifier");
+    if (!value.role) throw new Failure("role", "Missing role");
+    if (!value.employer) throw new Failure("employer", "Missing employer");
+    const payText = value.payText ?? (/\$\s?\d/u.test(value.description) ? (/[^.\n]*\$\s?\d[^.\n]*/u.exec(value.description)?.[0].trim() ?? null) : null);
+    return { ...value, url: url.href, role: value.role.slice(0, 320), employer: value.employer.slice(0, 320), location: value.location.slice(0, 320), payText };
+  }
+
+  function workplaceOf(remote: unknown, hybrid?: unknown): Workplace | null {
+    if (hybrid === true) return "hybrid";
+    if (remote === true) return "remote";
+    if (remote === false) return "onsite";
+    return null;
+  }
+
+  const rowsOf = {
+    smartrecruiters(row: Record<string, unknown>, board: string): Posting {
+      const location = field(row, "location");
+      const id = str(row, "id");
+      return posting({
+        id, url: "https://jobs.smartrecruiters.com/" + board + "/" + id, employer: str(field(row, "company"), "name") || board,
+        role: str(row, "name"), location: str(location, "fullLocation") || [str(location, "city"), str(location, "region"), str(location, "country")].filter(Boolean).join(", "),
+        workplace: workplaceOf(location.remote, location.hybrid), employment: employmentLabel(str(field(row, "typeOfEmployment"), "label")),
+        postedAt: isoDate(row.releasedDate), description: "", payText: null,
+      });
+    },
+    workable(row: Record<string, unknown>, board: string, account: Record<string, unknown>): Posting {
+      const description = plainText(str(row, "description"));
+      return posting({
+        id: str(row, "shortcode"), url: str(row, "url") || str(row, "shortlink"), employer: str(account, "name") || board, role: str(row, "title"),
+        location: [str(row, "city"), str(row, "state"), str(row, "country")].filter(Boolean).join(", "),
+        workplace: row.telecommuting === true ? "remote" : null, employment: employmentLabel(str(row, "employment_type")),
+        postedAt: isoDate(row.published_on ?? row.created_at), description, payText: null,
+      });
+    },
+    remoteok(row: Record<string, unknown>): Posting {
+      return posting({
+        id: str(row, "id"), url: str(row, "url"), employer: str(row, "company"), role: str(row, "position"),
+        location: str(row, "location") || "Remote", workplace: "remote", employment: null, postedAt: isoDate(row.epoch ?? row.date),
+        description: plainText(str(row, "description")), payText: money(row.salary_min, row.salary_max, "year"),
+      });
+    },
+    remotive(row: Record<string, unknown>): Posting {
+      return posting({
+        id: str(row, "id"), url: str(row, "url"), employer: str(row, "company_name"), role: str(row, "title"),
+        location: str(row, "candidate_required_location") || "Remote", workplace: "remote", employment: employmentLabel(str(row, "job_type")),
+        postedAt: isoDate(row.publication_date), description: plainText(str(row, "description")), payText: str(row, "salary") || null,
+      });
+    },
+    himalayas(row: Record<string, unknown>): Posting {
+      const places = Array.isArray(row.locationRestrictions) ? row.locationRestrictions.filter(p => typeof p === "string") : [];
+      const low = row.minSalary, high = row.maxSalary;
+      const hourly = typeof high === "number" && high > 0 && high < 400;
+      return posting({
+        id: str(row, "guid"), url: str(row, "guid"), employer: str(row, "companyName"), role: str(row, "title"),
+        location: places.join(", ") || "Remote", workplace: "remote", employment: employmentLabel(str(row, "employmentType")),
+        postedAt: isoDate(row.pubDate), description: plainText(str(row, "description") || str(row, "excerpt")),
+        payText: money(low, high, hourly ? "hour" : "year"),
+      });
+    },
+    jobicy(row: Record<string, unknown>): Posting {
+      const kinds = Array.isArray(row.jobType) ? row.jobType.filter(k => typeof k === "string").join(" ") : str(row, "jobType");
+      return posting({
+        id: str(row, "id"), url: str(row, "url"), employer: str(row, "companyName"), role: str(row, "jobTitle"),
+        location: str(row, "jobGeo") || "Remote", workplace: "remote", employment: employmentLabel(kinds), postedAt: isoDate(row.pubDate),
+        description: plainText(str(row, "jobDescription") || str(row, "jobExcerpt")), payText: money(row.annualSalaryMin, row.annualSalaryMax, "year"),
+      });
+    },
+  };
+
+  function rssItems(xml: string): Record<string, string>[] {
+    if (!/<rss\b|<channel\b/u.test(xml)) throw new Failure("body", "Expected an RSS feed");
+    return [...xml.matchAll(/<item\b[^>]*>([\s\S]*?)<\/item>/gu)].map(([, body]) => Object.fromEntries(
+      ["title", "region", "type", "link", "guid", "pubDate", "description"].map(tag => {
+        const hit = new RegExp("<" + tag + "\\b[^>]*>([\\s\\S]*?)</" + tag + ">", "u").exec(body);
+        return [tag, hit ? hit[1].replace(/^\s*<!\[CDATA\[([\s\S]*?)\]\]>\s*$/u, "$1").trim() : ""];
+      })));
+  }
+
+  function wwrRow(item: Record<string, string>): Posting {
+    const title = plainText(item.title);
+    const split = title.indexOf(":");
+    const description = plainText(item.description);
+    return posting({
+      id: plainText(item.guid || item.link), url: plainText(item.link || item.guid), employer: split > 0 ? title.slice(0, split).trim() : "",
+      role: split > 0 ? title.slice(split + 1).trim() : title, location: plainText(item.region) || "Remote", workplace: "remote",
+      employment: employmentLabel(plainText(item.type)), postedAt: isoDate(item.pubDate), description, payText: null,
+    });
+  }
+
+  async function get(url: string, signal: AbortSignal, accept: string) {
+    let response: Response;
+    try {
+      response = await fetch(url, { signal, redirect: "error", headers: { accept }, credentials: "omit" });
+    } catch {
+      throw new Failure(signal.aborted ? "timeout" : "http", signal.aborted ? "Public read timed out" : "Could not read the public feed");
+    }
+    if (response.status !== 200) throw new Failure("http", "The source did not return a public feed", response.status);
+    const length = Number(response.headers.get("content-length") ?? 0);
+    if (length > maxBytes) throw new Failure("size", "Feed exceeds 32 MiB");
+    const body = await response.text().catch(() => {
+      throw new Failure("http", "Incomplete response");
+    });
+    if (body.length > maxBytes) throw new Failure("size", "Feed exceeds 32 MiB");
+    return body;
+  }
+
+  async function getJson(url: string, signal: AbortSignal) {
+    const body = await get(url, signal, "application/json");
+    try {
+      return JSON.parse(body) as unknown;
+    } catch {
+      throw new Failure("body", "Expected a JSON feed");
+    }
+  }
+
+  function endpoint(kind: OpeningSource, board: string | undefined, local: string | undefined, offset: number) {
+    const origin = (real: string) => local ? local + "/" + kind : real;
+    const tag = board ? encodeURIComponent(board) : undefined;
+    if (kind === "smartrecruiters") return origin("https://api.smartrecruiters.com") + "/v1/companies/" + board + "/postings?limit=100&offset=" + offset;
+    if (kind === "workable") return origin("https://apply.workable.com") + "/api/v1/widget/accounts/" + board;
+    if (kind === "remoteok") return origin("https://remoteok.com") + "/api" + (tag ? "?tag=" + tag : "");
+    if (kind === "remotive") return origin("https://remotive.com") + "/api/remote-jobs" + (tag ? "?category=" + tag : "");
+    if (kind === "himalayas") return origin("https://himalayas.app") + "/jobs/api?limit=20&offset=" + offset;
+    if (kind === "jobicy") return origin("https://jobicy.com") + "/api/v2/remote-jobs?count=50" + (tag ? "&tag=" + tag : "");
+    return origin("https://weworkremotely.com") + "/categories/" + (board ?? "remote-design-jobs") + ".rss";
+  }
+
+  function localOrigin(transport?: { origin: string }) {
+    if (!transport) return undefined;
+    const url = URL.parse(transport.origin);
+    if (!url || url.protocol !== "http:" || url.hostname !== "127.0.0.1" || Number(url.port) < 1024 || url.origin !== transport.origin) {
+      throw new Error("Openings emulation requires an exact loopback HTTP origin with an explicit port");
+    }
+    return url.origin;
+  }
+
+  function count(data: Record<string, unknown>, keys: string[]) {
+    for (const key of keys) if (typeof data[key] === "number") return data[key];
+    return undefined;
+  }
+
+  // spec/engine/index.md, "A role is removed only by a complete read of the same board"
+  export async function readOpenings(input: { source: OpeningSource; board?: string; limit?: number; previous?: readonly string[] },
+    transport?: { origin: string }, at = Date.now()): Promise<OpeningsReading> {
+    const kind = input.source;
+    requireThat(S.is(source)(kind), "Choose a supported openings source");
+    requireThat(input.board === undefined || S.is(slug)(input.board), "Use a board slug of letters, digits, - or _");
+    requireThat(!["smartrecruiters", "workable"].includes(kind) || input.board, "Name the employer's board");
+    const local = localOrigin(transport);
+    const limit = input.limit ?? 1000;
+    const reading: OpeningsReading = {
+      source: kind, ...(input.board ? { board: input.board } : {}), mode: local ? "emulated" : "live", fetchedAt: new Date(at).toISOString(),
+      postings: [], errors: [], complete: false, removed: [],
+    };
+    const signal = AbortSignal.timeout(local ? 5000 : 60_000);
+    const seen = new Set<string>();
+    let exhausted = false;
+    const take = (rows: unknown[], page: number, parse: (row: Record<string, unknown>) => Posting | undefined) => {
+      for (const [index, raw] of rows.entries()) {
+        try {
+          if (!S.is(object)(raw)) throw new Failure("row", "Expected a posting object");
+          const item = parse(raw);
+          if (!item) continue;
+          if (seen.has(item.id)) throw new Failure("id", "Duplicate posting");
+          seen.add(item.id);
+          if (reading.postings.length < limit) reading.postings.push(item);
+        } catch (error) {
+          if (!(error instanceof Failure)) throw error;
+          reading.errors.push({ page, row: index + 1, field: error.field, message: error.message });
+        }
+      }
+    };
+    let page = 1;
+    try {
+      if (kind === "smartrecruiters" || kind === "himalayas") {
+        let offset = 0;
+        while (!exhausted) {
+          if (page > maxPages) throw new Failure("page", "Source exceeds the scan budget");
+          const data = await getJson(endpoint(kind, input.board, local, offset), signal);
+          if (!S.is(object)(data)) throw new Failure("body", "Expected a paged feed");
+          const rows = data[kind === "smartrecruiters" ? "content" : "jobs"];
+          const total = count(data, ["totalFound", "totalCount"]);
+          if (!Array.isArray(rows) || total === undefined) throw new Failure("jobs", "Expected postings and a total");
+          take(rows, page, row => kind === "smartrecruiters" ? rowsOf.smartrecruiters(row, input.board ?? "") : rowsOf.himalayas(row));
+          offset += rows.length;
+          exhausted = offset >= total;
+          if (!exhausted && rows.length === 0) throw new Failure("page", "Feed ended before its published total");
+          page++;
+        }
+      } else if (kind === "weworkremotely") {
+        const items = rssItems(await get(endpoint(kind, input.board, local, 0), signal, "application/rss+xml"));
+        take(items, page, row => wwrRow(Object.fromEntries(Object.entries(row).map(([k, v]) => [k, typeof v === "string" ? v : ""]))));
+        exhausted = true;
+      } else {
+        const data = await getJson(endpoint(kind, input.board, local, 0), signal);
+        if (kind === "remoteok") {
+          if (!Array.isArray(data)) throw new Failure("body", "Expected a RemoteOK list");
+          take(data, page, row => "legal" in row && !("id" in row) ? undefined : rowsOf.remoteok(row));
+        } else {
+          if (!S.is(object)(data) || !Array.isArray(data.jobs)) throw new Failure("jobs", "Expected a jobs list");
+          const rows = data.jobs;
+          const total = count(data, ["job-count", "jobCount"]);
+          if (kind === "workable") take(rows, page, row => rowsOf.workable(row, input.board ?? "", data));
+          else take(rows, page, row => kind === "remotive" ? rowsOf.remotive(row) : rowsOf.jobicy(row));
+          if (total !== undefined && total !== rows.length) reading.errors.push({ page, field: "count", message: "Published count does not match this feed" });
+          if (["partial", "truncated", "hasMore", "has_more", "next"].some(key => data[key])) throw new Failure("page", "Incomplete single-page feed");
+        }
+        exhausted = true;
+      }
+    } catch (cause) {
+      if (!(cause instanceof Failure)) throw cause;
+      reading.errors.push({ page, field: cause.field, message: cause.message, ...(cause.status ? { status: cause.status } : {}) });
+    }
+    reading.complete = exhausted && reading.errors.length === 0 && reading.postings.length === seen.size;
+    reading.removed = (input.previous ?? []).filter(id => observedRemoval(true, reading.complete, true, seen.has(id), reading.errors.length));
+    return reading;
+  }
+
+  export type ManualListing = { provider: "greenhouse" | "lever" | "ashby" | "smartrecruiters" | "workable"; board: string; postingId: string; url: string; applyUrl: string };
+
+  const hostIs = (host: string, domain: string) => host === domain || host.endsWith("." + domain);
+
+  // spec/engine/applications.md, "The same listing from another source is the same opening"
+  export function manualListing(raw: string): ManualListing {
+    const url = URL.parse(raw.trim());
+    requireThat(url && url.protocol === "https:" && !url.username && !url.password, "Paste a public https job link");
+    const host = url.hostname.toLowerCase();
+    const path = url.pathname.split("/").filter(Boolean);
+    const ok = (s: string | undefined | null): s is string => !!s && /^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,199}$/u.test(s);
+    if (hostIs(host, "greenhouse.io")) {
+      const forBoard = url.searchParams.get("for");
+      const token = url.searchParams.get("token") ?? url.searchParams.get("gh_jid");
+      const [board, jobs, id] = path[0] === "embed" ? [forBoard, "jobs", token] : path;
+      requireThat(ok(board) && jobs === "jobs" && ok(id) && /^\d+$/u.test(id), "Use a Greenhouse job link");
+      const link = "https://job-boards.greenhouse.io/" + board + "/jobs/" + id;
+      return { provider: "greenhouse", board, postingId: id, url: link, applyUrl: link };
+    }
+    if (host === "jobs.lever.co" || host === "jobs.eu.lever.co") {
+      const [board, id, apply] = path;
+      requireThat(ok(board) && ok(id) && (apply === undefined || apply === "apply") && path.length <= 3, "Use a Lever job link");
+      const link = "https://" + host + "/" + board + "/" + id;
+      return { provider: "lever", board, postingId: id, url: link, applyUrl: link + "/apply" };
+    }
+    if (host === "jobs.ashbyhq.com") {
+      const [board, id, apply] = path;
+      requireThat(ok(board) && ok(id) && (apply === undefined || apply === "application") && path.length <= 3, "Use an Ashby job link");
+      const link = "https://jobs.ashbyhq.com/" + board + "/" + id;
+      return { provider: "ashby", board, postingId: id, url: link, applyUrl: link + "/application" };
+    }
+    if (host === "jobs.smartrecruiters.com" || host === "careers.smartrecruiters.com") {
+      const [board, slugged] = path;
+      const id = /^(\d{6,})/u.exec(slugged ?? "")?.[1];
+      requireThat(ok(board) && id && path.length <= 3, "Use a SmartRecruiters job link");
+      const link = "https://jobs.smartrecruiters.com/" + board + "/" + id;
+      return { provider: "smartrecruiters", board, postingId: id, url: link, applyUrl: link };
+    }
+    if (host === "apply.workable.com") {
+      const j = path.indexOf("j");
+      const board = j === 1 ? path[0] : j === 0 ? "" : undefined;
+      const id = j >= 0 ? path[j + 1] : undefined;
+      requireThat(board !== undefined && ok(id) && path.length <= j + 3 && (path[j + 2] === undefined || path[j + 2] === "apply"), "Use a Workable job link");
+      const link = "https://apply.workable.com/" + (board ? board + "/" : "") + "j/" + id + "/";
+      return { provider: "workable", board, postingId: id, url: link, applyUrl: link + "apply/" };
+    }
+    throw new Error("Paste a Greenhouse, Lever, Ashby, SmartRecruiters or Workable job link");
+  }
+
+  const opt = S.optionalKey;
+  const command = S.Union([
+    S.Struct({ op: S.Literal("read"), source, board: opt(slug), intent: opt(S.Literal("public-read")),
+      limit: opt(S.Int.check(S.isBetween({ minimum: 1, maximum: 1000 }))) }),
+    S.Struct({ op: S.Literal("manual"), url: S.String.check(S.isMaxLength(2048)) }),
+  ]);
+  const baseline = S.Struct({ ids: S.Array(S.String) });
+
+  export async function openingsCommand(w: Workspace, productId: string, value: unknown) {
+    const decoded = S.decodeUnknownOption(command, { onExcessProperty: "error" })(value);
+    requireThat(decoded._tag === "Some", "Specify read {source, board?, intent?} or manual {url}");
+    const input = decoded.value;
+    if (input.op === "manual") {
+      const listing = manualListing(input.url);
+      return { op: input.op, ...listing, canonical: canonicalUrl(listing.url) };
+    }
+    const tables = w.tables(productId);
+    const verify = () => requireThat(researchPermitted(!w.simulated, input.intent === "public-read", active(tables, productId), true),
+      "Openings read paused or missing public-read intent");
+    verify();
+    const baselines = w.store.collection(productId, "openings-baseline", baseline);
+    const key = fingerprint([input.source, input.board ?? "", w.simulated]);
+    const origin = w.simulated ? process.env.OPENINGS_BASE_URL : undefined;
+    const service = w.simulated && !origin ? await startOpeningsEmulator() : undefined;
+    const transport = service ? { origin: service.origin } : origin ? { origin } : undefined;
+    try {
+      const reading = await readOpenings({ source: input.source, ...(input.board ? { board: input.board } : {}),
+        ...(input.limit ? { limit: input.limit } : {}), previous: baselines.find(key)?.ids ?? [] }, transport, w.now());
+      return w.store.transaction(() => {
+        verify();
+        if (reading.complete) baselines.put(key, { ids: reading.postings.map(p => p.id) }, w.now(), "openings read complete");
+        return { op: input.op, ...reading };
+      });
+    } finally { await service?.stop(); }
+  }
+}
+
+export {
+  employmentLabel, manualListing, openingsCommand, plainText, readOpenings,
+  type ManualListing, type OpeningSource, type OpeningsReading, type Posting, type Workplace,
+} from impl;

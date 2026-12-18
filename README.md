@@ -13,6 +13,9 @@ AutoGTM runs from the command line. Pick one goal per product brief, then give a
 | Goal | First rehearsal | Follow the result |
 | --- | --- | --- |
 | Find a job or recruit | `pnpm -s gtm demo-job` and `demo-motions` | Use `job-watch` to choose an open role and track application or mandate evidence through interview and offer. |
+| Apply to many openings | `pnpm -s gtm openings` then `apply` | [Queue each opening once, prepare it from your records and submit it](#apply-to-openings) only behind your typed live switch and daily limit. |
+| Win freelance gigs | `pnpm -s gtm gigs` | [Score gigs, keep one service catalog, propose from claims you hold](#find-and-win-gigs) and count the money that actually arrived. |
+| Promote a brand | `pnpm -s gtm acquisition` | [Grow a network and plan posts](#grow-a-brand) with short invite notes, owner approval and a record of who did what. |
 | Sell a product or GPU capacity | `pnpm -s gtm demo-launch` and `demo-motions` | Qualify the buying problem and terms, prepare a sourced campaign, then record responses, milestones and refunds. |
 | Find venues and handle replies | `pnpm qa:offline packages/emulators/scenarios/qa-conversation.json` | [Review events](#find-events-for-a-market), check a simulated X delivery and [match an owner export](#review-replies-outside-gmail). See what happens when someone opts out. |
 | Fundraise | `pnpm -s gtm demo-motions` | Check investor fit, warm introductions, diligence, commitments and actual receipts separately. |
@@ -821,7 +824,7 @@ A job seeker can compare saved openings locally. After the sample scan, run `pnp
 
 For a second region, scan `@packages/engine/fixtures/motions/watch-eu.json` with `job-watch`, then run `role-review` with [the two-watch example](packages/engine/fixtures/motions/role-review-boards.json). Add the `digest` of a described opening as `choose` in your private input file to obtain the exact `watch` and `posting` for the application. Recheck the original posting before sharing any materials.
 
-For a job search, follow the [fictional applicant setup](packages/engine/data/operations/application.json) and try `pnpm -s gtm --db PATH_FROM_DEMO_JOB application sample-seeker @packages/engine/fixtures/motions/application.json`. Select one current posting from `job-watch`, pair its requirements with your own approved evidence, and identify any gaps. Review the cover letter, experience notes and interview prompts. To export a private packet, repeat the exact selection with the returned `preview`, a `reviewer` matching the applicant and `--out packet.json`. Apply in the employer's interface and record the actual receipt separately.
+For a job search, follow the [fictional applicant setup](packages/engine/data/operations/application.json) and try `pnpm -s gtm --db PATH_FROM_DEMO_JOB application sample-seeker @packages/engine/fixtures/motions/application.json`. Select one current posting from `job-watch`, pair its requirements with your own approved evidence, and identify any gaps. Review the cover letter, experience notes and interview prompts. To export a private packet, repeat the exact selection with the returned `preview`, a `reviewer` matching the applicant and `--out packet.json`. Apply in the employer's interface, or let [`apply`](#apply-to-openings) submit it, and record the actual receipt separately.
 
 A listed application deadline is exclusive. Date-only cutoffs begin at midnight UTC. The watch reports expired openings per board and omits them even on the day they close. Opening a saved report cannot record a closure. Refresh watches created before deadline checks. Verify the deadline with the employer when none is listed. If a saved deadline and a new listing disagree, the earlier known cutoff still applies.
 
@@ -836,6 +839,20 @@ Check `previousRevision`, `previousStatus`, `proposedRevision` and `status`. Ins
 Use `opportunity PRODUCT @private.json` to save deliberately. It rechecks evidence and records a revision even for incomplete research. Confirm the contact and campaign first. A save changes the revision for linked drafts. `affectedApprovals` counts outstanding approvals on the current revision that would need fresh review. Supply `opportunityId` in direct drafts for job, recruiting, GPU and investor motions. Approval and release check the current qualification. Use `opportunities` for current readiness and `opportunity-history` for earlier revisions.
 
 For `stage-source`, supply `id, stage, evidence, source:{url,observedOn}`. Include cents for a monetary close. Verify its exact returned claim against the milestone record before attesting. Use `stage` with the same inputs to advance. The bundled unlinked fixtures can walk the stages offline. Live transitions require their own evidence. People decide applications, hiring, binding proposals, investment and receipt of funds.
+
+### Apply to openings
+
+Answer the owner's questions once with `pnpm -s gtm setup PRODUCT '{"op":"questions"}'` and `{"op":"answer","id":...,"value":...}`. Setup refuses anything that looks like a password, card or government number. Find openings with `openings`, or add one with `apply PRODUCT '{"op":"add","id":...,"kind":"job","url":...,"employer":...,"role":...,"source":...}'`. One opening is stored once however its link is written. A role at the same employer within 60 days is held as a possible duplicate.
+
+`apply PRODUCT '{"op":"run"}'` claims each queued opening, reads its form and fills it from your records with `answers`. Missing facts are listed and never invented. LinkedIn Easy Apply and sites that ask for a captcha or emailed code go to you. Until you import earlier applications with `{"op":"history","csv":...}` and type `{"op":"switch","live":"SUBMIT LIVE"}`, a run stops at a prepared form. `{"op":"switch","limit":N}` sets the daily limit (2 by default), and `{"op":"switch","pause":true}` stops every agent. A simulated workspace submits only to local forms. A send whose result is unknown is never retried by an agent: settle it with `{"op":"settle","id":...,"went":true}`. Record applications you made elsewhere with `report`, and confirmations, interviews, offers and rejections with `confirm` or `mail`. The agenda lists every opening waiting for you.
+
+### Find and win gigs
+
+`pnpm -s gtm gigs PRODUCT '{"op":"add",...}'` stores a gig once, scores it by the weights in `settings` and shows the hourly rate after platform fees. Keep the services you sell in one catalog (`catalog`, `edit`) and derive each marketplace listing from it (`listing`, `ready`, `publish`). A proposal (`propose`, `revise`, `send`) may say only what your claims library (`claim`, `evidence`) supports, and package changes need your `approve`. Record `response`, `payment`, `expense` and `hours`; `revenue` counts only verified payments.
+
+### Grow a brand
+
+`pnpm -s gtm acquisition PRODUCT '{"op":"import","path":...}'` imports a contact export into the brand's network. `queue` orders who to invite next and leaves out anyone on the do-not-contact list; `invite` records an invitation with a note of at most 200 characters and no pitch, within the daily limit in `settings`. `post` and `post-action` plan content from draft to published: only you approve. Every act records its time and whether you or an agent did it.
 
 ### Track several candidates for one recruiting mandate
 

@@ -1,0 +1,59 @@
+// spec/engine/applications.md, "Story: Queue an opening once"
+module impl {
+  import { readFileSync } from "node:fs";
+  import { createEmulatorServer, sendBytes, sendJson } from "vibestack/emulate";
+
+  const list = (value: unknown, key: string): unknown[] => {
+    const field = value && typeof value === "object" ? Object.entries(value).find(([k]) => k === key)?.[1] : undefined;
+    return Array.isArray(field) ? field : [];
+  };
+  const page = (rows: unknown[], query: URLSearchParams, size: number) => {
+    const offset = Math.max(0, Number(query.get("offset") ?? 0) || 0);
+    const limit = Math.min(size, Math.max(1, Number(query.get("limit") ?? size) || size));
+    return { offset, limit, rows: rows.slice(offset, offset + limit) };
+  };
+
+  export async function startOpenings(metaUrl: string) {
+    const fixture = (name: string) => readFileSync(new URL("./fixtures/" + name, metaUrl), "utf8");
+    const json = (name: string): unknown => JSON.parse(fixture(name));
+    return await createEmulatorServer({
+      options: { host: "127.0.0.1", port: 0, maxBodyBytes: 4096, maxRequestLog: 50 },
+      createInitial: () => ({ reads: 0 }),
+      onRequest(req, res, ctx) {
+        if (req.method !== "GET") return sendJson(res, 405, { error: "Read only" });
+        if (req.headers.authorization || req.headers.cookie) return sendJson(res, 400, { error: "Anonymous requests only" });
+        ctx.getState().reads++;
+        const query = req.url.searchParams;
+        const path = req.pathname;
+        if (path.includes("/broken")) return sendJson(res, 500, { error: "Unavailable" });
+        const company = /^\/smartrecruiters\/v1\/companies\/([\w-]+)\/postings$/.exec(path);
+        if (company) {
+          const rows = list(json("smartrecruiters.json"), "content");
+          const { offset, limit, rows: slice } = page(rows, query, 2);
+          const totalFound = company[1] === "partial" ? rows.length + 5 : rows.length;
+          return sendJson(res, 200, { offset, limit, totalFound, content: slice });
+        }
+        const account = /^\/workable\/api\/v1\/widget\/accounts\/([\w-]+)$/.exec(path);
+        if (account) return sendJson(res, 200, json("workable.json"));
+        if (path === "/remoteok/api") return sendJson(res, 200, json("remoteok.json"));
+        if (path === "/remotive/api/remote-jobs") return sendJson(res, 200, json("remotive.json"));
+        if (path === "/jobicy/api/v2/remote-jobs") return sendJson(res, 200, json("jobicy.json"));
+        if (path === "/himalayas/jobs/api") {
+          const rows = list(json("himalayas.json"), "jobs");
+          const { offset, limit, rows: slice } = page(rows, query, 2);
+          return sendJson(res, 200, { offset, limit, totalCount: rows.length, jobs: slice });
+        }
+        if (/^\/weworkremotely\/categories\/[\w-]+\.rss$/.test(path)) {
+          return sendBytes(res, 200, Buffer.from(fixture("weworkremotely.rss")), "application/rss+xml; charset=utf-8");
+        }
+        return sendJson(res, 404, { error: "Unknown source" });
+      },
+    });
+  }
+}
+
+import { startOpenings } from impl;
+
+export function startOpeningsEmulator() {
+  return startOpenings(import.meta.url);
+}

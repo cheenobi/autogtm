@@ -1,0 +1,100 @@
+// spec/engine/applications.md, "Story: Queue an opening once"
+module impl {
+  import { Schema as S } from "effect";
+  import { apply, decodeEvent, initial, type Opening } from "../gen/engine__applications.store.ts";
+  import { parse, requireThat, type Ledger } from "./ledger.vibe";
+  import { amount, id, label } from "./records.vibe";
+
+  const flag = S.Boolean;
+  const opt = S.optionalKey;
+  const stage = S.Literals(["Found", "Queued", "Preparing", "Ready", "NeedsAnswers", "Blocked", "ForOwner",
+    "Submitting", "Uncertain", "Submitted", "ByOwner", "Confirmed"]);
+
+  export const openingState = S.Struct({
+    stage, ownerOnly: flag, possibleDuplicate: flag, cleared: flag, backed: flag, claimed: flag, humanCheck: flag,
+    clicks: amount, sent: amount,
+  });
+
+  export const opening = S.Struct({
+    id, kind: S.Literals(["job", "gig"]), url: label, canonical: label, employer: label, role: label,
+    requisition: opt(label), profile: opt(id), source: label, postedAt: opt(amount), relevance: amount,
+    state: openingState, reason: opt(label), payCents: opt(amount), sentAt: opt(amount),
+    sentBy: opt(S.Literals(["agent", "owner"])), outcome: opt(label), created: amount, updated: amount,
+  });
+  export type OpeningRow = typeof opening.Type;
+
+  export const switches = S.Struct({
+    live: flag, paused: flag, history: flag, countedToday: amount, day: label, dailyLimit: amount,
+    employerLimit: amount, codes: S.Record(label, S.Array(amount)), cleared: S.Record(label, amount),
+  });
+  export type Switches = typeof switches.Type;
+
+  export const defaultSwitches: Switches = {
+    live: false, paused: false, history: false, countedToday: 0, day: "", dailyLimit: 2, employerLimit: 2, codes: {}, cleared: {},
+  };
+
+  export function openingStore(store: Ledger, productId: string) {
+    const rows = store.collection(productId, "opening", opening);
+    const settings = store.collection(productId, "opening-switches", switches);
+    return {
+      rows,
+      switches: () => settings.find("switches") ?? defaultSwitches,
+      setSwitches: (value: Switches, at: number, reason: string) => settings.put("switches", value, at, reason),
+    };
+  }
+
+  export function machineState(row: OpeningRow | undefined, s: Switches): Opening {
+    const own = row?.state ?? { ...initial };
+    return {
+      stage: own.stage, ownerOnly: own.ownerOnly, possibleDuplicate: own.possibleDuplicate, cleared: own.cleared,
+      backed: own.backed, claimed: own.claimed, humanCheck: own.humanCheck, clicks: own.clicks, sent: own.sent,
+      live: s.live, paused: s.paused, history: s.history, countedToday: s.countedToday, limit: s.dailyLimit,
+    };
+  }
+
+  export class OpeningRefusal extends Error {}
+
+  export function step(current: Opening, input: unknown): Opening {
+    const decoded = decodeEvent(input);
+    if (!decoded.ok) throw new OpeningRefusal("Unknown opening event");
+    const next = apply(current, decoded.value);
+    if (!next.ok) throw new OpeningRefusal("Refused " + decoded.value.type + " from " + current.stage);
+    return next.value;
+  }
+
+  export function ownState(next: Opening): typeof openingState.Type {
+    return parse(openingState, {
+      stage: next.stage, ownerOnly: next.ownerOnly, possibleDuplicate: next.possibleDuplicate, cleared: next.cleared,
+      backed: next.backed, claimed: next.claimed, humanCheck: next.humanCheck, clicks: next.clicks, sent: next.sent,
+    });
+  }
+
+  const tracking = /^(utm_|gh_src$|ref$|referrer$|refid$|source$|src$|trk$|trackingid$|_hs|mc_|fbclid$|gclid$|sref$|ga_|sid$)/iu;
+
+  export function canonicalUrl(input: string): string {
+    const url = URL.parse(input.trim());
+    requireThat(url && (url.protocol === "https:" || url.protocol === "http:") && !url.username && !url.password,
+      "Use a public http or https link");
+    const host = url.hostname.toLowerCase().replace(/^www\./u, "");
+    const kept = [...url.searchParams.entries()].filter(([key]) => !tracking.test(key)).sort(([a], [b]) => a.localeCompare(b));
+    const upwork = host.endsWith("upwork.com") && /~0[0-9a-f]{10,}/u.exec(url.href)?.[0];
+    if (upwork) return "https://upwork.com/jobs/" + upwork;
+    const path = url.pathname.replace(/\/+$/u, "");
+    const query = kept.length ? "?" + new URLSearchParams(kept).toString() : "";
+    return "https://" + host + path + query;
+  }
+
+  const placeWords = /\b(remote|hybrid|onsite|on-site|contract|full[- ]time|part[- ]time|temporary|us|usa|united states)\b/giu;
+
+  export function roleKey(role: string): string {
+    return role.normalize("NFKC").toLowerCase().replace(/\([^)]*\)|\[[^\]]*\]/gu, " ").replace(placeWords, " ")
+      .replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+  }
+
+  export function employerKey(employer: string): string {
+    return employer.normalize("NFKC").toLowerCase()
+      .replace(/\b(inc|llc|ltd|corp|corporation|co|company|gmbh|plc)\b\.?/gu, " ").replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+  }
+}
+
+export { canonicalUrl, defaultSwitches, employerKey, machineState, opening, openingState, openingStore, OpeningRefusal, ownState, roleKey, step, switches, type OpeningRow, type Switches } from impl;

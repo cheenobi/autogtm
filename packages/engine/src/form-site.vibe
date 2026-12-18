@@ -1,0 +1,33 @@
+// spec/engine/applications.md, "Story: Prepare an application"
+export type FieldKind = "text" | "textarea" | "select" | "radio" | "checkbox" | "file" | "password" | "combobox";
+
+export type FormField = {
+  key: string;
+  label: string;
+  kind: FieldKind;
+  required: boolean;
+  options: readonly string[];
+  upload?: "resume" | "cover_letter" | "other";
+};
+
+export type FormPage = {
+  url: string;
+  ownerOnly?: string;
+  fields: readonly FormField[];
+  hasSubmit: boolean;
+};
+
+export type FilledValue = string | boolean | readonly string[];
+export type Filled = Readonly<Record<string, FilledValue>>;
+
+export type SubmitResult = { confirmed: boolean; captcha: boolean; code: boolean; invalid: boolean; readBack: boolean };
+
+export type FormSite = {
+  read(url: string): Promise<FormPage>;
+  submit(url: string, values: Filled): Promise<SubmitResult>;
+  close(): Promise<void>;
+};
+
+export type Plan = { values: Filled; missing: readonly string[]; ownerOnly?: string; payCents?: number };
+
+export type Planner = (page: FormPage, opening: { kind: "job" | "gig"; employer: string; role: string; url: string }) => Plan;

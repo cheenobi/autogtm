@@ -30,6 +30,8 @@ module impl {
   import { currentBrief } from "./revisions.vibe";
   import { schedule } from "./schedule.vibe";
   import { checkSpend, reserved } from "./spending.vibe";
+  import { openingStore } from "./opening-store.vibe";
+  import { setupNeeds } from "./setup.vibe";
   import { outreachTemplate } from "./strategy.vibe";
   import { targetStep } from "./targets.vibe";
   import { requireList } from "./unsubscribe.vibe";
@@ -49,10 +51,11 @@ module impl {
   const citation = S.decodeUnknownOption(S.fromJsonString(S.Struct({ taskId: id, revision: id })));
   export type Group = typeof group.Type;
   type Account = ReturnType<Tables["accounts"]["get"]>;
-  type Command = "status" | "schedule" | "contacts" | "opportunities" | "plan" | "credits" | "mail-review" | "agent-usage" | "ad-results" | "paid-close" | "field-proof" | "distribution" | "experiment";
+  type Command = "apply" | "setup" | "status" | "schedule" | "contacts" | "opportunities" | "plan" | "credits" | "mail-review" | "agent-usage" | "ad-results" | "paid-close" | "field-proof" | "distribution" | "experiment";
   type Detail = { command: "action" | "history" | "performance-history" | "opportunity-history" | "roster" | "contact-review" | "claim" |
     "job-watch" | "research" | "investor-map" | "company-scout" | "market-map" | "opportunity" | "campaign-preview"; fields: string[] };
-  const locate = (command: Command, pointer: string, detail?: Detail) => ({ command, input: {}, pointer, ...(detail ? { detail } : {}) });
+  const locate = (command: Command, pointer: string, detail?: Detail, input: Record<string, string> = {}) =>
+    ({ command, input, pointer, ...(detail ? { detail } : {}) });
   const action = (index: number) => locate("status", "/actions/" + index, { command: "action", fields: ["id"] });
   const date = (at: number) => new Date(at).toISOString().slice(0, 10);
   type Context = {
@@ -109,6 +112,18 @@ module impl {
       }
     }
     return { tasks, revisions, counts: Object.fromEntries(states) };
+  }
+
+  // spec/engine/applications.md, "Story: Prepare an application"
+  // spec/engine/setup.md, "Story: Answer each setup question once"
+  function openings(w: Workspace, productId: string, add: Add) {
+    const waiting = openingStore(w.store, productId).rows.list()
+      .filter(row => ["ForOwner", "NeedsAnswers", "Uncertain"].includes(row.state.stage));
+    for (const row of waiting) add("opening-" + row.state.stage, row.id, locate("apply", "/waiting", undefined, { op: "status" }));
+    const setup = setupNeeds(w, productId);
+    if (waiting.some(row => row.state.stage === "NeedsAnswers") && setup.open) {
+      add("setup-open", "setup", locate("setup", "/questions", undefined, { op: "questions" }), { gaps: setup.open });
+    }
   }
 
   // spec/engine/index.md, "Story: Advance an opportunity"
@@ -430,6 +445,7 @@ module impl {
         add("roster-empty", "contacts", locate("contacts", "", { command: "roster", fields: ["contacts"] }));
       }
       const opportunities = listOpportunities(tables, productId, at);
+      openings(w, productId, add);
       if (work) guide(w, tables, productId, at, add, work.tasks, accounts, candidates, opportunities,
         !contacts.length && !actions.length && !opportunities.length);
       for (const [index, row] of opportunities.entries()) {

@@ -1,0 +1,267 @@
+module t {
+  import { expect, it, onTestFinished } from "vitest";
+  import { agenda } from "../src/agenda.vibe";
+  import { applications } from "../src/applications.vibe";
+  import { Workspace } from "../src/engine.vibe";
+  import type { Filled, FormPage, FormSite, Planner, SubmitResult } from "../src/form-site.vibe";
+  import { openingStore } from "../src/opening-store.vibe";
+
+  const product = "search";
+  const day = 86400000;
+  const fields = [{ key: "name", label: "Full name", kind: "text" as const, required: true, options: [] }];
+  const confirmed: SubmitResult = { confirmed: true, captcha: false, code: false, invalid: false, readBack: true };
+  const silent: SubmitResult = { confirmed: false, captcha: false, code: false, invalid: false, readBack: false };
+
+  function setup() {
+    const w = new Workspace(":memory:");
+    onTestFinished(() => w.close());
+    w.create({ brief: {
+      id: product, name: "Job search", url: "https://search.example", description: "Fictional job search",
+      markets: ["North"], audience: "Hiring teams", goals: ["Apply"], channels: ["newsletter"],
+    } });
+    w.run(product, "advance", { milliseconds: 0 });
+    const pages = new Map<string, FormPage>();
+    const outcomes = new Map<string, SubmitResult | "throw">();
+    const missing = new Map<string, string[]>();
+    const reads: string[] = [];
+    const submits: { url: string; values: Filled }[] = [];
+    const site: FormSite = {
+      read: url => { reads.push(url); return Promise.resolve(pages.get(url) ?? { url, fields, hasSubmit: true }); },
+      submit: (url, values) => {
+        submits.push({ url, values });
+        const outcome = outcomes.get(url) ?? confirmed;
+        return outcome === "throw" ? Promise.reject(new Error("The page closed")) : Promise.resolve(outcome);
+      },
+      close: () => Promise.resolve(),
+    };
+    const planner: Planner = page => ({ values: { name: "Sam Example" }, missing: missing.get(page.url) ?? [] });
+    const call = (value: unknown) => applications(w, product, value, { site, planner });
+    const store = openingStore(w.store, product);
+    const row = (id: string) => store.rows.get(id);
+    const advance = (milliseconds: number) => w.run(product, "advance", { milliseconds });
+    const job = (id: string, employer: string, role: string, extra: Record<string, unknown> = {}) => call({
+      op: "add", id, kind: "job", url: "https://boards.example/" + id, employer, role, source: "greenhouse",
+      titleBps: 9000, descriptionBps: 8000, resumeBps: 7000, ...extra,
+    });
+    const goLive = async () => {
+      await call({ op: "switch", live: "SUBMIT LIVE" });
+      await call({ op: "history", csv: "employer,role,url,applied date\nArchive Ltd,Archivist,https://archive.example/1,2026-01-02" });
+    };
+    return { w, call, store, row, advance, job, goLive, pages, outcomes, missing, reads, submits };
+  }
+
+  // spec/engine/applications.md, "Story: Queue an opening once"
+  it("stores each opening once from any reading of it and skips what is not worth queueing", async () => {
+    const { call, store, row, advance, job } = setup();
+    expect(await job("a", "Acme Inc.", "Technical Writer (Remote)", { url: "https://www.boards.example/acme/1?utm_source=feed&team=docs", requisition: "R-1" }))
+      .toMatchObject({ added: true, relevance: 8400, ownerOnly: null, possibleDuplicate: false, backed: true });
+    expect(row("a")).toMatchObject({ canonical: "https://boards.example/acme/1?team=docs", relevance: 8400, state: { stage: "Queued", clicks: 0 } });
+    expect(await job("b", "Acme", "Docs", { url: "https://boards.example/acme/1/?team=docs&gh_src=x" })).toEqual({ op: "add", added: false, duplicateOf: "a" });
+    expect(await job("c", "ACME", "Technical Writer", { url: "https://other.example/acme-req", requisition: "R-1" })).toMatchObject({ added: false, duplicateOf: "a" });
+    expect(await job("d", "Acme", "Technical Writer - Contract")).toMatchObject({ added: false, duplicateOf: "a" });
+    expect(await job("a", "Elsewhere", "Anything")).toMatchObject({ added: false, duplicateOf: "a" });
+    expect(await job("e", "Initech", "Writer", { excluded: true, minimum: 1 })).toMatchObject({ added: false, skipped: "Relevance 0 is below 1" });
+    expect(await job("f", "Initech", "Writer", { minimum: 9000 })).toMatchObject({ added: false, skipped: "Relevance 8400 is below 9000" });
+    expect(await job("g", "Initech", "Writer", { ageDays: 46 })).toMatchObject({ added: false, skipped: "Posted 46 days ago" });
+    advance(61 * day);
+    expect(await job("h", "Acme", "Technical Writer")).toMatchObject({ added: true });
+    await call({ op: "report", employer: "Globex", role: "Support Engineer", url: "https://globex.example/1" });
+    advance(400 * day);
+    expect(await job("i", "Globex", "Support Engineer (Hybrid)")).toMatchObject({ added: false });
+    expect(store.rows.list().map(item => item.id)).toEqual(["a", "h", expect.stringMatching(/^elsewhere-/u)]);
+  });
+
+  // spec/engine/applications.md, "Story: Prepare an application"
+  it("reads each form, lists only missing facts, keeps owner-only forms for the owner and rests a dry run as ready", async () => {
+    const { w, call, row, job, pages, missing, reads, submits } = setup();
+    pages.set("https://boards.example/owner", { url: "https://boards.example/owner", fields, hasSubmit: true, ownerOnly: "LinkedIn Easy Apply" });
+    missing.set("https://boards.example/facts", ["Are you authorized to work in Canada?"]);
+    expect(await job("owner", "Hooli", "Writer", { titleBps: 10000 })).toMatchObject({ ownerOnly: "LinkedIn Easy Apply", backed: true });
+    expect(await job("facts", "Pied Piper", "Writer")).toMatchObject({ ownerOnly: null, backed: false });
+    expect(await job("plain", "Raviga", "Writer", { titleBps: 5000 })).toMatchObject({ backed: true });
+    await expect(call({ op: "answered", id: "plain" })).rejects.toThrow("Refused answer from Queued");
+    await expect(applications(w, product, { op: "run" })).rejects.toThrow("A run needs a form site and a planner");
+    await call({ op: "switch", pause: true });
+    expect(await call({ op: "run" })).toMatchObject({ stopped: "paused", worked: [] });
+    expect(row("plain").state).toMatchObject({ stage: "Queued", claimed: false });
+    await call({ op: "switch", pause: false });
+    const before = reads.length;
+    expect(await call({ op: "run" })).toMatchObject({ worked: [
+      { id: "owner", stage: "ForOwner", reason: "Only the owner can send this: LinkedIn Easy Apply" },
+      { id: "facts", stage: "NeedsAnswers", reason: "Missing: Are you authorized to work in Canada?" },
+      { id: "plain", stage: "Ready", reason: "Dry run: the live switch is off" },
+    ] });
+    expect(reads.slice(before)).toEqual(["https://boards.example/facts", "https://boards.example/plain"]);
+    expect(row("owner").state).toMatchObject({ stage: "ForOwner", ownerOnly: true, clicks: 0, claimed: false });
+    const waiting = agenda(w, product, { group: "pipeline" }).items;
+    expect(waiting.map(item => item.reason)).toEqual(expect.arrayContaining(["opening-ForOwner", "opening-NeedsAnswers"]));
+    expect(waiting.find(item => item.reason === "opening-ForOwner")).toMatchObject({ blocked: true, next: { command: "apply", input: { op: "status" } } });
+    expect(agenda(w, product, { group: "setup" }).items).toContainEqual(expect.objectContaining({
+      reason: "setup-open", next: expect.objectContaining({ command: "setup", input: { op: "questions" } }) }));
+    missing.delete("https://boards.example/facts");
+    expect(await call({ op: "answered", id: "facts" })).toMatchObject({ stage: "Queued" });
+    expect(row("facts").state).toMatchObject({ backed: true });
+    expect(await call({ op: "run" })).toMatchObject({ worked: [{ id: "facts", stage: "Ready" }] });
+    expect(agenda(w, product, { group: "setup" }).items.map(item => item.reason)).not.toContain("setup-open");
+    expect(submits).toEqual([]);
+  });
+
+  // spec/engine/applications.md, "Story: Submit only when everything allows it"
+  it("clicks only with the typed phrase, a known history and room in the day's limit", async () => {
+    const { w, call, store, row, advance, job, submits } = setup();
+    await job("a", "Acme", "Writer", { titleBps: 9000 });
+    await job("b", "Globex", "Writer", { titleBps: 8000 });
+    await job("c", "Initech", "Writer", { titleBps: 7000 });
+    await expect(call({ op: "switch", live: "submit live" })).rejects.toThrow();
+    expect(await call({ op: "switch", live: "SUBMIT LIVE" }))
+      .toMatchObject({ realSites: false, note: "A simulated workspace: sends only reach local forms", switches: { live: true } });
+    await expect(call({ op: "switch", live: "SUBMIT LIVE" })).rejects.toThrow("Refused turnLiveOn");
+    expect(await call({ op: "run" })).toMatchObject({ worked: ["a", "b", "c"].map(id =>
+      ({ id, stage: "Ready", reason: "The ledger holds no earlier applications: import them first" })) });
+    expect(submits).toEqual([]);
+    const csv = "employer,role,url,applied date\nArchive Ltd,Archivist,https://archive.example/1,2026-01-02";
+    expect(await call({ op: "history", csv })).toEqual({ op: "history", imported: 1, matched: 0, rejected: 0, historySet: true });
+    expect(await call({ op: "history", csv })).toEqual({ op: "history", imported: 0, matched: 1, rejected: 0, historySet: false });
+    expect(await call({ op: "run" })).toMatchObject({ worked: [
+      { id: "a", stage: "Submitted", rehearsal: true }, { id: "b", stage: "Submitted", rehearsal: true },
+    ] });
+    expect(row("c").state.stage).toBe("Ready");
+    expect(submits.map(item => item.url)).toEqual(["https://boards.example/a", "https://boards.example/b"]);
+    expect(row("a")).toMatchObject({ sentBy: "agent", sentAt: w.now(), state: { stage: "Submitted", clicks: 1, sent: 1 } });
+    expect(store.switches()).toMatchObject({ countedToday: 2, live: true, history: true });
+    expect(await call({ op: "status" })).toMatchObject({ byReach: { Sent: 3, Prepared: 1 }, bySentBy: { agent: 2, owner: 1 }, waiting: [] });
+    advance(day);
+    expect(await call({ op: "run" })).toMatchObject({ worked: [{ id: "c", stage: "Submitted" }] });
+    expect(store.switches()).toMatchObject({ countedToday: 1 });
+    await expect(call({ op: "switch", limit: 0 })).rejects.toThrow("Refused setLimit");
+    expect(await call({ op: "switch", limit: 1 })).toMatchObject({ switches: { dailyLimit: 1 } });
+    await call({ op: "switch", live: false });
+    expect(store.switches().live).toBe(false);
+  });
+
+  // spec/engine/applications.md, "A site's human check goes to the owner and the click does not count for the day"
+  it("hands a captcha or a site's third emailed code to the owner and gives the day's count back", async () => {
+    const { call, store, row, job, goLive, outcomes, submits } = setup();
+    await goLive();
+    await job("cap", "Acme", "Writer", { titleBps: 10000 });
+    outcomes.set("https://boards.example/cap", { ...silent, captcha: true });
+    expect(await call({ op: "run" })).toMatchObject({ worked: [{ id: "cap", stage: "ForOwner", reason: "The site asked for a captcha" }] });
+    expect(row("cap").state).toMatchObject({ humanCheck: true, clicks: 1, sent: 0 });
+    expect(store.switches().countedToday).toBe(0);
+    expect(await call({ op: "finish", id: "cap" })).toMatchObject({ stage: "ByOwner" });
+    expect(row("cap")).toMatchObject({ sentBy: "owner", state: { sent: 1 } });
+    await expect(call({ op: "finish", id: "cap" })).rejects.toThrow("Refused finishByHand from ByOwner");
+    for (const id of ["c1", "c2", "c3", "c4"]) {
+      await call({ op: "add", id, kind: "job", url: "https://codes.example/" + id, employer: "Firm " + id, role: "Writer", source: "lever",
+        titleBps: 9000 - Number(id.slice(1)), descriptionBps: 0, resumeBps: 0 });
+      outcomes.set("https://codes.example/" + id, { ...silent, code: true });
+    }
+    expect(await call({ op: "run" })).toMatchObject({
+      worked: ["c1", "c2", "c3"].map(id => ({ id, stage: "ForOwner", reason: "The site emailed a code" })),
+      skipped: [{ id: "c4", reason: "codes.example asked for emailed codes three times today: its forms wait for the owner" }],
+    });
+    expect(store.switches().codes["codes.example"]).toHaveLength(3);
+    expect(store.switches().countedToday).toBe(0);
+    expect(row("c4").state).toMatchObject({ stage: "ForOwner", clicks: 0 });
+    expect(await call({ op: "add", id: "c5", kind: "job", url: "https://codes.example/c5", employer: "Firm five", role: "Writer", source: "lever",
+      titleBps: 9000, descriptionBps: 0, resumeBps: 0 })).toMatchObject({ ownerOnly: "codes.example asked for emailed codes three times today" });
+    const clicks = submits.length;
+    expect(await call({ op: "run", limit: 1 })).toMatchObject({ worked: [{ id: "c5", stage: "ForOwner" }] });
+    expect(row("c5").state.clicks).toBe(0);
+    expect(submits).toHaveLength(clicks);
+  });
+
+  // spec/engine/applications.md, "Story: Never apply twice"
+  it("never retries a click without an answer and lets only the owner settle it", async () => {
+    const { call, store, row, advance, job, goLive, outcomes, submits } = setup();
+    await goLive();
+    await job("u", "Acme", "Writer", { titleBps: 10000 });
+    outcomes.set("https://boards.example/u", silent);
+    expect(await call({ op: "run" })).toMatchObject({ worked: [{ id: "u", stage: "Uncertain", reason: "No answer from the site after the click" }] });
+    expect(store.switches().countedToday).toBe(1);
+    expect(await call({ op: "run" })).toMatchObject({ worked: [] });
+    expect(submits).toHaveLength(1);
+    expect(await call({ op: "report", id: "u" })).toMatchObject({ recorded: false, stage: "Uncertain" });
+    await expect(call({ op: "requeue", id: "u" })).rejects.toThrow("Refused requeue from Uncertain");
+    expect(await call({ op: "settle", id: "u", went: false })).toMatchObject({ stage: "Queued" });
+    expect(store.switches().countedToday).toBe(0);
+    await expect(call({ op: "settle", id: "u", went: true })).rejects.toThrow("Refused ownerSaysItWentThrough from Queued");
+    outcomes.set("https://boards.example/u", confirmed);
+    expect(await call({ op: "run" })).toMatchObject({ worked: [{ id: "u", stage: "Submitted" }] });
+    expect(row("u").state).toMatchObject({ clicks: 2, sent: 1 });
+    await job("v", "Globex", "Writer");
+    await job("x", "Initech", "Writer", { titleBps: 1000 });
+    outcomes.set("https://boards.example/v", { ...silent, invalid: true });
+    outcomes.set("https://boards.example/x", "throw");
+    advance(day);
+    expect(await call({ op: "run" })).toMatchObject({ worked: [
+      { id: "v", stage: "Uncertain", reason: "The site showed errors after the click: the owner settles whether it went out" },
+      { id: "x", stage: "Uncertain", reason: "No answer from the site after the click" },
+    ] });
+    expect(await call({ op: "settle", id: "v", went: true })).toMatchObject({ stage: "Submitted" });
+    expect(row("v")).toMatchObject({ sentBy: "agent", state: { sent: 1 } });
+    expect(await call({ op: "status" })).toMatchObject({ waiting: [{ id: "x", stage: "Uncertain" }] });
+  });
+
+  // spec/engine/applications.md, "Story: Never apply twice"
+  it("sets a possible duplicate aside untouched until the owner requeues it, and a later application holds again", async () => {
+    const { call, store, row, advance, job, goLive, reads, submits } = setup();
+    await goLive();
+    for (const role of ["Editor", "Designer"]) await call({ op: "report", employer: "Initech", role, url: "https://initech.example/" + role });
+    expect(await job("dup", "Initech", "Technical Writer")).toMatchObject({ possibleDuplicate: true });
+    const read = reads.length;
+    expect(await call({ op: "run" })).toMatchObject({ worked: [{ id: "dup", stage: "Blocked", reason: "May repeat an application on record at Initech" }] });
+    expect(reads).toHaveLength(read);
+    expect(submits).toEqual([]);
+    expect(await call({ op: "requeue", id: "dup" })).toMatchObject({ stage: "Queued" });
+    expect(row("dup").state.cleared).toBe(true);
+    expect(store.switches().cleared["initech"]).toBeDefined();
+    for (const role of ["Editor", "Designer"]) await call({ op: "report", employer: "Globex", role, url: "https://globex.example/" + role });
+    expect(await job("other", "Globex", "Technical Writer")).toMatchObject({ possibleDuplicate: true });
+    await expect(call({ op: "requeue", id: "dup" })).rejects.toThrow("Refused requeue from Queued");
+    expect(await job("fresh", "Initech", "Support Engineer", { titleBps: 1000 })).toMatchObject({ possibleDuplicate: false });
+    advance(60000);
+    expect(await call({ op: "run" })).toMatchObject({ worked: [{ id: "dup", stage: "Submitted" }, { id: "other", stage: "Blocked" }, { id: "fresh", stage: "Submitted" }] });
+    expect(await job("next", "Initech", "Analyst")).toMatchObject({ possibleDuplicate: true });
+  });
+
+  // spec/engine/applications.md, "Story: Record applications made elsewhere"
+  it("puts an application made elsewhere on record once, from a report, a history file or the inbox", async () => {
+    const { call, row, job } = setup();
+    await job("q", "Acme", "Writer");
+    await job("r", "Umbrella Corp", "Writer");
+    await job("s", "Vandelay Industries", "Data Analyst");
+    expect(await call({ op: "report", url: "https://boards.example/q?utm_campaign=x" })).toEqual({ op: "report", id: "q", recorded: true, created: false, stage: "ByOwner" });
+    expect(await call({ op: "report", url: "https://boards.example/q" })).toEqual({ op: "report", id: "q", recorded: false, created: false, stage: "ByOwner" });
+    expect(row("q")).toMatchObject({ sentBy: "owner", reason: "Applied elsewhere (by the owner)", state: { sent: 1, claimed: false } });
+    expect(await call({ op: "report", employer: "Umbrella", role: "Writer (Remote)", by: "browser" })).toMatchObject({ id: "r", recorded: true });
+    const made = await call({ op: "report", employer: "Hooli", role: "Engineer" });
+    expect(made).toMatchObject({ recorded: true, created: true, stage: "ByOwner" });
+    await expect(call({ op: "report", id: "missing" })).rejects.toThrow("Unknown opening missing");
+    await expect(call({ op: "report" })).rejects.toThrow("Name the employer and the role of an application made elsewhere");
+    const csv = "Company,Title,Link,Applied\n\"Stark, Industries\",Engineer,https://stark.example/jobs/9,2026-11-02\nWayne Enterprises,,https://wayne.example/1,2026-11-03\n";
+    expect(await call({ op: "history", csv })).toEqual({ op: "history", imported: 1, matched: 0, rejected: 1, historySet: true });
+    expect(await job("t", "Stark Industries", "Engineer")).toMatchObject({ added: false });
+    expect(await call({ op: "mail", messages: [
+      { from: "no-reply@ats.example", subject: "Thank you for applying", body: "Thank you for applying to Umbrella for the Writer role." },
+      { from: "no-reply@ats.example", subject: "Application received", body: "We have received your application for Data Analyst." },
+      { from: "people@hooli.example", subject: "Update", body: "Unfortunately Hooli will not move forward with your application." },
+      { from: "friend@mail.example", subject: "Lunch?", body: "See you soon." },
+    ] })).toEqual({ op: "mail", messages: [
+      { kind: "confirmation", matched: "r", score: 6, stage: "Confirmed" },
+      { kind: "confirmation", matched: null, score: 2 },
+      { kind: "rejection", matched: expect.stringMatching(/^elsewhere-/u), score: 4, stage: "ByOwner" },
+      { kind: "other", matched: null },
+    ] });
+    expect(row("r")).toMatchObject({ outcome: "confirmation", state: { stage: "Confirmed" } });
+    expect(row("s").state.stage).toBe("Queued");
+    expect(await call({ op: "confirm", id: "q", kind: "interview" })).toMatchObject({ moved: true, stage: "Confirmed" });
+    expect(await call({ op: "confirm", id: "q", kind: "rejection" })).toMatchObject({ moved: false, outcome: "rejection" });
+    await expect(call({ op: "confirm", id: "s", kind: "offer" })).rejects.toThrow("Refused employerConfirms from Queued");
+  });
+
+  export const loaded = true;
+}
+
+import { loaded } from t;
+void loaded;

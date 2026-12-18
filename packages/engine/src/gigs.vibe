@@ -1,0 +1,190 @@
+// spec/engine/gigs.md, "Story: Find a gig once and score it"
+module impl {
+  import { Schema as S } from "effect";
+  import { gigStage, sameGig, weightsValid } from "../gen/engine__gigs.ts";
+  import { addClaim, claimContext, unsupported } from "./claims.vibe";
+  import type { Workspace } from "./engine.vibe";
+  import { logHours, recordExpense, recordPayment, revenue, spending } from "./gig-money.vibe";
+  import { overlap, propose, respond, revise, send, withdraw } from "./gig-proposals.vibe";
+  import { gigFingerprint, parseBudget, platformOf, scoreGig, titleKey, upworkId } from "./gig-score.vibe";
+  import {
+    clientInfo, copyFields, engagement, expenseKind, faq, gigStore, hourParts, listingFields, listingScope, marketplace, pack, packChange,
+    platform, tier, transact, weights, workload, type Gig, type GigStore, type Settings,
+  } from "./gig-store.vibe";
+  import { requireThat } from "./ledger.vibe";
+  import { decide, editListing, editService, importCatalog, listingKey, markReady, publish, requestChange } from "./listings.vibe";
+  import { canonicalUrl } from "./opening-store.vibe";
+  import { amount, id, label, text } from "./records.vibe";
+
+  const opt = S.optionalKey;
+  const op = <L extends string>(name: L) => S.Literal(name);
+  const details = {
+    budget: opt(S.Union([S.Number.check(S.isBetween({ minimum: 0, maximum: 90_000_000_000 })), label])), postedAt: opt(amount),
+    deadline: opt(amount), estHours: opt(amount), hourBreakdown: opt(hourParts), costsCents: opt(amount), client: opt(label),
+    clientInfo: opt(clientInfo),
+  };
+  const where = { platform: marketplace, scope: listingScope, service: opt(id) };
+  const command = S.Union([
+    S.Struct({ op: op("add"), url: opt(label), text, platform: opt(platform), title: opt(label), externalId: opt(label), ...details }),
+    S.Struct({
+      op: op("update"), id, status: opt(S.Literals(["new", "reviewing", "skipped", "lost"])), lowProfitAccepted: opt(S.Boolean),
+      siteReviewed: opt(S.Boolean), ...details,
+    }),
+    S.Struct({
+      op: op("settings"), weights: opt(weights), upworkFeeBps: opt(amount), thresholds: opt(S.Record(S.String, amount)),
+      serviceThresholds: opt(S.Record(S.String, amount)), monthlyLimitCents: opt(amount), platformLimitsCents: opt(S.Record(S.String, amount)),
+      connectCents: opt(amount), workload: opt(workload),
+    }),
+    S.Struct({ op: op("claim"), text, source: opt(S.String), engagement: opt(engagement), services: opt(S.Array(id)) }),
+    S.Struct({ op: op("check"), text }),
+    S.Struct({ op: op("evidence"), id, title: label, url: opt(label), services: S.Array(id) }),
+    S.Struct({
+      op: op("catalog"),
+      services: S.Array(S.Struct({ id, ...copyFields, packages: S.Struct({ basic: opt(pack), standard: opt(pack), premium: opt(pack) }) })),
+    }),
+    S.Struct({
+      op: op("edit"), service: id,
+      set: S.Struct({ category: opt(label), name: opt(label), description: opt(text), tags: opt(S.Array(label)), faqs: opt(S.Array(faq)), question: opt(label) }),
+    }),
+    S.Struct({ op: op("listing"), ...where, set: listingFields }),
+    S.Struct({ op: op("ready"), ...where }),
+    S.Struct({ op: op("publish"), ...where, liveUrl: label, confirmed: S.Boolean }),
+    S.Struct({ op: op("package"), service: id, tier, change: packChange }),
+    S.Struct({ op: op("approve"), id }),
+    S.Struct({ op: op("decline"), id, reason: opt(label) }),
+    S.Struct({ op: op("propose"), gig: id, service: opt(id) }),
+    S.Struct({ op: op("revise"), id, body: text, priceCents: opt(amount) }),
+    S.Struct({ op: op("send"), id, approved: S.Boolean, confirmation: opt(label), acknowledged: opt(S.Boolean), connects: opt(amount) }),
+    S.Struct({ op: op("response"), id, outcome: S.Literals(["replied", "declined", "hired"]), amountCents: opt(amount) }),
+    S.Struct({ op: op("withdraw"), id }),
+    S.Struct({
+      op: op("payment"), project: id, id: opt(id), grossCents: amount, feeCents: opt(amount), externalId: opt(label),
+      sourceUrl: opt(label), status: S.Literals(["pending", "received", "refunded"]),
+    }),
+    S.Struct({
+      op: op("expense"), kind: expenseKind, platform: opt(platform), project: opt(id), amountCents: amount, afterTheFact: opt(S.Boolean),
+      note: opt(label),
+    }),
+    S.Struct({ op: op("hours"), project: id, hours: amount }),
+    S.Struct({ op: op("revenue") }),
+    S.Struct({ op: op("status") }),
+  ]);
+  const decode = S.decodeUnknownOption(command, { onExcessProperty: "error" });
+  type Details = { budget?: number | string; postedAt?: number; deadline?: number; estHours?: number; hourBreakdown?: Gig["hourBreakdown"];
+    costsCents?: number; client?: string; clientInfo?: Gig["clientInfo"] };
+
+  function applyDetails(g: Gig, d: Details): Gig {
+    const { budgetCents, budgetType, ...rest } = g;
+    const parsed = d.budget === undefined ? { cents: budgetCents, type: budgetType } : parseBudget(d.budget);
+    const next: Gig = { ...rest, ...(parsed.cents !== undefined && parsed.type ? { budgetCents: parsed.cents, budgetType: parsed.type } : {}) };
+    const parts = d.hourBreakdown ? Object.values(d.hourBreakdown).filter(n => n !== undefined) : [];
+    const hours = d.estHours ?? (parts.length ? parts.reduce((a, b) => a + b, 0) : undefined);
+    return {
+      ...next, ...(hours !== undefined ? { hours } : {}), ...(d.hourBreakdown ? { hourBreakdown: d.hourBreakdown } : {}),
+      ...(d.postedAt !== undefined ? { postedAt: d.postedAt } : {}), ...(d.deadline !== undefined ? { deadline: d.deadline } : {}),
+      ...(d.costsCents !== undefined ? { costsCents: d.costsCents } : {}), ...(d.client ? { client: d.client } : {}),
+      ...(d.clientInfo ? { clientInfo: d.clientInfo } : {}),
+    };
+  }
+
+  const rescore = (st: GigStore, g: Gig) => ({ ...g, score: scoreGig(st, g) });
+
+  // spec/engine/gigs.md, "A gig is the same gig by link, fingerprint, or title and client"
+  function add(st: GigStore, input: Details & { url?: string; text: string; platform?: Gig["platform"]; title?: string; externalId?: string }) {
+    const canonical = input.url ? canonicalUrl(input.url) : undefined;
+    const plat = input.platform ?? platformOf(input.url);
+    const title = (input.title ?? input.text.split(/\r?\n/u).map(l => l.trim()).find(Boolean) ?? input.url ?? "").slice(0, 200).trim();
+    const externalId = input.externalId ?? (plat === "upwork" ? upworkId(input.url) : undefined);
+    const fingerprint = gigFingerprint(plat, externalId, canonical, title, input.client);
+    const key = titleKey(title, input.client);
+    const duplicate = st.gigs.list().find(row => sameGig(!!canonical && row.canonical === canonical, row.fingerprint === fingerprint,
+      !!key && row.titleKey === key));
+    if (duplicate) return { gig: duplicate, duplicateOf: duplicate.id };
+    const found = overlap(st, canonical, input.client);
+    requireThat(found.result !== "refuse", "This link is already an application in the job search");
+    const gigId = "gig-" + fingerprint.slice(0, 16);
+    const base: Gig = {
+      id: gigId, platform: plat, ...(input.url ? { url: input.url } : {}), ...(canonical ? { canonical } : {}),
+      ...(externalId ? { externalId } : {}), fingerprint, ...(key ? { titleKey: key } : {}), title, text: input.text, costsCents: 0,
+      status: "new", stage: "research", lowProfitAccepted: false, siteReviewed: false,
+      overlap: { result: found.result === "caution" ? "caution" : "clear", reasons: found.reasons },
+      score: { total: 0, criteria: [], unknown: [], flags: [], needsReview: false, evidence: [], profit: { low: false, feeIsEstimate: false } },
+      created: st.at, updated: st.at,
+    };
+    return { gig: st.gigs.put(gigId, rescore(st, applyDetails(base, input)), st.at, "gig added") };
+  }
+
+  function update(st: GigStore, input: Details & { id: string; status?: "new" | "reviewing" | "skipped" | "lost"; lowProfitAccepted?: boolean; siteReviewed?: boolean }) {
+    const g = st.gigs.get(input.id);
+    if (input.status === "lost") requireThat(gigStage(g.stage, "lost", 0, false), "A paid or lost gig cannot be lost");
+    else if (input.status) requireThat(g.stage === "research" && g.status !== "drafting", "The owner reopens or skips only a gig still in research");
+    const next = applyDetails({
+      ...g, ...(input.status ? { status: input.status } : {}), ...(input.status === "lost" ? { stage: "lost" as const } : {}),
+      ...(input.lowProfitAccepted !== undefined ? { lowProfitAccepted: input.lowProfitAccepted } : {}),
+      ...(input.siteReviewed !== undefined ? { siteReviewed: input.siteReviewed } : {}), updated: st.at,
+    }, input);
+    return { gig: st.gigs.put(g.id, rescore(st, next), st.at, "gig updated") };
+  }
+
+  // spec/engine/gigs.md, "A score adds weighted criteria, counts the unknown as neutral and keeps red flags apart"
+  function configure(st: GigStore, input: Partial<Settings>) {
+    const keys = ["weights", "upworkFeeBps", "thresholds", "serviceThresholds", "monthlyLimitCents", "platformLimitsCents",
+      "connectCents", "workload"] as const;
+    const next: Settings = { ...st.settings() };
+    for (const key of keys) if (input[key] !== undefined) Object.assign(next, { [key]: input[key] });
+    const w = next.weights;
+    requireThat(weightsValid(w.match, w.budget, w.portfolio, w.recency, w.client, w.repeat), "Weights are zero or more and add up to 100");
+    requireThat(next.upworkFeeBps <= 1500, "The Upwork fee is between 0 and 15 percent");
+    const settings = st.saveSettings(next);
+    for (const g of st.gigs.list()) st.gigs.put(g.id, rescore(st, g), st.at, "gig rescored");
+    return settings;
+  }
+
+  function status(st: GigStore) {
+    return {
+      gigs: st.gigs.list().map(g => ({ ...g, flags: g.score.flags, needsReview: g.score.needsReview })),
+      proposals: st.proposals.list(), projects: st.projects.list(), payments: st.payments.list(), revenue: revenue(st), spending: spending(st),
+      approvals: st.approvals.list().filter(a => a.status === "pending"), listings: st.listings.list(), settings: st.settings(),
+    };
+  }
+
+  export function gigs(w: Workspace, productId: string, value: unknown) {
+    const decoded = decode(value);
+    requireThat(decoded._tag === "Some", "Name one gig operation with only its fields");
+    const input = decoded.value;
+    return transact(w, () => {
+      const st = gigStore(w, productId);
+      st.product();
+      switch (input.op) {
+        case "add": return { op: input.op, ...add(st, input) };
+        case "update": return { op: input.op, ...update(st, input) };
+        case "settings": return { op: input.op, settings: configure(st, input) };
+        case "claim": return { op: input.op, ...addClaim(st, input) };
+        case "check": return { op: input.op, unsupported: unsupported(input.text, claimContext(st), "text") };
+        case "evidence": return { op: input.op, evidence: st.evidence.put(input.id, {
+          id: input.id, title: input.title, ...(input.url ? { url: input.url } : {}), services: input.services, at: st.at,
+        }, st.at, "portfolio evidence") };
+        case "catalog": return { op: input.op, ...importCatalog(st, input.services) };
+        case "edit": return { op: input.op, service: editService(st, input.service, input.set) };
+        case "listing": return { op: input.op, ...editListing(st, input.platform, input.scope, input.service, input.set) };
+        case "ready": return { op: input.op, ...markReady(st, listingKey(input.platform, input.scope, input.service)) };
+        case "publish": return { op: input.op, listing: publish(st, listingKey(input.platform, input.scope, input.service), input.liveUrl, input.confirmed) };
+        case "package": return { op: input.op, ...requestChange(st, input.service, input.tier, input.change) };
+        case "approve": return { op: input.op, approval: decide(st, input.id, true) };
+        case "decline": return { op: input.op, approval: decide(st, input.id, false, input.reason) };
+        case "propose": return { op: input.op, ...propose(st, input.gig, input.service) };
+        case "revise": return { op: input.op, ...revise(st, input.id, input.body, input.priceCents) };
+        case "send": return { op: input.op, ...send(st, input) };
+        case "response": return { op: input.op, ...respond(st, input.id, input.outcome, input.amountCents) };
+        case "withdraw": return { op: input.op, proposal: withdraw(st, input.id) };
+        case "payment": return { op: input.op, ...recordPayment(st, input) };
+        case "expense": return { op: input.op, expense: recordExpense(st, input) };
+        case "hours": return { op: input.op, project: logHours(st, input.project, input.hours) };
+        case "revenue": return { op: input.op, ...revenue(st) };
+        case "status": return { op: input.op, ...status(st) };
+      }
+    });
+  }
+}
+
+export { gigs } from impl;

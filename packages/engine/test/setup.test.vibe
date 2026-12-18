@@ -1,0 +1,177 @@
+// spec/engine/setup.md, "Story: Answer each setup question once"
+module t {
+  import { expect, it, onTestFinished } from "vitest";
+  import { Workspace } from "../src/engine.vibe";
+  import { setupCommand, setupNeeds } from "../src/setup.vibe";
+
+  const product = "job-search";
+  const brief = { id: product, motion: "job", name: "Pat Search", url: "https://pat.example/", description: "A job search.",
+    audience: "Hiring teams", markets: ["US"], goals: ["Find a role"], channels: ["email"] };
+
+  function setup() {
+    const w = new Workspace(":memory:");
+    onTestFinished(() => w.close());
+    w.create({ brief });
+    const run = (value: unknown, productId = product) => setupCommand(w, productId, value);
+    const item = (id: string, productId = product) => {
+      const listed = setupCommand(w, productId, { op: "questions" });
+      if (!("groups" in listed)) throw new Error("Expected the question list");
+      const found = listed.groups.flatMap(group => group.items).find(question => question.id === id);
+      if (!found) throw new Error("Missing question " + id);
+      return found;
+    };
+    return { w, run, item };
+  }
+
+  // spec/engine/setup.md, "A question is open only while its answer is missing and the records still need it"
+  it("lists every question grouped, opens those the product needs and keeps an answered one closed", () => {
+    const { w, run, item } = setup();
+    const listed = run({ op: "questions" });
+    if (!("groups" in listed)) throw new Error("Expected the question list");
+    expect(listed.groups[0]).toMatchObject({ side: "job", group: "About you" });
+    expect(listed.groups.map(group => group.group)).toContain("Your business");
+    expect(item("legal_first")).toMatchObject({ status: "open", kind: "text" });
+    expect(item("business_name")).toMatchObject({ status: "not_needed" });
+    expect(item("pay_strategy")).toMatchObject({ status: "open", fallback: "Lowest advertised pay" });
+    expect(item("per_day")).toMatchObject({ fallback: 20 });
+    expect(item("channels").options).toEqual(["Upwork", "Fiverr", "Contra", "LinkedIn", "Instagram", "Behance", "Dribbble",
+      "Email outreach", "Referrals", "Own website", "Job boards", "Staffing agencies"]);
+    const before = setupNeeds(w, product);
+    expect(before.open).toBe(listed.open);
+    expect(before.items.map(question => question.id)).toContain("authorized_us");
+    expect(run({ op: "answer", id: "legal_first", value: "  Pat " })).toMatchObject({ status: "answered", value: "Pat" });
+    expect(setupNeeds(w, product).open).toBe(before.open - 1);
+    expect(setupNeeds(w, product).items.map(question => question.id)).not.toContain("legal_first");
+    expect(run({ op: "answer", id: "business_name", value: "Pat Studio" })).toMatchObject({ status: "answered" });
+  });
+
+  // spec/engine/setup.md, "An answer is checked, kept with its history and changed only by the owner"
+  it("checks each kind of answer and saves nothing when one is bad", () => {
+    const { run, item } = setup();
+    const refused: [string, unknown, RegExp][] = [
+      ["home_state", "Atlantis", /two letters/u], ["home_state", "ZZ", /two letters/u], ["per_day", "lots", /1 to 200/u],
+      ["per_day", "500", /1 to 200/u], ["floor_hourly", "about 70", /dollars and cents/u], ["study_months", { start: "2023-06", end: "2019-09" }, /not be after/u],
+      ["study_months", { start: "2019-13", end: "2023-06" }, /start and end months/u], ["business_since", "March 2020", /2026-03/u],
+      ["linkedin", "https://example.com/in/pat", /linkedin\.com/u], ["linkedin", "https://www.linkedin.com/", /linkedin\.com/u],
+      ["portfolio", "ftp://pat.example/work", /plain web address/u], ["travel", "Sometimes", /choices/u],
+      ["work_setting", ["Remote", "Moon"], /choices/u], ["authorized_us", "maybe", /yes or no/u], ["phone", "call me", /phone number/u],
+      ["home_zip", "9021", /ZIP/u], ["grad_year", "16", /four digits/u],
+    ];
+    for (const [id, value, why] of refused) {
+      expect(() => run({ op: "answer", id, value })).toThrow(why);
+      expect(item(id)).not.toHaveProperty("value");
+      expect(run({ op: "history", id })).toEqual([]);
+    }
+    expect(() => run({ op: "answer", id: "nothing", value: "x" })).toThrow(/no setup question/u);
+    const saved: [string, unknown, unknown][] = [
+      ["home_state", "ca", "CA"], ["per_day", "20", "20"], ["floor_hourly", "$70.5", "70.50"], ["floor_yearly", "85,000", "85000.00"],
+      ["study_months", { start: "2012-09", end: "2016-06" }, { start: "2012-09", end: "2016-06" }], ["business_since", "2020-03", "2020-03"],
+      ["linkedin", "linkedin.com/in/pat-example/", "https://linkedin.com/in/pat-example"],
+      ["portfolio", "https://pat.example/work?ref=1", "https://pat.example/work"], ["authorized_us", "Yes", true], ["relocation", false, false],
+      ["work_setting", ["Onsite", "Remote"], ["Remote", "Onsite"]], ["avoid_employers", "Acme\n\nGlobex\nAcme", ["Acme", "Globex"]],
+      ["phone", "(555) 010-9999", "(555) 010-9999"], ["home_zip", "90210", "90210"], ["grad_year", "2016", "2016"],
+      ["cover_letter", "Dear [Company], I want the [Role] job.", "Dear [Company], I want the [Role] job."],
+    ];
+    for (const [id, value, kept] of saved) expect(run({ op: "answer", id, value })).toMatchObject({ status: "answered", value: kept });
+  });
+
+  // spec/engine/setup.md, "An answer is checked, kept with its history and changed only by the owner"
+  it("keeps every change in the history without reopening the question", () => {
+    const { run, item } = setup();
+    run({ op: "answer", id: "current_title", value: "Designer" });
+    run({ op: "answer", id: "current_title", value: "Senior Designer" });
+    expect(item("current_title")).toMatchObject({ status: "answered", value: "Senior Designer" });
+    run({ op: "answer", id: "current_title", value: "" });
+    expect(item("current_title")).toMatchObject({ status: "answered" });
+    expect(item("current_title")).not.toHaveProperty("value");
+    const changes = run({ op: "history", id: "current_title" });
+    expect(changes).toMatchObject([{ status: "answered", value: "Designer" }, { status: "answered", value: "Senior Designer" }, { status: "skipped" }]);
+  });
+
+  // spec/engine/setup.md, "A question is open only while its answer is missing and the records still need it"
+  it("skips only an unanswered question and finishing marks the rest skipped", () => {
+    const { w, run, item } = setup();
+    expect(run({ op: "skip", id: "school" })).toMatchObject({ status: "answered" });
+    expect(item("school")).not.toHaveProperty("value");
+    run({ op: "answer", id: "field", value: "Design" });
+    expect(() => run({ op: "skip", id: "field" })).toThrow(/has an answer/u);
+    expect(item("field")).toMatchObject({ status: "answered", value: "Design" });
+    run({ op: "answer", id: "school", value: "State College" });
+    expect(item("school")).toMatchObject({ status: "answered", value: "State College" });
+    const done = run({ op: "finish" });
+    if (!("skipped" in done)) throw new Error("Expected the finish result");
+    expect(done.skipped).toContain("authorized_us");
+    expect(done.skipped).not.toContain("field");
+    expect(setupNeeds(w, product)).toEqual({ open: 0, items: [] });
+    expect(item("field")).toMatchObject({ value: "Design" });
+    run({ op: "answer", id: "authorized_us", value: "yes" });
+    expect(item("authorized_us")).toMatchObject({ status: "answered", value: true });
+    expect(run({ op: "finish" })).toMatchObject({ finishedAt: done.finishedAt, skipped: [] });
+  });
+
+  // spec/engine/setup.md, "A shared answer fills the other side only where it is unanswered"
+  it("carries the portfolio, website, LinkedIn and citizenship only where nothing is answered", () => {
+    const { run, item } = setup();
+    expect(run({ op: "answer", id: "portfolio", value: "https://pat.example" }))
+      .toMatchObject({ carried: ["business_website", "resources"] });
+    expect(item("business_website")).toMatchObject({ value: "https://pat.example" });
+    expect(item("resources")).toMatchObject({ value: ["https://pat.example"] });
+    run({ op: "answer", id: "business_website", value: "https://studio.example" });
+    expect(item("portfolio")).toMatchObject({ value: "https://pat.example" });
+    expect(item("resources")).toMatchObject({ value: ["https://pat.example", "https://studio.example"] });
+    expect(run({ op: "answer", id: "portfolio", value: "https://pat.example/new" })).toMatchObject({ carried: ["resources"] });
+    expect(item("business_website")).toMatchObject({ value: "https://studio.example" });
+    run({ op: "answer", id: "linkedin", value: "https://www.linkedin.com/in/pat-example" });
+    expect(item("resources").value).toContain("https://www.linkedin.com/in/pat-example");
+    run({ op: "answer", id: "home_city", value: "Austin" });
+    expect(item("business_location").status).toBe("not_needed");
+    run({ op: "answer", id: "sponsorship_future", value: true });
+    expect(run({ op: "answer", id: "us_citizen", value: "Yes" })).toMatchObject({ carried: ["authorized_us", "sponsorship_now"] });
+    expect(item("authorized_us")).toMatchObject({ value: true });
+    expect(item("sponsorship_now")).toMatchObject({ value: false });
+    expect(item("sponsorship_future")).toMatchObject({ value: true });
+    expect(run({ op: "history", id: "authorized_us" })).toMatchObject([{ value: true, via: "carried from us_citizen" }]);
+  });
+
+  // spec/engine/setup.md, "No secret is ever asked or kept"
+  it("refuses an answer that looks private and keeps nothing of it", () => {
+    const { run, item } = setup();
+    for (const [id, value] of [["cover_letter", "Dear [Company], my password is hunter22"], ["home_city", "12 Maple Street"],
+      ["avoid_employers", ["Acme", "pin 4829"]], ["portfolio", "https://pat.example/work?token=abc123def456"],
+      ["why_interested", "I was born 04/12/1989"], ["phone", "4111 1111 1111 1111"]] as const) {
+      expect(() => run({ op: "answer", id, value })).toThrow(/private|phone number/u);
+      expect(item(id).status).toBe("open");
+      expect(run({ op: "history", id })).toEqual([]);
+    }
+  });
+
+  // spec/engine/setup.md, "An answer is checked, kept with its history and changed only by the owner"
+  it("takes the actor from the signed-in operator, never from the answer", () => {
+    const { w, run, item } = setup();
+    expect(() => run({ op: "answer", id: "legal_first", value: "Pat", by: "owner" })).toThrow();
+    const operator = w.store.principal;
+    w.store.principal = "someone-else";
+    expect(() => run({ op: "answer", id: "legal_first", value: "Pat" })).toThrow(/workspace operator/u);
+    expect(() => run({ op: "skip", id: "legal_first" })).toThrow(/workspace operator/u);
+    expect(() => run({ op: "finish" })).toThrow(/workspace operator/u);
+    w.store.principal = operator;
+    expect(item("legal_first").status).toBe("open");
+  });
+
+  // spec/engine/setup.md, "A new owner starts from nothing of anyone else's"
+  it("starts a second product from nothing", () => {
+    const { w, run, item } = setup();
+    run({ op: "answer", id: "legal_first", value: "Pat" });
+    run({ op: "finish" });
+    w.create({ brief: { ...brief, id: "studio", motion: "product", name: "Studio" } });
+    expect(item("legal_first", "studio")).toMatchObject({ status: "not_needed" });
+    expect(item("legal_first", "studio")).not.toHaveProperty("value");
+    expect(item("business_name", "studio").status).toBe("open");
+    expect(run({ op: "history" }, "studio")).toEqual([]);
+    expect(setupNeeds(w, "studio").items.every(question => question.side === "business")).toBe(true);
+  });
+  export const loaded = true;
+}
+
+import { loaded } from t;
+void loaded;
