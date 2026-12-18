@@ -85,7 +85,11 @@ try {
   assert.equal(w.tables(productId).contacts.list().length, 0);
   process.stdout.write(JSON.stringify({
     simulation: true, source: "fictional interviews", early: incomplete.groups.map(row => row.finding),
-    completed: completed.groups.map(({ next, ...row }) => row), withdrawn: revised.groups.map(row => row.finding),
+    completed: completed.groups.map(({ next, ...row }) => {
+      assert.ok(next);
+      return row;
+    }),
+    withdrawn: revised.groups.map(row => row.finding),
     prePlanRejected: true, duplicateProofRejected: true, outreachPermission: false, contacts: 0, sends: 0,
   }) + "\n");
 } finally {

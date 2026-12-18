@@ -179,7 +179,7 @@ module impl {
     const body = `<section class="lab">\n<h1>Campaign lab</h1>\n<div class="steps">\n${steps.map(([name, symbol, action, page], index) =>
       `<details${index ? "" : " open"}><summary ${bind(action)}>${icon(symbol)}${name}</summary>\n${main(page, name)}\n</details>`).join("\n")}\n</div>\n</section>\n`;
     template = document.replace(/(<\/style>\s*<style>[\s\S]*?<\/style>)(?:\s*<style>[\s\S]*?<\/style>)?/, (_, own: string) => own + "\n" + labStyle)
-      .replace(/<section class="lab">[\s\S]*?<\/main>/, () => ownBindings(body) + "</main>");
+      .replace(/<section class="lab">[\s\S]*?<\/main>/, () => ownBindings(body).replace(/^ +$/gm, "") + "</main>");
     return template;
   }
 }

@@ -5,7 +5,7 @@
   "type": "module",
   "exports": {
     ".": {
-      "types": "./.vibe/declarations/packages/engine/src/engine.d.vibe.ts",
+      "types": "./.vibe/declarations/engine/src/engine.d.vibe.ts",
       "default": "./src/engine.vibe"
     }
   },

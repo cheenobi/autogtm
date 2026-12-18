@@ -175,11 +175,11 @@ async function observe(service, create) {
       source = driver;
       try {
         const result = await fn({ origin });
+        if (failures.length) throw new AggregateError(failures, "Invalid " + service + " traffic");
         assert.ok(records.length > before, "No requests for " + label);
         return result;
       } finally {
         scenario = undefined;
-        if (failures.length) throw new AggregateError(failures, "Invalid " + service + " traffic");
       }
     },
   };

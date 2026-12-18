@@ -6,7 +6,7 @@
     "rootDirs": [
       ".",
       ".vibe/declarations",
-      ".vibe/declarations/packages/engine"
+      ".vibe/declarations/engine"
     ],
     "erasableSyntaxOnly": true,
     "verbatimModuleSyntax": true,

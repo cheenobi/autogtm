@@ -20,10 +20,20 @@ export default [
   ...config,
   { ignores: ["packages/emulators/.shared/**"] },
   {
-    files: ["packages/engine/**/*.{ts,vibe}"],
+    files: ["packages/emulators/**/*.mjs"],
+    languageOptions: {
+      globals: {
+        AbortSignal: "readonly", Buffer: "readonly", TextDecoder: "readonly", URL: "readonly",
+        URLSearchParams: "readonly", crypto: "readonly", fetch: "readonly", process: "readonly",
+      },
+    },
+  },
+  {
+    files: ["packages/engine/**/*.{ts,vibe}", "packages/emulators/**/*.mjs"],
     settings: {
       "boundaries/elements": [
         ...project.settings["boundaries/elements"],
+        { type: "shared-qa", pattern: ["packages/emulators/.shared/qa", "packages/emulators/.shared/src"] },
         { type: "gtm-emulators", pattern: ["packages/emulators/.shared/emulators/gtm", "packages/emulators/.shared/emulators/data"] },
       ],
     },
@@ -32,6 +42,14 @@ export default [
         ...dependencies,
         policies: [
           ...dependencies.policies,
+          {
+            from: { element: { type: "package", captured: { name: "emulators" } } },
+            allow: [
+              { to: { element: { type: "package", captured: { name: "engine" } } } },
+              { to: { element: { type: "gtm-emulators" } } },
+              { to: { element: { type: "shared-qa" } } },
+            ],
+          },
           {
             from: { element: { type: "package", captured: { name: "engine" } } },
             allow: { to: { element: { type: "gtm-emulators" } } },
