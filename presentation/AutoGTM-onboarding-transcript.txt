@@ -1,0 +1,107 @@
+AutoGTM onboarding: how a campaign runs end to end
+A walkthrough for Oblique Studio
+
+00:00:00  Welcome
+Welcome to AutoGTM. This is the engine behind Oblique Studio's go-to-market: finding the right clients, reaching them, publishing the studio's work, and tracking every reply.
+In the next few minutes, we'll walk through one full campaign, from a short brief to a booked discovery call, and show you exactly what to run at each step.
+
+00:00:23  The pipeline
+Every campaign follows the same path.
+You write a brief. Agents research target companies, and the people at them who hire studios like Oblique.
+Qualified contacts move into outreach, by Gmail and LinkedIn, while the content pipeline turns the studio's work into posts and short videos.
+Videos are critiqued before you ever see them. Approved posts publish to LinkedIn, X, Instagram, TikTok, YouTube and Facebook.
+Replies from every channel land in one place, feed the CRM, and show up on the dashboard.
+And every step can be rehearsed first, against digital twins of those websites, so nothing real goes out until you say so.
+
+00:01:05  You stay in control
+One rule runs through all of it. Agents do the research, the drafting and the rendering.
+You approve the exact version. Every send, post and invite is tied to one account, one recipient, and the text you reviewed.
+And everything is recorded, with who did it and when.
+
+00:01:23  Set up your workspace
+Start in the AutoGTM checkout. Install once, let doctor check the toolchain, and generate the engine.
+Then run the demo. It builds a complete rehearsal workspace with fictional products, so you can see every screen before you touch real data.
+This is the workspace overview. Each product gets a row: its review queue, safety checks, receipts, replies and money, side by side.
+Next, run connections. It lists the settings each channel expects, like the Gmail token, LinkedIn member sharing, and Apollo for enrichment, without reading or printing any values.
+Keep those keys in your secret manager, never in a brief or a prompt. Then answer the setup questions once: the studio, its services, channels, past clients and tone. You won't be asked twice.
+If you work from Claude or Codex, run agent-skill and save the output as a skill. Your agent then knows every command, and the workspace still enforces your approvals and limits.
+
+00:02:26  Write the brief
+A campaign starts with a short brief. For Oblique: brand identity, product design and launch creative for venture-backed startups. The audience is founders and heads of marketing at seed to Series B companies, in New York, San Francisco and London. The goal: book a discovery call.
+Preview it with launch-kit. Nothing is saved and nobody is contacted. You get proposed channels, a testable hypothesis, a success metric, and limits that start with sending and spending switched off.
+You also get the work plan: sixteen tasks, each with a role, its dependencies, and what it must deliver, from establishing the product facts, to an evidence-backed prospect list, to one expected email.
+When the preview reads right, save the reviewed create object and run create. Oblique Studio is now a product in your ledger.
+
+00:03:19  Your dashboard
+Here's Oblique's dashboard on day one. Growth, spend and revenue start at zero, and the work queue is ready.
+Below, the sixteen tasks. The first, establishing a defensible brief, is available now. The rest unlock as their inputs arrive.
+Whenever you're not sure what to do next, run agenda. It ranks the work: inspect the available task, scout a directory for target companies, and build the first roster.
+
+00:03:47  Find target clients
+Now find the clients. Point company-scout at one directory you're allowed to read, say, a list of recently funded startups, with the titles you want: founder, C E O, head of marketing, creative director.
+Each company lands on the research shortlist, confirmed on its own site, with its sources, what was observed, and anything still missing.
+Look for signs that a studio is needed now: a new round, a launch, a rebrand, a first design hire. Observations stay separate from guesses, and every claim keeps its source.
+For the companies you shortlist, Apollo finds the right person. A lookup spends a credit only on a profile you've reviewed, and matches arrive in Buyers as research contacts.
+
+00:04:32  Qualify contacts
+You can also import a list you already have. Here, four founders and marketing leads go into Oblique's acquisition queue. A second import never overwrites a status, a note, or any history.
+Each contact gets a segment from their title: creative, product or exec. Creative and product leads come first, because they feel the design problem most directly.
+Contacts stay in research until there's a documented reason to reach out. And anyone who has opted out, anywhere, is never imported back in.
+
+00:05:06  Grow on LinkedIn
+LinkedIn growth runs on a connection queue. You, or a browser agent you've allowed, sends each invite from your own signed-in account.
+The note is plain: who you are, in under two hundred characters. Ines, a creative director in London, gets exactly that, and the invite is recorded with the time and who sent it.
+Try to slip a pitch into a note, like a free brand audit or a quick call, and AutoGTM refuses it. The pitch belongs in a conversation, not a connection request.
+Invites respect a daily limit, twenty by default. And if LinkedIn ever shows a block or a verification check, the queue holds until you clear it.
+
+00:05:48  Email outreach
+Email works the same way. Drafts are built from a sourced template for the selected audience, inside the product's send caps and the account's warm-up.
+Each expected email goes to review: the exact sender, recipient and text, with an opt-out line at the bottom.
+You check the approval and the permissions, then release it. Gmail sends only to approved recipients, and stops on an allowlist miss, a spent cap, or an account warning.
+Every email carries a one-click unsubscribe. A stop, a bounce or an unsubscribe suppresses that person on every channel, for every product.
+
+00:06:26  Plan social content
+Now the studio's own voice. A post starts as an idea: here, what a seed-stage rebrand actually changes. It gets separate LinkedIn and X drafts, and the X version fits in two hundred and eighty characters.
+Submit it for review. Only you can approve it: an agent's approval is refused. And if you edit an approved post, it goes back to review.
+Approved posts are scheduled, then published. Tag up to three connected people, each with a reason. A free resource, like a launch checklist, needs its audience, scope and time stated before you approve it.
+
+00:07:03  Video with self-critique
+Short video follows its own pipeline: trend, script, voice, QA, published, and measured.
+A script passes a safety check before any voice is recorded. Then the cut is critiqued at QA, by a model like ChatGPT, or by you, and the critique is recorded with asset-review. If it isn't good enough, it goes back to the script, and the loop runs again.
+The video brief holds sourced excerpts and one cut per hook, up to twelve. Each render is an editable Effect Craft project, so you can change a line or a shot and render again.
+Run demo-video to see one end to end. This eight-second portrait cut was written, rendered and checked by the pipeline.
+For a second opinion on a campaign, chat-review sends ChatGPT one redacted proposal. It answers once, with up to six quoted revisions, and the answer waits for your review.
+
+00:07:59  Publish everywhere
+A release has one captioned post per channel and at least one video. The demo publishes to a TikTok inbox, an unlisted YouTube upload, an Instagram Reel, an X video, and a Facebook Page Reel.
+Each channel uses its own healthy account. A scheduled run releases only the exact posts you authorized, and it never spends money.
+A publication counts only once the platform confirms it. Then views, likes, comments and shares are read back per post, so you can compare hooks over the same window.
+
+00:08:32  Rehearse in digital twins
+Before anything goes live, rehearse it. Run the twins command to open seventeen simulated websites, LinkedIn, Gmail, X, Instagram, TikTok, YouTube, Facebook and more, filled with fictional people and data.
+Agents sign in with a fictional account, and approve a simulated second factor, just like the real thing.
+Then they run the real workflow: search, open a profile, send a connection request, reply to a Gmail thread, comment on a post. Each final action asks for approval.
+Use read-only mode to practice browsing, or approve-local to allow one simulated action per site. And q a full runs every journey on disposable servers, so you know the pipeline works end to end.
+The campaign lab groups them by launch, mail, social, publishing, research and creative, so you can test any one channel on its own.
+
+00:09:28  Track responses
+Once you're live, replies come from everywhere. mail-poll reads Gmail. inbox-import takes an export from LinkedIn or another inbox. And social-triage reviews comments on confirmed posts.
+Each reply is matched to the outreach that caused it, and autoresponders don't count. A fresh comment gets one reply, after a complete read, and never to someone who opted out.
+Growth checkpoints compare recipients, responders and positive replies against your baseline. And response rates are compared only after seven full days.
+
+00:10:04  Manage the CRM
+Every contact moves through one pipeline: imported, invited, connected, engaged, inbound lead, discovery call, proposal, and won.
+Opportunities advance only on current evidence. A booked call isn't the same as a call that happened, and only confirmed, receipted outcomes carry value.
+The dashboard brings it together: recipients, response rate, positive replies, stops, spend and revenue, by audience and by channel.
+And the workspace overview shows which product needs you first.
+
+00:10:37  Your daily rhythm
+So here's your daily rhythm. Start with agenda.
+Let agents claim the research, drafts and videos. Then review and approve what they prepared.
+Let run-due release what's scheduled. Triage the replies, and check the dashboard.
+When the rehearsal looks right, switch to live. The live flag keeps its own ledger. Connect each account, and raise the limits one at a time.
+And if anything ever looks wrong, pause stops one product, and lockdown stops every agent and channel in the workspace at once.
+
+00:11:08  Your first week
+Your first week: run the demo, write Oblique's brief, rehearse in the twins, approve the first invites and posts, then go live.
+That's AutoGTM. Agents do the legwork. You make the calls.
