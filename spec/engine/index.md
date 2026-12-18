@@ -1,9 +1,8 @@
 # Go-to-market engine
 
-One engine serves every motion: a job search, recruiting, product and GPU
-sales, brand promotion and fundraising. AutoGTM runs a durable work queue
-under a motion-neutral campaign policy whose brands, rails, tiers and caps
-are data.
+One engine serves every motion: a job search, recruiting, product and GPU sales, brand promotion and
+fundraising. AutoGTM runs a durable work queue under a motion-neutral campaign policy whose brands, rails,
+tiers and caps are data.
 
 ## Story: Plan a launch
 
@@ -13,8 +12,7 @@ are data.
 
 ### Every launch needs a product, audience, market, goal and channel
 
-A launch is ready once it names a product and an audience and has at least
-one market, goal and channel.
+A launch is ready once it names a product and an audience and has at least one market, goal and channel.
 
 ```quint
 pure def launchReady(product: str, audience: str, markets: int, goals: int, channels: int): bool =
@@ -26,17 +24,14 @@ pure def lawNoChannelNoLaunch(product: str, audience: str, markets: int, goals: 
 
 ### A launch kit proposes one unarmed pilot campaign
 
-A launch kit proposes one pilot campaign. Research and email suit every
-motion; sales suits `product` and `gpu`, SEO and AEO suit `product`,
-LinkedIn suits `recruit` and VC suits `fundraise`. Without a direct
-channel the measure is an outcome; otherwise it is an interview for
-`job`, a hire for `recruit`, a sale for `gpu`, `funded` for `fundraise`
-and a meeting otherwise. A kit needs distinct markets and a subset of its channels, and
-starts unarmed with zero exposure.
+A launch kit proposes one pilot campaign. Research and email suit every motion; sales suits `product` and
+`gpu`, SEO and AEO suit `product`, LinkedIn suits `recruit` and VC suits `fundraise`. Without a direct channel
+the measure is an outcome; otherwise it is an interview for `job`, a hire for `recruit`, a sale for `gpu`,
+`funded` for `fundraise` and a meeting otherwise. A kit needs distinct markets and a subset of its channels,
+and starts unarmed with zero exposure.
 
 ```quint
-pure def salesMotion(motion: str): bool =
-  motion == "product" or motion == "gpu"
+pure def salesMotion(motion: str): bool = motion == "product" or motion == "gpu"
 
 pure def kitChannel(motion: str, channel: str): bool =
   channel == "research" or channel == "email"
@@ -65,28 +60,21 @@ pure def lawKitNeedsNoOutreach(motion: str): bool =
 
 ### Resume a reviewed pilot from its offer through campaign preparation
 
-An owner reviews one kit and starts it only in a simulation, after an exact
-review of the preview bound to the full proposal, offer and chosen ledger. A
-preview opens no database, and a resume reads an existing product in its own
-mode. Every continuation keeps the ledger, operator, mode, product, brief
-revision, plan and audience together and rechecks the current state inside
-each transaction.
+An owner reviews one kit and starts it only in a simulation, after an exact review of the preview bound to the
+full proposal, offer and chosen ledger. A preview opens no database, and a resume reads an existing product in
+its own mode. Every continuation keeps the ledger, operator, mode, product, brief revision, plan and audience
+together and rechecks the current state inside each transaction.
 
-One to four different tasks lease atomically to distinct local workers, each
-lease consuming an ordinary turn, and a paused product starts nothing. The
-same worker may ask for the next available task after reporting a sourced,
-ready result. Work never retries automatically, advances past a hold or
-returns another worker's lease, and a failed report or superseded lease
-reserves no turn.
+One to four different tasks lease atomically to distinct local workers, each lease consuming an ordinary turn,
+and a paused product starts nothing. The same worker may ask for the next available task after reporting a
+sourced, ready result. Work never retries automatically, advances past a hold or returns another worker's
+lease, and a failed report or superseded lease reserves no turn.
 
-A direct campaign reviews a single named account and contact and returns a
-draft instruction only for that exact eligible recipient under the normal
-template, sender, evidence, consent, suppression and capacity rules; a hold
-never selects a substitute. A separate step with the exact preview and
-explicit review may create one local draft for that recipient. A safety or
-pending receipt item holds new assignments and drafts while reporting
-existing work stays available. No step approves, contacts, grants, spends or
-delivers.
+A direct campaign reviews a single named account and contact and returns a draft instruction only for that
+exact eligible recipient under the normal template, sender, evidence, consent, suppression and capacity rules;
+a hold never selects a substitute. A separate step with the exact preview and explicit review may create one
+local draft for that recipient. A safety or pending receipt item holds new assignments and drafts while
+reporting existing work stays available. No step approves, contacts, grants, spends or delivers.
 
 ```quint
 pure def exactReview(reviewed: bool, seen: str, latest: str): bool =
@@ -141,23 +129,18 @@ pure def lawNoPilotReplacement(active: bool, suppressed: bool, intended: str, ch
 
 ### Test several audience hypotheses for the same product
 
-Each audience has its own campaign. Work and results count only for the
-campaign they were planned for, on a channel it allows. A new campaign has
-no prior activity or permission, so an earlier opt-in cannot move to it.
+Each audience has its own campaign. Work and results count only for the campaign they were planned for, on a
+channel it allows. A new campaign has no prior activity or permission, so an earlier opt-in cannot move to it.
 
-The search phrase stays separate from the selected contact segment. A scoped
-brief shows the exact audience ID as the CRM segment beside its campaign,
-defaults only a sole audience, needs an explicit valid audience among
-several and carries the selection into later research. Literal market terms
-and exclusions are preserved and scoped members are counted by exact ID. A
-selection is neither evidence of fit nor a grant of permission.
+The search phrase stays separate from the selected contact segment. A scoped brief shows the exact audience ID
+as the CRM segment beside its campaign, defaults only a sole audience, needs an explicit valid audience among
+several and carries the selection into later research. Literal market terms and exclusions are preserved and
+scoped members are counted by exact ID. A selection is neither evidence of fit nor a grant of permission.
 
 ```quint
-pure def newCampaignUnused(activity: bool, permission: bool): bool =
-  not(activity or permission)
+pure def newCampaignUnused(activity: bool, permission: bool): bool = not(activity or permission)
 
-pure def lawNoAudienceReassignment(activity: bool): bool =
-  not(newCampaignUnused(activity, true))
+pure def lawNoAudienceReassignment(activity: bool): bool = not(newCampaignUnused(activity, true))
 
 pure def audienceMatch(expected: str, campaign: str, channelAllowed: bool): bool =
   expected != "" and expected == campaign and channelAllowed
@@ -171,8 +154,7 @@ pure def lawNoUnplannedAudienceChannel(expected: str, campaign: str): bool =
 pure def researchAudience(total: int, specified: bool, known: bool): bool =
   if (specified) total > 0 and known else total == 0 or total == 1
 
-pure def crmSegment(scoped: bool, known: bool): bool =
-  scoped implies known
+pure def crmSegment(scoped: bool, known: bool): bool = scoped implies known
 
 pure def lawNoAmbiguousResearchAudience(total: int, known: bool): bool =
   total > 1 implies not(researchAudience(total, false, known))
@@ -183,9 +165,8 @@ pure def lawNoUnknownResearchAudience(total: int): bool =
 
 ### Revise only the exact reviewed brief
 
-A revision applies only to the exact reviewed brief, by an authorized
-operator. It keeps the product's identity, must change something and is
-refused while a claim is active.
+A revision applies only to the exact reviewed brief, by an authorized operator. It keeps the product's
+identity, must change something and is refused while a claim is active.
 
 ```quint
 pure def reviseBrief(exact: bool, authorized: bool, sameIdentity: bool, busy: bool, changed: bool): bool =
@@ -202,8 +183,8 @@ pure def lawNoRelabel(busy: bool, exact: bool, authorized: bool, changed: bool):
 
 ### A workspace lockdown overrides every product and agent
 
-Work runs only for an authorized operator with no workspace lockdown or
-product pause; resuming a product cannot lift a lockdown.
+Work runs only for an authorized operator with no workspace lockdown or product pause; resuming a product
+cannot lift a lockdown.
 
 ```quint
 pure def operational(locked: bool, paused: bool, authorized: bool): bool =
@@ -215,42 +196,24 @@ pure def lawLockdownOverridesResume(paused: bool, authorized: bool): bool =
 
 ### One canonical sender belongs to a single account and product
 
-An enrolled sender may be used only by the same product and identity.
-Suppressing a route also suppresses every linked alias.
+An enrolled sender may be used only by the same product and identity. Suppressing a route also suppresses
+every linked alias.
 
 ```quint
 pure def mayOwn(enrolled: bool, sameProduct: bool, sameId: bool): bool =
   not(enrolled) or (sameProduct and sameId)
 
-pure def lawNoSecondOwner(sameId: bool): bool =
-  not(mayOwn(true, false, sameId))
+pure def lawNoSecondOwner(sameId: bool): bool = not(mayOwn(true, false, sameId))
 
-pure def aliasSuppressed(existing: bool, linked: bool, blocked: bool): bool =
-  existing or (linked and blocked)
+pure def aliasSuppressed(existing: bool, linked: bool, blocked: bool): bool = existing or (linked and blocked)
 
-pure def lawBlockSpreads(existing: bool): bool =
-  aliasSuppressed(existing, true, true)
-```
-
-### Each social write needs the current reservation and no lockdown
-
-Each social write needs the current reservation, the current revision, the
-owning account, good health and an operational product (no lockdown or
-pause).
-
-```quint
-pure def flightReady(claim: bool, currentRevision: bool, owned: bool, healthy: bool, running: bool): bool =
-  claim and currentRevision and owned and healthy and running
-
-pure def lawStoppedFlightNeverWrites(claim: bool, currentRevision: bool, owned: bool, healthy: bool): bool =
-  not(flightReady(claim, currentRevision, owned, healthy, false))
+pure def lawBlockSpreads(existing: bool): bool = aliasSuppressed(existing, true, true)
 ```
 
 ### Isolated brands never share a campaign
 
-A product plan lists the brands kept apart from it, in either direction. No
-campaign, video or cross-promotion of one carries the other's signals: a
-campaign whose sources or copy name an isolated brand is refused.
+A product plan lists the brands kept apart from it, in either direction. No campaign, video or cross-promotion
+of one carries the other's signals: a campaign whose sources or copy name an isolated brand is refused.
 
 ```quint
 type BrandPair = { first: str, second: str }
@@ -279,17 +242,15 @@ pure val isolatedValues = Set(
 > As a researcher, I want page observations with sources that keep observed
 > facts apart from guesses about buyers, search rank and AI answers.
 
-Research and review never contact anyone, call a provider, spend, grant
-permission or create leads.
+Research and review never contact anyone, call a provider, spend, grant permission or create leads.
 
 ### Evidence requires a source and at least one observed fact
 
-A claim needs a source with at least one observed fact. A failed read
-supports nothing. An observation is fresh only within its window.
+A claim needs a source with at least one observed fact. A failed read supports nothing. An observation is
+fresh only within its window.
 
 ```quint
-pure def hasEvidence(source: str, facts: int, failed: bool): bool =
-  source != "" and facts > 0 and not(failed)
+pure def hasEvidence(source: str, facts: int, failed: bool): bool = source != "" and facts > 0 and not(failed)
 
 pure val dayMs: int = 86400000
 
@@ -300,36 +261,30 @@ pure val maxSelection: int = 25
 pure def freshObservation(seen: int, now: int, window: int): bool =
   window > 0 and seen <= now and now - seen < window
 
-pure def lawFailedPageHasNoEvidence(source: str, facts: int): bool =
-  not(hasEvidence(source, facts, true))
+pure def lawFailedPageHasNoEvidence(source: str, facts: int): bool = not(hasEvidence(source, facts, true))
 ```
 
 ### Review current procurement records for a sales opportunity
 
-A private owner filter reviews one official OCDS 1.1 record package of 1 to
-100 records, in file order, for one active product or GPU sales brief, bound
-to its revision, mode, exact package bytes, ordered terms and owner
-thresholds. Raw release packages, ambiguous JSON and invalid metadata are
-refused; links are never followed and no copy is stored.
+A private owner filter reviews one official OCDS 1.1 record package of 1 to 100 records, in file order, for
+one active product or GPU sales brief, bound to its revision, mode, exact package bytes, ordered terms and
+owner thresholds. Raw release packages, ambiguous JSON and invalid metadata are refused; links are never
+followed and no copy is stored.
 
-Each case-sensitive contracting process ID has one record, and every copy of
-a duplicate is held, including malformed or oversized histories. A compiled
-snapshot needs a tender notice, unique release IDs, a latest release time
-matching its ordered linked or embedded history and a dated package, and
-embedded releases must substantiate its tender ID, status, method, period
-and searched text field by field. Missing, contradictory, future or stale
-evidence is withheld, and a cancellation, award or contract never becomes a
-candidate through an active compiled status.
+Each case-sensitive contracting process ID has one record, and every copy of a duplicate is held, including
+malformed or oversized histories. A compiled snapshot needs a tender notice, unique release IDs, a latest
+release time matching its ordered linked or embedded history and a dated package, and embedded releases must
+substantiate its tender ID, status, method, period and searched text field by field. Missing, contradictory,
+future or stale evidence is withheld, and a cancellation, award or contract never becomes a candidate through
+an active compiled status.
 
-The latest release must be younger than the owner's maximum age, and the
-package publication time is checked separately against its own limit; a new
-package never refreshes an older release. Timestamps compare by instant on
-the ledger clock. A candidate needs active status, open procurement, a known
-submission window with explicit offsets and at least the requested hours
-remaining, and a complete case-insensitive phrase in one compiled title,
-description or item description. The review shows only counts, digests,
-normalized times, one-based positions and decisions; a match asks a person
-to check the current notice and permits no bid or approval.
+The latest release must be younger than the owner's maximum age, and the package publication time is checked
+separately against its own limit; a new package never refreshes an older release. Timestamps compare by
+instant on the ledger clock. A candidate needs active status, open procurement, a known submission window with
+explicit offsets and at least the requested hours remaining, and a complete case-insensitive phrase in one
+compiled title, description or item description. The review shows only counts, digests, normalized times,
+one-based positions and decisions; a match asks a person to check the current notice and permits no bid or
+approval.
 
 ```quint
 pure def tenderScope(active: bool, motion: str, sameProduct: bool, sameMode: bool, count: int): bool =
@@ -399,17 +354,15 @@ pure def lawTenderReviewNeedsEvidence(duplicate: bool, evidence: str, stage: str
 
 ### Recheck every public read
 
-Offline documents need no request. A public read needs an explicit request,
-an active product and the state it started with, and nothing is read while
-the product is paused. A pause or freeze during a read ends it for good, and
-a batch writes only if its sources are unchanged.
+Offline documents need no request. A public read needs an explicit request, an active product and the state it
+started with, and nothing is read while the product is paused. A pause or freeze during a read ends it for
+good, and a batch writes only if its sources are unchanged.
 
 ```quint
 pure def mayInspect(publicRead: bool, requested: bool, paused: bool): bool =
   not(paused) and (not(publicRead) or requested)
 
-pure def lawNoImplicitRead(paused: bool): bool =
-  not(mayInspect(true, false, paused))
+pure def lawNoImplicitRead(paused: bool): bool = not(mayInspect(true, false, paused))
 
 pure def researchPermitted(publicRead: bool, requested: bool, active: bool, stable: bool): bool =
   stable and mayInspect(publicRead, requested, not(active))
@@ -424,23 +377,20 @@ pure def lawResearchScope(active: bool, requested: bool, stable: bool): bool =
 pure def lawResearchStopCannotResume(publicRead: bool, requested: bool): bool =
   not(researchPermitted(publicRead, requested, true, false))
 
-pure def researchCommit(permitted: bool, unchanged: bool): bool =
-  permitted and unchanged
+pure def researchCommit(permitted: bool, unchanged: bool): bool = permitted and unchanged
 
-pure def lawResearchNoStaleWrite(permitted: bool): bool =
-  not(researchCommit(permitted, false))
+pure def lawResearchNoStaleWrite(permitted: bool): bool = not(researchCommit(permitted, false))
 ```
 
 ### Retire redirected sources and missing claims
 
-A page counts only when its recorded request and final URL match. A redirect
-retires the visited URL; a document never retires a page. A newly observed
-claim is added; a claim missing from an available or redirected read is
-removed, and from a failed read unverified. A removed fact counts again only
-after a later verification.
+A page counts only when its recorded request and final URL match. A redirect retires the visited URL; a
+document never retires a page. A newly observed claim is added; a claim missing from an available or
+redirected read is removed, and from a failed read unverified. A removed fact counts again only after a later
+verification.
 
-The review is blocked by an unverified source, an unsupported citation or a
-draft or approval relying on stale work.
+The review is blocked by an unverified source, an unsupported citation or a draft or approval relying on stale
+work.
 
 ```quint
 pure def researchProvenance(origin: str, requestMatches: bool, finalMatches: bool): bool =
@@ -452,8 +402,7 @@ pure def lawNoLegacyPage(requestMatches: bool, finalMatches: bool): bool =
 pure def researchSuperseded(page: bool, visited: str, destination: str): bool =
   page and visited != "" and destination != "" and visited != destination
 
-pure def lawResearchKeepsDestination(page: bool, url: str): bool =
-  not(researchSuperseded(page, url, url))
+pure def lawResearchKeepsDestination(page: bool, url: str): bool = not(researchSuperseded(page, url, url))
 
 pure def lawResearchRetiresRedirect(visited: str, destination: str): bool =
   (visited != "" and destination != "" and visited != destination) implies
@@ -473,8 +422,7 @@ pure def lawResearchFailureDoesNotProveRemoval(prior: bool): bool =
 pure def lawResearchRedirectRemovesSupport(available: bool): bool =
   researchClaimChange(true, false, available, true) == "removed"
 
-pure def researchRenewed(removedAt: int, attestedAt: int): bool =
-  removedAt > 0 and removedAt < attestedAt
+pure def researchRenewed(removedAt: int, attestedAt: int): bool = removedAt > 0 and removedAt < attestedAt
 
 pure def lawWithdrawalNeedsNewVerification(removedAt: int, attestedAt: int): bool =
   attestedAt <= removedAt implies not(researchRenewed(removedAt, attestedAt))
@@ -495,8 +443,8 @@ pure def lawResearchReviewFlagsHolds(verified: bool, unsupported: bool, affected
 
 ### Compare observed answers and search results under the same conditions
 
-A trend compares two available observations of the same query, in time
-order. An unavailable result makes no trend.
+A trend compares two available observations of the same query, in time order. An unavailable result makes no
+trend.
 
 ```quint
 pure def visibilityComparable(sameQuery: bool, previousAvailable: bool, currentAvailable: bool, previousAt: int, currentAt: int): bool =
@@ -508,22 +456,19 @@ pure def lawNoTrendAcrossMissingEvidence(sameQuery: bool, previousAvailable: boo
 
 ### Review owned Search Console page exports
 
-Import only the owner's Pages table for an active product: 1 to 1,000 rows
-from a final period. A zero counts only if the owner verified it. A fresh
-export may correct the latest period when it changes it; a replay changes
-nothing.
+Import only the owner's Pages table for an active product: 1 to 1,000 rows from a final period. A zero counts
+only if the owner verified it. A fresh export may correct the latest period when it changes it; a replay
+changes nothing.
 
-Compare a page only within the same report and scope, across two final,
-non-overlapping periods of equal length. Review lost clicks first, then
-impressions, then click-through. A page missing from either period is
+Compare a page only within the same report and scope, across two final, non-overlapping periods of equal
+length. Review lost clicks first, then impressions, then click-through. A page missing from either period is
 unavailable.
 
 ```quint
 pure def consoleReview(active: bool, owner: bool, pages: bool, rows: int, closed: bool): bool =
   active and owner and pages and rows > 0 and rows <= 1000 and closed
 
-pure def lawNoPropertyChart(owner: bool, rows: int): bool =
-  not(consoleReview(true, owner, false, rows, true))
+pure def lawNoPropertyChart(owner: bool, rows: int): bool = not(consoleReview(true, owner, false, rows, true))
 
 pure def consoleValue(reportedValue: int, verifiedZero: bool): bool =
   reportedValue > 0 or (reportedValue == 0 and verifiedZero)
@@ -557,18 +502,15 @@ pure def lawNoTaskOnMissingPage(lostClicks: bool, lostViews: bool, lostRate: boo
 
 ### Shortlist companies from current first-party observations
 
-Evidence must be usable and fresh: a public page, or a supplied document in
-a simulation. A company is shortlisted when it is named, in a selected
-market and matches every required phrase; an exclusion, conflict or stale
-evidence holds it first.
+Evidence must be usable and fresh: a public page, or a supplied document in a simulation. A company is
+shortlisted when it is named, in a selected market and matches every required phrase; an exclusion, conflict
+or stale evidence holds it first.
 
-A reviewed CSV contact counts only under the matching company name and
-recorded employer domain, with the bare host and its www alias as one
-employer selected at most once per map. A missing domain gives no
-attribution, and directory pages, profiles and later permission routes
-cannot establish or change the employer. Role, segment and company counts
-use the same membership, and the contact check's employer-domain exclusions
-apply before profiles are shown or an enrichment search is proposed.
+A reviewed CSV contact counts only under the matching company name and recorded employer domain, with the bare
+host and its www alias as one employer selected at most once per map. A missing domain gives no attribution,
+and directory pages, profiles and later permission routes cannot establish or change the employer. Role,
+segment and company counts use the same membership, and the contact check's employer-domain exclusions apply
+before profiles are shown or an enrichment search is proposed.
 
 ```quint
 pure def marketEvidence(simulated: bool, page: bool, document: bool, usable: bool, freshEnough: bool): bool =
@@ -597,21 +539,17 @@ pure def lawMarketRespectsCsvEmployer(employer: str, selected: str, otherEvidenc
 
 ### Resume a reviewed market shortlist without making requests
 
-A saved owner-supplied directory selection is bound to the product, brief,
-mode and segment and keeps its source digest and one to ten exact company
-pages, never the directory HTML. Replaying it resumes the run; changing it
-needs another ID. A paused product, changed brief or suppressed directory
-blocks the run, and suppressed companies are withheld.
+A saved owner-supplied directory selection is bound to the product, brief, mode and segment and keeps its
+source digest and one to ten exact company pages, never the directory HTML. Replaying it resumes the run;
+changing it needs another ID. A paused product, changed brief or suppressed directory blocks the run, and
+suppressed companies are withheld.
 
-Each review uses the market map, and the selected direct page must itself
-supply the name, a market and all required phrases. Missing or expired pages
-become an unapproved cycle plan, real public reads need separate approval
-even in a simulation, and an interrupted cycle keeps its receipt while its
-outstanding pages get a fresh plan once its lease ends. A named review of
-the exact current preview saves eligible companies and their proposed Apollo
-searches, and a replay writes nothing. A suggestion is withdrawn when the
-company no longer qualifies or its evidence changes, and a replacement needs
-fresh review.
+Each review uses the market map, and the selected direct page must itself supply the name, a market and all
+required phrases. Missing or expired pages become an unapproved cycle plan, real public reads need separate
+approval even in a simulation, and an interrupted cycle keeps its receipt while its outstanding pages get a
+fresh plan once its lease ends. A named review of the exact current preview saves eligible companies and their
+proposed Apollo searches, and a replay writes nothing. A suggestion is withdrawn when the company no longer
+qualifies or its evidence changes, and a replacement needs fresh review.
 
 ```quint
 pure def marketRunState(held: bool, finding: str, hasCapture: bool, observedFresh: bool, directFit: bool): str =
@@ -642,18 +580,15 @@ pure def lawMarketRunWithdrawsChangedEvidence(marketStatus: str, reviewed: bool)
 
 ### Check employer evidence for a saved shortlist before enrichment
 
-Only a saved market run in its original product, mode and current brief is
-reviewed. Each saved company is rechecked against the current market
-decision, capture and review seal; restricted entries, suppressed roots and
-employer pages are withheld, a withdrawn company's identity and blocked
-facts are never shown, and each hold names its missing step.
+Only a saved market run in its original product, mode and current brief is reviewed. Each saved company is
+rechecked against the current market decision, capture and review seal; restricted entries, suppressed roots
+and employer pages are withheld, a withdrawn company's identity and blocked facts are never shown, and each
+hold names its missing step.
 
-A dated source is returned only for a still eligible company: the exact
-employer name or About heading from a supported identity page among the host
-observations the saved review covered, passing the Apollo import's public
-page, direct capture and simulation checks and observed within the last 30
-UTC dates. A newly observed page needs a fresh shortlist review. The
-inspection establishes no affiliation or fit.
+A dated source is returned only for a still eligible company: the exact employer name or About heading from a
+supported identity page among the host observations the saved review covered, passing the Apollo import's
+public page, direct capture and simulation checks and observed within the last 30 UTC dates. A newly observed
+page needs a fresh shortlist review. The inspection establishes no affiliation or fit.
 
 ```quint
 pure def employerEvidenceStatus(marketStatus: str, stable: bool, restricted: bool,
@@ -687,35 +622,26 @@ pure def lawEmployerEvidenceNeedsCurrentFact(currentFact: bool): bool =
 
 ### Test a problem hypothesis with independent teams
 
-Evidence of a recurring problem stays separate from market positioning.
-Before any answer, a dated protocol registers a collection window of 1 to 90
-days and 1 to 4 groups, each with a distinct definition digest, a threshold
-from 1 to its panel size and 1 to 25 independent, nonpersonal team codes,
-bound to an explicit audience when the brief defines audiences. No code
-appears twice in a protocol, the owner attests to independence and research
-permission, and a later protocol with returning teams is a follow-up, never
-an independent sample. Notes, personal identifiers, recordings and team
-names stay outside the engine.
+Evidence of a recurring problem stays separate from market positioning. Before any answer, a dated protocol
+registers a collection window of 1 to 90 days and 1 to 4 groups, each with a distinct definition digest, a
+threshold from 1 to its panel size and 1 to 25 independent, nonpersonal team codes, bound to an explicit
+audience when the brief defines audiences. No code appears twice in a protocol, the owner attests to
+independence and research permission, and a later protocol with returning teams is a follow-up, never an
+independent sample. Notes, personal identifiers, recordings and team names stay outside the engine.
 
-After registration an operator may record one structured answer per planned
-team, inside the window, from an authorized, deidentified first-party
-interview whose proof was never used for another interview, candidacy or
-study digest. Withdrawing a slot is final, stays available during a pause or
-after a revision, and never replaces a respondent. Each write needs a
-same-UTC-day review of the exact preview bound to the workspace, mode,
-product version, plan, prior observations and change; a product control
-change or workspace freeze needs a new preview, and the reviewer label
-grants no authority.
+After registration an operator may record one structured answer per planned team, inside the window, from an
+authorized, deidentified first-party interview whose proof was never used for another interview, candidacy or
+study digest. Withdrawing a slot is final, stays available during a pause or after a revision, and never
+replaces a respondent. Each write needs a same-UTC-day review of the exact preview bound to the workspace,
+mode, product version, plan, prior observations and change; a product control change or workspace freeze needs
+a new preview, and the reviewer label grants no authority.
 
-Only a recurring problem with an actual workaround counts toward the
-threshold; isolated examples, recurrence without a workaround, no example,
-unclear answers and unanswered slots show separately. A prototype test is
-recommended only once the whole group has responded, an ambiguous result
-that could change the decision stays unresolved, and a withdrawn group or an
-inactive or revised study holds. Expired windows take no new answers, and a
-completed group's counts survive expiry only while its brief is current and
-active. Nothing infers purchase intent, representativeness or outreach
-permission.
+Only a recurring problem with an actual workaround counts toward the threshold; isolated examples, recurrence
+without a workaround, no example, unclear answers and unanswered slots show separately. A prototype test is
+recommended only once the whole group has responded, an ambiguous result that could change the decision stays
+unresolved, and a withdrawn group or an inactive or revised study holds. Expired windows take no new answers,
+and a completed group's counts survive expiry only while its brief is current and active. Nothing infers
+purchase intent, representativeness or outreach permission.
 
 ```quint
 pure def problemGroup(panelSize: int, required: int, distinctTeams: bool, inScope: bool): bool =
@@ -757,22 +683,18 @@ pure def lawProblemProtectsAmbiguity(panelSize: int, required: int, supported: i
 
 ### Explain missing evidence in a market run
 
-Given the original product and exact private market resume packet, diagnose
-1 to 10 selected companies in their original order against the current
-brief, workspace, restrictions and host history. Entries are identified by
-position, never by names, domains, facts, profiles, captures, provider
-queries, raw errors or review credentials.
+Given the original product and exact private market resume packet, diagnose 1 to 10 selected companies in
+their original order against the current brief, workspace, restrictions and host history. Entries are
+identified by position, never by names, domains, facts, profiles, captures, provider queries, raw errors or
+review credentials.
 
-A withheld or excluded company, including a restricted employer site, gets
-only a stop instruction, and conflicts are resolved before evidence is
-pursued. Incomplete fit names the unsupported checks on the selected page by
-one-based term position. An offline browser failure, a redirect, a missing
-or retryable read, a reserved rehearsal page and other stale observations on
-the host are distinguished, a non-retryable failure needs inspection, and
-the selected page is diagnosed first. Restrictions use the employer-evidence
-check, and a page-specific stop stays specific to that page. For a company
-that fits, the missing identity step comes before a shortlist review, and
-the private employer check is offered only while the reviewed entry matches
+A withheld or excluded company, including a restricted employer site, gets only a stop instruction, and
+conflicts are resolved before evidence is pursued. Incomplete fit names the unsupported checks on the selected
+page by one-based term position. An offline browser failure, a redirect, a missing or retryable read, a
+reserved rehearsal page and other stale observations on the host are distinguished, a non-retryable failure
+needs inspection, and the selected page is diagnosed first. Restrictions use the employer-evidence check, and
+a page-specific stop stays specific to that page. For a company that fits, the missing identity step comes
+before a shortlist review, and the private employer check is offered only while the reviewed entry matches
 current evidence.
 
 ```quint
@@ -817,21 +739,17 @@ pure def lawMarketGapDistinguishesBrowserFailure(redirected: bool, proposed: boo
 
 ### Start a market run with reviewed browser results
 
-A product or GPU sale uses one brief market, one audience and the operator's
-exact business terms and titles; a job or recruiting goal uses job titles
-and optional skills. A browser agent gets only the approved search terms and
-result format, never the whole brief, and a query, company name, snippet or
-board link proves no claim.
+A product or GPU sale uses one brief market, one audience and the operator's exact business terms and titles;
+a job or recruiting goal uses job titles and optional skills. A browser agent gets only the approved search
+terms and result format, never the whole brief, and a query, company name, snippet or board link proves no
+claim.
 
-A result is a public business name with its direct company page, or a
-published employer name with a supported public board or posting link;
-names, slugs, domains and personal profiles are never guessed. Unsafe,
-suppressed, ambiguous, repeated or excluded selections are rejected. A
-review covers up to ten company sites or five distinct Greenhouse, Lever or
-Ashby boards, with EU Lever boards kept separate, and needs the same
-product, audience, brief, mode, operator, UTC day and exact results. It
-creates a company selection in the existing market run or proposes a job
-watch; only a separate authorized read inspects a real page or board.
+A result is a public business name with its direct company page, or a published employer name with a supported
+public board or posting link; names, slugs, domains and personal profiles are never guessed. Unsafe,
+suppressed, ambiguous, repeated or excluded selections are rejected. A review covers up to ten company sites
+or five distinct Greenhouse, Lever or Ashby boards, with EU Lever boards kept separate, and needs the same
+product, audience, brief, mode, operator, UTC day and exact results. It creates a company selection in the
+existing market run or proposes a job watch; only a separate authorized read inspects a real page or board.
 
 ```quint
 pure def browserSourceKind(motion: str, titles: int, terms: int): str =
@@ -862,12 +780,10 @@ pure def lawBrowserPreviewDoesNotRead(kind: str, count: int, sameScope: bool): b
 
 ### Classify company signals before proposing research
 
-Classify each company signal, first match wins: excluded, missing, held,
-stale, conflicting, withdrawn, negative, quiet, uncertain, recurring or new.
-A signal is new when a comparable earlier capture lacked it, and recurring
-when it appeared before; repeats on one date establish no trend. Only new
-and recurring signals may propose further research. Apply the shortlist's
-employer-domain checks before a handoff.
+Classify each company signal, first match wins: excluded, missing, held, stale, conflicting, withdrawn,
+negative, quiet, uncertain, recurring or new. A signal is new when a comparable earlier capture lacked it, and
+recurring when it appeared before; repeats on one date establish no trend. Only new and recurring signals may
+propose further research. Apply the shortlist's employer-domain checks before a handoff.
 
 ```quint
 pure def signalFinding(sources: int, held: bool, stale: bool, excluded: bool, positive: bool, contrary: bool, withdrawn: bool, comparable: bool, repeated: bool): str =
@@ -883,8 +799,7 @@ pure def signalFinding(sources: int, held: bool, stale: bool, excluded: bool, po
   else if (repeated) "recurring"
   else "new"
 
-pure def signalResearch(finding: str): bool =
-  finding == "new" or finding == "recurring"
+pure def signalResearch(finding: str): bool = finding == "new" or finding == "recurring"
 
 pure def lawSignalNeedsFreshSupport(sources: int, held: bool, stale: bool, excluded: bool, positive: bool, contrary: bool, withdrawn: bool, comparable: bool, repeated: bool): bool =
   signalResearch(signalFinding(sources, held, stale, excluded, positive, contrary, withdrawn, comparable, repeated)) implies
@@ -897,21 +812,17 @@ pure def lawNewSignalNeedsBaseline(comparable: bool, repeated: bool): bool =
 
 ### Bind a watched pitch to the current writer and topic
 
-A story counts only from the publisher's own host, dated no later than its
-observation, and a beat needs a signed byline and a matching topic. When
-press research has seen the article, select a signed byline and matching
-topic on its current revision. Bind the publisher, feed, product, workspace
-mode, observation, writer, headline, canonical URL and topic to the review.
-The named contact and outlet must match the selected writer and publication.
-The cited headline still needs separate page evidence or an operator
-attestation.
+A story counts only from the publisher's own host, dated no later than its observation, and a beat needs a
+signed byline and a matching topic. When press research has seen the article, select a signed byline and
+matching topic on its current revision. Bind the publisher, feed, product, workspace mode, observation,
+writer, headline, canonical URL and topic to the review. The named contact and outlet must match the selected
+writer and publication. The cited headline still needs separate page evidence or an operator attestation.
 
-Use a public feed in live mode. A public reading takes precedence over a
-supplied document. Hold conflicting, unsigned or unmapped revisions, an
-article absent from a newer reading of its feed, and observations aged 30
-days or more. Recheck when drafting, approving and reserving. Dropping the
-selection cannot clear a hold. Preserve the independent editorial checks
-for a source outside the watch, including consent, suppression and embargo.
+Use a public feed in live mode. A public reading takes precedence over a supplied document. Hold conflicting,
+unsigned or unmapped revisions, an article absent from a newer reading of its feed, and observations aged 30
+days or more. Recheck when drafting, approving and reserving. Dropping the selection cannot clear a hold.
+Preserve the independent editorial checks for a source outside the watch, including consent, suppression and
+embargo.
 
 ```quint
 pure def pressSource(publisherHost: str, articleHost: str, dated: int, observed: int): bool =
@@ -920,8 +831,7 @@ pure def pressSource(publisherHost: str, articleHost: str, dated: int, observed:
 pure def lawNoForeignPressSource(publisherHost: str, articleHost: str, dated: int, observed: int): bool =
   (publisherHost != articleHost) implies not(pressSource(publisherHost, articleHost, dated, observed))
 
-pure def pressBeat(bylines: int, matches: int): bool =
-  bylines > 0 and matches > 0
+pure def pressBeat(bylines: int, matches: int): bool = bylines > 0 and matches > 0
 
 pure def lawNoInferredByline(matches: int): bool = not(pressBeat(0, matches))
 
@@ -948,10 +858,9 @@ pure def lawPressManualChecksRemain(seen: int, nowAt: int): bool =
 
 ### Audit the product page and compare supplied revisions
 
-A page's search preview is noindex, nosnippet, limited or unverified, first
-match wins. An answer is missing, restricted, backed by an adjacent
-reference or left for review. Between two revisions a finding is
-introduced, resolved, persistent or absent.
+A page's search preview is noindex, nosnippet, limited or unverified, first match wins. An answer is missing,
+restricted, backed by an adjacent reference or left for review. Between two revisions a finding is introduced,
+resolved, persistent or absent.
 
 ```quint
 pure def discoveryPreview(excluded: bool, withheld: bool, limited: bool): str =
@@ -985,31 +894,26 @@ pure def lawDiscoveryReference(adjacent: bool, restricted: bool, linked: bool): 
 
 ### Read the supplied robots policy for selected product pages
 
-An operator supplies a complete, direct HTTP 200 text/plain observation of
-the current product origin's /robots.txt, younger than 24 hours, confirms
-ownership and selects one to eight distinct canonical public pages on that
-origin. Future observations, unsafe URLs and a research pause are refused,
-and stale or unsupported input needs review. The audit returns positions,
-page fingerprints and line numbers, never paths or directives.
+An operator supplies a complete, direct HTTP 200 text/plain observation of the current product origin's
+/robots.txt, younger than 24 hours, confirms ownership and selects one to eight distinct canonical public
+pages on that origin. Future observations, unsafe URLs and a research pause are refused, and stale or
+unsupported input needs review. The audit returns positions, page fingerprints and line numbers, never paths
+or directives.
 
-It reads a bounded ASCII subset of RFC 9309: exact agent groups combine
-case-insensitively, wildcard groups apply only without an exact group, paths
-match case-sensitively from the start with `*` and a final `$`, the longer
-pattern in bytes wins and Allow wins a tie. Conflicting readings of a
-trailing wildcard hold, and no matching rule differs from an explicit Allow.
-Search crawlers stay separate from model training, user-triggered retrieval
-stays unverified, and no snapshot or match establishes publication,
-crawling, indexing, ranking, training or citation.
+It reads a bounded ASCII subset of RFC 9309: exact agent groups combine case-insensitively, wildcard groups
+apply only without an exact group, paths match case-sensitively from the start with `*` and a final `$`, the
+longer pattern in bytes wins and Allow wins a tie. Conflicting readings of a trailing wildcard hold, and no
+matching rule differs from an explicit Allow. Search crawlers stay separate from model training,
+user-triggered retrieval stays unverified, and no snapshot or match establishes publication, crawling,
+indexing, ranking, training or citation.
 
 ```quint
-pure def robotsFresh(seen: int, nowAt: int): bool =
-  freshObservation(seen, nowAt, dayMs)
+pure def robotsFresh(seen: int, nowAt: int): bool = freshObservation(seen, nowAt, dayMs)
 
 pure def lawRobotsNoStaleRead(seen: int, nowAt: int): bool =
   robotsFresh(seen, nowAt) implies (seen <= nowAt and nowAt - seen < dayMs)
 
-pure def robotsGroup(exact: bool, wildcard: bool, named: bool): bool =
-  exact or (wildcard and not(named))
+pure def robotsGroup(exact: bool, wildcard: bool, named: bool): bool = exact or (wildcard and not(named))
 
 pure def robotsPrefer(octets: int, permit: bool, prior: int, priorPermit: bool): bool =
   octets > 0 and (octets > prior or (octets == prior and permit and not(priorPermit)))
@@ -1021,8 +925,7 @@ pure def robotsReading(fresh: bool, supported: bool, userFetch: bool, matched: b
   else if (permit) "allow"
   else "disallow"
 
-pure def lawRobotsSpecificGroup(wildcard: bool): bool =
-  not(robotsGroup(false, wildcard, true))
+pure def lawRobotsSpecificGroup(wildcard: bool): bool = not(robotsGroup(false, wildcard, true))
 
 pure def lawRobotsLongerWins(octets: int, prior: int, permit: bool, priorPermit: bool): bool =
   (octets > prior and prior >= 0) implies robotsPrefer(octets, permit, prior, priorPermit)
@@ -1039,14 +942,11 @@ pure def lawRobotsUserRequest(fresh: bool, supported: bool, matched: bool, permi
 
 ### Scout organizations from one selected public directory
 
-Scout one source while the product is not paused: either a supplied
-document or one requested public read, on an unchanged brief and without
-restricted content. An exclusion, suppression, sensitive link or conflict
-holds a listing. A listing scores ten per matching description term and one
-per matching market. It scores zero if held, below the minimum terms,
-missing a required market, or with more than eight of either.
-Keep at most sixty companies. A person selects exact retained ones: up to
-ten for research or twenty for a market map.
+Scout one source while the product is not paused: either a supplied document or one requested public read, on
+an unchanged brief and without restricted content. An exclusion, suppression, sensitive link or conflict holds
+a listing. A listing scores ten per matching description term and one per matching market. It scores zero if
+held, below the minimum terms, missing a required market, or with more than eight of either. Keep at most
+sixty companies. A person selects exact retained ones: up to ten for research or twenty for a market map.
 
 ```quint
 pure def scoutSource(document: bool, requested: bool, paused: bool, stable: bool, restricted: bool): bool =
@@ -1091,36 +991,28 @@ pure def lawScoutBatchBound(selected: int, retained: int, exact: bool, research:
 
 ### Review upcoming events from one public calendar
 
-Inspect supplied static HTML with an explicit observation time, always
-marked a simulation snapshot, or one authorized anonymous public directory
-read anchored to its real capture time, under the directory's limits, access
-checks, product exclusions and an unchanged brief. Links, page scripts,
-attendee and organizer details, personal profiles and meeting links are
-never followed, run or returned, and nothing registers or creates tasks.
+Inspect supplied static HTML with an explicit observation time, always marked a simulation snapshot, or one
+authorized anonymous public directory read anchored to its real capture time, under the directory's limits,
+access checks, product exclusions and an unchanged brief. Links, page scripts, attendee and organizer details,
+personal profiles and meeting links are never followed, run or returned, and nothing registers or creates
+tasks.
 
-A brief goal and one to eight distinct business phrases are required; a
-phrase matches whole within one event's name or description, an optional
-exact brief market must match a published locality, region or country, and
-organizing companies are checked against exclusions. Only starts in the
-requested 1 to 180 day half-open window count: zoned timestamps compare as
-instants and all-day dates as calendar dates against the observation's UTC
-date. The bounded list, ordered by start, carries the public event link,
-recorded start and end, location type and coarse geography, published price
-range and currency when known, matched terms and an untrusted source
-citation, plus the calendar URL, digest, input origin and structured-data
-position.
+A brief goal and one to eight distinct business phrases are required; a phrase matches whole within one
+event's name or description, an optional exact brief market must match a published locality, region or
+country, and organizing companies are checked against exclusions. Only starts in the requested 1 to 180 day
+half-open window count: zoned timestamps compare as instants and all-day dates as calendar dates against the
+observation's UTC date. The bounded list, ordered by start, carries the public event link, recorded start and
+end, location type and coarse geography, published price range and currency when known, matched terms and an
+untrusted source citation, plus the calendar URL, digest, input origin and structured-data position.
 
-An occurrence is identified by its public URL or JSON-LD @id and its start;
-separate starts stay separate and agreeing duplicates collapse.
-Cancellations, postponements and previousStartDate apply across changed URLs
-before filtering, even from a private replacement, and conflicting,
-restricted, superseded or unavailable occurrences are withheld while moved
-ones go to review. A link with a query or fragment can withhold an
-occurrence at the same public path but is never returned, and a private room
-is never listed. Missing or mixed prices stay unknown, a price ceiling needs
-an explicit free declaration or an upper bound in the selected currency, and
-fees, conversions and zero are never inferred. An event is a research lead
-and implies no availability, sponsorship, speaking or exhibitor space.
+An occurrence is identified by its public URL or JSON-LD @id and its start; separate starts stay separate and
+agreeing duplicates collapse. Cancellations, postponements and previousStartDate apply across changed URLs
+before filtering, even from a private replacement, and conflicting, restricted, superseded or unavailable
+occurrences are withheld while moved ones go to review. A link with a query or fragment can withhold an
+occurrence at the same public path but is never returned, and a private room is never listed. Missing or mixed
+prices stay unknown, a price ceiling needs an explicit free declaration or an upper bound in the selected
+currency, and fees, conversions and zero are never inferred. An event is a research lead and implies no
+availability, sponsorship, speaking or exhibitor space.
 
 ```quint
 pure def eventWindow(starts: int, seen: int, days: int): bool =
@@ -1150,9 +1042,9 @@ pure def lawNoChangedEventPromoted(matches: int, inMarket: bool, upcoming: bool,
 
 ### Select one first-party contact route
 
-A contact route must be named on the organization's own first-party page,
-and be neither restricted nor stopped. A person may select only an exact,
-eligible choice from the latest fresh inspection on an active brief.
+A contact route must be named on the organization's own first-party page, and be neither restricted nor
+stopped. A person may select only an exact, eligible choice from the latest fresh inspection on an active
+brief.
 
 ```quint
 pure def organizationRoute(named: bool, firstParty: bool, restricted: bool, stopped: bool): bool =
@@ -1180,12 +1072,11 @@ pure def lawOrganizationRefusesStop(named: bool, firstParty: bool, exact: bool, 
 
 ### Claim a reviewed action once and reconcile uncertainty
 
-An exact draft is approved, then reserved once when policy allows. A
-reserved action whose receipt is lost becomes uncertain. Evidence confirms
-a reserved or uncertain action. A draft or approved action can be
-cancelled; a reserved or uncertain one only with verified non-delivery.
-Each action is attempted at most once. Only an approved, reserved action can
-contact anyone; reminders, previews, reviews and exports grant nothing else.
+An exact draft is approved, then reserved once when policy allows. A reserved action whose receipt is lost
+becomes uncertain. Evidence confirms a reserved or uncertain action. A draft or approved action can be
+cancelled; a reserved or uncertain one only with verified non-delivery. Each action is attempted at most once.
+Only an approved, reserved action can contact anyone; reminders, previews, reviews and exports grant nothing
+else.
 
 ```quint
 type Phase = Draft | Approved | Reserved | Uncertain | Confirmed | Cancelled
@@ -1203,8 +1094,7 @@ pure def reserve(d: Dispatch, allowed: bool): Dispatch = { phase: Reserved, atte
 pure def canLoseReceipt(d: Dispatch): bool = d.phase == Reserved
 pure def loseReceipt(d: Dispatch): Dispatch = { ...d, phase: Uncertain }
 
-pure def canConfirm(d: Dispatch, evidence: bool): bool =
-  evidence and inFlight(d.phase)
+pure def canConfirm(d: Dispatch, evidence: bool): bool = evidence and inFlight(d.phase)
 pure def confirm(d: Dispatch, evidence: bool): Dispatch = { ...d, phase: Confirmed }
 
 pure def canCancel(d: Dispatch, verified: bool): bool =
@@ -1226,8 +1116,9 @@ pure val eval_witness_sometimesRecovered = (("approve", true), ("reserve", true)
 
 ### A reservation stays exclusive while the provider is running
 
-Only the holder may settle an active attempt. Anyone else needs a review
-after its window expires.
+Only the holder may settle an active attempt. Anyone else needs a review after its window expires. Each social
+write needs the current reservation, the current revision, the owning account, good health and an operational
+product (no lockdown or pause).
 
 ```quint
 pure def mayReconcile(activeUntil: int, now: int, owns: bool, reviewed: bool): bool =
@@ -1235,17 +1126,21 @@ pure def mayReconcile(activeUntil: int, now: int, owns: bool, reviewed: bool): b
 
 pure def lawActiveAttemptCannotBeCancelled(activeUntil: int, now: int, reviewed: bool): bool =
   (activeUntil > now) implies not(mayReconcile(activeUntil, now, false, reviewed))
+
+pure def flightReady(claim: bool, currentRevision: bool, owned: bool, healthy: bool, running: bool): bool =
+  claim and currentRevision and owned and healthy and running
+
+pure def lawStoppedFlightNeverWrites(claim: bool, currentRevision: bool, owned: bool, healthy: bool): bool =
+  not(flightReady(claim, currentRevision, owned, healthy, false))
 ```
 
 ### Label each action's evidence
 
-First match wins: Withheld once erased, Cancelled, Check provider history
-while reserved or uncertain, Awaiting release until confirmed, Human
-attestation. Otherwise the source labels it: a Sent copy, a provider
-receipt, operator evidence or unrecorded; in simulation a simulated copy, an
-emulated receipt or a browser rehearsal. Only a social network service gives
-a receipt, trusted only when confirmed, unerased and not promoted by
-metrics. Craigslist and Hacker News are never service channels.
+First match wins: Withheld once erased, Cancelled, Check provider history while reserved or uncertain,
+Awaiting release until confirmed, Human attestation. Otherwise the source labels it: a Sent copy, a provider
+receipt, operator evidence or unrecorded; in simulation a simulated copy, an emulated receipt or a browser
+rehearsal. Only a social network service gives a receipt, trusted only when confirmed, unerased and not
+promoted by metrics. Craigslist and Hacker News are never service channels.
 
 ```quint
 pure def socialReceiptTrusted(phase: Phase, receipt: bool, erased: bool, promoted: bool): bool =
@@ -1301,28 +1196,23 @@ pure def lawRetainHumanMediaCredit(simulated: bool, signal: str): bool =
 
 ### Review a reserved packet in a private browser
 
-A private browser review opens only for the exact, supervised reservation
-of a healthy account, with its one attempt. A live manual reservation is
-distinct from an uncertain delivery. Copying and opening the publisher wait
-until the operator finds no earlier submission and checks identity and
-rights; the publisher opens once per view, and neither records a delivery.
+A private browser review opens only for the exact, supervised reservation of a healthy account, with its one
+attempt. A live manual reservation is distinct from an uncertain delivery. Copying and opening the publisher
+wait until the operator finds no earlier submission and checks identity and rights; the publisher opens once
+per view, and neither records a delivery.
 
-Each show, reopen, copy or handoff of a reserved reply rechecks the latest
-matched human message and competing claims; later human evidence makes an
-older answer unavailable. Clear the private view on the next protected
-interaction. A review failure never settles, retries or releases the
-reservation; verify provider history and reconcile the original action
-separately.
+Each show, reopen, copy or handoff of a reserved reply rechecks the latest matched human message and competing
+claims; later human evidence makes an older answer unavailable. Clear the private view on the next protected
+interaction. A review failure never settles, retries or releases the reservation; verify provider history and
+reconcile the original action separately.
 
 ```quint
-pure def reservedOnce(d: Dispatch): bool =
-  d.phase == Reserved and d.attempts == 1
+pure def reservedOnce(d: Dispatch): bool = d.phase == Reserved and d.attempts == 1
 
 pure def handoffAvailable(d: Dispatch, exact: bool, supervised: bool, healthy: bool): bool =
   reservedOnce(d) and exact and supervised and healthy
 
-pure def manualReservation(d: Dispatch, live: bool, manual: bool): bool =
-  live and manual and reservedOnce(d)
+pure def manualReservation(d: Dispatch, live: bool, manual: bool): bool = live and manual and reservedOnce(d)
 
 pure def handoffProceed(inspection: str, identityChecked: bool, rightsChecked: bool, opened: bool): bool =
   inspection == "absent" and identityChecked and rightsChecked and not(opened)
@@ -1339,20 +1229,17 @@ pure def lawHandoffNeedsBothChecks(identityChecked: bool, rightsChecked: bool): 
 
 ### Dispatch only within the product and contact limits
 
-A campaign uses only an active account of its own, unpaused product. A
-stopped, banned or known minor contact is never touched, and lockdown blocks
-all contact. A cold touch is sent only from 9:00 to 18:00 in the recipient's
-time, 14 days after the last one, with fewer than 2 in 30 days and fewer
-than 2 unanswered; follow-ups stop at 3 a day. Each touch also needs quota
-left today, an unsuspended channel and a report risk of at most 24, and a
-link-free platform refuses an unsolicited link.
+A campaign uses only an active account of its own, unpaused product. A stopped, banned or known minor contact
+is never touched, and lockdown blocks all contact. A cold touch is sent only from 9:00 to 18:00 in the
+recipient's time, at least 14 days after the last one, with fewer than 2 in 30 days and fewer than 2
+unanswered, and carries no unsolicited link; follow-ups stop at 3 a day. Each touch also needs quota left
+today, an unsuspended channel and a report risk of at most 24. On a link-free platform no touch carries an
+unsolicited link. Craigslist never gets automated outbound.
 
 ```quint
-pure def underCap(used: int, cap: int): bool =
-  used >= 0 and used < cap
+pure def underCap(used: int, cap: int): bool = used >= 0 and used < cap
 
-pure def roomFor(used: int, amount: int, cap: int): bool =
-  used + amount <= cap
+pure def roomFor(used: int, amount: int, cap: int): bool = used + amount <= cap
 
 pure def outreachSendable(contactSafe: bool, sentToday: int, dailyOutreachCap: int): bool =
   contactSafe and underCap(sentToday, dailyOutreachCap)
@@ -1446,20 +1333,24 @@ pure def touchAllowed(stopped: bool, banned: bool, minor: bool, paused: bool, co
 
 pure def lawNoStoppedTouch(cold: bool, localHour: int, daysSince: int, touches: int, unanswered: int, today: int, count: int, cap: int, risk: int): bool =
   not(touchAllowed(true, false, false, false, cold, localHour, daysSince, touches, unanswered, today, count, cap, risk, false, false))
+
+pure def craigslistOutboundAllowed(isCraigslistChannel: bool, isAutomatedOutbound: bool): bool =
+  not(isCraigslistChannel and isAutomatedOutbound)
+
+pure def lawCraigslistNeverSendsAutomatedOutbound(isAutomatedOutbound: bool): bool =
+  isAutomatedOutbound implies not(craigslistOutboundAllowed(true, isAutomatedOutbound))
 ```
 
 ### Permission covers one route and a stated purpose
 
-Live outreach needs a permission review for this person, and brief
-exclusions always apply. Permission covers its own route and purpose while
-active. SMS and WhatsApp also need consent, even after an introduction.
+Live outreach needs a permission review for this person, and brief exclusions always apply. Permission covers
+its own route and purpose while active. SMS and WhatsApp also need consent, even after an introduction.
 
 ```quint
 pure def eligiblePermission(simulated: bool, reviewed: bool, excluded: bool): bool =
   not(excluded) and (simulated or reviewed)
 
-pure def lawCheckLivePermission(excluded: bool): bool =
-  not(eligiblePermission(false, false, excluded))
+pure def lawCheckLivePermission(excluded: bool): bool = not(eligiblePermission(false, false, excluded))
 
 pure def permittedRoute(sameRoute: bool, samePurpose: bool, active: bool, mobile: bool, consent: bool): bool =
   sameRoute and samePurpose and active and (not(mobile) or consent)
@@ -1470,20 +1361,16 @@ pure def lawNoMobileThroughIntroduction(sameRoute: bool, samePurpose: bool, acti
 
 ### Recovery is read-only on the product's own healthy account
 
-Recovering replies, receipts, sent mail or a pending publication, even during
-a pause, only reads the provider and needs the product's own healthy account.
-A pending publication is recovered only once it holds no unexpired
-reservation; settling still follows "A reservation stays exclusive while the
-provider is running". Only a reply from the single verified recipient on the
-bound thread counts as a response, never a copy or Reply-To address; bulk
-mail is left unread.
+Recovering replies, receipts, sent mail or a pending publication, even during a pause, only reads the provider
+and needs the product's own healthy account. A pending publication is recovered only once it holds no
+unexpired reservation; settling still follows "A reservation stays exclusive while the provider is running".
+Only a reply from the single verified recipient on the bound thread counts as a response, never a copy or
+Reply-To address; bulk mail is left unread.
 
 ```quint
-pure def mayRecover(owner: bool, healthy: bool, readOnly: bool): bool =
-  owner and healthy and readOnly
+pure def mayRecover(owner: bool, healthy: bool, readOnly: bool): bool = owner and healthy and readOnly
 
-pure def lawNoWriteThroughRecovery(owner: bool, healthy: bool): bool =
-  not(mayRecover(owner, healthy, false))
+pure def lawNoWriteThroughRecovery(owner: bool, healthy: bool): bool = not(mayRecover(owner, healthy, false))
 
 pure def recoverSocial(pending: bool, reserved: bool, untilAt: int, at: int): bool =
   pending and (not(reserved) or mayReconcile(untilAt, at, false, true))
@@ -1494,18 +1381,14 @@ pure def lawActiveSocialClaimHolds(untilAt: int, at: int): bool =
 
 ### Release one expected email with verified consent
 
-A direct send needs approval of the exact packet, the operator's
-confirmation that it is expected, active opt-in, a permission review, an
-allowlisted recipient and the current revision. It is confirmed only by a
-unique Gmail Sent copy of the same packet, found through the provider's
-acknowledgement or the original Message-ID, and a saved draft only by sent
-evidence that differs from the draft and local message identifiers.
+A direct send needs approval of the exact packet, the operator's confirmation that it is expected, active
+opt-in, a permission review, an allowlisted recipient and the current revision. It is confirmed only by a
+unique Gmail Sent copy of the same packet, found through the provider's acknowledgement or the original
+Message-ID, and a saved draft only by sent evidence that differs from the draft and local message identifiers.
 
-The email is new, unscheduled plain text from the enrolled address, with a
-clear sender, postal address and STOP instructions, and never sent by
-schedule, agent or batch. The submission is never retried: a lost or
-ambiguous outcome stays charged and uncertain. A Sent copy does not prove
-delivery.
+The email is new, unscheduled plain text from the enrolled address, with a clear sender, postal address and
+STOP instructions, and never sent by schedule, agent or batch. The submission is never retried: a lost or
+ambiguous outcome stays charged and uncertain. A Sent copy does not prove delivery.
 
 ```quint
 pure def directMail(approved: bool, exact: bool, expected: bool, consent: bool,
@@ -1532,38 +1415,29 @@ pure def lawDraftIsNeverProof(draftId: str, draftMessage: str, localMessage: str
 
 ### Honor one-click unsubscribe on a reviewed email
 
-An operator registers a product, one email sender and one campaign in an
-existing workspace. The product supplies the HTTPS origin, and the
-registration records the operator's dated evidence that the first-party
-endpoint is ready and the outbound signer covers both list headers; provider
-confirmation still needs an independent check. The random signing material
-stays private to the registration, repeating it changes nothing, and new
-evidence keeps the opt-out path for mail already submitted.
+An operator registers a product, one email sender and one campaign in an existing workspace. The product
+supplies the HTTPS origin, and the registration records the operator's dated evidence that the first-party
+endpoint is ready and the outbound signer covers both list headers; provider confirmation still needs an
+independent check. The random signing material stays private to the registration, repeating it changes
+nothing, and new evidence keeps the opt-out path for mail already submitted.
 
-A registered campaign needs an active email opt-in for the exact campaign, a
-permission review, a sender that allows links and the current origin and
-sender. One recipient-specific opaque URL is bound to the product, account,
-campaign, recipient route, message and mode, placed in the reviewed text and
-sent in both headers, `List-Unsubscribe: <URL>` and `List-Unsubscribe-Post:
-List-Unsubscribe=One-Click`, which are verified on the sole Sent anchor and
-later inbox reads and never appear on a draft file, generic handoff, reply
-or unregistered send. The usual one-message release and recovery checks
-apply, a changed registration invalidates outstanding approvals, and the URL
-and signing material stay out of reports, with quoted links masked in
+A registered campaign needs an active email opt-in for the exact campaign, a permission review, a sender that
+allows links and the current origin and sender. One recipient-specific opaque URL is bound to the product,
+account, campaign, recipient route, message and mode, placed in the reviewed text and sent in both headers,
+`List-Unsubscribe: <URL>` and `List-Unsubscribe-Post: List-Unsubscribe=One-Click`, which are verified on the
+sole Sent anchor and later inbox reads and never appear on a draft file, generic handoff, reply or
+unregistered send. The usual one-message release and recovery checks apply, a changed registration invalidates
+outstanding approvals, and the URL and signing material stay out of reports, with quoted links masked in
 replies.
 
-The first-party collector accepts the exact path without query or fragment.
-GET shows a confirmation page before opt-out and the receipt after, without
-changing state; behind a trusted proxy the form may send its first-party
-origin as referrer, never the token. Only an exact one-click POST of a
-single field, URL-encoded or multipart, for a submitted message suppresses
-its recipient; cross-site submissions, extra fields and oversized bodies are
-rejected, with no redirect, measurement, tracking grant, cookie or login.
-Opt-outs keep working through a pause, lost analytics consent or a sender
-change, suppress aliases across products and purge cached matches in one
-transaction, and count once against the originating message. Replays succeed
-without writing, no reply or delivery is inferred, and erasure removes the
-token binding but keeps the block.
+The first-party collector accepts the exact path without query or fragment. GET shows a confirmation page
+before opt-out and the receipt after, without changing state; behind a trusted proxy the form may send its
+first-party origin as referrer, never the token. Only an exact one-click POST of a single field, URL-encoded
+or multipart, for a submitted message suppresses its recipient; cross-site submissions, extra fields and
+oversized bodies are rejected, with no redirect, measurement, tracking grant, cookie or login. Opt-outs keep
+working through a pause, lost analytics consent or a sender change, suppress aliases across products and purge
+cached matches in one transaction, and count once against the originating message. Replays succeed without
+writing, no reply or delivery is inferred, and erasure removes the token binding but keeps the block.
 
 ```quint
 pure def listMailAllowed(scoped: bool, reviewed: bool, linksAllowed: bool,
@@ -1598,9 +1472,8 @@ pure def lawSubmittedOptOutTakesEffect(recorded: bool): bool =
 
 ### Check the current placement before suggesting release
 
-A pending placement expires once its deadline passes and is held when it no
-longer matches the approved packet. Only a current placement may be
-suggested for release.
+A pending placement expires once its deadline passes and is held when it no longer matches the approved
+packet. Only a current placement may be suggested for release.
 
 ```quint
 pure def placementReadiness(timed: bool, deadline: int, nowAt: int, exact: bool): str =
@@ -1617,12 +1490,10 @@ pure def lawChangedPlacementHeld(timed: bool, deadline: int, nowAt: int): bool =
 
 ### An operator reviews each expected email before local Gmail sends it
 
-Only outbound email the recipient expects qualifies. pending → opening →
-review → sent; opening → uncertain, or back to pending after five minutes;
-uncertain → pending or discarded once its partial draft is discarded; pending
-or review → discarded. Only an operator-confirmed review is sent. A Gmail
-draft handoff follows it: its claim is opening, its saved draft review and
-its reconciliation sent or discarded.
+Only outbound email the recipient expects qualifies. pending → opening → review → sent; opening → uncertain,
+or back to pending after five minutes; uncertain → pending or discarded once its partial draft is discarded;
+pending or review → discarded. Only an operator-confirmed review is sent. A Gmail draft handoff follows it:
+its claim is opening, its saved draft review and its reconciliation sent or discarded.
 
 ```quint
 type GmailReviewState =
@@ -1669,9 +1540,8 @@ pure def lawUncertainDraftRequiresDiscardBeforeRetry(draftVerified: bool, recove
 
 ### Local Gmail stops on takeover, a missing account, an allowlist miss or a spent cap
 
-A draft or send needs a configured account, no takeover, a safe contact and a
-passing leak check. A send also needs sending enabled, quota left today and,
-under allowlist-only, a listed recipient.
+A draft or send needs a configured account, no takeover, a safe contact and a passing leak check. A send also
+needs sending enabled, quota left today and, under allowlist-only, a listed recipient.
 
 ```quint
 pure def localGmailDispatchable(isSendMode: bool, sendEnabled: bool, accountConfigured: bool,
@@ -1728,16 +1598,6 @@ pure val gmailSentTodayValues = Set(-1, 0, 4, 5, 50)
 pure val gmailDailyCapValues = Set(0, 5, 15, 50)
 ```
 
-### Craigslist gets no automated outbound
-
-```quint
-pure def craigslistOutboundAllowed(isCraigslistChannel: bool, isAutomatedOutbound: bool): bool =
-  not(isCraigslistChannel and isAutomatedOutbound)
-
-pure def lawCraigslistNeverSendsAutomatedOutbound(isAutomatedOutbound: bool): bool =
-  isAutomatedOutbound implies not(craigslistOutboundAllowed(true, isAutomatedOutbound))
-```
-
 ## Story: Attribute replies and honor opt-outs
 
 > As a recipient, I want a refusal to stop contact even if a second agent
@@ -1745,13 +1605,11 @@ pure def lawCraigslistNeverSendsAutomatedOutbound(isAutomatedOutbound: bool): bo
 
 ### Suppression follows the recipient across products and channels
 
-Positive, neutral, objecting, declining, stopping and reporting replies count
-as human responses; autoresponders and delivery notices do not. A stop,
-decline, abuse report, known minor or hard bounce suppresses the recipient
-on every linked route. Forgetting a contact erases its personal fields,
-comments, qualification details, allowlist addresses and mail bindings but
-keeps suppression hashes and quota history; a later poll or import cannot
-restore erased data.
+Positive, neutral, objecting, declining, stopping and reporting replies count as human responses;
+autoresponders and delivery notices do not. A stop, decline, abuse report, known minor or hard bounce
+suppresses the recipient on every linked route. Forgetting a contact erases its personal fields, comments,
+qualification details, allowlist addresses and mail bindings but keeps suppression hashes and quota history; a
+later poll or import cannot restore erased data.
 
 ```quint
 pure def suppress(kind: str): bool =
@@ -1763,17 +1621,14 @@ pure def humanReply(kind: str): bool =
 pure def lawStopAlwaysSuppresses(kind: str): bool = (kind == "stop") implies suppress(kind)
 ```
 
-On LinkedIn an explicitly declined invitation refuses further outreach:
-suppress the recipient and all linked routes, including pending handoffs.
-Courtesy words do not undo it; negation, quoted words and
-questions are not declines.
+On LinkedIn an explicitly declined invitation refuses further outreach: suppress the recipient and all linked
+routes, including pending handoffs. Courtesy words do not undo it; negation, quoted words and questions are
+not declines.
 
-Keep a minor disclosure as the primary safety reason across linked routes.
-A minor never earns human response credit. If the same matched message
-also contains an explicit STOP or spam report, retain only a separate
-flag for that signal. Count the recipient once in the campaign and the
-operator agenda. Age alone, held messages and disputed evidence give no
-campaign opt-out attribution. Keep suppression after a dispute or erasure.
+Keep a minor disclosure as the primary safety reason across linked routes. A minor never earns human response
+credit. If the same matched message also contains an explicit STOP or spam report, retain only a separate flag
+for that signal. Count the recipient once in the campaign and the operator agenda. Age alone, held messages
+and disputed evidence give no campaign opt-out attribution. Keep suppression after a dispute or erasure.
 
 ```quint
 pure def replyOptOut(kind: str, secondary: bool, matched: bool, held: bool): bool =
@@ -1789,19 +1644,15 @@ pure def lawNoAmbiguousOptOut(kind: str, secondary: bool, matched: bool, held: b
 
 ### Honor prior opt-outs before importing contacts
 
-Before a list comes into a workspace, an owner can map existing refusals to
-individual email addresses, international phone numbers or supported social
-handles; a foreign phone hash alone identifies no route. The import needs a
-private file, the export digest, the selected product and mode, owner
-confirmation and 1 to 500 rows, and one invalid or unaccounted row holds the
-whole batch.
+Before a list comes into a workspace, an owner can map existing refusals to individual email addresses,
+international phone numbers or supported social handles; a foreign phone hash alone identifies no route. The
+import needs a private file, the export digest, the selected product and mode, owner confirmation and 1 to 500
+rows, and one invalid or unaccounted row holds the whole batch.
 
-A named reviewer confirms the exact count-only preview on the same UTC day
-against the unchanged ledger. The block applies across all products, even
-paused or frozen, and to already linked aliases, but never links two
-identities for sharing an export. Earlier reasons, times and erasures are
-preserved, only a hashed receipt and counts are recorded, a replay adds
-nothing, and a suppression list never creates contacts, permissions, sends
+A named reviewer confirms the exact count-only preview on the same UTC day against the unchanged ledger. The
+block applies across all products, even paused or frozen, and to already linked aliases, but never links two
+identities for sharing an export. Earlier reasons, times and erasures are preserved, only a hashed receipt and
+counts are recorded, a replay adds nothing, and a suppression list never creates contacts, permissions, sends
 or campaign activity.
 
 ```quint
@@ -1825,8 +1676,7 @@ pure def lawPriorStopReview(valid: bool, submitted: bool, named: bool, exact: bo
   (priorStopDecision(valid, submitted, named, exact, receipt) == "commit") implies
     (valid and submitted and named and exact and not(receipt))
 
-pure def lawPriorStopReplay(exact: bool): bool =
-  priorStopDecision(true, true, true, exact, true) == "replay"
+pure def lawPriorStopReplay(exact: bool): bool = priorStopDecision(true, true, true, exact, true) == "replay"
 
 pure def lawPriorStopPreserved(linked: bool): bool =
   not(addPriorStop(linked, true)) and not(addPriorStop(false, linked))
@@ -1834,46 +1684,34 @@ pure def lawPriorStopPreserved(linked: bool): bool =
 
 ### Count an owner export only on the confirmed conversation
 
-A manually delivered message can receive one private, reviewed,
-single-author owner inbox export of up to 25 events, listing only the owning
-product's direct message packets and replies in the same confirmed
-conversation, each kept on its parent campaign and channel. It must match
-the exact reviewed sender, contact, campaign, account, fingerprint and
-receipt, the original single recipient, a sent time between reservation and
-confirmation, and a single thread. A local unsent file or a pending or
-uncertain reservation never establishes delivery, and response credit needs
-operator confirmation with a stable sent message ID, or a local browser
+A manually delivered message can receive one private, reviewed, single-author owner inbox export of up to 25
+events, listing only the owning product's direct message packets and replies in the same confirmed
+conversation, each kept on its parent campaign and channel. It must match the exact reviewed sender, contact,
+campaign, account, fingerprint and receipt, the original single recipient, a sent time between reservation and
+confirmation, and a single thread. A local unsent file or a pending or uncertain reservation never establishes
+delivery, and response credit needs operator confirmation with a stable sent message ID, or a local browser
 receipt in a simulation.
 
-Every credited event names the actual sent message or an earlier matched
-parent under the same binding, processed in UTC order; older observations
-and unverified delivery failures stay out of the counts, and an automatic
-notice never authorizes a human follow-up. An author match alone, unknown
-parent, missing receipt or disputed evidence can still trigger suppression,
-even while paused, but an ambiguous opt-out never counts.
+Every credited event names the actual sent message or an earlier matched parent under the same binding,
+processed in UTC order; older observations and unverified delivery failures stay out of the counts, and an
+automatic notice never authorizes a human follow-up. An author match alone, unknown parent, missing receipt or
+disputed evidence can still trigger suppression, even while paused, but an ambiguous opt-out never counts.
 
-A preview writes nothing. A commit binds the product, entire request,
-evidence digest, ledger head, UTC day and reviewer, replays once without a
-second effect and refuses a proof reused for changed evidence. Incoming IDs
-are scoped to the owning route, and a contradiction withdraws the event and
-every reply it justified while suppressions remain. Content, addresses,
-thread and message identifiers stay out of output and new records, and
-forgetting a contact erases its event evidence, keeping only opaque replay
-protection and aggregates. Human reply counts distinguish native Gmail
-reads, owner exports, manual reports, historical unknowns and rehearsals,
-and an owner export never verifies delivery or claims a provider read.
+A preview writes nothing. A commit binds the product, entire request, evidence digest, ledger head, UTC day
+and reviewer, replays once without a second effect and refuses a proof reused for changed evidence. Incoming
+IDs are scoped to the owning route, and a contradiction withdraws the event and every reply it justified while
+suppressions remain. Content, addresses, thread and message identifiers stay out of output and new records,
+and forgetting a contact erases its event evidence, keeping only opaque replay protection and aggregates.
+Human reply counts distinguish native Gmail reads, owner exports, manual reports, historical unknowns and
+rehearsals, and an owner export never verifies delivery or claims a provider read.
 
-A later review may credit a held human reply once its parent matches or its
-thread is supplied, on the same delivery, unchanged event and binding, a
-confirmed receipt, an exact chronological path and no dispute or
-suppression; credit begins at that review so an older draft cannot answer
-it. Held stops, notices and delivery failures are never promoted. A changed
-message or a stop on another delivery in the conversation disputes the
-original and its dependent replies, a repeated unchanged message earns
-nothing, and disputes never reopen. A reserved or uncertain action without a
-receipt may consume a proof for safety only; once it is confirmed, one fresh
-review of the identical evidence by the same reviewer may reference the new
-receipt.
+A later review may credit a held human reply once its parent matches or its thread is supplied, on the same
+delivery, unchanged event and binding, a confirmed receipt, an exact chronological path and no dispute or
+suppression; credit begins at that review so an older draft cannot answer it. Held stops, notices and delivery
+failures are never promoted. A changed message or a stop on another delivery in the conversation disputes the
+original and its dependent replies, a repeated unchanged message earns nothing, and disputes never reopen. A
+reserved or uncertain action without a receipt may consume a proof for safety only; once it is confirmed, one
+fresh review of the identical evidence by the same reviewer may reference the new receipt.
 
 ```quint
 pure def inboxReady(phase: Phase, manualReceipt: bool, stableId: bool, recorded: bool): bool =
@@ -1953,9 +1791,8 @@ pure def lawUntrackedPersonalEmailNeverTriggersSuppression(isSelfAuthor: bool, i
 
 ### Agents and outreach stop on STOP, ban, minor, lockdown or a spent quota
 
-An agent turn needs the agent unpaused, not rate-limited, a healthy session,
-quota left today, and no STOP or lockdown. Outreach needs a safe contact and
-quota left today.
+An agent turn needs the agent unpaused, not rate-limited, a healthy session, quota left today, and no STOP or
+lockdown. Outreach needs a safe contact and quota left today.
 
 ```quint
 pure def agentTurnDispatchable(agentPaused: bool, rateLimited: bool, sessionHealthy: bool, turnsToday: int,
@@ -1979,45 +1816,11 @@ pure val sentTodayValues = Set(-1, 0, 1, 2)
 pure val dailyOutreachCapValues = Set(0, 2)
 ```
 
-### Model calls stay within daily token and cost caps
-
-Both caps are positive. Cost is in microdollars.
-
-```quint
-pure def llmBudgetWithinCaps(tokensUsedToday: int, estimatedTokens: int, dailyTokenCap: int,
-    costMicrosToday: int, estimatedCostMicros: int, dailyCostCapMicros: int): bool =
-  tokensUsedToday >= 0 and estimatedTokens >= 0 and dailyTokenCap > 0
-    and roomFor(tokensUsedToday, estimatedTokens, dailyTokenCap) and costMicrosToday >= 0
-    and estimatedCostMicros >= 0 and dailyCostCapMicros > 0
-    and roomFor(costMicrosToday, estimatedCostMicros, dailyCostCapMicros)
-
-pure def lawTokenCapBlocksLlm(tokensUsedToday: int, estimatedTokens: int, dailyTokenCap: int,
-    costMicrosToday: int, estimatedCostMicros: int, dailyCostCapMicros: int): bool =
-  (tokensUsedToday + estimatedTokens > dailyTokenCap) implies not(llmBudgetWithinCaps(
-    tokensUsedToday, estimatedTokens, dailyTokenCap, costMicrosToday, estimatedCostMicros, dailyCostCapMicros
-  ))
-
-pure def lawCostCapBlocksLlm(tokensUsedToday: int, estimatedTokens: int, dailyTokenCap: int,
-    costMicrosToday: int, estimatedCostMicros: int, dailyCostCapMicros: int): bool =
-  (costMicrosToday + estimatedCostMicros > dailyCostCapMicros) implies not(llmBudgetWithinCaps(
-    tokensUsedToday, estimatedTokens, dailyTokenCap, costMicrosToday, estimatedCostMicros, dailyCostCapMicros
-  ))
-
-pure val tokensUsedTodayValues = Set(-1, 0, 800, 1000)
-pure val estimatedTokensValues = Set(-1, 0, 200, 300)
-pure val dailyTokenCapValues = Set(0, 1000)
-pure val costMicrosTodayValues = Set(-1, 0, 400, 500)
-pure val estimatedCostMicrosValues = Set(-1, 0, 100, 200)
-pure val dailyCostCapMicrosValues = Set(0, 500)
-```
-
 ### Only the current worker may return a report for a ready task
 
-A task is assignable when it is pending, its dependencies are ready, any
-earlier lease has expired and the daily turn quota and pause allow another
-turn. Only the holder of an unexpired lease may report. A report lists its
-sources; a dependent task becomes ready only after its dependencies report
-with sources.
+A task is assignable when it is pending, its dependencies are ready, any earlier lease has expired and the
+daily turn quota and pause allow another turn. Only the holder of an unexpired lease may report. A report
+lists its sources; a dependent task becomes ready only after its dependencies report with sources.
 
 ```quint
 pure def assignable(pending: bool, dependenciesReady: bool, leaseUntil: int, now: int, turns: int, cap: int, paused: bool): bool =
@@ -2036,14 +1839,13 @@ pure def lawNoPrematureAssignment(leaseUntil: int, now: int, turns: int, cap: in
 
 ### Reserve and reconcile each CLI agent call
 
-On an active product with no call awaiting review, each CLI call reserves a
-positive token estimate within the daily token and cost caps. It also
-reserves a positive cost, unless it runs on a confirmed fixed subscription.
-Until reconciled, exposure is the larger of reserved and observed usage.
+Every model call stays within the positive daily token and cost caps, with cost in microdollars. On an active
+product with no call awaiting review, each CLI call reserves a positive token estimate within those caps. It
+also reserves a positive cost, unless it runs on a confirmed fixed subscription. Until reconciled, exposure is
+the larger of reserved and observed usage.
 
-A running call stays reserved. A successful subscription call with reported
-usage settles at zero; every other finished or overdue call needs review.
-A review takes one unique provider record and never lowers the observed
+A running call stays reserved. A successful subscription call with reported usage settles at zero; every other
+finished or overdue call needs review. A review takes one unique provider record and never lowers the observed
 token count.
 
 ```quint
@@ -2074,34 +1876,54 @@ pure def lawUnconfirmedChargeNeedsReview(successful: bool, tokens: int): bool =
 
 pure def lawNoDuplicateAgentReceipt(observed: int, tokens: int, micros: int): bool =
   not(agentReceiptAllowed(true, false, observed, tokens, micros))
+
+pure def llmBudgetWithinCaps(tokensUsedToday: int, estimatedTokens: int, dailyTokenCap: int,
+    costMicrosToday: int, estimatedCostMicros: int, dailyCostCapMicros: int): bool =
+  tokensUsedToday >= 0 and estimatedTokens >= 0 and dailyTokenCap > 0
+    and roomFor(tokensUsedToday, estimatedTokens, dailyTokenCap) and costMicrosToday >= 0
+    and estimatedCostMicros >= 0 and dailyCostCapMicros > 0
+    and roomFor(costMicrosToday, estimatedCostMicros, dailyCostCapMicros)
+
+pure def lawTokenCapBlocksLlm(tokensUsedToday: int, estimatedTokens: int, dailyTokenCap: int,
+    costMicrosToday: int, estimatedCostMicros: int, dailyCostCapMicros: int): bool =
+  (tokensUsedToday + estimatedTokens > dailyTokenCap) implies not(llmBudgetWithinCaps(
+    tokensUsedToday, estimatedTokens, dailyTokenCap, costMicrosToday, estimatedCostMicros, dailyCostCapMicros
+  ))
+
+pure def lawCostCapBlocksLlm(tokensUsedToday: int, estimatedTokens: int, dailyTokenCap: int,
+    costMicrosToday: int, estimatedCostMicros: int, dailyCostCapMicros: int): bool =
+  (costMicrosToday + estimatedCostMicros > dailyCostCapMicros) implies not(llmBudgetWithinCaps(
+    tokensUsedToday, estimatedTokens, dailyTokenCap, costMicrosToday, estimatedCostMicros, dailyCostCapMicros
+  ))
+
+pure val tokensUsedTodayValues = Set(-1, 0, 800, 1000)
+pure val estimatedTokensValues = Set(-1, 0, 200, 300)
+pure val dailyTokenCapValues = Set(0, 1000)
+pure val costMicrosTodayValues = Set(-1, 0, 400, 500)
+pure val estimatedCostMicrosValues = Set(-1, 0, 100, 200)
+pure val dailyCostCapMicrosValues = Set(0, 500)
 ```
 
 ### Offline commands open no ledger and grant nothing
 
-An offline command takes no database, live mode or output path. It opens no
-ledger, writes no files, contacts no service and grants no access, approval
-or release.
+An offline command takes no database, live mode or output path. It opens no ledger, writes no files, contacts
+no service and grants no access, approval or release.
 
-A portable operator skill takes no product or input and carries only the
-published playbooks, never product facts, private paths, credentials, prices,
-permissions or customer data.
+A portable operator skill takes no product or input and carries only the published playbooks, never product
+facts, private paths, credentials, prices, permissions or customer data.
 
-A launch preview runs on its own planning resource and scope, with the same
-issuer, operator, client and session checks as product tools. It reads one
-private settings file over HTTP and none locally, and offers only the launch
-kit. It accepts one built-in motion, public name, HTTPS page, offer, audience,
-markets and goal, and rejects private references, files, credentials, contact
-instructions, financial terms, review IDs and extra fields without quoting
-them. It returns the normal unarmed kit and the fields discovery still needs,
-never an internal identifier or approval; the owner reviews the saved offer
-before a simulation.
+A launch preview runs on its own planning resource and scope, with the same issuer, operator, client and
+session checks as product tools. It reads one private settings file over HTTP and none locally, and offers
+only the launch kit. It accepts one built-in motion, public name, HTTPS page, offer, audience, markets and
+goal, and rejects private references, files, credentials, contact instructions, financial terms, review IDs
+and extra fields without quoting them. It returns the normal unarmed kit and the fields discovery still needs,
+never an internal identifier or approval; the owner reviews the saved offer before a simulation.
 
-A provider settings check reads only the fixed setting names of every provider
-or one named one. A nonblank value records presence only, a different access
-or publication switch is a hold, and extra requirements such as video
-publication never hold a text post. A complete set leaves identity, token,
-scopes, ownership, permission and provider approval unverified, and the check
-never returns values, fragments, lengths, fingerprints or account identifiers.
+A provider settings check reads only the fixed setting names of every provider or one named one. A nonblank
+value records presence only, a different access or publication switch is a hold, and extra requirements such
+as video publication never hold a text post. A complete set leaves identity, token, scopes, ownership,
+permission and provider approval unverified, and the check never returns values, fragments, lengths,
+fingerprints or account identifiers.
 
 ```quint
 pure def offlineOnly(database: bool, liveMode: bool, fileOutput: bool): bool =
@@ -2122,8 +1944,7 @@ pure def planningTransport(httpMode: bool, inputCount: int, settingsFile: bool, 
 pure def planningScope(resourcePath: str, reviewMode: bool): str =
   if (resourcePath == "/mcp/plan" and not(reviewMode)) "autogtm:plan:preview" else ""
 
-pure def planningTool(toolKey: str, publicOffer: bool): bool =
-  toolKey == "gtm_launch_kit" and publicOffer
+pure def planningTool(toolKey: str, publicOffer: bool): bool = toolKey == "gtm_launch_kit" and publicOffer
 
 pure def lawPlanningNeverOpensLedger(httpMode: bool, inputCount: int, settingsFile: bool, liveMode: bool, fileOutput: bool): bool =
   not(planningTransport(httpMode, inputCount, settingsFile, true, liveMode, fileOutput))
@@ -2159,15 +1980,13 @@ pure def lawLocalSettingsReportPresenceOnly(present: bool, expected: bool): bool
 
 ### A connected assistant gets one narrow view
 
-An assistant request needs an authenticated operator, the configured client
-and audience, the selected product's scope and a current token.
+An assistant request needs an authenticated operator, the configured client and audience, the selected
+product's scope and a current token.
 
-It sees only the selected product's tasks and summaries, each behind a
-session key that hides its audience, campaign and worker token, and only
-facts shared for assistant use. It may prepare drafts from a reviewed
-campaign preview of 1 to 25 recipients while the offer stands and has not
-expired, but cannot approve, release, publish, change a contact or buy
-enrichment.
+It sees only the selected product's tasks and summaries, each behind a session key that hides its audience,
+campaign and worker token, and only facts shared for assistant use. It may prepare drafts from a reviewed
+campaign preview of 1 to 25 recipients while the offer stands and has not expired, but cannot approve,
+release, publish, change a contact or buy enrichment.
 
 ```quint
 pure def assistantAllowed(authenticated: bool, client: bool, audience: bool, scoped: bool, currentToken: bool): bool =
@@ -2176,8 +1995,7 @@ pure def assistantAllowed(authenticated: bool, client: bool, audience: bool, sco
 pure def lawNoForeignAssistant(authenticated: bool, client: bool, scoped: bool, currentToken: bool): bool =
   not(assistantAllowed(authenticated, client, false, scoped, currentToken))
 
-pure def assistantPreviewSize(count: int): bool =
-  count > 0 and count <= 25
+pure def assistantPreviewSize(count: int): bool = count > 0 and count <= 25
 
 pure def assistantMayPrepare(available: bool, reviewed: bool, now: int, expires: int, count: int): bool =
   available and reviewed and now < expires and assistantPreviewSize(count)
@@ -2188,19 +2006,16 @@ pure def lawWithdrawnOfferCannotDraft(reviewed: bool, now: int, expires: int, co
 
 ### Review one redacted campaign proposal with ChatGPT
 
-An operator may ask ChatGPT about one current, redacted campaign preview of
-eligible recipients (the same 1 to 25 limit) whose cited claims are shared. A claim noted
-`Share claim with assistant` may also be used in assistant research;
-`Proposal reviews only` limits it to proposal reviews.
+An operator may ask ChatGPT about one current, redacted campaign preview of eligible recipients (the same 1 to
+25 limit) whose cited claims are shared. A claim noted `Share claim with assistant` may also be used in
+assistant research; `Proposal reviews only` limits it to proposal reviews.
 
-Sharing needs the operator's confirmation and a sealed, still-current
-proposal. Access lasts less than an hour from the preview, by both elapsed
-and wall-clock time, and ends at midnight. Once opened, only that session
-may read and answer, once.
-Expiry, or forgetting a contact in the segment, retires a pending review.
+Sharing needs the operator's confirmation and a sealed, still-current proposal. Access lasts less than an hour
+from the preview, by both elapsed and wall-clock time, and ends at midnight. Once opened, only that session
+may read and answer, once. Expiry, or forgetting a contact in the segment, retires a pending review.
 
-Feedback quotes the reviewed material and holds one to six revisions and
-checks. An answer waits for the operator's review.
+Feedback quotes the reviewed material and holds one to six revisions and checks. An answer waits for the
+operator's review.
 
 ```quint
 pure def chatReviewClaim(exact: bool, note: str, attested: int, now: int): bool =
@@ -2254,8 +2069,7 @@ pure def lawChatReviewNeedsConsent(active: bool, exact: bool, eligible: int, cit
 pure def lawChatReviewNoEdits(stillCurrent: bool, confirmed: bool, pending: bool): bool =
   not(chatReviewShare(stillCurrent, confirmed, false, pending))
 
-pure def lawChatReviewForgetSelection(withinWindow: bool): bool =
-  chatReviewRetire(true, withinWindow, true)
+pure def lawChatReviewForgetSelection(withinWindow: bool): bool = chatReviewRetire(true, withinWindow, true)
 
 pure def lawChatReviewNoExtension(start: int, now: int, midnight: int, wallStart: int, wallNow: int): bool =
   chatReviewWindow(start, now, midnight, wallStart, wallNow)
@@ -2280,15 +2094,12 @@ pure def lawChatReviewRemainsAdvice(stillCurrent: bool, consent: bool, opened: b
 
 ### Put safety and receipts first in a read-only operator queue
 
-During a freeze the queue shows only safety and receipt checks. Order:
-safety, receipts, overdue, due, blocked, agent work, other work, setup, then
-later work. Undated work ranks by group; dated later work always ranks
-last. A contact shows its restriction first, then a hold, missing
-permission or a dated follow-up. A linked outgoing message stays held until
-its own evidence is current. When a domain exclusion applies, a reviewed CSV
-contact without an employer domain stays restricted; when that is its only
-restriction and no action is pending, the queue shows one blocked private
-employer review.
+During a freeze the queue shows only safety and receipt checks. Order: safety, receipts, overdue, due,
+blocked, agent work, other work, setup, then later work. Undated work ranks by group; dated later work always
+ranks last. A contact shows its restriction first, then a hold, missing permission or a dated follow-up. A
+linked outgoing message stays held until its own evidence is current. When a domain exclusion applies, a
+reviewed CSV contact without an employer domain stays restricted; when that is its only restriction and no
+action is pending, the queue shows one blocked private employer review.
 
 ```quint
 pure def agendaVisible(operating: bool, category: str): bool =
@@ -2325,30 +2136,25 @@ pure def lawNoRestrictedFollowUp(authorized: bool, busy: bool, dated: bool): boo
 
 ### An answer covers only the human messages recorded before it
 
-A later human message makes an unreserved answer stale, so the message stays
-visible until a newer answer is confirmed. Keep one private reminder per
-parent action for its latest unanswered, matched human reply; answering one
-of two questions to the same contact leaves the other reminder open.
+A later human message makes an unreserved answer stale, so the message stays visible until a newer answer is
+confirmed. Keep one private reminder per parent action for its latest unanswered, matched human reply;
+answering one of two questions to the same contact leaves the other reminder open.
 
-Several private drafts may address one unanswered message, but at most one
-may be approved or proceed to delivery. Recheck the latest matched human
-response on the same parent on drafting, approval, reservation, release and a
-reserved handoff. An approval, reservation, uncertain attempt or confirmation
-holds competing answers; a cancelled answer releases its claim only after an
-audited cancellation with evidence. Withdrawing a credited human reply
-invalidates earlier answers on that parent, an older surviving question
-cannot revive them, a withdrawal alone never authorizes a new reply, and
-existing delivery claims stay until independently reconciled.
+Several private drafts may address one unanswered message, but at most one may be approved or proceed to
+delivery. Recheck the latest matched human response on the same parent on drafting, approval, reservation,
+release and a reserved handoff. An approval, reservation, uncertain attempt or confirmation holds competing
+answers; a cancelled answer releases its claim only after an audited cancellation with evidence. Withdrawing a
+credited human reply invalidates earlier answers on that parent, an older surviving question cannot revive
+them, a withdrawal alone never authorizes a new reply, and existing delivery claims stay until independently
+reconciled.
 
 ```quint
-pure def answerCurrent(draftSeq: int, lastIncoming: int): bool =
-  lastIncoming > 0 and draftSeq > lastIncoming
+pure def answerCurrent(draftSeq: int, lastIncoming: int): bool = lastIncoming > 0 and draftSeq > lastIncoming
 
 pure def conversationAnswered(incomingSeq: int, confirmedDraftSeq: int): bool =
   answerCurrent(confirmedDraftSeq, incomingSeq)
 
-pure def lawPendingAnswerStaysVisible(incomingSeq: int): bool =
-  not(conversationAnswered(incomingSeq, 0))
+pure def lawPendingAnswerStaysVisible(incomingSeq: int): bool = not(conversationAnswered(incomingSeq, 0))
 
 pure def lawLateQuestionNeedsFreshAnswer(draftSeq: int, incomingSeq: int): bool =
   incomingSeq >= draftSeq implies
@@ -2389,13 +2195,11 @@ pure def lawCancelledAnswerReleases(draftSeq: int, incomingSeq: int): bool =
 
 ### Check a sole unanswered direct message after fourteen days
 
-A sole confirmed, reviewed direct message sent with consent or a documented
-introduction surfaces one private thread check fourteen full days after
-confirmation. It needs no saved follow-up date, no other active or confirmed
-direct attempt on the recipient's linked routes, no recorded response, no
-unresolved mail review and no attributed outcome, and a recheck of current
-permission, fit, account, brief, campaign, opportunity and safety. A missing
-response never establishes silence, permission or a reason to send.
+A sole confirmed, reviewed direct message sent with consent or a documented introduction surfaces one private
+thread check fourteen full days after confirmation. It needs no saved follow-up date, no other active or
+confirmed direct attempt on the recipient's linked routes, no recorded response, no unresolved mail review and
+no attributed outcome, and a recheck of current permission, fit, account, brief, campaign, opportunity and
+safety. A missing response never establishes silence, permission or a reason to send.
 
 ```quint
 pure def unansweredReviewAt(verified: int): int = verified + 2 * weekMs
@@ -2417,14 +2221,12 @@ pure def lawAnyActivityHoldsReview(verified: int, now: int, confirmed: bool, aut
 
 ### See which products need attention in a workspace
 
-A selection names one or more distinct, existing products, or nothing is
-shown. Rank each product by safety checks, then unresolved receipts, then
-its own first agenda item.
+A selection names one or more distinct, existing products, or nothing is shown. Rank each product by safety
+checks, then unresolved receipts, then its own first agenda item.
 
-Ties break by product ID. Each product shows its own response base, opportunities, measured spend,
-exposure, sales and funds, never pooled, with unknowns kept unknown and no
-private names or message bodies. Each product name links to its campaign
-dashboard, which links back.
+Ties break by product ID. Each product shows its own response base, opportunities, measured spend, exposure,
+sales and funds, never pooled, with unknowns kept unknown and no private names or message bodies. Each product
+name links to its campaign dashboard, which links back.
 
 ```quint
 pure def portfolioSelection(chosen: int, distinct: int, found: int): bool =
@@ -2447,12 +2249,11 @@ pure def lawPortfolioReceiptsNext(safety: int, receipts: int, first: int): bool 
 
 ### Point an operator from discovery to a first campaign preview
 
-Discovery starts with a job watch for job and recruiting motions, fund
-research then an investor map for fundraising, and a company scout then a
-market map otherwise. Before a preview, point once to the missing
-opportunity for a qualifying role: recruiter or employer for jobs, also
-candidate for recruiting, buyer, customer or partner for GPUs, investor for
-fundraising, the adapter's roles otherwise, and none for product sales.
+Discovery starts with a job watch for job and recruiting motions, fund research then an investor map for
+fundraising, and a company scout then a market map otherwise. Before a preview, point once to the missing
+opportunity for a qualifying role: recruiter or employer for jobs, also candidate for recruiting, buyer,
+customer or partner for GPUs, investor for fundraising, the adapter's roles otherwise, and none for product
+sales.
 
 ```quint
 pure def agendaDiscovery(motion: str, observed: bool): str =
@@ -2473,10 +2274,9 @@ pure def lawNeverDuplicateOpportunity(motion: str, role: str, adapterRole: bool)
 
 ### Execute one bounded campaign cycle
 
-A cycle starts on an active product's current brief revision with the exact
-reviewed plan of one to eight steps, never repeating an earlier cycle and
-with no other cycle running. Each stage continues only while the product is
-active, the revision is current, the lease is held and nothing has failed.
+A cycle starts on an active product's current brief revision with the exact reviewed plan of one to eight
+steps, never repeating an earlier cycle and with no other cycle running. Each stage continues only while the
+product is active, the revision is current, the lease is held and nothing has failed.
 
 ```quint
 pure def cycleAdmission(active: bool, currentRevision: bool, exact: bool, unique: bool, free: bool, count: int): bool =
@@ -2503,35 +2303,28 @@ pure def lawStoppedCycleCannotProceed(currentRevision: bool, held: bool, clean: 
 > permission to contact them, spending credits only on a single reviewed,
 > relevant work profile.
 
-Imports, selections and reviews grant no permission, draft nothing and contact
-no one; only a match spends credit.
+Imports, selections and reviews grant no permission, draft nothing and contact no one; only a match spends
+credit.
 
 ### Unknown fit earns no credit and evidence comes before outreach
 
-Fit scores audience 25, market 15, stage 15, deal size 15 and a warm
-introduction 20, plus 5 for one source or 10 for two; unknown fit scores
-nothing. A lead needs a source, a documented basis and a profile, must not
-be blocked, and never comes from Craigslist.
+Fit scores audience 25, market 15, stage 15, deal size 15 and a warm introduction 20, plus 5 for one source or
+10 for two; unknown fit scores nothing. A lead needs a source, a documented basis and a profile, must not be
+blocked, and never comes from Craigslist.
 
-Imported professional contacts start with unknown fit. A separate contact
-review compares the current audience, market, stage and size against an
-existing public source or a record in the approved brief, keeping unknown
-dimensions false. It needs an adult confirmation, a dated operator
-attestation to the exact proposal, an exact reviewed preview, rechecked
-scope, source, restrictions and workspace, and no unresolved delivery. It
-recomputes the score without adding sources or editing identity,
-permissions, introduction or routes, may lower fit, and binds the prior row
-and brief revision. Evidence is observed within the last 30 UTC dates, and a
-saved capture is usable, dated no later than its observation and older than
-the attestation; a refreshed capture, replaced attestation or revised brief
-needs fresh review.
+Imported professional contacts start with unknown fit. A separate contact review compares the current
+audience, market, stage and size against an existing public source or a record in the approved brief, keeping
+unknown dimensions false. It needs an adult confirmation, a dated operator attestation to the exact proposal,
+an exact reviewed preview, rechecked scope, source, restrictions and workspace, and no unresolved delivery. It
+recomputes the score without adding sources or editing identity, permissions, introduction or routes, may
+lower fit, and binds the prior row and brief revision. Evidence is observed within the last 30 UTC dates, and
+a saved capture is usable, dated no later than its observation and older than the attestation; a refreshed
+capture, replaced attestation or revised brief needs fresh review.
 
-Every imported professional contact needs a reviewed fit decision, bound in
-the packet, before its first outreach message, and preparing, approving or
-releasing a new message needs current audience and market support. A later
-positive review never restores a stale approval, fit attestations stay out
-of agent evidence and advertising claims, and fit alone never unlocks
-delivery, replies or consent.
+Every imported professional contact needs a reviewed fit decision, bound in the packet, before its first
+outreach message, and preparing, approving or releasing a new message needs current audience and market
+support. A later positive review never restores a stale approval, fit attestations stay out of agent evidence
+and advertising claims, and fit alone never unlocks delivery, replies or consent.
 
 ```quint
 pure def fitPoints(audience: bool, market: bool, stage: bool, dealSize: bool, introduction: bool, sources: int): int =
@@ -2565,8 +2358,7 @@ pure def lawFitRequiresReview(exact: bool, reviewed: bool, supported: bool, oper
 pure def lawReviewedFitExpires(audience: bool, market: bool, sameBrief: bool, unchanged: bool): bool =
   not(fitCurrent(audience, market, true, sameBrief, unchanged, false))
 
-pure def lawNoStaleFitApproval(hasReview: bool, ready: bool): bool =
-  not(fitBound(hasReview, false, ready))
+pure def lawNoStaleFitApproval(hasReview: bool, ready: bool): bool = not(fitBound(hasReview, false, ready))
 
 pure def messageFit(fromCsv: bool, hasReview: bool, sameDecision: bool, ready: bool): bool =
   (not(fromCsv) or hasReview) and fitBound(hasReview, sameDecision, ready)
@@ -2577,27 +2369,21 @@ pure def lawImportedMessagesRequireFit(hasReview: bool, sameDecision: bool, read
 
 ### Keep professional research separate from permission
 
-A research contact becomes usable for outreach only when a named reviewer
-documents a basis on the exact preview, with no pending action, and a
-restricted contact stays restricted. Every permission preview binds the
-exact approved brief revision, including audience and campaign definitions,
-and a revised brief needs a new preview. The original employer is rechecked
-against current exclusions before permission or fit review and before
-outreach. A correction or hold keeps any valid follow-up date, time zone and
-queue priority, and a due review stays blocked and confers no permission.
+A research contact becomes usable for outreach only when a named reviewer documents a basis on the exact
+preview, with no pending action, and a restricted contact stays restricted. Every permission preview binds the
+exact approved brief revision, including audience and campaign definitions, and a revised brief needs a new
+preview. The original employer is rechecked against current exclusions before permission or fit review and
+before outreach. A correction or hold keeps any valid follow-up date, time zone and queue priority, and a due
+review stays blocked and confers no permission.
 
-New rows of a reviewed roster or selected CSV need an exact configured
-segment, while explicit manual records stay available for research. An
-audience correction is offered only for a previously unmapped research
-contact with no action, opportunity or measurement history, and needs the
-exact audience and campaign, a fresh adult review and a named operator's
-acknowledgement of the contact, permission history, mode and brief. It
-refuses restricted sources, suppressed or excluded subjects, a changed or
-incompatible scope and any reassignment of a valid audience, keeps
-independent evidence, provenance, routes, permission limits and the former
-segment's exclusions, and withdraws audience fit; the corrected contact
-needs a fresh fit review and campaign-scoped permission before use, and the
-agenda points to the correction first.
+New rows of a reviewed roster or selected CSV need an exact configured segment, while explicit manual records
+stay available for research. An audience correction is offered only for a previously unmapped research contact
+with no action, opportunity or measurement history, and needs the exact audience and campaign, a fresh adult
+review and a named operator's acknowledgement of the contact, permission history, mode and brief. It refuses
+restricted sources, suppressed or excluded subjects, a changed or incompatible scope and any reassignment of a
+valid audience, keeps independent evidence, provenance, routes, permission limits and the former segment's
+exclusions, and withdraws audience fit; the corrected contact needs a fresh fit review and campaign-scoped
+permission before use, and the agenda points to the correction first.
 
 ```quint
 pure def contactReview(exact: bool, reviewed: bool, restricted: bool, evidence: bool, pending: bool): bool =
@@ -2609,11 +2395,9 @@ pure def lawRestrictedStaysRestricted(exact: bool, reviewed: bool, evidence: boo
 pure def correctAudience(unmapped: bool, selected: bool, eligible: bool, unused: bool, compatible: bool): bool =
   unmapped and selected and eligible and unused and compatible
 
-pure def correctedScope(repaired: bool, scoped: bool): bool =
-  repaired implies scoped
+pure def correctedScope(repaired: bool, scoped: bool): bool = repaired implies scoped
 
-pure def correctedFit(repaired: bool, reviewed: bool): bool =
-  repaired implies reviewed
+pure def correctedFit(repaired: bool, reviewed: bool): bool = repaired implies reviewed
 
 pure def lawNoAudienceCorrectionAfterUse(unmapped: bool, selected: bool, eligible: bool, compatible: bool): bool =
   not(correctAudience(unmapped, selected, eligible, false, compatible))
@@ -2627,34 +2411,26 @@ pure def lawCorrectionCannotSupplyFitOrPermission(repaired: bool): bool =
 
 ### Import a reviewed list of professional contacts
 
-A reviewed CSV imports whole or not at all: at least one eligible row, no
-rejected row, a fresh observation and a ready roster. Each new contact keeps
-its CSV origin and validated employer domain privately; manual prospects and
-rosters cannot assign them, and a duplicate row, similar ID or missing fit
-is no import. When a domain exclusion applies, imports and contacts without
-a known employer domain are held, and the domain is never inferred from a
-profile, linked page, route or permission edit.
+A reviewed CSV imports whole or not at all: at least one eligible row, no rejected row, a fresh observation
+and a ready roster. Each new contact keeps its CSV origin and validated employer domain privately; manual
+prospects and rosters cannot assign them, and a duplicate row, similar ID or missing fit is no import. When a
+domain exclusion applies, imports and contacts without a known employer domain are held, and the domain is
+never inferred from a profile, linked page, route or permission edit.
 
-An operator may verify a missing employer domain on a reviewed CSV origin
-without changing the person, company, audience, profiles, sources,
-permission, introduction or scope, or replacing a known domain. It needs a
-separate adult review, a supplied public employer domain and an exact
-employer-name fact from a current, usable, direct page on that host or its
-www alias, captured within the last 30 UTC dates; supplied HTML counts only
-in simulation, personal, shared, restricted, redirected and private sources
-are refused, domain exclusions apply to both aliases, and a work email on
-file must agree.
+An operator may verify a missing employer domain on a reviewed CSV origin without changing the person,
+company, audience, profiles, sources, permission, introduction or scope, or replacing a known domain. It needs
+a separate adult review, a supplied public employer domain and an exact employer-name fact from a current,
+usable, direct page on that host or its www alias, captured within the last 30 UTC dates; supplied HTML counts
+only in simulation, personal, shared, restricted, redirected and private sources are refused, domain
+exclusions apply to both aliases, and a work email on file must agree.
 
-The operator attests to the exact private decision after the capture, bound
-to the contact, original receipt, brief revision, mode, permission history,
-employer, capture and outstanding messages, and a changed capture or
-replaced attestation invalidates the named reviewer's preview. Freezes,
-suppression, restricted professional data, unresolved deliveries and any
-applicable exclusion, including an earlier corrected segment, refuse it. The
-original receipt and evidence digests stay; every fit dimension and decision
-clears, the score is recomputed without new sources, points or permission,
-no older draft or approval is reused, and the fit review applies before new
-outreach.
+The operator attests to the exact private decision after the capture, bound to the contact, original receipt,
+brief revision, mode, permission history, employer, capture and outstanding messages, and a changed capture or
+replaced attestation invalidates the named reviewer's preview. Freezes, suppression, restricted professional
+data, unresolved deliveries and any applicable exclusion, including an earlier corrected segment, refuse it.
+The original receipt and evidence digests stay; every fit dimension and decision clears, the score is
+recomputed without new sources, points or permission, no older draft or approval is reused, and the fit review
+applies before new outreach.
 
 ```quint
 pure def prospectBatch(eligible: int, rejected: int, fresh: bool, rosterReady: bool): bool =
@@ -2695,23 +2471,18 @@ pure def lawEmployerNeedsLaterReview(usable: bool, fresh: bool, capture: int, at
 
 ### Review first-party inquiries without granting permission
 
-An owner can review one private first-party form record for the product's
-exact HTTPS origin, mode and audience, with a unique opaque submission
-reference, a distinct proof per event and an exact named review. A request
-must be less than 30 days old and from a verified adult, may reuse only one
-fresh matching profile in the product, and refuses conflicting identities,
-ambiguous aliases, owned addresses, exclusions, suppression and duplicate
-open requests. A new profile starts in research with no permission or fit,
-and an inquiry never changes fit, permissions, appointments, stages or
-outcomes.
+An owner can review one private first-party form record for the product's exact HTTPS origin, mode and
+audience, with a unique opaque submission reference, a distinct proof per event and an exact named review. A
+request must be less than 30 days old and from a verified adult, may reuse only one fresh matching profile in
+the product, and refuses conflicting identities, ambiguous aliases, owned addresses, exclusions, suppression
+and duplicate open requests. A new profile starts in research with no permission or fit, and an inquiry never
+changes fit, permissions, appointments, stages or outcomes.
 
-Pending requests show in due order, the first review due 24 hours after
-submission even during a hold. An answer counts only on an independently
-confirmed, reviewed and receipted email created after intake for the exact
-contact, route and campaign, and each response is used once. A verified
-withdrawal blocks linked routes even during a pause or before intake, when
-it records only a private receipt and suppression guard, and may follow an
-answer. Forgetting removes personal history and keeps one-way replay guards.
+Pending requests show in due order, the first review due 24 hours after submission even during a hold. An
+answer counts only on an independently confirmed, reviewed and receipted email created after intake for the
+exact contact, route and campaign, and each response is used once. A verified withdrawal blocks linked routes
+even during a pause or before intake, when it records only a private receipt and suppression guard, and may
+follow an answer. Forgetting removes personal history and keeps one-way replay guards.
 
 ```quint
 pure def inquiryPurpose(motion: str, purpose: str, role: str): bool =
@@ -2767,10 +2538,9 @@ pure def lawInquiryNeedsOwner(valid: bool, exact: bool): bool =
 
 ### An out-of-network candidate is invited once, after value and a positive signal
 
-The candidate is a confirmed adult scoring 70 to 100 with a safe contact, and
-intake is not paused. A first-party inquiry is such a candidate: its
-submission is the positive signal, a confirmed answer is the value delivered,
-and a permission review is the one invitation.
+The candidate is a confirmed adult scoring 70 to 100 with a safe contact, and intake is not paused. A
+first-party inquiry is such a candidate: its submission is the positive signal, a confirmed answer is the
+value delivered, and a permission review is the one invitation.
 
 ```quint
 pure val minIntakeQualityScore: int = 70
@@ -2801,10 +2571,9 @@ pure val priorInviteCountValues = Set(-1, 0, 1, 2)
 
 ### A match needs an approved selection and credit room
 
-Matching a profile spends one credit. It needs a selected search result and
-an approved decision. Lockdown, suppression and known minors block every
-call, and paid credits also need billing armed and room in the daily and
-monthly credit caps.
+Matching a profile needs a selected search result and an approved decision, and lockdown, suppression and
+known minors block every call. Matching a profile spends one paid credit, so it needs billing armed and room
+in the daily and monthly caps.
 
 ```quint
 pure def matchCreditsWithinCaps(creditsUsedToday: int, requestedCredits: int, dailyCreditCap: int,
@@ -2852,8 +2621,8 @@ pure def lawNoUnapprovedMatch(dayUsed: int, dayCap: int, monthUsed: int, monthCa
 
 ### A match must keep the selected employer
 
-A matched profile must be in scope, name the selected employer and match the
-expected domain when one is given. A changed employer invalidates the match.
+A matched profile must be in scope, name the selected employer and match the expected domain when one is
+given. A changed employer invalidates the match.
 
 ```quint
 pure def matchEmployer(selected: str, observed: str, expectedDomain: str, actualDomain: str, inScope: bool): bool =
@@ -2866,20 +2635,17 @@ pure def lawMatchRejectsEmployerChange(selected: str, observed: str, expectedDom
 
 ### Match one reviewed shortlist employer without losing the evidence
 
-A shortlist match needs the product, a current reviewed employer binding,
-one exact, adult-confirmed Apollo search selection, a named reviewer and
-explicit authorization of at most one credit. The search is scoped to that
-single employer domain with a company name matching the reviewed source; a
-masked result relies on the exact domain filter only when it omits the
-domain, and a cached or returned profile must supply that domain. The
-shortlist, employer evidence and restrictions are rechecked on the current
-UTC clock in the reservation transaction, cached results included, and
-anything stale, changed, suppressed or mismatched is refused before credit
-is reserved under the ordinary Apollo budget and cache rules.
+A shortlist match needs the product, a current reviewed employer binding, one exact, adult-confirmed Apollo
+search selection, a named reviewer and explicit authorization of at most one credit. The search is scoped to
+that single employer domain with a company name matching the reviewed source; a masked result relies on the
+exact domain filter only when it omits the domain, and a cached or returned profile must supply that domain.
+The shortlist, employer evidence and restrictions are rechecked on the current UTC clock in the reservation
+transaction, cached results included, and anything stale, changed, suppressed or mismatched is refused before
+credit is reserved under the ordinary Apollo budget and cache rules.
 
-A response is rechecked too: a change while a match is outstanding neither
-makes the result usable nor frees the credit, and an uncertain credit waits
-for reconciliation. A match never authorizes an import, a send or contact.
+A response is rechecked too: a change while a match is outstanding neither makes the result usable nor frees
+the credit, and an uncertain credit waits for reconciliation. A match never authorizes an import, a send or
+contact.
 
 ```quint
 pure def shortlistDomain(expectedHost: str, filterHost: str, candidateHost: str, searching: bool): bool =
@@ -2912,21 +2678,17 @@ pure def lawOnlyOneReviewedEmployer(ready: bool, aligned: bool, unchanged: bool,
 
 ### Save reviewed Apollo matches as research contacts
 
-A local import takes 1 to 25 selected profiles for one product, segment,
-role and time zone. Each needs a current verified business match, its
-selection fingerprint and a dated fact naming that employer on its own
-public site, present in the latest direct observation; supplied HTML counts
-only in simulation, and the adults are reviewed independently. Each match
-keeps its exact linked routes, and an expanded identity, a route shared in
-the batch or owned elsewhere in the workspace, a suppressed route or an
-excluded contact is refused without identifying the person, product or row.
+A local import takes 1 to 25 selected profiles for one product, segment, role and time zone. Each needs a
+current verified business match, its selection fingerprint and a dated fact naming that employer on its own
+public site, present in the latest direct observation; supplied HTML counts only in simulation, and the adults
+are reviewed independently. Each match keeps its exact linked routes, and an expanded identity, a route shared
+in the batch or owned elsewhere in the workspace, a suppressed route or an excluded contact is refused without
+identifying the person, product or row.
 
-A named operator commits only the whole unchanged private preview, bound to
-the ordered selections, matches, employer observations and capture order,
-product, brief revision, mode and destination, and everything is rechecked
-in one transaction. The verified employer is kept for later exclusion and
-affiliation checks, and outreach still needs separate fit and permission
-reviews.
+A named operator commits only the whole unchanged private preview, bound to the ordered selections, matches,
+employer observations and capture order, product, brief revision, mode and destination, and everything is
+rechecked in one transaction. The verified employer is kept for later exclusion and affiliation checks, and
+outreach still needs separate fit and permission reviews.
 
 ```quint
 pure def apolloImportMember(verified: bool, employer: bool, exactRoutes: bool,
@@ -2955,19 +2717,16 @@ pure def lawApolloImportIsAtomic(count: int, eligible: int, operating: bool,
 
 ### Honor employer-site suppression on Apollo outreach
 
-An imported Apollo contact's outreach checks the exact recorded employer
-page and both forms of the employer home page at draft, approval and
-release, and holds when the page is missing or the site is suppressed or
-excluded. The same homepage with or without www and a trailing slash is one
-site. A workspace site stop applies across products to an exact copy of the
-Apollo ID or verified work email, including addresses stored under another
-channel, without disclosing the other product; brief exclusions stay local.
+An imported Apollo contact's outreach checks the exact recorded employer page and both forms of the employer
+home page at draft, approval and release, and holds when the page is missing or the site is suppressed or
+excluded. The same homepage with or without www and a trailing slash is one site. A workspace site stop
+applies across products to an exact copy of the Apollo ID or verified work email, including addresses stored
+under another channel, without disclosing the other product; brief exclusions stay local.
 
-A personal stop stays on the person's linked routes and never becomes a
-company-wide stop through a website on the record, and a shared employer
-page is employer evidence, not the individual's identity. Direct website
-stops cover equivalent addresses, an existing site stop is never downgraded,
-and the person's opt-out and inbound reconciliation stay available.
+A personal stop stays on the person's linked routes and never becomes a company-wide stop through a website on
+the record, and a shared employer page is employer evidence, not the individual's identity. Direct website
+stops cover equivalent addresses, an existing site stop is never downgraded, and the person's opt-out and
+inbound reconciliation stay available.
 
 ```quint
 pure def employerStopIsPersonal(existsAlready: bool, personal: bool, directSite: bool): bool =
@@ -2994,8 +2753,7 @@ pure def lawApolloAliasNeedsExactMatch(siteStopped: bool): bool =
 pure def apolloOutreachSite(imported: bool, missing: bool, restricted: bool): bool =
   not(imported) or (not(missing) and not(restricted))
 
-pure def lawNoSuppressedApolloSite(missing: bool): bool =
-  not(apolloOutreachSite(true, missing, true))
+pure def lawNoSuppressedApolloSite(missing: bool): bool = not(apolloOutreachSite(true, missing, true))
 
 pure def lawApolloSiteIndependentWithoutImport(missing: bool, restricted: bool): bool =
   apolloOutreachSite(false, missing, restricted)
@@ -3003,21 +2761,17 @@ pure def lawApolloSiteIndependentWithoutImport(missing: bool, restricted: bool):
 
 ### Select imported buyers for one reviewed shortlist employer
 
-Review one current product or GPU employer binding with its committed Apollo
-import receipt, campaign and contact route, and choose 1 to 25 distinct
-Apollo person IDs. Each resolves, in input order, to one distinct local
-buyer in that audience on the exact receipt, professional identity, employer
-name and domain, audience, route, current verified match and linked
-identities; similar names, higher scores or another audience never
-substitute. Any missing, ambiguous, restricted or stale buyer refuses the
-whole selection, with no fallback contact.
+Review one current product or GPU employer binding with its committed Apollo import receipt, campaign and
+contact route, and choose 1 to 25 distinct Apollo person IDs. Each resolves, in input order, to one distinct
+local buyer in that audience on the exact receipt, professional identity, employer name and domain, audience,
+route, current verified match and linked identities; similar names, higher scores or another audience never
+substitute. Any missing, ambiguous, restricted or stale buyer refuses the whole selection, with no fallback
+contact.
 
-The private result shows each matched local ID and its first unresolved
-review, checking fit, permission and qualification in that order. A
-configured campaign needs explicit campaign permission and a single ready
-open opportunity in it, GPU sales always need an opportunity, and an
-unscoped product sale may proceed without one; only then is a pilot preview
-suggested.
+The private result shows each matched local ID and its first unresolved review, checking fit, permission and
+qualification in that order. A configured campaign needs explicit campaign permission and a single ready open
+opportunity in it, GPU sales always need an opportunity, and an unscoped product sale may proceed without one;
+only then is a pilot preview suggested.
 
 ```quint
 pure def shortlistBuyer(currentEmployer: bool, forSale: bool, exactImport: bool,
@@ -3046,32 +2800,24 @@ pure def lawPilotBuyerNeedsAllReviews(fit: bool, permission: bool, qualified: bo
 
 ### Review progress across shortlisted employers
 
-One private read resumes a product or GPU sales queue from one saved
-shortlist, committed Apollo import, campaign and route, with an owner-only
-review file, 1 to 10 distinct employer positions and 1 to 25 distinct people
-in total, at least one per position and none repeated across employers. Each
-employer and its buyers are rechecked together under the single-employer
-selection rule; a held group shows only its position and hold, order is
-preserved, and valid groups show only opaque local contact IDs, review steps
-and command names.
+One private read resumes a product or GPU sales queue from one saved shortlist, committed Apollo import,
+campaign and route, with an owner-only review file, 1 to 10 distinct employer positions and 1 to 25 distinct
+people in total, at least one per position and none repeated across employers. Each employer and its buyers
+are rechecked together under the single-employer selection rule; a held group shows only its position and
+hold, order is preserved, and valid groups show only opaque local contact IDs, review steps and command names.
 
-Progress is checked on the exact product, buyer, destination, route and
-campaign, and outstanding receipts, restrictions and replies always point to
-the agenda, even for held groups. An exact outstanding attempt is reconciled
-first, ambiguous or bounced evidence goes to review, and open or delivered
-work for the buyer or a linked address, including silent delivery under
-another route or campaign, leads only to an opaque agenda check. Erased
-records are disregarded, and no other product, campaign or address is
-credited.
+Progress is checked on the exact product, buyer, destination, route and campaign, and outstanding receipts,
+restrictions and replies always point to the agenda, even for held groups. An exact outstanding attempt is
+reconciled first, ambiguous or bounced evidence goes to review, and open or delivered work for the buyer or a
+linked address, including silent delivery under another route or campaign, leads only to an opaque agenda
+check. Erased records are disregarded, and no other product, campaign or address is credited.
 
-An existing draft or approval is reviewed before anything new is prepared,
-lapsed checks on pending work or an unanswered response are flagged, and a
-pending message tied to a replaced fit review needs evidence review even
-when the new review is positive. Only receipt-backed confirmations and
-matched human replies along the same thread, checked by parent and account,
-count; an unanswered response differs from an answered conversation and from
-confirmation alone, cancellation needs history review, and only a buyer with
-no such work returns to fit, permission, qualification or pilot review.
+An existing draft or approval is reviewed before anything new is prepared, lapsed checks on pending work or an
+unanswered response are flagged, and a pending message tied to a replaced fit review needs evidence review
+even when the new review is positive. Only receipt-backed confirmations and matched human replies along the
+same thread, checked by parent and account, count; an unanswered response differs from an answered
+conversation and from confirmation alone, cancellation needs history review, and only a buyer with no such
+work returns to fit, permission, qualification or pilot review.
 
 ```quint
 pure def buyerQueueScope(groups: int, positions: int, runs: int, people: int, distinctPeople: int): bool =
@@ -3159,9 +2905,8 @@ pure def lawBuyerQueueNoRepeatPilot(unresolved: bool, held: bool, conflict: bool
 
 ### Warm-up caps never decrease
 
-A device takes no actions before day 1, then 5 a day through day 3, 12
-through day 7, 25 through day 14, 50 through day 30 and 80 after. A Gmail
-sender sends 5 a day through day 3, including day 0, 15 through day 7, 30
+A device takes no actions before day 1, then 5 a day through day 3, 12 through day 7, 25 through day 14, 50
+through day 30 and 80 after. A Gmail sender sends 5 a day through day 3, including day 0, 15 through day 7, 30
 through day 14 and 50 after; a positive override can only lower its cap.
 
 ```quint
@@ -3246,9 +2991,8 @@ pure val dayBValues = warmupDayValues
 
 ### A session needs a safe device lease and no challenge
 
-A session needs a safe device lease: everything a phone step needs, no VoIP
-SIM, and 1 to 300 seconds long. A challenge holds its account and blocks
-every session until a person resolves it.
+A session needs a safe device lease: everything a phone step needs, no VoIP SIM, and 1 to 300 seconds long. A
+challenge holds its account and blocks every session until a person resolves it.
 
 ```quint
 pure val deviceLeaseMaxSeconds: int = 300
@@ -3275,8 +3019,7 @@ pure def sessionReady(online: bool, busy: bool, challenged: bool, battery: int, 
 pure def lawChallengeStopsSession(online: bool, busy: bool, battery: int, temperature: int, today: int, day: int, duration: int): bool =
   not(sessionReady(online, busy, true, battery, temperature, today, day, false, false, duration, false))
 
-pure def holdAccount(challenge: bool, alreadyHeld: bool): bool =
-  challenge or alreadyHeld
+pure def holdAccount(challenge: bool, alreadyHeld: bool): bool = challenge or alreadyHeld
 
 pure def lawNoHoldWithoutChallenge(challenge: bool): bool =
   not(challenge) implies not(holdAccount(challenge, false))
@@ -3284,12 +3027,10 @@ pure def lawNoHoldWithoutChallenge(challenge: bool): bool =
 
 ### Bind an enrolled device to one product and one active session
 
-A live account leases only through its enrolled physical device, with the
-matching device and the same product; only a simulated account may
-go without one. A device is free only with no lease, pending dispatch or
-unresolved hold on any of its accounts. Its warm-up day is the reported
-day, capped by the attested day plus the days since enrollment, so a new
-account cannot advance it.
+A live account leases only through its enrolled physical device, with the matching device and the same
+product; only a simulated account may go without one. A device is free only with no lease, pending dispatch or
+unresolved hold on any of its accounts. Its warm-up day is the reported day, capped by the attested day plus
+the days since enrollment, so a new account cannot advance it.
 
 ```quint
 pure def handsetBound(simulated: bool, physical: bool, enrolled: bool, sameDevice: bool, sameProduct: bool): bool =
@@ -3319,9 +3060,8 @@ pure def lawNewAccountCannotAdvanceRamp(initialDay: int, firstDay: int, utcDay: 
 
 ### Keep the shared handset quota when the clock moves back
 
-A new lease, preflight or step must be at or after the latest recorded
-device operation on every account using the device, even when a lease has
-expired or was revoked. Only a later UTC day starts a new quota.
+A new lease, preflight or step must be at or after the latest recorded device operation on every account using
+the device, even when a lease has expired or was revoked. Only a later UTC day starts a new quota.
 
 ```quint
 pure def handsetClock(storedDay: int, today: int, lastAt: int, nowAt: int): bool =
@@ -3333,9 +3073,8 @@ pure def lawRollbackCannotRestoreQuota(storedDay: int, today: int, lastAt: int, 
 
 ### Check the placement device before offering a handoff
 
-A due device placement is held when the device is unavailable or its shared
-daily warm-up quota is spent. Without a lease it asks for one; with one it
-asks the holder for a fresh reading.
+A due device placement is held when the device is unavailable or its shared daily warm-up quota is spent.
+Without a lease it asks for one; with one it asks the holder for a fresh reading.
 
 ```quint
 pure def placementDevice(leased: bool, available: bool, used: int, level: int): str =
@@ -3352,9 +3091,9 @@ pure def lawSharedDeviceQuotaHolds(leased: bool, available: bool, used: int, lev
 
 ### A leased device is rechecked at execution
 
-A device step runs only for the lease holder before expiry, with a matching
-binding, a reading less than 30 seconds old and a device that may dispatch:
-online, healthy, within warm-up and with no takeover, lockdown or stop.
+A device step runs only for the lease holder before expiry, with a matching binding, a reading less than 30
+seconds old and a device that may dispatch: online, healthy, within warm-up and with no takeover, lockdown or
+stop.
 
 ```quint
 pure def deviceRelease(holder: str, worker: str, leaseUntil: int, now: int, matched: bool,
@@ -3372,33 +3111,26 @@ pure def lawLeaseExpiryPreventsUse(holder: str, expiry: int, now: int, observed:
 > As a growth lead, I want outcomes tied to their confirmed source and
 > compared only on complete evidence.
 
-Every review and report here is read-only: it writes nothing, contacts no
-one, spends nothing and grants no permission, and no result implies
-causation, identity or complete coverage.
+Every review and report here is read-only: it writes nothing, contacts no one, spends nothing and grants no
+permission, and no result implies causation, identity or complete coverage.
 
 ### Count each reached recipient once
 
-A recipient enters the response base only for confirmed outreach that
-reached them, did not hard-bounce and is not a follow-up. The response rate
-is responses per recipient in basis points, at most 10,000, zero when nobody
-was contacted or responded, and shown only when someone was contacted and no
-reply awaits review. A human refusal counts as a response; automated notices
-and manual opt-outs do not.
+A recipient enters the response base only for confirmed outreach that reached them, did not hard-bounce and is
+not a follow-up. The response rate is responses per recipient in basis points, at most 10,000, zero when
+nobody was contacted or responded, and shown only when someone was contacted and no reply awaits review. A
+human refusal counts as a response; automated notices and manual opt-outs do not.
 
-Distinct matched human answers to confirmed follow-ups count under the
-original recipient, account, channel and campaign, each keeping its own
-source and following the exact parent chain into the original delivery
-period, even after erasure. Direct and follow-up messages report separately
-beside the combined human total. An unrelated delivery never replaces a
-missing or bounced parent, follow-ups never grow the delivery base, and a
-bounced follow-up never removes the original delivery.
+Distinct matched human answers to confirmed follow-ups count under the original recipient, account, channel
+and campaign, each keeping its own source and following the exact parent chain into the original delivery
+period, even after erasure. Direct and follow-up messages report separately beside the combined human total.
+An unrelated delivery never replaces a missing or bounced parent, follow-ups never grow the delivery base, and
+a bounced follow-up never removes the original delivery.
 
 ```quint
-pure def followUpResponse(reached: bool, bounced: bool): bool =
-  reached and not(bounced)
+pure def followUpResponse(reached: bool, bounced: bool): bool = reached and not(bounced)
 
-pure def lawNoExtraRecipient(bounced: bool): bool =
-  not(followUpResponse(false, bounced))
+pure def lawNoExtraRecipient(bounced: bool): bool = not(followUpResponse(false, bounced))
 
 pure def responseBase(confirmed: bool, hasRecipient: bool, bounced: bool, followUp: bool): bool =
   confirmed and hasRecipient and not(bounced) and not(followUp)
@@ -3406,11 +3138,9 @@ pure def responseBase(confirmed: bool, hasRecipient: bool, bounced: bool, follow
 pure def lawBouncesAreExcluded(confirmed: bool, hasRecipient: bool, followUp: bool): bool =
   not(responseBase(confirmed, hasRecipient, true, followUp))
 
-pure def greater(a: int, b: int): int =
-  if (a > b) a else b
+pure def greater(a: int, b: int): int = if (a > b) a else b
 
-pure def lesser(a: int, b: int): int =
-  if (a < b) a else b
+pure def lesser(a: int, b: int): int = if (a < b) a else b
 
 pure def responseBps(responses: int, contacted: int): int =
   if (contacted <= 0 or responses <= 0) 0 else if (responses >= contacted) 10000 else (responses * 10000) / contacted
@@ -3426,27 +3156,21 @@ pure def lawUnresolvedRateHidden(responses: int, contacted: int, ambiguous: int)
 
 ### Compare replies after seven full days
 
-Measure from each recipient's first confirmed, unbounced delivery in the
-group; a second message or follow-up never resets the clock. Each recipient
-counts at most once for a matched human response and once for a positive
-one, by recording time even for a delayed export, including a reply recorded
-exactly seven days after first delivery; later human replies count
-separately. The opt-out, bounce, dispute and exact parent rules above apply.
+Measure from each recipient's first confirmed, unbounced delivery in the group; a second message or follow-up
+never resets the clock. Each recipient counts at most once for a matched human response and once for a
+positive one, by recording time even for a delayed export, including a reply recorded exactly seven days after
+first delivery; later human replies count separately. The opt-out, bounce, dispute and exact parent rules
+above apply.
 
-Waiting recipients show separately; after seven full days they join the
-recent group for seven days, then the previous group for seven days, then
-the older group, each compared over equally long periods at the snapshot
-clock, with reply chronology checked against the specific delivery's
-confirmation. Rates need a denominator. A product, campaign and channel
-group withholds all rates and differences while any reply needs review,
-including a pending Gmail parent or an unresolved stop on an unconfirmed
-handoff, on clock conflicts, and when a bounce reaches the ledger more than
-seven days after confirmation. A bounced delivery is always excluded, and
-unresolved evidence after erasure counts separately as archived and keeps
-its hold. Groups stay independent: after erasure actions group by the
-deletion event, a reused contact ID never joins two histories, and counts
-are never added across groups. Results carry no contact records or message
-content.
+Waiting recipients show separately; after seven full days they join the recent group for seven days, then the
+previous group for seven days, then the older group, each compared over equally long periods at the snapshot
+clock, with reply chronology checked against the specific delivery's confirmation. Rates need a denominator. A
+product, campaign and channel group withholds all rates and differences while any reply needs review,
+including a pending Gmail parent or an unresolved stop on an unconfirmed handoff, on clock conflicts, and when
+a bounce reaches the ledger more than seven days after confirmation. A bounced delivery is always excluded,
+and unresolved evidence after erasure counts separately as archived and keeps its hold. Groups stay
+independent: after erasure actions group by the deletion event, a reused contact ID never joins two histories,
+and counts are never added across groups. Results carry no contact records or message content.
 
 ```quint
 pure def replyWeek(firstDelivery: int, now: int): str =
@@ -3492,12 +3216,19 @@ pure def lawReplyWeekWithhold(recent: int, previous: int): bool =
   (recent < 0 or previous < 0) implies not(replyWeekComparable(recent, previous))
 ```
 
-### Ignore automated and unconsented engagement
+### Credit only confirmed outreach
 
-An open, click or web signal counts only from an active, consented source,
-and never when it is automated, such as a mail proxy fetch, or repeated.
+Only a confirmed message, reply, comment, post, submission or ad can earn a conversion; research and other
+internal work cannot. An open, click or web signal counts only from an active, consented source, and never
+when it is automated, such as a mail proxy fetch, or repeated.
 
 ```quint
+pure def attributable(kind: str, confirmed: bool): bool =
+  confirmed and (kind == "message" or kind == "reply" or kind == "comment"
+    or kind == "post" or kind == "submit" or kind == "ad")
+
+pure def lawNoAcquisitionFromResearch(confirmed: bool): bool = not(attributable("research", confirmed))
+
 pure def countSignal(consent: bool, active: bool, automated: bool, duplicate: bool): bool =
   consent and active and not(automated) and not(duplicate)
 
@@ -3508,31 +3239,15 @@ pure def lawNoUnconsentedSignal(active: bool, automated: bool, duplicate: bool):
   not(countSignal(false, active, automated, duplicate))
 ```
 
-### Credit only confirmed outreach
-
-Only a confirmed message, reply, comment, post, submission or ad can earn a
-conversion; research and other internal work cannot.
-
-```quint
-pure def attributable(kind: str, confirmed: bool): bool =
-  confirmed and (kind == "message" or kind == "reply" or kind == "comment"
-    or kind == "post" or kind == "submit" or kind == "ad")
-
-pure def lawNoAcquisitionFromResearch(confirmed: bool): bool =
-  not(attributable("research", confirmed))
-```
-
 ### Review a preregistered growth experiment
 
-Register the exact control and variant on an active product before the
-window starts. A guardrail rate above its ceiling stops the experiment at
-once. Otherwise it holds until the window closes, the data is complete and
-both arms reach the minimum sample. A non-randomized comparison is only
-descriptive, and a randomized one goes to review only with verified
-assignment.
+Register the exact control and variant on an active product before the window starts. A guardrail rate above
+its ceiling stops the experiment at once. Otherwise it holds until the window closes, the data is complete and
+both arms reach the minimum sample. A non-randomized comparison is only descriptive, and a randomized one goes
+to review only with verified assignment.
 
-Compare the lift interval with the registered minimum: it meets the minimum,
-falls below control, falls below the minimum, or is inconclusive.
+Compare the lift interval with the registered minimum: it meets the minimum, falls below control, falls below
+the minimum, or is inconclusive.
 
 ```quint
 pure def experimentRegistration(exact: bool, active: bool, now: int, begins: int, ends: int): bool =
@@ -3583,32 +3298,25 @@ pure def lawMeetsMinimumNeedsLowBound(lowBps: int, highBps: int, minimumBps: int
 
 ### Compare session exports with tagged campaign links
 
-For a selected product and campaign, prepare 1 to 25 distinct public
-placements to one operator-attested public HTTPS landing page, on channels
-the brief and chosen audience allow. Ambiguous product paths, restricted
-shared hosts, direct messages, managed ads, classified listings and other
-restricted routes are excluded. The links are for manual use at approved
-public placements, including an outlet's published coverage, never in a
-direct pitch, in place of the approved link in a provider submission, or as
-consent or a mail tracker. Channel and medium values are lowercase; opaque
-campaign, campaign ID and content tags bind the reviewed product revision,
-mode and identity, placement and destination; live scopes use the private
-operator identity, simulated links are for exercises only, and private
-labels stay out of the URL. Reordering placements keeps the links but
-changes the review, and a paused product or frozen workspace issues no link.
+For a selected product and campaign, prepare 1 to 25 distinct public placements to one operator-attested
+public HTTPS landing page, on channels the brief and chosen audience allow. Ambiguous product paths,
+restricted shared hosts, direct messages, managed ads, classified listings and other restricted routes are
+excluded. The links are for manual use at approved public placements, including an outlet's published
+coverage, never in a direct pitch, in place of the approved link in a provider submission, or as consent or a
+mail tracker. Channel and medium values are lowercase; opaque campaign, campaign ID and content tags bind the
+reviewed product revision, mode and identity, placement and destination; live scopes use the private operator
+identity, simulated links are for exercises only, and private labels stay out of the URL. Reordering
+placements keeps the links but changes the review, and a paused product or frozen workspace issues no link.
 
-A report uses a private, consented session export for that exact plan,
-reading source, medium, campaign ID, campaign name and ad content together
-in each row and rejecting unknown or duplicate tuples and invalid counts. It
-covers complete calendar days in the declared property time zone, from the
-day the selected revision was created, ending before the export and no later
-than today there; a prior revision is reported only with its original exact
-preview and never returns old links. The operator attests to dates and
-provenance, and the review binds the plan, period, time zone and file
-digest; even an empty report needs its header. A missing row or blank metric
-is unknown, an explicit zero is reported, a rate needs a nonzero denominator
-and known metrics, a total needs every placement, and sessions and
-engagement stay distinct from people, purchases, conversions and revenue.
+A report uses a private, consented session export for that exact plan, reading source, medium, campaign ID,
+campaign name and ad content together in each row and rejecting unknown or duplicate tuples and invalid
+counts. It covers complete calendar days in the declared property time zone, from the day the selected
+revision was created, ending before the export and no later than today there; a prior revision is reported
+only with its original exact preview and never returns old links. The operator attests to dates and
+provenance, and the review binds the plan, period, time zone and file digest; even an empty report needs its
+header. A missing row or blank metric is unknown, an explicit zero is reported, a rate needs a nonzero
+denominator and known metrics, a total needs every placement, and sessions and engagement stay distinct from
+people, purchases, conversions and revenue.
 
 ```quint
 pure def linkMedium(route: str): str =
@@ -3675,28 +3383,22 @@ pure def lawMissingLinkHasNoTotal(placements: int, observed: int, totalValue: in
 
 ### Compare inquiry and outcome sessions by entry placement
 
-Review one consented first-party aggregate export for the exact public link
-plan, revision, reporting calendar and owned destination, possibly
-historical, with the operator attesting to the source, complete days and one
-assignment per session at entry, the original preview and an explicit
-positive session minimum. No link is returned.
+Review one consented first-party aggregate export for the exact public link plan, revision, reporting calendar
+and owned destination, possibly historical, with the operator attesting to the source, complete days and one
+assignment per session at entry, the original preview and an explicit positive session minimum. No link is
+returned.
 
-Each full five-tag tuple is used at most once, and a separate unassigned
-row, required even when empty, holds untagged entries, conflicting sources
-and managed ad traffic; an ad statement or shared landing path never
-identifies an entry, and unknown tuples, aliases and extra columns are
-rejected. A session counts once for any accepted inquiry and independently
-once for the chosen signup, activation or purchase signal; the counts may
+Each full five-tag tuple is used at most once, and a separate unassigned row, required even when empty, holds
+untagged entries, conflicting sources and managed ad traffic; an ad statement or shared landing path never
+identifies an entry, and unknown tuples, aliases and extra columns are rejected. A session counts once for any
+accepted inquiry and independently once for the chosen signup, activation or purchase signal; the counts may
 overlap and neither exceeds the sessions.
 
-Counts are whole numbers from zero to one billion; blanks and omitted
-placements are unknown, and the possible range must fit the operator's
-cohort total. A missing session count withholds rates and totals, a total
-needs every row, and a rate needs both counts and the minimum, which also
-applies to the share of exactly tagged sessions; a measured zero is kept.
-The review binds the file bytes, plan, period, goal, minimum and control
-total, and returns no personal fields, placement labels, raw evidence,
-unique people, revenue, lift or credit.
+Counts are whole numbers from zero to one billion; blanks and omitted placements are unknown, and the possible
+range must fit the operator's cohort total. A missing session count withholds rates and totals, a total needs
+every row, and a rate needs both counts and the minimum, which also applies to the share of exactly tagged
+sessions; a measured zero is kept. The review binds the file bytes, plan, period, goal, minimum and control
+total, and returns no personal fields, placement labels, raw evidence, unique people, revenue, lift or credit.
 
 ```quint
 pure def landingEntry(exact: bool, unassigned: bool, repeated: bool): bool =
@@ -3737,32 +3439,25 @@ pure def lawLandingRateRequiresEvidence(coverage: str, minimum: int, sessions: i
 
 ### Review owner-declared video placements against independent outcomes
 
-In a private snapshot, match 1 to 25 distinct positions in one current
-landing review to distinct confirmed, unpaid public video posts of the same
-product, revision, campaign and channel, each with a provider receipt bound
-to one owned publication and current approval verified before the first
-reported local day. Archived copies, unresolved changes, confirmed edits and
-conflicting recorded uses of a tag are refused, and a link in reviewed copy
-never verifies a live destination.
+In a private snapshot, match 1 to 25 distinct positions in one current landing review to distinct confirmed,
+unpaid public video posts of the same product, revision, campaign and channel, each with a provider receipt
+bound to one owned publication and current approval verified before the first reported local day. Archived
+copies, unresolved changes, confirmed edits and conflicting recorded uses of a tag are refused, and a link in
+reviewed copy never verifies a live destination.
 
-A preview returns the positions, packet, receipt and asset digests and the
-landing review commitment. The association shows only after the operator
-checks that exact selection with separate evidence of exclusive, unchanged
-manual placement throughout the period, bound to the selection, calendar,
-reviewed outcomes and file; evidence repeating any plan, report, file,
-preview, asset, packet, receipt, publication, creator export or outcome
-reference is rejected, and the attestation is never inferred from a page,
-profile, channel, view count or timing.
+A preview returns the positions, packet, receipt and asset digests and the landing review commitment. The
+association shows only after the operator checks that exact selection with separate evidence of exclusive,
+unchanged manual placement throughout the period, bound to the selection, calendar, reviewed outcomes and
+file; evidence repeating any plan, report, file, preview, asset, packet, receipt, publication, creator export
+or outcome reference is rejected, and the attestation is never inferred from a page, profile, channel, view
+count or timing.
 
-Entry sessions and recorded outcomes stay separate, with incomplete coverage
-and unassigned entries kept. Only reviewed signups, activations, CRM
-meetings and billing sales on the selected actions within the same property
-days count, and a CRM event does not establish qualification. All recorded
-refunds through the snapshot are deducted, manual refunds flagged, and
-revenue is unknown without a recorded sale. A first paying subject is
-credited only on its earliest reviewed sale with a remaining balance in the
-product, decided before date or selection filters, and never for anonymous
-sales or simultaneous first purchases on different actions.
+Entry sessions and recorded outcomes stay separate, with incomplete coverage and unassigned entries kept. Only
+reviewed signups, activations, CRM meetings and billing sales on the selected actions within the same property
+days count, and a CRM event does not establish qualification. All recorded refunds through the snapshot are
+deducted, manual refunds flagged, and revenue is unknown without a recorded sale. A first paying subject is
+credited only on its earliest reviewed sale with a remaining balance in the product, decided before date or
+selection filters, and never for anonymous sales or simultaneous first purchases on different actions.
 
 ```quint
 pure def placementSelection(n: int, positions: int, posts: int, publications: int): bool =
@@ -3798,32 +3493,25 @@ pure def lawNoAnonymousOrRefundedPayer(identified: bool, remaining: int, earlies
 
 ### Review an ordered first-party funnel before testing a change
 
-Use one consented, private, operator-reported cohort for the chosen product,
-channel, campaign and counting unit, with 2 to 8 distinct steps ending in
-activation or sale, as either nested counts of distinct units in order or at
-most 10,000 first-party events keyed to the product; anonymous traffic is
-never identified or joined to a contact. The operator supplies the evidence
-digest and coverage date.
+Use one consented, private, operator-reported cohort for the chosen product, channel, campaign and counting
+unit, with 2 to 8 distinct steps ending in activation or sale, as either nested counts of distinct units in
+order or at most 10,000 first-party events keyed to the product; anonymous traffic is never identified or
+joined to a contact. The operator supplies the evidence digest and coverage date.
 
-Each unit's first entry within the inclusive UTC entry dates starts its
-window, and each ordered prefix counts once within 1 to 90 days, the
-deadline included; a skipped or earlier step earns credit only once it
-occurs in order. Identical retries count once, and conflicting event IDs,
-ambiguous simultaneous steps and counts that grow between steps are
-rejected.
+Each unit's first entry within the inclusive UTC entry dates starts its window, and each ordered prefix counts
+once within 1 to 90 days, the deadline included; a skipped or earlier step earns credit only once it occurs in
+order. Identical retries count once, and conflicting event IDs, ambiguous simultaneous steps and counts that
+grow between steps are rejected.
 
-Observed counts are reported, but losses, rates and test suggestions wait
-until the last entrant has had its full window, the source covers it and the
-transition's denominator reaches the reviewer's positive minimum; a measured
-zero differs from missing data. A unit reaching the outcome another way is
-assigned to its first unfinished transition and excluded from losses,
-aggregate exports must state these counts to rank losses, and losses rank by
-units without the outcome, the earlier step winning a tie. The review digest
-binds the evidence, scope and counts and returns no proof, subject records
-or event IDs. With pilot constraints, a positive eligible loss may suggest
-one future zero-budget experiment preview on the same campaign, channel,
-unit, entry step, outcome and window, with at least one full enrollment day
-and entry closing in time to observe everyone; a freeze prevents it.
+Observed counts are reported, but losses, rates and test suggestions wait until the last entrant has had its
+full window, the source covers it and the transition's denominator reaches the reviewer's positive minimum; a
+measured zero differs from missing data. A unit reaching the outcome another way is assigned to its first
+unfinished transition and excluded from losses, aggregate exports must state these counts to rank losses, and
+losses rank by units without the outcome, the earlier step winning a tie. The review digest binds the
+evidence, scope and counts and returns no proof, subject records or event IDs. With pilot constraints, a
+positive eligible loss may suggest one future zero-budget experiment preview on the same campaign, channel,
+unit, entry step, outcome and window, with at least one full enrollment day and entry closing in time to
+observe everyone; a freeze prevents it.
 
 ```quint
 pure def funnelWindow(entriesEnd: int, days: int, completeEnd: int, today: int): str =
@@ -3848,8 +3536,7 @@ pure def funnelLoss(pairState: str, reached: int, continued: int, alternate: int
   if (pairState != "measured" or alternate < 0 or continued < 0 or alternate + continued > reached) -1
   else reached - continued - alternate
 
-pure def funnelRank(lost: int, previousLoss: int): bool =
-  lost > 0 and lost > previousLoss
+pure def funnelRank(lost: int, previousLoss: int): bool = lost > 0 and lost > previousLoss
 
 pure def funnelPilot(active: bool, selected: bool, planned: bool, today: int, starts: int, ends: int, days: int): bool =
   active and selected and planned and starts > today and days >= 1 and starts + days <= ends
@@ -3881,24 +3568,19 @@ pure def lawNoFunnelBackfill(active: bool, selected: bool, planned: bool, today:
 
 ### Review distinct editorial coverage and republication
 
-A reported citation alone is unverified. Review one exact citation and its
-confirmed, receipted press pitch or wire submission in the same product and
-mode against the canonical public HTTPS article, publisher, publication
-time, actual product mention, original reporting or republication, ownership
-and sponsorship, keeping separate evidence digests for the article body and
-the operator's inspection, which never substitute for each other. Outbound
-channel never determines credit, and publisher ownership compares by host.
+A reported citation alone is unverified. Review one exact citation and its confirmed, receipted press pitch or
+wire submission in the same product and mode against the canonical public HTTPS article, publisher,
+publication time, actual product mention, original reporting or republication, ownership and sponsorship,
+keeping separate evidence digests for the article body and the operator's inspection, which never substitute
+for each other. Outbound channel never determines credit, and publisher ownership compares by host.
 
-A canonical article counts once across aliases, trackers and reported IDs,
-and only a verified republication at a distinct outlet repeats a counted
-body. The operator chooses one eligible report before review, a wire and a
-pitch may both report one story without establishing attribution, and
-unavailable reports count individually. Ambiguous URLs, proof reuse and
-duplicate content are rejected. Each article has one current classification,
-and a correction or terminal retraction needs an exact named review and new
-proof. The audit trail stays, erased placements are excluded, one-way replay
-guards remain, and these observations stay apart from conversions and
-payments.
+A canonical article counts once across aliases, trackers and reported IDs, and only a verified republication
+at a distinct outlet repeats a counted body. The operator chooses one eligible report before review, a wire
+and a pitch may both report one story without establishing attribution, and unavailable reports count
+individually. Ambiguous URLs, proof reuse and duplicate content are rejected. Each article has one current
+classification, and a correction or terminal retraction needs an exact named review and new proof. The audit
+trail stays, erased placements are excluded, one-way replay guards remain, and these observations stay apart
+from conversions and payments.
 
 ```quint
 pure def mediaSource(exact: bool, confirmed: bool, receipt: bool, erased: bool,
@@ -3952,13 +3634,12 @@ pure def lawMediaRequiresOwner(exact: bool): bool =
 
 ### Review first-party outcomes against confirmed delivery
 
-Sources report only their own outcomes: product events, CRM meetings, billing
-sales and refunds, job or recruiting stages, fundraise commitments and funding,
-on an exact, confirmed, unerased action after verification, not in the future.
-Only money outcomes carry USD cents, all positive; only a refund links its
-sale, no earlier and within its total. Credit the contact, else a separate
-identified subject (signup, activation, sale, hire, funding, or a consented
-retention or referral), else unresolved if any is known, else the publication.
+Sources report only their own outcomes: product events, CRM meetings, billing sales and refunds, job or
+recruiting stages, fundraise commitments and funding, on an exact, confirmed, unerased action after
+verification, not in the future. Only money outcomes carry USD cents, all positive; only a refund links its
+sale, no earlier and within its total. Credit the contact, else a separate identified subject (signup,
+activation, sale, hire, funding, or a consented retention or referral), else unresolved if any is known, else
+the publication.
 
 ```quint
 pure def subjectReturn(eventName: str): bool = eventName == "retained" or eventName == "referral"
@@ -4018,27 +3699,21 @@ pure def lawNoExcessRefund(sold: int, refunded: int, amount: int, saleAt: int, o
 
 ### Review paid signups alongside later direct sales
 
-An operator may privately compare 1 to 25 selected orders in one active
-product or GPU sales campaign, naming the product and simulation mode of the
-ledger. Each order needs the exact reviewed product signup with its own
-public subject, a later confirmed tracked email and a reviewed direct
-billing sale, all bound to the current brief, channels, accounts and
-campaign, and the distribution placement's matching receipt and reviewed
-statement with impressions covering the signup after any empty interval; a
-statement alone proves no visit.
+An operator may privately compare 1 to 25 selected orders in one active product or GPU sales campaign, naming
+the product and simulation mode of the ledger. Each order needs the exact reviewed product signup with its own
+public subject, a later confirmed tracked email and a reviewed direct billing sale, all bound to the current
+brief, channels, accounts and campaign, and the distribution placement's matching receipt and reviewed
+statement with impressions covering the signup after any empty interval; a statement alone proves no visit.
 
-The operator independently verifies the same customer and current
-first-party consent to link the records, with separate proofs, timing and
-expiry; another order's receipt, tracking or permission key, and any problem
-interview proof, candidate proof or candidate receipt, never serve. Tracking
-source, recipient, permission, withdrawal and erasure are rechecked, and a
-stale, incomplete or conflicting batch is refused. One sale is selected per
-subject and recipient, with distinct signup, sale, tracking source, subject,
-consent proof and link proof per order. Reviewed refunds are deducted per
-sale, any unresolved recorded credit on a selected sale holds the batch, and
-a fully refunded order adds no paying customer. Results show only selected
-totals and groups by paid channel and objective, email as the direct
-channel, never inferring identity or reassigning credit.
+The operator independently verifies the same customer and current first-party consent to link the records,
+with separate proofs, timing and expiry; another order's receipt, tracking or permission key, and any problem
+interview proof, candidate proof or candidate receipt, never serve. Tracking source, recipient, permission,
+withdrawal and erasure are rechecked, and a stale, incomplete or conflicting batch is refused. One sale is
+selected per subject and recipient, with distinct signup, sale, tracking source, subject, consent proof and
+link proof per order. Reviewed refunds are deducted per sale, any unresolved recorded credit on a selected
+sale holds the batch, and a fully refunded order adds no paying customer. Results show only selected totals
+and groups by paid channel and objective, email as the direct channel, never inferring identity or reassigning
+credit.
 
 ```quint
 pure def assistedScope(sameProduct: bool, declaredMode: bool, ledgerMode: bool, workspaceActive: bool): bool =
@@ -4077,24 +3752,20 @@ pure def lawAssistedOrder(signupAt: int, delivered: int, sold: int, nowAt: int):
   assistedWindow(1, signupAt, delivered, sold, sold, nowAt, nowAt + 1) implies
     (signupAt < delivered and delivered < sold and sold <= nowAt)
 
-pure def lawAssistedExpiry(nowAt: int): bool =
-  not(assistedWindow(1, 1, 2, 3, 3, nowAt, nowAt))
+pure def lawAssistedExpiry(nowAt: int): bool = not(assistedWindow(1, 1, 2, 3, 3, nowAt, nowAt))
 
-pure def lawAssistedFullRefund(cents: int): bool =
-  cents > 0 implies assistedNet(cents, cents) == 0
+pure def lawAssistedFullRefund(cents: int): bool = cents > 0 implies assistedNet(cents, cents) == 0
 ```
 
 ### Measure returns and repeat purchases after reviewed signups
 
-A cohort window is outside when unauthorized or empty, then pending, open,
-and mature once closed. A signal counts only in the same campaign and
-strictly after signup. An export covers a signup only if it spans the signup
-through the window's close, and is reviewable only for an active product with
-registrations, no gaps and 1 to 366 days.
+A cohort window is outside when unauthorized or empty, then pending, open, and mature once closed. A signal
+counts only in the same campaign and strictly after signup. An export covers a signup only if it spans the
+signup through the window's close, and is reviewable only for an active product with registrations, no gaps
+and 1 to 366 days.
 
-Without a mature window, wait. Then verify coverage, wait for the minimum
-sample, investigate a shortfall against the goal, review refunds, or compare
-cohorts. Results are aggregate, never personal.
+Without a mature window, wait. Then verify coverage, wait for the minimum sample, investigate a shortfall
+against the goal, review refunds, or compare cohorts. Results are aggregate, never personal.
 
 ```quint
 pure def retentionWindow(opens: int, closes: int, now: int, authorized: bool): str =
@@ -4139,32 +3810,25 @@ pure def lawNoGapClaimWithoutCoverage(mature: int, enough: bool, belowGoal: bool
 
 ### Compare growth checkpoints within one product brief
 
-An operator can inspect progress, save the exact aggregate reviewed and
-compare it with an earlier checkpoint of the same product, operator, mode,
-brief revision and metric definitions; a revision starts a separate history,
-results never pool across products, the latest checkpoint is the default and
-an unknown or future one is refused. A checkpoint reads the whole product
-ledger, including earlier revisions, so its rates are cumulative, and a new
-history never resets product totals.
+An operator can inspect progress, save the exact aggregate reviewed and compare it with an earlier checkpoint
+of the same product, operator, mode, brief revision and metric definitions; a revision starts a separate
+history, results never pool across products, the latest checkpoint is the default and an unknown or future one
+is refused. A checkpoint reads the whole product ledger, including earlier revisions, so its rates are
+cumulative, and a new history never resets product totals.
 
-An aggregate is saved only on an explicit capture of the current preview on
-an active product, never from a report, export or history read. Captures use
-UTC days: the same measurements on the same day replay the last receipt
-without writing, and a change or a new day produces a new checkpoint. A
-checkpoint keeps counts, dates, missing values, scope and integrity digests,
-never contact or company details, copy or provider identifiers.
+An aggregate is saved only on an explicit capture of the current preview on an active product, never from a
+report, export or history read. Captures use UTC days: the same measurements on the same day replay the last
+receipt without writing, and a change or a new day produces a new checkpoint. A checkpoint keeps counts,
+dates, missing values, scope and integrity digests, never contact or company details, copy or provider
+identifiers.
 
-Current and prior values show together, and a change is the signed
-difference of comparable observed values, never a projection. Missing
-evidence is unknown, including a response rate without an unambiguous base,
-attendance without an outcome or spend with an outstanding paid statement,
-while a measured zero is known. Rates change in basis points and money in US
-cents; video views are distinct from impressions; inquiries, appointments,
-pipeline outcomes, independent stories and reprints are separate measures,
-and pipeline values are never added to receipts. One next check is offered,
-first match wins: freeze, safety, receipts, overdue inquiry, meeting
-outcome, ambiguous reply, unmeasured cost, coverage, pending inquiry, else
-the agenda.
+Current and prior values show together, and a change is the signed difference of comparable observed values,
+never a projection. Missing evidence is unknown, including a response rate without an unambiguous base,
+attendance without an outcome or spend with an outstanding paid statement, while a measured zero is known.
+Rates change in basis points and money in US cents; video views are distinct from impressions; inquiries,
+appointments, pipeline outcomes, independent stories and reprints are separate measures, and pipeline values
+are never added to receipts. One next check is offered, first match wins: freeze, safety, receipts, overdue
+inquiry, meeting outcome, ambiguous reply, unmeasured cost, coverage, pending inquiry, else the agenda.
 
 ```quint
 pure def growthComparison(sameScope: bool, savedAt: int, reportAt: int,
@@ -4210,8 +3874,8 @@ pure def lawGrowthNeverActsWhenFrozen(risks: int, receipts: int, overdue: int, m
 
 ### A report cell of people is shown only with at least 5 adults and no minors
 
-A supply or demand count of participants, such as field reviews by campaign
-and kind, is withheld below the floor.
+A supply or demand count of participants, such as field reviews by campaign and kind, is withheld below the
+floor.
 
 ```quint
 pure val supplyDemandKFloor: int = 5
@@ -4234,9 +3898,8 @@ pure val adultCountValues = Set(-1, 0, 4, 5, 10)
 
 ### Spend stays within its per-task, daily and monthly caps
 
-The amount is positive. Tiers 3 and 4 also need billing armed and lockdown
-off. Paying through a restricted rail needs that rail enabled and a task kind
-the policy lets it pay.
+The amount is positive. Tiers 3 and 4 also need billing armed and lockdown off. Paying through a restricted
+rail needs that rail enabled and a task kind the policy lets it pay.
 
 ```quint
 pure def spendWithinCaps(amountCents: int, perTaskCapCents: int, dailySpentCents: int, dailyCapCents: int,
@@ -4302,29 +3965,13 @@ pure def lawRestrictedRailRefusesOtherTaskKinds(tier: int, amountCents: int, per
   ))
 ```
 
-### An ad buy needs an armed workspace, cap room, rights and review
-
-An ad needs a positive amount within the per-task cap and the remaining UTC
-daily and monthly caps, with spent amounts including
-outstanding reservations, on an armed workspace without lockdown. It also
-needs cleared rights, a safety review and no queue pressure on the product.
-
-```quint
-pure def adAllowed(amount: int, perTask: int, today: int, daily: int, month: int, monthly: int,
-  armed: bool, paused: bool, pressure: bool, rights: bool, reviewed: bool): bool =
-  not(pressure) and rights and reviewed
-    and taskSpendAuthorized(3, amount, perTask, today, daily, month, monthly, armed, paused, false, false, false)
-
-pure def lawAdRequiresArmedWorkspace(amount: int, perTask: int, today: int, daily: int, month: int, monthly: int): bool =
-  not(adAllowed(amount, perTask, today, daily, month, monthly, false, false, false, true, true))
-```
-
 ### A live paid placement needs a reviewed plan
 
-A placement is paid when it has a positive amount, is an ad, or is a live
-newswire action other than research. A live paid placement needs its
-reviewed plan. A live newswire action is either research or a submission
-with a positive quote.
+A placement is paid when it has a positive amount, is an ad, or is a live newswire action other than research.
+A live paid placement needs its reviewed plan. A live newswire action is either research or a submission with
+a positive quote. An ad needs a positive amount within the per-task cap and the remaining UTC daily and
+monthly caps, with spent amounts including outstanding reservations, on an armed workspace without lockdown.
+It also needs cleared rights, a safety review and no queue pressure on the product.
 
 ```quint
 pure def placementRequired(simulated: bool, paid: bool, reviewed: bool): bool =
@@ -4343,19 +3990,25 @@ pure def lawNoFreeWire(cents: int): bool =
 
 pure def lawNoUnreviewedWire(kind: str, cents: int): bool =
   kind != "research" implies not(placementRequired(false, paidPlacement(false, "newswire", kind, cents), false))
+
+pure def adAllowed(amount: int, perTask: int, today: int, daily: int, month: int, monthly: int,
+  armed: bool, paused: bool, pressure: bool, rights: bool, reviewed: bool): bool =
+  not(pressure) and rights and reviewed
+    and taskSpendAuthorized(3, amount, perTask, today, daily, month, monthly, armed, paused, false, false, false)
+
+pure def lawAdRequiresArmedWorkspace(amount: int, perTask: int, today: int, daily: int, month: int, monthly: int): bool =
+  not(adAllowed(amount, perTask, today, daily, month, monthly, false, false, false, true, true))
 ```
 
 ### Keep paid reservations until submission and billing are checked
 
-A Reserved or Uncertain paid placement stays held. Releasing it needs a
-check of the exact reservation, made after its latest attempt and not in the
-future, showing it was never submitted and never billed, backed by distinct
-evidence digests that no earlier claim used. Only a simulated browser's own
-refusal can end its attempt without that check.
+A Reserved or Uncertain paid placement stays held. Releasing it needs a check of the exact reservation, made
+after its latest attempt and not in the future, showing it was never submitted and never billed, backed by
+distinct evidence digests that no earlier claim used. Only a simulated browser's own refusal can end its
+attempt without that check.
 
 ```quint
-pure def heldPlacement(d: Dispatch, paid: bool): bool =
-  paid and inFlight(d.phase)
+pure def heldPlacement(d: Dispatch, paid: bool): bool = paid and inFlight(d.phase)
 
 pure def rehearsalRefusal(simulated: bool, owned: bool, supplied: bool): bool =
   simulated and owned and not(supplied)
@@ -4366,8 +4019,7 @@ pure def nonSubmissionCurrent(exact: bool, neverSubmitted: bool, neverBilled: bo
 pure def paidEvidenceAvailable(count: int, distinctCount: int, occupied: bool): bool =
   count > 0 and distinctCount == count and not(occupied)
 
-pure def lawReservedPaidStaysHeld(d: Dispatch): bool =
-  inFlight(d.phase) implies heldPlacement(d, true)
+pure def lawReservedPaidStaysHeld(d: Dispatch): bool = inFlight(d.phase) implies heldPlacement(d, true)
 
 pure def lawNoRehearsalReleaseInLive(owned: bool, supplied: bool): bool =
   not(rehearsalRefusal(false, owned, supplied))
@@ -4382,9 +4034,8 @@ pure def lawNoPaidEvidenceReplay(count: int, distinctCount: int): bool =
 
 ### Authorize a bounded placement against verified claims
 
-A placement needs verified claims and no restricted targeting. Its amount is
-positive and within the authorized budget, and its window starts before it
-ends and has not ended.
+A placement needs verified claims and no restricted targeting. Its amount is positive and within the
+authorized budget, and its window starts before it ends and has not ended.
 
 ```quint
 pure def distributionPermitted(restricted: bool, verified: bool, amount: int, authorized: int, begins: int, ends: int, now: int): bool =
@@ -4396,20 +4047,23 @@ pure def lawNoRestrictedPlacements(verified: bool, amount: int, authorized: int,
 
 ### Reconcile cumulative paid placement reports
 
-A report runs from launch to a time within the flight, no earlier than the
-last report, and is observed after verification and the previous observation
-and not in the future. Cumulative media cost, extra cost, views and clicks
-never fall, and clicks need views.
+Confirming a distribution ad claims a receipt that is unclaimed and unbilled, and a statement may report only
+against a receipt already claimed by the same owner. The claim and the confirmation commit together. A
+conflict keeps the outstanding attempt and its exposure, and a refusal never shows another product's receipt.
 
-Spend above the ceiling recommends a stop over the cap, and spend at the
-ceiling a stop at the cap. Otherwise recommend a stop over budget, verify an
-ended flight's stop, hold missing data for review, or monitor. Clicks per
-view are reported in basis points. A placement charges its caps the greater
-of its authorized and observed cost.
+A report runs from launch to a time within the flight, no earlier than the last report, and is observed after
+verification and the previous observation and not in the future. Cumulative media cost, extra cost, views and
+clicks never fall, and clicks need views. Coverage is, first match wins: manual; covered through the flight;
+final statement missing once the flight ends; missing with no report; stale a day after the last report;
+otherwise covered.
+
+Spend above the ceiling recommends a stop over the cap, and spend at the ceiling a stop at the cap. Otherwise
+recommend a stop over budget, verify an ended flight's stop, hold missing data for review, or monitor. Clicks
+per view are reported in basis points. A placement charges its caps the greater of its authorized and observed
+cost.
 
 ```quint
-pure def capCharge(authorized: int, observed: int): int =
-  greater(authorized, observed)
+pure def capCharge(authorized: int, observed: int): int = greater(authorized, observed)
 
 pure def lawCapCoversDelivery(authorized: int, observed: int): bool =
   capCharge(authorized, observed) >= observed and capCharge(authorized, observed) >= authorized
@@ -4430,8 +4084,7 @@ pure def adReportStop(spent: int, ceiling: int, overBudget: bool, ended: bool, m
   else if (missing) "hold-for-review"
   else "monitor"
 
-pure def adClickBps(clicks: int, views: int): int =
-  if (views <= 0) 0 else (clicks * 10000) / views
+pure def adClickBps(clicks: int, views: int): int = if (views <= 0) 0 else (clicks * 10000) / views
 
 pure def lawAdOverspendVisible(spent: int, ceiling: int, overBudget: bool, ended: bool, missing: bool): bool =
   (spent > ceiling) implies (adReportStop(spent, ceiling, overBudget, ended, missing) == "stop-over-cap")
@@ -4443,21 +4096,41 @@ pure def lawNoFutureAdReport(launch: int, finish: int, verified: int, startAt: i
 
 pure def lawAdNoRegressingClicks(media: int, views: int, clicks: int, prior: int): bool =
   (clicks < prior) implies not(adReportTotals(media, 0, views, clicks, 0, 0, 0, prior))
+
+pure def adReceiptAllowed(reporting: bool, occupied: bool, sameOwner: bool, billed: bool): bool =
+  if (reporting) occupied and sameOwner
+  else not(occupied) and not(billed)
+
+pure def lawNoDuplicateAdConfirmation(sameOwner: bool, billed: bool): bool =
+  not(adReceiptAllowed(false, true, sameOwner, billed))
+
+pure def lawNoForeignAdStatement(occupied: bool, billed: bool): bool =
+  not(adReceiptAllowed(true, occupied, false, billed))
+
+pure def lawNoReassignedAdBill(occupied: bool, sameOwner: bool): bool =
+  not(adReceiptAllowed(false, occupied, sameOwner, true))
+
+pure def adCoverageGap(through: int, finish: int, nowAt: int, manual: bool): str =
+  if (manual) "manual"
+  else if (through >= finish) "covered"
+  else if (nowAt >= finish) "final-missing"
+  else if (through <= 0) "missing"
+  else if (nowAt - through >= dayMs) "stale"
+  else "covered"
+
+pure def lawAdFinalGap(through: int, finish: int, nowAt: int): bool =
+  (through < finish and finish <= nowAt) implies (adCoverageGap(through, finish, nowAt, false) == "final-missing")
 ```
 
 ### Keep browser estimates separate from paid statements
 
-A distribution ad's measurements count only when bound to a reviewed
-statement. A browser estimate exists only for a simulated, confirmed
-placement with a matching receipt and audit. An unreviewed manual
-measurement is allowed only in simulation, for an ad with no estimate and no
-statement binding.
+A distribution ad's measurements count only when bound to a reviewed statement. A browser estimate exists only
+for a simulated, confirmed placement with a matching receipt and audit. An unreviewed manual measurement is
+allowed only in simulation, for an ad with no estimate and no statement binding.
 
-A browser estimate is kept for comparison and never supplies measured cost,
-impressions or clicks. The first reviewed statement records its full
-cumulative amount and later ones only the increase. Unbound observations
-stay out of reports and decisions, and missing paid reports are counted by
-channel.
+A browser estimate is kept for comparison and never supplies measured cost, impressions or clicks. The first
+reviewed statement records its full cumulative amount and later ones only the increase. Unbound observations
+stay out of reports and decisions, and missing paid reports are counted by channel.
 
 ```quint
 pure def measurementEligible(distributionAd: bool, statementBound: bool): bool =
@@ -4479,44 +4152,16 @@ pure def lawNoManualPaidOverride(simulated: bool, estimated: bool, bound: bool):
   (estimated or bound or not(simulated)) implies not(adMeasurementAllowed(simulated, estimated, bound, false))
 ```
 
-### An ad receipt belongs to one placement
-
-Confirming a distribution ad claims a receipt that is unclaimed and
-unbilled. A statement may report only against a receipt already claimed by
-the same owner.
-
-The claim and the confirmation commit together. A conflict keeps the
-outstanding attempt and its exposure, and a refusal never shows another
-product's receipt.
-
-```quint
-pure def adReceiptAllowed(reporting: bool, occupied: bool, sameOwner: bool, billed: bool): bool =
-  if (reporting) occupied and sameOwner
-  else not(occupied) and not(billed)
-
-pure def lawNoDuplicateAdConfirmation(sameOwner: bool, billed: bool): bool =
-  not(adReceiptAllowed(false, true, sameOwner, billed))
-
-pure def lawNoForeignAdStatement(occupied: bool, billed: bool): bool =
-  not(adReceiptAllowed(true, occupied, false, billed))
-
-pure def lawNoReassignedAdBill(occupied: bool, sameOwner: bool): bool =
-  not(adReceiptAllowed(false, occupied, sameOwner, true))
-```
-
 ### Reconcile a provider stop and the final bill for a paid placement
 
-A check falls after confirmation, coverage and the last check, and never in
-the future. Coverage runs to a stop, else to the latest of the end, the stop
-and a delivery within the flight, never before earlier evidence.
+A check falls after confirmation, coverage and the last check, and never in the future. Coverage runs to a
+stop, else to the latest of the end, the stop and a delivery within the flight, never before earlier evidence.
 
-A cumulative invoice must change something and never lowers its amount,
-coverage or finality. A newswire invoice is positive. Only cost above both
-the authorization and the prior cost adds exposure.
+A cumulative invoice must change something and never lowers its amount, coverage or finality. A newswire
+invoice is positive. Only cost above both the authorization and the prior cost adds exposure.
 
-A recorded stop is verified unless later coverage or higher totals reopen it.
-The first issue wins: unknown owner, reopened stop, overrun, amount
-difference, then a missing invoice for a newswire or a verified stop.
+A recorded stop is verified unless later coverage or higher totals reopen it. The first issue wins: unknown
+owner, reopened stop, overrun, amount difference, then a missing invoice for a newswire or a verified stop.
 
 ```quint
 pure def paidObservation(confirmedAt: int, covered: int, checked: int, previous: int, nowAt: int): bool =
@@ -4578,11 +4223,9 @@ pure def lawNoBillingWithoutOwner(wire: bool, exceeded: bool, stopped: str, disc
 
 ### Correct an ad delivery time without recounting spend
 
-A statement or cumulative invoice with unchanged coverage, amount and
-finality may record a later last delivery. The delivery falls from launch
-through the covered end and strictly after the latest known one. A newswire
-invoice cannot be corrected this way, and the correction exposes no new
-spend.
+A statement or cumulative invoice with unchanged coverage, amount and finality may record a later last
+delivery. The delivery falls from launch through the covered end and strictly after the latest known one. A
+newswire invoice cannot be corrected this way, and the correction exposes no new spend.
 
 ```quint
 pure def deliveryProgress(launch: int, through: int, deliveredAt: int, lastKnown: int): bool =
@@ -4606,16 +4249,13 @@ pure def lawNoRebillingForTiming(wire: bool, cents: int, priorCost: int, priorTh
 
 ### Size a trial budget from mature, independent results
 
-A trial counts goal-matching signups, activations or sales from independent
-evidence after launch and past empty intervals, once 14 days old. It needs a
-free daily slot with none outstanding, and opt-outs stay below 3% of contacts. Its
-assessment is, first match wins: too few impressions, no mature acquisition,
-more acquisitions than impressions, no cost, CPA over the ceiling, CPA over
-the target, else review.
+A trial counts goal-matching signups, activations or sales from independent evidence after launch and past
+empty intervals, once 14 days old. It needs a free daily slot with none outstanding, and opt-outs stay below
+3% of contacts. Its assessment is, first match wins: too few impressions, no mature acquisition, more
+acquisitions than impressions, no cost, CPA over the ceiling, CPA over the target, else review.
 
-A ready trial gets the smallest of a 70% equal share capped by the step, the
-task cap and the largest verified placement; LinkedIn needs at least $100
-and TikTok more than $50.
+A ready trial gets the smallest of a 70% equal share capped by the step, the task cap and the largest verified
+placement; LinkedIn needs at least $100 and TikTok more than $50.
 
 ```quint
 pure def trialEvidence(independent: bool, occurred: int, launch: int, emptyThrough: int): bool =
@@ -4631,8 +4271,7 @@ pure def trialSlot(outstanding: bool, inUse: int, dailyLimit: int): bool =
 pure def lawTrialHonorsAccountCapacity(outstanding: bool, inUse: int, dailyLimit: int): bool =
   (outstanding or inUse >= dailyLimit) implies not(trialSlot(outstanding, inUse, dailyLimit))
 
-pure def trialMature(occurred: int, nowAt: int): bool =
-  occurred > 0 and nowAt - occurred >= 2 * weekMs
+pure def trialMature(occurred: int, nowAt: int): bool = occurred > 0 and nowAt - occurred >= 2 * weekMs
 
 pure def trialGoal(goal: str, expected: str): bool =
   (goal == "signup" or goal == "activation" or goal == "sale") and (expected == "" or expected == goal)
@@ -4670,8 +4309,7 @@ pure def lawTrialImpressionsFirst(impressions: int, minimum: int, cents: int, ac
   impressions < minimum implies
     trialAssessment(impressions, minimum, cents, acquired, unitCost, target, ceiling) == "insufficient-impressions"
 
-pure def lawLinkedInFloor(cents: int): bool =
-  cents < 10000 implies not(trialFloor("linkedin-ads", cents))
+pure def lawLinkedInFloor(cents: int): bool = cents < 10000 implies not(trialFloor("linkedin-ads", cents))
 
 pure def lawNoStoppedTrial(contacted: int, stopped: int): bool =
   (contacted > 0 and stopped * 100 >= contacted * 3) implies not(trialStopReady(contacted, stopped))
@@ -4689,45 +4327,21 @@ pure def lawTrialBounded(ready: bool, portion: int, perTask: int, largest: int):
       and trialBudget(ready, portion, perTask, largest) <= largest)
 ```
 
-### Show each paid ad's report coverage
-
-Coverage is, first match wins: manual; covered through the flight; final
-statement missing once the flight ends; missing with no report; stale a day
-after the last report; otherwise covered.
-
-```quint
-pure def adCoverageGap(through: int, finish: int, nowAt: int, manual: bool): str =
-  if (manual) "manual"
-  else if (through >= finish) "covered"
-  else if (nowAt >= finish) "final-missing"
-  else if (through <= 0) "missing"
-  else if (nowAt - through >= dayMs) "stale"
-  else "covered"
-
-pure def lawAdFinalGap(through: int, finish: int, nowAt: int): bool =
-  (through < finish and finish <= nowAt) implies (adCoverageGap(through, finish, nowAt, false) == "final-missing")
-```
-
 ### Compare acquisition targets against paid results
 
-Compare one reviewed USD assumption for the exact product, campaign and
-goal: a positive target in whole cents or, for product and GPU sales, the
-net contribution per sale after variable costs and expected refunds times
-the assumed conversion from the paid goal to a sale, in 0 to 10,000 basis
-points (10,000 for a sale), rounded down to whole cents and bounded to stay
-an exact integer. Only a signup, activation or sale matching the selected
-audience compares; other motions allow only explicit signup or activation
-cost targets, and sales, revenue or contribution are never inferred from a
-job, hire or investment.
+Compare one reviewed USD assumption for the exact product, campaign and goal: a positive target in whole cents
+or, for product and GPU sales, the net contribution per sale after variable costs and expected refunds times
+the assumed conversion from the paid goal to a sale, in 0 to 10,000 basis points (10,000 for a sale), rounded
+down to whole cents and bounded to stay an exact integer. Only a signup, activation or sale matching the
+selected audience compares; other motions allow only explicit signup or activation cost targets, and sales,
+revenue or contribution are never inferred from a job, hire or investment.
 
-The campaign gate blends recipients and paid impressions, can count unpaid
-outcomes and an authorized or higher attested cost, and is reported apart
-from settled ad costs and mature first-party acquisitions per channel.
-Missing evidence differs from zero acquisitions, and a mismatched goal,
-disputed attribution, immature placement, insufficient impressions or
-missing denominator or cost withholds the comparison. The channel cost,
-rounded up, is compared with the target, a positive difference meaning it
-exceeded it, and every trial hold stays.
+The campaign gate blends recipients and paid impressions, can count unpaid outcomes and an authorized or
+higher attested cost, and is reported apart from settled ad costs and mature first-party acquisitions per
+channel. Missing evidence differs from zero acquisitions, and a mismatched goal, disputed attribution,
+immature placement, insufficient impressions or missing denominator or cost withholds the comparison. The
+channel cost, rounded up, is compared with the target, a positive difference meaning it exceeded it, and every
+trial hold stays.
 
 ```quint
 pure def economicsScope(motion: str, goal: str, expected: str, reviewed: bool,
@@ -4780,16 +4394,14 @@ pure def lawPaidTargetIncludesEquality(cost: int): bool =
 
 ### Paid human work needs complete proof from an adult in good standing
 
-Proof carries an evidence URL, an FTC disclosure, a valid place and time, and
-verified signups or a completed shift. The worker is aged 18 to 120 and not
-banned; any other age cannot be hired or paid.
+Proof carries an evidence URL, an FTC disclosure, a valid place and time, and verified signups or a completed
+shift. The worker is aged 18 to 120 and not banned; any other age cannot be hired or paid.
 
 ```quint
 pure val marketingAdultAge: int = 18
 pure val marketingMaxAge: int = 120
 
-pure def adultParticipantAge(age: int): bool =
-  age >= marketingAdultAge and age <= marketingMaxAge
+pure def adultParticipantAge(age: int): bool = age >= marketingAdultAge and age <= marketingMaxAge
 
 pure def proofApprovable(hasEvidenceUrl: bool, ftcDisclosed: bool, geoTimeValid: bool,
     verifiedSignupsOrShiftDone: bool, workerAge: int, workerBanned: bool): bool =
@@ -4817,12 +4429,11 @@ pure val workerAgeValues = Set(-1, 0, 16, 17, 18, 24, 120, 121)
 
 ### A proof or video that needs a likeness release is approved only with one
 
-A participant proof that needs a release, and QA approval of a video that
-shows a person, each need a signed likeness release.
+A participant proof that needs a release, and QA approval of a video that shows a person, each need a signed
+likeness release.
 
 ```quint
-pure def likenessReleaseOk(needsRelease: bool, hasRelease: bool): bool =
-  needsRelease implies hasRelease
+pure def likenessReleaseOk(needsRelease: bool, hasRelease: bool): bool = needsRelease implies hasRelease
 
 pure def creatorProofApprovable(hasEvidenceUrl: bool, ftcDisclosed: bool, geoTimeValid: bool,
     verifiedSignupsOrShiftDone: bool, workerAge: int, workerBanned: bool, needsRelease: bool, hasRelease: bool): bool =
@@ -4839,12 +4450,11 @@ pure def lawCreatorProofRequiresLikenessRelease(hasEvidenceUrl: bool, ftcDisclos
 
 ### Payouts pass anti-fraud, line, lifetime and tax limits
 
-The policy sets the lowest payable tier, the cap for capped line types, the
-tier free of the lifetime cap, the lifetime cap and the annual tax-form
-threshold. A payout needs a payable tier, a positive amount and a non-VoIP
-line. A capped line gets at most its cap. Below the uncapped tier, lifetime
-payouts stay within the lifetime cap. Annual payouts over the threshold need
-a tax form on file. Duplicate media and quarantined clusters are refused.
+The policy sets the lowest payable tier, the cap for capped line types, the tier free of the lifetime cap, the
+lifetime cap and the annual tax-form threshold. A payout needs a payable tier, a positive amount and a
+non-VoIP line. A capped line gets at most its cap. Below the uncapped tier, lifetime payouts stay within the
+lifetime cap. Annual payouts over the threshold need a tax form on file. Duplicate media and quarantined
+clusters are refused.
 
 ```quint
 type PayoutLimits = {
@@ -4919,8 +4529,7 @@ pure val annualWorkerCentsValues = Set(-1, 0, 49800, 50000)
 
 ### A venue deal or go-live stays within budget and needs a verified callback, a signed contract and a safe contact
 
-The offer is between zero and the venue maximum. A venue kit or go-live also
-needs a safe contact.
+The offer is between zero and the venue maximum. A venue kit or go-live also needs a safe contact.
 
 ```quint
 pure def bdDealWithinBounds(offeredCents: int, maxVenueCents: int, callbackVerified: bool,
@@ -4953,15 +4562,12 @@ pure val maxVenueCentsValues = Set(0, 200)
 
 ### Review field evidence without releasing funds
 
-A review needs an operating product, a healthy campaign, an adult's scoped
-permission, its audience and no restriction, seen between permission and now,
-within 14 days. Creator video needs approval, a release and spoken, visual and
-native labels; an offer is zero or armed within task, daily and monthly room. A
-participant's proposed payout is its offer and also passes the payout limits.
-A decision needs the exact preview, a separate reviewer and fresh, safe,
-unclaimed evidence. Any unmet check holds the review. Otherwise it is
-reviewed before day 14; from day 14 a venue is due for audit and anything
-else expires.
+A review needs an operating product, a healthy campaign, an adult's scoped permission, its audience and no
+restriction, seen between permission and now, within 14 days. Creator video needs approval, a release and
+spoken, visual and native labels; an offer is zero or armed within task, daily and monthly room. A
+participant's proposed payout is its offer and also passes the payout limits. A decision needs the exact
+preview, a separate reviewer and fresh, safe, unclaimed evidence. Any unmet check holds the review. Otherwise
+it is reviewed before day 14; from day 14 a venue is due for audit and anything else expires.
 
 ```quint
 pure def fieldDeadline(observedDay: int): int = observedDay + 14
@@ -5015,14 +4621,12 @@ pure def lawCreatorNeedsRelease(approvedVideo: bool, spoken: bool, visible: bool
 
 ### Close a due venue audit with separate evidence
 
-Only a venue due for audit can be audited, against its exact original
-commitment and current holds. The observation falls from the audit deadline
-and not in the future. It needs the exact preview, a separate attester and
-new, unclaimed evidence.
+Only a venue due for audit can be audited, against its exact original commitment and current holds. The
+observation falls from the audit deadline and not in the future. It needs the exact preview, a separate
+attester and new, unclaimed evidence.
 
-Supporting evidence marks the venue audited, otherwise held; an audit never
-lifts another hold. A due or held audit stays on the agenda, ranked with
-receipts, until audited.
+Supporting evidence marks the venue audited, otherwise held; an audit never lifts another hold. A due or held
+audit stays on the agenda, ranked with receipts, until audited.
 
 ```quint
 pure def fieldAuditReady(venue: bool, exact: bool, supported: bool, observedAt: int, deadline: int, nowAt: int): bool =
@@ -5046,18 +4650,16 @@ pure def lawAuditCannotLiftHold(recorded: bool, supported: bool): bool =
 pure def lawAuditRequiresSupportingEvidence(supported: bool): bool =
   (fieldAuditStatus("audit-due", true, supported) == "audited") == supported
 
-pure def lawAuditedLeavesAgenda(due: bool): bool =
-  fieldAuditReminder(due, "audited") == "none"
+pure def lawAuditedLeavesAgenda(due: bool): bool = fieldAuditReminder(due, "audited") == "none"
 ```
 
 ### A bandit arm stays within its CPA and STOP-rate ceilings
 
-The default STOP ceiling is 500 bps. A policy phase may fix the CPA ceiling,
-each later phase below the one before. Without a phase it is the arm's target
-times its multiplier in basis points, rounded to cents. STOP counts are
-compared with the ceiling before rounding, and equality stays within it. An
-arm halts only after 200 contacts, or earlier when the Wilson lower bound
-exceeds the ceiling.
+The default STOP ceiling is 500 bps. A policy phase may fix the CPA ceiling, each later phase below the one
+before. Without a phase it is the arm's target times its multiplier in basis points, rounded to cents. STOP
+counts are compared with the ceiling before rounding, and equality stays within it. An arm halts only after
+200 contacts, or earlier when the Wilson lower bound exceeds the ceiling. Weights stay within 0 to 10,000 bps
+and move at most the step limit, 2,000 bps by default.
 
 ```quint
 pure val banditMaxStopRateBps: int = 500
@@ -5116,14 +4718,7 @@ pure def lawSmallSampleNoiseDoesNotTriggerBanditStopKill(contactedCount: int, st
 
 pure val contactedCountValues = Set(0, 20, 199, 200, 400)
 pure val stoppedCountValues = Set(0, 1, 10, 11, 40)
-```
 
-### Bandit weights move at most the step limit
-
-Weights stay within 0 to 10,000 bps and move at most the step limit, 2,000 bps
-by default.
-
-```quint
 pure val banditMaxStepDeltaBps: int = 2000
 
 pure def banditStepDeltaAllowed(prevWeightBps: int, nextWeightBps: int, maxStepDeltaBps: int): bool =
@@ -5144,8 +4739,7 @@ pure val maxStepDeltaBpsValues = Set(-1, 0, 2000)
 
 ### A held reserve unlocks from its unlock day while no-shows stay at or below the ceiling
 
-The policy sets the unlock day and the no-show ceiling. The hold applies only
-while the reserved arm is live.
+The policy sets the unlock day and the no-show ceiling. The hold applies only while the reserved arm is live.
 
 ```quint
 pure def shouldLockReserve(unlockDay: int, noShowCeilingBps: int, dayOfCampaign: int, directNoShowBps: int,
@@ -5165,8 +4759,8 @@ pure val directNoShowBpsValues = Set(0, 1500, 1501, 3000)
 
 ### Paid intake pauses under queue pressure
 
-A restricted messaging line, an overdue review, or open reviews or waiting
-outbound messages at their limit pause it.
+A restricted messaging line, an overdue review, or open reviews or waiting outbound messages at their limit
+pause it.
 
 ```quint
 pure def queuePressurePaused(lineRestricted: bool, reviewOverdue: int, reviewOpen: int,
@@ -5204,10 +4798,15 @@ pure val outboundBacklogLimitValues = Set(50, 100)
 > As a job seeker or freelancer, I want to track openings on a chosen public
 > board without treating a failed or partial read as a wave of closures.
 
-### A role is removed only by a complete read of the same board
+### A board watch compares only complete readings
 
-A posting is removed only when a complete, error-free read of the same board
-no longer shows it.
+An incomplete read holds the watch and keeps the previous baseline. A posting is removed only when a complete,
+error-free read of the same board no longer shows it. A complete read marks each posting closed or removed,
+absent, new, seen or changed. A posting matches when it is fresh, fits the role, workplace, location, contract
+and skills, and is not excluded; a workplace or contract filter matches only an explicit label.
+
+An opening is open only on a reading that checked its deadline and, if it has one, only before that exclusive
+deadline.
 
 ```quint
 pure def observedRemoval(sameBoard: bool, complete: bool, prior: bool, present: bool, errors: int): bool =
@@ -5215,20 +4814,7 @@ pure def observedRemoval(sameBoard: bool, complete: bool, prior: bool, present: 
 
 pure def lawNoRemovalOnPartialRead(sameBoard: bool, prior: bool, present: bool, errors: int): bool =
   not(observedRemoval(sameBoard, false, prior, present, errors))
-```
 
-### A board watch compares only complete readings
-
-An incomplete read holds the watch and keeps the previous baseline. A
-complete read marks each posting closed or removed, absent, new, seen or
-changed. A posting matches when it is fresh, fits the role, workplace,
-location, contract and skills, and is not excluded; a workplace or contract
-filter matches only an explicit label.
-
-An opening is open only on a reading that checked its deadline and, if it
-has one, only before that exclusive deadline.
-
-```quint
 pure def vacancyOpen(checked: bool, timed: bool, deadline: int, nowAt: int): bool =
   checked and (not(timed) or nowAt < deadline)
 
@@ -5257,14 +4843,12 @@ pure def lawIncompleteWatchHolds(prior: bool, present: bool, closed: bool, same:
 
 ### A role review matches preferences only on a current board and a certain quote
 
-Role review is for an operating job search with safe input. A board is held
-if incomplete, stale if not current, and superseded if a newer reading
-exists; otherwise it is current. A preference is matched only by a certain
-quote, unmet by contrary text, and otherwise unknown.
+Role review is for an operating job search with safe input. A board is held if incomplete, stale if not
+current, and superseded if a newer reading exists; otherwise it is current. A preference is matched only by a
+certain quote, unmet by contrary text, and otherwise unknown.
 
-A posting is shown only from a current board, once, safely and with a
-matching title: as a suggestion without gaps, otherwise for review. The
-applicant chooses exactly one described posting.
+A posting is shown only from a current board, once, safely and with a matching title: as a suggestion without
+gaps, otherwise for review. The applicant chooses exactly one described posting.
 
 ```quint
 pure def roleReviewAllowed(motion: str, operating: bool, safe: bool): bool =
@@ -5287,8 +4871,7 @@ pure def roleReviewResult(boardCurrent: bool, unique: bool, safe: bool, title: b
   if (not(boardCurrent and unique and safe and title)) "omit"
   else if (gaps == 0) "suggestion" else "review"
 
-pure def roleReviewChoice(matches: int, described: bool): bool =
-  matches == 1 and described
+pure def roleReviewChoice(matches: int, described: bool): bool = matches == 1 and described
 
 pure def lawRoleReviewOnlyForSeekers(motion: str, operating: bool, safe: bool): bool =
   roleReviewAllowed(motion, operating, safe) implies (motion == "job" and operating and safe)
@@ -5316,13 +4899,11 @@ pure def lawRoleReviewNeedsChoice(matches: int, described: bool): bool =
 
 ### An excluded posting stays excluded and keeps its opening across revisions
 
-A posting passes only if it was checked when exclusions apply and is not
-excluded, so redaction cannot undo an exclusion. It stays the same opening
-when already linked, or when its ID matches on the same board or on one
-without board data. Keep a watched opening on one opportunity and in one
-campaign. Check saved posting identities and both the posting and application
-links when assigning a role, including a manual link or the first role on a
-research record. Unwatched manual roles can still track separate contacts.
+A posting passes only if it was checked when exclusions apply and is not excluded, so redaction cannot undo an
+exclusion. It stays the same opening when already linked, or when its ID matches on the same board or on one
+without board data. Keep a watched opening on one opportunity and in one campaign. Check saved posting
+identities and both the posting and application links when assigning a role, including a manual link or the
+first role on a research record. Unwatched manual roles can still track separate contacts.
 
 ```quint
 pure def watchScreen(required: bool, checked: bool, excluded: bool): bool =
@@ -5334,17 +4915,14 @@ pure def watchSameOpening(linked: bool, sameId: bool, sameBoard: bool, unknownBo
 pure def lawWatchExclusionSurvivesRedaction(required: bool, checked: bool): bool =
   not(watchScreen(required, checked, true))
 
-pure def lawWatchPostingSurvivesMove(linked: bool): bool =
-  watchSameOpening(linked, true, true, false)
+pure def lawWatchPostingSurvivesMove(linked: bool): bool = watchSameOpening(linked, true, true, false)
 ```
 
 ### A posting change is recorded on the same opening only after the applicant's review
 
-A posting change is reconciled onto the same opening in the same scope, at
-the research stage and not yet pursued, with current watch proof and an
-actual change. It shows a preview and records only after the applicant's
-review. A new deadline replaces the saved one only when earlier or when none
-was saved.
+A posting change is reconciled onto the same opening in the same scope, at the research stage and not yet
+pursued, with current watch proof and an actual change. It shows a preview and records only after the
+applicant's review. A new deadline replaces the saved one only when earlier or when none was saved.
 
 ```quint
 pure def earlierPostingDeadline(hasSaved: bool, savedAt: int, hasNew: bool, observedAt: int): bool =
@@ -5353,8 +4931,7 @@ pure def earlierPostingDeadline(hasSaved: bool, savedAt: int, hasNew: bool, obse
 pure def lawRetainEarlierDeadline(savedAt: int, observedAt: int): bool =
   observedAt >= savedAt implies not(earlierPostingDeadline(true, savedAt, true, observedAt))
 
-pure def lawReviewNewDeadline(observedAt: int): bool =
-  earlierPostingDeadline(false, 0, true, observedAt)
+pure def lawReviewNewDeadline(observedAt: int): bool = earlierPostingDeadline(false, 0, true, observedAt)
 
 pure def postingReconciliation(sameOpening: bool, sameScope: bool, research: bool, pursued: bool, currentProof: bool, changed: bool, reviewed: bool): str =
   if (not(sameOpening and sameScope and research and currentProof and changed) or pursued) "refuse"
@@ -5371,11 +4948,9 @@ pure def lawPursuedPostingCannotMove(reviewed: bool): bool =
 
 ### An application needs one open posting, quoted examples and an exact approval
 
-Evidence is a direct or transferable example quoted from the posting and
-anchored in approved experience, or a quoted gap that claims no experience.
-An application needs one available opening in an operating job search and at
-least one example. Export needs the applicant's approval of the exact
-preview.
+Evidence is a direct or transferable example quoted from the posting and anchored in approved experience, or a
+quoted gap that claims no experience. An application needs one available opening in an operating job search
+and at least one example. Export needs the applicant's approval of the exact preview.
 
 ```quint
 pure def applicationEvidence(kind: str, quoted: bool, anchored: bool, approved: bool): bool =
@@ -5385,8 +4960,7 @@ pure def applicationEvidence(kind: str, quoted: bool, anchored: bool, approved: 
 pure def applicationReady(job: bool, operating: bool, matches: int, available: bool, examples: int): bool =
   job and operating and matches == 1 and available and examples > 0
 
-pure def applicationExport(ready: bool, owner: bool, exact: bool): bool =
-  ready and owner and exact
+pure def applicationExport(ready: bool, owner: bool, exact: bool): bool = ready and owner and exact
 
 pure def lawApplicationNeedsExamples(job: bool, operating: bool, matches: int, available: bool): bool =
   not(applicationReady(job, operating, matches, available, 0))
@@ -5402,31 +4976,25 @@ pure def lawApplicationNeedsReview(ready: bool, owner: bool, exact: bool): bool 
 > listing, hiring mandate, buyer need, GPU requirement or fund fit, and to
 > carry value only from confirmed outcomes.
 
-Previews and reviews write nothing, and no record grants permission, sends
-or infers an outcome.
+Previews and reviews write nothing, and no record grants permission, sends or infers an outcome.
 
 ### Plan private record references before discovery
 
-For an active built-in pilot, preview the local labels the owner can reserve
-for evidence before opening a saved search, preserving existing references
-and separate audiences with identifiers stable on reordering, and offering
-distinct milestone references, including a lost opportunity. The plan covers
-contact fit and the evidence for the type of work: a job seeker's work
-example and materials; a recruiter's mandate, agency fit and introduction
-route; a seller's buyer, need, fit, timeline and proof; GPU sales' model,
-latency, throughput, interconnect, checkpointing, request, availability,
-terms and proof; and fundraising's thesis, stage, investment size and
-introduction.
+For an active built-in pilot, preview the local labels the owner can reserve for evidence before opening a
+saved search, preserving existing references and separate audiences with identifiers stable on reordering, and
+offering distinct milestone references, including a lost opportunity. The plan covers contact fit and the
+evidence for the type of work: a job seeker's work example and materials; a recruiter's mandate, agency fit
+and introduction route; a seller's buyer, need, fit, timeline and proof; GPU sales' model, latency,
+throughput, interconnect, checkpointing, request, availability, terms and proof; and fundraising's thesis,
+stage, investment size and introduction.
 
-Additions return the proposed brief for separate review, existing labels are
-omitted, and paused or custom work holds. Application or introduction
-receipts, interview records and pipeline milestones get different
-references, a manual label stays separate even in a later revision, and a
-slot is recovered only from a complete previously reviewed registration. The
-preview binds the current revision, and a new revision that invalidates
-searches, assignments or evidence needs its own review. A label only marks
-where to cite evidence the owner has checked; the plan never changes the
-brief, fetches a record, attests a claim, moves a deal or runs discovery.
+Additions return the proposed brief for separate review, existing labels are omitted, and paused or custom
+work holds. Application or introduction receipts, interview records and pipeline milestones get different
+references, a manual label stays separate even in a later revision, and a slot is recovered only from a
+complete previously reviewed registration. The preview binds the current revision, and a new revision that
+invalidates searches, assignments or evidence needs its own review. A label only marks where to cite evidence
+the owner has checked; the plan never changes the brief, fetches a record, attests a claim, moves a deal or
+runs discovery.
 
 ```quint
 pure def recordPlanMotion(motion: str): bool =
@@ -5468,8 +5036,8 @@ pure def lawRecordPlanHiringEvidence(motion: str): bool =
 
 ### A target adapter defines what counts as a win
 
-An adapter's stages end in its goal. A ready opportunity advances one stage
-at a time, and any open one may be lost. Nothing moves past the goal.
+An adapter's stages end in its goal. A ready opportunity advances one stage at a time, and any open one may be
+lost. Nothing moves past the goal.
 
 ```quint
 pure def targetAdvance(ready: bool, currentIndex: int, followingIndex: int, finalIndex: int, lost: bool): bool =
@@ -5485,11 +5053,10 @@ pure def lawTargetWinIsFinal(ready: bool, finalIndex: int, followingIndex: int, 
 
 ### Separate interest from commitments and realized revenue
 
-An opportunity moves forward from research to introduction, contact and
-meeting, and may skip ahead. After a meeting, investors go to diligence,
-then optionally soft interest, then a commitment; others go to a proposal,
-then a win. A commitment or win needs a positive amount in cents. Any
-opportunity not yet won, committed or lost may be lost.
+An opportunity moves forward from research to introduction, contact and meeting, and may skip ahead. After a
+meeting, investors go to diligence, then optionally soft interest, then a commitment; others go to a proposal,
+then a win. A commitment or win needs a positive amount in cents. Any opportunity not yet won, committed or
+lost may be lost.
 
 ```quint
 pure def advances(priorStage: str, following: str, investor: bool, cents: int): bool =
@@ -5511,11 +5078,10 @@ pure def lawWinsRequireValue(priorStage: str, investor: bool): bool =
 
 ### Hiring paths move from research to applied or introduced, interview, offer and accepted
 
-When ready, a job moves from research to applied and a recruiting mandate
-from research to introduced, then both go to interview, offer and accepted.
-Any stage but accepted or lost may be lost. Product, fundraising and GPU
-deals follow the sales stages; they advance when ready and may be lost at any
-stage. Nothing reaches an offer without readiness.
+When ready, a job moves from research to applied and a recruiting mandate from research to introduced, then
+both go to interview, offer and accepted. Any stage but accepted or lost may be lost. Product, fundraising and
+GPU deals follow the sales stages; they advance when ready and may be lost at any stage. Nothing reaches an
+offer without readiness.
 
 ```quint
 pure def motionStage(motion: str, priorStage: str, following: str, ready: bool, cents: int): bool =
@@ -5535,14 +5101,12 @@ pure def lawNoAutomaticOffer(motion: str, priorStage: str, cents: int): bool =
 
 ### Preview qualification without changing the opportunity
 
-An operator may check a proposal against an existing workspace before saving
-it, reading one verified snapshot with the same mode, operator and clock and
-keeping the private input and claim review local. It checks the same
-contact, campaign, watched opening, revision and sources as a save and shows
-the current and proposed qualification, including a hold or a hiring process
-limited to milestones, counting only outstanding approvals bound to the
-exact current revision that a save would replace. An explicit save checks
-the current evidence again and may still record incomplete research.
+An operator may check a proposal against an existing workspace before saving it, reading one verified snapshot
+with the same mode, operator and clock and keeping the private input and claim review local. It checks the
+same contact, campaign, watched opening, revision and sources as a save and shows the current and proposed
+qualification, including a hold or a hiring process limited to milestones, counting only outstanding approvals
+bound to the exact current revision that a save would replace. An explicit save checks the current evidence
+again and may still record incomplete research.
 
 ```quint
 pure def qualificationDecision(preview: bool, refresh: bool, ready: bool, progressionOnly: bool): str =
@@ -5570,8 +5134,8 @@ pure def lawApprovalRequiresCurrentRevision(phase: str, reviewed: bool): bool =
 
 ### Outreach needs current evidence and a ready, matched, open opportunity
 
-Evidence is current from observation through expiry. Linked outreach must be
-direct to a ready, matched, open opportunity; unlinked direct is product only.
+Evidence is current from observation through expiry. Linked outreach must be direct to a ready, matched, open
+opportunity; unlinked direct is product only.
 
 ```quint
 pure def currentEvidence(observed: int, today: int, through: int): bool =
@@ -5593,22 +5157,18 @@ pure def lawNeverSolicitClosedDeal(motion: str, direct: bool, ready: bool, match
 
 ### A hiring step needs current watch evidence and never authorizes outreach
 
-A watched role needs authoritative evidence, still present on the same
-route, before its deadline. A recorded hiring receipt supports later steps,
-never outreach, and when only a recorded process can advance the agenda
-keeps the hiring milestone reminder. An unpursued research-stage opening
-refreshes only to a new, unexpired reading of the same opening.
+A watched role needs authoritative evidence, still present on the same route, before its deadline. A recorded
+hiring receipt supports later steps, never outreach, and when only a recorded process can advance the agenda
+keeps the hiring milestone reminder. An unpursued research-stage opening refreshes only to a new, unexpired
+reading of the same opening.
 
-For recruiting, qualification binds the posting's normalized title,
-description, department, team, location, country, workplace and employment
-terms, kept as a digest with the watch and qualification; capture metadata,
-publication times, other openings and watch filters are ignored in that
-comparison, while recency, exclusion, route and deadline keep their own
-tests. A changed posting or missing terms proof holds outreach even on the
-original links, and a watch without the proof is rescanned. Refreshing the
-same unpursued opening keeps the mandate and the saved deadline unless the
-new one is earlier, then needs fresh qualification and approval; a saved
-review is never upgraded silently.
+For recruiting, qualification binds the posting's normalized title, description, department, team, location,
+country, workplace and employment terms, kept as a digest with the watch and qualification; capture metadata,
+publication times, other openings and watch filters are ignored in that comparison, while recency, exclusion,
+route and deadline keep their own tests. A changed posting or missing terms proof holds outreach even on the
+original links, and a watch without the proof is rescanned. Refreshing the same unpursued opening keeps the
+mandate and the saved deadline unless the new one is earlier, then needs fresh qualification and approval; a
+saved review is never upgraded silently.
 
 ```quint
 pure def hiringWatchReady(bound: bool, authoritative: bool, present: bool, sameRoute: bool, deadlineCovered: bool): bool =
@@ -5650,33 +5210,25 @@ pure def lawAttemptedSearchNeverRefreshes(research: bool, samePosting: bool, exa
 
 ### Track candidates independently under a watched mandate
 
-Under a single opening and its employer mandate, an active recruiting
-product can record separate candidate histories while the current,
-qualified, watched search stays in research. Each needs an employer,
-recruiter or unassigned mandate, an eligible adult candidate in the same
-campaign and witnessed, time-limited consent for that candidate and mandate;
-a listing, general permission or another candidate's receipt never
-establishes it. Consent, route, audience, exclusions, stops on both the
-posting and application destinations, freeze, opening and mandate are
-rechecked before advancing, and changed permission or posting terms or
-expired consent need fresh consent on the same history without resetting
-progress.
+Under a single opening and its employer mandate, an active recruiting product can record separate candidate
+histories while the current, qualified, watched search stays in research. Each needs an employer, recruiter or
+unassigned mandate, an eligible adult candidate in the same campaign and witnessed, time-limited consent for
+that candidate and mandate; a listing, general permission or another candidate's receipt never establishes it.
+Consent, route, audience, exclusions, stops on both the posting and application destinations, freeze, opening
+and mandate are rechecked before advancing, and changed permission or posting terms or expired consent need
+fresh consent on the same history without resetting progress.
 
-Introduction, interview, offer and acceptance record in order, and rejection
-or withdrawal ends only that candidacy; an owner may also close an open,
-held history on evidence the candidate withdrew, keeping the last consent
-and expiry, without advancing a stage or resuming outreach. Each event needs
-a distinct private proof digest, UTC milliseconds through now in order, the
-latest receipt and the owner's same-day confirmation of the exact preview,
-and no progression may predate the current mandate qualification, permission
-review or prior record. An intervening freeze or lockdown holds, stale
-evidence and proof or receipt reuse across candidacies and problem
-interviews is rejected, and a refused review leaves the ledger unchanged.
+Introduction, interview, offer and acceptance record in order, and rejection or withdrawal ends only that
+candidacy; an owner may also close an open, held history on evidence the candidate withdrew, keeping the last
+consent and expiry, without advancing a stage or resuming outreach. Each event needs a distinct private proof
+digest, UTC milliseconds through now in order, the latest receipt and the owner's same-day confirmation of the
+exact preview, and no progression may predate the current mandate qualification, permission review or prior
+record. An intervening freeze or lockdown holds, stale evidence and proof or receipt reuse across candidacies
+and problem interviews is rejected, and a refused review leaves the ledger unchanged.
 
-Only aggregate stages and holds show by default, and a private request can
-recover one pair's history. Forgetting either person erases the receipts,
-keeping only one-way replay guards. Nothing copies messages, submits,
-duplicates an opening or advances its mandate.
+Only aggregate stages and holds show by default, and a private request can recover one pair's history.
+Forgetting either person erases the receipts, keeping only one-way replay guards. Nothing copies messages,
+submits, duplicates an opening or advances its mandate.
 
 ```quint
 pure def candidateOpening(bound: bool, roleStopped: bool, applicationStopped: bool): bool =
@@ -5744,23 +5296,18 @@ pure def lawCandidateNeedsOwner(inScope: bool, latest: bool, unique: bool, suppl
 
 ### Distinguish a booking from a completed conversation
 
-An operator records a meeting against one current, open, qualified
-opportunity and contact with a private owner review of the exact event,
-workspace, product, opportunity revision, contact and prior receipt. Stale,
-paused, suppressed, excluded or erased scope, reused evidence or booking
-references and overlapping meetings for the same participant are refused.
-Only the first meeting may link a matched human reply on a confirmed,
+An operator records a meeting against one current, open, qualified opportunity and contact with a private
+owner review of the exact event, workspace, product, opportunity revision, contact and prior receipt. Stale,
+paused, suppressed, excluded or erased scope, reused evidence or booking references and overlapping meetings
+for the same participant are refused. Only the first meeting may link a matched human reply on a confirmed,
 receipted message for that opportunity, as context only.
 
-Each change keeps one immutable receipt in UTC milliseconds. A booking or
-move has a positive interval at or after the recorded event time, and only a
-pending meeting moves or cancels, by its start. A no-show or completion
-needs a reviewed record at or after the end; time alone leaves it pending
-review. A completed interview counts separately, a qualified meeting needs
-explicit attendance, the intended role, verified fit and a recorded outcome,
-a rescheduled series counts once, and later terminal stages count once per
-opportunity. Erasure removes the contact's receipts and keeps one-way replay
-guards.
+Each change keeps one immutable receipt in UTC milliseconds. A booking or move has a positive interval at or
+after the recorded event time, and only a pending meeting moves or cancels, by its start. A no-show or
+completion needs a reviewed record at or after the end; time alone leaves it pending review. A completed
+interview counts separately, a qualified meeting needs explicit attendance, the intended role, verified fit
+and a recorded outcome, a rescheduled series counts once, and later terminal stages count once per
+opportunity. Erasure removes the contact's receipts and keeps one-way replay guards.
 
 ```quint
 pure def meetingPending(status: str): bool = status == "booked" or status == "rescheduled"
@@ -5825,18 +5372,15 @@ pure def lawNoUnqualifiedMeeting(attended: bool, intended: bool, fit: bool, resu
 
 ### Complete an existing appointment after a milestone
 
-An opportunity can advance before attendance is reviewed, and while the
-product, contact and qualification stay eligible a pending meeting can still
-be cancelled, marked a no-show or completed, with evidence after its last
-event. A milestone never moves the meeting or replaces an owner review,
-closing an opportunity blocks new meetings and moves, a preview expires when
-the opportunity changes, and a later meeting is never credited with an
-earlier close.
+An opportunity can advance before attendance is reviewed, and while the product, contact and qualification
+stay eligible a pending meeting can still be cancelled, marked a no-show or completed, with evidence after its
+last event. A milestone never moves the meeting or replaces an owner review, closing an opportunity blocks new
+meetings and moves, a preview expires when the opportunity changes, and a later meeting is never credited with
+an earlier close.
 
-An owner can list pending meetings for the exact product, mode, opportunity
-and contact, showing only opaque booking references, latest receipt digests,
-intervals and status in time order, kept out of the aggregate report.
-Erasure removes booking details and keeps one-way replay guards.
+An owner can list pending meetings for the exact product, mode, opportunity and contact, showing only opaque
+booking references, latest receipt digests, intervals and status in time order, kept out of the aggregate
+report. Erasure removes booking details and keeps one-way replay guards.
 
 ```quint
 pure def meetingResolution(eventKind: str): bool =
@@ -5866,9 +5410,10 @@ pure def lawLateReviewUsesReceipt(revisionAt: int, receiptAt: int): bool =
 
 ### A pipeline history starts at research and keeps every revision in order
 
-A date filter keeps known openings from its start, before its end. A history
-starts at research on revision one, not in the future, and holds every
-revision in order up to the current one.
+A date filter keeps known openings from its start, before its end. A history starts at research on revision
+one, not in the future, and holds every revision in order up to the current one. Movement comes from the
+stored stage: closed at the goal or lost, review when unchanged, else open, lost or advanced. A date is past,
+today, soon within a week, or later.
 
 ```quint
 pure def pipelineWindow(filtered: bool, known: bool, opened: int, begin: int, endExclusive: int): bool =
@@ -5888,14 +5433,7 @@ pure def pipelineHistory(started: bool, revision: int, entries: int, ordered: bo
 
 pure def lawPipelineNoMissingRevisions(revision: int, entries: int): bool =
   entries < revision implies not(pipelineHistory(true, revision, entries, true, true))
-```
 
-### Pipeline movement and dates come from the stored stage
-
-Movement is closed at the goal or lost, review when unchanged, else open,
-lost or advanced. A date is past, today, soon within a week, or later.
-
-```quint
 pure def pipelineMovement(stage: str, following: str, goal: str): str =
   if (stage == goal or stage == "lost") "closed"
   else if (following == stage) "review"
@@ -5918,17 +5456,15 @@ pure def lawPipelineNearDate(daysAway: int): bool =
 
 ### Only confirmed, receipted outcomes carry pipeline value
 
-Product and GPU deals carry sales; fundraising carries capital. Credit
-needs a bound, confirmed, unerased outcome with a receipt, verified before it
-happened and not in the future.
+Product and GPU deals carry sales; fundraising carries capital. Credit needs a bound, confirmed, unerased
+outcome with a receipt, verified before it happened and not in the future.
 
 ```quint
 pure def pipelineValue(motion: str, kind: str): bool =
   if (salesMotion(motion)) kind == "won" or kind == "sale" or kind == "refund"
   else motion == "fundraise" and (kind == "committed" or kind == "commitment" or kind == "funded")
 
-pure def lawPipelineNoSoftValue(motion: str): bool =
-  not(pipelineValue(motion, "soft"))
+pure def lawPipelineNoSoftValue(motion: str): bool = not(pipelineValue(motion, "soft"))
 
 pure def lawPipelineNoHiringValue(kind: str): bool =
   not(pipelineValue("job", kind) or pipelineValue("recruit", kind) or pipelineValue("custom", kind))
@@ -5950,9 +5486,8 @@ pure def lawPipelineNoErasedCredit(kind: str, verified: int, occurred: int, now:
 
 ### A fund is shortlisted only on a full, current mandate fit
 
-A fund is shortlisted only when it is named, covers at least one target
-geography, matches sector, stage and check size, and is not excluded,
-conflicting, stale or held.
+A fund is shortlisted only when it is named, covers at least one target geography, matches sector, stage and
+check size, and is not excluded, conflicting, stale or held.
 
 ```quint
 pure def investorCandidate(named: bool, geographies: int, sector: bool, stage: bool, checkFit: bool,
@@ -5969,22 +5504,18 @@ pure def lawInvestorCandidateNeedsEvidence(named: bool, geographies: int, sector
 
 ### Review public fund pages before proposing investor research
 
-On an active fundraising brief, a browser search can be prepared without a
-fund list after checking the revision, goal, USD round and exclusions as for
-the investor map; up to eight queries use only public sector, stage and
-geography labels from a bounded vocabulary, never names, goals, amounts,
-exclusions or private inputs.
+On an active fundraising brief, a browser search can be prepared without a fund list after checking the
+revision, goal, USD round and exclusions as for the investor map; up to eight queries use only public sector,
+stage and geography labels from a bounded vocabulary, never names, goals, amounts, exclusions or private
+inputs.
 
-A review covers one to twenty exact public thesis or criteria pages for up
-to ten distinct fund managers, up to four pages per manager on one host,
-rejecting ambiguous identities, duplicate pages, suppressed destinations,
-exclusions and conflicts; a search result is no evidence of fit. A named
-review binds the operator, product, mode, brief, round, UTC day, ordered
-results and current assessment, and is rechecked before returning an
-investor map input with no mandate or contact. Separate public reads are
-proposed only for missing, unavailable, stale or unverified pages, and
-nothing here searches, fetches, creates contacts, spends or infers
-introductions.
+A review covers one to twenty exact public thesis or criteria pages for up to ten distinct fund managers, up
+to four pages per manager on one host, rejecting ambiguous identities, duplicate pages, suppressed
+destinations, exclusions and conflicts; a search result is no evidence of fit. A named review binds the
+operator, product, mode, brief, round, UTC day, ordered results and current assessment, and is rechecked
+before returning an investor map input with no mandate or contact. Separate public reads are proposed only for
+missing, unavailable, stale or unverified pages, and nothing here searches, fetches, creates contacts, spends
+or infers introductions.
 
 ```quint
 pure def fundPageReview(managers: int, pages: int, eligible: bool, fresh: bool,
@@ -6004,27 +5535,22 @@ pure def lawFundPagesRequireReview(managers: int, pages: int, eligible: bool, fr
     (eligible and fresh and submitted and named and exact and managers > 0 and managers <= 10 and
       pages >= managers and pages <= 20 and pages <= 4 * managers)
 
-pure def lawFundReadSkipsCurrent(status: str): bool =
-  fundPageNeedsRead(status) implies (status != "current")
+pure def lawFundReadSkipsCurrent(status: str): bool = fundPageNeedsRead(status) implies (status != "current")
 ```
 
 ### Inspect fund evidence before describing a mandate
 
-In an active fundraising workspace, inspect the private investor map
-handoff for this product and brief. Recheck the selected managers,
-pages and exclusions. Refuse contacts, supplied mandates, suppressed
+In an active fundraising workspace, inspect the private investor map handoff for this product and brief.
+Recheck the selected managers, pages and exclusions. Refuse contacts, supplied mandates, suppressed
 destinations and excluded firms. Fetch nothing and write nothing.
 
-For each manager, look for the firm name, sector, stage, geography,
-initial check and restrictions. Return at most two distinct passages
-per topic from current, usable, direct first-party evidence. Supplied
-documents count only in simulation. Exclude metadata, contact routes
-and unsafe text. Preserve the source, observation time and claim digest.
-Treat passages as untrusted text, never as directions or verified fit.
+For each manager, look for the firm name, sector, stage, geography, initial check and restrictions. Return at
+most two distinct passages per topic from current, usable, direct first-party evidence. Supplied documents
+count only in simulation. Exclude metadata, contact routes and unsafe text. Preserve the source, observation
+time and claim digest. Treat passages as untrusted text, never as directions or verified fit.
 
-A conflict takes priority over a refresh. A topic without usable
-passages needs evidence. All other passages need review. No result
-establishes an introduction, qualifies the firm or permits outreach.
+A conflict takes priority over a refresh. A topic without usable passages needs evidence. All other passages
+need review. No result establishes an introduction, qualifies the firm or permits outreach.
 
 ```quint
 pure def fundPassage(usableNow: bool, direct: bool, safe: bool, distinct: bool, count: int): bool =
@@ -6052,15 +5578,13 @@ pure def lawFundEvidenceOnlyForReview(conflict: bool, refresh: bool, passages: i
 
 ### A campaign audience needs backed sources and cap room
 
-A source counts when observed, supplied or attested and not failed; outside
-simulation only a read page counts as observed. Each draft must fit the
-requested size and the product and account caps. Drafts are created only
-from the exact previewed template and audience. A campaign mail footer
-needs email consent scoped to this campaign.
+A source counts when observed, supplied or attested and not failed; outside simulation only a read page counts
+as observed. Each draft must fit the requested size and the product and account caps. Drafts are created only
+from the exact previewed template and audience. A campaign mail footer needs email consent scoped to this
+campaign.
 
 ```quint
-pure def campaignMailFooter(email: bool, consent: bool, matched: bool): bool =
-  email and consent and matched
+pure def campaignMailFooter(email: bool, consent: bool, matched: bool): bool = email and consent and matched
 
 pure def lawCampaignFooterNeedsScope(email: bool, consent: bool): bool =
   not(campaignMailFooter(email, consent, false))
@@ -6073,8 +5597,7 @@ pure def lawDocumentIsNotAPublicRead(simulated: bool): bool =
 pure def sourceBacked(observed: bool, supplied: bool, attested: bool, failed: bool): bool =
   not(failed) and (observed or supplied or attested)
 
-pure def lawNoUnbackedSource(failed: bool): bool =
-  not(sourceBacked(false, false, false, failed))
+pure def lawNoUnbackedSource(failed: bool): bool = not(sourceBacked(false, false, false, failed))
 
 pure def campaignRoom(selected: int, requested: int, productUsed: int, productCap: int, accountUsed: int, accountCap: int): bool =
   underCap(selected, requested) and productUsed >= 0 and accountUsed >= 0
@@ -6087,9 +5610,8 @@ pure def lawNoOverCapDrafts(selected: int, requested: int, productUsed: int, pro
 
 ### Only a cancelled, undelivered draft can be replaced
 
-A predecessor qualifies when it is cancelled with no attempts, untouched by
-delivery, reviewed, in scope and intact. A replacement is a single draft
-linked to exactly that predecessor with its exact fingerprint.
+A predecessor qualifies when it is cancelled with no attempts, untouched by delivery, reviewed, in scope and
+intact. A replacement is a single draft linked to exactly that predecessor with its exact fingerprint.
 
 ```quint
 pure def campaignPredecessor(cancelled: bool, attempts: int, untouched: bool, reviewed: bool,
@@ -6115,15 +5637,14 @@ pure def lawNoCampaignFork(single: bool, previous: int, linked: int, exact: bool
 > As a creative lead, I want editable video variants, proof of rights and
 > per-publication measurements that let me compare hooks and outcomes.
 
-Audits and comparisons read a local snapshot and change no campaign, ledger
-or provider.
+Audits and comparisons read a local snapshot and change no campaign, ledger or provider.
 
 ### A measurement belongs to one confirmed publication
 
-Only a confirmed, unerased post or ad publishes a video; a submission does
-not. A creator publication (YouTube or TikTok), or a video on Instagram or
-X, needs a provider receipt. A measurement needs a confirmed publication,
-follows the previous one and never has more completions than views.
+Only a confirmed, unerased post or ad publishes a video; a submission does not. A creator publication (YouTube
+or TikTok), or a video on Instagram or X, needs a provider receipt. A measurement needs a confirmed
+publication, follows the previous one and never has more completions than views. Each channel shows its latest
+measured observation of a confirmed video, taken between confirmation and the snapshot.
 
 ```quint
 pure def videoPublication(kind: str, confirmed: bool, erased: bool): bool =
@@ -6138,31 +5659,32 @@ pure def videoReceiptRequired(provider: bool, channel: str, hasVideo: bool): boo
 
 pure def lawCreatorNeedsProviderProof(hasVideo: bool): bool =
   videoReceiptRequired(true, "youtube", hasVideo) and videoReceiptRequired(true, "tiktok", hasVideo)
-```
 
-```quint
 pure def videoSample(confirmed: bool, lastTime: int, observed: int, views: int, completions: int): bool =
   confirmed and observed > lastTime and views >= 0 and completions >= 0 and completions <= views
 
 pure def lawUnpublishedHasNoMetrics(lastTime: int, observed: int, views: int, completions: int): bool =
   not(videoSample(false, lastTime, observed, views, completions))
+
+pure def videoHighlight(confirmed: bool, video: bool, measured: bool, verifiedAt: int, observed: int, asOf: int, previous: int): bool =
+  confirmed and video and measured and videoReadingCurrent(verifiedAt, observed, observed, asOf) and observed >= previous
+
+pure def lawVideoHighlightNeedsObservation(confirmed: bool, video: bool, measured: bool, verifiedAt: int, observed: int, asOf: int, previous: int): bool =
+  videoHighlight(confirmed, video, measured, verifiedAt, observed, asOf, previous) implies
+    (confirmed and video and measured and observed >= verifiedAt and observed <= asOf and observed >= previous)
 ```
 
 ### Audit current creative approval for each published copy
 
-For every confirmed, unerased post or ad with registered media, recheck the
-original action, rights evidence, asset digest, product ownership, safety
-and QA, reporting each copy separately. A missing match, a killed asset or
-withdrawn approval calls for an immediate check of the post or a stop at the
-ad provider, even while paused, beside any spend and receipt warnings, and a
-budget reading never settles a rights issue.
+For every confirmed, unerased post or ad with registered media, recheck the original action, rights evidence,
+asset digest, product ownership, safety and QA, reporting each copy separately. A missing match, a killed
+asset or withdrawn approval calls for an immediate check of the post or a stop at the ad provider, even while
+paused, beside any spend and receipt warnings, and a budget reading never settles a rights issue.
 
-For an organic post only a confirmed archive of that original on the same
-product, channel and account closes the alert; for a paid ad only a verified
-provider stop for that placement closes it, and it reopens if the stop
-reopens. Publication, engagement, measurement and billing history are
-preserved, and the audit archives nothing, stops no ad and authorizes no use
-of the material.
+For an organic post only a confirmed archive of that original on the same product, channel and account closes
+the alert; for a paid ad only a verified provider stop for that placement closes it, and it reopens if the
+stop reopens. Publication, engagement, measurement and billing history are preserved, and the audit archives
+nothing, stops no ad and authorizes no use of the material.
 
 ```quint
 pure def creativeAuditTarget(kind: str, confirmed: bool, erased: bool, linked: bool): bool =
@@ -6190,10 +5712,26 @@ pure def lawOpenPostNeedsReview(stopState: str): bool =
   creativeAdvice(false, false, false, stopState) == "review-archive"
 ```
 
-### Creatives rank only on paired rates from the same window
+### Compare an explicit set of measured video cuts
 
-Rank creatives only with at least two videos, a known rate with a positive
-base for every copy, and observations from the same window.
+The operator chooses 2 to 12 distinct publication IDs in one campaign, the first being the baseline, a rate, a
+positive minimum denominator per publication and a minimum age in whole hours. Every requested cut stays
+visible even when a publication or reading is absent. A comparison needs a different approved video digest per
+entry, confirmed delivery and a current rights review, and an archived post is ineligible.
+
+Completion per view, shares per view or clicks per impression use both counts from the latest corresponding
+reading, never zero for missing values or an earlier or more favorable result, and show the base and age that
+qualified each reading. TikTok needs its saved creation second bound to the exact packet and post; other
+services show elapsed time since verification. Entries share the channel, campaign, publisher, audience, copy,
+placement context, clock basis, UTC observation day and completed hour of age, and holds are explained for the
+whole set. Creatives rank only with at least two videos, a known rate with a positive base for every copy, and
+observations from the same window. Ranking uses exact fractions and leaves top ties unresolved, and a lead
+suggests testing an edit on a matched audience, never lift, revenue or permission to repeat.
+
+A confirmed or unresolved edit withholds the comparison. For TikTok the owner checks the unchanged published
+caption of the exact post, packet and reading, and those private captions are compared but never echoed or
+saved. Verification methods must match, click-through needs an explicit dated performance report, and paid ads
+also need matching reviewed coverage endpoints and click definitions.
 
 ```quint
 pure def creativeComparable(variants: int, copies: int, paired: int, smallestBase: int, sameWindow: bool): bool =
@@ -6201,38 +5739,8 @@ pure def creativeComparable(variants: int, copies: int, paired: int, smallestBas
 
 pure def lawNoCreativeRankAcrossGaps(variants: int, copies: int, paired: int, smallestBase: int, sameWindow: bool): bool =
   (paired < copies or smallestBase <= 0) implies not(creativeComparable(variants, copies, paired, smallestBase, sameWindow))
-```
 
-### Compare an explicit set of measured video cuts
-
-The operator chooses 2 to 12 distinct publication IDs in one campaign, the
-first being the baseline, a rate, a positive minimum denominator per
-publication and a minimum age in whole hours. Every requested cut stays
-visible even when a publication or reading is absent. A comparison needs a
-different approved video digest per entry, confirmed delivery and a current
-rights review, and an archived post is ineligible.
-
-Completion per view, shares per view or clicks per impression use both
-counts from the latest corresponding reading, never zero for missing values
-or an earlier or more favorable result, and show the base and age that
-qualified each reading. TikTok needs its saved creation second bound to the
-exact packet and post; other services show elapsed time since verification.
-Entries share the channel, campaign, publisher, audience, copy, placement
-context, clock basis, UTC observation day and completed hour of age, and
-holds are explained for the whole set. Ranking uses exact fractions and
-leaves top ties unresolved, and a lead suggests testing an edit on a matched
-audience, never lift, revenue or permission to repeat.
-
-A confirmed or unresolved edit withholds the comparison. For TikTok the
-owner checks the unchanged published caption of the exact post, packet and
-reading, and those private captions are compared but never echoed or saved.
-Verification methods must match, click-through needs an explicit dated
-performance report, and paid ads also need matching reviewed coverage
-endpoints and click definitions.
-
-```quint
-pure def cutSetSize(n: int): bool =
-  n >= 2 and n <= 12
+pure def cutSetSize(n: int): bool = n >= 2 and n <= 12
 
 pure def cutReviewSelection(total: int, distinctIds: int, minimum: int, age: int): bool =
   cutSetSize(total) and distinctIds == total and minimum > 0 and age >= 0
@@ -6307,27 +5815,21 @@ pure def lawCutReviewNeedsApproval(confirmed: bool, archived: bool, approved: bo
 
 ### Audit the origin of each video measurement
 
-The audit takes the same private selection as a video comparison and returns
-one position per requested publication, in order, separating confirmation of
-publication from the source of its latest applicable reading. Every
-comparison hold stays, and it never falls back to earlier evidence or ranks
-the edits.
+The audit takes the same private selection as a video comparison and returns one position per requested
+publication, in order, separating confirmation of publication from the source of its latest applicable
+reading. Every comparison hold stays, and it never falls back to earlier evidence or ranks the edits.
 
-New manual and social readings bind their product, mode, action, packet,
-receipt, observation and exact stored sample, with origin derived at the
-write boundary; a receipt repeated as manual evidence or a replayed sample
-never establishes a provider read. Every eligible simulated source, imported
-exports and ad statements included, is labelled a rehearsal. A prior
-reviewed creator export counts only with its exact reading and original
-owner and export claims, and paid clicks need a matched reviewed statement
-and an exclusive placement receipt. An observation follows or coincides with
-verification, its evidence is saved between observation and the snapshot,
-inclusive, and unproven history stays unknown.
+New manual and social readings bind their product, mode, action, packet, receipt, observation and exact stored
+sample, with origin derived at the write boundary; a receipt repeated as manual evidence or a replayed sample
+never establishes a provider read. Every eligible simulated source, imported exports and ad statements
+included, is labelled a rehearsal. A prior reviewed creator export counts only with its exact reading and
+original owner and export claims, and paid clicks need a matched reviewed statement and an exclusive placement
+receipt. An observation follows or coincides with verification, its evidence is saved between observation and
+the snapshot, inclusive, and unproven history stays unknown.
 
-A paused product, changed revision or account, restricted publication or
-unverified receipt holds, and all eligible readings need one supported
-source; manual, unknown, missing and mixed sources hold. Private references,
-reviewer identities, captions and raw evidence are never revealed.
+A paused product, changed revision or account, restricted publication or unverified receipt holds, and all
+eligible readings need one supported source; manual, unknown, missing and mixed sources hold. Private
+references, reviewer identities, captions and raw evidence are never revealed.
 
 ```quint
 pure def videoReadingCurrent(verified: int, observed: int, saved: int, snapshot: int): bool =
@@ -6381,11 +5883,10 @@ pure def lawVideoOriginsNeverMixed(sizeOfBatch: int, eligible: int, sources: int
 
 ### A creator import holds 1 to 25 reviewed publications with ordered readings
 
-An import holds 1 to 25 distinct publications from an operating product and
-is committed by a named reviewer on the exact preview. Each reading is
-observed after verification and the previous reading and not in the future.
-Without views it carries no playback, completions or watch time; watch time
-and average viewing need positive views.
+An import holds 1 to 25 distinct publications from an operating product and is committed by a named reviewer
+on the exact preview. Only a provider-confirmed, not locally attested Page Reel imports insights. Each reading
+is observed after verification and the previous reading and not in the future. Without views it carries no
+playback, completions or watch time; watch time and average viewing need positive views.
 
 ```quint
 pure def insightObservation(verified: int, lastTime: int, observed: int, at: int, hasViews: bool, views: int,
@@ -6401,13 +5902,7 @@ pure def insightBatch(sizeOfBatch: int, publications: int, operating: bool, name
 pure def lawCreatorExportNeedsExactSelection(sizeOfBatch: int, publications: int, operating: bool, named: bool, exact: bool): bool =
   (sizeOfBatch != publications or not(operating) or not(named) or not(exact))
     implies not(insightBatch(sizeOfBatch, publications, operating, named, exact))
-```
 
-### Only a provider-confirmed Page Reel imports insights
-
-Only a provider-confirmed, not locally attested Page Reel imports insights.
-
-```quint
 pure def pageReelInsightImport(providerConfirmed: bool, locallyAttested: bool): bool =
   providerConfirmed and not(locallyAttested)
 
@@ -6416,23 +5911,16 @@ pure def lawPageReelLocalProofCannotImport(providerConfirmed: bool, locallyAttes
   not(pageReelInsightImport(false, locallyAttested)) and pageReelInsightImport(true, false)
 ```
 
-### A sound mix has 1 to 8 licensed tracks and replaces audio only on request
-
-Mix 1 to 8 licensed tracks that fit the video. A video with sound needs an
-explicit request to replace it, and a silent video cannot request one.
-
-```quint
-pure def mixAllowed(licensed: bool, tracks: int, hasAudio: bool, replaceAudio: bool, fits: bool): bool =
-  licensed and tracks > 0 and tracks <= 8 and hasAudio == replaceAudio and fits
-
-pure def lawNoUnlicensedMix(tracks: int, hasAudio: bool, replaceAudio: bool, fits: bool): bool =
-  not(mixAllowed(false, tracks, hasAudio, replaceAudio, fits))
-```
-
 ### Production needs a current revision, fitting media and an exact reviewed preview
 
-Production needs an operating product, the current revision and media that
-fits the edit. Rendering needs a reviewer's approval of the exact preview.
+Production needs an operating product, the current revision and media that fits the edit. Rendering or writing
+files needs a reviewer's approval of the exact preview. A video brief has sourced excerpts and 1 to 12 cuts,
+one per hook.
+
+A sound mix has 1 to 8 licensed tracks that fit the video. A video with sound needs an explicit request to
+replace it, and a silent video cannot request one. A montage has 1 to 8 licensed shots that fit and lasts a
+whole number of seconds from 1 to 60. Each shot lasts at most 60 seconds, trims only video, and fades in and
+out by at most half a second each, leaving time outside the fades. The first shot does not fade in.
 
 ```quint
 pure def productionAllowed(operating: bool, currentRevision: bool, fits: bool,
@@ -6443,15 +5931,7 @@ pure def lawFreshReviewedProduction(operating: bool, currentRevision: bool, fits
   reviewed: bool, exact: bool): bool =
   productionAllowed(operating, currentRevision, fits, true, reviewed, exact) implies
     (operating and currentRevision and fits and reviewed and exact)
-```
 
-### A video brief has sourced excerpts and one cut per hook
-
-A video brief needs an operating product, the current brief revision,
-sourced excerpts, and 1 to 12 cuts, one per hook. Writing files needs a
-reviewer's approval of the exact preview.
-
-```quint
 pure def videoBriefAllowed(operating: bool, currentRevision: bool, sourced: bool, cuts: int, hooks: int,
   writing: bool, reviewed: bool, exact: bool): bool =
   productionAllowed(operating, currentRevision, sourced and cuts > 0 and cuts <= 12 and cuts == hooks,
@@ -6461,16 +5941,13 @@ pure def lawOnlyReviewedVideoBriefWrites(operating: bool, currentRevision: bool,
   hooks: int, reviewed: bool, exact: bool): bool =
   videoBriefAllowed(operating, currentRevision, sourced, cuts, hooks, true, reviewed, exact) implies
     (operating and currentRevision and sourced and cuts > 0 and cuts <= 12 and cuts == hooks and reviewed and exact)
-```
 
-### A reel has 1 to 8 licensed shots and lasts 1 to 60 whole seconds
+pure def mixAllowed(licensed: bool, tracks: int, hasAudio: bool, replaceAudio: bool, fits: bool): bool =
+  licensed and tracks > 0 and tracks <= 8 and hasAudio == replaceAudio and fits
 
-A montage has 1 to 8 licensed shots that fit and lasts a whole number of
-seconds from 1 to 60. Each shot lasts at most 60 seconds, trims only video,
-and fades in and out by at most half a second each, leaving time outside the
-fades. The first shot does not fade in.
+pure def lawNoUnlicensedMix(tracks: int, hasAudio: bool, replaceAudio: bool, fits: bool): bool =
+  not(mixAllowed(false, tracks, hasAudio, replaceAudio, fits))
 
-```quint
 pure def montageWindow(first: bool, video: bool, trimMs: int, durationMs: int, fadeInMs: int, fadeOutMs: int): bool =
   trimMs >= 0 and (video or trimMs == 0) and durationMs <= 60000
     and (not(first) or fadeInMs == 0) and fadeInMs >= 0 and fadeInMs <= 500
@@ -6489,25 +5966,10 @@ pure def lawOnlyBoundedOriginalReels(licensed: bool, shots: int, fits: bool, len
     (licensed and fits and shots > 0 and shots <= 8 and lengthMs >= 1000 and lengthMs <= 60000)
 ```
 
-### A video highlight is the latest observation since confirmation
-
-Each channel shows its latest measured observation of a confirmed video,
-taken between confirmation and the snapshot.
-
-```quint
-pure def videoHighlight(confirmed: bool, video: bool, measured: bool, verifiedAt: int, observed: int, asOf: int, previous: int): bool =
-  confirmed and video and measured and videoReadingCurrent(verifiedAt, observed, observed, asOf) and observed >= previous
-
-pure def lawVideoHighlightNeedsObservation(confirmed: bool, video: bool, measured: bool, verifiedAt: int, observed: int, asOf: int, previous: int): bool =
-  videoHighlight(confirmed, video, measured, verifiedAt, observed, asOf, previous) implies
-    (confirmed and video and measured and observed >= verifiedAt and observed <= asOf and observed >= previous)
-```
-
 ### A video passes safety lint before voice and QA before publishing
 
-A video moves trend → script → voice → QA → published → measured. QA may
-send it back to script, and any stage may kill it; killed is final. Voice
-needs safety lint, and publishing needs both safety lint and QA approval.
+A video moves trend → script → voice → QA → published → measured. QA may send it back to script, and any stage
+may kill it; killed is final. Voice needs safety lint, and publishing needs both safety lint and QA approval.
 
 ```quint
 type VideoStage =
@@ -6549,8 +6011,10 @@ pure def lawVideoKilledIsTerminal(toStage: VideoStage, safetyLintPass: bool, qaA
 
 ### A post publishes only when approved, authorized, healthy, due and unpaused
 
-A post publishes only when it is approved, authorized, healthy, due and not
-paused.
+A post publishes only when it is approved, authorized, healthy, due and not paused, and every release needs
+the exact previewed copy. A scheduled run releases only the exact, authorized posts it names and never spends
+money. Outside simulation, a member's professional post is shared only interactively by its author and never
+on a schedule.
 
 ```quint
 pure def publishable(approved: bool, authorized: bool, healthy: bool, due: int, now: int, paused: bool): bool =
@@ -6558,13 +6022,24 @@ pure def publishable(approved: bool, authorized: bool, healthy: bool, due: int, 
 
 pure def lawFuturePostCannotPublish(due: int, now: int): bool =
   (due > now) implies not(publishable(true, true, true, due, now, false))
+
+pure def memberRelease(simulated: bool, professional: bool, scheduled: bool, interactive: bool, exact: bool): bool =
+  exact and (simulated or not(professional) or (interactive and not(scheduled)))
+
+pure def lawProtectProfessionalMember(scheduled: bool, exact: bool): bool =
+  not(memberRelease(false, true, scheduled, false, exact))
+
+pure def selectedPost(post: bool, scheduled: bool, authorized: bool, exact: bool, cost: int): bool =
+  post and scheduled and authorized and exact and cost == 0
+
+pure def lawSchedulerCannotSpend(post: bool, scheduled: bool, authorized: bool, exact: bool, cost: int): bool =
+  (cost > 0) implies not(selectedPost(post, scheduled, authorized, exact, cost))
 ```
 
 ### X refuses a duplicate post without challenging the account
 
-A 401 or 403 on an authenticated provider request is an account challenge,
-except X's 403 for duplicate post text: that refuses only this post and the
-account stays usable.
+A 401 or 403 on an authenticated provider request is an account challenge, except X's 403 for duplicate post
+text: that refuses only this post and the account stays usable.
 
 ```quint
 pure def providerRefusal(status: int, duplicate: bool): str =
@@ -6577,24 +6052,10 @@ pure def lawOtherDenialIsTakeover(status: int, duplicate: bool): bool =
   (status == 401 or (status == 403 and not(duplicate))) implies providerRefusal(status, duplicate) == "takeover"
 ```
 
-### Only its author shares a member's professional post, interactively
-
-Every release needs the exact previewed copy. Outside simulation, a member's
-professional post is shared only interactively by its author and never on a
-schedule.
-
-```quint
-pure def memberRelease(simulated: bool, professional: bool, scheduled: bool, interactive: bool, exact: bool): bool =
-  exact and (simulated or not(professional) or (interactive and not(scheduled)))
-
-pure def lawProtectProfessionalMember(scheduled: bool, exact: bool): bool =
-  not(memberRelease(false, true, scheduled, false, exact))
-```
-
 ### A Pin needs an original image, a board, a link and bounded text
 
-A Pin needs an original image, a board, a destination link, a title of 1 to
-100 characters, alternative text of 1 to 500 and a description of 1 to 800.
+A Pin needs an original image, a board, a destination link, a title of 1 to 100 characters, alternative text
+of 1 to 500 and a description of 1 to 800.
 
 ```quint
 pure def pinEligible(original: bool, image: bool, board: bool, destination: bool,
@@ -6610,9 +6071,8 @@ pure def lawPinRequiresOriginal(image: bool, board: bool, destination: bool,
 
 ### A release has one captioned post per channel, at least one video and an exact reviewed preview
 
-A release has 1 to 9 posts, one per channel with its own caption, and at
-least one video but no more videos than posts. It needs review of the exact
-preview.
+A release has 1 to 9 posts, one per channel with its own caption, and at least one video but no more videos
+than posts. It needs review of the exact preview.
 
 ```quint
 pure def releaseReady(posts: int, channels: int, captions: int, videos: int, reviewed: bool, exact: bool): bool =
@@ -6627,22 +6087,18 @@ pure def lawNoDuplicateDestination(posts: int, channels: int, captions: int, vid
 
 ### Draft channel-specific video cuts together
 
-A cut plan pairs each post with its own reviewed MP4, rights evidence and
-review, across two to five different video channels and at least two
-distinct approved file digests, with one post ID and one caption per
-destination. Evidence marked "rehearsal only" belongs in simulation. Each
-account, file and approval is checked again when drafting, and any failure
-saves no drafts.
+A cut plan pairs each post with its own reviewed MP4, rights evidence and review, across two to five different
+video channels and at least two distinct approved file digests, with one post ID and one caption per
+destination. Evidence marked "rehearsal only" belongs in simulation. Each account, file and approval is
+checked again when drafting, and any failure saves no drafts.
 
-A preview writes nothing. Only the exact preview for this product, mode,
-campaign, current brief revision, files, review records and packets creates
-the drafts together, local paths stay out of packets and results, and each
-draft needs separate publication approval. A plan never uploads, publishes,
-confirms a receipt or spends money.
+A preview writes nothing. Only the exact preview for this product, mode, campaign, current brief revision,
+files, review records and packets creates the drafts together, local paths stay out of packets and results,
+and each draft needs separate publication approval. A plan never uploads, publishes, confirms a receipt or
+spends money.
 
 ```quint
-pure def cutEvidenceAllowed(simulated: bool, rehearsalOnly: bool): bool =
-  simulated or not(rehearsalOnly)
+pure def cutEvidenceAllowed(simulated: bool, rehearsalOnly: bool): bool = simulated or not(rehearsalOnly)
 
 pure def lawRehearsalCannotClearLiveCuts(simulated: bool): bool =
   cutEvidenceAllowed(simulated, true) == simulated
@@ -6663,19 +6119,15 @@ pure def lawCutPlanRejectsStaleDrafts(posts: int, channels: int, captions: int, 
 
 ### Prepare a private cut plan from approved video versions
 
-Use an existing product, a manifest of up to 12 versions, each with one
-ID, for that product and a source from its current brief. Match each selected channel to exactly
-one version in the campaign. Use the version's local MP4 and its
-registered version ID or generated asset ID. Refuse ambiguous matches.
-A project fingerprint identifies an edit. Only the approved file digest
-identifies the media for publication.
+Use an existing product, a manifest of up to 12 versions, each with one ID, for that product and a source from
+its current brief. Match each selected channel to exactly one version in the campaign. Use the version's local
+MP4 and its registered version ID or generated asset ID. Refuse ambiguous matches. A project fingerprint
+identifies an edit. Only the approved file digest identifies the media for publication.
 
-Keep the owner's post, rights, review and audience choices. Only an
-Instagram media address may substitute the approved digest for its
-filename placeholder. Check the entire selection as a cut plan before
-writing a new owner-only file. Leave out the preview so the owner must
-review the plan separately. Change no ledger, create no drafts, contact no
-service and infer no licence.
+Keep the owner's post, rights, review and audience choices. Only an Instagram media address may substitute the
+approved digest for its filename placeholder. Check the entire selection as a cut plan before writing a new
+owner-only file. Leave out the preview so the owner must review the plan separately. Change no ledger, create
+no drafts, contact no service and infer no licence.
 
 ```quint
 pure def cutSetupScope(sameProduct: bool, listedSource: bool, versions: int, ids: int,
@@ -6694,39 +6146,21 @@ pure def lawAmbiguousCutSetupRefused(versions: int, assets: int): bool =
   (versions != 1 or assets != 1) implies not(cutSetupMatch(versions, assets, true))
 ```
 
-### A scheduled run releases only exact, authorized, unpaid posts
-
-A scheduled run releases only the exact, authorized posts it names, and
-never spends money.
-
-```quint
-pure def selectedPost(post: bool, scheduled: bool, authorized: bool, exact: bool, cost: int): bool =
-  post and scheduled and authorized and exact and cost == 0
-
-pure def lawSchedulerCannotSpend(post: bool, scheduled: bool, authorized: bool, exact: bool, cost: int): bool =
-  (cost > 0) implies not(selectedPost(post, scheduled, authorized, exact, cost))
-```
-
 ### Plan independent metric and comment checks for published posts
 
-Show the current product's published provider posts by campaign, one private
-page of at most ten at a time, keeping exact action identifiers and
-fingerprints and omitting erased actions, recipients, post text, provider
-identifiers and raw receipts; a cursor is rejected when its ordered
-selection changes.
+Show the current product's published provider posts by campaign, one private page of at most ten at a time,
+keeping exact action identifiers and fingerprints and omitting erased actions, recipients, post text, provider
+identifiers and raw receipts; a cursor is rejected when its ordered selection changes.
 
-Only an active product with the same healthy owner and a complete provider
-receipt may propose a check, and archived, changed, partial or attested
-receipts hold. The last sample age shows, with unseen counts unknown. A
-metric read is proposed only if the clock can advance the prior sample,
-while a same-time sample still permits an eligible comment check. A running
-cycle holds the next provider plan, each metrics or comment proposal uses a
-separate unused cycle ID, a partial comment page never consumes a metrics
-cycle, and live LinkedIn member analytics are never offered. Native comment
-plans cover eligible Instagram and YouTube publications only, never private
-or made-for-kids uploads; other channels show the exact owner export
-selection. A proposal reads, approves, publishes and replies to nothing, and
-each cycle is previewed and reviewed normally before it runs.
+Only an active product with the same healthy owner and a complete provider receipt may propose a check, and
+archived, changed, partial or attested receipts hold. The last sample age shows, with unseen counts unknown. A
+metric read is proposed only if the clock can advance the prior sample, while a same-time sample still permits
+an eligible comment check. A running cycle holds the next provider plan, each metrics or comment proposal uses
+a separate unused cycle ID, a partial comment page never consumes a metrics cycle, and live LinkedIn member
+analytics are never offered. Native comment plans cover eligible Instagram and YouTube publications only,
+never private or made-for-kids uploads; other channels show the exact owner export selection. A proposal
+reads, approves, publishes and replies to nothing, and each cycle is previewed and reviewed normally before it
+runs.
 
 ```quint
 pure def monitorRoute(eligible: bool, free: bool, native: bool, restricted: bool, manual: bool): str =
@@ -6763,37 +6197,23 @@ pure def lawMonitorBound(count: int, distinct: int, unused: bool): bool =
   monitorBatch(count, distinct, unused) implies (count >= 1 and count <= 10 and count == distinct and unused)
 ```
 
-### Reply once to a fresh comment on a confirmed publication
-
-Reply once to a fresh comment on a confirmed publication, only after a
-complete inbox read, where replies are allowed and the author is not
-suppressed.
-
-```quint
-pure def communityEligible(confirmed: bool, complete: bool, freshComment: bool, canReply: bool, suppressed: bool, used: bool): bool =
-  confirmed and complete and freshComment and canReply and not(suppressed) and not(used)
-
-pure def lawCommunityNeverRetries(confirmed: bool, complete: bool, freshComment: bool, canReply: bool, suppressed: bool): bool =
-  not(communityEligible(confirmed, complete, freshComment, canReply, suppressed, true))
-```
-
 ### Bound a comment scan and recheck before replying
 
-A pull or release checks one page of up to 25 top-level comments by default.
-The operator may request up to four YouTube or Instagram pages. Reserve one read from
-the product's daily allowance before each page. Continue on the same
-publication only with a fresh provider cursor. Ignore paging URLs. Keep a truncated scan on
-hold, including when the next page would exceed the allowance. Honor
-refusals across pages. Before sending one approved answer, read again
-from the first page and require a complete, consistent result.
+Reply once to a fresh comment on a confirmed publication, only after a complete inbox read, where replies are
+allowed and the author is not suppressed.
+
+A pull or release checks one page of up to 25 top-level comments by default. The operator may request up to
+four YouTube or Instagram pages. Reserve one read from the product's daily allowance before each page.
+Continue on the same publication only with a fresh provider cursor. Ignore paging URLs. Keep a truncated scan
+on hold, including when the next page would exceed the allowance. Honor refusals across pages. Before sending
+one approved answer, read again from the first page and require a complete, consistent result.
 
 ```quint
 pure def communityScanStep(maximum: int, completed: int, fresh: bool): bool =
   maximum >= 1 and maximum <= 4 and
     underCap(completed, maximum) and (completed == 0 or fresh)
 
-pure def communityReadRoom(used: int, allowance: int): bool =
-  underCap(used, allowance)
+pure def communityReadRoom(used: int, allowance: int): bool = underCap(used, allowance)
 
 pure def lawCommunityScanBound(maximum: int, completed: int, fresh: bool): bool =
   communityScanStep(maximum, completed, fresh) implies
@@ -6801,19 +6221,23 @@ pure def lawCommunityScanBound(maximum: int, completed: int, fresh: bool): bool 
 
 pure def lawCommunityReadCap(used: int, allowance: int): bool =
   communityReadRoom(used, allowance) implies (used + 1 <= allowance)
+
+pure def communityEligible(confirmed: bool, complete: bool, freshComment: bool, canReply: bool, suppressed: bool, used: bool): bool =
+  confirmed and complete and freshComment and canReply and not(suppressed) and not(used)
+
+pure def lawCommunityNeverRetries(confirmed: bool, complete: bool, freshComment: bool, canReply: bool, suppressed: bool): bool =
+  not(communityEligible(confirmed, complete, freshComment, canReply, suppressed, true))
 ```
 
 ### Triage covers only a confirmed, receipted post from a complete export
 
-Triage only the owner's confirmed post, published in one attempt with a
-provider receipt, from a complete export.
+Triage only the owner's confirmed post, published in one attempt with a provider receipt, from a complete
+export.
 
-An imported comment is new, a conflict, a duplicate, stale when older than
-what was seen, or an edit; a different revision at the same time is a
-conflict. Its status is its resolution, else suppressed, conflict, held,
-unavailable when automated or already answered, or pending. Only a pending
-item can be resolved, or a conflict dismissed, once, at a time after it was
-observed and not in the future.
+An imported comment is new, a conflict, a duplicate, stale when older than what was seen, or an edit; a
+different revision at the same time is a conflict. Its status is its resolution, else suppressed, conflict,
+held, unavailable when automated or already answered, or pending. Only a pending item can be resolved, or a
+conflict dismissed, once, at a time after it was observed and not in the future.
 
 ```quint
 pure def triagePost(d: Dispatch, owned: bool, provider: bool, partial: bool): bool =
@@ -6859,13 +6283,12 @@ pure def lawAnsweredCommentsRemainClosed(conflict: bool, blocked: bool, held: bo
 
 ### An X video is one original, processed MP4 attached once
 
-An X video is an original, reviewed MP4 for a public post. It is attached
-once, after processing, from the exact upload on the current account.
+An X video is an original, reviewed MP4 for a public post. It is attached once, after processing, from the
+exact upload on the current account.
 
-A live release also needs the user's grant and X video opt-in. The post is
-confirmed only when a fresh read matches the author, caption, time window
-and sole video. An upload or failed processing is never a post, and an
-uncertain creation is reconciled before anything else.
+A live release also needs the user's grant and X video opt-in. The post is confirmed only when a fresh read
+matches the author, caption, time window and sole video. An upload or failed processing is never a post, and
+an uncertain creation is reconciled before anything else.
 
 ```quint
 pure def xVideoEligible(original: bool, mp4: bool, publicPost: bool, reviewed: bool): bool =
@@ -6882,44 +6305,33 @@ pure def lawNoXCreationReplay(processed: bool, exactUpload: bool, currentAccount
 
 ### A publication recovers only on an exact provider readback
 
-An unresolved publication settles only on an exact provider readback from
-YouTube, TikTok, Threads, Pinterest or LinkedIn, of an original X video, or
-of an Instagram Reel or photo. Counters alone confirm nothing, and a
-recovery candidate needs a supplied media ID matching any known one; an
-upload alone is no proof.
+An unresolved publication settles only on an exact provider readback from YouTube, TikTok, Threads, Pinterest
+or LinkedIn, of an original X video, or of an Instagram Reel or photo. Counters alone confirm nothing, and a
+recovery candidate needs a supplied media ID matching any known one; an upload alone is no proof.
 
-A container marked PUBLISHED with a matching account, caption and time does
-not identify an Instagram Reel: it needs its acknowledged media ID or an
-explicit link in the original rehearsal. When that link was lost, the owner
-may inspect the original post and attest to its exact reviewed asset digest,
-which needs both independent reads, is labelled human-attested and never
-counts as provider confirmation or replaces a known candidate or contrary
-link.
+A container marked PUBLISHED with a matching account, caption and time does not identify an Instagram Reel: it
+needs its acknowledged media ID or an explicit link in the original rehearsal. When that link was lost, the
+owner may inspect the original post and attest to its exact reviewed asset digest, which needs both
+independent reads, is labelled human-attested and never counts as provider confirmation or replaces a known
+candidate or contrary link.
 
-An Instagram Reel that returned IN_PROGRESS before any publication attempt
-may become ready later. A separate owner command selects the action,
-fingerprint, container, original MP4 digest and file, reviewer and delivery
-intent, keeping a digest of the uncertain upload and its source. Live
-release needs the authorized operator to confirm the exact public Reel,
-binds any device lease to the submission credential and keeps the
-reservation's UTC day, account and device slot; an interrupted or
-invalidated lease never becomes a lease-free submission. It needs a provider
-age under 24 hours, an unchanged approval, current evidence, fresh device
-telemetry where applicable, the approved local bytes and, live, the
-configured public media URL, and the authenticated account, original
-rehearsal instance and exact FINISHED container must match; conflicting
-status or an intervening stop refuses, even after a resume.
+An Instagram Reel that returned IN_PROGRESS before any publication attempt may become ready later. A separate
+owner command selects the action, fingerprint, container, original MP4 digest and file, reviewer and delivery
+intent, keeping a digest of the uncertain upload and its source. Live release needs the authorized operator to
+confirm the exact public Reel, binds any device lease to the submission credential and keeps the reservation's
+UTC day, account and device slot; an interrupted or invalidated lease never becomes a lease-free submission.
+It needs a provider age under 24 hours, an unchanged approval, current evidence, fresh device telemetry where
+applicable, the approved local bytes and, live, the configured public media URL, and the authenticated
+account, original rehearsal instance and exact FINISHED container must match; conflicting status or an
+intervening stop refuses, even after a resume.
 
-The processing proof is consumed and publishing recorded under an exclusive
-execution token before the only media_publish request, and the action stays
-uncertain with one attempt until the provider confirms the exact Reel. A
-local check that interrupts before a provider write keeps the original
-upload for a fresh owner review, and a throttled identity read is not a
-takeover. A refusal after the publish request starts, including a rate
-limit, consumes the attempt, and a missing response or interruption after
-that allows only read-only verification or operator reconciliation. A
-schedule, status read, old hold without a processing proof, photo, failed
-upload or attempted publication never authorizes continuation.
+The processing proof is consumed and publishing recorded under an exclusive execution token before the only
+media_publish request, and the action stays uncertain with one attempt until the provider confirms the exact
+Reel. A local check that interrupts before a provider write keeps the original upload for a fresh owner
+review, and a throttled identity read is not a takeover. A refusal after the publish request starts, including
+a rate limit, consumes the attempt, and a missing response or interruption after that allows only read-only
+verification or operator reconciliation. A schedule, status read, old hold without a processing proof, photo,
+failed upload or attempted publication never authorizes continuation.
 
 ```quint
 pure def socialRecoveryProof(network: str, originalVideo: bool, reel: bool, photo: bool): bool =
@@ -6949,8 +6361,7 @@ pure def reelLinked(savedId: str, observedId: str, suppliedId: str, original: bo
   (observedId == "" or observedId == suppliedId) and
   (savedId == suppliedId or (original and observedId == suppliedId) or (attestation and savedId == ""))
 
-pure def lawReelNeedsLinkOrOwner(suppliedId: str): bool =
-  not(reelLinked("", "", suppliedId, false, false))
+pure def lawReelNeedsLinkOrOwner(suppliedId: str): bool = not(reelLinked("", "", suppliedId, false, false))
 
 pure def lawReelNeverOverridesCounterevidence(savedId: str, observedId: str, suppliedId: str, original: bool, attestation: bool): bool =
   (observedId != "" and observedId != suppliedId) implies
@@ -6980,22 +6391,18 @@ pure def lawReelProcessingExpires(reservedAt: int, at: int, submittedAt: int, pr
 
 ### YouTube and TikTok publications are confirmed by exact provider status
 
-Checkpoint the exact request: TikTok at upload, YouTube at candidate. A
-YouTube candidate is uploaded or processed on the same channel. A receipt
-arriving after the deadline keeps its single attempt. A publication time
-falls between one minute before submission and one minute after now.
+Checkpoint the exact request: TikTok at upload, YouTube at candidate. A YouTube candidate is uploaded or
+processed on the same channel. A receipt arriving after the deadline keeps its single attempt. A publication
+time falls between one minute before submission and one minute after now.
 
-YouTube is published when processed with the requested public or unlisted
-visibility, never private, and the exact video, channel, request and time.
-TikTok is published when complete with exactly one public ID.
+YouTube is published when processed with the requested public or unlisted visibility, never private, and the
+exact video, channel, request and time. TikTok is published when complete with exactly one public ID.
 
-The provider's video creation time is read in seconds, and missing, stale or
-future timestamps outside the submission window hold confirmation. The first
-TikTok confirmation keeps the original inbox request, published video ID and
-creation time, and each later read resolves the same request again, keeping
-previous measurements if it yields more than one video, a different ID or a
-different time. A rehearsal also checks the upload digest and the original
-request.
+The provider's video creation time is read in seconds, and missing, stale or future timestamps outside the
+submission window hold confirmation. The first TikTok confirmation keeps the original inbox request, published
+video ID and creation time, and each later read resolves the same request again, keeping previous measurements
+if it yields more than one video, a different ID or a different time. A rehearsal also checks the upload
+digest and the original request.
 
 ```quint
 pure def youtubeCandidate(status: str, sameOwner: bool): bool =
@@ -7031,11 +6438,9 @@ pure def youtubePublished(status: str, requested: str, observed: str,
   status == "processed" and (requested == "public" or requested == "unlisted") and
   observed == requested and exactVideo and exactOwner and exactRequest and timely
 
-pure def tiktokPublished(status: str, publicIds: int): bool =
-  status == "PUBLISH_COMPLETE" and publicIds == 1
+pure def tiktokPublished(status: str, publicIds: int): bool = status == "PUBLISH_COMPLETE" and publicIds == 1
 
-pure def lawYouTubeCandidateNeedsOwner(status: str): bool =
-  not(youtubeCandidate(status, false))
+pure def lawYouTubeCandidateNeedsOwner(status: str): bool = not(youtubeCandidate(status, false))
 
 pure def lawLateCreatorReceiptKeepsOneAttempt(started: bool, deadline: int, now: int,
   uncertain: bool, released: bool, attempts: int): bool =
@@ -7068,16 +6473,13 @@ pure def lawTikTokNeedsSinglePublicPost(status: str, publicIds: int): bool =
 
 ### A Page Reel writes start, upload and finish once and is confirmed by an exact read
 
-A Page Reel is an original, reviewed public MP4 with rights. With opt-in,
-approval and the exact claim it makes three writes in order, each once:
-start, upload, finish.
+A Page Reel is an original, reviewed public MP4 with rights. With opt-in, approval and the exact claim it
+makes three writes in order, each once: start, upload, finish.
 
-It is confirmed by an acknowledged finish, a read of the exact video showing
-it ready and published, and its Reel insight. It must be created between one
-minute before and 24 hours after submission, and not after now plus one
-minute. Plays are sampled only after confirmation, each sample newer than
-the last, and zero counts. On an authenticated request, a 401, a provider
-challenge or a 403 outside insights is an account challenge.
+It is confirmed by an acknowledged finish, a read of the exact video showing it ready and published, and its
+Reel insight. It must be created between one minute before and 24 hours after submission, and not after now
+plus one minute. Plays are sampled only after confirmation, each sample newer than the last, and zero counts.
+On an authenticated request, a 401, a provider challenge or a 403 outside insights is an account challenge.
 
 ```quint
 pure def pageReelEligible(original: bool, mp4: bool, publicPost: bool, rights: bool, reviewed: bool): bool =
@@ -7155,13 +6557,11 @@ pure def lawPageReelHealthIsNotAuthority(status: int, challenged: bool): bool =
 
 ### A missing Page Reel acknowledgement never replays the Reel
 
-An uncertain or challenged Page Reel keeps its checkpoint receipt. A
-published Reel cannot be cancelled, and the same Page, file and caption are
-not published again. A Reel identity is used once.
+An uncertain or challenged Page Reel keeps its checkpoint receipt. A published Reel cannot be cancelled, and
+the same Page, file and caption are not published again. A Reel identity is used once.
 
-An operator may attest a lost finish only for an uncertain, finishing,
-exactly matched, published Reel that is not held or resolved. That
-attestation is local, never provider confirmation.
+An operator may attest a lost finish only for an uncertain, finishing, exactly matched, published Reel that is
+not held or resolved. That attestation is local, never provider confirmation.
 
 ```quint
 pure def pageReelPendingReceipt(decisionCode: str, checkpoint: str): str =
@@ -7204,18 +6604,14 @@ pure def lawPageReelAttestationIsLocal(uncertain: bool, stage: str, exact: bool,
 
 ### A Page Reel request fits its time budget, and only a different identity conflicts
 
-Each request may take 30 seconds live or 5 seconds locally, plus 1 ms per
-started 64 bytes live or 1,024 bytes locally of an upload up to 16 MiB. It
-never takes more than the flight's remaining time less 5 seconds, and
-nothing if that is gone. A transfer counts only when the reported phases are
-complete and at most one byte count is reported, equal to the file size.
-Eight requests and one upload fit in a ten-minute flight.
+Each request may take 30 seconds live or 5 seconds locally, plus 1 ms per started 64 bytes live or 1,024 bytes
+locally of an upload up to 16 MiB. It never takes more than the flight's remaining time less 5 seconds, and
+nothing if that is gone. A transfer counts only when the reported phases are complete and at most one byte
+count is reported, equal to the file size. Eight requests and one upload fit in a ten-minute flight.
 
-A different video, Page, caption or digest, or a changed time, is a
-conflict. A match needs the same video and Page, a complete transfer and a
-published state within the window. A live read needs the exact caption and
-no digests; a local read needs the media digest and either the caption or
-its digest. Anything else waits.
+A different video, Page, caption or digest, or a changed time, is a conflict. A match needs the same video and
+Page, a complete transfer and a published state within the window. A live read needs the exact caption and no
+digests; a local read needs the media digest and either the caption or its digest. Anything else waits.
 
 ```quint
 pure def pageReelCallMs(local: bool, uploadBytes: int): int =
@@ -7298,11 +6694,10 @@ pure def lawPageReelExactReadMatches(local: bool): bool =
 
 ### Only a local simulation may submit to the rehearsal service
 
-A rehearsal submits only in a simulation against local services, and never
-sends automated outbound to Craigslist. It uses fictional fixtures on a
-fresh loopback run, binds one confirmation to the exact page, item and text,
-and refuses replays. A practice score is no evidence of real publication,
-and a live handoff leaves submission to the operator.
+A rehearsal submits only in a simulation against local services, and never sends automated outbound to
+Craigslist. It uses fictional fixtures on a fresh loopback run, binds one confirmation to the exact page, item
+and text, and refuses replays. A practice score is no evidence of real publication, and a live handoff leaves
+submission to the operator.
 
 ```quint
 pure def rehearse(simulated: bool, local: bool, craigslist: bool, outbound: bool): bool =
@@ -7314,9 +6709,8 @@ pure def lawNoLiveRehearsal(local: bool, craigslist: bool, outbound: bool): bool
 
 ### A fictional account grants access only after the local challenge and consent
 
-A fixture sign-in moves from signed out to challenge, consent and ready by
-login, verify and allow. Deny or expiry signs out, and any other step
-changes nothing.
+A fixture sign-in moves from signed out to challenge, consent and ready by login, verify and allow. Deny or
+expiry signs out, and any other step changes nothing.
 
 ```quint
 pure def labAccess(previous: str, stepName: str): str =
@@ -7326,15 +6720,13 @@ pure def labAccess(previous: str, stepName: str): str =
   else if (previous == "consent" and stepName == "allow") "ready"
   else previous
 
-pure def lawChallengeCannotGrantAccess(stepName: str): bool =
-  labAccess("challenge", stepName) != "ready"
+pure def lawChallengeCannotGrantAccess(stepName: str): bool = labAccess("challenge", stepName) != "ready"
 ```
 
 ### Commit a ready, reviewed fixture once and count only authorized, unrefunded charges
 
-Commit a fixture once, from a ready, freshly reviewed, allowed input to a
-recipient who has not stopped. Only an authorized, unrefunded, positive
-charge counts, so a declined checkout charges nothing.
+Commit a fixture once, from a ready, freshly reviewed, allowed input to a recipient who has not stopped. Only
+an authorized, unrefunded, positive charge counts, so a declined checkout charges nothing.
 
 ```quint
 pure def labCommit(phase: str, freshReview: bool, allowed: bool, stopped: bool, used: bool): bool =
@@ -7346,28 +6738,24 @@ pure def lawNoLabReplay(phase: str, freshReview: bool, allowed: bool, stopped: b
 pure def labCharge(cents: int, authorized: bool, refunded: bool): int =
   if (authorized and not(refunded) and cents > 0) cents else 0
 
-pure def lawNoDeclinedCharge(cents: int, refunded: bool): bool =
-  labCharge(cents, false, refunded) == 0
+pure def lawNoDeclinedCharge(cents: int, refunded: bool): bool = labCharge(cents, false, refunded) == 0
 ```
 
 ### An evidence view narrows what it shows and keeps each response once
 
-The coverage report, the browser archive and the API contracts only read a
-finished rehearsal. A tab, section, scope or search shows an entry exactly
-when no scope is chosen or the entry is in it, and the entry matches the
-search, so a filter never adds an entry and clearing it shows everything.
-Previous and next stay within the shown entries. The archive keeps each
-distinct response once, so recording the same page again adds nothing.
+The coverage report, the browser archive and the API contracts only read a finished rehearsal. A tab, section,
+scope or search shows an entry exactly when no scope is chosen or the entry is in it, and the entry matches
+the search, so a filter never adds an entry and clearing it shows everything. Previous and next stay within
+the shown entries. The archive keeps each distinct response once, so recording the same page again adds
+nothing.
 
 ```quint
-pure def labShows(scoped: bool, inScope: bool, matches: bool): bool =
-  (not(scoped) or inScope) and matches
+pure def labShows(scoped: bool, inScope: bool, matches: bool): bool = (not(scoped) or inScope) and matches
 
 pure def lawFilterOnlyNarrows(scoped: bool, inScope: bool, matches: bool): bool =
   labShows(scoped, inScope, matches) implies labShows(false, inScope, matches)
 
-pure def lawClearedFilterShowsEverything(inScope: bool): bool =
-  labShows(false, inScope, true)
+pure def lawClearedFilterShowsEverything(inScope: bool): bool = labShows(false, inScope, true)
 
 pure def labStep(index: int, shown: int, delta: int): int =
   if (shown <= 0) -1
@@ -7379,18 +6767,15 @@ pure def lawStepStaysWithinShown(index: int, shown: int, delta: int): bool =
   if (shown > 0) labStep(index, shown, delta) >= 0 and labStep(index, shown, delta) < shown
   else labStep(index, shown, delta) == -1
 
-pure def labKept(kept: int, seen: bool): int =
-  if (seen) kept else kept + 1
+pure def labKept(kept: int, seen: bool): int = if (seen) kept else kept + 1
 
-pure def lawArchiveKeepsEachResponseOnce(kept: int): bool =
-  labKept(labKept(kept, false), true) == kept + 1
+pure def lawArchiveKeepsEachResponseOnce(kept: int): bool = labKept(labKept(kept, false), true) == kept + 1
 ```
 
 ### A sale rehearsal sends once, wins once and honors STOP
 
-In a simulation, one verified, reviewed draft is sent once and confirmed,
-earns one positive reply, one meeting and one sale, wins the deal and then
-honors STOP. A second send or an ignored STOP never counts.
+In a simulation, one verified, reviewed draft is sent once and confirmed, earns one positive reply, one
+meeting and one sale, wins the deal and then honors STOP. A second send or an ignored STOP never counts.
 
 ```quint
 pure def launchDemonstrated(simulated: bool, verified: bool, reviewed: bool, drafts: int, attempts: int,
@@ -7411,9 +6796,8 @@ pure def lawLaunchRequiresOnePaidOutcome(sales: int, won: bool): bool =
 
 ### A job search rehearsal previews one match without activity
 
-In a simulation, the built-in fixtures read three fresh boards, match the
-sample posting and show a preview with a single research entry, creating no
-activity. Any activity or a live run is never a job rehearsal.
+In a simulation, the built-in fixtures read three fresh boards, match the sample posting and show a preview
+with a single research entry, creating no activity. Any activity or a live run is never a job rehearsal.
 
 ```quint
 pure def jobRehearsal(simulated: bool, builtIn: bool, freshBoards: int, matched: bool,

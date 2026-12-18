@@ -227,7 +227,7 @@ module t {
   }
 
   // spec/engine/index.md, "Draft channel-specific video cuts together"
-  // spec/engine/index.md, "A scheduled run releases only exact, authorized, unpaid posts"
+  // spec/engine/index.md, "A post publishes only when approved, authorized, healthy, due and unpaused"
   // spec/engine/index.md, "Story: Measure acquisition"
   test("drafts two reviewed files together through the private CLI and attributes only confirmed cuts", async () => {
     vi.stubEnv("SOCIAL_BASE_URL",undefined);

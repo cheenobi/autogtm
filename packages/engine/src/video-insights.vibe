@@ -236,7 +236,7 @@ module impl {
         const pending = rows.map(item => {
           const { values: cells, ...binding } = item;
           const candidate = candidates.get(item.actionId);
-          // spec/engine/index.md, "Only a provider-confirmed Page Reel imports insights"
+          // spec/engine/index.md, "A creator import holds 1 to 25 reviewed publications with ordered readings"
           if (channel === "facebook") {
             const attempt = tables.pageReels.attempts.find(item.actionId);
             requireThat(pageReelInsightImport(candidate?.target.channel === "facebook", !!attempt?.localAttestation),

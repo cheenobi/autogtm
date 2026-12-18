@@ -376,7 +376,7 @@
       ],
       "Story: Plan a launch / A launch kit proposes one unarmed pilot campaign": [
         "67c99bd880de",
-        "2c44044e231c"
+        "8611675f2bfe"
       ],
       "Story: Plan a launch / Resume a reviewed pilot from its offer through campaign preparation": [
         "ab00dbcdb9a2",
@@ -384,7 +384,7 @@
       ],
       "Story: Plan a launch / Test several audience hypotheses for the same product": [
         "cb51674fb9c6",
-        "4860fa940ce9"
+        "c10a766f7545"
       ],
       "Story: Plan a launch / Revise only the exact reviewed brief": [
         "da9bd94f7a17",
@@ -399,11 +399,7 @@
       ],
       "Story: Freeze and isolate products / One canonical sender belongs to a single account and product": [
         "e98a415748a7",
-        "37c194de3cd7"
-      ],
-      "Story: Freeze and isolate products / Each social write needs the current reservation and no lockdown": [
-        "5dfc9238ba22",
-        "e99e08b92fe9"
+        "3bfaa622e676"
       ],
       "Story: Freeze and isolate products / Isolated brands never share a campaign": [
         "72a9953f9f9e",
@@ -414,20 +410,20 @@
       ],
       "Story: Research markets / Evidence requires a source and at least one observed fact": [
         "0181b9d4f2ff",
-        "2feac9896ec6"
+        "0e8b8a2dde75"
       ],
       "Story: Research markets / Review current procurement records for a sales opportunity": [
         "b8873b02c498",
         "39a1c0cbd612",
-        "af800f060e98"
+        "acb6e4fd144e"
       ],
       "Story: Research markets / Recheck every public read": [
         "411c1b616583",
-        "f666c31eaa05"
+        "f3863b8536f0"
       ],
       "Story: Research markets / Retire redirected sources and missing claims": [
         "d9a08cc00199",
-        "12ff8bab175c"
+        "9e210c1712d7"
       ],
       "Story: Research markets / Compare observed answers and search results under the same conditions": [
         "570e62e195a1",
@@ -435,7 +431,7 @@
       ],
       "Story: Research markets / Review owned Search Console page exports": [
         "46ee60f27d53",
-        "f4af0477e1f2"
+        "aaf37428f972"
       ],
       "Story: Research markets / Shortlist companies from current first-party observations": [
         "064ae462d44a",
@@ -461,16 +457,16 @@
       "Story: Research markets / Start a market run with reviewed browser results": [
         "082879371a81",
         "ee98d4d17423",
-        "6492007f69d4"
+        "800fdac71ba5"
       ],
       "Story: Research markets / Classify company signals before proposing research": [
         "c81c0ca8360d",
-        "83adae097346"
+        "901f346bcf48"
       ],
       "Story: Research markets / Bind a watched pitch to the current writer and topic": [
         "cea253575a7e",
-        "15da6891e95e",
-        "557f51b50727"
+        "bb268aabe296",
+        "193bd703d2ea"
       ],
       "Story: Research markets / Audit the product page and compare supplied revisions": [
         "520f8c055495",
@@ -478,18 +474,18 @@
       ],
       "Story: Research markets / Read the supplied robots policy for selected product pages": [
         "2dde574a4d19",
-        "32fe78075b8d",
-        "557f51b50727"
+        "5cf315af38c5",
+        "193bd703d2ea"
       ],
       "Story: Research markets / Scout organizations from one selected public directory": [
         "c6edd6d11426",
         "bb96987e01aa",
-        "6a33074abf44"
+        "8c072cf388c9"
       ],
       "Story: Research markets / Review upcoming events from one public calendar": [
         "9ec53bbc4215",
         "cf6d322afdd6",
-        "557f51b50727"
+        "193bd703d2ea"
       ],
       "Story: Research markets / Select one first-party contact route": [
         "a93f273404aa",
@@ -500,34 +496,34 @@
       ],
       "Story: Review an action before release / Claim a reviewed action once and reconcile uncertainty": [
         "10e4aac3573f",
-        "2e1a8353a6d7"
+        "03fd1f91d48d"
       ],
       "Story: Review an action before release / A reservation stays exclusive while the provider is running": [
-        "87c2b5bf93f1",
-        "2471dcfca421"
+        "a0073a980764",
+        "21e374fc823c"
       ],
       "Story: Review an action before release / Label each action's evidence": [
         "0067141cbef0",
         "a1924dcfdec1",
-        "5baa3ea19954"
+        "bbe156a1177f"
       ],
       "Story: Review an action before release / Review a reserved packet in a private browser": [
         "cf59a01c477f",
-        "f6974fe45d39",
-        "5baa3ea19954"
+        "d2027ab41749",
+        "bbe156a1177f"
       ],
       "Story: Review an action before release / Dispatch only within the product and contact limits": [
-        "0636e83df574",
-        "9ba1b0f0e7b7"
+        "e93e3ee55146",
+        "b9c1a8001801"
       ],
       "Story: Review an action before release / Permission covers one route and a stated purpose": [
         "c3029474849f",
-        "ff081ab3ce05"
+        "36ccc8f6a319"
       ],
       "Story: Review an action before release / Recovery is read-only on the product's own healthy account": [
         "764834134c9f",
-        "11193a2d9f73",
-        "500d93dfb1eb"
+        "ba811c0c037c",
+        "200408fc5c2a"
       ],
       "Story: Review an action before release / Release one expected email with verified consent": [
         "e4ff7ed799e9",
@@ -549,10 +545,6 @@
         "9c5f8ebfcb12",
         "30ce2cdd9430"
       ],
-      "Story: Review an action before release / Craigslist gets no automated outbound": [
-        "e3b0c44298fc",
-        "a837b7897c6f"
-      ],
       "## Story: Attribute replies and honor opt-outs": [
         "cbaca8a98058"
       ],
@@ -562,12 +554,12 @@
       ],
       "Story: Attribute replies and honor opt-outs / Honor prior opt-outs before importing contacts": [
         "bd6f014c5734",
-        "d04f6854b6fd"
+        "a7c63064c62c"
       ],
       "Story: Attribute replies and honor opt-outs / Count an owner export only on the confirmed conversation": [
         "338f8f847e50",
         "8520a0df8f2a",
-        "5baa3ea19954"
+        "bbe156a1177f"
       ],
       "Story: Attribute replies and honor opt-outs / An inbox message suppresses a contact only on a bounce or a tracked person's STOP or minor signal": [
         "591c213755e2",
@@ -579,36 +571,31 @@
       "Story: Coordinate parallel agents / Agents and outreach stop on STOP, ban, minor, lockdown or a spent quota": [
         "e83fc2c23877",
         "3b3334b35eac",
-        "dee4827fa397"
-      ],
-      "Story: Coordinate parallel agents / Model calls stay within daily token and cost caps": [
-        "782c97678f32",
-        "38dc2de629dc",
-        "dee4827fa397"
+        "a18570fe71eb"
       ],
       "Story: Coordinate parallel agents / Only the current worker may return a report for a ready task": [
         "a4015b534d07",
         "10fb6d37da5f",
-        "fbdf687f38b6"
+        "7c7130c53a68"
       ],
       "Story: Coordinate parallel agents / Reserve and reconcile each CLI agent call": [
-        "61f52a792a41",
-        "18bc279dcb62",
-        "9a9e941eb0ef"
+        "12b5e59e0d68",
+        "64261b568991",
+        "a18570fe71eb"
       ],
       "Story: Coordinate parallel agents / Offline commands open no ledger and grant nothing": [
         "afcead50575e",
-        "ba22f0a8a506",
-        "913d2e2cf959"
+        "e488e270f97b",
+        "45092e9fddad"
       ],
       "Story: Coordinate parallel agents / A connected assistant gets one narrow view": [
         "1d53efceba3f",
-        "5793c680b848"
+        "5a37b8747376"
       ],
       "Story: Coordinate parallel agents / Review one redacted campaign proposal with ChatGPT": [
         "98f1d608b8cb",
-        "b11002efdd8a",
-        "12f437abb424"
+        "0b74bae90147",
+        "cdecd0548ad4"
       ],
       "Story: Coordinate parallel agents / Put safety and receipts first in a read-only operator queue": [
         "6f3a279c7dfa",
@@ -616,13 +603,13 @@
       ],
       "Story: Coordinate parallel agents / An answer covers only the human messages recorded before it": [
         "5d5160fab042",
-        "b94b9bdd50df",
-        "5baa3ea19954"
+        "8cf4b3bd4c2b",
+        "bbe156a1177f"
       ],
       "Story: Coordinate parallel agents / Check a sole unanswered direct message after fourteen days": [
         "37c14db26ebb",
         "9815b85a8b8a",
-        "557f51b50727"
+        "193bd703d2ea"
       ],
       "Story: Coordinate parallel agents / See which products need attention in a workspace": [
         "5402890e3ce2",
@@ -641,31 +628,31 @@
       ],
       "Story: Qualify contacts / Unknown fit earns no credit and evidence comes before outreach": [
         "9a05009e23d8",
-        "97076d5bd589",
-        "5baa3ea19954"
+        "483639a00871",
+        "bbe156a1177f"
       ],
       "Story: Qualify contacts / Keep professional research separate from permission": [
         "941b06edc4de",
-        "ce1668db64bb"
+        "5855311c8a54"
       ],
       "Story: Qualify contacts / Import a reviewed list of professional contacts": [
         "ee48355615a5",
         "97966c598812",
-        "2256af644b3d"
+        "5732f5bae884"
       ],
       "Story: Qualify contacts / Review first-party inquiries without granting permission": [
         "cf22d4197fcf",
         "20772391e457",
-        "557f51b50727"
+        "193bd703d2ea"
       ],
       "Story: Qualify contacts / An out-of-network candidate is invited once, after value and a positive signal": [
         "1a09ac1b250a",
         "36bc2af7b716"
       ],
       "Story: Qualify contacts / A match needs an approved selection and credit room": [
-        "a519f2ef470e",
+        "2df5c43bf7d4",
         "c3b47e7bcd42",
-        "dee4827fa397"
+        "a18570fe71eb"
       ],
       "Story: Qualify contacts / A match must keep the selected employer": [
         "cdb1e31cd6ee",
@@ -678,21 +665,21 @@
       "Story: Qualify contacts / Save reviewed Apollo matches as research contacts": [
         "41b5de5e8a19",
         "fff214c848df",
-        "557f51b50727"
+        "193bd703d2ea"
       ],
       "Story: Qualify contacts / Honor employer-site suppression on Apollo outreach": [
         "4282b5f5b5c0",
-        "0a3301fa70db"
+        "e465531df516"
       ],
       "Story: Qualify contacts / Select imported buyers for one reviewed shortlist employer": [
         "a9e5e25def1a",
         "9de246c7d7b1",
-        "557f51b50727"
+        "193bd703d2ea"
       ],
       "Story: Qualify contacts / Review progress across shortlisted employers": [
         "9faf9bf8e79b",
         "12fb4917497f",
-        "557f51b50727"
+        "193bd703d2ea"
       ],
       "## Story: Lease a healthy account": [
         "45248349a5f9"
@@ -704,12 +691,12 @@
       "Story: Lease a healthy account / A phone step needs the device online, unleased, safe, under its warm-up cap and free of takeover, lockdown and STOP": [
         "7ca03bdf883d",
         "79a8fa80ebf7",
-        "eac33b463a1a"
+        "a6eb3a1f7a85"
       ],
       "Story: Lease a healthy account / A session needs a safe device lease and no challenge": [
         "0ca0857f49d6",
-        "0b454242af17",
-        "e2112b8c165b"
+        "e4abe549e5a3",
+        "3effd8d7521f"
       ],
       "Story: Lease a healthy account / Bind an enrolled device to one product and one active session": [
         "d3e55cf51649",
@@ -722,32 +709,28 @@
       "Story: Lease a healthy account / Check the placement device before offering a handoff": [
         "4e4c81186f47",
         "4e3f000e117f",
-        "eac33b463a1a"
+        "a6eb3a1f7a85"
       ],
       "Story: Lease a healthy account / A leased device is rechecked at execution": [
         "f2882241a2a6",
         "76324d692b88",
-        "c6dc07ad0994"
+        "0326cd591d94"
       ],
       "## Story: Measure acquisition": [
         "5e3647258d9b"
       ],
       "Story: Measure acquisition / Count each reached recipient once": [
         "c011c9c04f75",
-        "e47751b68126"
+        "7fa51d649fc9"
       ],
       "Story: Measure acquisition / Compare replies after seven full days": [
         "4098df08611b",
         "99b5494d64db",
-        "557f51b50727"
-      ],
-      "Story: Measure acquisition / Ignore automated and unconsented engagement": [
-        "93da584a5823",
-        "025025ce73f2"
+        "193bd703d2ea"
       ],
       "Story: Measure acquisition / Credit only confirmed outreach": [
-        "70f28fa7a368",
-        "2a198c170779"
+        "7534e1d521e0",
+        "4f082d164ad7"
       ],
       "Story: Measure acquisition / Review a preregistered growth experiment": [
         "7c2b89a0dd37",
@@ -756,26 +739,26 @@
       "Story: Measure acquisition / Compare session exports with tagged campaign links": [
         "269a81ecf142",
         "b723d2ffb43f",
-        "f9fb7d1b46ed"
+        "33b6f82cf18d"
       ],
       "Story: Measure acquisition / Compare inquiry and outcome sessions by entry placement": [
         "621cc7bd1660",
         "f2be7e72bc68",
-        "eada58d45fee"
+        "eeed135b790e"
       ],
       "Story: Measure acquisition / Review owner-declared video placements against independent outcomes": [
         "1a9f1863bd36",
         "0d96bd4149eb",
-        "557f51b50727"
+        "193bd703d2ea"
       ],
       "Story: Measure acquisition / Review an ordered first-party funnel before testing a change": [
         "bf3acc02b691",
-        "41d53c28a73b"
+        "d93d4a6b7bbb"
       ],
       "Story: Measure acquisition / Review distinct editorial coverage and republication": [
         "931c07ec9c1f",
         "0abccf195c34",
-        "a42d5e048753"
+        "92335fa00e4c"
       ],
       "Story: Measure acquisition / Review first-party outcomes against confirmed delivery": [
         "180670eddc9e",
@@ -783,8 +766,8 @@
       ],
       "Story: Measure acquisition / Review paid signups alongside later direct sales": [
         "aeeb328069ef",
-        "2fee28eb9da3",
-        "af800f060e98"
+        "56056143b612",
+        "acb6e4fd144e"
       ],
       "Story: Measure acquisition / Measure returns and repeat purchases after reviewed signups": [
         "f34baac6c9bc",
@@ -804,77 +787,64 @@
       "Story: Buy and reconcile paid placements / Spend stays within its per-task, daily and monthly caps": [
         "95b147d2a595",
         "c4e5cd990348",
-        "dee4827fa397"
-      ],
-      "Story: Buy and reconcile paid placements / An ad buy needs an armed workspace, cap room, rights and review": [
-        "e29c05b9a39c",
-        "207bf794c733",
-        "c328ef0609b4"
+        "a18570fe71eb"
       ],
       "Story: Buy and reconcile paid placements / A live paid placement needs a reviewed plan": [
-        "c9203591150d",
-        "e03cc928944e"
+        "0772be66441b",
+        "c704b4544372",
+        "6b30ac8240c5"
       ],
       "Story: Buy and reconcile paid placements / Keep paid reservations until submission and billing are checked": [
         "167de94afc68",
-        "2b891aaa1617",
-        "5baa3ea19954"
+        "52719a170075",
+        "bbe156a1177f"
       ],
       "Story: Buy and reconcile paid placements / Authorize a bounded placement against verified claims": [
         "0ebca5795c70",
         "534abfe3e0d1"
       ],
       "Story: Buy and reconcile paid placements / Reconcile cumulative paid placement reports": [
-        "6a421de2de97",
-        "aa840ca15950",
-        "6716988964b7"
+        "876f53269730",
+        "29a0eaafa9a1",
+        "33b6f82cf18d"
       ],
       "Story: Buy and reconcile paid placements / Keep browser estimates separate from paid statements": [
         "28abec371ae9",
         "3a82130d647f"
       ],
-      "Story: Buy and reconcile paid placements / An ad receipt belongs to one placement": [
-        "b0f5805f91a7",
-        "459a98912a6b"
-      ],
       "Story: Buy and reconcile paid placements / Reconcile a provider stop and the final bill for a paid placement": [
         "d175e98ae51d",
         "7b559504c66d",
-        "6f0806577e1d"
+        "faee5b6b3989"
       ],
       "Story: Buy and reconcile paid placements / Correct an ad delivery time without recounting spend": [
         "d8a507c38e6f",
         "db9e9eb4475f",
-        "6ea9f0684dac"
+        "8031ea531a36"
       ],
       "Story: Buy and reconcile paid placements / Size a trial budget from mature, independent results": [
         "de8c33afd816",
-        "c43af60dbb32",
-        "1c6a0b0a9587"
-      ],
-      "Story: Buy and reconcile paid placements / Show each paid ad's report coverage": [
-        "1f9dedac06ee",
-        "cd6b3e8efebc",
-        "557f51b50727"
+        "f9ec9ee04d3e",
+        "966f23dd2637"
       ],
       "Story: Buy and reconcile paid placements / Compare acquisition targets against paid results": [
         "1f93116bbb08",
         "e5e9034d590f",
-        "0a32011e224d"
+        "3cee8fd3154e"
       ],
       "Story: Buy and reconcile paid placements / Paid human work needs complete proof from an adult in good standing": [
         "ed9f865738d3",
-        "391baa5a6796"
+        "bc7f47905ac8"
       ],
       "Story: Buy and reconcile paid placements / A proof or video that needs a likeness release is approved only with one": [
         "5849052d8b33",
-        "dc1ee009b9b4",
-        "8dfd9814a397"
+        "93c39b260a33",
+        "fc0c7f6472e3"
       ],
       "Story: Buy and reconcile paid placements / Payouts pass anti-fraud, line, lifetime and tax limits": [
         "1929483100b3",
         "34e44ff48c04",
-        "dee4827fa397"
+        "a18570fe71eb"
       ],
       "Story: Buy and reconcile paid placements / A venue deal or go-live stays within budget and needs a verified callback, a signed contract and a safe contact": [
         "81b092d0dfa6",
@@ -886,16 +856,12 @@
       ],
       "Story: Buy and reconcile paid placements / Close a due venue audit with separate evidence": [
         "5f955d5085d1",
-        "d93819b2323c"
+        "96c19edbdb20"
       ],
       "Story: Buy and reconcile paid placements / A bandit arm stays within its CPA and STOP-rate ceilings": [
-        "1f52d787d52a",
-        "970a301b9846",
+        "d0256010732d",
+        "92fc13f34fd7",
         "675636e240f6"
-      ],
-      "Story: Buy and reconcile paid placements / Bandit weights move at most the step limit": [
-        "07cf11d971bf",
-        "2552e476aaf3"
       ],
       "Story: Buy and reconcile paid placements / A held reserve unlocks from its unlock day while no-shows stay at or below the ceiling": [
         "2faf7ed567bd",
@@ -908,30 +874,25 @@
       "## Story: Find openings": [
         "0889a31c2e9e"
       ],
-      "Story: Find openings / A role is removed only by a complete read of the same board": [
-        "d82a8a61ad69",
-        "b277de63095e"
-      ],
       "Story: Find openings / A board watch compares only complete readings": [
-        "fece330fd475",
-        "60db66ef80fd",
-        "f63e74d82ca2"
+        "e0b2d59e666d",
+        "70a65d46f3e8"
       ],
       "Story: Find openings / A role review matches preferences only on a current board and a certain quote": [
         "d8b6ee953b04",
-        "2a9856683fdc"
+        "751e025c8a56"
       ],
       "Story: Find openings / An excluded posting stays excluded and keeps its opening across revisions": [
         "b3f5454b7fc7",
-        "3f5f470b5ff0"
+        "d55a0dafd74c"
       ],
       "Story: Find openings / A posting change is recorded on the same opening only after the applicant's review": [
         "a14ee82f4e41",
-        "f74def7e4683"
+        "44996dac730b"
       ],
       "Story: Find openings / An application needs one open posting, quoted examples and an exact approval": [
         "35093364d878",
-        "ae493824b701"
+        "eac0b157c3bc"
       ],
       "## Story: Advance an opportunity": [
         "e5c3596e3b13"
@@ -964,35 +925,31 @@
       "Story: Advance an opportunity / A hiring step needs current watch evidence and never authorizes outreach": [
         "9b1b31e9e160",
         "b242e23eb6c2",
-        "a3c9801f7a74"
+        "a439cc1578d2"
       ],
       "Story: Advance an opportunity / Track candidates independently under a watched mandate": [
         "745ca5e25a95",
         "a4639750ce47",
-        "94d80e159497"
+        "51b659f8bf4f"
       ],
       "Story: Advance an opportunity / Distinguish a booking from a completed conversation": [
         "a2ae5dd3f1d2",
         "0aba9d7ba93c",
-        "a42d5e048753"
+        "92335fa00e4c"
       ],
       "Story: Advance an opportunity / Complete an existing appointment after a milestone": [
         "8a2edb9f2acd",
         "aef522e1a0c8",
-        "9e4ade53b969"
+        "a97a3afaddd0"
       ],
       "Story: Advance an opportunity / A pipeline history starts at research and keeps every revision in order": [
-        "9f8f936b5f5f",
-        "9bcec03a6f67"
-      ],
-      "Story: Advance an opportunity / Pipeline movement and dates come from the stored stage": [
-        "7fdc37853ffd",
-        "06d4c06652ce"
+        "8564a4577e26",
+        "bcd0386b3b60"
       ],
       "Story: Advance an opportunity / Only confirmed, receipted outcomes carry pipeline value": [
         "66dbc3c0f313",
-        "594145a16320",
-        "8305d7a04d32"
+        "470f71259fee",
+        "f4cd31985c43"
       ],
       "Story: Advance an opportunity / A fund is shortlisted only on a full, current mandate fit": [
         "f7d314ae9b50",
@@ -1001,7 +958,7 @@
       ],
       "Story: Advance an opportunity / Review public fund pages before proposing investor research": [
         "8850cd50bb2e",
-        "5a083945483c"
+        "7e20a66175eb"
       ],
       "Story: Advance an opportunity / Inspect fund evidence before describing a mandate": [
         "32615238a132",
@@ -1012,8 +969,8 @@
       ],
       "Story: Prepare campaign drafts / A campaign audience needs backed sources and cap room": [
         "f000e023eeb0",
-        "f2a0a9d63995",
-        "dee4827fa397"
+        "d8f03768616c",
+        "a18570fe71eb"
       ],
       "Story: Prepare campaign drafts / Only a cancelled, undelivered draft can be replaced": [
         "4d5d6d1fcc67",
@@ -1023,58 +980,32 @@
         "28556d6f961c"
       ],
       "Story: Produce videos / A measurement belongs to one confirmed publication": [
-        "8600a3b6725b",
-        "8257a46eabde"
+        "661229378f17",
+        "341b8e6adc7f",
+        "2e4a0c64f1e1"
       ],
       "Story: Produce videos / Audit current creative approval for each published copy": [
         "8e10c754e3cc",
         "2d503029ae14",
-        "87364d8f4322"
-      ],
-      "Story: Produce videos / Creatives rank only on paired rates from the same window": [
-        "65d7bbcf3dc6",
-        "ab3e99a47c95"
+        "33e99ba19ea8"
       ],
       "Story: Produce videos / Compare an explicit set of measured video cuts": [
-        "456f80336d83",
-        "3620d5a216fa",
-        "d606b6c01648"
+        "8e4b10195f3d",
+        "210109da8055"
       ],
       "Story: Produce videos / Audit the origin of each video measurement": [
         "0138e6cd2693",
         "93a81ff4aed2",
-        "296049fd13c6"
+        "0dd58fdf44c4"
       ],
       "Story: Produce videos / A creator import holds 1 to 25 reviewed publications with ordered readings": [
-        "89d8f23200b3",
-        "a7d0f7112874",
-        "3a07ec136dbe"
-      ],
-      "Story: Produce videos / Only a provider-confirmed Page Reel imports insights": [
-        "ed4fc9cfc9ab",
-        "e207099feb9c"
-      ],
-      "Story: Produce videos / A sound mix has 1 to 8 licensed tracks and replaces audio only on request": [
-        "fba04f9c4233",
-        "75746fb40c84"
+        "843a5a9da169",
+        "cc42205fb91c",
+        "33e99ba19ea8"
       ],
       "Story: Produce videos / Production needs a current revision, fitting media and an exact reviewed preview": [
-        "c725f2bdec35",
-        "6592301dec7b"
-      ],
-      "Story: Produce videos / A video brief has sourced excerpts and one cut per hook": [
-        "0089db3bad7e",
-        "20f90e37521b",
-        "88c2a055b551"
-      ],
-      "Story: Produce videos / A reel has 1 to 8 licensed shots and lasts 1 to 60 whole seconds": [
-        "5115692db9ea",
-        "bab43d3dbb6b"
-      ],
-      "Story: Produce videos / A video highlight is the latest observation since confirmation": [
-        "fbb3ddb3b743",
-        "c910691c12df",
-        "d970b0d7c916"
+        "e36bc7daeb45",
+        "1f69423d4f00"
       ],
       "Story: Produce videos / A video passes safety lint before voice and QA before publishing": [
         "88d07b192ac1",
@@ -1084,17 +1015,13 @@
         "22dcb990efab"
       ],
       "Story: Publish social posts / A post publishes only when approved, authorized, healthy, due and unpaused": [
-        "eeb7bbc4b2e8",
-        "573b954563f5",
+        "36845e732ab4",
+        "26945e46ba5c",
         "c257c17e9d0e"
       ],
       "Story: Publish social posts / X refuses a duplicate post without challenging the account": [
         "1352b04caa1f",
         "3cdf20c5f74a"
-      ],
-      "Story: Publish social posts / Only its author shares a member's professional post, interactively": [
-        "486bc74708d3",
-        "1ae215e5dd62"
       ],
       "Story: Publish social posts / A Pin needs an original image, a board, a link and bounded text": [
         "0241b8ed3de0",
@@ -1106,35 +1033,27 @@
       ],
       "Story: Publish social posts / Draft channel-specific video cuts together": [
         "b02b90ca8f5d",
-        "4736757f1e42",
+        "f963e5cdce40",
         "6ad85716d05e"
       ],
       "Story: Publish social posts / Prepare a private cut plan from approved video versions": [
         "dc7c49b2f381",
         "d4c99b050e84"
       ],
-      "Story: Publish social posts / A scheduled run releases only exact, authorized, unpaid posts": [
-        "214de8ab0c61",
-        "8f23769f10c4"
-      ],
       "Story: Publish social posts / Plan independent metric and comment checks for published posts": [
         "a28e7e7a7dc2",
         "c6e82bd2650e",
         "1dbbb25774a1"
       ],
-      "Story: Publish social posts / Reply once to a fresh comment on a confirmed publication": [
-        "470abb3272cb",
-        "028fb0193e60"
-      ],
       "Story: Publish social posts / Bound a comment scan and recheck before replying": [
-        "d4fc698c8595",
-        "7911360fe8c2",
-        "dee4827fa397"
+        "c9a2eb8caa1c",
+        "dc2b84bb07af",
+        "a18570fe71eb"
       ],
       "Story: Publish social posts / Triage covers only a confirmed, receipted post from a complete export": [
         "e3978119f156",
         "8670e6cb78aa",
-        "5baa3ea19954"
+        "bbe156a1177f"
       ],
       "Story: Publish social posts / An X video is one original, processed MP4 attached once": [
         "4f054b58d77d",
@@ -1142,22 +1061,22 @@
       ],
       "Story: Publish social posts / A publication recovers only on an exact provider readback": [
         "cc0858643f59",
-        "c71c2de26384",
-        "b2da69dc0b20"
+        "9a5a54a448ba",
+        "03c67bca8dad"
       ],
       "Story: Publish social posts / YouTube and TikTok publications are confirmed by exact provider status": [
         "54a5e680a8ae",
-        "c16abb88935a"
+        "874ec5213bf3"
       ],
       "Story: Publish social posts / A Page Reel writes start, upload and finish once and is confirmed by an exact read": [
         "24168622bd5b",
         "ae620bcb75ed",
-        "53ec985cd2a6"
+        "2a448106bd2f"
       ],
       "Story: Publish social posts / A missing Page Reel acknowledgement never replays the Reel": [
         "e6aa1faeddf2",
         "87d8fe4f8568",
-        "219a4736934c"
+        "d587bd34bc89"
       ],
       "Story: Publish social posts / A Page Reel request fits its time budget, and only a different identity conflicts": [
         "47a777320770",
@@ -1169,19 +1088,19 @@
       "Story: Rehearse the plan offline / Only a local simulation may submit to the rehearsal service": [
         "9c6ee5cc335a",
         "88ae76ecb109",
-        "2c5590d0abbe"
+        "a18570fe71eb"
       ],
       "Story: Rehearse the plan offline / A fictional account grants access only after the local challenge and consent": [
         "dddb9c20d24b",
-        "bd8ffda7eeb3"
+        "bd3ea8dbf1d1"
       ],
       "Story: Rehearse the plan offline / Commit a ready, reviewed fixture once and count only authorized, unrefunded charges": [
         "0a12727bf6b6",
-        "6217aee70a87"
+        "d1e900eb4d78"
       ],
       "Story: Rehearse the plan offline / An evidence view narrows what it shows and keeps each response once": [
         "0f0ddd359ec8",
-        "1054e2eed0cf"
+        "feeb74dde2f4"
       ],
       "Story: Rehearse the plan offline / A sale rehearsal sends once, wins once and honors STOP": [
         "3e1558813f76",

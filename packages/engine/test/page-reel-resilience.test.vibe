@@ -335,7 +335,7 @@ module t {
     });
 
     // spec/engine/index.md, "Story: Produce videos"
-    // spec/engine/index.md, "Only a provider-confirmed Page Reel imports insights"
+    // spec/engine/index.md, "A creator import holds 1 to 25 reviewed publications with ordered readings"
     it("refuses the whole export for an attested lost finish and accepts only the separate provider-confirmed video",async () => {
       const service = await provider("lost-finish-processing");
       const {job,operator,tables,restart,advance,approve,run} = studio();

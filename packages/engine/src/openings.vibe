@@ -227,7 +227,7 @@ module impl {
     return undefined;
   }
 
-  // spec/engine/index.md, "A role is removed only by a complete read of the same board"
+  // spec/engine/index.md, "A board watch compares only complete readings"
   export async function readOpenings(input: { source: OpeningSource; board?: string; limit?: number; previous?: readonly string[] },
     transport?: { origin: string }, at = Date.now()): Promise<OpeningsReading> {
     const kind = input.source;

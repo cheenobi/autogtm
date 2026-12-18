@@ -54,7 +54,7 @@ module t {
         if (paid) expect(parsePay(paid.payText ?? "")).toBeDefined();
       });
 
-      // spec/engine/index.md, "A role is removed only by a complete read of the same board"
+      // spec/engine/index.md, "A board watch compares only complete readings"
       it("removes a listing only after a complete read and never after a partial or failed one", async () => {
         const previous = ["744000010001", "744000099999"];
         const full = await readOpenings({ source: "smartrecruiters", board: "examplestudio", previous }, transport, at);

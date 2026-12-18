@@ -1,6 +1,5 @@
 // spec/engine/index.md, "Story: Advance an opportunity"
 // spec/engine/index.md, "A pipeline history starts at research and keeps every revision in order"
-// spec/engine/index.md, "Pipeline movement and dates come from the stored stage"
 // spec/engine/index.md, "Only confirmed, receipted outcomes carry pipeline value"
 module t {
   import { Schema as S } from "effect";

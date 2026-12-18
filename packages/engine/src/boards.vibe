@@ -107,7 +107,7 @@ module impl {
     }
   }
 
-  // spec/engine/index.md, "A role is removed only by a complete read of the same board"
+  // spec/engine/index.md, "A board watch compares only complete readings"
   function incomplete(fields: Record<string, unknown>) {
     const continuation = ["next", "nextPage", "next_page", "nextCursor", "next_cursor", "hasMore", "has_more"];
     const partial = ["partial", "isPartial", "is_partial", "truncated", "isTruncated", "is_truncated"];
