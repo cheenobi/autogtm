@@ -1,6 +1,27 @@
 // spec/engine/index.md, "Story: Measure acquisition"
+import type { Reach } from "../gen/engine__applications.store.ts";
 import { asOfMark, badge, bar, bind, channelName as networkName, count, counter, dot, duration, escape as escapeHtml, finance, frame, held, hint, icon, jump, label, missing, mode, tip,
-  masthead, panel as table, percent, plural, prototype, ring, spend, split, state, toTop, when, withheld, type Frame, type Icon } from "./html-kit.vibe";
+  masthead, money, panel as table, percent, pill, plural, prototype, ring, spend, split, state, toTop, when, withheld, type Frame, type Icon } from "./html-kit.vibe";
+
+const applicationsFile = "spec/engine/applications.md";
+const gigsFile = "spec/engine/gigs.md";
+
+// spec/engine/applications.md, "Each application shows the furthest it reached, and an attempt never reads as sent"
+const reachNames: Record<Reach, string> = {
+  Discovered: "Discovered", Prepared: "Prepared", Attempted: "Attempted", Sent: "Sent", OtherSideConfirmed: "Confirmed by the other side",
+};
+const reaches = Object.keys(reachNames).filter((key): key is Reach => Object.hasOwn(reachNames, key));
+
+// spec/engine/applications.md, "Story: Prepare an application"
+// spec/engine/applications.md, "Story: Never apply twice"
+// spec/engine/applications.md, "Story: Submit only when everything allows it"
+export const ownerSteps = {
+  answer: ["Answer the open question", "Prepare an application"],
+  requeue: ["Clear or keep the hold", "Never apply twice"],
+  finishByHand: ["Finish by hand", "Submit only when everything allows it"],
+  ownerSaysItWentThrough: ["Settle the click", "Submit only when everything allows it"],
+} as const;
+export type OwnerStep = keyof typeof ownerSteps;
 
 type Measures = {
   sent: number;
@@ -62,6 +83,11 @@ export type Dashboard = {
     stop:number; hold:number; review:number; descriptive:number;
   };
   accounts: { id: string; channel: string; status: string }[];
+  applications?: {
+    live: boolean; paused: boolean; sentToday: number; dailyLimit: number; reach: Record<Reach, number>;
+    waiting: { id: string; employer: string; role: string; stage: string; step: OwnerStep; reason: string | null }[];
+  };
+  gigs?: { stages: { stage: string; count: number }[]; revenueCents: number; unverifiedCents: number; unverified: number; pendingCents: number };
 };
 
 type Channel = Dashboard["channels"][number];
@@ -277,11 +303,46 @@ function funnel(row: NonNullable<Dashboard["analytics"]>["campaigns"][number]): 
     step(row.pageViews, "Page views"), step(row.ctaClicks, "CTA clicks"), step(row.conversionSignals, "Conversion signals", count(row.conversionSignals), "ok")];
 }
 
+// spec/engine/applications.md, "Story: Submit only when everything allows it"
+function applications(data: Dashboard["applications"]): string {
+  if (!data) return "";
+  const total = reaches.reduce((sum, key) => sum + data.reach[key], 0);
+  const reach = `<ol class="stages" aria-label="Application reach">${reaches.map(key => `<li><h3>${reachNames[key]}</h3><strong>${count(data.reach[key])}</strong><span title="${
+    plural(data.reach[key], "openings")}">${bar(data.reach[key], total, key === "Sent" || key === "OtherSideConfirmed" ? "ok" : "")}</span></li>`).join("")}</ol>`;
+  const today = count(data.sentToday) + " of " + plural(data.dailyLimit, "sends") + " today";
+  const switches = `<span class="row" role="group" aria-label="Application switches">${
+    data.live ? pill("Live", "ok", "The live switch is on") : pill("Dry run", "muted", "The live switch is off")}${data.paused ? pill("Paused", "warn", "Everything is paused") : ""}${
+    `<span class="measure" ${tip(today)} ${bind("Submit only when everything allows it", "alwaysWithinTheDailyLimit", applicationsFile)}>${
+      bar(data.sentToday, data.dailyLimit, data.sentToday >= data.dailyLimit ? "warn" : "")}<b>${count(data.sentToday)}/${count(data.dailyLimit)}</b></span>`}</span>`;
+  const rows = data.waiting.map(row => {
+    const [step, story] = ownerSteps[row.step];
+    return [`<b>${escape(row.employer)}</b><span class="quiet">${escape(row.role)}</span>`, pill(row.stage.replace(/(?<=[a-z])(?=[A-Z])/gu, " ").toLowerCase().replace(/^./u, c => c.toUpperCase()), "warn"),
+      `<span class="pill" ${bind(story, row.step, applicationsFile)}>${step}</span>`, row.reason ? escape(row.reason) : missing("No reason recorded")];
+  });
+  return table("applications", "roles", bind("Submit only when everything allows it", "reachOf", applicationsFile), "Applications",
+    ["Waiting on the owner", "Stage", "Owner's step", "Reason"], rows, { empty: "Nothing waits on the owner.", head: switches, lead: reach });
+}
+
+// spec/engine/gigs.md, "Story: Count money received"
+function gigs(data: Dashboard["gigs"]): string {
+  if (!data) return "";
+  const open = data.stages.reduce((sum, row) => sum + row.count, 0);
+  const stages = `<ol class="stages" aria-label="Open gigs by stage" ${bind("Count money received", "gigStage", gigsFile)}>${data.stages.map(row =>
+    `<li><h3>${escape(label(row.stage))}</h3><strong>${count(row.count)}</strong><span title="${plural(row.count, "open gigs")}">${bar(row.count, open)}</span></li>`).join("")}</ol>`;
+  const shown = [["verified", "Verified revenue", data.revenueCents - data.unverifiedCents], ["ambiguous", "Unverified", data.unverifiedCents],
+    ["committed", "Pending", data.pendingCents]] as const;
+  const received = `<dl class="finance" ${bind("Count money received", "paymentVerified", gigsFile)}>${shown.map(([concept, name, cents]) =>
+    `<div title="${name} ${money(cents)}"><dt>${icon(concept, 16)}${name}</dt><dd>${money(cents)}</dd></div>`).join("")}</dl>`;
+  return table("gigs", "revenue", bind("Count money received", "revenueCents", gigsFile), "Gigs", [], [], {
+    lead: stages + received, head: data.unverified ? dot("warn", plural(data.unverified, "unverified payments")) : "" });
+}
+
 export function renderDashboard(snapshot: Dashboard, nav: Frame = {}): string {
   const { channels, videos, pipeline, tasks, accounts, actions, progress } = snapshot;
   const peak = (key: "sent" | "replies" | "impressions" | "clicks" | "conversions") => channels.reduce((max, row) => Math.max(row[key] ?? 0, max), 0);
   const agents = tasks.some(row => row.agent);
-  return frame(page, snapshot.product, masthead(nav) + jump("Dashboard sections", Object.entries(panels).map(([key, [symbol]]) => ["#" + key, label(key), symbol] as const)),
+  const work = [...snapshot.applications ? [["#applications", "Applications", "roles"] as const] : [], ...snapshot.gigs ? [["#gigs", "Gigs", "revenue"] as const] : []];
+  return frame(page, snapshot.product, masthead(nav) + jump("Dashboard sections", [...Object.entries(panels).map(([key, [symbol]]) => ["#" + key, label(key), symbol] as const), ...work]),
     `<main aria-label="Campaign dashboard" ${bind("Measure acquisition", "responseBps")} class="wrap">
 ${overview(snapshot)}
 ${panel("audiences", "Audiences", ["Audience", "Campaign", "Funnel", "Measured spend", "Goal"],
@@ -314,6 +375,8 @@ ${panel("actions", "Actions", ["Action", "Campaign", "Channel", "Phase", "Route 
     actions.map(row => [`<b>${escape(row.id)}</b><span class="quiet">${escape(label(row.kind))}</span>`, escape(row.campaign), channelName(row.channel),
       state(mask(row.phase), "action"), route(row.execution)]),
     { empty: "No campaign actions yet." })}
+${applications(snapshot.applications)}
+${gigs(snapshot.gigs)}
 </main>
 ${toTop()}`);
 }

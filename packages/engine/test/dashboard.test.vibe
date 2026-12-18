@@ -8,12 +8,15 @@ module t {
   import { Schema as S } from "effect";
   import { chromium } from "playwright";
   import { expect, onTestFinished, test } from "vitest";
+  import { applications } from "../src/applications.vibe";
   import { registerAsset } from "../src/assets.vibe";
   import { renderDashboard, type Dashboard } from "../src/dashboard.vibe";
   import { dashboard } from "../src/demo.vibe";
   import { demoPages, prototypeFile } from "../src/demo-pages.vibe";
   import { reserve } from "../src/dispatch.vibe";
   import { Workspace } from "../src/engine.vibe";
+  import type { FormSite, Planner, SubmitResult } from "../src/form-site.vibe";
+  import { gigs } from "../src/gigs.vibe";
   import { outcomes } from "../src/outcomes.vibe";
   import type { draft } from "../src/records.vibe";
   import { socialExamples } from "../src/social-input.vibe";
@@ -85,7 +88,8 @@ module t {
         expect(html).not.toMatch(/<script|<iframe|<form|\ssrc=|\sstyle=|url\(/iu);
         const links = [...html.matchAll(/href="([^"]*)"/gu)].map(match => match[1]);
         const pages = html === prototypeHtml ? ["campaign.html", "growth.html", "research.html", "buyers.html", "drafts.html"] : [];
-        expect(links).toEqual(["index.html", ...pages, "#audiences", "#analytics", "#channels", "#video", "#pipeline", "#tasks", "#accounts", "#actions", "#top"]);
+        const work = html === prototypeHtml ? ["#applications", "#gigs"] : [];
+        expect(links).toEqual(["index.html", ...pages, "#audiences", "#analytics", "#channels", "#video", "#pipeline", "#tasks", "#accounts", "#actions", ...work, "#top"]);
         for (const href of links.filter(link => link.startsWith("#"))) expect(html).toContain(`id="${href.slice(1)}"`);
       }
       expect(new Map(demoPages(prototypeFile)).get("campaign.html")).toBe(prototypeHtml);
@@ -399,6 +403,123 @@ module t {
       ]});
       run("reply",{id:"returned",actionId:"first",from,body:"550 5.1.1 Recipient address rejected"});
       expect(view("bounced-root").totals).toMatchObject({delivered:1,replies:0,humanReplies:0,followUpHumanReplies:0,bounced:1});
+    });
+
+    // spec/engine/applications.md, "Story: Submit only when everything allows it"
+    // spec/engine/applications.md, "Each application shows the furthest it reached, and an attempt never reads as sent"
+    // spec/engine/applications.md, "Story: Prepare an application"
+    // spec/engine/applications.md, "Story: Never apply twice"
+    // spec/engine/gigs.md, "Story: Count money received"
+    test("shows the openings waiting on the owner and the open gigs with verified revenue only once a product has them", { timeout: 60_000 }, async () => {
+      const { w, view } = rehearsal(["email"]);
+      const product = "studio";
+      expect(view("quiet").html).not.toMatch(/id="(applications|gigs)"|#applications|#gigs|applications\.md|gigs\.md/u);
+      const fields = [{ key: "name", label: "Full name", kind: "text" as const, required: true, options: [] }];
+      const reply = (confirmed: boolean): SubmitResult => ({ confirmed, captcha: false, code: false, invalid: false, readBack: confirmed });
+      const silent = new Set(["https://boards.example/silent"]);
+      const site: FormSite = {
+        read: url => Promise.resolve({ url, fields, hasSubmit: true }),
+        submit: url => Promise.resolve(reply(!silent.has(url))),
+        close: () => Promise.resolve(),
+      };
+      const planner: Planner = page => ({ values: { name: "Sam Example" }, missing: page.url.endsWith("/facts") ? ["Are you authorized to work in Canada?"] : [] });
+      const apply = (value: unknown) => applications(w, product, value, { site, planner });
+      const job = (id: string, employer: string, titleBps: number, extra: Record<string, unknown> = {}) => apply({
+        op: "add", id, kind: "job", url: "https://boards.example/" + id, employer, role: "Technical Writer", source: "greenhouse",
+        titleBps, descriptionBps: 8000, resumeBps: 7000, ...extra });
+      await apply({ op: "switch", live: "SUBMIT LIVE" });
+      await apply({ op: "history", csv: "employer,role,url,applied date\nArchive Ltd,Archivist,https://archive.example/1,2026-01-02" });
+      for (const role of ["Editor", "Designer"]) await apply({ op: "report", employer: "Initech", role, url: "https://initech.example/" + role });
+      await job("sent", "Acme", 10000);
+      await job("silent", "Globex", 9500);
+      await job("owner", "Hooli", 9000, { ownerOnly: "LinkedIn Easy Apply" });
+      await job("facts", "Pied Piper", 8500);
+      expect(await job("dup", "Initech", 8000)).toMatchObject({ possibleDuplicate: true });
+      await job("later", "Umbrella", 1000);
+      expect(await apply({ op: "run" })).toMatchObject({ worked: expect.arrayContaining([expect.objectContaining({ id: "sent", stage: "Submitted" }),
+        expect.objectContaining({ id: "silent", stage: "Uncertain" }), expect.objectContaining({ id: "later", stage: "Ready" })]) });
+      await apply({ op: "confirm", id: "sent", kind: "interview" });
+
+      const gig = (id: string, title: string) => gigs(w, product, { op: "add", url: "https://upwork.com/jobs/~01aa00000000000" + id, title,
+        text: "Record a three-minute audio walk for a market, with field sound and a short script.", budget: 300 });
+      gigs(w, product, { op: "catalog", services: [{ id: "audio-walk", category: "audio", name: "Audio walk", description: "A recorded walk with its script.",
+        tags: ["audio", "walk"], faqs: [], packages: { basic: { priceCents: 20000, deliveryDays: 5, revisions: 1, includes: ["one walk"] } } }] });
+      const hire = (id: string, title: string, amountCents: number) => {
+        const added = gig(id, title);
+        if (!("gig" in added)) throw new Error("Expected a gig");
+        const drafted = gigs(w, product, { op: "propose", gig: added.gig.id });
+        if (!("proposal" in drafted) || !drafted.proposal) throw new Error("Expected a proposal");
+        gigs(w, product, { op: "send", id: drafted.proposal.id, approved: true, confirmation: "Upwork: submitted" });
+        if (!amountCents) return undefined;
+        const hired = gigs(w, product, { op: "response", id: drafted.proposal.id, outcome: "hired", amountCents });
+        if (!("project" in hired) || !hired.project) throw new Error("Expected a project");
+        return hired.project.id;
+      };
+      gig("1", "Harbor walk");
+      hire("2", "Night market walk", 0);
+      const pending = hire("3", "Venue walk", 30000);
+      const paid = hire("4", "Museum walk", 20000);
+      gigs(w, product, { op: "payment", project: pending ?? "", grossCents: 5000, status: "pending" });
+      gigs(w, product, { op: "payment", project: paid ?? "", grossCents: 10000, externalId: "up-778", status: "received" });
+      gigs(w, product, { op: "payment", project: paid ?? "", grossCents: 5000, feeCents: 500, status: "received" });
+
+      const { html } = view("work");
+      for (const markup of [html, prototypeHtml]) {
+        expect(markup).toContain(`id="applications" aria-labelledby="applications-title" data-story='spec/engine/applications.md, "Story: Submit only when everything allows it"' data-quint="reachOf"`);
+        expect(markup).toContain(`id="gigs" aria-labelledby="gigs-title" data-story='spec/engine/gigs.md, "Story: Count money received"' data-quint="revenueCents"`);
+        expect(markup).toContain('href="#applications"');
+        expect(markup).toContain('href="#gigs"');
+      }
+      const browser = await chromium.launch({ headless: true });
+      try {
+        for (const width of [1440, 320]) {
+          const page = await browser.newPage({ viewport: { width, height: 900 }, serviceWorkers: "block", offline: true });
+          await page.setContent(html);
+          expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
+          const board = page.getByRole("region", { name: "Applications", exact: true }).and(
+            page.locator(`[data-story='spec/engine/applications.md, "Story: Submit only when everything allows it"'][data-quint="reachOf"]`));
+          expect(await board.getByText("Live", { exact: true }).isVisible()).toBe(true);
+          expect(await board.getByText("Paused", { exact: true }).count()).toBe(0);
+          const today = board.getByRole("img", { name: "2 of 2 sends today", exact: true }).and(
+            page.locator(`[data-story='spec/engine/applications.md, "Story: Submit only when everything allows it"'][data-quint="alwaysWithinTheDailyLimit"]`));
+          expect(await today.innerText()).toBe("2/2");
+          const reach = board.getByRole("list", { name: "Application reach", exact: true });
+          expect(await reach.getByRole("heading").allTextContents()).toEqual(["Discovered", "Prepared", "Attempted", "Sent", "Confirmed by the other side"]);
+          expect(await reach.locator("strong").allTextContents()).toEqual(["3", "1", "1", "3", "1"]);
+          const waiting = board.getByRole("table", { name: "Applications", exact: true });
+          for (const [employer, stage, step, story, quint, reason] of [
+            ["Hooli", "For owner", "Finish by hand", "Submit only when everything allows it", "finishByHand", "Only the owner can send this: LinkedIn Easy Apply"],
+            ["Pied Piper", "Needs answers", "Answer the open question", "Prepare an application", "answer", "Missing: Are you authorized to work in Canada?"],
+            ["Initech", "Blocked", "Clear or keep the hold", "Never apply twice", "requeue", "May repeat an application on record at Initech"],
+            ["Globex", "Uncertain", "Settle the click", "Submit only when everything allows it", "ownerSaysItWentThrough", "No answer from the site after the click"],
+          ]) {
+            const row = waiting.getByRole("row").filter({ hasText: employer });
+            expect(await row.getByText(stage, { exact: true }).isVisible()).toBe(true);
+            expect(await row.getByText(reason, { exact: true }).isVisible()).toBe(true);
+            const owner = row.locator(`[data-story='spec/engine/applications.md, "Story: ${story}"'][data-quint="${quint}"]`);
+            expect(await owner.innerText()).toBe(step);
+          }
+          expect(await waiting.getByRole("row").count()).toBe(5);
+          const money = page.getByRole("region", { name: "Gigs", exact: true }).and(
+            page.locator(`[data-story='spec/engine/gigs.md, "Story: Count money received"'][data-quint="revenueCents"]`));
+          const open = money.getByRole("list", { name: "Open gigs by stage", exact: true }).and(
+            page.locator(`[data-story='spec/engine/gigs.md, "Story: Count money received"'][data-quint="gigStage"]`));
+          expect(await open.getByRole("heading").allTextContents()).toEqual(["Research", "Proposed", "Hired"]);
+          expect(await open.locator("strong").allTextContents()).toEqual(["1", "1", "1"]);
+          const received = money.locator(`[data-story='spec/engine/gigs.md, "Story: Count money received"'][data-quint="paymentVerified"]`);
+          expect(await received.locator("dt").allTextContents()).toEqual(["Verified revenue", "Unverified", "Pending"]);
+          expect(await received.locator("dd").allTextContents()).toEqual(["$100.00", "$50.00", "$350.00"]);
+          expect(await money.getByRole("img", { name: "1 unverified payment", exact: true }).isVisible()).toBe(true);
+          await page.close();
+        }
+      } finally { await browser.close(); }
+
+      await apply({ op: "settle", id: "silent", went: true });
+      await apply({ op: "switch", pause: true });
+      const settled = view("settled").html;
+      expect(settled).not.toContain("Globex");
+      expect(settled).toContain(">Paused</span>");
+      expect(settled).toContain('aria-label="2 of 2 sends today"');
     });
 
     // spec/engine/index.md, "Story: Measure acquisition"
