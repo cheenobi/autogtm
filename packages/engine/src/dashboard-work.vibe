@@ -15,6 +15,9 @@ module impl {
     ["answer", canAnswer], ["requeue", canRequeue], ["finishByHand", canFinishByHand], ["ownerSaysItWentThrough", canOwnerSaysItWentThrough],
   ];
 
+  // spec/engine/index.md, "The queue shows every application, gig and brand item waiting on the owner"
+  export const ownerStep = (state: Opening): OwnerStep | undefined => ownerMoves.find(([, can]) => can(state))?.[0];
+
   // spec/engine/applications.md, "Story: Submit only when everything allows it"
   // spec/engine/applications.md, "Each application shows the furthest it reached, and an attempt never reads as sent"
   // spec/engine/applications.md, "No more sends count toward a day than its limit, and the count starts again at midnight"
@@ -29,7 +32,7 @@ module impl {
     for (const row of rows) {
       const state = machineState(row, s);
       reach[reachOf(state)]++;
-      const step = ownerMoves.find(([, can]) => can(state))?.[0];
+      const step = ownerStep(state);
       if (step) waiting.push({ id: row.id, employer: row.employer, role: row.role, stage: state.stage, step, reason: row.reason ?? null });
     }
     return {
@@ -53,4 +56,4 @@ module impl {
   }
 }
 
-export { applicationBoard, gigBoard } from impl;
+export { applicationBoard, gigBoard, ownerStep } from impl;

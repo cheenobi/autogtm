@@ -51,8 +51,10 @@ module t {
     await expect(call("application",input)).rejects.toMatchObject({code:1,stderr:expect.stringContaining("dated attestation")});
     await call("attest",{url:experience.source,claim:experience.fact,observedOn,reviewer:input.applicant,note:"Synthetic portfolio check."});
     const draft = object(await call("application",input));
+    const record = {command:"apply",input:{op:"report",role:expect.any(String),url:expect.stringMatching(/^https:/u)}};
+    expect(draft).toMatchObject({record});
     const out = join(root,"packet.json");
-    await call("application",{...input,preview:draft.preview,reviewer:input.applicant},["--out",out]);
+    expect(await call("application",{...input,preview:draft.preview,reviewer:input.applicant},["--out",out])).toMatchObject({output:out,record});
     expect(statSync(out).mode & 0o077).toBe(0);
     expect(JSON.parse(readFileSync(out,"utf8"))).toMatchObject({simulated:true,campaign:selected.campaign,
       draft:{experienceLines:[experience.fact]},interview:[{review:experience.source}]});

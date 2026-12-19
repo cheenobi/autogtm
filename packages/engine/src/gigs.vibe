@@ -13,6 +13,7 @@ module impl {
   } from "./gig-store.vibe";
   import { requireThat } from "./ledger.vibe";
   import { decide, editListing, editService, importCatalog, listingKey, markReady, publish, requestChange } from "./listings.vibe";
+  import { parseOp } from "./op-input.vibe";
   import { canonicalUrl } from "./opening-store.vibe";
   import { amount, id, label, text } from "./records.vibe";
 
@@ -69,7 +70,6 @@ module impl {
     S.Struct({ op: op("revenue") }),
     S.Struct({ op: op("status") }),
   ]);
-  const decode = S.decodeUnknownOption(command, { onExcessProperty: "error" });
   type Details = { budget?: number | string; postedAt?: number; deadline?: number; estHours?: number; hourBreakdown?: Gig["hourBreakdown"];
     costsCents?: number; client?: string; clientInfo?: Gig["clientInfo"] };
 
@@ -149,9 +149,7 @@ module impl {
   }
 
   export function gigs(w: Workspace, productId: string, value: unknown) {
-    const decoded = decode(value);
-    requireThat(decoded._tag === "Some", "Name one gig operation with only its fields");
-    const input = decoded.value;
+    const input = parseOp("gigs", command, value);
     return transact(w, () => {
       const st = gigStore(w, productId);
       st.product();

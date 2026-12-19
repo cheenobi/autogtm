@@ -64,7 +64,7 @@ module t {
     expect(run({ op: "add", text: "Brand Refresh\nPosted on a board.", client: "Pine Bakery" }).duplicateOf).toBe(direct.gig.id);
     expect(run({ op: "add", text: "Poster design, budget to be discussed later.", title: "Poster" }).gig).not.toHaveProperty("budgetCents");
     expect(run({ op: "add", url: "https://fiverr.com/briefs/9", text: "A short brief", budget: "$120" }).gig).toMatchObject({ platform: "fiverr", budgetCents: 12000 });
-    expect(() => run({ op: "add", text: "x", extra: true })).toThrow("Name one gig operation");
+    expect(() => run({ op: "add", text: "x", extra: true })).toThrow("gigs add takes no extra.");
     applied("https://jobs.acme.example/roles/9?utm_campaign=x", "Acme Inc");
     expect(() => run({ op: "add", url: "https://www.jobs.acme.example/roles/9/", text: brandPost })).toThrow("already an application");
     const caution = run({ op: "add", url: "https://contra.com/opportunity/42", text: brandPost, client: "ACME" });

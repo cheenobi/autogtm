@@ -1,0 +1,49 @@
+// spec/engine/index.md, "Story: Plan a launch"
+module impl {
+  import { type Schema as S, SchemaAST } from "effect";
+  import { parse, requireThat } from "./ledger.vibe";
+
+  type Choice = S.Decoder<unknown> & { readonly fields: Readonly<Record<string, S.Top>> };
+
+  const names = (items: readonly string[]) =>
+    items.length < 2 ? items.join("") : items.slice(0, -1).join(", ") + " and " + items[items.length - 1];
+
+  function ops(choice: Choice): string[] {
+    const op: unknown = choice.fields.op;
+    if (typeof op !== "function" && (typeof op !== "object" || op === null)) return [];
+    if ("literals" in op && Array.isArray(op.literals)) return op.literals.filter((item): item is string => typeof item === "string");
+    return "literal" in op && typeof op.literal === "string" ? [op.literal] : [];
+  }
+
+  function plain(command: string, op: string, error: unknown) {
+    const lines = error instanceof Error ? error.message.split("\n").map(line => line.trim()).filter(Boolean) : [];
+    const where = lines.flatMap(line => /^at \["([^"]+)"\]/u.exec(line)?.[1] ?? []);
+    const what = lines.find(line => !line.startsWith("at ")) ?? "That value is not accepted";
+    return command + " " + op + ": the " + (where.length ? where.join(" > ") : "input") + " field is wrong. " + what;
+  }
+
+  export function parseOp<T>(command: string, schema: S.Decoder<T> & { readonly members: readonly Choice[] }, value: unknown): T {
+    const all = schema.members.flatMap(ops);
+    const object = value !== null && typeof value === "object" && !Array.isArray(value) ? value : undefined;
+    requireThat(object, "Give " + command + " one JSON object with an op: " + names(all));
+    const op = "op" in object ? object.op : undefined;
+    requireThat(typeof op === "string", "Name an op for " + command + ": " + names(all));
+    const choice = schema.members.find(item => ops(item).includes(op));
+    requireThat(choice, command + " has no op \"" + op + "\". Use one of: " + names(all));
+    const keys = Object.keys(object);
+    const fields = Object.keys(choice.fields);
+    const missing = fields.filter(key => !keys.includes(key) && !SchemaAST.isOptional(choice.fields[key].ast));
+    const extra = keys.filter(key => !fields.includes(key));
+    const takes = fields.filter(key => key !== "op");
+    requireThat(!missing.length && !extra.length, [
+      ...missing.length ? [command + " " + op + " needs " + names(missing) + "."] : [],
+      ...extra.length ? [command + " " + op + " takes no " + names(extra) + "."] : [],
+      takes.length ? "Its fields are " + names(takes) + "." : "It takes no other field.",
+    ].join(" "));
+    try { parse(choice, value); }
+    catch (error) { throw new Error(plain(command, op, error), { cause: error }); }
+    return parse(schema, value);
+  }
+}
+
+export { parseOp } from impl;

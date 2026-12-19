@@ -307,7 +307,10 @@ module t {
         expect(stdout).toContain("`parallel: 2` and `turns: 2`");
         const commands = ["launch-kit", "launch-run", "market-run", "job-watch", "apollo-import", "investor-map", "investor-evidence",
           "robots-audit", "rights-audit", "growth", "cut-setup", "cut-plan", "landing-review", "campaign-links", "funnel", "employer-evidence", "shortlist-match",
-          "shortlist-contacts", "record-plan", "video-compare", "connections", "plan-tools", "plan-tools-http", "buyer-queue", "placement-review"];
+          "shortlist-contacts", "record-plan", "video-compare", "connections", "plan-tools", "plan-tools-http", "buyer-queue", "placement-review",
+          "openings", "apply", "answers", "setup", "gigs", "acquisition"];
+        for (const step of ["`gigs PRODUCT`", "`acquisition PRODUCT`", "`{\"op\":\"switch\",\"live\":\"SUBMIT LIVE\"}`", "`ForOwner`", "`Blocked`",
+          "`requeue`", "`settle`", "never pass `by:\"owner\"` for them"]) expect(stdout).toContain(step);
         const help = await execute(process.execPath, ["--import", vibelangRegister, cli, "--help"], { cwd: root });
         for (const command of commands) {
           expect(stdout).toContain(command);

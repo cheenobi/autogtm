@@ -3,7 +3,9 @@
 An agent finds an opening, prepares an application or a proposal from the owner's own records and sends
 it only while every switch allows it. This spec follows one opening from discovery to the
 other side's confirmation and states what must hold whoever acts: an agent, the owner, the site or the
-clock. A job application and a proposal for a gig follow the same path.
+clock. A job application and a proposal for a gig follow the same path. An evidence packet the owner
+reviews and sends by hand is the `application` command of [Find openings](./index.md#story-find-openings);
+recording it here with `report` puts it on record.
 
 ## Domain
 

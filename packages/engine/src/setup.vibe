@@ -2,7 +2,8 @@
 import { Schema as S } from "effect";
 import { answerSaved, carried, questionStatus } from "../gen/engine__setup.ts";
 import type { Workspace } from "./engine.vibe";
-import { fingerprint, parse, requireThat } from "./ledger.vibe";
+import { fingerprint, requireThat } from "./ledger.vibe";
+import { parseOp } from "./op-input.vibe";
 import { looksPrivate, privacyNotice } from "./privacy.vibe";
 import { amount, label } from "./records.vibe";
 
@@ -380,7 +381,7 @@ export function setupNeeds(w: Workspace, productId: string) {
 }
 
 export function setupCommand(w: Workspace, productId: string, value: unknown) {
-  const input = parse(command, value);
+  const input = parseOp("setup", command, value);
   switch (input.op) {
     case "questions": return listing(w, productId);
     case "answer": return answer(w, productId, input.id, input.value);

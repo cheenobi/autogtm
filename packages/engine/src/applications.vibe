@@ -17,6 +17,7 @@ module impl {
     boardScoped, boardSlug, canonicalUrl, employerKey, machineState, opening, openingSource, openingStore, OpeningRefusal, ownState, roleKey,
     step, utcDay, type OpeningRow, type Schedule, type Switches,
   } from "./opening-store.vibe";
+  import { parseOp } from "./op-input.vibe";
   import { openingsCommand, type Posting } from "./openings.vibe";
   import { amount, id, label } from "./records.vibe";
 
@@ -630,7 +631,7 @@ module impl {
 
   // spec/engine/applications.md, "Story: Submit only when everything allows it"
   export async function applications(w: Workspace, productId: string, value: unknown, deps?: Deps) {
-    const input = parse(request, value);
+    const input = parseOp("apply", request, value);
     w.tables(productId);
     const store = openingStore(w.store, productId);
     const write = <T>(change: (at: number) => T) => w.store.transaction(() => change(w.now()));
