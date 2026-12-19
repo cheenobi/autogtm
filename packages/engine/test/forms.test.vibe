@@ -8,8 +8,8 @@ module t {
   import { listenFixture } from "../../emulators/.shared/emulators/data/fixture-server.vibe";
   import { answersCommand, planner } from "../src/answers.vibe";
   import { Workspace } from "../src/engine.vibe";
-  import type { FormPage } from "../src/form-site.vibe";
-  import { browserFormSite, outcomeOf, siteAllowed, type BrowserFormSite } from "../src/forms.vibe";
+  import type { Filled, FormPage, FormSite } from "../src/form-site.vibe";
+  import { browserFormSite, outcomeOf, siteAllowed } from "../src/forms.vibe";
 
   export function register(__metaUrl: string) {
     const root = fileURLToPath(new URL("../fixtures/forms/", __metaUrl));
@@ -17,7 +17,7 @@ module t {
     const types: Record<string, string> = { ".html": "text/html; charset=utf-8", ".js": "text/javascript" };
     let server: Awaited<ReturnType<typeof listenFixture>>;
     let origin: string;
-    let site: BrowserFormSite;
+    let site: FormSite;
     let dir: string;
     let w: Workspace;
     let resume: string;
@@ -67,6 +67,10 @@ module t {
 
     const byLabel = (form: FormPage) => new Map(form.fields.map(f => [f.label, f]));
     const opening = (url: string) => ({ kind: "job" as const, employer: "Example Studio", role: "Product Designer", url });
+    const filled = async (url: string, values: Filled) => {
+      const prepared = await site.fill(url, values);
+      try { return { readBack: prepared.readBack, shown: prepared.shown, problem: prepared.problem }; } finally { await prepared.close(); }
+    };
     const planFor = async (url: string) => {
       const form = await site.read(url);
       return { form, plan: planner(w, productId)(form, opening(url)) };
@@ -145,10 +149,11 @@ module t {
         });
         expect(plan.values[key("Gender")]).toBeUndefined();
         const before = posts.filter(p => p.path.startsWith("/submit")).length;
-        const filled = await site.fill(url, plan.values);
-        expect(filled.readBack).toBe(true);
-        expect(filled.shown[key("Resume/CV")]).toBe("Maya_Rivera_Resume.pdf");
-        expect(filled.shown[key("Location (City)")]).toBe("Costa Mesa, California, United States");
+        const kept = await filled(url, plan.values);
+        expect(kept.readBack).toBe(true);
+        expect(kept.problem).toBeUndefined();
+        expect(kept.shown[key("Resume/CV")]).toBe("Maya_Rivera_Resume.pdf");
+        expect(kept.shown[key("Location (City)")]).toBe("Costa Mesa, California, United States");
         expect(posts.filter(p => p.path.startsWith("/submit")).length).toBe(before);
       });
 
@@ -156,10 +161,10 @@ module t {
       it("fills Lever groups and Ashby buttons and reads them back", async () => {
         const lever = await planFor(origin + "/lever.html?job=fill");
         expect(lever.plan.missing).toEqual([]);
-        expect((await site.fill(origin + "/lever.html?job=fill", lever.plan.values)).readBack).toBe(true);
+        expect((await filled(origin + "/lever.html?job=fill", lever.plan.values)).readBack).toBe(true);
         const ashby = await planFor(origin + "/ashby.html?job=fill");
         expect(ashby.plan.missing).toEqual([]);
-        const shown = await site.fill(origin + "/ashby.html?job=fill", ashby.plan.values);
+        const shown = await filled(origin + "/ashby.html?job=fill", ashby.plan.values);
         expect(shown.readBack).toBe(true);
         expect(Object.values(shown.shown)).toEqual(expect.arrayContaining(["Yes", "No", "No - I do not consent to receiving SMS text messages"]));
       });
@@ -175,19 +180,45 @@ module t {
       ])("reads the %s outcome from the page", async (mode, flags, outcome, sent) => {
         const url = origin + "/greenhouse.html?job=" + mode + "&mode=" + mode;
         const { plan } = await planFor(url);
-        const result = await site.submit(url, plan.values);
-        expect(result).toEqual({ confirmed: false, captcha: false, code: false, invalid: false, readBack: true, ...flags });
+        const prepared = await site.fill(url, plan.values);
+        const result = await prepared.click().finally(() => prepared.close());
+        expect(result).toMatchObject({ confirmed: false, captcha: false, code: false, invalid: false, ...flags });
         expect(outcomeOf(result)).toBe(outcome);
         const received = posts.filter(p => p.path === "/submit?job=" + mode + "&mode=" + mode);
         expect(received).toHaveLength(sent);
         if (sent) expect(JSON.parse(received[0].body)).toMatchObject({ page: "/greenhouse.html", fields: { email: "maya@example.test", resume: "Maya_Rivera_Resume.pdf" } });
       });
 
+      // spec/engine/applications.md, "The click is made only on a prepared application that may be sent now, and nothing else is asked"
+      it("finds before any click that a filled value did not stick or that a page cannot be sent, and then never clicks", async () => {
+        const url = origin + "/greenhouse.html?job=stick";
+        const { form, plan } = await planFor(url);
+        const before = posts.filter(p => p.path.startsWith("/submit")).length;
+        const email = form.fields.find(f => f.label === "Email")?.key ?? "";
+        const lost = await site.fill(url, { ...plan.values, [email]: "maya@example.test\nsecond line" });
+        try {
+          expect(lost).toMatchObject({ readBack: false, problem: "the fields did not keep their values" });
+          await expect(lost.click()).rejects.toThrow("Nothing may be clicked on this form");
+        } finally { await lost.close(); }
+        const none = await site.fill(origin + "/noform.html", {});
+        try { expect(none).toMatchObject({ ownerOnly: "no application form found", problem: "the form has no submit button" }); } finally { await none.close(); }
+        expect(posts.filter(p => p.path.startsWith("/submit")).length).toBe(before);
+      });
+
+      // spec/engine/applications.md, "Only the site's confirmation makes it submitted, and the other side's word is a further step"
+      it("keeps the confirmation sentence and the page a confirmed click ended on", async () => {
+        const url = origin + "/greenhouse.html?job=evidence&mode=ok";
+        const { plan } = await planFor(url);
+        const prepared = await site.fill(url, plan.values);
+        const result = await prepared.click().finally(() => prepared.close());
+        expect(result).toMatchObject({ confirmed: true, confirmation: expect.stringMatching(/thank/iu), page: expect.stringContaining(origin) });
+      });
+
       // spec/engine/applications.md, "A rehearsal never sends to a real site"
       it("refuses any origin that is not loopback while the live switch is off", async () => {
         const before = posts.length;
         await expect(site.read("https://jobs.example.com/apply")).rejects.toThrow(/loopback/);
-        await expect(site.submit("https://jobs.example.com/apply", {})).rejects.toThrow(/loopback/);
+        await expect(site.fill("https://jobs.example.com/apply", {})).rejects.toThrow(/loopback/);
         await expect(site.read("http://example.com:8080/apply")).rejects.toThrow(/loopback/);
         expect(siteAllowed("https://jobs.example.com/apply", false)).toBe(false);
         expect(siteAllowed("https://jobs.example.com/apply", true)).toBe(true);

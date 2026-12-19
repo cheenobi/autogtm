@@ -1,10 +1,11 @@
 // spec/engine/setup.md, "Story: Answer each setup question once"
 import { Schema as S } from "effect";
 import { answerSaved, carried, feeAccepted, heldFact, questionStatus, usShaped } from "../gen/engine__setup.ts";
+import { setDailyLimit } from "./applications.vibe";
 import type { Workspace } from "./engine.vibe";
 import { defaultSettings, gigStore, type Marketplace, type Settings } from "./gig-store.vibe";
 import { fingerprint, parse, requireThat } from "./ledger.vibe";
-import { defaultSwitches, machineState, openingStore, step, utcDay } from "./opening-store.vibe";
+import { defaultSwitches, openingStore } from "./opening-store.vibe";
 import { looksPrivate, privacyNotice } from "./privacy.vibe";
 import { amount, label, product, text } from "./records.vibe";
 
@@ -516,16 +517,6 @@ function view(w: Workspace, productId: string, saved: Saved, item: Question) {
     ...(current ? { at: current.at } : {}) };
 }
 
-// spec/engine/applications.md, "No more sends count toward a day than its limit, and the count starts again at midnight"
-function setDailyLimit(w: Workspace, productId: string, value: Value, at: number) {
-  const limit = Number(value);
-  const switches = openingStore(w.store, productId);
-  const current = switches.switches();
-  if (current.dailyLimit === limit) return;
-  const next = step(machineState(undefined, current), { type: "setLimit", limit });
-  switches.setSwitches({ ...current, dailyLimit: next.limit, day: current.day || utcDay(at) }, at, "setLimit");
-}
-
 function answer(w: Workspace, productId: string, questionId: string, value: Value) {
   const item = byId.get(questionId);
   requireThat(item, "There is no setup question named " + questionId);
@@ -543,7 +534,8 @@ function answer(w: Workspace, productId: string, questionId: string, value: Valu
     const prior = saved.find(item.id);
     const next = cleared ? { status: "skipped" as const, at } : { status: "answered" as const, value: kept, at };
     saved.put(item, record(prior, next), at, cleared ? "setup answer cleared" : "setup answer saved");
-    if (item.id === "per_day" && !cleared) setDailyLimit(w, productId, kept, at);
+    // spec/engine/applications.md, "No more sends count toward a day than its limit, and the count starts again at midnight"
+    if (item.id === "per_day" && !cleared && Number(kept) !== openingStore(w.store, productId).switches().dailyLimit) setDailyLimit(w, productId, Number(kept), at);
     const filled = cleared ? [] : carry(saved, item.id, kept, at);
     return { ...view(w, productId, store(w, productId), item), carried: filled };
   });
