@@ -83,79 +83,58 @@ pure def heldFact(answered: bool, kept: bool): str = if (answered) "setup" else 
 pure def lawASetupAnswerIsReadFirst(kept: bool): bool = heldFact(true, kept) == "setup"
 ```
 
-### Eligibility and address questions follow the brief's markets and the owner's country
+### Eligibility is asked for each country the owner chooses, and the address follows the owner's country
 
-Brief markets are free text. A market names a country by its English name, its two-letter code, a
-nationality ("German") or a city or region of that country ("Brooklyn", "New York City"); a market such as
-"Remote", a region of the world or an industry names none. Work authorization, sponsorship and
-citizenship are asked once for each country the markets name and for the country the owner lives in, and
-each answer is kept for that country alone. When neither the markets nor the owner's country name one,
-setup asks which countries the owner wants to work in, and those are asked about as well. The country is
-asked before the state and postal code, in setup and when facts arrive through the answers profile: a
-two-letter state and a five-digit ZIP code are asked only of someone in the United States, or with no
-country given while the United States is among the countries asked about; anyone else gives any region
-and postal code. The country the owner lives in and each country they choose must be a country.
+Brief markets are free text and never decide a country. Setup asks which countries the owner wants to
+work in, one per line, each by its English name or two-letter code, suggesting the country they live in;
+a line naming no country is refused. Work authorization, sponsorship and citizenship are asked once for
+each chosen country and kept for that country alone. The country the owner lives in must be one country
+and is asked before the state and postal code, in setup and through the answers profile: a two-letter
+state and a five-digit ZIP code are asked only of someone in the United States, or, with no country
+given, of someone who chose the United States; anyone else gives any region and postal code.
 
 ```quint
-pure def usShaped(country: str, marketsUS: bool): bool = if (country == "") marketsUS else country == "United States"
+pure def usShaped(country: str, choseUS: bool): bool = if (country == "") choseUS else country == "United States"
 
-pure def lawAnotherCountryIsNeverUSShaped(country: str, marketsUS: bool): bool =
-  (country != "" and country != "United States") implies not(usShaped(country, marketsUS))
+pure def lawAnotherCountryIsNeverUSShaped(country: str, choseUS: bool): bool =
+  (country != "" and country != "United States") implies not(usShaped(country, choseUS))
 
-pure def workCountries(marketCountries: Set[str], home: str, chosen: Set[str]): Set[str] =
-  Set(home).union(marketCountries.union(chosen)).exclude(Set(""))
+pure def eligibilityAsked(country: str, chosen: Set[str]): bool = chosen.contains(country)
 
-pure def countriesAsked(marketCountries: Set[str], home: str): bool =
-  Set(home).union(marketCountries).exclude(Set("")).size() == 0
+pure def lawEveryChosenCountryIsAsked(country: str, chosen: Set[str]): bool =
+  chosen.contains(country) implies eligibilityAsked(country, chosen)
 
-pure def lawTheHomeCountryIsAlwaysAsked(marketCountries: Set[str], home: str, chosen: Set[str]): bool =
-  home != "" implies workCountries(marketCountries, home, chosen).contains(home)
-
-pure def lawEveryCountryTheMarketsNameIsAsked(marketCountries: Set[str], home: str, chosen: Set[str]): bool =
-  marketCountries.exclude(Set("")).subseteq(workCountries(marketCountries, home, chosen))
-
-pure def lawEveryChosenCountryIsAsked(marketCountries: Set[str], home: str, chosen: Set[str]): bool =
-  chosen.exclude(Set("")).subseteq(workCountries(marketCountries, home, chosen))
-
-pure def lawAKnownCountryNeedsNoCountryQuestion(marketCountries: Set[str], home: str): bool =
-  home != "" implies not(countriesAsked(marketCountries, home))
-
-pure def lawNoKnownCountryAsksForThem(home: str): bool = countriesAsked(Set(), home) == (home == "")
+pure def lawNoOtherCountryIsAsked(country: str, chosen: Set[str]): bool =
+  not(chosen.contains(country)) implies not(eligibilityAsked(country, chosen))
 ```
 
-### An eligibility answer fills only a question about the market it was given for
+### An eligibility answer fills only a question about the country it was given for
 
-A form question about work authorization, sponsorship or citizenship is about the one country it names,
-recognized the same way as a market, nationalities included ("German citizenship" is about Germany); a
-region of the world it names is a place no answer is given for. When it names none it is about the one
-country the brief's markets name; when the markets name none it is about the country the owner lives in,
-or with no country given the one country the owner chose. A question naming several places, or naming
-none while the markets name several countries or nothing at all is known, is about no single country and
-is asked. A fact given through the answers profile without a country is kept for the country a question
-naming none would be about, and refused when there is no such country. A country has one name, so "US",
-"USA" and "United States" are one country.
+A form question about work authorization, sponsorship or citizenship is filled only from the owner's
+answer for the one country it names: by English name, by "US", "U.S.", "USA" or "UK" standing alone, or
+by a common nationality ("German citizenship" names Germany). A capitalized word before "citizen",
+"citizenship", "national" or "passport", or after "in", that names no known country is a place the owner
+has no answer for. A question naming several places, or a place the owner has no answer for, is held for
+the owner. A question naming none is filled from the owner's only chosen country and held when they chose
+several or none; a fact given through the answers profile without a country is kept the same way.
 
 ```quint
-pure def askedMarket(named: List[str], marketCountries: List[str], home: str, chosen: List[str]): str =
+pure def askedCountry(named: List[str], chosen: List[str]): str =
   if (named.length() == 1) named[0]
-  else if (named.length() > 1) ""
-  else if (marketCountries.length() == 1) marketCountries[0]
-  else if (marketCountries.length() > 1) ""
-  else if (home != "") home
-  else if (chosen.length() == 1) chosen[0]
+  else if (named.length() == 0 and chosen.length() == 1) chosen[0]
   else ""
 
-pure def lawANamedCountryIsAnsweredOnlyForItself(named: List[str], marketCountries: List[str], home: str, chosen: List[str]): bool =
-  named.length() == 1 implies askedMarket(named, marketCountries, home, chosen) == named[0]
+pure def lawANamedCountryIsAnsweredOnlyForItself(named: List[str], chosen: List[str]): bool =
+  named.length() == 1 implies askedCountry(named, chosen) == named[0]
 
-pure def lawNoSingleMarketIsAsked(named: List[str], marketCountries: List[str], home: str, chosen: List[str]): bool =
-  (named.length() > 1 or (named.length() == 0 and marketCountries.length() > 1)) implies askedMarket(named, marketCountries, home, chosen) == ""
+pure def lawNoSingleMarketIsAsked(named: List[str], chosen: List[str]): bool =
+  (named.length() > 1 or (named.length() == 0 and chosen.length() > 1)) implies askedCountry(named, chosen) == ""
 
-pure def lawAFreeTextBriefAsksAboutTheHomeCountry(home: str, chosen: List[str]): bool =
-  home != "" implies askedMarket(List(), List(), home, chosen) == home
+pure def lawOneChosenCountryAnswersAQuestionNamingNone(chosen: List[str]): bool =
+  chosen.length() == 1 implies askedCountry(List(), chosen) == chosen[0]
 
 pure def lawWithNoCountryKnownTheQuestionIsAsked(chosen: List[str]): bool =
-  chosen.length() != 1 implies askedMarket(List(), List(), "", chosen) == ""
+  chosen.length() != 1 implies askedCountry(List(), chosen) == ""
 ```
 
 ### A freelancer's marketplace profiles, rates and limits feed the gigs settings

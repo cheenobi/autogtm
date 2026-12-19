@@ -55,7 +55,7 @@ module t {
       answersCommand(w, productId, { op: "profile", facts: {
         firstName: "Maya", lastName: "Rivera", email: "maya@example.test", phone: "+1 714 555 0100", city: "Costa Mesa", state: "CA",
         country: "United States", linkedin: "https://www.linkedin.com/in/example", portfolio: "https://portfolio.example",
-        workAuthorized: true, needsSponsorship: false, smsConsent: false, pastEmployers: ["Other Agency"], resume,
+        workCountries: ["United States"], workAuthorized: true, needsSponsorship: false, smsConsent: false, pastEmployers: ["Other Agency"], resume,
         coverLetter: "Dear [Company] team, I would like to join as [Role].",
       } });
     });

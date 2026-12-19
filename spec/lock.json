@@ -282,7 +282,7 @@
         "c07946c9c4d1"
       ],
       "Story: Answer a form from the owner's records / Negated or reversed wording is inverted or asked, never answered as written": [
-        "a74fd9cf4bb7",
+        "d821797cda49",
         "3f2f397dbc8d",
         "e5e883f323e2"
       ],
@@ -1197,13 +1197,13 @@
         "9093600602d0",
         "a4d8729792e8"
       ],
-      "Story: Answer each setup question once / Eligibility and address questions follow the brief's markets and the owner's country": [
-        "568ea20d2cda",
-        "2c2a83d8aca9"
+      "Story: Answer each setup question once / Eligibility is asked for each country the owner chooses, and the address follows the owner's country": [
+        "54776197e7e0",
+        "0cbc23bb94ae"
       ],
-      "Story: Answer each setup question once / An eligibility answer fills only a question about the market it was given for": [
-        "c5c521cc3756",
-        "3abfd4293986"
+      "Story: Answer each setup question once / An eligibility answer fills only a question about the country it was given for": [
+        "33a9db70478c",
+        "2facb0b9ce7f"
       ],
       "Story: Answer each setup question once / A freelancer's marketplace profiles, rates and limits feed the gigs settings": [
         "9d4cf331c7cb",

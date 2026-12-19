@@ -728,8 +728,8 @@ A question about work authorization, sponsorship, citizenship, age, relocation, 
 eligibility facts is answered only when its wording is recognized; "Will you NOT require sponsorship?"
 inverts the owner's answer. Work authorization, sponsorship and citizenship are facts about one country
 each: a question is answered only from the owner's answer for the country it names, nationalities
-included, or, when it names none, for the one country the brief's markets name or else the country the
-owner lives in, and is asked otherwise (see the setup rule on the market an eligibility answer is about).
+included, or, when it names none, for the one country the owner chose to work in, and is asked otherwise
+(see the setup rule on the country an eligibility answer is about).
 
 ```quint
 pure def wordedAnswer(recognized: bool, negated: bool, answer: bool): str =
