@@ -24,11 +24,11 @@ module t {
   };
   const brandPost = "Need a logo for our bakery brand. Deliver vector files and a small brand identity guide for print and web.";
 
-  function harness(start?: number) {
+  function harness(start?: number, name = brief.name) {
     const w = new Workspace(":memory:");
     onTestFinished(() => w.close());
     if (start !== undefined) w.startClock(start);
-    w.create({ brief });
+    w.create({ brief: { ...brief, name } });
     function run<O extends Op>(value: { op: O } & Record<string, unknown>): Extract<Result, { op: O }> {
       const result = gigs(w, productId, value);
       assert(result.op === value.op);
@@ -66,6 +66,14 @@ module t {
     "I'll design it like I did at Google.", "I can bring what I learned from Google.", "Hire the ex-Google designer behind your favourite apps.",
     "I will get you 10,000 followers.", "Expect the same 40% lift.", "Get the designer behind the Airbnb rebrand.",
     "We can match the work our team shipped for big brands.",
+    "We'd shipped 40 apps before the agency closed.", "We can help, since our team has built 40 apps.", "I can help, as Acme has shipped 120 apps.",
+    "I'll bring what my team has designed for big brands.", "You get the team that has launched 30 apps.",
+    "I'll bring the same care, having built 40+ Shopify stores.", "I'll match the quality, having designed 300 logos for startups.",
+    "I can do it fast; designed 300 logos last year.", "I'll start now - built 40 apps last year.", "I'll bring the playbook from Airbnb.",
+    "40 logos designed last year.", "I can start today, as we've already shipped 40 apps.", "I will help, since I have previously designed logos for banks.",
+    "We can do it, as our studio successfully launched 12 apps.", "I'll bring what we once built for a bank.",
+    "I can help because they'd recently redesigned 30 sites.", "You get a team who has also trained 200 designers.",
+    "I'll take it on, as Northwind Studio has shipped 40 apps.",
   ];
   const offers = [
     "Thanks!", "You get three logo concepts and the source files.", "I will deliver in 3 days.", "I will deliver the same day.",
@@ -74,7 +82,8 @@ module t {
     "Send me your brief and I will reply the same day.", "Get three concepts and the source files.", "Book a call and we will plan the launch together.",
     "I can redesign your checkout in a week.", "You will receive edited files in PNG and SVG.",
     "- I will hand over the finished files after the last revision.", "Let's start with a short call.",
-    "Deliver the final files with 2 rounds of revisions.",
+    "Deliver the final files with 2 rounds of revisions.", "I'll set it up with Northwind Studio in a day.", "I'd gladly build it in React.",
+    "We'd love to design your logo.", "Northwind Studio will deliver the files within a week.", "Northwind Studio",
   ];
 
   // spec/engine/gigs.md, "Story: Find a gig once and score it"
@@ -252,6 +261,22 @@ module t {
       run({ op: "claim", by: "owner", text: sentence.padEnd(12, "."), source: "Owner's records", engagement: "general" });
       expect(run({ op: "check", text: sentence }).unsupported).toEqual([]);
     });
+
+  // spec/engine/gigs.md, "Story: Say only what the claims library holds"
+  // spec/engine/gigs.md, "A sentence that states past work or credentials must be a claim the library holds"
+  test("reads the product's own name only as a whole name and as the studio, never as a past verb or a client", () => {
+    const built = harness(undefined, "Built Right Studio").run;
+    const named = (text: string) => built({ op: "check", text }).unsupported.map(u => u.sentence);
+    expect(named("Built Right Studio")).toEqual([]);
+    expect(named("I will deliver the Built Right Studio brand kit.\nBuilt Right Studio")).toEqual([]);
+    expect(named("Built Right Studio shipped 40 apps.\nI will bring what Built Right Studio has shipped.")).toEqual([
+      "Built Right Studio shipped 40 apps.", "I will bring what Built Right Studio has shipped."]);
+    const air = harness(undefined, "Air").run;
+    expect(air({ op: "check", text: "I will set it up with Air in a day.\nI will bring the playbook from Airbnb." }).unsupported)
+      .toEqual([{ field: "text", sentence: "I will bring the playbook from Airbnb." }]);
+    expect(air({ op: "check", text: "I will design your logo. 40 logos designed last year." }).unsupported)
+      .toEqual([{ field: "text", sentence: "40 logos designed last year." }]);
+  });
 
   // spec/engine/gigs.md, "Story: Keep one catalog for every marketplace"
   // spec/engine/gigs.md, "An import never overwrites edited copy or a live price, and every edit adds a version"

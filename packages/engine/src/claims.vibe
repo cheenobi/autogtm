@@ -25,6 +25,13 @@ module impl {
     "supported", "surveyed", "taught", "tested", "took", "trained", "transcribed", "transformed", "translated", "tripled", "turned",
     "used", "won", "worked", "wrote", "written"].join("|");
   const past = new RegExp("(?<![\\p{L}\\p{N}])(?:" + verbs + ")(?![\\p{L}\\p{N}])", "iu");
+  const auxiliary = "(?:has|have|had|having|been|was|were|also|previously|recently|once|already|just|ever|even|never|always|since|still|" +
+    "first|then|both|all|together|\\p{L}{2,}ly)";
+  const name = "\\p{Lu}[\\p{L}\\p{N}&.'-]*(?:\\s+\\p{Lu}[\\p{L}\\p{N}&.'-]*)*";
+  const subject = "(?<![\\p{L}\\p{N}'])(?:(?i:I|we|you|they|he|she|it|who|that|which|the studio|the team|" +
+    "(?:my|our|his|her|their)\\s+(?:\\p{L}+\\s+)?\\p{L}+)(?i:'ve|'d)?|" + name + ")";
+  const clause = new RegExp("(?:(?:" + subject + "|(?<![\\p{L}\\p{N}])(?i:having))(?:\\s+(?i:" + auxiliary + "))*\\s+|(?:;|\\s[-–—]+)\\s*" +
+    "(?:(?i:" + auxiliary + ")\\s+)*)(?i:" + verbs + ")(?![\\p{L}\\p{N}])", "u");
   const credential = new RegExp("\\b\\d+\\+?\\s+years?\\b|\\b(?:decade|years?)\\b[^.]*\\bexperience\\b|\\bexperience\\b[^.]*\\b(?:decade|years?)\\b|" +
     "\\d\\s?%|\\bper ?cent\\b|#\\s?\\d|\\b\\d+(?:\\.\\d+)?x\\b|\\b(?:award|awards|awarded|award-winning|certified|top rated|featured in|" +
     "trusted by|used by|loved by|clients? (?:include|includes|like|such as)|brands? (?:like|such as)|conversion lift|previously|formerly|former|" +
@@ -53,29 +60,26 @@ module impl {
 
   export function units(text: string): string[] {
     return text.split(/\r?\n/u).map(line => line.trim()).filter(Boolean).flatMap(line =>
-      bullet.test(line) ? [line] : line.split(/(?<=[.!?])\s+(?=[A-Z"“'])/u).map(s => s.trim()).filter(Boolean));
+      bullet.test(line) ? [line] : line.split(/(?<=[.!?])\s+(?=[A-Z0-9"“'])/u).map(s => s.trim()).filter(Boolean));
   }
 
   export function claimContext(st: GigStore) {
-    const name = st.product().name;
-    const subjects = ["I", "I've", "I'd", "we", "we've", "the studio", "the team", "who", "that", "which", name].map(escape).join("|") +
-      "|(?:my|our)\\s+(?:studio|team|agency|company|firm|designers?|developers?|writers?|editors?)";
-    const clause = new RegExp("(?<![\\p{L}\\p{N}])(?:" + subjects + ")\\s+(?:have\\s+|had\\s+|also\\s+|previously\\s+|recently\\s+|once\\s+)*(?:" +
-      verbs + ")(?![\\p{L}\\p{N}])", "iu");
-    const own = new RegExp(escape(name), "giu");
-    const titles = st.evidence.list().map(row => row.title).filter(title => title.toLowerCase() !== name.toLowerCase());
+    const product = st.product().name.trim();
+    const own = product ? new RegExp("(?<![\\p{L}\\p{N}])" + escape(product) + "(?![\\p{L}\\p{N}])", "giu") : undefined;
+    const titles = st.evidence.list().map(row => row.title).filter(title => title.toLowerCase() !== product.toLowerCase());
     const names = titles.length ? new RegExp("(?<![\\p{L}\\p{N}])(?:" + titles.map(escape).join("|") + ")(?![\\p{L}\\p{N}])", "iu") : undefined;
     const library = st.claims.list().map(row => squash(row.text));
-    return { clause, own, names, library };
+    return { own, names, library };
   }
   export type ClaimContext = ReturnType<typeof claimContext>;
 
   // spec/engine/gigs.md, "A sentence that states past work or credentials must be a claim the library holds"
   export function needsClaim(unit: string, ctx: ClaimContext) {
     const plain = normalize(unit.replace(quoted, " "));
+    const work = ctx.own ? plain.replace(ctx.own, "the studio") : plain;
     const portfolioLine = bullet.test(unit) && (new RegExp(linkish.source, "iu").test(unit) || labelTail.test(unit));
-    return claimNeeded(past.test(plain), ctx.clause.test(plain), credential.test(plain) || affiliation.test(plain.replace(ctx.own, " ")),
-      !!ctx.names?.test(plain), portfolioLine, offer.test(plain.trim()));
+    return claimNeeded(past.test(work), clause.test(work), credential.test(work) || affiliation.test(work),
+      !!ctx.names?.test(plain), portfolioLine, offer.test(work));
   }
 
   function held(unit: string, ctx: ClaimContext) {

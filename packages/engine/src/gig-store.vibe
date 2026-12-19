@@ -1,7 +1,7 @@
 // spec/engine/gigs.md, "Story: Keep one catalog for every marketplace"
 module impl {
   import { Schema as S } from "effect";
-  import { ownerActs, versionsAfterEdit, weightsValid } from "../gen/engine__gigs.ts";
+  import { ownerActs, settingLayer, settingLayeredByEntry, versionsAfterEdit, weightsValid } from "../gen/engine__gigs.ts";
   import type { Workspace } from "./engine.vibe";
   import { parse, requireThat } from "./ledger.vibe";
   import { openingStore } from "./opening-store.vibe";
@@ -84,11 +84,24 @@ module impl {
     thresholds: {}, serviceThresholds: {}, monthlyLimitCents: 0, platformLimitsCents: {}, connectCents: 15,
   };
 
-  const recordKeys = ["thresholds", "serviceThresholds", "platformLimitsCents"] as const;
+  type Layers = Readonly<Record<string, Readonly<Record<string, unknown>>>>;
+  const isEntries = (value: unknown): value is Readonly<Record<string, unknown>> =>
+    typeof value === "object" && value !== null && !Array.isArray(value);
 
-  function layer<T extends SettingsSource>(base: T, over: SettingsSource): T {
-    const records = Object.fromEntries(recordKeys.flatMap(key => base[key] && over[key] ? [[key, { ...base[key], ...over[key] }]] : []));
-    return { ...base, ...over, ...records };
+  // spec/engine/gigs.md, "Spending starts at zero and stays within the limits the owner set"
+  function pick(layers: Layers, entryWise: (key: string) => boolean): Record<string, unknown> {
+    const keys = new Set(Object.values(layers).flatMap(layer => Object.keys(layer)));
+    return Object.fromEntries([...keys].flatMap(key => {
+      const set = (layer: string) => layers[layer][key] !== undefined;
+      const top = layers[settingLayer(set("change"), set("owner"), set("setup"))][key];
+      if (!entryWise(key)) return top === undefined ? [] : [[key, top]];
+      const entries = Object.entries(layers).map(([layer, values]) => [layer, isEntries(values[key]) ? values[key] : {}]);
+      return [[key, pick(Object.fromEntries(entries), () => false)]];
+    }));
+  }
+
+  function layerSettings(fallback: SettingsSource, setup: SettingsSource, owner: SettingsSource, change: SettingsSource) {
+    return pick({ change, owner, setup, default: fallback }, settingLayeredByEntry);
   }
 
   export const hourParts = S.Struct({
@@ -161,7 +174,7 @@ module impl {
     const config = c("gig-settings", settingsSource);
     const own = () => config.find("settings") ?? {};
     const fromSetup = parse(settingsSource, setup);
-    const layered = (changes: SettingsSource = {}): Settings => layer(layer(layer(defaultSettings, fromSetup), own()), changes);
+    const layered = (changes: SettingsSource = {}): Settings => parse(settings, layerSettings(defaultSettings, fromSetup, own(), changes));
     const versions = c("gig-version", version);
     const at = w.now();
     let count: number | undefined;
@@ -190,7 +203,7 @@ module impl {
           "The gig settings are not valid: weights are zero or more and add up to 100");
         return next;
       },
-      saveSettings: (changes: SettingsSource) => config.put("settings", layer(own(), changes), at, "gig settings"),
+      saveSettings: (changes: SettingsSource) => config.put("settings", parse(settingsSource, layerSettings({}, {}, own(), changes)), at, "gig settings"),
       product: () => w.tables(productId).products.get(productId).brief,
       applications: () => openingStore(w.store, productId).rows.list().filter(row => row.kind === "job"),
     };

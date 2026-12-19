@@ -106,7 +106,15 @@ pure def claimAccepted(hasSource: bool, keepsEngagement: bool): bool = hasSource
 A sentence needs a claim when it asserts past work, a result, a client, an employer or a credential. Past
 work is any past-tense work verb anywhere in the sentence, as in "Built the checkout", "Delivered in 3 days"
 or "Edited video is delivered in 48 hours". A past clause gives that verb its own subject, as in "I built",
-"we shipped" or "who worked". A credential is years of experience, a percentage, an award, a rating, "trusted
+"we shipped" or "who worked": a pronoun (I, we, you, they, he, she, it, who, that, which, with "'ve" or "'d"), the
+studio or the team, a possessive phrase ("my team", "our designers") or a capitalised name ("Acme"), with
+any auxiliaries and adverbs between, as in "our team has built", "we'd shipped", "I have previously
+designed" or "we've successfully launched". A past verb after "having", or one that opens a new clause after
+a semicolon or a dash, is a past clause too, as in "having built 40 stores" or "; designed 300 logos". The
+product's own name is read only as a whole name and as the studio: it can be the subject of a past clause,
+but it is never a past verb itself or a client, so a signature "Built Right Studio" needs no claim and
+"from Airbnb" stays a client phrase for a product named "Air". A sentence ends at ".", "!" or "?" before a
+capital, a quote or a digit. A credential is years of experience, a percentage, an award, a rating, "trusted
 by" or "featured in", a client list, a number with a result (as in "2 million users", "#1" or "3x"), a
 former employer ("formerly", "previously", "ex-") or a client or employer phrase: "at", "from", "behind",
 "with", "for", "like" or "such as" before a capitalised name other than the product's own. A name from the
@@ -255,8 +263,9 @@ Each acquisition expense (Connects, promotion, subscriptions) must fit the month
 platform's limit; a platform with no limit set allows nothing. A refusal names the limit that failed,
 what is already spent against it and the cost. A spend that already happened elsewhere can be recorded,
 flagged as over the limit, so the books stay true; that never permits spending. The settings start from
-their defaults, then take what setup holds, then what the owner set here, which wins; the thresholds and
-limits are layered one key at a time, so a limit set for one platform keeps the others. Settings saved
+their defaults, then take what setup holds, then what the owner set here, then a change the owner is
+making, and each setting comes from the highest layer that sets it; the thresholds and limits are layered
+one key at a time, so a limit set for one platform keeps the others. Settings saved
 before setup held any count as the owner's own. What setup holds is checked like the owner's own: weights
 that do not add up to 100 or an Upwork fee over 15 percent are refused.
 
@@ -264,6 +273,21 @@ that do not add up to 100 or an Upwork fee over 15 percent are refused.
 pure def spendFits(spentCents: int, costCents: int, limitCents: int): bool = costCents >= 0 and spentCents + costCents <= limitCents
 
 pure def lawNothingIsSpentWithoutALimit(costCents: int): bool = costCents > 0 implies not(spendFits(0, costCents, 0))
+
+pure def settingLayer(changed: bool, ownerSet: bool, setupSet: bool): str =
+  if (changed) "change" else if (ownerSet) "owner" else if (setupSet) "setup" else "default"
+
+pure def settingLayeredByEntry(key: str): bool =
+  key == "thresholds" or key == "serviceThresholds" or key == "platformLimitsCents"
+
+pure def lawTheOwnerOutranksSetup(setupSet: bool): bool = settingLayer(false, true, setupSet) == "owner"
+
+pure def lawAChangeOutranksEveryLayer(ownerSet: bool, setupSet: bool): bool = settingLayer(true, ownerSet, setupSet) == "change"
+
+pure def lawOnlyAnUnsetValueKeepsItsDefault(changed: bool, ownerSet: bool, setupSet: bool): bool =
+  (settingLayer(changed, ownerSet, setupSet) == "default") == not(changed or ownerSet or setupSet)
+
+pure def lawALimitForOnePlatformKeepsTheOthers(changed: bool): bool = settingLayeredByEntry("platformLimitsCents")
 ```
 
 ## Story: Count money received
