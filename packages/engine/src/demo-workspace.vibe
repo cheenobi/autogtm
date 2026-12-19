@@ -96,7 +96,7 @@ module impl {
         { id: "videos", channel: "youtube", status: "ready" },
       ],
       applications: {
-        live: true, paused: false, sentToday: 1, dailyLimit: 2,
+        live: true, realSites: false, paused: false, sentToday: 1, dailyLimit: 2,
         reach: { Discovered: 3, Prepared: 1, Attempted: 1, Sent: 4, OtherSideConfirmed: 1 },
         waiting: [
           { id: "harbor-guide", employer: "Harbor Museum", role: "Audio guide producer", stage: "ForOwner", step: "finishByHand",
@@ -110,7 +110,7 @@ module impl {
         ],
       },
       gigs: { stages: [{ stage: "research", count: 3 }, { stage: "proposed", count: 2 }, { stage: "hired", count: 1 }],
-        revenueCents: 145000, unverifiedCents: 25000, unverified: 1, pendingCents: 60000 },
+        revenueCents: 145000, verifiedCents: 120000, unverifiedCents: 25000, unverified: 1, pendingCents: 60000 },
     } satisfies Dashboard;
 
     function queued(reading: Reading, counts: { pending: number; safety: number; receipts: number }, reason: string, timing = ""): Row {

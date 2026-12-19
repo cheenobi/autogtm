@@ -48,6 +48,11 @@ module impl {
 
   const defaultSchedule: Schedule = { days: [], fromHour: 0, toHour: 24, everyMinutes: 240, timeZone: "UTC", sources: [], titles: [], minimum: 0 };
 
+  export const utcDay = (at: number) => new Date(at).toISOString().slice(0, 10);
+
+  // spec/engine/applications.md, "No more sends count toward a day than its limit, and the count starts again at midnight"
+  export const sentToday = (s: Switches, at: number) => s.day === utcDay(at) ? s.countedToday : 0;
+
   export function openingStore(store: Ledger, productId: string) {
     const rows = store.collection(productId, "opening", opening);
     const settings = store.collection(productId, "opening-switches", switches);
@@ -118,5 +123,6 @@ module impl {
 
 export {
   boardScoped, boardSlug, canonicalUrl, defaultSwitches, employerKey, machineState, opening, openingSource, openingSources, openingState,
-  openingStore, OpeningRefusal, ownState, roleKey, step, switches, type OpeningRow, type OpeningSource, type Schedule, type Switches,
+  openingStore, OpeningRefusal, ownState, roleKey, sentToday, step, switches, utcDay, type OpeningRow, type OpeningSource, type Schedule,
+  type Switches,
 } from impl;
