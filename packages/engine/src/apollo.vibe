@@ -4,6 +4,7 @@ module impl {
   import { request as httpRequest, type IncomingMessage } from "node:http";
   import { request as httpsRequest } from "node:https";
   import { Schema as S } from "effect";
+  import { rateLimitMessage } from "./rate-limit.vibe";
 
   import {
     apolloApiKey, apolloFilters, arrays, domainSchema, invalid, matchPath, maxQueryBytes, personIdSchema, searchPath, searchQuery, switches, validApolloId,
@@ -71,6 +72,10 @@ module impl {
       throw new Error(signal.aborted ? "Apollo request timed out. Outcome uncertain." : "Apollo connection failed. Outcome uncertain.");
     });
     try {
+      if (response.statusCode === 429) {
+        const { message } = rateLimitMessage("Apollo request failed (HTTP 429).", response.headers);
+        throw new Error(message);
+      }
       if (response.statusCode !== 200) throw new Error("Apollo request failed (HTTP " + String(response.statusCode) + ").");
       if (!/^application\/json(?:\s*;|$)/i.test(response.headers["content-type"] ?? "")) throw new Error("Expected Apollo JSON.");
       return await readJson(response).catch(() => {
