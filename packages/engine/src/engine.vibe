@@ -121,6 +121,15 @@ module impl {
     close() { this.store.close(); }
     now() { return this.meta.get("clock").time || Date.now(); }
 
+    startClock(time: number) {
+      return this.store.transaction(() => {
+        const prior = this.meta.get("clock");
+        requireThat(this.simulated && prior.time === 0 && this.store.collection("workspace", "product", productRecord).list().length === 0,
+          "Only a new simulated workspace starts its clock at a chosen time");
+        return this.meta.put("clock", { ...prior, time: parse(amount, time) }, Date.now(), "simulation clock");
+      });
+    }
+
     create(value: unknown, adapter?: unknown) {
       const input = parse(S.Struct({ brief, limits: S.optionalKey(limits) }), value);
       requireThat(adapter === undefined || !input.brief.target, "Supply one target adapter");
