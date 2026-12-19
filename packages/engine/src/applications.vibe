@@ -151,7 +151,7 @@ module impl {
   // spec/engine/applications.md, "A listing is judged once and then queued"
   function ownerReason(page: FormPage, plan?: Plan) {
     const missing = !page.hasSubmit ? "The form has no submit button" : page.fields.length === 0 ? "The form has no fields" : undefined;
-    const wall = (page.ownerOnly === noApplicationForm ? undefined : page.ownerOnly) ?? plan?.ownerOnly;
+    const wall = [page.ownerOnly, plan?.ownerOnly].find(why => why !== undefined && why !== noApplicationForm);
     return { why: page.ownerOnly ?? plan?.ownerOnly ?? missing,
       noForm: heldOnlyForWantOfAForm(missing !== undefined || page.ownerOnly === noApplicationForm, wall !== undefined) };
   }

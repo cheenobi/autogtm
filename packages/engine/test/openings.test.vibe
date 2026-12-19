@@ -8,7 +8,7 @@ module t {
   import { parsePay } from "../src/answers.vibe";
   import { applications } from "../src/applications.vibe";
   import { Workspace } from "../src/engine.vibe";
-  import type { FormPage, FormSite, Planner } from "../src/form-site.vibe";
+  import type { FormPage, FormSite, Plan, Planner } from "../src/form-site.vibe";
   import { openingStore } from "../src/opening-store.vibe";
   import { boardNames, manualListing, openingsCommand, readOpenings, type OpeningSource } from "../src/openings.vibe";
 
@@ -141,8 +141,8 @@ module t {
             close: () => Promise.resolve(),
           };
           const certification = "Do you hold a payroll certification?";
-          const planner: Planner = (_, opening) =>
-            ({ values: { name: "Sam Example" }, missing: opening.url.endsWith("/jobs/7004") ? [certification] : [] });
+          const planner: Planner = (page, opening): Plan => page.ownerOnly ? { values: {}, missing: [], ownerOnly: page.ownerOnly }
+            : { values: { name: "Sam Example" }, missing: opening.url.endsWith("/jobs/7004") ? [certification] : [] };
           const apply = (value: unknown) => applications(w, "seeker", value, { site, planner });
           const find = async (extra: Record<string, unknown> = {}) => {
             const result = await openingsCommand(w, "seeker", { op: "find-form", source: "weworkremotely", board: "remote-product-jobs", ...extra });

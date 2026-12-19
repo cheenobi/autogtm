@@ -66,7 +66,9 @@ Whether only the owner can send it and whether that is only because its page had
 duplicate an application on record and whether the owner's records back every answer are fixed when it
 is read. Whether only the owner can send it and whether the records back every answer are read again
 only when the employer's own form replaces the board's (see "An opening a board gave no form for is
-queued again only with the same posting from the employer's own board").
+queued again only with the same posting from the employer's own board"). An opening found to need the
+owner while it is prepared records then whether that is only for want of a form (see "What only the owner
+can send is reserved for the owner and never clicked").
 
 ```quint
 pure def heldOnlyForWantOfAForm(noForm: bool, otherReason: bool): bool = noForm and not(otherReason)
