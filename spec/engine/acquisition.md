@@ -29,7 +29,11 @@ on record, the count of invites sent since midnight in the owner's time zone (se
 settings, UTC until set) must be under the daily limit (0 means no limit), the contact must have a
 LinkedIn address, must not be excluded by the product brief, and must not be already connected, already
 invited, further along (accepted, engaged, an inbound lead, in discovery, a proposal or won), parked or
-marked do-not-contact, and the actor must be the owner or an agent the owner allowed.
+marked do-not-contact, and the actor must be the owner or an agent the owner allowed. A profile check
+must pass the same status test. Any other outcome (accepted, already connected, wrong person,
+unavailable) may follow any status except do-not-contact and the stages past accepted (engaged, an
+inbound lead, discovery, a proposal or won), so no outcome demotes a won contact, lifts a do-not-contact
+mark or opens a closed contact to another invite.
 
 ```quint
 pure def inviteClosed(status: str): bool =
@@ -54,6 +58,38 @@ pure def lawNoSecondInviteForAWonContact(running: bool, blocked: bool, sentToday
                                          byOwner: bool, agentsMayRecord: bool): bool =
   not(inviteRecordable(running, blocked, sentToday, limit, hasLinkedin, inviteClosed("won"), byOwner, agentsMayRecord))
     and not(inviteRecordable(running, blocked, sentToday, limit, hasLinkedin, inviteClosed("accepted"), byOwner, agentsMayRecord))
+
+pure def inviteExternal(act: str): bool = Set("queued", "sent").contains(act)
+
+pure def pastAccepted(status: str): bool =
+  Set("do_not_contact", "engaged", "inbound_lead", "discovery", "proposal", "won").contains(status)
+
+pure def inviteOutcomeAllowed(status: str, act: str): bool =
+  if (inviteExternal(act) or act == "profile_checked") not(inviteClosed(status)) else not(pastAccepted(status))
+
+pure def inviteOutcomeRecordable(running: bool, blocked: bool, sentToday: int, limit: int, hasLinkedin: bool,
+                                 status: str, act: str, excludedByBrief: bool, byOwner: bool,
+                                 agentsMayRecord: bool): bool =
+  inviteOutcomeAllowed(status, act) and (byOwner or agentsMayRecord)
+  and (not(inviteExternal(act))
+       or inviteRecordable(running, blocked, sentToday, limit, hasLinkedin, inviteClosed(status) or excludedByBrief,
+                           byOwner, agentsMayRecord))
+
+pure def lawNoOutcomeReopensAWonContact(running: bool, blocked: bool, sentToday: int, limit: int, hasLinkedin: bool,
+                                        act: str, excludedByBrief: bool, byOwner: bool,
+                                        agentsMayRecord: bool): bool =
+  not(inviteOutcomeRecordable(running, blocked, sentToday, limit, hasLinkedin, "won", act, excludedByBrief,
+                              byOwner, agentsMayRecord))
+    and not(inviteOutcomeRecordable(running, blocked, sentToday, limit, hasLinkedin, "do_not_contact", act,
+                                    excludedByBrief, byOwner, agentsMayRecord))
+
+pure def lawNoInviteForAPersonTheBriefExcludes(running: bool, blocked: bool, sentToday: int, limit: int,
+                                               hasLinkedin: bool, status: str, byOwner: bool,
+                                               agentsMayRecord: bool): bool =
+  not(inviteOutcomeRecordable(running, blocked, sentToday, limit, hasLinkedin, status, "sent", true, byOwner,
+                              agentsMayRecord))
+    and not(inviteOutcomeRecordable(running, blocked, sentToday, limit, hasLinkedin, status, "queued", true, byOwner,
+                                    agentsMayRecord))
 ```
 
 ### Only the workspace operator at a terminal acts as the owner
@@ -73,8 +109,9 @@ pure def lawNoOwnerFromAnAgentsChannel(claimsOwner: bool, workspaceOperator: boo
 ### An import keeps out people the brief excludes and the owner's own accounts
 
 Each imported row is checked against the brief's exclusions by name, company, title, email domain and
-LinkedIn address. A row without an email is checked by those fields alone and is not refused for lacking
-an employer domain, because a connection export often has none. A row whose LinkedIn address or email is
+LinkedIn address. A row without a work email (no email, or a personal address such as gmail) is checked
+by those fields alone and is not refused for lacking an employer domain, because a connection export
+often has none. A row whose LinkedIn address or email is
 one of the workspace's own sender accounts is refused too. Every refused row is reported with its
 position and what to fix. Exclusions added later keep an imported person out of the queue.
 

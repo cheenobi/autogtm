@@ -2,7 +2,8 @@
 // spec/engine/acquisition.md, "Story: Plan content for a brand"
 import { Schema as S } from "effect";
 import {
-  acquisitionPaused, acquisitionWrite, actorIsOwner, draftEditable, importAdmitted, importedField, inviteClosed, inviteNoteOk, inviteRecordable,
+  acquisitionPaused, acquisitionWrite, actorIsOwner, draftEditable, importAdmitted, importedField, inviteClosed, inviteExternal, inviteNoteOk,
+  inviteOutcomeAllowed, inviteOutcomeRecordable,
   postStep, resourceApprovable, stageAfterEdit, tagAllowed, xDraftOk,
 } from "../gen/engine__acquisition.ts";
 import { block, canonical, day, employerDomain, excluded, isSuppressed, personalMail, privateEmployerHost, senderKeys } from "./contacts.vibe";
@@ -271,31 +272,32 @@ function invite(w: Workspace, r: Records, input: Extract<Input, { op: "invite" }
     const c = r.contacts.get(input.id);
     const saved = r.current();
     const owner = r.owner(input.by);
-    const external = input.outcome === "queued" || input.outcome === "sent";
+    const status = r.status(c);
+    const marked = "This contact is marked " + status.replaceAll("_", " ");
+    const external = inviteExternal(input.outcome);
     const barred = r.excludedByBrief(c);
-    const aside = inviteClosed(r.status(c)) || barred;
     const paused = r.paused();
     const sent = input.outcome === "sent" ? r.sentToday(at) : 0;
-    const allowed = external
-      ? inviteRecordable(!paused, !!saved.linkedinBlock, sent, saved.dailyInviteLimit, !!c.linkedinKey, aside, owner, saved.agentsMayRecord)
-      : owner || saved.agentsMayRecord;
+    const allowed = inviteOutcomeRecordable(!paused, !!saved.linkedinBlock, sent, saved.dailyInviteLimit, !!c.linkedinKey, status,
+      input.outcome, barred, owner, saved.agentsMayRecord);
     const why = !owner && !saved.agentsMayRecord
       ? "Only the owner records invites until the owner allows agents to record them. The owner records this at a terminal, " +
         "or allows agents with settings {\"agentsMayRecord\":true}"
-      : !external ? "" : paused ? r.pauseReason() + ", so no invite is recorded. Resume it first"
+      : !inviteOutcomeAllowed(status, input.outcome)
+        ? external ? marked + ", so no invite is recorded"
+        : marked + ", so " + input.outcome.replaceAll("_", " ") + " is not recorded. The owner changes its status with contact"
+      : paused ? r.pauseReason() + ", so no invite is recorded. Resume it first"
       : saved.linkedinBlock ? "LinkedIn blocked an action or asked for verification. Clear that note before recording invites"
       : !c.linkedinKey ? "This contact has no LinkedIn address. Add one with a new import"
       : barred ? "The product brief excludes this person or their employer, so no invite is recorded"
-      : aside ? "This contact is marked " + r.status(c).replaceAll("_", " ") + ", so no invite is recorded"
       : saved.dailyInviteLimit + " invites are on record today (" + r.timeZone() + "), the daily limit. Record the rest tomorrow";
     requireThat(allowed, why);
     if (input.note !== undefined) {
       requireThat(inviteNoteOk(input.note.length, pitch.test(input.note)), noteRefusal(input.note));
       refusePrivate(input.note, "note");
     }
-    const status = outcomes[input.outcome];
     const history = [...c.history, { at, kind: "invite:" + input.outcome, by: r.actor(input.by), ...(input.note ? { detail: input.note } : {}) }];
-    return r.contacts.put(c.id, { ...c, status, ...(input.note ? { inviteNote: input.note } : {}), history }, at, "invite " + input.outcome);
+    return r.contacts.put(c.id, { ...c, status: outcomes[input.outcome], ...(input.note ? { inviteNote: input.note } : {}), history }, at, "invite " + input.outcome);
   });
 }
 

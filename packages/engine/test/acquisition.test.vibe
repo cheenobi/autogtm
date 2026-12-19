@@ -121,6 +121,7 @@ module t {
     w.store.transaction(() => block(w.tables(product), { linkedin: "https://www.linkedin.com/in/sam-lee" }, w.now(), "unsubscribed"));
     expect(queue().map(item => item.firstName)).toEqual(["Jane"]);
     expect(() => run({ op: "invite", by: "owner", id: contact("Sam"), outcome: "queued" })).toThrow(/do not contact/u);
+    expect(() => run({ op: "invite", by: "owner", id: contact("Sam"), outcome: "accepted" })).toThrow(/marked do not contact, so accepted/u);
     expect(() => run({ op: "contact", by: "owner", id: contact("Sam"), status: "prioritized" })).toThrow(/suppression list/u);
     const before = w.tables(product).suppressed.list().length;
     run({ op: "contact", by: "owner", id: contact("Jane"), status: "do_not_contact" });
@@ -263,6 +264,9 @@ module t {
     run({ op: "contact", by: "owner", id: contact("Sam"), status: "won" });
     expect(() => invite("Sam", "sent")).toThrow(/marked won/u);
     expect(() => invite("Sam", "queued")).toThrow(/marked won/u);
+    expect(() => invite("Sam", "profile_checked")).toThrow(/marked won, so profile checked is not recorded/u);
+    expect(() => invite("Sam", "accepted")).toThrow(/marked won, so accepted is not recorded/u);
+    expect(() => invite("Sam", "wrong_person")).toThrow(/marked won/u);
     expect(stored("Sam")).toMatchObject({ status: "won" });
     expect(run({ op: "queue" })).toMatchObject({ sentToday: 1 });
     expect(queue().map(item => item.firstName)).toEqual(["Jane"]);
