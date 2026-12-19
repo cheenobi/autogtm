@@ -1,7 +1,7 @@
 // spec/engine/gigs.md, "Story: Keep one catalog for every marketplace"
 module impl {
   import { Schema as S } from "effect";
-  import { ownerActs, settingLayer, settingLayeredByEntry, versionsAfterEdit, weightsValid } from "../gen/engine__gigs.ts";
+  import { layerSets, ownerActs, settingLayer, settingLayeredByEntry, versionsAfterEdit, weightsValid } from "../gen/engine__gigs.ts";
   import type { Workspace } from "./engine.vibe";
   import { parse, requireThat } from "./ledger.vibe";
   import { openingStore } from "./opening-store.vibe";
@@ -89,19 +89,23 @@ module impl {
     typeof value === "object" && value !== null && !Array.isArray(value);
 
   // spec/engine/gigs.md, "Spending starts at zero and stays within the limits the owner set"
-  function pick(layers: Layers, entryWise: (key: string) => boolean): Record<string, unknown> {
+  function pick(layers: Layers): Record<string, unknown> {
     const keys = new Set(Object.values(layers).flatMap(layer => Object.keys(layer)));
     return Object.fromEntries([...keys].flatMap(key => {
-      const set = (layer: string) => layers[layer][key] !== undefined;
-      const top = layers[settingLayer(set("change"), set("owner"), set("setup"))][key];
-      if (!entryWise(key)) return top === undefined ? [] : [[key, top]];
-      const entries = Object.entries(layers).map(([layer, values]) => [layer, isEntries(values[key]) ? values[key] : {}]);
-      return [[key, pick(Object.fromEntries(entries), () => false)]];
+      const value = (layer: string, entry?: string) => {
+        const whole = layers[layer][key];
+        return entry === undefined ? whole : isEntries(whole) ? whole[entry] : undefined;
+      };
+      const sets = (layer: string, entry?: string) => layerSets(key, value(layer) !== undefined, value(layer, entry) !== undefined);
+      const top = (entry?: string) => value(settingLayer(sets("change", entry), sets("owner", entry), sets("setup", entry)), entry);
+      if (!settingLayeredByEntry(key)) return [top()].flatMap(v => v === undefined ? [] : [[key, v]]);
+      const entries = new Set(Object.keys(layers).flatMap(layer => { const whole = value(layer); return isEntries(whole) ? Object.keys(whole) : []; }));
+      return [[key, Object.fromEntries([...entries].flatMap(entry => [top(entry)].flatMap(v => v === undefined ? [] : [[entry, v]])))]];
     }));
   }
 
   function layerSettings(fallback: SettingsSource, setup: SettingsSource, owner: SettingsSource, change: SettingsSource) {
-    return pick({ change, owner, setup, default: fallback }, settingLayeredByEntry);
+    return pick({ change, owner, setup, default: fallback });
   }
 
   export const hourParts = S.Struct({

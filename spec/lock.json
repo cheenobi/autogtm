@@ -310,7 +310,7 @@
         "8160580548c8"
       ],
       "Story: Say only what the claims library holds / A sentence that states past work or credentials must be a claim the library holds": [
-        "f5ebb42e1204",
+        "ee78ba1cfc3c",
         "bee60ec802ab"
       ],
       "Story: Say only what the claims library holds / A proposal says it reviewed the client's site only when someone did, and holds contact details only where allowed": [
@@ -352,8 +352,8 @@
         "7c2d91c5e361"
       ],
       "Story: Propose for a gig / Spending starts at zero and stays within the limits the owner set": [
-        "e9a69b111c86",
-        "5fa582c1cd40"
+        "6863e7f9c834",
+        "30b7ef19bc18"
       ],
       "## Story: Count money received": [
         "83021fd9bb82"
