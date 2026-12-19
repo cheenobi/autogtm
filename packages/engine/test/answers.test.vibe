@@ -25,13 +25,17 @@ module t {
     const page = (...fields: FormField[]): FormPage => ({ url: opening.url, fields, hasSubmit: true });
     const plan = (form: FormPage) => planner(w, productId)(form, opening);
     const answer = (id: string, value: unknown, product = productId) => setupCommand(w, product, { op: "answer", id, value });
-    const confirmed = { confirmed: true, captcha: false, code: false, invalid: false, readBack: true };
+    const confirmed = { confirmed: true, captcha: false, code: false, invalid: false };
     function shell(product = productId) {
       const pages = new Map<string, FormPage>();
       const submits: { url: string; values: Filled }[] = [];
       const site: FormSite = {
         read: url => Promise.resolve(pages.get(url) ?? { url, fields: [], hasSubmit: true }),
-        submit: (url, values) => { submits.push({ url, values }); return Promise.resolve(confirmed); },
+        fill: (url, values) => Promise.resolve({
+          readBack: true, shown: values,
+          click: () => { submits.push({ url, values }); return Promise.resolve(confirmed); },
+          hold: () => Promise.resolve(), close: () => Promise.resolve(),
+        }),
         close: () => Promise.resolve(),
       };
       const call = (value: unknown) => applications(w, product, value, { site, planner: planner(w, product) });
