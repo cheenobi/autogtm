@@ -3,9 +3,9 @@ module impl {
   import { Schema as S } from "effect";
   import { lookAlikeForm, startOpeningsEmulator } from "../../emulators/openings/emulator.vibe";
   import {
-    canFindEmployerForm, canReportExternal, decodeEvent, heldOnlyForWantOfAForm, isOnRecord, mailMatches, mailScore, mayBeSentNow,
+    canFindEmployerForm, canReportExternal, decodeEvent, heldOnlyForWantOfAForm, isOnRecord, mailCounts, mailMatches, mailScore, mayBeSentNow,
     onlyOwnerAtDiscovery, priorHold, reachOf,
-    realSiteClickAllowed, reimportedAsSent, relevanceBps, sameOpening, scheduledMinimum, scheduleWait, siteNeedsOwner, submitOutcome,
+    realSiteClickAllowed, reimportedAsSent, relevanceBps, replyAction, sameOpening, scheduledMinimum, scheduleWait, siteNeedsOwner, submitOutcome,
     wantedBps, worthQueueing, type Event, type Opening, type Reach, type Stage,
   } from "../gen/engine__applications.store.ts";
   import { planner } from "./answers.vibe";
@@ -427,7 +427,7 @@ module impl {
         return row;
       }
       // spec/engine/applications.md, "A click with no answer from the site waits for the owner and is never retried"
-      if (outcome === "failed") return move(store, claimed.id, { type: "processStops" }, at, { reason: "The site showed errors after the click: the owner settles whether it went out" });
+      if (outcome === "failed") return move(store, claimed.id, { type: "siteStaysSilent" }, at, { reason: "The site showed errors after the click: the owner settles whether it went out" });
       return move(store, claimed.id, { type: "siteStaysSilent" }, at, { reason: "No answer from the site after the click" });
     }), ready.rehearsal);
   }
@@ -464,36 +464,34 @@ module impl {
   }
 
   const fold = (value: string) => " " + value.normalize("NFKC").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim() + " ";
+  const applicationSystem = /greenhouse|lever\.co|ashbyhq|workday|myworkday|icims|smartrecruiters|workable|jobvite|bamboohr|breezy|taleo|rippling|gem\.com|talent|recruit|careers|jobs|hiring|noreply|no-reply/iu;
+  const aboutAnApplication = /application|applying|interview|role|position|opportunit/iu;
+
+  // spec/engine/applications.md, "A reply in the inbox moves only the application it names"
+  function reply(store: Store, row: OpeningRow, kind: string, at: number, how: string) {
+    const action = replyAction(machineState(row, store.switches()), kind === "rejection");
+    const sent: Change = isOnRecord(row.state.stage) ? {} : { sentAt: at, sentBy: "owner" };
+    if (action === "keep") return store.rows.put(row.id, { ...row, outcome: kind, updated: at }, at, kind);
+    return move(store, row.id, { type: action === "employerConfirms" ? "employerConfirms" : "reportExternal" }, at, { ...sent, outcome: kind, reason: "A " + kind + " " + how });
+  }
 
   // spec/engine/applications.md, "A reply in the inbox moves only the application it names"
   function mail(store: Store, at: number, messages: readonly (typeof message.Type)[], address?: string) {
     return messages.map(item => {
-      const kind = classify(item.subject, item.body);
+      const counts = mailCounts(applicationSystem.test(item.from), aboutAnApplication.test(item.subject));
+      const kind = counts ? classify(item.subject, item.body) : "other";
       if (kind === "other") return { kind, matched: null };
       const text = fold(item.from + " " + item.subject + " " + item.body.slice(0, 3000));
-      const compact = text.replaceAll(" ", "");
       const scored = store.rows.list().map(row => {
         const employer = employerKey(row.employer);
         const role = roleKey(row.role);
-        const named = employer.length >= 3 && (text.includes(" " + employer + " ") || compact.includes(employer.replaceAll(" ", "")));
-        const flags = [named, !!role && text.includes(" " + role + " "), !!address && item.to?.toLowerCase() === address.toLowerCase(),
-          row.state.sent > 0 || row.state.stage === "Uncertain"] as const;
+        const flags = [employer.length >= 3 && text.includes(" " + employer + " "), !!role && text.includes(" " + role + " "),
+          !!address && item.to?.toLowerCase() === address.toLowerCase(), row.state.sent > 0 || row.state.stage === "Uncertain"] as const;
         return { row, flags, score: mailScore(...flags) };
       }).sort((a, b) => b.score - a.score || b.row.updated - a.row.updated);
-      const best = scored.at(0);
-      if (!best || !mailMatches(...best.flags)) return { kind, matched: null, score: best?.score ?? 0 };
-      const { row } = best;
-      const outcome = { outcome: kind };
-      if (kind === "confirmation" || kind === "interview") {
-        if (canReportExternal(machineState(row, store.switches()))) move(store, row.id, { type: "reportExternal" }, at, { sentAt: at, sentBy: "owner", reason: "A " + kind + " arrived by mail" });
-        const current = store.rows.get(row.id);
-        const moved = current.state.stage === "Submitted" || current.state.stage === "ByOwner"
-          ? move(store, row.id, { type: "employerConfirms" }, at, outcome)
-          : store.rows.put(row.id, { ...current, ...outcome, updated: at }, at, kind);
-        return { kind, matched: row.id, score: best.score, stage: moved.state.stage };
-      }
-      const kept = store.rows.put(row.id, { ...row, ...outcome, updated: at }, at, kind);
-      return { kind, matched: row.id, score: best.score, stage: kept.state.stage };
+      const best = scored.find(candidate => mailMatches(...candidate.flags));
+      if (!best) return { kind, matched: null, score: scored.at(0)?.score ?? 0 };
+      return { kind, matched: best.row.id, score: best.score, stage: reply(store, best.row, kind, at, "arrived by mail").state.stage };
     });
   }
 
@@ -696,13 +694,9 @@ module impl {
       case "confirm": return write(at => {
         const row = store.rows.find(input.id);
         if (!row) throw new OpeningRefusal("Unknown opening " + input.id);
-        const outcome = { outcome: input.kind };
-        if (input.kind === "rejection" || row.state.stage === "Confirmed") {
-          const kept = store.rows.put(row.id, { ...row, ...outcome, updated: at }, at, input.kind);
-          return { op: "confirm" as const, id: row.id, moved: false, stage: kept.state.stage, outcome: input.kind };
-        }
-        const moved = move(store, row.id, { type: "employerConfirms" }, at, outcome);
-        return { op: "confirm" as const, id: row.id, moved: true, stage: moved.state.stage, outcome: input.kind };
+        // spec/engine/applications.md, "A reply in the inbox moves only the application it names"
+        const after = reply(store, row, input.kind, at, "was reported by the owner");
+        return { op: "confirm" as const, id: row.id, moved: after.state.stage !== row.state.stage, stage: after.state.stage, outcome: input.kind };
       });
       case "mail": return write(at => ({ op: "mail" as const, messages: mail(store, at, input.messages, input.address) }));
       case "status": return status(store);

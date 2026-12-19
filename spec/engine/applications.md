@@ -393,8 +393,11 @@ pure def sometimesSentOnAnEarlierDay(w: Opening): bool = w.stage == Submitted an
 ### Only the site's confirmation makes it submitted, and the other side's word is a further step
 
 The outcome is read from the page: confirmation wording or a confirmation address, a captcha, an emailed
-code, validation errors on the same page, or nothing within 45 seconds, which is uncertain. A
-confirmation by mail, an interview, an offer, a hire or a rejection is the other side's word.
+code, validation errors on the same page, which fail, or nothing within 45 seconds, which is uncertain.
+A failed click may still have gone out, so it is uncertain too and the owner settles it. A confirmation
+by mail, an interview, an assessment, an offer or a hire is the other side's word: it confirms the
+application, and puts one not yet on record on record, since the other side has seen it. A rejection
+is the other side's word as well, but it is kept as the outcome and confirms nothing.
 
 ```quint
 pure def submitOutcome(confirmed: bool, captcha: bool, code: bool, invalid: bool): str =
@@ -408,9 +411,10 @@ pure def canSiteConfirms(w: Opening): bool = w.stage == Submitting
 
 pure def siteConfirms(w: Opening): Opening = { ...w, stage: Submitted, claimed: false, sent: w.sent + 1 }
 
-pure def canEmployerConfirms(w: Opening): bool = w.stage == Submitted or w.stage == ByOwner
+pure def canEmployerConfirms(w: Opening): bool = w.stage == Submitted or w.stage == ByOwner or canReportExternal(w)
 
-pure def employerConfirms(w: Opening): Opening = { ...w, stage: Confirmed }
+pure def employerConfirms(w: Opening): Opening =
+  { ...w, stage: Confirmed, claimed: false, sent: if (isOnRecord(w.stage)) w.sent else w.sent + 1 }
 
 pure def sometimesSubmittedByAnAgent(w: Opening): bool = w.stage == Submitted and w.clicks > 0
 
@@ -420,8 +424,8 @@ pure def sometimesEmployerConfirmed(w: Opening): bool = w.stage == Confirmed
 ### A site's human check goes to the owner and the click does not count for the day
 
 Three emailed codes from one site within a day send every later form on that site to the owner. Only
-the owner moves an opening held for the owner, except one held only for want of a form that never met a
-human check: it goes back to the queue, its answers to be judged again, when the employer's own form is
+the owner, or the other side's word that the owner sent it, moves an opening held for the owner, except
+one held only for want of a form that never met a human check: it goes back to the queue, its answers to be judged again, when the employer's own form is
 found.
 
 ```quint
@@ -435,7 +439,7 @@ pure def siteChallenges(w: Opening): Opening =
 
 pure def stepForOwnerIsMovedOnlyByTheOwner(before: Opening, via: str, after: Opening): bool =
   before.stage == ForOwner implies
-    (after.stage == ForOwner or via == "finishByHand" or via == "reportExternal"
+    (after.stage == ForOwner or via == "finishByHand" or via == "reportExternal" or via == "employerConfirms"
      or (via == "findEmployerForm" and before.formless and not(before.humanCheck)
          and after.stage == Queued and not(after.backed)))
 
@@ -616,18 +620,41 @@ pure def lawARehearsalNeverSends(live: bool): bool = not(realSiteClickAllowed(tr
 
 ### A reply in the inbox moves only the application it names
 
-Mail from an application system or about an application is a confirmation, a rejection, an interview or
-an assessment. It matches one application when it scores at least 3: the employer named (3), the role
-named (2), the address applied with (1), an application sent or uncertain (1).
+Mail counts only when it comes from an application system or its subject speaks of an application, an
+interview, a role, a position or an opportunity; then it is a confirmation, a rejection, an interview or
+an assessment. Its score for an application: the employer named in whole words (3), the role named (2),
+the address applied with (1), an application sent or uncertain (1). It matches one sent or uncertain
+when it scores at least 3, and any other only when both its employer and its role are named.
+
+Every reply from the other side shows the application went out, so an opening not yet on record goes on
+record and is never applied to again: a rejection only puts it on record, any other reply confirms it.
+An opening that cannot move, such as an uncertain click the owner settles, keeps the reply as its
+outcome. The owner telling of a reply does exactly what the same reply by mail does.
 
 ```quint
+pure def mailCounts(fromApplicationSystem: bool, subjectAboutAnApplication: bool): bool =
+  fromApplicationSystem or subjectAboutAnApplication
+
 pure def mailScore(employer: bool, role: bool, address: bool, sentOrUncertain: bool): int =
   (if (employer) 3 else 0) + (if (role) 2 else 0) + (if (address) 1 else 0) + (if (sentOrUncertain) 1 else 0)
 
 pure def mailMatches(employer: bool, role: bool, address: bool, sentOrUncertain: bool): bool =
-  mailScore(employer, role, address, sentOrUncertain) >= 3
+  mailScore(employer, role, address, sentOrUncertain) >= (if (sentOrUncertain) 3 else 5)
 
 pure def lawARoleAloneNeverMatches(address: bool): bool = not(mailMatches(false, true, false, false))
+
+pure def lawAnOpeningNotSentNeedsItsEmployerAndRole(employer: bool, role: bool, address: bool): bool =
+  mailMatches(employer, role, address, false) implies (employer and role)
+
+pure def replyAction(w: Opening, rejection: bool): str =
+  if (not(rejection) and canEmployerConfirms(w)) "employerConfirms"
+  else if (canReportExternal(w)) "reportExternal"
+  else "keep"
+
+pure def lawEveryReplyPutsAnOpeningOnRecord(w: Opening, rejection: bool): bool =
+  canReportExternal(w) implies replyAction(w, rejection) != "keep"
+
+pure def lawARejectionNeverConfirms(w: Opening): bool = replyAction(w, true) != "employerConfirms"
 ```
 
 ## Story: Run on the owner's schedule

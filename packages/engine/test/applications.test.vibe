@@ -5,7 +5,7 @@ module t {
   import { join } from "node:path";
   import { fileURLToPath } from "node:url";
   import { promisify } from "node:util";
-  import { expect, it, onTestFinished } from "vitest";
+  import { describe, expect, it, onTestFinished } from "vitest";
   import { agenda } from "../src/agenda.vibe";
   import { answersCommand } from "../src/answers.vibe";
   import { applications, applyCommand } from "../src/applications.vibe";
@@ -260,7 +260,7 @@ module t {
     expect(await call({ op: "mail", messages: [
       { from: "no-reply@ats.example", subject: "Thank you for applying", body: "Thank you for applying to Umbrella for the Writer role." },
       { from: "no-reply@ats.example", subject: "Application received", body: "We have received your application for Data Analyst." },
-      { from: "people@hooli.example", subject: "Update", body: "Unfortunately Hooli will not move forward with your application." },
+      { from: "people@hooli.example", subject: "Your application to Hooli", body: "Unfortunately Hooli will not move forward with your application." },
       { from: "friend@mail.example", subject: "Lunch?", body: "See you soon." },
     ] })).toEqual({ op: "mail", messages: [
       { kind: "confirmation", matched: "r", score: 6, stage: "Confirmed" },
@@ -272,7 +272,64 @@ module t {
     expect(row("s").state.stage).toBe("Queued");
     expect(await call({ op: "confirm", id: "q", kind: "interview" })).toMatchObject({ moved: true, stage: "Confirmed" });
     expect(await call({ op: "confirm", id: "q", kind: "rejection" })).toMatchObject({ moved: false, outcome: "rejection" });
-    await expect(call({ op: "confirm", id: "s", kind: "offer" })).rejects.toThrow("Refused employerConfirms from Queued");
+    expect(await call({ op: "confirm", id: "s", kind: "offer" })).toMatchObject({ moved: true, stage: "Confirmed", outcome: "offer" });
+    expect(row("s")).toMatchObject({ sentBy: "owner", state: { stage: "Confirmed", sent: 1 } });
+  });
+
+  // spec/engine/applications.md, "A reply in the inbox moves only the application it names"
+  describe("mail", () => {
+    it("counts only mail from an application system or about an application, and an unsent opening only by its employer and role", async () => {
+      const { call, row, job } = setup();
+      await job("a", "Acme", "Writer");
+      await job("b", "Box", "Designer");
+      expect(await call({ op: "mail", messages: [
+        { from: "news@acme.com", subject: "Acme product update", body: "Here are the next steps for our new release." },
+        { from: "no-reply@dropbox.example", subject: "Thanks for applying to Dropbox", body: "Thank you for applying to Dropbox for the Designer role." },
+        { from: "no-reply@greenhouse.example", subject: "Your application", body: "Thank you for applying to Acme." },
+      ] })).toEqual({ op: "mail", messages: [
+        { kind: "other", matched: null },
+        { kind: "confirmation", matched: null, score: 2 },
+        { kind: "confirmation", matched: null, score: 3 },
+      ] });
+      expect([row("a").state, row("b").state]).toMatchObject([{ stage: "Queued", sent: 0 }, { stage: "Queued", sent: 0 }]);
+      expect(await call({ op: "mail", messages: [
+        { from: "no-reply@greenhouse.example", subject: "Your application to Acme", body: "Thank you for applying to Acme for the Writer role." },
+      ] })).toEqual({ op: "mail", messages: [{ kind: "confirmation", matched: "a", score: 5, stage: "Confirmed" }] });
+      expect(row("a")).toMatchObject({ outcome: "confirmation", sentBy: "owner", state: { stage: "Confirmed", sent: 1 } });
+      expect(row("b").state.stage).toBe("Queued");
+    });
+
+    it("puts every opening the other side answered on record, so a rejected one is never applied to, and the owner's word does the same", async () => {
+      const { call, row, job, goLive, outcomes, submits } = setup();
+      await goLive();
+      await job("r", "Globex", "Writer");
+      await job("v", "Vandelay", "Writer");
+      outcomes.set("https://boards.example/v", silent);
+      expect(await call({ op: "mail", messages: [
+        { from: "careers@globex.example", subject: "Your application to Globex", body: "Unfortunately we will not move forward with your Writer application." },
+      ] })).toEqual({ op: "mail", messages: [{ kind: "rejection", matched: "r", score: 5, stage: "ByOwner" }] });
+      expect(row("r")).toMatchObject({ outcome: "rejection", sentBy: "owner", state: { stage: "ByOwner", sent: 1 } });
+      expect(await call({ op: "run" })).toMatchObject({ worked: [{ id: "v", stage: "Uncertain" }] });
+      expect(submits.map(item => item.url)).toEqual(["https://boards.example/v"]);
+      expect(await call({ op: "mail", messages: [
+        { from: "no-reply@lever.co", subject: "Application received", body: "Thank you for applying to Vandelay." },
+        { from: "recruiting@globex.example", subject: "Your Writer application", body: "Globex would like to send you a take-home exercise." },
+      ] })).toEqual({ op: "mail", messages: [
+        { kind: "confirmation", matched: "v", score: 4, stage: "Uncertain" },
+        { kind: "assessment", matched: "r", score: 6, stage: "Confirmed" },
+      ] });
+      expect(row("v")).toMatchObject({ outcome: "confirmation", state: { stage: "Uncertain", sent: 0 } });
+      expect(await call({ op: "confirm", id: "v", kind: "interview" })).toMatchObject({ moved: false, stage: "Uncertain", outcome: "interview" });
+      expect(await call({ op: "confirm", id: "r", kind: "rejection" })).toMatchObject({ moved: false, stage: "Confirmed", outcome: "rejection" });
+      await job("s", "Hooli", "Engineer");
+      await job("t", "Initech", "Analyst");
+      expect(await call({ op: "confirm", id: "s", kind: "rejection" })).toMatchObject({ moved: true, stage: "ByOwner", outcome: "rejection" });
+      expect(await call({ op: "confirm", id: "t", kind: "interview" })).toMatchObject({ moved: true, stage: "Confirmed", outcome: "interview" });
+      expect([row("s"), row("t")]).toMatchObject([{ sentBy: "owner", state: { sent: 1 } }, { sentBy: "owner", state: { sent: 1 } }]);
+      await expect(call({ op: "confirm", id: "nope", kind: "offer" })).rejects.toThrow("Unknown opening nope");
+      expect(await call({ op: "run" })).toMatchObject({ worked: [] });
+      expect(submits).toHaveLength(1);
+    });
   });
 
   // spec/engine/applications.md, "Story: Run on the owner's schedule"
