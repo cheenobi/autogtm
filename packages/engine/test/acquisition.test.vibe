@@ -9,7 +9,7 @@ module t {
   import { acquisitionCommand } from "../src/brand-acquisition.vibe";
   import { block, day } from "../src/contacts.vibe";
   import { Workspace } from "../src/engine.vibe";
-  import { setupCommand } from "../src/setup.vibe";
+  import { setupCommand } from "../src/setup-command.vibe";
 
   const product = "studio";
   const brief = { id: product, motion: "product", name: "Pat Studio", url: "https://pat.example/", description: "A design studio.",

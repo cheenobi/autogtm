@@ -9,7 +9,7 @@ module t {
   import { Workspace } from "../src/engine.vibe";
   import type { Filled, FormField, FormPage, FormSite } from "../src/form-site.vibe";
   import { openingStore } from "../src/opening-store.vibe";
-  import { setupCommand } from "../src/setup.vibe";
+  import { setupCommand } from "../src/setup-command.vibe";
 
   export function register() {
     const productId = "seeker";
@@ -252,7 +252,7 @@ module t {
           w.create({ brief: brief(productId, ["US"]) });
           const { call, add, goLive, row, submits } = shell();
           const form = [field("First Name", "text", true), field("Last Name", "text", true), field("Email", "text", true),
-            field("Are you legally authorized to work in the United States?", "radio", true, ["Yes", "No"])];
+            field("Are you legally authorized to work in the United States?", "radio", true, ["Yes", "No"]), field("Resume", "file", false, [], { upload: "resume" })];
           expect(await add("s1", "Example Studio", form)).toMatchObject({ added: true, backed: false });
           await goLive();
           expect(await call({ op: "run" })).toMatchObject({ worked: [{ id: "s1", stage: "NeedsAnswers",
@@ -272,7 +272,7 @@ module t {
           expect(setupCommand(w, productId, { op: "history", id: "legal_first" })).toMatchObject([
             { status: "answered", value: "Sam" }, { status: "answered", value: "Samuel" }]);
           expect(() => run({ op: "profile", facts: { city: "12 Maple Street" } })).toThrow(/private/u);
-          expect(answerBook(w, productId).profile()).toMatchObject({ firstName: "Samuel", workAuthorized: true });
+          expect(answerBook(w, productId).profile()).toMatchObject({ firstName: "Samuel", eligibility: { "united states": { workAuthorized: true } } });
           expect(answerBook(w, productId).profile()).not.toHaveProperty("city");
         } finally {
           fresh.close();
@@ -286,7 +286,7 @@ module t {
         const { call, add, goLive, row, submits } = shell();
         answer("avoid_employers", ["Globex"]);
         answer("pay_strategy", "Middle of the advertised range");
-        const salary = [field("Email", "text", true), field("What are your salary expectations?", "text", true)];
+        const salary = [field("Email", "text", true), field("What are your salary expectations?", "text", true), field("Resume", "file", false, [], { upload: "resume" })];
         expect(await add("g1", "Globex Corporation", salary)).toEqual({ op: "add", added: false, skipped: "The owner never applies to Globex Corporation" });
         expect(await add("low", "Acme", salary, { payText: "$60,000 - $80,000 a year" }))
           .toEqual({ op: "add", added: false, skipped: "The posted maximum $80,000/year is below the owner's floor of $90,000/year" });
@@ -294,7 +294,7 @@ module t {
         expect(row("i1").payText).toBe("$100,000 - $140,000 a year");
         await goLive();
         expect(await call({ op: "run" })).toMatchObject({ worked: [{ id: "i1", stage: "Submitted" }] });
-        expect(submits.at(-1)?.values).toEqual({ email: "maya@example.test", "what-are-your-salary-expectations-": "$120,000/year" });
+        expect(submits.at(-1)?.values).toEqual({ email: "maya@example.test", "what-are-your-salary-expectations-": "$120,000/year", resume });
         expect(row("i1").payCents).toBe(12000000);
         expect(await add("i2", "Initech Inc.", salary, { role: "Motion Designer", payText: "$60,000 - $80,000 a year" })).toMatchObject({ added: true });
         expect(quotePay(w, productId, { employer: "Initech", payText: "$150,000 - $170,000 a year" })).toMatchObject({ action: "quote", amount: 120000 });
@@ -327,14 +327,46 @@ module t {
       });
 
       // spec/engine/applications.md, "Negated or reversed wording is inverted or asked, never answered as written"
-      it("answers eligibility about the brief's markets and asks about any other place", () => {
+      // spec/engine/setup.md, "An eligibility answer fills only a question about the market it was given for"
+      it("answers eligibility only from the answer for the country the question names and asks about any other place", () => {
         w.create({ brief: brief("berlin", ["Germany"]) });
-        expect(resolve(w, "berlin", "Are you legally authorized to work in Germany?", {})).toMatchObject({ action: "fill", value: "Yes" });
-        expect(resolve(w, "berlin", "Are you legally authorized to work in the United States?", {})).toMatchObject({ action: "ask" });
-        expect(resolve(w, productId, "Are you legally authorized to work in Germany?", {})).toMatchObject({ action: "ask" });
-        expect(resolve(w, "berlin", "Are you a US citizen?", {})).toMatchObject({ action: "ask" });
-        expect(resolve(w, "berlin", "Are you a citizen of Germany?", {})).toMatchObject({ action: "fill", value: "Yes" });
+        const germany = "Are you legally authorized to work in Germany?";
+        expect(resolve(w, "berlin", germany, {})).toMatchObject({ action: "ask" });
+        expect(resolve(w, "berlin", "Are you a citizen of Germany?", {})).toMatchObject({ action: "ask" });
+        expect(resolve(w, "berlin", "Are you legally authorized to work in the United States?", {})).toMatchObject({ action: "fill", value: "Yes" });
+        expect(resolve(w, "berlin", "Are you a US citizen?", {})).toMatchObject({ action: "fill", value: "Yes" });
+        expect(resolve(w, "berlin", "Are you legally authorized to work in this country?", {})).toMatchObject({ action: "ask" });
+        expect(resolve(w, productId, germany, {})).toMatchObject({ action: "ask" });
+        answer("authorized_us@germany", "yes", "berlin");
+        answer("us_citizen@germany", "no", "berlin");
+        expect(resolve(w, "berlin", germany, {})).toMatchObject({ action: "fill", value: "Yes" });
+        expect(resolve(w, "berlin", "Are you legally authorized to work in this country?", {})).toMatchObject({ action: "fill", value: "Yes" });
+        expect(resolve(w, "berlin", "Are you a citizen of Germany?", {})).toMatchObject({ action: "fill", value: "No" });
+        expect(resolve(w, "berlin", "Are you legally authorized to work in Germany or France?", {})).toMatchObject({ action: "ask" });
         expect(resolve(w, productId, "Are you a citizen of the United States?", {})).toMatchObject({ action: "fill", value: "Yes" });
+        expect(resolve(w, productId, germany, {})).toMatchObject({ action: "ask" });
+
+        w.create({ brief: brief("north", ["US", "Canada"]) });
+        expect(resolve(w, "north", "Are you legally authorized to work in Canada?", {})).toMatchObject({ action: "ask" });
+        expect(resolve(w, "north", "Are you a citizen of Canada?", {})).toMatchObject({ action: "ask" });
+        expect(resolve(w, "north", "Are you legally authorized to work in the United States?", {})).toMatchObject({ action: "fill", value: "Yes" });
+        expect(resolve(w, "north", "Are you legally authorized to work in this country?", {})).toMatchObject({ action: "ask" });
+        expect(() => run({ op: "profile", facts: { workAuthorized: false } })).not.toThrow();
+        expect(() => answersCommand(w, "north", { op: "profile", facts: { workAuthorized: true } })).toThrow(/several markets/u);
+        answer("authorized_us@canada", "no", "north");
+        expect(resolve(w, "north", "Are you legally authorized to work in Canada?", {})).toMatchObject({ action: "fill", value: "No" });
+        expect(resolve(w, "north", "Are you legally authorized to work in the United States?", {})).toMatchObject({ action: "fill", value: "No" });
+      });
+
+      // spec/engine/setup.md, "Eligibility and address questions follow the brief's markets and the owner's country"
+      it("takes a profile from another country on a US brief, answering the country before its region and postal code", () => {
+        const facts = { country: "Canada", state: "Ontario", city: "Toronto", postalCode: "M5V 2T6" };
+        expect(run({ op: "profile", facts })).toMatchObject({ profile: facts });
+        expect(setupCommand(w, productId, { op: "history", id: "home_state" })).toMatchObject([
+          { status: "answered", value: "CA" }, { status: "answered", value: "Ontario" }]);
+        run({ op: "profile", facts });
+        expect(setupCommand(w, productId, { op: "history", id: "home_state" })).toHaveLength(2);
+        expect(answerBook(w, productId).profile()).toMatchObject({ ...facts, eligibility: { "united states": { workAuthorized: true, citizen: true } } });
       });
 
       // spec/engine/applications.md, "An answer fills a field only from an exact match that its tier agrees on"

@@ -37,7 +37,7 @@ module impl {
   import { revenue } from "./gig-money.vibe";
   import { gigStore } from "./gig-store.vibe";
   import { machineState, openingStore } from "./opening-store.vibe";
-  import { setupCommand } from "./setup.vibe";
+  import { setupCommandWith } from "./setup.vibe";
   import { outreachTemplate } from "./strategy.vibe";
   import { targetStep } from "./targets.vibe";
   import { requireList } from "./unsubscribe.vibe";
@@ -166,7 +166,7 @@ module impl {
     for (const [index, item] of brand.attention.entries()) {
       add("brand-" + item.kind, "id" in item ? item.id : item.kind, locate("acquisition", "/attention/" + index, undefined, { op: "overview" }));
     }
-    const setup = setupCommand(w, productId, { op: "questions" });
+    const setup = setupCommandWith(w, productId, { op: "questions" });
     if ("groups" in setup && setupShown(setup.open,
       rows.some(row => row.state.stage === "NeedsAnswers") || found.length > 0 || brand.inUse || setup.answered > 0)) {
       add("setup-open", "setup", locate("setup", "/groups", undefined, { op: "questions" }), { gaps: setup.open });

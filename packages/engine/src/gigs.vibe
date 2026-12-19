@@ -15,6 +15,7 @@ module impl {
   import { decide, editListing, editService, importCatalog, listingKey, markReady, publish, requestChange } from "./listings.vibe";
   import { parseOp } from "./op-input.vibe";
   import { canonicalUrl } from "./opening-store.vibe";
+  import { setupGigs } from "./setup.vibe";
   import { amount, id, label, text } from "./records.vibe";
 
   const opt = S.optionalKey;
@@ -182,12 +183,13 @@ module impl {
   }
 
   // spec/engine/gigs.md, "Spending starts at zero and stays within the limits the owner set"
-  export function gigSettings(w: Workspace, productId: string, setup: SettingsSource = {}): Settings {
+  // spec/engine/setup.md, "A freelancer's marketplace profiles, rates and limits feed the gigs settings"
+  export function gigSettings(w: Workspace, productId: string, setup: SettingsSource = setupGigs(w, productId).settings): Settings {
     return gigStore(w, productId, setup).settings();
   }
 
   // spec/engine/gigs.md, "An import never overwrites edited copy or a live price, and every edit adds a version"
-  export function draftCatalog(w: Workspace, productId: string, names: readonly string[], setup: SettingsSource = {}) {
+  export function draftCatalog(w: Workspace, productId: string, names: readonly string[], setup: SettingsSource = setupGigs(w, productId).settings) {
     return transact(w, () => {
       const st = gigStore(w, productId, setup);
       st.product();
@@ -203,7 +205,8 @@ module impl {
     });
   }
 
-  export function gigs(w: Workspace, productId: string, value: unknown, setup: SettingsSource = {}) {
+  // spec/engine/setup.md, "A freelancer's marketplace profiles, rates and limits feed the gigs settings"
+  export function gigs(w: Workspace, productId: string, value: unknown, setup: SettingsSource = setupGigs(w, productId).settings) {
     const input = parseOp("gigs", command, value);
     const by: Actor = input.by ?? "agent";
     return transact(w, () => {

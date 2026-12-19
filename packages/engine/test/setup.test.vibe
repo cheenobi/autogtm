@@ -3,9 +3,11 @@ module t {
   import { expect, it, onTestFinished } from "vitest";
   import { applications } from "../src/applications.vibe";
   import { Workspace } from "../src/engine.vibe";
+  import { gigStore } from "../src/gig-store.vibe";
   import { gigs } from "../src/gigs.vibe";
   import { openingStore } from "../src/opening-store.vibe";
-  import { setupCommand, setupGigs, setupNeeds } from "../src/setup.vibe";
+  import { setupCommand } from "../src/setup-command.vibe";
+  import { setupGigs, setupNeeds } from "../src/setup.vibe";
 
   const product = "job-search";
   const brief = { id: product, motion: "job", name: "Pat Search", url: "https://pat.example/", description: "A job search.",
@@ -182,13 +184,26 @@ module t {
   });
 
   // spec/engine/setup.md, "Eligibility and address questions follow the brief's markets and the owner's country"
-  it("asks eligibility about the brief's markets and takes the address in the shape of the owner's country", () => {
+  // spec/engine/setup.md, "An eligibility answer fills only a question about the market it was given for"
+  it("asks eligibility once for each of the brief's markets, keeps each answer for its market, and takes the address in the shape of the owner's country", () => {
     const { w, run, item } = setup();
     w.create({ brief: { ...brief, id: "berlin", markets: ["Germany"] } });
-    expect(item("authorized_us", "berlin").title).toBe("Are you legally authorized to work in Germany?");
-    expect(item("sponsorship_now", "berlin").title).toBe("Do you need visa sponsorship to work in Germany now?");
-    expect(item("us_citizen", "berlin").title).toBe("Are you a citizen of Germany?");
-    expect(item("authorized_us").title).toBe("Are you legally authorized to work in the United States?");
+    w.create({ brief: { ...brief, id: "north", markets: ["USA", "Canada"] } });
+    run({ op: "answer", id: "us_citizen", value: "yes" });
+    expect(item("authorized_us")).toMatchObject({ title: "Are you legally authorized to work in the United States?", status: "answered", value: true });
+    expect(item("authorized_us@germany", "berlin")).toMatchObject({ title: "Are you legally authorized to work in Germany?", status: "open" });
+    expect(item("authorized_us@germany", "berlin")).not.toHaveProperty("value");
+    expect(item("sponsorship_now@germany", "berlin").title).toBe("Do you need visa sponsorship to work in Germany now?");
+    expect(item("sponsorship_future@germany", "berlin").title).toBe("Will you need visa sponsorship to work in Germany in the future?");
+    expect(item("us_citizen@germany", "berlin")).toMatchObject({ title: "Are you a citizen of Germany?", status: "open" });
+    expect(() => item("authorized_us", "berlin")).toThrow(/Missing question/u);
+    expect(item("authorized_us", "north")).toMatchObject({ status: "answered", value: true });
+    expect(item("authorized_us@canada", "north")).toMatchObject({ title: "Are you legally authorized to work in Canada?", status: "open" });
+    expect(item("us_citizen@canada", "north")).toMatchObject({ title: "Are you a citizen of Canada?", status: "open" });
+    expect(() => run({ op: "answer", id: "authorized_us@canada", value: "yes" })).toThrow(/no setup question named authorized_us@canada/u);
+    expect(run({ op: "answer", id: "us_citizen@canada", value: "yes" }, "north")).toMatchObject({
+      carried: ["authorized_us@canada", "sponsorship_now@canada", "sponsorship_future@canada"] });
+    expect(item("authorized_us@germany", "berlin").status).toBe("open");
     expect(() => run({ op: "answer", id: "home_state", value: "Bavaria" })).toThrow(/two letters/u);
     run({ op: "answer", id: "home_country", value: "Germany" }, "berlin");
     expect(item("home_state", "berlin")).toMatchObject({ title: "State, province or region", status: "open" });
@@ -238,16 +253,23 @@ module t {
     ask("spend_per_marketplace", "25");
     ask("upwork_fee", "12.5");
     ask("services", "Brand identity\nMotion graphics");
+    expect(gigStore(w, "studio").services.list().map(({ id, name, packages }) => ({ id, name, packages }))).toEqual([
+      { id: "brand-identity", name: "Brand identity", packages: {} }, { id: "motion-graphics", name: "Motion graphics", packages: {} }]);
     gigs(w, "studio", { op: "catalog", services: [{ id: "logo-design", category: "design", name: "Logo design",
       description: "A logo with its files.", tags: ["logo"], faqs: [], packages: {} }] });
+    ask("services", "Brand identity\nLogo design\nWeb design");
+    expect(gigStore(w, "studio").services.list().map(service => service.id)).toEqual(["brand-identity", "motion-graphics", "logo-design", "web-design"]);
+    const fromSetup = { thresholds: { general: 8500, design: 8500 }, monthlyLimitCents: 4000,
+      platformLimitsCents: { upwork: 2500, fiverr: 2500, contra: 2500 }, upworkFeeBps: 1250 };
     expect(setupGigs(w, "studio")).toEqual({
-      settings: { thresholds: { design: 8500 }, monthlyLimitCents: 4000, platformLimitsCents: { upwork: 2500, fiverr: 2500, contra: 2500 }, upworkFeeBps: 1250 },
-      profiles: { upwork: "https://www.upwork.com/freelancers/pat" }, services: ["Brand identity", "Motion graphics"],
+      settings: fromSetup, profiles: { upwork: "https://www.upwork.com/freelancers/pat" }, services: ["Brand identity", "Logo design", "Web design"],
     });
+    expect(gigs(w, "studio", { op: "status" })).toMatchObject({ settings: { ...fromSetup, connectCents: 15 } });
     expect(item("spend_monthly", "studio")).toMatchObject({ value: "40.00" });
     expect(item("spend_monthly", "studio")).not.toHaveProperty("fromRecords");
-    gigs(w, "studio", { op: "settings", monthlyLimitCents: 10000 });
+    gigs(w, "studio", { op: "settings", by: "owner", monthlyLimitCents: 10000 });
     expect(item("spend_monthly", "studio")).toMatchObject({ status: "answered", value: "100.00", fromRecords: true });
+    expect(gigs(w, "studio", { op: "status" })).toMatchObject({ settings: { ...fromSetup, monthlyLimitCents: 10000 } });
     expect(setupGigs(w, product)).toEqual({ settings: {}, profiles: {}, services: [] });
   });
   export const loaded = true;

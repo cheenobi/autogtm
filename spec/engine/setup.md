@@ -85,8 +85,10 @@ pure def lawASetupAnswerIsReadFirst(kept: bool): bool = heldFact(true, kept) == 
 
 ### Eligibility and address questions follow the brief's markets and the owner's country
 
-Work authorization, sponsorship and citizenship are asked about the brief's markets, the United States
-when they name none. The country is asked first: a two-letter state and a five-digit ZIP code are asked
+Work authorization, sponsorship and citizenship are asked once for each of the brief's markets, the
+United States when they name none, and each answer is kept for that market alone. The country is asked
+before the state and postal code, in setup and when facts arrive through the answers profile: a
+two-letter state and a five-digit ZIP code are asked
 only of someone in the United States, or with no country given while the markets are the United States;
 anyone else gives any region and postal code.
 
@@ -95,6 +97,30 @@ pure def usShaped(country: str, marketsUS: bool): bool = if (country == "") mark
 
 pure def lawAnotherCountryIsNeverUSShaped(country: str, marketsUS: bool): bool =
   (country != "" and country != "United States") implies not(usShaped(country, marketsUS))
+```
+
+### An eligibility answer fills only a question about the market it was given for
+
+A form question about work authorization, sponsorship or citizenship is about the one country it names.
+When it names none it is about the brief's only market, the United States when the brief names none; a
+question naming several countries, or naming none while the brief has several markets, is about no single
+market and is asked. A fact given through the answers profile without a market is kept for the brief's
+one market and refused when the brief has several. The market is the country's own name, so "US",
+"USA" and "United States" are one market.
+
+```quint
+pure def askedMarket(named: List[str], markets: List[str]): str =
+  if (named.length() == 1) named[0]
+  else if (named.length() > 1) ""
+  else if (markets.length() == 0) "united states"
+  else if (markets.length() == 1) markets[0]
+  else ""
+
+pure def lawANamedCountryIsAnsweredOnlyForItself(named: List[str], markets: List[str]): bool =
+  named.length() == 1 implies askedMarket(named, markets) == named[0]
+
+pure def lawNoSingleMarketIsAsked(named: List[str], markets: List[str]): bool =
+  (named.length() > 1 or (named.length() == 0 and markets.length() > 1)) implies askedMarket(named, markets) == ""
 ```
 
 ### A freelancer's marketplace profiles, rates and limits feed the gigs settings

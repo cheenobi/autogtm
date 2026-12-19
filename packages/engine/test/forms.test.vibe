@@ -50,6 +50,8 @@ module t {
       resume = join(dir, "Maya_Rivera_Resume.pdf");
       writeFileSync(resume, "%PDF-1.4 resume");
       w = new Workspace(join(dir, "simulation.sqlite"));
+      w.create({ brief: { id: productId, motion: "job", name: "Maya's search", url: "https://maya.example/", description: "A job search.",
+        audience: "Hiring teams", markets: ["US"], goals: ["Find a role"], channels: ["email"] } });
       answersCommand(w, productId, { op: "profile", facts: {
         firstName: "Maya", lastName: "Rivera", email: "maya@example.test", phone: "+1 714 555 0100", city: "Costa Mesa", state: "CA",
         country: "United States", linkedin: "https://www.linkedin.com/in/example", portfolio: "https://portfolio.example",

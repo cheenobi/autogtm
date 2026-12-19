@@ -1,7 +1,6 @@
 // spec/engine/setup.md, "Story: Answer each setup question once"
 import { Schema as S } from "effect";
-import { answerSaved, carried, feeAccepted, heldFact, questionStatus, usShaped } from "../gen/engine__setup.ts";
-import { setDailyLimit } from "./applications.vibe";
+import { answerSaved, askedMarket, carried, feeAccepted, heldFact, questionStatus, usShaped } from "../gen/engine__setup.ts";
 import type { Workspace } from "./engine.vibe";
 import { defaultSettings, gigStore, type Marketplace, type Settings } from "./gig-store.vibe";
 import { fingerprint, parse, requireThat } from "./ledger.vibe";
@@ -16,7 +15,7 @@ type Value = typeof S.Json.Type;
 export type Question = {
   id: string; side: Side; group: string; title: string; kind: Kind; why?: string; options?: readonly string[];
   host?: string; pattern?: RegExp; hint?: string; range?: readonly [number, number]; max?: number; fallback?: string | number;
-  channel?: string;
+  channel?: string; market?: string;
 };
 
 const yesNo = "yes_no" as const;
@@ -60,7 +59,7 @@ export const questions: readonly Question[] = [
   ...job("Work eligibility", [
     { id: "authorized_us", title: "Are you legally authorized to work in the United States?", kind: yesNo },
     { id: "sponsorship_now", title: "Do you need visa sponsorship to work in the US now?", kind: yesNo },
-    { id: "sponsorship_future", title: "Will you need visa sponsorship in the future?", kind: yesNo },
+    { id: "sponsorship_future", title: "Will you need visa sponsorship to work in the US in the future?", kind: yesNo },
     { id: "us_citizen", title: "Are you a US citizen?", kind: yesNo, why: "Yes also answers that you are authorized and need no sponsorship." },
     { id: "age_18", title: "Are you 18 or older?", kind: yesNo },
   ]),
@@ -132,7 +131,7 @@ export const questions: readonly Question[] = [
   ]),
   ...business("Marketplace profiles", marketplaces.map(place => ({
     id: place.id + "_profile", title: "Address of your " + place.channel + " profile", kind: "url" as const, host: place.host,
-    channel: place.channel, why: "Listings and proposals link to it.",
+    channel: place.channel, why: "Only your own page on " + place.host + " is accepted.",
   }))),
   ...business("Rates and limits", [
     { id: "rate_floor", title: "Lowest hourly rate for freelance work, in dollars", kind: "money", channel: "*",
@@ -167,6 +166,29 @@ export const questions: readonly Question[] = [
 ];
 
 const byId = new Map(questions.map(item => [item.id, item]));
+const eligible = new Set(["authorized_us", "sponsorship_now", "sponsorship_future", "us_citizen"]);
+const usMarket = "united states";
+const marketAliases: Readonly<Record<string, string>> = {
+  "united states of america": usMarket, usa: usMarket, "u s a": usMarket, "u s": usMarket, us: usMarket, america: usMarket,
+  uk: "united kingdom", "u k": "united kingdom", britain: "united kingdom", "great britain": "united kingdom", england: "united kingdom",
+  canadian: "canada", eu: "european union", europe: "european union",
+};
+
+// spec/engine/setup.md, "An eligibility answer fills only a question about the market it was given for"
+export const marketKey = (name: string) => {
+  const plain = name.normalize("NFKC").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").replace(/\s+/gu, " ").trim();
+  return marketAliases[plain] ?? plain;
+};
+const instanceId = (base: string, market: string) => market === usMarket ? base : base + "@" + market.replaceAll(" ", "-");
+
+function itemOf(questionId: string): Question | undefined {
+  const [base = "", slug, extra] = questionId.split("@");
+  const item = byId.get(base);
+  if (!item || extra !== undefined) return undefined;
+  if (slug === undefined) return item;
+  const market = slug.replaceAll("-", " ");
+  return eligible.has(base) && market && market === marketKey(market) && market !== usMarket ? { ...item, id: questionId, market } : undefined;
+}
 const shared: Readonly<Record<string, readonly string[]>> = {
   portfolio: ["business_website", "resources"], business_website: ["portfolio", "resources"], linkedin: ["resources"],
 };
@@ -175,6 +197,8 @@ const personal = (item: Question) => item.side === "job" && item.id !== "per_day
 
 const opt = S.optionalKey;
 const flag = S.Boolean;
+const eligibility = S.Struct({ workAuthorized: opt(flag), needsSponsorship: opt(flag), citizen: opt(flag) });
+type Eligibility = typeof eligibility.Type;
 export const ownerProfile = S.Struct({
   firstName: opt(label), lastName: opt(label), legalName: opt(label), preferredName: opt(label),
   email: opt(label), phone: opt(label), city: opt(label), state: opt(label), country: opt(label), postalCode: opt(label),
@@ -185,7 +209,7 @@ export const ownerProfile = S.Struct({
   resume: opt(label), resumes: opt(S.Record(label, label)), coverLetter: opt(text),
   searchProfiles: opt(S.Record(label, S.Struct({ family: opt(label), region: opt(label) }))),
   payFloors: opt(S.Struct({ hour: opt(amount), year: opt(amount) })), payStrategy: opt(S.Literals(["lowest", "middle", "highest"])),
-  agreements: opt(S.Record(label, amount)),
+  agreements: opt(S.Record(label, amount)), eligibility: opt(S.Record(label, eligibility)),
 });
 export type OwnerProfile = typeof ownerProfile.Type;
 type Fact = keyof OwnerProfile;
@@ -193,14 +217,14 @@ const isFact = (key: string): key is Fact => key in ownerProfile.fields;
 
 const plainFacts: readonly (readonly [string, Fact])[] = [
   ["legal_first", "firstName"], ["last_name", "lastName"], ["preferred_first", "preferredName"], ["app_email", "email"], ["phone", "phone"],
-  ["home_city", "city"], ["home_state", "state"], ["home_country", "country"], ["home_zip", "postalCode"], ["linkedin", "linkedin"],
-  ["portfolio", "portfolio"], ["current_employer", "currentCompany"], ["authorized_us", "workAuthorized"], ["age_18", "over18"],
+  ["home_country", "country"], ["home_city", "city"], ["home_state", "state"], ["home_zip", "postalCode"], ["linkedin", "linkedin"],
+  ["portfolio", "portfolio"], ["current_employer", "currentCompany"], ["age_18", "over18"],
   ["relocation", "willingToRelocate"], ["texts_ok", "smsConsent"], ["auto_agree", "autoAgree"], ["cover_letter", "coverLetter"],
   ["avoid_employers", "avoidEmployers"],
 ];
 const factOf = new Map<string, readonly Fact[]>([
   ...plainFacts.map(([question, fact]) => [question, [fact]] as const),
-  ["pay_strategy", ["payStrategy"]], ["eeo", ["eeoDecline"]], ["us_citizen", ["usCitizen", "citizen"]],
+  ["pay_strategy", ["payStrategy"]], ["eeo", ["eeoDecline"]], ["authorized_us", ["workAuthorized"]], ["us_citizen", ["usCitizen", "citizen"]],
   ["sponsorship_now", ["needsSponsorship"]], ["sponsorship_future", ["needsSponsorship"]], ["floor_hourly", ["payFloors"]], ["floor_yearly", ["payFloors"]],
 ]);
 
@@ -222,18 +246,17 @@ export function marketsOf(w: Workspace, productId: string): readonly string[] {
   return w.store.collection("workspace", "product", product).find(productId)?.brief.markets ?? [];
 }
 
-const marketsUS = (markets: readonly string[]) => markets.length === 0 || markets.some(market => unitedStates.test(market.trim()));
 
 // spec/engine/setup.md, "A new owner starts from nothing of anyone else's"
 function store(w: Workspace, productId: string) {
-  const brief = w.store.collection("workspace", "product", product).find(productId)?.brief;
-  const motion = brief?.motion ?? "product";
+  const brief = w.tables(productId).products.get(productId).brief;
+  const motion = brief.motion;
   const person = w.store.collection("workspace", "setup", entry);
   const own = w.store.collection(productId, "setup", entry);
   const kept = w.store.collection(productId, "answer-profile", ownerProfile);
   const collectionOf = (item: Question) => personal(item) ? person : own;
   const find = (questionId: string): Entry | undefined => {
-    const item = byId.get(questionId);
+    const item = itemOf(questionId);
     if (!item) return undefined;
     return collectionOf(item).find(item.id) ?? (personal(item) ? own.find(item.id) : undefined);
   };
@@ -241,15 +264,25 @@ function store(w: Workspace, productId: string) {
     const current = find(questionId);
     return current?.status === "answered" ? current.value : undefined;
   };
-  const markets = brief?.markets ?? [];
+  const markets = brief.markets;
+  // spec/engine/setup.md, "Eligibility and address questions follow the brief's markets and the owner's country"
+  const named = new Map(markets.map(market => [marketKey(market), market.trim()] as const));
+  named.set(usMarket, "the United States");
+  const marketKeys = markets.length ? [...new Set(markets.map(marketKey))] : [usMarket];
   const homeCountry = given("home_country");
   const chosen = given("channels");
   const picked = Array.isArray(chosen) ? chosen : [];
   return {
-    find, given, markets, kept: (): OwnerProfile => kept.find("profile") ?? {},
+    find, given, markets, marketKeys, kept: (): OwnerProfile => kept.find("profile") ?? {},
+    place: (market: string) => named.get(market) ?? market,
+    items: (): Question[] => questions.flatMap(item => eligible.has(item.id) ? marketKeys.map(market => itemOf(instanceId(item.id, market)) ?? item) : [item]),
+    item: (questionId: string) => {
+      const item = itemOf(questionId);
+      return item && (!item.market || marketKeys.includes(item.market)) ? item : undefined;
+    },
     keep: (value: OwnerProfile, at: number) => kept.put("profile", value, at, "owner profile updated"),
     put: (item: Question, value: Entry, at: number, why: string) => collectionOf(item).put(item.id, value, at, why),
-    us: usShaped(typeof homeCountry === "string" ? homeCountry : "", marketsUS(markets)),
+    us: usShaped(typeof homeCountry === "string" ? homeCountry : "", marketKeys.includes(usMarket)),
     needed: (item: Question) => {
       if (item.side === "job") return motion === "job";
       if (motion === "job") return false;
@@ -262,15 +295,15 @@ type Saved = ReturnType<typeof store>;
 
 // spec/engine/setup.md, "Eligibility and address questions follow the brief's markets and the owner's country"
 function shownTitle(saved: Saved, item: Question) {
-  const markets = saved.markets.filter(market => !unitedStates.test(market.trim()));
-  const place = marketsUS(saved.markets) ? undefined : markets.join(" or ");
   if (item.id === "home_state" && !saved.us) return "State, province or region";
   if (item.id === "home_zip" && !saved.us) return "Postal code";
-  if (!place) return item.title;
-  if (item.id === "authorized_us") return "Are you legally authorized to work in " + place + "?";
-  if (item.id === "sponsorship_now") return "Do you need visa sponsorship to work in " + place + " now?";
-  if (item.id === "us_citizen") return "Are you a citizen of " + place + "?";
-  return item.title;
+  if (!item.market) return item.title;
+  const place = saved.place(item.market);
+  const base = item.id.split("@")[0];
+  if (base === "authorized_us") return "Are you legally authorized to work in " + place + "?";
+  if (base === "sponsorship_now") return "Do you need visa sponsorship to work in " + place + " now?";
+  if (base === "sponsorship_future") return "Will you need visa sponsorship to work in " + place + " in the future?";
+  return "Are you a citizen of " + place + "?";
 }
 
 const months = S.decodeUnknownOption(S.Struct({ start: S.String, end: S.String }));
@@ -373,13 +406,14 @@ function record(prior: Entry | undefined, next: typeof version.Type): Entry {
 
 // spec/engine/setup.md, "A shared answer fills the other side only where it is unanswered"
 function carry(saved: Saved, source: string, value: Value, at: number) {
+  const [base = "", market] = source.split("@");
   const fills: [string, Value][] = [
     ...(shared[source] ?? []).map(target => [target, value] as [string, Value]),
-    ...(source === "us_citizen" && value === true ? Object.entries(citizen) : []),
+    ...(base === "us_citizen" && value === true ? Object.entries(citizen).map(([target, said]) => [market ? target + "@" + market : target, said] as [string, Value]) : []),
   ];
   const done: string[] = [];
   for (const [target, given] of fills) {
-    const item = byId.get(target);
+    const item = itemOf(target);
     if (!item) continue;
     const prior = saved.find(target);
     const answered = prior?.status === "answered";
@@ -399,6 +433,19 @@ function carry(saved: Saved, source: string, value: Value, at: number) {
   return done;
 }
 
+const eligibilityFacts: readonly Fact[] = ["workAuthorized", "needsSponsorship", "usCitizen", "citizen"];
+
+// spec/engine/setup.md, "An eligibility answer fills only a question about the market it was given for"
+function eligibilityFrom(given: (questionId: string) => Value | undefined, market: string): Eligibility {
+  const at = (base: string) => given(instanceId(base, market));
+  const authorized = at("authorized_us"), isCitizen = at("us_citizen"), now = at("sponsorship_now"), later = at("sponsorship_future");
+  const sponsorship = now === true || later === true ? true : now === false && later === false ? false : undefined;
+  return {
+    ...(typeof authorized === "boolean" ? { workAuthorized: authorized } : {}), ...(typeof isCitizen === "boolean" ? { citizen: isCitizen } : {}),
+    ...(sponsorship !== undefined ? { needsSponsorship: sponsorship } : {}),
+  };
+}
+
 function factsFrom(saved: Saved, given: (questionId: string) => Value | undefined): Partial<Record<Fact, unknown>> {
   const out: Partial<Record<Fact, unknown>> = {};
   for (const [question, fact] of plainFacts) if (given(question) !== undefined) out[fact] = given(question);
@@ -406,28 +453,38 @@ function factsFrom(saved: Saved, given: (questionId: string) => Value | undefine
   if (typeof strategy === "string") out.payStrategy = Object.entries(strategies).find(([shown]) => shown === strategy)?.[1];
   const eeo = given("eeo");
   if (typeof eeo === "string") out.eeoDecline = eeo === declineAll;
-  const isCitizen = given("us_citizen");
-  if (typeof isCitizen === "boolean") {
-    out.citizen = isCitizen;
-    if (marketsUS(saved.markets)) out.usCitizen = isCitizen;
-  }
-  const now = given("sponsorship_now"), later = given("sponsorship_future");
-  if (now === true || later === true) out.needsSponsorship = true;
-  else if (now === false && later === false) out.needsSponsorship = false;
   const hour = cents(given("floor_hourly")), year = cents(given("floor_yearly"));
   if (hour !== undefined || year !== undefined) {
     out.payFloors = { ...(hour !== undefined ? { hour: Math.ceil(hour / 100) } : {}), ...(year !== undefined ? { year: Math.ceil(year / 100) } : {}) };
   }
+  const markets = [...new Set([usMarket, ...saved.marketKeys])].map(market => [market, eligibilityFrom(given, market)] as const);
+  const held = markets.filter(([, facts]) => Object.keys(facts).length);
+  if (held.length) out.eligibility = Object.fromEntries(held);
   return out;
 }
 
 // spec/engine/setup.md, "A setup answer is the one record the agents read"
+// spec/engine/setup.md, "An eligibility answer fills only a question about the market it was given for"
 export function ownerFacts(w: Workspace, productId: string): OwnerProfile {
   const saved = store(w, productId);
   const kept: Partial<Record<Fact, unknown>> = saved.kept();
   const derived = factsFrom(saved, saved.given);
   if (derived.payFloors && kept.payFloors) derived.payFloors = { ...kept.payFloors, ...derived.payFloors };
-  const keys = new Set([...Object.keys(kept), ...Object.keys(derived)].filter(isFact));
+  const before = saved.kept();
+  const legacy: Eligibility = {
+    ...(before.workAuthorized !== undefined ? { workAuthorized: before.workAuthorized } : {}),
+    ...(before.needsSponsorship !== undefined ? { needsSponsorship: before.needsSponsorship } : {}),
+    ...((before.usCitizen ?? before.citizen) !== undefined ? { citizen: before.usCitizen ?? before.citizen } : {}),
+  };
+  const answered = parse(S.Record(label, eligibility), derived.eligibility ?? {});
+  const fields = ["workAuthorized", "needsSponsorship", "citizen"] as const;
+  const us = Object.fromEntries(fields.flatMap(field => {
+    const held = heldFact(answered[usMarket]?.[field] !== undefined, legacy[field] !== undefined);
+    return held === "setup" ? [[field, answered[usMarket]?.[field]]] : held === "kept" ? [[field, legacy[field]]] : [];
+  }));
+  const markets = { ...answered, ...(Object.keys(us).length ? { [usMarket]: us } : {}) };
+  if (Object.keys(markets).length) derived.eligibility = markets;
+  const keys = new Set([...Object.keys(kept), ...Object.keys(derived)].filter(isFact).filter(key => !eligibilityFacts.includes(key)));
   const merged = [...keys].flatMap(key => {
     const held = heldFact(derived[key] !== undefined, kept[key] !== undefined);
     return held === "setup" ? [[key, derived[key]]] : held === "kept" ? [[key, kept[key]]] : [];
@@ -435,6 +492,8 @@ export function ownerFacts(w: Workspace, productId: string): OwnerProfile {
   return parse(ownerProfile, Object.fromEntries(merged));
 }
 
+// spec/engine/setup.md, "Eligibility and address questions follow the brief's markets and the owner's country"
+// spec/engine/setup.md, "An eligibility answer fills only a question about the market it was given for"
 function factsAsAnswers(saved: Saved, facts: OwnerProfile): [string, Value][] {
   const out: [string, Value][] = [];
   for (const [question, fact] of plainFacts) {
@@ -444,10 +503,23 @@ function factsAsAnswers(saved: Saved, facts: OwnerProfile): [string, Value][] {
   }
   if (facts.payStrategy) out.push(["pay_strategy", Object.entries(strategies).find(([, way]) => way === facts.payStrategy)?.[0] ?? null]);
   if (facts.eeoDecline !== undefined) out.push(["eeo", facts.eeoDecline ? declineAll : "I will answer each one myself"]);
-  const isCitizen = marketsUS(saved.markets) ? facts.usCitizen ?? facts.citizen : facts.citizen;
-  if (isCitizen !== undefined) out.push(["us_citizen", isCitizen]);
-  if (facts.needsSponsorship === true) out.push(["sponsorship_future", true]);
-  if (facts.needsSponsorship === false) out.push(["sponsorship_now", false], ["sponsorship_future", false]);
+  const about = (market: string, given: Eligibility) => {
+    if (given.citizen !== undefined) out.push([instanceId("us_citizen", market), given.citizen]);
+    if (given.workAuthorized !== undefined) out.push([instanceId("authorized_us", market), given.workAuthorized]);
+    if (given.needsSponsorship === true) out.push([instanceId("sponsorship_future", market), true]);
+    if (given.needsSponsorship === false) out.push([instanceId("sponsorship_now", market), false], [instanceId("sponsorship_future", market), false]);
+  };
+  if (facts.usCitizen !== undefined) about(usMarket, { citizen: facts.usCitizen });
+  const { workAuthorized, needsSponsorship, citizen: isCitizen } = facts;
+  if (workAuthorized !== undefined || needsSponsorship !== undefined || isCitizen !== undefined) {
+    const market = askedMarket([], [...saved.marketKeys]);
+    requireThat(market, "This brief names several markets: answer work authorization, sponsorship and citizenship in setup for each one");
+    about(market, {
+      ...(workAuthorized !== undefined ? { workAuthorized } : {}), ...(needsSponsorship !== undefined ? { needsSponsorship } : {}),
+      ...(isCitizen !== undefined && !(market === usMarket && facts.usCitizen !== undefined) ? { citizen: isCitizen } : {}),
+    });
+  }
+  for (const [market, given] of Object.entries(facts.eligibility ?? {})) about(marketKey(market), given);
   if (facts.payFloors?.hour !== undefined) out.push(["floor_hourly", facts.payFloors.hour]);
   if (facts.payFloors?.year !== undefined) out.push(["floor_yearly", facts.payFloors.year]);
   return out;
@@ -457,8 +529,14 @@ function factsAsAnswers(saved: Saved, facts: OwnerProfile): [string, Value][] {
 export function recordFacts(w: Workspace, productId: string, facts: OwnerProfile) {
   const given = parse(ownerProfile, facts);
   return ownerWrite(w, () => {
-    for (const [questionId, value] of factsAsAnswers(store(w, productId), given)) answer(w, productId, questionId, value);
-    const mapped = new Set<string>([...factOf.values()].flat());
+    for (const [questionId, value] of factsAsAnswers(store(w, productId), given)) {
+      const saved = store(w, productId);
+      const item = saved.item(questionId);
+      const checked = item ? checkAnswer(item, value, saved.us) : undefined;
+      const same = !!checked && "value" in checked && fingerprint(saved.given(questionId) ?? null) === fingerprint(checked.value);
+      if (!same) answer(w, productId, questionId, value);
+    }
+    const mapped = new Set<string>([...[...factOf.values()].flat(), "eligibility"]);
     const rest = Object.fromEntries(Object.entries(given).filter(([key]) => !mapped.has(key)));
     const saved = store(w, productId);
     if (Object.keys(rest).length) saved.keep(parse(ownerProfile, { ...saved.kept(), ...rest }), w.now());
@@ -518,11 +596,13 @@ function view(w: Workspace, productId: string, saved: Saved, item: Question) {
     ...(current ? { at: current.at } : {}) };
 }
 
-function answer(w: Workspace, productId: string, questionId: string, value: Value) {
-  const item = byId.get(questionId);
+export type AfterAnswer = (questionId: string, value: Value, at: number) => void;
+
+function answer(w: Workspace, productId: string, questionId: string, value: Value, after?: AfterAnswer) {
+  const saved = store(w, productId);
+  const item = saved.item(questionId);
   requireThat(item, "There is no setup question named " + questionId);
   const owner = byOwner(w);
-  const saved = store(w, productId);
   const cleared = empty(value);
   const checked = cleared ? { value } : checkAnswer(item, value, saved.us);
   const kept = "value" in checked ? checked.value : null;
@@ -535,18 +615,17 @@ function answer(w: Workspace, productId: string, questionId: string, value: Valu
     const prior = saved.find(item.id);
     const next = cleared ? { status: "skipped" as const, at } : { status: "answered" as const, value: kept, at };
     saved.put(item, record(prior, next), at, cleared ? "setup answer cleared" : "setup answer saved");
-    // spec/engine/applications.md, "No more sends count toward a day than its limit, and the count starts again at midnight"
-    if (item.id === "per_day" && !cleared && Number(kept) !== openingStore(w.store, productId).switches().dailyLimit) setDailyLimit(w, productId, Number(kept), at);
+    if (!cleared) after?.(item.id, kept, at);
     const filled = cleared ? [] : carry(saved, item.id, kept, at);
     return { ...view(w, productId, store(w, productId), item), carried: filled };
   });
 }
 
 function skip(w: Workspace, productId: string, questionId: string) {
-  const item = byId.get(questionId);
+  const saved = store(w, productId);
+  const item = saved.item(questionId);
   requireThat(item, "There is no setup question named " + questionId);
   requireThat(byOwner(w), "Only the workspace operator skips setup questions");
-  const saved = store(w, productId);
   return ownerWrite(w, () => {
     const prior = saved.find(item.id);
     requireThat(prior?.status !== "answered", "That question has an answer, so it is not skipped. To clear it, save an empty answer");
@@ -562,7 +641,7 @@ function finishAll(w: Workspace, productId: string) {
   return ownerWrite(w, () => {
     const at = w.now();
     const finished = w.store.collection(productId, "setup-finish", S.Struct({ at: amount }));
-    const rest = questions.filter(item => !saved.find(item.id) && (!personal(item) || saved.needed(item)));
+    const rest = saved.items().filter(item => !saved.find(item.id) && (!personal(item) || saved.needed(item)));
     for (const item of rest) saved.put(item, record(undefined, { status: "skipped", at, via: "finished" }), at, "setup finished");
     const done = finished.find("finished") ?? finished.put("finished", { at }, at, "setup finished");
     return { finishedAt: done.at, skipped: rest.map(item => item.id) };
@@ -571,7 +650,7 @@ function finishAll(w: Workspace, productId: string) {
 
 function listing(w: Workspace, productId: string) {
   const saved = store(w, productId);
-  const items = questions.map(item => view(w, productId, saved, item));
+  const items = saved.items().map(item => view(w, productId, saved, item));
   const groups = [...new Set(questions.map(item => item.side + ":" + item.group))].map(key => {
     const [side, group] = key.split(":");
     return { side, group, items: items.filter(item => item.side === side && item.group === group) };
@@ -585,7 +664,7 @@ function listing(w: Workspace, productId: string) {
 
 function history(w: Workspace, productId: string, questionId?: string) {
   const saved = store(w, productId);
-  return questions.filter(item => !questionId || item.id === questionId).flatMap(item => {
+  return saved.items().filter(item => !questionId || item.id === questionId).flatMap(item => {
     const current = saved.find(item.id);
     if (!current) return [];
     const { history: past, ...latest } = current;
@@ -626,17 +705,17 @@ export function setupGigs(w: Workspace, productId: string): {
 
 export function setupNeeds(w: Workspace, productId: string) {
   const saved = store(w, productId);
-  const items = questions.map(item => view(w, productId, saved, item)).filter(item => item.status === "open")
+  const items = saved.items().map(item => view(w, productId, saved, item)).filter(item => item.status === "open")
     .map(({ id, side, group, title, kind, why, options, host }) => ({ id, side, group, title, kind,
       ...(why ? { why } : {}), ...(options ? { options } : {}), ...(host ? { host } : {}) }));
   return { open: items.length, items };
 }
 
-export function setupCommand(w: Workspace, productId: string, value: unknown) {
+export function setupCommandWith(w: Workspace, productId: string, value: unknown, after?: AfterAnswer) {
   const input = parseOp("setup", command, value);
   switch (input.op) {
     case "questions": return listing(w, productId);
-    case "answer": return answer(w, productId, input.id, input.value);
+    case "answer": return answer(w, productId, input.id, input.value, after);
     case "skip": return skip(w, productId, input.id);
     case "finish": return finishAll(w, productId);
     case "history": return history(w, productId, input.id);

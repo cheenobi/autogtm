@@ -13,7 +13,8 @@ module impl {
   import { canonicalUrl, employerKey, openingStore } from "./opening-store.vibe";
   import { looksPrivate } from "./privacy.vibe";
   import { amount, id, label, text } from "./records.vibe";
-  import { marketsOf, ownerFacts, ownerProfile, recordFacts, setupAnswer, type OwnerProfile } from "./setup.vibe";
+  import { askedMarket } from "../gen/engine__setup.ts";
+  import { marketKey, marketsOf, ownerFacts, ownerProfile, recordFacts, setupAnswer, type OwnerProfile } from "./setup.vibe";
 
   const opt = S.optionalKey;
   const flag = S.Boolean;
@@ -179,7 +180,26 @@ module impl {
   const yesNo = (value: string) => YES.has(norm(value)) ? true : NO.has(norm(value)) ? false : undefined;
   const said = (value: boolean | undefined) => value === undefined ? undefined : value ? "Yes" : "No";
 
-  function fact(name: string, profile: OwnerProfile, ctx: AnswerContext): string | undefined {
+  const eligibilityOf: Readonly<Record<string, "workAuthorized" | "needsSponsorship" | "citizen">> = {
+    workAuthorized: "workAuthorized", needsSponsorship: "needsSponsorship", usCitizen: "citizen", citizen: "citizen",
+  };
+
+  // spec/engine/setup.md, "An eligibility answer fills only a question about the market it was given for"
+  function marketAsked(question: string, ctx: AnswerContext) {
+    const markets = [...new Set((ctx.markets ?? []).map(marketKey))];
+    const plain = norm(question).replace(EMPLOYER_SAYS, " ");
+    const listed = (ctx.markets ?? []).map(norm).filter(Boolean).filter(market => new RegExp("\\b" + market + "\\b", "u").test(plain));
+    const named = [...new Set([...[...plain.matchAll(PLACES)].map(([found]) => found.trim()), ...listed].map(marketKey))];
+    return askedMarket(named, markets);
+  }
+
+  function fact(name: string, profile: OwnerProfile, ctx: AnswerContext, question = ""): string | undefined {
+    const field = eligibilityOf[name];
+    if (field) {
+      const market = marketAsked(question, ctx);
+      if (!market || (name === "usCitizen" && market !== marketKey("United States"))) return undefined;
+      return said(profile.eligibility?.[market]?.[field]);
+    }
     if (name === "workedHere") {
       if (!profile.pastEmployers || !ctx.employer) return undefined;
       const here = employerKey(ctx.employer);
@@ -193,27 +213,20 @@ module impl {
     "background_check", "non_compete", "contract_ok"]);
   const NEGATION = /\b(not|unable|cannot|can t|won t|don t|doesn t|isn t|aren t|never|neither|nor|no longer|unwilling|ineligible|unauthori[sz]ed|without)\b/gu;
   const EMPLOYER_SAYS = /\b(we|company|employer|we are|we re) (are )?(not|unable to|cannot|can t|do not|does not|will not|won t|don t) (be able to |currently )?(offer|provide|sponsor|support)\w*[^.?]*/gu;
-  const PLACES = /\b(united states( of america)?|u s a|usa|u s|(?<=\b(?:in|the|of) )us|us(?= (?:citizen|person|resident))|america|canada|canadian|uk|united kingdom|britain|england|germany|france|india|australia|mexico|ireland|netherlands|spain|brazil|singapore|japan|eu|european union|europe|philippines|poland|israel)\b/gu;
-  const US_PLACES = /^(united states( of america)?|u s a|usa|u s|us|america)$/u;
+  const PLACES = new RegExp("\\b(united states( of america)?|u s a|usa|u s|(?<=\\b(?:in|the|of) )us|us(?= (?:citizen|person|resident))|america|canada|canadian|" +
+    "uk|united kingdom|great britain|britain|england|scotland|wales|germany|france|india|australia|new zealand|mexico|ireland|netherlands|spain|" +
+    "portugal|italy|switzerland|austria|belgium|denmark|sweden|norway|finland|czech republic|romania|ukraine|turkey|brazil|argentina|chile|" +
+    "colombia|singapore|japan|china|hong kong|taiwan|south korea|korea|vietnam|indonesia|malaysia|thailand|philippines|pakistan|egypt|" +
+    "nigeria|kenya|south africa|united arab emirates|uae|eu|european union|europe|poland|israel)\\b", "gu");
   const OPEN_ENDED = /\b(why|explain|describe|elaborate|what type|what kind|specify|tell us)\b|^(which|what|list|how)\b/u;
   const OTHER_PEOPLE = /\b(relatives?|family|friends?|spouse|partner|anyone|someone|related to|household)\b/u;
 
   // spec/engine/applications.md, "Negated or reversed wording is inverted or asked, never answered as written"
-  function abroad(plain: string, markets: readonly string[]): boolean {
-    const home = markets.map(norm);
-    const usHome = home.length === 0 || home.some(market => US_PLACES.test(market));
-    return [...plain.matchAll(PLACES)].some(([found]) => {
-      const place = found.trim();
-      return US_PLACES.test(place) ? !usHome : !home.some(market => market === place || market.split(" ").includes(place));
-    });
-  }
-
-  export function wording(topic: string, question: string, employer?: string, markets: readonly string[] = []): { recognized: boolean; negated: boolean } {
+  export function wording(topic: string, question: string, employer?: string): { recognized: boolean; negated: boolean } {
     const plain = norm(question).replace(EMPLOYER_SAYS, " ");
     const stripped = topic === "sponsorship" ? plain : plain.replace(/\bwithout (\w+ ){0,3}?sponsor\w*/gu, " ");
     const negations = stripped.match(NEGATION)?.length ?? 0;
     let recognized = negations <= 1 && !OPEN_ENDED.test(plain);
-    if (["work_auth", "sponsorship", "us_citizen", "citizen"].includes(topic) && abroad(plain, markets)) recognized = false;
     if (topic === "age_18" && /\b(months?|weeks?|days?|experience)\b/u.test(plain)) recognized = false;
     if (topic === "relocation") {
       const core = plain.replace(/\bif (it is |it s )?(needed|necessary|required|applicable)\b/gu, " ").replace(/\s+/gu, " ").trim();
@@ -239,12 +252,12 @@ module impl {
     if (!n) return { action: "ask", matchBps: 0, reason: "empty question" };
     const found = book.answers.filter(row => applies(row, ctx)).map(row => ({ row, bps: matchBps(n, row) })).filter(c => c.bps > 0);
     const valueOf = (row: AnswerRecord, bps: number): { value?: string; why?: string } => {
-      const raw = row.answer.startsWith("@") && row.key ? fact(row.answer.slice(1), book.profile, ctx) : row.answer;
+      const raw = row.answer.startsWith("@") && row.key ? fact(row.answer.slice(1), book.profile, ctx, question) : row.answer;
       if (raw === undefined) return { why: "the owner's records do not hold " + row.answer.slice(1) };
       const topic = topicOf(row);
       const plain = yesNo(raw);
       if (!topic || plain === undefined || (bps === 10000 && !row.key)) return { value: raw };
-      const { recognized, negated } = wording(topic, question, ctx.employer, ctx.markets);
+      const { recognized, negated } = wording(topic, question, ctx.employer);
       const worded = wordedAnswer(recognized, negated, plain);
       return worded === "ask" ? { why: "the wording is not one the records answer" } : { value: worded === "yes" ? "Yes" : "No" };
     };
@@ -454,7 +467,7 @@ module impl {
   const EEO = /\b(gender|sex|race|racial|ethnicity|ethnic|hispanic|latino|latinx|veteran|disability|disabled|sexual orientation|transgender)\b/u;
   const OTHER_PARTY = /\b(emergency|reference|referr\w*|referee|recruiter|manager|supervisor|spouse|parent|guardian)\b/u;
 
-  type Contact = Exclude<keyof OwnerProfile, "pastEmployers" | "resumes" | "payFloors" | "agreements" | "workAuthorized" | "needsSponsorship" | "usCitizen" | "over18" | "willingToRelocate" | "smsConsent" | "payStrategy" | "coverLetter" | "resume" | "citizen" | "autoAgree" | "eeoDecline" | "avoidEmployers" | "searchProfiles"> | "fullName" | "location";
+  type Contact = Exclude<keyof OwnerProfile, "pastEmployers" | "resumes" | "payFloors" | "agreements" | "workAuthorized" | "needsSponsorship" | "usCitizen" | "over18" | "willingToRelocate" | "smsConsent" | "payStrategy" | "coverLetter" | "resume" | "citizen" | "autoAgree" | "eeoDecline" | "avoidEmployers" | "searchProfiles" | "eligibility"> | "fullName" | "location";
 
   function contactFact(n: string): Contact | undefined {
     if (OTHER_PARTY.test(n)) return undefined;

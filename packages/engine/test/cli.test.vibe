@@ -69,14 +69,14 @@ module t {
     expect(await refused("apply")).toBe("Name the product first: pnpm gtm apply PRODUCT [JSON | @file | -]");
     expect(await refused("setup", "{\"op\":\"questions\"}")).toBe("Name the product first: pnpm gtm setup PRODUCT [JSON | @file | -]");
     expect(await refused("setup", "sample-search")).toBe("Name an op for setup: questions, answer, skip, finish and history");
-    expect(await refused("apply", "sample-search", "{\"op\":\"bogus\"}")).toMatch(/^apply has no op "bogus"\. Use one of: add, switch, .*settle, requeue, finish, answered, confirm, mail and status$/u);
+    expect(await refused("apply", "sample-search", "{\"op\":\"bogus\"}")).toMatch(/^apply has no op "bogus"\. Use one of: add, switch, .*settle, requeue, finish, answered, reopen, prefill, confirm, mail and status$/u);
     const add = { op: "add", id: "acme-writer", kind: "job", url: "https://boards.example/acme/1", employer: "Acme", role: "Technical Writer", source: "greenhouse" };
     const missing = await refused("apply", "sample-search", JSON.stringify(add));
     expect(missing).toMatch(/^apply add needs titleBps, descriptionBps and resumeBps\. Its fields are id, kind, url, /u);
     expect(missing).not.toContain("takes no");
     expect(await refused("apply", "sample-search", "{\"op\":\"export\",\"out\":\"tracker.csv\"}")).toBe("apply export takes no out. It takes no other field.");
     expect(await refused("apply", "sample-search", JSON.stringify({ op: "settle", id: "x", went: "yes" }))).toMatch(/^apply settle: the went field is wrong\./u);
-    expect(await refused("gigs", "sample-search", "{\"op\":\"add\",\"text\":\"x\",\"extra\":true}")).toMatch(/^gigs add takes no extra\. Its fields are url, text, /u);
+    expect(await refused("gigs", "sample-search", "{\"op\":\"add\",\"text\":\"x\",\"extra\":true}")).toMatch(/^gigs add takes no extra\. Its fields are by, url, text, /u);
     await gtm("apply", "sample-search", JSON.stringify({ op: "report", employer: "Globex", role: "Support Engineer", url: "https://globex.example/1" }));
     const { openings } = S.decodeUnknownSync(S.Struct({ openings: S.Array(S.Struct({ id: S.String, stage: S.String })) }), { onExcessProperty: "ignore" })(
       await gtm("apply", "sample-search", "{\"op\":\"status\"}"));

@@ -727,7 +727,7 @@ module impl {
       }
       // spec/engine/setup.md, "Story: Answer each setup question once"
       case "setup": {
-        const { setupCommand } = await import("./setup.vibe");
+        const { setupCommand } = await import("./setup-command.vibe");
         return setupCommand(w, key, value);
       }
     }

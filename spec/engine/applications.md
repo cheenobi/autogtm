@@ -622,6 +622,9 @@ pure def canFinishByHand(w: Opening): bool = w.stage == ForOwner
 pure def finishByHand(w: Opening): Opening = { ...w, stage: ByOwner, sent: w.sent + 1 }
 
 pure def sometimesFinishedByHandAfterAHumanCheck(w: Opening): bool = w.stage == ByOwner and w.humanCheck
+
+pure val eval_witness_sometimesFinishedByHandAfterAHumanCheck =
+  (("discover", false, false, true, false), "turnLiveOn", "importHistory", "claim", "clickSubmit", "siteChallenges", "finishByHand")
 ```
 
 ### A run that stops gives its opening back unless the click was under way, and the owner settles an uncertain click
@@ -723,8 +726,10 @@ pure def lawDisagreementIsAsked(matchBps: int): bool = answerAction(true, false,
 
 A question about work authorization, sponsorship, citizenship, age, relocation, pay, agreements or other
 eligibility facts is answered only when its wording is recognized; "Will you NOT require sponsorship?"
-inverts the owner's answer. Work authorization, sponsorship and citizenship are facts about the brief's
-markets, so a question naming any other place is asked.
+inverts the owner's answer. Work authorization, sponsorship and citizenship are facts about one country
+each: a question is answered only from the owner's answer for the country it names, or for the brief's
+one market when it names none, and is asked otherwise (see the setup rule on the market an eligibility
+answer is about).
 
 ```quint
 pure def wordedAnswer(recognized: bool, negated: bool, answer: bool): str =

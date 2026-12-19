@@ -12,7 +12,7 @@ module t {
   import { acquisitionCommand } from "../src/brand-acquisition.vibe";
   import type { FormSite, Planner } from "../src/form-site.vibe";
   import { gigs } from "../src/gigs.vibe";
-  import { setupCommand } from "../src/setup.vibe";
+  import { setupCommand } from "../src/setup-command.vibe";
   import { registerAsset } from "../src/assets.vibe";
   import { day } from "../src/contacts.vibe";
   import { reserve } from "../src/dispatch.vibe";
@@ -567,7 +567,8 @@ module t {
     expect(S.decodeUnknownSync(S.Struct({ open: S.Number }), { onExcessProperty: "ignore" })(setupCommand(w, product, { op: "questions" })).open).toBeGreaterThan(0);
     expect(mine()).toEqual([]);
 
-    const fields = [{ key: "name", label: "Full name", kind: "text" as const, required: true, options: [] }];
+    const fields = [{ key: "name", label: "Full name", kind: "text" as const, required: true, options: [] },
+      { key: "resume", label: "Resume", kind: "file" as const, required: false, options: [], upload: "resume" as const }];
     const site: FormSite = {
       read: url => Promise.resolve({ url, fields, hasSubmit: true }),
       fill: (_url, values) => Promise.resolve({ readBack: true, shown: values,
@@ -599,8 +600,8 @@ module t {
     const gig = <T,>(value: unknown) => gigs(w, product, value) as T;
     gig({ op: "catalog", services: [{ id: "audio-walk", category: "audio", name: "Audio walk", description: "A recorded walk with its script.",
       tags: ["audio", "walk"], faqs: [], packages: { basic: { priceCents: 20000, deliveryDays: 5, revisions: 1, includes: ["one walk"] } } }] });
-    gig({ op: "settings", thresholds: { audio: 5000 } });
-    gig({ op: "claim", text: "The studio recorded the Harbor Market audio walk.", source: "Portfolio page", engagement: "own_work", services: ["audio-walk"] });
+    gig({ op: "settings", by: "owner", thresholds: { audio: 5000 } });
+    gig({ op: "claim", by: "owner", text: "The studio recorded the Harbor Market audio walk.", source: "Portfolio page", engagement: "own_work", services: ["audio-walk"] });
     const low = gig<{ gig: { id: string } }>({ op: "add", url: "https://fiverr.com/brief/1", text: "Record a three-minute audio walk with field sound.",
       budget: 200, hourBreakdown: { production: 8, communication: 2 } }).gig;
     const flagged = gig<{ gig: { id: string } }>({ op: "add", url: "https://contra.com/x/2", text: "Audio walk wanted. Pay in crypto, unlimited revisions.",
@@ -614,12 +615,12 @@ module t {
     expect(idAt(gigStatus(), find("proposal-draft")?.next.pointer ?? "")).toBe(proposal.id);
     expect(find("gig-low-profit")).toMatchObject({ next: { command: "gigs", input: { op: "status" }, detail: { command: "gigs", fields: ["op", "id", "lowProfitAccepted"] } } });
     expect(find("setup-open")).toMatchObject({ group: "setup", next: { command: "setup", input: { op: "questions" }, pointer: "/groups" } });
-    gig({ op: "approve", id: change.id });
+    gig({ op: "approve", by: "owner", id: change.id });
     gig({ op: "update", id: flagged.id, status: "skipped" });
-    gig({ op: "send", id: proposal.id, approved: true, confirmation: "Fiverr: offer sent" });
+    gig({ op: "send", by: "owner", id: proposal.id, approved: true, confirmation: "Fiverr: offer sent" });
     expect(() => gigs(w, product, { op: "response", id: proposal.id, outcome: "hired", amountCents: 20000 })).toThrow("accept the low profit");
     expect(find("gig-low-profit")).toBeDefined();
-    gig({ op: "update", id: low.id, lowProfitAccepted: true });
+    gig({ op: "update", by: "owner", id: low.id, lowProfitAccepted: true });
     const { project } = gig<{ project: { id: string } }>({ op: "response", id: proposal.id, outcome: "hired", amountCents: 20000 });
     gig({ op: "payment", project: project.id, grossCents: 10000, externalId: "fv-1", status: "received" });
     const unproved = gig<{ payment: { id: string } }>({ op: "payment", project: project.id, grossCents: 5000, status: "received" }).payment;
@@ -638,8 +639,8 @@ module t {
     expect(idAt(overview, find("brand-post-review")?.next.pointer ?? "")).toBe(post.id);
     expect(() => brand({ op: "post-action", by: "agent", id: post.id, act: "approve" })).toThrow(/Only the owner approves/u);
     expect(find("brand-post-review")).toBeDefined();
-    brand({ op: "post-action", by: "owner", id: post.id, act: "approve" });
-    brand({ op: "unblock", by: "owner" });
+    acquisitionCommand(w, product, { op: "post-action", by: "owner", id: post.id, act: "approve" }, "terminal");
+    acquisitionCommand(w, product, { op: "unblock", by: "owner" }, "terminal");
     expect(find("brand-post-review")).toBeUndefined();
     expect(find("brand-linkedin-block")).toBeUndefined();
 

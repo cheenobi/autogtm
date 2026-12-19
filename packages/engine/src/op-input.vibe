@@ -26,17 +26,20 @@ module impl {
   }
 
   export function parseOp<T>(command: string, schema: S.Decoder<T> & { readonly members: readonly Choice[] }, value: unknown): T {
-    const all = schema.members.flatMap(ops);
+    const all = [...new Set(schema.members.flatMap(ops))];
     const object = value !== null && typeof value === "object" && !Array.isArray(value) ? value : undefined;
     requireThat(object, "Give " + command + " one JSON object with an op: " + names(all));
     const op = "op" in object ? object.op : undefined;
     requireThat(typeof op === "string", "Name an op for " + command + ": " + names(all));
-    const choice = schema.members.find(item => ops(item).includes(op));
-    requireThat(choice, command + " has no op \"" + op + "\". Use one of: " + names(all));
     const keys = Object.keys(object);
-    const fields = Object.keys(choice.fields);
-    const missing = fields.filter(key => !keys.includes(key) && !SchemaAST.isOptional(choice.fields[key].ast));
-    const extra = keys.filter(key => !fields.includes(key));
+    const fits = schema.members.filter(item => ops(item).includes(op)).map(choice => {
+      const fields = Object.keys(choice.fields);
+      return { choice, fields, missing: fields.filter(key => !keys.includes(key) && !SchemaAST.isOptional(choice.fields[key].ast)),
+        extra: keys.filter(key => !fields.includes(key)) };
+    });
+    const fit = fits.find(item => !item.missing.length && !item.extra.length) ?? fits[0];
+    requireThat(fit, command + " has no op \"" + op + "\". Use one of: " + names(all));
+    const { choice, fields, missing, extra } = fit;
     const takes = fields.filter(key => key !== "op");
     requireThat(!missing.length && !extra.length, [
       ...missing.length ? [command + " " + op + " needs " + names(missing) + "."] : [],
