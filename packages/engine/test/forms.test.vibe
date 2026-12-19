@@ -1,12 +1,11 @@
 // spec/engine/applications.md, "Story: Prepare an application"
 module t {
   import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-  import { createServer, type Server } from "node:http";
-  import { once } from "node:events";
   import { tmpdir } from "node:os";
   import { extname, join, normalize } from "node:path";
   import { fileURLToPath } from "node:url";
   import { afterAll, beforeAll, describe, expect, it } from "vitest";
+  import { listenFixture } from "../../emulators/.shared/emulators/data/fixture-server.vibe";
   import { answersCommand, planner } from "../src/answers.vibe";
   import { Workspace } from "../src/engine.vibe";
   import type { FormPage } from "../src/form-site.vibe";
@@ -16,7 +15,7 @@ module t {
     const root = fileURLToPath(new URL("../fixtures/forms/", __metaUrl));
     const posts: { path: string; body: string }[] = [];
     const types: Record<string, string> = { ".html": "text/html; charset=utf-8", ".js": "text/javascript" };
-    let server: Server;
+    let server: Awaited<ReturnType<typeof listenFixture>>;
     let origin: string;
     let site: BrowserFormSite;
     let dir: string;
@@ -25,7 +24,7 @@ module t {
     const productId = "seeker";
 
     beforeAll(async () => {
-      server = createServer((req, res) => {
+      server = await listenFixture((req, res) => {
         const url = new URL(req.url ?? "/", "http://127.0.0.1");
         if (req.method === "POST") {
           let body = "";
@@ -45,10 +44,7 @@ module t {
           res.writeHead(404).end();
         }
       });
-      server.listen(0, "127.0.0.1");
-      await once(server, "listening");
-      const address = server.address();
-      origin = "http://127.0.0.1:" + (typeof address === "object" && address ? address.port : 0);
+      origin = server.origin;
       site = browserFormSite({ live: false, timeoutMs: 4000 });
       dir = mkdtempSync(join(tmpdir(), "forms-"));
       resume = join(dir, "Maya_Rivera_Resume.pdf");
@@ -65,7 +61,7 @@ module t {
     afterAll(async () => {
       await site.close();
       w.close();
-      server.close();
+      await server.close();
       rmSync(dir, { recursive: true, force: true });
     });
 
@@ -196,6 +192,8 @@ module t {
         expect(siteAllowed("https://jobs.example.com/apply", false)).toBe(false);
         expect(siteAllowed("https://jobs.example.com/apply", true)).toBe(true);
         expect(siteAllowed(origin + "/greenhouse.html", false)).toBe(true);
+        const refused = await fetch(origin + "/submit", { method: "POST", headers: { origin: "https://jobs.example.com" } });
+        expect(refused.status).toBe(400);
         expect(posts.length).toBe(before);
       });
     });

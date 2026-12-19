@@ -12,7 +12,7 @@ const manifest = loadManifest(root, registry);
 const upstream = loadManifest(root, "packages/emulators/.shared/emulators/manifest.json");
 const providers = upstream.entries.filter(entry => entry.kind === "http");
 const kit = JSON.parse(readFileSync(new URL("./.shared/qa/gtm-kit.json", import.meta.url), "utf8"));
-const managed = new Set(["LAB_BASE_URL", ...providers.map(row => row.baseUrlEnv)]);
+const managed = new Set(["LAB_BASE_URL", "OPENINGS_BASE_URL", ...providers.map(row => row.baseUrlEnv)]);
 const sources = "packages/engine/src/";
 const all = readdirSync(resolve(root, sources)).sort();
 const filesFor = prefix => all.filter(name => name.startsWith(prefix) && name.endsWith(".vibe")).map(name => sources + name);
@@ -25,10 +25,14 @@ const apollo = filesFor("apollo");
 const community = [...filesFor("community"), sources + "social-network.vibe", sources + "social-input.vibe", sources + "inbound.vibe"];
 const mail = [...filesFor("mail"), sources + "inbound.vibe"];
 const boards = [...filesFor("boards"), sources + "vertical.vibe", sources + "fixtures.vibe"];
+const feeds = "packages/emulators/openings/fixtures/";
+const openings = [sources + "openings.vibe", "packages/emulators/openings/emulator.vibe",
+  ...readdirSync(resolve(root, feeds)).sort().map(name => feeds + name)];
 const groups = new Map();
 
 function entry(service, baseUrlEnv, contract, notes, port) {
-  const files = ["packages/emulators/service.mjs", "packages/emulators/shared.mjs", "packages/emulators/shared.lock.json", ...new Set(contract)];
+  const files = baseUrlEnv === "OPENINGS_BASE_URL" ? contract :
+    ["packages/emulators/service.mjs", "packages/emulators/shared.mjs", "packages/emulators/shared.lock.json", ...new Set(contract)];
   const prior = manifest.entries.find(item => item.service === service);
   if (prior && !managed.has(prior.baseUrlEnv)) throw new Error("Service already registered outside marketing");
   const contractHash = computeContractHash(root, files);
@@ -71,6 +75,10 @@ for (const { service, baseUrlEnv, port } of providers) {
 if (clients.size) throw new Error("Missing shared services " + [...clients.keys()].join(", "));
 for (const provider of ["greenhouse", "lever", "ashbyhq"]) {
   entries.push(entry(provider, "BOARDS_BASE_URL", boards, "One anonymous jobs GET only. Refer to packages/emulators/.shared/emulators/gtm/fixtures/board-evidence.json for the observed route and known gaps."));
+}
+for (const service of ["openings", "smartrecruiters", "workable", "remoteok", "remotive", "himalayas", "jobicy", "weworkremotely"]) {
+  entries.push(entry(service, "OPENINGS_BASE_URL", openings,
+    "The simulated workspace starts the read-only openings emulator on loopback. Its fictional JSON and RSS feeds do not establish live parity."));
 }
 for (const host of ["x", "t", "facebook", "instagram", "google", "youtube", "tiktok", "tiktokapis", "bsky", "mastodon"]) {
   const group = groups.get(host) ?? { channels: [] };

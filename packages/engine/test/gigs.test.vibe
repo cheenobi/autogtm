@@ -57,6 +57,8 @@ module t {
       budgetCents: 3000, budgetType: "hourly", status: "new", stage: "research", title: brandPost });
     const again = run({ op: "add", url: "https://upwork.com/jobs/Other-slug_~01abcdef0123456789?ref=feed", text: "Same post seen elsewhere." });
     expect(again.duplicateOf).toBe(first.gig.id);
+    const unrelated = "https://notupwork.com/jobs/~01abcdef0123456789";
+    expect(run({ op: "add", url: unrelated, text: "Separate listing" }).gig).toMatchObject({ platform: "direct", canonical: unrelated });
     const direct = run({ op: "add", text: "Brand refresh\nWe need a new wordmark.", client: "Pine Bakery Ltd", budget: 400 });
     expect(direct.gig).toMatchObject({ platform: "direct", title: "Brand refresh", budgetCents: 40000, budgetType: "fixed" });
     expect(run({ op: "add", text: "Brand Refresh\nPosted on a board.", client: "Pine Bakery" }).duplicateOf).toBe(direct.gig.id);
@@ -67,7 +69,7 @@ module t {
     expect(() => run({ op: "add", url: "https://www.jobs.acme.example/roles/9/", text: brandPost })).toThrow("already an application");
     const caution = run({ op: "add", url: "https://contra.com/opportunity/42", text: brandPost, client: "ACME" });
     expect(caution.gig.overlap).toEqual({ result: "caution", reasons: [expect.stringContaining("1 application(s) at this employer")] });
-    expect(status().gigs.map(g => g.title)).toEqual([brandPost, "Brand refresh", "Poster", "A short brief", brandPost]);
+    expect(status().gigs.map(g => g.title)).toEqual([brandPost, "Separate listing", "Brand refresh", "Poster", "A short brief", brandPost]);
   });
 
   // spec/engine/gigs.md, "Story: Find a gig once and score it"
