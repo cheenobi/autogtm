@@ -13,8 +13,7 @@ module impl {
   import { canonicalUrl, employerKey, openingStore } from "./opening-store.vibe";
   import { looksPrivate } from "./privacy.vibe";
   import { amount, id, label, text } from "./records.vibe";
-  import { askedCountry } from "../gen/engine__setup.ts";
-  import { chosenCountries, ownerFacts, ownerProfile, placesIn, recordFacts, setupAnswer, usCountry, type OwnerProfile } from "./setup.vibe";
+  import { chosenCountries, eligibilityCountry, ownerFacts, ownerProfile, recordFacts, setupAnswer, usCountry, type OwnerProfile } from "./setup.vibe";
 
   const opt = S.optionalKey;
   const flag = S.Boolean;
@@ -187,7 +186,7 @@ module impl {
   // spec/engine/setup.md, "An eligibility answer fills only a question about the country it was given for"
   function countryAsked(question: string, ctx: AnswerContext) {
     const plain = question.normalize("NFKC").replace(/[^\p{L}\p{N}]+/gu, " ").replace(EMPLOYER_CLAUSE, " ");
-    return askedCountry(placesIn(plain), [...(ctx.countries ?? [])]);
+    return eligibilityCountry(plain, ctx.countries ?? []);
   }
 
   function fact(name: string, profile: OwnerProfile, ctx: AnswerContext, question = ""): string | undefined {

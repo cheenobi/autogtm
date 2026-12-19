@@ -335,6 +335,14 @@ module t {
         expect(resolve(w, productId, germany, {})).toMatchObject({ action: "ask" });
         expect(resolve(w, productId, "Are you legally authorized to work in the United States?", {})).toMatchObject({ action: "fill", value: "Yes" });
         expect(resolve(w, productId, here, {})).toMatchObject({ action: "fill", value: "Yes" });
+        for (const question of ["Do you have dual citizenship?", "Are you a citizen of a country other than the United States?",
+          "Do you hold Nepali or dual citizenship?", "Do you hold citizenship in any other country?",
+          "Are you authorized to work in a second country, apart from the United States?", "Are you authorized to work outside the United States?",
+          "Do you hold an additional nationality besides American?", "Do you hold multiple citizenships?",
+          "Will you require sponsorship to work in another country?"]) {
+          expect(resolve(w, productId, question, {})).toMatchObject({ action: "ask" });
+        }
+        expect(resolve(w, productId, "Are you a citizen of the United States?", {})).toMatchObject({ action: "fill", value: "Yes" });
         expect(() => run({ op: "profile", facts: { workAuthorized: true } })).not.toThrow();
         answer("work_countries", "United States\nGermany");
         expect(resolve(w, productId, germany, {})).toMatchObject({ action: "ask" });
@@ -370,11 +378,16 @@ module t {
           "Are you legally authorized to work in Estonia?", "Do you have the right to work in Luxembourg?", "Are you authorized to work in the EU?",
           "Do you hold Nepali citizenship?", "Do you hold Ethiopian citizenship?", "Do you hold Costa Rican citizenship?",
           "Do you hold a Bosnian passport or citizenship?", "Do you have a valid work permit for the Schengen area?",
-          "Do you hold Latin American citizenship?", "Are you authorized to work in Ontario?"]) {
+          "Do you hold Latin American citizenship?", "Are you authorized to work in Ontario?", "Are you a citizen of Korea?",
+          "Are you a citizen of the Republic of Korea?", "Are you a citizen of the PRC?", "Are you authorized to work at our Toronto office?",
+          "Are you legally authorized to work within Korea?", "Are you eligible to work in the province of Quebec?",
+          "ARE YOU LEGALLY AUTHORIZED TO WORK IN ONTARIO?"]) {
           expect(resolve(w, productId, question, {})).toMatchObject({ action: "ask" });
         }
         expect(resolve(w, productId, "Do you hold American citizenship?", {})).toMatchObject({ action: "fill", value: "Yes" });
         expect(resolve(w, productId, "Are you authorized to work in the U.S.?", {})).toMatchObject({ action: "fill", value: "Yes" });
+        expect(resolve(w, productId, "ARE YOU LEGALLY AUTHORIZED TO WORK IN THE UNITED STATES?", {})).toMatchObject({ action: "fill", value: "Yes" });
+        expect(resolve(w, productId, "Are you a US citizen? (Yes/No)", {})).toMatchObject({ action: "fill", value: "Yes" });
         w.create({ brief: brief("remote", ["Remote"]) });
         w.create({ brief: brief("austin", ["Austin, TX"]) });
         const located = "Are you authorized to work in the country where this role is located?";
@@ -404,6 +417,9 @@ module t {
           answersCommand(fresh, "remote", { op: "profile", facts: { workCountries: ["Canada"], eligibility: { Canada: { workAuthorized: true } } } });
           expect(resolve(fresh, "remote", located, {})).toMatchObject({ action: "fill", value: "Yes" });
           expect(resolve(fresh, "remote", "Are you legally authorized to work in the United States?", {})).toMatchObject({ action: "ask" });
+          expect(resolve(fresh, "remote", "ARE YOU AUTHORIZED TO WORK IN THE US?", {})).toMatchObject({ action: "ask" });
+          expect(resolve(fresh, "remote", "Are you authorized to work in the US?", {})).toMatchObject({ action: "ask" });
+          expect(resolve(fresh, "remote", "ARE YOU AUTHORIZED TO WORK IN CANADA?", {})).toMatchObject({ action: "fill", value: "Yes" });
         } finally {
           fresh.close();
         }

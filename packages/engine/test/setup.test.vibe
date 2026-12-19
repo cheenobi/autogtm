@@ -7,7 +7,7 @@ module t {
   import { gigs } from "../src/gigs.vibe";
   import { openingStore } from "../src/opening-store.vibe";
   import { setupCommand } from "../src/setup-command.vibe";
-  import { setupGigs, setupNeeds } from "../src/setup.vibe";
+  import { ownerFacts, ownerProfile, setupGigs, setupNeeds } from "../src/setup.vibe";
 
   const product = "job-search";
   const brief = { id: product, motion: "job", name: "Pat Search", url: "https://pat.example/", description: "A job search.",
@@ -250,6 +250,11 @@ module t {
     expect(() => run({ op: "answer", id: "work_countries", value: "Remote\nCanada\nAustin, TX" }, "remote"))
       .toThrow(/^Not saved: "Remote", "Austin, TX" name no country: write one country per line/u);
     expect(item("work_countries")).not.toHaveProperty("value");
+    expect(() => run({ op: "answer", id: "work_countries", value: "Antarctica\nCanary Islands\nDiego Garcia\nSark\nCeuta & Melilla" }, "remote"))
+      .toThrow(/^Not saved: "Antarctica", "Canary Islands", "Diego Garcia", "Sark", "Ceuta & Melilla" name no country/u);
+    expect(run({ op: "answer", id: "work_countries",
+      value: "the Netherlands\nThe Gambia\nThe Bahamas\nKorea\nRepublic of Korea\nViet Nam\nPRC\nMacedonia\nSwaziland\nCabo Verde\nEast Timor" }, "remote"))
+      .toMatchObject({ value: ["Netherlands", "Gambia", "Bahamas", "South Korea", "Vietnam", "China", "North Macedonia", "Eswatini", "Cape Verde", "Timor-Leste"] });
     expect(run({ op: "answer", id: "work_countries", value: "Canada\nUSA\nCA\nHolland" }, "remote"))
       .toMatchObject({ value: ["Canada", "United States", "Netherlands"] });
     for (const productId of [product, "remote", "austin", "pair"]) {
@@ -258,6 +263,22 @@ module t {
     expect(asked("pair").map(question => question.id)).not.toContain("authorized_us@germany");
     expect(item("authorized_us@netherlands", "pair").title).toBe("Are you legally authorized to work in the Netherlands?");
     expect(item("home_state", "remote").title).toBe("State, province or region");
+    expect(run({ op: "answer", id: "home_country", value: "The Bahamas" })).toMatchObject({ value: "Bahamas" });
+  });
+
+  // spec/engine/setup.md, "A setup answer is the one record the agents read"
+  it("reads a work authorization, sponsorship or citizenship fact kept without a country only for the United States once it is chosen", () => {
+    const { w, run, item } = setup();
+    w.store.transaction(() => w.store.collection(product, "answer-profile", ownerProfile)
+      .put("profile", { workAuthorized: true, needsSponsorship: false, citizen: true }, w.now(), "owner profile updated"));
+    expect(ownerFacts(w, product)).not.toHaveProperty("eligibility");
+    run({ op: "answer", id: "work_countries", value: "Canada" });
+    expect(ownerFacts(w, product)).not.toHaveProperty("eligibility");
+    expect(item("authorized_us@canada")).toMatchObject({ status: "open" });
+    run({ op: "answer", id: "work_countries", value: "Canada\nUnited States" });
+    expect(ownerFacts(w, product).eligibility).toEqual({ "united states": { workAuthorized: true, needsSponsorship: false, citizen: true } });
+    expect(item("authorized_us")).toMatchObject({ status: "answered", value: true, fromRecords: true });
+    expect(item("authorized_us@canada")).toMatchObject({ status: "open" });
   });
 
   // spec/engine/setup.md, "A setup answer is the one record the agents read"

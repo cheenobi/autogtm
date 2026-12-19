@@ -75,7 +75,9 @@ pure def lawANewAccountStartsEmpty(owner: int, account: int, value: int): bool =
 The form planner, the queue and the gigs settings read the owner's facts from setup and never from a copy.
 A fact given through the answers profile is saved as its setup answer, with the same checks and history,
 and a fact the profile kept before setup held it is read only while setup has no answer. The most
-applications in one day is the daily limit on the switches: answering it sets that limit.
+applications in one day is the daily limit on the switches: answering it sets that limit. A work
+authorization, sponsorship or citizenship fact the profile kept without a country is about the United
+States and is read only while the owner chose the United States.
 
 ```quint
 pure def heldFact(answered: bool, kept: bool): str = if (answered) "setup" else if (kept) "kept" else "none"
@@ -86,9 +88,11 @@ pure def lawASetupAnswerIsReadFirst(kept: bool): bool = heldFact(true, kept) == 
 ### Eligibility is asked for each country the owner chooses, and the address follows the owner's country
 
 Brief markets are free text and never decide a country. Setup asks which countries the owner wants to
-work in, one per line, each by its English name or two-letter code, suggesting the country they live in;
-a line naming no country is refused. Work authorization, sponsorship and citizenship are asked once for
-each chosen country and kept for that country alone. The country the owner lives in must be one country
+work in, one per line, each by its English name, a common older name such as Swaziland, Viet Nam or East
+Timor, or its two-letter code, with or without a leading "the", suggesting the country they live in; a
+line naming no country, or a region that is not one such as Antarctica or the Canary Islands, is
+refused. Work authorization, sponsorship and citizenship are asked once for each chosen country and kept
+for that country alone. The country the owner lives in must be one country
 and is asked before the state and postal code, in setup and through the answers profile: a two-letter
 state and a five-digit ZIP code are asked only of someone in the United States, or, with no country
 given, of someone who chose the United States; anyone else gives any region and postal code.
@@ -110,31 +114,46 @@ pure def lawNoOtherCountryIsAsked(country: str, chosen: Set[str]): bool =
 
 ### An eligibility answer fills only a question about the country it was given for
 
-A form question about work authorization, sponsorship or citizenship is filled only from the owner's
-answer for the one country it names: by English name, by "US", "U.S.", "USA" or "UK" standing alone, or
-by a common nationality ("German citizenship" names Germany). A capitalized word before "citizen",
-"citizenship", "national" or "passport", or after "in", that names no known country is a place the owner
-has no answer for. A question naming several places, or a place the owner has no answer for, is held for
-the owner. A question naming none is filled from the owner's only chosen country and held when they chose
-several or none; a fact given through the answers profile without a country is kept the same way.
+A form question about work authorization, sponsorship or citizenship is held for the owner unless it is
+answered for one country the owner chose: the only one it names, by English name, by "US", "U.S.", "USA"
+or "UK", or by a common nationality ("German citizenship" names Germany), or, when it names no place, the
+owner's only chosen country. It is held whenever it could ask about a place the owner gave no answer for:
+any capitalized word but the first that is not "Yes", "No", "I", a common form word, or a name or
+nationality of a chosen country; in a question written all in capitals, any such word, the first
+included; and any wording about another or a further country or citizenship ("other", "another",
+"besides", "apart from", "additional", "dual", "multiple", "second", "outside"). A question naming
+several places, a country the owner did not choose, or none while the owner chose several or none, is
+held too. A fact given through the answers profile without a country is kept for the owner's only chosen
+country and refused while they chose several or none.
 
 ```quint
-pure def askedCountry(named: List[str], chosen: List[str]): str =
-  if (named.length() == 1) named[0]
+pure def askedCountry(named: List[str], unknownPlace: bool, otherCountry: bool, chosen: List[str]): str =
+  if (unknownPlace or otherCountry) ""
+  else if (named.length() == 1 and chosen.select(c => c == named[0]).length() > 0) named[0]
   else if (named.length() == 0 and chosen.length() == 1) chosen[0]
   else ""
 
-pure def lawANamedCountryIsAnsweredOnlyForItself(named: List[str], chosen: List[str]): bool =
-  named.length() == 1 implies askedCountry(named, chosen) == named[0]
+pure def lawANamedCountryIsAnsweredOnlyForItself(named: List[str], unknownPlace: bool, otherCountry: bool, chosen: List[str]): bool =
+  named.length() == 1 implies
+    (askedCountry(named, unknownPlace, otherCountry, chosen) == named[0] or askedCountry(named, unknownPlace, otherCountry, chosen) == "")
 
-pure def lawNoSingleMarketIsAsked(named: List[str], chosen: List[str]): bool =
-  (named.length() > 1 or (named.length() == 0 and chosen.length() > 1)) implies askedCountry(named, chosen) == ""
+pure def lawAChosenCountryNamedAloneIsAnswered(named: List[str], chosen: List[str]): bool =
+  (named.length() == 1 and chosen.select(c => c == named[0]).length() > 0) implies askedCountry(named, false, false, chosen) == named[0]
+
+pure def lawAnUnchosenCountryIsHeld(named: List[str], unknownPlace: bool, otherCountry: bool, chosen: List[str]): bool =
+  (named.length() == 1 and chosen.select(c => c == named[0]).length() == 0) implies askedCountry(named, unknownPlace, otherCountry, chosen) == ""
+
+pure def lawAPlaceWithNoAnswerOrAnotherCountryIsHeld(named: List[str], unknownPlace: bool, otherCountry: bool, chosen: List[str]): bool =
+  (unknownPlace or otherCountry) implies askedCountry(named, unknownPlace, otherCountry, chosen) == ""
+
+pure def lawNoSingleMarketIsAsked(named: List[str], unknownPlace: bool, otherCountry: bool, chosen: List[str]): bool =
+  (named.length() > 1 or (named.length() == 0 and chosen.length() > 1)) implies askedCountry(named, unknownPlace, otherCountry, chosen) == ""
 
 pure def lawOneChosenCountryAnswersAQuestionNamingNone(chosen: List[str]): bool =
-  chosen.length() == 1 implies askedCountry(List(), chosen) == chosen[0]
+  chosen.length() == 1 implies askedCountry(List(), false, false, chosen) == chosen[0]
 
-pure def lawWithNoCountryKnownTheQuestionIsAsked(chosen: List[str]): bool =
-  chosen.length() != 1 implies askedCountry(List(), chosen) == ""
+pure def lawWithNoCountryKnownTheQuestionIsAsked(unknownPlace: bool, otherCountry: bool, chosen: List[str]): bool =
+  chosen.length() != 1 implies askedCountry(List(), unknownPlace, otherCountry, chosen) == ""
 ```
 
 ### A freelancer's marketplace profiles, rates and limits feed the gigs settings

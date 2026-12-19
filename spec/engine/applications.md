@@ -727,9 +727,12 @@ pure def lawDisagreementIsAsked(matchBps: int): bool = answerAction(true, false,
 A question about work authorization, sponsorship, citizenship, age, relocation, pay, agreements or other
 eligibility facts is answered only when its wording is recognized; "Will you NOT require sponsorship?"
 inverts the owner's answer. Work authorization, sponsorship and citizenship are facts about one country
-each: a question is answered only from the owner's answer for the country it names, nationalities
-included, or, when it names none, for the one country the owner chose to work in, and is asked otherwise
-(see the setup rule on the country an eligibility answer is about).
+each: a question is answered only from the owner's answer for the one chosen country it names,
+nationalities included, or, when it names none, for the one country the owner chose to work in. It is
+asked otherwise, and whenever it could name a place the owner gave no answer for or speaks of another,
+dual or additional country or citizenship: "Do you have dual citizenship?" and "Are you a citizen of a
+country other than the United States?" are asked (see the setup rule on the country an eligibility
+answer is about).
 
 ```quint
 pure def wordedAnswer(recognized: bool, negated: bool, answer: bool): str =
