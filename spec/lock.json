@@ -292,16 +292,16 @@
         "20b7b1641e6c"
       ],
       "Story: Find a gig once and score it / A gig is the same gig by link, fingerprint, or title and client": [
-        "237edab2ce0d",
+        "9c7277bbac8d",
         "5d3ae8adef95"
       ],
       "Story: Find a gig once and score it / A score adds weighted criteria, counts the unknown as neutral and keeps red flags apart": [
-        "c8362b993631",
+        "5cef873dcfa2",
         "3f78626b2f4d"
       ],
       "Story: Find a gig once and score it / An hourly rate needs the price and the hours, and low profit is never accepted on its own": [
-        "81d23d14f336",
-        "8e8b33d884f0"
+        "55e732dd86d8",
+        "3da6306174e7"
       ],
       "## Story: Say only what the claims library holds": [
         "43b4922e82d5"
@@ -311,7 +311,7 @@
         "8160580548c8"
       ],
       "Story: Say only what the claims library holds / A sentence that states past work or credentials must be a claim the library holds": [
-        "d654c3a5e488",
+        "db3745b28120",
         "6289fb29ee57"
       ],
       "Story: Say only what the claims library holds / A proposal says it reviewed the client's site only when someone did, and holds contact details only where allowed": [
@@ -330,12 +330,16 @@
         "175e5dcab3b9"
       ],
       "Story: Keep one catalog for every marketplace / An import never overwrites edited copy or a live price, and every edit adds a version": [
-        "e3b0c44298fc",
+        "be9d4dd608c0",
         "9a10159ae5be"
       ],
       "Story: Keep one catalog for every marketplace / A price, scope or package change waits for the owner's approval": [
         "be388d924b00",
         "24f233f80726"
+      ],
+      "Story: Keep one catalog for every marketplace / Only the owner approves, confirms, accepts, sets limits or adds a claim": [
+        "0ec9a337d395",
+        "f1971f4d956e"
       ],
       "## Story: Propose for a gig": [
         "0a2a3efa2711"
@@ -349,7 +353,7 @@
         "7c2d91c5e361"
       ],
       "Story: Propose for a gig / Spending starts at zero and stays within the limits the owner set": [
-        "fc71b86bd15f",
+        "528c10f847d7",
         "85d6f3e12ddb"
       ],
       "## Story: Count money received": [
@@ -360,8 +364,8 @@
         "b7b7f21d9860"
       ],
       "Story: Count money received / A gig moves from research to proposed, hired and paid": [
-        "b44ca8cb5d96",
-        "ee48252f3f8d"
+        "b8336a6b2be0",
+        "46d4d4dc639e"
       ]
     },
     "spec/engine/index.md": {

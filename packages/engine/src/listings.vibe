@@ -4,7 +4,7 @@ module impl {
   import { claimContext, linkish, unsupported } from "./claims.vibe";
   import { requireThat } from "./ledger.vibe";
   import {
-    serial, tiers, type GigStore, type Listing, type ListingFields, type Marketplace, type Pack, type Service, type Tier,
+    serial, tiers, type Actor, type GigStore, type Listing, type ListingFields, type Marketplace, type Pack, type Service, type Tier,
   } from "./gig-store.vibe";
 
   type Confidence = "official_source" | "secondary_source" | "unconfirmed";
@@ -99,13 +99,14 @@ module impl {
       unsupported: claims, results };
   }
 
-  export function editListing(st: GigStore, platform: Marketplace, scope: "listing" | "profile", service: string | undefined, set: ListingFields) {
+  export function editListing(st: GigStore, platform: Marketplace, scope: "listing" | "profile", service: string | undefined, set: ListingFields,
+    by: Actor) {
     const key = listingKey(platform, scope, service);
     if (service) st.services.get(service);
     const prior = st.listings.find(key) ?? { key, platform, scope, ...(service ? { service } : {}), fields: {}, status: "draft" as const, updated: st.at };
     let changed = false;
     for (const field of Object.keys(set) as (keyof ListingFields)[]) {
-      changed = st.record({ entity: "listing", ref: key, field, old: prior.fields[field], new: set[field], by: "owner" }) || changed;
+      changed = st.record({ entity: "listing", ref: key, field, old: prior.fields[field], new: set[field], by }) || changed;
     }
     const fields = { ...prior.fields, ...set };
     const row = st.listings.put(key, { ...prior, fields, status: changed || !st.listings.find(key) ? "draft" : prior.status, updated: st.at },
@@ -121,8 +122,10 @@ module impl {
   }
 
   // spec/engine/gigs.md, "A listing is published only with its live address on the platform and the owner's confirmation"
-  export function publish(st: GigStore, key: string, liveUrl: string, confirmed: boolean) {
+  export function publish(st: GigStore, key: string, liveUrl: string, confirmed: boolean, by: Actor) {
     const row = st.listings.get(key);
+    // spec/engine/gigs.md, "Only the owner approves, confirms, accepts, sets limits or adds a claim"
+    requireThat(st.owner(by), "Only the owner, as the workspace operator, confirms a listing published");
     const host = URL.parse(liveUrl)?.hostname.toLowerCase() ?? "";
     const onHost = host === hosts[row.platform] || host.endsWith("." + hosts[row.platform]);
     const ready = row.status !== "draft" && review(st, row).ready;
@@ -174,13 +177,13 @@ module impl {
     return { created, updated, drift };
   }
 
-  export function editService(st: GigStore, id: string, set: Partial<Copy>) {
+  export function editService(st: GigStore, id: string, set: Partial<Copy>, by: Actor) {
     const prior = st.services.get(id);
     const edited = new Set(prior.edited);
     const next = { ...prior };
     for (const field of copyKeys) {
       if (!(field in set)) continue;
-      if (st.record({ entity: "service", ref: id, field, old: prior[field], new: set[field], by: "owner" })) edited.add(field);
+      if (st.record({ entity: "service", ref: id, field, old: prior[field], new: set[field], by })) edited.add(field);
       assign(next, field, set[field]);
     }
     return st.services.put(id, { ...next, edited: [...edited], updated: st.at }, st.at, "service edited");
@@ -199,7 +202,9 @@ module impl {
     return { approval: st.approvals.put(id, { id, service, tier, change, status: "pending", requested: st.at }, st.at, "package change requested"), repeated: false };
   }
 
-  export function decide(st: GigStore, id: string, approved: boolean, reason?: string) {
+  export function decide(st: GigStore, id: string, approved: boolean, by: Actor, reason?: string) {
+    // spec/engine/gigs.md, "Only the owner approves, confirms, accepts, sets limits or adds a claim"
+    requireThat(st.owner(by), "Only the owner, as the workspace operator, approves or declines a package change");
     const row = st.approvals.get(id);
     requireThat(row.status === "pending", "This request is already decided");
     const service = st.services.get(row.service);
@@ -213,7 +218,7 @@ module impl {
       includes: approved && row.change.includes ? row.change.includes : live?.includes ?? [],
     };
     if (approved) {
-      st.record({ entity: "package", ref: row.service + ":" + row.tier, field: "package", old: live, new: next, by: "owner", note: id });
+      st.record({ entity: "package", ref: row.service + ":" + row.tier, field: "package", old: live, new: next, by, note: id });
       st.services.put(service.id, { ...service, packages: { ...service.packages, [row.tier]: next }, updated: st.at }, st.at, "package approved");
     }
     return st.approvals.put(id, { ...row, status: approved ? "approved" : "declined", decided: st.at, ...(reason ? { reason } : {}) },
