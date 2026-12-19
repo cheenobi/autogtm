@@ -3,9 +3,9 @@ module impl {
   import { Schema as S } from "effect";
   import { lookAlikeForm, startOpeningsEmulator } from "../../emulators/openings/emulator.vibe";
   import {
-    canFindEmployerForm, canReportExternal, decodeEvent, heldOnlyForWantOfAForm, isOnRecord, mailCounts, mailMatches, mailScore, mayBeSentNow,
+    canFindEmployerForm, canReportExternal, decodeEvent, heldOnlyForWantOfAForm, isOnRecord, mailCounts, mailMatchesAmong, mailScore, mayBeSentNow,
     onlyOwnerAtDiscovery, priorHold, reachOf,
-    realSiteClickAllowed, reimportedAsSent, relevanceBps, replyAction, sameOpening, scheduledMinimum, scheduleWait, siteNeedsOwner, submitOutcome,
+    realSiteClickAllowed, reimportedAsSent, relevanceBps, replyAction, sameOpening, scheduledMinimum, scheduleWait, outcomeEvent, siteNeedsOwner, submitOutcome,
     wantedBps, worthQueueing, type Event, type Opening, type Reach, type Stage,
   } from "../gen/engine__applications.store.ts";
   import { planner } from "./answers.vibe";
@@ -413,11 +413,12 @@ module impl {
     try { result = await site.submit(claimed.url, plan.values); } catch { result = undefined; }
     // spec/engine/applications.md, "Only the site's confirmation makes it submitted, and the other side's word is a further step"
     const outcome = result ? submitOutcome(result.confirmed, result.captcha, result.code, result.invalid) : "uncertain";
+    const event = outcomeEvent(outcome);
     const local = ready.rehearsal ? " (a rehearsal: sent only to a local form)" : "";
     return done(w.store.transaction(() => {
       const at = w.now();
-      if (outcome === "submitted") return move(store, claimed.id, { type: "siteConfirms" }, at, { sentAt: at, sentBy: "agent", reason: local ? "Confirmed" + local : null });
-      if (outcome === "challenge") {
+      if (event === "siteConfirms") return move(store, claimed.id, { type: "siteConfirms" }, at, { sentAt: at, sentBy: "agent", reason: local ? "Confirmed" + local : null });
+      if (event === "siteChallenges") {
         const row = move(store, claimed.id, { type: "siteChallenges" }, at, { reason: result?.code ? "The site emailed a code" : "The site asked for a captcha" });
         if (result?.code) {
           const s = store.switches();
@@ -427,8 +428,8 @@ module impl {
         return row;
       }
       // spec/engine/applications.md, "A click with no answer from the site waits for the owner and is never retried"
-      if (outcome === "failed") return move(store, claimed.id, { type: "siteStaysSilent" }, at, { reason: "The site showed errors after the click: the owner settles whether it went out" });
-      return move(store, claimed.id, { type: "siteStaysSilent" }, at, { reason: "No answer from the site after the click" });
+      return move(store, claimed.id, { type: "siteStaysSilent" }, at, { reason: outcome === "failed"
+        ? "The site showed errors after the click: the owner settles whether it went out" : "No answer from the site after the click" });
     }), ready.rehearsal);
   }
 
@@ -464,6 +465,7 @@ module impl {
   }
 
   const fold = (value: string) => " " + value.normalize("NFKC").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim() + " ";
+  const senderAddress = (from: string) => /<([^<>]+)>\s*$/u.exec(from)?.[1] ?? from;
   const applicationSystem = /greenhouse|lever\.co|ashbyhq|workday|myworkday|icims|smartrecruiters|workable|jobvite|bamboohr|breezy|taleo|rippling|gem\.com|talent|recruit|careers|jobs|hiring|noreply|no-reply/iu;
   const aboutAnApplication = /application|applying|interview|role|position|opportunit/iu;
 
@@ -478,7 +480,7 @@ module impl {
   // spec/engine/applications.md, "A reply in the inbox moves only the application it names"
   function mail(store: Store, at: number, messages: readonly (typeof message.Type)[], address?: string) {
     return messages.map(item => {
-      const counts = mailCounts(applicationSystem.test(item.from), aboutAnApplication.test(item.subject));
+      const counts = mailCounts(applicationSystem.test(senderAddress(item.from)), aboutAnApplication.test(item.subject));
       const kind = counts ? classify(item.subject, item.body) : "other";
       if (kind === "other") return { kind, matched: null };
       const text = fold(item.from + " " + item.subject + " " + item.body.slice(0, 3000));
@@ -489,7 +491,8 @@ module impl {
           !!address && item.to?.toLowerCase() === address.toLowerCase(), row.state.sent > 0 || row.state.stage === "Uncertain"] as const;
         return { row, flags, score: mailScore(...flags) };
       }).sort((a, b) => b.score - a.score || b.row.updated - a.row.updated);
-      const best = scored.find(candidate => mailMatches(...candidate.flags));
+      const someEmployerNamed = scored.some(candidate => candidate.flags[0]);
+      const best = scored.find(candidate => mailMatchesAmong(...candidate.flags, someEmployerNamed));
       if (!best) return { kind, matched: null, score: scored.at(0)?.score ?? 0 };
       return { kind, matched: best.row.id, score: best.score, stage: reply(store, best.row, kind, at, "arrived by mail").state.stage };
     });

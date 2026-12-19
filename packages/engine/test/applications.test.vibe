@@ -278,7 +278,7 @@ module t {
 
   // spec/engine/applications.md, "A reply in the inbox moves only the application it names"
   describe("mail", () => {
-    it("counts only mail from an application system or about an application, and an unsent opening only by its employer and role", async () => {
+    it("counts only mail from an application system or about an application, an unsent opening only by its employer and role, and never another employer's opening", async () => {
       const { call, row, job } = setup();
       await job("a", "Acme", "Writer");
       await job("b", "Box", "Designer");
@@ -292,6 +292,20 @@ module t {
         { kind: "confirmation", matched: null, score: 3 },
       ] });
       expect([row("a").state, row("b").state]).toMatchObject([{ stage: "Queued", sent: 0 }, { stage: "Queued", sent: 0 }]);
+      await job("g", "Globex", "Designer");
+      expect(await call({ op: "report", url: "https://boards.example/g" })).toMatchObject({ id: "g", stage: "ByOwner" });
+      expect(await call({ op: "mail", messages: [
+        { from: "no-reply@greenhouse.example", subject: "Your application", body: "Thank you for applying to Acme for the Designer role." },
+        { from: "Acme Careers <news@acme.com>", subject: "Acme product update", body: "Here are the next steps for our new release." },
+      ] })).toEqual({ op: "mail", messages: [
+        { kind: "confirmation", matched: null, score: 3 },
+        { kind: "other", matched: null },
+      ] });
+      expect([row("a").state, row("g").state]).toMatchObject([{ stage: "Queued", sent: 0 }, { stage: "ByOwner", sent: 1 }]);
+      expect(row("g").outcome).toBeUndefined();
+      expect(await call({ op: "mail", messages: [
+        { from: "Hiring Team <no-reply@greenhouse.example>", subject: "Next steps", body: "We would like to schedule an interview for the Designer role." },
+      ] })).toEqual({ op: "mail", messages: [{ kind: "interview", matched: "g", score: 3, stage: "Confirmed" }] });
       expect(await call({ op: "mail", messages: [
         { from: "no-reply@greenhouse.example", subject: "Your application to Acme", body: "Thank you for applying to Acme for the Writer role." },
       ] })).toEqual({ op: "mail", messages: [{ kind: "confirmation", matched: "a", score: 5, stage: "Confirmed" }] });

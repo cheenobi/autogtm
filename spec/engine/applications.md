@@ -395,9 +395,10 @@ pure def sometimesSentOnAnEarlierDay(w: Opening): bool = w.stage == Submitted an
 The outcome is read from the page: confirmation wording or a confirmation address, a captcha, an emailed
 code, validation errors on the same page, which fail, or nothing within 45 seconds, which is uncertain.
 A failed click may still have gone out, so it is uncertain too and the owner settles it. A confirmation
-by mail, an interview, an assessment, an offer or a hire is the other side's word: it confirms the
-application, and puts one not yet on record on record, since the other side has seen it. A rejection
-is the other side's word as well, but it is kept as the outcome and confirms nothing.
+by mail, an interview, an assessment, an offer or a hire is the other side's word: it confirms an
+application that can still move, and puts one not yet on record on record, since the other side has
+seen it; one that cannot move keeps it as the outcome (see the inbox rule). A rejection is the other
+side's word as well, but it is kept as the outcome and confirms nothing.
 
 ```quint
 pure def submitOutcome(confirmed: bool, captcha: bool, code: bool, invalid: bool): str =
@@ -406,6 +407,12 @@ pure def submitOutcome(confirmed: bool, captcha: bool, code: bool, invalid: bool
 
 pure def lawNoConfirmationIsNeverSubmitted(captcha: bool, code: bool, invalid: bool): bool =
   submitOutcome(false, captcha, code, invalid) != "submitted"
+
+pure def outcomeEvent(read: str): str =
+  if (read == "submitted") "siteConfirms" else if (read == "challenge") "siteChallenges" else "siteStaysSilent"
+
+pure def lawAFailedOrSilentClickIsUncertain(invalid: bool): bool =
+  outcomeEvent(submitOutcome(false, false, false, invalid)) == "siteStaysSilent"
 
 pure def canSiteConfirms(w: Opening): bool = w.stage == Submitting
 
@@ -624,7 +631,9 @@ Mail counts only when it comes from an application system or its subject speaks 
 interview, a role, a position or an opportunity; then it is a confirmation, a rejection, an interview or
 an assessment. Its score for an application: the employer named in whole words (3), the role named (2),
 the address applied with (1), an application sent or uncertain (1). It matches one sent or uncertain
-when it scores at least 3, and any other only when both its employer and its role are named.
+when it scores at least 3, and any other only when both its employer and its role are named. Mail that
+names the employer of any application matches only an application of an employer it names, and of
+those the one with the highest score.
 
 Every reply from the other side shows the application went out, so an opening not yet on record goes on
 record and is never applied to again: a rejection only puts it on record, any other reply confirms it.
@@ -645,6 +654,12 @@ pure def lawARoleAloneNeverMatches(address: bool): bool = not(mailMatches(false,
 
 pure def lawAnOpeningNotSentNeedsItsEmployerAndRole(employer: bool, role: bool, address: bool): bool =
   mailMatches(employer, role, address, false) implies (employer and role)
+
+pure def mailMatchesAmong(employer: bool, role: bool, address: bool, sentOrUncertain: bool, someEmployerNamed: bool): bool =
+  mailMatches(employer, role, address, sentOrUncertain) and (employer or not(someEmployerNamed))
+
+pure def lawMailNamingAnEmployerNeverMatchesAnother(role: bool, address: bool, sentOrUncertain: bool): bool =
+  not(mailMatchesAmong(false, role, address, sentOrUncertain, true))
 
 pure def replyAction(w: Opening, rejection: bool): str =
   if (not(rejection) and canEmployerConfirms(w)) "employerConfirms"

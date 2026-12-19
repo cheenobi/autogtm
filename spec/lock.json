@@ -210,8 +210,8 @@
         "bacd568abfa7"
       ],
       "Story: Submit only when everything allows it / Only the site's confirmation makes it submitted, and the other side's word is a further step": [
-        "765ea55bf493",
-        "ca325c468fd4",
+        "d2e6fa495380",
+        "5979ada188cb",
         "1ed778b396ea"
       ],
       "Story: Submit only when everything allows it / A site's human check goes to the owner and the click does not count for the day": [
@@ -267,9 +267,9 @@
         "39ee81233dfb"
       ],
       "Story: Answer a form from the owner's records / A reply in the inbox moves only the application it names": [
-        "1f902c298a68",
-        "f59f76a1c9f1",
-        "00fac67cc30e"
+        "34a90d40f60f",
+        "649b1ce5c26f",
+        "5ed354788ddf"
       ],
       "## Story: Run on the owner's schedule": [
         "31c9f1db3b59"
