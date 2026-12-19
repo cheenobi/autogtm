@@ -299,8 +299,8 @@
         "3f78626b2f4d"
       ],
       "Story: Find a gig once and score it / An hourly rate needs the price and the hours, and low profit is never accepted on its own": [
-        "a349e0e082ff",
-        "44c62a4c83f9"
+        "55e732dd86d8",
+        "3da6306174e7"
       ],
       "## Story: Say only what the claims library holds": [
         "43b4922e82d5"
@@ -310,7 +310,7 @@
         "8160580548c8"
       ],
       "Story: Say only what the claims library holds / A sentence that states past work or credentials must be a claim the library holds": [
-        "83e031e11e50",
+        "db3745b28120",
         "6289fb29ee57"
       ],
       "Story: Say only what the claims library holds / A proposal says it reviewed the client's site only when someone did, and holds contact details only where allowed": [
@@ -329,7 +329,7 @@
         "175e5dcab3b9"
       ],
       "Story: Keep one catalog for every marketplace / An import never overwrites edited copy or a live price, and every edit adds a version": [
-        "e3b0c44298fc",
+        "be9d4dd608c0",
         "9a10159ae5be"
       ],
       "Story: Keep one catalog for every marketplace / A price, scope or package change waits for the owner's approval": [
@@ -337,7 +337,7 @@
         "24f233f80726"
       ],
       "Story: Keep one catalog for every marketplace / Only the owner approves, confirms, accepts, sets limits or adds a claim": [
-        "bac092be9252",
+        "0ec9a337d395",
         "f1971f4d956e"
       ],
       "## Story: Propose for a gig": [
@@ -352,7 +352,7 @@
         "7c2d91c5e361"
       ],
       "Story: Propose for a gig / Spending starts at zero and stays within the limits the owner set": [
-        "804aeac94a78",
+        "528c10f847d7",
         "85d6f3e12ddb"
       ],
       "## Story: Count money received": [

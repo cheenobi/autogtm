@@ -2,7 +2,7 @@ module t {
   import { assert, expect, onTestFinished, test } from "vitest";
   import { Workspace } from "../src/engine.vibe";
   import { gig as gigRecord, proposal as proposalRecord, service, version } from "../src/gig-store.vibe";
-  import { gigs } from "../src/gigs.vibe";
+  import { draftCatalog, gigSettings, gigs } from "../src/gigs.vibe";
   import { canonicalUrl, openingStore } from "../src/opening-store.vibe";
 
   type Result = ReturnType<typeof gigs>;
@@ -131,7 +131,7 @@ module t {
   // spec/engine/gigs.md, "Story: Find a gig once and score it"
   // spec/engine/gigs.md, "An hourly rate needs the price and the hours, and low profit is never accepted on its own"
   test("charges each platform's fee, leaves the rate unknown without hours and holds a low-profit contract for the owner", () => {
-    const { run } = harness();
+    const { w, run } = harness();
     run({ op: "catalog", services: [logo] });
     run({ op: "settings", by: "owner", thresholds: { design: 5000 } });
     const fee = (url: string, budget: number) => run({ op: "add", url, text: brandPost, budget, estHours: 4 }).gig.score.profit.feeCents;
@@ -168,6 +168,17 @@ module t {
     run({ op: "update", by: "owner", id: fair.id, lowProfitAccepted: true, lowProfitAcceptedCents: 10000 });
     expect(run({ op: "response", id: offer.id, outcome: "hired", amountCents: 10000 }).project)
       .toMatchObject({ amountCents: 10000, profit: { priceCents: 10000, feeCents: 1500, netHourlyCents: 850, low: true } });
+    const hourly = run({ op: "add", url: "https://contra.com/i", text: brandPost, budget: "$30 per hour" }).gig;
+    expect(() => run({ op: "update", by: "owner", id: hourly.id, lowProfitAccepted: true }))
+      .toThrow("This gig has no readable budget: name the amount the low profit is accepted at (lowProfitAcceptedCents)");
+    expect(run({ op: "update", by: "owner", id: hourly.id, lowProfitAccepted: true, lowProfitAcceptedCents: 9000 }).gig)
+      .toMatchObject({ lowProfitAccepted: true, lowProfitAcceptedCents: 9000 });
+    const legacy = run({ op: "add", url: "https://fiverr.com/j", text: brandPost, budget: 200, estHours: 10 }).gig;
+    const pitch = run({ op: "propose", gig: legacy.id }).proposal;
+    run({ op: "send", by: "owner", id: pitch.id, approved: true, confirmation: "Fiverr: offer sent" });
+    const rows = w.store.collection(productId, "gig", gigRecord);
+    w.store.transaction(() => rows.put(legacy.id, { ...rows.get(legacy.id), lowProfitAccepted: true }, w.now(), "accepted before amounts were kept"));
+    expect(() => run({ op: "response", id: pitch.id, outcome: "hired", amountCents: 20000 })).toThrow("accept the low profit at this amount first");
   });
 
   // spec/engine/gigs.md, "Story: Say only what the claims library holds"
@@ -185,9 +196,15 @@ module t {
     const invented = [
       "Delivered 200 logos for funded startups.", "Built the Nike checkout redesign.", "My team designed Stripe's onboarding.",
       "Our designers created 40 brand systems.", "5 years.", "Up 40%.", "Clients: Nike, Adidas and Spotify.",
-      "Previously at Google as a lead designer.", "Worked for Spotify on its brand.",
+      "Previously at Google as a lead designer.", "Worked for Spotify on its brand.", "Worked at Google as a lead designer.",
+      "Served as design lead at Airbnb.", "Formerly a designer at Google.", "Led by a designer who worked at Apple.", "Shipped to 2 million users.",
+      "Launched on Product Hunt and hit #1.", "Ex-Google designer on every project.", "Built for Nike's spring launch.",
     ];
-    const offer = ["Delivered in 3 days.", "Delivered 3 business days after the brief.", "Done for you within a week.", "Thanks!", "Built for print and web."];
+    const offer = [
+      "Delivered in 3 days.", "Delivered 3 business days after the brief.", "Done for you within a week.", "Thanks!", "Built for print and web.",
+      "Delivered the same day.", "Edited video is delivered in 48 hours.", "Written copy for every page.", "Delivered files include layered source.",
+      "Built for Shopify, Webflow and Framer.", "Shipped to you within 2 days.",
+    ];
     const text = [
       "You get three logo concepts and the source files.", claim, "Harbor Labs trusted the team with the launch.",
       "Over 10 years of experience in brand design.", "Your post says \"we built a new app last year\" and needs a refresh.",
@@ -205,6 +222,30 @@ module t {
       "Harbor Labs trusted the team with the launch.", "Over 10 years of experience in brand design.", ...invented.filter(u => u !== "5 years." && u !== "Up 40%.")]);
     expect(run({ op: "check", text: "I redesigned the checkout for Harbor Labs" }).unsupported).toEqual([]);
     expect(status().gigs).toEqual([]);
+  });
+
+  // spec/engine/gigs.md, "Story: Keep one catalog for every marketplace"
+  // spec/engine/gigs.md, "An import never overwrites edited copy or a live price, and every edit adds a version"
+  // spec/engine/gigs.md, "Spending starts at zero and stays within the limits the owner set"
+  test("layers the gig settings as defaults, then setup, then the owner's own, and drafts each service setup names", () => {
+    const { w, run } = harness();
+    const setup = { monthlyLimitCents: 5000, platformLimitsCents: { upwork: 2000 }, thresholds: { design: 4000 }, upworkFeeBps: 500 };
+    const viaSetup = (value: Record<string, unknown>) => gigs(w, productId, value, setup);
+    expect(gigSettings(w, productId)).toMatchObject({ monthlyLimitCents: 0, platformLimitsCents: {}, thresholds: {}, upworkFeeBps: 1000 });
+    expect(gigSettings(w, productId, setup)).toMatchObject({ ...setup, connectCents: 15 });
+    expect(() => run({ op: "expense", kind: "promotion", platform: "upwork", amountCents: 1500 })).toThrow("upwork has no limit set");
+    expect(viaSetup({ op: "expense", kind: "promotion", platform: "upwork", amountCents: 1500 })).toMatchObject({ expense: { overLimit: false } });
+    expect(viaSetup({ op: "settings", by: "owner", monthlyLimitCents: 9000 }))
+      .toMatchObject({ settings: { monthlyLimitCents: 9000, platformLimitsCents: { upwork: 2000 }, upworkFeeBps: 500 } });
+    expect(gigSettings(w, productId, setup)).toMatchObject({ monthlyLimitCents: 9000, thresholds: { design: 4000 } });
+    expect(gigSettings(w, productId)).toMatchObject({ monthlyLimitCents: 9000, platformLimitsCents: {}, upworkFeeBps: 1000 });
+    run({ op: "catalog", services: [logo] });
+    expect(draftCatalog(w, productId, ["Logo design", "Brand identity", "brand identity", " "], setup))
+      .toMatchObject({ created: 1, updated: 0, drafted: ["brand-identity"] });
+    const services = w.store.collection(productId, "gig-service", service);
+    expect(services.get("logo-design").packages).toEqual(logo.packages);
+    expect(services.get("brand-identity")).toMatchObject({ name: "Brand identity", category: "general", packages: {} });
+    expect(draftCatalog(w, productId, ["BRAND IDENTITY"]).drafted).toEqual([]);
   });
 
   // spec/engine/gigs.md, "Story: Keep one catalog for every marketplace"

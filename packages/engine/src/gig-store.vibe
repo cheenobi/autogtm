@@ -66,12 +66,19 @@ module impl {
   export const weights = S.Struct({ match: amount, budget: amount, portfolio: amount, recency: amount, client: amount, repeat: amount });
   export type Weights = typeof weights.Type;
   export const workload = S.Struct({ committedHours: amount, limitHours: amount });
-  export const settings = S.Struct({
+  const settingFields = {
     weights, upworkFeeBps: amount.check(S.isLessThanOrEqualTo(1500)), thresholds: S.Record(S.String, amount),
     serviceThresholds: S.Record(S.String, amount), monthlyLimitCents: amount, platformLimitsCents: S.Record(S.String, amount),
-    connectCents: amount, workload: opt(workload),
-  });
+    connectCents: amount,
+  };
+  export const settings = S.Struct({ ...settingFields, workload: opt(workload) });
   export type Settings = typeof settings.Type;
+  export const settingsSource = S.Struct({
+    weights: opt(weights), upworkFeeBps: opt(settingFields.upworkFeeBps), thresholds: opt(settingFields.thresholds),
+    serviceThresholds: opt(settingFields.serviceThresholds), monthlyLimitCents: opt(amount), platformLimitsCents: opt(settingFields.platformLimitsCents),
+    connectCents: opt(amount), workload: opt(workload),
+  });
+  export type SettingsSource = typeof settingsSource.Type;
   export const defaultSettings: Settings = {
     weights: { match: 30, budget: 25, portfolio: 15, recency: 10, client: 10, repeat: 10 }, upworkFeeBps: 1000,
     thresholds: {}, serviceThresholds: {}, monthlyLimitCents: 0, platformLimitsCents: {}, connectCents: 15,
@@ -142,9 +149,10 @@ module impl {
     return prefix + "-" + String(count + 1).padStart(6, "0");
   }
 
-  export function gigStore(w: Workspace, productId: string) {
+  export function gigStore(w: Workspace, productId: string, setup: SettingsSource = {}) {
     const c = <T>(name: string, schema: S.Decoder<T>) => w.store.collection(productId, name, schema);
-    const config = c("gig-settings", settings);
+    const config = c("gig-settings", settingsSource);
+    const own = () => config.find("settings") ?? {};
     const versions = c("gig-version", version);
     const at = w.now();
     let count: number | undefined;
@@ -165,8 +173,9 @@ module impl {
       services: c("gig-service", service), listings: c("gig-listing", listing), versions,
       approvals: c("gig-approval", approval), proposals: c("gig-proposal", proposal), projects: c("gig-project", project),
       payments: c("gig-payment", payment), expenses: c("gig-expense", expense),
-      settings: () => config.find("settings") ?? defaultSettings,
-      saveSettings: (value: Settings) => config.put("settings", value, at, "gig settings"),
+      // spec/engine/gigs.md, "Spending starts at zero and stays within the limits the owner set"
+      settings: (): Settings => ({ ...defaultSettings, ...setup, ...own() }),
+      saveSettings: (changes: SettingsSource) => config.put("settings", { ...own(), ...changes }, at, "gig settings"),
       product: () => w.tables(productId).products.get(productId).brief,
       applications: () => openingStore(w.store, productId).rows.list().filter(row => row.kind === "job"),
     };
@@ -178,4 +187,4 @@ module impl {
   }
 }
 
-export { acquisitionKinds, actor, approval, claim, clientInfo, copyFields, defaultSettings, engagement, evidence, expense, expenseKind, faq, gig, gigStatus, gigStore, hourParts, listing, listingFields, listingScope, marketplace, monthOf, pack, packChange, packages, payment, platform, profit, project, proposal, proposalStatus, redFlag, score, serial, service, settings, stage, tier, tiers, transact, version, weights, workload, type Actor, type Claim, type Engagement, type Expense, type Gig, type GigStore, type Listing, type ListingFields, type Marketplace, type Pack, type Platform, type Profit, type Proposal, type RedFlag, type Score, type Service, type Settings, type Tier, type Version, type Weights } from impl;
+export { acquisitionKinds, actor, approval, claim, clientInfo, copyFields, defaultSettings, engagement, evidence, expense, expenseKind, faq, gig, gigStatus, gigStore, hourParts, listing, listingFields, listingScope, marketplace, monthOf, pack, packChange, packages, payment, platform, profit, project, proposal, proposalStatus, redFlag, score, serial, service, settings, settingsSource, stage, tier, tiers, transact, version, weights, workload, type Actor, type Claim, type Engagement, type Expense, type Gig, type GigStore, type Listing, type ListingFields, type Marketplace, type Pack, type Platform, type Profit, type Proposal, type RedFlag, type Score, type Service, type Settings, type SettingsSource, type Tier, type Version, type Weights } from impl;

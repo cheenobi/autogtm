@@ -1,7 +1,7 @@
 // spec/engine/gigs.md, "Story: Find a gig once and score it"
 module impl {
   import { Schema as S } from "effect";
-  import { gigStage, sameGig, weightsValid } from "../gen/engine__gigs.ts";
+  import { acceptedAmount, gigStage, sameGig, weightsValid } from "../gen/engine__gigs.ts";
   import { addClaim, claimContext, unsupported } from "./claims.vibe";
   import type { Workspace } from "./engine.vibe";
   import { logHours, recordExpense, recordPayment, revenue, spending } from "./gig-money.vibe";
@@ -9,7 +9,7 @@ module impl {
   import { gigFingerprint, parseBudget, platformOf, scoreGig, scoreInputs, titleKey, upworkId } from "./gig-score.vibe";
   import {
     actor, clientInfo, copyFields, engagement, expenseKind, faq, gigStore, hourParts, listingFields, listingScope, marketplace, pack, packChange,
-    platform, tier, transact, weights, workload, type Actor, type Gig, type GigStore, type Settings,
+    platform, tier, transact, weights, workload, type Actor, type Gig, type GigStore, type Settings, type SettingsSource,
   } from "./gig-store.vibe";
   import { requireThat } from "./ledger.vibe";
   import { decide, editListing, editService, importCatalog, listingKey, markReady, publish, requestChange } from "./listings.vibe";
@@ -134,7 +134,10 @@ module impl {
     }, input);
     const accepted = input.lowProfitAccepted ?? g.lowProfitAccepted;
     // spec/engine/gigs.md, "An hourly rate needs the price and the hours, and low profit is never accepted on its own"
-    const cents = input.lowProfitAccepted === true ? input.lowProfitAcceptedCents ?? budgetOf(details) : accepted ? priorCents : undefined;
+    const given = input.lowProfitAccepted === true ? acceptedAmount(input.lowProfitAcceptedCents ?? -1, budgetOf(details) ?? -1) : undefined;
+    requireThat(given === undefined || given >= 0,
+      "This gig has no readable budget: name the amount the low profit is accepted at (lowProfitAcceptedCents)");
+    const cents = given ?? (accepted ? priorCents : undefined);
     const next: Gig = { ...details, lowProfitAccepted: accepted, ...(cents !== undefined ? { lowProfitAcceptedCents: cents } : {}) };
     if (input.status === "lost") closeOnLoss(st, g.id);
     return { gig: st.gigs.put(g.id, rescore(st, next), st.at, "gig updated") };
@@ -150,19 +153,20 @@ module impl {
   }
 
   // spec/engine/gigs.md, "A score adds weighted criteria, counts the unknown as neutral and keeps red flags apart"
-  function configure(st: GigStore, input: Partial<Settings> & { by: Actor }) {
+  function configure(st: GigStore, input: SettingsSource & { by: Actor }) {
     // spec/engine/gigs.md, "Only the owner approves, confirms, accepts, sets limits or adds a claim"
     requireThat(st.owner(input.by), "Only the owner, as the workspace operator, changes the gig settings and spending limits");
     const keys = ["weights", "upworkFeeBps", "thresholds", "serviceThresholds", "monthlyLimitCents", "platformLimitsCents",
       "connectCents", "workload"] as const;
-    const next: Settings = { ...st.settings() };
-    for (const key of keys) if (input[key] !== undefined) Object.assign(next, { [key]: input[key] });
+    const changes: SettingsSource = {};
+    for (const key of keys) if (input[key] !== undefined) Object.assign(changes, { [key]: input[key] });
+    const next: Settings = { ...st.settings(), ...changes };
     const w = next.weights;
     requireThat(weightsValid(w.match, w.budget, w.portfolio, w.recency, w.client, w.repeat), "Weights are zero or more and add up to 100");
     requireThat(next.upworkFeeBps <= 1500, "The Upwork fee is between 0 and 15 percent");
-    const settings = st.saveSettings(next);
+    st.saveSettings(changes);
     rescoreAll(st);
-    return settings;
+    return st.settings();
   }
 
   function status(st: GigStore) {
@@ -177,13 +181,35 @@ module impl {
     };
   }
 
-  export function gigs(w: Workspace, productId: string, value: unknown) {
+  // spec/engine/gigs.md, "Spending starts at zero and stays within the limits the owner set"
+  export function gigSettings(w: Workspace, productId: string, setup: SettingsSource = {}): Settings {
+    return gigStore(w, productId, setup).settings();
+  }
+
+  // spec/engine/gigs.md, "An import never overwrites edited copy or a live price, and every edit adds a version"
+  export function draftCatalog(w: Workspace, productId: string, names: readonly string[], setup: SettingsSource = {}) {
+    return transact(w, () => {
+      const st = gigStore(w, productId, setup);
+      st.product();
+      const known = st.services.list();
+      const named = names.map(name => name.trim()).filter(Boolean)
+        .map(name => ({ key: name.toLowerCase().replace(/[^a-z0-9]+/gu, "-").replace(/^-+|-+$/gu, "").slice(0, 100), name }));
+      const drafts = named.filter(({ key, name }, i) => key && named.findIndex(other => other.key === key) === i &&
+        !known.some(s => s.id === key || s.name.toLowerCase() === name.toLowerCase()))
+        .map(({ key, name }) => ({ id: key, category: "general", name, description: name, tags: [], faqs: [], packages: {} }));
+      const result = importCatalog(st, drafts);
+      rescoreAll(st);
+      return { ...result, drafted: drafts.map(d => d.id) };
+    });
+  }
+
+  export function gigs(w: Workspace, productId: string, value: unknown, setup: SettingsSource = {}) {
     const decoded = decode(value);
     requireThat(decoded._tag === "Some", "Name one gig operation with only its fields");
     const input = decoded.value;
     const by: Actor = input.by ?? "agent";
     return transact(w, () => {
-      const st = gigStore(w, productId);
+      const st = gigStore(w, productId, setup);
       st.product();
       const rescored = <T>(result: T) => {
         rescoreAll(st);
@@ -221,4 +247,4 @@ module impl {
   }
 }
 
-export { gigs } from impl;
+export { draftCatalog, gigSettings, gigs } from impl;

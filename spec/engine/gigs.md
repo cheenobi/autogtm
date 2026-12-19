@@ -56,7 +56,9 @@ Net is the price less the platform's fee (basis points plus the last flat tier t
 direct costs. The rate is net over every estimated hour. Without the hours the rate is unknown. Work under
 the category's threshold is flagged and needs the owner's yes before a contract; a catalog package is
 never judged. At the contract the rate is judged again on the agreed amount, and the owner's yes holds
-for the amount it was given at or more: a lower contract asks again.
+for the amount it was given at or more: a lower contract asks again. The yes is given at the amount the
+owner names, or else at the gig's budget; with neither it is refused, and a yes with no amount covers no
+contract.
 
 ```quint
 pure def platformFee(priceCents: int, feeBps: int, flatCents: int): int = (priceCents * feeBps + 5000) / 10000 + flatCents
@@ -68,7 +70,12 @@ pure def lowProfit(catalogPackage: bool, hours: int, netCents: int, thresholdCen
 
 pure def contractAllowed(confirmed: bool, low: bool, ownerAccepted: bool): bool = confirmed and (not(low) or ownerAccepted)
 
-pure def acceptanceCovers(accepted: bool, acceptedCents: int, contractCents: int): bool = accepted and contractCents >= acceptedCents
+pure def acceptedAmount(namedCents: int, budgetCents: int): int = if (namedCents >= 0) namedCents else budgetCents
+
+pure def acceptanceCovers(accepted: bool, acceptedCents: int, contractCents: int): bool =
+  accepted and acceptedCents >= 0 and contractCents >= acceptedCents
+
+pure def lawAYesWithoutAnAmountCoversNothing(contractCents: int): bool = not(acceptanceCovers(true, -1, contractCents))
 
 pure def lawALowerContractIsAskedAgain(acceptedCents: int, contractCents: int): bool =
   contractCents < acceptedCents implies not(contractAllowed(true, true, acceptanceCovers(true, acceptedCents, contractCents)))
@@ -98,8 +105,10 @@ pure def claimAccepted(hasSource: bool, keepsEngagement: bool): bool = hasSource
 
 A sentence needs a claim when it says the owner, the studio or their team did something in the past
 tense (also when it opens with that verb and its object, as in "Built the checkout"), names years of
-experience, a result, an award, a former employer or a client, or lists portfolio work. What the offer
-includes does not, as in "Delivered in 3 days". A short sentence passes unheld only when it needs no
+experience, a result, an award, a former employer (as in "Worked at", "Served as", "formerly at" or
+"ex-") or a client, or lists portfolio work, or says where work was launched or shipped without a delivery
+time. What the offer includes does not, as in "Delivered in 3 days", "Delivered the same day", "Edited
+video is delivered in 48 hours" or "Built for Shopify". A short sentence passes unheld only when it needs no
 claim. While any such sentence is not held, a listing cannot be ready or published and a proposal
 cannot be sent; the page names the sentence. The owner adds it with its source to go on.
 
@@ -149,6 +158,9 @@ pure def publishRecorded(ready: bool, onPlatformHost: bool, confirmed: bool): bo
 
 ### An import never overwrites edited copy or a live price, and every edit adds a version
 
+A service named in setup is added as a draft with no package; one already in the catalog by its id or name
+is left as it is.
+
 ```quint
 pure def importWrites(editedCopy: bool, livePrice: bool): bool = not(editedCopy) and not(livePrice)
 
@@ -169,10 +181,12 @@ pure def lawARequestAloneChangesNothing(live: int, requested: int): bool = liveA
 
 ### Only the owner approves, confirms, accepts, sets limits or adds a claim
 
-Each gig command names who acts, the owner or an agent, and an unnamed actor is an agent. Approving or
-declining a package change, changing the settings and spending limits, adding a claim, accepting low
-profit, approving a proposal recorded as sent and confirming a listing published need the owner, who is
-the signed-in workspace operator. Each version records who made the change.
+Each gig command declares who acts, the owner or an agent, and an unnamed actor is an agent. The caller
+makes that declaration, and it counts as the owner only while the signed-in workspace operator runs the
+command; an agent running under the operator's own sign-in is trusted to declare itself truthfully.
+Approving or declining a package change, changing the settings and spending limits, adding a claim,
+accepting low profit, approving a proposal recorded as sent and confirming a listing published need the
+owner. Each version records who made the change.
 
 ```quint
 pure def ownerActs(saysOwner: bool, isOperator: bool): bool = saysOwner and isOperator
@@ -222,7 +236,8 @@ pure def lawOneOpenProposalPerGig(approved: bool, confirmation: bool, claimsPass
 Each acquisition expense (Connects, promotion, subscriptions) must fit the monthly limit and the
 platform's limit; a platform with no limit set allows nothing. A refusal names the limit that failed,
 what is already spent against it and the cost. A spend that already happened elsewhere can be recorded,
-flagged as over the limit, so the books stay true; that never permits spending.
+flagged as over the limit, so the books stay true; that never permits spending. The settings start from
+their defaults, then take what setup holds, then what the owner set here, which wins.
 
 ```quint
 pure def spendFits(spentCents: int, costCents: int, limitCents: int): bool = costCents >= 0 and spentCents + costCents <= limitCents
@@ -256,6 +271,7 @@ pure def lawPendingMoneyIsNeverRevenue(receivedCents: int, pendingCents: int): b
 Hired and paid need a positive amount; paid needs a received payment. Any stage before paid may be lost,
 and a gig marked lost withdraws its open proposal. A refused hire says whether the stage or the amount is
 wrong.
+
 ```quint
 pure def gigStage(prior: str, following: str, cents: int, received: bool): bool =
   if (following == "lost") prior != "paid" and prior != "lost"

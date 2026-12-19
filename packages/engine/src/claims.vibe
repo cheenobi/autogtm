@@ -17,12 +17,20 @@ module impl {
     "reduced|improved|completed|done|served|taught|consulted|edited";
   const credential = new RegExp("\\b\\d+\\+?\\s+years?\\b|\\b(?:decade|years?)\\b[^.]*\\bexperience\\b|" +
     "\\bexperience\\b[^.]*\\b(?:decade|years?)\\b|\\b\\d+(?:\\.\\d+)?\\s?%|\\b(?:award|awarded|award-winning|certified|" +
-    "top rated|featured in|trusted by|clients? (?:include|like|such as)|brands? (?:like|such as)|worked (?:with|for)|conversion lift|" +
-    "doubled|tripled)\\b|\\bclients?\\s*:|\\b(?:previously|formerly)\\s+(?:at|with)\\b", "iu");
-  const opener = new RegExp("^(?:[-•*]\\s+|\\d+[.)]\\s+)?(?:" + verbs + ")\\s+(\\S+)(?:\\s+(\\S+))?", "iu");
+    "top rated|featured in|trusted by|clients? (?:include|like|such as)|brands? (?:like|such as)|worked (?:with|for|at)|conversion lift|" +
+    "doubled|tripled)\\b|\\bclients?\\s*:|\\b(?:previously|formerly)\\b[^.]*?\\b(?:at|with)\\b|\\bex-\\p{L}", "iu");
+  const opener = new RegExp("^(?:[-•*]\\s+|\\d+[.)]\\s+)?(" + verbs + ")\\s+(\\S+)(?:\\s+(\\S+))?", "iu");
   const offerWords = new Set(["in", "within", "on", "by", "as", "to", "via", "through", "after", "before", "over", "at", "under", "upon",
     "once", "when", "with", "from", "per", "and", "or", "same", "next"]);
   const duration = /^(?:business|working|days?|hours?|weeks?|months?)\b/iu;
+  const within = /\b(?:within|in|under)\s+(?:\d+|an?|one|two|three|four|five|six|seven|ten)\s+(?:business\s+|working\s+)?(?:days?|hours?|weeks?|months?)\b|\bsame day\b/iu;
+  const employment = new Set(["worked", "served"]);
+  const employedAs = new Set(["at", "as", "for", "with", "on", "under", "alongside"]);
+  const release = new Set(["launched", "shipped", "published"]);
+  const participleOnly = new Set(["written", "done"]);
+  const adjectiveTail = new Set(["is", "are", "include", "includes", "come", "comes", "arrive", "arrives"]);
+  const platforms = new Set(["shopify", "webflow", "framer", "wordpress", "wix", "squarespace", "figma", "canva", "notion", "ios", "android",
+    "mac", "macos", "windows", "linux", "web", "mobile", "print", "react", "instagram", "tiktok", "youtube", "linkedin", "facebook", "etsy"]);
   const labels = Object.values(engagementLabels).map(escape).join("|");
   const labelTail = new RegExp("\\s*\\((?:" + labels + ")\\)\\.?$", "iu");
   export const linkish = /(?:https?:\/\/|www\.)\S+|\b[\w-]+(?:\.[\w-]+)*\.(?:com|net|org|io|co|so|app|dev|ai|me|us|uk|design|studio|xyz|site|page|link|agency)\b(?:\/\S*)?/giu;
@@ -56,12 +64,18 @@ module impl {
   }
   export type ClaimContext = ReturnType<typeof claimContext>;
 
+  const bare = (word: string | undefined) => (word ?? "").toLowerCase().replace(/[^a-z0-9]/gu, "");
+
   function opensWithWork(plain: string) {
     const found = opener.exec(plain.trim());
     if (!found) return false;
-    const next = (found[1] ?? "").toLowerCase().replace(/[^a-z0-9]/gu, ""), after = found[2] ?? "";
-    if (offerWords.has(next)) return false;
-    if (next === "for") return /^\p{Lu}/u.test(after);
+    const verb = bare(found[1]), object = found[2] ?? "", next = bare(object), after = found[3] ?? "";
+    if (employment.has(verb) && employedAs.has(next)) return true;
+    if (release.has(verb) && (next === "to" || next === "on")) return !within.test(plain);
+    if (offerWords.has(next) || adjectiveTail.has(bare(after))) return false;
+    if (next === "the") return !/^(?:same|next)$/u.test(bare(after));
+    if (next === "for") return /^\p{Lu}/u.test(after) && !platforms.has(bare(after));
+    if (participleOnly.has(verb) && /^\p{Ll}/u.test(object)) return false;
     return !(/^\d+$/u.test(next) && duration.test(after));
   }
 

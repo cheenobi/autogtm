@@ -226,7 +226,7 @@ module impl {
     const fresh = scored ? undefined : scoreGig(st, g).service;
     const service = scored ?? (fresh ? st.services.find(fresh) : undefined);
     const profit = gigProfit({ ...g, budgetCents: cents, budgetType: "fixed" }, st.settings(), service);
-    requireThat(contractAllowed(true, profit.low, acceptanceCovers(g.lowProfitAccepted, g.lowProfitAcceptedCents ?? 0, cents)),
+    requireThat(contractAllowed(true, profit.low, acceptanceCovers(g.lowProfitAccepted, g.lowProfitAcceptedCents ?? -1, cents)),
       `At ${money(cents)} this gig is under the minimum rate: the owner must accept the low profit at this amount first`);
     const project = st.projects.put("project-" + id, { id: "project-" + id, gig: g.id, proposal: id, amountCents: cents, hours: 0, profit, at: st.at },
       st.at, "contract");
