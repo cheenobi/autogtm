@@ -13,7 +13,7 @@ module t {
   import { Workspace } from "../src/engine.vibe";
   import { launchKit } from "../src/launch-kit.vibe";
   import { recordPlan } from "../src/record-plan.vibe";
-  import { id } from "../src/records.vibe";
+  import { id, label } from "../src/records.vibe";
 
   const object = S.decodeUnknownSync(S.JsonObject);
   const packet = S.Struct({command:id, productId:id, input:S.JsonObject});
@@ -41,6 +41,7 @@ module t {
   }
 
   // spec/engine/index.md, "An application needs one open posting, quoted examples and an exact approval"
+  // spec/engine/applications.md, "Reporting an application puts it on record and ends an agent's work on it"
   async function exportDraft(call: Call, selected: typeof scope.Type, root: string) {
     const clock = S.decodeUnknownSync(S.Struct({time:S.Int}))(await call("advance",{milliseconds:1}));
     const watch = await discover(call,selected);
@@ -59,6 +60,15 @@ module t {
     expect(JSON.parse(readFileSync(out,"utf8"))).toMatchObject({simulated:true,campaign:selected.campaign,
       draft:{experienceLines:[experience.fact]},interview:[{review:experience.source}]});
     expect(await call("opportunities")).toEqual([]);
+    const {record:sent} = S.decodeUnknownSync(S.Struct({record:S.Struct({command:S.Literal("apply"),
+      input:S.Struct({op:S.Literal("report"),employer:label,role:label,url:label})})}))(draft);
+    const reported = S.decodeUnknownSync(S.Struct({op:S.Literal("report"),id,recorded:S.Literal(true),created:S.Literal(true),stage:S.Literal("ByOwner")}))(
+      await call(sent.command,sent.input));
+    const same = {op:"add",id:"same-posting",kind:"job",url:sent.input.url,employer:sent.input.employer,role:sent.input.role,source:"Careers page",
+      titleBps:9000,descriptionBps:9000,resumeBps:9000};
+    expect(await call("apply",same)).toEqual({op:"add",added:false,duplicateOf:reported.id});
+    expect(await call("apply",{op:"status"})).toMatchObject({openings:[{id:reported.id,url:sent.input.url,stage:"ByOwner",sentBy:"owner"}],waiting:[]});
+    expect(await call("apply",sent.input)).toMatchObject({op:"report",id:reported.id,recorded:false,created:false,stage:"ByOwner"});
   }
 
   export function register(url: string) {

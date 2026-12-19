@@ -97,7 +97,7 @@ module impl {
 
   const dbPath = (db: string | undefined, live?: boolean) => db ?? (live ? ".autogtm/live.sqlite" : ".autogtm/simulation.sqlite");
 
-  // spec/engine/index.md, "Story: Plan a launch"
+  // spec/engine/index.md, "Story: Freeze and isolate products"
   function productOf(command: string, first?: string) {
     requireThat(first !== undefined && S.is(id)(first), first === undefined || /^[{["@-]/u.test(first)
       ? "Name the product first: pnpm gtm " + command + " PRODUCT [JSON | @file | -]"

@@ -1,4 +1,7 @@
-// spec/engine/index.md, "Story: Plan a launch"
+// spec/engine/applications.md, "Story: Submit only when everything allows it"
+// spec/engine/setup.md, "Story: Answer each setup question once"
+// spec/engine/gigs.md, "Story: Find a gig once and score it"
+// spec/engine/acquisition.md, "Story: Grow a network for a brand"
 module impl {
   import { type Schema as S, SchemaAST } from "effect";
   import { parse, requireThat } from "./ledger.vibe";

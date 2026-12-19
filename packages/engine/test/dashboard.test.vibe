@@ -506,13 +506,13 @@ module t {
           const waiting = board.getByRole("table", { name: "Applications", exact: true });
           for (const [employer, stage, step, story, quint, reason, command] of [
             ["Hooli", "For owner", "Finish by hand", "Submit only when everything allows it", "finishByHand", "Only the owner can send this: LinkedIn Easy Apply",
-              'apply {"op":"finish","id":"owner"}'],
+              `pnpm -s gtm apply ${product} '{"op":"finish","id":"owner"}'`],
             ["Pied Piper", "Needs answers", "Answer the open question", "Prepare an application", "answer", "Missing: Are you authorized to work in Canada?",
-              'apply {"op":"answered","id":"facts"}'],
+              `pnpm -s gtm apply ${product} '{"op":"answered","id":"facts"}'`],
             ["Initech", "Blocked", "Clear or keep the hold", "Never apply twice", "requeue", "May repeat an application on record at Initech",
-              'apply {"op":"requeue","id":"dup"}'],
+              `pnpm -s gtm apply ${product} '{"op":"requeue","id":"dup"}'`],
             ["Globex", "Uncertain", "Settle the click", "Submit only when everything allows it", "ownerSaysItWentThrough", "No answer from the site after the click",
-              'apply {"op":"settle","id":"silent","went":true}'],
+              `pnpm -s gtm apply ${product} '{"op":"settle","id":"silent","went":<true or false>}'`],
           ]) {
             const row = waiting.getByRole("row").filter({ hasText: employer });
             expect(await row.getByText(stage, { exact: true }).isVisible()).toBe(true);
@@ -521,6 +521,8 @@ module t {
             const owner = row.locator(`[data-story='spec/engine/applications.md, "Story: ${story}"'][data-quint="${quint}"]`);
             expect(await owner.innerText()).toBe(step);
           }
+          expect(await waiting.getByRole("row").filter({ hasText: "Globex" }).locator("code").getAttribute("title"))
+            .toBe("Put true if the application went out and false if it did not");
           expect(await waiting.getByRole("row").count()).toBe(5);
           const money = page.getByRole("region", { name: "Gigs", exact: true }).and(
             page.locator(`[data-story='spec/engine/gigs.md, "Story: Count money received"'][data-quint="revenueCents"]`));
@@ -571,7 +573,7 @@ module t {
         actions: [{ id: attack, campaign: attack, channel: attack, kind: attack, phase: attack, body: "private-message" }],
         videos: [{ ...campaign.videos[0], label: attack, channel: attack }],
         accounts: [{ id: attack, channel: attack, status: attack, sender: "private-sender" }],
-        applications: { live: true, realSites: false, paused: true, sentToday: 0, dailyLimit: 2,
+        applications: { productId: "studio", live: true, realSites: false, paused: true, sentToday: 0, dailyLimit: 2,
           reach: { Discovered: 1, Prepared: 0, Attempted: 0, Sent: 0, OtherSideConfirmed: 0 },
           waiting: [{ id: "owner", employer: attack + " hr@example.test", role: attack + " https://example.test/private-link", stage: "ForOwner",
             step: "finishByHand" as const, reason: attack + " Write to jobs@example.test" }] },

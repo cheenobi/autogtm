@@ -23,9 +23,10 @@ export const ownerSteps = {
 } as const;
 
 // spec/engine/index.md, "The queue shows every application, gig and brand item waiting on the owner"
-export function ownerCommand(step: OwnerStep, id: string) {
+export function ownerCommand(step: OwnerStep, id: string, productId: string) {
   const op = ownerSteps[step][2];
-  return `apply {"op":"${op}","id":"${id.replace(/[\\"]/gu, "\\$&")}"${op === "settle" ? ',"went":true' : ""}}`;
+  const input = `{"op":"${op}","id":"${id.replace(/[\\"]/gu, "\\$&")}"${op === "settle" ? ',"went":<true or false>' : ""}}`;
+  return `pnpm -s gtm apply ${productId} '${input.replaceAll("'", "'\\''")}'`;
 }
 export type OwnerStep = keyof typeof ownerSteps;
 
@@ -90,7 +91,7 @@ export type Dashboard = {
   };
   accounts: { id: string; channel: string; status: string }[];
   applications?: {
-    live: boolean; realSites: boolean; paused: boolean; sentToday: number; dailyLimit: number; reach: Record<Reach, number>;
+    productId: string; live: boolean; realSites: boolean; paused: boolean; sentToday: number; dailyLimit: number; reach: Record<Reach, number>;
     waiting: { id: string; employer: string; role: string; stage: string; step: OwnerStep; reason: string | null }[];
   };
   gigs?: { stages: { stage: string; count: number }[]; revenueCents: number; verifiedCents: number; unverifiedCents: number; unverified: number; pendingCents: number };
@@ -324,9 +325,9 @@ function applications(data: Dashboard["applications"]): string {
       bar(data.sentToday, data.dailyLimit, data.sentToday >= data.dailyLimit ? "warn" : "")}<b>${count(data.sentToday)}/${count(data.dailyLimit)}</b></span>`}</span>`;
   const rows = data.waiting.map(row => {
     const [step, story] = ownerSteps[row.step];
-    const settle = row.step === "ownerSaysItWentThrough" ? ' title="Use false if it did not go out"' : "";
+    const settle = row.step === "ownerSaysItWentThrough" ? ' title="Put true if the application went out and false if it did not"' : "";
     return [`<b>${escape(row.employer)}</b><span class="quiet">${escape(row.role)}</span>`, pill(row.stage.replace(/(?<=[a-z])(?=[A-Z])/gu, " ").toLowerCase().replace(/^./u, c => c.toUpperCase()), "warn"),
-      `<span class="pill" ${bind(story, row.step, applicationsFile)}>${step}</span>`, `<code${settle}>${escape(ownerCommand(row.step, row.id))}</code>`,
+      `<span class="pill" ${bind(story, row.step, applicationsFile)}>${step}</span>`, `<code${settle}>${escape(ownerCommand(row.step, row.id, data.productId))}</code>`,
       row.reason ? escape(row.reason) : missing("No reason recorded")];
   });
   return table("applications", "roles", bind("Submit only when everything allows it", "reachOf", applicationsFile), "Applications",

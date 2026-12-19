@@ -36,7 +36,7 @@ module impl {
       if (step) waiting.push({ id: row.id, employer: row.employer, role: row.role, stage: state.stage, step, reason: row.reason ?? null });
     }
     return {
-      live: s.live, realSites: realSiteClickAllowed(w.simulated, s.live), paused: s.paused, sentToday: sentToday(s, w.now()), dailyLimit: s.dailyLimit,
+      productId, live: s.live, realSites: realSiteClickAllowed(w.simulated, s.live), paused: s.paused, sentToday: sentToday(s, w.now()), dailyLimit: s.dailyLimit,
       reach, waiting,
     };
   }
