@@ -46,8 +46,8 @@ module impl {
     "            paid-close  economics  growth",
     "  Research  research  research-history  research-review  discovery  market-map  market-run",
     "            market-gaps  company-scout  tender-review  signal-watch  press-watch  event-watch",
-    "            investor-map  investor-scout  investor-evidence  robots-audit  visibility",
-    "            search-performance  problem-study  field-proof",
+    "            events-bridge  investor-map  investor-scout  investor-evidence  robots-audit",
+    "            visibility  search-performance  problem-study  field-proof",
     "  Contacts  prospect-import  apollo-search  apollo-match  apollo-profile  apollo-reconcile",
     "            apollo-import  credits  contact  contacts  contact-review  roster  shortlist-match",
     "            shortlist-contacts  buyer-queue  employer-evidence  organization-routes",
@@ -59,15 +59,15 @@ module impl {
     "  Stages    opportunity  opportunities  opportunity-history  opportunity-preview  stage-source",
     "            stage",
     "  Review    brief-review  brief-history  asset  asset-review  draft  action  approve  review-handoff",
-    "            chat-review  rights-audit  claim  work  attest  report",
+    "            cua-handoff  chat-review  rights-audit  claim  work  attest  report",
     "  Send      mail-verify  mail-draft  mail-review  mail-poll  mail-list  mail-send  deliver  schedule",
     "            run-due  reconcile  campaign-preview  campaign-draft  distribution  simulate-publish",
     "            member-share  lookup",
     "  Social    social-plan  social-triage  social-metrics  track-posts  release-plan  continue-reel",
     "            page-reel-status  page-reel-attest  community-seed  community-pull  community-inbox",
-    "            community-link  community-draft  community-release",
-    "  Video     video-produce  video-brief  video-report  video-insights  video-compare  video-evidence",
-    "            cut-plan  cut-setup",
+    "            community-link  community-draft  community-release  community-broadcast  reddit",
+    "  Video     video-produce  video-generate  video-brief  video-report  video-insights",
+    "            video-compare  video-evidence  cut-plan  cut-setup",
     "  Measure   analytics  analytics-serve  ad-results  retention  reply-window  inbox-import  inquiry",
     "            reply  measure  attribute  performance  performance-history  history  campaign-health",
     "            campaign-signal  campaign-links  landing-review  placement-review  assisted-sales",
@@ -692,6 +692,39 @@ module impl {
     throw new Error("Unknown command " + command);
   }
 
+  // spec/engine/index.md, "Story: Publish social posts"
+  // spec/engine/index.md, "Story: Research markets"
+  // spec/engine/index.md, "Story: Produce videos"
+  // spec/engine/index.md, "Story: Review an action before release"
+  async function channelCommand(command: string, w: Workspace, key: string, value: unknown, out?: string) {
+    if (command === "events-bridge") {
+      requireThat(out === undefined, "Use events-bridge without --out");
+      const { eventsBridgeCommand } = await import("./events-bridge.vibe");
+      return await eventsBridgeCommand(w, key, value);
+    }
+    if (command === "community-broadcast") {
+      requireThat(out === undefined, "Use community-broadcast without --out");
+      const { broadcastCommunity } = await import("./community-channels.vibe");
+      return await broadcastCommunity(w, key, value);
+    }
+    if (command === "reddit") {
+      requireThat(out === undefined, "Use reddit without --out");
+      const { redditCommand } = await import("./reddit.vibe");
+      return await redditCommand(w, key, value);
+    }
+    if (command === "video-generate") {
+      requireThat(out === undefined, "Use video-generate with mediaDir inside the JSON input instead of --out");
+      const { generateVideoAsset } = await import("./video-generate.vibe");
+      return await generateVideoAsset(w, key, value);
+    }
+    const { cuaHandoffCommand } = await import("./cua-handoff.vibe");
+    const result = cuaHandoffCommand(w, key, value);
+    requireThat(out === undefined || result.op === "prepare", "Use --out only when preparing a CUA handoff packet");
+    return out !== undefined && result.op === "prepare"
+      ? save(output(out, ".json"), JSON.stringify(result, null, 2))
+      : result;
+  }
+
   async function workspaceCommand(command: string, first: string | undefined, second: string | undefined,
     db: string | undefined, out: string | undefined, live: boolean) {
     const file = dbPath(db, live);
@@ -766,6 +799,9 @@ module impl {
           const { eventWatch } = await import("./event-watch.vibe");
           return await eventWatch(w, key, value);
         }
+        // spec/engine/index.md, "Story: Publish social posts"
+        case "events-bridge": case "community-broadcast": case "reddit": case "video-generate": case "cua-handoff":
+          return await channelCommand(command, w, key, value, out);
         // spec/engine/index.md, "Story: Advance an opportunity"
         case "pipeline": {
           const { pipeline } = await import("./pipeline.vibe");

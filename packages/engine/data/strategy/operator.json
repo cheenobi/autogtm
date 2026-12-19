@@ -38,6 +38,13 @@
         "For unpaid video, `placement-review PRODUCT @private.json` previews exclusive links from `landing-review`. Check full days after verification and obtain independent, dated owner evidence before attesting to unchanged exclusive use. Keep entry sessions separate from reviewed outcomes and refunds. Leave shared links unassigned. Never infer a person's identity or causal lift.",
         "Use `assisted-sales PRODUCT @private.json` for selected, consented links from reviewed ad signups to later tracked email sales. Require separate first-party evidence, check refunds and keep this report outside attribution and spend calculations. Never infer identity from a name or company."
       ]
+    },
+    {
+      "title": "Universal Computer Use (lcu / Codex CUA / iPhone Mirroring) Loop",
+      "paragraphs": [
+        "For any channel without a cheap or open API — including X, LinkedIn, TikTok, Instagram, Partiful, Email/Mail.app, Apple Messages/iMessage, Discord, Telegram, Slack, Bluesky, Mastodon, or any custom web/native destination — run the supervised 3-step CUA loop through AutoGTM's approval ledger:",
+        "1. Prepare: run `cua-handoff PRODUCT '{\"op\":\"prepare\",\"id\":\"...\",\"fingerprint\":\"<sha256>\",\"surface\":\"browser|mac-app|iphone-mirroring\",\"nativeApp\":\"...\",\"targetUrl\":\"https://...\",\"mediaPath\":\"...\"}'` (use `--out handoff.json` to save a private packet). AutoGTM verifies human approval, exact SHA-256 fingerprint, global STOP and suppression status, and regular non-symlink media up to 15.5 MiB before reserving the action once.\n2. Execute supervised: drive the target Mac browser, native Mac app (Messages, Mail, Discord, Telegram, Slack), or macOS iPhone Mirroring via `lcu` or Codex Computer Use following the packet's checklist verbatim. Always HARD PAUSE for the human operator on login, 2FA, Touch ID/Face ID/passcode, CAPTCHA, or any payment dialog — never bypass security gates and never auto-resend if submission is uncertain.\n3. Record receipt: once posted or sent, run `cua-handoff PRODUCT '{\"op\":\"record\",\"id\":\"...\",\"fingerprint\":\"<sha256>\",\"postUrl\":\"https://...\",\"reviewer\":\"...\"}'` (or pass `receipt` for native mac-app / iPhone Mirroring deliveries) to settle the action as Confirmed and advance attached video assets in the ledger."
+      ]
     }
   ]
 }
