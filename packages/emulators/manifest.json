@@ -34,8 +34,8 @@
         "packages/engine/src/fixtures.vibe"
       ],
       "status": "verified",
-      "contractHash": "6ed5ed92fd421e45224dd464a39de73f989144311f51585f2070118bafcab12d",
-      "verifiedAt": "2026-12-18T21:53:41.759Z",
+      "contractHash": "b331deaa23b918f2b2821d6f858cc1af7818e67ec6b50979fddf47cc892fbc45",
+      "verifiedAt": "2026-12-18T22:26:24.049Z",
       "verifiedEndpoints": [
         "GET /posting-api/job-board/example"
       ],
@@ -56,7 +56,7 @@
         "packages/engine/src/fixtures.vibe"
       ],
       "status": "unverified",
-      "contractHash": "6ed5ed92fd421e45224dd464a39de73f989144311f51585f2070118bafcab12d",
+      "contractHash": "b331deaa23b918f2b2821d6f858cc1af7818e67ec6b50979fddf47cc892fbc45",
       "notes": "Greenhouse, Lever and Ashby public job lists, nonempty titles, stored JSON shapes, Lever pagination. Read-only route refusal. Rows and additional pages are fictional. Run board-parity.mjs separately for normalization and empty-array checks.",
       "startCommand": "node packages/emulators/service.mjs boards",
       "port": 47836,
@@ -316,8 +316,8 @@
         "packages/engine/src/fixtures.vibe"
       ],
       "status": "verified",
-      "contractHash": "6ed5ed92fd421e45224dd464a39de73f989144311f51585f2070118bafcab12d",
-      "verifiedAt": "2026-12-18T21:53:41.180Z",
+      "contractHash": "b331deaa23b918f2b2821d6f858cc1af7818e67ec6b50979fddf47cc892fbc45",
+      "verifiedAt": "2026-12-18T22:26:23.529Z",
       "verifiedEndpoints": [
         "GET /v1/boards/open/jobs"
       ],
@@ -520,7 +520,7 @@
         "packages/engine/fixtures/launch/apollo.json"
       ],
       "status": "unverified",
-      "contractHash": "59afb046c008ad9b29ad9bafe81eb5a3160dda20793c4a9fabf1e4ed77e92524",
+      "contractHash": "6b58a306cf7813708c4a00296a2de406fb81bdca592dcc9a3e9fb86882f50cda",
       "notes": "Synthetic browser journeys and in-process local services. No provider credentials. Local fixtures cannot establish current upstream parity.",
       "startCommand": "node packages/emulators/service.mjs lab",
       "port": 47850,
@@ -540,8 +540,8 @@
         "packages/engine/src/fixtures.vibe"
       ],
       "status": "verified",
-      "contractHash": "6ed5ed92fd421e45224dd464a39de73f989144311f51585f2070118bafcab12d",
-      "verifiedAt": "2026-12-18T21:53:41.492Z",
+      "contractHash": "b331deaa23b918f2b2821d6f858cc1af7818e67ec6b50979fddf47cc892fbc45",
+      "verifiedAt": "2026-12-18T22:26:23.787Z",
       "verifiedEndpoints": [
         "GET /v0/postings/example"
       ],

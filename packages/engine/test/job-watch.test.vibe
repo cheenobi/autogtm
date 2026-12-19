@@ -352,7 +352,6 @@ module t {
       await expect(jobWatch(w, "job", reopened.employers[0].sources[0].openings[0].select)).rejects.toThrow(/current exact/);
     }, 60_000);
 
-    // spec/engine/index.md, "A role is removed only by a complete read of the same board"
     // spec/engine/index.md, "A board watch compares only complete readings"
     // spec/engine/index.md, "An excluded posting stays excluded and keeps its opening across revisions"
     it("keeps one Ashby opening across ID formats and holds selection until an unambiguous full read", async () => {
