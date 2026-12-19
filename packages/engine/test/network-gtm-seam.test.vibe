@@ -104,6 +104,7 @@ module impl {
   }
 
   describe("The Network <-> AutoGTM integration seam", () => {
+    // spec/engine/index.md, "Story: Attribute replies and honor opt-outs"
     test("crypto and HMAC bridge auth contract matches The Network byte-for-byte", () => {
       expect(bridgeCanonicalContact("phone", "+1 (212) 555-0199")).toBe("phone:12125550199");
       expect(bridgeCanonicalContact("email", "OptOut.User+promo@googlemail.com")).toBe("email:optoutuser@gmail.com");
@@ -144,6 +145,7 @@ module impl {
       })).toEqual({ ok: false, reason: "bad_signature" });
     });
 
+    // spec/engine/index.md, "Honor prior opt-outs before importing contacts"
     test("suppression-import accepts SHA-256 phone_hash & email_hash digests and batched >500 imports atomically", () => {
       const dir = tempFolder();
       const w = setupWorkspace(join(dir, "ledger.sqlite"));
@@ -220,6 +222,7 @@ module impl {
       }
     });
 
+    // spec/engine/index.md, "Story: Attribute replies and honor opt-outs"
     test("suppression-export emits zero-PII global STOP digests across stop + forget and CLI --out", { timeout: 60_000 }, async () => {
       const dir = tempFolder();
       const db = join(dir, "export-ledger.sqlite");
@@ -260,6 +263,7 @@ module impl {
       expect(written.items).toHaveLength(2);
     });
 
+    // spec/engine/index.md, "Story: Measure acquisition"
     test("network-sync connects deficits, bi-directional STOP fence, and /r/* attribution to AutoGTM outcomes", async () => {
       const dir = tempFolder();
       const w = setupWorkspace(join(dir, "sync-ledger.sqlite"));
@@ -510,6 +514,7 @@ module impl {
       }
     });
 
+    // spec/engine/index.md, "Story: Research markets"
     test("network-sync refuses any supply-deficits or attribution payload that violates the k>=5 privacy floor", async () => {
       const w = setupWorkspace();
       try {
