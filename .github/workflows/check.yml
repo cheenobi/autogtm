@@ -92,7 +92,7 @@ jobs:
       - run: pnpm exec spec tasks @autogtm/design-system#check
         if: hashFiles('packages/design-system/package.json') != ''
       - run: pnpm exec vibestack emulate status
-      - run: pnpm exec vibestack emulate audit --manifest packages/emulators/manifest.json
+      - run: pnpm exec vibestack emulate audit --manifest emulators/manifest.json
       - run: pnpm exec vibestack qa status --summary
       - if: >-
           success() && steps.static-cache.outputs.cache-primary-key != '' && steps.static-cache.outputs.cache-hit != 'true' &&
@@ -105,7 +105,7 @@ jobs:
 
   check:
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 90
     env:
       VIBESTACK_QA_TIMEOUT_MS: "1200000"
     steps:

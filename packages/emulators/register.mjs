@@ -7,7 +7,7 @@ import "vibelang/register";
 const { surfaces } = await import("../engine/src/browser-surfaces.vibe");
 
 const root = resolve(import.meta.dirname, "../..");
-const registry = "packages/emulators/manifest.json";
+const registry = "emulators/manifest.json";
 const manifest = loadManifest(root, registry);
 const upstream = loadManifest(root, "packages/emulators/.shared/emulators/manifest.json");
 const providers = upstream.entries.filter(entry => entry.kind === "http");

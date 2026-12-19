@@ -225,7 +225,7 @@ module t {
       const execute = promisify(execFile);
       const script = fileURLToPath(new URL("../../emulators/mastodon-compat.mjs", __metaUrl));
       const root = fileURLToPath(new URL("../../../", __metaUrl));
-      const before = loadManifest(root, "packages/emulators/manifest.json");
+      const before = loadManifest(root, "emulators/manifest.json");
       const runProbe = (args: string[]) => execute(process.execPath, ["--import", vibelangRegister, script, ...args], { env: {}, encoding: "utf8" });
       const { stdout } = await runProbe([]);
       const report: unknown = JSON.parse(stdout);
@@ -234,7 +234,7 @@ module t {
         registryUpdated: false, exactMetrics: true, rejectedOtherOwner: true, rejectedOtherPost: true, synthetic: true,
       });
       await expect(runProbe(["--url", "https://example.invalid/"])).rejects.toThrow("Usage: node packages/emulators/mastodon-compat.mjs");
-      expect(loadManifest(root, "packages/emulators/manifest.json")).toEqual(before);
+      expect(loadManifest(root, "emulators/manifest.json")).toEqual(before);
     }, 30000);
 
     // spec/engine/index.md, "A publication recovers only on an exact provider readback"
@@ -242,7 +242,7 @@ module t {
       const execute = promisify(execFile);
       const script = fileURLToPath(new URL("../../emulators/bluesky-compat.mjs", __metaUrl));
       const root = fileURLToPath(new URL("../../../", __metaUrl));
-      const before = loadManifest(root, "packages/emulators/manifest.json");
+      const before = loadManifest(root, "emulators/manifest.json");
       const runProbe = (args: string[]) => execute(process.execPath, ["--import", vibelangRegister, script, ...args], { env: {}, encoding: "utf8" });
       const { stdout } = await runProbe([]);
       const report: unknown = JSON.parse(stdout);
@@ -254,7 +254,7 @@ module t {
       });
       await expect(runProbe(["--public", "--extra"])).rejects.toThrow("Usage: node packages/emulators/bluesky-compat.mjs");
       await expect(runProbe(["--url", "https://example.invalid/"])).rejects.toThrow("Usage: node packages/emulators/bluesky-compat.mjs");
-      expect(loadManifest(root, "packages/emulators/manifest.json")).toEqual(before);
+      expect(loadManifest(root, "emulators/manifest.json")).toEqual(before);
     }, 30000);
 
     // spec/engine/index.md, "Story: Publish social posts"

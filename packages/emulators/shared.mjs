@@ -1,6 +1,6 @@
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -108,12 +108,6 @@ if (import.meta.main) {
   else if (args.length === 0) {
     const lock = pinned();
     if (!matches(lock)) await install(lock.revision, lock);
-    const registry = join(import.meta.dirname, "../../emulators/manifest.json");
-    mkdirSync(join(registry, ".."), { recursive: true });
-    if (!existsSync(registry)) symlinkSync("../packages/emulators/manifest.json", registry);
-    if (realpathSync(registry) !== join(import.meta.dirname, "manifest.json")) {
-      throw new Error("The default Vibestack QA manifest must point to packages/emulators/manifest.json");
-    }
   } else if (args.length !== 1 || args[0] !== "--check") throw new Error("Use pnpm qa:sync [--check | pin <commit>]");
 }
 
