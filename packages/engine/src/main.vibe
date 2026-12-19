@@ -51,7 +51,7 @@ module impl {
     "  Contacts  prospect-import  apollo-search  apollo-match  apollo-profile  apollo-reconcile",
     "            apollo-import  credits  contact  contacts  contact-review  roster  shortlist-match",
     "            shortlist-contacts  buyer-queue  employer-evidence  organization-routes",
-    "            suppression-import",
+    "            suppression-import  suppression-export  network-sync",
     "  Jobs      job-watch  openings  role-review  application  apply  candidate-review  pipeline",
     "            meeting-review",
     "  Gigs      gigs",
@@ -423,6 +423,9 @@ module impl {
         try { return suppressionImport(workspace,productId,second.slice(1)); }
         finally { workspace.close(); }
       }
+      case "suppression-export":
+      case "network-sync":
+        return networkBridgeCommand(command, first, second, db, out, !!live);
       // spec/engine/index.md, "Story: Measure acquisition"
       // spec/engine/index.md, "Compare replies after seven full days"
       case "reply-window": {
@@ -502,6 +505,36 @@ module impl {
       case "video-render": return renderVideo(json(first), output(out,".mp4"));
     }
     return workspaceCommand(command, first, second, db, out, !!live);
+  }
+
+  async function networkBridgeCommand(
+    command: "suppression-export" | "network-sync",
+    first: string | undefined,
+    second: string | undefined,
+    db: string | undefined,
+    out: string | undefined,
+    live: boolean,
+  ) {
+    const path = dbPath(db, live);
+    if (command === "suppression-export") {
+      requireThat(existsSync(path), "Use suppression-export PRODUCT [JSON|@file] on an existing workspace");
+      const productId = parse(id, first);
+      const { suppressionExport } = await import("./suppression-export.vibe");
+      const workspace = new Workspace(path, !live);
+      try {
+        const exported = suppressionExport(workspace, productId, second === undefined ? {} : json(second));
+        return out ? save(output(out, ".json"), JSON.stringify(exported, null, 2)) : exported;
+      } finally { workspace.close(); }
+    }
+    requireThat(existsSync(path) && second !== undefined,
+      "Use network-sync PRODUCT JSON|@file on an existing workspace");
+    const productId = parse(id, first);
+    const { networkSync } = await import("./network-sync.vibe");
+    const workspace = new Workspace(path, !live);
+    try {
+      const synced = await networkSync(workspace, productId, json(second));
+      return out ? save(output(out, ".json"), JSON.stringify(synced, null, 2)) : synced;
+    } finally { workspace.close(); }
   }
 
   // spec/engine/index.md, "An application needs one open posting, quoted examples and an exact approval"
