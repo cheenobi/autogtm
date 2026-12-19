@@ -27,6 +27,7 @@ module t {
 
   export function register(baseUrl: string) {
     const oauthHelper = resolve(fileURLToPath(new URL("../../../scripts/oauth-refresh.mjs", baseUrl)));
+    // spec/engine/index.md, "Story: Coordinate parallel agents"
     it("inspects JWT expiry and opaque tokens in auth-status without leaking secret values", () => {
       const nowMs = Date.parse("2026-12-19T18:00:00.000Z");
       const nowSec = Math.floor(nowMs / 1000);
@@ -70,6 +71,7 @@ module t {
       expect(() => authStatus(["unknown"], false, false, false, nowMs, env)).toThrow(/Unknown provider/);
     });
 
+    // spec/engine/index.md, "Story: Coordinate parallel agents"
     it("runs scripts/oauth-refresh.mjs status, dry-run refresh, mocked refresh and shell export escaping", async () => {
       const { stdout: statusOut } = await runExec(process.execPath, [oauthHelper, "status", "gmail"], {
         env: { PATH: process.env.PATH ?? "", AUTOGTM_GMAIL_TOKEN: "opaque-test-token" },
@@ -138,6 +140,7 @@ module t {
       });
     });
 
+    // spec/engine/index.md, "Story: Produce videos"
     it("computes accurate Wilson 95% confidence intervals", () => {
       expect(wilson95(null, 100)).toBeNull();
       expect(wilson95(10, 0)).toBeNull();
@@ -159,6 +162,7 @@ module t {
       expect(strongA.low).toBeGreaterThan(strongB.high);
     });
 
+    // spec/engine/index.md, "Story: Produce videos"
     it("transcodes a video to <=15.5 MiB 720x1280 30fps H.264/AAC preserving audio and rejects symlinks", async () => {
       const dir = mkdtempSync(join(tmpdir(), "autogtm-transcode-test-"));
       onTestFinished(() => rmSync(dir, { recursive: true, force: true }));
@@ -195,6 +199,7 @@ module t {
       await expect(transcodeVideo({ input: source, maxBytes: 17_000_000 }, join(dir, "out3.mp4"))).rejects.toThrow();
     });
 
+    // spec/engine/index.md, "Story: Research markets"
     it("imports and filters >500-row target-list CSVs in chunks idempotently", () => {
       expect(normalizePriorityTier("**P1** (post-launch)")).toBe("P1");
       expect(normalizePriorityTier("P2 (reference)")).toBe("P2");
