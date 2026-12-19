@@ -230,7 +230,7 @@ A page is an application form when it can be submitted and asks for a resume, or
 application system (Greenhouse, Lever, Ashby, SmartRecruiters or Workable) and asks for a name and an
 email address. Anything else, such as a newsletter, a contact form or a careers page, is held for the owner
 only for want of a form, so the employer's own form can still be found for it, and nothing of the owner's
-is typed into it.
+is typed into it, not even in a fill for the owner to finish by hand.
 
 ```quint
 pure def isApplicationForm(knownSystem: bool, resumeUpload: bool, nameAndEmail: bool, canSubmit: bool): bool =
@@ -246,9 +246,11 @@ pure def lawAFormThatCannotBeSentIsNoApplication(knownSystem: bool, resumeUpload
 ### What only the owner can send is reserved for the owner and never clicked
 
 An opening found to need the owner while it is prepared, such as a site that now asks for a code, goes
-to the owner too, and whether that is only because its page now has no form is recorded with it. For an
-opening held for the owner or waiting on an answer, the owner can have its form filled from the records
-in a browser window to finish by hand; that fill never clicks and changes nothing on record.
+to the owner too, and whether that is only because its page now has no form is recorded with it. For a
+job opening held for the owner or waiting on an answer whose page is an application form, the owner can
+have its form filled from the records in a browser window to finish by hand; that fill never clicks and
+changes nothing on record. A page that is no application form, or a gig proposal, is refused before
+anything is typed.
 
 ```quint
 pure def canReserveForOwner(w: Opening, needsOwnerNow: bool, noForm: bool): bool =
@@ -259,9 +261,15 @@ pure def reserveForOwner(w: Opening, needsOwnerNow: bool, noForm: bool): Opening
 
 pure def alwaysOwnerOnlyIsNeverClicked(w: Opening): bool = w.ownerOnly implies w.clicks == 0
 
-pure def prefillable(s: Stage): bool = s == ForOwner or s == NeedsAnswers
+pure def prefillable(s: Stage, gig: bool, applicationForm: bool): bool =
+  (s == ForOwner or s == NeedsAnswers) and queuedHere(gig) and applicationForm
 
-pure def lawAPrefillIsNeverForWhatIsOnRecord(s: Stage): bool = prefillable(s) implies not(isOnRecord(s))
+pure def lawAPrefillIsNeverForWhatIsOnRecord(s: Stage, gig: bool, applicationForm: bool): bool =
+  prefillable(s, gig, applicationForm) implies not(isOnRecord(s))
+
+pure def lawAPrefillNeverTypesIntoAPageThatIsNoApplication(s: Stage, gig: bool): bool = not(prefillable(s, gig, false))
+
+pure def lawAGigIsNeverPrefilled(s: Stage, applicationForm: bool): bool = not(prefillable(s, true, applicationForm))
 ```
 
 ### A staffing agency's opening is the owner's until the owner hands that agency to the agents
@@ -517,7 +525,8 @@ pure def lawNothingElseIsAskedBeforeTheClick(w: Opening): bool =
 
 The owner sets the limit, from what was already sent today up to 200; to stop sooner the owner pauses.
 Midnight is the owner's, in the time zone of the owner's schedule, and every command reads the day afresh,
-so a new day's count starts at zero before anything is asked of it.
+so a new day's count starts at zero before anything is asked of it. A day starts only when the owner's date
+moves forward: changing the schedule's time zone so the date reads earlier keeps the day and its count.
 
 ```quint
 pure val limitValues = Set(0, 1, 2, 3)
@@ -531,6 +540,10 @@ pure def alwaysWithinTheDailyLimit(w: Opening): bool = 0 <= w.countedToday and w
 pure def canNewDay(w: Opening): bool = w.countedToday > 0
 
 pure def newDay(w: Opening): Opening = { ...w, countedToday: 0, clickedToday: false }
+
+pure def dayStarts(lastDay: int, today: int): bool = today > lastDay
+
+pure def lawAnEarlierDateNeverStartsADay(lastDay: int, today: int): bool = today <= lastDay implies not(dayStarts(lastDay, today))
 
 pure def alwaysATodaysClickIsCounted(w: Opening): bool = w.clickedToday implies w.countedToday > 0
 
@@ -625,6 +638,9 @@ pure def ownerSaysItDidNot(w: Opening): Opening =
 pure def sometimesUncertain(w: Opening): bool = w.stage == Uncertain
 
 pure def sometimesQueuedAgainAfterAClick(w: Opening): bool = w.stage == Queued and w.clicks > 0
+
+pure val eval_witness_sometimesQueuedAgainAfterAClick =
+  (("discover", false, false, true, false), "turnLiveOn", "importHistory", "claim", "clickSubmit", "siteStaysSilent", "ownerSaysItDidNot")
 ```
 
 ### A send given back never lowers another day's count

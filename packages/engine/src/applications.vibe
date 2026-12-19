@@ -5,7 +5,7 @@ module impl {
   import { Schema as S } from "effect";
   import { lookAlikeForm, startOpeningsEmulator } from "../../emulators/openings/emulator.vibe";
   import {
-    canClosePosting, canFindEmployerForm, canReportExternal, closesAfterFailures, decodeEvent, heldOnlyForWantOfAForm, isApplicationForm,
+    canClosePosting, canFindEmployerForm, canReportExternal, closesAfterFailures, dayStarts, decodeEvent, heldOnlyForWantOfAForm, isApplicationForm,
     isOnRecord, mailMatches, mailScore, mayBeSentNow, mayHaveGoneOut, onlyOwnerAtDiscovery, prefillable, priorHold, queuedHere, reachOf,
     realSiteClickAllowed, reimportedAsSent, relevanceBps, runHolds, runLeaseMinutes, runMayStart, sameOpening, scheduledMinimum, scheduleWait,
     siteNeedsOwner, submitOutcome, wantedBps, worthQueueing, type Event, type Opening, type Reach, type Stage,
@@ -42,10 +42,11 @@ module impl {
     by: opt(S.Literals(["owner", "browser"])),
   };
   const hour = (minimum: number, maximum: number) => S.Int.check(S.isBetween({ minimum, maximum }));
+  const switchInput = S.Struct({ op: S.Literal("switch"), live: opt(S.Union([S.Literal("SUBMIT LIVE"), S.Literal(false)])), pause: opt(S.Boolean),
+    limit: opt(S.Int.check(S.isBetween({ minimum: 0, maximum: 200 }))), agencies: opt(S.Array(label).check(S.isMaxLength(100))) });
   const request = S.Union([
     addInput,
-    S.Struct({ op: S.Literal("switch"), live: opt(S.Union([S.Literal("SUBMIT LIVE"), S.Literal(false)])), pause: opt(S.Boolean),
-      limit: opt(S.Int.check(S.isBetween({ minimum: 0, maximum: 200 }))), agencies: opt(S.Array(label).check(S.isMaxLength(100))) }),
+    switchInput,
     S.Struct({ op: S.Literal("schedule"), days: S.Array(hour(0, 6)).check(S.isMaxLength(7)), fromHour: opt(hour(0, 23)), toHour: opt(hour(1, 24)),
       everyMinutes: opt(hour(1, 10080)), timeZone: opt(label), titles: opt(S.Array(label).check(S.isMaxLength(50))), minimum: opt(bps),
       sources: S.Array(S.Struct({ source: openingSource, board: opt(boardSlug) })).check(S.isMaxLength(25)) }),
@@ -73,6 +74,7 @@ module impl {
   const waiting: readonly Stage[] = ["ForOwner", "NeedsAnswers", "Uncertain", "Blocked"];
   const leaseMs = runLeaseMinutes * 60000;
   const systems = ["greenhouse.io", "lever.co", "ashbyhq.com", "smartrecruiters.com", "workable.com"];
+  const dayNumber = (day: string) => Math.floor(Date.parse(day + "T00:00:00Z") / dayMs);
 
   // spec/engine/applications.md, "A workspace lockdown or a paused product stops every claim and click"
   function storeOf(w: Workspace, productId: string): Store {
@@ -120,7 +122,9 @@ module impl {
     const s = store.switches();
     const zone = store.schedule().timeZone;
     const today = ownerDay(at, zone);
-    if (s.day === today) return s.zone === zone || (s.zone === undefined && zone === "UTC") ? s : store.setSwitches({ ...s, zone }, at, "zone");
+    if (s.day && !dayStarts(dayNumber(s.day), dayNumber(today))) {
+      return s.zone === zone || (s.zone === undefined && zone === "UTC") ? s : store.setSwitches({ ...s, zone }, at, "zone");
+    }
     const codes = Object.fromEntries(Object.entries(s.codes).map(([site, times]) => [site, times.filter(t => ownerDay(t, zone) === today)])
       .filter(([, times]) => times.length));
     const current = machineState(undefined, s, store.operational());
@@ -380,7 +384,9 @@ module impl {
   // spec/engine/applications.md, "A run never takes back the claim of another run that is still working"
   function keepRun(store: Store, token: string, at: number) {
     const s = store.switches();
-    if (!runHolds(s.run?.token ?? "", token, s.run?.expires ?? 0, at)) throw new OpeningRefusal("Another run took over the queue");
+    if (!runHolds(s.run?.token ?? "", token, s.run?.expires ?? 0, at)) {
+      throw new OpeningRefusal(s.run?.token === token ? "This run's lease ran out" : "Another run took over the queue");
+    }
     store.setSwitches({ ...s, run: { token, expires: at + leaseMs } }, at, "run");
   }
 
@@ -594,8 +600,12 @@ module impl {
     requireThat(site && planner, "A prefill needs a form site and a planner");
     const row = store.rows.find(key);
     if (!row) throw new OpeningRefusal("Unknown opening " + key);
-    requireThat(prefillable(row.state.stage), "Prefill only an opening held for the owner or waiting on an answer");
+    requireThat(queuedHere(row.kind === "gig"), "Send a gig proposal with the gigs command: nothing is typed into it here");
+    requireThat(prefillable(row.state.stage, false, true), "Prefill only an opening held for the owner or waiting on an answer");
     const page = await site.read(row.url);
+    // spec/engine/applications.md, "Only an application form is filled and clicked"
+    requireThat(prefillable(row.state.stage, row.kind === "gig", applicationForm(row.url, page)),
+      "The page is not an application form: nothing of the owner's is typed into it");
     const plan = planner(page, details(row));
     const prepared = await site.fill(row.url, plan.values);
     try {
@@ -801,6 +811,36 @@ module impl {
     try { return await applications(w, productId, value, { site, planner: planner(w, productId) }); } finally { await site.close(); }
   }
 
+  // spec/engine/applications.md, "The switches are the owner's"
+  function switches(w: Workspace, store: Store, input: typeof switchInput.Type, at: number) {
+    requireThat(input.live !== undefined || input.pause !== undefined || input.limit !== undefined || input.agencies !== undefined,
+      "Turn the live switch or the pause, set the daily limit or hand agencies to the agents");
+    // spec/engine/applications.md, "No more sends count toward a day than its limit, and the count starts again at midnight"
+    if (input.limit !== undefined) moveAll(store, { type: "setLimit", limit: input.limit }, at);
+    if (input.live !== undefined) moveAll(store, { type: input.live ? "turnLiveOn" : "turnLiveOff" }, at);
+    if (input.pause !== undefined) moveAll(store, { type: input.pause ? "pauseAll" : "resumeAll" }, at);
+    // spec/engine/applications.md, "A staffing agency's opening is the owner's until the owner hands that agency to the agents"
+    if (input.agencies !== undefined) {
+      const before = store.switches();
+      store.setSwitches({ ...before, agencies: [...new Set(input.agencies)] }, at, "agencies");
+    }
+    const s = store.switches();
+    // spec/engine/applications.md, "A rehearsal never sends to a real site"
+    const realSites = realSiteClickAllowed(w.simulated, s.live);
+    return { op: "switch" as const, switches: s, realSites, ...(s.live && !realSites ? { note: "A simulated workspace: sends only reach local forms" } : {}) };
+  }
+
+  // spec/engine/applications.md, "No more sends count toward a day than its limit, and the count starts again at midnight"
+  export function setDailyLimit(w: Workspace, productId: string, limit: number, at?: number) {
+    const input = parse(switchInput, { op: "switch", limit });
+    const store = storeOf(w, productId);
+    return w.store.transaction(() => {
+      const when = at ?? w.now();
+      rollDay(store, when);
+      return switches(w, store, input, when);
+    });
+  }
+
   // spec/engine/applications.md, "Story: Submit only when everything allows it"
   export async function applications(w: Workspace, productId: string, value: unknown, deps?: Deps) {
     const input = parse(request, value);
@@ -809,23 +849,7 @@ module impl {
     write(at => rollDay(store, at));
     switch (input.op) {
       case "add": return add(w, store, input, deps);
-      case "switch": return write(at => {
-        requireThat(input.live !== undefined || input.pause !== undefined || input.limit !== undefined || input.agencies !== undefined,
-          "Turn the live switch or the pause, set the daily limit or hand agencies to the agents");
-        // spec/engine/applications.md, "No more sends count toward a day than its limit, and the count starts again at midnight"
-        if (input.limit !== undefined) moveAll(store, { type: "setLimit", limit: input.limit }, at);
-        if (input.live !== undefined) moveAll(store, { type: input.live ? "turnLiveOn" : "turnLiveOff" }, at);
-        if (input.pause !== undefined) moveAll(store, { type: input.pause ? "pauseAll" : "resumeAll" }, at);
-        // spec/engine/applications.md, "A staffing agency's opening is the owner's until the owner hands that agency to the agents"
-        if (input.agencies !== undefined) {
-          const before = store.switches();
-          store.setSwitches({ ...before, agencies: [...new Set(input.agencies)] }, at, "agencies");
-        }
-        const s = store.switches();
-        // spec/engine/applications.md, "A rehearsal never sends to a real site"
-        const realSites = realSiteClickAllowed(w.simulated, s.live);
-        return { op: "switch" as const, switches: s, realSites, ...(s.live && !realSites ? { note: "A simulated workspace: sends only reach local forms" } : {}) };
-      });
+      case "switch": return write(at => switches(w, store, input, at));
       case "history": return write(at => "none" in input ? declareNone(store, at) : history(store, at, input.csv));
       case "report": return write(at => {
         return { op: "report" as const, ...record(store, at, input, input.by === "browser" ? "a browser session" : "by the owner") };
@@ -889,4 +913,4 @@ module impl {
   }
 }
 
-export { applications, applyCommand, openingEvent, takeEmployerForm, type Deps } from impl;
+export { applications, applyCommand, openingEvent, setDailyLimit, takeEmployerForm, type Deps } from impl;

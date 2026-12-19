@@ -9,7 +9,7 @@ module t {
   import { listenFixture } from "../../emulators/.shared/emulators/data/fixture-server.vibe";
   import { agenda } from "../src/agenda.vibe";
   import { answersCommand } from "../src/answers.vibe";
-  import { applications, applyCommand } from "../src/applications.vibe";
+  import { applications, applyCommand, setDailyLimit } from "../src/applications.vibe";
   import { Workspace } from "../src/engine.vibe";
   import type { Filled, FormPage, FormSite, Planner, Prepared, SubmitResult } from "../src/form-site.vibe";
   import { openingStore } from "../src/opening-store.vibe";
@@ -466,7 +466,7 @@ module t {
 
   // spec/engine/applications.md, "A run never takes back the claim of another run that is still working"
   it("never lets a second run or a tick take back a run's claim while its lease holds, and takes over only an expired one", async () => {
-    const { call, row, job, goLive, gate, submits, advance } = setup(Date.UTC(2026, 11, 16, 10));
+    const { call, row, job, goLive, gate, prepares, submits, advance } = setup(Date.UTC(2026, 11, 16, 10));
     await goLive();
     await job("a", "Acme", "Writer");
     const release = gate("https://boards.example/a");
@@ -492,9 +492,21 @@ module t {
     hold();
     await expect(stale).rejects.toThrow("Another run took over the queue");
     expect(row("c").state).toMatchObject({ stage: "Uncertain", sent: 0 });
+    await call({ op: "switch", limit: 4 });
+    await job("d", "Umbrella", "Writer");
+    const hung = gate("https://boards.example/d", "prepare");
+    const slow = call({ op: "run" });
+    await expect.poll(() => prepares.includes("https://boards.example/d")).toBe(true);
+    advance(16 * 60000);
+    hung();
+    await expect(slow).rejects.toThrow("This run's lease ran out");
+    expect(row("d").state).toMatchObject({ stage: "Preparing", clicks: 0 });
+    expect(submits).toHaveLength(3);
+    expect(await call({ op: "run" })).toMatchObject({ recovered: 1 });
   });
 
   // spec/engine/applications.md, "Only an application form is filled and clicked"
+  // spec/engine/applications.md, "What only the owner can send is reserved for the owner and never clicked"
   it("fills and clicks only an application form and holds a newsletter or contact form for the owner", async () => {
     const { call, row, job, goLive, pages, prepares, submits } = setup();
     await goLive();
@@ -513,6 +525,8 @@ module t {
       { id: "ats", stage: "Submitted" },
     ] });
     expect(row("news").state).toMatchObject({ clicks: 0 });
+    await expect(call({ op: "prefill", id: "news" })).rejects.toThrow("The page is not an application form: nothing of the owner's is typed into it");
+    expect(row("news").state).toMatchObject({ stage: "ForOwner", clicks: 0 });
     expect(prepares).toEqual(["https://job-boards.greenhouse.io/acme/jobs/1"]);
     expect(submits.map(item => item.url)).toEqual(["https://job-boards.greenhouse.io/acme/jobs/1"]);
   });
@@ -634,7 +648,7 @@ module t {
 
   // spec/engine/applications.md, "No more sends count toward a day than its limit, and the count starts again at midnight"
   it("starts the day's count at the owner's midnight in the schedule's time zone, read afresh by every command", async () => {
-    const { call, store, job, goLive, advance } = setup(Date.UTC(2026, 11, 15, 23));
+    const { w, call, store, job, goLive, advance } = setup(Date.UTC(2026, 11, 15, 23));
     await call({ op: "schedule", days: [], timeZone: "America/Los_Angeles", sources: [] });
     await goLive();
     for (const id of ["a", "b", "c"]) await job(id, "Firm " + id, "Writer", { titleBps: 9000 - id.charCodeAt(0) });
@@ -643,10 +657,34 @@ module t {
     expect(await call({ op: "run" })).toMatchObject({ worked: [] });
     expect(await call({ op: "status" })).toMatchObject({ switches: { countedToday: 2, day: "2026-12-15", zone: "America/Los_Angeles" } });
     await expect(call({ op: "switch", limit: 1 })).rejects.toThrow("Refused setLimit");
+    expect(() => setDailyLimit(w, product, 1)).toThrow("Refused setLimit");
     advance(8 * 3600000);
     expect(await call({ op: "status" })).toMatchObject({ switches: { countedToday: 0, day: "2026-12-16" } });
     expect(await call({ op: "switch", limit: 1 })).toMatchObject({ switches: { dailyLimit: 1, countedToday: 0 } });
     expect(store.switches().countedToday).toBe(0);
+    expect(setDailyLimit(w, product, 3, Date.UTC(2026, 11, 17, 9))).toMatchObject({ op: "switch", switches: { dailyLimit: 3, countedToday: 0, day: "2026-12-17" } });
+    expect(() => setDailyLimit(w, product, 201)).toThrow();
+    expect(store.switches().dailyLimit).toBe(3);
+  });
+
+  // spec/engine/applications.md, "No more sends count toward a day than its limit, and the count starts again at midnight"
+  it("keeps the day and its count when a change of time zone moves the owner's date back", async () => {
+    const { call, store, row, job, goLive, advance } = setup(Date.UTC(2026, 11, 19, 3));
+    await goLive();
+    for (const id of ["a", "b", "c"]) await job(id, "Firm " + id, "Writer", { titleBps: 9000 - id.charCodeAt(0) });
+    expect(await call({ op: "run" })).toMatchObject({ worked: [{ id: "a", stage: "Submitted" }, { id: "b", stage: "Submitted" }, { id: "c", stage: "Ready" }] });
+    await call({ op: "schedule", days: [], timeZone: "America/Los_Angeles", sources: [] });
+    expect(await call({ op: "status" })).toMatchObject({ switches: { countedToday: 2, day: "2026-12-19", zone: "America/Los_Angeles" } });
+    expect(await call({ op: "run" })).toMatchObject({ worked: [] });
+    expect(row("c").state.stage).toBe("Ready");
+    await call({ op: "schedule", days: [], timeZone: "UTC", sources: [] });
+    await call({ op: "schedule", days: [], timeZone: "America/Los_Angeles", sources: [] });
+    expect(store.switches()).toMatchObject({ countedToday: 2, day: "2026-12-19" });
+    advance(6 * 3600000);
+    expect(await call({ op: "status" })).toMatchObject({ switches: { countedToday: 2, day: "2026-12-19" } });
+    advance(day);
+    expect(await call({ op: "status" })).toMatchObject({ switches: { countedToday: 0, day: "2026-12-20" } });
+    expect(await call({ op: "run" })).toMatchObject({ worked: [{ id: "c", stage: "Submitted" }] });
   });
 
   // spec/engine/applications.md, "A send given back never lowers another day's count"
@@ -694,13 +732,17 @@ module t {
   // spec/engine/applications.md, "What only the owner can send is reserved for the owner and never clicked"
   // spec/engine/applications.md, "Only the site's confirmation makes it submitted, and the other side's word is a further step"
   it("fills a held opening's form for the owner without clicking and keeps the evidence of what an agent sent", async () => {
-    const { call, row, job, goLive, pages, prepares, submits } = setup();
+    const { w, call, store, row, job, goLive, pages, prepares, submits } = setup();
     await goLive();
     pages.set("https://boards.example/held", { url: "https://boards.example/held", fields, hasSubmit: true, ownerOnly: "an emailed code" });
     await job("held", "Hooli", "Writer", { titleBps: 10000 });
     await job("sent", "Acme", "Writer");
+    await job("gig", "Client", "Logo", { titleBps: 1000 });
+    w.store.transaction(() => store.rows.put("gig", { ...row("gig"), kind: "gig" }, w.now(), "a gig queued before gigs had their own command"));
     await expect(call({ op: "prefill", id: "sent" })).rejects.toThrow("Prefill only an opening held for the owner or waiting on an answer");
     await call({ op: "run" });
+    expect(row("gig")).toMatchObject({ reason: "A gig proposal goes through the gigs command", state: { stage: "ForOwner", clicks: 0 } });
+    await expect(call({ op: "prefill", id: "gig" })).rejects.toThrow("Send a gig proposal with the gigs command: nothing is typed into it here");
     expect(await call({ op: "prefill", id: "held" })).toEqual({ op: "prefill", id: "held", filled: { "Full name": "Sam Example" }, missing: [], readBack: true });
     expect(row("held").state).toMatchObject({ stage: "ForOwner", clicks: 0 });
     expect(prepares).toEqual(["https://boards.example/sent", "https://boards.example/held"]);

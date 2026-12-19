@@ -146,13 +146,13 @@
         "bb2386e95337"
       ],
       "Story: Prepare an application / Only an application form is filled and clicked": [
-        "294249964cd5",
+        "218f76f302c9",
         "df264bb1f1bc"
       ],
       "Story: Prepare an application / What only the owner can send is reserved for the owner and never clicked": [
-        "341dc35570a4",
-        "48c346c7a3ac",
-        "78a9f8717047"
+        "26a8fb71696e",
+        "2d31476e0ee8",
+        "f8ace4cbef7b"
       ],
       "Story: Prepare an application / A staffing agency's opening is the owner's until the owner hands that agency to the agents": [
         "255696e6721a",
@@ -232,8 +232,8 @@
         "78a9f8717047"
       ],
       "Story: Submit only when everything allows it / No more sends count toward a day than its limit, and the count starts again at midnight": [
-        "8dd2af33c39b",
-        "1bfe894ca8c2",
+        "551b78c03996",
+        "342f1bb12503",
         "78a9f8717047"
       ],
       "Story: Submit only when everything allows it / Only the site's confirmation makes it submitted, and the other side's word is a further step": [
@@ -248,7 +248,7 @@
       ],
       "Story: Submit only when everything allows it / A run that stops gives its opening back unless the click was under way, and the owner settles an uncertain click": [
         "c6b0d5847759",
-        "46d35511bf90",
+        "97ec0f85c139",
         "78a9f8717047"
       ],
       "Story: Submit only when everything allows it / A send given back never lowers another day's count": [
