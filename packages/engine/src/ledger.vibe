@@ -84,7 +84,7 @@ module impl {
         `);
         requireThat(!this.db.prepare("SELECT 1 FROM documents WHERE version<>1 LIMIT 1").get(), "Campaign database requires a schema upgrade");
         if (readOnly) this.verify();
-        else this.transaction(() => this.verify());
+        else this.snapshot(() => this.verify());
       } catch (error) { this.db.close(); throw error; }
     }
 
@@ -106,6 +106,13 @@ module impl {
         this.db.exec("ROLLBACK");
         throw error;
       }
+    }
+
+    // spec/engine/index.md, "Story: Coordinate parallel agents"
+    snapshot<T>(run: () => T): T {
+      this.db.exec("BEGIN DEFERRED");
+      try { return run(); }
+      finally { this.db.exec("COMMIT"); }
     }
 
     verify() {
