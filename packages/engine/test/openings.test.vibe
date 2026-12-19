@@ -8,7 +8,7 @@ module t {
   import { parsePay } from "../src/answers.vibe";
   import { applications } from "../src/applications.vibe";
   import { Workspace } from "../src/engine.vibe";
-  import type { FormPage, FormSite, Planner } from "../src/form-site.vibe";
+  import type { FormPage, FormSite, Plan, Planner } from "../src/form-site.vibe";
   import { openingStore } from "../src/opening-store.vibe";
   import { boardNames, manualListing, openingsCommand, readOpenings, type OpeningSource } from "../src/openings.vibe";
 
@@ -94,9 +94,11 @@ module t {
     describe("an opening a board gave no form for", () => {
       const wwr = "https://weworkremotely.com/remote-jobs/";
       const fields = [{ key: "name", label: "Full name", kind: "text" as const, required: true, options: [] }];
+      const taxes = "northwind-payroll-inc-tax-experience-designer";
       const stuck = [
         ["northwind", "Northwind Payroll, Inc.", "Staff Product Designer", "northwind-payroll-inc-staff-product-designer", "no application form found"],
         ["benefits", "Northwind Payroll, Inc.", "Benefits Designer", "northwind-payroll-inc-benefits-designer", "a sign-in or account wall"],
+        ["payroll", "Northwind Payroll, Inc.", "Payroll Systems Designer", "northwind-payroll-inc-payroll-systems-designer", "no application form found"],
         ["fabrikam", "Fabrikam Health", "Senior Product Designer", "fabrikam-health-senior-product-designer", "no application form found"],
         ["contoso", "Contoso Labs", "Product Designer", "contoso-labs-product-designer", "no application form found"],
         ["tailspin", "Tailspin Studio", "Brand Designer", "tailspin-studio-brand-designer", "no application form found"],
@@ -106,12 +108,17 @@ module t {
       it("tries the employer's whole name, run together and hyphenated, never a part of it", () => {
         expect(boardNames("Northwind Payroll, Inc.")).toEqual(["northwindpayroll", "northwind-payroll"]);
         expect(boardNames("Contoso LLC")).toEqual(["contoso"]);
+        expect(boardNames("Limited Run Games")).toEqual(["limitedrungames", "limited-run-games"]);
+        expect(boardNames("Company Lab Co., Ltd.")).toEqual(["companylab", "company-lab"]);
+        expect(boardNames("Incorporated Studio Inc")).toEqual(["incorporatedstudio", "incorporated-studio"]);
         expect(boardNames("hims &#038; hers")).toEqual(["himsandhers", "hims-and-hers"]);
         expect(boardNames("")).toEqual([]);
       });
 
       // spec/engine/applications.md, "An opening a board gave no form for is queued again only with the same posting from the employer's own board"
-      it("queues the same posting with the employer's form and leaves a different title, too little text and no board with the owner", async () => {
+      // spec/engine/applications.md, "A site's human check goes to the owner and the click does not count for the day"
+      // spec/engine/applications.md, "A fact found nowhere in the owner's records is listed and never guessed"
+      it("queues the same posting with the employer's form and leaves a different title, too little text, no board, a wall and a human check with the owner", async () => {
         const dir = mkdtempSync(join(tmpdir(), "employer-form-"));
         const w = new Workspace(join(dir, "simulation.sqlite"));
         try {
@@ -128,10 +135,14 @@ module t {
               const page: FormPage = wall ? { url, fields: [], hasSubmit: false, ownerOnly: wall } : { url, fields, hasSubmit: true };
               return Promise.resolve(page);
             },
-            submit: () => Promise.reject(new Error("Nothing is sent in this journey")),
+            submit: url => url === wwr + taxes
+              ? Promise.resolve({ confirmed: false, captcha: true, code: false, invalid: false, readBack: true })
+              : Promise.reject(new Error("Only the human check is sent in this journey")),
             close: () => Promise.resolve(),
           };
-          const planner: Planner = () => ({ values: { name: "Sam Example" }, missing: [] });
+          const certification = "Do you hold a payroll certification?";
+          const planner: Planner = (page, opening): Plan => page.ownerOnly ? { values: {}, missing: [], ownerOnly: page.ownerOnly }
+            : { values: { name: "Sam Example" }, missing: opening.url.endsWith("/jobs/7004") ? [certification] : [] };
           const apply = (value: unknown) => applications(w, "seeker", value, { site, planner });
           const find = async (extra: Record<string, unknown> = {}) => {
             const result = await openingsCommand(w, "seeker", { op: "find-form", source: "weworkremotely", board: "remote-product-jobs", ...extra });
@@ -143,16 +154,27 @@ module t {
             expect(await apply({ op: "add", id, kind: "job", url: wwr + slug, employer, role, source: "weworkremotely",
               titleBps: 9000, descriptionBps: 8000, resumeBps: 7000 })).toMatchObject({ added: true });
           }
+          expect(await apply({ op: "add", id: "taxes", kind: "job", url: wwr + taxes, employer: "Northwind Payroll, Inc.", role: "Tax Experience Designer",
+            source: "weworkremotely", titleBps: 9000, descriptionBps: 8000, resumeBps: 7000 })).toMatchObject({ added: true, backed: true });
           expect(await find()).toMatchObject({ looked: [], found: [], kept: [] });
           await apply({ op: "run" });
-          expect(row("northwind")).toMatchObject({ reason: "Only the owner can send this: no application form found", state: { stage: "ForOwner", ownerOnly: true } });
+          expect(row("northwind")).toMatchObject({ reason: "Only the owner can send this: no application form found",
+            state: { stage: "ForOwner", ownerOnly: true, formless: true, backed: true } });
+          expect(row("benefits").state).toMatchObject({ stage: "ForOwner", ownerOnly: true, formless: false });
+          expect(row("taxes").state.stage).toBe("Ready");
+          await apply({ op: "switch", live: "SUBMIT LIVE" });
+          await apply({ op: "history", csv: "employer,role,url,applied date\nArchive Ltd,Archivist,https://archive.example/jobs/1,2026-01-02" });
+          expect(await apply({ op: "run" })).toMatchObject({ worked: [{ id: "taxes", stage: "ForOwner", reason: "The site asked for a captcha" }] });
+          await apply({ op: "switch", live: false });
+          expect(row("taxes").state).toMatchObject({ stage: "ForOwner", humanCheck: true, formless: false });
 
           const first = await find();
           expect(first).toMatchObject({ op: "find-form", mode: "emulated", errors: [], found: [
             { id: "northwind", provider: "greenhouse", board: "northwindpayroll", url: "https://job-boards.greenhouse.io/northwindpayroll/jobs/7002" },
+            { id: "payroll", provider: "greenhouse", board: "northwindpayroll", url: "https://job-boards.greenhouse.io/northwindpayroll/jobs/7004" },
           ] });
           expect(first.looked).toEqual([
-            { employer: "Northwind Payroll, Inc.", status: "found", found: 1, boards: ["greenhouse:northwindpayroll"] },
+            { employer: "Northwind Payroll, Inc.", status: "found", found: 2, boards: ["greenhouse:northwindpayroll"] },
             { employer: "Fabrikam Health", status: "no match", found: 0, boards: ["greenhouse:fabrikamhealth", "greenhouse:fabrikam-health",
               "ashby:fabrikamhealth", "ashby:fabrikam-health", "lever:fabrikamhealth", "lever:fabrikam-health"] },
             { employer: "Contoso Labs", status: "no match", found: 0, boards: ["greenhouse:contosolabs", "greenhouse:contoso-labs",
@@ -163,9 +185,11 @@ module t {
           expect(first.kept.map(item => item.id)).toEqual(["fabrikam", "contoso", "tailspin"]);
           expect(row("northwind")).toMatchObject({
             url: "https://job-boards.greenhouse.io/northwindpayroll/jobs/7002", canonical: wwr + "northwind-payroll-inc-staff-product-designer",
-            reason: "The employer's own form on greenhouse board northwindpayroll", state: { stage: "Queued", ownerOnly: false, clicks: 0 },
+            reason: "The employer's own form on greenhouse board northwindpayroll",
+            state: { stage: "Queued", ownerOnly: false, formless: false, backed: false, clicks: 0 },
           });
           for (const id of ["benefits", "fabrikam", "contoso", "tailspin"]) expect(row(id).state).toMatchObject({ stage: "ForOwner", clicks: 0 });
+          expect(row("taxes")).toMatchObject({ url: wwr + taxes, state: { stage: "ForOwner", humanCheck: true, clicks: 1 } });
           expect(row("benefits").reason).toBe("Only the owner can send this: a sign-in or account wall");
 
           expect(await find()).toMatchObject({ looked: [], found: [] });
@@ -173,9 +197,12 @@ module t {
           w.run("seeker", "advance", { milliseconds: 86400000 });
           expect((await find()).looked).toHaveLength(3);
 
-          expect(await apply({ op: "run" })).toMatchObject({ worked: [{ id: "northwind", stage: "Ready" }] });
-          expect(reads.at(-1)).toBe("https://job-boards.greenhouse.io/northwindpayroll/jobs/7002");
-          for (const id of ["benefits", "fabrikam", "contoso", "tailspin"]) expect(row(id).state.stage).toBe("ForOwner");
+          expect(await apply({ op: "run" })).toMatchObject({ worked: [
+            { id: "northwind", stage: "Ready" }, { id: "payroll", stage: "NeedsAnswers", reason: "Missing: " + certification },
+          ] });
+          expect(reads.slice(-2)).toEqual(["https://job-boards.greenhouse.io/northwindpayroll/jobs/7002", "https://job-boards.greenhouse.io/northwindpayroll/jobs/7004"]);
+          expect(row("payroll").state).toMatchObject({ stage: "NeedsAnswers", backed: false });
+          for (const id of ["benefits", "taxes", "fabrikam", "contoso", "tailspin"]) expect(row(id).state.stage).toBe("ForOwner");
         } finally {
           w.close();
           rmSync(dir, { recursive: true, force: true });

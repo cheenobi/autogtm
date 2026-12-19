@@ -3,13 +3,14 @@ module impl {
   import { Schema as S } from "effect";
   import { lookAlikeForm, startOpeningsEmulator } from "../../emulators/openings/emulator.vibe";
   import {
-    canReportExternal, decodeEvent, isOnRecord, mailMatches, mailScore, mayBeSentNow, onlyOwnerAtDiscovery, priorHold, reachOf,
+    canFindEmployerForm, canReportExternal, decodeEvent, heldOnlyForWantOfAForm, isOnRecord, mailMatches, mailScore, mayBeSentNow,
+    onlyOwnerAtDiscovery, priorHold, reachOf,
     realSiteClickAllowed, reimportedAsSent, relevanceBps, sameOpening, scheduledMinimum, scheduleWait, siteNeedsOwner, submitOutcome,
     wantedBps, worthQueueing, type Event, type Opening, type Reach, type Stage,
   } from "../gen/engine__applications.store.ts";
   import { planner } from "./answers.vibe";
   import type { Workspace } from "./engine.vibe";
-  import type { FormPage, FormSite, Plan, Planner, SubmitResult } from "./form-site.vibe";
+  import { noApplicationForm, type FormPage, type FormSite, type Plan, type Planner, type SubmitResult } from "./form-site.vibe";
   import { browserFormSite, loopbackHttp } from "./forms.vibe";
   import { fingerprint, parse, requireThat } from "./ledger.vibe";
   import {
@@ -55,7 +56,7 @@ module impl {
   ]);
   type AddInput = typeof addInput.Type;
   type Store = ReturnType<typeof openingStore>;
-  type Change = Partial<Pick<OpeningRow, "sentAt" | "sentBy" | "outcome" | "payCents">> & { reason?: string | null };
+  type Change = Partial<Pick<OpeningRow, "url" | "sentAt" | "sentBy" | "outcome" | "payCents">> & { reason?: string | null };
   type Elsewhere = { id?: string; url?: string; employer?: string; role?: string; appliedAt?: number; kind?: "job" | "gig"; by?: string };
   export type Deps = { site?: FormSite; planner?: Planner };
 
@@ -145,9 +146,12 @@ module impl {
       holding.some(row => when(row) > (clearedAt ?? 0)), clearedAt !== undefined);
   }
 
+  // spec/engine/applications.md, "A listing is judged once and then queued"
   function ownerReason(page: FormPage, plan?: Plan) {
-    return page.ownerOnly ?? plan?.ownerOnly ??
-      (!page.hasSubmit ? "The form has no submit button" : page.fields.length === 0 ? "The form has no fields" : undefined);
+    const missing = !page.hasSubmit ? "The form has no submit button" : page.fields.length === 0 ? "The form has no fields" : undefined;
+    const wall = [page.ownerOnly, plan?.ownerOnly].find(why => why !== undefined && why !== noApplicationForm);
+    return { why: page.ownerOnly ?? plan?.ownerOnly ?? missing,
+      noForm: heldOnlyForWantOfAForm(missing !== undefined || page.ownerOnly === noApplicationForm, wall !== undefined) };
   }
 
   const details = (row: { kind: "job" | "gig"; employer: string; role: string; url: string }) =>
@@ -161,7 +165,8 @@ module impl {
       const page = await deps.site?.read(input.url);
       requireThat(page && deps.planner, "Read the listing's form");
       const plan = deps.planner(page, details(input));
-      return { ownerOnly: ownerReason(page, plan), known: plan.missing.length === 0 };
+      const owner = ownerReason(page, plan);
+      return { ownerOnly: owner.why, noForm: owner.noForm, known: plan.missing.length === 0 };
     })() : undefined;
     return w.store.transaction(() => {
       const at = w.now();
@@ -177,8 +182,9 @@ module impl {
       const onlyOwner = onlyOwnerAtDiscovery(other !== undefined, !!agency, handedOver);
       const why = other ?? (onlyOwner ? "the staffing agency " + agency + " applies through the owner until the owner hands it to the agents" : undefined);
       const maybe = mayDuplicate(store, s, employerKey(input.employer), roleKey(input.role), at);
+      const noForm = heldOnlyForWantOfAForm(reading?.noForm ?? false, input.ownerOnly !== undefined || (!!agency && !handedOver));
       const next = step(machineState(undefined, s),
-        { type: "discover", onlyOwner, maybeDuplicate: maybe, known: reading?.known ?? false });
+        { type: "discover", onlyOwner, maybeDuplicate: maybe, known: reading?.known ?? false, noForm });
       store.rows.put(input.id, parse(opening, {
         id: input.id, kind: input.kind, url: input.url, employer: input.employer, role: input.role, source: input.source,
         ...(requisition ? { requisition } : {}), ...(profile ? { profile } : {}), ...(postedAt === undefined ? {} : { postedAt }),
@@ -187,6 +193,22 @@ module impl {
         ...(why ? { reason: brief("Only the owner can send this: " + why) } : {}), created: at, updated: at,
       }), at, "discover");
       return { op: "add" as const, added: true, id: input.id, relevance: judged.relevance, ownerOnly: why ?? null, possibleDuplicate: maybe, backed: next.backed };
+    });
+  }
+
+  // spec/engine/applications.md, "An opening a board gave no form for is queued again only with the same posting from the employer's own board"
+  // spec/engine/applications.md, "A site's human check goes to the owner and the click does not count for the day"
+  export function takeEmployerForm(w: Workspace, productId: string, key: string, posting: { url: string; applyUrl: string },
+    reason: string): { moved: boolean; twin?: string } {
+    const store = openingStore(w.store, productId);
+    return w.store.transaction(() => {
+      const row = store.rows.find(key);
+      if (!row || !canFindEmployerForm(machineState(row, store.switches()))) return { moved: false };
+      const links = [canonicalUrl(posting.url), canonicalUrl(posting.applyUrl)];
+      const twin = store.rows.list().find(other => other.id !== key && links.includes(other.canonical));
+      if (twin) return { moved: false, twin: twin.id };
+      move(store, key, { type: "findEmployerForm" }, w.now(), { url: posting.applyUrl, reason });
+      return { moved: true };
     });
   }
 
@@ -217,7 +239,7 @@ module impl {
     const link = canonical ?? "elsewhere:" + employer + "/" + role;
     const key = "elsewhere-" + fingerprint([link, employer, role]).slice(0, 16);
     const s = store.switches();
-    const found = step(machineState(undefined, s), { type: "discover", onlyOwner: false, maybeDuplicate: false, known: false });
+    const found = step(machineState(undefined, s), { type: "discover", onlyOwner: false, maybeDuplicate: false, known: false, noForm: false });
     const next = step(found, { type: "reportExternal" });
     store.rows.put(key, parse(opening, {
       id: key, kind: entry.kind ?? "job", url: entry.url ?? link, canonical: link, employer: entry.employer, role: entry.role,
@@ -335,7 +357,7 @@ module impl {
       // spec/engine/applications.md, "A site's human check goes to the owner and the click does not count for the day"
       const claimed = move(store, row.id, { type: "claim" }, at);
       if (!row.state.ownerOnly && siteNeedsOwner(codesToday(s, site, at))) {
-        const held = move(store, row.id, { type: "reserveForOwner", needsOwnerNow: true }, at,
+        const held = move(store, row.id, { type: "reserveForOwner", needsOwnerNow: true, noForm: false }, at,
           { reason: site + " asked for emailed codes three times today: its forms wait for the owner" });
         skipped.push({ id: held.id, reason: held.reason ?? "" });
         continue;
@@ -352,7 +374,7 @@ module impl {
     const done = (row: OpeningRow, rehearsal?: boolean): Worked =>
       ({ id: row.id, stage: row.state.stage, ...(row.reason ? { reason: row.reason } : {}), ...(rehearsal === undefined ? {} : { rehearsal }) });
     // spec/engine/applications.md, "What only the owner can send is reserved for the owner and never clicked"
-    if (claimed.state.ownerOnly) return done(act({ type: "reserveForOwner", needsOwnerNow: false }, { reason: claimed.reason ?? "Only the owner can send this" }));
+    if (claimed.state.ownerOnly) return done(act({ type: "reserveForOwner", needsOwnerNow: false, noForm: false }, { reason: claimed.reason ?? "Only the owner can send this" }));
     // spec/engine/applications.md, "A possible duplicate is set aside and nothing is typed"
     if (claimed.state.possibleDuplicate && !claimed.state.cleared) {
       return done(act({ type: "holdDuplicate" }, { reason: "May repeat an application on record at " + claimed.employer }));
@@ -362,7 +384,7 @@ module impl {
     catch (error) { return done(act({ type: "processStops" }, { reason: "Could not read the form: " + String(error instanceof Error ? error.message : error) })); }
     const plan = planner(page, details(claimed));
     const owner = ownerReason(page, plan);
-    if (owner) return done(act({ type: "reserveForOwner", needsOwnerNow: true }, { reason: "The form now needs the owner: " + owner }));
+    if (owner.why) return done(act({ type: "reserveForOwner", needsOwnerNow: true, noForm: owner.noForm }, { reason: "The form now needs the owner: " + owner.why }));
     // spec/engine/applications.md, "A fact found nowhere in the owner's records is listed and never guessed"
     if (plan.missing.length) {
       return done(claimed.state.backed
@@ -688,4 +710,4 @@ module impl {
   }
 }
 
-export { applications, applyCommand, openingEvent, type Deps } from impl;
+export { applications, applyCommand, openingEvent, takeEmployerForm, type Deps } from impl;

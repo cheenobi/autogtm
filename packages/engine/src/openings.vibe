@@ -4,7 +4,7 @@ module impl {
   import { observedRemoval, researchPermitted } from "../gen/engine.ts";
   import { canFindEmployerForm, employerFormMatches, employerLookupDue } from "../gen/engine__applications.ts";
   import { startOpeningsEmulator } from "../../emulators/openings/emulator.vibe";
-  import { openingEvent } from "./applications.vibe";
+  import { takeEmployerForm } from "./applications.vibe";
   import { active } from "./authority.vibe";
   import { discoverJobs } from "./boards.vibe";
   import type { Workspace } from "./engine.vibe";
@@ -353,7 +353,7 @@ module impl {
     throw new Error("Paste a Greenhouse, Lever, Ashby, SmartRecruiters or Workable job link");
   }
 
-  const suffix = /\b(inc|incorporated|llc|ltd|limited|corp|corporation|co|company|plc|gmbh|pbc)\b\.?/gu;
+  const suffix = /(?:[\s,]+(?:inc|incorporated|llc|ltd|limited|corp|corporation|co|company|plc|gmbh|pbc)\.?)+\s*$/u;
 
   // spec/engine/applications.md, "An opening a board gave no form for is queued again only with the same posting from the employer's own board"
   export function boardNames(employer: string): string[] {
@@ -372,7 +372,6 @@ module impl {
     return employerFormMatches(sameTitle, short.size, [...short].filter(word => long.has(word)).length);
   }
 
-  const noForm = /: (no application form found|The form has no fields|The form has no submit button)$/u;
   const directBoard = /(^|\.)(greenhouse\.io|lever\.co|ashbyhq\.com)$/u;
   const providers = ["greenhouse", "ashby", "lever"] as const;
   const lookup = S.Struct({ at: amount, status: label, found: amount });
@@ -386,7 +385,7 @@ module impl {
     const lookups = w.store.collection(productId, "employer-form-lookup", lookup);
     const s = store.switches();
     const stuck = store.rows.list().filter(row => !directBoard.test(URL.parse(row.url)?.hostname ?? "") &&
-      canFindEmployerForm(machineState(row, s), !noForm.test(row.reason ?? "")));
+      canFindEmployerForm(machineState(row, s)));
     const reading = stuck.length ? await readOpenings({ source: input.source, ...(input.board ? { board: input.board } : {}) }, transport, w.now()) : undefined;
     const listings = new Map((reading?.postings ?? []).map(p => [canonicalUrl(p.url), p.description]));
     const groups = new Map<string, OpeningRow[]>();
@@ -414,16 +413,11 @@ module impl {
         for (const item of snapshot.context ?? []) texts.set(provider + ":" + item.id, item.screening?.excerpt ?? "");
         for (const job of snapshot.jobs) for (const row of [...open.values()]) {
           if (!sameText(listings.get(row.canonical) ?? "", texts.get(provider + ":" + job.id) ?? "", roleKey(row.role) === roleKey(job.title))) continue;
-          const twin = store.rows.list().find(other => other.id !== row.id && [canonicalUrl(job.url), canonicalUrl(job.applyUrl)].includes(other.canonical));
-          if (twin) { errors.push(row.id + ": the employer's posting is already opening " + twin.id); open.delete(row.id); continue; }
-          openingEvent(w, productId, row.id, { type: "findEmployerForm", ownerSite: false });
-          w.store.transaction(() => {
-            const at = w.now();
-            const current = store.rows.get(row.id);
-            store.rows.put(row.id, { ...current, url: job.applyUrl, reason: "The employer's own form on " + provider + " board " + name, updated: at }, at, "employer form");
-          });
-          found.push({ id: row.id, provider, board: name, url: job.applyUrl });
+          const taken = takeEmployerForm(w, productId, row.id, job, "The employer's own form on " + provider + " board " + name);
           open.delete(row.id);
+          if (taken.twin) errors.push(row.id + ": the employer's posting is already opening " + taken.twin);
+          if (!taken.moved) continue;
+          found.push({ id: row.id, provider, board: name, url: job.applyUrl });
           result.status = "found";
           result.found++;
         }
