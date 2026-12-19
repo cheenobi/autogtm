@@ -679,9 +679,10 @@ module impl {
         return gigs(w, key, value);
       }
       // spec/engine/acquisition.md, "Story: Grow a network for a brand"
+      // spec/engine/acquisition.md, "Only the workspace operator at a terminal acts as the owner"
       case "acquisition": {
         const { acquisitionCommand } = await import("./brand-acquisition.vibe");
-        return acquisitionCommand(w, key, value);
+        return acquisitionCommand(w, key, value, process.stdin.isTTY && process.stderr.isTTY ? "terminal" : "agent");
       }
       // spec/engine/setup.md, "Story: Answer each setup question once"
       case "setup": {

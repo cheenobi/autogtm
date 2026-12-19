@@ -56,23 +56,31 @@
         "6b4f37d7ccb6"
       ],
       "Story: Grow a network for a brand / An invite is recorded only within the product's own gates": [
-        "79de5963e992",
-        "a1109e1be0c4"
+        "32d1f4e34449",
+        "178f18381025"
+      ],
+      "Story: Grow a network for a brand / Only the workspace operator at a terminal acts as the owner": [
+        "b88702d8257e",
+        "7ce1881753ac"
+      ],
+      "Story: Grow a network for a brand / An import keeps out people the brief excludes and the owner's own accounts": [
+        "fd8aeff5f080",
+        "027be591ad9a"
       ],
       "Story: Grow a network for a brand / A connection note introduces the owner in at most 200 characters with no pitch": [
-        "e4bec2cebff6",
+        "9530e884a477",
         "8277b28e94d1"
       ],
       "## Story: Plan content for a brand": [
         "925132b418f3"
       ],
       "Story: Plan content for a brand / A post moves from idea to review, approval, schedule and publication, and only the owner approves": [
-        "e3b0c44298fc",
-        "38db1b4d4ff7"
+        "7116415d640a",
+        "451ef9cf02e6"
       ],
       "Story: Plan content for a brand / An edit after approval sends the post back to review": [
-        "ab61115e9652",
-        "37e2b4690ada"
+        "6dfe1f5f135e",
+        "476ae84758bf"
       ],
       "Story: Plan content for a brand / A person is tagged only by the owner, with a reason, at most three per post": [
         "2175b8be5144",
@@ -83,8 +91,8 @@
         "234c5d34d818"
       ],
       "Story: Plan content for a brand / A paused acquisition records drafts and notes but no invite, schedule or publication": [
-        "e3b0c44298fc",
-        "bdc8c056eec6"
+        "c57b654ce175",
+        "1ac14eaaed73"
       ]
     },
     "spec/engine/applications.md": {
