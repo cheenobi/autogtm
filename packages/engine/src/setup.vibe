@@ -1,13 +1,13 @@
 // spec/engine/setup.md, "Story: Answer each setup question once"
 import { Schema as S } from "effect";
-import { answerSaved, askedMarket, carried, feeAccepted, heldFact, questionStatus, usShaped } from "../gen/engine__setup.ts";
+import { answerSaved, askedMarket, carried, countriesAsked, feeAccepted, heldFact, questionStatus, usShaped, workCountries } from "../gen/engine__setup.ts";
 import type { Workspace } from "./engine.vibe";
 import { defaultSettings, gigStore, type Marketplace, type Settings } from "./gig-store.vibe";
 import { fingerprint, parse, requireThat } from "./ledger.vibe";
 import { defaultSwitches, openingStore } from "./opening-store.vibe";
 import { parseOp } from "./op-input.vibe";
 import { looksPrivate, privacyNotice } from "./privacy.vibe";
-import { amount, label, product, text } from "./records.vibe";
+import { amount, label, text } from "./records.vibe";
 
 type Kind = "text" | "phone" | "month" | "month_range" | "yes_no" | "choice" | "multi_choice" | "money" | "url" | "list";
 type Side = "job" | "business";
@@ -28,7 +28,6 @@ const channels = ["Upwork", "Fiverr", "Contra", "LinkedIn", "Instagram", "Behanc
 const connectable = ["Gmail", "Google Calendar", "Outlook", "LinkedIn", "Upwork", "Fiverr", "Contra", "Behance", "Instagram", "Dribbble"];
 const states = new Set(("AL AK AZ AR CA CO CT DE FL GA HI ID IL IN IA KS KY LA ME MD MA MI MN MS MO MT NE NV NH NJ NM NY NC ND OH OK " +
   "OR PA RI SC SD TN TX UT VT VA WA WV WI WY DC PR GU VI AS MP").split(" "));
-const unitedStates = /^(?:u\.?\s?s\.?(?:\s?a\.?)?|united states(?: of america)?|america)$/iu;
 const strategies = { "Lowest advertised pay": "lowest", "Middle of the advertised range": "middle", "Highest advertised pay": "highest" } as const;
 const declineAll = "Decline to self-identify for all of them";
 
@@ -62,6 +61,8 @@ export const questions: readonly Question[] = [
     { id: "sponsorship_future", title: "Will you need visa sponsorship to work in the US in the future?", kind: yesNo },
     { id: "us_citizen", title: "Are you a US citizen?", kind: yesNo, why: "Yes also answers that you are authorized and need no sponsorship." },
     { id: "age_18", title: "Are you 18 or older?", kind: yesNo },
+    { id: "work_countries", title: "Which countries do you want to work in?", kind: "list",
+      why: "Your search names no country and you have not said where you live. Write one country per line." },
   ]),
   ...job("Where and how you work", [
     { id: "work_setting", title: "Which kinds of roles should it apply to?", kind: "multi_choice", options: ["Remote", "Hybrid", "Onsite"] },
@@ -167,17 +168,81 @@ export const questions: readonly Question[] = [
 
 const byId = new Map(questions.map(item => [item.id, item]));
 const eligible = new Set(["authorized_us", "sponsorship_now", "sponsorship_future", "us_citizen"]);
-const usMarket = "united states";
-const marketAliases: Readonly<Record<string, string>> = {
-  "united states of america": usMarket, usa: usMarket, "u s a": usMarket, "u s": usMarket, us: usMarket, america: usMarket,
-  uk: "united kingdom", "u k": "united kingdom", britain: "united kingdom", "great britain": "united kingdom", england: "united kingdom",
-  canadian: "canada", eu: "european union", europe: "european union",
-};
+export const usMarket = "united states";
 
-// spec/engine/setup.md, "An eligibility answer fills only a question about the market it was given for"
-export const marketKey = (name: string) => {
-  const plain = name.normalize("NFKC").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").replace(/\s+/gu, " ").trim();
-  return marketAliases[plain] ?? plain;
+// spec/engine/setup.md, "Eligibility and address questions follow the brief's markets and the owner's country"
+const distinctNames = (names: readonly string[]) => [...new Set(names.filter(Boolean))];
+const plainWords = (text: string) => text.normalize("NFKD").replace(/\p{M}/gu, "").toLowerCase().replace(/&/gu, " and ")
+  .replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+const regionName = new Intl.DisplayNames(["en"], { type: "region", fallback: "none" });
+const shortRegionName = new Intl.DisplayNames(["en"], { type: "region", style: "short", fallback: "none" });
+const letters = [..."ABCDEFGHIJKLMNOPQRSTUVWXYZ"];
+const notCountries = new Set(["EU", "EZ", "UN", "QO", "XA", "XB", "ZZ"]);
+const countryByCode = new Map(letters.flatMap(first => letters.flatMap(second => {
+  const code = first + second;
+  const name = notCountries.has(code) ? undefined : regionName.of(code);
+  return name ? [[code, plainWords(name)] as const] : [];
+})));
+const countryName = new Map([...countryByCode].map(([code, key]) => [key, regionName.of(code) ?? key] as const));
+const aliases: Readonly<Record<string, string>> = {
+  usa: "US", "u s": "US", "u s a": "US", america: "US", "united states of america": "US",
+  uk: "GB", "u k": "GB", britain: "GB", "great britain": "GB", england: "GB", scotland: "GB", wales: "GB", "northern ireland": "GB",
+  holland: "NL", "czech republic": "CZ", turkey: "TR", korea: "KR", "republic of korea": "KR", uae: "AE", "ivory coast": "CI",
+  "cabo verde": "CV", swaziland: "SZ", macedonia: "MK", "east timor": "TL", vatican: "VA", "russian federation": "RU", "viet nam": "VN",
+  "democratic republic of the congo": "CD", "republic of the congo": "CG",
+  brooklyn: "US", queens: "US", manhattan: "US", bronx: "US", "staten island": "US", "new york": "US", "new york city": "US", nyc: "US",
+  "new jersey": "US", "new mexico": "US", "new england": "US", "san francisco": "US", "bay area": "US", "silicon valley": "US",
+  "los angeles": "US", chicago: "US", boston: "US", seattle: "US", austin: "US", london: "GB", berlin: "DE", toronto: "CA",
+  "new south wales": "AU",
+  american: "US", canadian: "CA", mexican: "MX", british: "GB", scottish: "GB", welsh: "GB", irish: "IE", german: "DE", french: "FR",
+  spanish: "ES", portuguese: "PT", italian: "IT", dutch: "NL", belgian: "BE", swiss: "CH", austrian: "AT", danish: "DK", swedish: "SE",
+  norwegian: "NO", finnish: "FI", icelandic: "IS", polish: "PL", czech: "CZ", slovak: "SK", hungarian: "HU", romanian: "RO",
+  bulgarian: "BG", greek: "GR", croatian: "HR", serbian: "RS", ukrainian: "UA", russian: "RU", estonian: "EE", latvian: "LV",
+  lithuanian: "LT", luxembourgish: "LU", luxembourger: "LU", turkish: "TR", israeli: "IL", emirati: "AE", saudi: "SA", egyptian: "EG",
+  nigerian: "NG", kenyan: "KE", ghanaian: "GH", "south african": "ZA", moroccan: "MA", indian: "IN", pakistani: "PK",
+  bangladeshi: "BD", "sri lankan": "LK", chinese: "CN", japanese: "JP", korean: "KR", "south korean": "KR", "north korean": "KP", taiwanese: "TW",
+  vietnamese: "VN", thai: "TH", filipino: "PH", filipina: "PH", indonesian: "ID", malaysian: "MY", singaporean: "SG",
+  australian: "AU", "new zealander": "NZ", brazilian: "BR", argentine: "AR", argentinian: "AR", chilean: "CL", colombian: "CO",
+  peruvian: "PE", venezuelan: "VE", cuban: "CU", jamaican: "JM",
+};
+const worldRegions = ["europe", "european union", "eu", "eurozone", "north america", "south america", "latin america", "central america",
+  "the americas", "asia", "africa", "middle east", "emea", "apac", "oceania", "scandinavia", "nordics", "caribbean"];
+const phrases = new Map<string, string>([
+  ...[...countryByCode].flatMap(([code, key]) => {
+    const short = shortRegionName.of(code);
+    const names = [key, ...(short && short.length > 3 ? [plainWords(short)] : [])];
+    const parts = (regionName.of(code) ?? "").split(/[()]/u).map(plainWords).filter(part => part.length > 3);
+    return [...names, ...parts, ...names.map(name => name.replace(/^st /u, "saint "))].map(name => [name, key] as const);
+  }),
+  ...Object.entries(aliases).flatMap(([phrase, code]) => {
+    const key = countryByCode.get(code);
+    return key ? [[phrase, key] as const] : [];
+  }),
+  ...worldRegions.map(region => [region, region] as const),
+]);
+const placePattern = new RegExp("(?<![\\p{L}\\p{N}])(?:" + [...phrases.keys()].sort((a, b) => b.length - a.length).join("|") +
+  ")(?![\\p{L}\\p{N}])", "gu");
+const usWord = /(?<=\b(?:in|the|of) )us\b|\bus(?= (?:citizen|person|resident))/u;
+
+export function placesIn(text: string): string[] {
+  const plain = plainWords(text);
+  const found = [...plain.matchAll(placePattern)].map(([hit]) => phrases.get(hit) ?? "");
+  if (usWord.test(plain)) found.push(usMarket);
+  const codes = text === text.toUpperCase() ? [] : [...text.matchAll(/\b[A-Z]{2}\b/gu)].map(([code]) => code);
+  if (/^[a-z]{2}$/u.test(plain)) codes.push(plain.toUpperCase());
+  found.push(...codes.map(code => countryByCode.get(code) ?? ""));
+  return distinctNames(found);
+}
+
+export const countriesIn = (text: string) => placesIn(text).filter(place => countryName.has(place));
+const countryOf = (text: string) => {
+  const named = countriesIn(text);
+  return named.length === 1 ? named[0] ?? "" : "";
+};
+const placeName = (country: string) => {
+  const name = countryName.get(country) ?? country;
+  return /^(?:United |Netherlands$|Philippines$|Bahamas$|Gambia$|Maldives$|Comoros$|Seychelles$|Central African|Dominican Republic)|Islands$/u
+    .test(name) ? "the " + name : name;
 };
 const instanceId = (base: string, market: string) => market === usMarket ? base : base + "@" + market.replaceAll(" ", "-");
 
@@ -187,7 +252,7 @@ function itemOf(questionId: string): Question | undefined {
   if (!item || extra !== undefined) return undefined;
   if (slug === undefined) return item;
   const market = slug.replaceAll("-", " ");
-  return eligible.has(base) && market && market === marketKey(market) && market !== usMarket ? { ...item, id: questionId, market } : undefined;
+  return eligible.has(base) && countryName.has(market) && market !== usMarket ? { ...item, id: questionId, market } : undefined;
 }
 const shared: Readonly<Record<string, readonly string[]>> = {
   portfolio: ["business_website", "resources"], business_website: ["portfolio", "resources"], linkedin: ["resources"],
@@ -242,10 +307,7 @@ const command = S.Union([
 const dollars = (cents: number) => String(Math.floor(cents / 100)) + "." + String(cents % 100).padStart(2, "0");
 const cents = (value: Value | undefined) => typeof value === "string" && /^\d+(?:\.\d{1,2})?$/u.test(value) ? Math.round(Number(value) * 100) : undefined;
 
-export function marketsOf(w: Workspace, productId: string): readonly string[] {
-  return w.store.collection("workspace", "product", product).find(productId)?.brief.markets ?? [];
-}
-
+export type CountryContext = { markets: readonly string[]; home: string; chosen: readonly string[] };
 
 // spec/engine/setup.md, "A new owner starts from nothing of anyone else's"
 function store(w: Workspace, productId: string) {
@@ -264,26 +326,28 @@ function store(w: Workspace, productId: string) {
     const current = find(questionId);
     return current?.status === "answered" ? current.value : undefined;
   };
-  const markets = brief.markets;
   // spec/engine/setup.md, "Eligibility and address questions follow the brief's markets and the owner's country"
-  const named = new Map(markets.map(market => [marketKey(market), market.trim()] as const));
-  named.set(usMarket, "the United States");
-  const marketKeys = markets.length ? [...new Set(markets.map(marketKey))] : [usMarket];
+  const markets = distinctNames(brief.markets.flatMap(countriesIn));
   const homeCountry = given("home_country");
-  const chosen = given("channels");
-  const picked = Array.isArray(chosen) ? chosen : [];
+  const home = typeof homeCountry === "string" ? countryOf(homeCountry) : "";
+  const listed = given("work_countries");
+  const chosen = distinctNames(Array.isArray(listed) ? listed.flatMap(name => typeof name === "string" ? countriesIn(name) : []) : []);
+  const countries = workCountries(markets, home, chosen);
+  const channelsGiven = given("channels");
+  const picked = Array.isArray(channelsGiven) ? channelsGiven : [];
   return {
-    find, given, markets, marketKeys, kept: (): OwnerProfile => kept.find("profile") ?? {},
-    place: (market: string) => named.get(market) ?? market,
-    items: (): Question[] => questions.flatMap(item => eligible.has(item.id) ? marketKeys.map(market => itemOf(instanceId(item.id, market)) ?? item) : [item]),
+    find, given, countries, context: { markets, home, chosen } satisfies CountryContext,
+    kept: (): OwnerProfile => kept.find("profile") ?? {},
+    items: (): Question[] => questions.flatMap(item => eligible.has(item.id) ? countries.map(market => itemOf(instanceId(item.id, market)) ?? item) : [item]),
     item: (questionId: string) => {
       const item = itemOf(questionId);
-      return item && (!item.market || marketKeys.includes(item.market)) ? item : undefined;
+      return item && (!item.market || countries.includes(item.market)) ? item : undefined;
     },
     keep: (value: OwnerProfile, at: number) => kept.put("profile", value, at, "owner profile updated"),
     put: (item: Question, value: Entry, at: number, why: string) => collectionOf(item).put(item.id, value, at, why),
-    us: usShaped(typeof homeCountry === "string" ? homeCountry : "", marketKeys.includes(usMarket)),
+    us: usShaped(home ? countryName.get(home) ?? "" : "", countries.includes(usMarket)),
     needed: (item: Question) => {
+      if (item.id === "work_countries") return motion === "job" && countriesAsked(markets, home);
       if (item.side === "job") return motion === "job";
       if (motion === "job") return false;
       if (item.channel === "*") return marketplaces.some(place => picked.includes(place.channel));
@@ -298,7 +362,7 @@ function shownTitle(saved: Saved, item: Question) {
   if (item.id === "home_state" && !saved.us) return "State, province or region";
   if (item.id === "home_zip" && !saved.us) return "Postal code";
   if (!item.market) return item.title;
-  const place = saved.place(item.market);
+  const place = placeName(item.market);
   const base = item.id.split("@")[0];
   if (base === "authorized_us") return "Are you legally authorized to work in " + place + "?";
   if (base === "sponsorship_now") return "Do you need visa sponsorship to work in " + place + " now?";
@@ -341,7 +405,10 @@ export function checkAnswer(item: Question, value: Value, us = true): Checked {
       if (item.range && (Number(text) < item.range[0] || Number(text) > item.range[1])) return fail(item.hint ?? "That number is out of range");
       // spec/engine/setup.md, "A freelancer's marketplace profiles, rates and limits feed the gigs settings"
       if (item.id === "upwork_fee" && !feeAccepted(Math.round(Number(text) * 100))) return fail(item.hint ?? "That fee is out of range");
-      if (item.id === "home_country" && unitedStates.test(text)) return { value: "United States" };
+      if (item.id === "home_country") {
+        const country = countryOf(text);
+        return country ? { value: countryName.get(country) ?? text } : fail("Type the name of one country, for example Canada");
+      }
       return { value: item.id === "home_state" ? text.toUpperCase() : text };
     }
     case "phone": {
@@ -384,7 +451,12 @@ export function checkAnswer(item: Question, value: Value, us = true): Checked {
       const lines = Array.isArray(value) ? value : typeof value === "string" ? value.split(/\r?\n/u) : [];
       if (lines.some(line => typeof line !== "string" || line.length > 300)) return fail("Write one item of up to 300 characters per line");
       const items = [...new Set(lines.map(line => String(line).trim()).filter(Boolean))];
-      return items.length && items.length <= 50 ? { value: items } : fail("Write between 1 and 50 items, one per line");
+      if (!items.length || items.length > 50) return fail("Write between 1 and 50 items, one per line");
+      if (item.id !== "work_countries") return { value: items };
+      // spec/engine/setup.md, "Eligibility and address questions follow the brief's markets and the owner's country"
+      const countries = items.map(countryOf);
+      return countries.every(Boolean) ? { value: distinctNames(countries).map(country => countryName.get(country) ?? country) } :
+        fail("Write the name of one country per line, for example Canada");
     }
   }
 }
@@ -457,7 +529,7 @@ function factsFrom(saved: Saved, given: (questionId: string) => Value | undefine
   if (hour !== undefined || year !== undefined) {
     out.payFloors = { ...(hour !== undefined ? { hour: Math.ceil(hour / 100) } : {}), ...(year !== undefined ? { year: Math.ceil(year / 100) } : {}) };
   }
-  const markets = [...new Set([usMarket, ...saved.marketKeys])].map(market => [market, eligibilityFrom(given, market)] as const);
+  const markets = distinctNames([usMarket, ...saved.countries]).map(market => [market, eligibilityFrom(given, market)] as const);
   const held = markets.filter(([, facts]) => Object.keys(facts).length);
   if (held.length) out.eligibility = Object.fromEntries(held);
   return out;
@@ -512,14 +584,21 @@ function factsAsAnswers(saved: Saved, facts: OwnerProfile): [string, Value][] {
   if (facts.usCitizen !== undefined) about(usMarket, { citizen: facts.usCitizen });
   const { workAuthorized, needsSponsorship, citizen: isCitizen } = facts;
   if (workAuthorized !== undefined || needsSponsorship !== undefined || isCitizen !== undefined) {
-    const market = askedMarket([], [...saved.marketKeys]);
-    requireThat(market, "This brief names several markets: answer work authorization, sponsorship and citizenship in setup for each one");
+    const home = facts.country ? countryOf(facts.country) : saved.context.home;
+    const market = askedMarket([], [...saved.context.markets], home, [...saved.context.chosen]);
+    requireThat(market, saved.context.markets.length > 1 ?
+      "This brief's markets name several countries: answer work authorization, sponsorship and citizenship in setup for each one, or give them by country" :
+      "No country is known for work authorization, sponsorship and citizenship: give the country you live in, or give them by country");
     about(market, {
       ...(workAuthorized !== undefined ? { workAuthorized } : {}), ...(needsSponsorship !== undefined ? { needsSponsorship } : {}),
       ...(isCitizen !== undefined && !(market === usMarket && facts.usCitizen !== undefined) ? { citizen: isCitizen } : {}),
     });
   }
-  for (const [market, given] of Object.entries(facts.eligibility ?? {})) about(marketKey(market), given);
+  for (const [market, given] of Object.entries(facts.eligibility ?? {})) {
+    const country = countryOf(market);
+    requireThat(country, "Eligibility is kept for each country, and " + market + " names no one country");
+    about(country, given);
+  }
   if (facts.payFloors?.hour !== undefined) out.push(["floor_hourly", facts.payFloors.hour]);
   if (facts.payFloors?.year !== undefined) out.push(["floor_yearly", facts.payFloors.year]);
   return out;
@@ -674,6 +753,11 @@ function history(w: Workspace, productId: string, questionId?: string) {
 
 export function setupAnswer(w: Workspace, productId: string, questionId: string) {
   return store(w, productId).given(questionId);
+}
+
+// spec/engine/setup.md, "An eligibility answer fills only a question about the market it was given for"
+export function countryContext(w: Workspace, productId: string): CountryContext {
+  return store(w, productId).context;
 }
 
 // spec/engine/setup.md, "A freelancer's marketplace profiles, rates and limits feed the gigs settings"

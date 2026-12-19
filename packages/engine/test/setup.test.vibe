@@ -216,6 +216,40 @@ module t {
     expect(() => run({ op: "answer", id: "home_state", value: "Bavaria" })).toThrow(/two letters/u);
   });
 
+  // spec/engine/setup.md, "Eligibility and address questions follow the brief's markets and the owner's country"
+  it("asks eligibility only for the countries the markets name and the owner's own, and asks where to work when none is known", () => {
+    const { w, run, item } = setup();
+    w.create({ brief: { ...brief, id: "remote", markets: ["Remote"] } });
+    w.create({ brief: { ...brief, id: "city", markets: ["Brooklyn", "Queens"] } });
+    w.create({ brief: { ...brief, id: "pair", markets: ["Germany", "FR"] } });
+    w.create({ brief: { ...brief, id: "studios", markets: ["Operations software", "Dutch design studios"] } });
+    const asked = (productId: string) => {
+      const listed = run({ op: "questions" }, productId);
+      if (!("groups" in listed)) throw new Error("Expected the question list");
+      return listed.groups.flatMap(group => group.items).filter(question => /^(?:authorized_us|sponsorship_|us_citizen)/u.test(question.id));
+    };
+    expect(asked("remote")).toEqual([]);
+    expect(item("work_countries", "remote")).toMatchObject({ title: "Which countries do you want to work in?", status: "open", kind: "list" });
+    expect(() => run({ op: "answer", id: "authorized_us@remote", value: "yes" }, "remote")).toThrow(/no setup question named authorized_us@remote/u);
+    expect(asked("city").map(question => question.title)).toEqual(["Are you legally authorized to work in the United States?",
+      "Do you need visa sponsorship to work in the US now?", "Will you need visa sponsorship to work in the US in the future?", "Are you a US citizen?"]);
+    expect(item("work_countries", "city").status).toBe("not_needed");
+    expect(asked("pair").map(question => question.id)).toEqual(["authorized_us@germany", "authorized_us@france", "sponsorship_now@germany",
+      "sponsorship_now@france", "sponsorship_future@germany", "sponsorship_future@france", "us_citizen@germany", "us_citizen@france"]);
+    expect(item("us_citizen@france", "pair").title).toBe("Are you a citizen of France?");
+    expect(asked("studios").map(question => question.title)).toContain("Are you legally authorized to work in the Netherlands?");
+    expect(asked("studios").map(question => question.title).join(" ")).not.toMatch(/software|studios/u);
+    expect(() => run({ op: "answer", id: "work_countries", value: "Remote\nCanada" }, "remote")).toThrow(/one country per line/u);
+    expect(run({ op: "answer", id: "work_countries", value: "Canada\nUSA\nCA" }, "remote")).toMatchObject({ value: ["Canada", "United States"] });
+    expect(asked("remote").map(question => question.id).slice(0, 2)).toEqual(["authorized_us@canada", "authorized_us"]);
+    expect(() => run({ op: "answer", id: "home_country", value: "Remote" })).toThrow(/one country/u);
+    expect(run({ op: "answer", id: "home_country", value: "MX" })).toMatchObject({ value: "Mexico" });
+    expect(asked("remote").map(question => question.id).slice(0, 3)).toEqual(["authorized_us@mexico", "authorized_us@canada", "authorized_us"]);
+    expect(asked("city").map(question => question.id).slice(0, 2)).toEqual(["authorized_us@mexico", "authorized_us"]);
+    expect(item("work_countries", "remote")).toMatchObject({ status: "answered" });
+    expect(item("home_state", "remote").title).toBe("State, province or region");
+  });
+
   // spec/engine/setup.md, "A setup answer is the one record the agents read"
   // spec/engine/setup.md, "A question is open only while its answer is missing and the records still need it"
   it("sets the daily limit from the most applications a day and shows a limit already on the switches as answered", async () => {

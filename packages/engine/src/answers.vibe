@@ -14,7 +14,7 @@ module impl {
   import { looksPrivate } from "./privacy.vibe";
   import { amount, id, label, text } from "./records.vibe";
   import { askedMarket } from "../gen/engine__setup.ts";
-  import { marketKey, marketsOf, ownerFacts, ownerProfile, recordFacts, setupAnswer, type OwnerProfile } from "./setup.vibe";
+  import { countryContext, ownerFacts, ownerProfile, placesIn, recordFacts, setupAnswer, usMarket, type CountryContext, type OwnerProfile } from "./setup.vibe";
 
   const opt = S.optionalKey;
   const flag = S.Boolean;
@@ -39,7 +39,7 @@ module impl {
   const letter = S.Struct({ url: label, versions: S.Array(S.Struct({ version: amount, digest: label, text, at: amount })) });
 
   export type AnswerScope = typeof scopeType.Type;
-  export type AnswerContext = { url?: string; employer?: string; profile?: string; family?: string; region?: string; markets?: readonly string[] };
+  export type AnswerContext = { url?: string; employer?: string; profile?: string; family?: string; region?: string; countries?: CountryContext };
   export type Resolution = {
     action: "fill" | "suggest" | "ask"; value?: string; answerId?: string; matchBps: number; reason: string;
   };
@@ -186,18 +186,16 @@ module impl {
 
   // spec/engine/setup.md, "An eligibility answer fills only a question about the market it was given for"
   function marketAsked(question: string, ctx: AnswerContext) {
-    const markets = [...new Set((ctx.markets ?? []).map(marketKey))];
-    const plain = norm(question).replace(EMPLOYER_SAYS, " ");
-    const listed = (ctx.markets ?? []).map(norm).filter(Boolean).filter(market => new RegExp("\\b" + market + "\\b", "u").test(plain));
-    const named = [...new Set([...[...plain.matchAll(PLACES)].map(([found]) => found.trim()), ...listed].map(marketKey))];
-    return askedMarket(named, markets);
+    const plain = question.normalize("NFKC").replace(/[^\p{L}\p{N}]+/gu, " ").replace(EMPLOYER_CLAUSE, " ");
+    const { markets, home, chosen } = ctx.countries ?? { markets: [], home: "", chosen: [] };
+    return askedMarket(placesIn(plain), [...markets], home, [...chosen]);
   }
 
   function fact(name: string, profile: OwnerProfile, ctx: AnswerContext, question = ""): string | undefined {
     const field = eligibilityOf[name];
     if (field) {
       const market = marketAsked(question, ctx);
-      if (!market || (name === "usCitizen" && market !== marketKey("United States"))) return undefined;
+      if (!market || (name === "usCitizen" && market !== usMarket)) return undefined;
       return said(profile.eligibility?.[market]?.[field]);
     }
     if (name === "workedHere") {
@@ -213,11 +211,7 @@ module impl {
     "background_check", "non_compete", "contract_ok"]);
   const NEGATION = /\b(not|unable|cannot|can t|won t|don t|doesn t|isn t|aren t|never|neither|nor|no longer|unwilling|ineligible|unauthori[sz]ed|without)\b/gu;
   const EMPLOYER_SAYS = /\b(we|company|employer|we are|we re) (are )?(not|unable to|cannot|can t|do not|does not|will not|won t|don t) (be able to |currently )?(offer|provide|sponsor|support)\w*[^.?]*/gu;
-  const PLACES = new RegExp("\\b(united states( of america)?|u s a|usa|u s|(?<=\\b(?:in|the|of) )us|us(?= (?:citizen|person|resident))|america|canada|canadian|" +
-    "uk|united kingdom|great britain|britain|england|scotland|wales|germany|france|india|australia|new zealand|mexico|ireland|netherlands|spain|" +
-    "portugal|italy|switzerland|austria|belgium|denmark|sweden|norway|finland|czech republic|romania|ukraine|turkey|brazil|argentina|chile|" +
-    "colombia|singapore|japan|china|hong kong|taiwan|south korea|korea|vietnam|indonesia|malaysia|thailand|philippines|pakistan|egypt|" +
-    "nigeria|kenya|south africa|united arab emirates|uae|eu|european union|europe|poland|israel)\\b", "gu");
+  const EMPLOYER_CLAUSE = new RegExp(EMPLOYER_SAYS.source, "giu");
   const OPEN_ENDED = /\b(why|explain|describe|elaborate|what type|what kind|specify|tell us)\b|^(which|what|list|how)\b/u;
   const OTHER_PEOPLE = /\b(relatives?|family|friends?|spouse|partner|anyone|someone|related to|household)\b/u;
 
@@ -286,7 +280,7 @@ module impl {
 
   export function resolve(w: Workspace, productId: string, question: string, ctx: AnswerContext): Resolution {
     const book = answerBook(w, productId);
-    return resolveWith({ answers: book.all(), profile: book.profile() }, question, { markets: marketsOf(w, productId), ...ctx });
+    return resolveWith({ answers: book.all(), profile: book.profile() }, question, { countries: countryContext(w, productId), ...ctx });
   }
 
   const US = new Set(["us", "usa", "u s", "u s a", "united states", "united states of america", "america"]);
@@ -505,7 +499,7 @@ module impl {
     const search = opening.profile ? profile.searchProfiles?.[opening.profile] : undefined;
     const region = search?.region ?? profile.state ?? profile.country;
     return {
-      url: opening.url, employer: opening.employer, markets: marketsOf(w, productId), ...(opening.profile ? { profile: opening.profile } : {}),
+      url: opening.url, employer: opening.employer, countries: countryContext(w, productId), ...(opening.profile ? { profile: opening.profile } : {}),
       ...(search?.family ? { family: search.family } : {}), ...(region ? { region } : {}),
     };
   }
@@ -686,7 +680,7 @@ module impl {
     if (input.op === "questions") return { op: input.op, questions: book.questions.list().filter(q => q.closed === undefined) };
     if (input.op === "resolve") {
       const { question, options, op, ...asked } = input;
-      const ctx: AnswerContext = { ...asked, markets: marketsOf(w, productId) };
+      const ctx: AnswerContext = { ...asked, countries: countryContext(w, productId) };
       const result = resolveWith({ answers: book.all(), profile: book.profile() }, question, ctx);
       const chosen = options && result.value !== undefined ? chooseOption(result.value, options) : undefined;
       return { op, ...result, ...(chosen ? { option: chosen } : {}) };

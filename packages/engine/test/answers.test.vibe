@@ -351,11 +351,54 @@ module t {
         expect(resolve(w, "north", "Are you a citizen of Canada?", {})).toMatchObject({ action: "ask" });
         expect(resolve(w, "north", "Are you legally authorized to work in the United States?", {})).toMatchObject({ action: "fill", value: "Yes" });
         expect(resolve(w, "north", "Are you legally authorized to work in this country?", {})).toMatchObject({ action: "ask" });
+        expect(resolve(w, "north", "Will you now or in the future require us to sponsor your visa?", {})).toMatchObject({ action: "ask" });
         expect(() => run({ op: "profile", facts: { workAuthorized: false } })).not.toThrow();
-        expect(() => answersCommand(w, "north", { op: "profile", facts: { workAuthorized: true } })).toThrow(/several markets/u);
+        expect(() => answersCommand(w, "north", { op: "profile", facts: { workAuthorized: true } })).toThrow(/several countries/u);
         answer("authorized_us@canada", "no", "north");
         expect(resolve(w, "north", "Are you legally authorized to work in Canada?", {})).toMatchObject({ action: "fill", value: "No" });
         expect(resolve(w, "north", "Are you legally authorized to work in the United States?", {})).toMatchObject({ action: "fill", value: "No" });
+      });
+
+      // spec/engine/setup.md, "An eligibility answer fills only a question about the market it was given for"
+      it("answers a question naming no country from the owner's own country on a free-text brief, and asks about any other country or nationality", () => {
+        for (const question of ["Do you hold German citizenship?", "Do you hold British citizenship?", "Are you a French national or citizen?",
+          "Are you legally authorized to work in Estonia?", "Do you have the right to work in Luxembourg?", "Are you authorized to work in the EU?"]) {
+          expect(resolve(w, productId, question, {})).toMatchObject({ action: "ask" });
+        }
+        expect(resolve(w, productId, "Do you hold American citizenship?", {})).toMatchObject({ action: "fill", value: "Yes" });
+        w.create({ brief: brief("remote", ["Remote"]) });
+        w.create({ brief: brief("city", ["Brooklyn", "Queens"]) });
+        w.create({ brief: brief("pair", ["Germany", "France"]) });
+        const located = "Are you authorized to work in the country where this role is located?";
+        expect(resolve(w, "remote", located, {})).toMatchObject({ action: "fill", value: "Yes" });
+        expect(resolve(w, "city", located, {})).toMatchObject({ action: "fill", value: "Yes" });
+        expect(resolve(w, "city", "Will you now or in the future require us to sponsor your visa?", {})).toMatchObject({ action: "fill", value: "No" });
+        expect(resolve(w, "pair", located, {})).toMatchObject({ action: "ask" });
+        answer("authorized_us@germany", "yes", "pair");
+        answer("us_citizen@france", "no", "pair");
+        expect(resolve(w, "pair", "Are you legally authorized to work in Germany?", {})).toMatchObject({ action: "fill", value: "Yes" });
+        expect(resolve(w, "pair", "Do you hold French citizenship?", {})).toMatchObject({ action: "fill", value: "No" });
+        expect(resolve(w, "pair", "Do you hold German citizenship?", {})).toMatchObject({ action: "ask" });
+        expect(resolve(w, "pair", located, {})).toMatchObject({ action: "ask" });
+        expect(() => answersCommand(w, "pair", { op: "profile", facts: { eligibility: { Remote: { workAuthorized: true } } } })).toThrow(/names no one country/u);
+
+        const fresh = new Workspace(join(dir, "nowhere.sqlite"));
+        try {
+          fresh.create({ brief: brief("remote", ["Remote"]) });
+          expect(resolve(fresh, "remote", located, {})).toMatchObject({ action: "ask" });
+          expect(() => answersCommand(fresh, "remote", { op: "profile", facts: { workAuthorized: true } })).toThrow(/No country is known/u);
+          const listed = setupCommand(fresh, "remote", { op: "questions" });
+          if (!("groups" in listed)) throw new Error("Expected the question list");
+          const titles = listed.groups.flatMap(group => group.items).map(item => item.title);
+          expect(titles.filter(title => /Remote/u.test(title))).toEqual([]);
+          expect(titles).toContain("Which countries do you want to work in?");
+          setupCommand(fresh, "remote", { op: "answer", id: "work_countries", value: "Canada" });
+          answersCommand(fresh, "remote", { op: "profile", facts: { eligibility: { Canada: { workAuthorized: true } } } });
+          expect(resolve(fresh, "remote", located, {})).toMatchObject({ action: "fill", value: "Yes" });
+          expect(resolve(fresh, "remote", "Are you legally authorized to work in the United States?", {})).toMatchObject({ action: "ask" });
+        } finally {
+          fresh.close();
+        }
       });
 
       // spec/engine/setup.md, "Eligibility and address questions follow the brief's markets and the owner's country"
