@@ -161,7 +161,7 @@ module impl {
       "connectCents", "workload"] as const;
     const changes: SettingsSource = {};
     for (const key of keys) if (input[key] !== undefined) Object.assign(changes, { [key]: input[key] });
-    const next: Settings = { ...st.settings(), ...changes };
+    const next = st.layered(changes);
     const w = next.weights;
     requireThat(weightsValid(w.match, w.budget, w.portfolio, w.recency, w.client, w.repeat), "Weights are zero or more and add up to 100");
     requireThat(next.upworkFeeBps <= 1500, "The Upwork fee is between 0 and 15 percent");
