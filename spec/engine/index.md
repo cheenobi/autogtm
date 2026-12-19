@@ -184,7 +184,8 @@ pure def lawNoRelabel(busy: bool, exact: bool, authorized: bool, changed: bool):
 ### A workspace lockdown overrides every product and agent
 
 Work runs only for an authorized operator with no workspace lockdown or product pause; resuming a product
-cannot lift a lockdown.
+cannot lift a lockdown. Each social write also needs the current reservation, the current revision, the owning
+account and good health.
 
 ```quint
 pure def operational(locked: bool, paused: bool, authorized: bool): bool =
@@ -192,6 +193,12 @@ pure def operational(locked: bool, paused: bool, authorized: bool): bool =
 
 pure def lawLockdownOverridesResume(paused: bool, authorized: bool): bool =
   not(operational(true, paused, authorized))
+
+pure def flightReady(claim: bool, currentRevision: bool, owned: bool, healthy: bool, running: bool): bool =
+  claim and currentRevision and owned and healthy and running
+
+pure def lawStoppedFlightNeverWrites(claim: bool, currentRevision: bool, owned: bool, healthy: bool): bool =
+  not(flightReady(claim, currentRevision, owned, healthy, false))
 ```
 
 ### One canonical sender belongs to a single account and product
@@ -1116,9 +1123,7 @@ pure val eval_witness_sometimesRecovered = (("approve", true), ("reserve", true)
 
 ### A reservation stays exclusive while the provider is running
 
-Only the holder may settle an active attempt. Anyone else needs a review after its window expires. Each social
-write needs the current reservation, the current revision, the owning account, good health and an operational
-product (no lockdown or pause).
+Only the holder may settle an active attempt. Anyone else needs a review after its window expires.
 
 ```quint
 pure def mayReconcile(activeUntil: int, now: int, owns: bool, reviewed: bool): bool =
@@ -1126,12 +1131,6 @@ pure def mayReconcile(activeUntil: int, now: int, owns: bool, reviewed: bool): b
 
 pure def lawActiveAttemptCannotBeCancelled(activeUntil: int, now: int, reviewed: bool): bool =
   (activeUntil > now) implies not(mayReconcile(activeUntil, now, false, reviewed))
-
-pure def flightReady(claim: bool, currentRevision: bool, owned: bool, healthy: bool, running: bool): bool =
-  claim and currentRevision and owned and healthy and running
-
-pure def lawStoppedFlightNeverWrites(claim: bool, currentRevision: bool, owned: bool, healthy: bool): bool =
-  not(flightReady(claim, currentRevision, owned, healthy, false))
 ```
 
 ### Label each action's evidence

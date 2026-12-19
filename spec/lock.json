@@ -394,8 +394,8 @@
         "7fa9e90ac205"
       ],
       "Story: Freeze and isolate products / A workspace lockdown overrides every product and agent": [
-        "7c6cb9dbf4a9",
-        "860d226e39ec"
+        "5c9399473c55",
+        "4178a1669678"
       ],
       "Story: Freeze and isolate products / One canonical sender belongs to a single account and product": [
         "e98a415748a7",
@@ -499,8 +499,8 @@
         "03fd1f91d48d"
       ],
       "Story: Review an action before release / A reservation stays exclusive while the provider is running": [
-        "a0073a980764",
-        "21e374fc823c"
+        "87c2b5bf93f1",
+        "2471dcfca421"
       ],
       "Story: Review an action before release / Label each action's evidence": [
         "0067141cbef0",
@@ -523,7 +523,7 @@
       "Story: Review an action before release / Recovery is read-only on the product's own healthy account": [
         "764834134c9f",
         "ba811c0c037c",
-        "200408fc5c2a"
+        "500d93dfb1eb"
       ],
       "Story: Review an action before release / Release one expected email with verified consent": [
         "e4ff7ed799e9",
@@ -1017,7 +1017,7 @@
       "Story: Publish social posts / A post publishes only when approved, authorized, healthy, due and unpaused": [
         "36845e732ab4",
         "26945e46ba5c",
-        "c257c17e9d0e"
+        "98ec588601f2"
       ],
       "Story: Publish social posts / X refuses a duplicate post without challenging the account": [
         "1352b04caa1f",
