@@ -1,9 +1,9 @@
 // spec/engine/gigs.md, "Story: Keep one catalog for every marketplace"
 module impl {
   import { Schema as S } from "effect";
-  import { ownerActs, versionsAfterEdit } from "../gen/engine__gigs.ts";
+  import { ownerActs, versionsAfterEdit, weightsValid } from "../gen/engine__gigs.ts";
   import type { Workspace } from "./engine.vibe";
-  import { parse } from "./ledger.vibe";
+  import { parse, requireThat } from "./ledger.vibe";
   import { openingStore } from "./opening-store.vibe";
   import { amount, id, label, text } from "./records.vibe";
 
@@ -84,6 +84,13 @@ module impl {
     thresholds: {}, serviceThresholds: {}, monthlyLimitCents: 0, platformLimitsCents: {}, connectCents: 15,
   };
 
+  const recordKeys = ["thresholds", "serviceThresholds", "platformLimitsCents"] as const;
+
+  function layer<T extends SettingsSource>(base: T, over: SettingsSource): T {
+    const records = Object.fromEntries(recordKeys.flatMap(key => base[key] && over[key] ? [[key, { ...base[key], ...over[key] }]] : []));
+    return { ...base, ...over, ...records };
+  }
+
   export const hourParts = S.Struct({
     communication: opt(amount), research: opt(amount), production: opt(amount), revisions: opt(amount),
     meetings: opt(amount), handoff: opt(amount), admin: opt(amount),
@@ -153,6 +160,8 @@ module impl {
     const c = <T>(name: string, schema: S.Decoder<T>) => w.store.collection(productId, name, schema);
     const config = c("gig-settings", settingsSource);
     const own = () => config.find("settings") ?? {};
+    const fromSetup = parse(settingsSource, setup);
+    const layered = (changes: SettingsSource = {}): Settings => layer(layer(layer(defaultSettings, fromSetup), own()), changes);
     const versions = c("gig-version", version);
     const at = w.now();
     let count: number | undefined;
@@ -174,8 +183,14 @@ module impl {
       approvals: c("gig-approval", approval), proposals: c("gig-proposal", proposal), projects: c("gig-project", project),
       payments: c("gig-payment", payment), expenses: c("gig-expense", expense),
       // spec/engine/gigs.md, "Spending starts at zero and stays within the limits the owner set"
-      settings: (): Settings => ({ ...defaultSettings, ...setup, ...own() }),
-      saveSettings: (changes: SettingsSource) => config.put("settings", { ...own(), ...changes }, at, "gig settings"),
+      layered,
+      settings: (): Settings => {
+        const next = layered(), m = next.weights;
+        requireThat(weightsValid(m.match, m.budget, m.portfolio, m.recency, m.client, m.repeat),
+          "The gig settings are not valid: weights are zero or more and add up to 100");
+        return next;
+      },
+      saveSettings: (changes: SettingsSource) => config.put("settings", layer(own(), changes), at, "gig settings"),
       product: () => w.tables(productId).products.get(productId).brief,
       applications: () => openingStore(w.store, productId).rows.list().filter(row => row.kind === "job"),
     };

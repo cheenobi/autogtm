@@ -70,7 +70,7 @@ module impl {
   function question(g: Gig, service?: Service) {
     if (service?.question) return service.question;
     if (g.budgetCents === undefined) return "What budget range do you have in mind for this?";
-    if (g.deadline === undefined) return "When do you need the finished work?";
+    if (g.deadline === undefined) return "When do you need the final files?";
     return "Which files or existing materials should I start from?";
   }
 

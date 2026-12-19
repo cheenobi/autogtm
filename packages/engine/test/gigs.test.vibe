@@ -48,6 +48,35 @@ module t {
     return { w, run, applied, status };
   }
 
+  const unheld = [
+    "Delivered 200 logos for funded startups.", "Built the Nike checkout redesign.", "My team designed Stripe's onboarding.",
+    "Our designers created 40 brand systems.", "5 years.", "Up 40%.", "Clients: Nike, Adidas and Spotify.",
+    "Previously at Google as a lead designer.", "Worked for Spotify on its brand.", "Worked at Google as a lead designer.",
+    "Served as design lead at Airbnb.", "Formerly a designer at Google.", "Led by a designer who worked at Apple.", "Shipped to 2 million users.",
+    "Launched on Product Hunt and hit #1.", "Ex-Google designer on every project.", "Built for Nike's spring launch.",
+    "Delivered projects include Nike, Spotify and Airbnb.", "Launched apps include Calm and Headspace.",
+    "Designed logos include the Nike swoosh refresh.", "Built products are used by 2 million people.", "Taught at Stanford.", "Designed at Airbnb.",
+    "Led at Google for four years.", "Researched at MIT.", "Edited at The New Yorker.", "Consulted with Fortune 500 brands.", "Won at Cannes Lions.",
+    "Published in Forbes and Wired.", "Launched on Product Hunt in 2 days and hit #1.", "Shipped to 2 million users within a week.",
+    "Previously delivered files stay with you.", "Built for Facebook.", "Built for Notion.", "Built for Etsy.",
+    "Delivered in 3 days.", "Delivered 3 business days after the brief.", "Done for you within a week.", "Built for print and web.",
+    "Delivered the same day.", "Edited video is delivered in 48 hours.", "Written copy for every page.", "Delivered files include layered source.",
+    "Built for Shopify, Webflow and Framer.", "Shipped to you within 2 days.",
+    "I will bring 10 years of experience to your brand.", "I can do for you what I did for Nike.", "We would bring the craft that won at Cannes Lions.",
+    "I'll design it like I did at Google.", "I can bring what I learned from Google.", "Hire the ex-Google designer behind your favourite apps.",
+    "I will get you 10,000 followers.", "Expect the same 40% lift.", "Get the designer behind the Airbnb rebrand.",
+    "We can match the work our team shipped for big brands.",
+  ];
+  const offers = [
+    "Thanks!", "You get three logo concepts and the source files.", "I will deliver in 3 days.", "I will deliver the same day.",
+    "I'll deliver edited video within 48 hours.", "We can write copy for every page.", "You get layered source files with every package.",
+    "I can build it on Shopify, Webflow or Framer.", "We would ship it to you within 2 days.", "Expect the first draft within 3 business days.",
+    "Send me your brief and I will reply the same day.", "Get three concepts and the source files.", "Book a call and we will plan the launch together.",
+    "I can redesign your checkout in a week.", "You will receive edited files in PNG and SVG.",
+    "- I will hand over the finished files after the last revision.", "Let's start with a short call.",
+    "Deliver the final files with 2 rounds of revisions.",
+  ];
+
   // spec/engine/gigs.md, "Story: Find a gig once and score it"
   // spec/engine/gigs.md, "A gig is the same gig by link, fingerprint, or title and client"
   test("stores a gig once by link, marketplace id or title and client, and keeps the job search's applications apart", () => {
@@ -193,18 +222,8 @@ module t {
     expect(() => add(claim, "Contract file")).toThrow("engagement");
     expect(() => add("Too short", "x", "general")).toThrow("12 characters");
     run({ op: "evidence", id: "harbor", title: "Harbor Labs", services: [] });
-    const invented = [
-      "Delivered 200 logos for funded startups.", "Built the Nike checkout redesign.", "My team designed Stripe's onboarding.",
-      "Our designers created 40 brand systems.", "5 years.", "Up 40%.", "Clients: Nike, Adidas and Spotify.",
-      "Previously at Google as a lead designer.", "Worked for Spotify on its brand.", "Worked at Google as a lead designer.",
-      "Served as design lead at Airbnb.", "Formerly a designer at Google.", "Led by a designer who worked at Apple.", "Shipped to 2 million users.",
-      "Launched on Product Hunt and hit #1.", "Ex-Google designer on every project.", "Built for Nike's spring launch.",
-    ];
-    const offer = [
-      "Delivered in 3 days.", "Delivered 3 business days after the brief.", "Done for you within a week.", "Thanks!", "Built for print and web.",
-      "Delivered the same day.", "Edited video is delivered in 48 hours.", "Written copy for every page.", "Delivered files include layered source.",
-      "Built for Shopify, Webflow and Framer.", "Shipped to you within 2 days.",
-    ];
+    const invented = unheld;
+    const offer = offers;
     const text = [
       "You get three logo concepts and the source files.", claim, "Harbor Labs trusted the team with the launch.",
       "Over 10 years of experience in brand design.", "Your post says \"we built a new app last year\" and needs a refresh.",
@@ -224,6 +243,16 @@ module t {
     expect(status().gigs).toEqual([]);
   });
 
+  // spec/engine/gigs.md, "Story: Say only what the claims library holds"
+  // spec/engine/gigs.md, "A sentence that states past work or credentials must be a claim the library holds"
+  test.each([...unheld.map(sentence => ({ sentence, needed: true })), ...offers.map(sentence => ({ sentence, needed: false }))])(
+    "names $sentence as unheld only when it needs a claim ($needed)", ({ sentence, needed }) => {
+      const { run } = harness();
+      expect(run({ op: "check", text: sentence }).unsupported).toEqual(needed ? [{ field: "text", sentence }] : []);
+      run({ op: "claim", by: "owner", text: sentence.padEnd(12, "."), source: "Owner's records", engagement: "general" });
+      expect(run({ op: "check", text: sentence }).unsupported).toEqual([]);
+    });
+
   // spec/engine/gigs.md, "Story: Keep one catalog for every marketplace"
   // spec/engine/gigs.md, "An import never overwrites edited copy or a live price, and every edit adds a version"
   // spec/engine/gigs.md, "Spending starts at zero and stays within the limits the owner set"
@@ -238,6 +267,11 @@ module t {
     expect(viaSetup({ op: "settings", by: "owner", monthlyLimitCents: 9000 }))
       .toMatchObject({ settings: { monthlyLimitCents: 9000, platformLimitsCents: { upwork: 2000 }, upworkFeeBps: 500 } });
     expect(gigSettings(w, productId, setup)).toMatchObject({ monthlyLimitCents: 9000, thresholds: { design: 4000 } });
+    expect(viaSetup({ op: "settings", by: "owner", platformLimitsCents: { fiverr: 100 }, thresholds: { writing: 3000 } }))
+      .toMatchObject({ settings: { platformLimitsCents: { upwork: 2000, fiverr: 100 }, thresholds: { design: 4000, writing: 3000 } } });
+    expect(() => gigSettings(w, productId, { weights: { match: 90, budget: 25, portfolio: 15, recency: 10, client: 10, repeat: 10 } }))
+      .toThrow("weights are zero or more and add up to 100");
+    expect(() => gigSettings(w, productId, { upworkFeeBps: 2000 })).toThrow("1500");
     expect(gigSettings(w, productId)).toMatchObject({ monthlyLimitCents: 9000, platformLimitsCents: {}, upworkFeeBps: 1000 });
     run({ op: "catalog", services: [logo] });
     expect(draftCatalog(w, productId, ["Logo design", "Brand identity", "brand identity", " "], setup))
