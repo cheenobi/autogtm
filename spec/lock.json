@@ -238,25 +238,30 @@
         "fd63eeecc463"
       ],
       "Story: Answer a form from the owner's records / An answer fills a field only from an exact match that its tier agrees on": [
-        "ed5f5cc7e85b",
+        "885836a136e1",
         "c07946c9c4d1"
       ],
       "Story: Answer a form from the owner's records / Negated or reversed wording is inverted or asked, never answered as written": [
-        "65442dcd8421",
+        "7b75b101b334",
         "3f2f397dbc8d",
         "78b071532b24"
       ],
       "Story: Answer a form from the owner's records / A consent box is ticked only when the form needs it, and marketing is always No": [
-        "cea392201540",
-        "3fae09e06b26"
+        "cbd9834a7aae",
+        "9737249186ba"
       ],
       "Story: Answer a form from the owner's records / An option is chosen only by a clear match": [
         "e3b0c44298fc",
         "df710ff124bf"
       ],
       "Story: Answer a form from the owner's records / Pay is quoted from the posted range by the owner's strategy and never below the floor": [
-        "8fec512b1e75",
+        "a92b1cc45357",
         "44b9e087745a"
+      ],
+      "Story: Answer a form from the owner's records / An employer the owner never applies to, or a posting that pays below the floor, is turned away": [
+        "cef6387eda61",
+        "f5619a713c31",
+        "e2f69726afd2"
       ],
       "Story: Answer a form from the owner's records / A legal agreement is accepted only in the version shown, and what was sent keeps its identity": [
         "a30adb2cf0f7",
@@ -1113,13 +1118,13 @@
     },
     "spec/engine/setup.md": {
       "@document": [
-        "6c97ef257a62"
+        "c11f533a79c1"
       ],
       "## Story: Answer each setup question once": [
         "6f7907beb794"
       ],
       "Story: Answer each setup question once / A question is open only while its answer is missing and the records still need it": [
-        "f565904665e3",
+        "a59c603adeb9",
         "0ea407fa4ef8"
       ],
       "Story: Answer each setup question once / An answer is checked, kept with its history and changed only by the owner": [
@@ -1136,8 +1141,20 @@
         "49cd3ed44879"
       ],
       "Story: Answer each setup question once / A new owner starts from nothing of anyone else's": [
-        "e3b0c44298fc",
+        "0de8178ba405",
         "9023d49106df"
+      ],
+      "Story: Answer each setup question once / A setup answer is the one record the agents read": [
+        "9093600602d0",
+        "a4d8729792e8"
+      ],
+      "Story: Answer each setup question once / Eligibility and address questions follow the brief's markets and the owner's country": [
+        "d04e9175e6e9",
+        "32ad3a4ec232"
+      ],
+      "Story: Answer each setup question once / A freelancer's marketplace profiles, rates and limits feed the gigs settings": [
+        "9d4cf331c7cb",
+        "fcb501ab6139"
       ]
     },
     "spec/index.md": {

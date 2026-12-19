@@ -5,11 +5,16 @@ module t {
   import { join } from "node:path";
   import { afterEach, beforeEach, describe, expect, it } from "vitest";
   import { answerBook, answersCommand, chooseOption, coverLetter, parsePay, planner, quotePay, recordQuote, resolve } from "../src/answers.vibe";
+  import { applications } from "../src/applications.vibe";
   import { Workspace } from "../src/engine.vibe";
-  import type { FormField, FormPage } from "../src/form-site.vibe";
+  import type { Filled, FormField, FormPage, FormSite } from "../src/form-site.vibe";
+  import { openingStore } from "../src/opening-store.vibe";
+  import { setupCommand } from "../src/setup.vibe";
 
   export function register() {
     const productId = "seeker";
+    const brief = (id: string, markets: string[]) => ({ id, motion: "job", name: "Maya's search", url: "https://maya.example/", description: "A job search.",
+      audience: "Hiring teams", markets, goals: ["Find a role"], channels: ["email"] });
     const opening = { kind: "job" as const, employer: "Example Studio", role: "Product Designer", url: "https://jobs.example.test/apply/1" };
     let dir: string;
     let w: Workspace;
@@ -18,13 +23,38 @@ module t {
     const field = (label: string, kind: FormField["kind"], required: boolean, options: string[] = [], extra: Partial<FormField> = {}): FormField =>
       ({ key: label.toLowerCase().replace(/[^a-z0-9]+/g, "-").slice(0, 40), label, kind, required, options, ...extra });
     const page = (...fields: FormField[]): FormPage => ({ url: opening.url, fields, hasSubmit: true });
-    const plan = (form: FormPage, scope = {}) => planner(w, productId, scope)(form, opening);
+    const plan = (form: FormPage) => planner(w, productId)(form, opening);
+    const answer = (id: string, value: unknown, product = productId) => setupCommand(w, product, { op: "answer", id, value });
+    const confirmed = { confirmed: true, captcha: false, code: false, invalid: false, readBack: true };
+    function shell(product = productId) {
+      const pages = new Map<string, FormPage>();
+      const submits: { url: string; values: Filled }[] = [];
+      const site: FormSite = {
+        read: url => Promise.resolve(pages.get(url) ?? { url, fields: [], hasSubmit: true }),
+        submit: (url, values) => { submits.push({ url, values }); return Promise.resolve(confirmed); },
+        close: () => Promise.resolve(),
+      };
+      const call = (value: unknown) => applications(w, product, value, { site, planner: planner(w, product) });
+      const add = (id: string, employer: string, fields: FormField[], extra: Record<string, unknown> = {}) => {
+        const url = "https://jobs.example.test/" + id;
+        pages.set(url, { url, fields, hasSubmit: true });
+        return call({ op: "add", id, kind: "job", url, employer, role: "Product Designer", source: "greenhouse",
+          titleBps: 10000, descriptionBps: 10000, resumeBps: 10000, ...extra });
+      };
+      const goLive = async () => {
+        await call({ op: "switch", live: "SUBMIT LIVE" });
+        await call({ op: "history", csv: "employer,role,url,applied date\nArchive Ltd,Archivist,https://archive.example/1,2026-01-02" });
+      };
+      const row = (id: string) => openingStore(w.store, product).rows.get(id);
+      return { call, add, goLive, row, submits };
+    }
 
     beforeEach(() => {
       dir = mkdtempSync(join(tmpdir(), "answers-"));
       resume = join(dir, "resume.pdf");
       writeFileSync(resume, "resume");
       w = new Workspace(join(dir, "simulation.sqlite"));
+      w.create({ brief: brief(productId, ["US"]) });
       run({ op: "profile", facts: {
         firstName: "Maya", lastName: "Rivera", email: "maya@example.test", phone: "+1 714 555 0100", city: "Costa Mesa", state: "CA",
         country: "United States", linkedin: "https://www.linkedin.com/in/example", portfolio: "https://portfolio.example",
@@ -79,16 +109,22 @@ module t {
       });
 
       // spec/engine/applications.md, "A consent box is ticked only when the form needs it, and marketing is always No"
-      it("ticks consents only where the form needs them and never marketing or account creation", () => {
+      it("ticks consents only where the form needs them and the owner said yes, and never marketing or account creation", () => {
         expect(resolve(w, productId, "May we send you marketing email?", {})).toMatchObject({ action: "fill", value: "No" });
-        const boxes = plan(page(
+        const consents = page(
           field("I certify that the information in this application is true", "checkbox", true),
           field("I acknowledge the privacy notice", "checkbox", false),
           field("Example Studio has my consent to contact me about future job opportunities", "checkbox", false),
           field("Send me the Example Studio newsletter", "checkbox", false),
           field("I agree to receive SMS text messages about my application", "checkbox", false),
-        ));
+        );
+        const waiting = plan(consents);
+        expect(Object.values(waiting.values)).toEqual([false, false, false, false, false]);
+        expect(waiting.missing).toEqual(["I certify that the information in this application is true"]);
+        answer("auto_agree", "yes");
+        const boxes = plan(consents);
         expect(Object.values(boxes.values)).toEqual([true, false, false, false, false]);
+        expect(boxes.missing).toEqual([]);
         run({ op: "profile", facts: { smsConsent: true } });
         expect(Object.values(plan(page(field("I agree to receive SMS text messages about my application", "checkbox", false))).values)).toEqual([true]);
         const account = plan(page(field("Create an account to track my application", "checkbox", true)));
@@ -199,6 +235,116 @@ module t {
         expect(plan(form).values).toMatchObject({ "why-do-you-want-to-work-here-": "I admire the studio's work." });
         expect(() => run({ op: "answer", question: "Social security number", answer: "My SSN is 123-45-6789" })).toThrow();
         expect(plan(page(field("Are you legally authorized to work in the United States?", "textarea", true))).missing).toEqual([]);
+      });
+    });
+
+    describe("the owner's setup answers are the records a form is answered from", () => {
+      // spec/engine/setup.md, "A setup answer is the one record the agents read"
+      it("fills an application from setup answers once they are given, and keeps a profile fact as its setup answer", async () => {
+        const fresh = new Workspace(join(dir, "fresh.sqlite"));
+        const owner = w;
+        w = fresh;
+        try {
+          w.create({ brief: brief(productId, ["US"]) });
+          const { call, add, goLive, row, submits } = shell();
+          const form = [field("First Name", "text", true), field("Last Name", "text", true), field("Email", "text", true),
+            field("Are you legally authorized to work in the United States?", "radio", true, ["Yes", "No"])];
+          expect(await add("s1", "Example Studio", form)).toMatchObject({ added: true, backed: false });
+          await goLive();
+          expect(await call({ op: "run" })).toMatchObject({ worked: [{ id: "s1", stage: "NeedsAnswers",
+            reason: "Missing: First Name; Last Name; Email; Are you legally authorized to work in the United States?" }] });
+          answer("legal_first", "Sam");
+          answer("last_name", "Example");
+          answer("app_email", "sam@example.test");
+          answer("authorized_us", "yes");
+          await call({ op: "answered", id: "s1" });
+          expect(await call({ op: "run" })).toMatchObject({ worked: [{ id: "s1", stage: "Submitted" }] });
+          expect(submits).toEqual([{ url: "https://jobs.example.test/s1", values: {
+            "first-name": "Sam", "last-name": "Example", email: "sam@example.test", "are-you-legally-authorized-to-work-in-th": "Yes",
+          } }]);
+          expect(row("s1")).toMatchObject({ sentBy: "agent", state: { stage: "Submitted", sent: 1 } });
+          expect(await add("s2", "Other Studio", form)).toMatchObject({ added: true, backed: true });
+          run({ op: "profile", facts: { firstName: "Samuel" } });
+          expect(setupCommand(w, productId, { op: "history", id: "legal_first" })).toMatchObject([
+            { status: "answered", value: "Sam" }, { status: "answered", value: "Samuel" }]);
+          expect(() => run({ op: "profile", facts: { city: "12 Maple Street" } })).toThrow(/private/u);
+          expect(answerBook(w, productId).profile()).toMatchObject({ firstName: "Samuel", workAuthorized: true });
+          expect(answerBook(w, productId).profile()).not.toHaveProperty("city");
+        } finally {
+          fresh.close();
+          w = owner;
+        }
+      });
+
+      // spec/engine/applications.md, "An employer the owner never applies to, or a posting that pays below the floor, is turned away"
+      // spec/engine/applications.md, "Pay is quoted from the posted range by the owner's strategy and never below the floor"
+      it("turns away an avoided employer and a posting paying below the floor, and quotes the posted range when it applies", async () => {
+        const { call, add, goLive, row, submits } = shell();
+        answer("avoid_employers", ["Globex"]);
+        answer("pay_strategy", "Middle of the advertised range");
+        const salary = [field("Email", "text", true), field("What are your salary expectations?", "text", true)];
+        expect(await add("g1", "Globex Corporation", salary)).toEqual({ op: "add", added: false, skipped: "The owner never applies to Globex Corporation" });
+        expect(await add("low", "Acme", salary, { payText: "$60,000 - $80,000 a year" }))
+          .toEqual({ op: "add", added: false, skipped: "The posted maximum $80,000/year is below the owner's floor of $90,000/year" });
+        expect(await add("i1", "Initech", salary, { payText: "$100,000 - $140,000 a year" })).toMatchObject({ added: true, backed: true });
+        expect(row("i1").payText).toBe("$100,000 - $140,000 a year");
+        await goLive();
+        expect(await call({ op: "run" })).toMatchObject({ worked: [{ id: "i1", stage: "Submitted" }] });
+        expect(submits.at(-1)?.values).toEqual({ email: "maya@example.test", "what-are-your-salary-expectations-": "$120,000/year" });
+        expect(row("i1").payCents).toBe(12000000);
+        expect(await add("i2", "Initech Inc.", salary, { role: "Motion Designer", payText: "$60,000 - $80,000 a year" })).toMatchObject({ added: true });
+        expect(quotePay(w, productId, { employer: "Initech", payText: "$150,000 - $170,000 a year" })).toMatchObject({ action: "quote", amount: 120000 });
+        expect(quotePay(w, productId, { employer: "Hooli", payText: "$150,000 - $170,000 a year" })).toMatchObject({ action: "quote", amount: 160000 });
+        expect(await add("g2", "Globex", salary)).toMatchObject({ added: false });
+        expect(openingStore(w.store, productId).rows.list().map(item => item.id).filter(id => !id.startsWith("elsewhere-"))).toEqual(["i1", "i2"]);
+      });
+
+      // spec/engine/applications.md, "An answer fills a field only from an exact match that its tier agrees on"
+      it("answers each opening from the search profile it was queued for, with that profile's resume", async () => {
+        const motion = join(dir, "motion.pdf"), research = join(dir, "research.pdf");
+        run({ op: "profile", facts: { resumes: { motion, research },
+          searchProfiles: { "motion-search": { family: "motion" }, "research-search": { family: "research", region: "Remote" } } } });
+        run({ op: "answer", question: "Which tools do you use most?", answer: "After Effects", scope: "family", scopeValue: "motion" });
+        run({ op: "answer", question: "Which tools do you use most?", answer: "Dovetail", scope: "profile", scopeValue: "research-search" });
+        run({ op: "answer", question: "Where would you work from?", answer: "Anywhere remote", scope: "region", scopeValue: "Remote" });
+        const { call, add, goLive, submits } = shell();
+        const form = [field("Resume", "file", true, [], { upload: "resume" }), field("Which tools do you use most?", "text", true)];
+        await add("m1", "Studio One", form, { profile: "motion-search" });
+        await add("r1", "Studio Two", [...form, field("Where would you work from?", "text", true)], { profile: "research-search" });
+        await add("n1", "Studio Three", form);
+        await goLive();
+        expect(await call({ op: "run" })).toMatchObject({ worked: [
+          { id: "m1", stage: "Submitted" }, { id: "r1", stage: "Submitted" }, { id: "n1", stage: "NeedsAnswers", reason: "Missing: Which tools do you use most?" },
+        ] });
+        expect(submits.map(item => item.values)).toEqual([
+          { resume: motion, "which-tools-do-you-use-most-": "After Effects" },
+          { resume: research, "which-tools-do-you-use-most-": "Dovetail", "where-would-you-work-from-": "Anywhere remote" },
+        ]);
+      });
+
+      // spec/engine/applications.md, "Negated or reversed wording is inverted or asked, never answered as written"
+      it("answers eligibility about the brief's markets and asks about any other place", () => {
+        w.create({ brief: brief("berlin", ["Germany"]) });
+        expect(resolve(w, "berlin", "Are you legally authorized to work in Germany?", {})).toMatchObject({ action: "fill", value: "Yes" });
+        expect(resolve(w, "berlin", "Are you legally authorized to work in the United States?", {})).toMatchObject({ action: "ask" });
+        expect(resolve(w, productId, "Are you legally authorized to work in Germany?", {})).toMatchObject({ action: "ask" });
+        expect(resolve(w, "berlin", "Are you a US citizen?", {})).toMatchObject({ action: "ask" });
+        expect(resolve(w, "berlin", "Are you a citizen of Germany?", {})).toMatchObject({ action: "fill", value: "Yes" });
+        expect(resolve(w, productId, "Are you a citizen of the United States?", {})).toMatchObject({ action: "fill", value: "Yes" });
+      });
+
+      // spec/engine/applications.md, "An answer fills a field only from an exact match that its tier agrees on"
+      it("answers optional self-identification and background questions from setup, and asks while setup has no answer", () => {
+        const form = page(field("Gender", "select", true, ["Male", "Female", "I don't wish to answer"]),
+          field("Are you willing to undergo a background check?", "radio", true, ["Yes", "No"]),
+          field("When can you start?", "text", true));
+        expect(plan(form).missing).toEqual(["Gender", "Are you willing to undergo a background check?", "When can you start?"]);
+        answer("eeo", "Decline to self-identify for all of them");
+        answer("background_check", "yes");
+        answer("start", "In two weeks");
+        expect(plan(form)).toEqual({ values: { gender: "I don't wish to answer", "are-you-willing-to-undergo-a-background-": "Yes",
+          "when-can-you-start-": "In two weeks" }, missing: [] });
+        expect(resolve(w, productId, "Are you NOT willing to undergo a background check?", {})).toMatchObject({ action: "fill", value: "No" });
       });
     });
   }

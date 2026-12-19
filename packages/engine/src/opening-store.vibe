@@ -24,7 +24,7 @@ module impl {
   export const opening = S.Struct({
     id, kind: S.Literals(["job", "gig"]), url: label, canonical: label, employer: label, role: label,
     requisition: opt(label), profile: opt(id), source: label, agency: opt(label), postedAt: opt(amount), relevance: amount,
-    state: openingState, reason: opt(label), payCents: opt(amount), sentAt: opt(amount),
+    state: openingState, reason: opt(label), payText: opt(label), payCents: opt(amount), sentAt: opt(amount),
     sentBy: opt(S.Literals(["agent", "owner"])), outcome: opt(label), created: amount, updated: amount,
   });
   export type OpeningRow = typeof opening.Type;

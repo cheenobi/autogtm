@@ -511,9 +511,12 @@ pure def lawATrackerRowImportsExactlyWhenOnRecord(w: Opening): bool =
 ### An answer fills a field only from an exact match that its tier agrees on
 
 Answers are scoped to one opening, one employer, one search profile, one resume family, one region or
-everything, most specific first. Within the most specific tier that has one, every applicable answer must
-agree. An exact match scores 10000 basis points and a pattern 9000; a fuzzy match below that is only a
-suggestion. Anything else is asked of the owner once.
+everything, most specific first. The search profile is the one the opening was queued for; its resume
+family and region come from that profile's entry in the owner's records, the region otherwise being where
+the owner lives, and the resume sent is the family's. The owner's setup answers are the everything tier.
+Within the most specific tier that has one, every applicable answer must agree. An exact match scores
+10000 basis points and a pattern 9000; a fuzzy match below that is only a suggestion. Anything else is
+asked of the owner once.
 
 ```quint
 pure def answerAction(found: bool, tierAgrees: bool, matchBps: int): str =
@@ -529,7 +532,8 @@ pure def lawDisagreementIsAsked(matchBps: int): bool = answerAction(true, false,
 
 A question about work authorization, sponsorship, citizenship, age, relocation, pay, agreements or other
 eligibility facts is answered only when its wording is recognized; "Will you NOT require sponsorship?"
-inverts the owner's answer.
+inverts the owner's answer. Work authorization, sponsorship and citizenship are facts about the brief's
+markets, so a question naming any other place is asked.
 
 ```quint
 pure def wordedAnswer(recognized: bool, negated: bool, answer: bool): str =
@@ -542,15 +546,18 @@ pure def lawUnrecognizedWordingIsAsked(negated: bool, answer: bool): bool =
 ### A consent box is ticked only when the form needs it, and marketing is always No
 
 A box that certifies the application is true, acknowledges a notice or agrees to the terms a form needs
-is ticked from the owner's standing answer. Optional texts follow the owner's answer. Marketing email and
-account creation are never ticked.
+is ticked only from the owner's standing yes; without it the box waits for the owner and the form is not
+sent. Optional texts follow the owner's answer. Marketing email and account creation are never ticked.
 
 ```quint
-pure def consentTicked(required: bool, marketing: bool, accountCreation: bool, ownerYes: bool): bool =
-  not(marketing) and not(accountCreation) and (required or ownerYes)
+pure def consentTicked(required: bool, marketing: bool, accountCreation: bool, standing: bool, ownerYes: bool): bool =
+  not(marketing) and not(accountCreation) and (if (required) standing else ownerYes)
 
-pure def lawMarketingIsNeverTicked(required: bool, accountCreation: bool, ownerYes: bool): bool =
-  not(consentTicked(required, true, accountCreation, ownerYes))
+pure def lawMarketingIsNeverTicked(required: bool, accountCreation: bool, standing: bool, ownerYes: bool): bool =
+  not(consentTicked(required, true, accountCreation, standing, ownerYes))
+
+pure def lawARequiredBoxWaitsForTheStandingYes(marketing: bool, accountCreation: bool, ownerYes: bool): bool =
+  not(consentTicked(true, marketing, accountCreation, false, ownerYes))
 ```
 
 ### An option is chosen only by a clear match
@@ -564,9 +571,11 @@ pure def lawACloseSecondIsAsked(bestBps: int, secondBps: int): bool =
 
 ### Pay is quoted from the posted range by the owner's strategy and never below the floor
 
-A prior quote to the same employer wins. Otherwise the posted range gives its lowest figure by default,
-its middle or its top as the owner chose, raised to the confirmed floor. A posted maximum below the floor
-skips the opening, and without a range or a floor the pay is asked.
+A prior quote to the same employer wins: one the owner recorded, or one an application carried that the
+agent sent. Otherwise the posting's own range, kept when it was queued, gives its lowest figure by
+default, its middle or its top as the owner chose, raised to the confirmed floor. A posted maximum below
+the floor skips the opening. Without a range a question naming no unit is quoted in the unit of the one
+floor the owner set, and without a range or a floor the pay is asked.
 
 ```quint
 pure def postedPay(strategy: str, low: int, high: int): int =
@@ -584,6 +593,20 @@ pure def lawNeverBelowTheFloor(strategy: str, low: int, high: int, floor: int): 
 
 pure def lawAPriorQuoteWins(strategy: str, low: int, high: int, floor: int, prior: int): bool =
   prior > 0 implies payQuote(strategy, low, high, floor, prior) == prior
+```
+
+### An employer the owner never applies to, or a posting that pays below the floor, is turned away
+
+An employer on the owner's list of companies never to apply to, or a posting whose posted maximum is below
+the owner's floor with no prior quote to that employer, is not queued.
+
+```quint
+pure def turnedAway(avoided: bool, high: int, floor: int): bool = avoided or paySkips(high, floor)
+
+pure def lawAnAvoidedEmployerIsTurnedAway(high: int, floor: int): bool = turnedAway(true, high, floor)
+
+pure def lawAPostingBelowTheFloorIsTurnedAway(high: int, floor: int): bool =
+  paySkips(high, floor) implies turnedAway(false, high, floor)
 ```
 
 ### A legal agreement is accepted only in the version shown, and what was sent keeps its identity

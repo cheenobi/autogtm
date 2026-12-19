@@ -32,4 +32,4 @@ export type FormSite = {
 
 export type Plan = { values: Filled; missing: readonly string[]; ownerOnly?: string; payCents?: number };
 
-export type Planner = (page: FormPage, opening: { kind: "job" | "gig"; employer: string; role: string; url: string }) => Plan;
+export type Planner = (page: FormPage, opening: { kind: "job" | "gig"; employer: string; role: string; url: string; profile?: string; payText?: string }) => Plan;

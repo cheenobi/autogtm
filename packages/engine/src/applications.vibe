@@ -8,7 +8,7 @@ module impl {
     realSiteClickAllowed, reimportedAsSent, relevanceBps, sameOpening, scheduledMinimum, scheduleWait, siteNeedsOwner, submitOutcome,
     wantedBps, worthQueueing, type Event, type Opening, type Reach, type Stage,
   } from "../gen/engine__applications.store.ts";
-  import { planner } from "./answers.vibe";
+  import { planner, turnAway } from "./answers.vibe";
   import type { Workspace } from "./engine.vibe";
   import { noApplicationForm, type FormPage, type FormSite, type Plan, type Planner, type SubmitResult } from "./form-site.vibe";
   import { browserFormSite, loopbackHttp } from "./forms.vibe";
@@ -26,7 +26,7 @@ module impl {
   const addInput = S.Struct({
     op: S.Literal("add"), id, kind, url: label, employer: label, role: label, requisition: opt(label), profile: opt(id),
     source: label, postedAt: opt(amount), titleBps: bps, descriptionBps: bps, resumeBps: bps, excluded: opt(S.Boolean),
-    minimum: opt(bps), ageDays: opt(amount), ownerOnly: opt(label), agency: opt(label),
+    minimum: opt(bps), ageDays: opt(amount), ownerOnly: opt(label), agency: opt(label), payText: opt(label),
   });
   const message = S.Struct({
     from: label, subject: S.String.check(S.isMaxLength(2000)), body: S.String.check(S.isMaxLength(200000)), to: opt(label),
@@ -154,13 +154,17 @@ module impl {
       noForm: heldOnlyForWantOfAForm(missing !== undefined || page.ownerOnly === noApplicationForm, wall !== undefined) };
   }
 
-  const details = (row: { kind: "job" | "gig"; employer: string; role: string; url: string }) =>
-    ({ kind: row.kind, employer: row.employer, role: row.role, url: row.url });
+  const details = (row: { kind: "job" | "gig"; employer: string; role: string; url: string; profile?: string; payText?: string }) =>
+    ({ kind: row.kind, employer: row.employer, role: row.role, url: row.url, ...(row.profile ? { profile: row.profile } : {}),
+      ...(row.payText ? { payText: row.payText } : {}) });
 
   // spec/engine/applications.md, "A listing is judged once and then queued"
-  async function add(w: Workspace, store: Store, input: AddInput, deps?: Deps) {
+  async function add(w: Workspace, productId: string, store: Store, input: AddInput, deps?: Deps) {
     const first = w.store.transaction(() => judge(store, input, w.now()));
     if (!("canonical" in first)) return { op: "add" as const, added: false, ...first };
+    // spec/engine/applications.md, "An employer the owner never applies to, or a posting that pays below the floor, is turned away"
+    const away = turnAway(w, productId, input);
+    if (away) return { op: "add" as const, added: false, skipped: away };
     const reading = deps?.site && deps.planner ? await (async () => {
       const page = await deps.site?.read(input.url);
       requireThat(page && deps.planner, "Read the listing's form");
@@ -176,7 +180,7 @@ module impl {
       const site = siteOf(input.url);
       const other = input.ownerOnly ?? reading?.ownerOnly ??
         (siteNeedsOwner(codesToday(s, site, at)) ? site + " asked for emailed codes three times today" : undefined);
-      const { requisition, profile, postedAt, agency } = input;
+      const { requisition, profile, postedAt, agency, payText } = input;
       // spec/engine/applications.md, "A staffing agency's opening is the owner's until the owner hands that agency to the agents"
       const handedOver = !!agency && (s.agencies ?? []).some(name => employerKey(name) === employerKey(agency));
       const onlyOwner = onlyOwnerAtDiscovery(other !== undefined, !!agency, handedOver);
@@ -188,7 +192,7 @@ module impl {
       store.rows.put(input.id, parse(opening, {
         id: input.id, kind: input.kind, url: input.url, employer: input.employer, role: input.role, source: input.source,
         ...(requisition ? { requisition } : {}), ...(profile ? { profile } : {}), ...(postedAt === undefined ? {} : { postedAt }),
-        ...(agency ? { agency } : {}),
+        ...(agency ? { agency } : {}), ...(payText ? { payText } : {}),
         canonical: judged.canonical, relevance: judged.relevance, state: ownState(next),
         ...(why ? { reason: brief("Only the owner can send this: " + why) } : {}), created: at, updated: at,
       }), at, "discover");
@@ -564,7 +568,7 @@ module impl {
     return parse(addInput, {
       op: "add", id: "board-" + fingerprint([source, board ?? "", posting.id]).slice(0, 16), kind: "job", url: posting.url,
       employer: plain(posting.employer), role: plain(posting.role), source: source + (board ? "/" + board : ""),
-      ...(Number.isFinite(postedAt) && postedAt >= 0 ? { postedAt } : {}),
+      ...(Number.isFinite(postedAt) && postedAt >= 0 ? { postedAt } : {}), ...(posting.payText && plain(posting.payText) ? { payText: plain(posting.payText) } : {}),
       titleBps: wantedBps(wanted, names(posting.role)), descriptionBps: wantedBps(wanted, names(posting.description)), resumeBps: 0,
       minimum: scheduledMinimum(wanted, plan.minimum),
     });
@@ -595,7 +599,7 @@ module impl {
         let listing: AddInput;
         try { listing = scheduledListing(due.plan, source, board, posting); } catch { skipped++; continue; }
         let result: Awaited<ReturnType<typeof add>>;
-        try { result = await add(w, store, listing, deps); }
+        try { result = await add(w, productId, store, listing, deps); }
         catch (error) { failed.push({ id: listing.id, error: brief(error instanceof Error ? error.message : String(error)) }); continue; }
         if (result.added) added.push(listing.id);
         else if ("duplicateOf" in result) known++;
@@ -635,7 +639,7 @@ module impl {
     const store = openingStore(w.store, productId);
     const write = <T>(change: (at: number) => T) => w.store.transaction(() => change(w.now()));
     switch (input.op) {
-      case "add": return add(w, store, input, deps);
+      case "add": return add(w, productId, store, input, deps);
       case "switch": return write(at => {
         requireThat(input.live !== undefined || input.pause !== undefined || input.limit !== undefined || input.agencies !== undefined,
           "Turn the live switch or the pause, set the daily limit or hand agencies to the agents");
