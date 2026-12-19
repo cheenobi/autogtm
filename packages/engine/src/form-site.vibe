@@ -22,11 +22,23 @@ export type FormPage = {
 export type FilledValue = string | boolean | readonly string[];
 export type Filled = Readonly<Record<string, FilledValue>>;
 
-export type SubmitResult = { confirmed: boolean; captcha: boolean; code: boolean; invalid: boolean; readBack: boolean };
+export type SubmitResult = { confirmed: boolean; captcha: boolean; code: boolean; invalid: boolean; confirmation?: string; page?: string };
+
+export type Shown = Readonly<Record<string, FilledValue | null>>;
+
+export type Prepared = {
+  readBack: boolean;
+  shown: Shown;
+  ownerOnly?: string;
+  problem?: string;
+  click(): Promise<SubmitResult>;
+  hold(): Promise<void>;
+  close(): Promise<void>;
+};
 
 export type FormSite = {
   read(url: string): Promise<FormPage>;
-  submit(url: string, values: Filled): Promise<SubmitResult>;
+  prepare(url: string, values: Filled): Promise<Prepared>;
   close(): Promise<void>;
 };
 

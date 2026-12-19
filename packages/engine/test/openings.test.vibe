@@ -93,7 +93,8 @@ module t {
 
     describe("an opening a board gave no form for", () => {
       const wwr = "https://weworkremotely.com/remote-jobs/";
-      const fields = [{ key: "name", label: "Full name", kind: "text" as const, required: true, options: [] }];
+      const fields = [{ key: "name", label: "Full name", kind: "text" as const, required: true, options: [] },
+        { key: "resume", label: "Resume", kind: "file" as const, required: false, options: [], upload: "resume" as const }];
       const taxes = "northwind-payroll-inc-tax-experience-designer";
       const stuck = [
         ["northwind", "Northwind Payroll, Inc.", "Staff Product Designer", "northwind-payroll-inc-staff-product-designer", "no application form found"],
@@ -135,9 +136,10 @@ module t {
               const page: FormPage = wall ? { url, fields: [], hasSubmit: false, ownerOnly: wall } : { url, fields, hasSubmit: true };
               return Promise.resolve(page);
             },
-            submit: url => url === wwr + taxes
-              ? Promise.resolve({ confirmed: false, captcha: true, code: false, invalid: false, readBack: true })
-              : Promise.reject(new Error("Only the human check is sent in this journey")),
+            prepare: (url, values) => Promise.resolve({ readBack: true, shown: values, hold: () => Promise.resolve(), close: () => Promise.resolve(),
+              click: () => url === wwr + taxes
+                ? Promise.resolve({ confirmed: false, captcha: true, code: false, invalid: false })
+                : Promise.reject(new Error("Only the human check is sent in this journey")) }),
             close: () => Promise.resolve(),
           };
           const certification = "Do you hold a payroll certification?";

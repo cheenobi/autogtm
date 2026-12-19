@@ -417,12 +417,14 @@ module t {
       const { w, run, view } = rehearsal(["email"]);
       const product = "studio";
       expect(view("quiet").html).not.toMatch(/id="(applications|gigs)"|#applications|#gigs|applications\.md|gigs\.md/u);
-      const fields = [{ key: "name", label: "Full name", kind: "text" as const, required: true, options: [] }];
-      const reply = (confirmed: boolean): SubmitResult => ({ confirmed, captcha: false, code: false, invalid: false, readBack: confirmed });
+      const fields = [{ key: "name", label: "Full name", kind: "text" as const, required: true, options: [] },
+        { key: "resume", label: "Resume", kind: "file" as const, required: false, options: [], upload: "resume" as const }];
+      const reply = (confirmed: boolean): SubmitResult => ({ confirmed, captcha: false, code: false, invalid: false });
       const silent = new Set(["https://boards.example/silent"]);
       const site: FormSite = {
         read: url => Promise.resolve({ url, fields, hasSubmit: true }),
-        submit: url => Promise.resolve(reply(!silent.has(url))),
+        prepare: (url, values) => Promise.resolve({ readBack: true, shown: values, hold: () => Promise.resolve(), close: () => Promise.resolve(),
+          click: () => Promise.resolve(reply(!silent.has(url))) }),
         close: () => Promise.resolve(),
       };
       const planner: Planner = page => ({ values: { name: "Sam Example" }, missing: page.url.endsWith("/facts") ? ["Are you authorized to work in Canada?"] : [] });

@@ -3,7 +3,7 @@ module impl {
   import { basename } from "node:path";
   import { chromium, type Browser, type BrowserContext, type Page } from "playwright";
   import { realSiteClickAllowed, submitOutcome } from "../gen/engine__applications.ts";
-  import { noApplicationForm, type FieldKind, type Filled, type FilledValue, type FormField, type FormPage, type FormSite, type SubmitResult } from "./form-site.vibe";
+  import { noApplicationForm, type FieldKind, type Filled, type FilledValue, type FormField, type FormPage, type FormSite, type Prepared, type SubmitResult } from "./form-site.vibe";
 
   type RawField = { idx: number; kind: string; label: string; required: boolean; options: string[]; name: string; id: string };
   type Extracted = { fields: RawField[]; hasSubmit: boolean; url: string };
@@ -227,16 +227,16 @@ module impl {
   const WALL = /\b(sign in|log in|login|create (an |your )?account|register)\b/i;
   const sentences = (s: string) => (s.match(/[^.!?\n]+/g) ?? []).map(x => x.replace(/\s+/g, " ").trim().toLowerCase()).filter(x => /\w/.test(x));
 
-  function confirmation(body: string, before: Set<string>) {
+  function confirmation(body: string, before: Set<string>): string | undefined {
     for (const sentence of body.match(/[^.!?\n]+/g) ?? []) {
       const hit = CONFIRM.exec(sentence);
       if (!hit) continue;
       const wording = hit[0].replace(/\s+/g, " ").toLowerCase();
       if ([...before].some(s => s.includes(wording))) continue;
       if (NOT_CONFIRMATION.test(sentence.slice(0, (hit.index ?? 0) + hit[0].length)) || BAD_NEWS.test(sentence)) continue;
-      return true;
+      return sentence.replace(/\s+/g, " ").trim().slice(0, 300);
     }
-    return false;
+    return undefined;
   }
 
   async function captchaShowing(page: Page) {
@@ -287,9 +287,7 @@ module impl {
     });
   }
 
-  export type BrowserFormSite = FormSite & { fill(url: string, values: Filled): Promise<{ readBack: boolean; shown: Record<string, FilledValue | null> }> };
-
-  export function browserFormSite(options: { live: boolean; timeoutMs?: number; headless?: boolean }): BrowserFormSite {
+  export function browserFormSite(options: { live: boolean; timeoutMs?: number; headless?: boolean }): FormSite {
     const timeout = options.timeoutMs ?? 45_000;
     let browser: Promise<Browser> | undefined;
     let context: Promise<BrowserContext> | undefined;
@@ -399,15 +397,20 @@ module impl {
       return { found, readBack, shown: view };
     }
 
-    async function classify(page: Page): Promise<SubmitResult> {
-      const none: SubmitResult = { confirmed: false, captcha: false, code: false, invalid: false, readBack: true };
+    // spec/engine/applications.md, "The click is made only on a prepared application that may be sent now, and nothing else is asked"
+    async function refusal(page: Page): Promise<string | undefined> {
       const button = page.locator('[data-js-submit="1"]');
-      if (!await button.count()) return { ...none, invalid: true };
+      if (!await button.count()) return "the form has no submit button";
       const blocked = await button.first().evaluate(b => {
         const form = b instanceof HTMLButtonElement || b instanceof HTMLInputElement ? b.form : null;
         return !!form && !form.noValidate && !form.checkValidity();
       });
-      if (blocked) return { ...none, invalid: true };
+      return blocked ? "the form's own checks refuse it" : undefined;
+    }
+
+    async function classify(page: Page): Promise<SubmitResult> {
+      const none: SubmitResult = { confirmed: false, captcha: false, code: false, invalid: false };
+      const button = page.locator('[data-js-submit="1"]');
       const start = page.url();
       const before = new Set(sentences(await page.locator("body").innerText()));
       await button.first().click({ timeout: 5000 }).catch(() => undefined);
@@ -416,9 +419,9 @@ module impl {
       while (Date.now() - began < timeout) {
         await page.waitForTimeout(250);
         const seen = await look().catch(() => undefined);
-        if (seen) return seen;
+        if (seen) return { ...seen, page: page.url().slice(0, 300) };
       }
-      return none;
+      return { ...none, page: page.url().slice(0, 300) };
 
       async function look(): Promise<SubmitResult | undefined> {
         const body = await page.locator("body").innerText().catch(() => "");
@@ -426,8 +429,9 @@ module impl {
         const errors = (await page.evaluate(pageErrors).catch(() => [] as string[])).filter(e => e.startsWith("invalid:") || VALIDATION.test(e));
         if (await captchaShowing(page)) return { ...none, captcha: true };
         if (CODE_STEP.test(body)) return { ...none, code: true };
-        if ((confirmation(body, before) && errors.length === 0) || (url !== start && THANKS_URL.test(url) && !THANKS_URL.test(start))) {
-          return { ...none, confirmed: true };
+        const said = confirmation(body, before);
+        if ((said && errors.length === 0) || (url !== start && THANKS_URL.test(url) && !THANKS_URL.test(start))) {
+          return { ...none, confirmed: true, ...(said ? { confirmation: said } : {}) };
         }
         const formStill = await button.count() > 0 || await page.evaluate(fieldsShowing).catch(() => 1) > 0;
         if (errors.length && url.split("#")[0] === start.split("#")[0] && formStill && Date.now() - began >= invalidAfter) {
@@ -445,23 +449,31 @@ module impl {
           return formOf(found, await ownerOnly(page, found));
         } finally { await page.close(); }
       },
-      async fill(url, values) {
-        const page = await open(url);
-        try {
-          const { readBack, shown: view } = await fillPage(page, values);
-          return { readBack, shown: view };
-        } finally { await page.close(); }
-      },
+      // spec/engine/applications.md, "The click is made only on a prepared application that may be sent now, and nothing else is asked"
       // spec/engine/applications.md, "Only the site's confirmation makes it submitted, and the other side's word is a further step"
-      async submit(url, values) {
+      async prepare(url, values): Promise<Prepared> {
         const page = await open(url);
         try {
-          const { found, readBack } = await fillPage(page, values);
+          const { found, readBack, shown: view } = await fillPage(page, values);
           const wall = await ownerOnly(page, found);
-          if (!readBack || wall) return { confirmed: false, captcha: wall === "a captcha", code: wall === "an emailed code", invalid: false, readBack };
-          guard(page.url());
-          return await classify(page);
-        } finally { await page.close(); }
+          const problem = !readBack ? "the fields did not keep their values" : await refusal(page);
+          let clicked = false;
+          return {
+            readBack, shown: view, ...(wall ? { ownerOnly: wall } : {}), ...(problem ? { problem } : {}),
+            click: async () => {
+              if (clicked || wall || problem) throw new Error("Nothing may be clicked on this form");
+              clicked = true;
+              guard(page.url());
+              return await classify(page);
+            },
+            // spec/engine/applications.md, "What only the owner can send is reserved for the owner and never clicked"
+            hold: async () => { if (options.headless === false && !page.isClosed()) await page.waitForEvent("close", { timeout: 0 }); },
+            close: async () => { if (!page.isClosed()) await page.close(); },
+          };
+        } catch (error) {
+          await page.close();
+          throw error;
+        }
       },
       async close() {
         const running = browser;
@@ -473,4 +485,4 @@ module impl {
   }
 }
 
-export { browserFormSite, loopbackHttp, outcomeOf, siteAllowed, type BrowserFormSite } from impl;
+export { browserFormSite, loopbackHttp, outcomeOf, siteAllowed } from impl;
