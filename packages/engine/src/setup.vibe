@@ -6,6 +6,7 @@ import type { Workspace } from "./engine.vibe";
 import { defaultSettings, gigStore, type Marketplace, type Settings } from "./gig-store.vibe";
 import { fingerprint, parse, requireThat } from "./ledger.vibe";
 import { defaultSwitches, openingStore } from "./opening-store.vibe";
+import { parseOp } from "./op-input.vibe";
 import { looksPrivate, privacyNotice } from "./privacy.vibe";
 import { amount, label, product, text } from "./records.vibe";
 
@@ -632,7 +633,7 @@ export function setupNeeds(w: Workspace, productId: string) {
 }
 
 export function setupCommand(w: Workspace, productId: string, value: unknown) {
-  const input = parse(command, value);
+  const input = parseOp("setup", command, value);
   switch (input.op) {
     case "questions": return listing(w, productId);
     case "answer": return answer(w, productId, input.id, input.value);

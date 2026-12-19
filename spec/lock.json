@@ -97,7 +97,7 @@
     },
     "spec/engine/applications.md": {
       "@document": [
-        "47e57a38fd11"
+        "877d9e2b6448"
       ],
       "## Domain": [
         "e3b0c44298fc"
@@ -614,6 +614,10 @@
         "6f3a279c7dfa",
         "e1688245e435"
       ],
+      "Story: Coordinate parallel agents / The queue shows every application, gig and brand item waiting on the owner": [
+        "46d7e5b31e4d",
+        "980effc03598"
+      ],
       "Story: Coordinate parallel agents / An answer covers only the human messages recorded before it": [
         "5d5160fab042",
         "8cf4b3bd4c2b",
@@ -904,7 +908,7 @@
         "44996dac730b"
       ],
       "Story: Find openings / An application needs one open posting, quoted examples and an exact approval": [
-        "35093364d878",
+        "7124aec3095c",
         "eac0b157c3bc"
       ],
       "## Story: Advance an opportunity": [

@@ -506,18 +506,25 @@ module t {
           expect(await reach.getByRole("heading").allTextContents()).toEqual(["Discovered", "Prepared", "Attempted", "Sent", "Confirmed by the other side"]);
           expect(await reach.locator("strong").allTextContents()).toEqual(["3", "1", "1", "3", "1"]);
           const waiting = board.getByRole("table", { name: "Applications", exact: true });
-          for (const [employer, stage, step, story, quint, reason] of [
-            ["Hooli", "For owner", "Finish by hand", "Submit only when everything allows it", "finishByHand", "Only the owner can send this: LinkedIn Easy Apply"],
-            ["Pied Piper", "Needs answers", "Answer the open question", "Prepare an application", "answer", "Missing: Are you authorized to work in Canada?"],
-            ["Initech", "Blocked", "Clear or keep the hold", "Never apply twice", "requeue", "May repeat an application on record at Initech"],
-            ["Globex", "Uncertain", "Settle the click", "Submit only when everything allows it", "ownerSaysItWentThrough", "No answer from the site after the click"],
+          for (const [employer, stage, step, story, quint, reason, command] of [
+            ["Hooli", "For owner", "Finish by hand", "Submit only when everything allows it", "finishByHand", "Only the owner can send this: LinkedIn Easy Apply",
+              `pnpm -s gtm apply ${product} '{"op":"finish","id":"owner"}'`],
+            ["Pied Piper", "Needs answers", "Answer the open question", "Prepare an application", "answer", "Missing: Are you authorized to work in Canada?",
+              `pnpm -s gtm apply ${product} '{"op":"answered","id":"facts"}'`],
+            ["Initech", "Blocked", "Clear or keep the hold", "Never apply twice", "requeue", "May repeat an application on record at Initech",
+              `pnpm -s gtm apply ${product} '{"op":"requeue","id":"dup"}'`],
+            ["Globex", "Uncertain", "Settle the click", "Submit only when everything allows it", "ownerSaysItWentThrough", "No answer from the site after the click",
+              `pnpm -s gtm apply ${product} '{"op":"settle","id":"silent","went":<true or false>}'`],
           ]) {
             const row = waiting.getByRole("row").filter({ hasText: employer });
             expect(await row.getByText(stage, { exact: true }).isVisible()).toBe(true);
             expect(await row.getByText(reason, { exact: true }).isVisible()).toBe(true);
+            expect(await row.getByText(command, { exact: true }).isVisible()).toBe(true);
             const owner = row.locator(`[data-story='spec/engine/applications.md, "Story: ${story}"'][data-quint="${quint}"]`);
             expect(await owner.innerText()).toBe(step);
           }
+          expect(await waiting.getByRole("row").filter({ hasText: "Globex" }).locator("code").getAttribute("title"))
+            .toBe("Put true if the application went out and false if it did not");
           expect(await waiting.getByRole("row").count()).toBe(5);
           const money = page.getByRole("region", { name: "Gigs", exact: true }).and(
             page.locator(`[data-story='spec/engine/gigs.md, "Story: Count money received"'][data-quint="revenueCents"]`));
@@ -568,7 +575,7 @@ module t {
         actions: [{ id: attack, campaign: attack, channel: attack, kind: attack, phase: attack, body: "private-message" }],
         videos: [{ ...campaign.videos[0], label: attack, channel: attack }],
         accounts: [{ id: attack, channel: attack, status: attack, sender: "private-sender" }],
-        applications: { live: true, realSites: false, paused: true, sentToday: 0, dailyLimit: 2,
+        applications: { productId: "studio", live: true, realSites: false, paused: true, sentToday: 0, dailyLimit: 2,
           reach: { Discovered: 1, Prepared: 0, Attempted: 0, Sent: 0, OtherSideConfirmed: 0 },
           waiting: [{ id: "owner", employer: attack + " hr@example.test", role: attack + " https://example.test/private-link", stage: "ForOwner",
             step: "finishByHand" as const, reason: attack + " Write to jobs@example.test" }] },
@@ -578,7 +585,7 @@ module t {
       const safe = "&lt;/style&gt;&lt;img src=x onerror=&quot;alert(&#39;oops&#39;)&quot;&gt;&amp;";
       expect(html).toContain(safe);
       expect(html).toContain(`<b>${safe} [email]</b><span class="quiet">${safe} [link]</span>`);
-      expect(html).toContain(`<td>${safe} Write to [email]</td>`);
+      expect(html).toContain(`<td data-label="Reason">${safe} Write to [email]</td>`);
       expect(html).toContain(`<h3>${safe} [email]</h3>`);
       expect(html).not.toMatch(/<img|<script|example\.test|private-(recipient|message|link|sender)/i);
       expect(html).toContain("default-src 'none'");

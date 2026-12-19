@@ -9,6 +9,7 @@ import {
 import { block, canonical, day, employerDomain, excluded, isSuppressed, personalMail, privateEmployerHost, senderKeys } from "./contacts.vibe";
 import type { Workspace } from "./engine.vibe";
 import { fingerprint, parse, requireThat } from "./ledger.vibe";
+import { parseOp } from "./op-input.vibe";
 import { looksPrivate, privacyNotice } from "./privacy.vibe";
 import { boundedCsv } from "./prospect-csv.vibe";
 import { amount, id, label, text } from "./records.vibe";
@@ -508,8 +509,15 @@ function overview(w: Workspace, r: Records) {
   };
 }
 
+// spec/engine/index.md, "The queue shows every application, gig and brand item waiting on the owner"
+export function acquisitionAttention(w: Workspace, productId: string) {
+  const r = records(w, productId, false);
+  const inUse = !!r.settings.find("settings") || r.contacts.list().length + r.posts.list().length + r.resources.list().length > 0;
+  return { inUse, attention: inUse ? overview(w, r).attention : [] };
+}
+
 export function acquisitionCommand(w: Workspace, productId: string, value: unknown, channel: "terminal" | "agent" = "agent") {
-  const input = parse(command, value);
+  const input = parseOp("acquisition", command, value);
   const r = records(w, productId, channel === "terminal");
   switch (input.op) {
     case "overview": return overview(w, r);
