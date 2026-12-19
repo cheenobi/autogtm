@@ -653,15 +653,15 @@ module impl {
     return reviewedChange(file, simulated, workspace => candidateReview(workspace, productId, input));
   }
 
-  async function distributionCommand(command: string, w: Workspace, key: string, value: unknown) {
+  async function distributionCommand(command: string, w: Workspace, key: string, value: unknown, out?: string) {
     switch (command) {
       // spec/engine/applications.md, "Story: Submit only when everything allows it"
       case "apply": {
-        const { applications } = await import("./applications.vibe");
-        const { browserFormSite } = await import("./forms.vibe");
-        const { planner } = await import("./answers.vibe");
-        const site = browserFormSite({ live: !w.simulated });
-        try { return await applications(w, key, value, { site, planner: planner(w, key) }); } finally { await site.close(); }
+        requireThat(out === undefined || S.is(S.Struct({ op: S.Literal("export") }))(value), "Use --out only with apply PRODUCT {\"op\":\"export\"}");
+        const { applyCommand } = await import("./applications.vibe");
+        const result = await applyCommand(w, key, value);
+        // spec/engine/applications.md, "The exported tracker lists every opening and imports back as exactly the applications on record"
+        return out === undefined || result.op !== "export" ? result : { op: result.op, rows: result.rows, ...save(output(out, ".csv"), result.csv) };
       }
       // spec/engine/applications.md, "Story: Answer a form from the owner's records"
       case "answers": {
@@ -830,7 +830,7 @@ module impl {
           return await jobWatch(w,key,value);
         }
         case "apply": case "answers": case "openings": case "gigs": case "acquisition": case "setup":
-          return await distributionCommand(command, w, key, value);
+          return await distributionCommand(command, w, key, value, out);
         case "agenda": {
           const { agenda } = await import("./agenda.vibe");
           return agenda(w,key,value);

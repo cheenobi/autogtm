@@ -7,6 +7,12 @@ module impl {
 
   const flag = S.Boolean;
   const opt = S.optionalKey;
+
+  export const openingSources = ["smartrecruiters", "workable", "remoteok", "remotive", "himalayas", "jobicy", "weworkremotely"] as const;
+  export type OpeningSource = typeof openingSources[number];
+  export const openingSource = S.Literals(openingSources);
+  export const boardSlug = S.String.check(S.isPattern(/^[a-zA-Z0-9][a-zA-Z0-9_-]{0,99}$/u));
+  export const boardScoped: readonly OpeningSource[] = ["smartrecruiters", "workable"];
   const stage = S.Literals(["Found", "Queued", "Preparing", "Ready", "NeedsAnswers", "Blocked", "ForOwner",
     "Submitting", "Uncertain", "Submitted", "ByOwner", "Confirmed"]);
 
@@ -35,7 +41,7 @@ module impl {
 
   const schedule = S.Struct({
     days: S.Array(S.Int.check(S.isBetween({ minimum: 0, maximum: 6 }))), fromHour: amount, toHour: amount, everyMinutes: amount,
-    timeZone: label, sources: S.Array(S.Struct({ source: label, board: opt(label) })), titles: S.Array(label), minimum: amount,
+    timeZone: label, sources: S.Array(S.Struct({ source: openingSource, board: opt(boardSlug) })), titles: S.Array(label), minimum: amount,
     lastTick: opt(amount),
   });
   export type Schedule = typeof schedule.Type;
@@ -110,6 +116,6 @@ module impl {
 }
 
 export {
-  canonicalUrl, defaultSwitches, employerKey, machineState, opening, openingState, openingStore, OpeningRefusal, ownState, roleKey, step,
-  switches, type OpeningRow, type Schedule, type Switches,
+  boardScoped, boardSlug, canonicalUrl, defaultSwitches, employerKey, machineState, opening, openingSource, openingSources, openingState,
+  openingStore, OpeningRefusal, ownState, roleKey, step, switches, type OpeningRow, type OpeningSource, type Schedule, type Switches,
 } from impl;

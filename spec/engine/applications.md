@@ -660,9 +660,13 @@ pure def lawAnAllowedHourIsDueOnceTheIntervalPassed(days: Set[int], day: int, fr
 ### A scheduled run queues each new posting like any other opening and then works the queue once
 
 Each source is read as `openings` reads it, and each posting is added as one listing, so the same opening
-and relevance rules apply. A title or description that names one of the owner's wanted titles scores in
-full, and with no wanted titles every posting does; nothing is compared with a resume. With wanted titles
-the minimum is at least the title's share, so a role naming none of them is skipped.
+and relevance rules apply. With wanted titles the minimum is at least the title's share, so the posting's
+title must name one of them: a role naming none is skipped whatever its description says. A description
+that names one adds the description's share, which counts only once the owner sets a minimum above the
+title's share. With no wanted titles every posting scores in full; nothing is compared with a resume. A
+source that cannot be read or a posting whose form cannot be read is reported, and the tick still reads the
+rest and works the queue. In a simulated workspace each form is the openings emulator's local look-alike
+of the posting's page.
 
 ```quint
 pure def wantedBps(wanted: bool, named: bool): int = if (named or not(wanted)) 10000 else 0

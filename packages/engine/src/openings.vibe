@@ -9,13 +9,13 @@ module impl {
   import { discoverJobs } from "./boards.vibe";
   import type { Workspace } from "./engine.vibe";
   import { fingerprint, requireThat } from "./ledger.vibe";
-  import { canonicalUrl, employerKey, machineState, openingStore, roleKey, type OpeningRow } from "./opening-store.vibe";
+  import {
+    boardScoped, boardSlug as slug, canonicalUrl, employerKey, machineState, openingSource as source, openingStore, roleKey,
+    type OpeningRow, type OpeningSource as Source,
+  } from "./opening-store.vibe";
   import { amount, label } from "./records.vibe";
 
-  const sources = ["smartrecruiters", "workable", "remoteok", "remotive", "himalayas", "jobicy", "weworkremotely"] as const;
-  export type OpeningSource = typeof sources[number];
-  const source = S.Literals(sources);
-  const slug = S.String.check(S.isPattern(/^[a-zA-Z0-9][a-zA-Z0-9_-]{0,99}$/));
+  export type OpeningSource = Source;
   const object = S.Record(S.String, S.Unknown);
   const maxBytes = 32 * 1024 * 1024;
   const maxPages = 25;
@@ -233,7 +233,7 @@ module impl {
     const kind = input.source;
     requireThat(S.is(source)(kind), "Choose a supported openings source");
     requireThat(input.board === undefined || S.is(slug)(input.board), "Use a board slug of letters, digits, - or _");
-    requireThat(!["smartrecruiters", "workable"].includes(kind) || input.board, "Name the employer's board");
+    requireThat(!boardScoped.includes(kind) || input.board, "Name the employer's board");
     const local = localOrigin(transport);
     const limit = input.limit ?? 1000;
     const reading: OpeningsReading = {

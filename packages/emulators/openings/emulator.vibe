@@ -1,7 +1,7 @@
 // spec/engine/applications.md, "Story: Queue an opening once"
 module impl {
   import { readFileSync } from "node:fs";
-  import { createEmulatorServer, sendBytes, sendJson } from "vibestack/emulate";
+  import { createEmulatorServer, sendBytes, sendHtml, sendJson } from "vibestack/emulate";
 
   const field = (value: unknown, key: string): unknown =>
     value && typeof value === "object" ? Object.entries(value).find(([k]) => k === key)?.[1] : undefined;
@@ -15,6 +15,20 @@ module impl {
     return { offset, limit, rows: rows.slice(offset, offset + limit) };
   };
 
+  const input = (name: string, text: string, type: string) =>
+    "<div class=\"field-wrapper\"><label for=\"" + name + "\">" + text + "*</label><input id=\"" + name + "\" name=\"" + name + "\" type=\"" + type + "\" required></div>";
+  const form = "<!doctype html><html><head><meta charset=\"utf-8\"><title>Apply (local look-alike)</title></head><body><main>" +
+    "<h1>Apply for this role (local look-alike)</h1><form class=\"application--form\" method=\"post\">" +
+    input("first_name", "First Name", "text") + input("last_name", "Last Name", "text") + input("email", "Email", "email") +
+    "<button type=\"submit\">Submit application</button></form></main></body></html>";
+  const thanks = "<!doctype html><html><head><meta charset=\"utf-8\"><title>Application received</title></head><body><main>" +
+    "<h1>Thank you for applying</h1><p>Your application was received.</p></main></body></html>";
+
+  export function lookAlikeForm(origin: string, url: string) {
+    const page = URL.parse(url);
+    return page?.protocol === "https:" && !page.username && !page.password ? origin + "/forms/" + page.host + page.pathname + page.search : url;
+  }
+
   export async function startOpenings(metaUrl: string) {
     const fixture = (name: string) => readFileSync(new URL("./fixtures/" + name, metaUrl), "utf8");
     const json = (name: string): unknown => JSON.parse(fixture(name));
@@ -22,11 +36,14 @@ module impl {
       options: { host: "127.0.0.1", port: 0, maxBodyBytes: 4096, maxRequestLog: 50 },
       createInitial: () => ({ reads: 0 }),
       onRequest(req, res, ctx) {
-        if (req.method !== "GET") return sendJson(res, 405, { error: "Read only" });
+        const path = req.pathname;
+        const lookAlike = path.startsWith("/forms/");
+        if (req.method !== "GET" && !(lookAlike && req.method === "POST")) return sendJson(res, 405, { error: "Read only" });
         if (req.headers.authorization || req.headers.cookie) return sendJson(res, 400, { error: "Anonymous requests only" });
+        // spec/engine/applications.md, "A rehearsal never sends to a real site"
+        if (lookAlike) return sendHtml(res, 200, req.method === "POST" ? thanks : form);
         ctx.getState().reads++;
         const query = req.url.searchParams;
-        const path = req.pathname;
         if (path.includes("/broken")) return sendJson(res, 500, { error: "Unavailable" });
         const company = /^\/smartrecruiters\/v1\/companies\/([\w-]+)\/postings$/.exec(path);
         if (company) {
@@ -70,6 +87,8 @@ module impl {
 }
 
 import { startOpenings } from impl;
+
+export { lookAlikeForm } from impl;
 
 export function startOpeningsEmulator() {
   return startOpenings(import.meta.url);
