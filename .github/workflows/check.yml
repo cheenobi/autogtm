@@ -237,6 +237,16 @@ jobs:
       ALCHEMY_FAST_DISTILLED: "1"
     steps:
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - name: Fetch pull request base ref for QA diff detection
+        if: github.event_name == 'pull_request' && github.base_ref != ''
+        env:
+          BASE_REF: ${{ github.base_ref }}
+        run: |
+          if ! git rev-parse --verify "refs/remotes/origin/$BASE_REF" >/dev/null 2>&1; then
+            git fetch --no-tags origin "+refs/heads/$BASE_REF:refs/remotes/origin/$BASE_REF"
+          fi
       - uses: pnpm/action-setup@v6
       - uses: actions/setup-node@v7
         with:
@@ -272,6 +282,12 @@ jobs:
           fi
           ffmpeg -hide_banner -encoders 2>/dev/null | grep 'libx264'
           ffprobe -version
+      - name: Pre-build @autogtm/app and run browser/deploy QA story before engine suite
+        run: |
+          pnpm --filter @autogtm/app build
+          pnpm exec vibestack qa run --story "Browse the workspace" --summary
+        env:
+          VITEST_MAX_WORKERS: "1"
       - run: pnpm exec vibestack qa run --summary
         env:
           VITEST_MAX_WORKERS: "2"
