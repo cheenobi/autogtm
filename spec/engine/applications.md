@@ -535,6 +535,9 @@ pure def newDay(w: Opening): Opening = { ...w, countedToday: 0, clickedToday: fa
 pure def alwaysATodaysClickIsCounted(w: Opening): bool = w.clickedToday implies w.countedToday > 0
 
 pure def sometimesSentOnAnEarlierDay(w: Opening): bool = w.stage == Submitted and w.clicks > 0 and w.countedToday == 0
+
+pure val eval_witness_sometimesSentOnAnEarlierDay =
+  (("discover", false, false, true, false), "turnLiveOn", "importHistory", "claim", "clickSubmit", "siteConfirms", "newDay")
 ```
 
 ### Only the site's confirmation makes it submitted, and the other side's word is a further step

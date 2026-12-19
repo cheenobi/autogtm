@@ -451,7 +451,7 @@ module impl {
       },
       // spec/engine/applications.md, "The click is made only on a prepared application that may be sent now, and nothing else is asked"
       // spec/engine/applications.md, "Only the site's confirmation makes it submitted, and the other side's word is a further step"
-      async prepare(url, values): Promise<Prepared> {
+      async fill(url, values): Promise<Prepared> {
         const page = await open(url);
         try {
           const { found, readBack, shown: view } = await fillPage(page, values);

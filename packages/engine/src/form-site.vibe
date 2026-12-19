@@ -38,7 +38,7 @@ export type Prepared = {
 
 export type FormSite = {
   read(url: string): Promise<FormPage>;
-  prepare(url: string, values: Filled): Promise<Prepared>;
+  fill(url: string, values: Filled): Promise<Prepared>;
   close(): Promise<void>;
 };
 

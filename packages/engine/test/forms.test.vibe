@@ -67,8 +67,8 @@ module t {
 
     const byLabel = (form: FormPage) => new Map(form.fields.map(f => [f.label, f]));
     const opening = (url: string) => ({ kind: "job" as const, employer: "Example Studio", role: "Product Designer", url });
-    const fill = async (url: string, values: Filled) => {
-      const prepared = await site.prepare(url, values);
+    const filled = async (url: string, values: Filled) => {
+      const prepared = await site.fill(url, values);
       try { return { readBack: prepared.readBack, shown: prepared.shown, problem: prepared.problem }; } finally { await prepared.close(); }
     };
     const planFor = async (url: string) => {
@@ -149,11 +149,11 @@ module t {
         });
         expect(plan.values[key("Gender")]).toBeUndefined();
         const before = posts.filter(p => p.path.startsWith("/submit")).length;
-        const filled = await fill(url, plan.values);
-        expect(filled.readBack).toBe(true);
-        expect(filled.problem).toBeUndefined();
-        expect(filled.shown[key("Resume/CV")]).toBe("Maya_Rivera_Resume.pdf");
-        expect(filled.shown[key("Location (City)")]).toBe("Costa Mesa, California, United States");
+        const kept = await filled(url, plan.values);
+        expect(kept.readBack).toBe(true);
+        expect(kept.problem).toBeUndefined();
+        expect(kept.shown[key("Resume/CV")]).toBe("Maya_Rivera_Resume.pdf");
+        expect(kept.shown[key("Location (City)")]).toBe("Costa Mesa, California, United States");
         expect(posts.filter(p => p.path.startsWith("/submit")).length).toBe(before);
       });
 
@@ -161,10 +161,10 @@ module t {
       it("fills Lever groups and Ashby buttons and reads them back", async () => {
         const lever = await planFor(origin + "/lever.html?job=fill");
         expect(lever.plan.missing).toEqual([]);
-        expect((await fill(origin + "/lever.html?job=fill", lever.plan.values)).readBack).toBe(true);
+        expect((await filled(origin + "/lever.html?job=fill", lever.plan.values)).readBack).toBe(true);
         const ashby = await planFor(origin + "/ashby.html?job=fill");
         expect(ashby.plan.missing).toEqual([]);
-        const shown = await fill(origin + "/ashby.html?job=fill", ashby.plan.values);
+        const shown = await filled(origin + "/ashby.html?job=fill", ashby.plan.values);
         expect(shown.readBack).toBe(true);
         expect(Object.values(shown.shown)).toEqual(expect.arrayContaining(["Yes", "No", "No - I do not consent to receiving SMS text messages"]));
       });
@@ -180,7 +180,7 @@ module t {
       ])("reads the %s outcome from the page", async (mode, flags, outcome, sent) => {
         const url = origin + "/greenhouse.html?job=" + mode + "&mode=" + mode;
         const { plan } = await planFor(url);
-        const prepared = await site.prepare(url, plan.values);
+        const prepared = await site.fill(url, plan.values);
         const result = await prepared.click().finally(() => prepared.close());
         expect(result).toMatchObject({ confirmed: false, captcha: false, code: false, invalid: false, ...flags });
         expect(outcomeOf(result)).toBe(outcome);
@@ -195,12 +195,12 @@ module t {
         const { form, plan } = await planFor(url);
         const before = posts.filter(p => p.path.startsWith("/submit")).length;
         const email = form.fields.find(f => f.label === "Email")?.key ?? "";
-        const lost = await site.prepare(url, { ...plan.values, [email]: "maya@example.test\nsecond line" });
+        const lost = await site.fill(url, { ...plan.values, [email]: "maya@example.test\nsecond line" });
         try {
           expect(lost).toMatchObject({ readBack: false, problem: "the fields did not keep their values" });
           await expect(lost.click()).rejects.toThrow("Nothing may be clicked on this form");
         } finally { await lost.close(); }
-        const none = await site.prepare(origin + "/noform.html", {});
+        const none = await site.fill(origin + "/noform.html", {});
         try { expect(none).toMatchObject({ ownerOnly: "no application form found", problem: "the form has no submit button" }); } finally { await none.close(); }
         expect(posts.filter(p => p.path.startsWith("/submit")).length).toBe(before);
       });
@@ -209,7 +209,7 @@ module t {
       it("keeps the confirmation sentence and the page a confirmed click ended on", async () => {
         const url = origin + "/greenhouse.html?job=evidence&mode=ok";
         const { plan } = await planFor(url);
-        const prepared = await site.prepare(url, plan.values);
+        const prepared = await site.fill(url, plan.values);
         const result = await prepared.click().finally(() => prepared.close());
         expect(result).toMatchObject({ confirmed: true, confirmation: expect.stringMatching(/thank/iu), page: expect.stringContaining(origin) });
       });
@@ -218,7 +218,7 @@ module t {
       it("refuses any origin that is not loopback while the live switch is off", async () => {
         const before = posts.length;
         await expect(site.read("https://jobs.example.com/apply")).rejects.toThrow(/loopback/);
-        await expect(site.prepare("https://jobs.example.com/apply", {})).rejects.toThrow(/loopback/);
+        await expect(site.fill("https://jobs.example.com/apply", {})).rejects.toThrow(/loopback/);
         await expect(site.read("http://example.com:8080/apply")).rejects.toThrow(/loopback/);
         expect(siteAllowed("https://jobs.example.com/apply", false)).toBe(false);
         expect(siteAllowed("https://jobs.example.com/apply", true)).toBe(true);

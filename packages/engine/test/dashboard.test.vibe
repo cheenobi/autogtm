@@ -423,7 +423,7 @@ module t {
       const silent = new Set(["https://boards.example/silent"]);
       const site: FormSite = {
         read: url => Promise.resolve({ url, fields, hasSubmit: true }),
-        prepare: (url, values) => Promise.resolve({ readBack: true, shown: values, hold: () => Promise.resolve(), close: () => Promise.resolve(),
+        fill: (url, values) => Promise.resolve({ readBack: true, shown: values, hold: () => Promise.resolve(), close: () => Promise.resolve(),
           click: () => Promise.resolve(reply(!silent.has(url))) }),
         close: () => Promise.resolve(),
       };

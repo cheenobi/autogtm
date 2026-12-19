@@ -54,7 +54,7 @@ module t {
         reads.push(url);
         return unreadable.has(url) ? Promise.reject(new Error("The listing timed out")) : Promise.resolve(pages.get(url) ?? { url, fields, hasSubmit: true });
       },
-      prepare: async (url, values) => {
+      fill: async (url, values) => {
         prepares.push(url);
         await gates.get("prepare " + url);
         return {

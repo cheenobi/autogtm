@@ -24,7 +24,7 @@ let page: FormPage = { url: "", fields, hasSubmit: true };
 let known = false;
 const site: FormSite = {
   read: (url) => Promise.resolve({ ...page, url }),
-  prepare: (url, values) => Promise.resolve({
+  fill: (url, values) => Promise.resolve({
     readBack: true, shown: values, hold: () => Promise.resolve(), close: () => Promise.resolve(),
     click: () => Promise.resolve({ confirmed: true, captcha: false, code: false, invalid: false }),
   }),

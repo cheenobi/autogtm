@@ -507,7 +507,7 @@ module impl {
     if (backed.state.stage !== "Preparing") return done(backed);
     // spec/engine/applications.md, "The click is made only on a prepared application that may be sent now, and nothing else is asked"
     let prepared: Prepared;
-    try { prepared = await site.prepare(claimed.url, plan.values); }
+    try { prepared = await site.fill(claimed.url, plan.values); }
     catch (error) { return done(within(at => failed(store, store.rows.get(claimed.id), at, "Nothing was sent: could not fill the form: " + errorText(error)))); }
     try {
       if (prepared.ownerOnly) {
@@ -597,7 +597,7 @@ module impl {
     requireThat(prefillable(row.state.stage), "Prefill only an opening held for the owner or waiting on an answer");
     const page = await site.read(row.url);
     const plan = planner(page, details(row));
-    const prepared = await site.prepare(row.url, plan.values);
+    const prepared = await site.fill(row.url, plan.values);
     try {
       await prepared.hold();
       return { op: "prefill" as const, id: row.id, filled: answersOf(page, prepared.shown), missing: plan.missing, readBack: prepared.readBack,
@@ -788,7 +788,7 @@ module impl {
     };
     return {
       read: async url => site.read(await local(url)),
-      prepare: async (url, values) => site.prepare(await local(url), values),
+      fill: async (url, values) => site.fill(await local(url), values),
       close: async () => { try { await site.close(); } finally { await (await service)?.stop(); } },
     };
   }
