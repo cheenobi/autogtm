@@ -856,7 +856,7 @@ An opening from a board that hands over no form, such as We Work Remotely, Jobic
 
 ### Grow a brand
 
-`pnpm -s gtm acquisition PRODUCT '{"op":"import","path":...}'` imports a contact export into the brand's network. `queue` orders who to invite next and leaves out anyone on the do-not-contact list; `invite` records an invitation with a note of at most 200 characters and no pitch, within the daily limit in `settings`. `post` and `post-action` plan content from draft to published: only you approve. Every act records its time and whether you or an agent did it.
+`pnpm -s gtm acquisition PRODUCT '{"op":"import","path":...}'` imports a contact export into the brand's network. `queue` orders who to invite next and leaves out anyone on the do-not-contact list; `invite` records an invitation with a note of at most 200 characters and no pitch, within the daily limit in `settings`, counted from midnight in the `timeZone` you set there. `post` and `post-action` plan content from draft to published: only you approve. An owner act counts as yours only when you run it at a terminal; the same request from an agent counts as the agent's. Every act records its time and whether you or an agent did it.
 
 ### Track several candidates for one recruiting mandate
 

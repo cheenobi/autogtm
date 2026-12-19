@@ -24,12 +24,18 @@ pure def lawAnImportNeverOverwrites(existing: str, incoming: str): bool =
 
 ### An invite is recorded only within the product's own gates
 
-Acquisition must be running, no LinkedIn block or verification request may be on record, the day's count
-must be under the daily limit (0 means no limit), the contact must have a LinkedIn address and not be
-already connected, parked or marked do-not-contact, and the actor must be the owner or an agent the owner
-allowed.
+Acquisition must be running (see the pause rule below), no LinkedIn block or verification request may be
+on record, the count of invites sent since midnight in the owner's time zone (set in acquisition
+settings, UTC until set) must be under the daily limit (0 means no limit), the contact must have a
+LinkedIn address, must not be excluded by the product brief, and must not be already connected, already
+invited, further along (accepted, engaged, an inbound lead, in discovery, a proposal or won), parked or
+marked do-not-contact, and the actor must be the owner or an agent the owner allowed.
 
 ```quint
+pure def inviteClosed(status: str): bool =
+  Set("already_connected", "parked", "do_not_contact", "invite_sent", "accepted", "engaged", "inbound_lead",
+      "discovery", "proposal", "won").contains(status)
+
 pure def inviteRecordable(running: bool, blocked: bool, sentToday: int, limit: int, hasLinkedin: bool,
                           setAside: bool, byOwner: bool, agentsMayRecord: bool): bool =
   running and not(blocked) and (limit == 0 or sentToday < limit) and hasLinkedin and not(setAside)
@@ -43,11 +49,47 @@ pure def lawNoInvitePastTheDailyLimit(running: bool, blocked: bool, sentToday: i
 pure def lawNoInviteFromAnAgentTheOwnerDidNotAllow(running: bool, blocked: bool, sentToday: int, limit: int,
                                                    hasLinkedin: bool, setAside: bool): bool =
   not(inviteRecordable(running, blocked, sentToday, limit, hasLinkedin, setAside, false, false))
+
+pure def lawNoSecondInviteForAWonContact(running: bool, blocked: bool, sentToday: int, limit: int, hasLinkedin: bool,
+                                         byOwner: bool, agentsMayRecord: bool): bool =
+  not(inviteRecordable(running, blocked, sentToday, limit, hasLinkedin, inviteClosed("won"), byOwner, agentsMayRecord))
+    and not(inviteRecordable(running, blocked, sentToday, limit, hasLinkedin, inviteClosed("accepted"), byOwner, agentsMayRecord))
+```
+
+### Only the workspace operator at a terminal acts as the owner
+
+A request counts as the owner's only when it names the owner, comes from the workspace's own operator,
+and arrives at an interactive terminal. The same words from an agent's channel count as the agent's, and
+the history records the agent.
+
+```quint
+pure def actorIsOwner(claimsOwner: bool, workspaceOperator: bool, terminal: bool): bool =
+  claimsOwner and workspaceOperator and terminal
+
+pure def lawNoOwnerFromAnAgentsChannel(claimsOwner: bool, workspaceOperator: bool): bool =
+  not(actorIsOwner(claimsOwner, workspaceOperator, false))
+```
+
+### An import keeps out people the brief excludes and the owner's own accounts
+
+Each imported row is checked against the brief's exclusions by name, company, title, email domain and
+LinkedIn address. A row without an email is checked by those fields alone and is not refused for lacking
+an employer domain, because a connection export often has none. A row whose LinkedIn address or email is
+one of the workspace's own sender accounts is refused too. Every refused row is reported with its
+position and what to fix. Exclusions added later keep an imported person out of the queue.
+
+```quint
+pure def importAdmitted(looksPrivate: bool, hasRoute: bool, excludedByBrief: bool, ownAccount: bool): bool =
+  not(looksPrivate) and hasRoute and not(excludedByBrief) and not(ownAccount)
+
+pure def lawAnExcludedPersonIsNeverImported(looksPrivate: bool, hasRoute: bool, ownAccount: bool): bool =
+  not(importAdmitted(looksPrivate, hasRoute, true, ownAccount))
 ```
 
 ### A connection note introduces the owner in at most 200 characters with no pitch
 
-No price, offer, audit, call request or claim about the person's work.
+No price, offer, audit, call request or claim about the person's work. A refusal names the word to take
+out and the note's length.
 
 ```quint
 pure def inviteNoteOk(chars: int, pitch: bool): bool = chars > 0 and chars <= 200 and not(pitch)
@@ -62,9 +104,12 @@ pure def lawAPitchIsNeverANote(chars: int): bool = not(inviteNoteOk(chars, true)
 
 ### A post moves from idea to review, approval, schedule and publication, and only the owner approves
 
+A post can be parked from any stage before publication and reopened as a draft; a published post stays
+published.
+
 ```quint
 pure def postStep(stage: str, act: str, byOwner: bool, resourceApproved: bool): str =
-  if (act == "park") "parked"
+  if (act == "park" and stage != "published") "parked"
   else if (act == "reopen" and stage == "parked") "drafted"
   else if (act == "submit" and stage == "drafted") "in_review"
   else if (act == "approve" and stage == "in_review" and byOwner and resourceApproved) "approved"
@@ -75,16 +120,25 @@ pure def postStep(stage: str, act: str, byOwner: bool, resourceApproved: bool): 
 
 pure def lawOnlyTheOwnerApproves(stage: str, resourceApproved: bool): bool =
   postStep(stage, "approve", false, resourceApproved) != "approved" or stage == "approved"
+
+pure def lawAPublishedPostStaysPublished(act: str, byOwner: bool, resourceApproved: bool): bool =
+  postStep("published", act, byOwner, resourceApproved) == "published"
 ```
 
 ### An edit after approval sends the post back to review
 
 The LinkedIn and X drafts are written apart: the X draft is at most 280 characters and differs from the
-LinkedIn draft.
+LinkedIn draft. The drafts of a published post are what went out, so they are not rewritten; a new
+version is a new post.
 
 ```quint
 pure def stageAfterEdit(stage: str): str =
   if (stage == "approved" or stage == "scheduled") "in_review" else if (stage == "idea") "drafted" else stage
+
+pure def draftEditable(stage: str, touched: bool): bool = not(stage == "published" and touched)
+
+pure def lawAPublishedDraftIsNeverRewritten(stage: str): bool =
+  stage == "published" implies not(draftEditable(stage, true))
 
 pure def xDraftOk(chars: int, sameAsLinkedin: bool): bool = chars <= 280 and not(sameAsLinkedin)
 
@@ -116,6 +170,14 @@ pure def lawAResourceWithoutScopeWaits(byOwner: bool, audience: bool, timeRequir
 
 ### A paused acquisition records drafts and notes but no invite, schedule or publication
 
+Acquisition is paused while its own pause, the product's pause or a workspace lockdown is on.
+
 ```quint
+pure def acquisitionPaused(own: bool, product: bool, lockdown: bool): bool = own or product or lockdown
+
 pure def acquisitionWrite(paused: bool, external: bool): bool = not(paused and external)
+
+pure def lawALockdownStopsInvites(own: bool, product: bool): bool =
+  not(acquisitionWrite(acquisitionPaused(own, product, true), true))
+    and not(acquisitionWrite(acquisitionPaused(own, true, false), true))
 ```
