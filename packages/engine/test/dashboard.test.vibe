@@ -452,7 +452,7 @@ module t {
         if (!("gig" in added)) throw new Error("Expected a gig");
         const drafted = gigs(w, product, { op: "propose", gig: added.gig.id });
         if (!("proposal" in drafted) || !drafted.proposal) throw new Error("Expected a proposal");
-        gigs(w, product, { op: "send", id: drafted.proposal.id, approved: true, confirmation: "Upwork: submitted" });
+        gigs(w, product, { op: "send", by: "owner", id: drafted.proposal.id, approved: true, confirmation: "Upwork: submitted" });
         if (!amountCents) return undefined;
         const hired = gigs(w, product, { op: "response", id: drafted.proposal.id, outcome: "hired", amountCents });
         if (!("project" in hired) || !hired.project) throw new Error("Expected a project");

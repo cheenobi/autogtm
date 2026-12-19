@@ -165,13 +165,17 @@ module impl {
     return flags;
   }
 
-  export function scoreGig(st: GigStore, g: Gig): Score {
-    const s = st.settings();
-    const services = st.services.list();
+  export function scoreInputs(st: GigStore) {
+    return { settings: st.settings(), services: st.services.list(), evidence: st.evidence.list() };
+  }
+  export type ScoreInputs = ReturnType<typeof scoreInputs>;
+
+  export function scoreGig(st: GigStore, g: Gig, inputs: ScoreInputs = scoreInputs(st)): Score {
+    const { settings: s, services } = inputs;
     const { service, shareBps: matchBps } = bestService(g, services);
     const matched = service && matchBps > 0 ? service : undefined;
     const p = gigProfit(g, s, matched);
-    const evidence = matched ? st.evidence.list().filter(e => e.services.includes(matched.id)).map(e => e.id) : [];
+    const evidence = matched ? inputs.evidence.filter(e => e.services.includes(matched.id)).map(e => e.id) : [];
     const shares: Record<keyof Settings["weights"], Share> = {
       match: services.length ? { shareBps: matchBps, reason: matched ? `Closest service: ${matched.name}.` : "No service in the catalog matches." }
         : { reason: "The catalog is empty." },
@@ -197,4 +201,4 @@ module impl {
   }
 }
 
-export { day, feeFor, feeModel, gigFingerprint, gigProfit, parseBudget, platformOf, scoreGig, thresholdFor, titleKey, upworkId, words } from impl;
+export { day, feeFor, feeModel, gigFingerprint, gigProfit, parseBudget, platformOf, scoreGig, scoreInputs, thresholdFor, titleKey, upworkId, words, type ScoreInputs } from impl;

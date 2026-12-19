@@ -1,7 +1,7 @@
 // spec/engine/gigs.md, "Story: Keep one catalog for every marketplace"
 module impl {
   import { Schema as S } from "effect";
-  import { versionsAfterEdit } from "../gen/engine__gigs.ts";
+  import { ownerActs, versionsAfterEdit } from "../gen/engine__gigs.ts";
   import type { Workspace } from "./engine.vibe";
   import { parse } from "./ledger.vibe";
   import { openingStore } from "./opening-store.vibe";
@@ -17,6 +17,8 @@ module impl {
   export const engagement = S.Literals(["in_house", "contract", "part_time", "freelance", "before_studio", "studio_client",
     "own_work", "mixed", "general"]);
   export type Engagement = typeof engagement.Type;
+  export const actor = S.Literals(["owner", "agent"]);
+  export type Actor = typeof actor.Type;
   export const tier = S.Literals(["basic", "standard", "premium"]);
   export type Tier = typeof tier.Type;
   export const tiers: readonly Tier[] = ["basic", "standard", "premium"];
@@ -105,7 +107,7 @@ module impl {
     titleKey: opt(S.String), title: label, client: opt(label), text, budgetCents: opt(amount),
     budgetType: opt(S.Literals(["fixed", "hourly"])), postedAt: opt(amount), deadline: opt(amount), hours: opt(amount),
     hourBreakdown: opt(hourParts), costsCents: amount, clientInfo: opt(clientInfo), status: gigStatus, stage,
-    lowProfitAccepted: flag, siteReviewed: flag,
+    lowProfitAccepted: flag, lowProfitAcceptedCents: opt(amount), siteReviewed: flag,
     overlap: S.Struct({ result: S.Literals(["clear", "caution"]), reasons: S.Array(S.String) }), score,
     created: amount, updated: amount,
   });
@@ -118,7 +120,7 @@ module impl {
     acknowledged: opt(flag), created: amount, updated: amount, sentAt: opt(amount),
   });
   export type Proposal = typeof proposal.Type;
-  export const project = S.Struct({ id, gig: id, proposal: id, amountCents: amount, hours: amount, at: amount });
+  export const project = S.Struct({ id, gig: id, proposal: id, amountCents: amount, hours: amount, profit: opt(profit), at: amount });
   export const payment = S.Struct({
     id, project: id, grossCents: amount, feeCents: amount, feeEstimated: flag, externalId: opt(label), sourceUrl: opt(label),
     status: S.Literals(["pending", "received", "refunded"]), at: amount,
@@ -145,16 +147,20 @@ module impl {
     const config = c("gig-settings", settings);
     const versions = c("gig-version", version);
     const at = w.now();
+    let count: number | undefined;
     // spec/engine/gigs.md, "An import never overwrites edited copy or a live price, and every edit adds a version"
     const record = (entry: Omit<Version, "at" | "old" | "new"> & { old: unknown; new: unknown }) => {
-      const count = versions.list().length;
+      const before = count ?? versions.list().length;
       const old = parse(S.Json, entry.old ?? null), next = parse(S.Json, entry.new ?? null);
-      const after = versionsAfterEdit(count, JSON.stringify(old) !== JSON.stringify(next));
-      if (after > count) versions.put(serial("version", count), { ...entry, old, new: next, at }, at, "gig field " + entry.field);
-      return after > count;
+      count = versionsAfterEdit(before, JSON.stringify(old) !== JSON.stringify(next));
+      if (count > before) versions.put(serial("version", before), { ...entry, old, new: next, at }, at, "gig field " + entry.field);
+      return count > before;
     };
+    const operator = w.meta.get("clock").principal;
+    // spec/engine/gigs.md, "Only the owner approves, confirms, accepts, sets limits or adds a claim"
+    const owner = (by: Actor) => ownerActs(by === "owner", !!operator && operator === w.store.principal);
     return {
-      at, productId, record,
+      at, productId, record, owner,
       gigs: c("gig", gig), claims: c("gig-claim", claim), evidence: c("gig-evidence", evidence),
       services: c("gig-service", service), listings: c("gig-listing", listing), versions,
       approvals: c("gig-approval", approval), proposals: c("gig-proposal", proposal), projects: c("gig-project", project),
@@ -172,4 +178,4 @@ module impl {
   }
 }
 
-export { acquisitionKinds, approval, claim, clientInfo, copyFields, defaultSettings, engagement, evidence, expense, expenseKind, faq, gig, gigStatus, gigStore, hourParts, listing, listingFields, listingScope, marketplace, monthOf, pack, packChange, packages, payment, platform, profit, project, proposal, proposalStatus, redFlag, score, serial, service, settings, stage, tier, tiers, transact, version, weights, workload, type Claim, type Engagement, type Expense, type Gig, type GigStore, type Listing, type ListingFields, type Marketplace, type Pack, type Platform, type Profit, type Proposal, type RedFlag, type Score, type Service, type Settings, type Tier, type Version, type Weights } from impl;
+export { acquisitionKinds, actor, approval, claim, clientInfo, copyFields, defaultSettings, engagement, evidence, expense, expenseKind, faq, gig, gigStatus, gigStore, hourParts, listing, listingFields, listingScope, marketplace, monthOf, pack, packChange, packages, payment, platform, profit, project, proposal, proposalStatus, redFlag, score, serial, service, settings, stage, tier, tiers, transact, version, weights, workload, type Actor, type Claim, type Engagement, type Expense, type Gig, type GigStore, type Listing, type ListingFields, type Marketplace, type Pack, type Platform, type Profit, type Proposal, type RedFlag, type Score, type Service, type Settings, type Tier, type Version, type Weights } from impl;

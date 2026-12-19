@@ -1,7 +1,7 @@
 module t {
   import { assert, expect, onTestFinished, test } from "vitest";
   import { Workspace } from "../src/engine.vibe";
-  import { service, version } from "../src/gig-store.vibe";
+  import { gig as gigRecord, proposal as proposalRecord, service, version } from "../src/gig-store.vibe";
   import { gigs } from "../src/gigs.vibe";
   import { canonicalUrl, openingStore } from "../src/opening-store.vibe";
 
@@ -24,19 +24,20 @@ module t {
   };
   const brandPost = "Need a logo for our bakery brand. Deliver vector files and a small brand identity guide for print and web.";
 
-  function harness() {
+  function harness(start?: number) {
     const w = new Workspace(":memory:");
     onTestFinished(() => w.close());
+    if (start !== undefined) w.startClock(start);
     w.create({ brief });
     function run<O extends Op>(value: { op: O } & Record<string, unknown>): Extract<Result, { op: O }> {
       const result = gigs(w, productId, value);
       assert(result.op === value.op);
       return result as Extract<Result, { op: O }>;
     }
-    const applied = (url: string, employer: string) => {
+    const applied = (url: string, employer: string, stage: "Submitted" | "Queued" = "Submitted") => {
       const rows = openingStore(w.store, productId).rows;
       const at = w.now();
-      const state = { stage: "Submitted" as const, ownerOnly: false, possibleDuplicate: false, cleared: false, backed: true, claimed: true,
+      const state = { stage, ownerOnly: false, possibleDuplicate: false, cleared: false, backed: true, claimed: true,
         humanCheck: false, clicks: 1, sent: 1 };
       w.store.transaction(() => rows.put("job-" + String(rows.list().length + 1), {
         id: "job-" + String(rows.list().length + 1), kind: "job", url, canonical: canonicalUrl(url), employer, role: "Designer",
@@ -66,7 +67,11 @@ module t {
     expect(run({ op: "add", url: "https://fiverr.com/briefs/9", text: "A short brief", budget: "$120" }).gig).toMatchObject({ platform: "fiverr", budgetCents: 12000 });
     expect(() => run({ op: "add", text: "x", extra: true })).toThrow("Name one gig operation");
     applied("https://jobs.acme.example/roles/9?utm_campaign=x", "Acme Inc");
-    expect(() => run({ op: "add", url: "https://www.jobs.acme.example/roles/9/", text: brandPost })).toThrow("already an application");
+    expect(() => run({ op: "add", url: "https://www.jobs.acme.example/roles/9/", text: brandPost }))
+      .toThrow("This link is already in the job search (Submitted).");
+    applied("https://jobs.beta.example/roles/2", "Beta Co", "Queued");
+    expect(() => run({ op: "add", url: "https://jobs.beta.example/roles/2", text: brandPost }))
+      .toThrow("This link is already in the job search (Queued).");
     const caution = run({ op: "add", url: "https://contra.com/opportunity/42", text: brandPost, client: "ACME" });
     expect(caution.gig.overlap).toEqual({ result: "caution", reasons: [expect.stringContaining("1 application(s) at this employer")] });
     expect(status().gigs.map(g => g.title)).toEqual([brandPost, "Separate listing", "Brand refresh", "Poster", "A short brief", brandPost]);
@@ -90,10 +95,37 @@ module t {
     expect(known.score.criteria.filter(c => c.known).map(c => [c.key, c.points])).toEqual([["recency", 8], ["client", 10], ["repeat", 10]]);
     expect(known.score.flags).toEqual([]);
     expect(known.score.needsReview).toBe(false);
-    expect(() => run({ op: "settings", weights: { match: 30, budget: 25, portfolio: 15, recency: 10, client: 10, repeat: 9 } })).toThrow("add up to 100");
-    run({ op: "settings", weights: { match: 0, budget: 0, portfolio: 0, recency: 50, client: 50, repeat: 0 } });
+    expect(() => run({ op: "settings", by: "owner", weights: { match: 30, budget: 25, portfolio: 15, recency: 10, client: 10, repeat: 9 } }))
+      .toThrow("add up to 100");
+    run({ op: "settings", by: "owner", weights: { match: 0, budget: 0, portfolio: 0, recency: 50, client: 50, repeat: 0 } });
     const rescored = run({ op: "status" }).gigs.find(g => g.id === known.id);
     expect(rescored?.score.total).toBe(40 + 50);
+  });
+
+  // spec/engine/gigs.md, "Story: Find a gig once and score it"
+  // spec/engine/gigs.md, "A score adds weighted criteria, counts the unknown as neutral and keeps red flags apart"
+  test("scores a gig again when the catalog, the evidence or the clock moves, so its proposal carries the matched service", () => {
+    const { w, run, status } = harness(Date.UTC(2026, 0, 5));
+    const stored = (id: string) => w.store.collection(productId, "gig", gigRecord).get(id);
+    const found = run({ op: "add", url: "https://contra.com/opportunity/7", text: brandPost, budget: 300, postedAt: w.now() }).gig;
+    const docs = run({ op: "add", url: "https://contra.com/opportunity/8", text: "Write API docs for a payments SDK, with examples and a reference.",
+      budget: 300 }).gig;
+    expect(found.score.criteria.find(c => c.key === "match")?.reason).toBe("The catalog is empty. Scored at a neutral half.");
+    expect(found.score).not.toHaveProperty("service");
+    run({ op: "catalog", services: [logo] });
+    expect(stored(found.id).score).toMatchObject({ service: "logo-design", evidence: [] });
+    expect(stored(docs.id).score).not.toHaveProperty("service");
+    expect(stored(docs.id).score.criteria.find(c => c.key === "match")?.reason).toBe("No service in the catalog matches.");
+    run({ op: "evidence", id: "harbor", title: "Harbor Bakery", services: ["logo-design"] });
+    expect(stored(found.id).score.evidence).toEqual(["harbor"]);
+    w.run(productId, "advance", { milliseconds: 5 * day });
+    expect(status().gigs[0].score.criteria.find(c => c.key === "recency")).toMatchObject({ shareBps: 5000, reason: "Posted 5 day(s) ago." });
+    const { proposal } = run({ op: "propose", gig: found.id });
+    expect(proposal).toMatchObject({ service: "logo-design", tier: "standard", priceCents: 25000 });
+    expect(proposal.warnings).not.toContain("No matching service: the approach and the price need the owner.");
+    const unmatched = run({ op: "propose", gig: docs.id }).proposal;
+    expect(unmatched).not.toHaveProperty("service");
+    expect(unmatched.warnings).toContain("No matching service: the approach and the price need the owner.");
   });
 
   // spec/engine/gigs.md, "Story: Find a gig once and score it"
@@ -101,11 +133,11 @@ module t {
   test("charges each platform's fee, leaves the rate unknown without hours and holds a low-profit contract for the owner", () => {
     const { run } = harness();
     run({ op: "catalog", services: [logo] });
-    run({ op: "settings", thresholds: { design: 5000 } });
+    run({ op: "settings", by: "owner", thresholds: { design: 5000 } });
     const fee = (url: string, budget: number) => run({ op: "add", url, text: brandPost, budget, estHours: 4 }).gig.score.profit.feeCents;
     expect([fee("https://fiverr.com/a", 200), fee("https://upwork.com/b", 200), fee("https://contra.com/c", 400), fee("https://contra.com/d", 600),
       fee("https://studio.example/e", 200)]).toEqual([4000, 2000, 1500, 2900, 0]);
-    expect(() => run({ op: "settings", upworkFeeBps: 1600 })).toThrow();
+    expect(() => run({ op: "settings", by: "owner", upworkFeeBps: 1600 })).toThrow();
     const unknownHours = run({ op: "add", url: "https://fiverr.com/f", text: brandPost, budget: 100 }).gig;
     expect(unknownHours.score.profit).not.toHaveProperty("netHourlyCents");
     expect(unknownHours.score.profit.low).toBe(false);
@@ -114,12 +146,28 @@ module t {
     expect(low.score.profit).toMatchObject({ priceCents: 20000, feeCents: 4000, netCents: 16000, hours: 10, netHourlyCents: 1600, thresholdCents: 5000, low: true });
     expect(low.score.flags.map(f => f.code)).toContain("low_profit");
     const total = low.score.total;
-    run({ op: "claim", text: "Northwind Studio designed the Harbor Bakery logo.", source: "Portfolio page", engagement: "studio_client", services: ["logo-design"] });
+    run({ op: "claim", by: "owner", text: "Northwind Studio designed the Harbor Bakery logo.", source: "Portfolio page", engagement: "studio_client",
+      services: ["logo-design"] });
     const { proposal } = run({ op: "propose", gig: low.id });
-    run({ op: "send", id: proposal.id, approved: true, confirmation: "Fiverr: offer sent" });
+    run({ op: "send", by: "owner", id: proposal.id, approved: true, confirmation: "Fiverr: offer sent" });
     expect(() => run({ op: "response", id: proposal.id, outcome: "hired", amountCents: 20000 })).toThrow("accept the low profit");
-    expect(run({ op: "update", id: low.id, lowProfitAccepted: true }).gig.score.total).toBe(total);
-    expect(run({ op: "response", id: proposal.id, outcome: "hired", amountCents: 20000 }).project).toMatchObject({ amountCents: 20000 });
+    expect(() => run({ op: "update", id: low.id, lowProfitAccepted: true })).toThrow("Only the owner, as the workspace operator, accepts low profit");
+    const accepted = run({ op: "update", by: "owner", id: low.id, lowProfitAccepted: true }).gig;
+    expect(accepted).toMatchObject({ lowProfitAccepted: true, lowProfitAcceptedCents: 20000 });
+    expect(accepted.score.total).toBe(total);
+    expect(() => run({ op: "response", id: proposal.id, outcome: "hired", amountCents: 15000 }))
+      .toThrow("At $150 this gig is under the minimum rate: the owner must accept the low profit at this amount first");
+    expect(run({ op: "response", id: proposal.id, outcome: "hired", amountCents: 20000 }).project)
+      .toMatchObject({ amountCents: 20000, profit: { netHourlyCents: 1600, low: true } });
+    const fair = run({ op: "add", url: "https://contra.com/h", text: brandPost, budget: 600, estHours: 10 }).gig;
+    expect(fair.score.profit).toMatchObject({ netHourlyCents: 5710, low: false });
+    const offer = run({ op: "propose", gig: fair.id }).proposal;
+    run({ op: "send", by: "owner", id: offer.id, approved: true, confirmation: "Contra: proposal sent" });
+    expect(() => run({ op: "response", id: offer.id, outcome: "hired", amountCents: 10000 })).toThrow("At $100 this gig is under the minimum rate");
+    expect(() => run({ op: "update", by: "owner", id: fair.id, lowProfitAcceptedCents: 10000 })).toThrow("only when accepting");
+    run({ op: "update", by: "owner", id: fair.id, lowProfitAccepted: true, lowProfitAcceptedCents: 10000 });
+    expect(run({ op: "response", id: offer.id, outcome: "hired", amountCents: 10000 }).project)
+      .toMatchObject({ amountCents: 10000, profit: { priceCents: 10000, feeCents: 1500, netHourlyCents: 850, low: true } });
   });
 
   // spec/engine/gigs.md, "Story: Say only what the claims library holds"
@@ -128,23 +176,33 @@ module t {
   test("takes only sourced claims with an engagement and names every unheld sentence", () => {
     const { run, status } = harness();
     const claim = "I redesigned the checkout for Harbor Labs in 2024.";
-    expect(() => run({ op: "claim", text: claim, engagement: "contract" })).toThrow("source");
-    expect(() => run({ op: "claim", text: claim, source: "Contract file" })).toThrow("engagement");
-    expect(() => run({ op: "claim", text: "Too short", source: "x", engagement: "general" })).toThrow("12 characters");
+    const add = (text: string, source: string | undefined, engagement?: string) =>
+      run({ op: "claim", by: "owner", text, ...(source === undefined ? {} : { source }), ...(engagement ? { engagement } : {}) });
+    expect(() => add(claim, undefined, "contract")).toThrow("source");
+    expect(() => add(claim, "Contract file")).toThrow("engagement");
+    expect(() => add("Too short", "x", "general")).toThrow("12 characters");
     run({ op: "evidence", id: "harbor", title: "Harbor Labs", services: [] });
+    const invented = [
+      "Delivered 200 logos for funded startups.", "Built the Nike checkout redesign.", "My team designed Stripe's onboarding.",
+      "Our designers created 40 brand systems.", "5 years.", "Up 40%.", "Clients: Nike, Adidas and Spotify.",
+      "Previously at Google as a lead designer.", "Worked for Spotify on its brand.",
+    ];
+    const offer = ["Delivered in 3 days.", "Delivered 3 business days after the brief.", "Done for you within a week.", "Thanks!", "Built for print and web."];
     const text = [
       "You get three logo concepts and the source files.", claim, "Harbor Labs trusted the team with the launch.",
       "Over 10 years of experience in brand design.", "Your post says \"we built a new app last year\" and needs a refresh.",
-      "- Bakery rebrand (freelance)",
+      "- Bakery rebrand (freelance)", ...invented, ...offer,
     ].join("\n");
     expect(run({ op: "check", text }).unsupported.map(u => u.sentence)).toEqual([
-      claim, "Harbor Labs trusted the team with the launch.", "Over 10 years of experience in brand design.", "- Bakery rebrand (freelance)"]);
-    expect(run({ op: "claim", text: claim, source: "Contract file", engagement: "contract" }).added).toBe(true);
-    expect(run({ op: "claim", text: claim, source: "Contract file", engagement: "contract" }).added).toBe(false);
-    expect(() => run({ op: "claim", text: claim, source: "Other file", engagement: "in_house" })).toThrow("keeps the engagement");
-    run({ op: "claim", text: "Bakery rebrand for a neighbourhood shop.", source: "Portfolio", engagement: "freelance" });
+      claim, "Harbor Labs trusted the team with the launch.", "Over 10 years of experience in brand design.", "- Bakery rebrand (freelance)",
+      ...invented]);
+    expect(add(claim, "Contract file", "contract").added).toBe(true);
+    expect(add(claim, "Contract file", "contract").added).toBe(false);
+    expect(() => add(claim, "Other file", "in_house")).toThrow("keeps the engagement");
+    add("Bakery rebrand for a neighbourhood shop.", "Portfolio", "freelance");
+    add("Over 5 years designing brands, up 40% in sign-ups for one client.", "Case study", "freelance");
     expect(run({ op: "check", text }).unsupported.map(u => u.sentence)).toEqual([
-      "Harbor Labs trusted the team with the launch.", "Over 10 years of experience in brand design."]);
+      "Harbor Labs trusted the team with the launch.", "Over 10 years of experience in brand design.", ...invented.filter(u => u !== "5 years." && u !== "Up 40%.")]);
     expect(run({ op: "check", text: "I redesigned the checkout for Harbor Labs" }).unsupported).toEqual([]);
     expect(status().gigs).toEqual([]);
   });
@@ -166,9 +224,9 @@ module t {
       description: "A logo with its files. Three concepts to choose from." } });
     expect(fixed.ready).toBe(true);
     expect(run({ op: "ready", ...where }).listing.status).toBe("ready");
-    expect(() => run({ op: "publish", ...where, liveUrl: "https://northwind.example/logo", confirmed: true })).toThrow("fiverr.com");
-    expect(() => run({ op: "publish", ...where, liveUrl: "https://www.fiverr.com/northwind/logo", confirmed: false })).toThrow("confirmation");
-    expect(run({ op: "publish", ...where, liveUrl: "https://www.fiverr.com/northwind/logo", confirmed: true }).listing)
+    expect(() => run({ op: "publish", by: "owner", ...where, liveUrl: "https://northwind.example/logo", confirmed: true })).toThrow("fiverr.com");
+    expect(() => run({ op: "publish", by: "owner", ...where, liveUrl: "https://www.fiverr.com/northwind/logo", confirmed: false })).toThrow("confirmation");
+    expect(run({ op: "publish", by: "owner", ...where, liveUrl: "https://www.fiverr.com/northwind/logo", confirmed: true }).listing)
       .toMatchObject({ status: "published", liveUrl: "https://www.fiverr.com/northwind/logo" });
     const upwork = run({ op: "listing", platform: "upwork", scope: "listing", service: "logo-design", set: { title: "Logo design" } });
     expect(upwork.errors).toEqual([]);
@@ -191,10 +249,10 @@ module t {
     expect(run({ op: "catalog", services: [logo] })).toMatchObject({ created: 1, updated: 0, drift: [] });
     const imported = versions().length;
     expect(imported).toBe(5 + 3);
-    run({ op: "edit", service: "logo-design", set: { description: "My own words about the logo service." } });
+    run({ op: "edit", by: "owner", service: "logo-design", set: { description: "My own words about the logo service." } });
     expect(versions().at(-1)).toMatchObject({ entity: "service", field: "description", old: logo.description,
       new: "My own words about the logo service.", by: "owner" });
-    run({ op: "edit", service: "logo-design", set: { description: "My own words about the logo service." } });
+    run({ op: "edit", by: "owner", service: "logo-design", set: { description: "My own words about the logo service." } });
     expect(versions()).toHaveLength(imported + 1);
     const reimport = run({ op: "catalog", services: [{ ...logo, name: "Logo and mark design", description: "New catalog words.",
       packages: { ...logo.packages, basic: pack(12000, 3, 1, ["one concept"]) } }] });
@@ -208,12 +266,12 @@ module t {
       .toMatchObject({ repeated: true, approval: { id: changed.approval.id } });
     expect(live().packages.basic?.priceCents).toBe(10000);
     expect(status().approvals.map(a => a.id)).toEqual([changed.approval.id]);
-    expect(run({ op: "approve", id: changed.approval.id }).approval.status).toBe("approved");
-    expect(() => run({ op: "approve", id: changed.approval.id })).toThrow("already decided");
+    expect(run({ op: "approve", by: "owner", id: changed.approval.id }).approval.status).toBe("approved");
+    expect(() => run({ op: "approve", by: "owner", id: changed.approval.id })).toThrow("already decided");
     expect(live().packages.basic).toEqual(pack(15000, 3, 1, ["one concept"]));
     expect(versions().at(-1)).toMatchObject({ entity: "package", ref: "logo-design:basic", by: "owner" });
     const declined = run({ op: "package", service: "logo-design", tier: "premium", change: { priceCents: 90000 } });
-    expect(run({ op: "decline", id: declined.approval.id, reason: "Too high" }).approval.status).toBe("declined");
+    expect(run({ op: "decline", by: "owner", id: declined.approval.id, reason: "Too high" }).approval.status).toBe("declined");
     expect(live().packages.premium?.priceCents).toBe(50000);
     expect(status().approvals).toEqual([]);
   });
@@ -224,7 +282,7 @@ module t {
   test("drafts from the gig, the catalog and held claims, choosing a package within the budget", () => {
     const { run } = harness();
     run({ op: "catalog", services: [logo] });
-    run({ op: "claim", text: "Northwind Studio designed the Harbor Bakery logo, see northwind.studio/harbor.", source: "Portfolio page",
+    run({ op: "claim", by: "owner", text: "Northwind Studio designed the Harbor Bakery logo, see northwind.studio/harbor.", source: "Portfolio page",
       engagement: "studio_client", services: ["logo-design"] });
     const draft = (budget?: number) => {
       const gig = run({ op: "add", url: "https://fiverr.com/brief/" + String(budget ?? "open"), text: brandPost, client: "Dana Rivers",
@@ -261,17 +319,24 @@ module t {
     const gig = run({ op: "add", url: "https://www.upwork.com/jobs/~01aa00bb11cc22dd33", text: brandPost, client: "Harbor Labs", budget: 300 }).gig;
     const { proposal } = run({ op: "propose", gig: gig.id });
     expect(() => run({ op: "propose", gig: gig.id })).toThrow("already has a proposal");
-    const send = (extra: object) => run({ op: "send", id: proposal.id, approved: true, confirmation: "Upwork: proposal submitted", acknowledged: true, ...extra });
+    const send = (extra: object) => run({ op: "send", by: "owner", id: proposal.id, approved: true, confirmation: "Upwork: proposal submitted", acknowledged: true, ...extra });
     expect(() => send({ approved: false })).toThrow("not approved");
-    expect(() => run({ op: "send", id: proposal.id, approved: true, acknowledged: true })).toThrow("confirmation is missing");
-    expect(() => run({ op: "send", id: proposal.id, approved: true, confirmation: "sent" })).toThrow("acknowledge it first");
-    expect(() => send({ connects: 4 })).toThrow("over the spending limit");
+    expect(() => run({ op: "send", by: "owner", id: proposal.id, approved: true, acknowledged: true })).toThrow("confirmation is missing");
+    expect(() => run({ op: "send", by: "owner", id: proposal.id, approved: true, confirmation: "sent" })).toThrow("acknowledge it first");
+    expect(() => send({ connects: 4 })).toThrow("the cost is over the spending limit: no monthly limit is set (monthlyLimitCents), " +
+      "upwork has no limit set (platformLimitsCents.upwork); this costs $0.60");
     const unheld = proposal.body.replace("My approach would be:", "I built six bakery brands last year.\nMy approach would be:");
     run({ op: "revise", id: proposal.id, body: unheld });
     expect(() => send({ connects: 0 })).toThrow("I built six bakery brands last year.");
+    const invented = proposal.body.replace("My approach would be:",
+      "Delivered 200 logos for funded startups. Clients: Nike and Spotify.\nMy approach would be:");
+    run({ op: "revise", id: proposal.id, body: invented });
+    expect(() => send({ connects: 0 })).toThrow("Delivered 200 logos for funded startups. | Clients: Nike and Spotify.");
     run({ op: "revise", id: proposal.id, body: proposal.body });
-    run({ op: "settings", monthlyLimitCents: 1000, platformLimitsCents: { upwork: 100 } });
-    expect(() => send({ connects: 8 })).toThrow("over the spending limit");
+    run({ op: "settings", by: "owner", monthlyLimitCents: 5000 });
+    expect(() => send({ connects: 10 })).toThrow("over the spending limit: upwork has no limit set (platformLimitsCents.upwork); this costs $1.50");
+    run({ op: "settings", by: "owner", monthlyLimitCents: 1000, platformLimitsCents: { upwork: 100 } });
+    expect(() => send({ connects: 8 })).toThrow("over the spending limit: $0 of the $1 upwork limit is spent; this costs $1.20");
     const sent = send({ connects: 4 });
     expect(sent.proposal).toMatchObject({ status: "sent", costCents: 60, acknowledged: true });
     expect(sent.expense).toMatchObject({ kind: "connects", platform: "upwork", amountCents: 60, overLimit: false });
@@ -290,6 +355,77 @@ module t {
   });
 
   // spec/engine/gigs.md, "Story: Count money received"
+  // spec/engine/gigs.md, "A gig moves from research to proposed, hired and paid"
+  test("withdraws the open proposal of a gig marked lost and says why a hire is refused", () => {
+    const { w, run, status } = harness();
+    run({ op: "catalog", services: [logo] });
+    const sendFor = (url: string) => {
+      const found = run({ op: "add", url, text: brandPost, budget: 300 }).gig;
+      const { proposal } = run({ op: "propose", gig: found.id });
+      run({ op: "send", by: "owner", id: proposal.id, approved: true, confirmation: "Contra: proposal sent" });
+      return { found, proposal };
+    };
+    const lost = sendFor("https://contra.com/l/1");
+    expect(run({ op: "update", id: lost.found.id, status: "lost" }).gig).toMatchObject({ stage: "lost", status: "lost" });
+    expect(status().proposals.find(p => p.id === lost.proposal.id)).toMatchObject({ status: "withdrawn" });
+    expect(() => run({ op: "response", id: lost.proposal.id, outcome: "hired", amountCents: 25000 })).toThrow("only to a sent proposal");
+    const drafted = run({ op: "add", url: "https://contra.com/l/2", text: brandPost, budget: 300 }).gig;
+    const draft = run({ op: "propose", gig: drafted.id }).proposal;
+    run({ op: "update", id: drafted.id, status: "lost" });
+    expect(status().proposals.find(p => p.id === draft.id)).toMatchObject({ status: "withdrawn" });
+    const earlier = sendFor("https://contra.com/l/3");
+    const gigs = w.store.collection(productId, "gig", gigRecord);
+    w.store.transaction(() => gigs.put(earlier.found.id, { ...gigs.get(earlier.found.id), stage: "lost", status: "lost" }, w.now(), "lost before this release"));
+    expect(w.store.collection(productId, "gig-proposal", proposalRecord).get(earlier.proposal.id).status).toBe("sent");
+    expect(() => run({ op: "response", id: earlier.proposal.id, outcome: "hired", amountCents: 25000 })).toThrow("This gig is lost, so no hire is recorded");
+    const kept = sendFor("https://contra.com/l/4");
+    expect(() => run({ op: "response", id: kept.proposal.id, outcome: "hired", amountCents: 0 })).toThrow("A hire needs a positive amount");
+    expect(run({ op: "response", id: kept.proposal.id, outcome: "hired", amountCents: 25000 }).project).toMatchObject({ amountCents: 25000 });
+  });
+
+  // spec/engine/gigs.md, "Story: Keep one catalog for every marketplace"
+  // spec/engine/gigs.md, "Only the owner approves, confirms, accepts, sets limits or adds a claim"
+  test("takes owner-only steps only from the owner as the workspace operator and records who made each change", () => {
+    const { w, run, status } = harness();
+    const versions = () => w.store.collection(productId, "gig-version", version).list();
+    run({ op: "catalog", services: [logo] });
+    const owner = "Only the owner, as the workspace operator,";
+    expect(() => run({ op: "settings", monthlyLimitCents: 900000, platformLimitsCents: { upwork: 900000 } })).toThrow(owner + " changes the gig settings");
+    expect(() => run({ op: "settings", by: "agent", monthlyLimitCents: 900000 })).toThrow(owner);
+    expect(status().settings).toMatchObject({ monthlyLimitCents: 0, platformLimitsCents: {} });
+    expect(() => run({ op: "claim", text: "Northwind Studio designed the Harbor Bakery logo.", source: "Portfolio", engagement: "studio_client" }))
+      .toThrow(owner + " adds a claim");
+    const change = run({ op: "package", service: "logo-design", tier: "basic", change: { priceCents: 5000 } }).approval;
+    expect(() => run({ op: "approve", id: change.id })).toThrow(owner + " approves or declines a package change");
+    expect(() => run({ op: "decline", by: "agent", id: change.id })).toThrow(owner);
+    expect(w.store.collection(productId, "gig-service", service).get("logo-design").packages.basic?.priceCents).toBe(10000);
+    const where = { platform: "fiverr", scope: "listing", service: "logo-design" };
+    run({ op: "listing", ...where, set: { title: "I will design a logo for your brand", tags: ["logo", "brand", "vector", "bakery", "print"],
+      description: "A logo with its files." } });
+    expect(versions().at(-1)).toMatchObject({ entity: "listing", by: "agent" });
+    run({ op: "ready", ...where });
+    expect(() => run({ op: "publish", ...where, liveUrl: "https://www.fiverr.com/northwind/logo", confirmed: true })).toThrow(owner + " confirms a listing published");
+    const found = run({ op: "add", url: "https://contra.com/o/1", text: brandPost, budget: 300 }).gig;
+    const { proposal } = run({ op: "propose", gig: found.id });
+    expect(() => run({ op: "send", id: proposal.id, approved: true, confirmation: "Contra: proposal sent" }))
+      .toThrow("only the owner, as the workspace operator, approves it");
+    const operator = w.store.principal;
+    w.store.principal = "someone-else";
+    expect(() => run({ op: "claim", by: "owner", text: "Northwind Studio designed the Harbor Bakery logo.", source: "Portfolio", engagement: "studio_client" }))
+      .toThrow(owner + " adds a claim");
+    expect(() => run({ op: "approve", by: "owner", id: change.id })).toThrow(owner);
+    w.store.principal = operator;
+    expect(run({ op: "claim", by: "owner", text: "Northwind Studio designed the Harbor Bakery logo.", source: "Portfolio", engagement: "studio_client" }).added)
+      .toBe(true);
+    expect(versions().at(-1)).toMatchObject({ entity: "claim", by: "owner" });
+    expect(run({ op: "approve", by: "owner", id: change.id }).approval.status).toBe("approved");
+    expect(versions().at(-1)).toMatchObject({ entity: "package", by: "owner" });
+    expect(run({ op: "settings", by: "owner", monthlyLimitCents: 1000 }).settings.monthlyLimitCents).toBe(1000);
+    expect(run({ op: "publish", by: "owner", ...where, liveUrl: "https://www.fiverr.com/northwind/logo", confirmed: true }).listing.status).toBe("published");
+    expect(run({ op: "send", by: "owner", id: proposal.id, approved: true, confirmation: "Contra: proposal sent" }).proposal.status).toBe("sent");
+  });
+
+  // spec/engine/gigs.md, "Story: Count money received"
   // spec/engine/gigs.md, "Revenue is the payments received, and a payment without proof is shown as unverified"
   // spec/engine/gigs.md, "A gig moves from research to proposed, hired and paid"
   test("counts only received payments as revenue and shows pending, fees, refunds, unverified money and spending apart", () => {
@@ -298,7 +434,7 @@ module t {
     const gig = run({ op: "add", url: "https://upwork.com/jobs/~01ffee00112233aabb", text: brandPost, budget: 300 }).gig;
     const { proposal } = run({ op: "propose", gig: gig.id });
     expect(() => run({ op: "response", id: proposal.id, outcome: "hired", amountCents: 30000 })).toThrow("sent proposal");
-    run({ op: "send", id: proposal.id, approved: true, confirmation: "Upwork: submitted" });
+    run({ op: "send", by: "owner", id: proposal.id, approved: true, confirmation: "Upwork: submitted" });
     expect(() => run({ op: "response", id: proposal.id, outcome: "hired", amountCents: 0 })).toThrow("positive amount");
     const { project } = run({ op: "response", id: proposal.id, outcome: "hired", amountCents: 30000 });
     assert(project);

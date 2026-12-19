@@ -852,7 +852,7 @@ An opening from a board that hands over no form, such as We Work Remotely, Jobic
 
 ### Find and win gigs
 
-`pnpm -s gtm gigs PRODUCT '{"op":"add",...}'` stores a gig once, scores it by the weights in `settings` and shows the hourly rate after platform fees. Keep the services you sell in one catalog (`catalog`, `edit`) and derive each marketplace listing from it (`listing`, `ready`, `publish`). A proposal (`propose`, `revise`, `send`) may say only what your claims library (`claim`, `evidence`) supports, and package changes need your `approve`. Record `response`, `payment`, `expense` and `hours`; `revenue` counts only verified payments.
+`pnpm -s gtm gigs PRODUCT '{"op":"add",...}'` stores a gig once, scores it by the weights in `settings` and shows the hourly rate after platform fees. Keep the services you sell in one catalog (`catalog`, `edit`) and derive each marketplace listing from it (`listing`, `ready`, `publish`). A proposal (`propose`, `revise`, `send`) may say only what your claims library (`claim`, `evidence`) supports, and package changes need your `approve`. Record `response`, `payment`, `expense` and `hours`; `revenue` counts only verified payments. Owner-only steps (`settings`, `claim`, `approve`, `decline`, `publish`, `send`, and `update` accepting low profit) take `"by":"owner"` and are refused from an agent or from anyone but the workspace operator.
 
 ### Grow a brand
 

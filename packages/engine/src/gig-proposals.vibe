@@ -1,16 +1,17 @@
 // spec/engine/gigs.md, "Story: Propose for a gig"
 module impl {
   import {
-    contractAllowed, gigOverlap, gigStage, packageFits, proposalHonest, proposalSendable, spendFits,
+    acceptanceCovers, contractAllowed, gigOverlap, gigStage, packageFits, proposalAfterLoss, proposalHonest, proposalSendable, spendFits,
   } from "../gen/engine__gigs.ts";
   import { claimContext, claimPhrase, linkish, unsupported } from "./claims.vibe";
-  import { words } from "./gig-score.vibe";
+  import { gigProfit, scoreGig, words } from "./gig-score.vibe";
   import {
-    acquisitionKinds, monthOf, serial, tiers, type Gig, type GigStore, type Platform, type Proposal, type Service,
+    acquisitionKinds, monthOf, serial, tiers, type Actor, type Gig, type GigStore, type Platform, type Proposal, type Service,
   } from "./gig-store.vibe";
   import { requireThat } from "./ledger.vibe";
   import { canonicalUrl, employerKey } from "./opening-store.vibe";
 
+  const money = (cents: number) => "$" + String(Math.floor(cents / 100)) + (cents % 100 ? "." + String(cents % 100).padStart(2, "0") : "");
   const contactAllowed: Readonly<Record<Platform, boolean>> = { fiverr: false, upwork: true, contra: true, direct: true };
   const email = /[\w.+-]+@[\w-]+\.[\w.-]+/gu;
   const reviewedWords = /\b(?:I|we)\s+(?:have\s+)?(?:reviewed|looked (?:at|through)|went through|audited|studied)\s+(?:your|the client's)\s+(?:site|website|product|app|store|page)/iu;
@@ -18,11 +19,11 @@ module impl {
   // spec/engine/gigs.md, "A gig is the same gig by link, fingerprint, or title and client"
   export function overlap(st: GigStore, canonical: string | undefined, client: string | undefined) {
     const rows = st.applications();
-    const sameLink = !!canonical && rows.some(row => row.canonical === canonical || canonicalUrl(row.url) === canonical);
+    const sameLink = canonical ? rows.find(row => row.canonical === canonical || canonicalUrl(row.url) === canonical) : undefined;
     const key = client ? employerKey(client) : "";
     const sameEmployer = rows.filter(row => !!key && employerKey(row.employer) === key);
-    const result = gigOverlap(sameLink, sameEmployer.length > 0);
-    const reasons = sameLink ? ["The job search already has an application for this exact link."] : sameEmployer.length
+    const result = gigOverlap(!!sameLink, sameEmployer.length > 0);
+    const reasons = sameLink ? [`This link is already in the job search (${sameLink.state.stage}).`] : sameEmployer.length
       ? [`The job search already has ${sameEmployer.length} application(s) at this employer: look before contacting them.`] : [];
     return { result, reasons };
   }
@@ -59,8 +60,6 @@ module impl {
     if (budget >= 3 * top) return { why: "The budget is far above every package: the scope is likely larger, so a custom quote is needed." };
     return { why: "The budget is under every package: a custom quote is needed. Prices are not lowered to fit a budget." };
   }
-
-  const money = (cents: number) => "$" + String(Math.floor(cents / 100)) + (cents % 100 ? "." + String(cents % 100).padStart(2, "0") : "");
 
   function problem(g: Gig) {
     const first = g.text.replace(/\s+/gu, " ").trim().split(/(?<=[.!?])\s/u)[0]?.replace(/[.!?\s]+$/u, "").replace(/["“”]/gu, "'") ?? "";
@@ -111,7 +110,8 @@ module impl {
     requireThat(g.status !== "lost" && g.status !== "skipped" && g.stage === "research", "Propose only for a gig still in research");
     const proposals = st.proposals.list();
     requireThat(!proposals.some(p => p.gig === gigId && p.status !== "withdrawn"), "This gig already has a proposal");
-    const service = serviceId ? st.services.get(serviceId) : g.score.service ? st.services.find(g.score.service) : undefined;
+    const score = scoreGig(st, g);
+    const service = serviceId ? st.services.get(serviceId) : score.service ? st.services.find(score.service) : undefined;
     const d = draft(st, g, service);
     requireThat(honest(g, d.body), "A proposal never claims a review nobody recorded or holds contact details the platform forbids");
     const id = serial("proposal", proposals.length);
@@ -120,18 +120,18 @@ module impl {
       body: d.body, claims: d.claims, question: d.question, warnings: d.warnings, status: "draft", created: st.at, updated: st.at,
     };
     const proposal = st.proposals.put(id, row, st.at, "proposal drafted");
-    st.gigs.put(gigId, { ...g, status: "drafting", updated: st.at }, st.at, "gig drafting");
+    st.gigs.put(gigId, { ...g, score, status: "drafting", updated: st.at }, st.at, "gig drafting");
     return { proposal, unsupported: unsupported(d.body, claimContext(st), "body") };
   }
 
-  export function revise(st: GigStore, id: string, body: string, priceCents?: number) {
+  export function revise(st: GigStore, id: string, body: string, by: Actor, priceCents?: number) {
     const p = st.proposals.get(id);
     requireThat(p.status === "draft", "Only a draft can be edited");
     const g = st.gigs.get(p.gig);
     requireThat(honest(g, body), "A proposal never claims a review nobody recorded or holds contact details the platform forbids");
     requireThat(priceCents === undefined || p.priceCents === undefined || priceCents >= p.priceCents, "A catalog price is never lowered");
-    st.record({ entity: "proposal", ref: id, field: "body", old: p.body, new: body, by: "owner" });
-    if (priceCents !== undefined) st.record({ entity: "proposal", ref: id, field: "priceCents", old: p.priceCents, new: priceCents, by: "owner" });
+    st.record({ entity: "proposal", ref: id, field: "body", old: p.body, new: body, by });
+    if (priceCents !== undefined) st.record({ entity: "proposal", ref: id, field: "priceCents", old: p.priceCents, new: priceCents, by });
     const proposal = st.proposals.put(id, { ...p, body, ...(priceCents !== undefined ? { priceCents } : {}), updated: st.at }, st.at, "proposal edited");
     return { proposal, unsupported: unsupported(body, claimContext(st), "body") };
   }
@@ -142,7 +142,16 @@ module impl {
     const spent = st.expenses.list().filter(e => e.month === month && acquisitionKinds.includes(e.kind));
     const total = spent.reduce((sum, e) => sum + e.amountCents, 0);
     const onPlatform = spent.filter(e => e.platform === platform).reduce((sum, e) => sum + e.amountCents, 0);
-    return spendFits(total, costCents, s.monthlyLimitCents) && (!platform || spendFits(onPlatform, costCents, s.platformLimitsCents[platform] ?? 0));
+    const cap = platform ? s.platformLimitsCents[platform] : undefined;
+    const monthly = spendFits(total, costCents, s.monthlyLimitCents);
+    const onCap = !platform || spendFits(onPlatform, costCents, cap ?? 0);
+    const why = [
+      ...monthly ? [] : [s.monthlyLimitCents ? `${money(total)} of the ${money(s.monthlyLimitCents)} monthly limit is spent`
+        : "no monthly limit is set (monthlyLimitCents)"],
+      ...onCap || !platform ? [] : [cap ? `${money(onPlatform)} of the ${money(cap)} ${platform} limit is spent`
+        : `${platform} has no limit set (platformLimitsCents.${platform})`],
+    ];
+    return { fits: monthly && onCap, why: why.length ? why.join(", ") + "; this costs " + money(costCents) : "" };
   }
 
   export function addExpense(st: GigStore, row: { kind: "connects" | "promotion" | "subscription" | "tools" | "other"; platform?: Platform; project?: string;
@@ -151,7 +160,7 @@ module impl {
     return st.expenses.put(id, { id, ...row, month: monthOf(st.at), at: st.at }, st.at, "expense " + row.kind);
   }
 
-  type Send = { id: string; approved: boolean; confirmation?: string; acknowledged?: boolean; connects?: number };
+  type Send = { id: string; approved: boolean; confirmation?: string; acknowledged?: boolean; connects?: number; by: Actor };
 
   // spec/engine/gigs.md, "A proposal is sent once, approved, backed, without overlap and within the limit"
   export function send(st: GigStore, input: Send) {
@@ -167,16 +176,20 @@ module impl {
     });
     const { result } = overlap(st, g.canonical, g.client);
     const cost = (input.connects ?? 0) * st.settings().connectCents;
-    const costFits = spendCheck(st, g.platform, cost);
+    const spend = spendCheck(st, g.platform, cost);
     const confirmation = !!input.confirmation?.trim();
-    const sendable = proposalSendable(input.approved, confirmation, !claims.length, otherOpen, result, !!input.acknowledged, costFits);
+    // spec/engine/gigs.md, "Only the owner approves, confirms, accepts, sets limits or adds a claim"
+    const owner = st.owner(input.by);
+    const approved = input.approved && owner;
+    const sendable = proposalSendable(approved, confirmation, !claims.length, otherOpen, result, !!input.acknowledged, spend.fits);
     const why = [
-      !input.approved && "the owner has not approved it", !confirmation && "the platform's confirmation is missing",
+      !input.approved && "the owner has not approved it",
+      input.approved && !owner && "only the owner, as the workspace operator, approves it", !confirmation && "the platform's confirmation is missing",
       claims.length > 0 && "a sentence is not in the claims library: " + claims.map(c => c.sentence).join(" | "),
       otherOpen && "another proposal for this gig is open",
       result === "refuse" && "the job search already applied at this link",
       result === "caution" && !input.acknowledged && "the job search has this employer: acknowledge it first",
-      !costFits && "the cost is over the spending limit",
+      !spend.fits && "the cost is over the spending limit: " + spend.why,
     ].filter(Boolean);
     requireThat(sendable, "Cannot record this proposal as sent: " + why.join("; "));
     requireThat(gigStage(g.stage, "proposed", 0, false), "This gig cannot move to proposed");
@@ -206,12 +219,28 @@ module impl {
       return { proposal: st.proposals.put(id, { ...p, status: "declined", updated: st.at }, st.at, "client declined") };
     }
     const cents = amountCents ?? p.priceCents ?? 0;
+    requireThat(gigStage(g.stage, "hired", 1, false), g.stage === "lost" ? "This gig is lost, so no hire is recorded" : "Only a proposed gig can be hired");
     requireThat(gigStage(g.stage, "hired", cents, false), "A hire needs a positive amount");
     // spec/engine/gigs.md, "An hourly rate needs the price and the hours, and low profit is never accepted on its own"
-    requireThat(contractAllowed(true, g.score.profit.low, g.lowProfitAccepted), "This gig is under the minimum rate: the owner must accept the low profit first");
-    const project = st.projects.put("project-" + id, { id: "project-" + id, gig: g.id, proposal: id, amountCents: cents, hours: 0, at: st.at }, st.at, "contract");
+    const scored = p.service ? st.services.find(p.service) : undefined;
+    const fresh = scored ? undefined : scoreGig(st, g).service;
+    const service = scored ?? (fresh ? st.services.find(fresh) : undefined);
+    const profit = gigProfit({ ...g, budgetCents: cents, budgetType: "fixed" }, st.settings(), service);
+    requireThat(contractAllowed(true, profit.low, acceptanceCovers(g.lowProfitAccepted, g.lowProfitAcceptedCents ?? 0, cents)),
+      `At ${money(cents)} this gig is under the minimum rate: the owner must accept the low profit at this amount first`);
+    const project = st.projects.put("project-" + id, { id: "project-" + id, gig: g.id, proposal: id, amountCents: cents, hours: 0, profit, at: st.at },
+      st.at, "contract");
     st.gigs.put(g.id, { ...g, status: "won", stage: "hired", updated: st.at }, st.at, "gig hired");
     return { proposal: st.proposals.put(id, { ...p, status: "hired", updated: st.at }, st.at, "client hired"), project };
+  }
+
+  // spec/engine/gigs.md, "A gig moves from research to proposed, hired and paid"
+  export function closeOnLoss(st: GigStore, gigId: string) {
+    for (const p of st.proposals.list()) {
+      if (p.gig === gigId && p.status !== "withdrawn" && proposalAfterLoss(p.status) === "withdrawn") {
+        st.proposals.put(p.id, { ...p, status: "withdrawn", updated: st.at }, st.at, "proposal withdrawn with the lost gig");
+      }
+    }
   }
 
   export function withdraw(st: GigStore, id: string) {
@@ -222,4 +251,4 @@ module impl {
   }
 }
 
-export { addExpense, budgetOf, choosePackage, overlap, propose, respond, revise, send, spendCheck, stripContact, withdraw } from impl;
+export { addExpense, budgetOf, choosePackage, closeOnLoss, overlap, propose, respond, revise, send, spendCheck, stripContact, withdraw } from impl;

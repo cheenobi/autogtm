@@ -13,8 +13,9 @@ cents and rates in basis points.
 ### A gig is the same gig by link, fingerprint, or title and client
 
 The canonical link drops tracking parameters, fragments and `www`; a marketplace job id decides first.
-A gig whose link is already an application in the job search is refused; one at an employer already
-applied to is added with a caution.
+A gig whose link is already in the job search, queued or sent, is refused, and the refusal names the
+opening's stage, since a queued opening may still be sent; one at an employer already in the job search is
+added with a caution.
 
 ```quint
 pure def sameGig(sameLink: bool, sameFingerprint: bool, sameTitleAndClient: bool): bool =
@@ -32,7 +33,9 @@ The weights are match 30, budget 25, portfolio 15, recency 10, client 10 and rep
 owner may change them while they stay non-negative and add up to 100. A criterion that cannot be read
 scores half its weight and is listed as unknown. Red flags (unpaid samples, off-platform payment,
 unlimited revisions, unclear deliverables, outside the catalog, an unrealistic budget or deadline, a
-workload conflict) never change the score; any flag puts the gig up for review.
+workload conflict) never change the score; any flag puts the gig up for review. A gig is scored again
+whenever the catalog, the evidence or the settings change, and when it is listed or proposed for, so its
+match, service and recency are never stale.
 
 ```quint
 pure def weightsValid(m: int, b: int, p: int, r: int, c: int, rp: int): bool =
@@ -52,7 +55,8 @@ pure def lawUnknownIsNeutral(weight: int, shareBps: int): bool =
 Net is the price less the platform's fee (basis points plus the last flat tier the price reaches) and
 direct costs. The rate is net over every estimated hour. Without the hours the rate is unknown. Work under
 the category's threshold is flagged and needs the owner's yes before a contract; a catalog package is
-never judged.
+never judged. At the contract the rate is judged again on the agreed amount, and the owner's yes holds
+for the amount it was given at or more: a lower contract asks again.
 
 ```quint
 pure def platformFee(priceCents: int, feeBps: int, flatCents: int): int = (priceCents * feeBps + 5000) / 10000 + flatCents
@@ -63,6 +67,11 @@ pure def lowProfit(catalogPackage: bool, hours: int, netCents: int, thresholdCen
   not(catalogPackage) and hours > 0 and thresholdCents > 0 and netHourly(netCents, hours) < thresholdCents
 
 pure def contractAllowed(confirmed: bool, low: bool, ownerAccepted: bool): bool = confirmed and (not(low) or ownerAccepted)
+
+pure def acceptanceCovers(accepted: bool, acceptedCents: int, contractCents: int): bool = accepted and contractCents >= acceptedCents
+
+pure def lawALowerContractIsAskedAgain(acceptedCents: int, contractCents: int): bool =
+  contractCents < acceptedCents implies not(contractAllowed(true, true, acceptanceCovers(true, acceptedCents, contractCents)))
 
 pure def lawLowProfitNeedsTheOwner(confirmed: bool): bool = not(contractAllowed(confirmed, true, false))
 
@@ -87,9 +96,11 @@ pure def claimAccepted(hasSource: bool, keepsEngagement: bool): bool = hasSource
 
 ### A sentence that states past work or credentials must be a claim the library holds
 
-A sentence needs a claim when it says the owner or the studio did something in the past tense, names
-years of experience, a result, an award or a client, or lists portfolio work. What the offer includes
-does not. While any such sentence is not held, a listing cannot be ready or published and a proposal
+A sentence needs a claim when it says the owner, the studio or their team did something in the past
+tense (also when it opens with that verb and its object, as in "Built the checkout"), names years of
+experience, a result, an award, a former employer or a client, or lists portfolio work. What the offer
+includes does not, as in "Delivered in 3 days". A short sentence passes unheld only when it needs no
+claim. While any such sentence is not held, a listing cannot be ready or published and a proposal
 cannot be sent; the page names the sentence. The owner adds it with its source to go on.
 
 ```quint
@@ -156,6 +167,21 @@ pure def liveAfterRequest(live: int, requested: int, ownerApproved: bool): int =
 pure def lawARequestAloneChangesNothing(live: int, requested: int): bool = liveAfterRequest(live, requested, false) == live
 ```
 
+### Only the owner approves, confirms, accepts, sets limits or adds a claim
+
+Each gig command names who acts, the owner or an agent, and an unnamed actor is an agent. Approving or
+declining a package change, changing the settings and spending limits, adding a claim, accepting low
+profit, approving a proposal recorded as sent and confirming a listing published need the owner, who is
+the signed-in workspace operator. Each version records who made the change.
+
+```quint
+pure def ownerActs(saysOwner: bool, isOperator: bool): bool = saysOwner and isOperator
+
+pure def lawAnAgentNeverActsAsTheOwner(isOperator: bool): bool = not(ownerActs(false, isOperator))
+
+pure def lawOnlyTheOperatorIsTheOwner(saysOwner: bool): bool = not(ownerActs(saysOwner, false))
+```
+
 ## Story: Propose for a gig
 
 > As a freelancer, I want a proposal drafted from the gig and my verified claims, at a catalog price,
@@ -194,8 +220,9 @@ pure def lawOneOpenProposalPerGig(approved: bool, confirmation: bool, claimsPass
 ### Spending starts at zero and stays within the limits the owner set
 
 Each acquisition expense (Connects, promotion, subscriptions) must fit the monthly limit and the
-platform's limit. A spend that already happened elsewhere can be recorded, flagged as over the limit, so
-the books stay true; that never permits spending.
+platform's limit; a platform with no limit set allows nothing. A refusal names the limit that failed,
+what is already spent against it and the cost. A spend that already happened elsewhere can be recorded,
+flagged as over the limit, so the books stay true; that never permits spending.
 
 ```quint
 pure def spendFits(spentCents: int, costCents: int, limitCents: int): bool = costCents >= 0 and spentCents + costCents <= limitCents
@@ -226,8 +253,9 @@ pure def lawPendingMoneyIsNeverRevenue(receivedCents: int, pendingCents: int): b
 
 ### A gig moves from research to proposed, hired and paid
 
-Hired and paid need a positive amount; paid needs a received payment. Any stage before paid may be lost.
-
+Hired and paid need a positive amount; paid needs a received payment. Any stage before paid may be lost,
+and a gig marked lost withdraws its open proposal. A refused hire says whether the stage or the amount is
+wrong.
 ```quint
 pure def gigStage(prior: str, following: str, cents: int, received: bool): bool =
   if (following == "lost") prior != "paid" and prior != "lost"
@@ -236,4 +264,10 @@ pure def gigStage(prior: str, following: str, cents: int, received: bool): bool 
     or (prior == "hired" and following == "paid" and cents > 0 and received)
 
 pure def lawNoPaidWithoutMoney(prior: str, cents: int): bool = not(gigStage(prior, "paid", cents, false))
+
+pure def proposalAfterLoss(status: str): str =
+  if (status == "draft" or status == "sent" or status == "replied") "withdrawn" else status
+
+pure def lawALostGigKeepsNoOpenProposal(status: str): bool =
+  proposalAfterLoss(status) != "sent" and proposalAfterLoss(status) != "replied" and proposalAfterLoss(status) != "draft"
 ```
