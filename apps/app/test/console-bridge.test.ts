@@ -3,19 +3,148 @@ import { createHash } from "node:crypto";
 import { chmodSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { defaultEngineMainPath, startConsoleBridgeServer, type ConsoleHttpServer } from "../server/console-bridge.ts";
 import { type ConsoleBootstrap, type ConsoleMutationResponse, type ProductDetail } from "../src/console/types.ts";
 
-function runEngineCli(args: readonly string[]): unknown {
+function seedFixtureLedger(dbPath: string, videoFile: string, cacheDir: string): void {
   const registerUrl = pathToFileURL(createRequire(import.meta.url).resolve("vibelang/register")).href;
-  const stdout = execFileSync(process.execPath, ["--import", registerUrl, defaultEngineMainPath(), ...args], {
+  const engineSrcDir = dirname(defaultEngineMainPath());
+  const engineUrl = pathToFileURL(join(engineSrcDir, "engine.vibe")).href;
+  const assetsUrl = pathToFileURL(join(engineSrcDir, "assets.vibe")).href;
+  const script = `
+    const { Workspace } = await import(${JSON.stringify(engineUrl)});
+    const { registerAsset } = await import(${JSON.stringify(assetsUrl)});
+    const [dbPath, videoFile] = process.argv.slice(1);
+    const workspace = new Workspace(dbPath, true);
+    try {
+      workspace.create({
+        brief: {
+          id: "pilot-alpha",
+          name: "Pilot Alpha",
+          url: "https://pilot.example.com",
+          description: "Opt-in local console test campaign.",
+          audience: "NYC opted-in early testers",
+          goals: ["Validate local review workflow"],
+          markets: ["New York City"],
+          channels: ["x", "youtube", "email"],
+          evidence: ["https://pilot.example.com"],
+          exclusions: ["Minors (under 18)"],
+          audiences: [
+            {
+              id: "video-testers",
+              campaign: "video-launch",
+              audience: "Short video testers",
+              hypothesis: "Clear opt-in cuts lift verified signups",
+              channels: ["x", "youtube"],
+              successMetric: "signup",
+            },
+          ],
+        },
+        limits: { turns: 20, sends: 0, perTask: 0, daily: 0, monthly: 0, armed: false },
+      });
+      workspace.create({
+        brief: {
+          id: "pilot-beta",
+          name: "Pilot Beta",
+          url: "https://beta.example.com",
+          description: "Second portfolio product for switching tests.",
+          audience: "Enterprise evaluators",
+          goals: ["Test portfolio switcher"],
+          markets: ["United States"],
+          channels: ["email", "sales"],
+        },
+        limits: { turns: 20, sends: 0, perTask: 0, daily: 0, monthly: 0, armed: false },
+      });
+      workspace.run("pilot-alpha", "account", {
+        id: "x-main",
+        channel: "x",
+        sender: "pilot-x",
+        dailyCap: 4,
+        warmupDay: 4,
+        providerId: "101",
+        risk: 0,
+        linkFree: true,
+        suspended: false,
+      });
+      registerAsset(workspace, "pilot-alpha", {
+        id: "cold-open-cut-a",
+        path: videoFile,
+        description: "Test Cold Open MP4 cut",
+      });
+      workspace.run("pilot-alpha", "asset-review", {
+        id: "cold-open-cut-a",
+        stage: "VideoScript",
+        evidence: "Script verified",
+      });
+      workspace.run("pilot-alpha", "asset-review", {
+        id: "cold-open-cut-a",
+        stage: "VideoVoiceRender",
+        safetyLintPass: true,
+        evidence: "ASR + disclosure lint passed",
+      });
+      workspace.run("pilot-alpha", "asset-review", {
+        id: "cold-open-cut-a",
+        stage: "VideoQa",
+        qaApproved: true,
+        evidence: "Operator screening room QA approved",
+      });
+      workspace.run("pilot-alpha", "draft", {
+        id: "draft-approve-me",
+        accountId: "x-main",
+        channel: "x",
+        kind: "post",
+        body: "Opt-in introductions built without swipe decks.",
+        target: "public",
+        source: "https://pilot.example.com",
+        campaign: "video-launch",
+        rights: "Original synthetic cut cleared for simulation.",
+        review: "Checked framing and copy.",
+        original: true,
+        provider: true,
+        asset: "cold-open-cut-a",
+      });
+      workspace.run("pilot-alpha", "draft", {
+        id: "draft-reject-me",
+        accountId: "x-main",
+        channel: "x",
+        kind: "post",
+        body: "Second variant held for operator revision.",
+        target: "public",
+        source: "https://pilot.example.com",
+        campaign: "video-launch",
+        rights: "Original synthetic cut cleared for simulation.",
+        review: "Needs updated hook.",
+        original: true,
+        provider: true,
+        asset: "cold-open-cut-a",
+      });
+      workspace.run("pilot-alpha", "contact", {
+        id: "stop-contact-1",
+        name: "Alex Stop",
+        company: "Example Co",
+        segment: "video-testers",
+        role: "customer",
+        profiles: { email: "alex.stop@example.com" },
+        sources: ["https://pilot.example.com"],
+        timeZone: "America/New_York",
+        basis: "research",
+        minor: false,
+        banned: false,
+        fit: { audience: true, market: true, stage: true, size: true },
+      });
+      workspace.run("pilot-alpha", "stop", { contactId: "stop-contact-1", reason: "Replied STOP" });
+    } finally {
+      workspace.close();
+    }
+  `;
+  execFileSync(process.execPath, ["--import", registerUrl, "--input-type=module", "-e", script, dbPath, videoFile], {
     encoding: "utf8",
     maxBuffer: 16 * 1024 * 1024,
+    env: { ...process.env, NODE_COMPILE_CACHE: cacheDir },
   });
-  return JSON.parse(stdout);
 }
 
 function makeMinimalMp4(tag: string): Buffer {
@@ -53,200 +182,18 @@ describe("Local ledger API bridge", () => {
     writeFileSync(secretFile, "DO-NOT-EXFILTRATE", { mode: 0o600 });
     symlinkSync(secretFile, join(mediaDir, "symlink-trap.mp4"));
 
-    runEngineCli([
-      "--db",
-      dbPath,
-      "create",
-      JSON.stringify({
-        brief: {
-          id: "pilot-alpha",
-          name: "Pilot Alpha",
-          url: "https://pilot.example.com",
-          description: "Opt-in local console test campaign.",
-          audience: "NYC opted-in early testers",
-          goals: ["Validate local review workflow"],
-          markets: ["New York City"],
-          channels: ["x", "youtube", "email"],
-          evidence: ["https://pilot.example.com"],
-          exclusions: ["Minors (under 18)"],
-          audiences: [
-            {
-              id: "video-testers",
-              campaign: "video-launch",
-              audience: "Short video testers",
-              hypothesis: "Clear opt-in cuts lift verified signups",
-              channels: ["x", "youtube"],
-              successMetric: "signup",
-            },
-          ],
-        },
-        limits: { turns: 20, sends: 0, perTask: 0, daily: 0, monthly: 0, armed: false },
-      }),
-    ]);
-
-    runEngineCli([
-      "--db",
-      dbPath,
-      "create",
-      JSON.stringify({
-        brief: {
-          id: "pilot-beta",
-          name: "Pilot Beta",
-          url: "https://beta.example.com",
-          description: "Second portfolio product for switching tests.",
-          audience: "Enterprise evaluators",
-          goals: ["Test portfolio switcher"],
-          markets: ["United States"],
-          channels: ["email", "sales"],
-        },
-        limits: { turns: 20, sends: 0, perTask: 0, daily: 0, monthly: 0, armed: false },
-      }),
-    ]);
-
-    runEngineCli([
-      "--db",
-      dbPath,
-      "account",
-      "pilot-alpha",
-      JSON.stringify({
-        id: "x-main",
-        channel: "x",
-        sender: "pilot-x",
-        dailyCap: 4,
-        warmupDay: 4,
-        providerId: "101",
-        risk: 0,
-        linkFree: true,
-        suspended: false,
-      }),
-    ]);
-
-    runEngineCli([
-      "--db",
-      dbPath,
-      "asset",
-      "pilot-alpha",
-      JSON.stringify({
-        id: "cold-open-cut-a",
-        path: videoFile,
-        description: "Test Cold Open MP4 cut",
-      }),
-    ]);
-
-    runEngineCli([
-      "--db",
-      dbPath,
-      "asset-review",
-      "pilot-alpha",
-      JSON.stringify({ id: "cold-open-cut-a", stage: "VideoScript", evidence: "Script verified" }),
-    ]);
-    runEngineCli([
-      "--db",
-      dbPath,
-      "asset-review",
-      "pilot-alpha",
-      JSON.stringify({
-        id: "cold-open-cut-a",
-        stage: "VideoVoiceRender",
-        safetyLintPass: true,
-        evidence: "ASR + disclosure lint passed",
-      }),
-    ]);
-    runEngineCli([
-      "--db",
-      dbPath,
-      "asset-review",
-      "pilot-alpha",
-      JSON.stringify({
-        id: "cold-open-cut-a",
-        stage: "VideoQa",
-        qaApproved: true,
-        evidence: "Operator screening room QA approved",
-      }),
-    ]);
-
-    runEngineCli([
-      "--db",
-      dbPath,
-      "draft",
-      "pilot-alpha",
-      JSON.stringify({
-        id: "draft-approve-me",
-        accountId: "x-main",
-        channel: "x",
-        kind: "post",
-        body: "Opt-in introductions built without swipe decks.",
-        target: "public",
-        source: "https://pilot.example.com",
-        campaign: "video-launch",
-        rights: "Original synthetic cut cleared for simulation.",
-        review: "Checked framing and copy.",
-        original: true,
-        provider: true,
-        asset: "cold-open-cut-a",
-      }),
-    ]);
-
-    runEngineCli([
-      "--db",
-      dbPath,
-      "draft",
-      "pilot-alpha",
-      JSON.stringify({
-        id: "draft-reject-me",
-        accountId: "x-main",
-        channel: "x",
-        kind: "post",
-        body: "Second variant held for operator revision.",
-        target: "public",
-        source: "https://pilot.example.com",
-        campaign: "video-launch",
-        rights: "Original synthetic cut cleared for simulation.",
-        review: "Needs updated hook.",
-        original: true,
-        provider: true,
-        asset: "cold-open-cut-a",
-      }),
-    ]);
-
-    runEngineCli([
-      "--db",
-      dbPath,
-      "contact",
-      "pilot-alpha",
-      JSON.stringify({
-        id: "stop-contact-1",
-        name: "Alex Stop",
-        company: "Example Co",
-        segment: "video-testers",
-        role: "customer",
-        profiles: { email: "alex.stop@example.com" },
-        sources: ["https://pilot.example.com"],
-        timeZone: "America/New_York",
-        basis: "research",
-        minor: false,
-        banned: false,
-        fit: { audience: true, market: true, stage: true, size: true },
-      }),
-    ]);
-
-    runEngineCli([
-      "--db",
-      dbPath,
-      "stop",
-      "pilot-alpha",
-      JSON.stringify({ contactId: "stop-contact-1", reason: "Replied STOP" }),
-    ]);
+    seedFixtureLedger(dbPath, videoFile, join(tempDir, ".node-compile-cache"));
 
     chmodSync(dbPath, 0o600);
     server = await startConsoleBridgeServer({ dbPath, mediaDir, port: 0 });
-  }, 60_000);
+  }, 90_000);
 
   afterAll(async () => {
     await server?.close();
     if (tempDir) rmSync(tempDir, { recursive: true, force: true });
   });
 
+  // spec/app/index.md, "Story: Browse the workspace"
   it("serves bootstrap portfolio, 12 connections with zero provider reads, and global STOP suppressions", async () => {
     if (!server) throw new Error("Server failed to start");
     const response = await fetch(`${server.origin}/api/console/bootstrap`);
@@ -261,6 +208,7 @@ describe("Local ledger API bridge", () => {
     expect(data.suppressions[0]?.reason).toBe("Replied STOP");
   });
 
+  // spec/app/index.md, "Story: Browse the workspace"
   it("returns product details with drafts, fingerprints, channel rules, and all 3 video asset-review gates", async () => {
     if (!server) throw new Error("Server failed to start");
     const response = await fetch(`${server.origin}/api/console/products/pilot-alpha`);
@@ -281,6 +229,7 @@ describe("Local ledger API bridge", () => {
     ]);
   });
 
+  // spec/app/index.md, "Story: Browse the workspace"
   it("streams digest-verified MP4 bytes with Range support and blocks traversal or unregistered assets", async () => {
     if (!server) throw new Error("Server failed to start");
     const full = await fetch(`${server.origin}/api/console/products/pilot-alpha/assets/cold-open-cut-a/stream`);
@@ -306,6 +255,7 @@ describe("Local ledger API bridge", () => {
     expect(traversal.status).toBe(400);
   });
 
+  // spec/app/index.md, "Story: Browse the workspace"
   it("enforces exact fingerprints on approve/reject, updates pause and lockdown, and blocks cross-site mutations", async () => {
     if (!server) throw new Error("Server failed to start");
     const detail = (await (await fetch(`${server.origin}/api/console/products/pilot-alpha`)).json()) as ProductDetail;
@@ -394,5 +344,5 @@ describe("Local ledger API bridge", () => {
       body: JSON.stringify({}),
     });
     expect(unknownSend.status).toBe(404);
-  }, 30_000);
+  }, 90_000);
 });

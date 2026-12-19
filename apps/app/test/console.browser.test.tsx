@@ -321,6 +321,7 @@ function makeFixtureData() {
   return { bootstrap, details: { "the-network-nyc-pilot": networkDetail, "alpha-enterprise-binary-test": alphaDetail } };
 }
 
+// spec/app/index.md, "Story: Browse the workspace"
 it("renders operator safety banner, switches products, approves/rejects drafts, screens videos, and opens connections drawer", async () => {
   const fixtures = makeFixtureData();
   const state = {
