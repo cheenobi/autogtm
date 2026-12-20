@@ -2,6 +2,7 @@ import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { createServer } from "vite";
 import { resolveConsoleDbPath } from "./console-bridge.ts";
+import { consolePlugin } from "./console-plugin.ts";
 import { readWorkspaceMeta } from "./ledger-reader.ts";
 
 const USAGE = [
@@ -56,6 +57,7 @@ async function run() {
   const server = await createServer({
     root,
     configFile,
+    plugins: [consolePlugin()],
     clearScreen: false,
     logLevel: "warn",
     server: {

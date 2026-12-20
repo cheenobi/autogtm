@@ -12,6 +12,7 @@ export function consolePlugin(): Plugin {
   let active = false;
   return {
     name: "autogtm-operator-console",
+    enforce: "pre",
     configResolved(config) {
       active = config.command === "serve" && envConsoleEnabled();
     },
