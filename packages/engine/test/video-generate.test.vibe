@@ -72,11 +72,13 @@ module t {
         const isOut = file.includes("transcoded");
         return {
           stdout: JSON.stringify({
+            programs: [],
+            stream_groups: [],
             streams: [
-              { codec_type: "video", codec_name: "h264", width: isOut ? 720 : 1080, height: isOut ? 1280 : 1920, avg_frame_rate: isOut ? "30/1" : "24/1", duration: "12.0" },
-              { codec_type: "audio", codec_name: "aac", sample_rate: "48000", channels: 2, duration: "12.0" },
+              { codec_type: "video", codec_name: "h264", width: isOut ? 720 : 1080, height: isOut ? 1280 : 1920, avg_frame_rate: isOut ? "30/1" : "24/1", duration: "12.0", disposition: { default: 1 } },
+              { codec_type: "audio", codec_name: "aac", sample_rate: "48000", channels: 2, duration: "12.0", disposition: { default: 1 } },
             ],
-            format: { duration: "12.0", size: "512" },
+            format: { duration: "12.0", size: "512", format_name: "mov,mp4,m4a,3gp,3g2,mj2" },
           }),
           stderr: "",
         };
@@ -254,6 +256,68 @@ module t {
       rmSync(dir, { recursive: true, force: true });
     }
   }, 60_000);
+
+  // spec/engine/index.md, "Story: Produce videos"
+  it("tolerates extra ffprobe top-level and stream metadata keys such as programs: [] from Linux ffprobe", async () => {
+    const { dir, w } = createWorkspace();
+    const mediaDir = join(dir, "private-media");
+    const srcMp4 = join(dir, "linux-ffprobe-src.mp4");
+    writeFileSync(srcMp4, fakeMp4(512));
+    try {
+      const runner: VideoExecRunner = async (program, args) => {
+        if (program.endsWith("ffprobe")) {
+          return {
+            stdout: JSON.stringify({
+              programs: [],
+              stream_groups: [],
+              chapters: [],
+              streams: [
+                {
+                  index: 0,
+                  codec_type: "video",
+                  codec_name: "h264",
+                  profile: "High",
+                  width: 720,
+                  height: 1280,
+                  avg_frame_rate: "30/1",
+                  r_frame_rate: "30/1",
+                  duration: "4.0",
+                  tags: { language: "und" },
+                },
+                {
+                  index: 1,
+                  codec_type: "audio",
+                  codec_name: "aac",
+                  sample_rate: "48000",
+                  channels: 2,
+                  duration: "4.0",
+                  disposition: { default: 1 },
+                },
+              ],
+              format: { duration: "4.0", size: "512", bit_rate: "1024", probe_score: 100 },
+            }),
+            stderr: "",
+          };
+        }
+        writeFileSync(args[args.length - 1], fakeMp4(444));
+        return { stdout: "", stderr: "" };
+      };
+      const result = await generateVideoAsset(w, "vid-prod", {
+        id: "linux-ffprobe-cut",
+        description: "Linux ffprobe programs array regression",
+        studio: "export",
+        exportPath: srcMp4,
+        mediaDir,
+      }, { runner, tools: { ffmpeg: "/usr/bin/ffmpeg", ffprobe: "/usr/bin/ffprobe" } });
+      expect(result.width).toBe(720);
+      expect(result.height).toBe(1280);
+      expect(result.fps).toBe(30);
+      expect(result.preservedAudio).toBe(true);
+    } finally {
+      w.close();
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
 
   export const loaded = true;
 }

@@ -43,6 +43,42 @@
       "notes": "One anonymous jobs GET only. Refer to packages/emulators/.shared/emulators/gtm/fixtures/board-evidence.json for the observed route and known gaps."
     },
     {
+      "service": "autogtm-social-discord",
+      "kind": "http",
+      "provider": "vibestack-custom",
+      "baseUrlEnv": "MARKETING_BASE_URL",
+      "files": [
+        "packages/emulators/service.mjs",
+        "packages/emulators/shared.mjs",
+        "packages/emulators/shared.lock.json",
+        "packages/engine/src/browser-creative.vibe",
+        "packages/engine/src/browser-surfaces.vibe",
+        "packages/engine/src/browser.vibe",
+        "packages/engine/src/community-channels.vibe"
+      ],
+      "status": "unverified",
+      "contractHash": "6d39c4e02a6f74d2d1ec8e49f7420e5be87b7abd8d0bd4a433db36d0839e0843",
+      "notes": "Discord Bot API / webhook broadcast adapter. Offline tests inject HttpTransport and simulated workspaces skip external calls."
+    },
+    {
+      "service": "autogtm-social-telegram",
+      "kind": "http",
+      "provider": "vibestack-custom",
+      "baseUrlEnv": "MARKETING_BASE_URL",
+      "files": [
+        "packages/emulators/service.mjs",
+        "packages/emulators/shared.mjs",
+        "packages/emulators/shared.lock.json",
+        "packages/engine/src/browser-creative.vibe",
+        "packages/engine/src/browser-surfaces.vibe",
+        "packages/engine/src/browser.vibe",
+        "packages/engine/src/community-channels.vibe"
+      ],
+      "status": "unverified",
+      "contractHash": "6d39c4e02a6f74d2d1ec8e49f7420e5be87b7abd8d0bd4a433db36d0839e0843",
+      "notes": "Telegram Bot API sendMessage adapter. Offline tests inject HttpTransport and simulated workspaces skip external calls."
+    },
+    {
       "service": "boards",
       "kind": "http",
       "provider": "vibestack-custom",
@@ -137,6 +173,7 @@
         "packages/emulators/service.mjs",
         "packages/emulators/shared.mjs",
         "packages/emulators/shared.lock.json",
+        "packages/engine/src/community-channels.vibe",
         "packages/engine/src/community-input.vibe",
         "packages/engine/src/community-read.vibe",
         "packages/engine/src/community-types.vibe",
@@ -146,7 +183,7 @@
         "packages/engine/src/inbound.vibe"
       ],
       "status": "unverified",
-      "contractHash": "5598e7e70ea0bfa2ff5d2a14a1391630b6e9b0744ba41d73863f5c5636a38491",
+      "contractHash": "df020cc46f6314a0979ae85008bafd404fc12c97b8fb0c3a955fcc16d73b2827",
       "notes": "YouTube commentThreads.list resource kind, etag, current-page counts, pageToken continuation and comments.insert reply linkage. The local page cursor binds the video, ordered comment IDs and limit. An unchanged page has a stable etag. The opt-out, duplicate refusal and canReply flags are fixture behaviors. No moderation or unsubscribe API claim.",
       "startCommand": "node packages/emulators/service.mjs community",
       "port": 47837,
@@ -204,6 +241,24 @@
       "notes": "Rehearse events via marketing at /action/{channel}/{kind}."
     },
     {
+      "service": "eventbriteapi",
+      "kind": "http",
+      "provider": "vibestack-custom",
+      "baseUrlEnv": "MARKETING_BASE_URL",
+      "files": [
+        "packages/emulators/service.mjs",
+        "packages/emulators/shared.mjs",
+        "packages/emulators/shared.lock.json",
+        "packages/engine/src/browser-creative.vibe",
+        "packages/engine/src/browser-surfaces.vibe",
+        "packages/engine/src/browser.vibe",
+        "packages/engine/src/events-bridge.vibe"
+      ],
+      "status": "unverified",
+      "contractHash": "bf05a58d071848a8a4590d5ae9dbbe98a1748952c7b69c16f7d3c5932dd4a3e4",
+      "notes": "Eventbrite v3 discovery API adapter. Offline tests use snapshots or injected HttpTransport and simulated workspaces skip external calls."
+    },
+    {
       "service": "facebook",
       "kind": "http",
       "provider": "vibestack-custom",
@@ -234,6 +289,7 @@
         "packages/engine/src/social-x-proof.vibe",
         "packages/engine/src/social-xvideo.vibe",
         "packages/engine/src/social.vibe",
+        "packages/engine/src/community-channels.vibe",
         "packages/engine/src/community-input.vibe",
         "packages/engine/src/community-read.vibe",
         "packages/engine/src/community-types.vibe",
@@ -241,7 +297,7 @@
         "packages/engine/src/inbound.vibe"
       ],
       "status": "unverified",
-      "contractHash": "f9aadfc344601e16a9701c2b70f42706aa83b558c85dfe6e4681e916ec550545",
+      "contractHash": "f567d0d27911e876299ae9574e87909e153abacbce075e078eaa5e48323419b3",
       "notes": "Rehearse facebook, meta-ads via marketing at /action/{channel}/{kind}. Use social for API simulations. Use community for Instagram and YouTube comments. Use page-reels for Page video uploads."
     },
     {
@@ -288,6 +344,7 @@
         "packages/engine/src/social-xvideo.vibe",
         "packages/engine/src/social.vibe",
         "packages/engine/src/mp4.vibe",
+        "packages/engine/src/community-channels.vibe",
         "packages/engine/src/community-input.vibe",
         "packages/engine/src/community-read.vibe",
         "packages/engine/src/community-types.vibe",
@@ -299,7 +356,7 @@
         "packages/engine/src/mail.vibe"
       ],
       "status": "unverified",
-      "contractHash": "67c86dcdac6936203a4283e1822431771c487366ede33835cde9c7c1d8a5f555",
+      "contractHash": "398289e517a39caeab3652045a620f05043fb46e98525b91e31dfbb1ebe4808b",
       "notes": "Rehearse email, sms, podcast, press, partners, referral, creators, vc, sales, seo, google-ads, research via marketing at /action/{channel}/{kind}. Use social for API simulations. Use community for Instagram and YouTube comments. Use mail for Gmail draft and thread rehearsal."
     },
     {
@@ -390,6 +447,7 @@
         "packages/engine/src/social-xvideo.vibe",
         "packages/engine/src/social.vibe",
         "packages/engine/src/mp4.vibe",
+        "packages/engine/src/community-channels.vibe",
         "packages/engine/src/community-input.vibe",
         "packages/engine/src/community-read.vibe",
         "packages/engine/src/community-types.vibe",
@@ -397,7 +455,7 @@
         "packages/engine/src/inbound.vibe"
       ],
       "status": "unverified",
-      "contractHash": "554945b881059a2d9bdbd5964b60d0c990d588831610bf8219e617a891ea230e",
+      "contractHash": "14a927ea17d08ce1d4d81b7aecca451a4b0f8aa3b907d26d066a51aa7b1083fc",
       "notes": "Rehearse instagram via marketing at /action/{channel}/{kind}. Use social for API simulations. Use community for Instagram and YouTube comments."
     },
     {
@@ -489,6 +547,7 @@
         "packages/engine/src/social.vibe",
         "packages/engine/src/apollo-import.vibe",
         "packages/engine/src/apollo.vibe",
+        "packages/engine/src/community-channels.vibe",
         "packages/engine/src/community-input.vibe",
         "packages/engine/src/community-read.vibe",
         "packages/engine/src/community-types.vibe",
@@ -524,7 +583,7 @@
         "packages/engine/fixtures/launch/apollo.json"
       ],
       "status": "unverified",
-      "contractHash": "c20aadc8b3eeedb65a4ec7626c29d74ccb52b63b17c75acd8f50fb9838cbd20c",
+      "contractHash": "59e180e7e5488ef6f3328edca20dcb90023fbaf6384a5c1be855288eea97cd8b",
       "notes": "Synthetic browser journeys and in-process local services. No provider credentials. Local fixtures cannot establish current upstream parity.",
       "startCommand": "node packages/emulators/service.mjs lab",
       "port": 47850,
@@ -570,6 +629,44 @@
       "status": "unverified",
       "contractHash": "20f9043e148044e00d4e6b52b3f727e3f8f78d5e77eb1ad210e11d75d8304262",
       "notes": "Rehearse linkedin, linkedin-ads via marketing at /action/{channel}/{kind}. Use professional for a local member-initiated text share."
+    },
+    {
+      "service": "lu",
+      "kind": "http",
+      "provider": "vibestack-custom",
+      "baseUrlEnv": "MARKETING_BASE_URL",
+      "files": [
+        "packages/emulators/service.mjs",
+        "packages/emulators/shared.mjs",
+        "packages/emulators/shared.lock.json",
+        "packages/engine/src/browser-creative.vibe",
+        "packages/engine/src/browser-surfaces.vibe",
+        "packages/engine/src/browser.vibe",
+        "packages/engine/src/events-bridge.vibe",
+        "packages/engine/src/cua-handoff.vibe"
+      ],
+      "status": "unverified",
+      "contractHash": "7ae31de30d4e998a1e3d6d92ca4df9cf46a82c6a79dafc937b6803fb1688137a",
+      "notes": "Luma public calendar (lu.ma) discovery and CUA handoff URL validation. Offline tests use snapshots or injected HttpTransport."
+    },
+    {
+      "service": "luma",
+      "kind": "http",
+      "provider": "vibestack-custom",
+      "baseUrlEnv": "MARKETING_BASE_URL",
+      "files": [
+        "packages/emulators/service.mjs",
+        "packages/emulators/shared.mjs",
+        "packages/emulators/shared.lock.json",
+        "packages/engine/src/browser-creative.vibe",
+        "packages/engine/src/browser-surfaces.vibe",
+        "packages/engine/src/browser.vibe",
+        "packages/engine/src/events-bridge.vibe",
+        "packages/engine/src/cua-handoff.vibe"
+      ],
+      "status": "unverified",
+      "contractHash": "7ae31de30d4e998a1e3d6d92ca4df9cf46a82c6a79dafc937b6803fb1688137a",
+      "notes": "Luma API (public-api.luma.com) IRL events discovery adapter. Offline tests use snapshots or injected HttpTransport."
     },
     {
       "service": "mail",
@@ -704,6 +801,25 @@
       "startCommand": "node packages/emulators/service.mjs page-reels",
       "port": 47843,
       "healthPath": "/health"
+    },
+    {
+      "service": "partiful",
+      "kind": "http",
+      "provider": "vibestack-custom",
+      "baseUrlEnv": "MARKETING_BASE_URL",
+      "files": [
+        "packages/emulators/service.mjs",
+        "packages/emulators/shared.mjs",
+        "packages/emulators/shared.lock.json",
+        "packages/engine/src/browser-creative.vibe",
+        "packages/engine/src/browser-surfaces.vibe",
+        "packages/engine/src/browser.vibe",
+        "packages/engine/src/events-bridge.vibe",
+        "packages/engine/src/cua-handoff.vibe"
+      ],
+      "status": "unverified",
+      "contractHash": "7ae31de30d4e998a1e3d6d92ca4df9cf46a82c6a79dafc937b6803fb1688137a",
+      "notes": "Partiful strict supervised handoff (no public write API). Read-only URL validation and human-in-the-loop checklist only."
     },
     {
       "service": "pinterest",
@@ -1195,6 +1311,7 @@
         "packages/engine/src/social-xvideo.vibe",
         "packages/engine/src/social.vibe",
         "packages/engine/src/mp4.vibe",
+        "packages/engine/src/community-channels.vibe",
         "packages/engine/src/community-input.vibe",
         "packages/engine/src/community-read.vibe",
         "packages/engine/src/community-types.vibe",
@@ -1202,7 +1319,7 @@
         "packages/engine/src/inbound.vibe"
       ],
       "status": "unverified",
-      "contractHash": "554945b881059a2d9bdbd5964b60d0c990d588831610bf8219e617a891ea230e",
+      "contractHash": "14a927ea17d08ce1d4d81b7aecca451a4b0f8aa3b907d26d066a51aa7b1083fc",
       "notes": "Rehearse youtube via marketing at /action/{channel}/{kind}. Use social for API simulations. Use community for Instagram and YouTube comments."
     }
   ],

@@ -14,7 +14,7 @@ module impl {
   import { registerAsset } from "./assets.vibe";
   import { active } from "./authority.vibe";
   import type { Workspace } from "./engine.vibe";
-  import { parse, requireThat, sha256Hex } from "./ledger.vibe";
+  import { decode, parse, requireThat, sha256Hex } from "./ledger.vibe";
   import { id, label } from "./records.vibe";
 
   const execFileAsync = promisify(execFile);
@@ -189,7 +189,7 @@ module impl {
       "-of", "json",
       filePath,
     ], { cwd, env: cleanEnv(cwd), timeoutMs: 30_000 });
-    const parsed = parse(probeSchema, JSON.parse(stdout));
+    const parsed = decode(probeSchema, JSON.parse(stdout));
     const video = parsed.streams.find(stream => stream.codec_type === "video");
     const audio = parsed.streams.find(stream => stream.codec_type === "audio");
     requireThat(video, "Input media has no video stream");
