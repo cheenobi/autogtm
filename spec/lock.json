@@ -56,23 +56,31 @@
         "6b4f37d7ccb6"
       ],
       "Story: Grow a network for a brand / An invite is recorded only within the product's own gates": [
-        "79de5963e992",
-        "a1109e1be0c4"
+        "32d1f4e34449",
+        "178f18381025"
+      ],
+      "Story: Grow a network for a brand / Only the workspace operator at a terminal acts as the owner": [
+        "b88702d8257e",
+        "7ce1881753ac"
+      ],
+      "Story: Grow a network for a brand / An import keeps out people the brief excludes and the owner's own accounts": [
+        "fd8aeff5f080",
+        "027be591ad9a"
       ],
       "Story: Grow a network for a brand / A connection note introduces the owner in at most 200 characters with no pitch": [
-        "e4bec2cebff6",
+        "9530e884a477",
         "8277b28e94d1"
       ],
       "## Story: Plan content for a brand": [
         "925132b418f3"
       ],
       "Story: Plan content for a brand / A post moves from idea to review, approval, schedule and publication, and only the owner approves": [
-        "e3b0c44298fc",
-        "38db1b4d4ff7"
+        "7116415d640a",
+        "451ef9cf02e6"
       ],
       "Story: Plan content for a brand / An edit after approval sends the post back to review": [
-        "ab61115e9652",
-        "37e2b4690ada"
+        "6dfe1f5f135e",
+        "476ae84758bf"
       ],
       "Story: Plan content for a brand / A person is tagged only by the owner, with a reason, at most three per post": [
         "2175b8be5144",
@@ -83,41 +91,45 @@
         "234c5d34d818"
       ],
       "Story: Plan content for a brand / A paused acquisition records drafts and notes but no invite, schedule or publication": [
-        "e3b0c44298fc",
-        "bdc8c056eec6"
+        "c57b654ce175",
+        "1ac14eaaed73"
       ]
     },
     "spec/engine/applications.md": {
       "@document": [
-        "47e57a38fd11"
+        "f14af15dbb83"
       ],
       "## Domain": [
         "e3b0c44298fc"
       ],
       "Domain / Where an application stands": [
-        "aa27931054bd",
-        "7ff57b05724c"
+        "67871ea02a14",
+        "4682382fe1b2"
       ],
       "Domain / What is known about one opening": [
-        "ecfd58f87e46",
-        "49350fca0197",
-        "5695a1fa77bc"
+        "11a83b35ea95",
+        "8f1eef48c5de",
+        "8ebde077b731"
       ],
       "## Story: Queue an opening once": [
         "7731e3de54c0"
       ],
       "Story: Queue an opening once / An opening starts as a listing nobody has judged, never clicked": [
         "e3b0c44298fc",
-        "ab11de8383ea",
-        "bacd568abfa7"
+        "5436df7f514e",
+        "78a9f8717047"
       ],
       "Story: Queue an opening once / A listing is judged once and then queued": [
         "91fffa82aa33",
         "50ad5e336b68",
-        "bacd568abfa7"
+        "78a9f8717047"
+      ],
+      "Story: Queue an opening once / A gig proposal is never queued here": [
+        "77aa670180e8",
+        "b1976f3ca4e8"
       ],
       "Story: Queue an opening once / The same listing from another source is the same opening": [
-        "262de43a458f",
+        "e8739515f47b",
         "0aec7694ca4a"
       ],
       "Story: Queue an opening once / An opening is queued for the search profile it fits best": [
@@ -127,69 +139,87 @@
       "Story: Queue an opening once / An opening a board gave no form for is queued again only with the same posting from the employer's own board": [
         "f3b658012b1c",
         "8ea9ca725357",
-        "bacd568abfa7"
+        "78a9f8717047"
       ],
       "## Story: Prepare an application": [
         "25521c3c2825"
       ],
       "Story: Prepare an application / One agent at a time works on an opening, and none while everything is paused": [
-        "5ffb1ea0205a",
-        "817948eae4b9",
-        "bacd568abfa7"
+        "486c7a177490",
+        "fd270c313289",
+        "78a9f8717047"
+      ],
+      "Story: Prepare an application / A run never takes back the claim of another run that is still working": [
+        "4c49b64f0308",
+        "bb2386e95337"
+      ],
+      "Story: Prepare an application / Only an application form is filled and clicked": [
+        "218f76f302c9",
+        "df264bb1f1bc"
       ],
       "Story: Prepare an application / What only the owner can send is reserved for the owner and never clicked": [
-        "63b68eb6a476",
-        "aa1e92d5ee50",
-        "bacd568abfa7"
+        "26a8fb71696e",
+        "2d31476e0ee8",
+        "f8ace4cbef7b"
       ],
       "Story: Prepare an application / A staffing agency's opening is the owner's until the owner hands that agency to the agents": [
         "255696e6721a",
         "d2bf4c54de50"
       ],
       "Story: Prepare an application / A fact found nowhere in the owner's records is listed and never guessed": [
-        "14f395e3714d",
-        "348906bb23bd",
-        "bacd568abfa7"
+        "ef4314449a8d",
+        "2e17c184619b",
+        "78a9f8717047"
       ],
       "Story: Prepare an application / A prepared application that may not be sent now rests as ready": [
-        "0c13a451f8c2",
+        "f206cba9b446",
         "f0d14121a02a",
-        "bacd568abfa7"
+        "78a9f8717047"
+      ],
+      "Story: Prepare an application / A posting taken off its board, or whose form cannot be read three runs in a row, is closed": [
+        "9a58da933bf2",
+        "3bfe49ae9fa8",
+        "78a9f8717047"
       ],
       "## Story: Never apply twice": [
         "4bc09b79f839"
       ],
       "Story: Never apply twice / An application goes out at most once and is on record exactly when it has": [
-        "e3b0c44298fc",
-        "9504e85b2f50",
-        "bacd568abfa7"
+        "7f883e8c3426",
+        "e7948cbe74ef",
+        "78a9f8717047"
       ],
       "Story: Never apply twice / A possible duplicate is set aside and nothing is typed": [
         "0a8040f0d3a8",
         "282edbb4547b",
-        "bacd568abfa7"
+        "78a9f8717047"
       ],
       "Story: Never apply twice / An earlier application to the same employer holds the opening": [
-        "b8b0c9602eb1",
+        "0a4cffa1828a",
         "a745bc8fc466"
       ],
       "Story: Never apply twice / A click with no answer from the site waits for the owner and is never retried": [
         "e3b0c44298fc",
         "7d178f2c115f",
-        "bacd568abfa7"
+        "78a9f8717047"
       ],
       "## Story: Record applications made elsewhere": [
         "5af39dcea733"
       ],
       "Story: Record applications made elsewhere / Reporting an application puts it on record and ends an agent's work on it": [
         "93c07cd3b6d9",
-        "2d4461c4b435",
-        "bacd568abfa7"
+        "4e351f3dcf01",
+        "78a9f8717047"
       ],
       "Story: Record applications made elsewhere / Earlier applications reach the ledger from any reading of them, and a ledger without them holds sends": [
         "e3b0c44298fc",
         "a2e6f14c8c38",
-        "bacd568abfa7"
+        "78a9f8717047"
+      ],
+      "Story: Record applications made elsewhere / A job seeker with no earlier applications says so instead of inventing one": [
+        "cd52c2f909ec",
+        "d5f3b8026809",
+        "78a9f8717047"
       ],
       "## Story: Submit only when everything allows it": [
         "a609ba377ead"
@@ -197,66 +227,81 @@
       "Story: Submit only when everything allows it / The switches are the owner's": [
         "e3b0c44298fc",
         "97b103fb6769",
-        "bacd568abfa7"
+        "78a9f8717047"
+      ],
+      "Story: Submit only when everything allows it / A workspace lockdown or a paused product stops every claim and click": [
+        "06886ba599d9",
+        "d4cf57dd2fed",
+        "78a9f8717047"
       ],
       "Story: Submit only when everything allows it / The click is made only on a prepared application that may be sent now, and nothing else is asked": [
-        "a27448cc9781",
-        "f55463283ef1",
-        "bacd568abfa7"
+        "014d46c718a9",
+        "f0e7394f2316",
+        "78a9f8717047"
       ],
       "Story: Submit only when everything allows it / No more sends count toward a day than its limit, and the count starts again at midnight": [
-        "f4fc6a383b91",
-        "8fdc1186fa35",
-        "bacd568abfa7"
+        "551b78c03996",
+        "342f1bb12503",
+        "78a9f8717047"
       ],
       "Story: Submit only when everything allows it / Only the site's confirmation makes it submitted, and the other side's word is a further step": [
-        "82be1f35c2c9",
-        "72924cc06402",
-        "bacd568abfa7"
+        "b2ce4d5b9828",
+        "5979ada188cb",
+        "77dd2e61f95c"
       ],
       "Story: Submit only when everything allows it / A site's human check goes to the owner and the click does not count for the day": [
-        "1865b10b1b6e",
-        "b0988feae5fb",
-        "bacd568abfa7"
+        "f1fd38da3e4f",
+        "e9dbb367b0d3",
+        "78a9f8717047"
       ],
       "Story: Submit only when everything allows it / A run that stops gives its opening back unless the click was under way, and the owner settles an uncertain click": [
+        "c6b0d5847759",
+        "97ec0f85c139",
+        "78a9f8717047"
+      ],
+      "Story: Submit only when everything allows it / A send given back never lowers another day's count": [
         "e3b0c44298fc",
-        "853721f99b82",
-        "bacd568abfa7"
+        "6425cfe26e40",
+        "78a9f8717047"
       ],
       "Story: Submit only when everything allows it / Each application shows the furthest it reached, and an attempt never reads as sent": [
         "e3b0c44298fc",
         "bc5cd4c6cd0d",
-        "bacd568abfa7"
+        "78a9f8717047"
       ],
       "Story: Submit only when everything allows it / The exported tracker lists every opening and imports back as exactly the applications on record": [
-        "a9e4a9ee7372",
+        "b477b3dc2174",
         "d1800c02474d",
-        "dcec4e4b5910"
+        "0ef6115cfd85"
       ],
       "## Story: Answer a form from the owner's records": [
         "fd63eeecc463"
       ],
       "Story: Answer a form from the owner's records / An answer fills a field only from an exact match that its tier agrees on": [
-        "ed5f5cc7e85b",
+        "885836a136e1",
         "c07946c9c4d1"
       ],
       "Story: Answer a form from the owner's records / Negated or reversed wording is inverted or asked, never answered as written": [
-        "65442dcd8421",
+        "5bb965029465",
         "3f2f397dbc8d",
-        "78b071532b24"
+        "e5e883f323e2"
       ],
       "Story: Answer a form from the owner's records / A consent box is ticked only when the form needs it, and marketing is always No": [
-        "cea392201540",
-        "3fae09e06b26"
+        "cbd9834a7aae",
+        "9737249186ba"
       ],
       "Story: Answer a form from the owner's records / An option is chosen only by a clear match": [
         "e3b0c44298fc",
         "df710ff124bf"
       ],
       "Story: Answer a form from the owner's records / Pay is quoted from the posted range by the owner's strategy and never below the floor": [
-        "8fec512b1e75",
+        "a92b1cc45357",
         "44b9e087745a"
+      ],
+      "Story: Answer a form from the owner's records / An employer the owner never applies to, or a posting that pays below the floor, is turned away": [
+        "cef6387eda61",
+        "f5619a713c31",
+        "e2f69726afd2"
       ],
       "Story: Answer a form from the owner's records / A legal agreement is accepted only in the version shown, and what was sent keeps its identity": [
         "a30adb2cf0f7",
@@ -267,8 +312,9 @@
         "39ee81233dfb"
       ],
       "Story: Answer a form from the owner's records / A reply in the inbox moves only the application it names": [
-        "9e09379ba9ad",
-        "71193098ea0c"
+        "34a90d40f60f",
+        "649b1ce5c26f",
+        "96663ab03cad"
       ],
       "## Story: Run on the owner's schedule": [
         "31c9f1db3b59"
@@ -291,16 +337,16 @@
         "20b7b1641e6c"
       ],
       "Story: Find a gig once and score it / A gig is the same gig by link, fingerprint, or title and client": [
-        "237edab2ce0d",
+        "9c7277bbac8d",
         "5d3ae8adef95"
       ],
       "Story: Find a gig once and score it / A score adds weighted criteria, counts the unknown as neutral and keeps red flags apart": [
-        "c8362b993631",
+        "5cef873dcfa2",
         "3f78626b2f4d"
       ],
       "Story: Find a gig once and score it / An hourly rate needs the price and the hours, and low profit is never accepted on its own": [
-        "81d23d14f336",
-        "8e8b33d884f0"
+        "55e732dd86d8",
+        "3da6306174e7"
       ],
       "## Story: Say only what the claims library holds": [
         "43b4922e82d5"
@@ -310,8 +356,8 @@
         "8160580548c8"
       ],
       "Story: Say only what the claims library holds / A sentence that states past work or credentials must be a claim the library holds": [
-        "d654c3a5e488",
-        "6289fb29ee57"
+        "ee78ba1cfc3c",
+        "bee60ec802ab"
       ],
       "Story: Say only what the claims library holds / A proposal says it reviewed the client's site only when someone did, and holds contact details only where allowed": [
         "e3b0c44298fc",
@@ -329,12 +375,16 @@
         "175e5dcab3b9"
       ],
       "Story: Keep one catalog for every marketplace / An import never overwrites edited copy or a live price, and every edit adds a version": [
-        "e3b0c44298fc",
+        "be9d4dd608c0",
         "9a10159ae5be"
       ],
       "Story: Keep one catalog for every marketplace / A price, scope or package change waits for the owner's approval": [
         "be388d924b00",
         "24f233f80726"
+      ],
+      "Story: Keep one catalog for every marketplace / Only the owner approves, confirms, accepts, sets limits or adds a claim": [
+        "0ec9a337d395",
+        "f1971f4d956e"
       ],
       "## Story: Propose for a gig": [
         "0a2a3efa2711"
@@ -348,8 +398,8 @@
         "7c2d91c5e361"
       ],
       "Story: Propose for a gig / Spending starts at zero and stays within the limits the owner set": [
-        "fc71b86bd15f",
-        "85d6f3e12ddb"
+        "6863e7f9c834",
+        "30b7ef19bc18"
       ],
       "## Story: Count money received": [
         "83021fd9bb82"
@@ -359,8 +409,8 @@
         "b7b7f21d9860"
       ],
       "Story: Count money received / A gig moves from research to proposed, hired and paid": [
-        "b44ca8cb5d96",
-        "ee48252f3f8d"
+        "b8336a6b2be0",
+        "46d4d4dc639e"
       ]
     },
     "spec/engine/index.md": {
@@ -600,6 +650,10 @@
       "Story: Coordinate parallel agents / Put safety and receipts first in a read-only operator queue": [
         "6f3a279c7dfa",
         "e1688245e435"
+      ],
+      "Story: Coordinate parallel agents / The queue shows every application, gig and brand item waiting on the owner": [
+        "46d7e5b31e4d",
+        "980effc03598"
       ],
       "Story: Coordinate parallel agents / An answer covers only the human messages recorded before it": [
         "5d5160fab042",
@@ -891,7 +945,7 @@
         "44996dac730b"
       ],
       "Story: Find openings / An application needs one open posting, quoted examples and an exact approval": [
-        "35093364d878",
+        "7124aec3095c",
         "eac0b157c3bc"
       ],
       "## Story: Advance an opportunity": [
@@ -1113,13 +1167,13 @@
     },
     "spec/engine/setup.md": {
       "@document": [
-        "6c97ef257a62"
+        "c11f533a79c1"
       ],
       "## Story: Answer each setup question once": [
         "6f7907beb794"
       ],
       "Story: Answer each setup question once / A question is open only while its answer is missing and the records still need it": [
-        "f565904665e3",
+        "a59c603adeb9",
         "0ea407fa4ef8"
       ],
       "Story: Answer each setup question once / An answer is checked, kept with its history and changed only by the owner": [
@@ -1136,8 +1190,24 @@
         "49cd3ed44879"
       ],
       "Story: Answer each setup question once / A new owner starts from nothing of anyone else's": [
-        "e3b0c44298fc",
+        "0de8178ba405",
         "9023d49106df"
+      ],
+      "Story: Answer each setup question once / A setup answer is the one record the agents read": [
+        "94c4e0303209",
+        "a4d8729792e8"
+      ],
+      "Story: Answer each setup question once / Eligibility is asked for each country the owner chooses, and the address follows the owner's country": [
+        "76dc0edd7c4d",
+        "0cbc23bb94ae"
+      ],
+      "Story: Answer each setup question once / An eligibility answer fills only a question about the country it was given for": [
+        "e39cbcbfc1d6",
+        "0833abef4906"
+      ],
+      "Story: Answer each setup question once / A freelancer's marketplace profiles, rates and limits feed the gigs settings": [
+        "9d4cf331c7cb",
+        "fcb501ab6139"
       ]
     },
     "spec/index.md": {

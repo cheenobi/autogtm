@@ -1,9 +1,12 @@
 # Applications and proposals
 
-An agent finds an opening, prepares an application or a proposal from the owner's own records and sends
+An agent finds an opening, prepares an application from the owner's own records and sends
 it only while every switch allows it. This spec follows one opening from discovery to the
 other side's confirmation and states what must hold whoever acts: an agent, the owner, the site or the
-clock. A job application and a proposal for a gig follow the same path.
+clock. It covers job applications; a proposal for a gig goes through [Gigs](gigs.md), whose approval,
+claims, spending and overlap checks an agent's click here would skip. An evidence packet the owner
+reviews and sends by hand is the `application` command of [Find openings](./index.md#story-find-openings);
+recording it here with `report` puts it on record.
 
 ## Domain
 
@@ -11,14 +14,15 @@ clock. A job application and a proposal for a gig follow the same path.
 
 ```quint
 type Stage = Found | Queued | Preparing | Ready | NeedsAnswers | Blocked | ForOwner
-           | Submitting | Uncertain | Submitted | ByOwner | Confirmed
+           | Submitting | Uncertain | Submitted | ByOwner | Confirmed | Closed
 ```
 
 `Ready` is prepared and not being sent now. `NeedsAnswers` asks for a fact found nowhere in the owner's
 records. `Blocked` is set aside as a possible duplicate. `ForOwner` is one an agent cannot finish: a
 LinkedIn Easy Apply form, a site behind an account, a marketplace with no way to send, a captcha or an
 emailed code. `Uncertain` is a submit click with no answer from the site. `ByOwner` went out some other
-way than an agent's click.
+way than an agent's click. `Closed` is a posting its board no longer lists, or whose form could not be read
+run after run.
 
 ### What is known about one opening
 
@@ -28,11 +32,14 @@ the owner's records. `possibleDuplicate`: the ledger holds an application that m
 `cleared` says the owner judged it different. `clicks` counts agents' submit clicks and `sent` how often
 it is known to have gone out. `history`: the ledger holds the owner's earlier applications.
 `countedToday`: sends counted toward today's limit, `limit`: the owner's daily limit, two at the start.
+`clickedToday`: this opening's click was made today and counted toward today's limit. `operational`: the
+workspace is not locked down and the product is not paused, as the engine's operational rule says.
 
 ```quint
 type Opening = {
   stage: Stage, ownerOnly: bool, formless: bool, possibleDuplicate: bool, cleared: bool, backed: bool, claimed: bool,
-  humanCheck: bool, clicks: int, sent: int, live: bool, paused: bool, history: bool, countedToday: int, limit: int
+  humanCheck: bool, clicks: int, sent: int, live: bool, paused: bool, history: bool, countedToday: int, limit: int,
+  clickedToday: bool, operational: bool
 }
 
 pure def isOnRecord(s: Stage): bool = s == Submitted or s == ByOwner or s == Confirmed
@@ -41,7 +48,7 @@ pure def isPrepared(w: Opening): bool =
   not(w.ownerOnly) and w.backed and (not(w.possibleDuplicate) or w.cleared)
 
 pure def mayBeSentNow(w: Opening): bool =
-  w.live and not(w.paused) and w.history and w.countedToday < w.limit
+  w.operational and w.live and not(w.paused) and w.history and w.countedToday < w.limit
 ```
 
 ## Story: Queue an opening once
@@ -54,7 +61,8 @@ pure def mayBeSentNow(w: Opening): bool =
 ```quint
 pure val initial: Opening = {
   stage: Found, ownerOnly: false, formless: false, possibleDuplicate: false, cleared: false, backed: false, claimed: false,
-  humanCheck: false, clicks: 0, sent: 0, live: false, paused: false, history: false, countedToday: 0, limit: 2
+  humanCheck: false, clicks: 0, sent: 0, live: false, paused: false, history: false, countedToday: 0, limit: 2,
+  clickedToday: false, operational: true
 }
 
 pure def alwaysAFoundListingIsUntouched(w: Opening): bool = w.stage == Found implies w.clicks == 0
@@ -81,11 +89,23 @@ pure def discover(w: Opening, onlyOwner: bool, maybeDuplicate: bool, known: bool
   { ...w, stage: Queued, ownerOnly: onlyOwner, formless: onlyOwner and noForm, possibleDuplicate: maybeDuplicate, backed: known }
 ```
 
+### A gig proposal is never queued here
+
+A proposal for a gig is refused with a pointer to the gigs command, and one queued before is held for the
+owner, so no agent's click skips the owner's approval, the claims library, the spending limits or the
+overlap check of [Gigs](gigs.md).
+
+```quint
+pure def queuedHere(gig: bool): bool = not(gig)
+
+pure def lawAGigIsNeverQueuedHere(gig: bool): bool = gig implies not(queuedHere(gig))
+```
+
 ### The same listing from another source is the same opening
 
 Two readings are one opening when the canonical link matches, when the requisition id and the role match
-at one employer, or when the employer and the role match within 60 days. A posting already sent matches
-at any age.
+at one employer, or when the employer and the role match within 60 days. A posting already sent, or whose
+click may have gone out, matches at any age.
 
 ```quint
 pure def sameOpening(sameLink: bool, sameRequisition: bool, sameRole: bool, ageDays: int, sentBefore: bool): bool =
@@ -167,22 +187,72 @@ operator agenda; while a fact is missing, so do the open setup questions.
 
 ### One agent at a time works on an opening, and none while everything is paused
 
-A queued opening can always be taken up; a prepared one only for a live run.
+A queued opening can always be taken up; a prepared one only for a live run. A workspace lockdown or a
+paused product stops it as the owner's pause does.
 
 ```quint
 pure def canClaim(w: Opening): bool =
-  not(w.paused) and not(w.claimed) and (w.stage == Queued or (w.stage == Ready and w.live))
+  w.operational and not(w.paused) and not(w.claimed) and (w.stage == Queued or (w.stage == Ready and w.live))
 
 pure def claim(w: Opening): Opening = { ...w, stage: Preparing, claimed: true }
 
 pure def alwaysClaimedWhileAnAgentWorks(w: Opening): bool =
   w.claimed == (w.stage == Preparing or w.stage == Submitting)
+
+pure def lawAStoppedWorkspaceNeverClaims(w: Opening): bool = not(w.operational) implies not(canClaim(w))
+```
+
+### A run never takes back the claim of another run that is still working
+
+A run holds the queue under a lease of 15 minutes that each of its steps renews. Another run or a
+scheduled tick waits while the lease holds, and gives back what a run left in hand only once its lease
+has run out. A run that finds its lease taken stops before it moves anything.
+
+```quint
+pure val runLeaseMinutes = 15
+
+pure def runMayStart(holder: str, leaseUntil: int, now: int): bool = holder == "" or now >= leaseUntil
+
+pure def runHolds(holder: str, worker: str, leaseUntil: int, now: int): bool =
+  holder != "" and holder == worker and now < leaseUntil
+
+pure def lawALiveRunIsNeverTakenOver(holder: str, leaseUntil: int, now: int): bool =
+  (holder != "" and now < leaseUntil) implies not(runMayStart(holder, leaseUntil, now))
+
+pure def lawAnExpiredRunIsTakenOver(holder: str, leaseUntil: int, now: int): bool =
+  now >= leaseUntil implies runMayStart(holder, leaseUntil, now)
+
+pure def lawOnlyTheHolderWorks(holder: str, worker: str, leaseUntil: int, now: int): bool =
+  holder != worker implies not(runHolds(holder, worker, leaseUntil, now))
+```
+
+### Only an application form is filled and clicked
+
+A page is an application form when it can be submitted and asks for a resume, or when it is on a known
+application system (Greenhouse, Lever, Ashby, SmartRecruiters or Workable) and asks for a name and an
+email address. Anything else, such as a newsletter, a contact form or a careers page, is held for the owner
+only for want of a form, so the employer's own form can still be found for it, and nothing of the owner's
+is typed into it, not even in a fill for the owner to finish by hand.
+
+```quint
+pure def isApplicationForm(knownSystem: bool, resumeUpload: bool, nameAndEmail: bool, canSubmit: bool): bool =
+  canSubmit and (resumeUpload or (knownSystem and nameAndEmail))
+
+pure def lawANameAndEmailElsewhereIsNoApplication(nameAndEmail: bool, canSubmit: bool): bool =
+  not(isApplicationForm(false, false, nameAndEmail, canSubmit))
+
+pure def lawAFormThatCannotBeSentIsNoApplication(knownSystem: bool, resumeUpload: bool, nameAndEmail: bool): bool =
+  not(isApplicationForm(knownSystem, resumeUpload, nameAndEmail, false))
 ```
 
 ### What only the owner can send is reserved for the owner and never clicked
 
 An opening found to need the owner while it is prepared, such as a site that now asks for a code, goes
-to the owner too, and whether that is only because its page now has no form is recorded with it.
+to the owner too, and whether that is only because its page now has no form is recorded with it. For a
+job opening held for the owner or waiting on an answer whose page is an application form, the owner can
+have its form filled from the records in a browser window to finish by hand; that fill never clicks and
+changes nothing on record. A page that is no application form, or a gig proposal, is refused before
+anything is typed.
 
 ```quint
 pure def canReserveForOwner(w: Opening, needsOwnerNow: bool, noForm: bool): bool =
@@ -192,6 +262,16 @@ pure def reserveForOwner(w: Opening, needsOwnerNow: bool, noForm: bool): Opening
   { ...w, stage: ForOwner, claimed: false, formless: if (w.ownerOnly) w.formless else noForm }
 
 pure def alwaysOwnerOnlyIsNeverClicked(w: Opening): bool = w.ownerOnly implies w.clicks == 0
+
+pure def prefillable(s: Stage, gig: bool, applicationForm: bool): bool =
+  (s == ForOwner or s == NeedsAnswers) and queuedHere(gig) and applicationForm
+
+pure def lawAPrefillIsNeverForWhatIsOnRecord(s: Stage, gig: bool, applicationForm: bool): bool =
+  prefillable(s, gig, applicationForm) implies not(isOnRecord(s))
+
+pure def lawAPrefillNeverTypesIntoAPageThatIsNoApplication(s: Stage, gig: bool): bool = not(prefillable(s, gig, false))
+
+pure def lawAGigIsNeverPrefilled(s: Stage, applicationForm: bool): bool = not(prefillable(s, true, applicationForm))
 ```
 
 ### A staffing agency's opening is the owner's until the owner hands that agency to the agents
@@ -215,9 +295,19 @@ pure def lawAHandedOverAgencyIsLikeAnyOtherSource(otherReason: bool): bool =
 ### A fact found nowhere in the owner's records is listed and never guessed
 
 The agent answers from what the records hold. Only a missing fact sets the opening aside, in one line,
-and the run goes on. An answer added later sends it back.
+and the run goes on. An answer added later sends it back. Reading the form settles whether the records
+back it: an opening queued without them is backed once they cover every answer the form asks, and one
+that was backed is no longer when the form asks for a fact they lack, and is then listed.
 
 ```quint
+pure def canRecordsCoverTheForm(w: Opening): bool = w.stage == Preparing and not(w.ownerOnly) and not(w.backed)
+
+pure def recordsCoverTheForm(w: Opening): Opening = { ...w, backed: true }
+
+pure def canFormAsksMore(w: Opening): bool = w.stage == Preparing and not(w.ownerOnly) and w.backed
+
+pure def formAsksMore(w: Opening): Opening = { ...w, backed: false }
+
 pure def canListMissingFact(w: Opening): bool = w.stage == Preparing and not(w.ownerOnly) and not(w.backed)
 
 pure def listMissingFact(w: Opening): Opening = { ...w, stage: NeedsAnswers, claimed: false }
@@ -232,13 +322,36 @@ pure def stepListedOnlyForAMissingFact(before: Opening, via: str, after: Opening
 
 ### A prepared application that may not be sent now rests as ready
 
-A dry run ends here, and so does a live run when the switch, a pause, the history or the daily limit
-says no.
+A dry run ends here, and so does a live run when the switch, a pause, a lockdown, the history or the daily
+limit says no.
 
 ```quint
 pure def canRest(w: Opening): bool = w.stage == Preparing and isPrepared(w) and not(mayBeSentNow(w))
 
 pure def rest(w: Opening): Opening = { ...w, stage: Ready, claimed: false }
+```
+
+### A posting taken off its board, or whose form cannot be read three runs in a row, is closed
+
+A form that cannot be read goes back to the queue with the reason; on the third run in a row it is closed,
+and so is an opening whose posting a scheduled reading finds gone. A closed opening is listed with its
+reason and no agent takes it up until the owner reopens it.
+
+```quint
+pure def closesAfterFailures(failures: int): bool = failures >= 3
+
+pure def lawFewerThanThreeFailuresNeverClose(failures: int): bool = failures < 3 implies not(closesAfterFailures(failures))
+
+pure def canClosePosting(w: Opening): bool =
+  w.stage == Queued or w.stage == Preparing or w.stage == Ready or w.stage == NeedsAnswers or w.stage == Blocked
+
+pure def closePosting(w: Opening): Opening = { ...w, stage: Closed, claimed: false }
+
+pure def canReopenPosting(w: Opening): bool = w.stage == Closed
+
+pure def reopenPosting(w: Opening): Opening = { ...w, stage: Queued }
+
+pure def sometimesClosed(w: Opening): bool = w.stage == Closed
 ```
 
 ## Story: Never apply twice
@@ -248,7 +361,14 @@ pure def rest(w: Opening): Opening = { ...w, stage: Ready, claimed: false }
 
 ### An application goes out at most once and is on record exactly when it has
 
+An application whose click was made and not settled may have gone out, and counts as sent wherever an
+earlier application holds an opening.
+
 ```quint
+pure def mayHaveGoneOut(w: Opening): bool = w.sent > 0 or w.stage == Uncertain or w.stage == Submitting
+
+pure def alwaysWhatWentOutMayHaveGoneOut(w: Opening): bool = w.sent > 0 implies mayHaveGoneOut(w)
+
 pure def alwaysSentAtMostOnce(w: Opening): bool = w.sent <= 1
 
 pure def alwaysOnRecordExactlyWhenSent(w: Opening): bool = w.sent == (if (isOnRecord(w.stage)) 1 else 0)
@@ -273,9 +393,11 @@ pure def requeue(w: Opening): Opening = { ...w, stage: Queued, cleared: true }
 
 ### An earlier application to the same employer holds the opening
 
-An opening is skipped when it was sent before, when the same role was applied for, when an application
-to that employer names no role and is recent, or when the employer's limit for 30 days is reached. The
-owner's clearing covers only applications recorded before it.
+An opening is skipped when it was sent or possibly sent before, when the same role was applied for, when
+an application to that employer names no role and is recent, or when the employer's limit for 30 days is
+reached; an application counts here once it went out or may have. The same role sent or possibly sent
+before is already the same opening at any age (see "The same listing from another source is the same
+opening"). The owner's clearing covers only applications recorded before it.
 
 ```quint
 pure def priorHold(sentBefore: bool, sameRole: bool, recentWithoutRole: bool, employerCount: int,
@@ -311,7 +433,7 @@ One that an agent is clicking, or that may already have gone out, is already cou
 ```quint
 pure def canReportExternal(w: Opening): bool =
   w.stage == Queued or w.stage == Preparing or w.stage == Ready or w.stage == NeedsAnswers
-  or w.stage == Blocked or w.stage == ForOwner
+  or w.stage == Blocked or w.stage == ForOwner or w.stage == Closed
 
 pure def reportExternal(w: Opening): Opening = { ...w, stage: ByOwner, claimed: false, sent: w.sent + 1 }
 ```
@@ -324,6 +446,17 @@ pure def canImportHistory(w: Opening): bool = not(w.history)
 pure def importHistory(w: Opening): Opening = { ...w, history: true }
 
 pure def sometimesHeldByAnEmptyLedger(w: Opening): bool = w.stage == Ready and w.live and not(w.history)
+```
+
+### A job seeker with no earlier applications says so instead of inventing one
+
+The owner declares it in words, as the live switch is turned on, and the ledger then holds sends no longer
+for want of history, with no application put on record.
+
+```quint
+pure def canDeclareNoHistory(w: Opening): bool = not(w.history)
+
+pure def declareNoHistory(w: Opening): Opening = { ...w, history: true }
 ```
 
 ## Story: Submit only when everything allows it
@@ -347,32 +480,55 @@ pure def canResumeAll(w: Opening): bool = w.paused
 pure def resumeAll(w: Opening): Opening = { ...w, paused: false }
 ```
 
+### A workspace lockdown or a paused product stops every claim and click
+
+Every claim and every click reads it again, so a lockdown in the middle of a run leaves what was being
+prepared ready, and a scheduled tick does nothing while it holds.
+
+```quint
+pure def canWorkspaceStops(w: Opening): bool = w.operational
+
+pure def workspaceStops(w: Opening): Opening = { ...w, operational: false }
+
+pure def canWorkspaceResumes(w: Opening): bool = not(w.operational)
+
+pure def workspaceResumes(w: Opening): Opening = { ...w, operational: true }
+
+pure def lawAStoppedWorkspaceNeverClicks(w: Opening): bool = not(w.operational) implies not(mayBeSentNow(w))
+```
+
 ### The click is made only on a prepared application that may be sent now, and nothing else is asked
 
-There is no per-application approval: the live switch is the owner's approval.
+There is no per-application approval: the live switch is the owner's approval. The form is filled while
+the opening is still being prepared, and the click is decided after the fill, so a pause, the live switch
+turned off or a lockdown during the fill stops the click; a fill that does not keep its values, a form
+that refuses itself or a wall found before the click sends nothing and counts nothing.
 
 ```quint
 pure def canClickSubmit(w: Opening): bool = w.stage == Preparing and isPrepared(w) and mayBeSentNow(w)
 
 pure def clickSubmit(w: Opening): Opening =
-  { ...w, stage: Submitting, clicks: w.clicks + 1, countedToday: w.countedToday + 1 }
+  { ...w, stage: Submitting, clicks: w.clicks + 1, countedToday: w.countedToday + 1, clickedToday: true }
 
 pure def stepAClickNeedsEverything(before: Opening, via: str, after: Opening): bool =
   via == "clickSubmit" implies
-    (before.live and not(before.paused) and before.history and before.backed and not(before.ownerOnly)
+    (before.operational and before.live and not(before.paused) and before.history and before.backed and not(before.ownerOnly)
      and (not(before.possibleDuplicate) or before.cleared) and before.countedToday < before.limit)
 
 pure def stepOnlyTheClickAddsAClick(before: Opening, via: str, after: Opening): bool =
   after.clicks == before.clicks or (via == "clickSubmit" and after.clicks == before.clicks + 1)
 
 pure def lawNothingElseIsAskedBeforeTheClick(w: Opening): bool =
-  (w.stage == Preparing and w.live and not(w.paused) and w.history and w.backed and not(w.ownerOnly)
+  (w.stage == Preparing and w.operational and w.live and not(w.paused) and w.history and w.backed and not(w.ownerOnly)
    and (not(w.possibleDuplicate) or w.cleared) and w.countedToday < w.limit) implies canClickSubmit(w)
 ```
 
 ### No more sends count toward a day than its limit, and the count starts again at midnight
 
 The owner sets the limit, from what was already sent today up to 200; to stop sooner the owner pauses.
+Midnight is the owner's, in the time zone of the owner's schedule, and every command reads the day afresh,
+so a new day's count starts at zero before anything is asked of it. A day starts only when the owner's date
+moves forward: changing the schedule's time zone so the date reads earlier keeps the day and its count.
 
 ```quint
 pure val limitValues = Set(0, 1, 2, 3)
@@ -385,16 +541,31 @@ pure def alwaysWithinTheDailyLimit(w: Opening): bool = 0 <= w.countedToday and w
 
 pure def canNewDay(w: Opening): bool = w.countedToday > 0
 
-pure def newDay(w: Opening): Opening = { ...w, countedToday: 0 }
+pure def newDay(w: Opening): Opening = { ...w, countedToday: 0, clickedToday: false }
+
+pure def dayStarts(lastDay: int, today: int): bool = today > lastDay
+
+pure def lawAnEarlierDateNeverStartsADay(lastDay: int, today: int): bool = today <= lastDay implies not(dayStarts(lastDay, today))
+
+pure def alwaysATodaysClickIsCounted(w: Opening): bool = w.clickedToday implies w.countedToday > 0
 
 pure def sometimesSentOnAnEarlierDay(w: Opening): bool = w.stage == Submitted and w.clicks > 0 and w.countedToday == 0
+
+pure val eval_witness_sometimesSentOnAnEarlierDay =
+  (("discover", false, false, true, false), "turnLiveOn", "importHistory", "claim", "clickSubmit", "siteConfirms", "newDay")
 ```
 
 ### Only the site's confirmation makes it submitted, and the other side's word is a further step
 
 The outcome is read from the page: confirmation wording or a confirmation address, a captcha, an emailed
-code, validation errors on the same page, or nothing within 45 seconds, which is uncertain. A
-confirmation by mail, an interview, an offer, a hire or a rejection is the other side's word.
+code, validation errors on the same page, which fail, or nothing within 45 seconds, which is uncertain.
+A failed click may still have gone out, so it is uncertain too and the owner settles it. A confirmation
+by mail, an interview, an assessment, an offer or a hire is the other side's word: it confirms an
+application that can still move, and puts one not yet on record on record, since the other side has
+seen it; one that cannot move keeps it as the outcome (see the inbox rule). A rejection is the other
+side's word as well, but it is kept as the outcome and confirms nothing. The confirmation sentence, the
+page the click ended on and the answers filled, never a password, are kept with the application and
+shown in its status and the tracker.
 
 ```quint
 pure def submitOutcome(confirmed: bool, captcha: bool, code: bool, invalid: bool): str =
@@ -404,13 +575,20 @@ pure def submitOutcome(confirmed: bool, captcha: bool, code: bool, invalid: bool
 pure def lawNoConfirmationIsNeverSubmitted(captcha: bool, code: bool, invalid: bool): bool =
   submitOutcome(false, captcha, code, invalid) != "submitted"
 
+pure def outcomeEvent(read: str): str =
+  if (read == "submitted") "siteConfirms" else if (read == "challenge") "siteChallenges" else "siteStaysSilent"
+
+pure def lawAFailedOrSilentClickIsUncertain(invalid: bool): bool =
+  outcomeEvent(submitOutcome(false, false, false, invalid)) == "siteStaysSilent"
+
 pure def canSiteConfirms(w: Opening): bool = w.stage == Submitting
 
 pure def siteConfirms(w: Opening): Opening = { ...w, stage: Submitted, claimed: false, sent: w.sent + 1 }
 
-pure def canEmployerConfirms(w: Opening): bool = w.stage == Submitted or w.stage == ByOwner
+pure def canEmployerConfirms(w: Opening): bool = w.stage == Submitted or w.stage == ByOwner or canReportExternal(w)
 
-pure def employerConfirms(w: Opening): Opening = { ...w, stage: Confirmed }
+pure def employerConfirms(w: Opening): Opening =
+  { ...w, stage: Confirmed, claimed: false, sent: if (isOnRecord(w.stage)) w.sent else w.sent + 1 }
 
 pure def sometimesSubmittedByAnAgent(w: Opening): bool = w.stage == Submitted and w.clicks > 0
 
@@ -419,9 +597,9 @@ pure def sometimesEmployerConfirmed(w: Opening): bool = w.stage == Confirmed
 
 ### A site's human check goes to the owner and the click does not count for the day
 
-Three emailed codes from one site within a day send every later form on that site to the owner. Only
-the owner moves an opening held for the owner, except one held only for want of a form that never met a
-human check: it goes back to the queue, its answers to be judged again, when the employer's own form is
+Three emailed codes from one site within the owner's day send every later form on that site to the owner. Only
+the owner, or the other side's word that the owner sent it, moves an opening held for the owner, except
+one held only for want of a form that never met a human check: it goes back to the queue, its answers to be judged again, when the employer's own form is
 found.
 
 ```quint
@@ -430,12 +608,12 @@ pure def siteNeedsOwner(codesToday: int): bool = codesToday >= 3
 pure def canSiteChallenges(w: Opening): bool = w.stage == Submitting
 
 pure def siteChallenges(w: Opening): Opening =
-  { ...w, stage: ForOwner, claimed: false, humanCheck: true, formless: false,
-    countedToday: if (w.countedToday > 0) w.countedToday - 1 else 0 }
+  { ...w, stage: ForOwner, claimed: false, humanCheck: true, formless: false, clickedToday: false,
+    countedToday: if (w.clickedToday and w.countedToday > 0) w.countedToday - 1 else w.countedToday }
 
 pure def stepForOwnerIsMovedOnlyByTheOwner(before: Opening, via: str, after: Opening): bool =
   before.stage == ForOwner implies
-    (after.stage == ForOwner or via == "finishByHand" or via == "reportExternal"
+    (after.stage == ForOwner or via == "finishByHand" or via == "reportExternal" or via == "employerConfirms"
      or (via == "findEmployerForm" and before.formless and not(before.humanCheck)
          and after.stage == Queued and not(after.backed)))
 
@@ -444,9 +622,14 @@ pure def canFinishByHand(w: Opening): bool = w.stage == ForOwner
 pure def finishByHand(w: Opening): Opening = { ...w, stage: ByOwner, sent: w.sent + 1 }
 
 pure def sometimesFinishedByHandAfterAHumanCheck(w: Opening): bool = w.stage == ByOwner and w.humanCheck
+
+pure val eval_witness_sometimesFinishedByHandAfterAHumanCheck =
+  (("discover", false, false, true, false), "turnLiveOn", "importHistory", "claim", "clickSubmit", "siteChallenges", "finishByHand")
 ```
 
 ### A run that stops gives its opening back unless the click was under way, and the owner settles an uncertain click
+
+A click the owner says did not go out is taken off today's count only when it was made today.
 
 ```quint
 pure def canSiteStaysSilent(w: Opening): bool = w.stage == Submitting
@@ -465,11 +648,22 @@ pure def ownerSaysItWentThrough(w: Opening): Opening = { ...w, stage: Submitted,
 pure def canOwnerSaysItDidNot(w: Opening): bool = w.stage == Uncertain
 
 pure def ownerSaysItDidNot(w: Opening): Opening =
-  { ...w, stage: Queued, countedToday: if (w.countedToday > 0) w.countedToday - 1 else 0 }
+  { ...w, stage: Queued, clickedToday: false,
+    countedToday: if (w.clickedToday and w.countedToday > 0) w.countedToday - 1 else w.countedToday }
 
 pure def sometimesUncertain(w: Opening): bool = w.stage == Uncertain
 
 pure def sometimesQueuedAgainAfterAClick(w: Opening): bool = w.stage == Queued and w.clicks > 0
+
+pure val eval_witness_sometimesQueuedAgainAfterAClick =
+  (("discover", false, false, true, false), "turnLiveOn", "importHistory", "claim", "clickSubmit", "siteStaysSilent", "ownerSaysItDidNot")
+```
+
+### A send given back never lowers another day's count
+
+```quint
+pure def stepARefundIsOnlyForTodaysClick(before: Opening, via: str, after: Opening): bool =
+  (after.countedToday < before.countedToday and via != "newDay") implies before.clickedToday
 ```
 
 ### Each application shows the furthest it reached, and an attempt never reads as sent
@@ -492,8 +686,8 @@ pure def sometimesAttemptedAndNotSent(w: Opening): bool = reachOf(w) == Attempte
 
 ### The exported tracker lists every opening and imports back as exactly the applications on record
 
-A row of the export shows the employer, role, link, source, stage, reach, when and by whom it was sent and
-the other side's word. Read back as history, a row counts as an earlier application only when its reach
+A row of the export shows the employer, role, link, source, stage, reach, when and by whom it was sent,
+the other side's word and the site's confirmation. Read back as history, a row counts as an earlier application only when its reach
 says it went out; a file without a reach column is all earlier applications.
 
 ```quint
@@ -511,9 +705,12 @@ pure def lawATrackerRowImportsExactlyWhenOnRecord(w: Opening): bool =
 ### An answer fills a field only from an exact match that its tier agrees on
 
 Answers are scoped to one opening, one employer, one search profile, one resume family, one region or
-everything, most specific first. Within the most specific tier that has one, every applicable answer must
-agree. An exact match scores 10000 basis points and a pattern 9000; a fuzzy match below that is only a
-suggestion. Anything else is asked of the owner once.
+everything, most specific first. The search profile is the one the opening was queued for; its resume
+family and region come from that profile's entry in the owner's records, the region otherwise being where
+the owner lives, and the resume sent is the family's. The owner's setup answers are the everything tier.
+Within the most specific tier that has one, every applicable answer must agree. An exact match scores
+10000 basis points and a pattern 9000; a fuzzy match below that is only a suggestion. Anything else is
+asked of the owner once.
 
 ```quint
 pure def answerAction(found: bool, tierAgrees: bool, matchBps: int): str =
@@ -529,7 +726,13 @@ pure def lawDisagreementIsAsked(matchBps: int): bool = answerAction(true, false,
 
 A question about work authorization, sponsorship, citizenship, age, relocation, pay, agreements or other
 eligibility facts is answered only when its wording is recognized; "Will you NOT require sponsorship?"
-inverts the owner's answer.
+inverts the owner's answer. Work authorization, sponsorship and citizenship are facts about one country
+each: a question is answered only from the owner's answer for the one chosen country it names,
+nationalities included, or, when it names none, for the one country the owner chose to work in. It is
+asked otherwise, and whenever it could name a place the owner gave no answer for or speaks of another,
+dual or additional country or citizenship: "Do you have dual citizenship?" and "Are you a citizen of a
+country other than the United States?" are asked (see the setup rule on the country an eligibility
+answer is about).
 
 ```quint
 pure def wordedAnswer(recognized: bool, negated: bool, answer: bool): str =
@@ -542,15 +745,18 @@ pure def lawUnrecognizedWordingIsAsked(negated: bool, answer: bool): bool =
 ### A consent box is ticked only when the form needs it, and marketing is always No
 
 A box that certifies the application is true, acknowledges a notice or agrees to the terms a form needs
-is ticked from the owner's standing answer. Optional texts follow the owner's answer. Marketing email and
-account creation are never ticked.
+is ticked only from the owner's standing yes; without it the box waits for the owner and the form is not
+sent. Optional texts follow the owner's answer. Marketing email and account creation are never ticked.
 
 ```quint
-pure def consentTicked(required: bool, marketing: bool, accountCreation: bool, ownerYes: bool): bool =
-  not(marketing) and not(accountCreation) and (required or ownerYes)
+pure def consentTicked(required: bool, marketing: bool, accountCreation: bool, standing: bool, ownerYes: bool): bool =
+  not(marketing) and not(accountCreation) and (if (required) standing else ownerYes)
 
-pure def lawMarketingIsNeverTicked(required: bool, accountCreation: bool, ownerYes: bool): bool =
-  not(consentTicked(required, true, accountCreation, ownerYes))
+pure def lawMarketingIsNeverTicked(required: bool, accountCreation: bool, standing: bool, ownerYes: bool): bool =
+  not(consentTicked(required, true, accountCreation, standing, ownerYes))
+
+pure def lawARequiredBoxWaitsForTheStandingYes(marketing: bool, accountCreation: bool, ownerYes: bool): bool =
+  not(consentTicked(true, marketing, accountCreation, false, ownerYes))
 ```
 
 ### An option is chosen only by a clear match
@@ -564,9 +770,11 @@ pure def lawACloseSecondIsAsked(bestBps: int, secondBps: int): bool =
 
 ### Pay is quoted from the posted range by the owner's strategy and never below the floor
 
-A prior quote to the same employer wins. Otherwise the posted range gives its lowest figure by default,
-its middle or its top as the owner chose, raised to the confirmed floor. A posted maximum below the floor
-skips the opening, and without a range or a floor the pay is asked.
+A prior quote to the same employer wins: one the owner recorded, or one an application carried that the
+agent sent. Otherwise the posting's own range, kept when it was queued, gives its lowest figure by
+default, its middle or its top as the owner chose, raised to the confirmed floor. A posted maximum below
+the floor skips the opening. Without a range a question naming no unit is quoted in the unit of the one
+floor the owner set, and without a range or a floor the pay is asked.
 
 ```quint
 pure def postedPay(strategy: str, low: int, high: int): int =
@@ -584,6 +792,20 @@ pure def lawNeverBelowTheFloor(strategy: str, low: int, high: int, floor: int): 
 
 pure def lawAPriorQuoteWins(strategy: str, low: int, high: int, floor: int, prior: int): bool =
   prior > 0 implies payQuote(strategy, low, high, floor, prior) == prior
+```
+
+### An employer the owner never applies to, or a posting that pays below the floor, is turned away
+
+An employer on the owner's list of companies never to apply to, or a posting whose posted maximum is below
+the owner's floor with no prior quote to that employer, is not queued.
+
+```quint
+pure def turnedAway(avoided: bool, high: int, floor: int): bool = avoided or paySkips(high, floor)
+
+pure def lawAnAvoidedEmployerIsTurnedAway(high: int, floor: int): bool = turnedAway(true, high, floor)
+
+pure def lawAPostingBelowTheFloorIsTurnedAway(high: int, floor: int): bool =
+  paySkips(high, floor) implies turnedAway(false, high, floor)
 ```
 
 ### A legal agreement is accepted only in the version shown, and what was sent keeps its identity
@@ -616,18 +838,49 @@ pure def lawARehearsalNeverSends(live: bool): bool = not(realSiteClickAllowed(tr
 
 ### A reply in the inbox moves only the application it names
 
-Mail from an application system or about an application is a confirmation, a rejection, an interview or
-an assessment. It matches one application when it scores at least 3: the employer named (3), the role
-named (2), the address applied with (1), an application sent or uncertain (1).
+Mail counts only when it comes from an application system or its subject speaks of an application, an
+interview, a role, a position or an opportunity; then it is a confirmation, a rejection, an interview or
+an assessment. Its score for an application: the employer named in whole words (3), the role named (2),
+the address applied with (1), an application sent or uncertain (1). It matches one sent or uncertain
+when it scores at least 3, and any other only when both its employer and its role are named. Mail that
+names the employer of any application matches only an application of an employer it names, and of
+those the one with the highest score.
+
+Every reply from the other side shows the application went out, so an opening not yet on record goes on
+record and is never applied to again: a rejection only puts it on record, any other reply confirms it.
+An opening that cannot move, such as an uncertain click the owner settles, keeps the reply as its
+outcome. The owner telling of a reply does exactly what the same reply by mail does.
 
 ```quint
+pure def mailCounts(fromApplicationSystem: bool, subjectAboutAnApplication: bool): bool =
+  fromApplicationSystem or subjectAboutAnApplication
+
 pure def mailScore(employer: bool, role: bool, address: bool, sentOrUncertain: bool): int =
   (if (employer) 3 else 0) + (if (role) 2 else 0) + (if (address) 1 else 0) + (if (sentOrUncertain) 1 else 0)
 
 pure def mailMatches(employer: bool, role: bool, address: bool, sentOrUncertain: bool): bool =
-  mailScore(employer, role, address, sentOrUncertain) >= 3
+  mailScore(employer, role, address, sentOrUncertain) >= (if (sentOrUncertain) 3 else 5)
 
 pure def lawARoleAloneNeverMatches(address: bool): bool = not(mailMatches(false, true, false, false))
+
+pure def lawAnOpeningNotSentNeedsItsEmployerAndRole(employer: bool, role: bool, address: bool): bool =
+  mailMatches(employer, role, address, false) implies (employer and role)
+
+pure def mailMatchesAmong(employer: bool, role: bool, address: bool, sentOrUncertain: bool, someEmployerNamed: bool): bool =
+  mailMatches(employer, role, address, sentOrUncertain) and (employer or not(someEmployerNamed))
+
+pure def lawMailNamingAnEmployerNeverMatchesAnother(role: bool, address: bool, sentOrUncertain: bool): bool =
+  not(mailMatchesAmong(false, role, address, sentOrUncertain, true))
+
+pure def replyAction(w: Opening, rejection: bool): str =
+  if (not(rejection) and canEmployerConfirms(w)) "employerConfirms"
+  else if (canReportExternal(w)) "reportExternal"
+  else "keep"
+
+pure def lawEveryReplyPutsAnOpeningOnRecord(w: Opening, rejection: bool): bool =
+  canReportExternal(w) implies replyAction(w, rejection) != "keep"
+
+pure def lawARejectionNeverConfirms(w: Opening): bool = replyAction(w, true) != "employerConfirms"
 ```
 
 ## Story: Run on the owner's schedule

@@ -30,8 +30,14 @@ module impl {
   import { currentBrief } from "./revisions.vibe";
   import { schedule } from "./schedule.vibe";
   import { checkSpend, reserved } from "./spending.vibe";
-  import { openingStore } from "./opening-store.vibe";
-  import { setupNeeds } from "./setup.vibe";
+  import { gigWaitsOnOwner, setupShown } from "../gen/engine.ts";
+  import { acquisitionAttention } from "./brand-acquisition.vibe";
+  import { ownerStep } from "./dashboard-work.vibe";
+  import type { OwnerStep } from "./dashboard.vibe";
+  import { revenue } from "./gig-money.vibe";
+  import { gigStore } from "./gig-store.vibe";
+  import { machineState, openingStore } from "./opening-store.vibe";
+  import { setupCommandWith } from "./setup.vibe";
   import { outreachTemplate } from "./strategy.vibe";
   import { targetStep } from "./targets.vibe";
   import { requireList } from "./unsubscribe.vibe";
@@ -51,9 +57,9 @@ module impl {
   const citation = S.decodeUnknownOption(S.fromJsonString(S.Struct({ taskId: id, revision: id })));
   export type Group = typeof group.Type;
   type Account = ReturnType<Tables["accounts"]["get"]>;
-  type Command = "apply" | "setup" | "status" | "schedule" | "contacts" | "opportunities" | "plan" | "credits" | "mail-review" | "agent-usage" | "ad-results" | "paid-close" | "field-proof" | "distribution" | "experiment";
+  type Command = "apply" | "setup" | "gigs" | "acquisition" | "status" | "schedule" | "contacts" | "opportunities" | "plan" | "credits" | "mail-review" | "agent-usage" | "ad-results" | "paid-close" | "field-proof" | "distribution" | "experiment";
   type Detail = { command: "action" | "history" | "performance-history" | "opportunity-history" | "roster" | "contact-review" | "claim" |
-    "job-watch" | "research" | "investor-map" | "company-scout" | "market-map" | "opportunity" | "campaign-preview"; fields: string[] };
+    "job-watch" | "research" | "investor-map" | "company-scout" | "market-map" | "opportunity" | "campaign-preview" | "apply" | "gigs"; fields: string[] };
   const locate = (command: Command, pointer: string, detail?: Detail, input: Record<string, string> = {}) =>
     ({ command, input, pointer, ...(detail ? { detail } : {}) });
   const action = (index: number) => locate("status", "/actions/" + index, { command: "action", fields: ["id"] });
@@ -114,16 +120,58 @@ module impl {
     return { tasks, revisions, counts: Object.fromEntries(states) };
   }
 
+  const ownerFields: Record<OwnerStep, string[]> = {
+    answer: ["op","id"], requeue: ["op","id"], finishByHand: ["op","id"], ownerSaysItWentThrough: ["op","id","went"],
+  };
+
   // spec/engine/applications.md, "Story: Prepare an application"
+  // spec/engine/applications.md, "Story: Never apply twice"
   // spec/engine/setup.md, "Story: Answer each setup question once"
-  function openings(w: Workspace, productId: string, add: Add) {
-    const waiting = openingStore(w.store, productId).rows.list()
-      .filter(row => ["ForOwner", "NeedsAnswers", "Uncertain"].includes(row.state.stage));
-    for (const row of waiting) add("opening-" + row.state.stage, row.id, locate("apply", "/waiting", undefined, { op: "status" }));
-    const setup = setupNeeds(w, productId);
-    if (waiting.some(row => row.state.stage === "NeedsAnswers") && setup.open) {
-      add("setup-open", "setup", locate("setup", "/questions", undefined, { op: "questions" }), { gaps: setup.open });
+  // spec/engine/gigs.md, "Story: Propose for a gig"
+  // spec/engine/gigs.md, "Story: Count money received"
+  // spec/engine/acquisition.md, "Story: Plan content for a brand"
+  // spec/engine/index.md, "The queue shows every application, gig and brand item waiting on the owner"
+  function ownerWork(w: Workspace, productId: string, add: Add) {
+    const store = openingStore(w.store, productId);
+    const rows = store.rows.list();
+    const switches = store.switches();
+    let waiting = 0;
+    for (const row of rows) {
+      const step = ownerStep(machineState(row, switches));
+      if (step) add("opening-" + row.state.stage, row.id,
+        locate("apply", "/waiting/" + waiting++, { command: "apply", fields: ownerFields[step] }, { op: "status" }));
     }
+    const queued = rows.filter(row => row.state.stage === "Queued" || row.state.stage === "Ready").length;
+    if (queued) add("openings-queued", "openings", locate("apply", "/openings", undefined, { op: "status" }), { gaps: queued });
+    const gigs = gigStore(w, productId);
+    const found = gigs.gigs.list();
+    for (const [index, gig] of found.entries()) {
+      const reason = gigWaitsOnOwner(gig.stage, gig.status === "skipped", gig.score.flags.some(flag => flag.code !== "low_profit"),
+        gig.score.profit.low, gig.lowProfitAccepted);
+      if (reason !== "none") add(reason, gig.id, locate("gigs", "/gigs/" + index,
+        { command: "gigs", fields: reason === "gig-low-profit" ? ["op","id","lowProfitAccepted"] : ["op","id","status"] }, { op: "status" }));
+    }
+    for (const [index, approval] of gigs.approvals.list().filter(row => row.status === "pending").entries()) {
+      add("gig-approval", approval.id, locate("gigs", "/approvals/" + index, { command: "gigs", fields: ["op","id"] }, { op: "status" }));
+    }
+    for (const [index, proposal] of gigs.proposals.list().entries()) {
+      if (proposal.status === "draft") add("proposal-draft", proposal.id, locate("gigs", "/proposals/" + index,
+        { command: "gigs", fields: ["op","id","approved","confirmation"] }, { op: "status" }));
+    }
+    const unverified = new Set(found.length ? revenue(gigs).unverified.payments : []);
+    for (const [index, payment] of gigs.payments.list().entries()) {
+      if (unverified.has(payment.id)) add("payment-unverified", payment.id, locate("gigs", "/payments/" + index, undefined, { op: "status" }));
+    }
+    const brand = acquisitionAttention(w, productId);
+    for (const [index, item] of brand.attention.entries()) {
+      add("brand-" + item.kind, "id" in item ? item.id : item.kind, locate("acquisition", "/attention/" + index, undefined, { op: "overview" }));
+    }
+    const setup = setupCommandWith(w, productId, { op: "questions" });
+    if ("groups" in setup && setupShown(setup.open,
+      rows.some(row => row.state.stage === "NeedsAnswers") || found.length > 0 || brand.inUse || setup.answered > 0)) {
+      add("setup-open", "setup", locate("setup", "/groups", undefined, { op: "questions" }), { gaps: setup.open });
+    }
+    return rows.length;
   }
 
   // spec/engine/index.md, "Story: Advance an opportunity"
@@ -439,15 +487,15 @@ module impl {
     const jobs = new Map(posts.map((row,index) => [row.id, { index, status: row.status }]));
     const work = paused ? undefined : assignment(tables, productId, at, accounts, add);
     const pipeline = new Map<string, string>();
+    const openings = ownerWork(w, productId, add);
     if (!paused) {
       const directPlan = brief.audiences?.some(audience => audience.channels.some(outreachTemplate)) ?? brief.channels.some(outreachTemplate);
       if (!contacts.length && directPlan) {
         add("roster-empty", "contacts", locate("contacts", "", { command: "roster", fields: ["contacts"] }));
       }
       const opportunities = listOpportunities(tables, productId, at);
-      openings(w, productId, add);
       if (work) guide(w, tables, productId, at, add, work.tasks, accounts, candidates, opportunities,
-        !contacts.length && !actions.length && !opportunities.length);
+        !contacts.length && !actions.length && !opportunities.length && !openings);
       for (const [index, row] of opportunities.entries()) {
         const open = brief.target ? targetStep(brief.target, row.stage, "lost", false) : motionStage(motion, row.stage, "lost", false, 0);
         if (!open || (row.contactId && restricted.has(row.contactId))) continue;

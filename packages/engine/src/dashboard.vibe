@@ -16,11 +16,18 @@ const reaches = Object.keys(reachNames).filter((key): key is Reach => Object.has
 // spec/engine/applications.md, "Story: Never apply twice"
 // spec/engine/applications.md, "Story: Submit only when everything allows it"
 export const ownerSteps = {
-  answer: ["Answer the open question", "Prepare an application"],
-  requeue: ["Clear or keep the hold", "Never apply twice"],
-  finishByHand: ["Finish by hand", "Submit only when everything allows it"],
-  ownerSaysItWentThrough: ["Settle the click", "Submit only when everything allows it"],
+  answer: ["Answer the open question", "Prepare an application", "answered"],
+  requeue: ["Clear or keep the hold", "Never apply twice", "requeue"],
+  finishByHand: ["Finish by hand", "Submit only when everything allows it", "finish"],
+  ownerSaysItWentThrough: ["Settle the click", "Submit only when everything allows it", "settle"],
 } as const;
+
+// spec/engine/index.md, "The queue shows every application, gig and brand item waiting on the owner"
+export function ownerCommand(step: OwnerStep, id: string, productId: string) {
+  const op = ownerSteps[step][2];
+  const input = `{"op":"${op}","id":"${id.replace(/[\\"]/gu, "\\$&")}"${op === "settle" ? ',"went":<true or false>' : ""}}`;
+  return `pnpm -s gtm apply ${productId} '${input.replaceAll("'", "'\\''")}'`;
+}
 export type OwnerStep = keyof typeof ownerSteps;
 
 type Measures = {
@@ -84,7 +91,7 @@ export type Dashboard = {
   };
   accounts: { id: string; channel: string; status: string }[];
   applications?: {
-    live: boolean; realSites: boolean; paused: boolean; sentToday: number; dailyLimit: number; reach: Record<Reach, number>;
+    productId: string; live: boolean; realSites: boolean; paused: boolean; sentToday: number; dailyLimit: number; reach: Record<Reach, number>;
     waiting: { id: string; employer: string; role: string; stage: string; step: OwnerStep; reason: string | null }[];
   };
   gigs?: { stages: { stage: string; count: number }[]; revenueCents: number; verifiedCents: number; unverifiedCents: number; unverified: number; pendingCents: number };
@@ -318,11 +325,13 @@ function applications(data: Dashboard["applications"]): string {
       bar(data.sentToday, data.dailyLimit, data.sentToday >= data.dailyLimit ? "warn" : "")}<b>${count(data.sentToday)}/${count(data.dailyLimit)}</b></span>`}</span>`;
   const rows = data.waiting.map(row => {
     const [step, story] = ownerSteps[row.step];
+    const settle = row.step === "ownerSaysItWentThrough" ? ' title="Put true if the application went out and false if it did not"' : "";
     return [`<b>${escape(row.employer)}</b><span class="quiet">${escape(row.role)}</span>`, pill(row.stage.replace(/(?<=[a-z])(?=[A-Z])/gu, " ").toLowerCase().replace(/^./u, c => c.toUpperCase()), "warn"),
-      `<span class="pill" ${bind(story, row.step, applicationsFile)}>${step}</span>`, row.reason ? escape(row.reason) : missing("No reason recorded")];
+      `<span class="pill" ${bind(story, row.step, applicationsFile)}>${step}</span>`, `<code${settle}>${escape(ownerCommand(row.step, row.id, data.productId))}</code>`,
+      row.reason ? escape(row.reason) : missing("No reason recorded")];
   });
   return table("applications", "roles", bind("Submit only when everything allows it", "reachOf", applicationsFile), "Applications",
-    ["Waiting on the owner", "Stage", "Owner's step", "Reason"], rows, { empty: "Nothing waits on the owner.", head: switches, lead: reach });
+    ["Waiting on the owner", "Stage", "Owner's step", "Command", "Reason"], rows, { empty: "Nothing waits on the owner.", head: switches, lead: reach });
 }
 
 // spec/engine/gigs.md, "Story: Count money received"

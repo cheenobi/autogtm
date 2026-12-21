@@ -42,8 +42,10 @@ module impl {
   export function recordExpense(st: GigStore, input: ExpenseInput) {
     if (input.project) st.projects.get(input.project);
     const limited = acquisitionKinds.includes(input.kind);
-    const fits = !limited || spendCheck(st, input.platform, input.amountCents);
-    requireThat(fits || input.afterTheFact, "This spend is over the limit the owner set; record it only if it already happened elsewhere");
+    const spend = limited ? spendCheck(st, input.platform, input.amountCents) : { fits: true, why: "" };
+    const fits = spend.fits;
+    requireThat(fits || input.afterTheFact,
+      "This spend is over the limit the owner set (" + spend.why + "); record it only if it already happened elsewhere");
     return addExpense(st, {
       kind: input.kind, ...(input.platform ? { platform: input.platform } : {}), ...(input.project ? { project: input.project } : {}),
       amountCents: input.amountCents, overLimit: !fits, afterTheFact: !!input.afterTheFact, ...(input.note ? { note: input.note } : {}),

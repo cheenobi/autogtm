@@ -5,32 +5,20 @@ module impl {
   import { join } from "node:path";
   import { Schema as S } from "effect";
   import {
-    agreementTickable, answerAction, consentTicked, optionChosen, payQuote, paySkips, wordedAnswer,
+    agreementTickable, answerAction, consentTicked, optionChosen, payQuote, paySkips, turnedAway, wordedAnswer,
   } from "../gen/engine__applications.ts";
   import type { Workspace } from "./engine.vibe";
   import type { Filled, FilledValue, FormField, FormPage, Plan, Planner } from "./form-site.vibe";
-  import { fingerprint, parse, requireThat } from "./ledger.vibe";
+  import { fingerprint, requireThat } from "./ledger.vibe";
   import { canonicalUrl, employerKey, openingStore } from "./opening-store.vibe";
   import { looksPrivate } from "./privacy.vibe";
   import { amount, id, label, text } from "./records.vibe";
+  import { chosenCountries, eligibilityMatch, ownerFacts, ownerProfile, recordFacts, setupAnswer, type OwnerProfile } from "./setup.vibe";
 
   const opt = S.optionalKey;
   const flag = S.Boolean;
   const scopeType = S.Literals(["job", "employer", "profile", "family", "region", "global"]);
-  const strategy = S.Literals(["lowest", "middle", "highest"]);
   const unit = S.Literals(["hour", "year"]);
-
-  export const ownerProfile = S.Struct({
-    firstName: opt(label), lastName: opt(label), legalName: opt(label), preferredName: opt(label),
-    email: opt(label), phone: opt(label), city: opt(label), state: opt(label), country: opt(label),
-    linkedin: opt(label), portfolio: opt(label), currentCompany: opt(label),
-    workAuthorized: opt(flag), needsSponsorship: opt(flag), usCitizen: opt(flag), over18: opt(flag),
-    willingToRelocate: opt(flag), smsConsent: opt(flag), pastEmployers: opt(S.Array(label)),
-    resume: opt(label), resumes: opt(S.Record(label, label)), coverLetter: opt(text),
-    payFloors: opt(S.Struct({ hour: opt(amount), year: opt(amount) })), payStrategy: opt(strategy),
-    agreements: opt(S.Record(label, amount)),
-  });
-  export type OwnerProfile = typeof ownerProfile.Type;
 
   export const answerRecord = S.Struct({
     id, key: opt(label), question: text, patterns: S.Array(S.String), answer: text, scope: scopeType,
@@ -46,10 +34,11 @@ module impl {
   export type OpenQuestion = typeof openQuestion.Type;
 
   const quote = S.Struct({ employer: label, amount, unit, at: amount });
+  const offer = S.Struct({ url: label, employer: label, amount, unit, at: amount });
   const letter = S.Struct({ url: label, versions: S.Array(S.Struct({ version: amount, digest: label, text, at: amount })) });
 
   export type AnswerScope = typeof scopeType.Type;
-  export type AnswerContext = { url?: string; employer?: string; profile?: string; family?: string; region?: string };
+  export type AnswerContext = { url?: string; employer?: string; profile?: string; family?: string; region?: string; countries?: readonly string[] };
   export type Resolution = {
     action: "fill" | "suggest" | "ask"; value?: string; answerId?: string; matchBps: number; reason: string;
   };
@@ -66,7 +55,7 @@ module impl {
     ["sponsorship", "Will you now or in the future require visa sponsorship?", [
       "sponsor", "(require|need) .{0,80}(visa|immigration|petition)", "\\bh ?1 ?b\\b",
     ], "@needsSponsorship", "confirmed"],
-    ["us_citizen", "Are you a US citizen?", ["\\b(us|u s|united states) citizen"], "@usCitizen", "confirmed"],
+    ["citizen", "Are you a citizen of the country you would work in?", ["\\bcitizen"], "@citizen", "confirmed"],
     ["age_18", "Are you at least 18 years of age?", [
       "\\b(at least|over|older than) (18|eighteen)\\b", "\\b(18|eighteen) (years|yrs)( of age| old| or older)", "legal (working )?age",
     ], "@over18", "confirmed"],
@@ -84,31 +73,53 @@ module impl {
   const tierRank: Record<AnswerScope, number> = { job: 6, employer: 5, profile: 4, family: 3, region: 2, global: 1 };
   const YES = new Set(["yes", "y", "true", "i agree", "i consent", "i acknowledge", "i accept", "i confirm", "i do", "i am", "i will", "i have", "agree", "accept", "correct"]);
   const NO = new Set(["no", "n", "false", "i do not agree", "i disagree", "i do not consent", "i do not", "i don t", "i am not", "i will not", "i have not", "disagree", "no thanks"]);
-  const DECLINES = /\b(declin\w*|prefer not|rather not|choose not|wish not|not (wish|want) to)\b/u;
+  const DECLINES = /\b(declin\w*|prefer not|rather not|choose not|wish not|not (wish|want) to|don t (wish|want) to)\b/u;
 
   const standing: AnswerRecord[] = seeds.map(([key, question, patterns, answer, status]) => ({
     id: "seed-" + key.replaceAll("_", "-"), key, question, patterns: [...patterns], answer, scope: "global", status,
     source: "standing rule", created: 0, updated: 0,
   }));
 
+  const fromSetup: readonly [string, string, readonly string[], AnswerRecord["status"]][] = [
+    ["start", "When can you start?", ["\\bwhen (can|could) you start\\b", "\\b(earliest |available |desired )?start date\\b", "\\bavailab\\w* to start\\b"], "confirmed"],
+    ["background_check", "Are you willing to undergo a background check?", ["\\bbackground (check|screen\\w*)"], "confirmed"],
+    ["non_compete", "Are you bound by a non-compete agreement?", ["\\bnon ?compete\\b"], "confirmed"],
+    ["contract_ok", "Are you open to contract or freelance roles?", ["\\b(contract|freelance) (roles?|positions?|work|basis)\\b"], "confirmed"],
+    ["education", "What is the highest level of education you have completed?", ["\\bhighest (level of )?(education|degree)\\b", "\\beducation level\\b"], "confirmed"],
+    ["years_experience", "How many years of professional experience do you have?",
+      ["^(how many |total )?years of (professional |relevant |related |work )?experience( do you have)?$"], "confirmed"],
+    ["current_title", "What is your current job title?", ["\\b(current|most recent) (job )?title\\b"], "confirmed"],
+    ["travel", "How much are you willing to travel?", ["\\bhow much travel\\b", "\\btravel (requirement|percentage)\\b"], "confirmed"],
+    ["why_interested", "Why are you interested in this kind of work?", ["\\bwhy (are you|do you want|are you interested)\\b"], "needs_confirmation"],
+    ["strength", "What is your greatest strength?", ["\\bgreatest strength\\b"], "needs_confirmation"],
+  ];
+
   const atomically = <T,>(w: Workspace, run: () => T): T => w.store.db.isTransaction ? run() : w.store.transaction(run);
+
+  // spec/engine/applications.md, "An answer fills a field only from an exact match that its tier agrees on"
+  function setupTier(w: Workspace, productId: string): AnswerRecord[] {
+    return fromSetup.flatMap(([key, question, patterns, status]) => {
+      const value = setupAnswer(w, productId, key);
+      const answer = typeof value === "boolean" ? (value ? "Yes" : "No") : typeof value === "string" ? value : undefined;
+      return answer === undefined ? [] : [{
+        id: "setup-" + key.replaceAll("_", "-"), key, question, patterns: [...patterns], answer, scope: "global" as const, status,
+        source: "setup", created: 0, updated: 0,
+      }];
+    });
+  }
 
   export function answerBook(w: Workspace, productId: string) {
     const answers = w.store.collection(productId, "answer", answerRecord);
     const questions = w.store.collection(productId, "answer-question", openQuestion);
-    const profiles = w.store.collection(productId, "answer-profile", ownerProfile);
     const quotes = w.store.collection(productId, "pay-quote", quote);
+    const offers = w.store.collection(productId, "pay-offer", offer);
     const letters = w.store.collection(productId, "cover-letter", letter);
     const all = (): AnswerRecord[] => {
       const stored = answers.list();
       const own = new Set(stored.map(row => row.id));
-      return [...standing.filter(row => !own.has(row.id)), ...stored];
+      return [...standing.filter(row => !own.has(row.id)), ...setupTier(w, productId), ...stored];
     };
-    return {
-      answers, questions, quotes, letters, all,
-      profile: (): OwnerProfile => profiles.find("profile") ?? {},
-      setProfile: (value: OwnerProfile) => profiles.put("profile", value, w.now(), "owner profile updated"),
-    };
+    return { answers, questions, quotes, offers, letters, all, profile: (): OwnerProfile => ownerFacts(w, productId) };
   }
   type Book = ReturnType<typeof answerBook>;
 
@@ -167,7 +178,15 @@ module impl {
   const yesNo = (value: string) => YES.has(norm(value)) ? true : NO.has(norm(value)) ? false : undefined;
   const said = (value: boolean | undefined) => value === undefined ? undefined : value ? "Yes" : "No";
 
-  function fact(name: string, profile: OwnerProfile, ctx: AnswerContext): string | undefined {
+  const eligibilityOf: Readonly<Record<string, "workAuthorized" | "needsSponsorship" | "citizen">> = {
+    workAuthorized: "workAuthorized", needsSponsorship: "needsSponsorship", citizen: "citizen",
+  };
+  const countryTopics = new Set(["work_auth", "sponsorship", "citizen"]);
+
+  // spec/engine/setup.md, "An eligibility answer fills only a question about the country it was given for"
+  function fact(name: string, profile: OwnerProfile, ctx: AnswerContext, country: string): string | undefined {
+    const field = eligibilityOf[name];
+    if (field) return country ? said(profile.eligibility?.[country]?.[field]) : undefined;
     if (name === "workedHere") {
       if (!profile.pastEmployers || !ctx.employer) return undefined;
       const here = employerKey(ctx.employer);
@@ -177,20 +196,19 @@ module impl {
     return typeof value === "boolean" ? said(value) : typeof value === "string" ? value : undefined;
   }
 
-  const eligibility = new Set(["work_auth", "sponsorship", "us_citizen", "age_18", "relocation", "previously_employed"]);
+  const eligibility = new Set(["work_auth", "sponsorship", "citizen", "age_18", "relocation", "previously_employed",
+    "background_check", "non_compete", "contract_ok"]);
   const NEGATION = /\b(not|unable|cannot|can t|won t|don t|doesn t|isn t|aren t|never|neither|nor|no longer|unwilling|ineligible|unauthori[sz]ed|without)\b/gu;
   const EMPLOYER_SAYS = /\b(we|company|employer|we are|we re) (are )?(not|unable to|cannot|can t|do not|does not|will not|won t|don t) (be able to |currently )?(offer|provide|sponsor|support)\w*[^.?]*/gu;
-  const FOREIGN = /\b(canada|canadian|uk|united kingdom|britain|england|germany|france|india|australia|mexico|ireland|netherlands|spain|brazil|singapore|japan|eu|european union|europe|philippines|poland|israel)\b/u;
   const OPEN_ENDED = /\b(why|explain|describe|elaborate|what type|what kind|specify|tell us)\b|^(which|what|list|how)\b/u;
   const OTHER_PEOPLE = /\b(relatives?|family|friends?|spouse|partner|anyone|someone|related to|household)\b/u;
 
   // spec/engine/applications.md, "Negated or reversed wording is inverted or asked, never answered as written"
   export function wording(topic: string, question: string, employer?: string): { recognized: boolean; negated: boolean } {
-    const plain = norm(question).replace(EMPLOYER_SAYS, " ");
+    const plain = norm(question.normalize("NFKC").split(/[.?!;\n]+/u).map(part => norm(part).replace(EMPLOYER_SAYS, " ")).join(" "));
     const stripped = topic === "sponsorship" ? plain : plain.replace(/\bwithout (\w+ ){0,3}?sponsor\w*/gu, " ");
     const negations = stripped.match(NEGATION)?.length ?? 0;
     let recognized = negations <= 1 && !OPEN_ENDED.test(plain);
-    if (["work_auth", "sponsorship", "us_citizen"].includes(topic) && FOREIGN.test(plain)) recognized = false;
     if (topic === "age_18" && /\b(months?|weeks?|days?|experience)\b/u.test(plain)) recognized = false;
     if (topic === "relocation") {
       const core = plain.replace(/\bif (it is |it s )?(needed|necessary|required|applicable)\b/gu, " ").replace(/\s+/gu, " ").trim();
@@ -216,12 +234,15 @@ module impl {
     if (!n) return { action: "ask", matchBps: 0, reason: "empty question" };
     const found = book.answers.filter(row => applies(row, ctx)).map(row => ({ row, bps: matchBps(n, row) })).filter(c => c.bps > 0);
     const valueOf = (row: AnswerRecord, bps: number): { value?: string; why?: string } => {
-      const raw = row.answer.startsWith("@") && row.key ? fact(row.answer.slice(1), book.profile, ctx) : row.answer;
+      // spec/engine/setup.md, "An eligibility answer fills only a question about the country it was given for"
+      const asked = row.key && countryTopics.has(row.key) ? eligibilityMatch(row.key, question, ctx.countries ?? []) : undefined;
+      if (asked && !asked.country) return { why: "the wording is not a standard one about a single chosen country" };
+      const raw = row.answer.startsWith("@") && row.key ? fact(row.answer.slice(1), book.profile, ctx, asked?.country ?? "") : row.answer;
       if (raw === undefined) return { why: "the owner's records do not hold " + row.answer.slice(1) };
       const topic = topicOf(row);
       const plain = yesNo(raw);
       if (!topic || plain === undefined || (bps === 10000 && !row.key)) return { value: raw };
-      const { recognized, negated } = wording(topic, question, ctx.employer);
+      const { recognized, negated } = wording(topic, asked?.sentence ?? question, ctx.employer);
       const worded = wordedAnswer(recognized, negated, plain);
       return worded === "ask" ? { why: "the wording is not one the records answer" } : { value: worded === "yes" ? "Yes" : "No" };
     };
@@ -250,7 +271,7 @@ module impl {
 
   export function resolve(w: Workspace, productId: string, question: string, ctx: AnswerContext): Resolution {
     const book = answerBook(w, productId);
-    return resolveWith({ answers: book.all(), profile: book.profile() }, question, ctx);
+    return resolveWith({ answers: book.all(), profile: book.profile() }, question, { countries: chosenCountries(w, productId), ...ctx });
   }
 
   const US = new Set(["us", "usa", "u s", "u s a", "united states", "united states of america", "america"]);
@@ -313,15 +334,25 @@ module impl {
 
   export type PayDecision = { action: "quote" | "skip" | "ask"; amount?: number; unit?: "hour" | "year"; basis: string };
 
-  export function quotePay(w: Workspace, productId: string, input: { employer: string; payText?: string; unit?: "hour" | "year" }): PayDecision {
+  function payFacts(w: Workspace, productId: string, input: { employer: string; payText?: string; unit?: "hour" | "year" }) {
     const book = answerBook(w, productId);
     const profile = book.profile();
     const posted = parsePay(input.payText);
-    const priorIn = (u: "hour" | "year") => book.quotes.find(employerKey(input.employer) + "-" + u)?.amount ?? 0;
-    const u = posted?.unit ?? input.unit ?? (priorIn("year") ? "year" : priorIn("hour") ? "hour" : undefined);
+    const employer = employerKey(input.employer);
+    const sent = openingStore(w.store, productId).rows.list().filter(row => row.sentBy === "agent" && row.state.sent > 0).map(row => row.canonical);
+    const priorIn = (u: "hour" | "year") => [
+      ...[book.quotes.find(employer + "-" + u)].flatMap(row => row ? [row] : []),
+      ...book.offers.list().filter(row => row.unit === u && employerKey(row.employer) === employer && sent.includes(row.url)),
+    ].sort((a, b) => b.at - a.at).at(0)?.amount ?? 0;
+    const floors = profile.payFloors ?? {};
+    const single = floors.hour && !floors.year ? "hour" : floors.year && !floors.hour ? "year" : undefined;
+    const u = posted?.unit ?? input.unit ?? (priorIn("year") ? "year" : priorIn("hour") ? "hour" : single);
+    return { profile, posted, u, prior: u ? priorIn(u) : 0, floor: u ? floors[u] ?? 0 : 0 };
+  }
+
+  export function quotePay(w: Workspace, productId: string, input: { employer: string; payText?: string; unit?: "hour" | "year" }): PayDecision {
+    const { profile, posted, u, prior, floor } = payFacts(w, productId, input);
     if (!u) return { action: "ask", basis: "no posted range and no unit to quote in" };
-    const prior = priorIn(u);
-    const floor = profile.payFloors?.[u] ?? 0;
     const way = profile.payStrategy ?? "lowest";
     if (posted) {
       if (prior === 0 && paySkips(posted.high, floor)) return { action: "skip", unit: u, basis: "posted maximum is below the owner's floor" };
@@ -331,6 +362,16 @@ module impl {
     if (prior > 0) return { action: "quote", unit: u, amount: prior, basis: "prior quote to this employer" };
     if (floor > 0) return { action: "quote", unit: u, amount: floor, basis: "the owner's floor" };
     return { action: "ask", unit: u, basis: "no posted range and no floor" };
+  }
+
+  // spec/engine/applications.md, "An employer the owner never applies to, or a posting that pays below the floor, is turned away"
+  export function turnAway(w: Workspace, productId: string, input: { employer: string; payText?: string }): string | undefined {
+    const { profile, posted, u, prior, floor } = payFacts(w, productId, input);
+    const avoided = (profile.avoidEmployers ?? []).some(name => employerKey(name) === employerKey(input.employer));
+    const high = posted && prior === 0 ? posted.high : 0;
+    if (!turnedAway(avoided, high, floor)) return undefined;
+    if (avoided) return "The owner never applies to " + input.employer;
+    return "The posted maximum " + formatPay(high, u ?? "year") + " is below the owner's floor of " + formatPay(floor, u ?? "year");
   }
 
   export function recordQuote(w: Workspace, productId: string, employer: string, value: number, u: "hour" | "year") {
@@ -408,9 +449,10 @@ module impl {
   const SIGNATURE = /\bsignature\b|\bsign here\b|\btype your (full |legal )?name\b|\belectronic(ally)? sign/u;
   const SALARY = /\b(salary|compensation|pay (expectation|requirement|range)s?|desired (pay|rate|salary)|hourly rate|rate expectation|expected (pay|rate|salary))\b/u;
   const PAST_PAY = /\b(current|previous|prior|past|last) (salary|compensation|pay|rate)\b/u;
+  const EEO = /\b(gender|sex|race|racial|ethnicity|ethnic|hispanic|latino|latinx|veteran|disability|disabled|sexual orientation|transgender)\b/u;
   const OTHER_PARTY = /\b(emergency|reference|referr\w*|referee|recruiter|manager|supervisor|spouse|parent|guardian)\b/u;
 
-  type Contact = Exclude<keyof OwnerProfile, "pastEmployers" | "resumes" | "payFloors" | "agreements" | "workAuthorized" | "needsSponsorship" | "usCitizen" | "over18" | "willingToRelocate" | "smsConsent" | "payStrategy" | "coverLetter" | "resume"> | "fullName" | "location";
+  type Contact = Exclude<keyof OwnerProfile, "pastEmployers" | "resumes" | "payFloors" | "agreements" | "workAuthorized" | "needsSponsorship" | "usCitizen" | "over18" | "willingToRelocate" | "smsConsent" | "payStrategy" | "coverLetter" | "resume" | "citizen" | "autoAgree" | "eeoDecline" | "avoidEmployers" | "searchProfiles" | "eligibility" | "workCountries"> | "fullName" | "location";
 
   function contactFact(n: string): Contact | undefined {
     if (OTHER_PARTY.test(n)) return undefined;
@@ -427,6 +469,7 @@ module impl {
     if (/^(location|current location|location city|city)$|\bwhere (do|will) you (intend|plan) to work\b|\bwhere are you (located|based)\b/u.test(n)) return "location";
     if (/^(state|province|state province)$/u.test(n)) return "state";
     if (/^(country|country of residence)$/u.test(n)) return "country";
+    if (/^(zip|zip code|postal code|postcode|zip postal code)$/u.test(n)) return "postalCode";
     return undefined;
   }
 
@@ -442,13 +485,23 @@ module impl {
 
   const agreementVersion = (n: string) => /\b(?:version|v)\s?(\d{1,4})\b/u.exec(n)?.[1];
 
-  export function planner(w: Workspace, productId: string, scope: Pick<AnswerContext, "profile" | "family" | "region"> = {}): Planner {
+  // spec/engine/applications.md, "An answer fills a field only from an exact match that its tier agrees on"
+  function contextOf(w: Workspace, productId: string, profile: OwnerProfile, opening: { employer: string; url: string; profile?: string }): AnswerContext {
+    const search = opening.profile ? profile.searchProfiles?.[opening.profile] : undefined;
+    const region = search?.region ?? profile.state ?? profile.country;
+    return {
+      url: opening.url, employer: opening.employer, countries: chosenCountries(w, productId), ...(opening.profile ? { profile: opening.profile } : {}),
+      ...(search?.family ? { family: search.family } : {}), ...(region ? { region } : {}),
+    };
+  }
+
+  export function planner(w: Workspace, productId: string): Planner {
     return (page: FormPage, opening): Plan => atomically(w, () => {
       if (page.ownerOnly) return { values: {}, missing: [], ownerOnly: page.ownerOnly };
       const book = answerBook(w, productId);
       const profile = book.profile();
       const answers = book.all();
-      const ctx: AnswerContext = { ...scope, url: opening.url, employer: opening.employer };
+      const ctx = contextOf(w, productId, profile, opening);
       const at = w.now();
       const values: Record<string, FilledValue> = {};
       const missing: string[] = [];
@@ -485,7 +538,7 @@ module impl {
         if (field.kind === "file") {
           const role = field.upload ?? (/\bcover\b/u.test(n) ? "cover_letter" : /resume|\bcv\b|curriculum/u.test(n) ? "resume" : "other");
           if (role === "resume") {
-            const path = (scope.family && profile.resumes?.[scope.family]) ?? profile.resume;
+            const path = (ctx.family && profile.resumes?.[ctx.family]) ?? profile.resume;
             if (path) values[field.key] = path;
             else lack(field);
           } else if (role === "cover_letter") {
@@ -511,10 +564,12 @@ module impl {
             continue;
           }
           if (marketing && field.required) ownerOnly ??= "a required marketing consent";
-          const ownerYes = SMS.test(n) ? profile.smsConsent === true :
-            ACKNOWLEDGE.test(n) || marketing ? false : resolveWith({ answers, profile }, field.label, ctx).value === "Yes";
-          const tick = consentTicked(field.required, marketing, false, ownerYes);
+          const sms = SMS.test(n);
+          const acknowledges = !sms && ACKNOWLEDGE.test(n);
+          const said = sms ? profile.smsConsent === true : !acknowledges && !marketing && resolveWith({ answers, profile }, field.label, ctx).value === "Yes";
+          const tick = consentTicked(field.required, marketing, false, acknowledges ? profile.autoAgree === true : said, acknowledges ? false : said);
           values[field.key] = tick;
+          if (!tick && !marketing) lack(field);
           continue;
         }
         if (SMS.test(options) && ["radio", "select", "combobox"].includes(field.kind)) {
@@ -527,15 +582,22 @@ module impl {
         }
         if (SALARY.test(n) && !PAST_PAY.test(n)) {
           const wanted = /\b(hour|hourly)\b/u.test(n) ? "hour" : /\b(annual|year|yearly)\b/u.test(n) ? "year" : undefined;
-          const decided = quotePay(w, productId, { employer: opening.employer, ...(wanted ? { unit: wanted } : {}) });
+          const decided = quotePay(w, productId, { employer: opening.employer, ...(opening.payText ? { payText: opening.payText } : {}),
+            ...(wanted ? { unit: wanted } : {}) });
           const stored = openingStore(w.store, productId).rows.list().find(r => r.canonical === canonicalUrl(opening.url))?.payCents;
           if (decided.action === "quote" && decided.amount && decided.unit) {
             payCents = decided.amount * 100;
+            const url = canonicalUrl(opening.url);
+            book.offers.put(fingerprint(url), { url, employer: opening.employer, amount: decided.amount, unit: decided.unit, at }, at, "pay offered");
             put(field, formatPay(decided.amount, decided.unit));
           } else if (stored) {
             payCents = stored;
             put(field, "$" + (stored / 100).toLocaleString("en-US"));
           } else lack(field, decided.basis);
+          continue;
+        }
+        if (EEO.test(n) && profile.eeoDecline === true) {
+          put(field, "Decline to self-identify");
           continue;
         }
         const contact = contactFact(n);
@@ -580,10 +642,8 @@ module impl {
   function run(w: Workspace, productId: string, input: typeof command.Type) {
     const book = answerBook(w, productId);
     const at = w.now();
-    if (input.op === "profile") {
-      const next = parse(ownerProfile, { ...book.profile(), ...input.facts });
-      return { op: input.op, profile: book.setProfile(next) };
-    }
+    // spec/engine/setup.md, "A setup answer is the one record the agents read"
+    if (input.op === "profile") return { op: input.op, profile: recordFacts(w, productId, input.facts) };
     if (input.op === "answer") {
       requireThat(!looksPrivate(input.answer), "Keep passwords, codes, ID numbers and other private data out of the answer bank");
       requireThat(input.scope === undefined || input.scope === "global" || input.scopeValue, "Name the job, employer, profile, family or region");
@@ -610,7 +670,8 @@ module impl {
     }
     if (input.op === "questions") return { op: input.op, questions: book.questions.list().filter(q => q.closed === undefined) };
     if (input.op === "resolve") {
-      const { question, options, op, ...ctx } = input;
+      const { question, options, op, ...asked } = input;
+      const ctx: AnswerContext = { ...asked, countries: chosenCountries(w, productId) };
       const result = resolveWith({ answers: book.all(), profile: book.profile() }, question, ctx);
       const chosen = options && result.value !== undefined ? chooseOption(result.value, options) : undefined;
       return { op, ...result, ...(chosen ? { option: chosen } : {}) };
@@ -620,8 +681,8 @@ module impl {
 }
 
 export {
-  answerBook, answerRecord, answersCommand, askOnce, chooseOption, coverLetter, formatPay, norm, openQuestion, ownerProfile,
-  parsePay, planner, quotePay, recordQuote, resolve, resolveWith, similarityBps, wording,
-  type AnswerContext, type AnswerRecord, type AnswerScope, type OpenQuestion, type OwnerProfile, type PayDecision, type PostedPay,
+  answerBook, answerRecord, answersCommand, askOnce, chooseOption, coverLetter, formatPay, norm, openQuestion,
+  parsePay, planner, quotePay, recordQuote, resolve, resolveWith, similarityBps, turnAway, wording,
+  type AnswerContext, type AnswerRecord, type AnswerScope, type OpenQuestion, type PayDecision, type PostedPay,
   type Resolution,
 } from impl;

@@ -9,7 +9,7 @@ module t {
   import { acquisitionCommand } from "../src/brand-acquisition.vibe";
   import { block, day } from "../src/contacts.vibe";
   import { Workspace } from "../src/engine.vibe";
-  import { setupCommand } from "../src/setup.vibe";
+  import { setupCommand } from "../src/setup-command.vibe";
 
   const product = "studio";
   const brief = { id: product, motion: "product", name: "Pat Studio", url: "https://pat.example/", description: "A design studio.",
@@ -24,15 +24,16 @@ module t {
   const listed = S.decodeUnknownSync(S.Struct({ items: S.Array(S.Struct({ id: S.String, firstName: S.String, status: S.String, suggestedNote: S.String })) }));
   const saved = S.decodeUnknownSync(S.Struct({ id: S.String, status: S.String }));
 
-  function setup() {
+  function setup(options: { start?: number; exclusions?: string[] } = {}) {
     const w = new Workspace(":memory:");
     onTestFinished(() => w.close());
-    w.create({ brief });
+    if (options.start) w.startClock(options.start);
+    w.create({ brief: { ...brief, ...(options.exclusions ? { exclusions: options.exclusions } : {}) } });
     const dir = mkdtempSync(join(tmpdir(), "autogtm-network-"));
     onTestFinished(() => rmSync(dir, { recursive: true, force: true }));
     const path = join(dir, "contacts.csv");
     writeFileSync(path, csv);
-    const run = (value: unknown) => acquisitionCommand(w, product, value);
+    const run = (value: unknown, channel: "terminal" | "agent" = "terminal") => acquisitionCommand(w, product, value, channel);
     const imported = run({ op: "import", by: "owner", path });
     const queue = () => listed(run({ op: "queue" })).items;
     const contact = (first: string) => {
@@ -49,7 +50,8 @@ module t {
   // spec/engine/acquisition.md, "A second import keeps every status, note and history"
   it("imports an Apollo export once and a second import only fills empty fields", () => {
     const { run, imported, contact, stored } = setup();
-    expect(imported).toEqual({ added: 4, matched: 0, refused: 1, total: 4 });
+    expect(imported).toEqual({ added: 4, matched: 0, refused: 1, total: 4,
+      refusedRows: [{ row: 5, reason: expect.stringMatching(/looks private\. Remove it/u) }] });
     expect(stored("Jane")).toMatchObject({ segment: "creative", status: "imported", sourceId: "a1", city: "Austin" });
     expect(stored("Sam")).toMatchObject({ segment: "exec", linkedinKey: "linkedin:sam-lee" });
     expect(stored("Ana")).toMatchObject({ segment: "other", linkedinKey: "" });
@@ -62,7 +64,7 @@ module t {
       { sourceId: "a4", email: "lou@hooli.example" },
       { firstName: "Kim", lastName: "Wu", title: "Head of Product", company: "Umbrella", linkedinUrl: "https://www.linkedin.com/in/kim-wu" },
     ] });
-    expect(again).toEqual({ added: 1, matched: 4, refused: 0, total: 5 });
+    expect(again).toEqual({ added: 1, matched: 4, refused: 0, refusedRows: [], total: 5 });
     expect(stored("Jane")).toMatchObject({ firstName: "Jane", title: "Creative Director", city: "Austin", email: "jane@acme.example",
       status: "invite_queued", note: "Met at a design meetup", inviteNote: "Hi Jane, glad to connect.",
       history: [{ kind: "imported" }, { kind: "invite:queued" }, { kind: "note" }] });
@@ -119,6 +121,7 @@ module t {
     w.store.transaction(() => block(w.tables(product), { linkedin: "https://www.linkedin.com/in/sam-lee" }, w.now(), "unsubscribed"));
     expect(queue().map(item => item.firstName)).toEqual(["Jane"]);
     expect(() => run({ op: "invite", by: "owner", id: contact("Sam"), outcome: "queued" })).toThrow(/do not contact/u);
+    expect(() => run({ op: "invite", by: "owner", id: contact("Sam"), outcome: "accepted" })).toThrow(/marked do not contact, so accepted/u);
     expect(() => run({ op: "contact", by: "owner", id: contact("Sam"), status: "prioritized" })).toThrow(/suppression list/u);
     const before = w.tables(product).suppressed.list().length;
     run({ op: "contact", by: "owner", id: contact("Jane"), status: "do_not_contact" });
@@ -141,11 +144,16 @@ module t {
       "Hi Jane, my services might help.", "x".repeat(201)]) {
       expect(() => invite(note)).toThrow(/at most 200 characters/u);
     }
+    expect(() => invite("Hi Jane, we offer a free audit.")).toThrow(/take out "offer"/u);
+    expect(() => invite("Hi Jane, want a free trial?")).toThrow(/take out "free trial"/u);
+    expect(() => invite("x".repeat(214))).toThrow(/this one has 214 of 200 characters/u);
     expect(() => invite("Hi Jane, my pin is 4829")).toThrow(/private/u);
     expect(() => run({ op: "settings", by: "owner", note: "Hi {first}, a quick call about pricing?" })).toThrow(/no pitch/u);
     run({ op: "settings", by: "owner", note: "Hi {first}, Pat here from the studio. Glad to connect." });
     expect(queue()[1].suggestedNote).toBe("Hi Jane, Pat here from the studio. Glad to connect.");
     expect(saved(invite("x".repeat(200)))).toMatchObject({ status: "invite_sent" });
+    expect(saved(run({ op: "invite", by: "owner", id: contact("Sam"), outcome: "sent", note: "Hi Sam, feel free to say hi." })))
+      .toMatchObject({ status: "invite_sent" });
   });
 
   // spec/engine/acquisition.md, "A post moves from idea to review, approval, schedule and publication, and only the owner approves"
@@ -177,6 +185,15 @@ module t {
     expect(run({ op: "post-action", by: "owner", id: post.id, act: "publish", linkedinUrl: "https://www.linkedin.com/posts/pat-1" }))
       .toMatchObject({ status: "published", linkedinUrl: "https://www.linkedin.com/posts/pat-1" });
     expect(run({ op: "overview" })).toMatchObject({ posts: { published: 1 } });
+    expect(() => act("park")).toThrow(/published, so it stays published/u);
+    expect(() => act("reopen")).toThrow(/stays published/u);
+    expect(() => run({ op: "post", by: "agent", id: post.id, linkedinDraft: "A rewritten take." })).toThrow(/drafts stay as they went out/u);
+    expect(run({ op: "post", by: "owner", id: post.id, companies: ["Globex"] }))
+      .toMatchObject({ status: "published", linkedinDraft: linkedinDraft + " Here is the first.", linkedinUrl: "https://www.linkedin.com/posts/pat-1" });
+    const second = saved(run({ op: "post", by: "agent", idea: "A second take", linkedinDraft: "Another short note." }));
+    run({ op: "post-action", by: "agent", id: second.id, act: "submit" });
+    expect(saved(run({ op: "post-action", by: "agent", id: second.id, act: "park" })).status).toBe("parked");
+    expect(saved(run({ op: "post-action", by: "agent", id: second.id, act: "reopen" })).status).toBe("drafted");
   });
 
   // spec/engine/acquisition.md, "A person is tagged only by the owner, with a reason, at most three per post"
@@ -235,6 +252,112 @@ module t {
     expect(() => run({ op: "post-action", by: "owner", id: post.id, act: "schedule", scheduledFor: "2027-01-05" })).toThrow(/paused/u);
     expect(() => run({ op: "post-action", by: "owner", id: post.id, act: "publish", xUrl: "https://x.com/pat/status/1" })).toThrow(/paused/u);
     expect(run({ op: "overview" })).toMatchObject({ paused: true, attention: [{ kind: "paused" }], posts: { approved: 1, idea: 1 } });
+  });
+  // spec/engine/acquisition.md, "An invite is recorded only within the product's own gates"
+  it("records no second invite for someone already invited, accepted or won", () => {
+    const { run, contact, stored, queue } = setup();
+    const invite = (first: string, outcome: string) => run({ op: "invite", by: "owner", id: contact(first), outcome });
+    expect(saved(invite("Sam", "sent"))).toMatchObject({ status: "invite_sent" });
+    expect(() => invite("Sam", "sent")).toThrow(/marked invite sent, so no invite is recorded/u);
+    expect(saved(invite("Sam", "accepted"))).toMatchObject({ status: "accepted" });
+    expect(() => invite("Sam", "queued")).toThrow(/marked accepted/u);
+    run({ op: "contact", by: "owner", id: contact("Sam"), status: "won" });
+    expect(() => invite("Sam", "sent")).toThrow(/marked won/u);
+    expect(() => invite("Sam", "queued")).toThrow(/marked won/u);
+    expect(() => invite("Sam", "profile_checked")).toThrow(/marked won, so profile checked is not recorded/u);
+    expect(() => invite("Sam", "accepted")).toThrow(/marked won, so accepted is not recorded/u);
+    expect(() => invite("Sam", "wrong_person")).toThrow(/marked won/u);
+    expect(stored("Sam")).toMatchObject({ status: "won" });
+    expect(run({ op: "queue" })).toMatchObject({ sentToday: 1 });
+    expect(queue().map(item => item.firstName)).toEqual(["Jane"]);
+    expect(saved(invite("Jane", "queued"))).toMatchObject({ status: "invite_queued" });
+    expect(saved(invite("Jane", "sent"))).toMatchObject({ status: "invite_sent" });
+  });
+
+  // spec/engine/acquisition.md, "An invite is recorded only within the product's own gates"
+  it("counts the daily invite limit from midnight in the owner's time zone", () => {
+    const { w, run, contact } = setup({ start: Date.UTC(2027, 0, 5, 20) });
+    run({ op: "import", by: "owner", rows: [{ firstName: "Kim", linkedinUrl: "https://www.linkedin.com/in/kim-wu" }] });
+    expect(() => run({ op: "settings", by: "owner", timeZone: "Mars/Olympus" })).toThrow(/named time zone/u);
+    run({ op: "settings", by: "owner", dailyInviteLimit: 1, timeZone: "America/Los_Angeles" });
+    const sent = (first: string) => run({ op: "invite", by: "owner", id: contact(first), outcome: "sent" });
+    expect(saved(sent("Jane"))).toMatchObject({ status: "invite_sent" });
+    w.run(product, "advance", { milliseconds: 5 * 3_600_000 });
+    expect(() => sent("Sam")).toThrow(/1 invites are on record today \(America\/Los_Angeles\), the daily limit/u);
+    expect(run({ op: "queue" })).toMatchObject({ sentToday: 1, limitReached: true, timeZone: "America/Los_Angeles" });
+    w.run(product, "advance", { milliseconds: 8 * 3_600_000 });
+    expect(run({ op: "queue" })).toMatchObject({ sentToday: 0, limitReached: false });
+    expect(saved(sent("Sam"))).toMatchObject({ status: "invite_sent" });
+    expect(() => sent("Kim")).toThrow(/daily limit/u);
+  });
+
+  // spec/engine/acquisition.md, "A paused acquisition records drafts and notes but no invite, schedule or publication"
+  it("records no invite, schedule or publication during a workspace lockdown or a product pause", () => {
+    const { w, run, contact } = setup();
+    const post = saved(run({ op: "post", by: "agent", idea: "A studio update", linkedinDraft: "What changed this month." }));
+    run({ op: "post-action", by: "agent", id: post.id, act: "submit" });
+    run({ op: "post-action", by: "owner", id: post.id, act: "approve" });
+    const queued = () => run({ op: "invite", by: "owner", id: contact("Jane"), outcome: "queued" });
+    w.run(product, "lockdown", { reason: "Freeze everything", reviewer: "Pat" });
+    expect(() => queued()).toThrow(/workspace is in lockdown, so no invite is recorded/u);
+    expect(() => run({ op: "post-action", by: "owner", id: post.id, act: "schedule", scheduledFor: "2027-01-05" })).toThrow(/lockdown/u);
+    expect(run({ op: "overview" })).toMatchObject({ paused: true, attention: [{ kind: "paused", why: "The workspace is in lockdown" }] });
+    expect(saved(run({ op: "post", by: "agent", idea: "Draft during the freeze" })).status).toBe("idea");
+    w.run(product, "unlock", { reason: "Resume", reviewer: "Pat" });
+    w.run(product, "pause", { reason: "Hold the product" });
+    expect(() => queued()).toThrow(/product is paused/u);
+    expect(() => run({ op: "post-action", by: "owner", id: post.id, act: "publish", xUrl: "https://x.com/pat/status/1" })).toThrow(/product is paused/u);
+    w.run(product, "resume", { reason: "Back to work" });
+    expect(saved(queued())).toMatchObject({ status: "invite_queued" });
+  });
+
+  // spec/engine/acquisition.md, "An import keeps out people the brief excludes and the owner's own accounts"
+  it("keeps people the brief excludes and the owner's own accounts out of the import and the queue", () => {
+    const { w, run, imported, queue, contact } = setup({ exclusions: ["Acme", "initech.example"] });
+    expect(imported).toEqual({ added: 2, matched: 0, refused: 3, total: 2, refusedRows: [
+      { row: 1, reason: expect.stringMatching(/brief excludes this person or their employer/u) },
+      { row: 3, reason: expect.stringMatching(/brief excludes/u) },
+      { row: 5, reason: expect.stringMatching(/looks private/u) },
+    ] });
+    expect(queue().map(item => item.firstName)).toEqual(["Sam"]);
+    w.run(product, "account", { id: "studio-mail", channel: "email", sender: "pat@pat.example", dailyCap: 10, warmupDay: 30, risk: 0,
+      linkFree: true, suspended: false });
+    expect(run({ op: "import", by: "owner", rows: [{ firstName: "Pat", email: "pat@pat.example" }, { firstName: "Nobody" },
+      { firstName: "Max", company: "Acme Labs", linkedinUrl: "https://www.linkedin.com/in/max-acme" }] })).toEqual({
+      added: 1, matched: 0, refused: 2, total: 3, refusedRows: [
+        { row: 1, reason: "This is one of your own sender accounts. Leave it out" },
+        { row: 2, reason: "Add a Person Linkedin Url, Email or Apollo Contact Id" },
+      ] });
+    const amendment = { brief: { ...brief, exclusions: ["Acme", "initech.example", "Globex"] }, reason: "Keep a client's company out" };
+    const { preview } = S.decodeUnknownSync(S.Struct({ preview: S.String }))(w.run(product, "brief-review", amendment));
+    w.run(product, "brief-review", { ...amendment, reviewer: "Pat", preview });
+    expect(queue().map(item => item.firstName)).toEqual(["Max"]);
+    expect(() => run({ op: "invite", by: "owner", id: contact("Sam"), outcome: "sent" })).toThrow(/brief excludes this person/u);
+    expect(saved(run({ op: "invite", by: "owner", id: contact("Max"), outcome: "sent" }))).toMatchObject({ status: "invite_sent" });
+  });
+
+  // spec/engine/acquisition.md, "Only the workspace operator at a terminal acts as the owner"
+  it("treats a request that names the owner from an agent's channel as the agent's", () => {
+    const { run, contact, stored } = setup();
+    const agent = (value: object) => run({ by: "owner", ...value }, "agent");
+    expect(() => agent({ op: "settings", agentsMayRecord: true, dailyInviteLimit: 100 })).toThrow(/Only the owner changes acquisition settings/u);
+    expect(() => agent({ op: "invite", id: contact("Jane"), outcome: "sent" })).toThrow(/Only the owner records invites.*at a terminal/u);
+    expect(() => agent({ op: "contact", id: contact("Jane"), status: "won" })).toThrow(/Only the owner changes a contact/u);
+    expect(() => agent({ op: "unblock" })).toThrow(/Only the owner/u);
+    const post = saved(agent({ op: "post", idea: "A studio update", linkedinDraft: "What changed this month." }));
+    expect(agent({ op: "post-action", id: post.id, act: "submit" })).toMatchObject({ status: "in_review",
+      history: [{ kind: "post:new", by: "agent" }, { kind: "post:submit", by: "agent" }] });
+    expect(() => agent({ op: "post-action", id: post.id, act: "approve" })).toThrow(/Only the owner approves a post/u);
+    const resource = saved(agent({ op: "resource", title: "Checklist", body: "Ten checks.", audience: "creative", scope: "One page",
+      timeRequired: "20 minutes" }));
+    expect(() => agent({ op: "resource-approve", id: resource.id })).toThrow(/Only the owner approves a resource/u);
+    expect(() => agent({ op: "tag", postId: post.id, contactId: contact("Sam"), reason: "Led it" })).toThrow(/Only the owner tags/u);
+    expect(agent({ op: "block", what: "LinkedIn asked to verify the account" })).toMatchObject({ linkedinBlock: { by: "agent" } });
+    expect(stored("Jane")).toMatchObject({ status: "imported" });
+    run({ op: "unblock", by: "owner" });
+    expect(run({ op: "post-action", by: "owner", id: post.id, act: "approve" })).toMatchObject({ status: "approved",
+      history: [{ by: "agent" }, { by: "agent" }, { kind: "post:approve", by: "owner" }] });
+    expect(saved(run({ op: "invite", by: "owner", id: contact("Jane"), outcome: "sent" }))).toMatchObject({ status: "invite_sent" });
   });
   export const loaded = true;
 }
