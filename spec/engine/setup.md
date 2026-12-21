@@ -64,10 +64,10 @@ A person's answers belong to the workspace they operate and a business's answers
 another workspace starts with none of them.
 
 ```quint
-pure def startsWith(owner: int, account: int, value: int): int = if (owner == account) value else 0
+pure def ownAnswer(owner: int, account: int, value: int): int = if (owner == account) value else 0
 
 pure def lawANewAccountStartsEmpty(owner: int, account: int, value: int): bool =
-  owner != account implies startsWith(owner, account, value) == 0
+  owner != account implies ownAnswer(owner, account, value) == 0
 ```
 
 ### A setup answer is the one record the agents read

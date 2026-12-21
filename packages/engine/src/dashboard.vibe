@@ -320,7 +320,7 @@ function applications(data: Dashboard["applications"]): string {
   const today = count(data.sentToday) + " of " + plural(data.dailyLimit, "sends") + " today";
   const switches = `<span class="row" role="group" aria-label="Application switches">${
     data.live ? pill("Live switch on", data.realSites ? "ok" : "muted", data.realSites ? "Sends reach real sites" : "A simulated workspace: sends only reach local forms")
-      : pill("Live switch off", "muted", "A dry run: nothing is sent")}${data.paused ? pill("Paused", "warn", "Everything is paused") : ""}${
+      : pill("Live switch off", "muted", "A dry run: nothing is sent")}${data.paused ? pill("Paused", "warn", "The application queue is paused") : ""}${
     `<span class="measure" ${tip(today)} ${bind("Submit only when everything allows it", "alwaysWithinTheDailyLimit", applicationsFile)}>${
       bar(data.sentToday, data.dailyLimit, data.sentToday >= data.dailyLimit ? "warn" : "")}<b>${count(data.sentToday)}/${count(data.dailyLimit)}</b></span>`}</span>`;
   const rows = data.waiting.map(row => {

@@ -473,11 +473,11 @@ pure def turnLiveOn(w: Opening): Opening = { ...w, live: true }
 pure def canTurnLiveOff(w: Opening): bool = w.live
 pure def turnLiveOff(w: Opening): Opening = { ...w, live: false }
 
-pure def canPauseAll(w: Opening): bool = not(w.paused)
-pure def pauseAll(w: Opening): Opening = { ...w, paused: true }
+pure def canPauseQueue(w: Opening): bool = not(w.paused)
+pure def pauseQueue(w: Opening): Opening = { ...w, paused: true }
 
-pure def canResumeAll(w: Opening): bool = w.paused
-pure def resumeAll(w: Opening): Opening = { ...w, paused: false }
+pure def canResumeQueue(w: Opening): bool = w.paused
+pure def resumeQueue(w: Opening): Opening = { ...w, paused: false }
 ```
 
 ### A workspace lockdown or a paused product stops every claim and click

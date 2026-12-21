@@ -621,7 +621,7 @@ module t {
     await expect.poll(() => prepares.includes("https://boards.example/paused")).toBe(true);
     await call({ op: "switch", pause: true });
     unpause();
-    expect(await paused).toMatchObject({ worked: [{ id: "paused", stage: "Ready", reason: "Everything is paused" }] });
+    expect(await paused).toMatchObject({ worked: [{ id: "paused", stage: "Ready", reason: "The application queue is paused" }] });
     await call({ op: "switch", pause: false });
     await job("locked", "Initech", "Writer", { titleBps: 9500 });
     const unlock = gate("https://boards.example/locked", "prepare");

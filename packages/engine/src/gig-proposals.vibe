@@ -1,7 +1,8 @@
 // spec/engine/gigs.md, "Story: Propose for a gig"
 module impl {
   import {
-    acceptanceCovers, contractAllowed, gigOverlap, gigStage, packageFits, proposalAfterLoss, proposalHonest, proposalSendable, spendFits,
+    acceptanceCovers, contractAllowed, gigOverlap, gigStage, packageChoice, packageFits, proposalAfterLoss, proposalHonest, proposalSendable,
+    spendAllowed, spendFits,
   } from "../gen/engine__gigs.ts";
   import { claimContext, claimPhrase, linkish, unsupported } from "./claims.vibe";
   import { gigProfit, scoreGig, words } from "./gig-score.vibe";
@@ -52,12 +53,13 @@ module impl {
   export function choosePackage(service: Service | undefined, budget: number | undefined) {
     const packs = tiers.flatMap(t => service?.packages[t] ? [{ tier: t, ...service.packages[t] }] : [])
       .sort((a, b) => a.priceCents - b.priceCents);
-    if (!packs.length) return { why: "No package is set for this service: a custom quote is needed." };
-    const top = packs[packs.length - 1].priceCents;
-    if (budget === undefined) return { pack: packs[Math.floor(packs.length / 2)], why: "Budget unknown: the middle package is a starting point, not a fit." };
-    const fit = packs.filter(p => packageFits(p.priceCents, budget, top)).at(-1);
+    const top = packs.at(-1)?.priceCents ?? 0;
+    const fit = budget === undefined ? undefined : packs.filter(p => packageFits(p.priceCents, budget, top)).at(-1);
+    const choice = packageChoice(packs.length > 0, budget !== undefined, !!fit, budget ?? 0, top);
+    if (choice === "none") return { why: "No package is set for this service: a custom quote is needed." };
+    if (choice === "middle") return { pack: packs[Math.floor(packs.length / 2)], why: "Budget unknown: the middle package is a starting point, not a fit." };
     if (fit) return { pack: fit };
-    if (budget >= 3 * top) return { why: "The budget is far above every package: the scope is likely larger, so a custom quote is needed." };
+    if (choice === "larger") return { why: "The budget is far above every package: the scope is likely larger, so a custom quote is needed." };
     return { why: "The budget is under every package: a custom quote is needed. Prices are not lowered to fit a budget." };
   }
 
@@ -151,7 +153,8 @@ module impl {
       ...onCap || !platform ? [] : [cap ? `${money(onPlatform)} of the ${money(cap)} ${platform} limit is spent`
         : `${platform} has no limit set (platformLimitsCents.${platform})`],
     ];
-    return { fits: monthly && onCap, why: why.length ? why.join(", ") + "; this costs " + money(costCents) : "" };
+    const fits = spendAllowed(total, s.monthlyLimitCents, !!platform, onPlatform, cap ?? 0, costCents);
+    return { fits, why: why.length ? why.join(", ") + "; this costs " + money(costCents) : "" };
   }
 
   export function addExpense(st: GigStore, row: { kind: "connects" | "promotion" | "subscription" | "tools" | "other"; platform?: Platform; project?: string;

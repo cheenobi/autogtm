@@ -1096,7 +1096,7 @@ module impl {
     employerConfirms: "Only an application on record (Submitted or ByOwner) can be confirmed",
     reportExternal: "This opening is already on record or an agent is working on it",
     turnLiveOn: "The live switch is already on", turnLiveOff: "The live switch is already off",
-    pauseAll: "Applications are already paused", resumeAll: "Applications are not paused",
+    pauseQueue: "Applications are already paused", resumeQueue: "Applications are not paused",
     setLimit: "Choose a daily limit no lower than today's sends, at most 200 and different from the current one",
     importHistory: "Earlier applications are already imported",
   };

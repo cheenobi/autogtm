@@ -240,7 +240,7 @@ pure def lawOnlyTheOperatorIsTheOwner(saysOwner: bool): bool = not(ownerActs(say
 
 ### A package is chosen within the budget and a price is never lowered
 
-With an unknown budget the middle package is suggested with a warning. A budget under every package asks
+With no package set a custom quote is needed. With an unknown budget the middle package is suggested with a warning. A budget under every package asks
 for a custom quote. A budget at least three times the top package suggests a larger scope. Otherwise the
 highest package within the budget is chosen.
 
@@ -250,6 +250,19 @@ pure def packageFits(priceCents: int, budgetCents: int, topCents: int): bool =
 
 pure def lawAPackageNeverExceedsTheBudget(priceCents: int, budgetCents: int, topCents: int): bool =
   packageFits(priceCents, budgetCents, topCents) implies priceCents <= budgetCents
+
+pure def packageChoice(anyPackage: bool, budgetKnown: bool, anyFits: bool, budgetCents: int, topCents: int): str =
+  if (not(anyPackage)) "none"
+  else if (not(budgetKnown)) "middle"
+  else if (anyFits) "highest"
+  else if (budgetCents >= 3 * topCents) "larger"
+  else "under"
+
+pure def lawAnUnknownBudgetSuggestsTheMiddlePackage(anyFits: bool, budgetCents: int, topCents: int): bool =
+  packageChoice(true, false, anyFits, budgetCents, topCents) == "middle"
+
+pure def lawNoFitAsksForACustomQuote(budgetCents: int, topCents: int): bool =
+  packageChoice(true, true, false, budgetCents, topCents) == "larger" or packageChoice(true, true, false, budgetCents, topCents) == "under"
 ```
 
 ### A proposal is sent once, approved, backed, without overlap and within the limit
@@ -284,6 +297,12 @@ that do not add up to 100 or an Upwork fee over 15 percent are refused.
 pure def spendFits(spentCents: int, costCents: int, limitCents: int): bool = costCents >= 0 and spentCents + costCents <= limitCents
 
 pure def lawNothingIsSpentWithoutALimit(costCents: int): bool = costCents > 0 implies not(spendFits(0, costCents, 0))
+
+pure def spendAllowed(monthCents: int, monthlyLimitCents: int, onPlatform: bool, platformCents: int, platformLimitCents: int, costCents: int): bool =
+  spendFits(monthCents, costCents, monthlyLimitCents) and (not(onPlatform) or spendFits(platformCents, costCents, platformLimitCents))
+
+pure def lawAPlatformWithNoLimitAllowsNothing(monthlyLimitCents: int, costCents: int): bool =
+  costCents > 0 implies not(spendAllowed(0, monthlyLimitCents, true, 0, 0, costCents))
 
 pure def settingLayer(changed: bool, ownerSet: bool, setupSet: bool): str =
   if (changed) "change" else if (ownerSet) "owner" else if (setupSet) "setup" else "default"
@@ -327,7 +346,8 @@ pure def lawPendingMoneyIsNeverRevenue(receivedCents: int, pendingCents: int): b
 
 ### A gig moves from research to proposed, hired and paid
 
-Hired and paid need a positive amount; paid needs a received payment. Any stage before paid may be lost,
+A gig keeps its own stages, apart from the engine's motions, because it ends in a payment rather than a
+signup or an offer. Hired and paid need a positive amount; paid needs a received payment. Any stage before paid may be lost,
 and a gig marked lost withdraws its open proposal. A refused hire says whether the stage or the amount is
 wrong.
 

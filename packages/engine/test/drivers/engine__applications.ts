@@ -58,8 +58,8 @@ async function accepted(key: string, event: Event): Promise<boolean> {
     case "ownerSaysItDidNot": await send({ op: "settle", id: key, went: false }); return true;
     case "turnLiveOn": await send({ op: "switch", live: "SUBMIT LIVE" }); return true;
     case "turnLiveOff": await send({ op: "switch", live: false }); return true;
-    case "pauseAll": await send({ op: "switch", pause: true }); return true;
-    case "resumeAll": await send({ op: "switch", pause: false }); return true;
+    case "pauseQueue": await send({ op: "switch", pause: true }); return true;
+    case "resumeQueue": await send({ op: "switch", pause: false }); return true;
     case "setLimit": await send({ op: "switch", limit: event.limit }); return true;
     case "reportExternal": {
       const result = await send({ op: "report", id: key });

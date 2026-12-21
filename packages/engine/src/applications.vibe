@@ -418,7 +418,7 @@ module impl {
   function whyResting(state: Opening, simulated: boolean) {
     if (!state.operational) return "The workspace is locked down or the product is paused";
     if (!state.live) return "Dry run: the live switch is off";
-    if (state.paused) return "Everything is paused";
+    if (state.paused) return "The application queue is paused";
     if (!state.history) return "The ledger holds no earlier applications: import them first";
     if (!mayBeSentNow(state)) return "Today's limit of sends is reached";
     return simulated ? "Rehearsal" : "Ready";
@@ -824,7 +824,7 @@ module impl {
     // spec/engine/applications.md, "No more sends count toward a day than its limit, and the count starts again at midnight"
     if (input.limit !== undefined) moveAll(store, { type: "setLimit", limit: input.limit }, at);
     if (input.live !== undefined) moveAll(store, { type: input.live ? "turnLiveOn" : "turnLiveOff" }, at);
-    if (input.pause !== undefined) moveAll(store, { type: input.pause ? "pauseAll" : "resumeAll" }, at);
+    if (input.pause !== undefined) moveAll(store, { type: input.pause ? "pauseQueue" : "resumeQueue" }, at);
     // spec/engine/applications.md, "A staffing agency's opening is the owner's until the owner hands that agency to the agents"
     if (input.agencies !== undefined) {
       const before = store.switches();
