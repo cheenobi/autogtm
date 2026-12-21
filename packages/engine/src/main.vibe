@@ -516,7 +516,7 @@ module impl {
   ) {
     const path = dbPath(db, live);
     if (command === "suppression-import") {
-      requireThat(existsSync(path) && out === undefined && second?.startsWith("@") && second.length > 1,
+      requireThat(existsSync(path) && out === undefined && second !== undefined && second.startsWith("@") && second.length > 1,
         "Use suppression-import PRODUCT @private.json in an existing workspace without --out");
       const productId = parse(id, first);
       const { suppressionImport } = await import("./suppression-import.vibe");
