@@ -47,7 +47,7 @@ module impl {
       const page = await readCommunityPage(client, post, pageLimit, scan);
       observe?.(structuredClone(page));
       const current = page.comments.find(row => row.key === key);
-      requireThat(current?.canReply && !current.suppressed && fingerprint(current) === fingerprint(data.comment),
+      requireThat(!page.hasMore && current?.canReply && !current.suppressed && fingerprint(current) === fingerprint(data.comment),
         "Comment no longer matches the review.");
       reserveReply(reserve, { ...post, key, digest, authorId, commentId, fingerprint: reviewed });
       attempted = true;

@@ -90,6 +90,7 @@ module t {
       vi.unstubAllEnvs();
     });
 
+    // spec/engine/index.md, "Bound a comment scan and recheck before replying"
     it.each(["youtube", "instagram"] as const)("allows verified %s community replies on posts with >25 comments while honoring opt-outs", async channel => {
       const service = await startCommunityEmulator();
       onTestFinished(service.close);
@@ -114,10 +115,20 @@ module t {
       const target = pulled.comments[0];
       const input = { comment: target, text: "We are in SoHo at 7pm." };
       const fp = communityReplyFingerprint(input, service);
+      const partial = await replyCommunity(
+        input,
+        () => ({ state: "reserved", fingerprint: fp, suppressed: false, reviewedBy: "host" }),
+        service,
+      );
+      expect(partial.state).toBe("rejected");
+      expect(service.replies()).toHaveLength(0);
       const confirmed = await replyCommunity(
         input,
         () => ({ state: "reserved", fingerprint: fp, suppressed: false, reviewedBy: "host" }),
         service,
+        undefined,
+        undefined,
+        { maxPages: 2, reserve: () => true },
       );
       expect(confirmed.state).toBe("confirmed");
       expect(service.replies()).toHaveLength(1);
@@ -141,7 +152,7 @@ module t {
         service,
         undefined,
         undefined,
-        { maxPages: 2, reserve: () => true },
+        { maxPages: 3, reserve: () => true },
       );
       expect(confirmed2.state).toBe("confirmed");
 
@@ -151,13 +162,17 @@ module t {
       const preOptOut = (await pullCommunity({ post }, service)).comments[0];
       const input3 = { comment: preOptOut, text: "Doors at 7pm." };
       const fp3 = communityReplyFingerprint(input3, service);
-      service.seed(post, [optedOut, stopRow, ...Array.from({ length: 29 }, (_, idx) => makeComment(idx + 400, "Nice!"))]);
+      service.seed(post, [optedOut, ...Array.from({ length: 29 }, (_, idx) => makeComment(idx + 400, "Nice!")), stopRow]);
       const blocked = await replyCommunity(
         input3,
         () => ({ state: "reserved", fingerprint: fp3, suppressed: false, reviewedBy: "host" }),
         service,
+        undefined,
+        undefined,
+        { maxPages: 2, reserve: () => true },
       );
       expect(blocked.state).toBe("rejected");
+      expect(service.replies()).toHaveLength(2);
     });
 
     it("parses Retry-After seconds, HTTP-dates and X-Rate-Limit-Reset and surfaces 429 delays in Apollo", async () => {
