@@ -58,9 +58,9 @@ module impl {
   const citation = S.decodeUnknownOption(S.fromJsonString(S.Struct({ taskId: id, revision: id })));
   export type Group = typeof group.Type;
   type Account = ReturnType<Tables["accounts"]["get"]>;
-  type Command = "apply" | "setup" | "gigs" | "acquisition" | "status" | "schedule" | "contacts" | "opportunities" | "plan" | "credits" | "mail-review" | "agent-usage" | "ad-results" | "paid-close" | "field-proof" | "distribution" | "experiment";
+  type Command = "apply" | "answers" | "setup" | "gigs" | "acquisition" | "status" | "schedule" | "contacts" | "opportunities" | "plan" | "credits" | "mail-review" | "agent-usage" | "ad-results" | "paid-close" | "field-proof" | "distribution" | "experiment";
   type Detail = { command: "action" | "history" | "performance-history" | "opportunity-history" | "roster" | "contact-review" | "claim" |
-    "job-watch" | "research" | "investor-map" | "company-scout" | "market-map" | "opportunity" | "campaign-preview" | "apply" | "gigs"; fields: string[] };
+    "job-watch" | "research" | "investor-map" | "company-scout" | "market-map" | "opportunity" | "campaign-preview" | "apply" | "answers" | "gigs"; fields: string[] };
   const locate = (command: Command, pointer: string, detail?: Detail, input: Record<string, string> = {}) =>
     ({ command, input, pointer, ...(detail ? { detail } : {}) });
   const action = (index: number) => locate("status", "/actions/" + index, { command: "action", fields: ["id"] });
