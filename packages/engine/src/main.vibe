@@ -417,16 +417,7 @@ module impl {
       case "policy-examples": return policyExamples();
       case "policy": return evaluatePolicy(json(first));
       // spec/engine/index.md, "Honor prior opt-outs before importing contacts"
-      case "suppression-import": {
-        const path = dbPath(db, live);
-        requireThat(existsSync(path) && out === undefined && second?.startsWith("@") && second.length > 1,
-          "Use suppression-import PRODUCT @private.json in an existing workspace without --out");
-        const productId = parse(id,first);
-        const { suppressionImport } = await import("./suppression-import.vibe");
-        const workspace = new Workspace(path, !live);
-        try { return suppressionImport(workspace,productId,second.slice(1)); }
-        finally { workspace.close(); }
-      }
+      case "suppression-import":
       case "suppression-export":
       case "network-sync":
         return networkBridgeCommand(command, first, second, db, out, !!live);
@@ -516,7 +507,7 @@ module impl {
   }
 
   async function networkBridgeCommand(
-    command: "suppression-export" | "network-sync",
+    command: "suppression-import" | "suppression-export" | "network-sync",
     first: string | undefined,
     second: string | undefined,
     db: string | undefined,
@@ -524,6 +515,15 @@ module impl {
     live: boolean,
   ) {
     const path = dbPath(db, live);
+    if (command === "suppression-import") {
+      requireThat(existsSync(path) && out === undefined && second?.startsWith("@") && second.length > 1,
+        "Use suppression-import PRODUCT @private.json in an existing workspace without --out");
+      const productId = parse(id, first);
+      const { suppressionImport } = await import("./suppression-import.vibe");
+      const workspace = new Workspace(path, !live);
+      try { return suppressionImport(workspace, productId, second.slice(1)); }
+      finally { workspace.close(); }
+    }
     if (command === "suppression-export") {
       requireThat(existsSync(path), "Use suppression-export PRODUCT [JSON|@file] on an existing workspace");
       const productId = parse(id, first);
@@ -631,6 +631,24 @@ module impl {
     requireThat(out === undefined, "Start the tool server with one product ID and an optional review ID");
     const { serveAssistant } = await import("./assistant-tools.vibe");
     await serveAssistant(w, key, process.stdin, process.stdout, second);
+  }
+
+  // spec/engine/index.md, "Story: Qualify contacts"
+  async function contactImportCommand(
+    command: "prospect-import" | "apollo-import" | "target-list-import", w: Workspace, key: string, value: unknown,
+  ) {
+    if (command === "prospect-import") {
+      const { prospectImport } = await import("./prospect-import.vibe");
+      return prospectImport(w, key, value);
+    }
+    // spec/engine/index.md, "Save reviewed Apollo matches as research contacts"
+    if (command === "apollo-import") {
+      const { apolloImport } = await import("./apollo-import.vibe");
+      return apolloImport(w, key, value);
+    }
+    // spec/engine/index.md, "Story: Research markets"
+    const { targetListImport } = await import("./target-list-import.vibe");
+    return targetListImport(w, key, value);
   }
 
   // spec/engine/index.md, "Story: Research markets"
@@ -854,10 +872,6 @@ module impl {
           const { videoBrief } = await import("./video-brief.vibe");
           return videoBrief(w,key,value,out);
         }
-        case "prospect-import": {
-          const { prospectImport } = await import("./prospect-import.vibe");
-          return prospectImport(w,key,value);
-        }
         case "release-plan": {
           const { releasePlan } = await import("./release-plan.vibe");
           return releasePlan(w,key,value);
@@ -966,15 +980,8 @@ module impl {
         case "work": return await work(w, key, value);
         case "claim": return w.claim(key, value);
         case "research": return await w.research(key, value);
-        // spec/engine/index.md, "Save reviewed Apollo matches as research contacts"
-        case "apollo-import": {
-          const { apolloImport } = await import("./apollo-import.vibe");
-          return apolloImport(w, key, value);
-        }
-        case "target-list-import": {
-          const { targetListImport } = await import("./target-list-import.vibe");
-          return targetListImport(w, key, value);
-        }
+        case "prospect-import": case "apollo-import": case "target-list-import":
+          return await contactImportCommand(command, w, key, value);
         case "apollo-search": return await w.apollo(key).search(value);
         case "apollo-match": return await w.apollo(key).enrich(value);
         case "apollo-reconcile": return w.apollo(key).reconcile(value);
