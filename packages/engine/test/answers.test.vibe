@@ -219,7 +219,7 @@ module t {
       const at = (value: unknown, channel: "terminal" | "agent" = "terminal") => answersCommand(w, productId, value, channel);
       const waiting = () => {
         const result = run({ op: "drafts" });
-        return "drafts" in result ? result.drafts : [];
+        return "drafts" in result ? result.drafts ?? [] : [];
       };
       const reasons = () => agenda(w, productId, { group: "pipeline" }).items.map(item => item.reason);
 

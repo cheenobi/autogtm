@@ -43,6 +43,8 @@ module impl {
     approved: opt(S.Struct({ version: amount, text, at: amount })),
   });
   type Draft = typeof draft.Type;
+  type WaitingDraft = Pick<Draft, "id" | "kind" | "version" | "text"> &
+    ({ opening: string; employer: string; role: string } | { question: string; scope: AnswerScope; scopeValue?: string });
 
   export type AnswerScope = typeof scopeType.Type;
   export type AnswerContext = { url?: string; employer?: string; profile?: string; family?: string; region?: string; countries?: readonly string[] };
@@ -648,10 +650,10 @@ module impl {
     return draftable(freeText, ownersFact);
   }
 
-  export function pendingDrafts(w: Workspace, productId: string) {
+  export function pendingDrafts(w: Workspace, productId: string): WaitingDraft[] {
     const book = answerBook(w, productId);
     const { rows } = openingStore(w.store, productId);
-    return book.drafts.list().filter(d => draftWaits(d.version, d.approved?.version ?? 0)).flatMap(({ id, kind, target, text, version }) => {
+    return book.drafts.list().filter(d => draftWaits(d.version, d.approved?.version ?? 0)).flatMap(({ id, kind, target, text, version }): WaitingDraft[] => {
       if (kind !== "answer") {
         const row = rows.find(target);
         return row ? [{ id, kind, version, text, opening: row.id, employer: row.employer, role: row.role }] : [];
