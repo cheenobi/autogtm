@@ -604,7 +604,7 @@ module impl {
   // spec/engine/applications.md, "Story: Record applications made elsewhere"
   // spec/engine/acquisition.md, "A second import keeps every status, note and history"
   const ownerOnly: Readonly<Record<string, (op: unknown, value: object) => boolean>> = {
-    setup: op => op === "answer", answers: op => op === "profile" || op === "answer",
+    setup: op => op === "answer", answers: op => op === "profile" || op === "answer" || op === "draft",
     apply: op => op === "mail" || op === "history", acquisition: (op, value) => op === "import" && "rows" in value,
     gigs: () => false, openings: () => false,
   };
@@ -766,7 +766,7 @@ module impl {
       // spec/engine/applications.md, "Story: Answer a form from the owner's records"
       case "answers": {
         const { answersCommand } = await import("./answers.vibe");
-        return answersCommand(w, key, value);
+        return answersCommand(w, key, value, process.stdin.isTTY && process.stderr.isTTY ? "terminal" : "agent");
       }
       // spec/engine/applications.md, "Story: Queue an opening once"
       case "openings": {

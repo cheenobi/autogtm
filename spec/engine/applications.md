@@ -826,6 +826,36 @@ pure def lawWhatWasSentKeepsItsIdentity(sentVersion: int, currentVersion: int): 
   sentIdentity(true, sentVersion, currentVersion) == sentVersion
 ```
 
+### A drafted answer, letter or reply is used only once the owner approves exactly that text
+
+An agent may draft the answer to an open question, a cover letter for one opening, or a reply to an
+employer's mail about one opening. The owner approves the version they read, at a terminal; a later edit
+is a new version that needs fresh approval, and until then the last approved text stands. An approved
+answer joins the owner's answers with its question's scope, which the draft shows. An approved letter
+replaces the standard one for its opening only, and neither may still hold a bracketed blank. An approved
+reply is handed to the owner to send: nothing here sends it.
+
+Only free text is drafted. Eligibility, pay, contact details, signatures, equal-opportunity questions,
+counts, dates and plain yes or no answers are facts that only the owner gives.
+
+```quint
+pure def draftable(freeText: bool, ownersFact: bool): bool = freeText and not(ownersFact)
+
+pure def draftApproved(owner: bool, readVersion: int, currentVersion: int): bool =
+  owner and readVersion > 0 and readVersion == currentVersion
+
+pure def draftWaits(currentVersion: int, approvedVersion: int): bool = currentVersion > approvedVersion
+
+pure def lawAnOwnersFactIsNeverDrafted(freeText: bool): bool = not(draftable(freeText, true))
+
+pure def lawNoAgentApprovesADraft(readVersion: int, currentVersion: int): bool =
+  not(draftApproved(false, readVersion, currentVersion))
+
+pure def lawAnEditedDraftNeedsFreshApproval(owner: bool, readVersion: int, currentVersion: int): bool =
+  readVersion < currentVersion implies
+    (not(draftApproved(owner, readVersion, currentVersion)) and draftWaits(currentVersion, readVersion))
+```
+
 ### A rehearsal never sends to a real site
 
 A submit click on a real site needs the live workspace; a simulated one fills a local look-alike form.

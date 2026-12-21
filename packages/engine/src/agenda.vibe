@@ -31,6 +31,7 @@ module impl {
   import { schedule } from "./schedule.vibe";
   import { checkSpend, reserved } from "./spending.vibe";
   import { gigWaitsOnOwner, setupShown } from "../gen/engine.ts";
+  import { pendingDrafts } from "./answers.vibe";
   import { acquisitionAttention } from "./brand-acquisition.vibe";
   import { ownerStep } from "./dashboard-work.vibe";
   import type { OwnerStep } from "./dashboard.vibe";
@@ -143,6 +144,10 @@ module impl {
     }
     const queued = rows.filter(row => row.state.stage === "Queued" || row.state.stage === "Ready").length;
     if (queued) add("openings-queued", "openings", locate("apply", "/openings", undefined, { op: "status" }), { gaps: queued });
+    // spec/engine/applications.md, "A drafted answer, letter or reply is used only once the owner approves exactly that text"
+    for (const [index, draft] of pendingDrafts(w, productId).entries()) {
+      add("draft-review", draft.id, locate("answers", "/drafts/" + index, { command: "answers", fields: ["op","id","version"] }, { op: "drafts" }));
+    }
     const gigs = gigStore(w, productId);
     const found = gigs.gigs.list();
     for (const [index, gig] of found.entries()) {
