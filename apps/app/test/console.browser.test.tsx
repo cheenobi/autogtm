@@ -50,6 +50,7 @@ function makeFixtureData() {
   const providers = [
     "apollo", "email", "linkedin", "x", "instagram", "facebook",
     "threads", "bluesky", "tiktok", "youtube", "pinterest", "mastodon",
+    "discord", "telegram", "slack", "reddit", "luma", "eventbrite",
   ].map((provider, index) => ({
     provider,
     checks: [
@@ -462,7 +463,7 @@ it("renders operator safety banner, switches products, approves/rejects drafts, 
   await expect.element(gatesList.getByText("VideoQa")).toBeVisible();
   expect(document.querySelectorAll("video[controls]").length).toBe(1);
 
-  await page.getByRole("button", { name: /Connections \(1\/12\)/u }).click();
+  await page.getByRole("button", { name: /Connections \(1\/18\)/u }).click();
   await expect.element(page.getByRole("dialog", { name: "Connections and global STOP suppressions" })).toBeVisible();
   await page.getByRole("button", { name: /Global STOP Suppressions \(1\)/u }).click();
   await expect.element(page.getByText("stop", { exact: true })).toBeVisible();

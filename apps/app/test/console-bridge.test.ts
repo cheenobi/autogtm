@@ -194,7 +194,7 @@ describe("Local ledger API bridge", () => {
   });
 
   // spec/app/index.md, "Story: Browse the workspace"
-  it("serves bootstrap portfolio, 12 connections with zero provider reads, and global STOP suppressions", async () => {
+  it("serves bootstrap portfolio, all 18 connections with zero provider reads, and global STOP suppressions", async () => {
     if (!server) throw new Error("Server failed to start");
     const response = await fetch(`${server.origin}/api/console/bootstrap`);
     expect(response.status).toBe(200);
@@ -203,7 +203,10 @@ describe("Local ledger API bridge", () => {
     expect(data.mode.simulated).toBe(true);
     expect(data.portfolio.rows.map((row) => row.product).sort()).toEqual(["pilot-alpha", "pilot-beta"]);
     expect(data.connections.providerReads).toBe(0);
-    expect(data.connections.providers).toHaveLength(12);
+    expect(data.connections.providers.map(({ provider }) => provider).sort()).toEqual([
+      "apollo", "bluesky", "discord", "email", "eventbrite", "facebook", "instagram", "linkedin", "luma",
+      "mastodon", "pinterest", "reddit", "slack", "telegram", "threads", "tiktok", "x", "youtube",
+    ]);
     expect(data.suppressions.length).toBeGreaterThanOrEqual(1);
     expect(data.suppressions[0]?.reason).toBe("Replied STOP");
   });
