@@ -264,7 +264,7 @@ const site = $("site"), page = $("page"), mode = $("view");
 const preview = document.querySelector("iframe"), code = document.querySelector("pre");
 async function unpack() {
   const binary = $("payload").textContent;
-  const bytes = Uint8Array.from(atob(binary), value => value.charCodeAt(0));
+  const bytes = Uint8Array.fromBase64 ? Uint8Array.fromBase64(binary) : Uint8Array.from(atob(binary), value => value.charCodeAt(0));
   const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream("gzip"));
   return new Response(stream).json();
 }
