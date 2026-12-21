@@ -3,9 +3,9 @@
 module impl {
   import { randomUUID } from "node:crypto";
   import { Schema as S } from "effect";
-  import { gmailReviewTransitionAllowed, mayRecover, suppress } from "../gen/engine.ts";
+  import { freshObservation, gmailReviewTransitionAllowed, mayRecover, suppress } from "../gen/engine.ts";
   import { active, reading } from "./authority.vibe";
-  import { block, isSuppressed, receive, targetFor } from "./contacts.vibe";
+  import { block, day, isSuppressed, receive, targetFor } from "./contacts.vibe";
   import { reserve, settle } from "./dispatch.vibe";
   import type { Workspace } from "./engine.vibe";
   import { fingerprint, parse, requireThat } from "./ledger.vibe";
@@ -16,6 +16,8 @@ module impl {
   import { mailbox } from "./mail-mime.vibe";
   import { recordMailVerification } from "./mail-send.vibe";
   import { mailReview, type MailReview } from "./mail-replies.vibe";
+  import { browserProfile, createBrowserDraft, sendBrowserDraft, signInBrowserMail, verifyBrowserSender, type BrowserMail } from "./mail-browser.vibe";
+  import { startGmailWebEmulator } from "./gmail-web-emulator.vibe";
   import { id, label, type Tables } from "./records.vibe";
 
   function thread(tables:Tables, actionId:string): MailThread {
@@ -48,12 +50,38 @@ module impl {
     return account;
   }
 
+  type Account = ReturnType<Tables["accounts"]["get"]>;
+
+  // spec/engine/index.md, "Each product's Gmail runs in its own signed-in browser profile"
+  async function browser<T>(workspace: Workspace, account: Account, run: (mail: BrowserMail) => Promise<T>) {
+    const profile = browserProfile(workspace.store.file, account.productId, account.id);
+    if (!workspace.simulated) return run({ profile });
+    const origin = process.env.GMAIL_WEB_URL;
+    const url = origin ? URL.parse(origin) : null;
+    requireThat(!origin || (url?.protocol === "http:" && url.hostname === "127.0.0.1" && url.origin === origin),
+      "Expected a Gmail rehearsal on a loopback origin");
+    if (origin) return run({ profile, origin });
+    const service = await startGmailWebEmulator({ address: account.sender });
+    try { return await run({ profile, origin: service.origin }); }
+    finally { await service.close(); }
+  }
+
+  export async function signInMail(workspace: Workspace, productId: string, input: unknown) {
+    const { id: key } = parse(S.Struct({ id }), input);
+    requireThat(!workspace.simulated, "A rehearsal mailbox needs no sign-in");
+    const account = connected(workspace.tables(productId), key, productId);
+    requireThat(account.browser, "Sign in only to an email account set to the browser");
+    await browser(workspace, account, mail => signInBrowserMail(mail, account.sender));
+    return { id: key, signedIn: true, next: "Run mail-verify for this account" };
+  }
+
   export async function verifyMail(workspace:Workspace, productId:string, input:unknown, service?:{origin:string}) {
     const {id:key,allowlist} = parse(S.Struct({ id, allowlist:S.mutable(S.Array(label)).check(S.isMinLength(1),S.isMaxLength(500)) }),input);
     const tables = workspace.tables(productId);
     const account = connected(tables,key,productId);
     requireThat(allowlist.every(mailbox), "Use individual reviewed mailboxes");
-    await connect(workspace,account.sender,service,transport => verifyGmailSender(account.sender,transport));
+    if (account.browser) await browser(workspace,account,mail => verifyBrowserSender(mail,account.sender));
+    else await connect(workspace,account.sender,service,transport => verifyGmailSender(account.sender,transport));
     return workspace.store.transaction(() => {
       const at = workspace.now();
       const current = connected(tables,key,productId);
@@ -76,6 +104,8 @@ module impl {
     requireThat(packet.contactId && packet.subject && mailbox(packet.sender) && mailbox(packet.target) && !packet.asset && !packet.provider &&
       /\.eml$/i.test(request.path) && ["message","reply"].includes(packet.kind), "Expected a reviewed email draft");
     const parent = packet.parent ? thread(tables,packet.parent) : undefined;
+    const account = tables.accounts.get(packet.accountId);
+    if (account.browser && !file) return draftInBrowser(workspace, productId, request, account);
     const token = randomUUID();
     if (!file && !workspace.simulated) checkMailCredential(true);
     const {action,draft} = workspace.store.transaction(() => {
@@ -114,6 +144,103 @@ module impl {
     }
   }
 
+  type DraftRequest = { id: string; fingerprint: string; path: string; reading?: typeof reading.Type };
+
+  function reviewedDraft(packet: ReturnType<Tables["actions"]["get"]>["packet"]) {
+    requireThat(packet.subject && !packet.parent && !packet.tracking, "Draft a new untracked email in the browser");
+    return { target: packet.target, subject: packet.subject, body: packet.body };
+  }
+
+  // spec/engine/index.md, "Each product's Gmail runs in its own signed-in browser profile"
+  async function draftInBrowser(workspace: Workspace, productId: string, request: DraftRequest, account: Account) {
+    const tables = workspace.tables(productId);
+    const { packet } = tables.actions.get(request.id);
+    const draft = reviewedDraft(packet);
+    const token = randomUUID();
+    let claimed = false;
+    try {
+      const { draftId } = await browser(workspace, account, mail => createBrowserDraft(mail, account.sender, draft, () => {
+        workspace.store.transaction(() => {
+          connected(tables, packet.accountId, productId);
+          reserve(tables, productId, request.id, workspace.now(), request.fingerprint, { token, reading: request.reading });
+        });
+        claimed = true;
+      }));
+      return workspace.store.transaction(() => {
+        const at = workspace.now();
+        const current = tables.actions.get(packet.id);
+        const verified = current.flight?.tokenHash === fingerprint(token) && current.state.phase === "Reserved";
+        requireThat(gmailReviewTransitionAllowed("GmailOpening", "GmailReview", verified, false, false, false), "Mail claim changed during creation");
+        const saved = tables.mail.put(packet.id, { actionId: packet.id, fingerprint: current.fingerprint, messageId: "gmail-web-draft:" + draftId,
+          digest: fingerprint(draft), created: at, draftId }, at, "unsent browser draft saved");
+        const handoff = { ...current, result: "Review the Gmail draft. Send it with mail-confirm or discard it with reconcile." };
+        delete handoff.flight;
+        tables.actions.put(packet.id, handoff, at, "browser mail draft");
+        return { ...saved, state: "Reserved", sent: false, next: handoff.result };
+      });
+    } catch (error) {
+      if (claimed) workspace.store.transaction(() => {
+        if (tables.actions.get(packet.id).state.phase === "Reserved") {
+          settle(tables, { id: packet.id, outcome: "uncertain", evidence: "Browser mail draft uncertain" }, workspace.now(), token);
+        }
+      });
+      throw error;
+    }
+  }
+
+  // spec/engine/index.md, "Each product's Gmail runs in its own signed-in browser profile"
+  export async function confirmMail(workspace: Workspace, productId: string, input: unknown) {
+    const request = parse(S.Struct({ id, fingerprint: id, reviewer: label }), input);
+    const tables = workspace.tables(productId);
+    const row = tables.actions.get(request.id);
+    const { packet } = row;
+    const account = connected(tables, packet.accountId, productId);
+    const mail = tables.mail.find(request.id);
+    const pending = (current: typeof row) => current.fingerprint === request.fingerprint && current.state.phase === "Reserved" &&
+      !current.flight && current.providerSubmittedAt === undefined && !current.erased;
+    requireThat(account.browser && mail?.draftId && mail.fingerprint === row.fingerprint && pending(row),
+      "Select the saved, unsent browser draft of this action");
+    requireThat(row.reviewedBy === request.reviewer, "The approving reviewer must confirm the send");
+    const draftId = mail.draftId;
+    const draft = reviewedDraft(packet);
+    const contact = packet.contactId ? tables.contacts.get(packet.contactId) : undefined;
+    requireThat(!contact || (!contact.minor && !contact.banned && !isSuppressed(tables, contact.profiles)), "Recipient restricted or suppressed");
+    const settings = account.mail;
+    requireThat(workspace.simulated || (settings?.enabled && freshObservation(settings.verifiedAt, workspace.now(), day) &&
+      settings.allowlist.includes(packet.target)), "Repeat mail-verify with this recipient. Sender verification lasts 24 hours");
+    const token = randomUUID();
+    let claimed = false;
+    try {
+      const { threadId } = await browser(workspace, account, browserMail => sendBrowserDraft(browserMail, account.sender, draft, draftId,
+        row.reviewedBy === request.reviewer, () => {
+          workspace.store.transaction(() => {
+            const current = tables.actions.get(request.id);
+            connected(tables, packet.accountId, productId);
+            requireThat(pending(current) && current.reviewedBy === request.reviewer, "Draft claim changed");
+            const at = workspace.now();
+            tables.actions.put(request.id, { ...current, flight: { tokenHash: fingerprint(token), until: at + 600000 },
+              providerSubmittedAt: at }, at, "one confirmed browser send");
+          });
+          claimed = true;
+        }));
+      const evidence = "gmail-web:" + threadId;
+      return workspace.store.transaction(() => {
+        const at = workspace.now();
+        tables.mail.put(request.id, { ...tables.mail.get(request.id), threadId }, at, "browser Sent copy");
+        const done = settle(tables, { id: request.id, outcome: "confirmed", evidence, reviewer: request.reviewer }, at, token, evidence);
+        return { id: request.id, state: done.state.phase, sent: true, receipt: evidence };
+      });
+    } catch (error) {
+      if (claimed) workspace.store.transaction(() => {
+        const current = tables.actions.get(request.id);
+        if (current.state.phase === "Reserved" && current.flight?.tokenHash === fingerprint(token)) {
+          settle(tables, { id: request.id, outcome: "uncertain", evidence: "Browser mail send uncertain" }, workspace.now(), token);
+        }
+      });
+      throw error;
+    }
+  }
+
   function reviews(workspace: Workspace, productId: string) {
     return workspace.store.collection(productId, "mail-review", mailReview);
   }
@@ -132,6 +259,7 @@ module impl {
     const tables = workspace.tables(productId);
     const action = tables.actions.get(key);
     const account = connected(tables,action.packet.accountId,productId,true);
+    requireThat(!account.browser, "Import replies for a browser mail account with inbox-import");
     const saved = thread(tables,key);
     const skipped: MailReview[] = [];
     const receipt = await connect(workspace, account.sender, service, transport =>
@@ -168,4 +296,4 @@ module impl {
   }
 
 }
-export { verifyMail, draftMail, mailReviews, pollMail } from impl;
+export { verifyMail, draftMail, mailReviews, pollMail, signInMail, confirmMail } from impl;

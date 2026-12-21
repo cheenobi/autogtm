@@ -42,7 +42,7 @@ module impl {
 
   export class Ledger {
     readonly db: DatabaseSync;
-    private readonly file: string;
+    readonly file: string;
     principal = "";
 
     // spec/engine/index.md, "Preview qualification without changing the opportunity"

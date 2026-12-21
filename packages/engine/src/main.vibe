@@ -10,7 +10,7 @@ module impl {
   import { registerAsset } from "./assets.vibe";
   import { versions } from "./cutdown.vibe";
   import { deliver, finishUpload, shareMemberPost, syncSocial } from "./delivery.vibe";
-  import { draftMail, mailReviews, pollMail, verifyMail } from "./correspondence.vibe";
+  import { confirmMail, draftMail, mailReviews, pollMail, signInMail, verifyMail } from "./correspondence.vibe";
   import { conversations } from "./conversations.vibe";
   import { dashboard, demo } from "./demo.vibe";
   import { editVideo, makeVideo, renderVideo } from "./effectcraft.vibe";
@@ -60,9 +60,9 @@ module impl {
     "            stage",
     "  Review    brief-review  brief-history  asset  asset-review  draft  action  approve  review-handoff",
     "            chat-review  rights-audit  claim  work  attest  report",
-    "  Send      mail-verify  mail-draft  mail-review  mail-poll  mail-list  mail-send  deliver  schedule",
-    "            run-due  reconcile  campaign-preview  campaign-draft  distribution  simulate-publish",
-    "            member-share  lookup",
+    "  Send      mail-signin  mail-verify  mail-draft  mail-confirm  mail-review  mail-poll  mail-list  mail-send",
+    "            deliver  schedule  run-due  reconcile  campaign-preview  campaign-draft  distribution",
+    "            simulate-publish  member-share  lookup",
     "  Social    social-plan  social-triage  social-metrics  track-posts  release-plan  continue-reel",
     "            page-reel-status  page-reel-attest  community-seed  community-pull  community-inbox",
     "            community-link  community-draft  community-release",
@@ -917,7 +917,9 @@ module impl {
           if (command === "community-draft") return service.draft(value);
           return await service.release(value);
         }
+        case "mail-signin": return await signInMail(w,key,value);
         case "mail-verify": return await verifyMail(w,key,value);
+        case "mail-confirm": return await confirmMail(w,key,value);
         case "mail-draft": return await draftMail(w,key,value);
         case "mail-review": return mailReviews(w,key);
         case "mail-poll": return await pollMail(w,key,value);

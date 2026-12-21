@@ -1,0 +1,116 @@
+// spec/engine/index.md, "Each product's Gmail runs in its own signed-in browser profile"
+// spec/engine/index.md, "Story: Freeze and isolate products"
+module t {
+  import { execFile } from "node:child_process";
+  import { mkdtempSync, readdirSync, rmSync } from "node:fs";
+  import { tmpdir } from "node:os";
+  import { join } from "node:path";
+  import { fileURLToPath } from "node:url";
+  import { promisify } from "node:util";
+  import { Schema as S } from "effect";
+  import { expect, onTestFinished, test } from "vitest";
+  import { vibelangRegister } from "./cli-paths.vibe";
+  import { Workspace } from "../src/engine.vibe";
+  import { startGmailWebEmulator } from "../src/gmail-web-emulator.vibe";
+
+  export function register(__metaUrl: string) {
+    const reviewer = "Operator";
+    const products = [
+      { id: "approach-a", name: "Approach A", sender: "studio@approach-a.example", target: "mira@market.example" },
+      { id: "approach-b", name: "Approach B", sender: "hello@approach-b.example", target: "ravi@venue.example" },
+    ];
+    const main = fileURLToPath(new URL("../src/main.vibe", __metaUrl));
+
+    function setup() {
+      const root = mkdtempSync(join(tmpdir(), "gtm-browser-mail-"));
+      onTestFinished(() => rmSync(root, { recursive: true, force: true }));
+      const db = join(root, "ledger.sqlite");
+      const w = new Workspace(db);
+      const fingerprints: Record<string, string> = {};
+      for (const p of products) {
+        w.create({ brief: { id: p.id, name: p.name, url: `https://${p.id}.example`, description: "A pilot walk",
+          audience: "Venues", markets: ["Brooklyn"], goals: ["One meeting"], channels: ["email"] } });
+        const run = (command: string, value: unknown) => w.run(p.id, command, value);
+        run("account", { id: "studio", channel: "email", sender: p.sender, postalAddress: "100 Example Plaza", browser: true,
+          dailyCap: 5, warmupDay: 3, risk: 0, linkFree: true, suspended: false });
+        const consent = { id: "lead", source: "https://market.example/pilot", permission: "Requested this pilot by email",
+          basis: "consent", adultConfirmed: true, scope: { channel: "email", campaign: "walks" } };
+        run("contact", { id: "lead", name: "Lead", company: "Market", segment: "Venues", role: "buyer",
+          profiles: { email: p.target }, sources: ["https://market.example/team"], timeZone: "UTC",
+          basis: "consent", permission: "Reported but not reviewed", minor: false, banned: false,
+          fit: { audience: true, market: true, stage: false, size: false } });
+        const { preview } = S.decodeUnknownSync(S.Struct({ preview: S.String }))(run("contact-review", consent));
+        run("contact-review", { ...consent, preview, reviewer });
+        run("draft", { id: "pilot", accountId: "studio", channel: "email", kind: "message", contactId: "lead", campaign: "walks",
+          subject: "Your requested " + p.name + " pilot",
+          body: `Your requested pilot is available.\n\n${p.name}\n100 Example Plaza\nReply STOP to opt out.`, source: consent.source });
+        fingerprints[p.id] = w.tables(p.id).actions.get("pilot").fingerprint;
+        run("approve", { id: "pilot", fingerprint: fingerprints[p.id], reviewer });
+      }
+      w.close();
+      const cli = (origin: string, command: string, product: string, value: unknown) =>
+        promisify(execFile)(process.execPath, ["--import", vibelangRegister, main, "--db", db, command, product, JSON.stringify(value)],
+          { cwd: root, env: { ...process.env, GMAIL_WEB_URL: origin } });
+      const draft = (origin: string, product: string) =>
+        cli(origin, "mail-draft", product, { id: "pilot", fingerprint: fingerprints[product], path: "pilot.eml", destination: "rehearse" });
+      const read = <T>(look: (w: Workspace) => T) => {
+        const view = new Workspace(db);
+        try { return look(view); } finally { view.close(); }
+      };
+      return { root, db, cli, draft, read, fingerprints };
+    }
+
+    async function mailbox(address: string, second?: string) {
+      const service = await startGmailWebEmulator({ address, ...(second ? { second } : {}) });
+      onTestFinished(() => service.close());
+      return service;
+    }
+
+    test("drafts two products in parallel, each only from its own signed-in Gmail profile", { timeout: 180_000 }, async () => {
+      const { root, cli, draft, read, fingerprints } = setup();
+      const [a, b] = await Promise.all(products.map(p => mailbox(p.sender)));
+      const wrong = draft(a.origin, "approach-b");
+      await expect(wrong).rejects.toThrow("signed in to a different address");
+      const both = await mailbox(products[0].sender, "someone@else.example");
+      await expect(draft(both.origin, "approach-a")).rejects.toThrow("Sign every other account out");
+      const signedOut = await startGmailWebEmulator({});
+      onTestFinished(() => signedOut.close());
+      await expect(draft(signedOut.origin, "approach-a")).rejects.toThrow("mail-signin");
+      expect(a.drafts()).toEqual([]);
+      expect(both.drafts()).toEqual([]);
+      for (const p of products) {
+        expect(read(w => ({ account: w.tables(p.id).accounts.get("studio").takeover, phase: w.tables(p.id).actions.get("pilot").state }))).toEqual(
+          { account: false, phase: { phase: "Approved", attempts: 0 } });
+      }
+
+      await Promise.all([draft(a.origin, "approach-a"), draft(b.origin, "approach-b")]);
+      for (const [service, p] of [[a, products[0]], [b, products[1]]] as const) {
+        expect(service.drafts().map(row => ({ to: row.to, subject: row.subject }))).toEqual([{ to: p.target, subject: "Your requested " + p.name + " pilot" }]);
+        expect(service.sent()).toEqual([]);
+      }
+      expect(readdirSync(join(root, "ledger.sqlite.profiles"))).toHaveLength(2);
+      const confirm = (origin: string, product: string, who = reviewer) =>
+        cli(origin, "mail-confirm", product, { id: "pilot", fingerprint: fingerprints[product], reviewer: who });
+
+      await expect(confirm(a.origin, "approach-a", "Someone else")).rejects.toThrow("approving reviewer");
+      await expect(confirm(a.origin, "approach-b")).rejects.toThrow("signed in to a different address");
+      const [held] = b.drafts();
+      b.edit(held.id, { body: held.body + "\nP.S. one more thing" });
+      await expect(confirm(b.origin, "approach-b")).rejects.toThrow("changed after review");
+      expect(b.sent()).toEqual([]);
+
+      const { stdout } = await confirm(a.origin, "approach-a");
+      const [sent] = a.sent();
+      expect(JSON.parse(stdout)).toMatchObject({ id: "pilot", state: "Confirmed", sent: true, receipt: "gmail-web:" + sent.threadId });
+      expect(a.drafts()).toEqual([]);
+      expect(sent).toMatchObject({ to: products[0].target, subject: "Your requested Approach A pilot" });
+      await expect(confirm(a.origin, "approach-a")).rejects.toThrow("saved, unsent browser draft");
+      expect(a.sent()).toHaveLength(1);
+      expect(read(w => [w.tables("approach-a").actions.get("pilot").state.phase, w.tables("approach-b").actions.get("pilot").state.phase,
+        w.tables("approach-b").accounts.get("studio").takeover])).toEqual(["Confirmed", "Reserved", false]);
+    });
+  }
+}
+
+import { register } from t;
+register(import.meta.url);

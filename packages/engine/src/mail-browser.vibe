@@ -1,0 +1,145 @@
+// spec/engine/index.md, "Each product's Gmail runs in its own signed-in browser profile"
+module impl {
+  import { mkdirSync, statSync } from "node:fs";
+  import { join } from "node:path";
+  import { chromium, type Page } from "playwright";
+  import { browserMailWritable } from "../gen/engine.ts";
+  import { fingerprint, requireThat } from "./ledger.vibe";
+  import { MailError } from "./mail.vibe";
+
+  export type BrowserMail = { profile: string; origin?: string };
+  export type BrowserDraft = { target: string; subject: string; body: string };
+
+  const gmail = "https://mail.google.com";
+  const field = {
+    to: '[role="dialog"] [aria-label="To recipients"]', subject: '[role="dialog"] [name="subjectbox"]',
+    body: '[role="dialog"] [aria-label="Message Body"]', chips: '[role="dialog"] [email]',
+    send: '[role="dialog"] [role="button"][data-tooltip^="Send"]', close: '[role="dialog"] [aria-label="Save & close"]',
+  };
+  const signedIn = /\s-\s([^\s@]+@[^\s@]+)\s-\s[^-]*Gmail$/u;
+  const wait = { timeout: 60_000 };
+
+  export function browserProfile(database: string, productId: string, accountId: string) {
+    requireThat(database !== ":memory:", "Browser mail needs a ledger file");
+    const dir = join(database + ".profiles", fingerprint(["gmail-browser", productId, accountId]).slice(0, 32));
+    mkdirSync(dir, { recursive: true, mode: 0o700 });
+    const info = statSync(dir);
+    requireThat(info.isDirectory() && (info.mode & 0o077) === 0, "Use a private browser profile directory");
+    return dir;
+  }
+
+  async function session<T>(mail: BrowserMail, run: (page: Page, base: string) => Promise<T>, visible = !mail.origin) {
+    const context = await chromium.launchPersistentContext(mail.profile, {
+      ...(mail.origin ? {} : { channel: "chrome" }), headless: !visible, viewport: null, acceptDownloads: false,
+      ignoreDefaultArgs: ["--enable-automation"], args: ["--disable-blink-features=AutomationControlled", "--no-first-run"],
+    }).catch(() => { throw new MailError("rejected", "Close other windows on this product's Gmail profile and install Google Chrome"); });
+    try {
+      const page = context.pages()[0] ?? await context.newPage();
+      return await run(page, mail.origin ?? gmail);
+    } finally { await context.close().catch(() => undefined); }
+  }
+
+  async function accountAt(page: Page, base: string, index: number) {
+    const prefix = `/mail/u/${index}`;
+    await page.goto(`${base}${prefix}/`, { waitUntil: "domcontentloaded", ...wait });
+    const settled = await page.waitForFunction(path => / - \S+@\S+ - .*Gmail$/u.test(document.title) || !location.pathname.startsWith(path),
+      prefix, wait).then(() => true, () => false);
+    if (!settled || !new URL(page.url()).pathname.startsWith(prefix)) return undefined;
+    return signedIn.exec(await page.title())?.[1]?.toLowerCase();
+  }
+
+  async function requireSender(page: Page, base: string, sender: string) {
+    const first = await accountAt(page, base, 0);
+    const second = first ? await accountAt(page, base, 1) : undefined;
+    const accounts = !first ? 0 : second ? 2 : 1;
+    const matches = first === sender.toLowerCase();
+    if (!browserMailWritable(accounts, matches, false, false, false, false)) {
+      throw new MailError("rejected", accounts === 0 ? "Sign this product's Gmail profile in to its sender with mail-signin" :
+        accounts > 1 ? "Sign every other account out of this product's Gmail profile" :
+          "This product's Gmail profile is signed in to a different address. Sign in to its sender with mail-signin");
+    }
+  }
+
+  async function readDraft(page: Page, base: string, draftId: string, sender: string) {
+    await page.goto(`${base}/mail/u/0/#drafts?compose=${draftId}`, wait);
+    const subject = page.locator(field.subject).first();
+    const found = await subject.waitFor(wait).then(() => true, () => false);
+    if (!found) return undefined;
+    const recipients = (await page.locator(field.chips).evaluateAll(nodes => nodes.map(node => node.getAttribute("email") ?? "")))
+      .map(value => value.toLowerCase()).filter(value => value && value !== sender.toLowerCase());
+    return { recipients, subject: await subject.inputValue(), body: await page.locator(field.body).first().innerText() };
+  }
+
+  const lines = (text: string) => text.replaceAll("\r\n", "\n").split("\n").map(line => line.trim()).filter(Boolean).join("\n");
+
+  function same(saved: Awaited<ReturnType<typeof readDraft>>, draft: BrowserDraft) {
+    return !!saved && saved.recipients.length === 1 && saved.recipients[0] === draft.target.toLowerCase() &&
+      saved.subject === draft.subject && lines(saved.body) === lines(draft.body);
+  }
+
+  export async function verifyBrowserSender(mail: BrowserMail, sender: string) {
+    await session(mail, (page, base) => requireSender(page, base, sender));
+    return { sender };
+  }
+
+  export async function signInBrowserMail(mail: BrowserMail, sender: string) {
+    requireThat(!mail.origin, "A rehearsal mailbox needs no sign-in");
+    await session(mail, async (page, base) => {
+      await page.goto(`${base}/mail/u/0/`, { waitUntil: "domcontentloaded", ...wait });
+      await page.waitForEvent("close", { timeout: 0 });
+    }, true);
+    return verifyBrowserSender(mail, sender);
+  }
+
+  export async function createBrowserDraft(mail: BrowserMail, sender: string, draft: BrowserDraft, claim: () => void) {
+    return session(mail, async (page, base) => {
+      await requireSender(page, base, sender);
+      claim();
+      try {
+        await page.goto(`${base}/mail/u/0/#inbox?compose=new`, wait);
+        const to = page.locator(field.to).first();
+        await to.waitFor(wait);
+        await to.fill(draft.target);
+        await to.press("Tab");
+        await page.locator(field.subject).first().fill(draft.subject);
+        await page.locator(field.body).first().fill(draft.body);
+        await page.waitForFunction(() => /[?&]compose=(?!new)[A-Za-z0-9]+/u.test(location.hash), undefined, wait);
+        const draftId = /compose=([A-Za-z0-9]+)/u.exec(new URL(page.url()).hash)?.[1];
+        requireThat(draftId, "Missing Gmail draft");
+        await page.locator(field.close).first().click();
+        requireThat(same(await readDraft(page, base, draftId, sender), draft), "Saved draft differs");
+        return { draftId };
+      } catch {
+        throw new MailError("uncertain", "Inspect Drafts in this product's Gmail profile before retrying. The draft was not verified.");
+      }
+    });
+  }
+
+  export async function sendBrowserDraft(mail: BrowserMail, sender: string, draft: BrowserDraft, draftId: string,
+    confirmed: boolean, claim: () => void) {
+    return session(mail, async (page, base) => {
+      await requireSender(page, base, sender);
+      const saved = await readDraft(page, base, draftId, sender);
+      if (!browserMailWritable(1, true, true, !!saved, same(saved, draft), confirmed)) {
+        throw new MailError("rejected", !saved ? "The Gmail draft is gone. Reconcile this action" :
+          "The Gmail draft changed after review. Discard it and review a new draft");
+      }
+      claim();
+      try {
+        await page.locator(field.send).first().click();
+        const view = page.locator("#link_vsm");
+        await view.waitFor(wait);
+        await view.click();
+        await page.waitForFunction(() => /^#(?:sent|inbox|all)\/[A-Za-z0-9]+$/u.test(location.hash), undefined, wait);
+        const threadId = /\/([A-Za-z0-9]+)$/u.exec(new URL(page.url()).hash)?.[1];
+        const subject = await page.locator("h2.hP").first().innerText(wait);
+        requireThat(threadId && subject.trim() === draft.subject, "Sent copy differs");
+        return { threadId };
+      } catch {
+        throw new MailError("uncertain", "Check Sent in this product's Gmail profile. Do not resend.");
+      }
+    });
+  }
+}
+export { browserProfile, verifyBrowserSender, signInBrowserMail, createBrowserDraft, sendBrowserDraft } from impl;
+export type { BrowserMail, BrowserDraft } from impl;

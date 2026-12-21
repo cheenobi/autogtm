@@ -32,7 +32,9 @@ module impl {
     requireThat(tables.products.get(productId).brief.channels.includes(input.channel), "Channel not selected in plan");
     const previous = tables.accounts.find(input.id);
     requireThat(!previous || (input.channel === previous.channel && input.sender === previous.sender
-      && input.providerId === previous.providerId && !!input.device === !!previous.device), "Account identity is immutable");
+      && input.providerId === previous.providerId && !!input.device === !!previous.device && !!input.browser === !!previous.browser),
+    "Account identity is immutable");
+    requireThat(!input.browser || input.channel === "email", "Only an email account runs in a browser profile");
     requireThat(!previous?.deviceId || previous.deviceId === input.deviceId, "Device identity is immutable");
     requireThat(!input.deviceId || input.device, "Use an inventory key only for a device account");
     requireThat(!input.device || input.deviceId || tables.mode.get("clock").simulated, "Enroll a live device with its inventory key");
@@ -68,8 +70,8 @@ module impl {
   }
 
   export function identity(account: ReturnType<Tables["accounts"]["get"]>) {
-    const { id, channel, sender, productId, postalAddress, providerId, device, deviceId } = account;
-    return fingerprint({ id, channel, sender, productId, postalAddress, providerId, device, deviceId });
+    const { id, channel, sender, productId, postalAddress, providerId, device, deviceId, browser } = account;
+    return fingerprint({ id, channel, sender, productId, postalAddress, providerId, device, deviceId, browser });
   }
 
   // spec/engine/index.md, "Story: Lease a healthy account"

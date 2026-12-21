@@ -1597,6 +1597,38 @@ pure val gmailSentTodayValues = Set(-1, 0, 4, 5, 50)
 pure val gmailDailyCapValues = Set(0, 5, 15, 50)
 ```
 
+### Each product's Gmail runs in its own signed-in browser profile
+
+An email account set to the browser keeps its own browser profile, which only the owner signs in to. Before
+each draft or send, Gmail in that profile must show exactly one signed-in account whose address is the account's
+sender; otherwise nothing is written and the account is not held, since a wrong sign-in is not a takeover. Every
+email is saved as a Gmail draft first. Only the approving reviewer's confirmation sends it, and only when the
+saved draft still shows the reviewed recipient, subject and body.
+
+```quint
+pure def browserMailWritable(signedInAccounts: int, senderSignedIn: bool, isSend: bool, draftSaved: bool,
+    draftUnchanged: bool, reviewerConfirmed: bool): bool =
+  signedInAccounts == 1 and senderSignedIn and (not(isSend) or (draftSaved and draftUnchanged and reviewerConfirmed))
+
+pure def browserSignInHolds(signedInAccounts: int, senderSignedIn: bool): bool = false
+
+pure def lawWrongBrowserAccountNeverWrites(signedInAccounts: int, isSend: bool, draftSaved: bool,
+    draftUnchanged: bool, reviewerConfirmed: bool): bool =
+  not(browserMailWritable(signedInAccounts, false, isSend, draftSaved, draftUnchanged, reviewerConfirmed))
+    and not(browserSignInHolds(signedInAccounts, false))
+
+pure def lawSecondBrowserAccountNeverWrites(senderSignedIn: bool, isSend: bool, draftSaved: bool,
+    draftUnchanged: bool, reviewerConfirmed: bool): bool =
+  not(browserMailWritable(2, senderSignedIn, isSend, draftSaved, draftUnchanged, reviewerConfirmed))
+
+pure def lawBrowserSendNeedsTheReviewedDraft(signedInAccounts: int, senderSignedIn: bool, draftSaved: bool,
+    draftUnchanged: bool, reviewerConfirmed: bool): bool =
+  browserMailWritable(signedInAccounts, senderSignedIn, true, draftSaved, draftUnchanged, reviewerConfirmed)
+    implies (draftSaved and draftUnchanged and reviewerConfirmed)
+
+pure val signedInAccountsValues = Set(0, 1, 2)
+```
+
 ## Story: Attribute replies and honor opt-outs
 
 > As a recipient, I want a refusal to stop contact even if a second agent
