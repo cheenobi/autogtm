@@ -83,6 +83,11 @@ States and is read only while the owner chose the United States.
 pure def heldFact(answered: bool, kept: bool): str = if (answered) "setup" else if (kept) "kept" else "none"
 
 pure def lawASetupAnswerIsReadFirst(kept: bool): bool = heldFact(true, kept) == "setup"
+
+pure def keptFactCountry(country: str): bool = country == "united states"
+
+pure def lawAKeptFactIsOnlyAboutTheUnitedStates(country: str): bool =
+  keptFactCountry(country) iff country == "united states"
 ```
 
 ### Eligibility is asked for each country the owner chooses, and the address follows the owner's country
@@ -114,46 +119,75 @@ pure def lawNoOtherCountryIsAsked(country: str, chosen: Set[str]): bool =
 
 ### An eligibility answer fills only a question about the country it was given for
 
-A form question about work authorization, sponsorship or citizenship is held for the owner unless it is
-answered for one country the owner chose: the only one it names, by English name, by "US", "U.S.", "USA"
-or "UK", or by a common nationality ("German citizenship" names Germany), or, when it names no place, the
-owner's only chosen country. It is held whenever it could ask about a place the owner gave no answer for:
-any capitalized word but the first that is not "Yes", "No", "I", a common form word, or a name or
-nationality of a chosen country; in a question written all in capitals, any such word, the first
-included; and any wording about another or a further country or citizenship ("other", "another",
-"besides", "apart from", "additional", "dual", "multiple", "second", "outside"). A question naming
-several places, a country the owner did not choose, or none while the owner chose several or none, is
-held too. A fact given through the answers profile without a country is kept for the owner's only chosen
-country and refused while they chose several or none.
+A form question about work authorization, sponsorship or citizenship is filled only when it is one of a
+few standard wordings, read whole after Unicode normalization, trimming, lower-casing and collapsing
+spaces, with one trailing "?" or ":" and a trailing "(Yes/No)" optional: "Are you (currently) (legally)
+authorized, authorised, eligible or permitted to work (in this country, in the country where this role
+is located or for which you applied, or in the <country>) (for any employer)?"; "Will you (now or in
+the future) require (visa) sponsorship (for employment visa status (e.g., H-1B visa status)) (to work in
+the <country>)?", "Will you NOT require sponsorship ...", "Will you now or in the future require us to
+sponsor your visa?", "Do you (now or will you in the future) require sponsorship (to work in the
+<country>)?" and "Can you work in the <country> without sponsorship?"; "Are you a citizen of the
+<country>?", "Are you a(n) <country> citizen?" and "Do you hold or have <country> citizenship?". The
+<country> is one country by English name, a common alias such as US, U.S., USA or UK, or a nationality
+such as German or American, with or without "the". The question is answered for that country only
+while the owner chose it, and, when it names none, for the owner's only chosen country. Any other
+wording about these facts is held for the owner. Text before the question's last sentence is allowed
+only when it has no country, nationality, visa, sponsorship or citizenship word and the last sentence
+names its country; otherwise the question is held. A fact given through the answers profile without a
+country is kept for the owner's only chosen country and refused while they chose several or none.
 
 ```quint
-pure def askedCountry(named: List[str], unknownPlace: bool, otherCountry: bool, chosen: List[str]): str =
-  if (unknownPlace or otherCountry) ""
+pure def eligibilityShapes(topic: str): List[str] =
+  if (topic == "work_auth") List(
+    "are you (currently )?(legally )?(authorized|authorised|eligible|permitted) to work( in this country| in the country (where this role is located|for which you applied)| in (the )?<c>)?( for any employer)?")
+  else if (topic == "sponsorship") List(
+    "will you (not )?(now or in the future )?require (visa |employment visa )?sponsorship( for employment visa status)?( [(]e[.]g[.],? h-1b visa status[)])?( to work in (the )?<c>)?",
+    "will you (now or in the future )?require us to sponsor your visa",
+    "do you (now or will you in the future )?require sponsorship( to work in (the )?<c>)?",
+    "can you work in (the )?<c> without sponsorship")
+  else if (topic == "citizen") List(
+    "are you a citizen of (the )?<c>",
+    "are you an? <c> citizen",
+    "do you (hold|have) <c> citizenship")
+  else List()
+
+pure def lawOnlyEligibilityTopicsHaveShapes(topic: str): bool =
+  (topic != "work_auth" and topic != "sponsorship" and topic != "citizen") implies eligibilityShapes(topic).length() == 0
+
+pure def lawEachEligibilityTopicHasAShape(topic: str): bool =
+  (topic == "work_auth" or topic == "sponsorship" or topic == "citizen") implies eligibilityShapes(topic).length() > 0
+
+pure def askedCountry(shaped: bool, named: List[str], prefaced: bool, prefaceAboutEligibility: bool, chosen: List[str]): str =
+  if (not(shaped) or prefaceAboutEligibility) ""
   else if (named.length() == 1 and chosen.select(c => c == named[0]).length() > 0) named[0]
-  else if (named.length() == 0 and chosen.length() == 1) chosen[0]
+  else if (named.length() == 0 and not(prefaced) and chosen.length() == 1) chosen[0]
   else ""
 
-pure def lawANamedCountryIsAnsweredOnlyForItself(named: List[str], unknownPlace: bool, otherCountry: bool, chosen: List[str]): bool =
+pure def lawANamedCountryIsAnsweredOnlyForItself(shaped: bool, named: List[str], prefaced: bool, about: bool, chosen: List[str]): bool =
   named.length() == 1 implies
-    (askedCountry(named, unknownPlace, otherCountry, chosen) == named[0] or askedCountry(named, unknownPlace, otherCountry, chosen) == "")
+    (askedCountry(shaped, named, prefaced, about, chosen) == named[0] or askedCountry(shaped, named, prefaced, about, chosen) == "")
 
-pure def lawAChosenCountryNamedAloneIsAnswered(named: List[str], chosen: List[str]): bool =
-  (named.length() == 1 and chosen.select(c => c == named[0]).length() > 0) implies askedCountry(named, false, false, chosen) == named[0]
+pure def lawAChosenCountryNamedAloneIsAnswered(named: List[str], prefaced: bool, chosen: List[str]): bool =
+  (named.length() == 1 and chosen.select(c => c == named[0]).length() > 0) implies askedCountry(true, named, prefaced, false, chosen) == named[0]
 
-pure def lawAnUnchosenCountryIsHeld(named: List[str], unknownPlace: bool, otherCountry: bool, chosen: List[str]): bool =
-  (named.length() == 1 and chosen.select(c => c == named[0]).length() == 0) implies askedCountry(named, unknownPlace, otherCountry, chosen) == ""
+pure def lawAnUnchosenCountryIsHeld(shaped: bool, named: List[str], prefaced: bool, about: bool, chosen: List[str]): bool =
+  (named.length() == 1 and chosen.select(c => c == named[0]).length() == 0) implies askedCountry(shaped, named, prefaced, about, chosen) == ""
 
-pure def lawAPlaceWithNoAnswerOrAnotherCountryIsHeld(named: List[str], unknownPlace: bool, otherCountry: bool, chosen: List[str]): bool =
-  (unknownPlace or otherCountry) implies askedCountry(named, unknownPlace, otherCountry, chosen) == ""
+pure def lawAPlaceWithNoAnswerOrAnotherCountryIsHeld(shaped: bool, named: List[str], prefaced: bool, about: bool, chosen: List[str]): bool =
+  (not(shaped) or about) implies askedCountry(shaped, named, prefaced, about, chosen) == ""
 
-pure def lawNoSingleMarketIsAsked(named: List[str], unknownPlace: bool, otherCountry: bool, chosen: List[str]): bool =
-  (named.length() > 1 or (named.length() == 0 and chosen.length() > 1)) implies askedCountry(named, unknownPlace, otherCountry, chosen) == ""
+pure def lawNoSingleMarketIsAsked(shaped: bool, named: List[str], prefaced: bool, about: bool, chosen: List[str]): bool =
+  (named.length() > 1 or (named.length() == 0 and chosen.length() > 1)) implies askedCountry(shaped, named, prefaced, about, chosen) == ""
 
 pure def lawOneChosenCountryAnswersAQuestionNamingNone(chosen: List[str]): bool =
-  chosen.length() == 1 implies askedCountry(List(), false, false, chosen) == chosen[0]
+  chosen.length() == 1 implies askedCountry(true, List(), false, false, chosen) == chosen[0]
 
-pure def lawWithNoCountryKnownTheQuestionIsAsked(unknownPlace: bool, otherCountry: bool, chosen: List[str]): bool =
-  chosen.length() != 1 implies askedCountry(List(), unknownPlace, otherCountry, chosen) == ""
+pure def lawWithNoCountryKnownTheQuestionIsAsked(shaped: bool, prefaced: bool, about: bool, chosen: List[str]): bool =
+  chosen.length() != 1 implies askedCountry(shaped, List(), prefaced, about, chosen) == ""
+
+pure def lawAQuestionAfterOtherTextNamesItsCountry(shaped: bool, about: bool, chosen: List[str]): bool =
+  askedCountry(shaped, List(), true, about, chosen) == ""
 ```
 
 ### A freelancer's marketplace profiles, rates and limits feed the gigs settings

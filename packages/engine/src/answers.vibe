@@ -13,7 +13,7 @@ module impl {
   import { canonicalUrl, employerKey, openingStore } from "./opening-store.vibe";
   import { looksPrivate } from "./privacy.vibe";
   import { amount, id, label, text } from "./records.vibe";
-  import { chosenCountries, eligibilityCountry, ownerFacts, ownerProfile, recordFacts, setupAnswer, usCountry, type OwnerProfile } from "./setup.vibe";
+  import { chosenCountries, eligibilityMatch, ownerFacts, ownerProfile, recordFacts, setupAnswer, type OwnerProfile } from "./setup.vibe";
 
   const opt = S.optionalKey;
   const flag = S.Boolean;
@@ -55,8 +55,7 @@ module impl {
     ["sponsorship", "Will you now or in the future require visa sponsorship?", [
       "sponsor", "(require|need) .{0,80}(visa|immigration|petition)", "\\bh ?1 ?b\\b",
     ], "@needsSponsorship", "confirmed"],
-    ["us_citizen", "Are you a US citizen?", ["\\b(us|u s|united states) citizen"], "@usCitizen", "confirmed"],
-    ["citizen", "Are you a citizen of the country you would work in?", ["\\bcitizen of\\b", "\\bcitizenship\\b"], "@citizen", "confirmed"],
+    ["citizen", "Are you a citizen of the country you would work in?", ["\\bcitizen"], "@citizen", "confirmed"],
     ["age_18", "Are you at least 18 years of age?", [
       "\\b(at least|over|older than) (18|eighteen)\\b", "\\b(18|eighteen) (years|yrs)( of age| old| or older)", "legal (working )?age",
     ], "@over18", "confirmed"],
@@ -180,22 +179,14 @@ module impl {
   const said = (value: boolean | undefined) => value === undefined ? undefined : value ? "Yes" : "No";
 
   const eligibilityOf: Readonly<Record<string, "workAuthorized" | "needsSponsorship" | "citizen">> = {
-    workAuthorized: "workAuthorized", needsSponsorship: "needsSponsorship", usCitizen: "citizen", citizen: "citizen",
+    workAuthorized: "workAuthorized", needsSponsorship: "needsSponsorship", citizen: "citizen",
   };
+  const countryTopics = new Set(["work_auth", "sponsorship", "citizen"]);
 
   // spec/engine/setup.md, "An eligibility answer fills only a question about the country it was given for"
-  function countryAsked(question: string, ctx: AnswerContext) {
-    const plain = question.normalize("NFKC").replace(/[^\p{L}\p{N}]+/gu, " ").replace(EMPLOYER_CLAUSE, " ");
-    return eligibilityCountry(plain, ctx.countries ?? []);
-  }
-
-  function fact(name: string, profile: OwnerProfile, ctx: AnswerContext, question = ""): string | undefined {
+  function fact(name: string, profile: OwnerProfile, ctx: AnswerContext, country: string): string | undefined {
     const field = eligibilityOf[name];
-    if (field) {
-      const country = countryAsked(question, ctx);
-      if (!country || (name === "usCitizen" && country !== usCountry)) return undefined;
-      return said(profile.eligibility?.[country]?.[field]);
-    }
+    if (field) return country ? said(profile.eligibility?.[country]?.[field]) : undefined;
     if (name === "workedHere") {
       if (!profile.pastEmployers || !ctx.employer) return undefined;
       const here = employerKey(ctx.employer);
@@ -205,17 +196,16 @@ module impl {
     return typeof value === "boolean" ? said(value) : typeof value === "string" ? value : undefined;
   }
 
-  const eligibility = new Set(["work_auth", "sponsorship", "us_citizen", "citizen", "age_18", "relocation", "previously_employed",
+  const eligibility = new Set(["work_auth", "sponsorship", "citizen", "age_18", "relocation", "previously_employed",
     "background_check", "non_compete", "contract_ok"]);
   const NEGATION = /\b(not|unable|cannot|can t|won t|don t|doesn t|isn t|aren t|never|neither|nor|no longer|unwilling|ineligible|unauthori[sz]ed|without)\b/gu;
   const EMPLOYER_SAYS = /\b(we|company|employer|we are|we re) (are )?(not|unable to|cannot|can t|do not|does not|will not|won t|don t) (be able to |currently )?(offer|provide|sponsor|support)\w*[^.?]*/gu;
-  const EMPLOYER_CLAUSE = new RegExp(EMPLOYER_SAYS.source, "giu");
   const OPEN_ENDED = /\b(why|explain|describe|elaborate|what type|what kind|specify|tell us)\b|^(which|what|list|how)\b/u;
   const OTHER_PEOPLE = /\b(relatives?|family|friends?|spouse|partner|anyone|someone|related to|household)\b/u;
 
   // spec/engine/applications.md, "Negated or reversed wording is inverted or asked, never answered as written"
   export function wording(topic: string, question: string, employer?: string): { recognized: boolean; negated: boolean } {
-    const plain = norm(question).replace(EMPLOYER_SAYS, " ");
+    const plain = norm(question.normalize("NFKC").split(/[.?!;\n]+/u).map(part => norm(part).replace(EMPLOYER_SAYS, " ")).join(" "));
     const stripped = topic === "sponsorship" ? plain : plain.replace(/\bwithout (\w+ ){0,3}?sponsor\w*/gu, " ");
     const negations = stripped.match(NEGATION)?.length ?? 0;
     let recognized = negations <= 1 && !OPEN_ENDED.test(plain);
@@ -244,12 +234,15 @@ module impl {
     if (!n) return { action: "ask", matchBps: 0, reason: "empty question" };
     const found = book.answers.filter(row => applies(row, ctx)).map(row => ({ row, bps: matchBps(n, row) })).filter(c => c.bps > 0);
     const valueOf = (row: AnswerRecord, bps: number): { value?: string; why?: string } => {
-      const raw = row.answer.startsWith("@") && row.key ? fact(row.answer.slice(1), book.profile, ctx, question) : row.answer;
+      // spec/engine/setup.md, "An eligibility answer fills only a question about the country it was given for"
+      const asked = row.key && countryTopics.has(row.key) ? eligibilityMatch(row.key, question, ctx.countries ?? []) : undefined;
+      if (asked && !asked.country) return { why: "the wording is not a standard one about a single chosen country" };
+      const raw = row.answer.startsWith("@") && row.key ? fact(row.answer.slice(1), book.profile, ctx, asked?.country ?? "") : row.answer;
       if (raw === undefined) return { why: "the owner's records do not hold " + row.answer.slice(1) };
       const topic = topicOf(row);
       const plain = yesNo(raw);
       if (!topic || plain === undefined || (bps === 10000 && !row.key)) return { value: raw };
-      const { recognized, negated } = wording(topic, question, ctx.employer);
+      const { recognized, negated } = wording(topic, asked?.sentence ?? question, ctx.employer);
       const worded = wordedAnswer(recognized, negated, plain);
       return worded === "ask" ? { why: "the wording is not one the records answer" } : { value: worded === "yes" ? "Yes" : "No" };
     };

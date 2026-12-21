@@ -1,6 +1,8 @@
 // spec/engine/setup.md, "Story: Answer each setup question once"
 import { Schema as S } from "effect";
-import { answerSaved, askedCountry, carried, eligibilityAsked, feeAccepted, heldFact, questionStatus, usShaped } from "../gen/engine__setup.ts";
+import {
+  answerSaved, askedCountry, carried, eligibilityAsked, eligibilityShapes, feeAccepted, heldFact, keptFactCountry, questionStatus, usShaped,
+} from "../gen/engine__setup.ts";
 import type { Workspace } from "./engine.vibe";
 import { defaultSettings, gigStore, type Marketplace, type Settings } from "./gig-store.vibe";
 import { fingerprint, parse, requireThat } from "./ledger.vibe";
@@ -186,7 +188,7 @@ const countryByCode = new Map(letters.flatMap(first => letters.flatMap(second =>
 const countryName = new Map([...countryByCode].map(([code, key]) => [key, regionName.of(code) ?? key] as const));
 const unknownPlace = "?";
 const aliases: Readonly<Record<string, string>> = {
-  usa: "US", "u s": "US", "u s a": "US", "united states of america": "US", uk: "GB", "u k": "GB", britain: "GB", "great britain": "GB",
+  us: "US", usa: "US", "u s": "US", "u s a": "US", "united states of america": "US", uk: "GB", "u k": "GB", britain: "GB", "great britain": "GB",
   england: "GB", scotland: "GB", wales: "GB", "northern ireland": "GB", holland: "NL", "czech republic": "CZ", turkey: "TR", uae: "AE",
   "ivory coast": "CI", korea: "KR", "republic of korea": "KR", "south korea": "KR", prc: "CN", "viet nam": "VN", macedonia: "MK",
   swaziland: "SZ", "cabo verde": "CV", "east timor": "TL",
@@ -198,8 +200,6 @@ const nationalities: Readonly<Record<string, string>> = {
   chinese: "CN", japanese: "JP", "south korean": "KR", filipino: "PH", australian: "AU", "new zealander": "NZ", brazilian: "BR",
   argentine: "AR", argentinian: "AR", colombian: "CO", nigerian: "NG", "south african": "ZA", egyptian: "EG",
 };
-const regions = ["eu", "eea", "europe", "european", "european union", "schengen", "latin america", "latin american", "south america",
-  "south american", "north america", "north american", "central america", "central american"];
 const keyed = (table: Readonly<Record<string, string>>) =>
   Object.entries(table).flatMap(([phrase, code]) => countryByCode.has(code) ? [[phrase, countryByCode.get(code) ?? ""] as const] : []);
 const named = new Map<string, string>();
@@ -208,27 +208,28 @@ for (const [phrase, key] of [...[...countryByCode].flatMap(([code, key]) => {
   const names = [full, ...(short.length > 3 ? [short] : []), ...full.split(/[()]| - /u)].map(plainWords).filter(name => name.length > 3);
   return [key, ...names, ...names.map(name => name.replace(/^st /u, "saint "))].map(name => [name, key] as const);
 }), ...keyed(aliases)]) named.set(phrase, named.has(phrase) && named.get(phrase) !== key ? unknownPlace : key);
-const phrases = new Map([...named, ...keyed(nationalities), ...regions.map(region => [region, unknownPlace] as const)]);
-const placePattern = new RegExp("(?<![\\p{L}\\p{N}])(?:" + [...phrases.keys()].sort((a, b) => b.length - a.length).join("|") +
-  ")(?![\\p{L}\\p{N}])", "gu");
-const formWords = new Set(("a able allowed an and any are as at authorisation authorised authorization authorized be been being by can " +
-  "card citizen citizens citizenship company could country currently do does don ead eligible employer employment ever for from future " +
-  "green h h1b 1b have hold i if in is it job lawfully legal legally located national nationality need needs no not now of on or passport " +
-  "permanent permit permitted position re require required requires resident right role s sponsor sponsored sponsorship status t the " +
-  "this to visa visas where which will with without work working would yes you your").split(" "));
-const otherCountry = /(?<![\p{L}\p{N}])(?:other|another|besides|apart from|additional|dual|multiple|second|outside)(?![\p{L}\p{N}])/u;
+const phrases = new Map([...named, ...keyed(nationalities)]);
+const eligibilityWords = ["country", "countries", "nationality", "nationalities", "visa", "visas", "sponsor", "sponsors", "sponsored",
+  "sponsorship", "citizen", "citizens", "citizenship", "immigration", ...[...phrases.keys()].filter(phrase => phrase !== "us")];
+const eligibilityWord = new RegExp("(?<![\\p{L}\\p{N}])(?:" + eligibilityWords.sort((a, b) => b.length - a.length).join("|") +
+  ")(?![\\p{L}\\p{N}])", "u");
+const shapes = new Map(["work_auth", "sponsorship", "citizen"].map(topic => [topic, eligibilityShapes(topic)
+  .map(shape => new RegExp("^(?:" + shape.replace("<c>", "(?<c>[^?:]+?)") + ")[?:]?(?: [(]yes ?/ ?no[)])?$", "u"))]));
 
 // spec/engine/setup.md, "An eligibility answer fills only a question about the country it was given for"
-export function eligibilityCountry(question: string, chosen: readonly string[]): string {
-  const plain = plainWords(question);
-  const us = /(?<![\p{L}\p{N}])US(?![\p{L}\p{N}])/u.test(question);
-  const named = distinctNames([...[...plain.matchAll(placePattern)].map(([hit]) => phrases.get(hit) ?? unknownPlace), ...(us ? [usCountry] : [])]);
-  const known = new Set([...formWords, ...(chosen.includes(usCountry) ? ["us"] : []),
-    ...[...phrases].filter(([, key]) => chosen.includes(key)).flatMap(([phrase]) => phrase.split(" "))]);
-  const shouting = question === question.toUpperCase();
-  const unknown = question.split(/[^\p{L}\p{N}]+/u).filter(Boolean)
-    .some((word, at) => (shouting || (at > 0 && /^\p{Lu}/u.test(word))) && !known.has(plainWords(word)));
-  return askedCountry(named, unknown, otherCountry.test(plain), [...chosen]);
+export function eligibilityMatch(topic: string, question: string, chosen: readonly string[]): { country: string; sentence: string } {
+  const text = question.normalize("NFKC").trim();
+  for (const start of [0, ...[...text.matchAll(/[.?!]\s+|\n\s*/gu)].map(hit => hit.index + hit[0].length)]) {
+    const sentence = text.slice(start).toLowerCase().replace(/\s+/gu, " ");
+    const hit = (shapes.get(topic) ?? []).map(shape => shape.exec(sentence)).find(Boolean);
+    if (!hit) continue;
+    const slot = hit.groups?.["c"];
+    const preface = text.slice(0, start);
+    const about = eligibilityWord.test(plainWords(preface)) ||
+      /(?<![\p{L}\p{N}])US(?![\p{L}\p{N}])/u.test(preface);
+    return { country: askedCountry(true, slot === undefined ? [] : [phrases.get(plainWords(slot)) ?? unknownPlace], start > 0, about, [...chosen]), sentence };
+  }
+  return { country: askedCountry(false, [], false, false, [...chosen]), sentence: question };
 }
 
 const countryOf = (text: string) => {
@@ -539,7 +540,8 @@ export function ownerFacts(w: Workspace, productId: string): OwnerProfile {
   const answered = parse(S.Record(label, eligibility), derived.eligibility ?? {});
   const fields = ["workAuthorized", "needsSponsorship", "citizen"] as const;
   const countries = Object.fromEntries(saved.chosen.flatMap(country => {
-    const legacy: Readonly<Record<(typeof fields)[number], boolean | undefined>> = country === usCountry ?
+    // spec/engine/setup.md, "A setup answer is the one record the agents read"
+    const legacy: Readonly<Record<(typeof fields)[number], boolean | undefined>> = keptFactCountry(country) ?
       { workAuthorized: before.workAuthorized, needsSponsorship: before.needsSponsorship, citizen: before.usCitizen ?? before.citizen } :
       { workAuthorized: undefined, needsSponsorship: undefined, citizen: undefined };
     const merged = Object.fromEntries(fields.flatMap(field => {
@@ -580,7 +582,7 @@ function factsAsAnswers(saved: Saved, facts: OwnerProfile): [string, Value][] {
   if (facts.usCitizen !== undefined) about(usCountry, { citizen: facts.usCitizen });
   const { workAuthorized, needsSponsorship, citizen: isCitizen } = facts;
   if (workAuthorized !== undefined || needsSponsorship !== undefined || isCitizen !== undefined) {
-    const country = askedCountry([], false, false, [...chosen]);
+    const country = askedCountry(true, [], false, false, [...chosen]);
     requireThat(country, chosen.length > 1 ?
       "You chose several countries to work in: answer work authorization, sponsorship and citizenship in setup for each one, or give them by country" :
       "No country is known for work authorization, sponsorship and citizenship: choose the countries you want to work in, or give them by country");

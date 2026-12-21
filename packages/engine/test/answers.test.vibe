@@ -339,10 +339,31 @@ module t {
           "Do you hold Nepali or dual citizenship?", "Do you hold citizenship in any other country?",
           "Are you authorized to work in a second country, apart from the United States?", "Are you authorized to work outside the United States?",
           "Do you hold an additional nationality besides American?", "Do you hold multiple citizenships?",
-          "Will you require sponsorship to work in another country?"]) {
+          "Will you require sponsorship to work in another country?", "Are you a citizen of a sanctioned country?",
+          "Do you hold any foreign citizenship?", "Do you hold citizenship elsewhere?", "Do you hold citizenship of a non-US country?",
+          "Is your citizenship pending?", "Have you ever renounced your citizenship?", "Are you authorized to work abroad?",
+          "Are you authorized to work in any country?", "Will you require sponsorship to work in a foreign country?",
+          "Are you a citizen of an embargoed country?", "Are you a citizen of a country on the OFAC list?",
+          "Do you hold citizenship in more than one country?", "Are you authorized to work internationally?", "Are you authorized to work in APAC?",
+          "Are you authorized to work remotely from anywhere?", "Will you require sponsorship to work overseas?",
+          "Are you at least 18 years of age and authorized to work in the United States?", "Are you NOT a US citizen?",
+          "We do not sponsor visas. Are you legally authorized to work in the United States?",
+          "Please answer honestly. Are you authorized to work?"]) {
           expect(resolve(w, productId, question, {})).toMatchObject({ action: "ask" });
         }
         expect(resolve(w, productId, "Are you a citizen of the United States?", {})).toMatchObject({ action: "fill", value: "Yes" });
+        for (const [question, value] of [["Are you currently authorized to work in the U.S. for any employer?", "Yes"],
+          ["Are you authorised to work in the US?", "Yes"], ["Are you eligible to work in the United States:", "Yes"],
+          ["Are you permitted to work in the USA?", "Yes"], ["Are you authorized to work?", "Yes"],
+          ["Are you legally eligible to work for any employer?", "Yes"],
+          ["Please answer honestly. Are you legally authorized to work in the United States?", "Yes"],
+          ["Will you now or in the future require sponsorship for employment visa status (e.g., H-1B visa status)?", "No"],
+          ["Will you require sponsorship to work in the United States?", "No"],
+          ["Will you now or in the future require employment visa sponsorship to work in the US?", "No"],
+          ["Do you now or will you in the future require sponsorship?", "No"], ["Do you require sponsorship to work in the United States?", "No"],
+          ["Are you an American citizen?", "Yes"], ["Are you a U.S. citizen:", "Yes"], ["Do you have US citizenship?", "Yes"]]) {
+          expect(resolve(w, productId, question, {})).toMatchObject({ action: "fill", value });
+        }
         expect(() => run({ op: "profile", facts: { workAuthorized: true } })).not.toThrow();
         answer("work_countries", "United States\nGermany");
         expect(resolve(w, productId, germany, {})).toMatchObject({ action: "ask" });
@@ -381,7 +402,11 @@ module t {
           "Do you hold Latin American citizenship?", "Are you authorized to work in Ontario?", "Are you a citizen of Korea?",
           "Are you a citizen of the Republic of Korea?", "Are you a citizen of the PRC?", "Are you authorized to work at our Toronto office?",
           "Are you legally authorized to work within Korea?", "Are you eligible to work in the province of Quebec?",
-          "ARE YOU LEGALLY AUTHORIZED TO WORK IN ONTARIO?"]) {
+          "ARE YOU LEGALLY AUTHORIZED TO WORK IN ONTARIO?", "We are unable to provide visa support. Are you legally authorized to work in Canada?",
+          "We do not offer visa support; are you eligible to work in Germany?", "Ontario work authorization", "Toronto: are you authorized to work?",
+          "LATAM work authorization?", "Taiwanese citizenship?", "are you authorized to work in toronto?",
+          "Quebec residents: are you legally authorized to work?", "EMEA right to work?", "Are you authorized to work in latam?",
+          "Are you authorized to work in apac?", "Our office is in Toronto. Are you authorized to work?"]) {
           expect(resolve(w, productId, question, {})).toMatchObject({ action: "ask" });
         }
         expect(resolve(w, productId, "Do you hold American citizenship?", {})).toMatchObject({ action: "fill", value: "Yes" });
@@ -420,6 +445,13 @@ module t {
           expect(resolve(fresh, "remote", "ARE YOU AUTHORIZED TO WORK IN THE US?", {})).toMatchObject({ action: "ask" });
           expect(resolve(fresh, "remote", "Are you authorized to work in the US?", {})).toMatchObject({ action: "ask" });
           expect(resolve(fresh, "remote", "ARE YOU AUTHORIZED TO WORK IN CANADA?", {})).toMatchObject({ action: "fill", value: "Yes" });
+          for (const question of ["Are you authorized to work in the us?", "Are you authorized to work in america?",
+            "Are you authorized to work in the states?", "Are you authorized to work stateside?"]) {
+            expect(resolve(fresh, "remote", question, {})).toMatchObject({ action: "ask" });
+          }
+          answersCommand(fresh, "remote", { op: "profile", facts: { workCountries: ["South Korea", "China"], eligibility: { China: { citizen: true } } } });
+          expect(resolve(fresh, "remote", "Are you a citizen of China?", {})).toMatchObject({ action: "fill", value: "Yes" });
+          expect(resolve(fresh, "remote", "Are you a citizen of the Republic of China?", {})).toMatchObject({ action: "ask" });
         } finally {
           fresh.close();
         }
