@@ -5,3 +5,10 @@ declare module "virtual:workspace" {
   const workspace: Workspace;
   export default workspace;
 }
+
+declare module "virtual:console-mode" {
+  export const consoleEnabled: boolean;
+  export interface ConsoleModeConfig { enabled: boolean }
+  const consoleMode: ConsoleModeConfig;
+  export default consoleMode;
+}
