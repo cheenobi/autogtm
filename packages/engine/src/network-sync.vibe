@@ -688,6 +688,8 @@ module impl {
   ) {
     const productKey = parse(id, productId);
     const input = parse(syncInputSchema, rawInput);
+    const offline = input.payload !== undefined && input.op !== "all" && input.op !== "suppressions-push";
+    requireThat(!w.simulated || offline || deps.fetchFn, "Use an offline payload for simulated network-sync requests");
     const env = deps.env ?? process.env;
 
     switch (input.op) {

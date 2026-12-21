@@ -7,6 +7,7 @@ module impl {
     activeGtmDigestScheme,
     bridgeChannelFor,
     bridgeContactDigest,
+    isValidGtmDigestHex,
     suppressionHmacKeyFromEnv,
     type GtmDigestScheme,
     type GtmSuppressionChannel,
@@ -42,12 +43,16 @@ module impl {
     readonly total: number;
   }
 
-  function parseSinceMs(raw: string | undefined): number | null {
+  function parseCursor(raw: string | undefined) {
     if (!raw) return null;
-    const ms = Date.parse(raw);
-    requireThat(Number.isFinite(ms), "Provide a valid ISO timestamp for since");
-    return ms;
+    const [timestamp, digest, extra] = raw.split("|");
+    const atMs = Date.parse(timestamp);
+    requireThat(Number.isFinite(atMs) && extra === undefined && (digest === undefined || isValidGtmDigestHex(digest)),
+      "Provide a valid ISO timestamp or suppression cursor for since");
+    return { atMs, digest };
   }
+
+  const publicReasons = new Set(["stop", "minor", "restricted", "erased", "imported", "bounce", "report", "opt-out"]);
 
   export function suppressionExport(
     w: Workspace,
@@ -59,7 +64,7 @@ module impl {
     const options = parse(exportOptionsSchema, rawOptions ?? {});
     const hmacKey = suppressionHmacKeyFromEnv(deps.env ?? process.env);
     const digestScheme = activeGtmDigestScheme(hmacKey);
-    const sinceMs = parseSinceMs(options.since);
+    const since = parseCursor(options.since);
     const limit = options.limit ?? DEFAULT_EXPORT_LIMIT;
     const includeImported = options.includeImported === true;
 
@@ -127,19 +132,22 @@ module impl {
     }
 
     const filtered = [...byDigest.values()]
-      .filter(entry => sinceMs === null || entry.atMs > sinceMs)
+      .filter(entry => since === null || entry.atMs > since.atMs ||
+        (entry.atMs === since.atMs && since.digest !== undefined && entry.digest.localeCompare(since.digest) > 0))
       .sort((a, b) => (a.atMs - b.atMs) || a.digest.localeCompare(b.digest));
 
     const hasMore = filtered.length > limit;
     const page = filtered.slice(0, limit).map((entry): ExportedSuppressionItem => ({
       digest: entry.digest,
       channel: entry.channel,
-      reason: entry.reason,
+      reason: publicReasons.has(entry.reason) ? entry.reason : "stop",
       permanent: entry.permanent,
       source: "autogtm",
       at: new Date(entry.atMs).toISOString(),
     }));
-    const nextCursor = page.length > 0 ? page[page.length - 1].at : (options.since ?? null);
+    const last = page.at(-1);
+    const split = hasMore && filtered[limit].atMs === filtered[limit - 1].atMs;
+    const nextCursor = last ? (split ? last.at + "|" + last.digest : last.at) : (options.since ?? null);
 
     return {
       productId: productKey,
