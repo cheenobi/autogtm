@@ -229,7 +229,7 @@ module t {
         const target = answerBook(w, productId).questions.list()[0].id;
         run({ op: "draft", kind: "answer", target, text: "A first draft." });
         expect(plan(essay).values).toEqual({});
-        expect(reasons()).toContain("draft-review");
+        expect(reasons()).toContain("answer-review");
         const [first] = waiting();
         expect(first).toMatchObject({ kind: "answer", version: 1, scope: "global", question: "Which project taught you the most?" });
         expect(() => at({ op: "approve", id: first.id, version: 1 }, "agent")).toThrow(/Only the owner/u);
@@ -239,7 +239,7 @@ module t {
         expect(at({ op: "approve", id: first.id, version: 2 })).toMatchObject({ approved: { text: "The transit map redesign." } });
         expect(Object.values(plan(essay).values)).toEqual(["The transit map redesign."]);
         expect(waiting()).toEqual([]);
-        expect(reasons()).not.toContain("draft-review");
+        expect(reasons()).not.toContain("answer-review");
       });
 
       it("refuses to draft a fact, a yes or no, a private number or an unfilled blank", () => {
