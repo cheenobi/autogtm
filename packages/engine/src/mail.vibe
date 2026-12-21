@@ -10,6 +10,7 @@ module impl {
   import type { Workspace } from "./engine.vibe";
   import { redactListCopy } from "./unsubscribe.vibe";
   import { fingerprint, requireThat } from "./ledger.vibe";
+  import { rateLimitMessage, type RetryAfterInfo } from "./rate-limit.vibe";
   import { emulatorConnection, startMailEmulator } from "../../emulators/.shared/emulators/gtm/api/mail-emulator.vibe";
   import { checkedDraft, mailbox, providerId, reviewed, threadSchema, type MailDraft, type MailThread } from "./mail-mime.vibe";
   import { acknowledgeMail, acknowledgement, claimMail, pendingMail, releaseSender, sendRequest, verifySent } from "./mail-send.vibe";
@@ -25,9 +26,13 @@ module impl {
 
   export class MailError extends Error {
     readonly state: "takeover" | "rejected" | "uncertain";
-    constructor(state: MailError["state"], message: string) {
+    readonly retryAfterSeconds?: number;
+    readonly retryAfterAt?: string;
+    constructor(state: MailError["state"], message: string, retry?: RetryAfterInfo) {
       super(message);
       this.state = state;
+      this.retryAfterSeconds = retry?.retryAfterSeconds;
+      this.retryAfterAt = retry?.retryAfterAt;
     }
   }
 
@@ -49,7 +54,11 @@ module impl {
   async function json<T>(response: IncomingMessage, schema: S.Decoder<T>) {
     const code = response.statusCode ?? 0;
     if (code === 401 || code === 403) throw new MailError("takeover", "Verify Gmail access and permissions");
-    if ([400, 404, 405, 413, 415, 422, 429].includes(code)) throw new MailError("rejected", "Gmail refused the request (HTTP " + String(code) + ")");
+    if (code === 429) {
+      const { message, retry } = rateLimitMessage("Gmail refused the request (HTTP 429)", response.headers);
+      throw new MailError("rejected", message, retry);
+    }
+    if ([400, 404, 405, 413, 415, 422].includes(code)) throw new MailError("rejected", "Gmail refused the request (HTTP " + String(code) + ")");
     requireThat(code === 200 && /^application\/json(?:\s*;|$)/i.test(response.headers["content-type"] ?? ""), "Expected Gmail JSON");
     const chunks: Buffer[] = [];
     let size = 0;

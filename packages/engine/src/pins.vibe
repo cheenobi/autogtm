@@ -4,6 +4,7 @@ module impl {
   import { request as http, type IncomingMessage } from "node:http";
   import { request as https } from "node:https";
   import { Schema as S } from "effect";
+  import { rateLimitMessage } from "./rate-limit.vibe";
   import { numberId, rehearsal, SocialChallenge, SocialFailure } from "./social-network.vibe";
   import { SocialFlight } from "./social-flight.vibe";
   import type { SocialMetrics, SocialOutcome, SocialTransport } from "./social-types.vibe";
@@ -84,7 +85,11 @@ module impl {
       if ((status !== 200 && !(encoded && status === 201)) || !/^application\/json(?:\s*;|$)/i.test(response.headers["content-type"] ?? "")) {
         response.destroy();
         if (status === 401 || status === 403) throw new SocialChallenge(flight);
-        if ([400,404,405,410,413,415,422,429].includes(status)) throw new SocialFailure("rejected", "Pinterest declined the request.");
+        if (status === 429) {
+          const { message, retry } = rateLimitMessage("Pinterest declined the request.", response.headers);
+          throw new SocialFailure("rejected", message, retry);
+        }
+        if ([400,404,405,410,413,415,422].includes(status)) throw new SocialFailure("rejected", "Pinterest declined the request.");
         throw new Error("Unexpected Pinterest response");
       }
       const chunks:Buffer[] = [];
@@ -149,7 +154,14 @@ module impl {
       await client.audit(data.accountId, id, { ...data, submittedAt }, false);
       return { state:"confirmed", receipt, text:"Pinterest confirmed the reviewed image Pin on the selected board." };
     } catch (error) {
-      if (!receipt && error instanceof SocialFailure) return { state:error.state, text:error.message };
+      if (!receipt && error instanceof SocialFailure) {
+        return {
+          state:error.state,
+          text:error.message,
+          ...(error.retryAfterSeconds !== undefined ? { retryAfterSeconds: error.retryAfterSeconds } : {}),
+          ...(error.retryAfterAt !== undefined ? { retryAfterAt: error.retryAfterAt } : {}),
+        };
+      }
       if (!attempted) return { state:"rejected", text:"Verify the account, public board and original Pin before submitting." };
       return { state:"uncertain", ...(receipt ? { receipt } : {}), text:"Verify the original Pin independently. Do not submit again." };
     }
