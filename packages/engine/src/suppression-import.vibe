@@ -6,24 +6,63 @@ module impl {
   import { day, senderKeys } from "./contacts.vibe";
   import type { Workspace } from "./engine.vibe";
   import { fingerprint, requireThat, sha256Hex as digest } from "./ledger.vibe";
+  import { activeGtmDigestScheme, bridgeChannelFor, bridgeContactDigest, isValidGtmDigestHex, suppressionHmacKeyFromEnv } from "./network-bridge-crypto.vibe";
   import { privateJson } from "./private-input.vibe";
   import { amount, id, label, type Tables } from "./records.vibe";
 
-  const route = S.Struct({ channel: S.Literals(["email", "sms", "whatsapp", "linkedin", "x", "instagram"]), target: label });
-  const decode = S.decodeUnknownOption(S.Struct({
-    productId: id, simulated: S.Boolean, ownerMapped: S.Boolean, sourceSha256: digest,
-    expectedRows: amount, routes: S.Array(route).check(S.isMaxLength(500)),
-    reviewer: S.optionalKey(label), preview: S.optionalKey(digest),
+  const CHUNK_LIMIT = 500;
+  const BATCHED_MAX_ROWS = 50_000;
+  const DEFAULT_MAX_BYTES = 1_000_000;
+  const BATCHED_MAX_BYTES = 16_000_000;
+
+  const route = S.Struct({
+    channel: S.Literals(["email", "sms", "whatsapp", "linkedin", "x", "instagram", "phone_hash", "email_hash"]),
+    target: label,
+  });
+  const baseFields = {
+    productId: id,
+    simulated: S.Boolean,
+    ownerMapped: S.Boolean,
+    sourceSha256: digest,
+    expectedRows: amount,
+    digestScheme: S.optionalKey(S.Literals(["sha256", "hmac-sha256"])),
+    reviewer: S.optionalKey(label),
+    preview: S.optionalKey(digest),
+  };
+  const decodeSingle = S.decodeUnknownOption(S.Struct({
+    ...baseFields,
+    batched: S.optionalKey(S.Literal(false)),
+    routes: S.Array(route).check(S.isMaxLength(CHUNK_LIMIT)),
+  }), { onExcessProperty: "error" });
+  const decodeBatched = S.decodeUnknownOption(S.Struct({
+    ...baseFields,
+    batched: S.Literal(true),
+    routes: S.Array(route).check(S.isBetweenLength(1, BATCHED_MAX_ROWS)),
   }), { onExcessProperty: "error" });
   const receipt = S.Struct({ batch: digest, reviewerHash: digest, routes: amount, added: amount, retained: amount });
 
   function privateBatch(file: string) {
-    const decoded = decode(privateJson(file, 1_000_000, "Use a private owner-only UTF-8 file of at most 1 MB for prior opt-outs"));
+    const raw = privateJson(file, BATCHED_MAX_BYTES, "Use a private owner-only UTF-8 file of at most 1 MB for prior opt-outs");
+    const isBatched = !!raw && typeof raw === "object" && !Array.isArray(raw) && (raw as Record<string, unknown>).batched === true;
+    if (!isBatched) {
+      privateJson(file, DEFAULT_MAX_BYTES, "Use a private owner-only UTF-8 file of at most 1 MB for prior opt-outs");
+      const decoded = decodeSingle(raw);
+      if (decoded._tag === "Some") return decoded.value;
+      throw new Error("Check the source digest, workspace mode, owner confirmation and up to 500 mapped opt-out routes");
+    }
+    const decoded = decodeBatched(raw);
     if (decoded._tag === "Some") return decoded.value;
-    throw new Error("Check the source digest, workspace mode, owner confirmation and up to 500 mapped opt-out routes");
+    throw new Error("Check the source digest, workspace mode, owner confirmation and up to 50000 batched opt-out routes");
+  }
+
+  function isHashChannel(channel: typeof route.Type["channel"]): channel is "phone_hash" | "email_hash" {
+    return channel === "phone_hash" || channel === "email_hash";
   }
 
   function supported({ channel, target }: typeof route.Type) {
+    if (isHashChannel(channel)) {
+      return isValidGtmDigestHex(target);
+    }
     if (/^[a-f0-9]{64}$/iu.test(target)) return false;
     switch (channel) {
       case "sms": case "whatsapp": return /^\+[1-9][0-9]{6,14}$/u.test(target);
@@ -40,31 +79,99 @@ module impl {
     }
   }
 
-  function selection(tables: Tables, routes: readonly (typeof route.Type)[]) {
+  function selection(tables: Tables, routes: readonly (typeof route.Type)[], digestScheme: "sha256" | "hmac-sha256", hmacKey?: string) {
     const requested = new Set<string>();
     const keys = new Set<string>();
+    const bridgeWrites = new Map<string, { digest: string; digestScheme: "sha256" | "hmac-sha256"; channel: "phone" | "email" }>();
     for (const { channel, target } of routes) {
+      if (isHashChannel(channel)) {
+        const hashKey = target.toLowerCase();
+        requested.add(hashKey);
+        keys.add(hashKey);
+        bridgeWrites.set(hashKey, {
+          digest: hashKey,
+          digestScheme,
+          channel: channel === "phone_hash" ? "phone" : "email",
+        });
+        continue;
+      }
       const candidates = senderKeys(channel, target).map(fingerprint);
       requested.add(candidates[0]);
       keys.add(candidates[0]);
       for (const key of candidates) if (tables.aliases.find(key) || tables.suppressed.find(key)) keys.add(key);
+      const bChannel = bridgeChannelFor(channel);
+      if (bChannel) {
+        const computed = bridgeContactDigest(bChannel, target, hmacKey);
+        if (computed) {
+          bridgeWrites.set(computed.digest, {
+            digest: computed.digest,
+            digestScheme: computed.digestScheme,
+            channel: bChannel,
+          });
+        }
+      }
     }
     for (const key of keys) {
       const entry = tables.aliases.find(key);
       if (entry) for (const alias of entry.keys) keys.add(alias);
     }
     const writes = [...keys].filter(key => addPriorStop(true, !!tables.suppressed.find(key)));
-    return { writes, counts: { routes:requested.size, added:writes.length, retained:keys.size - writes.length } };
+    return { writes, bridgeWrites: [...bridgeWrites.values()], counts: { routes: requested.size, added: writes.length, retained: keys.size - writes.length } };
+  }
+
+  function validateChunks(
+    ownerMapped: boolean,
+    sameProduct: boolean,
+    sameMode: boolean,
+    expectedRows: number,
+    routes: readonly (typeof route.Type)[],
+    batched: boolean,
+  ): { valid: boolean; chunks: number } {
+    if (!batched) {
+      const accepted = routes.filter(supported).length;
+      const valid = priorStopsValid(ownerMapped, sameProduct, sameMode, expectedRows, routes.length, accepted);
+      return { valid, chunks: 1 };
+    }
+    if (!ownerMapped || !sameProduct || !sameMode || routes.length === 0 || expectedRows !== routes.length) {
+      return { valid: false, chunks: 0 };
+    }
+    let chunks = 0;
+    for (let offset = 0; offset < routes.length; offset += CHUNK_LIMIT) {
+      const slice = routes.slice(offset, offset + CHUNK_LIMIT);
+      const accepted = slice.filter(supported).length;
+      if (!priorStopsValid(ownerMapped, sameProduct, sameMode, slice.length, slice.length, accepted)) {
+        return { valid: false, chunks: chunks + 1 };
+      }
+      chunks++;
+    }
+    return { valid: true, chunks };
   }
 
   export function suppressionImport(w: Workspace, productId: string, file: string) {
     const { reviewer, preview: submitted, ...request } = privateBatch(file);
     const { simulated, ownerMapped, expectedRows, routes } = request;
-    const accepted = routes.filter(supported).length;
-    const valid = priorStopsValid(ownerMapped, productId === request.productId, simulated === w.simulated,
-      expectedRows, routes.length, accepted);
-    requireThat(valid, accepted !== routes.length ? "Invalid prior opt-out route at row " + (routes.findIndex(row => !supported(row)) + 1) +
-      ". Map a single supported route, never a source phone hash" : "Confirm owner mapping, product, mode and source row count");
+    const isBatched = request.batched === true;
+    const hmacKey = suppressionHmacKeyFromEnv();
+    const expectedScheme = activeGtmDigestScheme(hmacKey);
+    const scheme = request.digestScheme ?? expectedScheme;
+    if (request.digestScheme !== undefined) {
+      requireThat(request.digestScheme === expectedScheme, "Suppression digestScheme does not match configured HMAC key mode");
+    }
+    const firstBadIndex = routes.findIndex(row => !supported(row));
+    const { valid, chunks } = validateChunks(
+      ownerMapped,
+      productId === request.productId,
+      simulated === w.simulated,
+      expectedRows,
+      routes,
+      isBatched,
+    );
+    requireThat(
+      valid,
+      firstBadIndex >= 0
+        ? "Invalid prior opt-out route at row " + (firstBadIndex + 1) + ". Map a single supported route, never a source phone hash"
+        : "Confirm owner mapping, product, mode and source row count",
+    );
     const batch = fingerprint(request);
     const reviewerHash = fingerprint(reviewer ?? "");
     const named = !!reviewer?.trim();
@@ -79,21 +186,40 @@ module impl {
       const decision = priorStopDecision(valid, !!submitted, named, submitted === preview, replay);
       requireThat(decision !== "hold" && (reviewer === undefined || named),
         "Confirm owner mapping, product, mode and source row count. Supply a fresh exact preview and reviewer together");
-      const base = { productId, simulated, workspaceWide:true, rows:routes.length };
+      const base = {
+        productId,
+        simulated,
+        workspaceWide: true,
+        rows: routes.length,
+        ...(isBatched ? { batched: true, chunks } : {}),
+      };
       if (decision === "replay" && previous) {
         const { routes: unique, added, retained } = previous;
-        return { ...base, routes:unique, added, retained, committed:true, replayed:true };
+        return { ...base, routes: unique, added, retained, committed: true, replayed: true };
       }
-      const { writes, counts } = selection(tables, routes);
-      if (decision === "preview") return { ...base, ...counts, committed:false, preview };
+      const { writes, bridgeWrites, counts } = selection(tables, routes, scheme, hmacKey);
+      if (decision === "preview") return { ...base, ...counts, committed: false, preview };
       requireThat(decision === "commit", "Review the private source again");
       // spec/engine/index.md, "Honor employer-site suppression on Apollo outreach"
-      for (const key of writes) tables.suppressed.put(key, { at, reason:"imported", personalOnly:true }, at, "prior opt-out");
+      for (const key of writes) tables.suppressed.put(key, { at, reason: "imported", personalOnly: true }, at, "prior opt-out");
+      for (const item of bridgeWrites) {
+        const prior = tables.suppressionBridges.find(item.digest);
+        if (!prior) {
+          tables.suppressionBridges.put(item.digest, {
+            digest: item.digest,
+            digestScheme: item.digestScheme,
+            channel: item.channel,
+            reason: "imported",
+            permanent: true,
+            source: "imported",
+            at,
+          }, at, "prior opt-out bridge");
+        }
+      }
       store.put(preview, { batch, reviewerHash, ...counts }, at, "prior opt-out receipt");
       if (writes.length) w.purge(at);
-      return { ...base, ...counts, committed:true, replayed:false };
+      return { ...base, ...counts, committed: true, replayed: false };
     });
   }
-
 }
 export { suppressionImport } from impl;

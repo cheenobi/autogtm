@@ -1,0 +1,575 @@
+module impl {
+  import { execFile } from "node:child_process";
+  import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+  import { tmpdir } from "node:os";
+  import { join } from "node:path";
+  import { fileURLToPath } from "node:url";
+  import { promisify } from "node:util";
+  import { Schema as S } from "effect";
+  import { afterEach, describe, expect, test } from "vitest";
+  import { vibelangRegister } from "./cli-paths.vibe";
+  import { isSuppressed } from "../src/contacts.vibe";
+  import { Workspace } from "../src/engine.vibe";
+  import {
+    bridgeCanonicalContact,
+    bridgeContactDigest,
+    GTM_BRIDGE_HEADERS,
+    GTM_BRIDGE_PATHS,
+    signGtmBridgeHeaders,
+    verifyGtmBridgeAuth,
+  } from "../src/network-bridge-crypto.vibe";
+  import { networkSync } from "../src/network-sync.vibe";
+  import { outcomes } from "../src/outcomes.vibe";
+  import { suppressionExport } from "../src/suppression-export.vibe";
+  import { suppressionImport } from "../src/suppression-import.vibe";
+
+  const BRIDGE_SECRET = "gtm-bridge-test-secret-0123456789abcdef0123456789";
+  const HMAC_KEY = "shared-suppression-hmac-key-0123456789abcdef0123456789";
+  const PRODUCT = "the-network-nyc-pilot";
+  const REVIEWER = "Nubs Operator";
+  const NOW = Date.UTC(2026, 11, 19, 18, 0, 0);
+  const NOW_S = Math.floor(NOW / 1000);
+  export function register(__metaUrl: string) {
+    const cliScript = fileURLToPath(new URL("../src/main.vibe", __metaUrl));
+
+    const tempDirs: string[] = [];
+  function tempFolder() {
+    const dir = mkdtempSync(join(tmpdir(), "autogtm-network-seam-"));
+    tempDirs.push(dir);
+    return dir;
+  }
+
+  afterEach(() => {
+    while (tempDirs.length) rmSync(tempDirs.pop()!, { recursive: true, force: true });
+    delete process.env.AUTOGTM_SUPPRESSION_HMAC_KEY;
+    delete process.env.GTM_SUPPRESSION_HMAC_KEY;
+  });
+
+  function setupWorkspace(db = ":memory:") {
+    const w = new Workspace(db, true);
+    w.startClock(NOW);
+    w.create({
+      brief: {
+        id: PRODUCT,
+        name: "The Network NYC",
+        url: "https://slop.date",
+        description: "Real offline introductions in NYC across love, friendship and career.",
+        audience: "Adults in NYC seeking curated offline introductions",
+        goals: ["Grow NYC supply across love, friendship, career, and ntwrk"],
+        markets: ["NYC"],
+        channels: ["email", "sms", "tiktok", "x"],
+      },
+      limits: { turns: 50, sends: 20, perTask: 0, daily: 0, monthly: 0, armed: false },
+    });
+    w.run(PRODUCT, "account", {
+      id: "tiktok-nyc",
+      channel: "tiktok",
+      sender: "@slopdate",
+      dailyCap: 10,
+      warmupDay: 10,
+      risk: 0,
+      linkFree: false,
+      suspended: false,
+    });
+    w.run(PRODUCT, "account", {
+      id: "mail-nyc",
+      channel: "email",
+      sender: "hello@slop.date",
+      dailyCap: 25,
+      warmupDay: 10,
+      postalAddress: "100 Mercer St, New York, NY 10012",
+      risk: 0,
+      linkFree: false,
+      suspended: false,
+    });
+    return w;
+  }
+
+  function makeContact(id: string, email: string, sms?: string) {
+    return {
+      id,
+      name: "Alex Rivera",
+      company: "Example Studio",
+      segment: "nyc-adults",
+      role: "customer" as const,
+      profiles: { email, ...(sms ? { sms } : {}) },
+      sources: ["https://slop.date/pilot"],
+      timeZone: "America/New_York",
+      basis: "consent" as const,
+      permission: "Opted in for NYC launch updates",
+      minor: false,
+      banned: false,
+      fit: { audience: true, market: true, stage: true, size: true },
+    };
+  }
+
+  describe("The Network <-> AutoGTM integration seam", () => {
+    // spec/engine/index.md, "Story: Attribute replies and honor opt-outs"
+    test("crypto and HMAC bridge auth contract matches The Network byte-for-byte", () => {
+      expect(bridgeCanonicalContact("phone", "+1 (212) 555-0199")).toBe("phone:12125550199");
+      expect(bridgeCanonicalContact("email", "OptOut.User+promo@googlemail.com")).toBe("email:optoutuser@gmail.com");
+
+      const shaPhone = bridgeContactDigest("phone", "+1 (212) 555-0199")!;
+      expect(shaPhone.digestScheme).toBe("sha256");
+      expect(shaPhone.digest).toBe("c20eb558d2c3bcebbaadb47e2753b8c0d10495cd8b94023496729e06b7b52df0");
+
+      const shaEmail = bridgeContactDigest("email", "OptOut.User+promo@googlemail.com")!;
+      expect(shaEmail.digestScheme).toBe("sha256");
+      expect(shaEmail.digest).toBe("80fb20b24002222d9cc3b4c8d9cb4d100896201a43a155e360573cba1a8561ff");
+
+      const hmacPhone = bridgeContactDigest("phone", "+1 (212) 555-0199", HMAC_KEY)!;
+      expect(hmacPhone.digestScheme).toBe("hmac-sha256");
+      expect(hmacPhone.digest).toBe("6f772d951315e595e1c5d8d5e0d7bede08148d4d0d4ddd2fec0890dd0ae8a31a");
+
+      const hmacEmail = bridgeContactDigest("email", "OptOut.User+promo@googlemail.com", HMAC_KEY)!;
+      expect(hmacEmail.digestScheme).toBe("hmac-sha256");
+      expect(hmacEmail.digest).toBe("744db0750573825157cc0fd39df418a2ec339957f3aa163296e138715f024a01");
+
+      const path = GTM_BRIDGE_PATHS.supplyDeficits + "?city=nyc";
+      const headers = signGtmBridgeHeaders(BRIDGE_SECRET, { method: "GET", path, id: "req-1", body: "", nowS: NOW_S });
+      expect(headers[GTM_BRIDGE_HEADERS.sig]).toBe("52dbafb874bd57fc2d53022583b9711a5a89f4ec6df0dcf6c729ff55a043e2cc");
+      expect(verifyGtmBridgeAuth(BRIDGE_SECRET, {
+        method: "GET",
+        path,
+        headers: new Headers(headers),
+        body: "",
+        nowS: NOW_S,
+      })).toEqual({ ok: true, mode: "hmac", id: "req-1" });
+
+      expect(verifyGtmBridgeAuth(BRIDGE_SECRET, {
+        method: "GET",
+        path: GTM_BRIDGE_PATHS.supplyDeficits + "?city=sf",
+        headers: new Headers(headers),
+        body: "",
+        nowS: NOW_S,
+      })).toEqual({ ok: false, reason: "bad_signature" });
+    });
+
+    // spec/engine/index.md, "Honor prior opt-outs before importing contacts"
+    test("suppression-import accepts SHA-256 phone_hash & email_hash digests and batched >500 imports atomically", () => {
+      const dir = tempFolder();
+      const w = setupWorkspace(join(dir, "ledger.sqlite"));
+      try {
+        const phone = "+12125550181";
+        const email = "Jane.Doe+vip@googlemail.com";
+        const phoneHash = bridgeContactDigest("phone", phone)!.digest;
+        const emailHash = bridgeContactDigest("email", email)!.digest;
+
+        w.run(PRODUCT, "contact", makeContact("c-phone", "other@example.org", phone));
+        w.run(PRODUCT, "contact", makeContact("c-email", "janedoe@gmail.com"));
+        w.run(PRODUCT, "contact", makeContact("c-clean", "clean@example.org", "+12125550182"));
+
+        const routes = [
+          { channel: "phone_hash" as const, target: phoneHash },
+          { channel: "email_hash" as const, target: emailHash },
+          ...Array.from({ length: 1248 }, (_, index) => ({
+            channel: "phone_hash" as const,
+            target: bridgeContactDigest("phone", "+1212555" + String(1000 + index).padStart(4, "0"))!.digest,
+          })),
+        ];
+        expect(routes).toHaveLength(1250);
+
+        const batchFile = join(dir, "batched-stops.json");
+        const basePayload = {
+          productId: PRODUCT,
+          simulated: true,
+          ownerMapped: true,
+          batched: true,
+          digestScheme: "sha256" as const,
+          sourceSha256: "a".repeat(64),
+          expectedRows: routes.length,
+          routes,
+        };
+        writeFileSync(batchFile, JSON.stringify(basePayload), { mode: 0o600 });
+
+        const previewed = suppressionImport(w, PRODUCT, batchFile);
+        expect(previewed).toMatchObject({
+          committed: false,
+          batched: true,
+          chunks: 3,
+          rows: 1250,
+          routes: 1250,
+          added: 1250,
+          retained: 0,
+        });
+        const preview = S.decodeUnknownSync(S.Struct({ preview: S.String }))(previewed).preview;
+
+        writeFileSync(batchFile, JSON.stringify({ ...basePayload, preview, reviewer: REVIEWER }), { mode: 0o600 });
+        const committed = suppressionImport(w, PRODUCT, batchFile);
+        expect(committed).toMatchObject({ committed: true, replayed: false, batched: true, chunks: 3, added: 1250 });
+
+        const replayed = suppressionImport(w, PRODUCT, batchFile);
+        expect(replayed).toMatchObject({ committed: true, replayed: true, batched: true, chunks: 3, added: 1250 });
+
+        const tables = w.tables(PRODUCT);
+        expect(isSuppressed(tables, { sms: phone })).toBe(true);
+        expect(isSuppressed(tables, { whatsapp: phone })).toBe(true);
+        expect(isSuppressed(tables, { email: "janedoe@gmail.com" })).toBe(true);
+        expect(isSuppressed(tables, { sms: "+12125550182", email: "clean@example.org" })).toBe(false);
+
+        const nonBatchedFile = join(dir, "too-many.json");
+        writeFileSync(nonBatchedFile, JSON.stringify({
+          productId: PRODUCT,
+          simulated: true,
+          ownerMapped: true,
+          sourceSha256: "b".repeat(64),
+          expectedRows: 501,
+          routes: routes.slice(0, 501),
+        }), { mode: 0o600 });
+        expect(() => suppressionImport(w, PRODUCT, nonBatchedFile)).toThrow();
+      } finally {
+        w.close();
+      }
+    });
+
+    // spec/engine/index.md, "Story: Attribute replies and honor opt-outs"
+    test("suppression-export emits zero-PII global STOP digests across stop + forget and CLI --out", { timeout: 60_000 }, async () => {
+      const dir = tempFolder();
+      const db = join(dir, "export-ledger.sqlite");
+      const outPath = join(dir, "exported-stops.json");
+      process.env.AUTOGTM_SUPPRESSION_HMAC_KEY = HMAC_KEY;
+      const w = setupWorkspace(db);
+      try {
+        const stopEmail = "Stopped.Person+news@gmail.com";
+        const stopPhone = "+12125550191";
+        w.run(PRODUCT, "contact", makeContact("c-stop", stopEmail, stopPhone));
+        w.run(PRODUCT, "stop", { contactId: "c-stop", reason: "STOP" });
+        w.run(PRODUCT, "forget", { id: "c-stop" });
+
+        const exported = suppressionExport(w, PRODUCT, {}, { env: { AUTOGTM_SUPPRESSION_HMAC_KEY: HMAC_KEY } });
+        expect(exported.digestScheme).toBe("hmac-sha256");
+        expect(exported.items).toHaveLength(2);
+        const serialized = JSON.stringify(exported);
+        expect(serialized).not.toContain(stopEmail);
+        expect(serialized).not.toContain(stopPhone);
+        expect(serialized).not.toContain("Alex Rivera");
+
+        const expectedPhoneDigest = bridgeContactDigest("phone", stopPhone, HMAC_KEY)!.digest;
+        const expectedEmailDigest = bridgeContactDigest("email", stopEmail, HMAC_KEY)!.digest;
+        expect(exported.items.map(i => i.digest).sort()).toEqual([expectedPhoneDigest, expectedEmailDigest].sort());
+      } finally {
+        w.close();
+      }
+
+      const runCli = promisify(execFile);
+      const { stdout } = await runCli(
+        process.execPath,
+        ["--import", vibelangRegister, cliScript, "--db", db, "suppression-export", PRODUCT, "--out", outPath],
+        { cwd: dir, env: { ...process.env, AUTOGTM_SUPPRESSION_HMAC_KEY: HMAC_KEY } },
+      );
+      expect(JSON.parse(stdout)).toMatchObject({ output: outPath });
+      const written = JSON.parse(readFileSync(outPath, "utf8"));
+      expect(written.digestScheme).toBe("hmac-sha256");
+      expect(written.items).toHaveLength(2);
+    });
+
+    // spec/engine/index.md, "Story: Measure acquisition"
+    test("network-sync connects deficits, bi-directional STOP fence, and /r/* attribution to AutoGTM outcomes", async () => {
+      const dir = tempFolder();
+      const w = setupWorkspace(join(dir, "sync-ledger.sqlite"));
+      const env = {
+        NETWORK_GTM_BRIDGE_ORIGIN: "https://api.ntwrk.party",
+        GTM_BRIDGE_SECRET: BRIDGE_SECRET,
+        AUTOGTM_SUPPRESSION_HMAC_KEY: HMAC_KEY,
+      };
+      process.env.AUTOGTM_SUPPRESSION_HMAC_KEY = HMAC_KEY;
+
+      try {
+        const networkStoppedPhone = "+12125550155";
+        const networkStoppedDigest = bridgeContactDigest("phone", networkStoppedPhone, HMAC_KEY)!.digest;
+        const autogtmStoppedPhone = "+12125550156";
+        const autogtmStoppedEmail = "leave@example.org";
+
+        w.run(PRODUCT, "contact", makeContact("c-net-stop", "net-stop@example.org", networkStoppedPhone));
+        w.run(PRODUCT, "contact", makeContact("c-gtm-stop", autogtmStoppedEmail, autogtmStoppedPhone));
+        w.run(PRODUCT, "stop", { contactId: "c-gtm-stop", reason: "STOP" });
+
+        const tables = w.tables(PRODUCT);
+        w.store.transaction(() => {
+          tables.media.put("cold_open_cut_a", {
+            id: "cold_open_cut_a",
+            digest: "c".repeat(64),
+            format: "video/mp4",
+            description: "Cold Open NYC launch cut A",
+            created: NOW,
+          }, NOW, "registered test video");
+        });
+        const actionId = "post-nyc-cut-a";
+        w.run(PRODUCT, "draft", {
+          id: actionId,
+          accountId: "tiktok-nyc",
+          channel: "tiktok",
+          kind: "post",
+          target: "@slopdate",
+          rights: "Studio owned",
+          review: "Checked locally",
+          body: "NYC real offline dates without swiping https://slop.date/r/nyc-vid-a",
+          source: "https://slop.date/pilot",
+          campaign: "nyc_love_q4",
+          asset: "cold_open_cut_a",
+        });
+        const actionRow = tables.actions.get(actionId);
+        w.run(PRODUCT, "approve", { id: actionId, fingerprint: actionRow.fingerprint, reviewer: REVIEWER });
+        w.store.transaction(() => {
+          const current = tables.actions.get(actionId);
+          tables.actions.put(actionId, {
+            ...current,
+            state: { phase: "Confirmed", attempts: 1 },
+            receipt: "sim-tiktok-confirmed-1",
+            verifiedAt: NOW - 3_600_000,
+          }, NOW - 3_600_000, "confirmed post");
+        });
+
+        const pushedToNetwork: Array<{ digest: string; channel: string; reason: string }> = [];
+        const verifiedRequests: string[] = [];
+
+        const mockNetworkFetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+          const u = new URL(String(input));
+          const method = init?.method ?? "GET";
+          const body = String(init?.body ?? "");
+          const auth = verifyGtmBridgeAuth(BRIDGE_SECRET, {
+            method,
+            path: u.pathname + u.search,
+            headers: new Headers(init?.headers),
+            body,
+            nowS: NOW_S,
+          });
+          expect(auth.ok).toBe(true);
+          verifiedRequests.push(method + " " + u.pathname);
+
+          if (method === "GET" && u.pathname === GTM_BRIDGE_PATHS.suppressions) {
+            return new Response(JSON.stringify({
+              ok: true,
+              digestScheme: "hmac-sha256",
+              items: [{
+                digest: networkStoppedDigest,
+                channel: "phone",
+                reason: "stopped",
+                permanent: true,
+                source: "network",
+                at: new Date(NOW - 10_000).toISOString(),
+              }],
+              nextCursor: new Date(NOW - 10_000).toISOString(),
+              hasMore: false,
+            }), { status: 200 });
+          }
+          if (method === "POST" && u.pathname === GTM_BRIDGE_PATHS.suppressions) {
+            const payload = JSON.parse(body);
+            expect(payload.digestScheme).toBe("hmac-sha256");
+            pushedToNetwork.push(...payload.items);
+            return new Response(JSON.stringify({
+              ok: true,
+              digestScheme: "hmac-sha256",
+              accepted: payload.items.length,
+              inserted: payload.items.length,
+              retained: 0,
+              matchedPlatformPhones: 1,
+            }), { status: 200 });
+          }
+          if (method === "GET" && u.pathname === GTM_BRIDGE_PATHS.supplyDeficits) {
+            return new Response(JSON.stringify({
+              ok: true,
+              kFloor: 5,
+              generatedAt: new Date(NOW).toISOString(),
+              deficits: [
+                {
+                  city: "nyc",
+                  appId: "love",
+                  desireLane: "soulmate_dating",
+                  activeAdults: 15,
+                  waitingAdults: 15,
+                  openTicketCount: 0,
+                  deficitScore: 78,
+                  priority: "high",
+                  topTags: ["running"],
+                  loveBalance: {
+                    byGender: { man: 8, woman: 5 },
+                    bySeeking: { woman: 10, man: 5 },
+                    deficitSide: "woman",
+                    imbalanceRatio: 1.6,
+                  },
+                },
+                {
+                  city: "nyc",
+                  appId: "career",
+                  desireLane: "career_outcomes",
+                  activeAdults: 7,
+                  waitingAdults: 7,
+                  openTicketCount: 0,
+                  deficitScore: 55,
+                  priority: "medium",
+                  topTags: ["ai_infra"],
+                  careerModes: { jobsSeeking: 6 },
+                },
+              ],
+              supplyGapSignals: [{
+                city: "nyc",
+                domain: "love",
+                distinctAdults: 9,
+                tags: ["running"],
+                emittedAt: new Date(NOW - 60_000).toISOString(),
+              }],
+            }), { status: 200 });
+          }
+          if (method === "GET" && u.pathname === GTM_BRIDGE_PATHS.attributionSummary) {
+            return new Response(JSON.stringify({
+              ok: true,
+              kFloor: 5,
+              since: null,
+              until: new Date(NOW).toISOString(),
+              signups: [{
+                appId: "love",
+                entrySurface: "sms",
+                utmSource: "tiktok",
+                utmMedium: "short_video",
+                utmCampaign: "nyc_love_q4",
+                utmContent: "cold_open_cut_a",
+                qrCode: "nyc-vid-a",
+                mcCode: null,
+                signups: 6,
+                adultVerifiedSignups: 6,
+                firstAt: new Date(NOW - 1_800_000).toISOString(),
+                lastAt: new Date(NOW - 60_000).toISOString(),
+              }],
+              funnelEvents: [{
+                appId: "love",
+                event: "qr_scan",
+                utmSource: "tiktok",
+                utmMedium: "short_video",
+                utmCampaign: "nyc_love_q4",
+                utmContent: "cold_open_cut_a",
+                qrBatch: "nyc-vid-a",
+                ref: null,
+                cta: null,
+                count: 24,
+                firstDay: "2026-12-19",
+                lastDay: "2026-12-19",
+              }],
+            }), { status: 200 });
+          }
+          return new Response(JSON.stringify({ ok: false, error: "not_found" }), { status: 404 });
+        }) as typeof fetch;
+
+        const all = await networkSync(w, PRODUCT, {
+          op: "all",
+          recordOutcomes: true,
+          reviewer: REVIEWER,
+        }, { fetchFn: mockNetworkFetch, env, nowS: () => NOW_S });
+
+        expect(verifiedRequests).toEqual([
+          "GET /internal/gtm/suppressions",
+          "POST /internal/gtm/suppressions",
+          "GET /internal/gtm/supply-deficits",
+          "GET /internal/gtm/attribution-summary",
+        ]);
+        expect(all.op).toBe("all");
+        if (all.op !== "all") throw new Error("expected all");
+
+        expect(all.suppressionsPull).toMatchObject({ added: 1, retained: 0, fetched: 1 });
+        expect(isSuppressed(tables, { sms: networkStoppedPhone })).toBe(true);
+
+        expect(all.suppressionsPush).toMatchObject({ pushed: 3, accepted: 3, inserted: 3, matchedPlatformPhones: 1 });
+        expect(pushedToNetwork.map(i => i.digest).sort()).toEqual([
+          bridgeContactDigest("phone", autogtmStoppedPhone, HMAC_KEY)!.digest,
+          bridgeContactDigest("email", autogtmStoppedEmail, HMAC_KEY)!.digest,
+          bridgeContactDigest("email", "net-stop@example.org", HMAC_KEY)!.digest,
+        ].sort());
+        expect(pushedToNetwork.some(i => i.digest === networkStoppedDigest)).toBe(false);
+
+        expect(all.supplyDeficits).toMatchObject({ kFloor: 5, cohorts: 2, supplyGapSignals: 1 });
+        expect(all.supplyDeficits.recommendations[0]).toMatchObject({
+          city: "nyc",
+          appId: "love",
+          siteDomain: "slop.date",
+          recommendedFocus: "Recruit woman cohort in nyc (slop.date)",
+        });
+
+        expect(all.attributionSync).toMatchObject({
+          kFloor: 5,
+          signupBuckets: 1,
+          funnelBuckets: 1,
+          totalSignups: 6,
+          totalFunnelEvents: 24,
+          recordedResults: 1,
+        });
+        expect(all.attributionSync.matchedOutcomes[0]).toMatchObject({
+          actionId,
+          utmCampaign: "nyc_love_q4",
+          utmContent: "cold_open_cut_a",
+          qrCode: "nyc-vid-a",
+          signups: 6,
+          recorded: true,
+        });
+
+        const report = outcomes(w, PRODUCT, {});
+        expect(report.op).toBe("report");
+        if (report.op === "report") {
+          expect(report.totals.events.signup).toBe(1);
+        }
+
+        const secondPush = await networkSync(w, PRODUCT, { op: "suppressions-push" }, { fetchFn: mockNetworkFetch, env, nowS: () => NOW_S });
+        expect(secondPush).toMatchObject({ pushed: 0 });
+      } finally {
+        w.close();
+      }
+    });
+
+    // spec/engine/index.md, "Story: Research markets"
+    test("network-sync refuses any supply-deficits or attribution payload that violates the k>=5 privacy floor", async () => {
+      const w = setupWorkspace();
+      try {
+        await expect(networkSync(w, PRODUCT, {
+          op: "supply-deficits",
+          payload: {
+            ok: true,
+            kFloor: 5,
+            generatedAt: new Date(NOW).toISOString(),
+            deficits: [{
+              city: "sf",
+              appId: "love",
+              desireLane: "soulmate_dating",
+              activeAdults: 3,
+              waitingAdults: 3,
+              openTicketCount: 0,
+              deficitScore: 40,
+              priority: "medium",
+              topTags: [],
+            }],
+            supplyGapSignals: [],
+          },
+        })).rejects.toThrow("k-anonymity floor");
+
+        await expect(networkSync(w, PRODUCT, {
+          op: "attribution-sync",
+          payload: {
+            ok: true,
+            kFloor: 5,
+            since: null,
+            until: new Date(NOW).toISOString(),
+            signups: [{
+              appId: "love",
+              entrySurface: "sms",
+              utmSource: "tiktok",
+              utmMedium: null,
+              utmCampaign: "tiny",
+              utmContent: null,
+              qrCode: null,
+              mcCode: null,
+              signups: 4,
+              adultVerifiedSignups: 4,
+              firstAt: new Date(NOW).toISOString(),
+              lastAt: new Date(NOW).toISOString(),
+            }],
+            funnelEvents: [],
+          },
+        })).rejects.toThrow("k-anonymity floor");
+      } finally {
+        w.close();
+      }
+    });
+  });
+  }
+}
+
+import { register } from impl;
+register(import.meta.url);

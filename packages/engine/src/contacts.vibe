@@ -3,6 +3,7 @@ import { aliasSuppressed, apolloAliasHeld, apolloOutreachSite, employerReference
 import { replySignals } from "./inbound.vibe";
 import { candidateRefusal } from "./policy.vibe";
 import { decode, fingerprint, parse, requireThat } from "./ledger.vibe";
+import { bridgeCandidateDigests, bridgeChannelFor, bridgeContactDigest, suppressionHmacKeyFromEnv } from "./network-bridge-crypto.vibe";
 import { id, label, permissionScope, prospect, replyInput, type Action, type Contact, type Experiment, type Tables } from "./records.vibe";
 import { publicUrl, restrictedResearchHost } from "./research.vibe";
 import { currentBrief, revisionHash } from "./revisions.vibe";
@@ -145,9 +146,11 @@ function suppressionKeys(channel: string, value: string) {
 }
 
 export function isSuppressed(tables: Tables, profiles: Record<string, string>) {
+  const hmacKey = suppressionHmacKeyFromEnv();
   return Object.entries(profiles).some(([channel, value]) =>
     employerPage(profiles, channel, value) ? employerSiteStopped(tables, value) :
-      suppressionKeys(channel, value).some(route => tables.suppressed.find(fingerprint(route))));
+      suppressionKeys(channel, value).some(route => tables.suppressed.find(fingerprint(route)))
+      || bridgeCandidateDigests(channel, value, hmacKey).some(digest => tables.suppressed.find(digest)));
 }
 
 // spec/engine/index.md, "Honor employer-site suppression on Apollo outreach"
@@ -173,6 +176,28 @@ export function linkAliases(tables: Tables, profiles: Record<string, string>, at
     if (aliasSuppressed(!!stop, keys.includes(key), !!reason || !!prior)) {
       const personal = employerStopIsPersonal(!!stop, !!stop?.personalOnly, sites.has(key));
       tables.suppressed.put(key, { at, reason:retained, ...(personal ? { personalOnly:true } : {}) }, at, "contact fence");
+    }
+  }
+  if (reason || prior) {
+    const hmacKey = suppressionHmacKeyFromEnv();
+    for (const [channel, value] of personalRoutes(profiles)) {
+      const bridgeChannel = bridgeChannelFor(channel);
+      if (!bridgeChannel) continue;
+      const computed = bridgeContactDigest(bridgeChannel, value, hmacKey);
+      if (!computed) continue;
+      const prev = tables.suppressionBridges.find(computed.digest);
+      const bridgeReason = prev?.reason === "minor" && retained !== "erased" ? "minor" : retained;
+      if (!prev || prev.reason !== bridgeReason || !prev.permanent) {
+        tables.suppressionBridges.put(computed.digest, {
+          digest: computed.digest,
+          digestScheme: computed.digestScheme,
+          channel: bridgeChannel,
+          reason: bridgeReason,
+          permanent: true,
+          source: prev?.source ?? "autogtm",
+          at,
+        }, at, "suppression bridge digest");
+      }
     }
   }
 }
