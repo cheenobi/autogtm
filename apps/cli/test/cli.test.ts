@@ -932,7 +932,7 @@ describe("project CLI", () => {
       rootDir: templateRoot,
       cwd: templateRoot,
       io: qaRes.io,
-    })).toBe(0);
+    }), qaRes.out() + qaRes.err()).toBe(0);
     const qaParsed = parseJson(qaRes.out()) as {
       readonly ok: boolean;
       readonly command: string;
@@ -950,7 +950,7 @@ describe("project CLI", () => {
       rootDir: templateRoot,
       cwd: templateRoot,
       io: qaSummaryRes.io,
-    })).toBe(0);
+    }), qaSummaryRes.out() + qaSummaryRes.err()).toBe(0);
     const qaSummaryParsed = parseJson(qaSummaryRes.out()) as {
       readonly ok: boolean;
       readonly data: { readonly stories?: unknown; readonly selectedStoryIds?: readonly string[] };
