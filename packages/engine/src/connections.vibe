@@ -1,12 +1,15 @@
 // spec/engine/index.md, "Story: Coordinate parallel agents"
 // spec/engine/index.md, "Offline commands open no ledger and grant nothing"
 module impl {
-  import { connectionAssessment, connectionSelection, connectionSetting, serviceChannel } from "../gen/engine.ts";
+  import { connectionAssessment, connectionSelection, connectionSetting, offlineOnly, serviceChannel } from "../gen/engine.ts";
   import { requireThat } from "./ledger.vibe";
   import { channels } from "./strategy.vibe";
 
   type Setting = { key: string; expected?: "publish" | "standard" };
   type Check = { use: string; settings: Setting[]; review: string };
+
+  const extendedProviders = ["discord", "telegram", "slack", "reddit", "luma", "eventbrite"] as const;
+  const extendedSet = new Set<string>(extendedProviders);
 
   function checks(provider: string): Check[] {
     if (provider === "apollo") return [{
@@ -16,6 +19,42 @@ module impl {
     if (provider === "email") return [{
       use: "Gmail", settings: [{ key: "AUTOGTM_GMAIL_TOKEN" }],
       review: "Verify the sender and allowlist with mail-verify. Confirm consent and review the exact recipient before release.",
+    }];
+    if (provider === "discord") return [
+      {
+        use: "Webhook broadcast", settings: [{ key: "AUTOGTM_SOCIAL_DISCORD_WEBHOOK" }],
+        review: "Verify the exact Discord channel webhook, owner approval SHA-256 and suppression status before broadcasting.",
+      },
+      {
+        use: "Bot API broadcast", settings: [{ key: "AUTOGTM_SOCIAL_DISCORD_BOT_TOKEN" }],
+        review: "Verify bot guild permissions, target snowflake channelId and readback confirmation before broadcasting.",
+      },
+    ];
+    if (provider === "telegram") return [{
+      use: "Bot API broadcast", settings: [{ key: "AUTOGTM_SOCIAL_TELEGRAM_BOT_TOKEN" }],
+      review: "Verify the Telegram bot, target chatId and message_id readback before counting delivery.",
+    }];
+    if (provider === "slack") return [
+      {
+        use: "Bot Web API broadcast", settings: [{ key: "AUTOGTM_SOCIAL_SLACK_TOKEN" }],
+        review: "Verify the Slack bot token, chat:write scope and target channelId before posting.",
+      },
+      {
+        use: "Incoming webhook broadcast", settings: [{ key: "AUTOGTM_SOCIAL_SLACK_WEBHOOK" }],
+        review: "Verify the exact workspace incoming webhook URL and channel scope before posting.",
+      },
+    ];
+    if (provider === "reddit") return [{
+      use: "OAuth 2.0 post, metrics and scan", settings: [{ key: "AUTOGTM_SOCIAL_REDDIT_TOKEN" }],
+      review: "Verify the OAuth 2.0 user-context bearer, custom User-Agent and explicitly approved subreddit allowlist.",
+    }];
+    if (provider === "luma") return [{
+      use: "IRL calendar discovery", settings: [{ key: "AUTOGTM_EVENTS_LUMA_TOKEN" }],
+      review: "Verify Luma API key or use read-only public calendar snapshots. Discovery never authorizes RSVPs or outreach.",
+    }];
+    if (provider === "eventbrite") return [{
+      use: "IRL events discovery", settings: [{ key: "AUTOGTM_EVENTS_EVENTBRITE_TOKEN" }],
+      review: "Verify Eventbrite API token and organization scope. Discovery never authorizes registrations or spending.",
     }];
     const token = { key: "AUTOGTM_SOCIAL_" + provider.toUpperCase() + "_TOKEN" };
     const route = (use: string, review: string, ...extra: Setting[]): Check => ({ use, review, settings: [token, ...extra] });
@@ -64,9 +103,13 @@ module impl {
 
   export function connections(inputs: string[], database: boolean, live: boolean, output: boolean) {
     const [key] = inputs;
-    requireThat(connectionSelection(key ?? "", inputs.length > 0, inputs.length > 1, database, live, output),
-      "Use connections [apollo|email|social channel] without a workspace, file, live mode or output path");
-    const providers = key === undefined ? ["apollo", "email", ...channels.filter(serviceChannel)] : [key];
+    const allowed = connectionSelection(key ?? "", inputs.length > 0, inputs.length > 1, database, live, output) ||
+      (inputs.length === 1 && key !== undefined && extendedSet.has(key) && offlineOnly(database, live, output));
+    requireThat(allowed,
+      "Use connections [apollo|email|social|community|events provider] without a workspace, file, live mode or output path");
+    const providers = key === undefined
+      ? ["apollo", "email", ...channels.filter(serviceChannel), ...extendedProviders]
+      : [key];
     return {
       scope: "local-settings-only", providerReads: 0, workspaceOpened: false, authorizesRelease: false,
       limits: "Presence alone cannot establish token validity, scopes, account access, permission, billing approval or delivery.",

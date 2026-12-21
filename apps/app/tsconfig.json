@@ -20,10 +20,12 @@
   },
   "include": [
     "src",
+    "server",
     "test",
     "gen/*.ts",
     "gen/*.vibe",
-    "*.config.ts"
+    "*.config.ts",
+    "workspace.ts"
   ],
   "vibe": {
     "sidecarDir": ".vibe/declarations"
