@@ -166,6 +166,30 @@ const work = S.Struct({
 });
 // spec/engine/index.md, "Honor employer-site suppression on Apollo outreach"
 const block = struct({ at: amount, reason: label, personalOnly: opt(S.Literal(true)) });
+const suppressionBridge = struct({
+  digest,
+  digestScheme: S.Literals(["sha256", "hmac-sha256"]),
+  channel: S.Literals(["phone", "email"]),
+  reason: label,
+  permanent: S.Boolean,
+  source: S.Literals(["autogtm", "network", "imported"]),
+  at: amount,
+});
+const networkSyncStateRecord = struct({
+  suppressionPullCursor: opt(label),
+  suppressionPushCursor: opt(label),
+  attributionCursor: opt(label),
+  lastDeficitSyncAt: opt(amount),
+  lastAttributionSyncAt: opt(amount),
+  lastSuppressionPullAt: opt(amount),
+  lastSuppressionPushAt: opt(amount),
+});
+const networkSnapshotRecord = struct({
+  syncedAt: amount,
+  kFloor: amount,
+  digest,
+  payload: S.Json,
+});
 const usage = struct({ turns: amount });
 export const resultInput = S.Struct({
   id, actionId: id, event: S.Literals(events),
@@ -298,6 +322,10 @@ export function collections(store: Ledger, scope: string) {
       safetyLintPass: flag, qaApproved: flag, qaApprovedAt: opt(amount), showsPerson: opt(flag), release: opt(id),
       lintEvidence: opt(text), qaEvidence: opt(text), evidence: opt(text), updated: amount })),
     suppressed: store.collection("workspace", "suppression", block),
+    suppressionBridges: store.collection("workspace", "suppression-bridge", suppressionBridge),
+    networkSyncState: store.collection(scope, "network-sync-state", networkSyncStateRecord),
+    networkDeficits: store.collection(scope, "network-deficits", networkSnapshotRecord),
+    networkAttribution: store.collection(scope, "network-attribution", networkSnapshotRecord),
     accounts: store.collection(scope, "account", account),
     publishers: () => store.collection("workspace", "product", product).list().flatMap(({ brief }) =>
       store.collection(brief.id, "account", account).list()),

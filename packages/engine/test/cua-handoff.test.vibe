@@ -1,0 +1,437 @@
+// spec/engine/index.md, "Story: Review an action before release"
+// spec/engine/index.md, "Story: Publish social posts"
+// spec/engine/index.md, "Story: Freeze and isolate products"
+module t {
+  import { mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+  import { tmpdir } from "node:os";
+  import { join } from "node:path";
+  import { expect, it } from "vitest";
+  import { registerAsset } from "../src/assets.vibe";
+  import { cuaHandoffCommand } from "../src/cua-handoff.vibe";
+  import { Workspace } from "../src/engine.vibe";
+  import { fingerprint } from "../src/ledger.vibe";
+  import { operatorSkill } from "../src/strategy.vibe";
+  import { MAX_VIDEO_BYTES } from "../src/video-generate.vibe";
+
+  function fakeMp4(size = 300): Buffer {
+    const buf = Buffer.alloc(size, 0x33);
+    buf.writeUInt32BE(24, 0);
+    buf.write("ftypisom", 4, "latin1");
+    return buf;
+  }
+
+  function setupWorkspace() {
+    const dir = mkdtempSync(join(tmpdir(), "autogtm-cua-"));
+    const w = new Workspace(join(dir, "sim.sqlite"), true);
+    w.startClock(1_760_000_000_000);
+    w.create({
+      brief: {
+        id: "cua-prod",
+        name: "CUA Product",
+        url: "https://example.com",
+        description: "Supervised multi-channel product",
+        audience: "Founders",
+        goals: ["organic reach"],
+        markets: ["US"],
+        channels: ["x", "linkedin", "tiktok", "instagram", "events", "email", "bluesky", "mastodon", "community", "sms"],
+      },
+    });
+    for (const channel of ["x", "linkedin", "tiktok", "instagram", "events", "email", "bluesky", "mastodon", "community", "sms"]) {
+      w.run("cua-prod", "account", {
+        id: "acc-" + channel,
+        channel,
+        sender: "nubs-" + channel,
+        dailyCap: 10,
+        warmupDay: 10,
+        risk: 0,
+        linkFree: false,
+        suspended: false,
+      });
+    }
+    return { dir, w };
+  }
+
+  // spec/engine/index.md, "Story: Review an action before release"
+  // spec/engine/index.md, "Story: Publish social posts"
+  it("emits a deterministic cua-handoff packet with verified media, safety pause gates, and records the live post receipt", () => {
+    const { dir, w } = setupWorkspace();
+    const mp4Path = join(dir, "approved-cut.mp4");
+    writeFileSync(mp4Path, fakeMp4(1024), { mode: 0o600 });
+    try {
+      const asset = registerAsset(w, "cua-prod", {
+        id: "clip-1",
+        path: mp4Path,
+        description: "Approved X vertical clip",
+      });
+      w.run("cua-prod", "asset-review", { id: "clip-1", stage: "VideoScript", evidence: "Script reviewed" });
+      w.run("cua-prod", "asset-review", { id: "clip-1", stage: "VideoVoiceRender", evidence: "Voice lint passed", safetyLintPass: true });
+      w.run("cua-prod", "asset-review", { id: "clip-1", stage: "VideoQa", evidence: "QA approved", qaApproved: true });
+
+      const draft = w.run("cua-prod", "draft", {
+        id: "x-post-1",
+        accountId: "acc-x",
+        channel: "x",
+        kind: "post",
+        target: "public",
+        body: "Launching our offline-first GTM engine today.",
+        asset: "clip-1",
+        source: "operator-brief",
+        campaign: "launch-week",
+        review: "Approved by Nubs",
+        rights: "Original footage and copy",
+      }) as { fingerprint: string };
+      w.run("cua-prod", "approve", { id: "x-post-1", fingerprint: draft.fingerprint, reviewer: "nubs" });
+
+      const preview1 = cuaHandoffCommand(w, "cua-prod", {
+        op: "prepare",
+        id: "x-post-1",
+        fingerprint: draft.fingerprint,
+        mediaPath: mp4Path,
+        previewOnly: true,
+      });
+      const preview2 = cuaHandoffCommand(w, "cua-prod", {
+        op: "prepare",
+        id: "x-post-1",
+        fingerprint: draft.fingerprint,
+        mediaPath: mp4Path,
+        previewOnly: true,
+      });
+      if (preview1.op !== "prepare" || preview2.op !== "prepare") throw new Error("Expected prepare packet");
+      expect(preview1.packetDigest).toBe(preview2.packetDigest);
+      expect(preview1.reserved).toBe(false);
+
+      const packet = cuaHandoffCommand(w, "cua-prod", {
+        id: "x-post-1",
+        fingerprint: draft.fingerprint,
+        mediaPath: mp4Path,
+      });
+      if (packet.op !== "prepare") throw new Error("Expected prepare packet");
+      expect(packet.schemaVersion).toBe("cua-handoff/v1");
+      expect(packet.reserved).toBe(true);
+      expect(packet.targetUrl).toBe("https://x.com/compose/post");
+      expect(packet.media).toMatchObject({
+        assetId: "clip-1",
+        sha256: asset.digest,
+        bytes: 1024,
+        maxBytes: MAX_VIDEO_BYTES,
+        isSymlink: false,
+      });
+      expect(packet.safetyGates).toEqual({
+        pauseOnLogin: true,
+        pauseOnCaptcha: true,
+        pauseOnPayment: true,
+        pauseOnUnexpectedDialog: true,
+        neverBypassSecurity: true,
+        neverAutoResendOnUncertain: true,
+      });
+      expect(packet.checklist.some(step => step.includes("CAPTCHA") && step.includes("NEVER bypass"))).toBe(true);
+
+      expect(() => cuaHandoffCommand(w, "cua-prod", {
+        op: "record",
+        id: "x-post-1",
+        fingerprint: draft.fingerprint,
+        postUrl: "https://evil.example/status/123",
+        reviewer: "nubs",
+      })).toThrow(/does not match channel/i);
+
+      const recorded = cuaHandoffCommand(w, "cua-prod", {
+        op: "record",
+        id: "x-post-1",
+        fingerprint: draft.fingerprint,
+        postUrl: "https://x.com/nubs/status/1900000000000000001",
+        reviewer: "nubs",
+        notes: "Posted via supervised lcu session",
+      });
+      if (recorded.op !== "record") throw new Error("Expected record outcome");
+      expect(recorded.action.state.phase).toBe("Confirmed");
+      expect(recorded.action.receipt).toBe("https://x.com/nubs/status/1900000000000000001");
+      expect(recorded.action.confirmation).toBe("operator");
+      expect(w.tables("cua-prod").creative.get("clip-1").stage).toBe("VideoPublished");
+    } finally {
+      w.close();
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  // spec/engine/index.md, "Story: Freeze and isolate products"
+  // spec/engine/index.md, "Story: Review an action before release"
+  it("blocks unapproved drafts, SHA-256 mismatch, STOP lockdown, suppression, symlinks, and Partiful URL handoffs safely", () => {
+    const { dir, w } = setupWorkspace();
+    const mp4Path = join(dir, "cut.mp4");
+    const linkPath = join(dir, "cut-link.mp4");
+    writeFileSync(mp4Path, fakeMp4(512), { mode: 0o600 });
+    symlinkSync(mp4Path, linkPath);
+    try {
+      registerAsset(w, "cua-prod", { id: "unreviewed-clip", path: mp4Path, description: "Not QA approved yet" });
+
+      const unapproved = w.run("cua-prod", "draft", {
+        id: "li-1",
+        accountId: "acc-linkedin",
+        channel: "linkedin",
+        kind: "post",
+        target: "public",
+        body: "Founder build log update",
+        source: "operator-brief",
+        campaign: "launch-week",
+        review: "Pending",
+        rights: "Original",
+      }) as { fingerprint: string };
+
+      expect(() => cuaHandoffCommand(w, "cua-prod", {
+        id: "li-1", fingerprint: unapproved.fingerprint,
+      })).toThrow(/human-approved/i);
+
+      w.run("cua-prod", "approve", { id: "li-1", fingerprint: unapproved.fingerprint, reviewer: "nubs" });
+
+      expect(() => cuaHandoffCommand(w, "cua-prod", {
+        id: "li-1", fingerprint: "0".repeat(64),
+      })).toThrow(/fingerprint/i);
+
+      w.run("cua-prod", "lockdown", { reason: "Emergency STOP", reviewer: "nubs" });
+      expect(() => cuaHandoffCommand(w, "cua-prod", {
+        id: "li-1", fingerprint: unapproved.fingerprint,
+      })).toThrow(/STOP|lockdown/i);
+      w.run("cua-prod", "unlock", { reason: "Clear STOP", reviewer: "nubs" });
+
+      w.store.transaction(() => {
+        w.tables("cua-prod").suppressed.put(fingerprint("linkedin:public"), { at: w.now(), reason: "paused" }, w.now(), "stop");
+      });
+      expect(() => cuaHandoffCommand(w, "cua-prod", {
+        id: "li-1", fingerprint: unapproved.fingerprint,
+      })).toThrow(/suppressed/i);
+
+      const unqa = w.run("cua-prod", "draft", {
+        id: "tt-1",
+        accountId: "acc-tiktok",
+        channel: "tiktok",
+        kind: "post",
+        target: "public",
+        body: "TikTok clip",
+        asset: "unreviewed-clip",
+        source: "operator-brief",
+        campaign: "launch-week",
+        review: "Drafted",
+        rights: "Original",
+      }) as { fingerprint: string };
+      w.run("cua-prod", "approve", { id: "tt-1", fingerprint: unqa.fingerprint, reviewer: "nubs" });
+      expect(() => cuaHandoffCommand(w, "cua-prod", {
+        id: "tt-1", fingerprint: unqa.fingerprint, mediaPath: mp4Path,
+      })).toThrow(/QA approval/i);
+
+      w.run("cua-prod", "asset-review", { id: "unreviewed-clip", stage: "VideoScript", evidence: "ok" });
+      w.run("cua-prod", "asset-review", { id: "unreviewed-clip", stage: "VideoVoiceRender", evidence: "ok", safetyLintPass: true });
+      w.run("cua-prod", "asset-review", { id: "unreviewed-clip", stage: "VideoQa", evidence: "ok", qaApproved: true });
+      expect(() => cuaHandoffCommand(w, "cua-prod", {
+        id: "tt-1", fingerprint: unqa.fingerprint, mediaPath: linkPath,
+      })).toThrow(/symlink/i);
+
+      const partifulDraft = w.run("cua-prod", "draft", {
+        id: "pf-1",
+        accountId: "acc-events",
+        channel: "events",
+        kind: "post",
+        target: "https://partiful.com/e/nycDemoNight99",
+        body: "Looking forward to seeing everyone at SoHo Demo Night.",
+        source: "operator-brief",
+        campaign: "nyc-irl",
+        review: "Approved",
+        rights: "Original",
+      }) as { fingerprint: string };
+      w.run("cua-prod", "approve", { id: "pf-1", fingerprint: partifulDraft.fingerprint, reviewer: "nubs" });
+      const pfPacket = cuaHandoffCommand(w, "cua-prod", {
+        id: "pf-1", fingerprint: partifulDraft.fingerprint,
+      });
+      if (pfPacket.op !== "prepare") throw new Error("Expected prepare");
+      expect(pfPacket.targetUrl).toBe("https://partiful.com/e/nycDemoNight99");
+      expect(pfPacket.safetyGates.pauseOnLogin).toBe(true);
+    } finally {
+      w.close();
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  // spec/engine/index.md, "Story: Review an action before release"
+  // spec/engine/index.md, "Story: Publish social posts"
+  // spec/engine/index.md, "Offline commands open no ledger and grant nothing"
+  it("supports universal mac-app, iphone-mirroring, built-in channels, and arbitrary custom channels with native receipts and skill docs", () => {
+    const { dir, w } = setupWorkspace();
+    try {
+      const bskyDraft = w.run("cua-prod", "draft", {
+        id: "bsky-1",
+        accountId: "acc-bluesky",
+        channel: "bluesky",
+        kind: "post",
+        target: "public",
+        body: "Bluesky universal CUA test post",
+        source: "operator-brief",
+        campaign: "universal-cua",
+        review: "Approved",
+        rights: "Original",
+      }) as { fingerprint: string };
+      w.run("cua-prod", "approve", { id: "bsky-1", fingerprint: bskyDraft.fingerprint, reviewer: "nubs" });
+      const bskyPacket = cuaHandoffCommand(w, "cua-prod", { id: "bsky-1", fingerprint: bskyDraft.fingerprint });
+      if (bskyPacket.op !== "prepare") throw new Error("Expected prepare");
+      expect(bskyPacket.surface).toBe("browser");
+      expect(bskyPacket.targetUrl).toBe("https://bsky.app/");
+      expect(() => cuaHandoffCommand(w, "cua-prod", {
+        op: "record", id: "bsky-1", fingerprint: bskyDraft.fingerprint, postUrl: "https://not-bsky.example/post/1", reviewer: "nubs",
+      })).toThrow(/does not match channel/i);
+
+      const mastoDraft = w.run("cua-prod", "draft", {
+        id: "masto-1",
+        accountId: "acc-mastodon",
+        channel: "mastodon",
+        kind: "post",
+        target: "public",
+        body: "Federated Mastodon post",
+        source: "operator-brief",
+        campaign: "universal-cua",
+        review: "Approved",
+        rights: "Original",
+      }) as { fingerprint: string };
+      w.run("cua-prod", "approve", { id: "masto-1", fingerprint: mastoDraft.fingerprint, reviewer: "nubs" });
+      const mastoPacket = cuaHandoffCommand(w, "cua-prod", {
+        id: "masto-1",
+        fingerprint: mastoDraft.fingerprint,
+        targetUrl: "https://hachyderm.io/publish",
+      });
+      if (mastoPacket.op !== "prepare") throw new Error("Expected prepare");
+      expect(mastoPacket.targetUrl).toBe("https://hachyderm.io/publish");
+
+      const igDraft = w.run("cua-prod", "draft", {
+        id: "ig-mirror-1",
+        accountId: "acc-instagram",
+        channel: "instagram",
+        kind: "post",
+        target: "public",
+        body: "Instagram story via iPhone Mirroring",
+        source: "operator-brief",
+        campaign: "universal-cua",
+        review: "Approved",
+        rights: "Original",
+      }) as { fingerprint: string };
+      w.run("cua-prod", "approve", { id: "ig-mirror-1", fingerprint: igDraft.fingerprint, reviewer: "nubs" });
+      const mirrorPacket = cuaHandoffCommand(w, "cua-prod", {
+        id: "ig-mirror-1",
+        fingerprint: igDraft.fingerprint,
+        surface: "iphone-mirroring",
+      });
+      if (mirrorPacket.op !== "prepare") throw new Error("Expected prepare");
+      expect(mirrorPacket.surface).toBe("iphone-mirroring");
+      expect(mirrorPacket.nativeApp).toBe("iPhone Mirroring");
+      expect(mirrorPacket.targetUrl).toBeNull();
+      expect(mirrorPacket.checklist.some(step => step.includes("iPhone Mirroring") && step.includes("instagram"))).toBe(true);
+      const mirrorRecord = cuaHandoffCommand(w, "cua-prod", {
+        op: "record",
+        id: "ig-mirror-1",
+        fingerprint: igDraft.fingerprint,
+        receipt: "instagram:story:2026-12-19-001",
+        surface: "iphone-mirroring",
+        nativeApp: "iPhone Mirroring",
+        reviewer: "nubs",
+      });
+      if (mirrorRecord.op !== "record") throw new Error("Expected record");
+      expect(mirrorRecord.action.state.phase).toBe("Confirmed");
+      expect(mirrorRecord.receipt.evidence).toBe("instagram:story:2026-12-19-001");
+      expect(mirrorRecord.receipt.surface).toBe("iphone-mirroring");
+
+      const tables = w.tables("cua-prod");
+      const now = w.now();
+      const customPacket = {
+        id: "custom-farcaster-1",
+        accountId: "acc-community",
+        channel: "farcaster",
+        kind: "post" as const,
+        body: "Posting to a custom channel via universal CUA",
+        target: "public",
+        source: "operator-brief",
+        campaign: "universal-cua",
+        review: "Approved",
+        rights: "Original",
+        productId: "cua-prod",
+        sender: "nubs-farcaster",
+        accountHash: fingerprint({ id: "acc-community" }),
+      };
+      const customFp = fingerprint(customPacket);
+      const imessagePacket = {
+        ...customPacket,
+        id: "imessage-1",
+        channel: "imessage",
+        body: "Hey friend, see you at the SoHo demo night.",
+        target: "+15550101234",
+        sender: "nubs@icloud.com",
+      };
+      const imessageFp = fingerprint(imessagePacket);
+      w.store.transaction(() => {
+        tables.actions.put("custom-farcaster-1", {
+          packet: customPacket,
+          fingerprint: customFp,
+          state: { phase: "Reserved", attempts: 1 },
+          created: now,
+          reviewedBy: "nubs",
+          reservedAt: now,
+        }, now, "custom channel action");
+        tables.actions.put("imessage-1", {
+          packet: imessagePacket,
+          fingerprint: imessageFp,
+          state: { phase: "Reserved", attempts: 1 },
+          created: now,
+          reviewedBy: "nubs",
+          reservedAt: now,
+        }, now, "imessage action");
+      });
+
+      const customPrepared = cuaHandoffCommand(w, "cua-prod", {
+        id: "custom-farcaster-1",
+        fingerprint: customFp,
+        targetUrl: "https://warpcast.com/~/compose",
+      });
+      if (customPrepared.op !== "prepare") throw new Error("Expected prepare");
+      expect(customPrepared.channel).toBe("farcaster");
+      expect(customPrepared.targetUrl).toBe("https://warpcast.com/~/compose");
+      const customRecorded = cuaHandoffCommand(w, "cua-prod", {
+        op: "record",
+        id: "custom-farcaster-1",
+        fingerprint: customFp,
+        postUrl: "https://warpcast.com/nubs/0xabc123",
+        reviewer: "nubs",
+      });
+      if (customRecorded.op !== "record") throw new Error("Expected record");
+      expect(customRecorded.action.state.phase).toBe("Confirmed");
+
+      const imessagePrepared = cuaHandoffCommand(w, "cua-prod", {
+        id: "imessage-1",
+        fingerprint: imessageFp,
+      });
+      if (imessagePrepared.op !== "prepare") throw new Error("Expected prepare");
+      expect(imessagePrepared.surface).toBe("mac-app");
+      expect(imessagePrepared.nativeApp).toBe("Messages");
+      expect(imessagePrepared.targetUrl).toBeNull();
+      const imessageRecorded = cuaHandoffCommand(w, "cua-prod", {
+        op: "record",
+        id: "imessage-1",
+        fingerprint: imessageFp,
+        receipt: "imessage:thread:+15550101234:sent-1",
+        surface: "mac-app",
+        nativeApp: "Messages",
+        reviewer: "nubs",
+      });
+      if (imessageRecorded.op !== "record") throw new Error("Expected record");
+      expect(imessageRecorded.action.state.phase).toBe("Confirmed");
+
+      const skill = operatorSkill();
+      expect(skill).toContain("Universal Computer Use (lcu / Codex CUA / iPhone Mirroring) Loop");
+      expect(skill).toContain("cua-handoff");
+      expect(skill).toContain("iPhone Mirroring");
+      expect(skill).toContain("HARD PAUSE");
+    } finally {
+      w.close();
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  export const loaded = true;
+}
+
+import { loaded } from t;
+void loaded;

@@ -4,6 +4,7 @@ module impl {
   import { request as https } from "node:https";
   import { Schema as S } from "effect";
   import { providerRefusal } from "../gen/engine.ts";
+  import { rateLimitMessage, type RetryAfterInfo } from "./rate-limit.vibe";
   import { SocialFlight } from "./social-flight.vibe";
   import type { SocialAccount, SocialChannel, SocialTransport } from "./social-types.vibe";
 
@@ -42,10 +43,40 @@ module impl {
 
   export class SocialFailure extends Error {
     readonly state: "rejected" | "takeover";
-    constructor(state: "rejected" | "takeover", message: string) {
+    readonly retryAfterSeconds?: number;
+    readonly retryAfterAt?: string;
+    constructor(state: "rejected" | "takeover", message: string, retry?: RetryAfterInfo) {
       super(message);
       this.state = state;
+      this.retryAfterSeconds = retry?.retryAfterSeconds;
+      this.retryAfterAt = retry?.retryAfterAt;
     }
+  }
+
+  function customHttpsOrigin(raw: string, label: string): string {
+    const trimmed = raw.trim();
+    const url = URL.parse(trimmed);
+    const host = url?.hostname ?? "";
+    const isPrivateIp = /^\d{1,3}(?:\.\d{1,3}){3}$/.test(host) || host.includes(":");
+    if (!url || url.protocol !== "https:" || url.origin !== trimmed || url.username || url.password ||
+      !host || isPrivateIp || !/^(?:[a-z0-9-]+\.)+[a-z]{2,}$/i.test(host) ||
+      /(?:^|\.)(?:localhost|local|internal|invalid)$/i.test(host)) {
+      throw new SocialFailure("takeover", "Configure a valid HTTPS " + label + " origin.");
+    }
+    return url.origin;
+  }
+
+  export function socialOrigin(channel: SocialChannel, local?: string): string {
+    if (local !== undefined) return local;
+    if (channel === "bluesky") {
+      const configured = process.env.AUTOGTM_SOCIAL_BLUESKY_PDS;
+      return configured?.trim() ? customHttpsOrigin(configured, "Bluesky PDS") : providers.bluesky;
+    }
+    if (channel === "mastodon") {
+      const configured = process.env.AUTOGTM_SOCIAL_MASTODON_ORIGIN;
+      return configured?.trim() ? customHttpsOrigin(configured, "Mastodon instance") : providers.mastodon;
+    }
+    return providers[channel];
   }
 
   // spec/engine/index.md, "Story: Lease a healthy account"
@@ -163,7 +194,10 @@ module impl {
       if (providerRefusal(status, duplicate) === "rejected") throw new SocialFailure("rejected", "X refused this post as a duplicate.");
       throw new SocialChallenge(session.flight);
     }
-    if (status === 429) throw new SocialFailure("rejected", "Provider rate limit reached.");
+    if (status === 429) {
+      const { message, retry } = rateLimitMessage("Provider rate limit reached.", response.headers);
+      throw new SocialFailure("rejected", message, retry);
+    }
     if ([400, 404, 405, 410, 413, 415, 422].includes(status)) {
       throw new SocialFailure("rejected", "Provider refused the request.");
     }
@@ -189,7 +223,7 @@ module impl {
   export function connect(channel: SocialChannel, local?: string, flight?:SocialFlight) {
     if (local !== undefined) rehearsal({ origin: local });
     const session: Session = {
-      channel, flight, origin: local ?? providers[channel], local, authorization: bearer(channel, local),
+      channel, flight, origin: socialOrigin(channel, local), local, authorization: bearer(channel, local),
     };
     async function request<T>(schema: S.Decoder<T>, path: string, data?: object) {
       if (!path.startsWith("/") || path.startsWith("//")) throw new Error("Expected a provider path");
@@ -273,4 +307,4 @@ module impl {
   }
 
 }
-export { numberId, videoId, graph, tiktokQuery, tiktokId, nodeId, ok, single, sameId, SocialFailure, SocialChallenge, rehearsal, rehearsalIdentity, decodeSocialResponse, uploadAddress, connect, youtubeVideo, verifyAccount, type SocialClient } from impl;
+export { numberId, videoId, graph, tiktokQuery, tiktokId, nodeId, ok, single, sameId, SocialFailure, SocialChallenge, socialOrigin, rehearsal, rehearsalIdentity, decodeSocialResponse, uploadAddress, connect, youtubeVideo, verifyAccount, type SocialClient } from impl;

@@ -1,0 +1,721 @@
+module impl {
+  import { randomUUID } from "node:crypto";
+  import { Schema as S } from "effect";
+  import { addPriorStop } from "../gen/engine.ts";
+  import type { Workspace } from "./engine.vibe";
+  import { fingerprint, parse, requireThat, sha256Hex as digest } from "./ledger.vibe";
+  import {
+    activeGtmDigestScheme,
+    GTM_BRIDGE_PATHS,
+    GTM_K_ANONYMITY_FLOOR,
+    hasValidGtmSecret,
+    isValidGtmDigestHex,
+    signGtmBridgeHeaders,
+    suppressionHmacKeyFromEnv,
+    type GtmDigestScheme,
+  } from "./network-bridge-crypto.vibe";
+  import { amount, id, label, resultInput, type Action, type Tables } from "./records.vibe";
+  import { suppressionExport } from "./suppression-export.vibe";
+
+  const opt = S.optionalKey;
+  const appIdSchema = S.Literals(["love", "friendship", "career", "ntwrk"]);
+
+  const syncOp = S.Literals(["supply-deficits", "suppressions-pull", "suppressions-push", "attribution-sync", "all"]);
+
+  const syncInputSchema = S.Struct({
+    op: syncOp,
+    origin: opt(label),
+    secret: opt(label),
+    city: opt(label),
+    app: opt(appIdSchema),
+    minK: opt(S.Int.check(S.isGreaterThanOrEqualTo(GTM_K_ANONYMITY_FLOOR))),
+    since: opt(label),
+    until: opt(label),
+    limit: opt(S.Int.check(S.isGreaterThanOrEqualTo(1), S.isLessThanOrEqualTo(1000))),
+    maxPages: opt(S.Int.check(S.isGreaterThanOrEqualTo(1), S.isLessThanOrEqualTo(50))),
+    includeImported: opt(S.Boolean),
+    recordOutcomes: opt(S.Boolean),
+    reviewer: opt(label),
+    payload: opt(S.Json),
+  });
+
+  const loveBalanceSchema = S.Struct({
+    byGender: S.Record(S.String, amount),
+    bySeeking: S.Record(S.String, amount),
+    deficitSide: S.Literals(["woman", "man", "balanced", "unknown"]),
+    imbalanceRatio: S.NullOr(S.Number),
+  });
+
+  const careerModesSchema = S.Struct({
+    jobsSeeking: opt(amount),
+    jobsOffering: opt(amount),
+    gigsSeeking: opt(amount),
+    gigsOffering: opt(amount),
+    cofounderOpen: opt(amount),
+  });
+
+  const supplyDeficitEntrySchema = S.Struct({
+    city: label,
+    appId: appIdSchema,
+    desireLane: S.Literals(["soulmate_dating", "ideal_friends", "career_outcomes", "elite_serendipity"]),
+    activeAdults: amount,
+    waitingAdults: amount,
+    openTicketCount: amount,
+    deficitScore: S.Int.check(S.isGreaterThanOrEqualTo(0), S.isLessThanOrEqualTo(100)),
+    priority: S.Literals(["high", "medium", "low"]),
+    topTags: S.Array(label),
+    loveBalance: opt(loveBalanceSchema),
+    careerModes: opt(careerModesSchema),
+  });
+
+  const supplyGapSignalSchema = S.Struct({
+    city: label,
+    domain: label,
+    distinctAdults: amount,
+    tags: S.Array(label),
+    emittedAt: label,
+  });
+
+  const supplyDeficitsResponseSchema = S.Struct({
+    ok: S.Literal(true),
+    kFloor: S.Int.check(S.isGreaterThanOrEqualTo(GTM_K_ANONYMITY_FLOOR)),
+    generatedAt: label,
+    deficits: S.Array(supplyDeficitEntrySchema),
+    supplyGapSignals: S.Array(supplyGapSignalSchema),
+  });
+
+  const suppressionItemSchema = S.Struct({
+    digest,
+    channel: S.Literals(["phone", "email"]),
+    reason: label,
+    permanent: S.Boolean,
+    source: S.Literals(["network", "autogtm"]),
+    at: label,
+  });
+
+  const suppressionListResponseSchema = S.Struct({
+    ok: S.Literal(true),
+    digestScheme: S.Literals(["sha256", "hmac-sha256"]),
+    items: S.Array(suppressionItemSchema),
+    nextCursor: S.NullOr(label),
+    hasMore: S.Boolean,
+  });
+
+  const suppressionIngestResponseSchema = S.Struct({
+    ok: S.Literal(true),
+    digestScheme: S.Literals(["sha256", "hmac-sha256"]),
+    accepted: amount,
+    inserted: amount,
+    retained: amount,
+    matchedPlatformPhones: amount,
+  });
+
+  const attributionSignupBucketSchema = S.Struct({
+    appId: appIdSchema,
+    entrySurface: label,
+    utmSource: S.NullOr(label),
+    utmMedium: S.NullOr(label),
+    utmCampaign: S.NullOr(label),
+    utmContent: S.NullOr(label),
+    qrCode: S.NullOr(label),
+    mcCode: S.NullOr(label),
+    signups: amount,
+    adultVerifiedSignups: amount,
+    firstAt: label,
+    lastAt: label,
+  });
+
+  const attributionFunnelBucketSchema = S.Struct({
+    appId: appIdSchema,
+    event: label,
+    utmSource: S.NullOr(label),
+    utmMedium: S.NullOr(label),
+    utmCampaign: S.NullOr(label),
+    utmContent: S.NullOr(label),
+    qrBatch: S.NullOr(label),
+    ref: S.NullOr(label),
+    cta: S.NullOr(label),
+    count: amount,
+    firstDay: label,
+    lastDay: label,
+  });
+
+  const attributionSummaryResponseSchema = S.Struct({
+    ok: S.Literal(true),
+    kFloor: S.Int.check(S.isGreaterThanOrEqualTo(GTM_K_ANONYMITY_FLOOR)),
+    since: S.NullOr(label),
+    until: label,
+    signups: S.Array(attributionSignupBucketSchema),
+    funnelEvents: S.Array(attributionFunnelBucketSchema),
+  });
+
+  const APP_DOMAINS: Record<"love" | "friendship" | "career" | "ntwrk", string> = {
+    love: "slop.date",
+    friendship: "friends.help",
+    career: "peon.biz",
+    ntwrk: "ntwrk.party",
+  };
+
+  export interface NetworkSyncDeps {
+    readonly fetchFn?: typeof fetch;
+    readonly env?: Readonly<Record<string, string | undefined>>;
+    readonly nowS?: () => number;
+  }
+
+  function resolveBridgeOrigin(raw: string | undefined, env: Readonly<Record<string, string | undefined>>): string {
+    const candidate = raw?.trim() || env.NETWORK_GTM_BRIDGE_ORIGIN?.trim() || env.THENETWORK_BRIDGE_ORIGIN?.trim();
+    requireThat(candidate, "Provide a Network bridge origin (origin or NETWORK_GTM_BRIDGE_ORIGIN)");
+    let parsed: URL;
+    try {
+      parsed = new URL(candidate);
+    } catch {
+      throw new Error("Invalid Network bridge origin URL");
+    }
+    const loopback = parsed.hostname === "127.0.0.1" || parsed.hostname === "localhost";
+    requireThat(
+      (parsed.protocol === "https:" || (parsed.protocol === "http:" && loopback))
+        && !parsed.username && !parsed.password && !parsed.search && !parsed.hash,
+      "Network bridge origin must be an HTTPS URL (or loopback HTTP for local testing) without credentials",
+    );
+    return parsed.origin;
+  }
+
+  function resolveBridgeSecret(raw: string | undefined, env: Readonly<Record<string, string | undefined>>): string {
+    const secret = raw?.trim() || env.GTM_BRIDGE_SECRET?.trim() || env.NETWORK_GTM_BRIDGE_SECRET?.trim();
+    requireThat(hasValidGtmSecret(secret), "GTM_BRIDGE_SECRET must be at least 32 bytes");
+    return secret;
+  }
+
+  async function bridgeRequest(
+    origin: string,
+    secret: string,
+    method: "GET" | "POST",
+    pathWithQuery: string,
+    body: unknown,
+    deps: NetworkSyncDeps,
+  ): Promise<unknown> {
+    const fetchFn = deps.fetchFn ?? fetch;
+    const rawBody = method === "POST" ? JSON.stringify(body) : "";
+    const headers: Record<string, string> = {
+      accept: "application/json",
+      ...(method === "POST" ? { "content-type": "application/json; charset=utf-8" } : {}),
+      ...signGtmBridgeHeaders(secret, {
+        method,
+        path: pathWithQuery,
+        id: randomUUID(),
+        body: rawBody,
+        ...(deps.nowS ? { nowS: deps.nowS() } : {}),
+      }),
+    };
+    const response = await fetchFn(origin + pathWithQuery, {
+      method,
+      headers,
+      ...(method === "POST" ? { body: rawBody } : {}),
+      redirect: "error",
+    });
+    const text = await response.text();
+    let parsed: unknown;
+    try {
+      parsed = text ? JSON.parse(text) : undefined;
+    } catch {
+      parsed = undefined;
+    }
+    if (!response.ok) {
+      const code = parsed && typeof parsed === "object" && "error" in parsed && typeof (parsed as Record<string, unknown>).error === "string"
+        ? (parsed as Record<string, unknown>).error as string
+        : "http_" + response.status;
+      throw new Error("Network GTM bridge rejected " + method + " " + pathWithQuery + " (" + response.status + ": " + code + ")");
+    }
+    return parsed;
+  }
+
+  function assertSupplyDeficitPrivacy(data: typeof supplyDeficitsResponseSchema.Type) {
+    const k = data.kFloor;
+    requireThat(k >= GTM_K_ANONYMITY_FLOOR, "Supply deficits kFloor must be at least 5");
+    for (const d of data.deficits) {
+      requireThat(d.activeAdults >= k, "Supply deficit cohort violates k-anonymity floor");
+      requireThat(d.waitingAdults === 0 || d.waitingAdults >= k, "Supply deficit waiting count violates k-anonymity floor");
+      if (d.loveBalance) {
+        for (const count of Object.values(d.loveBalance.byGender)) {
+          requireThat(count >= k, "Love gender count violates k-anonymity floor");
+        }
+        for (const count of Object.values(d.loveBalance.bySeeking)) {
+          requireThat(count >= k, "Love seeking count violates k-anonymity floor");
+        }
+      }
+      if (d.careerModes) {
+        for (const count of Object.values(d.careerModes)) {
+          if (count !== undefined) requireThat(count >= k, "Career mode count violates k-anonymity floor");
+        }
+      }
+    }
+    for (const sig of data.supplyGapSignals) {
+      requireThat(sig.distinctAdults >= k, "Supply gap signal violates k-anonymity floor");
+    }
+  }
+
+  function assertAttributionPrivacy(data: typeof attributionSummaryResponseSchema.Type) {
+    const k = data.kFloor;
+    requireThat(k >= GTM_K_ANONYMITY_FLOOR, "Attribution summary kFloor must be at least 5");
+    for (const row of data.signups) {
+      requireThat(row.signups >= k, "Attribution signup bucket violates k-anonymity floor");
+      requireThat(row.adultVerifiedSignups === 0 || row.adultVerifiedSignups >= k, "Adult verified signup count violates k-anonymity floor");
+    }
+    for (const row of data.funnelEvents) {
+      requireThat(row.count >= k, "Funnel event count violates k-anonymity floor");
+    }
+  }
+
+  function steeringFocus(entry: typeof supplyDeficitEntrySchema.Type): string {
+    if (entry.appId === "love" && entry.loveBalance && (entry.loveBalance.deficitSide === "woman" || entry.loveBalance.deficitSide === "man")) {
+      return "Recruit " + entry.loveBalance.deficitSide + " cohort in " + entry.city + " (" + APP_DOMAINS.love + ")";
+    }
+    if (entry.appId === "career" && entry.careerModes) {
+      if ((entry.careerModes.jobsSeeking ?? 0) > (entry.careerModes.jobsOffering ?? 0)) {
+        return "Recruit hiring managers / employers in " + entry.city + " (" + APP_DOMAINS.career + ")";
+      }
+      return "Recruit candidates & builders in " + entry.city + " (" + APP_DOMAINS.career + ")";
+    }
+    return "Grow " + entry.desireLane + " supply in " + entry.city + " (" + APP_DOMAINS[entry.appId] + ")";
+  }
+
+  function matchActionForBucket(actions: readonly Action[], bucket: typeof attributionSignupBucketSchema.Type): Action | undefined {
+    const campaign = bucket.utmCampaign?.trim().toLowerCase();
+    const content = bucket.utmContent?.trim().toLowerCase();
+    const qr = bucket.qrCode?.trim().toLowerCase();
+    const source = bucket.utmSource?.trim().toLowerCase();
+
+    const matches = actions.filter(row => {
+      if (row.state.phase !== "Confirmed" || row.erased) return false;
+      const p = row.packet;
+      const pCampaign = p.campaign.toLowerCase();
+      const pId = p.id.toLowerCase();
+      const pAsset = p.asset?.toLowerCase();
+      const pChannel = p.channel.toLowerCase();
+      const pBody = (p.body + " " + (p.link ?? "") + " " + p.source).toLowerCase();
+      if (campaign && (pCampaign === campaign || pBody.includes(campaign))) {
+        if (content && (pAsset === content || pId.includes(content) || pBody.includes(content))) return true;
+        if (qr && pBody.includes(qr)) return true;
+        if (!content && !qr) return true;
+        if (!source || pChannel === source) return true;
+      }
+      if (qr && (pBody.includes("/r/" + qr) || pBody.includes(qr))) return true;
+      if (content && (pAsset === content || pId === content)) return true;
+      return false;
+    });
+    if (matches.length === 0) return undefined;
+    return matches.sort((a, b) => (b.verifiedAt ?? 0) - (a.verifiedAt ?? 0) || a.packet.id.localeCompare(b.packet.id))[0];
+  }
+
+  function readSyncState(tables: Tables) {
+    return tables.networkSyncState.find("state") ?? {};
+  }
+
+  async function syncSupplyDeficits(
+    w: Workspace,
+    productId: string,
+    input: typeof syncInputSchema.Type,
+    deps: NetworkSyncDeps,
+    env: Readonly<Record<string, string | undefined>>,
+  ) {
+    let raw: unknown;
+    if (input.payload !== undefined) {
+      raw = input.payload;
+    } else {
+      const origin = resolveBridgeOrigin(input.origin, env);
+      const secret = resolveBridgeSecret(input.secret, env);
+      const params = new URLSearchParams();
+      if (input.city) params.set("city", input.city.trim().toLowerCase());
+      if (input.app) params.set("app", input.app);
+      if (input.minK) params.set("minK", String(input.minK));
+      const qs = params.toString();
+      raw = await bridgeRequest(origin, secret, "GET", GTM_BRIDGE_PATHS.supplyDeficits + (qs ? "?" + qs : ""), undefined, deps);
+    }
+    const parsed = parse(supplyDeficitsResponseSchema, raw);
+    assertSupplyDeficitPrivacy(parsed);
+
+    const recommendations = parsed.deficits.map(entry => ({
+      city: entry.city,
+      appId: entry.appId,
+      siteDomain: APP_DOMAINS[entry.appId],
+      desireLane: entry.desireLane,
+      priority: entry.priority,
+      deficitScore: entry.deficitScore,
+      activeAdults: entry.activeAdults,
+      waitingAdults: entry.waitingAdults,
+      openTicketCount: entry.openTicketCount,
+      topTags: entry.topTags,
+      ...(entry.loveBalance ? { loveBalance: entry.loveBalance } : {}),
+      ...(entry.careerModes ? { careerModes: entry.careerModes } : {}),
+      recommendedFocus: steeringFocus(entry),
+    }));
+
+    return w.store.transaction(() => {
+      const tables = w.tables(productId);
+      const at = w.now();
+      const snapshotDigest = fingerprint(parsed);
+      tables.networkDeficits.put("latest", {
+        syncedAt: at,
+        kFloor: parsed.kFloor,
+        digest: snapshotDigest,
+        payload: parsed,
+      }, at, "network supply deficits sync");
+      const prev = readSyncState(tables);
+      tables.networkSyncState.put("state", { ...prev, lastDeficitSyncAt: at }, at, "network sync state");
+      return {
+        op: "supply-deficits" as const,
+        productId,
+        simulated: w.simulated,
+        kFloor: parsed.kFloor,
+        generatedAt: parsed.generatedAt,
+        snapshotDigest,
+        cohorts: recommendations.length,
+        supplyGapSignals: parsed.supplyGapSignals.length,
+        recommendations,
+      };
+    });
+  }
+
+  async function syncSuppressionsPull(
+    w: Workspace,
+    productId: string,
+    input: typeof syncInputSchema.Type,
+    deps: NetworkSyncDeps,
+    env: Readonly<Record<string, string | undefined>>,
+  ) {
+    const hmacKey = suppressionHmacKeyFromEnv(env);
+    const expectedScheme: GtmDigestScheme = activeGtmDigestScheme(hmacKey);
+    const maxPages = input.maxPages ?? 20;
+    const limit = input.limit ?? 500;
+
+    const initialTables = w.tables(productId);
+    const storedCursor = readSyncState(initialTables).suppressionPullCursor;
+    let cursor = input.since ?? storedCursor;
+    const collected: Array<typeof suppressionItemSchema.Type> = [];
+    let pagesFetched = 0;
+
+    if (input.payload !== undefined) {
+      const page = parse(suppressionListResponseSchema, input.payload);
+      requireThat(page.digestScheme === expectedScheme, "Suppression digestScheme mismatch (" + page.digestScheme + " vs " + expectedScheme + ")");
+      collected.push(...page.items);
+      cursor = page.nextCursor ?? cursor;
+      pagesFetched = 1;
+    } else {
+      const origin = resolveBridgeOrigin(input.origin, env);
+      const secret = resolveBridgeSecret(input.secret, env);
+      for (let i = 0; i < maxPages; i++) {
+        const params = new URLSearchParams({ limit: String(limit) });
+        if (cursor) params.set("since", cursor);
+        const raw = await bridgeRequest(origin, secret, "GET", GTM_BRIDGE_PATHS.suppressions + "?" + params.toString(), undefined, deps);
+        const page = parse(suppressionListResponseSchema, raw);
+        requireThat(page.digestScheme === expectedScheme, "Suppression digestScheme mismatch (" + page.digestScheme + " vs " + expectedScheme + ")");
+        collected.push(...page.items);
+        pagesFetched++;
+        const next = page.nextCursor ?? cursor;
+        if (!page.hasMore || !page.items.length || next === cursor) {
+          cursor = next;
+          break;
+        }
+        cursor = next;
+      }
+    }
+
+    return w.store.transaction(() => {
+      const tables = w.tables(productId);
+      const at = w.now();
+      let added = 0;
+      let retained = 0;
+      for (const item of collected) {
+        requireThat(isValidGtmDigestHex(item.digest), "Invalid suppression digest from Network");
+        const existingStop = tables.suppressed.find(item.digest);
+        if (addPriorStop(true, !!existingStop)) {
+          tables.suppressed.put(item.digest, { at, reason: "network-stop", personalOnly: true }, at, "network suppression sync");
+          added++;
+        } else {
+          retained++;
+        }
+        const prevBridge = tables.suppressionBridges.find(item.digest);
+        const itemMs = Date.parse(item.at);
+        const bridgeAt = Number.isFinite(itemMs) ? Math.max(0, Math.floor(itemMs)) : at;
+        if (!prevBridge || (!prevBridge.permanent && item.permanent)) {
+          tables.suppressionBridges.put(item.digest, {
+            digest: item.digest,
+            digestScheme: expectedScheme,
+            channel: item.channel,
+            reason: prevBridge?.reason === "minor" ? "minor" : item.reason,
+            permanent: (prevBridge?.permanent ?? false) || item.permanent,
+            source: prevBridge?.source ?? (item.source === "autogtm" ? "autogtm" : "network"),
+            at: bridgeAt,
+          }, at, "network suppression bridge");
+        }
+      }
+      if (added > 0) w.purge(at);
+      const prev = readSyncState(tables);
+      tables.networkSyncState.put("state", {
+        ...prev,
+        ...(cursor ? { suppressionPullCursor: cursor } : {}),
+        lastSuppressionPullAt: at,
+      }, at, "network sync state");
+
+      return {
+        op: "suppressions-pull" as const,
+        productId,
+        simulated: w.simulated,
+        digestScheme: expectedScheme,
+        pagesFetched,
+        fetched: collected.length,
+        added,
+        retained,
+        nextCursor: cursor ?? null,
+      };
+    });
+  }
+
+  async function syncSuppressionsPush(
+    w: Workspace,
+    productId: string,
+    input: typeof syncInputSchema.Type,
+    deps: NetworkSyncDeps,
+    env: Readonly<Record<string, string | undefined>>,
+  ) {
+    const initialTables = w.tables(productId);
+    const storedCursor = readSyncState(initialTables).suppressionPushCursor;
+    const since = input.since ?? storedCursor;
+    const exported = suppressionExport(w, productId, {
+      ...(since ? { since } : {}),
+      limit: input.limit ?? 1000,
+      ...(input.includeImported !== undefined ? { includeImported: input.includeImported } : {}),
+    }, { env });
+
+    if (exported.items.length === 0) {
+      return {
+        op: "suppressions-push" as const,
+        productId,
+        simulated: w.simulated,
+        digestScheme: exported.digestScheme,
+        pushed: 0,
+        accepted: 0,
+        inserted: 0,
+        retained: 0,
+        matchedPlatformPhones: 0,
+        nextCursor: exported.nextCursor,
+      };
+    }
+
+    const origin = resolveBridgeOrigin(input.origin, env);
+    const secret = resolveBridgeSecret(input.secret, env);
+    const raw = await bridgeRequest(
+      origin,
+      secret,
+      "POST",
+      GTM_BRIDGE_PATHS.suppressions,
+      {
+        digestScheme: exported.digestScheme,
+        items: exported.items.map(({ digest: d, channel, reason, permanent, at }) => ({
+          digest: d,
+          channel,
+          reason,
+          permanent,
+          at,
+        })),
+      },
+      deps,
+    );
+    const ack = parse(suppressionIngestResponseSchema, raw);
+    requireThat(ack.digestScheme === exported.digestScheme, "Remote suppression ack scheme mismatch");
+
+    return w.store.transaction(() => {
+      const tables = w.tables(productId);
+      const at = w.now();
+      const prev = readSyncState(tables);
+      tables.networkSyncState.put("state", {
+        ...prev,
+        ...(exported.nextCursor ? { suppressionPushCursor: exported.nextCursor } : {}),
+        lastSuppressionPushAt: at,
+      }, at, "network sync state");
+
+      return {
+        op: "suppressions-push" as const,
+        productId,
+        simulated: w.simulated,
+        digestScheme: ack.digestScheme,
+        pushed: exported.items.length,
+        accepted: ack.accepted,
+        inserted: ack.inserted,
+        retained: ack.retained,
+        matchedPlatformPhones: ack.matchedPlatformPhones,
+        nextCursor: exported.nextCursor,
+      };
+    });
+  }
+
+  async function syncAttribution(
+    w: Workspace,
+    productId: string,
+    input: typeof syncInputSchema.Type,
+    deps: NetworkSyncDeps,
+    env: Readonly<Record<string, string | undefined>>,
+  ) {
+    let raw: unknown;
+    if (input.payload !== undefined) {
+      raw = input.payload;
+    } else {
+      const origin = resolveBridgeOrigin(input.origin, env);
+      const secret = resolveBridgeSecret(input.secret, env);
+      const params = new URLSearchParams();
+      if (input.since) params.set("since", input.since);
+      if (input.until) params.set("until", input.until);
+      if (input.app) params.set("app", input.app);
+      if (input.minK) params.set("minK", String(input.minK));
+      const qs = params.toString();
+      raw = await bridgeRequest(origin, secret, "GET", GTM_BRIDGE_PATHS.attributionSummary + (qs ? "?" + qs : ""), undefined, deps);
+    }
+    const parsed = parse(attributionSummaryResponseSchema, raw);
+    assertAttributionPrivacy(parsed);
+
+    return w.store.transaction(() => {
+      const tables = w.tables(productId);
+      const at = w.now();
+      const snapshotDigest = fingerprint(parsed);
+      tables.networkAttribution.put("latest", {
+        syncedAt: at,
+        kFloor: parsed.kFloor,
+        digest: snapshotDigest,
+        payload: parsed,
+      }, at, "network attribution sync");
+
+      const actions = tables.actions.list();
+      const matchedOutcomes: Array<{
+        actionId: string;
+        actionFingerprint: string;
+        appId: string;
+        entrySurface: string;
+        utmCampaign: string | null;
+        utmContent: string | null;
+        qrCode: string | null;
+        signups: number;
+        adultVerifiedSignups: number;
+        outcomeRef: string;
+        proof: string;
+        occurredAt: number;
+        recorded: boolean;
+      }> = [];
+
+      let recordedResults = 0;
+      for (const bucket of parsed.signups) {
+        const matched = matchActionForBucket(actions, bucket);
+        if (!matched) continue;
+        const lastAtMs = Date.parse(bucket.lastAt);
+        const occurredAt = Number.isFinite(lastAtMs) ? Math.max(matched.verifiedAt ?? 0, Math.floor(lastAtMs)) : at;
+        const outcomeRef = fingerprint([
+          "network-attribution-signup",
+          productId,
+          matched.packet.id,
+          bucket.appId,
+          bucket.entrySurface,
+          bucket.utmCampaign ?? "",
+          bucket.utmContent ?? "",
+          bucket.qrCode ?? "",
+          bucket.lastAt,
+        ]);
+        const proof = fingerprint(["network-attribution-proof", snapshotDigest, outcomeRef, bucket.signups, bucket.adultVerifiedSignups]);
+        let recorded = false;
+
+        if (input.recordOutcomes === true && input.reviewer?.trim()) {
+          const existing = tables.results.find(outcomeRef);
+          if (!existing) {
+            const row = parse(resultInput, {
+              id: outcomeRef,
+              actionId: matched.packet.id,
+              event: "signup",
+              evidence: "first-party:product:network-k" + parsed.kFloor + ":n=" + bucket.signups + ":proof=" + proof.slice(0, 16),
+            });
+            tables.results.put(outcomeRef, { ...row, at: occurredAt }, at, "network attribution outcome");
+            recorded = true;
+            recordedResults++;
+          } else {
+            recorded = true;
+          }
+        }
+
+        matchedOutcomes.push({
+          actionId: matched.packet.id,
+          actionFingerprint: matched.fingerprint,
+          appId: bucket.appId,
+          entrySurface: bucket.entrySurface,
+          utmCampaign: bucket.utmCampaign,
+          utmContent: bucket.utmContent,
+          qrCode: bucket.qrCode,
+          signups: bucket.signups,
+          adultVerifiedSignups: bucket.adultVerifiedSignups,
+          outcomeRef,
+          proof,
+          occurredAt,
+          recorded,
+        });
+      }
+
+      const prev = readSyncState(tables);
+      tables.networkSyncState.put("state", {
+        ...prev,
+        attributionCursor: parsed.until,
+        lastAttributionSyncAt: at,
+      }, at, "network sync state");
+
+      return {
+        op: "attribution-sync" as const,
+        productId,
+        simulated: w.simulated,
+        kFloor: parsed.kFloor,
+        since: parsed.since,
+        until: parsed.until,
+        snapshotDigest,
+        signupBuckets: parsed.signups.length,
+        funnelBuckets: parsed.funnelEvents.length,
+        totalSignups: parsed.signups.reduce((sum, r) => sum + r.signups, 0),
+        totalFunnelEvents: parsed.funnelEvents.reduce((sum, r) => sum + r.count, 0),
+        matchedOutcomes,
+        recordedResults,
+      };
+    });
+  }
+
+  export async function networkSync(
+    w: Workspace,
+    productId: string,
+    rawInput: unknown,
+    deps: NetworkSyncDeps = {},
+  ) {
+    const productKey = parse(id, productId);
+    const input = parse(syncInputSchema, rawInput);
+    const offline = input.payload !== undefined && input.op !== "all" && input.op !== "suppressions-push";
+    requireThat(!w.simulated || offline || deps.fetchFn, "Use an offline payload for simulated network-sync requests");
+    const env = deps.env ?? process.env;
+
+    switch (input.op) {
+      case "supply-deficits": return syncSupplyDeficits(w, productKey, input, deps, env);
+      case "suppressions-pull": return syncSuppressionsPull(w, productKey, input, deps, env);
+      case "suppressions-push": return syncSuppressionsPush(w, productKey, input, deps, env);
+      case "attribution-sync": return syncAttribution(w, productKey, input, deps, env);
+      case "all": {
+        requireThat(input.payload === undefined, "Use individual ops when supplying an offline payload");
+        const pull = await syncSuppressionsPull(w, productKey, { ...input, op: "suppressions-pull" }, deps, env);
+        const push = await syncSuppressionsPush(w, productKey, { ...input, op: "suppressions-push" }, deps, env);
+        const deficits = await syncSupplyDeficits(w, productKey, { ...input, op: "supply-deficits" }, deps, env);
+        const attribution = await syncAttribution(w, productKey, { ...input, op: "attribution-sync" }, deps, env);
+        return {
+          op: "all" as const,
+          productId: productKey,
+          simulated: w.simulated,
+          suppressionsPull: pull,
+          suppressionsPush: push,
+          supplyDeficits: deficits,
+          attributionSync: attribution,
+        };
+      }
+    }
+  }
+}
+
+export { networkSync } from impl;
+export type { NetworkSyncDeps } from impl;

@@ -32,6 +32,37 @@ module impl {
     return { basis, since };
   }
 
+  export type WilsonInterval = {
+    lowBps: number;
+    highBps: number;
+    low: number;
+    high: number;
+    z: number;
+  };
+
+  const WILSON_Z95 = 1.959963984540054;
+
+  export function wilson95(numerator: number | null, denominator: number | null): WilsonInterval | null {
+    if (numerator === null || denominator === null || !Number.isFinite(numerator) || !Number.isFinite(denominator) ||
+      denominator <= 0 || numerator < 0 || numerator > denominator) {
+      return null;
+    }
+    const p = numerator / denominator;
+    const z2 = WILSON_Z95 * WILSON_Z95;
+    const denom = 1 + z2 / denominator;
+    const center = (p + z2 / (2 * denominator)) / denom;
+    const margin = (WILSON_Z95 * Math.sqrt((p * (1 - p) + z2 / (4 * denominator)) / denominator)) / denom;
+    const low = Math.max(0, Math.min(1, center - margin));
+    const high = Math.max(0, Math.min(1, center + margin));
+    return {
+      lowBps: Math.round(low * 10000),
+      highBps: Math.round(high * 10000),
+      low: Math.round(low * 1_000_000) / 1_000_000,
+      high: Math.round(high * 1_000_000) / 1_000_000,
+      z: 1.96,
+    };
+  }
+
   function reading(copy:Copy, input:Input, since:number|null) {
     const {latest,latestPerformance} = copy.publication;
     const clicks = input.metric === "click-through";
@@ -46,7 +77,7 @@ module impl {
       ageHours ?? -1,input.minAgeHours);
     const ratio = numerator !== null && denominator ? Number(BigInt(numerator)*10000n/BigInt(denominator)) : null;
     const rateBps = Number.isSafeInteger(ratio) ? ratio : null;
-    return { observed, observedOn, ageHours, numerator, denominator, measurement, rateBps };
+    return { observed, observedOn, ageHours, numerator, denominator, measurement, rateBps, wilson95: wilson95(numerator, denominator) };
   }
 
   function entry(tables:Tables, copy:Copy, action:Action, input:Input, edited:boolean) {
@@ -137,14 +168,35 @@ module impl {
     const leaders = strongest ? qualified.filter(row => compareRates(strongest,row) === 0n) : [];
     const decision = cutReviewDecision(rows.length,qualified.length,leaders.length);
     const reasons = [...new Set(rows.flatMap(row => row.issues))];
+    const leadingId = decision === "compare" ? leaders[0].id : null;
+    const sortedQualified = qualified.length === rows.length
+      ? [...qualified].sort((a, b) => {
+        const diff = compareRates(b, a);
+        return diff > 0n ? 1 : diff < 0n ? -1 : a.id.localeCompare(b.id);
+      })
+      : [];
+    const leaderRow = leadingId ? rows.find(row => row.id === leadingId) : undefined;
+    const runnerUpEntry = sortedQualified.find(row => row.id !== leadingId);
+    const runnerUpRow = runnerUpEntry ? rows.find(row => row.id === runnerUpEntry.id) : undefined;
+    const leaderCi = leaderRow?.sample?.wilson95 ?? null;
+    const runnerUpCi = runnerUpRow?.sample?.wilson95 ?? null;
+    const significant = Boolean(leadingId && leaderCi && runnerUpCi && leaderCi.low > runnerUpCi.high);
     return {
       productId, simulated:tables.mode.get("clock").simulated, asOf:at, campaign:input.campaign, baseline:input.baseline,
       metric:input.metric, minBase:input.minBase, minAgeHours:input.minAgeHours, decision, rows, reasons,
-      leadingId:decision === "compare" ? leaders[0].id : null,
+      leadingId,
+      confidence: {
+        level: 0.95 as const,
+        significant,
+        leaderId: leadingId,
+        runnerUpId: runnerUpRow?.id ?? null,
+        leaderIntervalBps: leaderCi ? ([leaderCi.lowBps, leaderCi.highBps] as [number, number]) : null,
+        runnerUpIntervalBps: runnerUpCi ? ([runnerUpCi.lowBps, runnerUpCi.highBps] as [number, number]) : null,
+      },
       next: decision === "hold" ? next(reasons) : decision === "tie" ?
         "The leading rates are equal. Keep the baseline and test a single change." :
         "Review the leading edit and test one change in a matched experiment. A descriptive lead cannot establish lift or sales.",
     };
   }
 }
-export { videoCompare } from impl;
+export { videoCompare, wilson95, type WilsonInterval } from impl;

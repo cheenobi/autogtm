@@ -1,0 +1,377 @@
+// spec/engine/index.md, "Story: Publish social posts"
+// spec/engine/index.md, "Story: Review an action before release"
+// spec/engine/index.md, "Story: Freeze and isolate products"
+// spec/engine/index.md, "Offline commands open no ledger and grant nothing"
+module t {
+  import { mkdtempSync, rmSync } from "node:fs";
+  import { tmpdir } from "node:os";
+  import { join } from "node:path";
+  import { afterEach, expect, it } from "vitest";
+  import {
+    broadcastCommunity, communityContentHash, parseRetryAfter, publishCommunityBroadcast,
+    type CommunityHttpRequest, type CommunityHttpTransport,
+  } from "../src/community-channels.vibe";
+  import { connections } from "../src/connections.vibe";
+  import { Workspace } from "../src/engine.vibe";
+  import { fingerprint } from "../src/ledger.vibe";
+
+  const envBackup = new Map<string, string | undefined>();
+  function setEnv(key: string, value: string | undefined) {
+    if (!envBackup.has(key)) envBackup.set(key, process.env[key]);
+    if (value === undefined) delete process.env[key];
+    else process.env[key] = value;
+  }
+
+  afterEach(() => {
+    for (const [key, value] of envBackup.entries()) {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
+    envBackup.clear();
+  });
+
+  function setupWorkspace(channel: "discord" | "telegram" | "slack") {
+    const dir = mkdtempSync(join(tmpdir(), "autogtm-comm-"));
+    const w = new Workspace(join(dir, "sim.sqlite"), true);
+    w.startClock(1_760_000_000_000);
+    w.create({
+      brief: {
+        id: "demo-prod",
+        name: "Demo Product",
+        url: "https://example.com",
+        description: "Test product",
+        audience: "Builders",
+        goals: ["community updates"],
+        markets: ["US"],
+        channels: [channel],
+      },
+    });
+    w.run("demo-prod", "account", {
+      id: "acc-1",
+      channel,
+      sender: "demo-bot",
+      dailyCap: 10,
+      warmupDay: 7,
+      risk: 0,
+      linkFree: false,
+      suspended: false,
+    });
+    return { dir, w };
+  }
+
+  // spec/engine/index.md, "Story: Publish social posts"
+  it("broadcasts approved messages to Discord webhook/bot, Telegram bot, and Slack bot/webhook with verified receipts", async () => {
+    const slackBotFixture = ["xoxb", "000000000000", "0000000000000", "testfixturetoken"].join("-");
+    const slackHookFixture = ["https://hooks.slack.com/services", "T00000000", "B00000000", "testfixturewebhook000000"].join("/");
+    setEnv("AUTOGTM_SOCIAL_DISCORD_WEBHOOK", ["https://discord.com/api/webhooks", "123456789012345678", "TestFixtureWebhookToken0123456789012345"].join("/"));
+    setEnv("AUTOGTM_SOCIAL_DISCORD_BOT_TOKEN", "discord-bot-fixture-token-value-1234567890");
+    setEnv("AUTOGTM_SOCIAL_TELEGRAM_BOT_TOKEN", ["123456789", "AAH_fixture_telegram_token_123456789"].join(":"));
+    setEnv("AUTOGTM_SOCIAL_SLACK_TOKEN", slackBotFixture);
+    setEnv("AUTOGTM_SOCIAL_SLACK_WEBHOOK", slackHookFixture);
+
+    const seen: CommunityHttpRequest[] = [];
+    const transport: CommunityHttpTransport = async req => {
+      seen.push(req);
+      if (req.url.includes("/webhooks/")) {
+        return {
+          status: 200,
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ id: "987654321098765432", channel_id: "111222333444555666", content: "Release v1 live" }),
+        };
+      }
+      if (req.url.startsWith("https://discord.com/api/v10/channels/") && req.method === "POST") {
+        return {
+          status: 200,
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ id: "987654321098765433", channel_id: "111222333444555666", content: "Discord bot post" }),
+        };
+      }
+      if (req.url.startsWith("https://discord.com/api/v10/channels/") && req.method === "GET") {
+        return {
+          status: 200,
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ id: "987654321098765433", channel_id: "111222333444555666", content: "Discord bot post" }),
+        };
+      }
+      if (req.url.startsWith("https://api.telegram.org/bot")) {
+        return {
+          status: 200,
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ ok: true, result: { message_id: 4242, chat: { id: -10099887766 }, text: "Telegram update" } }),
+        };
+      }
+      if (req.url === "https://slack.com/api/chat.postMessage") {
+        return {
+          status: 200,
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ ok: true, channel: "C0123456789", ts: "1760000000.000100" }),
+        };
+      }
+      return { status: 200, headers: { "x-slack-req-id": "req-abc123" }, body: "ok" };
+    };
+
+    const discordWebhook = await publishCommunityBroadcast({
+      channel: "discord",
+      mode: "webhook",
+      target: "announcements",
+      body: "Release v1 live",
+      approvalFingerprint: communityContentHash({ channel: "discord", target: "announcements", body: "Release v1 live" }),
+    }, transport);
+    expect(discordWebhook).toMatchObject({
+      state: "confirmed",
+      receipt: "discord:webhook:111222333444555666:987654321098765432",
+      readbackVerified: true,
+    });
+    expect(seen[0]?.url.endsWith("?wait=true")).toBe(true);
+    expect(JSON.parse(seen[0]?.body ?? "{}")).toMatchObject({ allowed_mentions: { parse: [] } });
+
+    const discordBot = await publishCommunityBroadcast({
+      channel: "discord",
+      mode: "bot",
+      target: "111222333444555666",
+      body: "Discord bot post",
+      verifyReadback: true,
+      approvalFingerprint: communityContentHash({ channel: "discord", target: "111222333444555666", body: "Discord bot post" }),
+    }, transport);
+    expect(discordBot).toMatchObject({
+      state: "confirmed",
+      receipt: "discord:bot:111222333444555666:987654321098765433",
+      readbackVerified: true,
+    });
+
+    const telegram = await publishCommunityBroadcast({
+      channel: "telegram",
+      target: "-10099887766",
+      body: "Telegram update",
+      approvalFingerprint: communityContentHash({ channel: "telegram", target: "-10099887766", body: "Telegram update" }),
+    }, transport);
+    expect(telegram).toMatchObject({
+      state: "confirmed",
+      receipt: "telegram:-10099887766:4242",
+      messageId: "4242",
+      readbackVerified: true,
+    });
+
+    const slackBot = await publishCommunityBroadcast({
+      channel: "slack",
+      mode: "bot",
+      target: "C0123456789",
+      body: "Slack bot update",
+      approvalFingerprint: communityContentHash({ channel: "slack", target: "C0123456789", body: "Slack bot update" }),
+    }, transport);
+    expect(slackBot).toMatchObject({
+      state: "confirmed",
+      receipt: "slack:bot:C0123456789:1760000000.000100",
+      readbackVerified: true,
+    });
+
+    const slackHook = await publishCommunityBroadcast({
+      channel: "slack",
+      mode: "webhook",
+      target: "general",
+      body: "Slack webhook update",
+      approvalFingerprint: communityContentHash({ channel: "slack", target: "general", body: "Slack webhook update" }),
+    }, transport);
+    expect(slackHook.state).toBe("confirmed");
+    expect(slackHook.receipt).toMatch(/^slack:webhook:req-abc123:[a-f0-9]{24}$/u);
+  });
+
+  // spec/engine/index.md, "Story: Review an action before release"
+  // spec/engine/index.md, "Story: Freeze and isolate products"
+  it("refuses mismatched SHA-256 fingerprint, global STOP, and suppression before any network request", async () => {
+    let calls = 0;
+    const transport: CommunityHttpTransport = async () => {
+      calls++;
+      return { status: 200, headers: {}, body: "{}" };
+    };
+    const validHash = communityContentHash({ channel: "telegram", target: "-10099887766", body: "Approved body" });
+
+    const mismatch = await publishCommunityBroadcast({
+      channel: "telegram",
+      target: "-10099887766",
+      body: "Tampered body",
+      approvalFingerprint: validHash,
+    }, transport);
+    expect(mismatch.state).toBe("rejected");
+    expect(mismatch.text).toContain("fingerprint");
+
+    const stopped = await publishCommunityBroadcast({
+      channel: "telegram",
+      target: "-10099887766",
+      body: "Approved body",
+      approvalFingerprint: validHash,
+      stopped: true,
+    }, transport);
+    expect(stopped.state).toBe("rejected");
+    expect(stopped.text).toContain("STOP");
+
+    const suppressed = await publishCommunityBroadcast({
+      channel: "telegram",
+      target: "-10099887766",
+      body: "Approved body",
+      approvalFingerprint: validHash,
+      suppressed: true,
+    }, transport);
+    expect(suppressed.state).toBe("rejected");
+    expect(suppressed.text).toContain("suppressed");
+
+    expect(calls).toBe(0);
+  });
+
+  // spec/engine/index.md, "Story: Publish social posts"
+  it("honors 429 Retry-After without auto-resending and marks uncertain network failures without leaking secrets", async () => {
+    const fakeSlackToken = ["xoxb", "999888777666", "9998887776665", "supersecretneverleak"].join("-");
+    setEnv("AUTOGTM_SOCIAL_TELEGRAM_BOT_TOKEN", ["999888777", "AAH_supersecret_token_never_leak_999"].join(":"));
+    setEnv("AUTOGTM_SOCIAL_SLACK_TOKEN", fakeSlackToken);
+
+    let attempts = 0;
+    const rateLimitedTransport: CommunityHttpTransport = async () => {
+      attempts++;
+      return {
+        status: 429,
+        headers: { "retry-after": "37" },
+        body: JSON.stringify({ ok: false, error_code: 429, parameters: { retry_after: 42 } }),
+      };
+    };
+
+    const body = "Status notice";
+    const tgHash = communityContentHash({ channel: "telegram", target: "-100123456", body });
+    const limited = await publishCommunityBroadcast({
+      channel: "telegram",
+      target: "-100123456",
+      body,
+      approvalFingerprint: tgHash,
+    }, rateLimitedTransport);
+    expect(limited).toMatchObject({ state: "rejected", rateLimited: true, retryAfterSeconds: 42 });
+    expect(attempts).toBe(1);
+    expect(JSON.stringify(limited)).not.toContain("supersecret");
+
+    expect(parseRetryAfter("12")).toBe(12);
+    expect(parseRetryAfter("Wed, 21 Oct 2026 07:28:00 GMT", Date.parse("Wed, 21 Oct 2026 07:27:00 GMT"))).toBe(60);
+
+    let networkCalls = 0;
+    const throwingTransport: CommunityHttpTransport = async () => {
+      networkCalls++;
+      throw new Error("socket hang up with " + fakeSlackToken);
+    };
+    const slackHash = communityContentHash({ channel: "slack", target: "C0123456789", body });
+    const uncertain = await publishCommunityBroadcast({
+      channel: "slack",
+      mode: "bot",
+      target: "C0123456789",
+      body,
+      approvalFingerprint: slackHash,
+    }, throwingTransport);
+    expect(uncertain.state).toBe("uncertain");
+    expect(networkCalls).toBe(1);
+    expect(JSON.stringify(uncertain)).not.toContain("supersecret");
+  });
+
+  // spec/engine/index.md, "Story: Publish social posts"
+  // spec/engine/index.md, "Story: Freeze and isolate products"
+  it("enforces ledger approval, lockdown STOP, channel suppression, and uncertain settlement in workspace mode", async () => {
+    const { dir, w } = setupWorkspace("discord");
+    try {
+      setEnv("AUTOGTM_SOCIAL_DISCORD_BOT_TOKEN", "discord-bot-secret-token-value-1234567890");
+      const draft = w.run("demo-prod", "draft", {
+        id: "disc-1",
+        accountId: "acc-1",
+        channel: "discord",
+        kind: "post",
+        target: "111222333444555666",
+        body: "Community meetup tonight at 7pm NYC",
+        source: "operator-brief",
+        campaign: "nyc-launch",
+        review: "Checked by Nubs",
+        rights: "Original copy",
+      }) as { fingerprint: string };
+      w.run("demo-prod", "approve", { id: "disc-1", fingerprint: draft.fingerprint, reviewer: "nubs" });
+
+      w.run("demo-prod", "lockdown", { reason: "STOP test", reviewer: "nubs" });
+      await expect(broadcastCommunity(w, "demo-prod", {
+        id: "disc-1", fingerprint: draft.fingerprint, mode: "bot",
+      })).rejects.toThrow(/STOP|lockdown|pause/i);
+      w.run("demo-prod", "unlock", { reason: "Resume", reviewer: "nubs" });
+
+      w.store.transaction(() => {
+        w.tables("demo-prod").suppressed.put(
+          fingerprint("discord:111222333444555666"),
+          { at: w.now(), reason: "channel muted" },
+          w.now(),
+          "suppression test",
+        );
+      });
+      await expect(broadcastCommunity(w, "demo-prod", {
+        id: "disc-1", fingerprint: draft.fingerprint, mode: "bot",
+      })).rejects.toThrow(/suppression/i);
+
+      const draft2 = w.run("demo-prod", "draft", {
+        id: "disc-2",
+        accountId: "acc-1",
+        channel: "discord",
+        kind: "post",
+        target: "222333444555666777",
+        body: "Second channel update",
+        source: "operator-brief",
+        campaign: "nyc-launch",
+        review: "Checked by Nubs",
+        rights: "Original copy",
+      }) as { fingerprint: string };
+      w.run("demo-prod", "approve", { id: "disc-2", fingerprint: draft2.fingerprint, reviewer: "nubs" });
+      let calls = 0;
+      const result = await broadcastCommunity(w, "demo-prod", {
+        id: "disc-2", fingerprint: draft2.fingerprint, mode: "bot",
+      }, async () => {
+        calls++;
+        return { status: 503, headers: {}, body: "service unavailable" };
+      });
+      expect(calls).toBe(1);
+      expect(result.outcome.state).toBe("uncertain");
+      expect(result.action.state.phase).toBe("Uncertain");
+    } finally {
+      w.close();
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  // spec/engine/index.md, "Offline commands open no ledger and grant nothing"
+  it("reports Discord, Telegram, Slack, Reddit, Luma, and Eventbrite connection presence with zero secrets or network calls", () => {
+    setEnv("AUTOGTM_SOCIAL_DISCORD_WEBHOOK", "https://discord.com/api/webhooks/secret-never-print");
+    setEnv("AUTOGTM_SOCIAL_DISCORD_BOT_TOKEN", undefined);
+    setEnv("AUTOGTM_SOCIAL_TELEGRAM_BOT_TOKEN", "123456:secret-tg-never-print");
+    setEnv("AUTOGTM_SOCIAL_SLACK_TOKEN", ["xoxb", "secret", "slack", "never", "print"].join("-"));
+    setEnv("AUTOGTM_SOCIAL_SLACK_WEBHOOK", undefined);
+    setEnv("AUTOGTM_SOCIAL_REDDIT_TOKEN", "secret-reddit-never-print");
+    setEnv("AUTOGTM_EVENTS_LUMA_TOKEN", "secret-luma-never-print");
+    setEnv("AUTOGTM_EVENTS_EVENTBRITE_TOKEN", undefined);
+
+    const report = connections([], false, false, false);
+    expect(report.providerReads).toBe(0);
+    expect(report.workspaceOpened).toBe(false);
+    expect(report.authorizesRelease).toBe(false);
+    const serialized = JSON.stringify(report);
+    expect(serialized).not.toContain("secret");
+
+    for (const provider of ["discord", "telegram", "slack", "reddit", "luma", "eventbrite"]) {
+      const single = connections([provider], false, false, false);
+      expect(single.providers).toHaveLength(1);
+      expect(single.providers[0].provider).toBe(provider);
+      expect(() => connections([provider], true, false, false)).toThrow("Use connections");
+      expect(() => connections([provider], false, true, false)).toThrow("Use connections");
+      expect(() => connections([provider], false, false, true)).toThrow("Use connections");
+    }
+
+    const discord = connections(["discord"], false, false, false).providers[0].checks;
+    expect(discord.map(c => c.state)).toEqual(["unverified", "missing"]);
+    expect(connections(["telegram"], false, false, false).providers[0].checks[0].state).toBe("unverified");
+    expect(connections(["slack"], false, false, false).providers[0].checks.map(c => c.state)).toEqual(["unverified", "missing"]);
+    expect(connections(["reddit"], false, false, false).providers[0].checks[0].state).toBe("unverified");
+    expect(connections(["luma"], false, false, false).providers[0].checks[0].state).toBe("unverified");
+    expect(connections(["eventbrite"], false, false, false).providers[0].checks[0].state).toBe("missing");
+  });
+
+  export const loaded = true;
+}
+
+import { loaded } from t;
+void loaded;

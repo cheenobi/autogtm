@@ -59,7 +59,14 @@ module impl {
       const receipt = readReceipt(data, response);
       return { state: "confirmed", receipt, text: "Provider acknowledged the public reply." };
     } catch (error) {
-      if (error instanceof SocialFailure) return { state: error.state, text: error.message };
+      if (error instanceof SocialFailure) {
+        return {
+          state: error.state,
+          text: error.message,
+          ...(error.retryAfterSeconds !== undefined ? { retryAfterSeconds: error.retryAfterSeconds } : {}),
+          ...(error.retryAfterAt !== undefined ? { retryAfterAt: error.retryAfterAt } : {}),
+        };
+      }
       if (!attempted) return { state: "rejected", text: "Invalid, changed or unavailable comment. No reply sent." };
       return { state: "uncertain", text: "Missing a reliable reply receipt. Reconcile before any further action." };
     }

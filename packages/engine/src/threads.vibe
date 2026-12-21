@@ -1,8 +1,9 @@
 // spec/engine/index.md, "Story: Publish social posts"
 module impl {
   import { createHash } from "node:crypto";
-  import { Schema as S } from "effect";
+  import { Effect, Schema as S } from "effect";
   import { sha256Hex } from "./ledger.vibe";
+  import { rateLimitMessage } from "./rate-limit.vibe";
   import { nodeId, numberId, rehearsal, sameId, SocialChallenge, SocialFailure } from "./social-network.vibe";
   import { SocialFlight } from "./social-flight.vibe";
   import type { SocialMetrics, SocialOutcome, SocialTransport } from "./social-types.vibe";
@@ -121,7 +122,11 @@ module impl {
           throw new SocialFailure("rejected", "Threads insights are unavailable.");
         }
         if (status === 401 || status === 403) throw new SocialChallenge(flight);
-        if ([400, 404, 405, 410, 413, 415, 422, 429].includes(status)) {
+        if (status === 429) {
+          const { message, retry } = rateLimitMessage("Threads refused the request.", response.headers);
+          throw new SocialFailure("rejected", message, retry);
+        }
+        if ([400, 404, 405, 410, 413, 415, 422].includes(status)) {
           throw new SocialFailure("rejected", "Threads refused the request.");
         }
         throw new Error("Unexpected Threads response");
@@ -173,12 +178,41 @@ module impl {
     return { request, verify, status, audit, measure };
   }
 
-  export async function publishThreads(input: unknown, transport?: SocialTransport, flight?:SocialFlight): Promise<SocialOutcome> {
+  export type ThreadsPollOptions = {
+    maxAttempts?: number;
+    initialDelayMs?: number;
+    maxDelayMs?: number;
+  };
+
+  function sleep(ms: number): Promise<void> {
+    if (ms <= 0) return Promise.resolve();
+    return Effect.runPromise(Effect.sleep(ms));
+  }
+
+  function pollConfig(local: string | undefined, options?: ThreadsPollOptions) {
+    const defaultAttempts = local === undefined ? 5 : 1;
+    const defaultInitial = local === undefined ? 1500 : 0;
+    const defaultMax = local === undefined ? 8000 : 0;
+    const maxAttempts = options?.maxAttempts ?? defaultAttempts;
+    const initialDelayMs = options?.initialDelayMs ?? defaultInitial;
+    const maxDelayMs = options?.maxDelayMs ?? defaultMax;
+    if (!Number.isInteger(maxAttempts) || maxAttempts < 1 || maxAttempts > 10 ||
+      !Number.isFinite(initialDelayMs) || initialDelayMs < 0 || initialDelayMs > 30_000 ||
+      !Number.isFinite(maxDelayMs) || maxDelayMs < initialDelayMs || maxDelayMs > 30_000) {
+      throw new SocialFailure("rejected", "Invalid Threads container poll configuration.");
+    }
+    return { maxAttempts, initialDelayMs, maxDelayMs };
+  }
+
+  export async function publishThreads(
+    input: unknown, transport?: SocialTransport, flight?:SocialFlight, poll?: ThreadsPollOptions,
+  ): Promise<SocialOutcome> {
     const pending: { receipt?: string } = {};
     let attempted = false;
     try {
       const local = rehearsal(transport);
       const { accountId, text } = readThreads(input, local);
+      const polling = pollConfig(local, poll);
       SocialFlight.require(local,flight);
       const client = connect(local,flight);
       await client.verify(accountId);
@@ -187,7 +221,13 @@ module impl {
       const draft = await client.request(nodeId, accountId + "/threads", { media_type: "TEXT", text });
       if (draft.id === accountId) throw new Error("Invalid Threads container ID");
       pending.receipt = "container:" + draft.id;
-      const status = await client.status(draft.id);
+      let status = await client.status(draft.id);
+      let delayMs = polling.initialDelayMs;
+      for (let attempt = 1; status === "IN_PROGRESS" && attempt < polling.maxAttempts; attempt++) {
+        await sleep(delayMs);
+        delayMs = Math.min(polling.maxDelayMs, delayMs * 2);
+        status = await client.status(draft.id);
+      }
       if (status === "ERROR" || status === "EXPIRED") {
         return { state: "rejected", ...pending, text: "Threads processing failed or expired. Review the container." };
       }
@@ -205,7 +245,15 @@ module impl {
       }
       return { state: "confirmed", receipt: published.id, text: "Threads confirmed the reviewed text post." };
     } catch (error) {
-      if (error instanceof SocialFailure) return { state: error.state, text: error.message, ...pending };
+      if (error instanceof SocialFailure) {
+        return {
+          state: error.state,
+          text: error.message,
+          ...(error.retryAfterSeconds !== undefined ? { retryAfterSeconds: error.retryAfterSeconds } : {}),
+          ...(error.retryAfterAt !== undefined ? { retryAfterAt: error.retryAfterAt } : {}),
+          ...pending,
+        };
+      }
       if (!attempted) return { state: "rejected", text: "Threads account or request verification failed before submission." };
       return { state: "uncertain", ...pending, text: "Missing a reliable Threads acknowledgement. Reconcile without resubmitting." };
     }
@@ -236,4 +284,4 @@ module impl {
     }
   }
 }
-export { threadsExample, readThreads, publishThreads, threadsPublication } from impl;
+export { threadsExample, readThreads, publishThreads, threadsPublication, type ThreadsPollOptions } from impl;

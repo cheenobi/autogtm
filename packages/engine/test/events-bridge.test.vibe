@@ -1,0 +1,241 @@
+// spec/engine/index.md, "Story: Research markets"
+// spec/engine/index.md, "Review upcoming events from one public calendar"
+// spec/engine/index.md, "Story: Advance an opportunity"
+// spec/engine/index.md, "Story: Measure acquisition"
+module t {
+  import { mkdtempSync, rmSync } from "node:fs";
+  import { tmpdir } from "node:os";
+  import { join } from "node:path";
+  import { afterEach, expect, it } from "vitest";
+  import { Workspace } from "../src/engine.vibe";
+  import { buildPartifulHandoff, eventsBridgeCommand, validateEventUrl, type EventsHttpTransport } from "../src/events-bridge.vibe";
+
+  const envBackup = new Map<string, string | undefined>();
+  function setEnv(key: string, value: string | undefined) {
+    if (!envBackup.has(key)) envBackup.set(key, process.env[key]);
+    if (value === undefined) delete process.env[key];
+    else process.env[key] = value;
+  }
+
+  afterEach(() => {
+    for (const [key, value] of envBackup.entries()) {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
+    envBackup.clear();
+  });
+
+  function createWorkspace() {
+    const dir = mkdtempSync(join(tmpdir(), "autogtm-events-"));
+    const w = new Workspace(join(dir, "sim.sqlite"), true);
+    w.startClock(1_760_000_000_000);
+    w.create({
+      brief: {
+        id: "nyc-app",
+        name: "NYC Launch",
+        url: "https://example.com",
+        description: "Developer tooling for NYC builders",
+        audience: "NYC founders and engineers",
+        goals: ["irl community discovery"],
+        markets: ["New York"],
+        channels: ["events"],
+        exclusions: ["crypto casino"],
+      },
+    });
+    return { dir, w };
+  }
+
+  // spec/engine/index.md, "Review upcoming events from one public calendar"
+  it("discovers NYC IRL events from Luma API/public calendar and Eventbrite API while filtering online and excluded entries", async () => {
+    setEnv("AUTOGTM_EVENTS_LUMA_TOKEN", "luma-secret-api-key-12345");
+    setEnv("AUTOGTM_EVENTS_EVENTBRITE_TOKEN", "eb-secret-token-67890");
+    const { dir, w } = createWorkspace();
+    try {
+      const transport: EventsHttpTransport = async req => {
+        if (req.url.startsWith("https://public-api.luma.com/v1/calendar/list-events")) {
+          expect(req.headers["x-luma-api-key"]).toBe("luma-secret-api-key-12345");
+          return {
+            status: 200,
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({
+              entries: [
+                {
+                  api_id: "evt-nyc-1",
+                  event: {
+                    api_id: "evt-nyc-1",
+                    name: "SoHo AI Builders Demo Night",
+                    start_at: "2026-10-20T22:00:00Z",
+                    end_at: "2026-10-21T01:00:00Z",
+                    url: "https://lu.ma/soho-ai-builders",
+                    geo_address_json: { city: "Manhattan", address: "123 Crosby St", full_address: "123 Crosby St, New York, NY" },
+                    is_free: true,
+                    max_capacity: 150,
+                  },
+                },
+                {
+                  api_id: "evt-online",
+                  event: {
+                    api_id: "evt-online",
+                    name: "Global AI Builders Webinar",
+                    start_at: "2026-10-21T18:00:00Z",
+                    url: "https://lu.ma/global-webinar",
+                    meeting_url: "https://zoom.us/j/123",
+                  },
+                },
+                {
+                  api_id: "evt-excluded",
+                  event: {
+                    api_id: "evt-excluded",
+                    name: "Brooklyn Crypto Casino Mixer",
+                    start_at: "2026-10-22T22:00:00Z",
+                    url: "https://lu.ma/bk-mixer",
+                    geo_address_json: { city: "Brooklyn" },
+                  },
+                },
+              ],
+            }),
+          };
+        }
+        if (req.url.startsWith("https://www.eventbriteapi.com/v3/organizations/org-nyc/events/")) {
+          expect(req.headers.authorization).toBe("Bearer eb-secret-token-67890");
+          return {
+            status: 200,
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({
+              events: [
+                {
+                  id: "eb-9001",
+                  status: "live",
+                  name: { text: "NYC Hardware & Agent Summit" },
+                  url: "https://www.eventbrite.com/e/nyc-hardware-agent-summit-tickets-9001?aff=tracker",
+                  start: { utc: "2026-10-25T14:00:00Z" },
+                  end: { utc: "2026-10-25T22:00:00Z" },
+                  online_event: false,
+                  is_free: false,
+                  capacity: 300,
+                  venue: { name: "Pier 57", address: { city: "New York", localized_address_display: "25 11th Ave, New York, NY" } },
+                },
+                {
+                  id: "eb-9002",
+                  status: "canceled",
+                  name: { text: "Canceled NYC Meetup" },
+                  url: "https://www.eventbrite.com/e/canceled-nyc-meetup-9002",
+                  start: { utc: "2026-10-26T14:00:00Z" },
+                  online_event: false,
+                  venue: { name: "Canceled Hall", address: { city: "New York" } },
+                },
+              ],
+            }),
+          };
+        }
+        return { status: 404, headers: {}, body: "{}" };
+      };
+
+      const luma = await eventsBridgeCommand(w, "nyc-app", {
+        op: "discover",
+        provider: "luma",
+        city: "NYC",
+        terms: ["builders"],
+        inPersonOnly: true,
+      }, transport);
+      expect(luma.op).toBe("discover");
+      if (luma.op !== "discover") throw new Error("Expected discover result");
+      expect(luma.readOnly).toBe(true);
+      expect(luma.authorizesRelease).toBe(false);
+      expect(luma.events).toHaveLength(1);
+      expect(luma.events[0]).toMatchObject({
+        provider: "luma",
+        title: "SoHo AI Builders Demo Night",
+        url: "https://lu.ma/soho-ai-builders",
+        attendanceMode: "in-person",
+      });
+
+      const eb = await eventsBridgeCommand(w, "nyc-app", {
+        op: "discover",
+        provider: "eventbrite",
+        organizationId: "org-nyc",
+        city: "New York",
+        inPersonOnly: true,
+      }, transport);
+      if (eb.op !== "discover") throw new Error("Expected Eventbrite discover result");
+      expect(eb.events).toHaveLength(1);
+      expect(eb.events[0]).toMatchObject({
+        provider: "eventbrite",
+        url: "https://www.eventbrite.com/e/nyc-hardware-agent-summit-tickets-9001",
+        venue: "Pier 57",
+      });
+    } finally {
+      w.close();
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  // spec/engine/index.md, "Story: Advance an opportunity"
+  // spec/engine/index.md, "Story: Measure acquisition"
+  it("imports Luma/Partiful IRL events into ledger opportunities, enforces Partiful supervised handoff, and attributes RSVPs/attendance", async () => {
+    const { dir, w } = createWorkspace();
+    try {
+      expect(() => validateEventUrl("partiful", "https://partiful.com/e/abc12345?guest_list=1")).toThrow();
+      const handoff = buildPartifulHandoff("https://partiful.com/e/nycBuilders2026");
+      expect(handoff.automatedWriteAllowed).toBe(false);
+      expect(handoff.mode).toBe("supervised-handoff");
+
+      const partiful = await eventsBridgeCommand(w, "nyc-app", {
+        op: "partiful-import",
+        campaign: "nyc-irl-q4",
+        title: "Lower East Side Founder Dinner",
+        url: "https://partiful.com/e/lesFounderDinner",
+        startAt: "2026-10-28T23:00:00Z",
+        city: "New York",
+        venue: "LES Loft",
+        organizer: "NYC Builders",
+      });
+      if (partiful.op !== "partiful-import") throw new Error("Expected partiful-import");
+      expect(partiful.supervisedHandoff.automatedWriteAllowed).toBe(false);
+      expect(partiful.opportunityId).toMatch(/^opp-irl-partiful-/u);
+
+      const opportunities = w.run("nyc-app", "opportunities", {}) as Array<{ id: string }>;
+      expect(opportunities.some(row => row.id === partiful.opportunityId)).toBe(true);
+
+      const rsvp = await eventsBridgeCommand(w, "nyc-app", {
+        op: "attribute",
+        eventId: partiful.event.id,
+        campaign: "nyc-irl-q4",
+        status: "rsvp_confirmed",
+        evidence: "Operator confirmed RSVP via supervised Partiful page",
+        reviewer: "nubs",
+      });
+      if (rsvp.op !== "attribute") throw new Error("Expected attribute");
+      expect(rsvp.event.rsvpCount).toBe(1);
+      expect(rsvp.event.attendedCount).toBe(0);
+
+      const attended = await eventsBridgeCommand(w, "nyc-app", {
+        op: "attribute",
+        eventId: partiful.event.id,
+        campaign: "nyc-irl-q4",
+        status: "attended",
+        metLeadsCount: 6,
+        valueCents: 250000,
+        evidence: "Checked in at LES Loft and met 6 qualified founder leads",
+        reviewer: "nubs",
+      });
+      if (attended.op !== "attribute") throw new Error("Expected attribute");
+      expect(attended.event.attendedCount).toBe(1);
+      expect(attended.event.metLeadsCount).toBe(6);
+      expect(attended.event.attributedCents).toBe(250000);
+
+      const listed = await eventsBridgeCommand(w, "nyc-app", { op: "list", city: "NYC" });
+      if (listed.op !== "list") throw new Error("Expected list");
+      expect(listed.count).toBe(1);
+      expect(listed.totals).toMatchObject({ rsvps: 2, checkedIn: 1, attended: 1, metLeads: 6, attributedCents: 250000 });
+    } finally {
+      w.close();
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  export const loaded = true;
+}
+
+import { loaded } from t;
+void loaded;
