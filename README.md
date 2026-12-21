@@ -1560,7 +1560,7 @@ pnpm qa:sync --check
 pnpm qa:full
 ```
 
-`pnpm qa:sync --check` verifies the installed source offline. Missing or changed files stop the rehearsal. Vibestack 0.5 reads a fixed manifest path when it fingerprints QA runs. Installation creates an ignored link at that path pointing to `packages/emulators/manifest.json`. Use `pnpm cli emulate` for registry operations. Run `pnpm qa:sync` during setup to restore the pinned files. The same installation drives the [interactive handoff](#rehearse-in-shared-websites) and `pnpm qa:sites`. The full suite searches all 17 sites in Chromium and checks that Craigslist writes fail even through the API. Each run uses a fresh home.
+`pnpm qa:sync --check` verifies the installed source offline. Missing or changed files stop the rehearsal. The [registry](emulators/manifest.json) sits at the fixed path Vibestack reads when it fingerprints QA runs. Use `pnpm cli emulate` for registry operations. Run `pnpm qa:sync` during setup to restore the pinned files. The same installation drives the [interactive handoff](#rehearse-in-shared-websites) and `pnpm qa:sites`. The full suite searches all 17 sites in Chromium and checks that Craigslist writes fail even through the API. Each run uses a fresh home.
 
 The [provider HTTP probes](https://github.com/lalalune/vibestack-emulators/blob/main/emulators/gtm/fixtures/provider-http.vibe) serve the shared provider responses. They cover malformed Apollo replies, uncertain publication, comment pagination, video upload redirects, Threads errors and job feeds. A gateway in front of the shared board service can also interrupt a paginated scan. AutoGTM tests drive the real clients and check requests, receipts, refusals and persisted state. Vibestack owns the provider responses, probes, traffic recorder, mailbox fixtures and service lifecycle. AutoGTM keeps client expectations, its lab pages, campaign scenarios and the X text retention policy. The lab calls the shared startGtmSuite function with that policy and closes all ten services on shutdown.
 
@@ -1674,7 +1674,7 @@ supplied observations and cannot attest the physical identity of a device.
 
 ### Emulator evidence
 
-`pnpm cli emulate audit` checks the [current registry](packages/emulators/manifest.json). Regenerate it with `node packages/emulators/register.mjs` after editing adapter references. Keep a managed service running across commands that need shared receipts. For example, start `pnpm exec vibestack emulate start social` and set `SOCIAL_BASE_URL=http://127.0.0.1:47835` in the shell running the CLI.
+`pnpm cli emulate audit` checks the [current registry](emulators/manifest.json). Regenerate it with `node packages/emulators/register.mjs` after editing adapter references. Keep a managed service running across commands that need shared receipts. For example, start `pnpm exec vibestack emulate start social` and set `SOCIAL_BASE_URL=http://127.0.0.1:47835` in the shell running the CLI.
 
 | Managed service | Local variable | Default port |
 | --- | --- | --- |

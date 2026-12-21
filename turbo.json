@@ -1,6 +1,6 @@
 {
   "$schema": "https://turborepo.dev/schema.json",
-  "globalPassThroughEnv": ["QUINT_HOME", "ALCHEMY_FAST_DISTILLED", "CHROME", "PLAYWRIGHT_BROWSERS_PATH", "XDG_CACHE_HOME"],
+  "globalPassThroughEnv": ["QUINT_HOME", "ALCHEMY_FAST_DISTILLED", "CHROME", "PLAYWRIGHT_BROWSERS_PATH", "XDG_CACHE_HOME", "VITEST_MAX_WORKERS"],
   "globalDependencies": [
     ".nvmrc",
     "pnpm-workspace.yaml",

@@ -17,7 +17,7 @@ try {
   for (const { service, local, capturedAt } of results) {
     const capture = boardCapturePath(service);
     const { stdout } = await promisify(execFile)("pnpm", [
-      "exec", "vibestack", "emulate", "verify", "--manifest", "packages/emulators/manifest.json", "--service", service, "--capture", capture,
+      "exec", "vibestack", "emulate", "verify", "--manifest", "emulators/manifest.json", "--service", service, "--capture", capture,
       "--emulator-url", server.origin, "--path", local, "--json",
     ], { cwd: resolve(import.meta.dirname, "../.."), encoding: "utf8" });
     process.stdout.write(JSON.stringify({ service, capturedAt, verification: JSON.parse(stdout) }) + "\n");

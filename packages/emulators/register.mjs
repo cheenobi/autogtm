@@ -7,12 +7,12 @@ import "vibelang/register";
 const { surfaces } = await import("../engine/src/browser-surfaces.vibe");
 
 const root = resolve(import.meta.dirname, "../..");
-const registry = "packages/emulators/manifest.json";
+const registry = "emulators/manifest.json";
 const manifest = loadManifest(root, registry);
 const upstream = loadManifest(root, "packages/emulators/.shared/emulators/manifest.json");
-const providers = upstream.entries.filter(entry => entry.kind === "http");
+const providers = upstream.entries.filter(entry => entry.kind === "http" && entry.service !== "thenetwork");
 const kit = JSON.parse(readFileSync(new URL("./.shared/qa/gtm-kit.json", import.meta.url), "utf8"));
-const managed = new Set(["LAB_BASE_URL", "OPENINGS_BASE_URL", ...providers.map(row => row.baseUrlEnv)]);
+const managed = new Set(["GMAIL_WEB_URL", "LAB_BASE_URL", "OPENINGS_BASE_URL", ...providers.map(row => row.baseUrlEnv)]);
 const sources = "packages/engine/src/";
 const all = readdirSync(resolve(root, sources)).sort();
 const filesFor = prefix => all.filter(name => name.startsWith(prefix) && name.endsWith(".vibe")).map(name => sources + name);
@@ -73,6 +73,8 @@ for (const { service, baseUrlEnv, port } of providers) {
   clients.delete(service);
 }
 if (clients.size) throw new Error("Missing shared services " + [...clients.keys()].join(", "));
+entries.push(entry("gmail-web", "GMAIL_WEB_URL", [...mail, sources + "gmail-web-emulator.vibe"],
+  "The shared Gmail website keeps accounts, drafts and Sent mail on loopback for browser mail. It does not establish that Gmail's live pages match."));
 for (const provider of ["greenhouse", "lever", "ashbyhq"]) {
   entries.push(entry(provider, "BOARDS_BASE_URL", boards, "One anonymous jobs GET only. Refer to packages/emulators/.shared/emulators/gtm/fixtures/board-evidence.json for the observed route and known gaps."));
 }
@@ -98,6 +100,16 @@ for (const [service, { channels, api }] of groups) {
     gmail && "Use mail for Gmail draft and thread rehearsal."].filter(Boolean).join(" ");
   entries.push(entry(service, channels.length ? "MARKETING_BASE_URL" : "SOCIAL_BASE_URL",
     contract, notes));
+}
+for (const [service, extraFiles, notes] of [
+  ["autogtm-social-discord", [sources + "community-channels.vibe"], "Discord Bot API / webhook broadcast adapter. Offline tests inject HttpTransport and simulated workspaces skip external calls."],
+  ["autogtm-social-telegram", [sources + "community-channels.vibe"], "Telegram Bot API sendMessage adapter. Offline tests inject HttpTransport and simulated workspaces skip external calls."],
+  ["eventbriteapi", [sources + "events-bridge.vibe"], "Eventbrite v3 discovery API adapter. Offline tests use snapshots or injected HttpTransport and simulated workspaces skip external calls."],
+  ["lu", [sources + "events-bridge.vibe", sources + "cua-handoff.vibe"], "Luma public calendar (lu.ma) discovery and CUA handoff URL validation. Offline tests use snapshots or injected HttpTransport."],
+  ["luma", [sources + "events-bridge.vibe", sources + "cua-handoff.vibe"], "Luma API (public-api.luma.com) IRL events discovery adapter. Offline tests use snapshots or injected HttpTransport."],
+  ["partiful", [sources + "events-bridge.vibe", sources + "cua-handoff.vibe"], "Partiful strict supervised handoff (no public write API). Read-only URL validation and human-in-the-loop checklist only."],
+]) {
+  entries.push(entry(service, "MARKETING_BASE_URL", [...browser, ...extraFiles], notes));
 }
 const others = manifest.entries.filter(item => !managed.has(item.baseUrlEnv) || (item.status !== "unverified" && !entries.some(entry => entry.service === item.service)));
 saveManifest(root, { ...manifest, entries: [...others, ...entries] }, registry);

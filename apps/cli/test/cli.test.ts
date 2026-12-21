@@ -249,7 +249,7 @@ describe("project CLI", () => {
             summary: "Audit services, check emulators, capture real APIs or verify parity",
             usage: "pnpm cli emulate <audit|status|capture|verify|start|stop|ps> [options] [--json]",
             flags: {
-              manifest: { kind: "string", description: "Manifest (default packages/emulators/manifest.json)" },
+              manifest: { kind: "string", description: "Manifest (default emulators/manifest.json)" },
               "strict-verified": { kind: "boolean", description: "Fail on an unverified or stale emulator" },
               service: { kind: "string", description: "Service (capture, verify)" },
               url: { kind: "string", description: "Live API URL (capture)" },
@@ -902,7 +902,7 @@ describe("project CLI", () => {
       });
     } finally { fs.rmSync(empty, { recursive: true, force: true }); }
 
-    const { entries } = loadManifest(templateRoot, "packages/emulators/manifest.json");
+    const { entries } = loadManifest(templateRoot, "emulators/manifest.json");
     const verified = entries.filter(entry => entry.status === "verified").length;
     expect(entries.map(entry => entry.service)).toEqual(expect.arrayContaining([
       "marketing", "apollo", "social", "boards", "community", "mail", "greenhouse", "lever", "ashbyhq",

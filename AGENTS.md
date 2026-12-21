@@ -86,12 +86,15 @@ on them unless a `typescript` or `specs-only` project brings its own.
 
 An owner that declares a different language or runtime in `vibestack.json`
 uses that target's toolchain. TypeScript owners use the generated Effect
-adapter or plain store. Rust owners use Cargo, single-pass strict Clippy (with
-`cargo fmt --check`), and nextest or Cargo tests. Python owners use uv,
-Pyright (`basedpyright`/`ty`/`mypy`), Ruff lint/format, and pytest. Solidity
-uses Foundry. Solana uses Codama and checks IDL parity. Native shells use
-Capacitor, Tauri, or UniFFI (Swift/Kotlin). The same spec defines the machine
-and rules for each target. See [SPEC.md](SPEC.md#one-spec-tree) for
+adapter or plain store. Solidity uses prebuilt Foundry. Native owners run
+Swift or Kotlin checks, and Capacitor connects a web app to the device.
+The same spec defines the machine and rules for each target.
+Before changing pins or starting a newer Studio, use the verified target
+CLI extracted outside the project. Run
+`node /path/to/package/dist/preflight.js /path/to/project --json`.
+Stop unless it exits zero with `compatible: true`. Keep a restorable copy
+and review custom commands and lost checks in the target package README.
+See [SPEC.md](SPEC.md#one-spec-tree) for
 configuration and the reference projects under
 [examples/](README.md#repository).
 
@@ -104,7 +107,8 @@ configuration and the reference projects under
   Machine. An `eslint-disable` names its rules and says why after `--`, never
   for `code/*`, `barrel/*`, `machine/*`, `vibestack/*` or `no-console`.
 - When `vibestack/version` reports that the project is behind on a Vibestack
-  minor or point release, run `pnpm exec vibestack upgrade` before continuing.
+  minor or point release, follow the preflight step above before running
+  `pnpm exec vibestack upgrade <version>` for that exact release.
 
 ## Tests
 
@@ -112,7 +116,7 @@ configuration and the reference projects under
   `// spec/index.md, "Story: Check out"`. Extend the journey that cites a
   story before adding a test.
 - Cite the same story or one of its rules where the shell implements it and
-  beside the test that observes the outcome. In Rust use `//`, in Python `#`.
+  beside the test that observes the outcome.
   Use a file header only when every test serves that story. A repeated rule
   heading needs its full `Story: Check out / Payment is bounded` key.
 - Exercise an accepted action and its refusal or boundary when one exists.
@@ -165,6 +169,6 @@ before measuring performance. The commands and Studio are in vibestack's
 project); the vibestack repository's own tools, tests and CI in
 [CONTRIBUTING.md](CONTRIBUTING.md). Polyglot projects can configure Studio's
 `dev`, `build`, and `check` commands under `vibestack.json#studio`.
-`vibestack device --capacitor|--tauri|--uniffi` runs device tooling locally
+`vibestack device --capacitor` runs device tooling locally
 ([README.md, Commands](README.md#commands)).
 <!-- vibestack:end -->

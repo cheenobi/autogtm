@@ -265,8 +265,9 @@ module t {
         expect(all.stdout + all.stderr).not.toContain("sensitive");
         expect(all.stdout).not.toContain(root);
         const providers = read(JSON.parse(all.stdout)).providers;
-        expect(providers.map(p => p.provider).sort()).toEqual(["apollo", "bluesky", "email", "facebook", "instagram",
-          "linkedin", "mastodon", "pinterest", "threads", "tiktok", "x", "youtube"]);
+        expect(providers.map(p => p.provider).sort()).toEqual(["apollo", "bluesky", "discord", "email", "eventbrite",
+          "facebook", "instagram", "linkedin", "luma", "mastodon", "pinterest", "reddit", "slack", "telegram",
+          "threads", "tiktok", "x", "youtube"]);
         const checks = (provider: string) => providers.find(p => p.provider === provider)?.checks;
         expect(checks("apollo")?.[0].state).toBe("unverified");
         expect(checks("email")?.[0].state).toBe("missing");

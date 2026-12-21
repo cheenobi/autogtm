@@ -1,96 +1,42 @@
 // spec/engine/index.md, "Each product's Gmail runs in its own signed-in browser profile"
 module impl {
-  import { randomBytes } from "node:crypto";
+  import { spawn } from "node:child_process";
   import { once } from "node:events";
-  import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
-  import type { AddressInfo } from "node:net";
+  import { createInterface } from "node:readline";
+  import { fileURLToPath } from "node:url";
+  import { Schema as S } from "effect";
 
-  type Mail = { id: string; to: string; subject: string; body: string; threadId?: string };
-  export type GmailWebOptions = { address?: string; second?: string };
+  const started = S.Struct({ origin: S.String });
+  const mailbox = S.Struct({
+    drafts: S.Array(S.Struct({ id: S.String, account: S.String, to: S.Array(S.String), subject: S.String, bodyText: S.String })),
+    sent: S.Array(S.Struct({ account: S.String, threadId: S.String, to: S.Array(S.String), subject: S.String, bodyText: S.String })),
+  });
 
-  const escape = (value: string) => value.replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
-
-  const client = `
-const root=document.getElementById("app"),api=(path,body)=>fetch(path,{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify(body)}).then(r=>r.json());
-let current=null;
-function chip(to){return to?'<span class="vR" email="'+to.replace(/"/g,"")+'">'+to.replace(/</g,"")+'</span>':""}
-function compose(mail){current=mail;root.innerHTML='<div role="dialog" aria-label="New Message"><div class="aoD">'+chip(mail.to)+'<input aria-label="To recipients" role="combobox"></div><input name="subjectbox" aria-label="Subject"><div aria-label="Message Body" role="textbox" contenteditable="true"></div><div role="button" data-tooltip="Send ‪(⌘Enter)‬" tabindex="1">Send</div><img aria-label="Save &amp; close" alt="Save &amp; close"><span class="draft-state"></span></div>';
-const to=root.querySelector('[aria-label="To recipients"]'),subject=root.querySelector('[name=subjectbox]'),body=root.querySelector('[aria-label="Message Body"]');
-subject.value=mail.subject||"";body.innerText=mail.body||"";
-let chain=Promise.resolve();const save=()=>chain=chain.then(async()=>{const r=await api("/__gmail/draft",{id:current.id,to:current.to,subject:subject.value,body:body.innerText});current.id=r.id;history.replaceState(null,"",location.pathname+"#inbox?compose="+r.id);root.querySelector(".draft-state").textContent="Draft saved"});
-const commit=()=>{const v=to.value.trim();if(v){current.to=v;to.value="";to.insertAdjacentHTML("beforebegin",chip(v));save()}};
-to.addEventListener("keydown",e=>{if(e.key==="Enter"||e.key==="Tab"){e.preventDefault();commit()}});to.addEventListener("blur",commit);
-subject.addEventListener("input",save);body.addEventListener("input",save);
-root.querySelector('[aria-label="Save & close"]').addEventListener("click",async()=>{await save();location.hash="#inbox"});
-root.querySelector('[role=button][data-tooltip^="Send"]').addEventListener("click",async()=>{await save();const r=await api("/__gmail/send",{id:current.id});
-root.innerHTML='<div role="alert">Message sent. <span id="link_vsm" role="link" tabindex="0">View message</span></div>';
-document.getElementById("link_vsm").addEventListener("click",()=>{location.hash="#sent/"+r.threadId})})}
-async function route(){const h=decodeURIComponent(location.hash);let m;
-if(h==="#inbox?compose=new")return compose({});
-if(m=/^#(?:inbox|drafts)\\?compose=([A-Za-z0-9]+)$/.exec(h)){const d=await api("/__gmail/find",{draft:m[1]});return d.id?compose(d):root.innerHTML="<p>Draft not found</p>"}
-if(m=/^#sent\\/([A-Za-z0-9]+)$/.exec(h)){const s=await api("/__gmail/find",{thread:m[1]});return root.innerHTML=s.id?'<h2 class="hP">'+s.subject.replace(/</g,"")+'</h2>'+chip(s.to)+'<div class="a3s"></div>':"<p>Conversation not found</p>",s.id&&(root.querySelector(".a3s").innerText=s.body)}
-root.innerHTML="<p>Inbox</p>"}
-addEventListener("hashchange",route);route();`;
-
-  export async function startGmailWebEmulator(options: GmailWebOptions) {
-    const drafts = new Map<string, Mail>();
-    const sent = new Map<string, Mail>();
-    const token = () => randomBytes(8).toString("hex");
-    const page = (title: string) => `<!doctype html><html><head><meta charset="utf-8"><title>${escape(title)}</title></head>` +
-      `<body><div id="app"></div><script>${client}</script></body></html>`;
-    async function read(request: IncomingMessage): Promise<Record<string, string>> {
-      const chunks: Buffer[] = [];
-      for await (const chunk of request) chunks.push(Buffer.from(chunk as Uint8Array));
-      const value: unknown = JSON.parse(Buffer.concat(chunks).toString("utf8") || "{}");
-      return value && typeof value === "object" ? Object.fromEntries(Object.entries(value).map(([k, v]) => [k, String(v ?? "")])) : {};
-    }
-    function json(response: ServerResponse, value: unknown) {
-      response.writeHead(200, { "content-type": "application/json", "cache-control": "no-store" }).end(JSON.stringify(value));
-    }
-    const server = createServer((request, response) => {
-      void (async () => {
-        const path = new URL(request.url ?? "/", "http://127.0.0.1").pathname;
-        const account = path.startsWith("/mail/u/0") ? options.address : path.startsWith("/mail/u/1") ? options.second : undefined;
-        if (request.method === "GET" && /^\/mail\/u\/[01]\/?$/.test(path)) {
-          if (!account) return response.writeHead(302, { location: "/ServiceLogin" }).end();
-          return response.writeHead(200, { "content-type": "text/html;charset=utf-8" }).end(page(`Inbox (2) - ${account} - Gmail`));
-        }
-        if (request.method === "GET" && path === "/ServiceLogin") {
-          return response.writeHead(200, { "content-type": "text/html;charset=utf-8" }).end("<!doctype html><title>Sign in - Google Accounts</title><p>Sign in</p>");
-        }
-        if (request.method === "POST" && path === "/__gmail/draft" && options.address) {
-          const body = await read(request);
-          const id = drafts.has(body.id) ? body.id : token();
-          drafts.set(id, { id, to: body.to, subject: body.subject, body: body.body });
-          return json(response, { id });
-        }
-        if (request.method === "POST" && path === "/__gmail/send" && options.address) {
-          const { id } = await read(request);
-          const mail = drafts.get(id);
-          if (!mail) return json(response, {});
-          drafts.delete(id);
-          const threadId = token();
-          sent.set(threadId, { ...mail, threadId });
-          return json(response, { threadId });
-        }
-        if (request.method === "POST" && path === "/__gmail/find") {
-          const { draft, thread } = await read(request);
-          return json(response, (draft ? drafts.get(draft) : sent.get(thread)) ?? {});
-        }
-        response.writeHead(404).end();
-      })().catch(() => { if (!response.headersSent) response.writeHead(500).end(); });
-    });
-    server.listen(0, "127.0.0.1");
-    await once(server, "listening");
-    const { port } = server.address() as AddressInfo;
-    return {
-      origin: `http://127.0.0.1:${port}`,
-      drafts: () => [...drafts.values()],
-      sent: () => [...sent.values()],
-      edit: (id: string, change: Partial<Mail>) => { const mail = drafts.get(id); if (mail) drafts.set(id, { ...mail, ...change }); },
-      close: async () => { server.closeAllConnections(); server.close(); await once(server, "close"); },
+  export const starter = (module: string) => async (accounts: readonly string[]) => {
+    const cli = fileURLToPath(new URL("../../emulators/.shared/emulators/thenetwork/cli.ts", module));
+    const child = spawn(process.execPath, [cli, "--port", "0", "--json"], { stdio: ["ignore", "pipe", "ignore"] });
+    const close = async () => {
+      if (child.exitCode !== null || child.signalCode !== null) return;
+      const exited = once(child, "exit");
+      child.kill("SIGTERM");
+      await exited;
     };
-  }
+    try {
+      const [line] = await Promise.race([once(createInterface({ input: child.stdout }), "line"),
+        once(child, "exit").then(() => { throw new Error("The Gmail rehearsal did not start"); })]);
+      const { origin } = S.decodeUnknownSync(started)(JSON.parse(String(line)));
+      const post = async (path: string, body: unknown) => {
+        const response = await fetch(origin + path, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+        if (!response.ok) throw new Error("The Gmail rehearsal refused " + path);
+      };
+      await post("/_mock/gmail/config", { accountsBySlot: Object.fromEntries(accounts.map((address, slot) => [String(slot), address])) });
+      return { origin, post, close,
+        state: async () => S.decodeUnknownSync(mailbox)(await (await fetch(origin + "/_mock/state/gmail_web")).json()) };
+    } catch (error) {
+      await close();
+      throw error;
+    }
+  };
 }
-export { startGmailWebEmulator } from impl;
-export type { GmailWebOptions } from impl;
+import { starter } from impl;
+export const startGmailWebEmulator = starter(import.meta.url);

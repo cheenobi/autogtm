@@ -60,9 +60,9 @@ module impl {
     const url = origin ? URL.parse(origin) : null;
     requireThat(!origin || (url?.protocol === "http:" && url.hostname === "127.0.0.1" && url.origin === origin),
       "Expected a Gmail rehearsal on a loopback origin");
-    if (origin) return run({ profile, origin });
-    const service = await startGmailWebEmulator({ address: account.sender });
-    try { return await run({ profile, origin: service.origin }); }
+    if (origin) return run({ profile, rehearsal: origin + "/gmail" });
+    const service = await startGmailWebEmulator([account.sender]);
+    try { return await run({ profile, rehearsal: service.origin + "/gmail" }); }
     finally { await service.close(); }
   }
 
@@ -71,7 +71,11 @@ module impl {
     requireThat(!workspace.simulated, "A rehearsal mailbox needs no sign-in");
     const account = connected(workspace.tables(productId), key, productId);
     requireThat(account.browser, "Sign in only to an email account set to the browser");
-    await browser(workspace, account, mail => signInBrowserMail(mail, account.sender));
+    process.stderr.write("Sign in to " + account.sender + " in the Chrome window that opens, then quit that Chrome to continue.\n");
+    await browser(workspace, account, async mail => {
+      await signInBrowserMail(mail);
+      await verifyBrowserSender(mail, account.sender);
+    });
     return { id: key, signedIn: true, next: "Run mail-verify for this account" };
   }
 

@@ -13,7 +13,7 @@ module t {
 
     test("replays public job response contracts against a fresh loopback server without refreshing or stamping the registry", async () => {
       const root = fileURLToPath(new URL("../../../", __metaUrl));
-      const prior = loadManifest(root, "packages/emulators/manifest.json");
+      const prior = loadManifest(root, "emulators/manifest.json");
       const { stdout } = await execute(process.execPath, ["--import", vibelangRegister, runner], { env: {}, encoding: "utf8" });
       const report: unknown = JSON.parse(stdout);
       expect(report).toMatchObject({
@@ -24,8 +24,8 @@ module t {
       });
       await expect(execute(process.execPath, ["--import", vibelangRegister, runner, "--capture-public", "unsupported"], { env: {} }))
         .rejects.toThrow("Usage: node packages/emulators/board-parity.mjs");
-      expect(loadManifest(root, "packages/emulators/manifest.json")).toEqual(prior);
-      const { entries } = resolveManifestStatus(root, prior, "packages/emulators/manifest.json");
+      expect(loadManifest(root, "emulators/manifest.json")).toEqual(prior);
+      const { entries } = resolveManifestStatus(root, prior, "emulators/manifest.json");
       for (const [service, endpoint] of [
         ["greenhouse", "GET /v1/boards/open/jobs"],
         ["lever", "GET /v0/postings/example"],

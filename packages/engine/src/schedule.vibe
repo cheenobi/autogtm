@@ -59,9 +59,12 @@ export async function runDue(workspace:Workspace, productId:string, value:unknow
       const result = await deliver(workspace,productId,item,services);
       results.push({ id:item.id, status:result.action.state.phase,
         ...("handoff" in result && result.handoff ? {handoff:result.handoff} : {}) });
-    } catch {
+    } catch (error) {
       const current = tables.actions.get(item.id);
+      const raw = error instanceof Error ? error.message : "";
+      const redacted = raw.replace(/\b(?:Bearer\s+\S+|(?:sk|gh[pousr]|xox[baprs]|pina)[_-][A-Za-z0-9._~+/-]+)\b/giu, "[redacted]").trim().slice(0, 300);
       results.push({ id:item.id, status:"blocked", phase:current.state.phase,
+        ...(redacted ? { reason:redacted } : {}),
         next: current.state.phase === "Approved" ? "Review policy, account, media and device" : "Verify the receipt before continuing" });
     }
   }

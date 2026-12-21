@@ -45,4 +45,3 @@ test/__traces__/
 *.operator-key
 *.eml
 /packages/emulators/.shared/
-/emulators/manifest.json

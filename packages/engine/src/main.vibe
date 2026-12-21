@@ -35,23 +35,23 @@ module impl {
     "",
     "  Start     demo  demo-launch  demo-job  demo-motions  demo-video  twins  launch-kit  launch-run",
     "            create",
-    "  Setup     agent-skill  connections  channels  interfaces  plan-tools  plan-tools-http  policy",
-    "            policy-examples  portfolio  setup  answers",
+    "  Setup     agent-skill  auth-status  connections  channels  interfaces  plan-tools  plan-tools-http",
+    "            policy  policy-examples  portfolio  setup  answers",
     "  Targets   plays  qualify  target-test  examples  board  jobs  social-examples",
     "  Creative  creative  video-create  video-edit  video-render  video-mix  video-montage",
-    "            video-versions",
+    "            video-transcode  video-versions",
     "",
     "With PRODUCT",
     "  Plan      record-plan  audiences  plan  replan  cycle  agenda  outcomes  experiment  allocation",
     "            paid-close  economics  growth",
     "  Research  research  research-history  research-review  discovery  market-map  market-run",
     "            market-gaps  company-scout  tender-review  signal-watch  press-watch  event-watch",
-    "            investor-map  investor-scout  investor-evidence  robots-audit  visibility",
-    "            search-performance  problem-study  field-proof",
-    "  Contacts  prospect-import  apollo-search  apollo-match  apollo-profile  apollo-reconcile",
-    "            apollo-import  credits  contact  contacts  contact-review  roster  shortlist-match",
-    "            shortlist-contacts  buyer-queue  employer-evidence  organization-routes",
-    "            suppression-import",
+    "            events-bridge  investor-map  investor-scout  investor-evidence  robots-audit",
+    "            visibility  search-performance  problem-study  field-proof",
+    "  Contacts  prospect-import  target-list-import  apollo-search  apollo-match  apollo-profile",
+    "            apollo-reconcile  apollo-import  credits  contact  contacts  contact-review  roster",
+    "            shortlist-match  shortlist-contacts  buyer-queue  employer-evidence",
+    "            organization-routes  suppression-import  suppression-export  network-sync",
     "  Jobs      job-watch  openings  role-review  application  apply  candidate-review  pipeline",
     "            meeting-review",
     "  Gigs      gigs",
@@ -59,15 +59,15 @@ module impl {
     "  Stages    opportunity  opportunities  opportunity-history  opportunity-preview  stage-source",
     "            stage",
     "  Review    brief-review  brief-history  asset  asset-review  draft  action  approve  review-handoff",
-    "            chat-review  rights-audit  claim  work  attest  report",
+    "            cua-handoff  chat-review  rights-audit  claim  work  attest  report",
     "  Send      mail-signin  mail-verify  mail-draft  mail-confirm  mail-review  mail-poll  mail-list  mail-send",
     "            deliver  schedule  run-due  reconcile  campaign-preview  campaign-draft  distribution",
     "            simulate-publish  member-share  lookup",
     "  Social    social-plan  social-triage  social-metrics  track-posts  release-plan  continue-reel",
     "            page-reel-status  page-reel-attest  community-seed  community-pull  community-inbox",
-    "            community-link  community-draft  community-release",
-    "  Video     video-produce  video-brief  video-report  video-insights  video-compare  video-evidence",
-    "            cut-plan  cut-setup",
+    "            community-link  community-draft  community-release  community-broadcast  reddit",
+    "  Video     video-produce  video-generate  video-brief  video-report  video-insights",
+    "            video-compare  video-evidence  cut-plan  cut-setup",
     "  Measure   analytics  analytics-serve  ad-results  retention  reply-window  inbox-import  inquiry",
     "            reply  measure  attribute  performance  performance-history  history  campaign-health",
     "            campaign-signal  campaign-links  landing-review  placement-review  assisted-sales",
@@ -410,19 +410,17 @@ module impl {
         requireThat(portableSkill(positionals.length === 1, db !== undefined, !!live, out !== undefined),
           "Use agent-skill alone without a workspace or output path");
         return operatorSkill();
+      case "auth-status": {
+        const { authStatus } = await import("./auth-status.vibe");
+        return authStatus(positionals.slice(1), db !== undefined, !!live, out !== undefined);
+      }
       case "policy-examples": return policyExamples();
       case "policy": return evaluatePolicy(json(first));
       // spec/engine/index.md, "Honor prior opt-outs before importing contacts"
-      case "suppression-import": {
-        const path = dbPath(db, live);
-        requireThat(existsSync(path) && out === undefined && second?.startsWith("@") && second.length > 1,
-          "Use suppression-import PRODUCT @private.json in an existing workspace without --out");
-        const productId = parse(id,first);
-        const { suppressionImport } = await import("./suppression-import.vibe");
-        const workspace = new Workspace(path, !live);
-        try { return suppressionImport(workspace,productId,second.slice(1)); }
-        finally { workspace.close(); }
-      }
+      case "suppression-import":
+      case "suppression-export":
+      case "network-sync":
+        return networkBridgeCommand(command, first, second, db, out, !!live);
       // spec/engine/index.md, "Story: Measure acquisition"
       // spec/engine/index.md, "Compare replies after seven full days"
       case "reply-window": {
@@ -460,6 +458,10 @@ module impl {
       case "video-montage": {
         const { montage } = await import("./montage.vibe");
         return montage(json(first), out ?? "");
+      }
+      case "video-transcode": {
+        const { transcodeVideo } = await import("./video-transcode.vibe");
+        return transcodeVideo(json(first), out ?? "");
       }
       // spec/engine/index.md, "Prepare a private cut plan from approved video versions"
       case "cut-setup": return setupCuts(first,second,db,out,!!live);
@@ -502,6 +504,45 @@ module impl {
       case "video-render": return renderVideo(json(first), output(out,".mp4"));
     }
     return workspaceCommand(command, first, second, db, out, !!live);
+  }
+
+  async function networkBridgeCommand(
+    command: "suppression-import" | "suppression-export" | "network-sync",
+    first: string | undefined,
+    second: string | undefined,
+    db: string | undefined,
+    out: string | undefined,
+    live: boolean,
+  ) {
+    const path = dbPath(db, live);
+    if (command === "suppression-import") {
+      requireThat(existsSync(path) && out === undefined && second !== undefined && second.startsWith("@") && second.length > 1,
+        "Use suppression-import PRODUCT @private.json in an existing workspace without --out");
+      const productId = parse(id, first);
+      const { suppressionImport } = await import("./suppression-import.vibe");
+      const workspace = new Workspace(path, !live);
+      try { return suppressionImport(workspace, productId, second.slice(1)); }
+      finally { workspace.close(); }
+    }
+    if (command === "suppression-export") {
+      requireThat(existsSync(path), "Use suppression-export PRODUCT [JSON|@file] on an existing workspace");
+      const productId = parse(id, first);
+      const { suppressionExport } = await import("./suppression-export.vibe");
+      const workspace = new Workspace(path, !live);
+      try {
+        const exported = suppressionExport(workspace, productId, second === undefined ? {} : json(second));
+        return out ? save(output(out, ".json"), JSON.stringify(exported, null, 2)) : exported;
+      } finally { workspace.close(); }
+    }
+    requireThat(existsSync(path) && second !== undefined,
+      "Use network-sync PRODUCT JSON|@file on an existing workspace");
+    const productId = parse(id, first);
+    const { networkSync } = await import("./network-sync.vibe");
+    const workspace = new Workspace(path, !live);
+    try {
+      const synced = await networkSync(workspace, productId, json(second));
+      return out ? save(output(out, ".json"), JSON.stringify(synced, null, 2)) : synced;
+    } finally { workspace.close(); }
   }
 
   // spec/engine/index.md, "An application needs one open posting, quoted examples and an exact approval"
@@ -590,6 +631,24 @@ module impl {
     requireThat(out === undefined, "Start the tool server with one product ID and an optional review ID");
     const { serveAssistant } = await import("./assistant-tools.vibe");
     await serveAssistant(w, key, process.stdin, process.stdout, second);
+  }
+
+  // spec/engine/index.md, "Story: Qualify contacts"
+  async function contactImportCommand(
+    command: "prospect-import" | "apollo-import" | "target-list-import", w: Workspace, key: string, value: unknown,
+  ) {
+    if (command === "prospect-import") {
+      const { prospectImport } = await import("./prospect-import.vibe");
+      return prospectImport(w, key, value);
+    }
+    // spec/engine/index.md, "Save reviewed Apollo matches as research contacts"
+    if (command === "apollo-import") {
+      const { apolloImport } = await import("./apollo-import.vibe");
+      return apolloImport(w, key, value);
+    }
+    // spec/engine/index.md, "Story: Research markets"
+    const { targetListImport } = await import("./target-list-import.vibe");
+    return targetListImport(w, key, value);
   }
 
   // spec/engine/index.md, "Story: Research markets"
@@ -692,6 +751,39 @@ module impl {
     throw new Error("Unknown command " + command);
   }
 
+  // spec/engine/index.md, "Story: Publish social posts"
+  // spec/engine/index.md, "Story: Research markets"
+  // spec/engine/index.md, "Story: Produce videos"
+  // spec/engine/index.md, "Story: Review an action before release"
+  async function channelCommand(command: string, w: Workspace, key: string, value: unknown, out?: string) {
+    if (command === "events-bridge") {
+      requireThat(out === undefined, "Use events-bridge without --out");
+      const { eventsBridgeCommand } = await import("./events-bridge.vibe");
+      return await eventsBridgeCommand(w, key, value);
+    }
+    if (command === "community-broadcast") {
+      requireThat(out === undefined, "Use community-broadcast without --out");
+      const { broadcastCommunity } = await import("./community-channels.vibe");
+      return await broadcastCommunity(w, key, value);
+    }
+    if (command === "reddit") {
+      requireThat(out === undefined, "Use reddit without --out");
+      const { redditCommand } = await import("./reddit.vibe");
+      return await redditCommand(w, key, value);
+    }
+    if (command === "video-generate") {
+      requireThat(out === undefined, "Use video-generate with mediaDir inside the JSON input instead of --out");
+      const { generateVideoAsset } = await import("./video-generate.vibe");
+      return await generateVideoAsset(w, key, value);
+    }
+    const { cuaHandoffCommand } = await import("./cua-handoff.vibe");
+    const result = cuaHandoffCommand(w, key, value);
+    requireThat(out === undefined || result.op === "prepare", "Use --out only when preparing a CUA handoff packet");
+    return out !== undefined && result.op === "prepare"
+      ? save(output(out, ".json"), JSON.stringify(result, null, 2))
+      : result;
+  }
+
   async function workspaceCommand(command: string, first: string | undefined, second: string | undefined,
     db: string | undefined, out: string | undefined, live: boolean) {
     const file = dbPath(db, live);
@@ -766,6 +858,9 @@ module impl {
           const { eventWatch } = await import("./event-watch.vibe");
           return await eventWatch(w, key, value);
         }
+        // spec/engine/index.md, "Story: Publish social posts"
+        case "events-bridge": case "community-broadcast": case "reddit": case "video-generate": case "cua-handoff":
+          return await channelCommand(command, w, key, value, out);
         // spec/engine/index.md, "Story: Advance an opportunity"
         case "pipeline": {
           const { pipeline } = await import("./pipeline.vibe");
@@ -812,10 +907,6 @@ module impl {
         case "video-brief": {
           const { videoBrief } = await import("./video-brief.vibe");
           return videoBrief(w,key,value,out);
-        }
-        case "prospect-import": {
-          const { prospectImport } = await import("./prospect-import.vibe");
-          return prospectImport(w,key,value);
         }
         case "release-plan": {
           const { releasePlan } = await import("./release-plan.vibe");
@@ -927,11 +1018,8 @@ module impl {
         case "work": return await work(w, key, value);
         case "claim": return w.claim(key, value);
         case "research": return await w.research(key, value);
-        // spec/engine/index.md, "Save reviewed Apollo matches as research contacts"
-        case "apollo-import": {
-          const { apolloImport } = await import("./apollo-import.vibe");
-          return apolloImport(w, key, value);
-        }
+        case "prospect-import": case "apollo-import": case "target-list-import":
+          return await contactImportCommand(command, w, key, value);
         case "apollo-search": return await w.apollo(key).search(value);
         case "apollo-match": return await w.apollo(key).enrich(value);
         case "apollo-reconcile": return w.apollo(key).reconcile(value);
