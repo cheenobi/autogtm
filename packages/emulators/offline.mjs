@@ -1,6 +1,6 @@
 import { spawnSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
-import { networkInterfaces, tmpdir } from "node:os";
+import { availableParallelism, networkInterfaces, tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { chromium } from "playwright";
@@ -20,16 +20,23 @@ const home = mkdtempSync(join(tmpdir(), "autogtm-offline-"));
 const full = process.argv[2] === "--full";
 const pack = process.argv[2] === "--pack";
 const register = import.meta.resolve("vibelang/register");
+function resolveWorkers() {
+  if (pack) return "1";
+  const configured = Number.parseInt(process.env.VITEST_MAX_WORKERS ?? "", 10);
+  if (Number.isInteger(configured) && configured >= 1) return String(configured);
+  return String(Math.min(4, Math.max(1, availableParallelism())));
+}
 const program = motion ? [process.execPath, join(root, "packages/emulators/motion.mjs"), process.argv[3]] :
   pilot ? [process.execPath, "--import", register, join(root, "packages/emulators/pilots", process.argv[3] + ".mjs")] :
   process.argv[2] === "--social" ? [process.execPath, "--import", join(root, "packages/emulators/mastodon-compat.mjs"), join(root, "packages/emulators/bluesky-compat.mjs")] :
   process.argv[2] === "--examples" ? [process.execPath, "--import", register, join(root, "packages/emulators/traffic.mjs"), "--examples"] :
   !pack && !full && process.argv[2] ? [process.execPath, "--import", register, join(root, "packages/emulators/scenario.mjs"), resolve(process.argv[2])] :
-  [process.execPath, join(root, "node_modules/vitest/vitest.mjs"), "run", ...(pack ? ["test/lab.test.vibe"] : []), "--maxWorkers", "1", "--reporter", "verbose"];
+  [process.execPath, join(root, "node_modules/vitest/vitest.mjs"), "run", ...(pack ? ["test/lab.test.vibe"] : []), "--maxWorkers", resolveWorkers(), "--reporter", "verbose"];
 const browserCache = chromium.executablePath().split(/[/\\]chromium-\d+[/\\]/)[0];
 const env = {
   ...(pack || full ? { AUTOGTM_QA_PACK: "1" } : {}),
   HOME: home, TMPDIR: home, CI: "true", LANG: "C.UTF-8", TZ: "UTC",
+  NODE_COMPILE_CACHE: join(home, "modules"),
   PATH: [dirname(process.execPath), join(root, "node_modules/.bin"), "/usr/local/bin", "/opt/homebrew/bin", "/usr/bin", "/bin"].join(":"),
   PLAYWRIGHT_BROWSERS_PATH: process.env.PLAYWRIGHT_BROWSERS_PATH || browserCache,
 };
