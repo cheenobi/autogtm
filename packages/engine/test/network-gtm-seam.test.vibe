@@ -233,7 +233,10 @@ module impl {
         const stopEmail = "Stopped.Person+news@gmail.com";
         const stopPhone = "+12125550191";
         w.run(PRODUCT, "contact", makeContact("c-stop", stopEmail, stopPhone));
-        w.run(PRODUCT, "stop", { contactId: "c-stop", reason: "STOP" });
+        w.run(PRODUCT, "stop", { contactId: "c-stop", reason: "STOP requested by " + stopEmail });
+        const beforeErasure = suppressionExport(w, PRODUCT);
+        expect(beforeErasure.items.map(item => item.reason)).toEqual(["stop", "stop"]);
+        expect(JSON.stringify(beforeErasure)).not.toContain(stopEmail);
         w.run(PRODUCT, "forget", { id: "c-stop" });
 
         const exported = suppressionExport(w, PRODUCT, {}, { env: { AUTOGTM_SUPPRESSION_HMAC_KEY: HMAC_KEY } });
@@ -247,6 +250,15 @@ module impl {
         const expectedPhoneDigest = bridgeContactDigest("phone", stopPhone, HMAC_KEY)!.digest;
         const expectedEmailDigest = bridgeContactDigest("email", stopEmail, HMAC_KEY)!.digest;
         expect(exported.items.map(i => i.digest).sort()).toEqual([expectedPhoneDigest, expectedEmailDigest].sort());
+        const first = suppressionExport(w, PRODUCT, { limit: 1 });
+        expect(first.hasMore).toBe(true);
+        const second = suppressionExport(w, PRODUCT, { limit: 1, since: first.nextCursor });
+        expect(second.hasMore).toBe(false);
+        expect([...first.items, ...second.items]).toEqual(exported.items);
+        const timestamp = new Date(NOW).toISOString();
+        expect(second.nextCursor).toBe(timestamp);
+        expect(suppressionExport(w, PRODUCT, { since: timestamp }).items).toEqual([]);
+        expect(() => suppressionExport(w, PRODUCT, { since: timestamp + "|invalid" })).toThrow("cursor");
       } finally {
         w.close();
       }
@@ -261,6 +273,11 @@ module impl {
       const written = JSON.parse(readFileSync(outPath, "utf8"));
       expect(written.digestScheme).toBe("hmac-sha256");
       expect(written.items).toHaveLength(2);
+      await expect(runCli(
+        process.execPath,
+        ["--import", vibelangRegister, cliScript, "--db", db, "network-sync", PRODUCT, JSON.stringify({ op: "suppressions-push", payload: {} })],
+        { cwd: dir, env: { AUTOGTM_SUPPRESSION_HMAC_KEY: HMAC_KEY } },
+      )).rejects.toMatchObject({ code: 1, stderr: expect.stringContaining("simulated network-sync") });
     });
 
     // spec/engine/index.md, "Story: Measure acquisition"
@@ -282,7 +299,7 @@ module impl {
 
         w.run(PRODUCT, "contact", makeContact("c-net-stop", "net-stop@example.org", networkStoppedPhone));
         w.run(PRODUCT, "contact", makeContact("c-gtm-stop", autogtmStoppedEmail, autogtmStoppedPhone));
-        w.run(PRODUCT, "stop", { contactId: "c-gtm-stop", reason: "STOP" });
+        w.run(PRODUCT, "stop", { contactId: "c-gtm-stop", reason: "STOP " + autogtmStoppedEmail });
 
         const tables = w.tables(PRODUCT);
         w.store.transaction(() => {
@@ -475,6 +492,7 @@ module impl {
           bridgeContactDigest("email", "net-stop@example.org", HMAC_KEY)!.digest,
         ].sort());
         expect(pushedToNetwork.some(i => i.digest === networkStoppedDigest)).toBe(false);
+        expect(JSON.stringify(pushedToNetwork)).not.toContain(autogtmStoppedEmail);
 
         expect(all.supplyDeficits).toMatchObject({ kFloor: 5, cohorts: 2, supplyGapSignals: 1 });
         expect(all.supplyDeficits.recommendations[0]).toMatchObject({
@@ -509,6 +527,11 @@ module impl {
 
         const secondPush = await networkSync(w, PRODUCT, { op: "suppressions-push" }, { fetchFn: mockNetworkFetch, env, nowS: () => NOW_S });
         expect(secondPush).toMatchObject({ pushed: 0 });
+        const push = { op: "suppressions-push", limit: 2 };
+        const deps = { fetchFn: mockNetworkFetch, env, nowS: () => NOW_S };
+        expect(await networkSync(w, PRODUCT, { ...push, since: new Date(NOW - 1).toISOString() }, deps)).toMatchObject({ pushed: 2 });
+        expect(await networkSync(w, PRODUCT, push, deps)).toMatchObject({ pushed: 1 });
+        expect(pushedToNetwork.slice(3)).toEqual(pushedToNetwork.slice(0, 3));
       } finally {
         w.close();
       }
@@ -518,6 +541,9 @@ module impl {
     test("network-sync refuses any supply-deficits or attribution payload that violates the k>=5 privacy floor", async () => {
       const w = setupWorkspace();
       try {
+        for (const op of ["supply-deficits", "suppressions-pull", "suppressions-push", "attribution-sync", "all"]) {
+          await expect(networkSync(w, PRODUCT, { op }, { env: {} })).rejects.toThrow("simulated network-sync");
+        }
         await expect(networkSync(w, PRODUCT, {
           op: "supply-deficits",
           payload: {
