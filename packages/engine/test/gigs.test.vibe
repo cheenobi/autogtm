@@ -81,9 +81,12 @@ module t {
     "I'll help: built 40 apps last year.", "I'll help (built 40 apps last year).", "I'll help, and built 40 apps last year.",
     "I'll reuse the components built for 40 apps.", "I'll get it done in a week.", "I can have it delivered by Friday.",
     "We'll get that shipped tomorrow.", "I will make the logo and you get it delivered in SVG.", "Produce the work: Logo designed in 3 styles",
-    "I'll send the files, edited and ready.",
+    "I'll send the files, edited and ready.", "I'll share the launched 40 apps.", "Expect the delivered quality of 40 apps.",
+    "Get the built 40 apps playbook.", "I'll bring the experience I gained building 40 apps.", "I'll bring what I learned building 40 apps for banks.",
+    "I'll bring my experience building 40 apps.", "Our design experience covers banks.",
   ];
   const offers = [
+    "Branding, marketing copy and video editing.", "I will be designing the logo first.",
     "Thanks!", "You get three logo concepts and the source files.", "I will deliver in 3 days.", "I will deliver the same day.",
     "I'll deliver edited video within 48 hours.", "We can write copy for every page.", "You get layered source files with every package.",
     "I can build it on Shopify, Webflow or Framer.", "We would ship it to you within 2 days.", "Expect the first draft within 3 business days.",
@@ -286,11 +289,13 @@ module t {
       .toEqual([{ field: "text", sentence: "40 logos designed last year." }]);
     expect(air({ op: "check", text: "I will design your logo. Élan Studio built 40 apps." }).unsupported)
       .toEqual([{ field: "text", sentence: "Élan Studio built 40 apps." }]);
-    for (const [name, sentence] of [["Shipped", "I shipped 40 apps for startups."], ["Built", "I built 40 apps."], ["Made", "I made 300 logos."],
-      ["Launched", "We launched 12 apps."], ["Designed", "Our team designed 300 logos."]] as const) {
+    for (const [name, ...sentences] of [["Shipped", "I shipped 40 apps for startups.", "We Shipped 40 Apps In 2023", "I Have Shipped 40 Apps"],
+      ["Built", "I built 40 apps.", "2) Built 40 apps.", "1) Built 40 apps for startups.", "We Built 40 Apps In 2023.", "Hi, Built 40 apps last year."],
+      ["Made", "I made 300 logos."], ["Launched", "We launched 12 apps."], ["Designed", "Our team designed 300 logos."],
+      ["made", "I made 300 logos."], ["shipped", "We shipped 40 apps last year."]]) {
       const verb = harness(undefined, name).run;
-      expect(verb({ op: "check", text: [sentence, name + " 40 apps.", "I will deliver the " + name + " brand kit.", name].join("\n") }).unsupported
-        .map(u => u.sentence)).toEqual([sentence, name + " 40 apps."]);
+      expect(verb({ op: "check", text: [...sentences, name + " 40 apps.", "I will deliver the " + name + " brand kit.", name].join("\n") }).unsupported
+        .map(u => u.sentence)).toEqual([...sentences, name + " 40 apps."]);
     }
   });
 
@@ -424,15 +429,17 @@ module t {
     expect(() => run({ op: "revise", id: open.id, body: open.body + "\nMail dana@northwind.example" })).toThrow("contact details");
     expect(() => run({ op: "revise", id: open.id, body: open.body, priceCents: 20000 })).toThrow("never lowered");
     expect(run({ op: "revise", id: open.id, body: open.body + "\nThanks for reading.", priceCents: 30000 }).proposal.priceCents).toBe(30000);
-    const instagram = pack(25000, 5, 2, ["Logo files for Instagram"]);
+    const instagram = pack(25000, 5, 2, ["Logo files for Instagram", "Edited 60-second video", "Instagram", "Web", "Print", "App", "Logo"]);
     run({ op: "catalog", services: [{ ...logo, id: "social-kit", name: "Social kit", packages: { basic: instagram, standard: instagram, premium: instagram } }] });
     const social = run({ op: "add", url: "https://fiverr.com/brief/social", text: brandPost, client: "Dana Rivers", title: "Social logo", budget: 300 }).gig;
     const kit = run({ op: "propose", gig: social.id, service: "social-kit" });
-    expect(kit.proposal.body).toContain("2. Produce the work: Logo files for Instagram");
-    expect(kit.proposal.body).toContain("(Logo files for Instagram).");
+    expect(kit.proposal.body).toContain("2. Produce the work: Logo files for Instagram, Edited 60-second video, Instagram");
+    expect(kit.proposal.body).toContain("(Logo files for Instagram, Edited 60-second video, Instagram, Web, Print, App, Logo).");
     expect(kit.unsupported).toEqual([]);
-    expect(run({ op: "check", text: "Get the Logo files for Instagram.\nGet the playbook from Instagram." }).unsupported)
-      .toEqual([{ field: "text", sentence: "Get the playbook from Instagram." }]);
+    const inside = ["Get the Logo files for Instagram.", "Get the playbook from Instagram.", "I can bring what I learned at Webflow.",
+      "I'll bring the playbook from Webflow.", "I'll bring the playbook from Printful.", "I can bring what I learned at Apple.",
+      "I'll bring the playbook from Logoworks.", "I'll deliver the work, Edited 60-second video from Instagram."];
+    expect(run({ op: "check", text: inside.join("\n") }).unsupported.map(u => u.sentence)).toEqual(inside);
   });
 
   // spec/engine/gigs.md, "Story: Propose for a gig"

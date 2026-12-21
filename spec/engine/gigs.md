@@ -103,33 +103,39 @@ pure def claimAccepted(hasSource: bool, keepsEngagement: bool): bool = hasSource
 
 ### A sentence that states past work or credentials must be a claim the library holds
 
-A sentence needs a claim when it asserts past work, a result, a client, an employer or a credential. Past
-work is any past-tense work verb anywhere in the sentence, as in "Built the checkout", "Delivered in 3 days"
-or "Edited video is delivered in 48 hours". The product's own name is read as the studio wherever it is
-written exactly as in the brief, case and all, as a whole word, except where it opens a sentence that holds
-more than the name: there a capital cannot tell the name from a word, so it is read as written. So a
-signature "Built Right Studio" or "Built" needs no claim, while "I built 40 apps" and "Built 40 apps" need
-one for a product named "Built", and "from Airbnb" stays a client phrase for a product named "Air". A
-sentence ends at ".", "!" or "?" before an uppercase letter, a quote or a digit. A credential is years of
-experience, a percentage, an award, a rating, "trusted by" or "featured in", a client list, a number with a
-result (as in "2 million users", "#1" or "3x"), a former employer ("formerly", "previously", "ex-") or a
-client or employer phrase: "at", "from", "behind", "with", "for", "like" or "such as" before a capitalised
-name other than the product's own. A package include from the owner's own catalog is never read as a client
-phrase, so a proposal's generated price and includes lines can name "Logo files for Instagram". A name from
-the portfolio evidence and a portfolio line need a claim too.
+A sentence needs a claim when it asserts past work, a result, a client, an employer or a credential. Past work
+is any past-tense work verb, "learned" and "gained" included, anywhere in the sentence, as in "Built the
+checkout", "Delivered in 3 days" or "Edited video is delivered in 48 hours". The -ing form of a work verb is
+not past work, so "Branding and video editing" needs no claim. The product's own name is read as the studio wherever it is
+written exactly as in the brief, case and all, as a whole word, unless the name holds a past verb and the
+sentence holds more than the name: the name never hides a past verb, so that sentence is read as written. So a
+signature "Built Right Studio" or "Built" needs no claim, while "I built 40 apps", "Built 40 apps", "2) Built
+40 apps" and "We Built 40 Apps In 2023" need one for a product named "Built", and "from Airbnb" stays a client
+phrase for a product named "Air". A sentence ends at ".", "!" or "?" before an uppercase letter, a quote or a
+digit. A credential is years of experience, "my experience" or "our design experience", a percentage, an award, a rating, "trusted by" or "featured in", a
+client list, a number with a result (as in "2 million users", "#1" or "3x"), a former employer ("formerly",
+"previously", "ex-") or a client or employer phrase: "at", "from", "behind", "with", "for", "like" or "such
+as" before a capitalised name other than the product's own. A package include from the owner's own catalog is
+the owner's catalog text, never past work or a client phrase, where it fills a whole list item: after ":", ","
+or "(" and before ",", ")" or the end of the line, as in the generated "Produce the work: Edited video, Logo
+files for Instagram" and the price's "(Edited video, Logo files for Instagram)". Inside other text an include
+is read like any words, so "from Webflow" stays a client phrase with an include "Web", and "Get the Logo files
+for Instagram." needs a claim. A name from the portfolio evidence and a portfolio line need a claim too.
 
 The only exemption is an offer of future work: a sentence that opens with what will be done ("I will", "I
 can", "we would", "I'll", "you get", "you will receive") or with an offer verb (get, receive, send, book,
-tell, share, choose, pick, order, message, contact, expect, start, hire, request, schedule, confirm,
-produce, deliver, review or ask) or "let's" or "let me". An offer excuses a past verb only where it
-describes what the offer gives: right after "a", "an", "the", "your" or an offer verb, with no clause marker
-between the offer's opener and the verb. A clause marker is a comma, ";", ":", "(", ")", "–", "—", a "-"
-after a space, or since, as, because, after, when, while, what, who, that, which, and, but, so or having. So
-"I'll deliver edited video within 48 hours" and "I will hand over the finished files" are offers, while "I'll
-help, as the agency built 40 apps", "We'd shipped 40 apps", "We can match the work our team shipped" and "I'll
-get it done in a week" need a claim or a rewrite. Every other past verb is a past clause. An offer never
-excuses a past clause, a credential, a client or employer phrase, a name from the evidence or a portfolio
-line, as in "I will design it like I did at Google".
+tell, share, choose, pick, order, message, contact, expect, start, hire, request, schedule, confirm, produce,
+deliver, review or ask) or "let's" or "let me". An offer excuses a past verb only where it describes what the
+offer gives: right after "a", "an", "the", "your" or an offer verb, with no clause marker between the offer's
+opener and the verb, and with no number right after it or after one word and "of" (as in "launched 40" or
+"delivered quality of 40"). A clause marker is a comma, ";", ":", "(", ")", "–", "—", a "-" after a space, or
+since, as, because, after, when, while, what, who, that, which, and, but, so or having. So "I'll deliver
+edited video within 48 hours" and "I will hand over the finished files" are offers, while "I'll help, as the
+agency built 40 apps", "We'd shipped 40 apps", "We can match the work our team shipped", "I'll get it done in
+a week", "I'll share the launched 40 apps" and "Expect the delivered quality of 40 apps" need a claim or a
+rewrite. Every other past verb is a past clause. An offer never excuses a past clause, a credential, a client
+or employer phrase, a name from the evidence or a portfolio line, as in "I will design it like I did at
+Google".
 
 A sentence passes unheld only when it needs no claim. While any such sentence is not held, a listing
 cannot be ready or published and a proposal cannot be sent; the page names the sentence. The owner adds it
