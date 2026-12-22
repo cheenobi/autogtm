@@ -52,7 +52,7 @@ export const defaults = { turns: 50, sends: 10, perTask: 0, daily: 0, monthly: 0
 export const inventoryKey = id.check(S.isPattern(/^[a-z][a-z0-9-]{2,63}$/));
 export const accountInput = S.Struct({
   id, channel: id, sender: label, dailyCap: amount, warmupDay: amount,
-  providerId: opt(label), device: opt(flag), deviceId: opt(inventoryKey),
+  providerId: opt(label), device: opt(flag), deviceId: opt(inventoryKey), browser: opt(flag),
   mail: opt(S.Struct({ configured: flag, enabled: flag, allowlist: list, verifiedAt: amount })),
   postalAddress: opt(label), risk: amount, linkFree: flag, suspended: flag,
 });

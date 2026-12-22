@@ -51,6 +51,8 @@ module impl {
       owner?.productId === productId && owner.accountId === account.id && account.productId === productId,
     "Select the enrolled primary sender on this product and one exact recipient");
     requireThat(!account.takeover && !account.suspended, "Resolve the Gmail account hold before continuing");
+    // spec/engine/index.md, "Each product's Gmail runs in its own signed-in browser profile"
+    requireThat(!account.browser, "Draft with mail-draft and send with mail-confirm for a browser mail account");
     return { action, account, packet, contactId: packet.contactId };
   }
 

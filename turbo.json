@@ -137,7 +137,7 @@
       "outputs": [".cache/tsbuildinfo/**"]
     },
     "@autogtm/cli#test": {
-      "dependsOn": ["//#gen", "^build", "@autogtm/engine#typecheck"],
+      "dependsOn": ["//#gen", "^build", "@autogtm/engine#typecheck", "@autogtm/app#test:browser"],
       "inputs": [
         "$TURBO_DEFAULT$",
         "$TURBO_ROOT$/package.json",

@@ -18,8 +18,8 @@ module impl {
   import { reviewAsset } from "./assets.vibe";
   import { forgetUnsubscribe, registerList } from "./unsubscribe.vibe";
   import { campaignHealth, campaignOutcome, campaignOutcomeClaim, queuePressure } from "./spending.vibe";
-  import { active, enroll, invalidateDevice, lease, operator } from "./authority.vibe";
-  import { addContact, block, canonical, isSuppressed, receive, reviewContact, sourceUrl, stopContact } from "./contacts.vibe";
+  import { active, enroll, releaseAccount, invalidateDevice, lease, operator } from "./authority.vibe";
+  import { addContact, block, canonical, isSuppressed, receive, reviewContact, sameRecipient, sourceUrl, stopContact } from "./contacts.vibe";
   import { approve, propose, reserved, settle } from "./dispatch.vibe";
   import { enrichment } from "./enrichment.vibe";
   import { fingerprint, Ledger, parse, requireThat } from "./ledger.vibe";
@@ -291,6 +291,7 @@ module impl {
               reasonDigest:fingerprint(input.reason) }, at, command);
           }
           case "account": return enroll(tables, productId, value, at);
+          case "account-release": return releaseAccount(tables, productId, value, at);
           // spec/engine/index.md, "Story: Lease a healthy account"
           case "challenge": case "resolve": {
             const input = parse(withEvidence, value);
@@ -314,6 +315,9 @@ module impl {
             const { id: contactId } = parse(key, value);
             const contact = tables.contacts.get(contactId);
             const related = tables.actions.list().filter(row => row.packet.contactId === contactId);
+            const remaining = this.store.collection("workspace", "product", productRecord).list().flatMap(({ brief: { id: other } }) =>
+              sameRecipient(this.tables(other), contact.profiles).filter(row => other !== productId || row.id !== contactId)
+                .map(row => ({ productId: other, contactId: row.id })));
             requireThat(!related.some(reserved), "Reconcile pending actions before erasing");
             block(tables, contact.profiles, at, "erased");
             forgetCommunity(this,productId,contactId,at);
@@ -355,7 +359,7 @@ module impl {
             if (tables.permissions.find(contactId)) tables.permissions.erase(contactId,at);
             tables.contacts.erase(contactId, at);
             this.purge(at, { productId, segment: contact.segment });
-            return { erased: true };
+            return { erased: true, ...(remaining.length ? { remaining } : {}) };
           }
           // spec/engine/index.md, "Story: Advance an opportunity"
           // spec/engine/index.md, "Preview qualification without changing the opportunity"

@@ -25,9 +25,13 @@ function reading(w: Workspace, key: string, at: number) {
   const safety = groups.safety ?? 0, receipts = groups.receipts ?? 0;
   const [first] = items;
   const next = first ? { group: first.group, summary: first.summary, reason: first.reason } : null;
+  // spec/engine/index.md, "Each product's Gmail runs in its own signed-in browser profile"
+  const senders = tables.accounts.list().filter(row => row.channel === "email")
+    .map(row => ({ account: row.id, address: row.sender, browser: !!row.browser, held: row.suspended || row.takeover }));
   return {
     product: key, motion: brief.target ? "custom" : brief.motion ?? "product", paused, locked,
     priority: portfolioPriority(safety, receipts, first?.priority ?? 9), pending: total, safety, receipts, next,
+    senders,
     tasks: { ready: tasks.filter(row => row.status === "ready").length, total: tasks.length },
     pipeline: { open, achieved, lost, incompleteHistory },
     outreach: { delivered, replies, measuredResponseBps, positive, ambiguousReplies },
@@ -111,7 +115,9 @@ function queued(row: Row, page: string | undefined) {
 <div class="counts">${nonzero("tasks", row.pending, "pending")}${nonzero("safety", row.safety, "safety checks", "bad")}${nonzero("receipts", row.receipts, "receipts", "warn")}</div>
 <div class="meter" title="${figure} tasks ready" ${bind("Coordinate parallel agents", "assignable")}>${bar(row.tasks.ready, row.tasks.total)}<span>${figure}</span></div>
 ${badge(symbol, name, "check" + (tone ? " " + tone : ""), guidance)}
-<div class="lanes">${lane("Pipeline", "pipeline", bind("Advance an opportunity", "pipelineHistory"), [outcomes(p)])}
+<div class="lanes">${lane("Sends from", "account", bind("Freeze and isolate products", "mayOwn"), row.senders.length
+    ? row.senders.map(({ address, held: stopped }) => `<span${stopped ? ' class="bad" title="Held"' : ""}>${escape(address)}</span>`) : [missing("No email sender", "account")])}
+${lane("Pipeline", "pipeline", bind("Advance an opportunity", "pipelineHistory"), [outcomes(p)])}
 ${lane("Outreach", "email", bind("Attribute replies and honor opt-outs", "humanReply"), [counter("recipients", o.delivered, "recipients"),
     ...o.delivered ? [counter("replies", o.replies, "responders"), counter("positive", o.positive, "positive replies", "ok")] : [],
     nonzero("ambiguous", o.ambiguousReplies, "ambiguous replies", "warn"), rate(o.measuredResponseBps, o.ambiguousReplies, o.delivered)])}

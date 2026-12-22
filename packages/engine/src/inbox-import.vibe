@@ -39,18 +39,26 @@ module impl {
   }
   type Records = ReturnType<typeof records>;
 
+  // spec/engine/index.md, "Each product's Gmail runs in its own signed-in browser profile"
+  function browserMail(tables:Tables, row:Action) {
+    const mail = tables.mail.find(row.packet.id);
+    return tables.accounts.find(row.packet.accountId)?.browser && mail?.draftId && mail.fingerprint === row.fingerprint ? mail : undefined;
+  }
+
   function nativeMail(tables:Tables, row:Action) {
     const mail = tables.mail.find(row.packet.id);
-    return !!mail && (mail.fingerprint !== row.fingerprint || !!mail.threadId || !!mail.draftId || !!mail.draftMessageId);
+    return !browserMail(tables,row) && !!mail && (mail.fingerprint !== row.fingerprint || !!mail.threadId || !!mail.draftId || !!mail.draftMessageId);
   }
 
   function manualDelivery(tables:Tables, productId:string, row:Action, simulated:boolean) {
     const { packet, reservedAt, verifiedAt, receipt } = row;
+    const browser = browserMail(tables,row);
     if (!packet.contactId || (packet.kind !== "message" && packet.kind !== "reply") || packet.community || packet.provider ||
-      packet.productId !== productId || row.erased || row.flight || row.providerSubmittedAt !== undefined || row.pendingReceipt ||
+      packet.productId !== productId || row.erased || row.flight || (row.providerSubmittedAt !== undefined && !browser) || row.pendingReceipt ||
       !counted(row) || !row.reviewedBy || row.state.attempts !== 1 || reservedAt === undefined ||
       row.fingerprint !== fingerprint(packet) || nativeMail(tables,row)) return;
-    const manual = row.confirmation === "operator" || (simulated && row.confirmation === "emulator");
+    const manual = row.confirmation === "operator" || (simulated && row.confirmation === "emulator") ||
+      (row.confirmation === "sent" && !!browser?.threadId && receipt === "gmail-web:" + browser.threadId);
     if (row.confirmation && !manual) return;
     const ready = inboxReady(row.state.phase, manual, !!receipt && S.is(token)(receipt), verifiedAt !== undefined);
     return { reservedAt, ready, confirmed:manual && row.state.phase === "Confirmed" };
@@ -121,7 +129,9 @@ module impl {
     const transcript = prior.filter(item => item.root === root.fingerprint && (item.matched || (item.disputed && !item.uncredited)));
     const absent = fingerprint([owner,undefined]);
     const unthreaded = fingerprint([row.fingerprint,from,to,absent,sentAt]);
-    const threadBound = !!threadId && transcript.every(item => item.thread === thread &&
+    const sentThread = browserMail(tables,row)?.threadId;
+    const sentAfter = sentThread ? Math.floor(card.reservedAt / 60_000) * 60_000 : card.reservedAt;
+    const threadBound = !!threadId && (!sentThread || threadId === sentThread) && transcript.every(item => item.thread === thread &&
       (item.scope !== row.fingerprint || item.binding === binding));
     const known = new Map<string,Entry>();
     const children = new Map<string,string[]>();
@@ -180,7 +190,7 @@ module impl {
       const parent = !direct && inReplyTo ? known.get(key(inReplyTo)) : undefined;
       const linked = direct || !!(parent?.matched && !held.has(parent.id) && parent.binding === binding &&
         parent.receivedAt <= receivedAt);
-      const timely = sentAt !== undefined && card.verifiedAt !== null && sentAt >= card.reservedAt &&
+      const timely = sentAt !== undefined && card.verifiedAt !== null && sentAt >= sentAfter &&
         sentAt <= card.verifiedAt && receivedAt >= sentAt && receivedAt >= latest;
       const saved = tables.replies.find(id);
       const content = fingerprint([root.fingerprint,id,automatic,subject,body]);
@@ -258,7 +268,7 @@ module impl {
     const row = tables.actions.find(selection.actionId);
     const selected = row && target(tables,productId,row,w.simulated);
     requireThat(selected && w.simulated === input.simulated && fingerprint(selected.card.selection) === fingerprint(selection),
-      "Choose one exact manual delivery in this workspace. Use mail-poll for connected Gmail");
+      "Choose one exact manual delivery in this workspace. Use mail-poll for Gmail connected with a token");
     requireThat(!!expected === !!reviewer && ![selection.fingerprint,selection.receiptHash,selection.accountHash].includes(proof),
       "Review independent export evidence and provide the exact preview and reviewer together");
     const key = fingerprint(["owner-export",proof]);

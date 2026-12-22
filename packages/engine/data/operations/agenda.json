@@ -17,7 +17,7 @@
   "in-flight": {"group":"receipts","blocked":true,"summary":"Execution still owns this attempt. Wait for its receipt and avoid duplicate delivery."},
   "expired-flight": {"group":"receipts","blocked":true,"summary":"The execution window elapsed. Verify the provider outcome before any further use of the account."},
   "provider-pending": {"group":"receipts","blocked":true,"summary":"Check publication status on the original provider. A pending upload cannot establish publication."},
-  "mail-direct": {"group":"receipts","blocked":true,"summary":"Use mail-send with recover to verify Gmail Sent. Never submit the message again."},
+  "mail-direct": {"group":"receipts","blocked":true,"summary":"Verify Gmail Sent with mail-confirm and intent recover for a browser account, or mail-send with recover otherwise. Never submit the message again."},
   "mail-handoff": {"group":"receipts","blocked":true,"summary":"Verify a distinct sent receipt or a confirmed discard. A saved draft alone proves neither."},
   "manual-handoff": {"group":"receipts","blocked":true,"summary":"Manual handoff reserved. No receipt recorded. Check the provider before continuing. Review pending and scheduled items. Never repeat a submission."},
   "agent-charge": {"group":"receipts","blocked":true,"summary":"Inspect actual CLI usage and billing evidence before starting another worker. Keep the hold if the charge is unknown."},

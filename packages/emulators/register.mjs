@@ -10,9 +10,9 @@ const root = resolve(import.meta.dirname, "../..");
 const registry = "emulators/manifest.json";
 const manifest = loadManifest(root, registry);
 const upstream = loadManifest(root, "packages/emulators/.shared/emulators/manifest.json");
-const providers = upstream.entries.filter(entry => entry.kind === "http");
+const providers = upstream.entries.filter(entry => entry.kind === "http" && entry.service !== "thenetwork");
 const kit = JSON.parse(readFileSync(new URL("./.shared/qa/gtm-kit.json", import.meta.url), "utf8"));
-const managed = new Set(["LAB_BASE_URL", "OPENINGS_BASE_URL", ...providers.map(row => row.baseUrlEnv)]);
+const managed = new Set(["GMAIL_WEB_URL", "LAB_BASE_URL", "OPENINGS_BASE_URL", ...providers.map(row => row.baseUrlEnv)]);
 const sources = "packages/engine/src/";
 const all = readdirSync(resolve(root, sources)).sort();
 const filesFor = prefix => all.filter(name => name.startsWith(prefix) && name.endsWith(".vibe")).map(name => sources + name);
@@ -73,6 +73,8 @@ for (const { service, baseUrlEnv, port } of providers) {
   clients.delete(service);
 }
 if (clients.size) throw new Error("Missing shared services " + [...clients.keys()].join(", "));
+entries.push(entry("gmail-web", "GMAIL_WEB_URL", [...mail, sources + "gmail-web-emulator.vibe"],
+  "The shared Gmail website keeps accounts, drafts and Sent mail on loopback for browser mail. It does not establish that Gmail's live pages match."));
 for (const provider of ["greenhouse", "lever", "ashbyhq"]) {
   entries.push(entry(provider, "BOARDS_BASE_URL", boards, "One anonymous jobs GET only. Refer to packages/emulators/.shared/emulators/gtm/fixtures/board-evidence.json for the observed route and known gaps."));
 }

@@ -199,7 +199,7 @@ module t {
           expect(await state.getAttribute("title")).toBe(proto ? "Active" : "Paused");
           expect(await state.getAttribute("data-story")).toBe('spec/engine/index.md, "Story: Freeze and isolate products"');
           expect(await state.getAttribute("data-quint")).toBe("operational");
-          const lanes = [["Pipeline", "Advance an opportunity", "pipelineHistory"],
+          const lanes = [["Sends from", "Freeze and isolate products", "mayOwn"], ["Pipeline", "Advance an opportunity", "pipelineHistory"],
             ["Outreach", "Attribute replies and honor opt-outs", "humanReply"], ["Spend & revenue", "Buy and reconcile paid placements", "capCharge"]];
           expect(await first.getByRole("group").evaluateAll(nodes => nodes.map(node => node.getAttribute("aria-label")))).toEqual(lanes.map(([name]) => name));
           for (const [lane, story, action] of lanes) {
@@ -230,6 +230,9 @@ module t {
           expect(await main.getByRole("region", { name: "Receipts", exact: true }).getByText(held, { exact: true }).isVisible()).toBe(true);
           expect(await main.getByRole("region", { name: "Safety", exact: true }).getByRole("img", { name: held + " with safety checks · " + clear, exact: true }).isVisible()).toBe(true);
           expect(await main.getByRole("region", { name: "Receipts", exact: true }).getByRole("img", { name: held + " with pending receipts · " + clear, exact: true }).isVisible()).toBe(true);
+          const senders = main.getByRole("group", { name: "Sends from", exact: true });
+          if (proto) expect(await senders.first().innerText()).toBe("studio@field-notes.example");
+          expect(await senders.getByRole("img", { name: "No email sender", exact: true }).first().isVisible()).toBe(true);
           const pipeline = main.getByRole("group", { name: "Pipeline", exact: true });
           expect(await pipeline.getByRole("img", { name: "No opportunities", exact: true }).first().isVisible()).toBe(true);
           if (proto) expect(await pipeline.getByRole("img", { name: "4 open · 1 achieved · 2 lost", exact: true }).isVisible()).toBe(true);
