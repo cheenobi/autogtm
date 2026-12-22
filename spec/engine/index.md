@@ -1392,7 +1392,6 @@ A direct send needs approval of the exact packet, the operator's confirmation th
 opt-in, a permission review, an allowlisted recipient and the current revision. It is confirmed only by a
 unique Gmail Sent copy of the same packet, found through the provider's acknowledgement or the original
 Message-ID, and a saved draft only by sent evidence that differs from the draft and local message identifiers.
-A receipt confirms one action on its channel across every product.
 
 The email is new, unscheduled plain text from the enrolled address, with a clear sender, postal address and
 STOP instructions, and never sent by schedule, agent or batch. The submission is never retried: a lost or

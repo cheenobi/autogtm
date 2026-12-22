@@ -371,7 +371,7 @@ module impl {
       requireThat(gmailReviewTransitionAllowed("GmailReview", confirmed ? "GmailSent" : "GmailDiscarded", true, false,
         answer.outcome === "cancelled", !!answer.reviewer), "An operator confirms the reviewed draft before it counts as sent");
     }
-    if (confirmed) requireThat(!tables.contactTouches(other => (other.receipt === answer.evidence || other.receiptHash === fingerprint(answer.evidence)) && other.packet.channel === row.packet.channel).length,
+    if (confirmed) requireThat(!tables.actions.list().some(other => (other.receipt === answer.evidence || other.receiptHash === fingerprint(answer.evidence)) && other.packet.channel === row.packet.channel),
       "Receipt already attributed");
     const state = transition(tables, row, confirmed ? { type: "confirm", evidence: true }
       : answer.outcome === "cancelled" ? { type: "cancel", verified: true } : { type: "loseReceipt" }, at, answer.evidence,

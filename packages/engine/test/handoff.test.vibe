@@ -109,24 +109,6 @@ module t {
       return { main, copy, subject, open };
     }
 
-    // spec/engine/index.md, "Release one expected email with verified consent"
-    test("one receipt confirms one action across every product", async () => {
-      const { workspace, run, reserve } = setup();
-      const first = await reserve(post);
-      run("reconcile", { id:first.id, reviewer, outcome:"confirmed", evidence:"demo-entry-1" });
-      const second = "second-notes";
-      workspace.create({ brief:{ id:second, name:"Second Notes", url:"https://second.example/", description:"Audio walks",
-        audience:"Independent venues", markets:["Queens"], goals:["Run a pilot"], channels:["x"] } });
-      const other = (command:string, data:unknown) => workspace.run(second, command, data);
-      other("account", { ...account, sender:"@second_notes_demo" });
-      other("draft", { ...post, source:"https://second.example/pilot" });
-      const key = { id:post.id, fingerprint:workspace.tables(second).actions.get(post.id).fingerprint };
-      other("approve", { ...key, reviewer });
-      await deliver(workspace, second, { ...key, intent:"handoff" });
-      expect(() => other("reconcile", { id:key.id, reviewer, outcome:"confirmed", evidence:"demo-entry-1" })).toThrow("Receipt already attributed");
-      expect(other("reconcile", { id:key.id, reviewer, outcome:"confirmed", evidence:"demo-entry-2" })).toMatchObject({ state:{ phase:"Confirmed" } });
-    });
-
     test("the standalone review checks its exact controls at both widths without opening a provider or clipboard", { timeout:60000 }, async () => {
       const browser = await chromium.launch({ headless:true });
       try {
