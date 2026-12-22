@@ -1,10 +1,11 @@
-import { execFileSync } from "node:child_process";
+import { execFile, execFileSync } from "node:child_process";
 import { chmodSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { request as httpRequest } from "node:http";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { pathToFileURL } from "node:url";
+import { promisify } from "node:util";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { defaultEngineMainPath, startConsoleBridgeServer, type ConsoleHttpServer } from "../server/console-bridge.ts";
 import { readCuaSkillFiles, readMetaCuaSnapshot } from "../server/meta-cua-reader.ts";
@@ -170,50 +171,29 @@ function seedMetaCuaLedger(dbPath: string, cacheDir: string): void {
   });
 }
 
-function ingestRepeatAuthorMessage(dbPath: string, cacheDir: string, authorRef: string): {
-  blockedSuppressed: number;
-  pendingApproval: number;
-} {
+async function ingestRepeatAuthorMessage(dbPath: string, cacheDir: string, authorRef: string) {
   const registerUrl = pathToFileURL(createRequire(import.meta.url).resolve("vibelang/register")).href;
-  const engineSrcDir = dirname(defaultEngineMainPath());
-  const engineUrl = pathToFileURL(join(engineSrcDir, "engine.vibe")).href;
-  const metaUrl = pathToFileURL(join(engineSrcDir, "meta-network.vibe")).href;
-  const script = `
-    const { Workspace } = await import(${JSON.stringify(engineUrl)});
-    const { metaNetworkCommand } = await import(${JSON.stringify(metaUrl)});
-    const [dbPath, authorRef] = process.argv.slice(1);
-    const workspace = new Workspace(dbPath, true);
-    try {
-      const res = metaNetworkCommand(workspace, ${JSON.stringify(PRODUCT)}, {
-        op: "triage-ingest",
-        items: [{
-          externalId: "rd-repeat-after-stop",
-          platform: "reddit",
-          sourceType: "cua_observation",
-          eventKind: "reply",
-          authorRef,
-          text: "Actually send me the join link again!",
-          city: "nyc",
-          door: "career",
-          campaignId: "the-network-v1-career-nyc-sf",
-          observedAt: Date.UTC(2026, 11, 20, 19, 0, 0),
-        }],
-      });
-      process.stdout.write(JSON.stringify({ blockedSuppressed: res.blockedSuppressed, pendingApproval: res.pendingApproval }));
-    } finally {
-      workspace.close();
-    }
-  `;
-  const raw = execFileSync(
+  const input = {
+    op: "triage-ingest",
+    items: [{
+      externalId: "rd-repeat-after-stop",
+      platform: "reddit",
+      sourceType: "cua_observation",
+      eventKind: "reply",
+      authorRef,
+      text: "Actually send me the join link again!",
+      city: "nyc",
+      door: "career",
+      campaignId: "the-network-v1-career-nyc-sf",
+      observedAt: Date.UTC(2026, 11, 20, 19, 0, 0),
+    }],
+  };
+  const { stdout } = await promisify(execFile)(
     process.execPath,
-    ["--import", registerUrl, "--input-type=module", "-e", script, dbPath, authorRef],
-    {
-      encoding: "utf8",
-      maxBuffer: 16 * 1024 * 1024,
-      env: { ...process.env, NODE_COMPILE_CACHE: cacheDir },
-    },
+    ["--import", registerUrl, defaultEngineMainPath(), "--db", dbPath, "meta-network", PRODUCT, JSON.stringify(input)],
+    { encoding: "utf8", env: { ...process.env, NODE_COMPILE_CACHE: cacheDir } },
   );
-  return JSON.parse(raw) as { blockedSuppressed: number; pendingApproval: number };
+  return JSON.parse(stdout) as { blockedSuppressed: number; pendingApproval: number };
 }
 
 function sendRawHostRequest(origin: string, path: string, hostHeader: string): Promise<number> {
@@ -456,7 +436,7 @@ describe("Meta & CUA operator console server endpoints", () => {
     );
     expect(replayApprove.status).toBe(409);
 
-    const repeatIngest = ingestRepeatAuthorMessage(dbPath, cacheDir, "u/privacy_user");
+    const repeatIngest = await ingestRepeatAuthorMessage(dbPath, cacheDir, "u/privacy_user");
     expect(repeatIngest.blockedSuppressed).toBe(1);
     expect(repeatIngest.pendingApproval).toBe(0);
   }, 90_000);
