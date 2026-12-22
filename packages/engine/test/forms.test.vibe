@@ -155,6 +155,10 @@ module t {
         expect(wall.ownerOnly).toBeUndefined();
         expect((await own.read(origin + "/account.html")).signIn).toBeUndefined();
         expect(await own.read(origin + "/email-first.html")).toMatchObject({ account: "workday", signIn: true });
+        for (const asks of ["Username or Email", "Email address or username", "Email ID", "User ID / Email"]) {
+          expect(await own.read(origin + "/email-first.html?asks=" + encodeURIComponent(asks))).toMatchObject({ signIn: true });
+        }
+        expect((await own.read(origin + "/email-first.html?asks=Portfolio+email+link")).signIn).toBeUndefined();
         expect((await site.read(origin + "/email-first.html")).ownerOnly).toBe("no application form found");
         expect((await own.read(origin + "/emailed.html"))).toMatchObject({ account: "workday", ownerOnly: "an emailed code" });
         const page = await own.read(origin + "/greenhouse.html");

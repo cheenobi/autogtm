@@ -105,6 +105,8 @@ module impl {
             reason: "Missing: Are you authorized to work in Canada?" },
           { id: "river-walks", employer: "River Walks", role: "Field recordist", stage: "Uncertain", step: "ownerSaysItWentThrough",
             reason: "No answer from the site after the click" },
+          { id: "orchard-tours", employer: "Orchard Tours", role: "Tour writer", stage: "ForOwner", step: "signedIn",
+            reason: "Sign in at orchard.wd1.myworkdayjobs.com yourself: run {\"op\":\"sign-in\",\"id\":\"orchard-tours\"} at your terminal, close the window, then {\"op\":\"signed-in\",\"id\":\"orchard-tours\"}" },
           { id: "larkspur-host", employer: "Larkspur Market", role: "Podcast host", stage: "Blocked", step: "requeue",
             reason: "May repeat an application on record at Larkspur Market" },
         ],

@@ -335,14 +335,22 @@ module t {
         const opened = requested().length;
         expect(await also()).toMatchObject({ postings: [{ id: "1000001" }, { id: "1000002" }, { id: "1000003" }], note: expect.stringContaining("due in 360 minutes") });
         expect(requested()).toHaveLength(opened);
-        later(6 * hour);
-        expect(await read("Product Designer")).toMatchObject({ note: expect.stringContaining("another product's turn, and yours in 360 minutes") });
+        later(24 * hour);
+        expect(await read("Product Designer")).toMatchObject({ note: expect.stringContaining("another product's turn, for 1440 more minutes at most") });
         expect(requested()).toHaveLength(opened);
         expect(await also()).toMatchObject({ postings: [{ id: "1000001" }, { id: "1000002" }, { id: "1000003" }] });
         expect(requested().slice(opened)).toEqual(["/linkedin/jobs/search/"]);
         later(6 * hour);
-        await read("Product Designer");
+        expect(await also()).toMatchObject({ note: expect.stringContaining("another product's turn") });
+        later(23 * hour);
+        expect(await also()).toMatchObject({ note: expect.stringContaining("for 60 more minutes at most") });
+        expect(requested()).toHaveLength(opened + 1);
+        later(hour);
+        await also();
         expect(requested()).toHaveLength(opened + 2);
+        later(6 * hour);
+        await read("Product Designer");
+        expect(requested()).toHaveLength(opened + 3);
       }, 180_000);
 
       // spec/engine/applications.md, "LinkedIn is read only once the owner takes the risk, a few pages at a time, and nothing there is clicked"

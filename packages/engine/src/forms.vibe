@@ -340,9 +340,12 @@ module impl {
   }
 
   // spec/engine/applications.md, "The owner signs in in the workspace's own browser, and no agent types a password or creates an account"
+  const WHO = "(e-?mail( address| id)?|user ?name|user ?id|login( id| name)?)";
+  const ASKS_WHO = new RegExp("^((enter )?your |work |personal )?" + WHO + "(( ?/ ?| or )" + WHO + ")*\\W*$", "iu");
+
   function onlyAsksWho(found: Extracted) {
     const asked = found.fields.filter(field => field.kind !== "checkbox");
-    return asked.length === 1 && asked[0].kind === "text" && /^(your |work |personal )?(e-?mail( address)?|user ?name|user id|email or user ?name|login)\W*$/iu.test(asked[0].label.trim());
+    return asked.length === 1 && asked[0].kind === "text" && ASKS_WHO.test(asked[0].label.trim());
   }
 
   // spec/engine/applications.md, "The workspace's browser is open in one window or run at a time"

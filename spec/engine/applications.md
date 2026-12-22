@@ -124,10 +124,12 @@ pure def lawASentRoleMatchesAtAnyAge(ageDays: int): bool = sameOpening(false, fa
 One title at an agency covers many clients' roles. When the agency itself is the employer named, or both
 postings come from one agency, only the same link or job number makes them one opening. An application
 there with a link of its own never holds another posting for its title or counts toward the agency's limit
-for 30 days, and a report with a link marks no posting with another link. Where a client is named, its own
+for 30 days, and a report with a link marks no posting with another link and no record without one. Where a client is named, its own
 limit still counts. An application on record with no link may be any posting of that title, so it holds
 them until the owner clears it: one reported once such postings are already queued goes on record by itself,
-and each of them that has not gone out is held as a possible duplicate, whatever its stage.
+and each of them not yet on record is held as a possible duplicate, whatever its stage; one whose click got
+no answer is held if the owner says it did not go through. A reply by mail that puts one of several such
+postings on record holds the others the same way, as it names no link either.
 
 ```quint
 pure def titleNamesTheOpening(sameRole: bool, agencyIsTheEmployer: bool, sameAgency: bool): bool =
@@ -155,7 +157,7 @@ pure def lawAnAgencyApplicationWithNoLinkStillHoldsItsTitle(sameAgency: bool): b
 
 pure def canSuspectDuplicate(w: Opening): bool =
   not(w.possibleDuplicate and not(w.cleared)) and (w.stage == Queued or w.stage == Preparing or w.stage == Ready
-    or w.stage == NeedsAnswers or w.stage == ForOwner or w.stage == Closed)
+    or w.stage == NeedsAnswers or w.stage == ForOwner or w.stage == Closed or w.stage == Submitting or w.stage == Uncertain)
 
 pure def suspectDuplicate(w: Opening): Opening =
   { ...w, stage: if (w.stage == Ready or w.stage == NeedsAnswers) Queued else w.stage, possibleDuplicate: true, cleared: false }
@@ -216,8 +218,8 @@ it, unanswered, and the next is due a day later. A posting opened once is never 
 kept, and given again while a search lists it and until the next reading is due. A search never shows that a
 posting is gone. The owner's agenda names a reading that a sign-in page or a check ended until a later one
 gets further; one that fails before LinkedIn answers leaves it there. All products of a workspace share these
-readings and what they held. A product that asked while none was due goes next: the product that read last
-gives way to it, for one more wait at most.
+readings and what they held. Products asked away wait in line, and once a reading is due every other product
+gives way to the first in line, for a day at most from when the first of them does.
 
 A posting that names the employer's own form is an opening at that form, judged like any other; when that
 employer or form is one of the staffing agencies read here, it is that agency's. An Easy Apply posting, or
@@ -249,8 +251,7 @@ pure def linkedInWaitsOnTheOwner(on: bool, ended: str): bool = on and (ended == 
 pure def linkedInStopKept(ended: str, before: str): str =
   if (ended == "signIn" or ended == "check") ended else if (ended == "failed") before else ""
 
-pure def linkedInGivesWay(readLast: bool, anotherWaits: bool, ended: str, minutesSince: int): bool =
-  readLast and anotherWaits and minutesSince < 2 * linkedInWaitMinutes(ended)
+pure def linkedInGivesWay(anotherIsNext: bool, minutesOffered: int): bool = anotherIsNext and minutesOffered < 1440
 
 pure def linkedInPostingDue(opened: int, openedBefore: bool): bool = not(openedBefore) and opened < linkedInPostings
 
@@ -262,6 +263,8 @@ pure val endedValues = Set("", "read", "failed", "signIn", "check")
 pure val beforeValues = endedValues
 
 pure val minutesSinceValues = Set(0, 119, 120, 359, 360, 1439, 1440)
+
+pure val minutesOfferedValues = minutesSinceValues
 
 pure def lawLinkedInIsUnreadUntilTheOwnerTakesTheRisk(readBefore: bool, ended: str, minutesSince: int): bool =
   not(linkedInReadingDue(linkedInReadAtTheStart, readBefore, ended, minutesSince))
@@ -287,9 +290,8 @@ pure def lawAFailedReadingKeepsTheOwnersNotice(on: bool, before: str): bool =
   linkedInWaitsOnTheOwner(on, linkedInStopKept("failed", before)) == linkedInWaitsOnTheOwner(on, before)
     and not(linkedInWaitsOnTheOwner(on, linkedInStopKept("read", before)))
 
-pure def lawAProductGivesWayOnceAndNeverToItself(anotherWaits: bool, ended: str, minutesSince: int): bool =
-  not(linkedInGivesWay(false, anotherWaits, ended, minutesSince)) and not(linkedInGivesWay(true, false, ended, minutesSince))
-    and (linkedInGivesWay(true, anotherWaits, ended, minutesSince) implies minutesSince < 2880)
+pure def lawAProductGivesWayForADayAndNeverToItself(anotherIsNext: bool, minutesOffered: int): bool =
+  not(linkedInGivesWay(false, minutesOffered)) and (minutesOffered >= 1440 implies not(linkedInGivesWay(anotherIsNext, minutesOffered)))
 
 pure def lawEasyApplyOrAnUnshownFormIsTheOwners(easyApply: bool, formElsewhere: bool): bool =
   (linkedInLeadsTo(false, easyApply, formElsewhere) == "owner") == (easyApply or not(formElsewhere))
@@ -526,12 +528,13 @@ clicks nothing there, a cookie banner included. A page that shows a
 password field, or asks for nothing but an email or user name, and takes no resume is a sign-in page. Its opening goes to the owner with the site's name and
 the command to sign in, which opens that browser at the opening for the owner, at a terminal, and waits until
 its window is closed. The window closes at once, with the name of the host, when the link leads to any other
-kind of site, and does not open for one that signing in cannot send back. The owner signs in at LinkedIn there too, by naming the site instead of an opening, once
+kind of site, and does not open for one already sent or closed. The owner signs in at LinkedIn there too, by naming the site instead of an opening, once
 its reading is turned on. The owner then sends the opening back to the queue, where its form is judged afresh; one held
 because its kind was not handed over goes back the same way once it is. A site that forgets the owner when
 the window closes shows its sign-in page again, and the opening goes to the owner again. A box that creates
 an account is never ticked, and a form there that shows a password field at all is the owner's. An opening
-held at an account wall before kinds could be handed over is held for a sign-in like any other.
+held at an account wall before kinds could be handed over is held for a sign-in like any other. Saying it is
+done for an opening still in the queue changes nothing but its note.
 
 ```quint
 pure def signInShows(passwordField: bool, onlyAsksWho: bool, resumeUpload: bool): bool =

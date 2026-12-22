@@ -25,7 +25,7 @@ module impl {
   import { fingerprint, parse, requireThat } from "./ledger.vibe";
   import { linkedInHome, linkedInRisk } from "./linkedin.vibe";
   import {
-    accountKind, boardScoped, boardSlug, canonicalUrl, employerKey, kindHandedOver, machineState, opening, openingSource, openingStore, OpeningRefusal, ownerDay, ownState,
+    accountKind, agencyLink, boardScoped, boardSlug, canonicalUrl, employerKey, kindHandedOver, linkOf, machineState, opening, openingSource, openingStore, OpeningRefusal, ownerDay, ownState,
     readsLinkedIn, roleKey, step, type OpeningRow, type Schedule, type Switches,
   } from "./opening-store.vibe";
   import { parseOp } from "./op-input.vibe";
@@ -233,7 +233,7 @@ module impl {
     const role = roleKey(input.role);
     const twin = store.rows.list().find(row => {
       const sameRole = employerKey(row.employer) === employer && roleKey(row.role) === role;
-      return sameOpening(row.canonical === canonical, sameRole && !!input.requisition && row.requisition === input.requisition,
+      return sameOpening(linkOf(row) === canonical, sameRole && !!input.requisition && row.requisition === input.requisition,
         titleNamesTheOpening(sameRole, ...atAgency(input, row)), Math.max(0, Math.floor((at - row.created) / dayMs)), mayHaveGoneOut(machineState(row, store.switches())));
     });
     if (twin) return { duplicateOf: twin.id };
@@ -346,11 +346,23 @@ module impl {
       const row = store.rows.find(key);
       if (!row || !canFindEmployerForm(machineState(row, store.switches()))) return { moved: false };
       const links = [canonicalUrl(posting.url), canonicalUrl(posting.applyUrl)];
-      const twin = store.rows.list().find(other => other.id !== key && links.includes(other.canonical));
+      const twin = store.rows.list().find(other => other.id !== key && links.includes(linkOf(other)));
       if (twin) return { moved: false, twin: twin.id };
       move(store, key, { type: "findEmployerForm" }, w.now(), { url: posting.applyUrl, reason });
       return { moved: true };
     });
+  }
+
+  // spec/engine/applications.md, "Each posting at a staffing agency is its own opening, whatever its title"
+  const oneOfSeveral = (titled: readonly OpeningRow[]) => titled.filter(item => linked(item) &&
+    (atAgency(item, item)[0] || titled.some(other => other !== item && atAgency(item, other)[1])));
+
+  function suspect(store: Store, rows: readonly OpeningRow[], at: number) {
+    for (const row of rows) {
+      if (!canSuspectDuplicate(machineState(row, store.switches(), store.operational()))) continue;
+      move(store, row.id, { type: "suspectDuplicate" }, at, ["ForOwner", "Submitting", "Uncertain"].includes(row.state.stage) ? {} :
+        { reason: "May be the application on record at " + row.employer + " with no link" });
+    }
   }
 
   // spec/engine/applications.md, "Reporting an application puts it on record and ends an agent's work on it"
@@ -361,13 +373,12 @@ module impl {
     const role = entry.role ? roleKey(entry.role) : "";
     let row = entry.id ? store.rows.find(entry.id) : undefined;
     if (entry.id && !row) throw new OpeningRefusal("Unknown opening " + entry.id);
-    row ??= canonical ? rows.find(item => item.canonical === canonical) : undefined;
+    row ??= canonical ? rows.find(item => linkOf(item) === canonical) : undefined;
     // spec/engine/applications.md, "Each posting at a staffing agency is its own opening, whatever its title"
     const named = { employer: entry.employer ?? "" };
-    const titled = !row && entry.employer && entry.role ? rows.filter(item => employerKey(item.employer) === employer &&
+    const titled = !row && entry.employer && entry.role && !agencyLink(canonical?.replace("https://", "") ?? "") ? rows.filter(item => employerKey(item.employer) === employer &&
       mayBeTheOpeningByTitle(roleKey(item.role) === role, ...atAgency(named, item), canonical !== undefined && linked(item))) : [];
-    const mayBe = titled.filter(item => canonical === undefined && linked(item) &&
-      (atAgency(item, item)[0] || titled.some(other => other !== item && atAgency(item, other)[1])));
+    const mayBe = canonical === undefined ? oneOfSeveral(titled) : [];
     row ??= titled.filter(item => !mayBe.includes(item))
       .sort((a, b) => Number(a.state.sent > 0) - Number(b.state.sent > 0) || b.created - a.created).at(0);
     const sentAt = Math.min(entry.appliedAt ?? at, at);
@@ -391,9 +402,7 @@ module impl {
       id: key, kind: entry.kind ?? "job", url: entry.url ?? link, canonical: link, employer: entry.employer, role: entry.role,
       source: how, relevance: 0, state: ownState(next), reason, sentAt, sentBy: "owner", created: at, updated: at,
     }), at, "reportExternal");
-    const held = mayBe.filter(item => canSuspectDuplicate(machineState(item, s, store.operational())));
-    for (const item of held) move(store, item.id, { type: "suspectDuplicate" }, at, item.state.stage === "ForOwner" ? {} :
-      { reason: "May be the application on record at " + item.employer + " with no link" });
+    suspect(store, mayBe, at);
     return { id: key, recorded: true, created: true, stage: next.stage };
   }
 
@@ -730,7 +739,8 @@ module impl {
     notThere(page.account);
     barred(page);
     // spec/engine/applications.md, "The owner signs in in the workspace's own browser, and no agent types a password or creates an account"
-    requireThat(!page.signIn, accountStop(store, row, site, page)?.why ?? "Sign in at the site first");
+    requireThat(!page.signIn, "Sign in at " + (siteOf(page.url) || "the site") + " yourself: run {\"op\":\"sign-in\",\"id\":\"" + row.id +
+      "\"} at your terminal, close the window, then ask for this again");
     // spec/engine/applications.md, "Only an application form is filled and clicked"
     requireThat(prefillable(row.state.stage, row.kind === "gig", applicationForm(row.url, page)),
       "The page is not an application form: nothing of the owner's is typed into it");
@@ -756,13 +766,13 @@ module impl {
   async function signIn(store: Store, key: string, deps?: Deps) {
     const { row, kind } = accountOpening(store, key, deps?.site);
     const state = machineState(row, store.switches(), store.operational());
-    requireThat(!isOnRecord(state.stage) && state.stage !== "Closed" && (state.stage !== "ForOwner" || canSignedIn(state)),
-      "Signing in cannot send this opening back to the agents: " + (row.reason ?? state.stage));
+    requireThat(!mayHaveGoneOut(state) && state.stage !== "Closed", "This opening was already sent or closed: " + (row.reason ?? state.stage));
     requireThat(kind, "This opening's form is not on a kind of account site");
     requireThat(store.operational(), "The workspace is locked down or the product is paused");
     requireThat(deps?.site?.signIn, "A sign-in needs the workspace's browser");
     await deps.site.signIn(row.url, kind);
-    return { op: "sign-in" as const, id: row.id, account: kind, next: { op: "signed-in" as const, id: row.id } };
+    return { op: "sign-in" as const, id: row.id, account: kind,
+      next: { op: state.stage !== "ForOwner" || canSignedIn(state) ? "signed-in" as const : "finish" as const, id: row.id } };
   }
 
   // spec/engine/applications.md, "LinkedIn is read only once the owner takes the risk, a few pages at a time, and nothing there is clicked"
@@ -817,7 +827,13 @@ module impl {
       const someEmployerNamed = scored.some(candidate => candidate.flags[0]);
       const best = scored.find(candidate => mailMatchesAmong(...candidate.flags, someEmployerNamed));
       if (!best) return { kind, matched: null, score: scored.at(0)?.score ?? 0 };
-      return { kind, matched: best.row.id, score: best.score, stage: reply(store, best.row, kind, at, "arrived by mail").state.stage };
+      const { row } = best;
+      const others = oneOfSeveral(store.rows.list().filter(other => employerKey(other.employer) === employerKey(row.employer) && roleKey(other.role) === roleKey(row.role)));
+      const stage = reply(store, row, kind, at, "arrived by mail").state.stage;
+      if (!best.flags[3] && isOnRecord(stage) && !isOnRecord(row.state.stage) && others.some(other => other.id === row.id)) {
+        suspect(store, others.filter(other => other.id !== row.id), at);
+      }
+      return { kind, matched: row.id, score: best.score, stage };
     });
   }
 
@@ -1078,7 +1094,15 @@ module impl {
       // spec/engine/applications.md, "The owner signs in in the workspace's own browser, and no agent types a password or creates an account"
       case "sign-in": return "site" in input ? linkedInSignIn(store, deps) : signIn(store, input.id, deps);
       case "signed-in": return write(at => {
-        accountOpening(store, input.id, deps?.site);
+        const opened = accountOpening(store, input.id, deps?.site);
+        const stage = opened.row.state.stage;
+        if (opened.kind && (stage === "Queued" || stage === "Ready" || stage === "NeedsAnswers")) {
+          if (stage === "Queued" && !opened.row.state.ownerOnly && !opened.row.state.possibleDuplicate) {
+            const { reason: _, ...rest } = opened.row;
+            store.rows.put(rest.id, { ...rest, failures: 0, updated: at }, at, "signed in before a run");
+          }
+          return { op: "signed-in" as const, id: input.id, stage };
+        }
         const row = move(store, input.id, { type: "signedIn" }, at, { failures: 0, reason: null });
         return { op: "signed-in" as const, id: row.id, stage: row.state.stage };
       });

@@ -90,7 +90,7 @@ module t {
       await call({ op: "switch", live: "SUBMIT LIVE" });
       await call({ op: "history", csv: "employer,role,url,applied date\nArchive Ltd,Archivist,https://archive.example/1,2026-01-02" });
     };
-    return { w, call, own, store, row, advance, job, goLive, pages, outcomes, fills, missing, reads, unreadable, prepares, submits, gate };
+    return { w, call, own, store, row, advance, job, goLive, pages, outcomes, fills, missing, reads, unreadable, prepares, submits, gate, site };
   }
 
   // spec/engine/applications.md, "Story: Queue an opening once"
@@ -603,6 +603,65 @@ module t {
   });
 
   // spec/engine/applications.md, "Each posting at a staffing agency is its own opening, whatever its title"
+  // spec/engine/applications.md, "A reply in the inbox moves only the application it names"
+  it("books an agency report by its link alone, knows links stored before they were shortened, and holds what an unlinked report or a mail may cover", async () => {
+    const { w, call, own, store, row, job, goLive, outcomes, submits, advance } = setup();
+    await goLive();
+    await call({ op: "switch", agencies: ["Aquent"], limit: 200 });
+    const link = (n: number) => "https://aquent.com/find-work/" + n;
+    const at = (id: string, n: number, extra: Record<string, unknown> = {}) => job(id, "Aquent", "Designer", { agency: "Aquent", url: link(n), ...extra });
+    await job("c1", "Acme", "Editor", { agency: "Aquent", url: link(51) });
+    expect(await call({ op: "report", employer: "Acme", role: "Editor", url: link(52) })).toMatchObject({ recorded: true, created: true });
+    expect(row("c1").state.stage).toBe("Queued");
+    expect(await job("c2", "Acme", "Editor", { agency: "Aquent", url: link(52) })).toMatchObject({ added: false });
+    await call({ op: "report", id: "c1" });
+
+    w.store.transaction(() => store.rows.put("c1", { ...row("c1"), canonical: link(51) + "?jobBoard=LinkedIn" }, w.now(), "stored by an earlier release"));
+    expect(await job("c3", "Acme", "Copy Editor", { agency: "Aquent", url: link(51) })).toMatchObject({ added: false, duplicateOf: "c1" });
+    expect(await call({ op: "report", employer: "Acme", role: "Editor", url: link(51) })).toMatchObject({ recorded: false, id: "c1" });
+
+    await at("silent", 61);
+    outcomes.set(link(61), silent);
+    expect(await call({ op: "run" })).toMatchObject({ worked: [{ id: "silent", stage: "Uncertain" }] });
+    await call({ op: "report", employer: "Aquent", role: "Designer" });
+    expect(row("silent").state).toMatchObject({ stage: "Uncertain", possibleDuplicate: true });
+    await own({ op: "settle", id: "silent", went: false });
+    advance(day);
+    const before = submits.length;
+    expect(await call({ op: "run" })).toMatchObject({ worked: [{ id: "silent", stage: "Blocked" }] });
+    expect(submits).toHaveLength(before);
+    expect(await call({ op: "report", employer: "Aquent", role: "Designer", url: link(69) })).toMatchObject({ recorded: true, created: true });
+    expect(await at("reported", 69)).toMatchObject({ added: false });
+
+    for (const n of [71, 72]) await job("m" + n, "Aquent", "Animator", { agency: "Aquent", url: link(n) });
+    const mailed = await call({ op: "mail", messages: [{ from: "Aquent Careers <noreply@greenhouse.io>", subject: "Your application at Aquent for Animator",
+      body: "Thank you for applying to Aquent as Animator." }] });
+    expect(mailed).toMatchObject({ messages: [{ kind: "confirmation", stage: "Confirmed" }] });
+    expect(["m71", "m72"].map(id => [row(id).state.stage, row(id).state.possibleDuplicate]).toSorted()).toEqual([["Confirmed", false], ["Queued", true]]);
+  });
+
+  // spec/engine/applications.md, "The owner signs in in the workspace's own browser, and no agent types a password or creates an account"
+  it("takes the owner's word for a sign-in while an opening is still queued, and opens a sign-in window for the owner's own finish", async () => {
+    const { own, call, row, job, goLive, pages, site } = setup();
+    const url = "https://acme.wd5.myworkdayjobs.com/jobs/";
+    site.signIn = () => Promise.resolve();
+    expect(await job("soon", "Acme", "Writer", { url: url + 1 })).toMatchObject({ waitsFor: expect.stringContaining("signed-in") });
+    await job("agencys", "Globex", "Writer", { url: url + 2, agency: "24 Seven" });
+    await own({ op: "switch", accounts: ["workday"] });
+    expect(await own({ op: "signed-in", id: "soon" })).toEqual({ op: "signed-in", id: "soon", stage: "Queued" });
+    expect(row("soon").reason).toBeUndefined();
+    expect(await own({ op: "sign-in", id: "soon" })).toMatchObject({ next: { op: "signed-in", id: "soon" } });
+    await call({ op: "run" });
+    expect(row("agencys").state).toMatchObject({ stage: "ForOwner", ownerOnly: true });
+    pages.set(url + 2, { url: url + 2, fields, hasSubmit: true, account: "workday", signIn: true });
+    await expect(own({ op: "prefill", id: "agencys" })).rejects.toThrow("then ask for this again");
+    expect(await own({ op: "sign-in", id: "agencys" })).toMatchObject({ next: { op: "finish", id: "agencys" } });
+    await goLive();
+    await own({ op: "finish", id: "agencys" });
+    await expect(own({ op: "sign-in", id: "agencys" })).rejects.toThrow("already sent or closed");
+  });
+
+  // spec/engine/applications.md, "Each posting at a staffing agency is its own opening, whatever its title"
   it("does not click a posting whose title is reported with no link while its form is being filled", async () => {
     const { call, store, row, job, goLive, gate, prepares, submits } = setup();
     await goLive();
@@ -704,7 +763,7 @@ module t {
       await expect(own({ op: "signed-in", id })).rejects.toThrow(/Refused signedIn from ForOwner|LinkedIn applications are the owner's/u);
     }
     await own({ op: "switch", accounts: ["icims", "workday"] });
-    await expect(own({ op: "sign-in", id: "check" })).rejects.toThrow("Signing in cannot send this opening back to the agents");
+    await expect(own({ op: "sign-in", id: "check" })).rejects.toThrow("not on a kind of account site");
     await own({ op: "signed-in", id: "mid" });
     expect(await call({ op: "run" })).toMatchObject({ worked: [{ id: "mid", stage: "Submitted" }] });
   });
@@ -714,13 +773,15 @@ module t {
     const { w, own, store, row, job } = setup();
     await job("old", "Acme", "Writer", { url: "https://acme.wd5.myworkdayjobs.com/jobs/1", ownerOnly: "a sign-in or account wall" });
     await job("other", "Globex", "Writer", { ownerOnly: "a sign-in or account wall" });
-    for (const id of ["old", "other"]) {
+    await job("met", "Initech", "Writer", { url: "https://initech.wd1.myworkdayjobs.com/jobs/1" });
+    for (const id of ["old", "met", "other"]) {
       const { signIn: _, ...state } = row(id).state;
       w.store.transaction(() => store.rows.put(id, { ...row(id), state: { ...state, stage: "ForOwner" }, reason: "Only the owner can send this: a sign-in or account wall" },
         w.now(), "stored by an earlier release"));
     }
     await own({ op: "switch", accounts: ["workday"] });
-    expect(applicationBoard(w, product)?.waiting).toMatchObject([{ id: "old", step: "signedIn" }, { id: "other", step: "finishByHand" }]);
+    expect(applicationBoard(w, product)?.waiting).toMatchObject([{ id: "old", step: "signedIn" }, { id: "met", step: "signedIn" }, { id: "other", step: "finishByHand" }]);
+    expect(await own({ op: "signed-in", id: "met" })).toMatchObject({ stage: "Queued" });
     expect(await own({ op: "signed-in", id: "old" })).toMatchObject({ stage: "Queued" });
     expect(row("old").state).toMatchObject({ ownerOnly: false, signIn: false });
     await expect(own({ op: "signed-in", id: "other" })).rejects.toThrow("Refused signedIn from ForOwner");
