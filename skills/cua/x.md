@@ -33,7 +33,7 @@ receiptPattern: ^(?:https://(?:www\.)?(?:x|twitter)\.com/[A-Za-z0-9_]{1,15}/stat
 
 ## Safe Navigation, Inbox, Reply & Post Workflow
 
-1. **Verify account identity:** Confirm the active X handle matches `packet.sender` before navigating to compose or reply. Never switch accounts autonomously.
+1. **Verify isolated Chrome profile & account identity:** On `browser` surface, attach ONLY the product's isolated Chrome profile (`browserProfile.profileId`, `--user-data-dir=<profileDir>`, `singleAccountRequired: true`) and confirm exactly 1 signed-in X handle matching `packet.sender`. Never share profiles across products or switch accounts autonomously.
 2. **Check safety gates first:** Inspect the viewport for login walls, email/SMS 2FA, Arkose/Turnstile verification, lock notices, or X Premium payment upsells.
 3. **Post workflow:**
    - Open `https://x.com/compose/post` (or the verified `packet.targetUrl`).

@@ -30,7 +30,7 @@ receiptPattern: ^(?:https://(?:www\.)?tiktok\.com/@[A-Za-z0-9._]{2,24}/video/\d+
 
 ## Safe Navigation, Inbox, Reply & Post Workflow
 
-1. **Verify creator account identity:** Confirm the active TikTok handle matches `packet.sender` in TikTok Studio or the iOS app.
+1. **Verify isolated Chrome profile & creator identity:** On `browser` surface, attach ONLY the product's isolated Chrome profile (`browserProfile.profileId`, `--user-data-dir=<profileDir>`, `singleAccountRequired: true`) and confirm exactly 1 signed-in TikTok handle matching `packet.sender` in TikTok Studio (or confirm the active handle in the iOS app). Never share profiles across products.
 2. **Check safety gates first:** Pause immediately on login QR/SMS prompts, puzzle/slider CAPTCHA, age/identity checks, or TikTok Promote payment prompts.
 3. **Upload & post workflow:**
    - Open `https://www.tiktok.com/tiktokstudio/upload` (or iPhone Mirroring -> TikTok drafts/inbox).

@@ -30,7 +30,7 @@ receiptPattern: ^(?:https://(?:www\.)?partiful\.com/e/[A-Za-z0-9_-]{4,64}|partif
 ## Safe Navigation, Event & Host Update Workflow
 
 1. **Strict supervised-only norm:** Partiful has NO public write API. Every host update, event creation, or RSVP review is strictly supervised with the human operator watching.
-2. **Verify host/account identity:** Confirm the signed-in Partiful profile matches `packet.sender` and the page URL matches the exact verified `https://partiful.com/e/<slug>`.
+2. **Verify isolated Chrome profile & host identity:** On `browser` surface, attach ONLY the product's isolated Chrome profile (`browserProfile.profileId`, `--user-data-dir=<profileDir>`, `singleAccountRequired: true`), confirm exactly 1 signed-in Partiful profile matching `packet.sender`, and confirm the page URL matches the exact verified `https://partiful.com/e/<slug>`. Never share profiles across products.
 3. **Check safety gates first:** Partiful authenticates via SMS/phone verification codes — IMMEDIATELY pause (`paused_login`) whenever a phone-number or SMS OTP screen appears. Never enter OTP codes automatically.
 4. **Owned-event update / public comment workflow:**
    - Navigate to the verified `packet.targetUrl` (`https://partiful.com/e/<slug>`).

@@ -2,13 +2,20 @@
 // spec/engine/index.md, "Story: Publish social posts"
 // spec/engine/index.md, "Story: Freeze and isolate products"
 module t {
-  import { copyFileSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+  import { chmodSync, copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
   import { tmpdir } from "node:os";
-  import { join } from "node:path";
+  import { join, sep } from "node:path";
   import { afterEach, describe, expect, it } from "vitest";
   import { registerAsset } from "../src/assets.vibe";
   import { cuaHandoffCommand } from "../src/cua-handoff.vibe";
-  import { CUA_PLATFORMS, cuaRunnerCommand, loadAllCuaSkills, loadCuaSkill } from "../src/cua-runner.vibe";
+  import {
+    CUA_PLATFORMS,
+    cuaRunnerCommand,
+    loadAllCuaSkills,
+    loadCuaSkill,
+    normalizeBrowserHandle,
+    resolveProductBrowserProfile,
+  } from "../src/cua-runner.vibe";
   import { Workspace } from "../src/engine.vibe";
   import { fingerprint } from "../src/ledger.vibe";
   import { MAX_VIDEO_BYTES } from "../src/video-generate.vibe";
@@ -169,6 +176,9 @@ module t {
         expect(dryPlan1.reserved).toBe(false);
         expect(dryPlan1.driver).toBe("chrome-devtools");
         expect(dryPlan1.surface).toBe("browser");
+        expect(dryPlan1.browserProfile?.productId).toBe(PRODUCT);
+        expect(dryPlan1.browserProfile?.singleAccountRequired).toBe(true);
+        expect(dryPlan1.browserProfile?.expectedHandle).toBe("network-x");
         expect(dryPlan1.planDigest).toBe(dryPlan2.planDigest);
         expect(dryPlan1.media?.sha256).toBe(asset.digest);
         expect(dryPlan1.steps.some(s => s.phase === "attach_media")).toBe(true);
@@ -212,7 +222,9 @@ module t {
         if (completed.op !== "outcome") throw new Error("Expected outcome");
         expect(completed.action.state.phase).toBe("Confirmed");
         expect(completed.receipt?.evidence).toBe("https://x.com/ntwrk_party/status/1900000000000000042");
+        expect(completed.receipt?.profileId).toBe(livePlan.browserProfile?.profileId);
         expect(completed.run.driver).toBe("chrome-devtools");
+        expect(completed.run.profileId).toBe(livePlan.browserProfile?.profileId);
         expect(w.tables(PRODUCT).creative.get("clip-x").stage).toBe("VideoPublished");
 
         const macFp = approvePost(w, {
@@ -232,6 +244,7 @@ module t {
         expect(macPlan.surface).toBe("mac-app");
         expect(macPlan.driver).toBe("lcu");
         expect(macPlan.nativeApp).toBe("X");
+        expect(macPlan.browserProfile).toBeNull();
 
         const igFp = approvePost(w, {
           id: "ig-mirror-1",
@@ -637,6 +650,353 @@ module t {
         });
         expect(w.tables(PRODUCT).actions.get("x-cancel-replay").state.phase).toBe("Cancelled");
         expect(() => cuaRunnerCommand(w, PRODUCT, { op: "plan", packet: cancelPacket })).toThrow(/cannot replay Cancelled/i);
+      } finally {
+        w.close();
+      }
+    });
+  });
+
+  function setupMultiProductWorkspace() {
+    const dir = tempDir();
+    const w = new Workspace(join(dir, "multi-product.sqlite"), true);
+    w.startClock(BASE_TIME);
+    const networkId = "the-network-v1-nyc-sf";
+    const alphaId = "alpha-phone";
+    w.create({
+      brief: {
+        id: networkId,
+        name: "The Network NYC + SF",
+        url: "https://ntwrk.party/join",
+        description: "Open 4-door adult social network in NYC and SF",
+        audience: "NYC and SF adults (18+)",
+        goals: ["Supervised CUA distribution with isolated Chrome profiles"],
+        markets: ["NYC", "SF"],
+        channels: ["x", "reddit", "linkedin", "events"],
+      },
+      limits: { turns: 50, sends: 25, perTask: 0, daily: 0, monthly: 0, armed: false },
+    });
+    w.create({
+      brief: {
+        id: alphaId,
+        name: "Alpha Phone",
+        url: "https://alpha-phone.example/launch",
+        description: "Separate hardware product in same workspace",
+        audience: "Early hardware adopters",
+        goals: ["Isolated social distribution"],
+        markets: ["US"],
+        channels: ["x", "reddit"],
+      },
+      limits: { turns: 50, sends: 25, perTask: 0, daily: 0, monthly: 0, armed: false },
+    });
+    const baseAccount = { dailyCap: 20, warmupDay: 14, risk: 0, linkFree: false, suspended: false };
+    w.run(networkId, "account", { id: "acc-x", channel: "x", sender: "@ntwrk_party", ...baseAccount });
+    w.run(networkId, "account", { id: "acc-reddit", channel: "reddit", sender: "u/ntwrk_nyc", ...baseAccount });
+    w.run(networkId, "account", {
+      id: "acc-linkedin", channel: "linkedin", sender: "https://www.linkedin.com/in/ntwrk-founder/", ...baseAccount,
+    });
+    w.run(networkId, "account", { id: "acc-events", channel: "events", sender: "The Network Host", ...baseAccount });
+    w.run(alphaId, "account", { id: "acc-x", channel: "x", sender: "@alpha_phone", ...baseAccount });
+    w.run(alphaId, "account", { id: "acc-reddit", channel: "reddit", sender: "u/alpha_phone", ...baseAccount });
+    return { dir, w, networkId, alphaId };
+  }
+
+  function approveProductPost(w: Workspace, productId: string, id: string, channel: string, body: string): string {
+    const draft = w.run(productId, "draft", {
+      id,
+      accountId: "acc-" + channel,
+      channel,
+      kind: "post",
+      target: channel === "reddit" ? "r/nycevents" : "public",
+      ...(channel === "reddit" ? { subject: "NYC weekend open gathering" } : {}),
+      body,
+      source: "https://ntwrk.party/join",
+      campaign: "nyc-sf-launch",
+      review: "Reviewed by Nubs",
+      rights: "Original content",
+    }) as { fingerprint: string };
+    w.run(productId, "approve", { id, fingerprint: draft.fingerprint, reviewer: REVIEWER });
+    return draft.fingerprint;
+  }
+
+  describe("per-product isolated Chrome profile binding", () => {
+    // spec/engine/index.md, "Story: Freeze and isolate products"
+    it("resolves distinct non-overlapping isolated Chrome profiles across products and normalizes handles", () => {
+      const { w, networkId, alphaId } = setupMultiProductWorkspace();
+      try {
+        const netAcc = w.tables(networkId).accounts.get("acc-x");
+        const alphaAcc = w.tables(alphaId).accounts.get("acc-x");
+        const netProfile = resolveProductBrowserProfile(w, networkId, "x", netAcc);
+        const alphaProfile = resolveProductBrowserProfile(w, alphaId, "x", alphaAcc);
+
+        expect(netProfile.profileId).not.toBe(alphaProfile.profileId);
+        expect(netProfile.profileId).toMatch(/^cua-the-network-v1-nyc-sf-x-[a-f0-9]{12}$/u);
+        expect(alphaProfile.profileId).toMatch(/^cua-alpha-phone-x-[a-f0-9]{12}$/u);
+        expect(netProfile.profileDir).not.toBe(alphaProfile.profileDir);
+        expect(netProfile.profileDir.startsWith(alphaProfile.profileDir + sep)).toBe(false);
+        expect(alphaProfile.profileDir.startsWith(netProfile.profileDir + sep)).toBe(false);
+        expect(netProfile.profileDir.startsWith(netProfile.profileRoot + sep)).toBe(true);
+        expect(alphaProfile.profileDir.startsWith(alphaProfile.profileRoot + sep)).toBe(true);
+        expect(netProfile.profileRoot).toBe(alphaProfile.profileRoot);
+        expect(netProfile.singleAccountRequired).toBe(true);
+        expect(netProfile.expectedAccount).toBe("@ntwrk_party");
+        expect(netProfile.expectedHandle).toBe("ntwrk_party");
+        expect(alphaProfile.expectedHandle).toBe("alpha_phone");
+        expect(netProfile.chromeLaunchArgs).toContain("--user-data-dir=" + netProfile.profileDir);
+
+        expect(normalizeBrowserHandle("reddit", "https://old.reddit.com/u/Ntwrk_NYC/")).toBe("ntwrk_nyc");
+        expect(normalizeBrowserHandle("linkedin", "https://www.linkedin.com/in/ntwrk-founder/")).toBe("ntwrk-founder");
+        expect(normalizeBrowserHandle("x", "https://x.com/NTWRK_PARTY/")).toBe("ntwrk_party");
+
+        const listed = cuaRunnerCommand(w, networkId, { op: "profiles" });
+        if (listed.op !== "profiles") throw new Error("Expected profiles");
+        expect(listed.singleAccountRequired).toBe(true);
+        expect(listed.count).toBe(4);
+        expect(listed.profiles.map(p => p.platform)).toEqual(["x", "linkedin", "partiful", "reddit"]);
+        expect(listed.missingPlatforms).toEqual(["instagram", "tiktok"]);
+        expect(new Set(listed.profiles.map(p => p.profileDir)).size).toBe(4);
+
+        expect(() => resolveProductBrowserProfile(w, networkId, "x", alphaAcc)).toThrow(/belongs to product alpha-phone/i);
+        expect(() => resolveProductBrowserProfile(w, networkId, "reddit", netAcc)).toThrow(/incompatible with CUA platform reddit/i);
+        expect(() => resolveProductBrowserProfile(w, "../escape", "x", netAcc)).toThrow();
+        expect(() => resolveProductBrowserProfile(w, networkId, "x", netAcc, { profileRoot: "/tmp/../escape" })).toThrow(/traversal/i);
+
+        const mem = new Workspace(":memory:", true);
+        try {
+          const dryMemProfile = resolveProductBrowserProfile(mem, networkId, "x", netAcc);
+          expect(dryMemProfile.initialized).toBe(false);
+          expect(dryMemProfile.profileId).toBe(netProfile.profileId);
+          expect(() => resolveProductBrowserProfile(mem, networkId, "x", netAcc, { ensureDir: true }))
+            .toThrow(/file-backed ledger/i);
+        } finally {
+          mem.close();
+        }
+      } finally {
+        w.close();
+      }
+    });
+
+    // spec/engine/index.md, "Story: Freeze and isolate products"
+    // spec/engine/index.md, "Story: Review an action before release"
+    it("fails closed on cross-product profile mismatch on plan, profile-check, and outcome and persists profileId on receipt", () => {
+      const { w, networkId, alphaId } = setupMultiProductWorkspace();
+      try {
+        const netProfile = resolveProductBrowserProfile(w, networkId, "x", w.tables(networkId).accounts.get("acc-x"));
+        const alphaProfile = resolveProductBrowserProfile(w, alphaId, "x", w.tables(alphaId).accounts.get("acc-x"));
+        const netFp = approveProductPost(
+          w,
+          networkId,
+          "net-x-iso-1",
+          "x",
+          "NYC + SF open adult launch via isolated profile: https://ntwrk.party/join",
+        );
+
+        expect(() => cuaRunnerCommand(w, networkId, {
+          op: "profile-check",
+          platform: "x",
+          profileId: alphaProfile.profileId,
+        })).toThrow(/Cross-product or mismatched Chrome profile/i);
+
+        expect(() => cuaRunnerCommand(w, networkId, {
+          op: "plan",
+          actionId: "net-x-iso-1",
+          fingerprint: netFp,
+          profileId: alphaProfile.profileId,
+          dryRun: false,
+        })).toThrow(/Cross-product or mismatched Chrome profile/i);
+
+        expect(() => cuaRunnerCommand(w, networkId, {
+          op: "plan",
+          actionId: "net-x-iso-1",
+          fingerprint: netFp,
+          profileDir: alphaProfile.profileDir,
+          dryRun: false,
+        })).toThrow(/Cross-product or mismatched Chrome profileDir/i);
+
+        expect(w.tables(networkId).actions.get("net-x-iso-1").state.phase).toBe("Approved");
+        expect(w.tables(networkId).accounts.get("acc-x").takeover).toBe(false);
+
+        const okCheck = cuaRunnerCommand(w, networkId, {
+          op: "profile-check",
+          actionId: "net-x-iso-1",
+          profileId: netProfile.profileId,
+          profileDir: netProfile.profileDir,
+          observedAccounts: ["@NTWRK_PARTY"],
+        });
+        if (okCheck.op !== "profile-check") throw new Error("Expected profile-check");
+        expect(okCheck.ok).toBe(true);
+        expect(okCheck.activeAccountVerified).toBe(true);
+        expect(okCheck.observedAccountsCount).toBe(1);
+
+        const livePlan = cuaRunnerCommand(w, networkId, {
+          op: "plan",
+          actionId: "net-x-iso-1",
+          fingerprint: netFp,
+          profileId: netProfile.profileId,
+          observedAccounts: ["@ntwrk_party"],
+          dryRun: false,
+        });
+        if (livePlan.op !== "plan") throw new Error("Expected plan");
+        expect(livePlan.reserved).toBe(true);
+        expect(livePlan.browserProfile?.profileId).toBe(netProfile.profileId);
+        expect(livePlan.browserProfile?.initialized).toBe(true);
+        expect(livePlan.settleCommandHint).toContain(netProfile.profileId);
+        expect(statSync(netProfile.profileDir).mode & 0o077).toBe(0);
+
+        expect(() => cuaRunnerCommand(w, networkId, {
+          op: "outcome",
+          actionId: "net-x-iso-1",
+          fingerprint: netFp,
+          surface: "browser",
+          profileId: alphaProfile.profileId,
+          state: "completed",
+          postUrl: "https://x.com/ntwrk_party/status/1900000000000000777",
+          reviewer: REVIEWER,
+        })).toThrow(/Cross-product or mismatched Chrome profile/i);
+
+        expect(() => cuaRunnerCommand(w, networkId, {
+          op: "outcome",
+          actionId: "net-x-iso-1",
+          fingerprint: netFp,
+          surface: "browser",
+          profileDir: alphaProfile.profileDir,
+          state: "completed",
+          postUrl: "https://x.com/ntwrk_party/status/1900000000000000777",
+          reviewer: REVIEWER,
+        })).toThrow(/Cross-product or mismatched Chrome profileDir/i);
+
+        expect(w.tables(networkId).actions.get("net-x-iso-1").state.phase).toBe("Reserved");
+
+        const done = cuaRunnerCommand(w, networkId, {
+          op: "outcome",
+          actionId: "net-x-iso-1",
+          fingerprint: netFp,
+          surface: "browser",
+          profileId: netProfile.profileId,
+          observedAccounts: ["@ntwrk_party"],
+          state: "completed",
+          postUrl: "https://x.com/ntwrk_party/status/1900000000000000777",
+          reviewer: REVIEWER,
+        });
+        if (done.op !== "outcome") throw new Error("Expected outcome");
+        expect(done.action.state.phase).toBe("Confirmed");
+        expect(done.receipt?.profileId).toBe(netProfile.profileId);
+        expect(done.receipt?.profileDigest).toBe(netProfile.profileDigest);
+        expect(done.run.profileId).toBe(netProfile.profileId);
+        expect(done.run.profileDir).toBe(netProfile.profileDir);
+        expect(done.browserProfile?.profileId).toBe(netProfile.profileId);
+
+        const nativeFp = approveProductPost(w, networkId, "net-x-native-1", "x", "Native mac-app check: https://ntwrk.party/join");
+        w.run(networkId, "advance", { milliseconds: 601_000 });
+        expect(() => cuaRunnerCommand(w, networkId, {
+          op: "plan",
+          actionId: "net-x-native-1",
+          fingerprint: nativeFp,
+          surface: "mac-app",
+          nativeApp: "X",
+          profileId: netProfile.profileId,
+        })).toThrow(/only valid for browser surface/i);
+      } finally {
+        w.close();
+      }
+    });
+
+    // spec/engine/index.md, "Story: Freeze and isolate products"
+    it("rejects wrong active handle, zero or multiple signed-in accounts, symlinks, and loose profile permissions fail-closed", () => {
+      const { dir, w, networkId } = setupMultiProductWorkspace();
+      try {
+        const netProfile = resolveProductBrowserProfile(w, networkId, "x", w.tables(networkId).accounts.get("acc-x"));
+        const fp = approveProductPost(
+          w,
+          networkId,
+          "net-x-acct-guard",
+          "x",
+          "Single-account verification guard: https://ntwrk.party/join",
+        );
+
+        expect(() => cuaRunnerCommand(w, networkId, {
+          op: "profile-check",
+          platform: "x",
+          observedAccounts: [],
+        })).toThrow(/no signed-in account/i);
+
+        expect(() => cuaRunnerCommand(w, networkId, {
+          op: "profile-check",
+          platform: "x",
+          observedAccounts: ["@ntwrk_party", "@alpha_phone"],
+        })).toThrow(/singleAccountRequired/i);
+
+        expect(() => cuaRunnerCommand(w, networkId, {
+          op: "profile-check",
+          platform: "x",
+          observedAccounts: ["@ntwrk_party", "@ntwrk_party"],
+        })).toThrow(/singleAccountRequired/i);
+
+        expect(() => cuaRunnerCommand(w, networkId, {
+          op: "plan",
+          actionId: "net-x-acct-guard",
+          fingerprint: fp,
+          observedAccount: "@alpha_phone",
+          dryRun: false,
+        })).toThrow(/Active signed-in account mismatch/i);
+
+        expect(() => cuaRunnerCommand(w, networkId, {
+          op: "plan",
+          actionId: "net-x-acct-guard",
+          fingerprint: fp,
+          observedAccounts: ["@ntwrk_party", "@personal_handle"],
+          dryRun: false,
+        })).toThrow(/singleAccountRequired/i);
+
+        expect(w.tables(networkId).actions.get("net-x-acct-guard").state.phase).toBe("Approved");
+        expect(w.tables(networkId).accounts.get("acc-x").takeover).toBe(false);
+
+        cuaRunnerCommand(w, networkId, {
+          op: "plan",
+          actionId: "net-x-acct-guard",
+          fingerprint: fp,
+          observedAccounts: ["@ntwrk_party"],
+          dryRun: false,
+        });
+
+        expect(() => cuaRunnerCommand(w, networkId, {
+          op: "outcome",
+          actionId: "net-x-acct-guard",
+          fingerprint: fp,
+          surface: "browser",
+          observedAccount: "@wrong_handle",
+          state: "completed",
+          postUrl: "https://x.com/ntwrk_party/status/1900000000000000888",
+          reviewer: REVIEWER,
+        })).toThrow(/Active signed-in account mismatch/i);
+
+        expect(() => cuaRunnerCommand(w, networkId, {
+          op: "outcome",
+          actionId: "net-x-acct-guard",
+          fingerprint: fp,
+          surface: "browser",
+          observedAccounts: ["@ntwrk_party", "@second_handle"],
+          state: "completed",
+          postUrl: "https://x.com/ntwrk_party/status/1900000000000000888",
+          reviewer: REVIEWER,
+        })).toThrow(/singleAccountRequired/i);
+
+        expect(w.tables(networkId).actions.get("net-x-acct-guard").state.phase).toBe("Reserved");
+
+        chmodSync(netProfile.profileDir, 0o755);
+        expect(() => cuaRunnerCommand(w, networkId, {
+          op: "profile-check",
+          platform: "x",
+        })).toThrow(/private non-symlink/i);
+        chmodSync(netProfile.profileDir, 0o700);
+
+        const rdProfile = resolveProductBrowserProfile(w, networkId, "reddit", w.tables(networkId).accounts.get("acc-reddit"));
+        const decoyDir = join(dir, "decoy-profile");
+        mkdirSync(decoyDir, { mode: 0o700 });
+        symlinkSync(decoyDir, rdProfile.profileDir);
+        expect(() => cuaRunnerCommand(w, networkId, {
+          op: "profile-check",
+          platform: "reddit",
+        })).toThrow(/private non-symlink/i);
       } finally {
         w.close();
       }

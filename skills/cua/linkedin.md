@@ -28,7 +28,7 @@ receiptPattern: ^(?:https://(?:www\.)?linkedin\.com/(?:feed/update/urn:li:(?:act
 
 ## Safe Navigation, Inbox, Reply & Post Workflow
 
-1. **Verify member identity:** Confirm the signed-in LinkedIn profile or owned Page matches `packet.sender`. Never operate from an unowned or shared account.
+1. **Verify isolated Chrome profile & member identity:** Attach ONLY the product's isolated Chrome profile (`browserProfile.profileId`, `--user-data-dir=<profileDir>`, `singleAccountRequired: true`) and confirm exactly 1 signed-in LinkedIn profile or owned Page matching `packet.sender`. Never operate from an unowned, cross-product, or shared account.
 2. **Check safety gates first:** Pause immediately on LinkedIn login, email/SMS challenge, Arkose/CAPTCHA check, identity verification, or Sales Navigator/Premium checkout dialogs.
 3. **Member post workflow:**
    - Navigate to `https://www.linkedin.com/feed/` and click **Start a post**.

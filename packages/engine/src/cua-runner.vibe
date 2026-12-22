@@ -5,7 +5,8 @@ const moduleUrl = import.meta.url;
 
 module impl {
   import { createHash } from "node:crypto";
-  import { closeSync, constants, existsSync, fstatSync, lstatSync, openSync, readFileSync, realpathSync } from "node:fs";
+  import { closeSync, constants, existsSync, fstatSync, lstatSync, mkdirSync, openSync, readFileSync, realpathSync } from "node:fs";
+  import { tmpdir } from "node:os";
   import { basename, dirname, join, resolve } from "node:path";
   import { fileURLToPath } from "node:url";
   import { Schema as S } from "effect";
@@ -21,7 +22,7 @@ module impl {
   } from "./cua-handoff.vibe";
   import { reserve, settle } from "./dispatch.vibe";
   import type { Workspace } from "./engine.vibe";
-  import { fingerprint, parse, requireThat, sha256Hex } from "./ledger.vibe";
+  import { decode, fingerprint, parse, requireThat, sha256Hex } from "./ledger.vibe";
   import { amount, id, label, text, type Action, type Tables } from "./records.vibe";
   import { publicUrl } from "./research.vibe";
   import { MAX_VIDEO_BYTES } from "./video-generate.vibe";
@@ -85,6 +86,65 @@ module impl {
     allowed: boolean;
   }
 
+  export interface CuaBrowserProfile {
+    schemaVersion: "cua-browser-profile/v1";
+    productId: string;
+    platform: CuaPlatform;
+    accountId: string;
+    profileId: string;
+    profileRoot: string;
+    profileDir: string;
+    expectedAccount: string;
+    expectedHandle: string;
+    singleAccountRequired: true;
+    isolationScope: "product-platform-account";
+    chromeLaunchArgs: string[];
+    initialized: boolean;
+    profileDigest: string;
+  }
+
+  export interface CuaProfileAccountInput {
+    id: string;
+    sender: string;
+    channel?: string;
+    productId?: string;
+  }
+
+  export interface CuaBrowserProfileCheckInput {
+    profileId?: string;
+    profileDir?: string;
+    observedAccount?: string;
+    observedAccounts?: readonly string[];
+  }
+
+  export interface CuaBrowserProfilesResult {
+    op: "profiles";
+    schemaVersion: "cua-browser-profiles/v1";
+    productId: string;
+    profileRoot: string;
+    isolationScope: "product-platform-account";
+    singleAccountRequired: true;
+    count: number;
+    profiles: CuaBrowserProfile[];
+    missingPlatforms: CuaPlatform[];
+  }
+
+  export interface CuaBrowserProfileCheckResult {
+    op: "profile-check";
+    schemaVersion: "cua-browser-profile-check/v1";
+    ok: true;
+    productId: string;
+    platform: CuaPlatform;
+    accountId: string;
+    profileId: string;
+    profileDir: string;
+    singleAccountRequired: true;
+    activeAccountVerified: boolean;
+    observedAccount: string | null;
+    observedAccountsCount: number | null;
+    browserProfile: CuaBrowserProfile;
+  }
+
   export interface CuaExecutionPlan {
     schemaVersion: "cua-runner-plan/v1";
     op: "plan";
@@ -100,6 +160,7 @@ module impl {
     surface: CuaSurface;
     driver: CuaDriver;
     nativeApp: string | null;
+    browserProfile: CuaBrowserProfile | null;
     sender: string;
     target: string;
     targetUrl: string | null;
@@ -133,6 +194,11 @@ module impl {
 
   export interface CuaRunnerOptions {
     skillsDir?: string;
+    profileRoot?: string;
+  }
+
+  export interface CuaProfileResolveOptions extends CuaRunnerOptions {
+    ensureDir?: boolean;
   }
 
   const opt = S.optionalKey;
@@ -198,10 +264,16 @@ module impl {
     packetDigest: sha256Hex,
   });
 
+  const observedAccountsSchema = S.mutable(S.Array(label)).check(S.isMaxLength(20));
+
   const planFromPacketSchema = S.Struct({
     op: opt(S.Literal("plan")),
     packet: packetSchema,
     platform: opt(platformSchema),
+    profileId: opt(id),
+    profileDir: opt(safePath),
+    observedAccount: opt(label),
+    observedAccounts: opt(observedAccountsSchema),
     dryRun: opt(S.Boolean),
   });
 
@@ -214,6 +286,10 @@ module impl {
     nativeApp: opt(nativeAppSchema),
     mediaPath: opt(safePath),
     targetUrl: opt(label),
+    profileId: opt(id),
+    profileDir: opt(safePath),
+    observedAccount: opt(label),
+    observedAccounts: opt(observedAccountsSchema),
     dryRun: opt(S.Boolean),
   });
 
@@ -225,6 +301,10 @@ module impl {
     surface: surfaceSchema,
     driver: opt(driverSchema),
     nativeApp: opt(nativeAppSchema),
+    profileId: opt(id),
+    profileDir: opt(safePath),
+    observedAccount: opt(label),
+    observedAccounts: opt(observedAccountsSchema),
     state: outcomeStateSchema,
     reviewer: label,
     postUrl: opt(label),
@@ -244,9 +324,29 @@ module impl {
     platform: opt(platformSchema),
   });
 
+  const profilesSchema = S.Struct({
+    op: S.Literal("profiles"),
+    platform: opt(platformSchema),
+    accountId: opt(id),
+  });
+
+  const profileCheckSchema = S.Struct({
+    op: S.Literal("profile-check"),
+    actionId: opt(id),
+    platform: opt(platformSchema),
+    accountId: opt(id),
+    profileId: opt(id),
+    profileDir: opt(safePath),
+    observedAccount: opt(label),
+    observedAccounts: opt(observedAccountsSchema),
+    ensureDir: opt(S.Boolean),
+  });
+
   const commandSchema = S.Union([
     skillsSchema,
     historySchema,
+    profilesSchema,
+    profileCheckSchema,
     outcomeSchema,
     planFromPacketSchema,
     planFromActionSchema,
@@ -262,6 +362,8 @@ module impl {
     receipt: opt(label),
     surface: opt(surfaceSchema),
     nativeApp: opt(nativeAppSchema),
+    profileId: opt(id),
+    profileDigest: opt(sha256Hex),
     reviewer: label,
     recordedAt: amount,
     notes: opt(text),
@@ -275,6 +377,9 @@ module impl {
     surface: surfaceSchema,
     driver: driverSchema,
     nativeApp: opt(nativeAppSchema),
+    profileId: opt(id),
+    profileDir: opt(safePath),
+    profileDigest: opt(sha256Hex),
     state: outcomeStateSchema,
     fingerprint: sha256Hex,
     skillSha256: sha256Hex,
@@ -491,6 +596,391 @@ module impl {
     throw new Error("No CUA platform skill bound for channel " + channel);
   }
 
+  const dbListRowSchema = S.Struct({
+    seq: S.Int,
+    name: S.String,
+    file: S.String,
+  });
+
+  function resolveWorkspaceDbFile(workspace: Workspace): string | null {
+    const rows = decode(S.Array(dbListRowSchema), workspace.store.db.prepare("PRAGMA database_list").all());
+    const main = rows.find(row => row.name === "main");
+    const file = main?.file.trim() ?? "";
+    return file.length > 0 && file !== ":memory:" ? file : null;
+  }
+
+  function canonicalizePathWithExistingAncestor(resolvedPath: string): string {
+    const missingSegments: string[] = [];
+    let current = resolvedPath;
+    while (true) {
+      const stat = lstatSync(current, { throwIfNoEntry: false });
+      if (stat) {
+        return missingSegments.length > 0
+          ? join(realpathSync(current), ...missingSegments.reverse())
+          : realpathSync(current);
+      }
+      const parent = dirname(current);
+      if (parent === current) return resolvedPath;
+      missingSegments.push(basename(current));
+      current = parent;
+    }
+  }
+
+  function resolveProfileRoot(
+    workspace: Workspace,
+    options?: CuaProfileResolveOptions,
+  ): { profileRoot: string; ephemeral: boolean } {
+    if (options?.profileRoot !== undefined) {
+      const rawRoot = parse(safePath, options.profileRoot);
+      requireThat(!rawRoot.split(/[\\/]/u).includes(".."), "Browser profileRoot cannot contain parent traversal");
+      const resolved = resolve(rawRoot);
+      const stat = lstatSync(resolved, { throwIfNoEntry: false });
+      if (stat) {
+        requireThat(!stat.isSymbolicLink() && stat.isDirectory(),
+          "Browser profileRoot must be a regular non-symlink directory");
+        return { profileRoot: realpathSync(resolved), ephemeral: false };
+      }
+      return { profileRoot: canonicalizePathWithExistingAncestor(resolved), ephemeral: false };
+    }
+    const dbFile = resolveWorkspaceDbFile(workspace);
+    if (dbFile === null) {
+      requireThat(!options?.ensureDir,
+        "Per-product Chrome profile isolation requires a file-backed ledger or explicit profileRoot");
+      return { profileRoot: join(realpathSync(tmpdir()), "autogtm-memory.sqlite.profiles"), ephemeral: true };
+    }
+    const candidate = resolve(dbFile + ".profiles");
+    const stat = lstatSync(candidate, { throwIfNoEntry: false });
+    if (stat) {
+      requireThat(!stat.isSymbolicLink() && stat.isDirectory(),
+        "Browser profile root must be a regular non-symlink directory");
+      return { profileRoot: realpathSync(candidate), ephemeral: false };
+    }
+    return { profileRoot: canonicalizePathWithExistingAncestor(candidate), ephemeral: false };
+  }
+
+  function accountMatchesPlatform(channel: string, platform: CuaPlatform): boolean {
+    const lower = channel.trim().toLowerCase();
+    return lower === platform || (platform === "partiful" && lower === "events");
+  }
+
+  export function normalizeBrowserHandle(platform: CuaPlatform, raw: string): string {
+    const validPlatform = parse(platformSchema, platform);
+    let cleaned = parse(label, raw).trim();
+    if (validPlatform === "reddit") {
+      cleaned = cleaned
+        .replace(/^https?:\/\/(?:www\.|old\.)?reddit\.com\/(?:u|user)\//iu, "")
+        .replace(/^\/?(?:u|user)\//iu, "")
+        .replace(/^@+/u, "")
+        .replace(/\/+$/u, "");
+    } else if (validPlatform === "linkedin") {
+      cleaned = cleaned
+        .replace(/^https?:\/\/(?:www\.)?linkedin\.com\/(?:in|company)\//iu, "")
+        .replace(/^\/?(?:in|company)\//iu, "")
+        .replace(/^@+/u, "")
+        .replace(/\/+$/u, "");
+    } else if (validPlatform === "x") {
+      cleaned = cleaned
+        .replace(/^https?:\/\/(?:www\.)?(?:x|twitter)\.com\//iu, "")
+        .replace(/^@+/u, "")
+        .replace(/\/+$/u, "");
+    } else if (validPlatform === "instagram") {
+      cleaned = cleaned
+        .replace(/^https?:\/\/(?:www\.)?instagram\.com\//iu, "")
+        .replace(/^@+/u, "")
+        .replace(/\/+$/u, "");
+    } else if (validPlatform === "tiktok") {
+      cleaned = cleaned
+        .replace(/^https?:\/\/(?:www\.)?tiktok\.com\/@?/iu, "")
+        .replace(/^@+/u, "")
+        .replace(/\/+$/u, "");
+    } else {
+      cleaned = cleaned.replace(/^@+/u, "");
+    }
+    const allowSpaces = validPlatform === "linkedin" || validPlatform === "partiful";
+    const normalized = (allowSpaces ? cleaned.replace(/\s+/gu, " ") : cleaned).trim().toLowerCase();
+    requireThat(normalized.length > 0 && !/[/?#]/u.test(normalized) && (allowSpaces || !/\s/u.test(normalized)),
+      "Invalid browser account handle for platform " + validPlatform);
+    return normalized;
+  }
+
+  function validateOrInitProfileDir(
+    profileRoot: string,
+    leafName: string,
+    ensureDir: boolean,
+    ephemeral: boolean,
+  ): { profileDir: string; initialized: boolean } {
+    requireThat(/^[a-z0-9-]+$/u.test(leafName) && !leafName.includes(".."), "Invalid browser profile directory name");
+    const profileDir = join(profileRoot, leafName);
+    requireThat(dirname(profileDir) === profileRoot && basename(profileDir) === leafName,
+      "Browser profile directory escapes profile root");
+    if (ephemeral) {
+      requireThat(!ensureDir, "Per-product Chrome profile isolation requires a file-backed ledger or explicit profileRoot");
+      return { profileDir, initialized: false };
+    }
+    let rootStat = lstatSync(profileRoot, { throwIfNoEntry: false });
+    if (rootStat) {
+      requireThat(!rootStat.isSymbolicLink() && rootStat.isDirectory(),
+        "Browser profile root must be a regular non-symlink directory");
+    } else if (ensureDir) {
+      mkdirSync(profileRoot, { recursive: true, mode: 0o700 });
+      rootStat = lstatSync(profileRoot);
+      requireThat(!rootStat.isSymbolicLink() && rootStat.isDirectory(),
+        "Browser profile root must be a regular non-symlink directory");
+    }
+    let dirStat = lstatSync(profileDir, { throwIfNoEntry: false });
+    if (!dirStat && ensureDir) {
+      mkdirSync(profileDir, { mode: 0o700 });
+      dirStat = lstatSync(profileDir);
+    }
+    if (dirStat) {
+      requireThat(!dirStat.isSymbolicLink() && dirStat.isDirectory() && (dirStat.mode & 0o077) === 0,
+        "Use a private non-symlink browser profile directory (mode 0700)");
+      const canonicalRoot = realpathSync(profileRoot);
+      const canonicalDir = realpathSync(profileDir);
+      requireThat(canonicalDir === join(canonicalRoot, leafName),
+        "Browser profile directory symlink or path escape rejected");
+      return { profileDir: canonicalDir, initialized: true };
+    }
+    return { profileDir, initialized: false };
+  }
+
+  export function resolveProductBrowserProfile(
+    workspace: Workspace,
+    productId: string,
+    platform: CuaPlatform,
+    account: CuaProfileAccountInput,
+    options?: CuaProfileResolveOptions,
+  ): CuaBrowserProfile {
+    const validProductId = parse(id, productId);
+    requireThat(validProductId !== "workspace" && !validProductId.includes(".."),
+      "Invalid productId for isolated browser profile");
+    const validPlatform = parse(platformSchema, platform);
+    const validAccountId = parse(id, account.id);
+    const expectedAccount = parse(label, account.sender).trim();
+    if (account.productId !== undefined) {
+      requireThat(account.productId === validProductId,
+        "Account " + validAccountId + " belongs to product " + account.productId + ", not " + validProductId);
+    }
+    if (account.channel !== undefined) {
+      requireThat(accountMatchesPlatform(account.channel, validPlatform),
+        "Account channel " + account.channel + " is incompatible with CUA platform " + validPlatform);
+    }
+    const expectedHandle = normalizeBrowserHandle(validPlatform, expectedAccount);
+    const { profileRoot, ephemeral } = resolveProfileRoot(workspace, options);
+    const profileHash = fingerprint(["cua-browser", validProductId, validPlatform, validAccountId]).slice(0, 32);
+    const productSlug = validProductId.toLowerCase().replace(/[^a-z0-9-]+/gu, "-").replace(/-+/gu, "-").replace(/^-+|-+$/gu, "").slice(0, 32) || "product";
+    const profileId = "cua-" + productSlug + "-" + validPlatform + "-" + profileHash.slice(0, 12);
+    const { profileDir, initialized } = validateOrInitProfileDir(
+      profileRoot,
+      "cua-" + profileHash,
+      options?.ensureDir ?? false,
+      ephemeral,
+    );
+    const digestBase = {
+      schemaVersion: "cua-browser-profile/v1" as const,
+      productId: validProductId,
+      platform: validPlatform,
+      accountId: validAccountId,
+      profileId,
+      profileDir,
+      expectedAccount,
+      expectedHandle,
+      singleAccountRequired: true as const,
+      isolationScope: "product-platform-account" as const,
+    };
+    return {
+      ...digestBase,
+      profileRoot,
+      chromeLaunchArgs: [
+        "--user-data-dir=" + profileDir,
+        "--no-first-run",
+        "--no-default-browser-check",
+      ],
+      initialized,
+      profileDigest: fingerprint(digestBase),
+    };
+  }
+
+  export function verifyBrowserProfileBinding(
+    profile: CuaBrowserProfile,
+    check: CuaBrowserProfileCheckInput,
+  ): { activeAccountVerified: boolean; observedAccount: string | null; observedAccountsCount: number | null } {
+    if (check.profileId !== undefined) {
+      requireThat(
+        check.profileId === profile.profileId,
+        "Cross-product or mismatched Chrome profile rejected: got profileId " + check.profileId +
+          ", expected " + profile.profileId + " for product " + profile.productId + " (" + profile.platform + ")",
+      );
+    }
+    if (check.profileDir !== undefined) {
+      requireThat(!check.profileDir.split(/[\\/]/u).includes(".."), "Browser profileDir cannot contain parent traversal");
+      const resolvedInput = resolve(check.profileDir);
+      const parentStat = lstatSync(dirname(resolvedInput), { throwIfNoEntry: false });
+      if (parentStat) {
+        requireThat(!parentStat.isSymbolicLink() && parentStat.isDirectory(),
+          "Browser profileDir parent must be a regular non-symlink directory");
+      }
+      const inputStat = lstatSync(resolvedInput, { throwIfNoEntry: false });
+      if (inputStat) {
+        requireThat(!inputStat.isSymbolicLink() && inputStat.isDirectory() && (inputStat.mode & 0o077) === 0,
+          "Browser profileDir must be a private non-symlink directory");
+      }
+      const canonicalInput = inputStat ? realpathSync(resolvedInput) : canonicalizePathWithExistingAncestor(resolvedInput);
+      requireThat(
+        canonicalInput === profile.profileDir,
+        "Cross-product or mismatched Chrome profileDir rejected for product " + profile.productId + " (" + profile.platform + ")",
+      );
+    }
+    let activeAccountVerified = false;
+    let verifiedObservedAccount: string | null = null;
+    let observedAccountsCount: number | null = null;
+    if (check.observedAccounts !== undefined) {
+      observedAccountsCount = check.observedAccounts.length;
+      requireThat(
+        check.observedAccounts.length > 0,
+        "Isolated Chrome profile " + profile.profileId + " has no signed-in account; sign in to " + profile.expectedAccount + " before continuing",
+      );
+      requireThat(
+        check.observedAccounts.length === 1,
+        "Isolated Chrome profile " + profile.profileId + " has " + String(check.observedAccounts.length) +
+          " signed-in accounts; singleAccountRequired forbids multi-account profiles — sign every other account out",
+      );
+      const onlyAccount = check.observedAccounts[0];
+      const normalizedOnly = normalizeBrowserHandle(profile.platform, onlyAccount);
+      requireThat(
+        normalizedOnly === profile.expectedHandle,
+        "Active signed-in account mismatch in isolated Chrome profile " + profile.profileId +
+          ": observed " + onlyAccount + ", expected " + profile.expectedAccount + " for product " + profile.productId,
+      );
+      activeAccountVerified = true;
+      verifiedObservedAccount = onlyAccount;
+    }
+    if (check.observedAccount !== undefined) {
+      const normalizedObserved = normalizeBrowserHandle(profile.platform, check.observedAccount);
+      requireThat(
+        normalizedObserved === profile.expectedHandle,
+        "Active signed-in account mismatch in isolated Chrome profile " + profile.profileId +
+          ": observed " + check.observedAccount + ", expected " + profile.expectedAccount + " for product " + profile.productId,
+      );
+      if (observedAccountsCount === null) observedAccountsCount = 1;
+      activeAccountVerified = true;
+      verifiedObservedAccount = check.observedAccount;
+    }
+    return { activeAccountVerified, observedAccount: verifiedObservedAccount, observedAccountsCount };
+  }
+
+  function extractProfileCheckInput(input: CuaBrowserProfileCheckInput): CuaBrowserProfileCheckInput {
+    return {
+      ...(input.profileId !== undefined ? { profileId: input.profileId } : {}),
+      ...(input.profileDir !== undefined ? { profileDir: input.profileDir } : {}),
+      ...(input.observedAccount !== undefined ? { observedAccount: input.observedAccount } : {}),
+      ...(input.observedAccounts !== undefined ? { observedAccounts: input.observedAccounts } : {}),
+    };
+  }
+
+  function rejectBrowserProfileFieldsOnNative(surface: CuaSurface, check: CuaBrowserProfileCheckInput) {
+    requireThat(
+      check.profileId === undefined && check.profileDir === undefined &&
+        check.observedAccount === undefined && check.observedAccounts === undefined,
+      "Chrome browser profile parameters are only valid for browser surface, not " + surface,
+    );
+  }
+
+  function listProductBrowserProfiles(
+    workspace: Workspace,
+    productId: string,
+    input: typeof profilesSchema.Type,
+    options?: CuaRunnerOptions,
+  ): CuaBrowserProfilesResult {
+    const tables = workspace.tables(productId);
+    const { profileRoot } = resolveProfileRoot(workspace, options);
+    const platforms = input.platform ? [input.platform] : [...CUA_PLATFORMS];
+    const accounts = tables.accounts.list();
+    if (input.accountId !== undefined) {
+      tables.accounts.get(input.accountId);
+    }
+    const profiles: CuaBrowserProfile[] = [];
+    const missingPlatforms: CuaPlatform[] = [];
+    for (const platform of platforms) {
+      const matching = accounts.filter(acc =>
+        accountMatchesPlatform(acc.channel, platform) &&
+          (input.accountId === undefined || acc.id === input.accountId));
+      if (matching.length === 0) {
+        missingPlatforms.push(platform);
+        continue;
+      }
+      for (const account of matching) {
+        profiles.push(resolveProductBrowserProfile(workspace, productId, platform, account, options));
+      }
+    }
+    return {
+      op: "profiles",
+      schemaVersion: "cua-browser-profiles/v1",
+      productId,
+      profileRoot,
+      isolationScope: "product-platform-account",
+      singleAccountRequired: true,
+      count: profiles.length,
+      profiles,
+      missingPlatforms,
+    };
+  }
+
+  function checkProductBrowserProfile(
+    workspace: Workspace,
+    productId: string,
+    input: typeof profileCheckSchema.Type,
+    options?: CuaRunnerOptions,
+  ): CuaBrowserProfileCheckResult {
+    const tables = workspace.tables(productId);
+    let platform: CuaPlatform;
+    let account: CuaProfileAccountInput;
+    if (input.actionId !== undefined) {
+      const row = tables.actions.get(input.actionId);
+      const expectedPlatform = resolveCuaPlatform(row.packet.channel, row.packet.link ?? null, row.packet.target);
+      requireThat(input.platform === undefined || input.platform === expectedPlatform,
+        "Requested platform " + String(input.platform) + " does not match action platform " + expectedPlatform);
+      requireThat(input.accountId === undefined || input.accountId === row.packet.accountId,
+        "Requested accountId " + String(input.accountId) + " does not match action account " + row.packet.accountId);
+      platform = expectedPlatform;
+      account = tables.accounts.get(row.packet.accountId);
+    } else {
+      requireThat(input.platform !== undefined, "Provide platform or actionId for profile-check");
+      platform = input.platform;
+      if (input.accountId !== undefined) {
+        const found = tables.accounts.get(input.accountId);
+        requireThat(accountMatchesPlatform(found.channel, platform),
+          "Account " + found.id + " (" + found.channel + ") does not match platform " + platform);
+        account = found;
+      } else {
+        const matches = tables.accounts.list().filter(acc => accountMatchesPlatform(acc.channel, platform));
+        requireThat(matches.length > 0, "No enrolled account found for platform " + platform + " on product " + productId);
+        requireThat(matches.length === 1, "Multiple enrolled accounts found for platform " + platform + "; specify accountId");
+        account = matches[0];
+      }
+    }
+    const precheck = resolveProductBrowserProfile(workspace, productId, platform, account, options);
+    const verification = verifyBrowserProfileBinding(precheck, extractProfileCheckInput(input));
+    const browserProfile = input.ensureDir
+      ? resolveProductBrowserProfile(workspace, productId, platform, account, { ...options, ensureDir: true })
+      : precheck;
+    return {
+      op: "profile-check",
+      schemaVersion: "cua-browser-profile-check/v1",
+      ok: true,
+      productId,
+      platform,
+      accountId: account.id,
+      profileId: browserProfile.profileId,
+      profileDir: browserProfile.profileDir,
+      singleAccountRequired: true,
+      activeAccountVerified: verification.activeAccountVerified,
+      observedAccount: verification.observedAccount,
+      observedAccountsCount: verification.observedAccountsCount,
+      browserProfile,
+    };
+  }
+
   function verifyLocalMedia(
     tables: Tables,
     row: Action,
@@ -626,12 +1116,20 @@ module impl {
     skill: CuaSkillSpec,
     driver: CuaDriver,
     media: CuaMediaAttachment | null,
+    browserProfile: CuaBrowserProfile | null,
   ): CuaExecutionStep[] {
     const openHint = driver === "chrome-devtools"
       ? "chrome-devtools:navigate_page"
       : packet.surface === "iphone-mirroring" ? "lcu:focus_iphone_mirroring" : "lcu:focus_app";
+    const verifyInstruction = browserProfile
+      ? "Attach ONLY isolated Chrome profile " + browserProfile.profileId + " (--user-data-dir=" + browserProfile.profileDir +
+        ") and verify exactly 1 signed-in " + skill.platform + " account matching " + browserProfile.expectedAccount +
+        " (handle: " + browserProfile.expectedHandle + "). Fail closed if 0 or >1 accounts are signed in."
+      : "Verify the active " + skill.platform + " account matches approved sender " + packet.sender + ".";
     const openInstruction = driver === "chrome-devtools"
-      ? "Navigate to " + (packet.targetUrl ?? skill.targetUrls.post ?? "") + " in supervised chrome-devtools browser session."
+      ? "Navigate to " + (packet.targetUrl ?? skill.targetUrls.post ?? "") +
+        (browserProfile ? " inside isolated Chrome profile " + browserProfile.profileId : "") +
+        " in supervised chrome-devtools browser session."
       : packet.surface === "iphone-mirroring"
         ? "Focus macOS " + (packet.nativeApp ?? "iPhone Mirroring") + " via lcu and open the " + skill.platform + " iOS app."
         : "Focus macOS app " + (packet.nativeApp ?? skill.platform) + " via lcu.";
@@ -641,7 +1139,7 @@ module impl {
         phase: "verify_session",
         driver,
         toolHint: driver === "chrome-devtools" ? "chrome-devtools:take_snapshot" : "lcu:screenshot",
-        instruction: "Verify the active " + skill.platform + " account matches approved sender " + packet.sender + ".",
+        instruction: verifyInstruction,
         requiresHumanConfirm: false,
       },
       {
@@ -769,6 +1267,19 @@ module impl {
     requireThat(pacing.allowed,
       "CUA cooldown spacing active for " + platform + "; next allowed at " + new Date(pacing.nextAllowedAt).toISOString());
 
+    const account = tables.accounts.get(row.packet.accountId);
+    const profileCheck = extractProfileCheckInput(input);
+    let browserProfile: CuaBrowserProfile | null = null;
+    if (packet.surface === "browser") {
+      browserProfile = resolveProductBrowserProfile(workspace, productId, platform, account, options);
+      verifyBrowserProfileBinding(browserProfile, profileCheck);
+      if (!dryRun) {
+        browserProfile = resolveProductBrowserProfile(workspace, productId, platform, account, { ...options, ensureDir: true });
+      }
+    } else {
+      rejectBrowserProfileFieldsOnNative(packet.surface, profileCheck);
+    }
+
     let reserved = isActiveReserved;
     if (!dryRun && isEligibleApproved) {
       workspace.store.transaction(() => {
@@ -777,9 +1288,9 @@ module impl {
       reserved = true;
     }
 
-    const steps = buildExecutionSteps(packet, skill, driver, media);
+    const steps = buildExecutionSteps(packet, skill, driver, media, browserProfile);
     const planId = "cua-plan-" + fingerprint([
-      productId, packet.actionId, packet.fingerprint, skill.sha256, packet.surface, driver, dryRun,
+      productId, packet.actionId, packet.fingerprint, skill.sha256, packet.surface, driver, browserProfile?.profileId ?? null, dryRun,
     ]).slice(0, 16);
     const settleHintPayload = {
       op: "outcome",
@@ -788,6 +1299,7 @@ module impl {
       platform,
       surface: packet.surface,
       driver,
+      ...(browserProfile ? { profileId: browserProfile.profileId } : {}),
       state: "completed",
       ...(packet.surface === "browser" ? { postUrl: "<LIVE_POST_URL>" } : { receipt: "<NATIVE_RECEIPT>" }),
       reviewer: "<OPERATOR_NAME>",
@@ -807,6 +1319,7 @@ module impl {
       surface: packet.surface,
       driver,
       nativeApp: packet.nativeApp,
+      browserProfile,
       sender: packet.sender,
       target: packet.target,
       targetUrl: packet.targetUrl,
@@ -847,6 +1360,7 @@ module impl {
     input: typeof outcomeSchema.Type,
     skill: CuaSkillSpec,
     driver: CuaDriver,
+    browserProfile: CuaBrowserProfile | null,
     runId: string,
     at: number,
   ) {
@@ -877,6 +1391,7 @@ module impl {
       ...(nativeReceipt ? { receipt: nativeReceipt } : {}),
       surface: input.surface,
       ...(input.nativeApp ? { nativeApp: input.nativeApp } : {}),
+      ...(browserProfile ? { profileId: browserProfile.profileId, profileDigest: browserProfile.profileDigest } : {}),
       reviewer: input.reviewer,
       recordedAt: at,
       ...(input.notes ? { notes: input.notes } : {}),
@@ -889,6 +1404,11 @@ module impl {
       surface: input.surface,
       driver,
       ...(input.nativeApp ? { nativeApp: input.nativeApp } : {}),
+      ...(browserProfile ? {
+        profileId: browserProfile.profileId,
+        profileDir: browserProfile.profileDir,
+        profileDigest: browserProfile.profileDigest,
+      } : {}),
       state: "completed",
       fingerprint: row.fingerprint,
       skillSha256: skill.sha256,
@@ -908,6 +1428,7 @@ module impl {
       action: settled,
       receipt,
       run,
+      browserProfile,
       requiresHumanAction: false as const,
       autoRetryAllowed: false as const,
     };
@@ -938,12 +1459,23 @@ module impl {
         "Outcome surface " + input.surface + " is not permitted by skills/cua/" + platform + ".md");
       const driver = input.driver ?? skill.driverBySurface[input.surface] ?? parseDriverForSurface(input.surface);
       requireThat(driver === parseDriverForSurface(input.surface), "Driver " + driver + " does not match surface " + input.surface);
+
+      const account = tables.accounts.get(packet.accountId);
+      const profileCheck = extractProfileCheckInput(input);
+      let browserProfile: CuaBrowserProfile | null = null;
+      if (input.surface === "browser") {
+        browserProfile = resolveProductBrowserProfile(workspace, productId, platform, account, options);
+        verifyBrowserProfileBinding(browserProfile, profileCheck);
+      } else {
+        rejectBrowserProfileFieldsOnNative(input.surface, profileCheck);
+      }
+
       const runId = "cua-run-" + fingerprint([
         input.actionId, input.state, at, input.reviewer, input.postUrl ?? input.receipt ?? input.reason ?? "",
       ]).slice(0, 16);
 
       if (input.state === "completed") {
-        return recordCompletedOutcome(workspace, tables, productId, row, input, skill, driver, runId, at);
+        return recordCompletedOutcome(workspace, tables, productId, row, input, skill, driver, browserProfile, runId, at);
       }
 
       const reason = (input.reason?.trim() || ("CUA execution " + input.state)).slice(0, 300);
@@ -962,6 +1494,11 @@ module impl {
           surface: input.surface,
           driver,
           ...(input.nativeApp ? { nativeApp: input.nativeApp } : {}),
+          ...(browserProfile ? {
+            profileId: browserProfile.profileId,
+            profileDir: browserProfile.profileDir,
+            profileDigest: browserProfile.profileDigest,
+          } : {}),
           state: "aborted",
           fingerprint: row.fingerprint,
           skillSha256: skill.sha256,
@@ -980,6 +1517,7 @@ module impl {
           action: settled,
           receipt: null,
           run,
+          browserProfile,
           requiresHumanAction: false as const,
           autoRetryAllowed: false as const,
         };
@@ -995,7 +1533,6 @@ module impl {
           reviewer: input.reviewer,
         }, at);
       } else if (securityHold) {
-        const account = tables.accounts.get(packet.accountId);
         invalidateDevice(tables, account.id, at);
         tables.accounts.put(account.id, { ...account, takeover: true }, at, "cua security pause gate");
       }
@@ -1008,6 +1545,11 @@ module impl {
         surface: input.surface,
         driver,
         ...(input.nativeApp ? { nativeApp: input.nativeApp } : {}),
+        ...(browserProfile ? {
+          profileId: browserProfile.profileId,
+          profileDir: browserProfile.profileDir,
+          profileDigest: browserProfile.profileDigest,
+        } : {}),
         state: input.state,
         fingerprint: row.fingerprint,
         skillSha256: skill.sha256,
@@ -1027,6 +1569,7 @@ module impl {
         action: updatedAction,
         receipt: null,
         run,
+        browserProfile,
         requiresHumanAction: true as const,
         autoRetryAllowed: false as const,
       };
@@ -1057,6 +1600,12 @@ module impl {
         const pacing = platforms.map(p => evaluatePacing(workspace, tables, productId, loadCuaSkill(p, options), undefined, at));
         return { op: "history" as const, count: runs.length, runs, pacing };
       }
+      if (input.op === "profiles") {
+        return listProductBrowserProfiles(workspace, productId, input, options);
+      }
+      if (input.op === "profile-check") {
+        return checkProductBrowserProfile(workspace, productId, input, options);
+      }
       if (input.op === "outcome") {
         return recordOutcome(defaultDir, workspace, productId, input, options);
       }
@@ -1067,14 +1616,26 @@ module impl {
 }
 
 import { init } from impl;
-export { CUA_PLATFORMS, resolveCuaPlatform } from impl;
+export {
+  CUA_PLATFORMS,
+  normalizeBrowserHandle,
+  resolveCuaPlatform,
+  resolveProductBrowserProfile,
+  verifyBrowserProfileBinding,
+} from impl;
 export type {
+  CuaBrowserProfile,
+  CuaBrowserProfileCheckInput,
+  CuaBrowserProfileCheckResult,
+  CuaBrowserProfilesResult,
   CuaDriver,
   CuaExecutionPlan,
   CuaExecutionStep,
   CuaOutcomeState,
   CuaPacingSnapshot,
   CuaPlatform,
+  CuaProfileAccountInput,
+  CuaProfileResolveOptions,
   CuaRunRecord,
   CuaRunnerOptions,
   CuaSkillSpec,

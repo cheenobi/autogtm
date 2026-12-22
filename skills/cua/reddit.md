@@ -29,7 +29,7 @@ receiptPattern: ^(?:https://(?:www\.|old\.)?reddit\.com/r/[A-Za-z0-9_]{2,21}/com
 
 ## Safe Navigation, Inbox, Reply & Post Workflow
 
-1. **Verify account & subreddit rules:** Confirm the signed-in Reddit username matches `packet.sender` AND confirm the target subreddit `r/<sub_name>` is explicitly allowlisted and its sidebar self-promotion rules permit the post or reply.
+1. **Verify isolated Chrome profile, account & subreddit rules:** Attach ONLY the product's isolated Chrome profile (`browserProfile.profileId`, `--user-data-dir=<profileDir>`, `singleAccountRequired: true`), confirm exactly 1 signed-in Reddit username matching `packet.sender`, AND confirm the target subreddit `r/<sub_name>` is explicitly allowlisted and its sidebar self-promotion rules permit the post or reply. Never share profiles across products.
 2. **Check safety gates first:** Pause immediately on Reddit login, 2FA, reCAPTCHA/Turnstile, rate-limit timer ("you are doing that too much"), or Reddit Premium/Gold payment dialogs.
 3. **Post / reply workflow:**
    - Open the verified `packet.targetUrl` (`https://www.reddit.com/r/<sub>/submit` or specific thread URL).

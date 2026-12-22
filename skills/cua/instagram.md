@@ -30,7 +30,7 @@ receiptPattern: ^(?:https://(?:www\.)?instagram\.com/(?:p|reel|stories)/[A-Za-z0
 
 ## Safe Navigation, Inbox, Reply & Post Workflow
 
-1. **Verify account identity:** Confirm the signed-in Instagram username matches `packet.sender`.
+1. **Verify isolated Chrome profile & account identity:** On `browser` surface, attach ONLY the product's isolated Chrome profile (`browserProfile.profileId`, `--user-data-dir=<profileDir>`, `singleAccountRequired: true`) and confirm exactly 1 signed-in Instagram username matching `packet.sender`. Never share profiles across products.
 2. **Check safety gates first:** Watch for Meta login prompts, SMS/authenticator 2FA, checkpoint verification, "Suspicious Login Attempt" screens, or Boost/Ad payment prompts.
 3. **Post / Reel / Story workflow:**
    - Open `https://www.instagram.com/` (or focus `iPhone Mirroring` -> Instagram app).

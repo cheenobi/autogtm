@@ -40,8 +40,17 @@ Every skill in this directory enforces all 6 hard `CuaSafetyGates`:
 | Partiful | `skills/cua/partiful.md` | `browser` | 2 | 6 |
 | Reddit | `skills/cua/reddit.md` | `browser` | 2 | 6 |
 
-## Supervised 3-Step Loop
+## Per-Product Isolated Chrome Profile Contract
 
-1. **Prepare handoff packet:** `pnpm gtm cua-handoff PRODUCT '{"op":"prepare","id":"...","fingerprint":"<sha256>"}'`
-2. **Generate skill-bound plan (dry-run by default):** `pnpm gtm cua-runner PRODUCT '{"op":"plan","actionId":"...","fingerprint":"<sha256>"}'`
-3. **Record verified outcome or pause gate:** `pnpm gtm cua-runner PRODUCT '{"op":"outcome","actionId":"...","fingerprint":"<sha256>","surface":"browser","state":"completed","postUrl":"https://...","reviewer":"..."}'`
+Every `browser`-surface CUA run is bound to a dedicated per-product isolated Chrome profile directory aligned with AutoGTM's `<ledger>.profiles` isolation convention:
+
+- **Deterministic isolation (`product-platform-account`):** Each `(productId, platform, accountId)` resolves to its own private `0o700` non-symlink Chrome user-data directory at `<ledger>.profiles/cua-<sha256_32>` and deterministic `profileId` (`cua-<productSlug>-<platform>-<hash12>`). Products never share Chrome profiles or cookies.
+- **Single-Account Enforcement (`singleAccountRequired: true`):** Exactly **1** signed-in account matching the product's enrolled sender handle is permitted in the profile. Zero accounts, multiple signed-in accounts (`observedAccounts.length !== 1`), wrong handles, or cross-product `profileId`/`profileDir` mismatches **fail closed** before reservation or receipt recording.
+- **Receipt Binding:** Verified `browser` outcomes persist `profileId` and `profileDigest` on `cua-receipt` and `cua-run` ledger records.
+
+## Supervised 4-Step Loop
+
+1. **Inspect / verify isolated Chrome profile:** `pnpm gtm cua-runner PRODUCT '{"op":"profiles"}'` and `pnpm gtm cua-runner PRODUCT '{"op":"profile-check","platform":"x","observedAccounts":["@handle"]}'`
+2. **Prepare handoff packet:** `pnpm gtm cua-handoff PRODUCT '{"op":"prepare","id":"...","fingerprint":"<sha256>"}'`
+3. **Generate skill-bound plan (dry-run by default):** `pnpm gtm cua-runner PRODUCT '{"op":"plan","actionId":"...","fingerprint":"<sha256>"}'`
+4. **Record verified outcome or pause gate:** `pnpm gtm cua-runner PRODUCT '{"op":"outcome","actionId":"...","fingerprint":"<sha256>","surface":"browser","profileId":"cua-...","state":"completed","postUrl":"https://...","reviewer":"..."}'`
