@@ -144,71 +144,56 @@ function TriageCard({
       </div>
 
       <div className="mt-3 space-y-3">
-        <div className="rounded-md border border-border bg-muted px-3 py-2 text-xs text-foreground">
-          <div className="font-medium">{item.redactedSnippet}</div>
-          <div className="mt-1 flex flex-wrap gap-3 font-mono text-muted-foreground">
-            <span title={item.authorHash}>authorHash: {shortDigest(item.authorHash)}</span>
-            <span title={item.inboundTextHash}>textHash: {shortDigest(item.inboundTextHash)}</span>
-            <span>observed: {formatTimestamp(item.observedAt)}</span>
-          </div>
-        </div>
-
         {item.draftReply ? (
           <div>
-            <div className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
-              Drafted 1-Tap Handoff Reply (Human Approval Required)
-            </div>
-            <p className="mt-1 whitespace-pre-wrap rounded-md border border-border bg-background px-3 py-2.5 text-xs leading-relaxed text-foreground">
-              {item.draftReply}
-            </p>
-          </div>
-        ) : null}
-
-        {item.handoffWebUrl || item.handoffSmsUrl ? (
-          <div className="grid gap-2 sm:grid-cols-2">
-            {item.handoffWebUrl ? (
-              <div className="rounded-md border border-border bg-background p-2.5">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-xs font-medium text-muted-foreground">1-Tap Join URL</span>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="text-xs font-medium text-muted-foreground">Draft reply</span>
+              <div className="flex flex-wrap items-center gap-1.5">
+                {item.handoffWebUrl ? (
                   <button
                     type="button"
                     onClick={() => copyText(item.handoffWebUrl ?? "", () => markCopied("web"))}
-                    className="rounded border border-input bg-card px-2 py-0.5 text-xs font-medium text-foreground hover:bg-accent"
+                    className="rounded border border-input bg-background px-2 py-0.5 text-xs font-medium text-foreground hover:bg-accent"
                   >
-                    {copiedField === "web" ? "Copied" : "Copy URL"}
+                    {copiedField === "web" ? "Copied URL" : "Copy join link"}
                   </button>
-                </div>
-                <div className="mt-1 truncate font-mono text-xs text-primary" title={item.handoffWebUrl}>
-                  {item.handoffWebUrl}
-                </div>
-              </div>
-            ) : null}
-            {item.handoffSmsUrl ? (
-              <div className="rounded-md border border-border bg-background p-2.5">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-xs font-medium text-muted-foreground">SMS Deep Link (+18087881821)</span>
+                ) : null}
+                {item.handoffSmsUrl ? (
                   <button
                     type="button"
                     onClick={() => copyText(item.handoffSmsUrl ?? "", () => markCopied("sms"))}
-                    className="rounded border border-input bg-card px-2 py-0.5 text-xs font-medium text-foreground hover:bg-accent"
+                    className="rounded border border-input bg-background px-2 py-0.5 text-xs font-medium text-foreground hover:bg-accent"
                   >
-                    {copiedField === "sms" ? "Copied" : "Copy SMS"}
+                    {copiedField === "sms" ? "Copied SMS" : "Copy SMS link"}
                   </button>
-                </div>
-                <div className="mt-1 truncate font-mono text-xs text-foreground" title={item.handoffSmsUrl}>
-                  {item.handoffSmsUrl}
-                </div>
+                ) : null}
               </div>
-            ) : null}
+            </div>
+            <p className="mt-1.5 whitespace-pre-wrap rounded-md border border-border bg-background px-3.5 py-2.5 text-sm leading-relaxed text-foreground">
+              {item.draftReply}
+            </p>
           </div>
-        ) : null}
+        ) : (
+          <div className="rounded-md border border-border bg-muted px-3 py-2 text-xs text-foreground">
+            {item.redactedSnippet}
+          </div>
+        )}
 
-        {item.draftFingerprint ? (
-          <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-border bg-muted px-3 py-1.5 font-mono text-xs text-muted-foreground">
-            <span title={item.draftFingerprint}>SHA-256 draftFingerprint: {shortDigest(item.draftFingerprint)}</span>
-            <span>autoSend: false</span>
+        <details className="rounded-md border border-border bg-muted/50 px-3 py-1.5 text-xs text-muted-foreground">
+          <summary className="cursor-pointer select-none font-medium text-muted-foreground hover:text-foreground">
+            Audit details · observed {formatTimestamp(item.observedAt)} · 0 auto-sends
+          </summary>
+          <div className="mt-2 space-y-1 font-mono text-xs">
+            <div>{item.redactedSnippet}</div>
+            <div className="flex flex-wrap gap-3">
+              <span title={item.authorHash}>authorHash: {shortDigest(item.authorHash)}</span>
+              <span title={item.inboundTextHash}>textHash: {shortDigest(item.inboundTextHash)}</span>
+              {item.draftFingerprint ? (
+                <span title={item.draftFingerprint}>draftFingerprint: {shortDigest(item.draftFingerprint)}</span>
+              ) : null}
+            </div>
           </div>
-        ) : null}
+        </details>
 
         {isPending ? (
           <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border pt-3">
