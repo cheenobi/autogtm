@@ -231,7 +231,7 @@ export function HandoffBuilderSection({
 
         <div className="mt-4 space-y-3 text-xs">
           {supplyDeficits && supplyDeficits.cohorts.length > 0 ? (
-            <div className="space-y-2" data-story='spec/engine/index.md, "Story: Measure acquisition"' data-quint="supplyDemandCellReportable">
+            <div role="region" aria-label="Supply-Deficit Cohorts" className="space-y-2" data-story='spec/engine/index.md, "Story: Measure acquisition"' data-quint="supplyDemandCellReportable">
               <div className="flex items-center justify-between text-muted-foreground">
                 <span>Supply-Deficit Cohorts ({supplyDeficits.cohorts.length})</span>
                 <span className="font-mono">{formatTimestamp(supplyDeficits.syncedAt)}</span>

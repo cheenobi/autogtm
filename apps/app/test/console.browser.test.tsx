@@ -899,6 +899,10 @@ it("renders the Meta & CUA tab with 6 CUA skills, isolated Chrome profiles, tria
   await expect.element(page.getByRole("heading", { name: "Partiful" })).toBeVisible();
   await expect.element(page.getByText("cua-the-network-nyc-pilot-x-a1b2c3d4e5f6")).toBeVisible();
 
+  const cohorts = page.getByRole("region", { name: "Supply-Deficit Cohorts", exact: true });
+  await expect.element(cohorts).toHaveAttribute("data-story", 'spec/engine/index.md, "Story: Measure acquisition"');
+  await expect.element(cohorts).toHaveAttribute("data-quint", "supplyDemandCellReportable");
+  await expect.element(cohorts.getByText("24 active · 11 waiting · 8 open", { exact: true })).toBeVisible();
   const approveTriage = page.getByRole("button", { name: "Approve to Queue" });
   await expect.element(approveTriage).toHaveAttribute("data-story", 'spec/engine/index.md, "Story: Review an action before release"');
   await expect.element(approveTriage).toHaveAttribute("data-quint", "approve");

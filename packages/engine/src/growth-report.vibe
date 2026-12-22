@@ -1,7 +1,7 @@
 // spec/engine/index.md, "Story: Measure acquisition"
 // spec/engine/index.md, "Compare growth checkpoints within one product brief"
 import type { GrowthReport } from "./growth.vibe";
-import { badge, bar, bind, count, escape, frame, hint, icon, label, masthead, missing, mode, money, tip, panel, percent, prototype, when, type Frame, type Icon } from "./html-kit.vibe";
+import { badge, bar, count, escape, frame, hint, icon, label, masthead, missing, mode, money, tip, panel, percent, prototype, region, when, type Frame, type Icon } from "./html-kit.vibe";
 
 const page = prototype("growth");
 const motions = new Map([["product", "Product sales"], ["job", "Job search"], ["recruit", "Recruiting"], ["gpu", "GPU capacity"],
@@ -60,7 +60,7 @@ function tables(rows: GrowthReport["rows"]) {
     else groups.set(row.group, [cells]);
   }
   return Array.from(groups, ([name, values], index) =>
-    panel("metrics-" + index, symbols.get(name) ?? "metrics", bind("Measure acquisition", "growthChange"), escape(name), ["Metric", "Current", "Baseline", "Change"], values))
+    panel("metrics-" + index, symbols.get(name) ?? "metrics", region("growthChange").binding, escape(name), ["Metric", "Current", "Baseline", "Change"], values))
     .join("\n") || "<p>No measurements available.</p>";
 }
 
@@ -72,13 +72,13 @@ const term = (symbol: Icon, name: string, value: string) =>
 export function renderGrowth(report: GrowthReport, nav: Frame = {}): string {
   const { simulated, asOf, baselineAt, motion, saved, focus, rows } = report;
   const [symbol, tone, reason] = focusMarks.get(focus.reason) ?? ["target", "", "Review"];
-  return frame(page, "Growth checkpoints", masthead(nav), `<main class="wrap" aria-labelledby="title" ${bind("Measure acquisition", "growthComparison")}>
+  return frame(page, "Growth checkpoints", masthead(nav), `${region("growthComparison").open}
 <div class="top"><h1 id="title">Growth checkpoints</h1>${mode(simulated)}${badge("motion", "Motion: " + motionName(motion))}${hint(note)}</div>
 <div class="context">
 <dl>${term("asOf", "Current", checkpoint(asOf))}
 ${term("baseline", "Baseline", checkpoint(baselineAt))}
 ${term("checkpoints", "Saved checkpoints", count(saved))}</dl>
-<section class="panel focus${tone ? " " + tone : ""}" aria-labelledby="focus-title" ${bind("Measure acquisition", "growthFocus")}>
+${region("growthFocus").open.replace("{tone}", tone ? " " + tone : "")}
 <h2>${badge(symbol, reason, "mark")}<span id="focus-title">Next review</span></h2>
 <p>${escape(focus.summary)}</p>
 </section>

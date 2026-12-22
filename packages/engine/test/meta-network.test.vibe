@@ -9,6 +9,7 @@ module t {
   import { join } from "node:path";
   import { fileURLToPath } from "node:url";
   import { promisify } from "node:util";
+  import { chromium } from "playwright";
   import { afterEach, describe, expect, it } from "vitest";
   import { vibelangRegister } from "./cli-paths.vibe";
   import { isSuppressed } from "../src/contacts.vibe";
@@ -70,6 +71,48 @@ module t {
     }
 
     describe("Meta Network layer + live 4-door NYC/SF launch brief", () => {
+      // spec/app/index.md, "Story: Browse the workspace"
+      // spec/engine/index.md, "Story: Review an action before release"
+      // spec/engine/index.md, "Story: Attribute replies and honor opt-outs"
+      // spec/engine/index.md, "Story: Measure acquisition"
+      it("reviews the offline triage prototype at desktop and mobile widths with no sends", async () => {
+        const browser = await chromium.launch({ headless: true });
+        try {
+          const page = await browser.newPage({ offline: true, serviceWorkers: "block" });
+          const requests: string[] = [];
+          page.on("request", request => { if (!request.url().startsWith("file:")) requests.push(request.url()); });
+          for (const width of [1280, 390]) {
+            await page.setViewportSize({ width, height: 900 });
+            await page.goto(new URL("../../../prototype/triage.html", __metaUrl).href);
+            const tab = page.getByRole("link", { name: "Meta & CUA (2 pending)", exact: true });
+            expect(await tab.getAttribute("data-story")).toBe('spec/app/index.md, "Story: Browse the workspace"');
+            expect(await tab.getAttribute("data-quint")).toBe("open");
+            await tab.click();
+            const cohort = page.getByRole("region", { name: "Supply-Deficit Cohorts", exact: true });
+            expect(await cohort.getAttribute("data-story")).toBe('spec/engine/index.md, "Story: Measure acquisition"');
+            expect(await cohort.getAttribute("data-quint")).toBe("supplyDemandCellReportable");
+            expect(await cohort.innerText()).toContain("24 active adults");
+            const approve = page.getByRole("button", { name: "Approve to Queue", exact: true });
+            expect(await approve.getAttribute("data-story")).toBe('spec/engine/index.md, "Story: Review an action before release"');
+            expect(await approve.getAttribute("data-quint")).toBe("approve");
+            await approve.click();
+            expect(await approve.isDisabled()).toBe(true);
+            expect(await page.getByText("Approved · 0 sends", { exact: true }).isVisible()).toBe(true);
+            const stop = page.getByRole("button", { name: "Dismiss + STOP", exact: true });
+            expect(await stop.getAttribute("data-story")).toBe('spec/engine/index.md, "Story: Attribute replies and honor opt-outs"');
+            expect(await stop.getAttribute("data-quint")).toBe("suppress");
+            await stop.click();
+            expect(await stop.isDisabled()).toBe(true);
+            expect(await page.getByText("Dismissed · Author added to global STOP", { exact: true }).isVisible()).toBe(true);
+            expect(await page.getByRole("link", { name: "Meta & CUA (0 pending)", exact: true }).isVisible()).toBe(true);
+            expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
+          }
+          expect(requests).toEqual([]);
+        } finally {
+          await browser.close();
+        }
+      });
+
       // spec/engine/index.md, "Story: Plan a launch"
       it("validates the live 4-door NYC+SF launch brief through Workspace.create and planLaunch", () => {
         const doc = loadLaunchBrief();
