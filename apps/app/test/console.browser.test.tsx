@@ -6,6 +6,8 @@ import {
   type ConsoleBootstrap,
   type ConsoleClient,
   type ConsoleMutationResponse,
+  type CuaPlatform,
+  type MetaCuaSnapshot,
   type ProductDetail,
 } from "../src/console/types.ts";
 
@@ -71,6 +73,167 @@ function makeFixtureData() {
   const suppressions = [
     { key: "a".repeat(64), at: 1797700500000, reason: "stop", personalOnly: false },
   ];
+
+  const cuaPlatforms: readonly CuaPlatform[] = ["x", "instagram", "tiktok", "linkedin", "partiful", "reddit"];
+  const networkMetaCua: MetaCuaSnapshot = {
+    productId: "the-network-nyc-pilot",
+    autoSend: false,
+    zeroPiiVerified: true,
+    triageCounts: {
+      total: 4,
+      pendingApproval: 2,
+      approved: 0,
+      dismissed: 0,
+      blockedSuppressed: 1,
+      blockedMinor: 1,
+      noReplyNeeded: 0,
+    },
+    triageItems: [
+      {
+        id: "triage-nyc-x-1",
+        externalId: "x-mention-1",
+        platform: "x",
+        sourceType: "api",
+        eventKind: "mention",
+        authorHash: "c".repeat(64),
+        city: "nyc",
+        door: "ntwrk",
+        doorDomain: "ntwrk.party",
+        campaignId: "the-network-v1-ntwrk-nyc-sf",
+        threadUrl: "https://x.com/curious/status/1900000001",
+        contactId: null,
+        observedAt: 1797700590000,
+        ingestedAt: 1797700591000,
+        classification: "positive",
+        status: "pending_approval",
+        privacyRedacted: false,
+        inboundTextHash: "d".repeat(64),
+        redactedSnippet: "Inbound mention (positive) on x · NYC / ntwrk.party · hash dddddddd…dddd",
+        handoffWebUrl: "https://ntwrk.party/join?utm_source=x&city=nyc&door=ntwrk",
+        handoffSmsUrl: "sms:+18087881821?body=Hey%20NYC",
+        draftReply: "Love that you're down — ntwrk.party is open live in NYC. Join in 1 tap at https://ntwrk.party/join?utm_source=x&city=nyc&door=ntwrk or text +18087881821 directly.",
+        draftFingerprint: "e".repeat(64),
+        autoSend: false,
+        requiresHumanApproval: true,
+        approvedBy: null,
+        approvedAt: null,
+        dismissedBy: null,
+        dismissedAt: null,
+        actionId: null,
+      },
+      {
+        id: "triage-nyc-rd-2",
+        externalId: "rd-reply-2",
+        platform: "reddit",
+        sourceType: "cua_observation",
+        eventKind: "reply",
+        authorHash: "9".repeat(64),
+        city: "nyc",
+        door: "career",
+        doorDomain: "peon.biz",
+        campaignId: "the-network-v1-career-nyc-sf",
+        threadUrl: null,
+        contactId: null,
+        observedAt: 1797700580000,
+        ingestedAt: 1797700581000,
+        classification: "neutral",
+        status: "pending_approval",
+        privacyRedacted: true,
+        inboundTextHash: "8".repeat(64),
+        redactedSnippet: "Inbound reply (neutral) on reddit · NYC / peon.biz · [PII redacted & SHA-256 hashed 88888888…8888]",
+        handoffWebUrl: "https://peon.biz/join?utm_source=reddit&city=nyc&door=career",
+        handoffSmsUrl: "sms:+18087881821?body=Hey%20career",
+        draftReply: "Happy to share details — join at https://peon.biz/join?utm_source=reddit&city=nyc&door=career or text +18087881821.",
+        draftFingerprint: "7".repeat(64),
+        autoSend: false,
+        requiresHumanApproval: true,
+        approvedBy: null,
+        approvedAt: null,
+        dismissedBy: null,
+        dismissedAt: null,
+        actionId: null,
+      },
+    ],
+    skills: cuaPlatforms.map((platform) => ({
+      platform,
+      version: 1,
+      path: `skills/cua/${platform}.md`,
+      sha256: "1".repeat(64),
+      defaultSurface: "browser",
+      surfaces: platform === "x" ? ["browser", "mac-app", "iphone-mirroring"] : ["browser", "iphone-mirroring"],
+      driverBySurface: { browser: "chrome-devtools", "iphone-mirroring": "lcu", "mac-app": "lcu" },
+      targetUrls: { post: `https://${platform}.example/post` },
+      allowedHosts: [`${platform}.example`],
+      hourlyLimit: platform === "x" ? 3 : 2,
+      dailyLimit: platform === "x" ? 10 : 6,
+      minIntervalSeconds: 900,
+      mediaMaxBytes: 16252928,
+      safetyGatesVerified: true,
+      hourlyUsed: 0,
+      dailyUsed: 0,
+      completedRuns: 0,
+      pausedRuns: 0,
+      lastRunAt: null,
+      browserProfile: {
+        productId: "the-network-nyc-pilot",
+        platform,
+        accountId: platform === "x" ? "x-main" : null,
+        profileId: `cua-the-network-nyc-pilot-${platform}-a1b2c3d4e5f6`,
+        profileDir: `/Users/nubs/.cache/autogtm-nubs-ready/rehearsal.sqlite.profiles/cua-${platform}`,
+        expectedAccount: platform === "x" ? "x-main" : null,
+        expectedHandle: platform === "x" ? "ntwrk-x" : null,
+        singleAccountRequired: true,
+        isolatedPerProduct: true,
+        isolationScope: "product-platform-account",
+        initialized: platform === "x",
+        profileDigest: "2".repeat(64),
+        status: platform === "x" ? "bound" : "unconfigured",
+        source: "engine",
+      },
+    })),
+    cuaOutcomes: [],
+    profileIsolation: {
+      isolatedPerProduct: true,
+      singleAccountRequired: true,
+      isolationScope: "product-platform-account",
+      profileRoot: "/Users/nubs/.cache/autogtm-nubs-ready/rehearsal.sqlite.profiles",
+      boundCount: 1,
+      missingPlatforms: ["instagram", "tiktok", "linkedin", "partiful", "reddit"],
+      source: "engine",
+    },
+    supplyDeficits: {
+      syncedAt: 1797700550000,
+      kFloor: 5,
+      digest: "5".repeat(64),
+      cohorts: [
+        {
+          city: "New York",
+          door: "friendship",
+          siteDomain: "friends.help",
+          priority: "high",
+          deficitScore: 78,
+          activeAdults: 24,
+          waitingAdults: 11,
+          openTicketCount: 8,
+          topTags: ["run-club", "supper-club"],
+        },
+      ],
+    },
+    scoutRuns: [],
+    defaultHandoffPreview: {
+      door: "ntwrk",
+      domain: "ntwrk.party",
+      city: "nyc",
+      platform: "x",
+      campaignId: "the-network-nyc-pilot-ntwrk-nyc",
+      webUrl: "https://ntwrk.party/join?utm_source=x&city=nyc&door=ntwrk",
+      smsNumber: "+18087881821",
+      smsUrl: "sms:+18087881821?body=Hey%20NYC",
+      prefillText: "Hey! Coming from x in NYC for ntwrk — 18+ ready to join.",
+      zeroPiiVerified: true,
+      linkDigest: "6".repeat(64),
+    },
+  };
 
   const networkDetail: ProductDetail = {
     productId: "the-network-nyc-pilot",
@@ -231,11 +394,25 @@ function makeFixtureData() {
         takeover: false,
         providerId: "UCabcdefghijklmnopqrstuv",
       },
+      {
+        id: "x-main",
+        channel: "x",
+        sender: "ntwrk-x",
+        status: "ready",
+        dailyCap: 10,
+        warmupDay: 14,
+        risk: 0,
+        linkFree: false,
+        suspended: false,
+        takeover: false,
+        providerId: null,
+      },
     ],
     alerts: [],
     optOuts: [],
     suppressions,
     channelRules: { youtube: "Hold for false visual claims or unlicensed assets." },
+    metaCua: networkMetaCua,
   };
 
   const alphaDetail: ProductDetail = {
@@ -431,6 +608,101 @@ it("renders operator safety banner, switches products, approves/rejects drafts, 
       portfolio: state.bootstrap.portfolio,
       lockdown: null,
     }),
+    approveMetaTriage: (productId, triageId, input) => {
+      state.calls.push(`meta-approve:${productId}:${triageId}:${input.draftFingerprint}:${String(input.createAction)}`);
+      const current = state.details["the-network-nyc-pilot"];
+      const prevMeta = current.metaCua;
+      const updatedMeta = prevMeta
+        ? {
+            ...prevMeta,
+            triageCounts: {
+              ...prevMeta.triageCounts,
+              pendingApproval: Math.max(0, prevMeta.triageCounts.pendingApproval - 1),
+              approved: prevMeta.triageCounts.approved + 1,
+            },
+            triageItems: prevMeta.triageItems.map((item) =>
+              item.id === triageId
+                ? { ...item, status: "approved" as const, approvedBy: input.reviewer, actionId: "meta-reply-101" }
+                : item,
+            ),
+          }
+        : undefined;
+      const updated: ProductDetail = { ...current, metaCua: updatedMeta };
+      state.details["the-network-nyc-pilot"] = updated;
+      return Promise.resolve({
+        ok: true,
+        action: "triage-approve",
+        productId,
+        triageId,
+        autoSend: false,
+        createdActionId: input.createAction ? "meta-reply-101" : null,
+        detail: updated,
+        portfolio: state.bootstrap.portfolio,
+        lockdown: state.bootstrap.lockdown,
+      });
+    },
+    dismissMetaTriage: (productId, triageId, input) => {
+      state.calls.push(`meta-dismiss:${productId}:${triageId}:${input.draftFingerprint}:${String(input.suppressAuthor)}`);
+      const current = state.details["the-network-nyc-pilot"];
+      const prevMeta = current.metaCua;
+      const nextSuppressions = input.suppressAuthor
+        ? [
+            ...current.suppressions,
+            { key: "9".repeat(64), at: 1797700710000, reason: input.reason ?? "dismissed", personalOnly: false },
+          ]
+        : current.suppressions;
+      const updatedMeta = prevMeta
+        ? {
+            ...prevMeta,
+            triageCounts: {
+              ...prevMeta.triageCounts,
+              pendingApproval: Math.max(0, prevMeta.triageCounts.pendingApproval - 1),
+              dismissed: prevMeta.triageCounts.dismissed + 1,
+            },
+            triageItems: prevMeta.triageItems.map((item) =>
+              item.id === triageId
+                ? { ...item, status: "dismissed" as const, dismissedBy: input.reviewer }
+                : item,
+            ),
+          }
+        : undefined;
+      const updated: ProductDetail = { ...current, suppressions: nextSuppressions, metaCua: updatedMeta };
+      state.details["the-network-nyc-pilot"] = updated;
+      return Promise.resolve({
+        ok: true,
+        action: "triage-dismiss",
+        productId,
+        triageId,
+        autoSend: false,
+        suppressed: Boolean(input.suppressAuthor),
+        detail: updated,
+        portfolio: state.bootstrap.portfolio,
+        lockdown: state.bootstrap.lockdown,
+      });
+    },
+    generateMetaHandoffLink: (productId, input) => {
+      state.calls.push(`meta-handoff:${productId}:${input.door}:${input.city}:${input.platform}`);
+      const domains = { ntwrk: "ntwrk.party", friendship: "friends.help", love: "slop.date", career: "peon.biz" };
+      const domain = domains[input.door];
+      return Promise.resolve({
+        ok: true,
+        autoSend: false,
+        productId,
+        link: {
+          door: input.door,
+          domain,
+          city: input.city,
+          platform: input.platform,
+          campaignId: `${productId}-${input.door}-${input.city}`,
+          webUrl: `https://${domain}/join?utm_source=${input.platform}&city=${input.city}&door=${input.door}`,
+          smsNumber: "+18087881821",
+          smsUrl: `sms:+18087881821?body=Hey%20${input.city}`,
+          prefillText: `Hey! Coming from ${input.platform} in ${input.city.toUpperCase()} for ${input.door} — 18+ ready to join.`,
+          zeroPiiVerified: true,
+          linkDigest: "4".repeat(64),
+        },
+      });
+    },
   };
 
   const container = document.body.appendChild(document.createElement("div"));
@@ -479,4 +751,162 @@ it("renders operator safety banner, switches products, approves/rejects drafts, 
   await page.getByRole("button", { name: /alpha-enterprise-binary-test/u }).click();
   await expect.element(page.getByRole("heading", { name: "Alpha Phone Enterprise Binary Test" })).toBeVisible();
   await expect.element(page.getByText("Task Queue (55 of 55)")).toBeVisible();
+});
+
+// spec/app/index.md, "Story: Browse the workspace"
+it("renders the Meta & CUA tab with 6 CUA skills, isolated Chrome profiles, triage approve/STOP, and 1-tap handoff builder", async () => {
+  const fixtures = makeFixtureData();
+  const state = {
+    bootstrap: fixtures.bootstrap,
+    details: { ...fixtures.details },
+    calls: [] as string[],
+  };
+  const noopMutation = (productId: string): Promise<ConsoleMutationResponse> =>
+    Promise.resolve({
+      ok: true,
+      action: "noop",
+      productId,
+      detail: state.details["the-network-nyc-pilot"],
+      portfolio: state.bootstrap.portfolio,
+      lockdown: state.bootstrap.lockdown,
+    });
+
+  const client: ConsoleClient = {
+    loadBootstrap: () => Promise.resolve(state.bootstrap),
+    loadProduct: () => Promise.resolve(state.details["the-network-nyc-pilot"]),
+    loadConnections: () => Promise.resolve({
+      connections: state.bootstrap.connections,
+      suppressions: state.bootstrap.suppressions,
+    }),
+    approveDraft: (productId) => noopMutation(productId),
+    rejectDraft: (productId) => noopMutation(productId),
+    pauseProduct: (productId) => noopMutation(productId),
+    resumeProduct: (productId) => noopMutation(productId),
+    lockdownWorkspace: () => noopMutation("the-network-nyc-pilot"),
+    unlockWorkspace: () => noopMutation("the-network-nyc-pilot"),
+    approveMetaTriage: (productId, triageId, input) => {
+      state.calls.push(`meta-approve:${triageId}:${input.draftFingerprint}:${String(input.createAction)}`);
+      const current = state.details["the-network-nyc-pilot"];
+      const prevMeta = current.metaCua!;
+      const updated: ProductDetail = {
+        ...current,
+        metaCua: {
+          ...prevMeta,
+          triageCounts: {
+            ...prevMeta.triageCounts,
+            pendingApproval: prevMeta.triageCounts.pendingApproval - 1,
+            approved: prevMeta.triageCounts.approved + 1,
+          },
+          triageItems: prevMeta.triageItems.map((item) =>
+            item.id === triageId
+              ? { ...item, status: "approved", approvedBy: input.reviewer, actionId: "meta-reply-101" }
+              : item,
+          ),
+        },
+      };
+      state.details["the-network-nyc-pilot"] = updated;
+      return Promise.resolve({
+        ok: true,
+        action: "triage-approve",
+        productId,
+        triageId,
+        autoSend: false,
+        createdActionId: "meta-reply-101",
+        detail: updated,
+        portfolio: state.bootstrap.portfolio,
+        lockdown: state.bootstrap.lockdown,
+      });
+    },
+    dismissMetaTriage: (productId, triageId, input) => {
+      state.calls.push(`meta-dismiss:${triageId}:${input.draftFingerprint}:${String(input.suppressAuthor)}`);
+      const current = state.details["the-network-nyc-pilot"];
+      const prevMeta = current.metaCua!;
+      const updated: ProductDetail = {
+        ...current,
+        suppressions: [
+          ...current.suppressions,
+          { key: "9".repeat(64), at: 1797700710000, reason: input.reason ?? "stop", personalOnly: false },
+        ],
+        metaCua: {
+          ...prevMeta,
+          triageCounts: {
+            ...prevMeta.triageCounts,
+            pendingApproval: prevMeta.triageCounts.pendingApproval - 1,
+            dismissed: prevMeta.triageCounts.dismissed + 1,
+          },
+          triageItems: prevMeta.triageItems.map((item) =>
+            item.id === triageId ? { ...item, status: "dismissed", dismissedBy: input.reviewer } : item,
+          ),
+        },
+      };
+      state.details["the-network-nyc-pilot"] = updated;
+      return Promise.resolve({
+        ok: true,
+        action: "triage-dismiss",
+        productId,
+        triageId,
+        autoSend: false,
+        suppressed: Boolean(input.suppressAuthor),
+        detail: updated,
+        portfolio: state.bootstrap.portfolio,
+        lockdown: state.bootstrap.lockdown,
+      });
+    },
+    generateMetaHandoffLink: (productId, input) => {
+      state.calls.push(`meta-handoff:${input.door}:${input.city}:${input.platform}`);
+      return Promise.resolve({
+        ok: true,
+        autoSend: false,
+        productId,
+        link: {
+          door: input.door,
+          domain: "slop.date",
+          city: input.city,
+          platform: input.platform,
+          campaignId: `${productId}-${input.door}-${input.city}`,
+          webUrl: `https://slop.date/join?utm_source=${input.platform}&city=${input.city}&door=${input.door}`,
+          smsNumber: "+18087881821",
+          smsUrl: `sms:+18087881821?body=Hey%20${input.city}`,
+          prefillText: "Hey! Coming from instagram in SF for love — 18+ ready to join.",
+          zeroPiiVerified: true,
+          linkDigest: "4".repeat(64),
+        },
+      });
+    },
+  };
+
+  const container = document.body.appendChild(document.createElement("div"));
+  const root = createRoot(container);
+  mounted.push({ container, root });
+  root.render(
+    <OperatorConsole
+      initialBootstrap={state.bootstrap}
+      initialProduct={state.details["the-network-nyc-pilot"]}
+      client={client}
+    />,
+  );
+
+  await page.getByRole("button", { name: /Meta & CUA \(2 pending\)/u }).click();
+
+  await expect.element(page.getByText("Pending Triage")).toBeVisible();
+  await expect.element(page.getByText("6 CUA Skills")).toBeVisible();
+  await expect.element(page.getByText("Isolated Chrome Profile · 0 Auto-Sends")).toBeVisible();
+  await expect.element(page.getByRole("heading", { name: "Partiful" })).toBeVisible();
+  await expect.element(page.getByText("cua-the-network-nyc-pilot-x-a1b2c3d4e5f6")).toBeVisible();
+
+  await page.getByRole("button", { name: "Approve to Queue" }).click();
+  await expect.element(page.getByText(/Approved triage triage-nyc-x-1/u)).toBeVisible();
+  expect(state.calls[0]).toBe(`meta-approve:triage-nyc-x-1:${"e".repeat(64)}:true`);
+
+  await page.getByRole("button", { name: "Dismiss + STOP" }).click();
+  await expect.element(page.getByText(/Dismissed triage-nyc-rd-2 and added author to global STOP/u)).toBeVisible();
+  expect(state.calls[1]).toBe(`meta-dismiss:triage-nyc-rd-2:${"7".repeat(64)}:true`);
+  await expect.element(page.getByRole("button", { name: /STOP \(2\)/u })).toBeVisible();
+
+  await page.getByLabelText("Handoff door").selectOptions("love");
+  await page.getByLabelText("Handoff city").selectOptions("sf");
+  await page.getByLabelText("Handoff platform").selectOptions("instagram");
+  await page.getByRole("button", { name: "Generate 1-Tap Link" }).click();
+  await expect.element(page.getByText("https://slop.date/join?utm_source=instagram&city=sf&door=love")).toBeVisible();
+  expect(state.calls[2]).toBe("meta-handoff:love:sf:instagram");
 });

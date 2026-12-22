@@ -12,6 +12,7 @@ import {
   type ConnectionsReport,
   type ConsoleBootstrap,
   type ConsoleMutationResponse,
+  type MetaCuaSnapshot,
   type PlanTask,
   type PortfolioRow,
   type PortfolioSummary,
@@ -36,6 +37,12 @@ import {
   str,
   strList,
 } from "./ledger-reader.ts";
+import {
+  handleMetaGetRoute,
+  handleMetaPostRoute,
+  loadProductMetaCua,
+  type MetaBridgeContext,
+} from "./meta-cua-bridge.ts";
 
 const execFileAsync = promisify(execFile);
 const MAX_BODY_BYTES = 64 * 1024;
@@ -56,6 +63,7 @@ export interface ConsoleBridgeOptions {
   dbPath: string;
   mediaDir?: string;
   engineMainPath?: string;
+  skillsDir?: string;
 }
 
 export function defaultEngineMainPath(): string {
@@ -537,6 +545,7 @@ function assembleProductDetail(
   statusRaw: unknown,
   planRaw: unknown,
   channelRules: Record<string, string>,
+  metaCua: MetaCuaSnapshot,
 ): ProductDetail {
   const statusDoc = isRecord(statusRaw) ? statusRaw : {};
   const settingsDoc = isRecord(statusDoc.settings) ? statusDoc.settings : {};
@@ -589,7 +598,61 @@ function assembleProductDetail(
     optOuts: records.optOuts,
     suppressions: meta.suppressions,
     channelRules,
+    metaCua,
   };
+}
+
+function handleStaticGetRoute(
+  dbPath: string,
+  mediaDir: string | null,
+  req: IncomingMessage,
+  res: ServerResponse,
+  pathname: string,
+  deps: {
+    getBootstrap: () => Promise<ConsoleBootstrap>;
+    getPortfolio: (simulated: boolean) => Promise<PortfolioSummary>;
+    getConnectionsOnly: () => Promise<ConnectionsReport>;
+  },
+): Promise<boolean> {
+  if (pathname === "/api/console/bootstrap") {
+    return deps.getBootstrap().then((data) => {
+      sendJson(res, 200, data);
+      return true;
+    });
+  }
+  if (pathname === "/api/console/portfolio") {
+    const meta = readWorkspaceMeta(dbPath);
+    return deps.getPortfolio(meta.mode.simulated).then((portfolio) => {
+      sendJson(res, 200, {
+        dbPath,
+        mode: meta.mode,
+        lockdown: meta.lockdown,
+        portfolio,
+        suppressionsCount: meta.suppressions.length,
+      });
+      return true;
+    });
+  }
+  if (pathname === "/api/console/connections") {
+    const meta = readWorkspaceMeta(dbPath);
+    return deps.getConnectionsOnly().then((connections) => {
+      sendJson(res, 200, { connections, suppressions: meta.suppressions });
+      return true;
+    });
+  }
+  const streamMatch = /^\/api\/console\/products\/([^/]+)\/assets\/([^/]+)\/stream$/u.exec(pathname);
+  if (streamMatch) {
+    const productId = decodeSegment(streamMatch[1], "product ID");
+    const assetId = decodeSegment(streamMatch[2], "asset ID");
+    const asset = readRegisteredMediaAsset(dbPath, productId, assetId);
+    if (!asset) throw new ConsoleBridgeError(404, "Registered media asset not found in ledger");
+    const verified = resolveVerifiedMediaFile(dbPath, mediaDir ?? undefined, asset.id, asset.digest, asset.format);
+    if (!verified) {
+      throw new ConsoleBridgeError(404, "Local media file matching registered ledger digest not found");
+    }
+    return streamVerifiedFile(req, res, verified.path, verified.size, verified.format, verified.digest).then(() => true);
+  }
+  return Promise.resolve(false);
 }
 
 export function createConsoleBridge(options: ConsoleBridgeOptions): ConsoleBridge {
@@ -599,6 +662,7 @@ export function createConsoleBridge(options: ConsoleBridgeOptions): ConsoleBridg
   }
   const mediaDir = options.mediaDir ? resolve(options.mediaDir) : null;
   const engineMainPath = options.engineMainPath ? resolve(options.engineMainPath) : defaultEngineMainPath();
+  const skillsDir = options.skillsDir ? resolve(options.skillsDir) : undefined;
   let cachedChannelRules: Promise<Record<string, string>> | undefined;
   let mutationChain: Promise<unknown> = Promise.resolve();
 
@@ -651,12 +715,22 @@ export function createConsoleBridge(options: ConsoleBridgeOptions): ConsoleBridg
       throw new ConsoleBridgeError(404, `Unknown product: ${productId}`);
     }
     const baseArgs = dbArgs(meta.mode.simulated);
-    const [statusRaw, planRaw, channelRules] = await Promise.all([
+    const [statusRaw, planRaw, channelRules, metaCua] = await Promise.all([
       runEngine(engineMainPath, [...baseArgs, "status", productId]),
       runEngine(engineMainPath, [...baseArgs, "plan", productId]),
       getChannelRules(),
+      loadProductMetaCua(
+        {
+          dbPath,
+          skillsDir,
+          dbArgs,
+          runEngine: (args) => runEngine(engineMainPath, args),
+        },
+        productId,
+        meta.mode.simulated,
+      ),
     ]);
-    return assembleProductDetail(dbPath, mediaDir, productId, meta, statusRaw, planRaw, channelRules);
+    return assembleProductDetail(dbPath, mediaDir, productId, meta, statusRaw, planRaw, channelRules, metaCua);
   };
 
   const buildMutationResult = async (action: string, productId: string): Promise<ConsoleMutationResponse> => {
@@ -673,6 +747,17 @@ export function createConsoleBridge(options: ConsoleBridgeOptions): ConsoleBridg
       portfolio,
       lockdown: meta.lockdown,
     };
+  };
+
+  const metaContext: MetaBridgeContext = {
+    dbPath,
+    skillsDir,
+    dbArgs,
+    runEngine: (args) => runEngine(engineMainPath, args),
+    enqueueMutation,
+    buildMutationResult,
+    sendJson,
+    makeError: (status, message) => new ConsoleBridgeError(status, message),
   };
 
   const runMutation = async (
@@ -692,39 +777,16 @@ export function createConsoleBridge(options: ConsoleBridgeOptions): ConsoleBridg
     res: ServerResponse,
     pathname: string,
   ): Promise<boolean> => {
-    if (pathname === "/api/console/bootstrap") {
-      sendJson(res, 200, await getBootstrap());
+    if (
+      await handleStaticGetRoute(dbPath, mediaDir, req, res, pathname, {
+        getBootstrap,
+        getPortfolio,
+        getConnectionsOnly,
+      })
+    ) {
       return true;
     }
-    if (pathname === "/api/console/portfolio") {
-      const meta = readWorkspaceMeta(dbPath);
-      const portfolio = await getPortfolio(meta.mode.simulated);
-      sendJson(res, 200, {
-        dbPath,
-        mode: meta.mode,
-        lockdown: meta.lockdown,
-        portfolio,
-        suppressionsCount: meta.suppressions.length,
-      });
-      return true;
-    }
-    if (pathname === "/api/console/connections") {
-      const meta = readWorkspaceMeta(dbPath);
-      const connections = await getConnectionsOnly();
-      sendJson(res, 200, { connections, suppressions: meta.suppressions });
-      return true;
-    }
-    const streamMatch = /^\/api\/console\/products\/([^/]+)\/assets\/([^/]+)\/stream$/u.exec(pathname);
-    if (streamMatch) {
-      const productId = decodeSegment(streamMatch[1], "product ID");
-      const assetId = decodeSegment(streamMatch[2], "asset ID");
-      const asset = readRegisteredMediaAsset(dbPath, productId, assetId);
-      if (!asset) throw new ConsoleBridgeError(404, "Registered media asset not found in ledger");
-      const verified = resolveVerifiedMediaFile(dbPath, mediaDir ?? undefined, asset.id, asset.digest, asset.format);
-      if (!verified) {
-        throw new ConsoleBridgeError(404, "Local media file matching registered ledger digest not found");
-      }
-      await streamVerifiedFile(req, res, verified.path, verified.size, verified.format, verified.digest);
+    if (await handleMetaGetRoute(metaContext, pathname, res)) {
       return true;
     }
     const productMatch = /^\/api\/console\/products\/([^/]+)$/u.exec(pathname);
@@ -799,6 +861,9 @@ export function createConsoleBridge(options: ConsoleBridgeOptions): ConsoleBridg
       if (!targetProduct) throw new ConsoleBridgeError(400, "No product exists in this workspace");
       const result = await runMutation(op, targetProduct, op, { reason, reviewer });
       sendJson(res, 200, result);
+      return true;
+    }
+    if (await handleMetaPostRoute(metaContext, pathname, body, res)) {
       return true;
     }
     sendJson(res, 404, { error: "Unknown console mutation endpoint" });
