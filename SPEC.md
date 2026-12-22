@@ -54,6 +54,13 @@ exists. Owners implementing that story need a source citation and an active
 journey. Keep prototype notes until their edits have been applied. Pending
 notes and broken bindings block review recording.
 
+On a marked JSX control, keep `data-quint` in sync with the event you send.
+The check compares it with a single literal `type` in a direct `send(event)`,
+`dispatch(event)` or `callRpc(role, event)` in an inline handler or JSX
+spread. A computed payload, helper or multi-step handler needs a journey
+that observes the outcome. Exercise the prototype and the running application
+independently, finding each control by accessible name and its exact bindings.
+
 Use `// spec/index.md, "Story: Check out"` in TypeScript, VibeLang, Solidity,
 Swift and Kotlin. The exact `###` heading
 also works. If several stories use the same rule heading, qualify it with the
@@ -70,6 +77,12 @@ The template and reference examples require a source link and an active
 journey for every story. `check --only prototype` runs the markup
 checks after model generation. A full `check` also runs the configured proof,
 replay, type, test and exploration stages.
+
+In trace JSON each rule carries a requirement `id`, a semantic `hash`,
+`references` and `assumptions`. Follow a binding's `requirement` to that
+rule. A statically recognized event appears as `dispatch`. Direct rule
+citations carry the same requirement ID. A story citation covers the
+story as a whole and leaves that field absent.
 
 A successful trace validates links. Its `summary.passing` counts linked
 stories with a current automated pass. Read `stories[].qa` for the status,
@@ -105,7 +118,7 @@ behavior, and model proof covers the obligations reported by the prover.
 
 `check` reads every `spec/**/*.md`, including child directories. A spec may
 link to another with `[Payments](./payments/)` or
-`[Currency](../shared/currency.md)`. Links organize the spec; Quint imports bring
+`[Currency](../shared/currency.md)`. Links organize the spec. `Use` sentences bring
 in definitions. An empty index or one containing only navigation links is
 valid.
 
@@ -129,9 +142,9 @@ modules in its own `gen/` under the same names
 
 Submitting freezes the order.            <- the rule's prose, optional
 
-```quint
-pure def canSubmit(o: Order): bool = o.status == Draft and o.units > 0
-pure def submit(o: Order): Order = { ...o, status: Pending }
+```rules
+Check canSubmit(o of Order) when o.status is Draft and o.units is greater than 0.
+Compute submit(o of Order) returning Order using { copy of o, status set to Pending }.
 ```
 ````
 
@@ -139,7 +152,8 @@ pure def submit(o: Order): Order = { ...o, status: Pending }
 |---|---|
 | `## …` | a story, or any group of rules. Its text runs to its first `###` |
 | `### …` | a rule, keyed `<story> / <heading>` |
-| `` ```quint `` | hand-written definitions for the rule |
+| `` ```rules `` | controlled declarations for types, values, checks and functions |
+| `` ```quint `` | legacy declarations during migration |
 | `` ```formal `` | controlled English that supplies the rule’s definitions |
 | any other fence | prose; `##` and `###` inside it are not headings |
 | `####`, bold, anything else | prose of the rule or story above |
@@ -151,11 +165,58 @@ the first word of its info string is `quint`.
 
 ### Writing a rule in controlled English
 
-A `formal` block owns one action and its guard. Give it a permanent ID even
-when its heading changes. Use either a single `formal` block or the usual
-`quint` blocks under that heading. Keep existing hand-written declarations
-for the surrounding types, invariants, temporal properties and other actions.
+A `rules` block can describe a complete machine. Keep a declaration on
+one line or indent its continuation. End the declaration with a period.
+The compiler keeps every line in place, generates Quint in memory and
+passes that model through the usual type, simulation and proof checks.
+The rule heading remains its review key. Use one source language per heading.
+
+```rules
+Choice Status is one of Draft or Pending.
+Record Order has status of Status, units of integer.
+Value initial of Order equals { status set to Draft, units set to 0 }.
+Check canSubmit(o of Order) when o.status is Draft and o.units is greater than 0.
+Compute submit(o of Order) returning Order using
+  { copy of o, status set to Pending }.
+Check alwaysNonnegative(o of Order) when o.units is at least 0.
+```
+
+Use `Kind SecretName means string.` for an alias and `Given reply of
+(integer) gives string.` for an opaque function. `Use all of words from
+"./words".` imports definitions. `Use tally as T from "./tally".` binds
+an alias. Write `T's value` for a qualified name. Use `Let next be …` on
+an indented line for a local binding. `Note …` on a separate line documents
+the declaration. Quoted strings preserve punctuation and operator words.
+A rule can call helpers, select fields, use `List[Name]`, append, fold and
+match. The collection and type rules below still apply. Arithmetic uses
+`plus`, `minus`, `times`, `divided by` and `modulo`. Use parentheses to make
+the order explicit. The existing `always`, `step`, `law`, `sometimes` and
+`leadsTo` name conventions select what the checker runs.
+
+For a legacy file run `pnpm exec vibestack english spec/index.md`.
+It prints a translated copy only after each translated block lowers to
+its original lines exactly. Keep the source until you have checked
+the copy. For unsupported layouts or syntax, keep the legacy fence under
+that heading. Reference [the migration steps](README.md#check-an-older-project-before-upgrading)
+before changing installed versions.
+
+A `formal` block owns one action and its guard. Choose it for explicit
+field coverage, the refusal policy and clause-level projection. Give it
+a permanent ID even when its heading changes. Put types, invariants,
+temporal properties and other actions under separate headings.
 Free prose still explains why the rule exists.
+
+| Clause | Version 1 | Version 2 |
+| --- | --- | --- |
+| identity | permanent ID | permanent ID |
+| action | record and enum actor | record including List fields, optional enum actor |
+| field | unit and bounds, enum or bool | Unsupported |
+| input | unit and bounds, enum or bool | int, str, bool or named type |
+| guard | unit-aware scalar predicate | predicate, some or no on a list, explicit pure calls |
+| update | old-state scalar assignment | old-state assignment or ordered append |
+| frame | explicit partition | explicit partition |
+| output | none or one value | none |
+| refusal | unchanged, no output | unchanged, no output |
 
 For an `Order` record with an enum `Status`, three integer fields, and a
 `Role` enum containing `Shopper`, a payment rule can read as follows.
@@ -190,8 +251,8 @@ unit, `if … then … else …` for a choice, and parentheses when combining
 `and` with `or`. Attach a unit to every integer literal. An accepted
 action can `Emit nothing.` or emit one typed value, for example
 `Emit amount.` For this example, declare a named receipt record
-`type Receipt = { state: Order, out: List[int] }` in the surrounding
-Quint so the generators can name the result. The final sentence specifies refusal for the checked
+`Record Receipt has state of Order, out of List[integer].` in the surrounding
+rules so the generators can name the result. The final sentence specifies refusal for the checked
 dispatch path. It leaves state unchanged and emits no output.
 
 The compiler resolves names locally, preserves sentence locations in
@@ -230,7 +291,7 @@ in its signature. Write `old` for the original record, `old.field` for a
 field and `input.name` for an input. Integer literals are safe integers
 without units. Use the comparisons and grouping above, `if … then … else …`,
 `length of`, or a record literal. A `call` names a checked pure helper.
-Keep helper definitions in Quint. Aliased calls and local helper calls
+Define helpers in a separate `rules` block. Aliased calls and local helper calls
 in modules with opaque functions are outside this grammar.
 
 For an ordered request log, write `no entry in old.log satisfies
@@ -258,7 +319,7 @@ evaluation on a replayable trace.
 
 ### Drafting a rule from English
 
-Start with a local record and initial state in Quint. Give a new rule its
+Start with a local record and initial state. Give a new rule its
 own heading and write the requirement in prose. For example, an entrance
 with a lock could have this spec.
 
@@ -266,9 +327,9 @@ with a lock could have this spec.
 # Entrance
 ## Domain
 ### State
-```quint
-type Gate = { locked: bool, visits: int }
-pure val initial: Gate = { locked: false, visits: 0 }
+```rules
+Record Gate has locked of boolean, visits of integer.
+Value initial of Gate equals { locked set to false, visits set to 0 }.
 ```
 
 ## Story: Enter
@@ -298,10 +359,15 @@ The draft can use local types and the two grammars above. Write helpers
 and their calls separately. The compiler inserts the draft in a temporary
 copy, checks it with Quint, reads the typed expressions back into canonical
 English and lowers that reading again. The result must match the same
-action and Quint. Inspect the mappings and assumptions before copying a
-reviewed `formal` block into the spec. A draft leaves source and approvals
-unchanged and has no evidence about reachable states. Run `pnpm check`
-after saving it.
+action and Quint. Inspect the mappings and assumptions. For saved wording
+with no open questions or assumptions, the command returns a confirmation.
+Repeat the same command with `--apply <confirmation>` to insert the checked
+`formal` block under that rule. The command checks the source and the exact
+reading again. It leaves the original requirement and approvals intact.
+A different local reply needs another review. To reuse a fixed reply, use
+`--offline` for both inspection and application. Replacement text on stdin
+must match the saved wording to apply. Run `pnpm check` after saving.
+A draft alone provides no evidence about reachable states.
 
 ### Reviewing a proposal
 
@@ -349,7 +415,11 @@ a sufficient condition, or a change without a distinguishing example
 stays unresolved. Each changed guard needs a case where permission changes.
 Each changed update or output needs a case allowed by both readings where
 that field or output changes. Malformed data, invented symbols, stale replies and
-incorrect case predictions fail. Check every normative phrase yourself.
+incorrect case predictions fail. In wording checks, “not greater than” and
+“no more than” mean “at most”, while “not less than” and “no fewer than”
+mean “at least”. A bare numeric limit must match the whole quantity, so
+“at least 3” cannot match “at least 3 plus 1”. These checks cannot resolve
+every subject or scope of a negation. Check every normative phrase yourself.
 Even a complete phrase mapping cannot establish what a person intended.
 Inspecting a proposal leaves the source and its acceptance unchanged.
 The ordinary build, checks and review ledger never call a model.
@@ -791,10 +861,10 @@ A spec refines a machine it imports under a name by defining
 (`selftest/fixtures/switch.md` refines `lamp.md` in the vibestack
 repository):
 
-```quint
-import lamp as L from "./lamp"
-pure def refinesL(s: Switch): L::Lamp = { mode: if (s.lit) L::On else L::Off, flips: s.presses }
-pure def refinesActionL(via: str): str = if (via == "press") "toggle" else ""
+```rules
+Use lamp as L from "./lamp".
+Compute refinesL(s of Switch) returning L's Lamp using { mode set to if (s.lit) L's On else L's Off, flips set to s.presses }.
+Compute refinesActionL(via of string) returning string using if (via is "press") "toggle" else "".
 ```
 
 - `refinesL(initial)` must be `L::initial`.
@@ -1031,6 +1101,20 @@ The `proof` stage checks the Quint model in Dafny. Replay checks a finite
 set of observations against compiled code. Exercise the actual application
 with a driver that reads its state and effects after dispatch. Include
 accepted requests and refusals.
+
+Generated modules expose `adapter_rules` with the spec path and the exact
+headings for transitions, guards and declared schemas. The reports from
+`check` in the conformance module and `runModel` in `vibestack/testing`
+include `rules` with a row per linked event. Read `accepted` and `refused`
+separately. They describe the paths exercised with the supplied driver or
+adapter. An independent state assertion connects a path to the application.
+
+Generated schema tests name the source rule when available. For plain
+stores, `describeStoreProperties` uses declared event fields to try sample
+values. The invariant walk reports a skip if no valid, enabled step was
+exercised. Supply reachable `sampleEvents` and, where needed, `sampleSenders`
+to test cases that require specific inputs. Generated properties, shell
+journeys and proofs give separate evidence.
 
 Run `vibestack check --only verify` for the selected owners' custom checks.
 It fails if every selected owner has verification disabled, a configured
