@@ -44,4 +44,4 @@ test/__traces__/
 
 *.operator-key
 *.eml
-/packages/emulators/.shared/
+.shared/
