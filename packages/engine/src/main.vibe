@@ -51,7 +51,7 @@ module impl {
     "  Contacts  prospect-import  target-list-import  apollo-search  apollo-match  apollo-profile",
     "            apollo-reconcile  apollo-import  credits  contact  contacts  contact-review  roster",
     "            shortlist-match  shortlist-contacts  buyer-queue  employer-evidence",
-    "            organization-routes  suppression-import  suppression-export  network-sync",
+    "            organization-routes  suppression-import  suppression-export  network-sync  meta-network",
     "  Jobs      job-watch  openings  role-review  application  apply  candidate-review  pipeline",
     "            meeting-review",
     "  Gigs      gigs",
@@ -59,7 +59,7 @@ module impl {
     "  Stages    opportunity  opportunities  opportunity-history  opportunity-preview  stage-source",
     "            stage",
     "  Review    brief-review  brief-history  asset  asset-review  draft  action  approve  review-handoff",
-    "            cua-handoff  chat-review  rights-audit  claim  work  attest  report",
+    "            cua-handoff  cua-runner  chat-review  rights-audit  claim  work  attest  report",
     "  Send      mail-verify  mail-draft  mail-review  mail-poll  mail-list  mail-send  deliver  schedule",
     "            run-due  reconcile  campaign-preview  campaign-draft  distribution  simulate-publish",
     "            member-share  lookup",
@@ -776,6 +776,24 @@ module impl {
       const { generateVideoAsset } = await import("./video-generate.vibe");
       return await generateVideoAsset(w, key, value);
     }
+    if (command === "cua-runner") {
+      const { cuaRunnerCommand } = await import("./cua-runner.vibe");
+      const result = cuaRunnerCommand(w, key, value);
+      const exportable = result.op === "plan" || result.op === "skills";
+      requireThat(out === undefined || exportable, "Use --out only when planning or listing CUA skills");
+      return out !== undefined && exportable
+        ? save(output(out, ".json"), JSON.stringify(result, null, 2))
+        : result;
+    }
+    if (command === "meta-network") {
+      const { metaNetworkCommand } = await import("./meta-network.vibe");
+      const result = metaNetworkCommand(w, key, value);
+      const exportable = result.op === "scout-plan" || result.op === "handoff-link";
+      requireThat(out === undefined || exportable, "Use --out only with meta-network scout-plan or handoff-link");
+      return out !== undefined && exportable
+        ? save(output(out, ".json"), JSON.stringify(result, null, 2))
+        : result;
+    }
     const { cuaHandoffCommand } = await import("./cua-handoff.vibe");
     const result = cuaHandoffCommand(w, key, value);
     requireThat(out === undefined || result.op === "prepare", "Use --out only when preparing a CUA handoff packet");
@@ -859,7 +877,7 @@ module impl {
           return await eventWatch(w, key, value);
         }
         // spec/engine/index.md, "Story: Publish social posts"
-        case "events-bridge": case "community-broadcast": case "reddit": case "video-generate": case "cua-handoff":
+        case "events-bridge": case "community-broadcast": case "reddit": case "video-generate": case "cua-handoff": case "cua-runner": case "meta-network":
           return await channelCommand(command, w, key, value, out);
         // spec/engine/index.md, "Story: Advance an opportunity"
         case "pipeline": {

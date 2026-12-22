@@ -1,0 +1,559 @@
+// spec/engine/index.md, "Story: Review an action before release"
+// spec/engine/index.md, "Story: Publish social posts"
+// spec/engine/index.md, "Story: Freeze and isolate products"
+module t {
+  import { copyFileSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+  import { tmpdir } from "node:os";
+  import { join } from "node:path";
+  import { afterEach, describe, expect, it } from "vitest";
+  import { registerAsset } from "../src/assets.vibe";
+  import { cuaHandoffCommand } from "../src/cua-handoff.vibe";
+  import { CUA_PLATFORMS, cuaRunnerCommand, loadAllCuaSkills, loadCuaSkill } from "../src/cua-runner.vibe";
+  import { Workspace } from "../src/engine.vibe";
+  import { fingerprint } from "../src/ledger.vibe";
+  import { MAX_VIDEO_BYTES } from "../src/video-generate.vibe";
+
+  const PRODUCT = "cua-runner-prod";
+  const REVIEWER = "Nubs Operator";
+  const BASE_TIME = Date.UTC(2026, 11, 20, 14, 0, 0);
+  const tempDirs: string[] = [];
+
+  function tempDir(): string {
+    const dir = mkdtempSync(join(tmpdir(), "autogtm-cua-runner-"));
+    tempDirs.push(dir);
+    return dir;
+  }
+
+  afterEach(() => {
+    while (tempDirs.length) rmSync(tempDirs.pop()!, { recursive: true, force: true });
+  });
+
+  function fakeMp4(size = 640): Buffer {
+    const buf = Buffer.alloc(size, 0x42);
+    buf.writeUInt32BE(24, 0);
+    buf.write("ftypisom", 4, "latin1");
+    return buf;
+  }
+
+  function setupWorkspace() {
+    const dir = tempDir();
+    const w = new Workspace(join(dir, "sim.sqlite"), true);
+    w.startClock(BASE_TIME);
+    w.create({
+      brief: {
+        id: PRODUCT,
+        name: "The Network CUA Runner",
+        url: "https://ntwrk.party/join",
+        description: "Supervised multi-platform CUA runner workspace",
+        audience: "NYC and SF adults (18+)",
+        goals: ["Supervised CUA distribution with receipts"],
+        markets: ["NYC", "SF"],
+        channels: ["x", "instagram", "tiktok", "linkedin", "events", "reddit"],
+      },
+      limits: { turns: 50, sends: 25, perTask: 0, daily: 0, monthly: 0, armed: false },
+    });
+    for (const channel of ["x", "instagram", "tiktok", "linkedin", "events", "reddit"]) {
+      w.run(PRODUCT, "account", {
+        id: "acc-" + channel,
+        channel,
+        sender: "network-" + channel,
+        dailyCap: 20,
+        warmupDay: 14,
+        risk: 0,
+        linkFree: false,
+        suspended: false,
+      });
+    }
+    return { dir, w };
+  }
+
+  function approvePost(
+    w: Workspace,
+    opts: { id: string; channel: string; body: string; target?: string; asset?: string; subject?: string },
+  ): string {
+    const draft = w.run(PRODUCT, "draft", {
+      id: opts.id,
+      accountId: "acc-" + opts.channel,
+      channel: opts.channel,
+      kind: "post",
+      target: opts.target ?? "public",
+      body: opts.body,
+      ...(opts.subject ? { subject: opts.subject } : {}),
+      ...(opts.asset ? { asset: opts.asset } : {}),
+      source: "https://ntwrk.party/join",
+      campaign: "nyc-sf-launch",
+      review: "Reviewed by Nubs",
+      rights: "Original content",
+    }) as { fingerprint: string };
+    w.run(PRODUCT, "approve", { id: opts.id, fingerprint: draft.fingerprint, reviewer: REVIEWER });
+    return draft.fingerprint;
+  }
+
+  describe("CUA skills catalog and cua-runner contract", () => {
+    // spec/engine/index.md, "Story: Review an action before release"
+    it("loads and validates all 6 per-platform CUA skills and rejects tampered or symlinked skills", () => {
+      const catalog = loadAllCuaSkills();
+      expect(catalog.skills.map(s => s.platform)).toEqual([...CUA_PLATFORMS]);
+      expect(catalog.readmeSha256).toMatch(/^[a-f0-9]{64}$/u);
+
+      for (const skill of catalog.skills) {
+        expect(skill.version).toBeGreaterThanOrEqual(1);
+        expect(skill.sha256).toMatch(/^[a-f0-9]{64}$/u);
+        expect(skill.hourlyLimit).toBeLessThanOrEqual(3);
+        expect(skill.dailyLimit).toBeLessThanOrEqual(10);
+        expect(skill.mediaMaxBytes).toBeLessThanOrEqual(MAX_VIDEO_BYTES);
+        expect(skill.aiDisclosureRequired).toBe(true);
+        expect(skill.safetyGates).toEqual({
+          pauseOnLogin: true,
+          pauseOnCaptcha: true,
+          pauseOnPayment: true,
+          pauseOnUnexpectedDialog: true,
+          neverBypassSecurity: true,
+          neverAutoResendOnUncertain: true,
+        });
+      }
+
+      const badDir = tempDir();
+      const xSkill = loadCuaSkill("x");
+      const tampered = readFileSync(xSkill.path, "utf8").replace("pauseOnCaptcha: true", "pauseOnCaptcha: false");
+      writeFileSync(join(badDir, "x.md"), tampered, "utf8");
+      expect(() => loadCuaSkill("x", { skillsDir: badDir })).toThrow(/missing safety gate/i);
+
+      const linkDir = tempDir();
+      const realCopy = join(linkDir, "real-reddit.md");
+      copyFileSync(loadCuaSkill("reddit").path, realCopy);
+      symlinkSync(realCopy, join(linkDir, "reddit.md"));
+      expect(() => loadCuaSkill("reddit", { skillsDir: linkDir })).toThrow(/non-symlink/i);
+    });
+
+    // spec/engine/index.md, "Story: Review an action before release"
+    // spec/engine/index.md, "Story: Publish social posts"
+    it("emits deterministic supervised plans for browser, mac-app, and iphone-mirroring and roundtrips verified receipts", () => {
+      const { dir, w } = setupWorkspace();
+      const mp4Path = join(dir, "launch-cut.mp4");
+      writeFileSync(mp4Path, fakeMp4(1024), { mode: 0o600 });
+      try {
+        const skillsRes = cuaRunnerCommand(w, PRODUCT, { op: "skills" });
+        expect(skillsRes.op).toBe("skills");
+        if (skillsRes.op !== "skills") throw new Error("Expected skills");
+        expect(skillsRes.count).toBe(6);
+
+        const asset = registerAsset(w, PRODUCT, { id: "clip-x", path: mp4Path, description: "Approved launch cut" });
+        w.run(PRODUCT, "asset-review", { id: "clip-x", stage: "VideoScript", evidence: "Script checked" });
+        w.run(PRODUCT, "asset-review", { id: "clip-x", stage: "VideoVoiceRender", evidence: "Safety lint ok", safetyLintPass: true });
+        w.run(PRODUCT, "asset-review", { id: "clip-x", stage: "VideoQa", evidence: "QA approved", qaApproved: true });
+
+        const xFp = approvePost(w, {
+          id: "x-launch-1",
+          channel: "x",
+          body: "The Network is live in NYC + SF (18+, zero invite wall): https://ntwrk.party/join",
+          asset: "clip-x",
+        });
+
+        const dryPlan1 = cuaRunnerCommand(w, PRODUCT, {
+          op: "plan",
+          actionId: "x-launch-1",
+          fingerprint: xFp,
+          mediaPath: mp4Path,
+        });
+        const dryPlan2 = cuaRunnerCommand(w, PRODUCT, {
+          op: "plan",
+          actionId: "x-launch-1",
+          fingerprint: xFp,
+          mediaPath: mp4Path,
+        });
+        if (dryPlan1.op !== "plan" || dryPlan2.op !== "plan") throw new Error("Expected plan");
+        expect(dryPlan1.dryRun).toBe(true);
+        expect(dryPlan1.supervisedOnly).toBe(true);
+        expect(dryPlan1.autoSend).toBe(false);
+        expect(dryPlan1.reserved).toBe(false);
+        expect(dryPlan1.driver).toBe("chrome-devtools");
+        expect(dryPlan1.surface).toBe("browser");
+        expect(dryPlan1.planDigest).toBe(dryPlan2.planDigest);
+        expect(dryPlan1.media?.sha256).toBe(asset.digest);
+        expect(dryPlan1.steps.some(s => s.phase === "attach_media")).toBe(true);
+        expect(dryPlan1.steps.some(s => s.phase === "check_safety_gates" && s.requiresHumanConfirm)).toBe(true);
+        expect(w.tables(PRODUCT).actions.get("x-launch-1").state.phase).toBe("Approved");
+
+        const handoff = cuaHandoffCommand(w, PRODUCT, {
+          op: "prepare",
+          id: "x-launch-1",
+          fingerprint: xFp,
+          mediaPath: mp4Path,
+        });
+        if (handoff.op !== "prepare") throw new Error("Expected prepare");
+        const livePlan = cuaRunnerCommand(w, PRODUCT, { op: "plan", packet: handoff, dryRun: false });
+        if (livePlan.op !== "plan") throw new Error("Expected plan");
+        expect(livePlan.reserved).toBe(true);
+        expect(livePlan.dryRun).toBe(false);
+        expect(livePlan.autoSend).toBe(false);
+
+        expect(() => cuaRunnerCommand(w, PRODUCT, {
+          op: "outcome",
+          actionId: "x-launch-1",
+          fingerprint: xFp,
+          surface: "browser",
+          state: "completed",
+          postUrl: "https://x.com/network/not-a-status",
+          reviewer: REVIEWER,
+        })).toThrow(/receipt evidence does not match/i);
+
+        const completed = cuaRunnerCommand(w, PRODUCT, {
+          op: "outcome",
+          actionId: "x-launch-1",
+          fingerprint: xFp,
+          surface: "browser",
+          state: "completed",
+          postUrl: "https://x.com/ntwrk_party/status/1900000000000000042",
+          planDigest: livePlan.planDigest,
+          reviewer: REVIEWER,
+          notes: "Verified via supervised chrome-devtools session",
+        });
+        if (completed.op !== "outcome") throw new Error("Expected outcome");
+        expect(completed.action.state.phase).toBe("Confirmed");
+        expect(completed.receipt?.evidence).toBe("https://x.com/ntwrk_party/status/1900000000000000042");
+        expect(completed.run.driver).toBe("chrome-devtools");
+        expect(w.tables(PRODUCT).creative.get("clip-x").stage).toBe("VideoPublished");
+
+        const macFp = approvePost(w, {
+          id: "x-mac-1",
+          channel: "x",
+          body: "Mac app CUA test post for SF founders: https://peon.biz/join",
+        });
+        w.run(PRODUCT, "advance", { milliseconds: 601_000 });
+        const macPlan = cuaRunnerCommand(w, PRODUCT, {
+          op: "plan",
+          actionId: "x-mac-1",
+          fingerprint: macFp,
+          surface: "mac-app",
+          nativeApp: "X",
+        });
+        if (macPlan.op !== "plan") throw new Error("Expected plan");
+        expect(macPlan.surface).toBe("mac-app");
+        expect(macPlan.driver).toBe("lcu");
+        expect(macPlan.nativeApp).toBe("X");
+
+        const igFp = approvePost(w, {
+          id: "ig-mirror-1",
+          channel: "instagram",
+          body: "NYC weekend run club & friends: https://friends.help/join",
+        });
+        const igPlan = cuaRunnerCommand(w, PRODUCT, {
+          op: "plan",
+          actionId: "ig-mirror-1",
+          fingerprint: igFp,
+          surface: "iphone-mirroring",
+          dryRun: false,
+        });
+        if (igPlan.op !== "plan") throw new Error("Expected plan");
+        expect(igPlan.surface).toBe("iphone-mirroring");
+        expect(igPlan.driver).toBe("lcu");
+        expect(igPlan.nativeApp).toBe("iPhone Mirroring");
+        const igDone = cuaRunnerCommand(w, PRODUCT, {
+          op: "outcome",
+          actionId: "ig-mirror-1",
+          fingerprint: igFp,
+          surface: "iphone-mirroring",
+          nativeApp: "iPhone Mirroring",
+          state: "completed",
+          receipt: "instagram:story:2026-12-20-nyc",
+          reviewer: REVIEWER,
+        });
+        if (igDone.op !== "outcome") throw new Error("Expected outcome");
+        expect(igDone.action.state.phase).toBe("Confirmed");
+
+        const liFp = approvePost(w, {
+          id: "li-surface-check",
+          channel: "linkedin",
+          body: "SF builder intro thread: https://peon.biz/join",
+        });
+        expect(() => cuaRunnerCommand(w, PRODUCT, {
+          op: "plan",
+          actionId: "li-surface-check",
+          fingerprint: liFp,
+          surface: "iphone-mirroring",
+        })).toThrow(/not permitted by skills\/cua\/linkedin\.md/i);
+
+        const pfFp = approvePost(w, {
+          id: "pf-event-1",
+          channel: "events",
+          target: "https://partiful.com/e/nycLaunchNight26",
+          body: "Hosted open 18+ NYC room details: https://ntwrk.party/join",
+        });
+        const pfPlan = cuaRunnerCommand(w, PRODUCT, { op: "plan", actionId: "pf-event-1", fingerprint: pfFp });
+        if (pfPlan.op !== "plan") throw new Error("Expected plan");
+        expect(pfPlan.platform).toBe("partiful");
+        expect(pfPlan.targetUrl).toBe("https://partiful.com/e/nycLaunchNight26");
+      } finally {
+        w.close();
+      }
+    });
+
+    // spec/engine/index.md, "Story: Freeze and isolate products"
+    // spec/engine/index.md, "Story: Review an action before release"
+    it("enforces safety pause gates, STOP/minor/banned/symlink fences, tamper checks, and pacing budgets", () => {
+      const { dir, w } = setupWorkspace();
+      const mp4Path = join(dir, "clip.mp4");
+      const symlinkPath = join(dir, "clip-link.mp4");
+      writeFileSync(mp4Path, fakeMp4(512), { mode: 0o600 });
+      symlinkSync(mp4Path, symlinkPath);
+      try {
+        const rdFp1 = approvePost(w, {
+          id: "rd-1",
+          channel: "reddit",
+          target: "r/nycevents",
+          subject: "Weekend open gatherings in NYC",
+          body: "Hosting an open 18+ meetup in SoHo this weekend. https://ntwrk.party/join",
+        });
+        const packet1 = cuaHandoffCommand(w, PRODUCT, { id: "rd-1", fingerprint: rdFp1, previewOnly: true });
+        if (packet1.op !== "prepare") throw new Error("Expected prepare");
+
+        expect(() => cuaRunnerCommand(w, PRODUCT, {
+          op: "plan",
+          packet: { ...packet1, approvedCopy: { ...packet1.approvedCopy, body: "Tampered body" } },
+        })).toThrow(/packetDigest/i);
+
+        w.store.transaction(() => {
+          w.tables(PRODUCT).suppressed.put(fingerprint("global:stop"), { at: w.now(), reason: "global-stop" }, w.now(), "stop");
+        });
+        expect(() => cuaRunnerCommand(w, PRODUCT, { op: "plan", packet: packet1 })).toThrow(/Global STOP/i);
+        w.store.transaction(() => {
+          w.tables(PRODUCT).suppressed.erase(fingerprint("global:stop"), w.now());
+        });
+
+        cuaRunnerCommand(w, PRODUCT, { op: "plan", actionId: "rd-1", fingerprint: rdFp1, dryRun: false });
+        const loginPause = cuaRunnerCommand(w, PRODUCT, {
+          op: "outcome",
+          actionId: "rd-1",
+          fingerprint: rdFp1,
+          surface: "browser",
+          state: "paused_login",
+          reason: "Reddit requested 2FA verification",
+          reviewer: REVIEWER,
+        });
+        if (loginPause.op !== "outcome") throw new Error("Expected outcome");
+        expect(loginPause.action.state.phase).toBe("Uncertain");
+        expect(loginPause.requiresHumanAction).toBe(true);
+        expect(loginPause.autoRetryAllowed).toBe(false);
+        expect(w.tables(PRODUCT).accounts.get("acc-reddit").takeover).toBe(true);
+
+        const rdFp2 = approvePost(w, {
+          id: "rd-2",
+          channel: "reddit",
+          target: "r/nycevents",
+          subject: "Second post while held",
+          body: "Should be blocked until takeover is resolved.",
+        });
+        expect(() => cuaRunnerCommand(w, PRODUCT, { op: "plan", actionId: "rd-2", fingerprint: rdFp2 })).toThrow(/takeover/i);
+
+        w.run(PRODUCT, "resolve", { id: "acc-reddit", evidence: "Human completed 2FA login" });
+        const aborted = cuaRunnerCommand(w, PRODUCT, {
+          op: "outcome",
+          actionId: "rd-1",
+          fingerprint: rdFp1,
+          surface: "browser",
+          state: "aborted",
+          reason: "Operator cancelled after login review",
+          reviewer: REVIEWER,
+        });
+        if (aborted.op !== "outcome") throw new Error("Expected outcome");
+        expect(aborted.action.state.phase).toBe("Cancelled");
+
+        cuaRunnerCommand(w, PRODUCT, { op: "plan", actionId: "rd-2", fingerprint: rdFp2, dryRun: false });
+        const dialogPause = cuaRunnerCommand(w, PRODUCT, {
+          op: "outcome",
+          actionId: "rd-2",
+          fingerprint: rdFp2,
+          surface: "browser",
+          state: "paused_dialog",
+          reason: "Subreddit flair prompt appeared",
+          reviewer: REVIEWER,
+        });
+        if (dialogPause.op !== "outcome") throw new Error("Expected outcome");
+        expect(dialogPause.action.state.phase).toBe("Uncertain");
+
+        const reconciled = cuaRunnerCommand(w, PRODUCT, {
+          op: "outcome",
+          actionId: "rd-2",
+          fingerprint: rdFp2,
+          surface: "browser",
+          state: "completed",
+          postUrl: "https://www.reddit.com/r/nycevents/comments/abc123/nyc_meetup/",
+          reviewer: REVIEWER,
+        });
+        if (reconciled.op !== "outcome") throw new Error("Expected outcome");
+        expect(reconciled.action.state.phase).toBe("Confirmed");
+
+        const rdFp3 = approvePost(w, {
+          id: "rd-3",
+          channel: "reddit",
+          target: "r/nycevents",
+          subject: "Cooldown spacing check",
+          body: "Too soon after rd-2",
+        });
+        expect(() => cuaRunnerCommand(w, PRODUCT, { op: "plan", actionId: "rd-3", fingerprint: rdFp3 })).toThrow(/cooldown spacing/i);
+
+        w.run(PRODUCT, "advance", { milliseconds: 1_201_000 });
+        cuaRunnerCommand(w, PRODUCT, { op: "plan", actionId: "rd-3", fingerprint: rdFp3, dryRun: false });
+        cuaRunnerCommand(w, PRODUCT, {
+          op: "outcome",
+          actionId: "rd-3",
+          fingerprint: rdFp3,
+          surface: "browser",
+          state: "completed",
+          receipt: "t3_xyz987",
+          reviewer: REVIEWER,
+        });
+
+        const rdFp4 = approvePost(w, {
+          id: "rd-4",
+          channel: "reddit",
+          target: "r/nycevents",
+          subject: "Hourly cap check",
+          body: "Exceeds 2/hour Reddit cap",
+        });
+        w.run(PRODUCT, "advance", { milliseconds: 1_201_000 });
+        expect(() => cuaRunnerCommand(w, PRODUCT, { op: "plan", actionId: "rd-4", fingerprint: rdFp4 })).toThrow(/hourly pacing limit/i);
+
+        w.run(PRODUCT, "advance", { milliseconds: 3_600_000 });
+        const afterHour = cuaRunnerCommand(w, PRODUCT, { op: "plan", actionId: "rd-4", fingerprint: rdFp4 });
+        if (afterHour.op !== "plan") throw new Error("Expected plan");
+        expect(afterHour.pacing.hourlyUsed).toBe(0);
+        expect(afterHour.pacing.dailyUsed).toBe(2);
+
+        registerAsset(w, PRODUCT, { id: "sym-clip", path: mp4Path, description: "Approved TikTok & symlink test clip" });
+        w.run(PRODUCT, "asset-review", { id: "sym-clip", stage: "VideoScript", evidence: "ok" });
+        w.run(PRODUCT, "asset-review", { id: "sym-clip", stage: "VideoVoiceRender", evidence: "ok", safetyLintPass: true });
+        w.run(PRODUCT, "asset-review", { id: "sym-clip", stage: "VideoQa", evidence: "ok", qaApproved: true });
+
+        const ttFp = approvePost(w, {
+          id: "tt-captcha",
+          channel: "tiktok",
+          body: "TikTok CAPTCHA gate check",
+          asset: "sym-clip",
+        });
+        cuaRunnerCommand(w, PRODUCT, { op: "plan", actionId: "tt-captcha", fingerprint: ttFp, mediaPath: mp4Path, dryRun: false });
+        const captchaPause = cuaRunnerCommand(w, PRODUCT, {
+          op: "outcome",
+          actionId: "tt-captcha",
+          fingerprint: ttFp,
+          surface: "browser",
+          state: "paused_captcha",
+          reason: "TikTok slider CAPTCHA triggered",
+          reviewer: REVIEWER,
+        });
+        if (captchaPause.op !== "outcome") throw new Error("Expected outcome");
+        expect(w.tables(PRODUCT).accounts.get("acc-tiktok").takeover).toBe(true);
+
+        const liPayFp = approvePost(w, {
+          id: "li-pay",
+          channel: "linkedin",
+          body: "LinkedIn payment gate check",
+        });
+        cuaRunnerCommand(w, PRODUCT, { op: "plan", actionId: "li-pay", fingerprint: liPayFp, dryRun: false });
+        const payPause = cuaRunnerCommand(w, PRODUCT, {
+          op: "outcome",
+          actionId: "li-pay",
+          fingerprint: liPayFp,
+          surface: "browser",
+          state: "paused_payment",
+          reason: "Boost post billing modal appeared",
+          reviewer: REVIEWER,
+        });
+        if (payPause.op !== "outcome") throw new Error("Expected outcome");
+        expect(payPause.action.state.phase).toBe("Uncertain");
+
+        const history = cuaRunnerCommand(w, PRODUCT, { op: "history" });
+        if (history.op !== "history") throw new Error("Expected history");
+        expect(history.count).toBeGreaterThanOrEqual(6);
+
+        const symFp = approvePost(w, { id: "x-sym", channel: "x", body: "Symlink media guard", asset: "sym-clip" });
+        expect(() => cuaRunnerCommand(w, PRODUCT, {
+          op: "plan",
+          actionId: "x-sym",
+          fingerprint: symFp,
+          mediaPath: symlinkPath,
+        })).toThrow(/symlink/i);
+
+        w.run(PRODUCT, "contact", {
+          id: "c-x-lead",
+          name: "Jordan Lee",
+          company: "Studio",
+          segment: "nyc-adults",
+          role: "customer",
+          profiles: { x: "@jordan_nyc" },
+          sources: ["https://ntwrk.party/join"],
+          timeZone: "America/New_York",
+          basis: "consent",
+          permission: "Requested NYC details via X",
+          minor: false,
+          banned: false,
+          fit: { audience: true, market: true, stage: true, size: true },
+        });
+        const dmDraft = w.run(PRODUCT, "draft", {
+          id: "x-dm-1",
+          accountId: "acc-x",
+          channel: "x",
+          kind: "message",
+          contactId: "c-x-lead",
+          body: "Here is the NYC link you asked for: https://ntwrk.party/join",
+          source: "https://ntwrk.party/join",
+          campaign: "nyc-sf-launch",
+          review: "Reviewed",
+          rights: "Original",
+        }) as { fingerprint: string };
+        w.run(PRODUCT, "approve", { id: "x-dm-1", fingerprint: dmDraft.fingerprint, reviewer: REVIEWER });
+        const dmPacket = cuaHandoffCommand(w, PRODUCT, { id: "x-dm-1", fingerprint: dmDraft.fingerprint, previewOnly: true });
+        if (dmPacket.op !== "prepare") throw new Error("Expected prepare");
+        w.store.transaction(() => {
+          const existing = w.tables(PRODUCT).contacts.get("c-x-lead");
+          w.tables(PRODUCT).contacts.put("c-x-lead", { ...existing, minor: true }, w.now(), "minor disclosed");
+        });
+        expect(() => cuaRunnerCommand(w, PRODUCT, { op: "plan", packet: dmPacket })).toThrow(/minor|suppressed|restricted/i);
+
+        const liCancel = cuaRunnerCommand(w, PRODUCT, {
+          op: "outcome",
+          actionId: "li-pay",
+          fingerprint: liPayFp,
+          surface: "browser",
+          state: "aborted",
+          reason: "Clear pending payment pause before daily budget test",
+          reviewer: REVIEWER,
+        });
+        if (liCancel.op !== "outcome") throw new Error("Expected outcome");
+        for (let i = 1; i <= 5; i++) {
+          const fp = approvePost(w, {
+            id: "li-daily-" + String(i),
+            channel: "linkedin",
+            body: "LinkedIn daily budget run #" + String(i) + " https://peon.biz/join",
+          });
+          cuaRunnerCommand(w, PRODUCT, { op: "plan", actionId: "li-daily-" + String(i), fingerprint: fp, dryRun: false });
+          cuaRunnerCommand(w, PRODUCT, {
+            op: "outcome",
+            actionId: "li-daily-" + String(i),
+            fingerprint: fp,
+            surface: "browser",
+            state: "completed",
+            postUrl: "https://www.linkedin.com/feed/update/urn:li:activity:700000000000000000" + String(i),
+            reviewer: REVIEWER,
+          });
+          w.run(PRODUCT, "advance", { milliseconds: 3_700_000 });
+        }
+        const liDaily6 = approvePost(w, {
+          id: "li-daily-6",
+          channel: "linkedin",
+          body: "LinkedIn daily cap exceeded #6 https://peon.biz/join",
+        });
+        expect(() => cuaRunnerCommand(w, PRODUCT, { op: "plan", actionId: "li-daily-6", fingerprint: liDaily6 }))
+          .toThrow(/daily pacing limit/i);
+      } finally {
+        w.close();
+      }
+    });
+  });
+
+  export const loaded = true;
+}
+
+import { loaded } from t;
+void loaded;

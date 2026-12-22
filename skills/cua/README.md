@@ -1,0 +1,47 @@
+# AutoGTM Per-Platform CUA Skills (`skills/cua/`)
+
+Operational, supervised-only Computer Use Agent (CUA) playbooks bound to AutoGTM's SQLite approval ledger via `packages/engine/src/cua-handoff.vibe` and `packages/engine/src/cua-runner.vibe`.
+
+## Execution Drivers & Surfaces
+
+| Surface | Driver | Intended Use |
+| :--- | :--- | :--- |
+| `browser` | `chrome-devtools` | Signed-in desktop web sessions (`x.com`, `instagram.com`, `tiktok.com`, `linkedin.com`, `partiful.com`, `reddit.com`) |
+| `mac-app` | `lcu` | Native macOS apps (`Messages`, `Mail`, `Discord`, `Telegram`, `Slack`) |
+| `iphone-mirroring` | `lcu` | macOS iPhone Mirroring for mobile-first surfaces (`Instagram`, `TikTok`, `Partiful`, `X`) |
+
+## Non-Negotiable Safety Contract
+
+Every skill in this directory enforces all 6 hard `CuaSafetyGates`:
+
+1. `pauseOnLogin: true` — Immediately pause (`paused_login`) on any sign-in prompt, 2FA/MFA code, Touch ID, Face ID, or device passcode screen.
+2. `pauseOnCaptcha: true` — Immediately pause (`paused_captcha`) on any CAPTCHA, Cloudflare Turnstile, or human verification challenge.
+3. `pauseOnPayment: true` — Immediately pause (`paused_payment`) on any billing, boost, ticket checkout, or payment dialog.
+4. `pauseOnUnexpectedDialog: true` — Immediately pause (`paused_dialog`) on any account warning, policy strike, permission prompt, or unexpected modal.
+5. `neverBypassSecurity: true` — Never solve, click through, script around, or bypass authentication, CAPTCHA/Turnstile, rate limits, or platform gates.
+6. `neverAutoResendOnUncertain: true` — Submit at most ONCE. On timeout, disconnect, or ambiguous response, stop and reconcile live history before any human retry.
+
+## Global Compliance & Disclosure Norms
+
+- **Default Dry-Run / Supervised Only:** `cua-runner` never auto-sends. Every outbound post, reply, or DM requires a human-approved ledger action matching the exact SHA-256 copy fingerprint.
+- **Explicit AI Disclosure:** Never impersonate an undisclosed human or fabricate personal relationships. Disclose AI-assisted operator support cleanly when answering inbound inquiries.
+- **Zero Spam & Zero Scraping:** No bulk unsolicited DMs, no scraped shadow profiles, no private guest-list exports, no follow/like/vote manipulation.
+- **Adults (18+) & Global STOP:** Never target or contact minors. Honor `STOP`, opt-outs, and global suppression fences immediately across all surfaces.
+- **Media Integrity:** Local attachments must be regular non-symlink files verified against their registered SHA-256 digest and `<= 15.5 MiB` (`16252928` bytes).
+
+## Platform Catalog
+
+| Platform | Skill File | Default Surface | Hourly Cap | Daily Cap |
+| :--- | :--- | :--- | ---: | ---: |
+| X | `skills/cua/x.md` | `browser` | 3 | 10 |
+| Instagram | `skills/cua/instagram.md` | `browser` | 2 | 6 |
+| TikTok | `skills/cua/tiktok.md` | `browser` | 2 | 5 |
+| LinkedIn | `skills/cua/linkedin.md` | `browser` | 2 | 5 |
+| Partiful | `skills/cua/partiful.md` | `browser` | 2 | 6 |
+| Reddit | `skills/cua/reddit.md` | `browser` | 2 | 6 |
+
+## Supervised 3-Step Loop
+
+1. **Prepare handoff packet:** `pnpm gtm cua-handoff PRODUCT '{"op":"prepare","id":"...","fingerprint":"<sha256>"}'`
+2. **Generate skill-bound plan (dry-run by default):** `pnpm gtm cua-runner PRODUCT '{"op":"plan","actionId":"...","fingerprint":"<sha256>"}'`
+3. **Record verified outcome or pause gate:** `pnpm gtm cua-runner PRODUCT '{"op":"outcome","actionId":"...","fingerprint":"<sha256>","surface":"browser","state":"completed","postUrl":"https://...","reviewer":"..."}'`
