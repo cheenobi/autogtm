@@ -135,10 +135,13 @@ module impl {
   // spec/engine/applications.md, "Each posting at a staffing agency is its own opening, whatever its title"
   const agencyJobs = new RegExp("^(aquent\\.com/find-work/\\d+|artisantalent\\.com/jobs/\\d+|24seventalent\\.com/job/[a-z0-9-]+-\\d+|" +
     "jobs\\.onwardsearch\\.com/jobs/[a-z0-9-]+-\\d+)(?=[/?]|$)", "iu");
-  export const agencyLink = (hostAndPath: string) => {
+  const agencyLink = (hostAndPath: string) => {
     const job = agencyJobs.exec(hostAndPath)?.[0];
     return job && "https://" + job.toLowerCase();
   };
+  export const agencyHosts: Readonly<Record<string, string>> = { "aquent.com": "Aquent", "artisantalent.com": "Artisan Talent",
+    "24seventalent.com": "24 Seven", "jobs.onwardsearch.com": "Onward Search" };
+  export const agencyOf = (canonical: string) => agencyLink(canonical.replace("https://", "")) ? agencyHosts[canonical.split("/")[2]] : undefined;
   export const linkOf = (row: { canonical: string }) => agencyLink(row.canonical.replace("https://", "")) ?? row.canonical;
 
   export function canonicalUrl(input: string): string {
@@ -171,7 +174,7 @@ module impl {
 }
 
 export {
-  accountKind, accountOpen, agencyLink, agencySources, boardScoped, boardSlug, canonicalUrl, defaultSwitches, employerKey, kindHandedOver, linkOf,
+  accountKind, accountOpen, agencyHosts, agencyOf, agencySources, boardScoped, boardSlug, canonicalUrl, defaultSwitches, employerKey, kindHandedOver, linkOf,
   machineState, opening, openingSource, openingSources, openingState, openingStore, OpeningRefusal, ownerDay, ownState, readsLinkedIn, roleKey, sentToday, step, switches, type AgencySource, type LinkedInReading, type OpeningRow, type OpeningSource, type Schedule,
   type Switches,
 } from impl;

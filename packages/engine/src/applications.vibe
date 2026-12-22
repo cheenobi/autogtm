@@ -25,7 +25,7 @@ module impl {
   import { fingerprint, parse, requireThat } from "./ledger.vibe";
   import { linkedInHome, linkedInRisk } from "./linkedin.vibe";
   import {
-    accountKind, agencyLink, boardScoped, boardSlug, canonicalUrl, employerKey, kindHandedOver, linkOf, machineState, opening, openingSource, openingStore, OpeningRefusal, ownerDay, ownState,
+    accountKind, agencyOf, boardScoped, boardSlug, canonicalUrl, employerKey, kindHandedOver, linkOf, machineState, opening, openingSource, openingStore, OpeningRefusal, ownerDay, ownState,
     readsLinkedIn, roleKey, step, type OpeningRow, type Schedule, type Switches,
   } from "./opening-store.vibe";
   import { parseOp } from "./op-input.vibe";
@@ -361,7 +361,7 @@ module impl {
     for (const row of rows) {
       if (!canSuspectDuplicate(machineState(row, store.switches(), store.operational()))) continue;
       move(store, row.id, { type: "suspectDuplicate" }, at, ["ForOwner", "Submitting", "Uncertain"].includes(row.state.stage) ? {} :
-        { reason: "May be the application on record at " + row.employer + " with no link" });
+        { reason: "May be the application on record at " + row.employer });
     }
   }
 
@@ -375,10 +375,11 @@ module impl {
     if (entry.id && !row) throw new OpeningRefusal("Unknown opening " + entry.id);
     row ??= canonical ? rows.find(item => linkOf(item) === canonical) : undefined;
     // spec/engine/applications.md, "Each posting at a staffing agency is its own opening, whatever its title"
-    const named = { employer: entry.employer ?? "" };
-    const titled = !row && entry.employer && entry.role && !agencyLink(canonical?.replace("https://", "") ?? "") ? rows.filter(item => employerKey(item.employer) === employer &&
+    const agency = canonical && agencyOf(canonical);
+    const named = { employer: entry.employer ?? "", ...(agency ? { agency } : {}) };
+    const titled = !row && entry.employer && entry.role ? rows.filter(item => employerKey(item.employer) === employer && (!agency || linked(item)) &&
       mayBeTheOpeningByTitle(roleKey(item.role) === role, ...atAgency(named, item), canonical !== undefined && linked(item))) : [];
-    const mayBe = canonical === undefined ? oneOfSeveral(titled) : [];
+    const mayBe = canonical === undefined ? oneOfSeveral(titled) : titled.filter(item => linked(item) && item.agency);
     row ??= titled.filter(item => !mayBe.includes(item))
       .sort((a, b) => Number(a.state.sent > 0) - Number(b.state.sent > 0) || b.created - a.created).at(0);
     const sentAt = Math.min(entry.appliedAt ?? at, at);
@@ -400,7 +401,7 @@ module impl {
     const next = step(found, { type: "reportExternal" });
     store.rows.put(key, parse(opening, {
       id: key, kind: entry.kind ?? "job", url: entry.url ?? link, canonical: link, employer: entry.employer, role: entry.role,
-      source: how, relevance: 0, state: ownState(next), reason, sentAt, sentBy: "owner", created: at, updated: at,
+      ...(agency ? { agency } : {}), source: how, relevance: 0, state: ownState(next), reason, sentAt, sentBy: "owner", created: at, updated: at,
     }), at, "reportExternal");
     suspect(store, mayBe, at);
     return { id: key, recorded: true, created: true, stage: next.stage };
@@ -719,7 +720,7 @@ module impl {
   }
 
   // spec/engine/applications.md, "What only the owner can send is reserved for the owner and never clicked"
-  async function prefill(store: Store, key: string, owner: boolean, deps?: Deps) {
+  async function prefill(store: Store, key: string, owner: boolean, keep: (account: SiteKind) => void, deps?: Deps) {
     const site = deps?.site;
     const planner = deps?.planner;
     requireThat(site && planner, "A prefill needs a form site and a planner");
@@ -739,8 +740,13 @@ module impl {
     notThere(page.account);
     barred(page);
     // spec/engine/applications.md, "The owner signs in in the workspace's own browser, and no agent types a password or creates an account"
-    requireThat(!page.signIn, "Sign in at " + (siteOf(page.url) || "the site") + " yourself: run {\"op\":\"sign-in\",\"id\":\"" + row.id +
-      "\"} at your terminal, close the window, then ask for this again");
+    if (page.signIn && page.account) {
+      const kind = page.account;
+      keep(kind);
+      throw new Error("Sign in at " + (siteOf(page.url) || kind) + " yourself: " + (kindOpen(store, kind) ? "" :
+        "hand " + kind + " to the agents with {\"op\":\"switch\",\"accounts\":[" + JSON.stringify(kind) + "]} (the list replaces the last one), ") +
+        "run {\"op\":\"sign-in\",\"id\":\"" + row.id + "\"} at your terminal, close the window, then ask for this again");
+    }
     // spec/engine/applications.md, "Only an application form is filled and clicked"
     requireThat(prefillable(row.state.stage, row.kind === "gig", applicationForm(row.url, page)),
       "The page is not an application form: nothing of the owner's is typed into it");
@@ -772,7 +778,8 @@ module impl {
     requireThat(deps?.site?.signIn, "A sign-in needs the workspace's browser");
     await deps.site.signIn(row.url, kind);
     return { op: "sign-in" as const, id: row.id, account: kind,
-      next: { op: state.stage !== "ForOwner" || canSignedIn(state) ? "signed-in" as const : "finish" as const, id: row.id } };
+      next: { op: state.stage === "Blocked" ? "requeue" as const : state.stage !== "ForOwner" || canSignedIn(state) ? "signed-in" as const : "prefill" as const,
+        id: row.id } };
   }
 
   // spec/engine/applications.md, "LinkedIn is read only once the owner takes the risk, a few pages at a time, and nothing there is clicked"
@@ -827,13 +834,12 @@ module impl {
       const someEmployerNamed = scored.some(candidate => candidate.flags[0]);
       const best = scored.find(candidate => mailMatchesAmong(...candidate.flags, someEmployerNamed));
       if (!best) return { kind, matched: null, score: scored.at(0)?.score ?? 0 };
-      const { row } = best;
-      const others = oneOfSeveral(store.rows.list().filter(other => employerKey(other.employer) === employerKey(row.employer) && roleKey(other.role) === roleKey(row.role)));
-      const stage = reply(store, row, kind, at, "arrived by mail").state.stage;
-      if (!best.flags[3] && isOnRecord(stage) && !isOnRecord(row.state.stage) && others.some(other => other.id === row.id)) {
-        suspect(store, others.filter(other => other.id !== row.id), at);
-      }
-      return { kind, matched: row.id, score: best.score, stage };
+      // spec/engine/applications.md, "Each posting at a staffing agency is its own opening, whatever its title"
+      const { employer, role } = best.row;
+      const mayMean = best.flags[3] || isOnRecord(best.row.state.stage) ? [] : oneOfSeveral(store.rows.list()
+        .filter(other => employerKey(other.employer) === employerKey(employer) && roleKey(other.role) === roleKey(role)));
+      const row = mayMean.some(other => other.id === best.row.id) ? store.rows.get(record(store, at, { employer, role }, "by mail").id) : best.row;
+      return { kind, matched: row.id, score: best.score, stage: reply(store, row, kind, at, "arrived by mail").state.stage };
     });
   }
 
@@ -1090,7 +1096,9 @@ module impl {
         const row = move(store, input.id, { type: "reopenPosting" }, at, { failures: 0, reason: null });
         return { op: "reopen" as const, id: row.id, stage: row.state.stage };
       });
-      case "prefill": return prefill(store, input.id, owner, deps);
+      case "prefill": return prefill(store, input.id, owner, account => {
+        write(at => store.rows.put(input.id, { ...store.rows.get(input.id), account }, at, "account site"));
+      }, deps);
       // spec/engine/applications.md, "The owner signs in in the workspace's own browser, and no agent types a password or creates an account"
       case "sign-in": return "site" in input ? linkedInSignIn(store, deps) : signIn(store, input.id, deps);
       case "signed-in": return write(at => {

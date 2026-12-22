@@ -16,7 +16,7 @@ module impl {
   import { fingerprint, requireThat } from "./ledger.vibe";
   import { employersForm, linkedInEnds, linkedInHome, linkedInPage, linkedInRisk, type LinkedInPage } from "./linkedin.vibe";
   import {
-    agencySources, boardScoped, boardSlug as slug, canonicalUrl, employerKey, machineState, openingSource as source, openingStore,
+    agencyHosts, agencySources, boardScoped, boardSlug as slug, canonicalUrl, employerKey, linkOf, machineState, openingSource as source, openingStore,
     readsLinkedIn, roleKey, type AgencySource, type LinkedInReading, type OpeningRow, type OpeningSource as Source,
   } from "./opening-store.vibe";
   import { amount, label } from "./records.vibe";
@@ -414,8 +414,8 @@ module impl {
     const place = page.location.toLowerCase();
     const employer = shown?.employer || page.employer;
     const host = URL.parse(form ?? "")?.hostname ?? "";
-    const agency = [...Object.values(agencySites), { name: "Artisan Talent", origin: "https://artisantalent.com" }].find(site =>
-      employerKey(site.name) === employerKey(employer) || hostIs(host, new URL(site.origin).hostname.split(".").slice(-2).join(".")))?.name;
+    const agency = Object.entries(agencyHosts).find(([site, name]) =>
+      employerKey(name) === employerKey(employer) || hostIs(host, site.split(".").slice(-2).join(".")))?.[1];
     return posting({
       id, url: leads === "form" && form ? form : linkedInHome + "/jobs/view/" + id + "/", employer, role: shown?.role || page.title,
       location: shown?.location || page.location,
@@ -427,6 +427,22 @@ module impl {
   }
 
   type LinkedInEnd = LinkedInReading["ended"];
+
+  // spec/engine/applications.md, "LinkedIn is read only once the owner takes the risk, a few pages at a time, and nothing there is clicked"
+  function linkedInTurn(last: LinkedInReading, productId: string, now: number, due: boolean) {
+    const { line = [], offered = now, ...reading } = last;
+    const join = (names: readonly string[], joins: boolean) => joins && !names.includes(productId) ? [...names, productId] : [...names];
+    const minutes = Math.floor((now - offered) / 60000);
+    const anotherIsNext = (names: readonly string[]) => names.length > 0 && names[0] !== productId;
+    const lapsed = due && anotherIsNext(line) && !linkedInGivesWay(true, minutes);
+    const rest = lapsed ? line.slice(1) : line;
+    const waited = lapsed ? 0 : minutes;
+    const yields = due && linkedInGivesWay(anotherIsNext(rest), waited);
+    const next = join(rest, yields || (!due && last.product !== productId));
+    const since = yields ? lapsed ? now : offered : due ? undefined : last.offered;
+    return { yields, minutesLeft: 1440 - waited,
+      next: { ...reading, ...(next.length ? { line: next } : {}), ...(since === undefined ? {} : { offered: since }) } };
+  }
   const signInThere = "apply {\"op\":\"sign-in\",\"site\":\"linkedin\"} at your terminal";
   const linkedInEndings: Readonly<Partial<Record<LinkedInEnd, string>>> = {
     signIn: "LinkedIn shows its sign-in page: sign in there yourself with " + signInThere,
@@ -672,7 +688,7 @@ module impl {
     const reading = stuck.length ? await readOpenings({ source: input.source, ...(input.board ? { board: input.board } : {}) }, transport, w.now(), pages) : undefined;
     const listings = new Map((reading?.postings ?? []).map(p => [canonicalUrl(p.url), p.description]));
     const groups = new Map<string, OpeningRow[]>();
-    for (const row of stuck) if (listings.has(row.canonical)) groups.set(employerKey(row.employer), [...groups.get(employerKey(row.employer)) ?? [], row]);
+    for (const row of stuck) if (listings.has(linkOf(row))) groups.set(employerKey(row.employer), [...groups.get(employerKey(row.employer)) ?? [], row]);
     const found: { id: string; provider: string; board: string; url: string }[] = [];
     const looked: Lookup[] = [];
     const errors: string[] = [...(reading?.errors ?? []).map(e => input.source + ": " + e.message)];
@@ -695,7 +711,7 @@ module impl {
         if (snapshot.jobs.length && result.status === "no board") result.status = "no match";
         for (const item of snapshot.context ?? []) texts.set(provider + ":" + item.id, item.screening?.excerpt ?? "");
         for (const job of snapshot.jobs) for (const row of [...open.values()]) {
-          if (!sameText(listings.get(row.canonical) ?? "", texts.get(provider + ":" + job.id) ?? "", roleKey(row.role) === roleKey(job.title))) continue;
+          if (!sameText(listings.get(linkOf(row)) ?? "", texts.get(provider + ":" + job.id) ?? "", roleKey(row.role) === roleKey(job.title))) continue;
           const taken = takeEmployerForm(w, productId, row.id, job, "The employer's own form on " + provider + " board " + name);
           open.delete(row.id);
           if (taken.twin) errors.push(row.id + ": the employer's posting is already opening " + taken.twin);
@@ -710,7 +726,7 @@ module impl {
     const moved = new Set(found.map(item => item.id));
     return {
       op: "find-form" as const, source: input.source, ...(reading ? { mode: reading.mode } : {}), looked, found,
-      kept: stuck.filter(row => !moved.has(row.id)).map(row => ({ id: row.id, employer: row.employer, listed: listings.has(row.canonical) })),
+      kept: stuck.filter(row => !moved.has(row.id)).map(row => ({ id: row.id, employer: row.employer, listed: listings.has(linkOf(row)) })),
       errors,
     };
   }
@@ -757,6 +773,9 @@ module impl {
       requireThat(readsLinkedIn(store.switches()),
         "LinkedIn is not read until you turn it on yourself, at a terminal, with apply {\"op\":\"switch\",\"linkedin\":\"" + linkedInRisk + "\"}");
     };
+    const keepTurn = (last: LinkedInReading, next: LinkedInReading) => {
+      if (fingerprint(next) !== fingerprint(last)) w.store.transaction(() => store.setLinkedIn(next, w.now()));
+    };
     if (input.op === "read" && input.source !== "linkedin") requireThat(!input.searches, "Only LinkedIn takes searches");
     if (input.op === "read" && input.source === "linkedin") {
       allowed();
@@ -765,26 +784,15 @@ module impl {
       const since = last ? Math.floor((w.now() - last.at) / 60000) : 0;
       const wait = linkedInWaitMinutes(last?.ended ?? "");
       const due = !last || linkedInReadingDue(readsLinkedIn(store.switches()), true, last.ended, since);
-      const line = last?.line ?? [];
-      const offered = last?.offered ?? w.now();
-      const waiting = Math.floor((w.now() - offered) / 60000);
-      const nextIsAnother = line.length > 0 && line[0] !== productId;
-      const yields = due && linkedInGivesWay(nextIsAnother, waiting);
-      if (last && due && nextIsAnother && !yields) w.store.transaction(() => {
-        const { offered: _, ...rest } = last;
-        store.setLinkedIn({ ...rest, line: line.slice(1) }, w.now());
-      });
-      if (last && (yields || !due)) {
-        const joins = !line.includes(productId) && (yields || last.product !== productId);
-        if (joins || (yields && last.offered === undefined)) {
-          w.store.transaction(() => store.setLinkedIn({ ...last, line: joins ? [...line, productId] : line, ...(yields ? { offered } : {}) }, w.now()));
-        }
+      const turn = last && linkedInTurn(last, productId, w.now(), due);
+      if (turn) keepTurn(last, turn.next);
+      if (turn && (turn.yields || !due)) {
         const why = linkedInEndings[last.ended];
         const reading: OpeningsReading = {
           source: input.source, mode: w.simulated ? "emulated" : "live", fetchedAt: new Date(last.at).toISOString(), errors: [], complete: false, removed: [],
           postings: last.given.flatMap(id => pages.find(id)?.posting ?? []).slice(0, input.limit),
           note: (why ? "The last reading stopped: " + why + ". If you have done that since, nothing more is needed. " : "") + "LinkedIn was read " + since +
-            " minutes ago: the next reading is " + (yields ? "another product's turn, for " + (1440 - waiting) + " more minutes at most" : "due in " + (wait - since) + " minutes"),
+            " minutes ago: the next reading is " + (turn.yields ? "another product's turn, for " + turn.minutesLeft + " more minutes at most" : "due in " + (wait - since) + " minutes"),
         };
         return { op: input.op, ...reading };
       }
@@ -807,7 +815,11 @@ module impl {
               ...(stopped === "signIn" || stopped === "check" ? { stopped } : {}) }, w.now());
           });
         try { return { op: input.op, ...await readLinkedIn({ searches, ...(input.limit ? { limit: input.limit } : {}) }, { look, allowed, note }, transport, w.now(), pages) }; }
-        finally { await own?.close(); }
+        catch (error) {
+          const last = store.linkedIn();
+          if (last && error instanceof AccountBrowserUnavailable) keepTurn(last, linkedInTurn(last, productId, w.now(), false).next);
+          throw error;
+        } finally { await own?.close(); }
       }
       const reading = await readOpenings({ source: input.source, ...(input.board ? { board: input.board } : {}),
         ...(input.limit ? { limit: input.limit } : {}), previous: baselines.find(key)?.ids ?? [] }, transport, w.now(), pages);

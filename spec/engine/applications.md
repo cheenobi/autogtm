@@ -128,8 +128,10 @@ for 30 days, and a report with a link marks no posting with another link and no 
 limit still counts. An application on record with no link may be any posting of that title, so it holds
 them until the owner clears it: one reported once such postings are already queued goes on record by itself,
 and each of them not yet on record is held as a possible duplicate, whatever its stage; one whose click got
-no answer is held if the owner says it did not go through. A reply by mail that puts one of several such
-postings on record holds the others the same way, as it names no link either.
+no answer is held if the owner says it did not go through. A reply by mail names no link either, so one for
+such a posting that no agent sent goes on record by itself and holds the same postings. A report with a link
+the ledger does not have holds an agency's posting for that client and role the same way when it comes from
+elsewhere, and never marks it as the one applied to.
 
 ```quint
 pure def titleNamesTheOpening(sameRole: bool, agencyIsTheEmployer: bool, sameAgency: bool): bool =
@@ -219,7 +221,8 @@ kept, and given again while a search lists it and until the next reading is due.
 posting is gone. The owner's agenda names a reading that a sign-in page or a check ended until a later one
 gets further; one that fails before LinkedIn answers leaves it there. All products of a workspace share these
 readings and what they held. Products asked away wait in line, and once a reading is due every other product
-gives way to the first in line, for a day at most from when the first of them does.
+gives way to the first in line, for a day at most for each. One turned away because the browser is in use waits
+in line too.
 
 A posting that names the employer's own form is an opening at that form, judged like any other; when that
 employer or form is one of the staffing agencies read here, it is that agency's. An Easy Apply posting, or
@@ -1164,7 +1167,9 @@ names the employer of any application matches only an application of an employer
 those the one with the highest score.
 
 Every reply from the other side shows the application went out, so an opening not yet on record goes on
-record and is never applied to again: a rejection only puts it on record, any other reply confirms it.
+record and is never applied to again: a rejection only puts it on record, any other reply confirms it. Where
+that opening is one of several postings the mail may mean, an application of its own goes on record instead
+(see "Each posting at a staffing agency is its own opening, whatever its title").
 An opening that cannot move, such as an uncertain click the owner settles, keeps the reply as its
 outcome. The owner telling of a reply does exactly what the same reply by mail does.
 

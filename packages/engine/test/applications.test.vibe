@@ -633,11 +633,20 @@ module t {
     expect(await call({ op: "report", employer: "Aquent", role: "Designer", url: link(69) })).toMatchObject({ recorded: true, created: true });
     expect(await at("reported", 69)).toMatchObject({ added: false });
 
+    await job("board", "Umbrella", "Editor");
+    await job("elsewhere", "Umbrella", "Illustrator", { agency: "Robert Half", url: "https://roberthalf.example/job/1" });
+    expect(await call({ op: "report", employer: "Umbrella", role: "Editor", url: link(81) })).toMatchObject({ id: "board", recorded: true, created: false });
+    expect(await call({ op: "report", employer: "Umbrella", role: "Illustrator", url: "https://roberthalf.example/job/2" })).toMatchObject({ created: true });
+    expect(row("elsewhere").state).toMatchObject({ stage: "Queued", possibleDuplicate: true });
+    await call({ op: "report", employer: "Hooli", role: "Editor", url: link(82) });
+    expect(await job("next", "Hooli", "Editor", { agency: "Aquent", url: link(83) })).toMatchObject({ added: true, possibleDuplicate: false });
+
     for (const n of [71, 72]) await job("m" + n, "Aquent", "Animator", { agency: "Aquent", url: link(n) });
     const mailed = await call({ op: "mail", messages: [{ from: "Aquent Careers <noreply@greenhouse.io>", subject: "Your application at Aquent for Animator",
       body: "Thank you for applying to Aquent as Animator." }] });
-    expect(mailed).toMatchObject({ messages: [{ kind: "confirmation", stage: "Confirmed" }] });
-    expect(["m71", "m72"].map(id => [row(id).state.stage, row(id).state.possibleDuplicate]).toSorted()).toEqual([["Confirmed", false], ["Queued", true]]);
+    expect(mailed).toMatchObject({ messages: [{ kind: "confirmation", matched: expect.stringMatching(/^elsewhere-/u), stage: "Confirmed" }] });
+    expect(["m71", "m72"].map(id => [row(id).state.stage, row(id).state.possibleDuplicate])).toEqual([["Queued", true], ["Queued", true]]);
+    expect(await job("m73", "Aquent", "Animator", { agency: "Aquent", url: link(73) })).toMatchObject({ added: true, possibleDuplicate: true });
   });
 
   // spec/engine/applications.md, "The owner signs in in the workspace's own browser, and no agent types a password or creates an account"
@@ -655,7 +664,13 @@ module t {
     expect(row("agencys").state).toMatchObject({ stage: "ForOwner", ownerOnly: true });
     pages.set(url + 2, { url: url + 2, fields, hasSubmit: true, account: "workday", signIn: true });
     await expect(own({ op: "prefill", id: "agencys" })).rejects.toThrow("then ask for this again");
-    expect(await own({ op: "sign-in", id: "agencys" })).toMatchObject({ next: { op: "finish", id: "agencys" } });
+    await job("led", "Initech", "Writer", { url: "https://careers.example/1", agency: "24 Seven" });
+    await call({ op: "run" });
+    pages.set("https://careers.example/1", { url: "https://acme.taleo.net/1", fields, hasSubmit: true, account: "taleo", signIn: true });
+    await expect(own({ op: "prefill", id: "led" })).rejects.toThrow("hand taleo to the agents with {\"op\":\"switch\",\"accounts\":[\"taleo\"]}");
+    await own({ op: "switch", accounts: ["workday", "taleo"] });
+    expect(await own({ op: "sign-in", id: "led" })).toMatchObject({ account: "taleo", next: { op: "prefill", id: "led" } });
+    expect(await own({ op: "sign-in", id: "agencys" })).toMatchObject({ next: { op: "prefill", id: "agencys" } });
     await goLive();
     await own({ op: "finish", id: "agencys" });
     await expect(own({ op: "sign-in", id: "agencys" })).rejects.toThrow("already sent or closed");

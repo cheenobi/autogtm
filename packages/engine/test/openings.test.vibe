@@ -190,6 +190,11 @@ module t {
       const product = "search";
       const hour = 3600000;
 
+      const parsed = <T>(value: T | undefined): T => {
+        if (value === undefined) throw new Error("LinkedIn was never read");
+        return value;
+      };
+
       async function signedOutWorkspace() {
         const local = await startOpeningsEmulator();
         const folder = mkdtempSync(join(tmpdir(), "linkedin-"));
@@ -350,6 +355,20 @@ module t {
         expect(requested()).toHaveLength(opened + 2);
         later(6 * hour);
         await read("Product Designer");
+        expect(requested()).toHaveLength(opened + 3);
+
+        const reading = () => openingStore(w.store, product).linkedIn();
+        expect(reading()?.line).toBeUndefined();
+        later(6 * hour);
+        const lease = accountBrowser(w, product);
+        lease.claim();
+        await expect(also()).rejects.toThrow("The workspace's browser is in use");
+        lease.release();
+        expect(reading()?.line).toEqual([other]);
+        w.store.transaction(() => openingStore(w.store, product).setLinkedIn({ ...parsed(reading()), line: ["gone", other, product], offered: w.now() }, w.now()));
+        later(24 * hour);
+        expect(await read("Product Designer")).toMatchObject({ note: expect.stringContaining("for 1440 more minutes at most") });
+        expect(reading()?.line).toEqual([other, product]);
         expect(requested()).toHaveLength(opened + 3);
       }, 180_000);
 
