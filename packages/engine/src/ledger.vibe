@@ -90,6 +90,12 @@ module impl {
 
     close(): void { this.db.close(); }
 
+    // spec/engine/applications.md, "The owner signs in in the workspace's own browser, and no agent types a password or creates an account"
+    beside(name: string) {
+      requireThat(this.file !== ":memory:", "Use a workspace saved on disk");
+      return this.file + "-" + name;
+    }
+
     firstEvent(scope: string, name: string, key: string) {
       const event = this.db.prepare("SELECT seq FROM events WHERE scope=? AND collection=? AND key=? ORDER BY seq LIMIT 1").get(scope,name,key);
       return parse(S.Int.check(S.isGreaterThan(0)),event?.seq);

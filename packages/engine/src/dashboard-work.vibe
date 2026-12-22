@@ -1,6 +1,6 @@
 module impl {
   import {
-    canAnswer, canFinishByHand, canOwnerSaysItWentThrough, canRequeue, reachOf, realSiteClickAllowed, type Opening, type Reach,
+    canAnswer, canFinishByHand, canOwnerSaysItWentThrough, canRequeue, canSignedIn, reachOf, realSiteClickAllowed, type Opening, type Reach,
   } from "../gen/engine__applications.store.ts";
   import { gigStage } from "../gen/engine__gigs.ts";
   import type { Dashboard, OwnerStep } from "./dashboard.vibe";
@@ -12,7 +12,8 @@ module impl {
   // spec/engine/applications.md, "Story: Prepare an application"
   // spec/engine/applications.md, "Story: Never apply twice"
   const ownerMoves: readonly (readonly [OwnerStep, (w: Opening) => boolean])[] = [
-    ["answer", canAnswer], ["requeue", canRequeue], ["finishByHand", canFinishByHand], ["ownerSaysItWentThrough", canOwnerSaysItWentThrough],
+    ["answer", canAnswer], ["requeue", canRequeue], ["signedIn", canSignedIn], ["finishByHand", canFinishByHand],
+    ["ownerSaysItWentThrough", canOwnerSaysItWentThrough],
   ];
 
   // spec/engine/index.md, "The queue shows every application, gig and brand item waiting on the owner"

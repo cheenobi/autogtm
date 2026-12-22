@@ -2,6 +2,29 @@
   "version": 1,
   "entries": [
     {
+      "service": "24seventalent",
+      "kind": "http",
+      "provider": "vibestack-custom",
+      "baseUrlEnv": "OPENINGS_BASE_URL",
+      "files": [
+        "packages/engine/src/openings.vibe",
+        "packages/emulators/openings/emulator.vibe",
+        "packages/emulators/openings/fixtures/agencies.json",
+        "packages/emulators/openings/fixtures/employer-boards.json",
+        "packages/emulators/openings/fixtures/himalayas.json",
+        "packages/emulators/openings/fixtures/jobicy.json",
+        "packages/emulators/openings/fixtures/remoteok.json",
+        "packages/emulators/openings/fixtures/remotive.json",
+        "packages/emulators/openings/fixtures/smartrecruiters.json",
+        "packages/emulators/openings/fixtures/weworkremotely-product.rss",
+        "packages/emulators/openings/fixtures/weworkremotely.rss",
+        "packages/emulators/openings/fixtures/workable.json"
+      ],
+      "status": "unverified",
+      "contractHash": "1f3a00c51fd7860ad9f0a62a4c0e7d08cae4854bfd72e6203bb798a814b0b8c5",
+      "notes": "The simulated workspace starts the read-only openings emulator on loopback. Its fictional JSON and RSS feeds do not establish live parity."
+    },
+    {
       "service": "apollo",
       "kind": "http",
       "provider": "vibestack-custom",
@@ -19,6 +42,52 @@
       "startCommand": "node packages/emulators/service.mjs apollo",
       "port": 47834,
       "healthPath": "/health"
+    },
+    {
+      "service": "aquent",
+      "kind": "http",
+      "provider": "vibestack-custom",
+      "baseUrlEnv": "OPENINGS_BASE_URL",
+      "files": [
+        "packages/engine/src/openings.vibe",
+        "packages/emulators/openings/emulator.vibe",
+        "packages/emulators/openings/fixtures/agencies.json",
+        "packages/emulators/openings/fixtures/employer-boards.json",
+        "packages/emulators/openings/fixtures/himalayas.json",
+        "packages/emulators/openings/fixtures/jobicy.json",
+        "packages/emulators/openings/fixtures/remoteok.json",
+        "packages/emulators/openings/fixtures/remotive.json",
+        "packages/emulators/openings/fixtures/smartrecruiters.json",
+        "packages/emulators/openings/fixtures/weworkremotely-product.rss",
+        "packages/emulators/openings/fixtures/weworkremotely.rss",
+        "packages/emulators/openings/fixtures/workable.json"
+      ],
+      "status": "unverified",
+      "contractHash": "1f3a00c51fd7860ad9f0a62a4c0e7d08cae4854bfd72e6203bb798a814b0b8c5",
+      "notes": "The simulated workspace starts the read-only openings emulator on loopback. Its fictional JSON and RSS feeds do not establish live parity."
+    },
+    {
+      "service": "artisantalent",
+      "kind": "http",
+      "provider": "vibestack-custom",
+      "baseUrlEnv": "OPENINGS_BASE_URL",
+      "files": [
+        "packages/engine/src/openings.vibe",
+        "packages/emulators/openings/emulator.vibe",
+        "packages/emulators/openings/fixtures/agencies.json",
+        "packages/emulators/openings/fixtures/employer-boards.json",
+        "packages/emulators/openings/fixtures/himalayas.json",
+        "packages/emulators/openings/fixtures/jobicy.json",
+        "packages/emulators/openings/fixtures/remoteok.json",
+        "packages/emulators/openings/fixtures/remotive.json",
+        "packages/emulators/openings/fixtures/smartrecruiters.json",
+        "packages/emulators/openings/fixtures/weworkremotely-product.rss",
+        "packages/emulators/openings/fixtures/weworkremotely.rss",
+        "packages/emulators/openings/fixtures/workable.json"
+      ],
+      "status": "unverified",
+      "contractHash": "1f3a00c51fd7860ad9f0a62a4c0e7d08cae4854bfd72e6203bb798a814b0b8c5",
+      "notes": "The simulated workspace starts the read-only openings emulator on loopback. Its fictional JSON and RSS feeds do not establish live parity."
     },
     {
       "service": "ashbyhq",
@@ -129,6 +198,29 @@
       "status": "unverified",
       "contractHash": "b6c088c61b02b2e96c52b28612eec0f3dcb18ff1ad50440e04f67434398a49b3",
       "notes": "Rehearse bluesky via marketing at /action/{channel}/{kind}. Use social for API simulations."
+    },
+    {
+      "service": "bullhornstaffing",
+      "kind": "http",
+      "provider": "vibestack-custom",
+      "baseUrlEnv": "OPENINGS_BASE_URL",
+      "files": [
+        "packages/engine/src/openings.vibe",
+        "packages/emulators/openings/emulator.vibe",
+        "packages/emulators/openings/fixtures/agencies.json",
+        "packages/emulators/openings/fixtures/employer-boards.json",
+        "packages/emulators/openings/fixtures/himalayas.json",
+        "packages/emulators/openings/fixtures/jobicy.json",
+        "packages/emulators/openings/fixtures/remoteok.json",
+        "packages/emulators/openings/fixtures/remotive.json",
+        "packages/emulators/openings/fixtures/smartrecruiters.json",
+        "packages/emulators/openings/fixtures/weworkremotely-product.rss",
+        "packages/emulators/openings/fixtures/weworkremotely.rss",
+        "packages/emulators/openings/fixtures/workable.json"
+      ],
+      "status": "unverified",
+      "contractHash": "1f3a00c51fd7860ad9f0a62a4c0e7d08cae4854bfd72e6203bb798a814b0b8c5",
+      "notes": "The simulated workspace starts the read-only openings emulator on loopback. Its fictional JSON and RSS feeds do not establish live parity."
     },
     {
       "service": "canva",
@@ -389,6 +481,7 @@
       "files": [
         "packages/engine/src/openings.vibe",
         "packages/emulators/openings/emulator.vibe",
+        "packages/emulators/openings/fixtures/agencies.json",
         "packages/emulators/openings/fixtures/employer-boards.json",
         "packages/emulators/openings/fixtures/himalayas.json",
         "packages/emulators/openings/fixtures/jobicy.json",
@@ -400,7 +493,7 @@
         "packages/emulators/openings/fixtures/workable.json"
       ],
       "status": "unverified",
-      "contractHash": "d5d6df09370ab5a2f18afca792e1ea56467f771588be671583e05732739d9033",
+      "contractHash": "1f3a00c51fd7860ad9f0a62a4c0e7d08cae4854bfd72e6203bb798a814b0b8c5",
       "notes": "The simulated workspace starts the read-only openings emulator on loopback. Its fictional JSON and RSS feeds do not establish live parity."
     },
     {
@@ -466,6 +559,7 @@
       "files": [
         "packages/engine/src/openings.vibe",
         "packages/emulators/openings/emulator.vibe",
+        "packages/emulators/openings/fixtures/agencies.json",
         "packages/emulators/openings/fixtures/employer-boards.json",
         "packages/emulators/openings/fixtures/himalayas.json",
         "packages/emulators/openings/fixtures/jobicy.json",
@@ -477,7 +571,7 @@
         "packages/emulators/openings/fixtures/workable.json"
       ],
       "status": "unverified",
-      "contractHash": "d5d6df09370ab5a2f18afca792e1ea56467f771588be671583e05732739d9033",
+      "contractHash": "1f3a00c51fd7860ad9f0a62a4c0e7d08cae4854bfd72e6203bb798a814b0b8c5",
       "notes": "The simulated workspace starts the read-only openings emulator on loopback. Its fictional JSON and RSS feeds do not establish live parity."
     },
     {
@@ -757,13 +851,14 @@
       "notes": "Rehearse community via marketing at /action/{channel}/{kind}."
     },
     {
-      "service": "openings",
+      "service": "onwardsearch",
       "kind": "http",
       "provider": "vibestack-custom",
       "baseUrlEnv": "OPENINGS_BASE_URL",
       "files": [
         "packages/engine/src/openings.vibe",
         "packages/emulators/openings/emulator.vibe",
+        "packages/emulators/openings/fixtures/agencies.json",
         "packages/emulators/openings/fixtures/employer-boards.json",
         "packages/emulators/openings/fixtures/himalayas.json",
         "packages/emulators/openings/fixtures/jobicy.json",
@@ -775,7 +870,30 @@
         "packages/emulators/openings/fixtures/workable.json"
       ],
       "status": "unverified",
-      "contractHash": "d5d6df09370ab5a2f18afca792e1ea56467f771588be671583e05732739d9033",
+      "contractHash": "1f3a00c51fd7860ad9f0a62a4c0e7d08cae4854bfd72e6203bb798a814b0b8c5",
+      "notes": "The simulated workspace starts the read-only openings emulator on loopback. Its fictional JSON and RSS feeds do not establish live parity."
+    },
+    {
+      "service": "openings",
+      "kind": "http",
+      "provider": "vibestack-custom",
+      "baseUrlEnv": "OPENINGS_BASE_URL",
+      "files": [
+        "packages/engine/src/openings.vibe",
+        "packages/emulators/openings/emulator.vibe",
+        "packages/emulators/openings/fixtures/agencies.json",
+        "packages/emulators/openings/fixtures/employer-boards.json",
+        "packages/emulators/openings/fixtures/himalayas.json",
+        "packages/emulators/openings/fixtures/jobicy.json",
+        "packages/emulators/openings/fixtures/remoteok.json",
+        "packages/emulators/openings/fixtures/remotive.json",
+        "packages/emulators/openings/fixtures/smartrecruiters.json",
+        "packages/emulators/openings/fixtures/weworkremotely-product.rss",
+        "packages/emulators/openings/fixtures/weworkremotely.rss",
+        "packages/emulators/openings/fixtures/workable.json"
+      ],
+      "status": "unverified",
+      "contractHash": "1f3a00c51fd7860ad9f0a62a4c0e7d08cae4854bfd72e6203bb798a814b0b8c5",
       "notes": "The simulated workspace starts the read-only openings emulator on loopback. Its fictional JSON and RSS feeds do not establish live parity."
     },
     {
@@ -921,6 +1039,7 @@
       "files": [
         "packages/engine/src/openings.vibe",
         "packages/emulators/openings/emulator.vibe",
+        "packages/emulators/openings/fixtures/agencies.json",
         "packages/emulators/openings/fixtures/employer-boards.json",
         "packages/emulators/openings/fixtures/himalayas.json",
         "packages/emulators/openings/fixtures/jobicy.json",
@@ -932,7 +1051,7 @@
         "packages/emulators/openings/fixtures/workable.json"
       ],
       "status": "unverified",
-      "contractHash": "d5d6df09370ab5a2f18afca792e1ea56467f771588be671583e05732739d9033",
+      "contractHash": "1f3a00c51fd7860ad9f0a62a4c0e7d08cae4854bfd72e6203bb798a814b0b8c5",
       "notes": "The simulated workspace starts the read-only openings emulator on loopback. Its fictional JSON and RSS feeds do not establish live parity."
     },
     {
@@ -943,6 +1062,7 @@
       "files": [
         "packages/engine/src/openings.vibe",
         "packages/emulators/openings/emulator.vibe",
+        "packages/emulators/openings/fixtures/agencies.json",
         "packages/emulators/openings/fixtures/employer-boards.json",
         "packages/emulators/openings/fixtures/himalayas.json",
         "packages/emulators/openings/fixtures/jobicy.json",
@@ -954,7 +1074,7 @@
         "packages/emulators/openings/fixtures/workable.json"
       ],
       "status": "unverified",
-      "contractHash": "d5d6df09370ab5a2f18afca792e1ea56467f771588be671583e05732739d9033",
+      "contractHash": "1f3a00c51fd7860ad9f0a62a4c0e7d08cae4854bfd72e6203bb798a814b0b8c5",
       "notes": "The simulated workspace starts the read-only openings emulator on loopback. Its fictional JSON and RSS feeds do not establish live parity."
     },
     {
@@ -982,6 +1102,7 @@
       "files": [
         "packages/engine/src/openings.vibe",
         "packages/emulators/openings/emulator.vibe",
+        "packages/emulators/openings/fixtures/agencies.json",
         "packages/emulators/openings/fixtures/employer-boards.json",
         "packages/emulators/openings/fixtures/himalayas.json",
         "packages/emulators/openings/fixtures/jobicy.json",
@@ -993,7 +1114,7 @@
         "packages/emulators/openings/fixtures/workable.json"
       ],
       "status": "unverified",
-      "contractHash": "d5d6df09370ab5a2f18afca792e1ea56467f771588be671583e05732739d9033",
+      "contractHash": "1f3a00c51fd7860ad9f0a62a4c0e7d08cae4854bfd72e6203bb798a814b0b8c5",
       "notes": "The simulated workspace starts the read-only openings emulator on loopback. Its fictional JSON and RSS feeds do not establish live parity."
     },
     {
@@ -1182,6 +1303,7 @@
       "files": [
         "packages/engine/src/openings.vibe",
         "packages/emulators/openings/emulator.vibe",
+        "packages/emulators/openings/fixtures/agencies.json",
         "packages/emulators/openings/fixtures/employer-boards.json",
         "packages/emulators/openings/fixtures/himalayas.json",
         "packages/emulators/openings/fixtures/jobicy.json",
@@ -1193,7 +1315,7 @@
         "packages/emulators/openings/fixtures/workable.json"
       ],
       "status": "unverified",
-      "contractHash": "d5d6df09370ab5a2f18afca792e1ea56467f771588be671583e05732739d9033",
+      "contractHash": "1f3a00c51fd7860ad9f0a62a4c0e7d08cae4854bfd72e6203bb798a814b0b8c5",
       "notes": "The simulated workspace starts the read-only openings emulator on loopback. Its fictional JSON and RSS feeds do not establish live parity."
     },
     {
@@ -1221,6 +1343,7 @@
       "files": [
         "packages/engine/src/openings.vibe",
         "packages/emulators/openings/emulator.vibe",
+        "packages/emulators/openings/fixtures/agencies.json",
         "packages/emulators/openings/fixtures/employer-boards.json",
         "packages/emulators/openings/fixtures/himalayas.json",
         "packages/emulators/openings/fixtures/jobicy.json",
@@ -1232,7 +1355,7 @@
         "packages/emulators/openings/fixtures/workable.json"
       ],
       "status": "unverified",
-      "contractHash": "d5d6df09370ab5a2f18afca792e1ea56467f771588be671583e05732739d9033",
+      "contractHash": "1f3a00c51fd7860ad9f0a62a4c0e7d08cae4854bfd72e6203bb798a814b0b8c5",
       "notes": "The simulated workspace starts the read-only openings emulator on loopback. Its fictional JSON and RSS feeds do not establish live parity."
     },
     {

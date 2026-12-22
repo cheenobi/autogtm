@@ -1,17 +1,23 @@
 // spec/engine/applications.md, "Story: Queue an opening once"
 module impl {
-  import { Schema as S } from "effect";
+  import { Effect, Schema as S } from "effect";
   import { observedRemoval, researchPermitted } from "../gen/engine.ts";
-  import { canFindEmployerForm, employerFormMatches, employerLookupDue } from "../gen/engine__applications.ts";
+  import {
+    agencyPageAllowed, agencyPauseSeconds, canFindEmployerForm, detailPageDue, employerFormMatches, employerLookupDue, linkedInLeadsTo,
+    linkedInPauseSeconds, linkedInPostingDue, linkedInReadingDue, linkedInSearchDue, linkedInSearches, linkedInWaitMinutes,
+  } from "../gen/engine__applications.ts";
   import { startOpeningsEmulator } from "../../emulators/openings/emulator.vibe";
-  import { takeEmployerForm } from "./applications.vibe";
+  import { accountBrowser, takeEmployerForm } from "./applications.vibe";
   import { active } from "./authority.vibe";
   import { discoverJobs } from "./boards.vibe";
   import type { Workspace } from "./engine.vibe";
+  import { AccountBrowserBusy, type FormSite, type Look } from "./form-site.vibe";
+  import { browserFormSite } from "./forms.vibe";
   import { fingerprint, requireThat } from "./ledger.vibe";
+  import { employersForm, linkedInEnds, linkedInHome, linkedInPage, linkedInRisk, type LinkedInPage } from "./linkedin.vibe";
   import {
-    boardScoped, boardSlug as slug, canonicalUrl, employerKey, machineState, openingSource as source, openingStore, roleKey,
-    type OpeningRow, type OpeningSource as Source,
+    agencySources, boardScoped, boardSlug as slug, canonicalUrl, employerKey, machineState, openingSource as source, openingStore,
+    readsLinkedIn, roleKey, type AgencySource, type LinkedInReading, type OpeningRow, type OpeningSource as Source,
   } from "./opening-store.vibe";
   import { amount, label } from "./records.vibe";
 
@@ -20,15 +26,21 @@ module impl {
   const maxBytes = 32 * 1024 * 1024;
   const maxPages = 25;
 
-  export type Workplace = "remote" | "hybrid" | "onsite";
-  export type Posting = {
-    id: string; url: string; employer: string; role: string; location: string; workplace: Workplace | null;
-    employment: string | null; postedAt: string | null; description: string; payText: string | null;
-  };
+  const workplace = S.Literals(["remote", "hybrid", "onsite"]);
+  export type Workplace = typeof workplace.Type;
+  const posted = S.Struct({
+    id: S.String, url: S.String, employer: S.String, role: S.String, location: S.String, workplace: S.NullOr(workplace),
+    employment: S.NullOr(S.String), postedAt: S.NullOr(S.String), description: S.String, payText: S.NullOr(S.String),
+    agency: S.optionalKey(S.String), requisition: S.optionalKey(S.String), ownerOnly: S.optionalKey(S.String),
+  });
+  export type Posting = typeof posted.Type;
+  const readPage = S.Struct({ at: amount, posting: S.optionalKey(posted) });
+  export type ReadPages = { find(id: string): typeof readPage.Type | undefined; keep(id: string, posting?: Posting): void };
+  export type OpeningsTransport = { origin: string; pause?: (ms: number) => Promise<void> };
   export type Issue = { page: number; row?: number; field: string; message: string; status?: number };
   export type OpeningsReading = {
     source: OpeningSource; board?: string; mode: "emulated" | "live"; fetchedAt: string; postings: Posting[];
-    errors: Issue[]; complete: boolean; removed: string[];
+    errors: Issue[]; complete: boolean; removed: string[]; unread?: number; note?: string;
   };
 
   class Failure extends Error {
@@ -42,10 +54,11 @@ module impl {
   }
 
   const entities: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: "\"", apos: "'", nbsp: " " };
+  const character = (code: number) => code <= 0x10ffff ? String.fromCodePoint(code) : " ";
   export function plainText(html: string): string {
-    return html.replace(/<!\[CDATA\[([\s\S]*?)\]\]>/gu, "$1").replace(/<(br|\/p|\/li|\/h\d|\/div)\b[^>]*>/giu, "\n").replace(/<[^>]*>/gu, " ")
-      .replace(/&(#x[0-9a-f]+|#\d+|\w+);/giu, (all, code: string) => code.startsWith("#x") ? String.fromCodePoint(parseInt(code.slice(2), 16)) :
-        code.startsWith("#") ? String.fromCodePoint(Number(code.slice(1))) : entities[code.toLowerCase()] ?? all)
+    return html.replace(/<!\[CDATA\[([\s\S]*?)\]\]>/gu, "$1").replace(/<(br|\/p|\/li|\/d[dt]|\/h\d|\/div)\b[^>]*>/giu, "\n").replace(/<[^>]*>/gu, " ")
+      .replace(/&(#x[0-9a-f]+|#\d+|\w+);/giu, (all, code: string) => code.startsWith("#x") ? character(parseInt(code.slice(2), 16)) :
+        code.startsWith("#") ? character(Number(code.slice(1))) : entities[code.toLowerCase()] ?? all)
       .replace(/[ \t\r\f\v]+/gu, " ").replace(/\s*\n\s*/gu, "\n").trim().slice(0, 20000);
   }
 
@@ -70,7 +83,7 @@ module impl {
   }
 
   function isoDate(value: unknown): string | null {
-    if (typeof value === "number" && Number.isFinite(value) && value > 0) return new Date(value < 1e12 ? value * 1000 : value).toISOString();
+    if (typeof value === "number" && value > 0 && value < 8.64e15) return new Date(value < 1e12 ? value * 1000 : value).toISOString();
     if (typeof value !== "string" || !value.trim()) return null;
     const time = Date.parse(/^\d{4}-\d{2}-\d{2} \d/u.test(value) ? value.replace(" ", "T") + "Z" : value);
     if (!Number.isFinite(time)) throw new Failure("postedAt", "Expected a valid date");
@@ -81,6 +94,11 @@ module impl {
     const a = typeof low === "number" && low > 0 ? low : undefined, b = typeof high === "number" && high > 0 ? high : undefined;
     if (!a && !b) return null;
     return "$" + (a ?? b ?? 0).toLocaleString("en-US") + " - $" + (b ?? a ?? 0).toLocaleString("en-US") + (unit === "year" ? " a year" : " an hour");
+  }
+
+  function pay(low: unknown, high: unknown, unit: string) {
+    const per = /hour/iu.test(unit) ? "hour" : /year|annual/iu.test(unit) ? "year" : undefined;
+    return per ? money(Number(low), Number(high), per) : null;
   }
 
   function posting(value: Omit<Posting, "url"> & { url: string }): Posting {
@@ -153,6 +171,15 @@ module impl {
         description: plainText(str(row, "jobDescription") || str(row, "jobExcerpt")), payText: money(row.annualSalaryMin, row.annualSalaryMax, "year"),
       });
     },
+    artisan(row: Record<string, unknown>): Posting {
+      const address = field(row, "address"), id = str(row, "id");
+      return posting({
+        id, url: "https://artisantalent.com/jobs/" + id, employer: "Artisan Talent", agency: "Artisan Talent", requisition: id, role: plainText(str(row, "title")),
+        location: [str(address, "city"), str(address, "state")].filter(Boolean).join(", "), workplace: null,
+        employment: employmentLabel(str(row, "employmentType")), postedAt: isoDate(row.dateLastPublished),
+        description: plainText(str(row, "publicDescription")), payText: pay(row.salary, row.salary, str(row, "salaryUnit")),
+      });
+    },
   };
 
   function rssItems(xml: string): Record<string, string>[] {
@@ -192,8 +219,10 @@ module impl {
     return body;
   }
 
-  async function getJson(url: string, signal: AbortSignal) {
-    const body = await get(url, signal, "application/json");
+  type Read = (url: string, accept: string) => Promise<string>;
+
+  async function getJson(url: string, read: Read) {
+    const body = await read(url, "application/json");
     try {
       return JSON.parse(body) as unknown;
     } catch {
@@ -201,7 +230,155 @@ module impl {
     }
   }
 
-  function endpoint(kind: OpeningSource, board: string | undefined, local: string | undefined, offset: number) {
+  // spec/engine/applications.md, "A staffing agency's pages are read few at a time, at its site's pace, and a posting is never read twice"
+  const agencySites = {
+    aquent: { name: "Aquent", origin: "https://aquent.com", job: /^\/find-work\/(\d{1,20})\/?$/u, pages: () => ["/feeds/jobs-map.xml"], whole: true },
+    "24seven": { name: "24 Seven", origin: "https://www.24seventalent.com", job: /^\/job\/[a-z0-9-]{1,300}-(\d{1,20})\/?$/u,
+      pages: (sector = "creative") => ["/jobs/?_job_sector=" + sector], whole: false },
+    onwardsearch: { name: "Onward Search", origin: "https://jobs.onwardsearch.com", job: /^\/jobs\/[a-z0-9-]{1,300}-(\d{1,20})\/?$/u,
+      pages: () => [1, 2, 3].map(n => "/jobs?page=" + n), whole: false },
+  };
+  const ofAgency = S.is(S.Literals(agencySources));
+
+  function pacer(transport: OpeningsTransport | undefined, seconds: number) {
+    const pause = transport ? transport.pause ?? (() => Promise.resolve()) : (ms: number) => Effect.runPromise(Effect.sleep(ms));
+    let first = true;
+    return async () => {
+      if (!first) await pause(seconds * 1000);
+      first = false;
+    };
+  }
+
+  function reader(kind: OpeningSource, transport: OpeningsTransport | undefined): Read {
+    const each = transport ? 5000 : 30_000;
+    if (!ofAgency(kind)) {
+      const signal = AbortSignal.timeout(transport ? each : 60_000);
+      return (url, accept) => get(url, signal, accept);
+    }
+    const turn = pacer(transport, agencyPauseSeconds(kind));
+    return async (url, accept) => {
+      await turn();
+      return await get(url, AbortSignal.timeout(each), accept);
+    };
+  }
+
+  function jobPosting(html: string): Record<string, unknown> | undefined {
+    for (const [, block] of html.matchAll(/<script\b[^>]*application\/ld\+json[^>]*>([\s\S]*?)<\/script>/giu)) {
+      let rest: unknown[];
+      try { rest = [JSON.parse(block)]; } catch { continue; }
+      while (rest.length) {
+        const item = rest.pop();
+        if (Array.isArray(item)) rest = rest.concat(item);
+        else if (S.is(object)(item)) {
+          if ([item["@type"]].flat().includes("JobPosting")) return item;
+          rest.push(item["@graph"], item.mainEntity);
+        }
+      }
+    }
+    return undefined;
+  }
+
+  function postingFields(job: Record<string, unknown>) {
+    const place: unknown = [job.jobLocation].flat()[0];
+    const address = S.is(object)(place) ? place.address : undefined;
+    const location = S.is(object)(address) ? [str(address, "addressLocality"), str(address, "addressRegion")].filter(Boolean).join(", ")
+      : typeof address === "string" ? address.trim() : "";
+    const remote = str(job, "jobLocationType").toUpperCase() === "TELECOMMUTE";
+    const text = plainText(str(job, "description"));
+    const salary = field(job, "baseSalary"), range = field(salary, "value");
+    const flat = str(range, "value");
+    return {
+      employer: plainText(str(field(job, "hiringOrganization"), "name")), role: plainText(str(job, "title")),
+      location: location || (remote ? "Remote" : ""), workplace: remote ? "remote" as const : null,
+      employment: employmentLabel([job.employmentType].flat().filter(kind => typeof kind === "string").join(" ")), postedAt: isoDate(job.datePosted),
+      description: /<(?:p|div|ul|li|br|h\d)\b/iu.test(text) ? plainText(text) : text,
+      payText: ["", "USD"].includes(str(salary, "currency")) ? pay(str(range, "minValue") || flat, str(range, "maxValue") || flat, str(range, "unitText")) : null,
+    };
+  }
+
+  function agencyPosting(html: string, id: string, url: string, agency: string): Posting {
+    const job = jobPosting(html);
+    const base = { id, url, agency, requisition: id };
+    if (!job) {
+      const title = plainText(/<title\b[^>]*>([\s\S]*?)<\/title>/iu.exec(html)?.[1] ?? "").split("|")[0].trim();
+      const date = /"datePublished"\s*:\s*"([^"]+)"/u.exec(html)?.[1];
+      if (!title || !date) throw new Failure("body", "The page holds no job posting");
+      const body = html.replace(/<(script|style|head)\b[\s\S]*?<\/\1>/giu, " ");
+      const lines = plainText(body.replace(/<[^>]*>/gu, "\n"));
+      const remote = /^Remote:?\s*Yes\b/imu.test(lines);
+      return posting({
+        ...base, employer: agency, role: title, location: /^Location:?\s*([^\n;]{3,90})/imu.exec(lines)?.[1].trim() ?? (remote ? "Remote" : ""),
+        workplace: remote ? "remote" : null, employment: null, postedAt: isoDate(date),
+        description: plainText(/<main\b[\s\S]*?<\/main>|<article\b[\s\S]*?<\/article>/iu.exec(body)?.[0] ?? body), payText: null,
+      });
+    }
+    const shown = postingFields(job);
+    return posting({ ...base, ...shown, employer: shown.employer || agency });
+  }
+
+  // spec/engine/applications.md, "A staffing agency's pages are read few at a time, at its site's pace, and a posting is never read twice"
+  async function readAgency(kind: Exclude<AgencySource, "artisan">, reading: OpeningsReading, seen: Set<string>, limit: number, read: Read,
+    local: string | undefined, at: number, pages?: ReadPages): Promise<boolean> {
+    const site = agencySites[kind];
+    const origin = local ? local + "/" + kind : site.origin;
+    const report = (page: number, error: unknown, prefix = "") => {
+      if (!(error instanceof Failure)) throw error;
+      reading.errors.push({ page, field: error.field, message: prefix + error.message, ...(error.status ? { status: error.status } : {}) });
+    };
+    const links = new Map<string, string>();
+    for (const [index, path] of site.pages(reading.board).entries()) {
+      const before = links.size;
+      try {
+        const body = (await read(origin + path, kind === "aquent" ? "application/xml" : "text/html")).replaceAll("\\/", "/");
+        const found = kind === "aquent" ? /<loc>\s*([^<\s]{1,2048})\s*<\/loc>/gu : /["']((?:https?:)?\/[^"'\s<>]{1,2048})["']/gu;
+        for (const [, raw] of body.matchAll(found)) {
+          const url = URL.parse(raw, site.origin);
+          const id = url ? site.job.exec(url.pathname)?.[1] : undefined;
+          if (!url || !id) continue;
+          if (agencyPageAllowed(url.protocol === "https:", url.host === new URL(site.origin).host && !url.username && !url.password)) {
+            if (!links.has(id)) links.set(id, site.origin + url.pathname);
+          } else report(index + 1, new Failure("url", "Refused a link that is not https on the agency's own site"), url.origin + url.pathname + ": ");
+        }
+        if (!links.size) throw new Failure("jobs", "Expected links to job pages");
+      } catch (error) { report(index + 1, error); break; }
+      if (links.size === before) break;
+    }
+    const listed = [...links].sort(([a], [b]) => kind === "aquent" ? Number(b) - Number(a) : 0);
+    let opened = 0, unread = 0;
+    for (const [id, url] of listed) {
+      const known = pages?.find(id);
+      let item = known?.posting;
+      const since = known ? Math.floor((at - known.at) / 60000) : 0;
+      if (reading.postings.length < limit && detailPageDue(opened, item !== undefined, known !== undefined, since)) {
+        opened++;
+        try { item = agencyPosting(await read(origin + url.slice(site.origin.length), "text/html"), id, url, site.name); }
+        catch (error) { report(1, error, url + ": "); }
+        pages?.keep(id, item);
+      } else if (!item) {
+        if (!known) { unread++; seen.add(id); }
+        continue;
+      }
+      seen.add(id);
+      if (item && reading.postings.length < limit) reading.postings.push(item);
+    }
+    if (unread) reading.unread = unread;
+    return site.whole;
+  }
+
+  // spec/engine/applications.md, "A staffing agency's pages are read few at a time, at its site's pace, and a posting is never read twice"
+  async function bullhorn(read: Read, local: string | undefined) {
+    const site = await getJson((local ? local + "/artisan" : "https://artisantalent.com") + "/wp-content/themes/artisan2017/career-portal/src/app.json", read);
+    const service = S.is(object)(site) ? field(site, "service") : {};
+    const lane = str(service, "swimlane"), token = str(service, "corpToken");
+    if (!/^\d{1,4}$/u.test(lane) || !/^[a-zA-Z0-9]{1,64}$/u.test(token) || !["", "443"].includes(str(service, "port"))) {
+      throw new Failure("service", "The agency's site names no job service");
+    }
+    return (local ? local + "/artisan" : "https://public-rest" + lane + ".bullhornstaffing.com") + "/rest-services/" + token +
+      "/search/JobOrder?query=(isOpen:1)&fields=id,title,address(city,state,countryName),employmentType,dateLastPublished,publicDescription,isOpen,salary,salaryUnit" +
+      "&count=200&sort=-dateLastPublished&start=";
+  }
+
+  function endpoint(kind: Exclude<OpeningSource, AgencySource | "linkedin">, board: string | undefined, local: string | undefined, offset: number) {
     const origin = (real: string) => local ? local + "/" + kind : real;
     const tag = board ? encodeURIComponent(board) : undefined;
     if (kind === "smartrecruiters") return origin("https://api.smartrecruiters.com") + "/v1/companies/" + board + "/postings?limit=100&offset=" + offset;
@@ -227,11 +404,112 @@ module impl {
     return undefined;
   }
 
+  // spec/engine/applications.md, "LinkedIn is read only once the owner takes the risk, a few pages at a time, and nothing there is clicked"
+  function linkedInPosting(page: LinkedInPage, id: string): Posting | undefined {
+    const form = employersForm(page.addresses);
+    const leads = linkedInLeadsTo(page.closed, page.easy, form !== undefined);
+    if (leads === "nothing") return undefined;
+    const job = jobPosting(page.data);
+    const shown = job ? postingFields(job) : undefined;
+    const place = page.location.toLowerCase();
+    const employer = shown?.employer || page.employer;
+    const host = URL.parse(form ?? "")?.hostname ?? "";
+    const agency = [...Object.values(agencySites), { name: "Artisan Talent", origin: "https://artisantalent.com" }].find(site =>
+      employerKey(site.name) === employerKey(employer) || hostIs(host, new URL(site.origin).hostname.split(".").slice(-2).join(".")))?.name;
+    return posting({
+      id, url: leads === "form" && form ? form : linkedInHome + "/jobs/view/" + id + "/", employer, role: shown?.role || page.title,
+      location: shown?.location || page.location,
+      workplace: shown?.workplace ?? (place.includes("remote") ? "remote" : place.includes("hybrid") ? "hybrid" : place.includes("on-site") ? "onsite" : null),
+      employment: shown?.employment ?? null, postedAt: shown?.postedAt ?? null, description: shown?.description || page.description.slice(0, 20000),
+      payText: shown?.payText ?? null, ...(agency ? { agency } : {}),
+      ...(leads === "form" ? {} : { ownerOnly: page.easy ? "it is an Easy Apply posting on LinkedIn" : "its LinkedIn posting does not show the employer's form" }),
+    });
+  }
+
+  type LinkedInEnd = LinkedInReading["ended"];
+  const signInThere = "apply {\"op\":\"sign-in\",\"site\":\"linkedin\"} at your terminal";
+  const linkedInEndings: Readonly<Partial<Record<LinkedInEnd, string>>> = {
+    signIn: "LinkedIn shows its sign-in page: sign in there yourself with " + signInThere,
+    check: "LinkedIn asks for a human check: only you answer it, in the window that opens with " + signInThere,
+  };
+
+  class LinkedInStop extends Error {
+    readonly how: "signIn" | "check";
+    constructor(how: "signIn" | "check") {
+      super(linkedInEndings[how]);
+      this.how = how;
+    }
+  }
+
+  // spec/engine/applications.md, "LinkedIn is read only once the owner takes the risk, a few pages at a time, and nothing there is clicked"
+  export async function readLinkedIn(input: { searches: readonly string[]; limit?: number },
+    visit: { look: Look; allowed?(): void; note?(ended: LinkedInEnd, given: readonly string[]): void },
+    transport?: OpeningsTransport, at = Date.now(), pages?: ReadPages): Promise<OpeningsReading> {
+    const local = localOrigin(transport);
+    const base = local ? local + "/linkedin" : linkedInHome;
+    const turn = pacer(transport, linkedInPauseSeconds);
+    const reading: OpeningsReading = {
+      source: "linkedin", mode: local ? "emulated" : "live", fetchedAt: new Date(at).toISOString(), postings: [], errors: [], complete: false, removed: [],
+    };
+    let number = 0;
+    const open = async (path: string) => {
+      await turn();
+      visit.allowed?.();
+      const under = (url: string) => new URL(url).pathname.slice(local ? "/linkedin".length : 0);
+      const { at: url, seen } = await visit.look(base + path, linkedInPage, (page, where) => linkedInEnds(under(where), page) !== "");
+      if (number++ === 0) visit.note?.("read", []);
+      if (local ? !url.startsWith(base + "/") : !hostIs(new URL(url).hostname, "linkedin.com")) throw new Failure("http", "LinkedIn led to another site");
+      const how = linkedInEnds(under(url), seen);
+      if (how === "signIn" || how === "check") throw new LinkedInStop(how);
+      return seen;
+    };
+    const given: string[] = [];
+    let ended: LinkedInEnd = "read";
+    try {
+      const ids: string[] = [];
+      let searched = 0;
+      for (const words of input.searches) {
+        if (!linkedInSearchDue(searched, ids.filter(id => !pages?.find(id)).length)) break;
+        searched++;
+        const listed = (await open("/jobs/search/?keywords=" + encodeURIComponent(words) + "&f_TPR=r604800&sortBy=DD")).ids;
+        if (!listed.length) reading.errors.push({ page: number, field: "jobs", message: "LinkedIn listed no posting for " + words });
+        for (const id of listed) if (!ids.includes(id)) ids.push(id);
+      }
+      let opened = 0, unread = 0;
+      for (const id of ids) {
+        const room = reading.postings.length < (input.limit ?? 1000);
+        const known = pages?.find(id);
+        let item = known?.posting;
+        if (room && linkedInPostingDue(opened, known !== undefined)) {
+          opened++;
+          const page = await open("/jobs/view/" + id + "/");
+          try { item = linkedInPosting(page, id); }
+          catch (error) {
+            if (!(error instanceof Failure)) throw error;
+            reading.errors.push({ page: number, field: error.field, message: "Posting " + id + ": " + error.message });
+          }
+          pages?.keep(id, item);
+        } else if (!known) unread++;
+        if (room && item) { reading.postings.push(item); given.push(id); }
+      }
+      if (unread) reading.unread = unread;
+    } catch (error) {
+      if (number === 0 && error instanceof AccountBrowserBusy) throw error;
+      ended = error instanceof LinkedInStop ? error.how : "failed";
+      const message = (error instanceof Error ? error.message : String(error)).split("\n")[0].slice(0, 300);
+      reading.errors.push({ page: Math.max(1, number), field: ended === "failed" ? "page" : "account", message });
+      reading.note = message + ". The next reading is due in " + linkedInWaitMinutes(ended) / 60 + " hours";
+    }
+    visit.note?.(ended, given);
+    return reading;
+  }
+
   // spec/engine/index.md, "A board watch compares only complete readings"
   export async function readOpenings(input: { source: OpeningSource; board?: string; limit?: number; previous?: readonly string[] },
-    transport?: { origin: string }, at = Date.now()): Promise<OpeningsReading> {
+    transport?: OpeningsTransport, at = Date.now(), pages?: ReadPages): Promise<OpeningsReading> {
     const kind = input.source;
     requireThat(S.is(source)(kind), "Choose a supported openings source");
+    requireThat(kind !== "linkedin", "LinkedIn is read only in the workspace's own browser");
     requireThat(input.board === undefined || S.is(slug)(input.board), "Use a board slug of letters, digits, - or _");
     requireThat(!boardScoped.includes(kind) || input.board, "Name the employer's board");
     const local = localOrigin(transport);
@@ -240,7 +518,7 @@ module impl {
       source: kind, ...(input.board ? { board: input.board } : {}), mode: local ? "emulated" : "live", fetchedAt: new Date(at).toISOString(),
       postings: [], errors: [], complete: false, removed: [],
     };
-    const signal = AbortSignal.timeout(local ? 5000 : 60_000);
+    const read = reader(kind, transport);
     const seen = new Set<string>();
     let exhausted = false;
     const take = (rows: unknown[], page: number, parse: (row: Record<string, unknown>) => Posting | undefined) => {
@@ -260,27 +538,32 @@ module impl {
     };
     let page = 1;
     try {
-      if (kind === "smartrecruiters" || kind === "himalayas") {
+      if (ofAgency(kind) && kind !== "artisan") {
+        exhausted = await readAgency(kind, reading, seen, limit, read, local, at, pages);
+      } else if (kind === "smartrecruiters" || kind === "himalayas" || kind === "artisan") {
+        const service = kind === "artisan" ? await bullhorn(read, local) : undefined;
+        const rowsAt = kind === "smartrecruiters" ? "content" : kind === "artisan" ? "data" : "jobs";
         let offset = 0;
         while (!exhausted) {
           if (page > maxPages) throw new Failure("page", "Source exceeds the scan budget");
-          const data = await getJson(endpoint(kind, input.board, local, offset), signal);
+          const data = await getJson(kind === "artisan" ? (service ?? "") + offset : endpoint(kind, input.board, local, offset), read);
           if (!S.is(object)(data)) throw new Failure("body", "Expected a paged feed");
-          const rows = data[kind === "smartrecruiters" ? "content" : "jobs"];
-          const total = count(data, ["totalFound", "totalCount"]);
+          const rows = data[rowsAt];
+          const total = count(data, ["totalFound", "totalCount", "total"]);
           if (!Array.isArray(rows) || total === undefined) throw new Failure("jobs", "Expected postings and a total");
-          take(rows, page, row => kind === "smartrecruiters" ? rowsOf.smartrecruiters(row, input.board ?? "") : rowsOf.himalayas(row));
+          take(rows, page, row => kind === "smartrecruiters" ? rowsOf.smartrecruiters(row, input.board ?? "")
+            : kind === "artisan" ? row.isOpen === false ? undefined : rowsOf.artisan(row) : rowsOf.himalayas(row));
           offset += rows.length;
           exhausted = offset >= total;
           if (!exhausted && rows.length === 0) throw new Failure("page", "Feed ended before its published total");
           page++;
         }
       } else if (kind === "weworkremotely") {
-        const items = rssItems(await get(endpoint(kind, input.board, local, 0), signal, "application/rss+xml"));
+        const items = rssItems(await read(endpoint(kind, input.board, local, 0), "application/rss+xml"));
         take(items, page, row => wwrRow(Object.fromEntries(Object.entries(row).map(([k, v]) => [k, typeof v === "string" ? v : ""]))));
         exhausted = true;
       } else {
-        const data = await getJson(endpoint(kind, input.board, local, 0), signal);
+        const data = await getJson(endpoint(kind, input.board, local, 0), read);
         if (kind === "remoteok") {
           if (!Array.isArray(data)) throw new Failure("body", "Expected a RemoteOK list");
           take(data, page, row => "legal" in row && !("id" in row) ? undefined : rowsOf.remoteok(row));
@@ -380,13 +663,13 @@ module impl {
   // spec/engine/applications.md, "An opening a board gave no form for is queued again only with the same posting from the employer's own board"
   // spec/engine/applications.md, "A site's human check goes to the owner and the click does not count for the day"
   async function findForms(w: Workspace, productId: string, input: { source: OpeningSource; board?: string; force?: boolean },
-    transport: { origin: string } | undefined, verify: () => void) {
+    transport: OpeningsTransport | undefined, verify: () => void, pages: ReadPages) {
     const store = openingStore(w.store, productId);
     const lookups = w.store.collection(productId, "employer-form-lookup", lookup);
     const s = store.switches();
     const stuck = store.rows.list().filter(row => !directBoard.test(URL.parse(row.url)?.hostname ?? "") &&
       canFindEmployerForm(machineState(row, s)));
-    const reading = stuck.length ? await readOpenings({ source: input.source, ...(input.board ? { board: input.board } : {}) }, transport, w.now()) : undefined;
+    const reading = stuck.length ? await readOpenings({ source: input.source, ...(input.board ? { board: input.board } : {}) }, transport, w.now(), pages) : undefined;
     const listings = new Map((reading?.postings ?? []).map(p => [canonicalUrl(p.url), p.description]));
     const groups = new Map<string, OpeningRow[]>();
     for (const row of stuck) if (listings.has(row.canonical)) groups.set(employerKey(row.employer), [...groups.get(employerKey(row.employer)) ?? [], row]);
@@ -435,15 +718,15 @@ module impl {
   const opt = S.optionalKey;
   const command = S.Union([
     S.Struct({ op: S.Literal("read"), source, board: opt(slug), intent: opt(S.Literal("public-read")),
-      limit: opt(S.Int.check(S.isBetween({ minimum: 1, maximum: 1000 }))) }),
+      limit: opt(S.Int.check(S.isBetween({ minimum: 1, maximum: 1000 }))), searches: opt(S.Array(label).check(S.isMaxLength(linkedInSearches))) }),
     S.Struct({ op: S.Literal("manual"), url: S.String.check(S.isMaxLength(2048)) }),
     S.Struct({ op: S.Literal("find-form"), source, board: opt(slug), intent: opt(S.Literal("public-read")), force: opt(S.Boolean) }),
   ]);
   const baseline = S.Struct({ ids: S.Array(S.String) });
 
-  export async function openingsCommand(w: Workspace, productId: string, value: unknown) {
+  export async function openingsCommand(w: Workspace, productId: string, value: unknown, site?: Pick<FormSite, "look">) {
     const decoded = S.decodeUnknownOption(command, { onExcessProperty: "error" })(value);
-    requireThat(decoded._tag === "Some", "Specify read {source, board?, intent?}, manual {url} or find-form {source, board?, intent?, force?}");
+    requireThat(decoded._tag === "Some", "Specify read {source, board?, searches?, intent?}, manual {url} or find-form {source, board?, intent?, force?}");
     const input = decoded.value;
     if (input.op === "manual") {
       const listing = manualListing(input.url);
@@ -455,13 +738,57 @@ module impl {
     verify();
     const baselines = w.store.collection(productId, "openings-baseline", baseline);
     const key = fingerprint([input.source, input.board ?? "", w.simulated]);
+    // spec/engine/applications.md, "A staffing agency's pages are read few at a time, at its site's pace, and a posting is never read twice"
+    const kept = w.store.collection(productId, "opening-page", readPage);
+    const pageKey = (id: string) => fingerprint([input.source, id, w.simulated]);
+    const pages: ReadPages = {
+      find: id => kept.find(pageKey(id)),
+      keep: (id, item) => w.store.transaction(() => {
+        verify();
+        kept.put(pageKey(id), { at: w.now(), ...(item ? { posting: item } : {}) }, w.now(), "opening page read");
+      }),
+    };
+    // spec/engine/applications.md, "LinkedIn is read only once the owner takes the risk, a few pages at a time, and nothing there is clicked"
+    const store = openingStore(w.store, productId);
+    requireThat(input.op === "read" || input.source !== "linkedin", "No form is looked for behind a LinkedIn posting: it waits for you");
+    const searches = input.op === "read" ? input.searches ?? store.schedule().titles.slice(0, linkedInSearches) : [];
+    const allowed = () => {
+      verify();
+      requireThat(readsLinkedIn(store.switches()),
+        "LinkedIn is not read until you turn it on yourself, at a terminal, with apply {\"op\":\"switch\",\"linkedin\":\"" + linkedInRisk + "\"}");
+    };
+    if (input.op === "read" && input.source !== "linkedin") requireThat(!input.searches, "Only LinkedIn takes searches");
+    if (input.op === "read" && input.source === "linkedin") {
+      allowed();
+      requireThat(!input.board && searches.length, "Give LinkedIn up to three searches, or wanted titles in the schedule, and no board");
+      const last = store.linkedIn();
+      const since = last ? Math.floor((w.now() - last.at) / 60000) : 0;
+      if (last && !linkedInReadingDue(readsLinkedIn(store.switches()), true, last.ended, since)) {
+        const why = linkedInEndings[last.ended];
+        const reading: OpeningsReading = {
+          source: input.source, mode: w.simulated ? "emulated" : "live", fetchedAt: new Date(last.at).toISOString(), errors: [], complete: false, removed: [],
+          postings: last.product === productId ? last.given.flatMap(id => pages.find(id)?.posting ?? []).slice(0, input.limit) : [],
+          note: (why ? why + ". " : "") + "LinkedIn was read " + since + " minutes ago: the next reading is due in " + (linkedInWaitMinutes(last.ended) - since) + " minutes",
+        };
+        return { op: input.op, ...reading };
+      }
+    }
     const origin = w.simulated ? process.env.OPENINGS_BASE_URL : undefined;
     const service = w.simulated && !origin ? await startOpeningsEmulator() : undefined;
     const transport = service ? { origin: service.origin } : origin ? { origin } : undefined;
     try {
-      if (input.op === "find-form") return await findForms(w, productId, input, transport, verify);
+      if (input.op === "find-form") return await findForms(w, productId, input, transport, verify, pages);
+      if (input.source === "linkedin") {
+        const own = site?.look ? undefined : browserFormSite({ live: !w.simulated, accounts: accountBrowser(w, productId) });
+        const look = site?.look ?? own?.look;
+        requireThat(look, "LinkedIn is read only in the workspace's own browser");
+        const note = (ended: LinkedInEnd, given: readonly string[]) =>
+          w.store.transaction(() => { store.setLinkedIn({ at: w.now(), ended, product: productId, given: [...given] }); });
+        try { return { op: input.op, ...await readLinkedIn({ searches, ...(input.limit ? { limit: input.limit } : {}) }, { look, allowed, note }, transport, w.now(), pages) }; }
+        finally { await own?.close(); }
+      }
       const reading = await readOpenings({ source: input.source, ...(input.board ? { board: input.board } : {}),
-        ...(input.limit ? { limit: input.limit } : {}), previous: baselines.find(key)?.ids ?? [] }, transport, w.now());
+        ...(input.limit ? { limit: input.limit } : {}), previous: baselines.find(key)?.ids ?? [] }, transport, w.now(), pages);
       return w.store.transaction(() => {
         verify();
         if (reading.complete) baselines.put(key, { ids: reading.postings.map(p => p.id) }, w.now(), "openings read complete");
@@ -472,6 +799,6 @@ module impl {
 }
 
 export {
-  boardNames, employmentLabel, manualListing, openingsCommand, plainText, readOpenings,
-  type ManualListing, type OpeningSource, type OpeningsReading, type Posting, type Workplace,
+  boardNames, employmentLabel, manualListing, openingsCommand, plainText, readLinkedIn, readOpenings,
+  type ManualListing, type OpeningSource, type OpeningsReading, type OpeningsTransport, type Posting, type ReadPages, type Workplace,
 } from impl;

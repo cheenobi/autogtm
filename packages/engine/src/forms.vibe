@@ -1,13 +1,18 @@
 // spec/engine/applications.md, "Story: Prepare an application"
 module impl {
-  import { basename } from "node:path";
+  import { lstatSync, mkdirSync } from "node:fs";
+  import { basename, resolve } from "node:path";
   import { chromium, type Browser, type BrowserContext, type Page } from "playwright";
-  import { realSiteClickAllowed, submitOutcome } from "../gen/engine__applications.ts";
-  import { noApplicationForm, type FieldKind, type Filled, type FilledValue, type FormField, type FormPage, type FormSite, type Prepared, type SubmitResult } from "./form-site.vibe";
+  import { realSiteClickAllowed, signInShows, submitOutcome } from "../gen/engine__applications.ts";
+  import {
+    noApplicationForm, siteKind, type AccountBrowser, type FieldKind, type Filled, type FilledValue, type FormField, type FormPage, type FormSite, type Prepared,
+    type SiteKind, type SubmitResult,
+  } from "./form-site.vibe";
 
   type RawField = { idx: number; kind: string; label: string; required: boolean; options: string[]; name: string; id: string };
   type Extracted = { fields: RawField[]; hasSubmit: boolean; url: string };
   type Shown = string | string[] | null;
+  type Seen = Pick<FormPage, "account" | "signIn" | "ownerOnly">;
 
   export function loopbackHttp(url: string): boolean {
     const parsed = URL.parse(url);
@@ -250,6 +255,31 @@ module impl {
     return false;
   }
 
+  const accountWall = "a sign-in or account wall";
+
+  const passwordShowing = (page: Page) => page.locator('input[type="password"]').evaluateAll(nodes => nodes.some(n => {
+    const r = n.getBoundingClientRect();
+    return r.width > 0 && r.height > 0 && getComputedStyle(n).visibility !== "hidden";
+  }));
+
+  // spec/engine/applications.md, "The owner signs in in the workspace's own browser, and no agent types a password or creates an account"
+  async function applyLinks(page: Page) {
+    if (await passwordShowing(page) || await page.locator('input[type="file"]').count()) return [];
+    return await page.locator("a[href]").evaluateAll(nodes => nodes.flatMap(n =>
+      n instanceof HTMLAnchorElement && /^apply( now| here| manually| for this (job|position|role))?$/i.test((n.textContent ?? "").replace(/\s+/g, " ").trim()) ? [n.href] : []));
+  }
+
+  // spec/engine/applications.md, "The owner signs in in the workspace's own browser, and no agent types a password or creates an account"
+  function privateFolder(path: string) {
+    const folder = resolve(path);
+    mkdirSync(folder, { recursive: true, mode: 0o700 });
+    const info = lstatSync(folder);
+    if (!info.isDirectory() || (info.mode & 0o077) !== 0 || (process.getuid && process.getuid() !== info.uid)) {
+      throw new Error("Keep the workspace's browser folder open only to you (chmod 700): " + folder);
+    }
+    return folder;
+  }
+
   async function declineCookies(page: Page) {
     for (const name of ["Deny", "Reject all", "Reject All", "Decline", "Only necessary", "Necessary only", "Reject"]) {
       const button = page.getByRole("button", { name, exact: true });
@@ -287,48 +317,108 @@ module impl {
     });
   }
 
-  export function browserFormSite(options: { live: boolean; timeoutMs?: number; headless?: boolean }): FormSite {
+  export function browserFormSite(options: {
+    live: boolean; timeoutMs?: number; headless?: boolean; accounts?: AccountBrowser;
+    kindOf?: (url: string) => SiteKind | undefined; attend?: (page: Page) => Promise<void>;
+  }): FormSite {
     const timeout = options.timeoutMs ?? 45_000;
+    const kindOf = options.kindOf ?? siteKind;
     let browser: Promise<Browser> | undefined;
     let context: Promise<BrowserContext> | undefined;
+    let profile: Promise<BrowserContext> | undefined;
 
     const guard = (url: string) => {
       if (!siteAllowed(url, options.live)) throw new Error("A rehearsal reads and sends only to a loopback look-alike form");
     };
 
+    const limited = async (made: BrowserContext) => {
+      await made.route("**/*", route => siteAllowed(route.request().url(), options.live) || /^(data|blob|about):/.test(route.request().url())
+        ? route.continue() : route.abort("blockedbyclient"));
+      return made;
+    };
+
+    // spec/engine/applications.md, "The workspace's browser is open in one window or run at a time"
+    const ownBrowser = () => {
+      const accounts = options.accounts;
+      if (!accounts) throw new Error("Only a workspace's own command opens its browser");
+      const folder = accounts.profile();
+      accounts.claim();
+      profile ??= (async () => limited(await chromium.launchPersistentContext(privateFolder(folder),
+        { channel: "chromium", headless: options.headless ?? true, acceptDownloads: false, serviceWorkers: "block" })))()
+        .catch((error: unknown) => { profile = undefined; throw error; });
+      return profile;
+    };
+
+    const freshBrowser = () => {
+      browser ??= chromium.launch({ headless: options.headless ?? true });
+      context ??= browser.then(async b => limited(await b.newContext({ acceptDownloads: false, serviceWorkers: "block" })));
+      return context;
+    };
+
+    const signedInto = (kind: SiteKind | undefined) => kind !== undefined && !!options.accounts?.open(kind);
+
+    const visit = async (url: string, kind: SiteKind | undefined) => {
+      const page = await (await (signedInto(kind) ? ownBrowser() : freshBrowser())).newPage();
+      try {
+        await page.goto(url, { waitUntil: "domcontentloaded" });
+        await page.waitForLoadState("load").catch(() => undefined);
+        guard(page.url());
+        if (kindOf(page.url()) !== "linkedin") await declineCookies(page);
+        return page;
+      } catch (error) {
+        await page.close();
+        throw error;
+      }
+    };
+
+    // spec/engine/applications.md, "A kind of account site is the owner's until the owner hands that kind to the agents, and LinkedIn always is"
+    // spec/engine/applications.md, "The owner signs in in the workspace's own browser, and no agent types a password or creates an account"
     const open = async (url: string) => {
       guard(url);
-      browser ??= chromium.launch({ headless: options.headless ?? true });
-      context ??= browser.then(async b => {
-        const made = await b.newContext({ acceptDownloads: false, serviceWorkers: "block" });
-        await made.route("**/*", route => siteAllowed(route.request().url(), options.live) || /^(data|blob|about):/.test(route.request().url())
-          ? route.continue() : route.abort("blockedbyclient"));
-        return made;
-      });
-      const page = await (await context).newPage();
-      await page.goto(url, { waitUntil: "domcontentloaded" });
-      await page.waitForLoadState("load").catch(() => undefined);
-      guard(page.url());
-      await declineCookies(page);
-      return page;
+      let own = signedInto(kindOf(url));
+      let page = await visit(url, kindOf(url));
+      for (let hops = 0; ; hops++) {
+        const here = page.url();
+        const account = kindOf(here);
+        const moved = signedInto(account) !== own;
+        const next = moved ? here : own && hops < 3 ? (await applyLinks(page)).find(link => link !== here && kindOf(link) === account) : undefined;
+        if (!next) return { page, account, own };
+        await page.close();
+        if (hops >= 3) throw new Error("The form keeps moving between sites");
+        own = signedInto(account);
+        page = await visit(next, account);
+      }
+    };
+
+    // spec/engine/applications.md, "The workspace's browser is open in one window or run at a time"
+    const untilClosed = async (page: Page, own: boolean) => {
+      while (!page.isClosed()) {
+        await page.waitForEvent("close", { timeout: 60_000 }).catch(() => undefined);
+        if (own && !page.isClosed()) options.accounts?.claim();
+      }
     };
 
     const ownerOnly = async (page: Page, found: Extracted) => {
       if (await captchaShowing(page)) return "a captcha";
       const body = await page.locator("body").innerText().catch(() => "");
       if (CODE_STEP.test(body) || EMAILED_CODE.test(body)) return "an emailed code";
-      const password = await page.locator('input[type="password"]').evaluateAll(nodes => nodes.some(n => {
-        const r = n.getBoundingClientRect();
-        return r.width > 0 && r.height > 0;
-      }));
+      const password = await passwordShowing(page);
       const application = found.fields.some(f => f.kind === "file" || /resume|cv/i.test(f.label));
-      if (password && WALL.test(body) && !application) return "a sign-in or account wall";
+      if (password && WALL.test(body) && !application) return accountWall;
       if (!found.hasSubmit || !found.fields.length) return noApplicationForm;
       return undefined;
     };
 
-    const formOf = (found: Extracted, wall?: string): FormPage => ({
-      url: found.url, ...(wall ? { ownerOnly: wall } : {}), hasSubmit: found.hasSubmit,
+    // spec/engine/applications.md, "The owner signs in in the workspace's own browser, and no agent types a password or creates an account"
+    const facing = async (page: Page, found: Extracted, account: SiteKind | undefined): Promise<Seen> => {
+      const wall = await ownerOnly(page, found);
+      const signIn = account !== undefined && (!wall || wall === accountWall || wall === noApplicationForm) &&
+        signInShows(await passwordShowing(page), found.fields.some(raw => raw.kind === "file" && uploadOf(raw) === "resume"));
+      return { ...(account ? { account } : {}), ...(signIn ? { signIn } : wall ? { ownerOnly: wall } : {}) };
+    };
+
+    const formOf = (found: Extracted, seen: Seen): FormPage => ({
+      url: found.url, ...seen, hasSubmit: found.hasSubmit,
       fields: keyed(found.fields).map(({ raw, key }) => {
         const kind = kindOf(raw);
         return { key, label: raw.label, kind, required: raw.required, options: raw.options,
@@ -442,32 +532,35 @@ module impl {
     }
 
     return {
+      kindOf,
       async read(url) {
-        const page = await open(url);
+        const { page, account } = await open(url);
         try {
           const found = await page.evaluate(extract);
-          return formOf(found, await ownerOnly(page, found));
+          return formOf(found, await facing(page, found, account));
         } finally { await page.close(); }
       },
       // spec/engine/applications.md, "The click is made only on a prepared application that may be sent now, and nothing else is asked"
       // spec/engine/applications.md, "Only the site's confirmation makes it submitted, and the other side's word is a further step"
-      async fill(url, values): Promise<Prepared> {
-        const page = await open(url);
+      async fill(url, values, mayType = () => true): Promise<Prepared> {
+        const { page, account, own } = await open(url);
         try {
-          const { found, readBack, shown: view } = await fillPage(page, values);
-          const wall = await ownerOnly(page, found);
-          const problem = !readBack ? "the fields did not keep their values" : await refusal(page);
+          const before: Seen = account ? await facing(page, await page.evaluate(extract), account) : {};
+          const untyped = !!before.signIn || (account !== undefined && !mayType(account));
+          const { found, readBack, shown: view } = untyped ? { found: undefined, readBack: false, shown: {} } : await fillPage(page, values);
+          const seen = found ? await facing(page, found, account) : before;
+          const problem = untyped ? "nothing was typed into this page" : !readBack ? "the fields did not keep their values" : await refusal(page);
           let clicked = false;
           return {
-            readBack, shown: view, ...(wall ? { ownerOnly: wall } : {}), ...(problem ? { problem } : {}),
+            readBack, shown: view, url: page.url(), ...seen, ...(problem ? { problem } : {}),
             click: async () => {
-              if (clicked || wall || problem) throw new Error("Nothing may be clicked on this form");
+              if (clicked || seen.ownerOnly || seen.signIn || problem || kindOf(page.url()) !== account) throw new Error("Nothing may be clicked on this form");
               clicked = true;
               guard(page.url());
               return await classify(page);
             },
             // spec/engine/applications.md, "What only the owner can send is reserved for the owner and never clicked"
-            hold: async () => { if (options.headless === false && !page.isClosed()) await page.waitForEvent("close", { timeout: 0 }); },
+            hold: async () => { if (options.headless === false) await untilClosed(page, own); },
             close: async () => { if (!page.isClosed()) await page.close(); },
           };
         } catch (error) {
@@ -475,11 +568,41 @@ module impl {
           throw error;
         }
       },
+      // spec/engine/applications.md, "The owner signs in in the workspace's own browser, and no agent types a password or creates an account"
+      async signIn(url) {
+        guard(url);
+        const page = await (await ownBrowser()).newPage();
+        try {
+          await page.goto(url, { waitUntil: "domcontentloaded" }).catch((error: unknown) => { if (!page.isClosed()) throw error; });
+          await options.attend?.(page);
+          await untilClosed(page, true);
+        } finally { if (!page.isClosed()) await page.close(); }
+      },
+      // spec/engine/applications.md, "LinkedIn is read only once the owner takes the risk, a few pages at a time, and nothing there is clicked"
+      async look(url, see, enough) {
+        guard(url);
+        const page = await (await ownBrowser()).newPage();
+        try {
+          await page.goto(url, { waitUntil: "domcontentloaded" });
+          await page.waitForLoadState("load").catch(() => undefined);
+          guard(page.url());
+          let seen = await page.evaluate(see);
+          for (let n = 0; n < 4 && !enough(seen, page.url()); n++) {
+            await page.mouse.wheel(0, 2500);
+            await page.waitForTimeout(600);
+            seen = await page.evaluate(see);
+          }
+          return { at: page.url(), seen };
+        } finally { await page.close(); }
+      },
       async close() {
         const running = browser;
+        const signed = profile;
         browser = undefined;
         context = undefined;
-        if (running) await (await running).close();
+        profile = undefined;
+        try { if (running) await (await running).close(); }
+        finally { try { if (signed) await (await signed).close(); } finally { options.accounts?.release(); } }
       },
     };
   }

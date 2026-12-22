@@ -455,7 +455,7 @@ module impl {
   }
 
   const MARKETING = /\b(marketing|newsletter|promotion\w*|future (job )?(opportunit\w*|openings|roles|positions)|talent (community|network|pool|pipeline)|keep (me )?(informed|in touch)|job alerts)\b/u;
-  const ACCOUNT = /\b(create (an |my )?account|sign me up|register (an |my )?account|save my (profile|information|details))\b/u;
+  const ACCOUNT = /\b((create|open|set up|register)( me| for)?( an?| my| your)?( new| candidate| online)* (account|profile|login)|sign me up|save my (profile|information|details))\b/u;
   const SMS = /\bsms\b|\btext messag/u;
   const ACKNOWLEDGE = /\b(certif\w*|attest|acknowledg\w*|agree|accept|consent|confirm|understand|have read)\b/u;
   const PASSWORD = /password|passcode|pass code/u;

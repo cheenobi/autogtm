@@ -1,18 +1,22 @@
 module t {
   import { execFile } from "node:child_process";
-  import { mkdtempSync, readFileSync, rmSync, statSync } from "node:fs";
+  import { mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
   import { tmpdir } from "node:os";
   import { join } from "node:path";
   import { fileURLToPath } from "node:url";
   import { promisify } from "node:util";
+  import type { Page } from "playwright";
   import { describe, expect, it, onTestFinished } from "vitest";
   import { listenFixture } from "../../emulators/.shared/emulators/data/fixture-server.vibe";
   import { agenda } from "../src/agenda.vibe";
-  import { answersCommand } from "../src/answers.vibe";
-  import { applications, applyCommand, setDailyLimit } from "../src/applications.vibe";
+  import { answersCommand, planner as recordsPlanner } from "../src/answers.vibe";
+  import { accountBrowser, applications, applyCommand, setDailyLimit } from "../src/applications.vibe";
+  import { applicationBoard } from "../src/dashboard-work.vibe";
   import { Workspace } from "../src/engine.vibe";
   import type { Filled, FormPage, FormSite, Planner, Prepared, SubmitResult } from "../src/form-site.vibe";
+  import { browserFormSite } from "../src/forms.vibe";
   import { openingStore } from "../src/opening-store.vibe";
+  import { openingsCommand } from "../src/openings.vibe";
   import { testUrl, vibelangRegister } from "./cli-paths.vibe";
 
   const product = "search";
@@ -74,6 +78,7 @@ module t {
     };
     const planner: Planner = page => ({ values: { name: "Sam Example" }, missing: missing.get(page.url) ?? [] });
     const call = (value: unknown) => applications(w, product, value, { site, planner });
+    const own = (value: unknown) => applications(w, product, value, { site, planner, terminal: true });
     const store = openingStore(w.store, product);
     const row = (id: string) => store.rows.get(id);
     const advance = (milliseconds: number) => w.run(product, "advance", { milliseconds });
@@ -85,7 +90,7 @@ module t {
       await call({ op: "switch", live: "SUBMIT LIVE" });
       await call({ op: "history", csv: "employer,role,url,applied date\nArchive Ltd,Archivist,https://archive.example/1,2026-01-02" });
     };
-    return { w, call, store, row, advance, job, goLive, pages, outcomes, fills, missing, reads, unreadable, prepares, submits, gate };
+    return { w, call, own, store, row, advance, job, goLive, pages, outcomes, fills, missing, reads, unreadable, prepares, submits, gate };
   }
 
   // spec/engine/applications.md, "Story: Queue an opening once"
@@ -534,6 +539,198 @@ module t {
     expect(submits).toEqual([]);
   });
 
+  // spec/engine/applications.md, "Each posting at a staffing agency is its own opening, whatever its title"
+  it("keeps an agency's same-titled postings apart by link and job number, and holds one only for an application with no link", async () => {
+    const { call, store, row, job, goLive } = setup();
+    await goLive();
+    await call({ op: "switch", agencies: ["Aquent"], limit: 200 });
+    const link = (n: number) => "https://aquent.com/find-work/" + n;
+    const at = (id: string, n: number, extra: Record<string, unknown> = {}) =>
+      job(id, "Aquent", "Designer", { agency: "Aquent", url: link(n), requisition: String(n), ...extra });
+    for (const n of [1, 2, 3]) expect(await at("d" + n, n)).toMatchObject({ added: true, possibleDuplicate: false });
+    expect(await at("again", 1)).toMatchObject({ added: false, duplicateOf: "d1" });
+    expect(await at("copy", 2, { url: "https://listings.example/copy" })).toMatchObject({ added: false, duplicateOf: "d2" });
+    expect(await call({ op: "report", employer: "Aquent", role: "Designer", url: link(9) })).toMatchObject({ created: true });
+    expect(["d1", "d2", "d3"].map(id => row(id).state.stage)).toEqual(["Queued", "Queued", "Queued"]);
+    expect(await call({ op: "run" })).toMatchObject({ worked: ["d1", "d2", "d3"].map(id => ({ id, stage: "Submitted" })) });
+    expect(await at("d4", 4)).toMatchObject({ added: true, possibleDuplicate: false });
+    expect(await at("d9", 9)).toMatchObject({ added: false });
+    expect(await job("c1", "Acme", "Editor", { agency: "Aquent", url: link(11) })).toMatchObject({ added: true });
+    expect(await job("c2", "Acme", "Editor", { agency: "Aquent", url: link(12) })).toMatchObject({ added: true, possibleDuplicate: false });
+    expect(await job("c3", "Acme", "Editor")).toMatchObject({ added: false, duplicateOf: "c1" });
+    expect(await call({ op: "run" })).toMatchObject({ worked: [{ id: "d4" }, { id: "c1" }, { id: "c2" }] });
+    expect(await job("c4", "Acme", "Editor", { agency: "Aquent", url: link(13) })).toMatchObject({ added: true, possibleDuplicate: true });
+    await call({ op: "report", employer: "Onward Search", role: "Writer" });
+    const onward = (id: string) => job(id, "Onward Search", "Writer", { agency: "Onward Search" });
+    expect(await onward("o1")).toMatchObject({ added: true, possibleDuplicate: true });
+    await call({ op: "switch", agencies: ["Onward Search"] });
+    expect(await call({ op: "run" })).toMatchObject({ worked: expect.arrayContaining([expect.objectContaining({ id: "o1", stage: "ForOwner" })]) });
+    expect(await onward("o2")).toMatchObject({ added: true, possibleDuplicate: true });
+    expect(await call({ op: "run" })).toMatchObject({ worked: [{ id: "o2", stage: "Blocked" }] });
+    await call({ op: "requeue", id: "o2" });
+    expect(await onward("o3")).toMatchObject({ added: true, possibleDuplicate: false });
+    expect(store.rows.list().filter(item => item.employer === "Aquent")).toHaveLength(5);
+  });
+
+  // spec/engine/applications.md, "A staffing agency's pages are read few at a time, at its site's pace, and a posting is never read twice"
+  // spec/engine/applications.md, "A staffing agency's opening is the owner's until the owner hands that agency to the agents"
+  it("adds each agency posting on a tick for the owner, unread, and gives a posting read once again without a second read", async () => {
+    const { w, call, store, reads, advance } = setup(Date.UTC(2026, 11, 16, 10));
+    await call({ op: "schedule", days: [0, 1, 2, 3, 4, 5, 6], everyMinutes: 1,
+      sources: [{ source: "aquent" }, { source: "artisan" }, { source: "24seven", board: "trouble" }, { source: "onwardsearch" }] });
+    const looked = await openingsCommand(w, product, { op: "read", source: "aquent" });
+    expect(looked).toMatchObject({ mode: "emulated", unread: 2 });
+    const first = await call({ op: "tick" });
+    expect(first).toMatchObject({ ran: true, known: 0, skipped: 0, failed: [], closed: [], read: [
+      { source: "aquent", postings: 17, complete: true, errors: 0 }, { source: "artisan", postings: 3, complete: true, errors: 0 },
+      { source: "24seven", board: "trouble", postings: 1, complete: false, errors: 5 }, { source: "onwardsearch", postings: 3, complete: false, errors: 0 },
+    ] });
+    const rows = store.rows.list();
+    expect(rows).toHaveLength(24);
+    expect(rows.filter(item => item.role === "Graphic Designer").map(item => [item.agency, item.requisition, item.url, item.state.possibleDuplicate])).toEqual([
+      ["Aquent", "228117", "https://aquent.com/find-work/228117", false], ["Aquent", "228116", "https://aquent.com/find-work/228116", false],
+    ]);
+    expect(new Set(rows.map(item => item.agency))).toEqual(new Set(["Aquent", "Artisan Talent", "24 Seven", "Onward Search"]));
+    expect(rows.every(item => item.state.ownerOnly && item.state.stage === "ForOwner" && !item.state.formless)).toBe(true);
+    expect(reads).toEqual([]);
+    advance(60000);
+    expect(await call({ op: "tick" })).toMatchObject({ added: [], known: 24, skipped: 0, failed: [], read: [{ postings: 17 }, { postings: 3 }, { postings: 1, errors: 2 }, { postings: 3 }] });
+  });
+
+
+  // spec/engine/applications.md, "A kind of account site is the owner's until the owner hands that kind to the agents, and LinkedIn always is"
+  it("keeps account sites for the owner until each kind is handed over, stops the next click once one is taken back, and never applies on LinkedIn", async () => {
+    const { w, call, own, store, row, job, goLive, pages, gate, reads, prepares, submits } = setup();
+    await goLive();
+    const workday = "https://acme.wd5.myworkdayjobs.com/jobs/1";
+    const landed = (url: string, extra: Partial<FormPage>) => pages.set(url, { url, fields, hasSubmit: true, ...extra });
+    expect(await job("mid", "Acme", "Writer", { url: workday, titleBps: 10000 }))
+      .toMatchObject({ ownerOnly: null, backed: false, waitsFor: expect.stringContaining("acme.wd5.myworkdayjobs.com keeps applications behind an account") });
+    expect(await call({ op: "run" })).toMatchObject({ worked: [{ id: "mid", stage: "ForOwner", reason: expect.stringContaining("hand workday to the agents") }] });
+    expect(row("mid")).toMatchObject({ account: "workday", state: { ownerOnly: false, signIn: true, clicks: 0 } });
+    expect(reads).toEqual([]);
+    expect(applicationBoard(w, product)?.waiting).toMatchObject([{ id: "mid", step: "signedIn" }]);
+    expect(agenda(w, product, { group: "pipeline" }).items.find(item => item.reason === "opening-ForOwner"))
+      .toMatchObject({ next: { detail: { command: "apply", fields: ["op", "id"] } } });
+    await expect(call({ op: "switch", accounts: ["workday"], limit: 5 })).rejects.toThrow("Only the owner, at a terminal, hands a kind of account site to the agents");
+    expect(store.switches().dailyLimit).toBe(2);
+    await expect(own({ op: "switch", accounts: ["linkedin"] })).rejects.toThrow();
+    await expect(own({ op: "signed-in", id: "mid" })).rejects.toThrow("hand workday to the agents");
+    expect(await own({ op: "switch", accounts: ["workday", "icims"] })).toMatchObject({ switches: { accounts: ["workday", "icims"] } });
+    await expect(call({ op: "signed-in", id: "mid" })).rejects.toThrow("Only the owner, at a terminal, signs in at a site");
+    expect(await own({ op: "signed-in", id: "mid" })).toMatchObject({ stage: "Queued" });
+    expect(row("mid").state).toMatchObject({ signIn: false, backed: false });
+
+    const release = gate(workday, "prepare");
+    const running = call({ op: "run" });
+    await expect.poll(() => prepares.includes(workday)).toBe(true);
+    expect(await call({ op: "switch", accounts: ["icims"] })).toMatchObject({ switches: { accounts: ["icims"] } });
+    release();
+    expect(await running).toMatchObject({ worked: [{ id: "mid", stage: "ForOwner", reason: expect.stringContaining("hand workday to the agents") }] });
+    expect(submits).toEqual([]);
+    expect(store.switches().countedToday).toBe(0);
+    expect(row("mid").state).toMatchObject({ signIn: true, clicks: 0 });
+
+    landed("https://careers.example/taleo", { account: "taleo" });
+    expect(await job("led", "Globex", "Writer", { url: "https://careers.example/taleo" })).toMatchObject({ ownerOnly: null, backed: false, waitsFor: expect.stringContaining("taleo") });
+    landed("https://careers.example/check", { account: "icims", ownerOnly: "a captcha" });
+    expect(await job("check", "Initech", "Writer", { url: "https://careers.example/check" })).toMatchObject({ ownerOnly: "a captcha" });
+    landed("https://careers.example/li", { account: "linkedin" });
+    const linkedIn = { ownerOnly: "LinkedIn applications are the owner's: no agent applies there" };
+    expect(await job("li", "Hooli", "Writer", { url: "https://www.linkedin.com/jobs/view/1" })).toMatchObject(linkedIn);
+    expect(await job("led-li", "Umbrella", "Writer", { url: "https://careers.example/li" })).toMatchObject(linkedIn);
+    expect(await job("plain", "Raviga", "Writer", { url: "https://myworkdayjobs.com.example/1" })).toMatchObject({ ownerOnly: null, backed: true });
+    const ran = await call({ op: "run" });
+    expect(ran.op === "run" ? ran.worked.map(item => [item.id, item.stage]) : []).toEqual(expect.arrayContaining([
+      ["led", "ForOwner"], ["check", "ForOwner"], ["li", "ForOwner"], ["led-li", "ForOwner"], ["plain", "Submitted"]]));
+    expect(submits.map(item => item.url)).toEqual(["https://myworkdayjobs.com.example/1"]);
+    expect(reads).not.toContain("https://www.linkedin.com/jobs/view/1");
+    for (const id of ["check", "li", "led-li"]) {
+      expect(row(id).state).toMatchObject({ ownerOnly: true, signIn: false, clicks: 0 });
+      await expect(own({ op: "signed-in", id })).rejects.toThrow(/Refused signedIn from ForOwner|LinkedIn applications are the owner's/u);
+    }
+    await own({ op: "switch", accounts: ["icims", "workday"] });
+    await own({ op: "signed-in", id: "mid" });
+    expect(await call({ op: "run" })).toMatchObject({ worked: [{ id: "mid", stage: "Submitted" }] });
+  });
+
+  // spec/engine/applications.md, "The owner signs in in the workspace's own browser, and no agent types a password or creates an account"
+  // spec/engine/applications.md, "The workspace's browser is open in one window or run at a time"
+  it("fills an account site's form in the workspace's own browser once the owner signed in there, never while its window is open", async () => {
+    const folder = mkdtempSync(join(tmpdir(), "account-site-"));
+    const file = join(folder, "search.sqlite");
+    const w = new Workspace(file);
+    const sent: unknown[] = [];
+    const page = (body: string) => "<!doctype html><html><head><meta charset=\"utf-8\"><title>Local look-alike</title></head><body><main>" + body + "</main></body></html>";
+    const signInPage = page("<h1>Sign in</h1><form><label for=\"u\">Email</label><input id=\"u\" type=\"email\"><label for=\"p\">Password</label>" +
+      "<input id=\"p\" type=\"password\"><button type=\"button\">Sign in</button></form>");
+    const form = page("<h1>Writer</h1><form><label for=\"n\">Full name *</label><input id=\"n\" type=\"text\" required><label for=\"m\">Email *</label>" +
+      "<input id=\"m\" type=\"email\" required><label for=\"r\">Resume *</label><input id=\"r\" type=\"file\" required><input id=\"a\" type=\"checkbox\">" +
+      "<label for=\"a\">Create a candidate account for me</label><button type=\"submit\">Submit application</button></form><script>" +
+      "const at = id => document.getElementById(id); document.querySelector('form').addEventListener('submit', async event => { event.preventDefault();" +
+      "await fetch('/submit', { method: 'POST', body: JSON.stringify({ name: at('n').value, email: at('m').value, resume: at('r').files[0].name, account: at('a').checked }) });" +
+      "document.querySelector('main').innerHTML = '<h1>Thank you for applying.</h1>'; });</script>");
+    const server = await listenFixture((req, res) => {
+      const path = URL.parse(req.url ?? "/", "http://127.0.0.1")?.pathname ?? "/";
+      if (path === "/session") return void res.writeHead(204, { "set-cookie": "session=1; Max-Age=3600; Path=/; HttpOnly" }).end();
+      if (path === "/submit") {
+        let body = "";
+        req.on("data", chunk => body += String(chunk));
+        req.on("end", () => { sent.push(JSON.parse(body)); res.writeHead(204).end(); });
+        return;
+      }
+      if (path === "/listing") return void res.writeHead(302, { location: "http://localhost:" + String(req.socket.localPort) + "/job/led" }).end();
+      const inside = /\bsession=1\b/u.test(req.headers.cookie ?? "");
+      const body = path.startsWith("/job/") ? page("<h1>Writer</h1><a href=\"/apply/" + path.slice(5) + "\">Apply</a>") : path.startsWith("/apply/") ? inside ? form : signInPage : undefined;
+      res.writeHead(body ? 200 : 404, { "content-type": "text/html; charset=utf-8" }).end(body ?? "");
+    });
+    onTestFinished(async () => {
+      w.close();
+      await server.close();
+      rmSync(folder, { recursive: true, force: true });
+    });
+    const resume = join(folder, "Sam_Example_Resume.pdf");
+    writeFileSync(resume, "%PDF-1.4 resume");
+    w.create({ brief });
+    answersCommand(w, product, { op: "profile", facts: { firstName: "Sam", lastName: "Example", email: "sam@example.test", resume } });
+    const row = (id: string) => openingStore(w.store, product).rows.get(id);
+    const apply = async (value: unknown, terminal = false, attend?: (window: Page) => Promise<void>) => {
+      const site = browserFormSite({ live: false, timeoutMs: 6000, accounts: accountBrowser(w, product), ...(attend ? { attend } : {}),
+        kindOf: url => URL.parse(url)?.hostname === "localhost" ? "workday" : undefined });
+      try { return await applications(w, product, value, { site, planner: recordsPlanner(w, product), terminal }); } finally { await site.close(); }
+    };
+    const add = (id: string, employer: string, url: string) => apply({ op: "add", id, kind: "job", url, employer, role: "Writer", source: "board",
+      titleBps: 9000, descriptionBps: 8000, resumeBps: 7000 });
+    const ids = ["direct", "led"];
+    expect(await add("direct", "Acme", "http://localhost:" + new URL(server.origin).port + "/job/direct")).toMatchObject({ ownerOnly: null, backed: false });
+    expect(await add("led", "Globex", server.origin + "/listing")).toMatchObject({ ownerOnly: null, backed: false, waitsFor: expect.stringContaining("localhost keeps applications behind an account") });
+    expect(await apply({ op: "run" })).toMatchObject({ worked: ids.map(id => ({ id, stage: "ForOwner", reason: expect.stringContaining("hand workday to the agents") })) });
+    await apply({ op: "switch", accounts: ["workday"] }, true);
+    for (const id of ids) await apply({ op: "signed-in", id }, true);
+    expect(await apply({ op: "run" })).toMatchObject({ worked: ids.map(id => ({ id, stage: "ForOwner", reason: expect.stringContaining("Sign in at localhost yourself: run {\"op\":\"sign-in\"") })) });
+    expect(statSync(file + "-account-browser").mode & 0o777).toBe(0o700);
+
+    await expect(apply({ op: "sign-in", id: "direct" })).rejects.toThrow("Only the owner, at a terminal, signs in at a site");
+    await apply({ op: "signed-in", id: "direct" }, true);
+    const busy = "The workspace's browser is in use by a run or an open window: try again once that ends";
+    expect(await apply({ op: "sign-in", id: "direct" }, true, async window => {
+      expect(await window.getByRole("link", { name: "Apply", exact: true }).isVisible()).toBe(true);
+      expect(await apply({ op: "run" })).toMatchObject({ worked: [{ id: "direct", stage: "Queued", reason: busy }] });
+      await expect(apply({ op: "sign-in", id: "led" }, true)).rejects.toThrow(busy);
+      expect(await window.evaluate(() => fetch("/session", { method: "POST" }).then(answer => answer.status))).toBe(204);
+      await window.close();
+    })).toEqual({ op: "sign-in", id: "direct", account: "workday", next: { op: "signed-in", id: "direct" } });
+    expect(row("direct").failures).toBe(0);
+    expect(row("led").state).toMatchObject({ stage: "ForOwner", signIn: true });
+    expect(sent).toEqual([]);
+
+    await apply({ op: "signed-in", id: "led" }, true);
+    await apply({ op: "switch", live: "SUBMIT LIVE" });
+    await apply({ op: "history", none: "I HAVE NO EARLIER APPLICATIONS" });
+    expect(await apply({ op: "run" })).toMatchObject({ worked: ids.map(id => ({ id, stage: "Submitted", rehearsal: true })) });
+    const application = { name: "Sam Example", email: "sam@example.test", resume: "Sam_Example_Resume.pdf", account: false };
+    expect(sent).toEqual([application, application]);
+  }, 180_000);
 
   // spec/engine/applications.md, "A run never takes back the claim of another run that is still working"
   it("never lets a second run or a tick take back a run's claim while its lease holds, and takes over only an expired one", async () => {

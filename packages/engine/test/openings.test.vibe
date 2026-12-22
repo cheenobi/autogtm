@@ -10,7 +10,7 @@ module t {
   import { Workspace } from "../src/engine.vibe";
   import type { FormPage, FormSite, Plan, Planner } from "../src/form-site.vibe";
   import { openingStore } from "../src/opening-store.vibe";
-  import { boardNames, manualListing, openingsCommand, readOpenings, type OpeningSource } from "../src/openings.vibe";
+  import { boardNames, manualListing, openingsCommand, readOpenings, type OpeningSource, type ReadPages } from "../src/openings.vibe";
 
   export function register() {
     let service: Awaited<ReturnType<typeof startOpeningsEmulator>>;
@@ -88,6 +88,98 @@ module t {
           w.close();
           rmSync(dir, { recursive: true, force: true });
         }
+      });
+    });
+
+    // spec/engine/applications.md, "A staffing agency's pages are read few at a time, at its site's pace, and a posting is never read twice"
+    describe("reading a staffing agency's own site", () => {
+      const reads = (path: string) => service.requests.list().filter(item => item.path.startsWith(path)).map(item => item.path);
+      function memory() {
+        const pages = new Map<string, NonNullable<ReturnType<ReadPages["find"]>>>();
+        let now = at;
+        const store: ReadPages = { find: id => pages.get(id), keep: (id, posting) => { pages.set(id, { at: now, ...(posting ? { posting } : {}) }); } };
+        return { store, later: (ms: number) => { now += ms; return now; } };
+      }
+
+      it("reads every Artisan Talent opening from the service its site names, a second apart", async () => {
+        const pauses: number[] = [];
+        const reading = await readOpenings({ source: "artisan" }, { ...transport, pause: ms => { pauses.push(ms); return Promise.resolve(); } }, at);
+        expect(reading).toMatchObject({ complete: true, errors: [], postings: [
+          { id: "50001", requisition: "50001", agency: "Artisan Talent", employer: "Artisan Talent", role: "Production Designer", location: "Chicago, IL",
+            url: "https://artisantalent.com/jobs/50001", employment: "contract", payText: "$45 - $45 an hour", description: "Retouching for a placeholder." },
+          { id: "50002", role: "Production Designer", employment: "temporary", payText: null },
+          { id: "50003", role: "Social Designer", location: "", payText: "$80,000 - $80,000 a year" },
+        ] });
+        expect(pauses).toEqual([1000, 1000]);
+      });
+
+      it("reads the newest fifteen Aquent pages ten seconds apart, then only the ones still unread", async () => {
+        const pauses: number[] = [];
+        const { store, later } = memory();
+        const slow = { ...transport, pause: (ms: number) => { pauses.push(ms); return Promise.resolve(); } };
+        const before = reads("/aquent/find-work/").length;
+        const first = await readOpenings({ source: "aquent", previous: ["gone"] }, slow, at, store);
+        expect(first).toMatchObject({ complete: false, errors: [], removed: [], unread: 2 });
+        expect(first.postings.map(item => item.id)).toEqual(Array.from({ length: 15 }, (_, n) => String(228117 - n)));
+        expect(first.postings[0]).toEqual({
+          id: "228117", requisition: "228117", agency: "Aquent", employer: "Aquent", role: "Graphic Designer", url: "https://aquent.com/find-work/228117",
+          location: "Austin, TX", workplace: "remote", employment: "contract", postedAt: "2026-12-16T00:00:00.000Z",
+          description: "Layouts for a fictional client & its shop.", payText: "$40 - $50 an hour",
+        });
+        expect(parsePay(first.postings[0].payText ?? "")).toBeDefined();
+        expect(pauses).toEqual(Array.from({ length: 15 }, () => 10000));
+        expect(reads("/aquent/find-work/").slice(before)).toHaveLength(15);
+        const second = await readOpenings({ source: "aquent", previous: ["gone"] }, slow, later(3600000), store);
+        expect(reads("/aquent/find-work/").slice(before + 15)).toEqual(["/aquent/find-work/228102", "/aquent/find-work/228101"]);
+        expect(second).toMatchObject({ complete: true, errors: [], removed: ["gone"] });
+        expect(second.postings).toHaveLength(17);
+        expect(second.postings.slice(0, 15)).toEqual(first.postings);
+        expect(second.unread).toBeUndefined();
+        const third = await readOpenings({ source: "aquent" }, slow, later(3600000), store);
+        expect(third.postings).toEqual(second.postings);
+        expect(reads("/aquent/find-work/").slice(before)).toHaveLength(17);
+      });
+
+      it("reads 24 Seven's and Onward Search's listed pages, once each, and never takes a partial listing for the whole", async () => {
+        const seven = await readOpenings({ source: "24seven", previous: ["8000"] }, transport, at);
+        expect(seven).toMatchObject({ complete: false, errors: [], removed: [], postings: [
+          { id: "9001", agency: "24 Seven", employer: "24 Seven", role: "Motion Designer", location: "Brooklyn, NY", workplace: null,
+            employment: "full-time", payText: "$95,000 - $95,000 a year", url: "https://www.24seventalent.com/job/motion-designer-9001/" },
+          { id: "9002", agency: "24 Seven", role: "Art Director", location: "New York, NY", workplace: "remote", postedAt: "2026-12-10T09:00:00.000Z",
+            payText: "Campaign work at $45 - $55 an hour" },
+        ] });
+        expect(seven.postings).toHaveLength(2);
+        expect(seven.postings[1].description).not.toMatch(/WebPage|Menu/u);
+        const onward = await readOpenings({ source: "onwardsearch", previous: ["8000"] }, transport, at);
+        expect(onward).toMatchObject({ complete: false, errors: [], removed: [] });
+        expect(onward.postings.map(item => [item.id, item.role, item.url])).toEqual([
+          ["13327", "Senior Designer", "https://jobs.onwardsearch.com/jobs/senior-designer-13327"],
+          ["15059", "Senior Designer", "https://jobs.onwardsearch.com/jobs/senior-designer-15059"],
+          ["15060", "UX Designer", "https://jobs.onwardsearch.com/jobs/ux-designer-15060"],
+        ]);
+      });
+
+      it("reports a refused, empty or redirecting page and a plain or foreign link, reads the rest and tries the failed ones a day later", async () => {
+        const { store, later } = memory();
+        const site = "https://www.24seventalent.com/job/";
+        const trouble = { source: "24seven" as const, board: "trouble" };
+        const first = await readOpenings(trouble, transport, at, store);
+        expect(first.postings.map(item => item.role)).toEqual(["Copywriter"]);
+        expect(first.errors).toEqual([
+          { page: 1, field: "url", message: "http://www.24seventalent.com/job/plain-9104/: Refused a link that is not https on the agency's own site" },
+          { page: 1, field: "url", message: "https://jobs.elsewhere.example/job/foreign-9105/: Refused a link that is not https on the agency's own site" },
+          { page: 1, field: "http", status: 403, message: site + "refused-9101/: The source did not return a public feed" },
+          { page: 1, field: "body", message: site + "no-posting-9102/: The page holds no job posting" },
+          { page: 1, field: "http", message: site + "moved-9103/: Could not read the public feed" },
+        ]);
+        expect(reads("/24seven/job/").filter(path => /plain|foreign/u.test(path))).toEqual([]);
+        const before = reads("/24seven/job/").length;
+        expect((await readOpenings(trouble, transport, later(3600000), store)).postings).toEqual(first.postings);
+        expect(reads("/24seven/job/")).toHaveLength(before);
+        expect((await readOpenings(trouble, transport, later(86400000), store)).errors).toHaveLength(5);
+        expect(reads("/24seven/job/").slice(before)).toEqual(["/24seven/job/refused-9101/", "/24seven/job/no-posting-9102/", "/24seven/job/moved-9103/"]);
+        const nowhere = await readOpenings({ source: "24seven", board: "empty" }, transport, at);
+        expect(nowhere).toMatchObject({ complete: false, postings: [], errors: [{ page: 1, field: "http", status: 404 }] });
       });
     });
 

@@ -26,7 +26,7 @@ const community = [...filesFor("community"), sources + "social-network.vibe", so
 const mail = [...filesFor("mail"), sources + "inbound.vibe"];
 const boards = [...filesFor("boards"), sources + "vertical.vibe", sources + "fixtures.vibe"];
 const feeds = "packages/emulators/openings/fixtures/";
-const openings = [sources + "openings.vibe", "packages/emulators/openings/emulator.vibe",
+const openings = [sources + "openings.vibe", sources + "linkedin.vibe", "packages/emulators/openings/emulator.vibe",
   ...readdirSync(resolve(root, feeds)).sort().map(name => feeds + name)];
 const groups = new Map();
 
@@ -76,9 +76,10 @@ if (clients.size) throw new Error("Missing shared services " + [...clients.keys(
 for (const provider of ["greenhouse", "lever", "ashbyhq"]) {
   entries.push(entry(provider, "BOARDS_BASE_URL", boards, "One anonymous jobs GET only. Refer to packages/emulators/.shared/emulators/gtm/fixtures/board-evidence.json for the observed route and known gaps."));
 }
-for (const service of ["openings", "smartrecruiters", "workable", "remoteok", "remotive", "himalayas", "jobicy", "weworkremotely"]) {
+for (const service of ["openings", "smartrecruiters", "workable", "remoteok", "remotive", "himalayas", "jobicy", "weworkremotely",
+  "aquent", "artisantalent", "bullhornstaffing", "24seventalent", "onwardsearch"]) {
   entries.push(entry(service, "OPENINGS_BASE_URL", openings,
-    "The simulated workspace starts the read-only openings emulator on loopback. Its fictional JSON and RSS feeds do not establish live parity."));
+    "The simulated workspace starts the read-only openings emulator on loopback. Its fictional JSON, RSS and HTML pages do not establish live parity."));
 }
 for (const host of ["x", "t", "facebook", "instagram", "google", "youtube", "tiktok", "tiktokapis", "bsky", "mastodon"]) {
   const group = groups.get(host) ?? { channels: [] };

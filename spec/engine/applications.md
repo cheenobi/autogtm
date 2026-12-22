@@ -27,7 +27,8 @@ run after run.
 ### What is known about one opening
 
 `ownerOnly`: only the owner can send it. `formless`: it is held for the owner only because the page had no
-form, with no other reason the owner must send it. `backed`: every required answer and every claim in it comes from
+form, with no other reason the owner must send it. `signIn`: it is held for the owner only until the owner
+hands its kind of account site to the agents or signs in there. `backed`: every required answer and every claim in it comes from
 the owner's records. `possibleDuplicate`: the ledger holds an application that may be this one, and
 `cleared` says the owner judged it different. `clicks` counts agents' submit clicks and `sent` how often
 it is known to have gone out. `history`: the ledger holds the owner's earlier applications.
@@ -38,7 +39,7 @@ workspace is not locked down and the product is not paused, as the engine's oper
 ```quint
 type Opening = {
   stage: Stage, ownerOnly: bool, formless: bool, possibleDuplicate: bool, cleared: bool, backed: bool, claimed: bool,
-  humanCheck: bool, clicks: int, sent: int, live: bool, paused: bool, history: bool, countedToday: int, limit: int,
+  humanCheck: bool, signIn: bool, clicks: int, sent: int, live: bool, paused: bool, history: bool, countedToday: int, limit: int,
   clickedToday: bool, operational: bool
 }
 
@@ -61,7 +62,7 @@ pure def mayBeSentNow(w: Opening): bool =
 ```quint
 pure val initial: Opening = {
   stage: Found, ownerOnly: false, formless: false, possibleDuplicate: false, cleared: false, backed: false, claimed: false,
-  humanCheck: false, clicks: 0, sent: 0, live: false, paused: false, history: false, countedToday: 0, limit: 2,
+  humanCheck: false, signIn: false, clicks: 0, sent: 0, live: false, paused: false, history: false, countedToday: 0, limit: 2,
   clickedToday: false, operational: true
 }
 
@@ -74,9 +75,11 @@ Whether only the owner can send it and whether that is only because its page had
 duplicate an application on record and whether the owner's records back every answer are fixed when it
 is read. Whether only the owner can send it and whether the records back every answer are read again
 only when the employer's own form replaces the board's (see "An opening a board gave no form for is
-queued again only with the same posting from the employer's own board"). An opening found to need the
-owner while it is prepared records then whether that is only for want of a form (see "What only the owner
-can send is reserved for the owner and never clicked").
+queued again only with the same posting from the employer's own board"). A site that waits only for the
+owner's sign-in is no such reason: its opening is queued and held once an agent takes it up (see "The owner
+signs in in the workspace's own browser, and no agent types a password or creates an account"). An opening
+found to need the owner while it is prepared records then whether that is only for want of a form (see "What
+only the owner can send is reserved for the owner and never clicked").
 
 ```quint
 pure def heldOnlyForWantOfAForm(noForm: bool, otherReason: bool): bool = noForm and not(otherReason)
@@ -105,13 +108,166 @@ pure def lawAGigIsNeverQueuedHere(gig: bool): bool = gig implies not(queuedHere(
 
 Two readings are one opening when the canonical link matches, when the requisition id and the role match
 at one employer, or when the employer and the role match within 60 days. A posting already sent, or whose
-click may have gone out, matches at any age.
+click may have gone out, matches at any age. At a staffing agency the role never makes two postings one (see
+"Each posting at a staffing agency is its own opening, whatever its title").
 
 ```quint
 pure def sameOpening(sameLink: bool, sameRequisition: bool, sameRole: bool, ageDays: int, sentBefore: bool): bool =
   sameLink or sameRequisition or (sameRole and (sentBefore or ageDays <= 60))
 
 pure def lawASentRoleMatchesAtAnyAge(ageDays: int): bool = sameOpening(false, false, true, ageDays, true)
+```
+
+### Each posting at a staffing agency is its own opening, whatever its title
+
+One title at an agency covers many clients' roles. When the agency itself is the employer named, or both
+postings come from one agency, only the same link or job number makes them one opening. An application
+there with a link of its own never holds another posting for its title or counts toward the agency's limit
+for 30 days, and a report with a link marks no posting with another link. Where a client is named, its own
+limit still counts. An application on record with no link may be any posting of that title, so it holds
+them until the owner clears it.
+
+```quint
+pure def titleNamesTheOpening(sameRole: bool, agencyIsTheEmployer: bool, sameAgency: bool): bool =
+  sameRole and not(agencyIsTheEmployer or sameAgency)
+
+pure def mayBeTheOpeningByTitle(sameRole: bool, agencyIsTheEmployer: bool, sameAgency: bool, bothLinked: bool): bool =
+  titleNamesTheOpening(sameRole, agencyIsTheEmployer, sameAgency) or (sameRole and not(bothLinked))
+
+pure def countsAtTheEmployer(agencyIsTheEmployer: bool, bothLinked: bool): bool = not(agencyIsTheEmployer and bothLinked)
+
+pure def lawAnAgencysTitleNeverMakesTwoPostingsOne(sameRole: bool, sameAgency: bool, ageDays: int, sentBefore: bool): bool =
+  not(sameOpening(false, false, titleNamesTheOpening(sameRole, true, sameAgency), ageDays, sentBefore))
+
+pure def lawOneAgencysPostingsForOneClientStayApart(sameRole: bool, ageDays: int, sentBefore: bool): bool =
+  not(sameOpening(false, false, titleNamesTheOpening(sameRole, false, true), ageDays, sentBefore))
+
+pure def lawAwayFromAnAgencyTheRoleStillNamesTheOpening(sameRole: bool, bothLinked: bool): bool =
+  titleNamesTheOpening(sameRole, false, false) == sameRole and mayBeTheOpeningByTitle(sameRole, false, false, bothLinked) == sameRole
+
+pure def lawALinkedAgencyApplicationHoldsNoOtherPosting(sameRole: bool, sameAgency: bool): bool =
+  not(mayBeTheOpeningByTitle(sameRole, true, sameAgency, true)) and not(countsAtTheEmployer(true, true))
+
+pure def lawAnAgencyApplicationWithNoLinkStillHoldsItsTitle(sameAgency: bool): bool =
+  mayBeTheOpeningByTitle(true, true, sameAgency, false) and countsAtTheEmployer(true, false)
+```
+
+### A staffing agency's pages are read few at a time, at its site's pace, and a posting is never read twice
+
+Aquent, Artisan Talent, 24 Seven and Onward Search are read as sources of openings, and each posting names
+its agency. One reading opens at most 15 new job pages, waiting ten seconds between pages at Aquent, as its
+site asks, and one second at the others. A posting once read is kept and given again while the agency lists
+it. A page that is refused or holds no posting is reported, never stops the others and is tried again after a
+day. Only https pages on the agency's own host are read and no redirect is followed; Artisan's postings come
+from the one Bullhorn service its own site names. A listing read only in part, as 24 Seven's and Onward
+Search's always are, never shows that a posting is gone. While an agency is the owner's, the form behind its
+posting is not read when the posting is added.
+
+```quint
+pure val detailPagesPerReading = 15
+
+pure def detailPageDue(readNow: int, kept: bool, triedBefore: bool, minutesSince: int): bool =
+  not(kept) and readNow < detailPagesPerReading and (not(triedBefore) or minutesSince >= 1440)
+
+pure def agencyPauseSeconds(source: str): int = if (source == "aquent") 10 else 1
+
+pure def agencyPageAllowed(https: bool, ownHost: bool): bool = https and ownHost
+
+pure def lawAKeptPostingIsNeverReadAgain(readNow: int, triedBefore: bool, minutesSince: int): bool =
+  not(detailPageDue(readNow, true, triedBefore, minutesSince))
+
+pure def lawAReadingNeverOpensMorePagesThanItsBudget(readNow: int, kept: bool, triedBefore: bool, minutesSince: int): bool =
+  readNow >= detailPagesPerReading implies not(detailPageDue(readNow, kept, triedBefore, minutesSince))
+
+pure def lawAFailedPageWaitsADay(readNow: int, minutesSince: int): bool =
+  minutesSince < 1440 implies not(detailPageDue(readNow, false, true, minutesSince))
+
+pure def lawEveryAgencySiteIsGivenASecond(source: str): bool = agencyPauseSeconds(source) >= 1
+
+pure def lawAPlainOrForeignLinkIsNeverRead(https: bool, ownHost: bool): bool =
+  not(agencyPageAllowed(false, ownHost)) and not(agencyPageAllowed(https, false))
+```
+
+### LinkedIn is read only once the owner takes the risk, a few pages at a time, and nothing there is clicked
+
+LinkedIn's terms do not allow automated reading, so it is off until the owner, at a terminal, turns it on in
+words that say so and that the risk to the account is the owner's. Anyone may turn it off, and the switch is
+read again before every page. LinkedIn is read in the workspace's own browser, undisguised, where only the
+owner signs in (see "The owner signs in in the workspace's own browser, and no agent types a password or
+creates an account"). Its pages are opened by address and scrolled; nothing on them is clicked, typed or sent.
+
+One reading makes at most three searches, for the words asked or the first three wanted titles of the
+owner's schedule, and opens at most ten postings, waiting at least seven seconds between pages. The next is
+due six hours later. A sign-in page ends the reading and the next is due two hours later; a human check ends
+it, unanswered, and the next is due a day later. A posting opened once is never opened again: what it held is
+kept, and given again while a search lists it and until the next reading is due. A search never shows that a
+posting is gone. The owner's agenda names a reading that a sign-in page or a check ended until a later one
+gets further.
+
+A posting that names the employer's own form is an opening at that form, judged like any other; when that
+employer or form is one of the staffing agencies read here, it is that agency's. An Easy Apply posting, or
+one that does not show where its form is, is the owner's to apply to. An address on LinkedIn is never taken
+for the employer's form, no other board is searched for one, and no posting closed to applications is given.
+
+```quint
+pure val linkedInReadAtTheStart = false
+
+pure val linkedInSearches = 3
+
+pure val linkedInPostings = 10
+
+pure val linkedInPauseSeconds = 7
+
+pure def mayChangeLinkedInReading(owner: bool, takesTheRisk: bool, on: bool): bool = not(on) or (owner and takesTheRisk)
+
+pure def linkedInWaitMinutes(ended: str): int =
+  if (ended == "check") 1440 else if (ended == "signIn") 120 else 360
+
+pure def linkedInReadingDue(on: bool, readBefore: bool, ended: str, minutesSince: int): bool =
+  on and (not(readBefore) or minutesSince >= linkedInWaitMinutes(ended))
+
+pure def linkedInReadingEnds(humanCheck: bool, signInPage: bool): str =
+  if (humanCheck) "check" else if (signInPage) "signIn" else ""
+
+pure def linkedInWaitsOnTheOwner(on: bool, ended: str): bool = on and (ended == "signIn" or ended == "check")
+
+pure def linkedInSearchDue(searched: int, listed: int): bool = searched < linkedInSearches and listed < linkedInPostings
+
+pure def linkedInPostingDue(opened: int, openedBefore: bool): bool = not(openedBefore) and opened < linkedInPostings
+
+pure def linkedInLeadsTo(closed: bool, easyApply: bool, formElsewhere: bool): str =
+  if (closed) "nothing" else if (formElsewhere and not(easyApply)) "form" else "owner"
+
+pure val endedValues = Set("", "read", "failed", "signIn", "check")
+
+pure val minutesSinceValues = Set(0, 119, 120, 359, 360, 1439, 1440)
+
+pure def lawLinkedInIsUnreadUntilTheOwnerTakesTheRisk(readBefore: bool, ended: str, minutesSince: int): bool =
+  not(linkedInReadingDue(linkedInReadAtTheStart, readBefore, ended, minutesSince))
+
+pure def lawOnlyTheOwnerTakesTheLinkedInRisk(owner: bool, takesTheRisk: bool): bool =
+  mayChangeLinkedInReading(owner, takesTheRisk, true) == (owner and takesTheRisk) and mayChangeLinkedInReading(owner, takesTheRisk, false)
+
+pure def lawLinkedInIsReadAtMostEverySixHoursOrTwoAfterASignInPage(on: bool, ended: str, minutesSince: int): bool =
+  linkedInReadingDue(on, true, ended, minutesSince) implies (minutesSince >= 360 or (ended == "signIn" and minutesSince >= 120))
+
+pure def lawAHumanCheckEndsLinkedInForADay(on: bool, signInPage: bool, minutesSince: int): bool =
+  minutesSince < 1440 implies not(linkedInReadingDue(on, true, linkedInReadingEnds(true, signInPage), minutesSince))
+
+pure def lawAReadingLinkedInStoppedWaitsOnTheOwner(humanCheck: bool, signInPage: bool): bool =
+  linkedInWaitsOnTheOwner(true, linkedInReadingEnds(humanCheck, signInPage)) == (humanCheck or signInPage)
+
+pure def lawAnOpenedPostingIsNeverOpenedAgain(opened: int): bool = not(linkedInPostingDue(opened, true))
+
+pure def lawALinkedInReadingStaysSmall(searched: int, listed: int, opened: int, openedBefore: bool): bool =
+  (searched >= linkedInSearches implies not(linkedInSearchDue(searched, listed)))
+    and (opened >= linkedInPostings implies not(linkedInPostingDue(opened, openedBefore)))
+
+pure def lawEasyApplyOrAnUnshownFormIsTheOwners(easyApply: bool, formElsewhere: bool): bool =
+  (linkedInLeadsTo(false, easyApply, formElsewhere) == "owner") == (easyApply or not(formElsewhere))
+
+pure def lawAClosedPostingLeadsNowhere(easyApply: bool, formElsewhere: bool): bool =
+  linkedInLeadsTo(true, easyApply, formElsewhere) == "nothing"
 ```
 
 ### An opening is queued for the search profile it fits best
@@ -292,6 +448,94 @@ pure def lawAHandedOverAgencyIsLikeAnyOtherSource(otherReason: bool): bool =
   onlyOwnerAtDiscovery(otherReason, true, true) == onlyOwnerAtDiscovery(otherReason, false, false)
 ```
 
+### A kind of account site is the owner's until the owner hands that kind to the agents, and LinkedIn always is
+
+Workday, iCIMS, Taleo, SuccessFactors, UKG, ADP, Paylocity and Oracle keep applications behind a candidate
+account. The owner, at a terminal, hands each kind over by itself, and anyone may take one back. The kind is
+read from the exact host, or a subdomain of it, of the opening's link and of the page its form is on after
+every redirect, never from what the listing says. An agent does not open a link to a kind that is not handed
+over, and types nothing where a link leads to one. No agent applies on LinkedIn, its short links included,
+whatever is handed over, and no form there is filled for the owner to finish.
+Handing a kind over overrides no other reason the owner must send an opening. The switch is read again
+at the click, so taking a kind back also stops an application that is being prepared.
+
+```quint
+pure def accountSiteOpen(linkedIn: bool, handedOver: bool): bool = handedOver and not(linkedIn)
+
+pure def mayChangeAccounts(owner: bool, handsOver: bool): bool = owner or not(handsOver)
+
+pure def accountHold(otherReason: bool, accountSite: bool, linkedIn: bool, handedOver: bool, signInShowing: bool): str =
+  if (otherReason or not(accountSite)) ""
+  else if (linkedIn) "never"
+  else if (not(accountSiteOpen(linkedIn, handedOver))) "handOver"
+  else if (signInShowing) "signIn"
+  else ""
+
+pure def lawLinkedInIsNeverHandedOver(handedOver: bool, signInShowing: bool): bool =
+  not(accountSiteOpen(true, handedOver)) and accountHold(false, true, true, handedOver, signInShowing) == "never"
+
+pure def lawAKindIsTheOwnersUntilHandedOver(signInShowing: bool): bool =
+  accountHold(false, true, false, false, signInShowing) == "handOver"
+
+pure def lawAnotherReasonIsNeverASignInHold(accountSite: bool, linkedIn: bool, handedOver: bool, signInShowing: bool): bool =
+  accountHold(true, accountSite, linkedIn, handedOver, signInShowing) == ""
+
+pure def lawASiteWithNoAccountIsNeverHeldForOne(linkedIn: bool, handedOver: bool, signInShowing: bool): bool =
+  accountHold(false, false, linkedIn, handedOver, signInShowing) == ""
+
+pure def lawNoAgentHandsAKindOver(handsOver: bool): bool = mayChangeAccounts(false, handsOver) == not(handsOver)
+```
+
+### The owner signs in in the workspace's own browser, and no agent types a password or creates an account
+
+Agents read and fill the forms of the kinds handed over in one browser profile that belongs to the
+workspace: a folder beside its ledger that only the owner's user account can open, never a browser the owner
+uses elsewhere. On such a site an agent follows only the posting's own Apply link. A page that shows a
+password field and no resume upload is a sign-in page. Its opening goes to the owner with the site's name and
+the command to sign in, which opens that browser at the opening for the owner, at a terminal, and waits until
+its window is closed. The owner signs in at LinkedIn there too, by naming the site instead of an opening, once
+its reading is turned on. The owner then sends the opening back to the queue, where its form is judged afresh; one held
+because its kind was not handed over goes back the same way once it is. A site that forgets the owner when
+the window closes shows its sign-in page again, and the opening goes to the owner again. A box that creates
+an account is never ticked, and a form that needs a password is the owner's.
+
+```quint
+pure def signInShows(passwordField: bool, resumeUpload: bool): bool = passwordField and not(resumeUpload)
+
+pure def lawAFormThatTakesAResumeIsNoSignInPage(passwordField: bool): bool = not(signInShows(passwordField, true))
+
+pure def canHoldForSignIn(w: Opening): bool = w.stage == Preparing and not(w.ownerOnly)
+
+pure def holdForSignIn(w: Opening): Opening = { ...w, stage: ForOwner, claimed: false, signIn: true, formless: false }
+
+pure def canSignedIn(w: Opening): bool = w.stage == ForOwner and w.signIn and not(w.humanCheck)
+
+pure def signedIn(w: Opening): Opening = { ...w, stage: Queued, signIn: false, backed: false }
+
+pure def alwaysASignInHoldHasNoOtherReason(w: Opening): bool =
+  w.signIn implies (not(w.ownerOnly) and not(w.formless) and not(w.humanCheck)
+                    and (w.stage == ForOwner or w.stage == ByOwner or w.stage == Confirmed))
+
+pure def stepASignInHoldIsQueuedOnlyByTheOwner(before: Opening, via: str, after: Opening): bool =
+  (before.stage == ForOwner and before.signIn and after.stage == Queued) implies via == "signedIn"
+
+pure val eval_witness_canSignedIn = (("discover", false, false, true, false), "claim", "holdForSignIn", "signedIn")
+```
+
+### The workspace's browser is open in one window or run at a time
+
+Whoever opens it holds it for 15 minutes, renewed at each page a run or a LinkedIn reading opens and each
+minute a window stays open. Meanwhile a sign-in or a LinkedIn reading is refused, and a run gives its opening
+back to the queue without counting a failure.
+
+```quint
+pure def browserMayOpen(holder: str, worker: str, leaseUntil: int, now: int): bool =
+  holder == worker or runMayStart(holder, leaseUntil, now)
+
+pure def lawAnOpenBrowserIsNeverShared(holder: str, worker: str, leaseUntil: int, now: int): bool =
+  (holder != "" and holder != worker and now < leaseUntil) implies not(browserMayOpen(holder, worker, leaseUntil, now))
+```
+
 ### A fact found nowhere in the owner's records is listed and never guessed
 
 The agent answers from what the records hold. Only a missing fact sets the opening aside, in one line,
@@ -395,7 +639,9 @@ pure def requeue(w: Opening): Opening = { ...w, stage: Queued, cleared: true }
 
 An opening is skipped when it was sent or possibly sent before, when the same role was applied for, when
 an application to that employer names no role and is recent, or when the employer's limit for 30 days is
-reached; an application counts here once it went out or may have. The same role sent or possibly sent
+reached; an application counts here once it went out or may have. At a staffing agency an application with a
+link of its own holds no other posting (see "Each posting at a staffing agency is its own opening, whatever
+its title"). The same role sent or possibly sent
 before is already the same opening at any age (see "The same listing from another source is the same
 opening"). The owner's clearing covers only applications recorded before it.
 
@@ -600,7 +846,7 @@ pure def sometimesEmployerConfirmed(w: Opening): bool = w.stage == Confirmed
 Three emailed codes from one site within the owner's day send every later form on that site to the owner. Only
 the owner, or the other side's word that the owner sent it, moves an opening held for the owner, except
 one held only for want of a form that never met a human check: it goes back to the queue, its answers to be judged again, when the employer's own form is
-found.
+found. The owner sends one held only for a sign-in back to the queue, its answers to be judged again.
 
 ```quint
 pure def siteNeedsOwner(codesToday: int): bool = codesToday >= 3
@@ -615,6 +861,8 @@ pure def stepForOwnerIsMovedOnlyByTheOwner(before: Opening, via: str, after: Ope
   before.stage == ForOwner implies
     (after.stage == ForOwner or via == "finishByHand" or via == "reportExternal" or via == "employerConfirms"
      or (via == "findEmployerForm" and before.formless and not(before.humanCheck)
+         and after.stage == Queued and not(after.backed))
+     or (via == "signedIn" and before.signIn and not(before.humanCheck)
          and after.stage == Queued and not(after.backed)))
 
 pure def canFinishByHand(w: Opening): bool = w.stage == ForOwner
