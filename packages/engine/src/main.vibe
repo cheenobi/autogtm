@@ -859,6 +859,12 @@ module impl {
     }
   }
 
+  function addProject(w: Workspace, file: string, project: [unknown, unknown]) {
+    const empty = w.store.collection("workspace", "product", S.Unknown).list().length === 0;
+    const made = w.create(...project);
+    return { ...made, ledger: resolve(file), ...(empty ? { started: "A new ledger. Keep every live product in one ledger." } : {}) };
+  }
+
   async function workspaceCommand(command: string, first: string | undefined, second: string | undefined,
     db: string | undefined, out: string | undefined, live: boolean) {
     const file = ledgerFile(db, live);
@@ -873,11 +879,7 @@ module impl {
     const w = new Workspace(file, !live);
     try {
       if (command === "portfolio") return await portfolioCommand(w, first, out);
-      if (project) {
-        const empty = w.store.collection("workspace", "product", S.Unknown).list().length === 0;
-        const made = w.create(...project);
-        return { ...made, ledger: resolve(file), ...(empty ? { started: "A new ledger. Keep every live product in one ledger." } : {}) };
-      }
+      if (project) return addProject(w, file, project);
       const key = productOf(command, first);
       if (command === "tools") return await assistantCommand(w, key, second, out);
       // spec/engine/index.md, "Story: Find openings"
