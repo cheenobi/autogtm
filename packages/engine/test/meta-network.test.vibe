@@ -1,0 +1,812 @@
+// spec/engine/index.md, "Story: Attribute replies and honor opt-outs"
+// spec/engine/index.md, "Story: Research markets"
+// spec/engine/index.md, "Story: Review an action before release"
+// spec/engine/index.md, "Story: Plan a launch"
+module t {
+  import { execFile } from "node:child_process";
+  import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+  import { tmpdir } from "node:os";
+  import { join } from "node:path";
+  import { fileURLToPath } from "node:url";
+  import { promisify } from "node:util";
+  import { chromium } from "playwright";
+  import { afterEach, describe, expect, it } from "vitest";
+  import { vibelangRegister } from "./cli-paths.vibe";
+  import { isSuppressed } from "../src/contacts.vibe";
+  import { cuaHandoffCommand } from "../src/cua-handoff.vibe";
+  import { cuaRunnerCommand } from "../src/cua-runner.vibe";
+  import { Workspace } from "../src/engine.vibe";
+  import { fingerprint } from "../src/ledger.vibe";
+  import {
+    META_CITIES,
+    META_DOOR_JOIN_URLS,
+    META_DOORS,
+    META_SMS_NUMBER,
+    metaNetworkCommand,
+  } from "../src/meta-network.vibe";
+  import { networkSync } from "../src/network-sync.vibe";
+  import { planLaunch } from "../src/strategy.vibe";
+
+  const PRODUCT = "the-network-v1-nyc-sf";
+  const REVIEWER = "Nubs Operator";
+  const NOW = Date.UTC(2026, 11, 20, 18, 0, 0);
+  const runCli = promisify(execFile);
+
+  export function register(__metaUrl: string) {
+    const cliScript = fileURLToPath(new URL("../src/main.vibe", __metaUrl));
+    const briefPath = fileURLToPath(new URL("../fixtures/launch/the-network-v1-nyc-sf.json", __metaUrl));
+    const tempDirs: string[] = [];
+
+    function tempDir(): string {
+      const dir = mkdtempSync(join(tmpdir(), "autogtm-meta-network-"));
+      tempDirs.push(dir);
+      return dir;
+    }
+
+    afterEach(() => {
+      while (tempDirs.length) rmSync(tempDirs.pop()!, { recursive: true, force: true });
+    });
+
+    function loadLaunchBrief() {
+      return JSON.parse(readFileSync(briefPath, "utf8"));
+    }
+
+    function setupWorkspace(db = ":memory:") {
+      const w = new Workspace(db, true);
+      w.startClock(NOW);
+      w.create(loadLaunchBrief());
+      for (const channel of ["x", "instagram", "tiktok", "linkedin", "reddit", "events", "discord", "telegram"]) {
+        w.run(PRODUCT, "account", {
+          id: "acc-" + channel,
+          channel,
+          sender: "ntwrk-" + channel,
+          dailyCap: 15,
+          warmupDay: 14,
+          risk: 0,
+          linkFree: false,
+          suspended: false,
+        });
+      }
+      return w;
+    }
+
+    describe("Meta Network layer + live 4-door NYC/SF launch brief", () => {
+      // spec/app/index.md, "Story: Browse the workspace"
+      // spec/engine/index.md, "Story: Review an action before release"
+      // spec/engine/index.md, "Story: Attribute replies and honor opt-outs"
+      // spec/engine/index.md, "Story: Measure acquisition"
+      it("reviews the offline triage prototype at desktop and mobile widths with no sends", async () => {
+        const browser = await chromium.launch({ headless: true });
+        try {
+          const page = await browser.newPage({ offline: true, serviceWorkers: "block" });
+          const requests: string[] = [];
+          page.on("request", request => { if (!request.url().startsWith("file:")) requests.push(request.url()); });
+          for (const width of [1280, 390]) {
+            await page.setViewportSize({ width, height: 900 });
+            await page.goto(new URL("../../../prototype/triage.html", __metaUrl).href);
+            const tab = page.getByRole("link", { name: "Meta & CUA (2 pending)", exact: true });
+            expect(await tab.getAttribute("data-story")).toBe('spec/app/index.md, "Story: Browse the workspace"');
+            expect(await tab.getAttribute("data-quint")).toBe("open");
+            await tab.click();
+            const cohort = page.getByRole("region", { name: "Supply-Deficit Cohorts", exact: true });
+            expect(await cohort.getAttribute("data-story")).toBe('spec/engine/index.md, "Story: Measure acquisition"');
+            expect(await cohort.getAttribute("data-quint")).toBe("supplyDemandCellReportable");
+            expect(await cohort.innerText()).toContain("24 active adults");
+            const approve = page.getByRole("button", { name: "Approve to Queue", exact: true });
+            expect(await approve.getAttribute("data-story")).toBe('spec/engine/index.md, "Story: Review an action before release"');
+            expect(await approve.getAttribute("data-quint")).toBe("approve");
+            await approve.click();
+            expect(await approve.isDisabled()).toBe(true);
+            expect(await page.getByText("Approved · 0 sends", { exact: true }).isVisible()).toBe(true);
+            const stop = page.getByRole("button", { name: "Dismiss + STOP", exact: true });
+            expect(await stop.getAttribute("data-story")).toBe('spec/engine/index.md, "Story: Attribute replies and honor opt-outs"');
+            expect(await stop.getAttribute("data-quint")).toBe("suppress");
+            await stop.click();
+            expect(await stop.isDisabled()).toBe(true);
+            expect(await page.getByText("Dismissed · Author added to global STOP", { exact: true }).isVisible()).toBe(true);
+            expect(await page.getByRole("link", { name: "Meta & CUA (0 pending)", exact: true }).isVisible()).toBe(true);
+            expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
+          }
+          expect(requests).toEqual([]);
+        } finally {
+          await browser.close();
+        }
+      });
+
+      // spec/engine/index.md, "Story: Plan a launch"
+      it("validates the live 4-door NYC+SF launch brief through Workspace.create and planLaunch", () => {
+        const doc = loadLaunchBrief();
+        const w = new Workspace(":memory:", true);
+        try {
+          const created = w.create(doc);
+          expect(created.product.brief.id).toBe(PRODUCT);
+          expect(created.product.limits).toMatchObject({ armed: false, sends: 0 });
+          expect(created.tasks).toBeGreaterThan(20);
+          const { brief } = created.product;
+          expect(brief.markets).toEqual(["New York City (NYC)", "San Francisco (SF)"]);
+          expect(brief.description).toContain("zero invite wall");
+          expect(brief.description).toContain("+1 808-788-1821");
+          expect(brief.description).toContain("zero member cold-spam");
+          expect(brief.description).toContain("zero scraped shadow profiles");
+          expect(brief.evidence).toEqual([
+            "https://ntwrk.party/join",
+            "https://friends.help/join",
+            "https://slop.date/join",
+            "https://peon.biz/join",
+          ]);
+          expect(brief.audiences).toHaveLength(4);
+          const tasks = planLaunch(brief);
+          expect(tasks.some(t => t.audienceId === "ntwrk-nyc-sf")).toBe(true);
+          expect(tasks.some(t => t.audienceId === "friendship-nyc-sf")).toBe(true);
+          expect(tasks.some(t => t.audienceId === "love-nyc-sf")).toBe(true);
+          expect(tasks.some(t => t.audienceId === "career-nyc-sf")).toBe(true);
+        } finally {
+          w.close();
+        }
+      });
+
+      // spec/engine/index.md, "Story: Review an action before release"
+      // spec/engine/index.md, "Story: Freeze and isolate products"
+      it("builds UTM-attributed 4-door + sms:+18087881821 handoff links while enforcing suppression and zero PII", () => {
+        const w = setupWorkspace();
+        try {
+          for (const door of META_DOORS) {
+            for (const city of META_CITIES) {
+              const res = metaNetworkCommand(w, PRODUCT, {
+                op: "handoff-link",
+                platform: "x",
+                city,
+                door,
+                campaignId: "the-network-v1-" + door + "-nyc-sf",
+                contextHint: "weekend_run_club",
+              });
+              if (res.op !== "handoff-link") throw new Error("Expected handoff-link");
+              expect(res.link.webUrl.startsWith(META_DOOR_JOIN_URLS[door] + "?")).toBe(true);
+              const parsed = new URL(res.link.webUrl);
+              expect(parsed.searchParams.get("utm_source")).toBe("x");
+              expect(parsed.searchParams.get("utm_campaign")).toBe("the-network-v1-" + door + "-nyc-sf");
+              expect(parsed.searchParams.get("city")).toBe(city);
+              expect(parsed.searchParams.get("door")).toBe(door);
+              expect(res.link.smsNumber).toBe(META_SMS_NUMBER);
+              expect(res.link.smsUrl.startsWith("sms:+18087881821?body=")).toBe(true);
+              expect(res.link.zeroPiiVerified).toBe(true);
+            }
+          }
+
+          expect(() => metaNetworkCommand(w, PRODUCT, {
+            op: "handoff-link",
+            platform: "x",
+            city: "nyc",
+            door: "love",
+            campaignId: "the-network-v1-love-nyc-sf",
+            contextHint: "alice@example.org",
+          })).toThrow(/PII|pattern|contextHint/i);
+
+          expect(() => metaNetworkCommand(w, PRODUCT, {
+            op: "handoff-link",
+            platform: "x",
+            city: "nyc",
+            door: "love",
+            campaignId: "the-network-v1-love-nyc-sf",
+            contextHint: "212-555-0199",
+          })).toThrow(/PII/i);
+
+          w.store.transaction(() => {
+            w.tables(PRODUCT).suppressed.put(fingerprint("x:blocked_user"), { at: NOW, reason: "stop" }, NOW, "stop");
+          });
+          expect(() => metaNetworkCommand(w, PRODUCT, {
+            op: "handoff-link",
+            platform: "x",
+            city: "nyc",
+            door: "ntwrk",
+            campaignId: "the-network-v1-ntwrk-nyc-sf",
+            recipientRoute: { channel: "x", target: "@blocked_user" },
+          })).toThrow(/suppressed/i);
+
+          w.store.transaction(() => {
+            w.tables(PRODUCT).suppressed.put(fingerprint("global:stop"), { at: NOW, reason: "global-stop" }, NOW, "stop");
+          });
+          expect(() => metaNetworkCommand(w, PRODUCT, {
+            op: "handoff-link",
+            platform: "instagram",
+            city: "sf",
+            door: "friendship",
+            campaignId: "the-network-v1-friendship-nyc-sf",
+          })).toThrow(/Global STOP/i);
+        } finally {
+          w.close();
+        }
+      });
+
+      // spec/engine/index.md, "Story: Attribute replies and honor opt-outs"
+      // spec/engine/index.md, "Story: Review an action before release"
+      it("triages inbound mentions/DMs/replies into a human approval queue with STOP, minor, banned, and privacy fences", () => {
+        const w = setupWorkspace();
+        try {
+          w.run(PRODUCT, "contact", {
+            id: "c-banned",
+            name: "Banned Contact",
+            company: "None",
+            segment: "ntwrk-nyc-sf",
+            role: "customer",
+            profiles: { x: "@banned_person" },
+            sources: ["https://ntwrk.party/join"],
+            timeZone: "America/New_York",
+            basis: "consent",
+            permission: "Opted in",
+            minor: false,
+            banned: true,
+            fit: { audience: true, market: true, stage: true, size: true },
+          });
+
+          const ingested = metaNetworkCommand(w, PRODUCT, {
+            op: "triage-ingest",
+            items: [
+              {
+                externalId: "x-mention-1",
+                platform: "x",
+                sourceType: "api",
+                eventKind: "mention",
+                authorRef: "@curious_nyc",
+                text: "Sounds awesome! Where do I join in NYC?",
+                threadUrl: "https://x.com/curious_nyc/status/1900000000000000101",
+                city: "nyc",
+                door: "ntwrk",
+                campaignId: "the-network-v1-ntwrk-nyc-sf",
+                observedAt: NOW - 60_000,
+              },
+              {
+                externalId: "ig-dm-stop",
+                platform: "instagram",
+                sourceType: "cua_observation",
+                eventKind: "dm",
+                authorRef: "@optout_sf",
+                text: "STOP please remove me",
+                city: "sf",
+                door: "friendship",
+                campaignId: "the-network-v1-friendship-nyc-sf",
+                observedAt: NOW - 50_000,
+              },
+              {
+                externalId: "tt-comment-minor",
+                platform: "tiktok",
+                sourceType: "cua_observation",
+                eventKind: "comment",
+                authorRef: "@teen_user",
+                text: "I'm 16 and in high school, can I join?",
+                city: "nyc",
+                door: "friendship",
+                campaignId: "the-network-v1-friendship-nyc-sf",
+                observedAt: NOW - 40_000,
+              },
+              {
+                externalId: "x-banned-1",
+                platform: "x",
+                sourceType: "api",
+                eventKind: "reply",
+                authorRef: "@banned_person",
+                text: "Send me the link!",
+                city: "nyc",
+                door: "ntwrk",
+                campaignId: "the-network-v1-ntwrk-nyc-sf",
+                contactId: "c-banned",
+                observedAt: NOW - 30_000,
+              },
+              {
+                externalId: "rd-pii-question",
+                platform: "reddit",
+                sourceType: "cua_observation",
+                eventKind: "reply",
+                authorRef: "u/privacy_sender",
+                text: "How does it work? My email is leak@example.org and phone is 212-555-0144.",
+                city: "nyc",
+                door: "career",
+                campaignId: "the-network-v1-career-nyc-sf",
+                observedAt: NOW - 20_000,
+              },
+              {
+                externalId: "x-decline-1",
+                platform: "x",
+                sourceType: "api",
+                eventKind: "reply",
+                authorRef: "@polite_pass",
+                text: "No thanks, not interested.",
+                city: "sf",
+                door: "love",
+                campaignId: "the-network-v1-love-nyc-sf",
+                observedAt: NOW - 10_000,
+              },
+            ],
+          });
+
+          if (ingested.op !== "triage-ingest") throw new Error("Expected triage-ingest");
+          expect(ingested.autoSend).toBe(false);
+          expect(ingested.ingested).toBe(6);
+          expect(ingested.pendingApproval).toBe(2);
+          expect(ingested.blockedSuppressed).toBe(2);
+          expect(ingested.blockedMinor).toBe(1);
+          expect(ingested.noReplyNeeded).toBe(1);
+          expect(w.tables(PRODUCT).actions.list()).toHaveLength(0);
+
+          const serialized = JSON.stringify(ingested);
+          expect(serialized).not.toContain("leak@example.org");
+          expect(serialized).not.toContain("212-555-0144");
+          expect(serialized).not.toContain("@curious_nyc");
+          expect(isSuppressed(w.tables(PRODUCT), { instagram: "@optout_sf" })).toBe(true);
+          expect(isSuppressed(w.tables(PRODUCT), { tiktok: "@teen_user" })).toBe(true);
+
+          const repeatStop = metaNetworkCommand(w, PRODUCT, {
+            op: "triage-ingest",
+            items: [{
+              externalId: "ig-dm-later",
+              platform: "instagram",
+              sourceType: "cua_observation",
+              eventKind: "dm",
+              authorRef: "@optout_sf",
+              text: "Actually send me the link",
+              city: "sf",
+              door: "friendship",
+              campaignId: "the-network-v1-friendship-nyc-sf",
+              observedAt: NOW,
+            }],
+          });
+          if (repeatStop.op !== "triage-ingest") throw new Error("Expected triage-ingest");
+          expect(repeatStop.blockedSuppressed).toBe(1);
+          expect(repeatStop.pendingApproval).toBe(0);
+
+          const queue = metaNetworkCommand(w, PRODUCT, { op: "triage-queue", status: "pending_approval" });
+          if (queue.op !== "triage-queue") throw new Error("Expected triage-queue");
+          expect(queue.total).toBe(2);
+          const xItem = queue.items.find(i => i.externalId === "x-mention-1");
+          const rdItem = queue.items.find(i => i.externalId === "rd-pii-question");
+          expect(xItem?.draftReply).toContain("https://ntwrk.party/join");
+          expect(xItem?.draftReply).toContain(META_SMS_NUMBER);
+          expect(xItem?.threadUrl).toBe("https://x.com/i/web/status/1900000000000000101");
+          expect(JSON.stringify(xItem)).not.toContain("curious_nyc");
+          expect(xItem?.draftReply).toContain("AI-assisted");
+          expect(rdItem?.privacyRedacted).toBe(true);
+          expect(rdItem?.draftReply).toContain("https://peon.biz/join");
+          expect(rdItem?.draftReply).not.toContain("leak@example.org");
+          expect(() => metaNetworkCommand(w, PRODUCT, {
+            op: "triage-approve", triageId: rdItem!.id, draftFingerprint: rdItem!.draftFingerprint,
+            reviewer: REVIEWER, createAction: true, accountId: "acc-reddit",
+          })).toThrow(/thread URL/i);
+
+          expect(() => metaNetworkCommand(w, PRODUCT, {
+            op: "triage-approve",
+            triageId: xItem!.id,
+            draftFingerprint: "0".repeat(64),
+            reviewer: REVIEWER,
+          })).toThrow(/Draft fingerprint mismatch/i);
+
+          const approved = metaNetworkCommand(w, PRODUCT, {
+            op: "triage-approve",
+            triageId: xItem!.id,
+            draftFingerprint: xItem!.draftFingerprint!,
+            reviewer: REVIEWER,
+            createAction: true,
+            accountId: "acc-x",
+          });
+          if (approved.op !== "triage-approve") throw new Error("Expected triage-approve");
+          expect(approved.autoSend).toBe(false);
+          expect(approved.item.status).toBe("approved");
+          expect(approved.actionId).toBeDefined();
+          expect(approved.actionFingerprint).toBeDefined();
+
+          const plan = cuaRunnerCommand(w, PRODUCT, {
+            op: "plan",
+            actionId: approved.actionId!,
+            fingerprint: approved.actionFingerprint!,
+          });
+          if (plan.op !== "plan") throw new Error("Expected plan");
+          expect(plan.dryRun).toBe(true);
+          expect(plan.autoSend).toBe(false);
+          expect(plan.platform).toBe("x");
+
+          expect(() => metaNetworkCommand(w, PRODUCT, {
+            op: "triage-dismiss", triageId: rdItem!.id, draftFingerprint: "0".repeat(64),
+            reviewer: REVIEWER, suppressAuthor: true,
+          })).toThrow(/Draft fingerprint mismatch/i);
+          expect(isSuppressed(w.tables(PRODUCT), { reddit: "u/privacy_sender" })).toBe(false);
+          const dismissed = metaNetworkCommand(w, PRODUCT, {
+            op: "triage-dismiss",
+            draftFingerprint: rdItem!.draftFingerprint,
+            triageId: rdItem!.id,
+            reviewer: REVIEWER,
+            suppressAuthor: true,
+          });
+          if (dismissed.op !== "triage-dismiss") throw new Error("Expected triage-dismiss");
+          expect(dismissed.item.status).toBe("dismissed");
+          expect(dismissed.suppressed).toBe(true);
+
+          expect(isSuppressed(w.tables(PRODUCT), { reddit: "u/privacy_sender" })).toBe(true);
+          expect(isSuppressed(w.tables(PRODUCT), { x: "polite_pass" })).toBe(true);
+
+          const reingestedApproved = metaNetworkCommand(w, PRODUCT, {
+            op: "triage-ingest",
+            items: [{
+              externalId: "x-mention-1",
+              platform: "x",
+              sourceType: "api",
+              eventKind: "mention",
+              authorRef: "@curious_nyc",
+              text: "Sounds awesome! Where do I join in NYC?",
+              threadUrl: "https://x.com/curious_nyc/status/1900000000000000101",
+              city: "nyc",
+              door: "ntwrk",
+              campaignId: "the-network-v1-ntwrk-nyc-sf",
+              observedAt: NOW,
+            }],
+          });
+          if (reingestedApproved.op !== "triage-ingest") throw new Error("Expected triage-ingest");
+          expect(reingestedApproved.duplicatesPreserved).toBe(1);
+          expect(reingestedApproved.pendingApproval).toBe(0);
+          expect(reingestedApproved.items[0].status).toBe("approved");
+          expect(reingestedApproved.items[0].approvedBy).toBe(REVIEWER);
+
+          const dmNoContact = metaNetworkCommand(w, PRODUCT, {
+            op: "triage-ingest",
+            items: [{
+              externalId: "x-dm-no-contact",
+              platform: "x",
+              sourceType: "cua_observation",
+              eventKind: "dm",
+              authorRef: "@unlinked_dm_user",
+              text: "Hey! Interested in joining in NYC.",
+              city: "nyc",
+              door: "ntwrk",
+              campaignId: "the-network-v1-ntwrk-nyc-sf",
+              observedAt: NOW,
+            }],
+          });
+          if (dmNoContact.op !== "triage-ingest") throw new Error("Expected triage-ingest");
+          const unlinkedDm = dmNoContact.items[0];
+          expect(() => metaNetworkCommand(w, PRODUCT, {
+            op: "triage-approve",
+            triageId: unlinkedDm.id,
+            draftFingerprint: unlinkedDm.draftFingerprint!,
+            reviewer: REVIEWER,
+            createAction: true,
+            accountId: "acc-x",
+          })).toThrow(/verified contactId/i);
+
+          w.run(PRODUCT, "contact", {
+            id: "c-dm-consented",
+            name: "Sam Chen",
+            company: "Local Studio",
+            segment: "ntwrk-nyc-sf",
+            role: "customer",
+            profiles: { x: "@sam_nyc_dm" },
+            sources: ["https://ntwrk.party/join"],
+            timeZone: "America/New_York",
+            basis: "consent",
+            permission: "Requested NYC room invite via X DM",
+            minor: false,
+            banned: false,
+            fit: { audience: true, market: true, stage: true, size: true },
+          });
+          const mismatch = metaNetworkCommand(w, PRODUCT, {
+            op: "triage-ingest",
+            items: [{
+              externalId: "x-dm-mismatched", platform: "x", sourceType: "api", eventKind: "dm",
+              authorRef: "@someone_else", text: "Can I join?", city: "nyc", door: "ntwrk",
+              campaignId: "nyc-sf", contactId: "c-dm-consented", observedAt: NOW,
+            }],
+          });
+          if (mismatch.op !== "triage-ingest") throw new Error("Expected triage-ingest");
+          expect(() => metaNetworkCommand(w, PRODUCT, {
+            op: "triage-approve", triageId: mismatch.items[0].id,
+            draftFingerprint: mismatch.items[0].draftFingerprint, reviewer: REVIEWER,
+            createAction: true, accountId: "acc-x",
+          })).toThrow(/verified contactId|author/i);
+          expect(w.tables(PRODUCT).actions.list()).toHaveLength(1);
+          const dmWithContact = metaNetworkCommand(w, PRODUCT, {
+            op: "triage-ingest",
+            items: [{
+              externalId: "x-dm-consented",
+              platform: "x",
+              sourceType: "cua_observation",
+              eventKind: "dm",
+              authorRef: "@sam_nyc_dm",
+              text: "Yes please send me the link!",
+              city: "nyc",
+              door: "ntwrk",
+              campaignId: "the-network-v1-ntwrk-nyc-sf",
+              contactId: "c-dm-consented",
+              observedAt: NOW,
+            }],
+          });
+          if (dmWithContact.op !== "triage-ingest") throw new Error("Expected triage-ingest");
+          const linkedDm = dmWithContact.items[0];
+          const approvedDm = metaNetworkCommand(w, PRODUCT, {
+            op: "triage-approve",
+            triageId: linkedDm.id,
+            draftFingerprint: linkedDm.draftFingerprint!,
+            reviewer: REVIEWER,
+            createAction: true,
+            accountId: "acc-x",
+          });
+          if (approvedDm.op !== "triage-approve") throw new Error("Expected triage-approve");
+          const dmAction = w.tables(PRODUCT).actions.get(approvedDm.actionId!);
+          expect(dmAction.packet.kind).toBe("message");
+          expect(dmAction.packet.contactId).toBe("c-dm-consented");
+          expect(dmAction.packet.target).toBe("@sam_nyc_dm");
+          const dmPlan = cuaRunnerCommand(w, PRODUCT, {
+            op: "plan", actionId: approvedDm.actionId!, fingerprint: approvedDm.actionFingerprint!,
+          });
+          if (dmPlan.op !== "plan") throw new Error("Expected plan");
+          expect(dmPlan.targetUrl).toBe("https://x.com/messages");
+          expect(dmPlan.steps.find(s => s.phase === "open_surface")?.instruction).toContain("https://x.com/messages");
+
+          w.store.transaction(() => {
+            const c = w.tables(PRODUCT).contacts.get("c-dm-consented");
+            w.tables(PRODUCT).contacts.put("c-dm-consented", { ...c, banned: true }, NOW, "banned later");
+          });
+          expect(() => cuaRunnerCommand(w, PRODUCT, {
+            op: "plan",
+            actionId: approvedDm.actionId!,
+            fingerprint: approvedDm.actionFingerprint!,
+          })).toThrow(/minor|banned|suppressed|restricted/i);
+
+          const reingestedEscalated = metaNetworkCommand(w, PRODUCT, {
+            op: "triage-ingest",
+            items: [{
+              externalId: "x-mention-1",
+              platform: "x",
+              sourceType: "api",
+              eventKind: "mention",
+              authorRef: "@curious_nyc",
+              text: "STOP contacting me",
+              threadUrl: "not-a-valid-thread",
+              city: "nyc",
+              door: "ntwrk",
+              campaignId: "the-network-v1-ntwrk-nyc-sf",
+              observedAt: NOW + 1_000,
+            }],
+          });
+          if (reingestedEscalated.op !== "triage-ingest") throw new Error("Expected triage-ingest");
+          expect(reingestedEscalated.blockedSuppressed).toBe(1);
+          expect(reingestedEscalated.items[0].status).toBe("blocked_suppressed");
+          expect(isSuppressed(w.tables(PRODUCT), { x: "@curious_nyc" })).toBe(true);
+          expect(() => cuaRunnerCommand(w, PRODUCT, {
+            op: "plan", actionId: approved.actionId, fingerprint: approved.actionFingerprint,
+          })).toThrow(/suppressed/i);
+          expect(() => cuaHandoffCommand(w, PRODUCT, {
+            id: approved.actionId, fingerprint: approved.actionFingerprint,
+          })).toThrow(/suppressed/i);
+          expect(w.tables(PRODUCT).actions.get(approved.actionId!).state.phase).toBe("Approved");
+        } finally {
+          w.close();
+        }
+      });
+
+      // spec/engine/index.md, "Story: Research markets"
+      // spec/engine/index.md, "Story: Review an action before release"
+      it("plans cross-platform public discovery from both k-anonymous supply-deficits and single-player consented intents", async () => {
+        const w = setupWorkspace();
+        try {
+          await networkSync(w, PRODUCT, {
+            op: "supply-deficits",
+            payload: {
+              ok: true,
+              kFloor: 5,
+              generatedAt: new Date(NOW).toISOString(),
+              deficits: [
+                {
+                  city: "nyc",
+                  appId: "love",
+                  desireLane: "soulmate_dating",
+                  activeAdults: 18,
+                  waitingAdults: 12,
+                  openTicketCount: 6,
+                  deficitScore: 84,
+                  priority: "high",
+                  topTags: ["running", "film_clubs"],
+                  loveBalance: {
+                    byGender: { man: 11, woman: 7 },
+                    bySeeking: { woman: 11, man: 7 },
+                    deficitSide: "woman",
+                    imbalanceRatio: 1.57,
+                  },
+                },
+              ],
+              supplyGapSignals: [],
+            },
+          });
+
+          w.store.transaction(() => {
+            w.tables(PRODUCT).suppressed.put(fingerprint("telegram:*"), { at: NOW, reason: "paused" }, NOW, "stop");
+          });
+
+          const deficitPlan = metaNetworkCommand(w, PRODUCT, {
+            op: "scout-plan",
+            source: "supply-deficits",
+            campaignId: "the-network-v1-love-nyc-sf",
+          });
+          if (deficitPlan.op !== "scout-plan") throw new Error("Expected scout-plan");
+          expect(deficitPlan.singlePlayerReady).toBe(true);
+          expect(deficitPlan.zeroPiiVerified).toBe(true);
+          expect(deficitPlan.autoSend).toBe(false);
+          expect(deficitPlan.skippedSuppressedChannels).toEqual(["telegram"]);
+          expect(deficitPlan.scoutTasks.some(t => t.category === "reddit_scan")).toBe(true);
+          expect(deficitPlan.scoutTasks.some(t => t.category === "irl_events" && t.platform === "luma")).toBe(true);
+          expect(deficitPlan.scoutTasks.some(t => t.category === "irl_events" && t.platform === "eventbrite")).toBe(true);
+          expect(deficitPlan.scoutTasks.some(t => t.category === "irl_events" && t.platform === "partiful")).toBe(true);
+          expect(deficitPlan.scoutTasks.some(t => t.category === "community_discovery" && t.platform === "discord")).toBe(true);
+          expect(deficitPlan.scoutTasks.some(t => t.category === "community_discovery" && t.platform === "telegram")).toBe(false);
+          expect(deficitPlan.scoutTasks.some(t => t.category === "cua_platform")).toBe(true);
+          expect(deficitPlan.scoutTasks.every(t => t.approvalRequired && !t.autoSend && t.readOnlyDiscovery)).toBe(true);
+          expect(deficitPlan.cuaHandoffTemplates.every(t =>
+            t.status === "draft_pending_approval" && t.requiresHumanApproval && !t.autoSend && t.handoffLink.webUrl.startsWith("https://slop.date/join?"),
+          )).toBe(true);
+
+          const singlePlayer = metaNetworkCommand(w, PRODUCT, {
+            op: "scout-plan",
+            source: "single-player",
+            singlePlayerIntent: {
+              consentRecorded: true,
+              adultConfirmed: true,
+              city: "sf",
+              door: "friendship",
+              interestTags: ["trail_running", "ceramics", "supper_clubs"],
+              goalSummary: "Weekend trail runs and small SF dinner rooms",
+              campaignId: "the-network-v1-friendship-nyc-sf",
+            },
+          });
+          if (singlePlayer.op !== "scout-plan") throw new Error("Expected scout-plan");
+          expect(singlePlayer.targets).toHaveLength(1);
+          expect(singlePlayer.targets[0]).toMatchObject({ city: "sf", door: "friendship" });
+          expect(singlePlayer.scoutTasks.some(t => t.category === "reddit_scan" && t.city === "sf")).toBe(true);
+          expect(singlePlayer.cuaHandoffTemplates.every(t => t.handoffLink.webUrl.startsWith("https://friends.help/join?"))).toBe(true);
+
+          expect(() => metaNetworkCommand(w, PRODUCT, {
+            op: "scout-plan",
+            source: "single-player",
+            singlePlayerIntent: {
+              consentRecorded: true,
+              adultConfirmed: true,
+              city: "sf",
+              door: "friendship",
+              interestTags: ["call 415-555-0199"],
+              campaignId: "the-network-v1-friendship-nyc-sf",
+            },
+          })).toThrow(/PII/i);
+
+          expect(() => metaNetworkCommand(w, PRODUCT, {
+            op: "scout-plan",
+            source: "single-player",
+            singlePlayerIntent: {
+              consentRecorded: false,
+              adultConfirmed: true,
+              city: "sf",
+              door: "friendship",
+              interestTags: ["running"],
+              campaignId: "the-network-v1-friendship-nyc-sf",
+            },
+          })).toThrow();
+
+          expect(() => metaNetworkCommand(w, PRODUCT, {
+            op: "scout-plan",
+            source: "supply-deficits",
+            deficits: [{
+              city: "sf",
+              appId: "love",
+              activeAdults: 3,
+              waitingAdults: 3,
+              openTicketCount: 0,
+              deficitScore: 50,
+              priority: "high",
+              topTags: ["running"],
+            }],
+          })).toThrow(/k-anonymity floor/i);
+        } finally {
+          w.close();
+        }
+      });
+
+      // spec/engine/index.md, "Story: Review an action before release"
+      it("dispatches cua-runner and meta-network cleanly through main.vibe CLI with --out support", { timeout: 60_000 }, async () => {
+        const dir = tempDir();
+        const db = join(dir, "cli-meta.sqlite");
+        const linkOut = join(dir, "handoff-link.json");
+        const scoutOut = join(dir, "scout-plan.json");
+        const w = setupWorkspace(db);
+        const post = w.run(PRODUCT, "draft", {
+          id: "plan-export", channel: "x", kind: "post", accountId: "acc-x", body: "Weekend open house",
+          source: "https://ntwrk.party/join", target: "public", campaign: "the-network-v1-ntwrk-nyc-sf",
+          review: "Human reviewed", rights: "Original copy",
+        }) as { fingerprint: string };
+        w.run(PRODUCT, "approve", { id: "plan-export", fingerprint: post.fingerprint, reviewer: "Human reviewer" });
+        w.close();
+
+        await expect(runCli(
+          process.execPath,
+          ["--import", vibelangRegister, cliScript, "--db", db, "meta-network", PRODUCT,
+            JSON.stringify({ op: "triage-ingest", items: [{
+              externalId: "refused-output", platform: "x", sourceType: "api", eventKind: "mention",
+              authorRef: "@nyc", text: "Can I join?", city: "nyc", door: "ntwrk", campaignId: "nyc", observedAt: NOW,
+            }] }), "--out", linkOut],
+          { cwd: dir },
+        )).rejects.toThrow(/Use --out only/i);
+        const reopened = new Workspace(db, true);
+        try {
+          expect(metaNetworkCommand(reopened, PRODUCT, { op: "triage-queue" })).toMatchObject({ total: 0 });
+        } finally {
+          reopened.close();
+        }
+
+        const skillsCli = await runCli(
+          process.execPath,
+          ["--import", vibelangRegister, cliScript, "--db", db, "cua-runner", PRODUCT, JSON.stringify({ op: "skills" })],
+          { cwd: dir },
+        );
+        const skillsParsed = JSON.parse(skillsCli.stdout);
+        expect(skillsParsed).toMatchObject({ op: "skills", count: 6 });
+
+        const linkCli = await runCli(
+          process.execPath,
+          [
+            "--import", vibelangRegister, cliScript, "--db", db, "meta-network", PRODUCT,
+            JSON.stringify({
+              op: "handoff-link",
+              platform: "x",
+              city: "nyc",
+              door: "ntwrk",
+              campaignId: "the-network-v1-ntwrk-nyc-sf",
+            }),
+            "--out", linkOut,
+          ],
+          { cwd: dir },
+        );
+        expect(JSON.parse(linkCli.stdout)).toMatchObject({ output: linkOut });
+        const linkDoc = JSON.parse(readFileSync(linkOut, "utf8"));
+        expect(linkDoc.link.webUrl).toContain("https://ntwrk.party/join?");
+        expect(linkDoc.link.smsUrl).toContain("sms:+18087881821?body=");
+
+        await expect(runCli(
+          process.execPath,
+          ["--import", vibelangRegister, cliScript, "--db", db, "cua-runner", PRODUCT, JSON.stringify({
+            op: "plan", dryRun: false, actionId: "plan-export", fingerprint: post.fingerprint, observedAccounts: ["ntwrk-x"],
+          }), "--out", linkOut],
+          { cwd: dir },
+        )).rejects.toThrow(/EEXIST|already exists/i);
+        expect(JSON.parse(readFileSync(linkOut, "utf8"))).toEqual(linkDoc);
+        const afterConflict = new Workspace(db, true, undefined, "snapshot");
+        try {
+          expect(afterConflict.tables(PRODUCT).actions.get("plan-export").state).toMatchObject({ phase: "Approved", attempts: 0 });
+        } finally {
+          afterConflict.close();
+        }
+
+        const scoutCli = await runCli(
+          process.execPath,
+          [
+            "--import", vibelangRegister, cliScript, "--db", db, "meta-network", PRODUCT,
+            JSON.stringify({
+              op: "scout-plan",
+              source: "single-player",
+              singlePlayerIntent: {
+                consentRecorded: true,
+                adultConfirmed: true,
+                city: "nyc",
+                door: "career",
+                interestTags: ["ai_infra", "founders"],
+                campaignId: "the-network-v1-career-nyc-sf",
+              },
+            }),
+            "--out", scoutOut,
+          ],
+          { cwd: dir },
+        );
+        expect(JSON.parse(scoutCli.stdout)).toMatchObject({ output: scoutOut });
+        const scoutDoc = JSON.parse(readFileSync(scoutOut, "utf8"));
+        expect(scoutDoc.op).toBe("scout-plan");
+        expect(scoutDoc.autoSend).toBe(false);
+        expect(scoutDoc.cuaHandoffTemplates.length).toBeGreaterThanOrEqual(3);
+      });
+    });
+  }
+}
+
+import { register } from t;
+register(import.meta.url);

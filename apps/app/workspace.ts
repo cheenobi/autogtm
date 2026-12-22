@@ -27,6 +27,7 @@ const watched = [
   "../../packages/engine/src/growth-report.vibe",
   "../../packages/engine/src/product-pages.vibe",
   "../../packages/engine/src/html-kit.vibe",
+  "../../packages/engine/src/report-regions.html",
 ];
 
 async function render() {

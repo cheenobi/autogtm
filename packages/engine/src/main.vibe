@@ -54,7 +54,7 @@ module impl {
     "  Contacts  prospect-import  target-list-import  apollo-search  apollo-match  apollo-profile",
     "            apollo-reconcile  apollo-import  credits  contact  contacts  contact-review  roster",
     "            shortlist-match  shortlist-contacts  buyer-queue  employer-evidence",
-    "            organization-routes  suppression-import  suppression-export  network-sync",
+    "            organization-routes  suppression-import  suppression-export  network-sync  meta-network",
     "  Jobs      job-watch  openings  role-review  application (a reviewed packet you send)",
     "            apply (queue, prepare and submit; report what you sent)  candidate-review  pipeline",
     "            meeting-review",
@@ -63,7 +63,7 @@ module impl {
     "  Stages    opportunity  opportunities  opportunity-history  opportunity-preview  stage-source",
     "            stage",
     "  Review    brief-review  brief-history  asset  asset-review  draft  action  approve  review-handoff",
-    "            cua-handoff  chat-review  rights-audit  claim  work  attest  report",
+    "            cua-handoff  cua-runner  chat-review  rights-audit  claim  work  attest  report",
     "  Send      mail-signin  mail-verify  mail-draft  mail-confirm  mail-review  mail-poll  mail-list  mail-send",
     "            deliver  schedule  run-due  reconcile  campaign-preview  campaign-draft  distribution",
     "            simulate-publish  member-share  lookup",
@@ -834,6 +834,31 @@ module impl {
     return [project, second === undefined ? undefined : json(second)];
   }
 
+  // spec/engine/index.md, "Story: Review an action before release"
+  // spec/engine/index.md, "Story: Attribute replies and honor opt-outs"
+  async function supervisedCommand(file: string, simulated: boolean, command: string, key: string, value: unknown, out?: string) {
+    const runner = command === "cua-runner";
+    if (out !== undefined) {
+      const allowed = runner ? S.Struct({ op: S.optionalKey(S.Literals(["plan", "skills"])) })
+        : S.Struct({ op: S.Literals(["scout-plan", "handoff-link"]) });
+      requireThat(S.is(allowed)(value), "Use --out only for CUA plans, skills, scout plans or handoff links");
+      output(out, ".json");
+    }
+    const snapshot = S.is(S.Struct({ op: S.Literals(["profiles", "skills", "history", "handoff-link", "triage-queue"]) }))(value);
+    const w = new Workspace(file, simulated, undefined, snapshot ? "snapshot" : undefined);
+    try {
+      const run = runner ? (await import("./cua-runner.vibe")).cuaRunnerCommand
+        : (await import("./meta-network.vibe")).metaNetworkCommand;
+      return privateResult(out, publish => {
+        const result = run(w, key, value, { publish });
+        if (snapshot) publish?.(result);
+        return result;
+      });
+    } finally {
+      w.close();
+    }
+  }
+
   async function workspaceCommand(command: string, first: string | undefined, second: string | undefined,
     db: string | undefined, out: string | undefined, live: boolean) {
     const file = ledgerFile(db, live);
@@ -844,6 +869,7 @@ module impl {
     if (command === "opportunity-preview") return previewOpportunity(file, !live, productOf(command, first), json(second));
     // spec/engine/index.md, "A project is added whole or not at all"
     const project = command === "create" ? projectFor(first, second) : undefined;
+    if (command === "cua-runner" || command === "meta-network") return supervisedCommand(file, !live, command, productOf(command, first), json(second), out);
     const w = new Workspace(file, !live);
     try {
       if (command === "portfolio") return await portfolioCommand(w, first, out);
