@@ -412,6 +412,34 @@ module impl {
     return opener + " Join in 1 tap at " + link.webUrl + " or text " + META_SMS_NUMBER + " directly. (AI-assisted host for The Network, 18+ only — reply STOP anytime.)";
   }
 
+  function baseTriageRecord(
+    triageId: string,
+    item: typeof inboundEventSchema.Type,
+    authorHash: string,
+    at: number,
+    privacyRedacted: boolean,
+    inboundTextHash: string,
+  ) {
+    return {
+      id: triageId,
+      externalId: item.externalId,
+      platform: item.platform,
+      sourceType: item.sourceType,
+      eventKind: item.eventKind,
+      authorHash,
+      city: item.city,
+      door: item.door,
+      campaignId: item.campaignId,
+      ...(item.threadUrl ? { threadUrl: item.threadUrl.trim() } : {}),
+      ...(item.contactId ? { contactId: item.contactId } : {}),
+      observedAt: item.observedAt,
+      ingestedAt: at,
+      privacyRedacted,
+      inboundTextHash,
+      autoSend: false as const,
+    };
+  }
+
   function ingestTriageItems(
     workspace: Workspace,
     productId: string,
@@ -427,6 +455,7 @@ module impl {
       let blockedSuppressed = 0;
       let blockedMinor = 0;
       let noReplyNeeded = 0;
+      let duplicatesPreserved = 0;
 
       for (const item of input.items) {
         if (item.threadUrl) {
@@ -437,6 +466,7 @@ module impl {
         const authorHash = fingerprint(["meta-author", item.platform, authorNorm]);
         const authorRoute = { [item.platform]: item.authorRef.trim(), "$meta": authorHash };
         const triageId = "triage-" + fingerprint([productId, item.platform, item.externalId, authorHash]).slice(0, 16);
+        const existing = col.find(triageId);
         const inboundTextHash = createHash("sha256").update(item.text, "utf8").digest("hex");
         const privacyRedacted = looksPrivate(item.text) || personalContactPattern.test(item.text);
 
@@ -450,56 +480,44 @@ module impl {
         const contactProfiles = contact ? contact.profiles : {};
         const contactMinor = Boolean(contact?.minor);
         const contactBanned = Boolean(contact?.banned);
+        const base = baseTriageRecord(triageId, item, authorHash, at, privacyRedacted, inboundTextHash);
 
         if (classification === "minor" || contactMinor) {
           block(tables, { ...authorRoute, ...contactProfiles }, at, "minor");
           blockedMinor++;
+          if (existing?.status === "blocked_minor") {
+            duplicatesPreserved++;
+            records.push(existing);
+            continue;
+          }
           records.push(col.put(triageId, {
-            id: triageId,
-            externalId: item.externalId,
-            platform: item.platform,
-            sourceType: item.sourceType,
-            eventKind: item.eventKind,
-            authorHash,
-            city: item.city,
-            door: item.door,
-            campaignId: item.campaignId,
-            ...(item.threadUrl ? { threadUrl: item.threadUrl.trim() } : {}),
-            ...(item.contactId ? { contactId: item.contactId } : {}),
-            observedAt: item.observedAt,
-            ingestedAt: at,
+            ...base,
             classification: "minor",
             status: "blocked_minor",
-            privacyRedacted,
-            inboundTextHash,
-            autoSend: false,
             requiresHumanApproval: false,
           }, at, "meta triage blocked minor"));
+          continue;
+        }
+
+        if (existing?.status === "blocked_minor") {
+          blockedMinor++;
+          duplicatesPreserved++;
+          records.push(existing);
           continue;
         }
 
         if (classification === "stop" || classification === "report" || contactBanned) {
           block(tables, { ...authorRoute, ...contactProfiles }, at, contactBanned ? "banned" : classification);
           blockedSuppressed++;
+          if (existing?.status === "blocked_suppressed") {
+            duplicatesPreserved++;
+            records.push(existing);
+            continue;
+          }
           records.push(col.put(triageId, {
-            id: triageId,
-            externalId: item.externalId,
-            platform: item.platform,
-            sourceType: item.sourceType,
-            eventKind: item.eventKind,
-            authorHash,
-            city: item.city,
-            door: item.door,
-            campaignId: item.campaignId,
-            ...(item.threadUrl ? { threadUrl: item.threadUrl.trim() } : {}),
-            ...(item.contactId ? { contactId: item.contactId } : {}),
-            observedAt: item.observedAt,
-            ingestedAt: at,
+            ...base,
             classification,
             status: "blocked_suppressed",
-            privacyRedacted,
-            inboundTextHash,
-            autoSend: false,
             requiresHumanApproval: false,
           }, at, "meta triage blocked suppression"));
           continue;
@@ -512,51 +530,32 @@ module impl {
 
         if (alreadySuppressed) {
           blockedSuppressed++;
+          if (existing?.status === "blocked_suppressed") {
+            duplicatesPreserved++;
+            records.push(existing);
+            continue;
+          }
           records.push(col.put(triageId, {
-            id: triageId,
-            externalId: item.externalId,
-            platform: item.platform,
-            sourceType: item.sourceType,
-            eventKind: item.eventKind,
-            authorHash,
-            city: item.city,
-            door: item.door,
-            campaignId: item.campaignId,
-            ...(item.threadUrl ? { threadUrl: item.threadUrl.trim() } : {}),
-            ...(item.contactId ? { contactId: item.contactId } : {}),
-            observedAt: item.observedAt,
-            ingestedAt: at,
+            ...base,
             classification,
             status: "blocked_suppressed",
-            privacyRedacted,
-            inboundTextHash,
-            autoSend: false,
             requiresHumanApproval: false,
           }, at, "meta triage suppressed"));
+          continue;
+        }
+
+        if (existing) {
+          duplicatesPreserved++;
+          records.push(existing);
           continue;
         }
 
         if (classification === "decline" || classification === "away" || classification === "bounce" || classification === "delay") {
           noReplyNeeded++;
           records.push(col.put(triageId, {
-            id: triageId,
-            externalId: item.externalId,
-            platform: item.platform,
-            sourceType: item.sourceType,
-            eventKind: item.eventKind,
-            authorHash,
-            city: item.city,
-            door: item.door,
-            campaignId: item.campaignId,
-            ...(item.threadUrl ? { threadUrl: item.threadUrl.trim() } : {}),
-            ...(item.contactId ? { contactId: item.contactId } : {}),
-            observedAt: item.observedAt,
-            ingestedAt: at,
+            ...base,
             classification,
             status: "no_reply_needed",
-            privacyRedacted,
-            inboundTextHash,
-            autoSend: false,
             requiresHumanApproval: false,
           }, at, "meta triage no reply needed"));
           continue;
@@ -574,28 +573,13 @@ module impl {
         const draftFingerprint = createHash("sha256").update(draftReply, "utf8").digest("hex");
         pendingApproval++;
         records.push(col.put(triageId, {
-          id: triageId,
-          externalId: item.externalId,
-          platform: item.platform,
-          sourceType: item.sourceType,
-          eventKind: item.eventKind,
-          authorHash,
-          city: item.city,
-          door: item.door,
-          campaignId: item.campaignId,
-          ...(item.threadUrl ? { threadUrl: item.threadUrl.trim() } : {}),
-          ...(item.contactId ? { contactId: item.contactId } : {}),
-          observedAt: item.observedAt,
-          ingestedAt: at,
+          ...base,
           classification,
           status: "pending_approval",
-          privacyRedacted,
-          inboundTextHash,
           handoffWebUrl: link.webUrl,
           handoffSmsUrl: link.smsUrl,
           draftReply,
           draftFingerprint,
-          autoSend: false,
           requiresHumanApproval: true,
         }, at, "meta triage draft queued for human approval"));
       }
@@ -609,6 +593,7 @@ module impl {
         blockedSuppressed,
         blockedMinor,
         noReplyNeeded,
+        duplicatesPreserved,
         items: records,
       };
     });
@@ -645,19 +630,35 @@ module impl {
         const nextActionId = input.actionId ?? "meta-reply-" + fingerprint([item.id, item.draftFingerprint]).slice(0, 12);
         const account = tables.accounts.get(input.accountId);
         const channel = item.platform === "partiful" && account.channel === "events" ? "events" : item.platform;
-        const targetDest = item.threadUrl ?? "public";
-        const drafted = propose(tables, productId, {
-          id: nextActionId,
-          accountId: input.accountId,
-          channel,
-          kind: "post",
-          target: targetDest,
-          body: item.draftReply,
-          source: item.threadUrl ?? META_DOOR_JOIN_URLS[item.door],
-          campaign: item.campaignId,
-          review: "Human approved meta-network triage draft by " + input.reviewer,
-          rights: "Original operator reply with AI disclosure",
-        }, at, workspace.simulated);
+        if (item.eventKind === "dm") {
+          requireThat(item.contactId, "Outbound DM action requires a verified contactId; never fall back to a public post");
+        }
+        const draftPayload = item.contactId
+          ? {
+            id: nextActionId,
+            accountId: input.accountId,
+            channel,
+            kind: "message" as const,
+            contactId: item.contactId,
+            body: item.draftReply,
+            source: item.threadUrl ?? META_DOOR_JOIN_URLS[item.door],
+            campaign: item.campaignId,
+            review: "Human approved meta-network triage draft by " + input.reviewer,
+            rights: "Original operator reply with AI disclosure",
+          }
+          : {
+            id: nextActionId,
+            accountId: input.accountId,
+            channel,
+            kind: "post" as const,
+            target: item.threadUrl ?? "public",
+            body: item.draftReply,
+            source: item.threadUrl ?? META_DOOR_JOIN_URLS[item.door],
+            campaign: item.campaignId,
+            review: "Human approved meta-network triage draft by " + input.reviewer,
+            rights: "Original operator reply with AI disclosure",
+          };
+        const drafted = propose(tables, productId, draftPayload, at, workspace.simulated);
         approve(tables, { id: nextActionId, fingerprint: drafted.fingerprint, reviewer: input.reviewer }, at);
         actionId = nextActionId;
         actionFingerprint = drafted.fingerprint;

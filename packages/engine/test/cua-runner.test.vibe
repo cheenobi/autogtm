@@ -546,6 +546,97 @@ module t {
         });
         expect(() => cuaRunnerCommand(w, PRODUCT, { op: "plan", actionId: "li-daily-6", fingerprint: liDaily6 }))
           .toThrow(/daily pacing limit/i);
+
+        expect(() => cuaRunnerCommand(w, PRODUCT, {
+          op: "plan",
+          actionId: "li-daily-6",
+          fingerprint: liDaily6,
+          platform: "x",
+        })).toThrow(/does not match action platform linkedin/i);
+
+        const xReplayFp = approvePost(w, {
+          id: "x-replay-guard",
+          channel: "x",
+          body: "Replay and platform guard test post https://ntwrk.party/join",
+        });
+        const previewPacket = cuaHandoffCommand(w, PRODUCT, {
+          op: "prepare",
+          id: "x-replay-guard",
+          fingerprint: xReplayFp,
+          previewOnly: true,
+        });
+        if (previewPacket.op !== "prepare") throw new Error("Expected prepare");
+        expect(previewPacket.reserved).toBe(false);
+
+        const reservedFromPreview = cuaRunnerCommand(w, PRODUCT, {
+          op: "plan",
+          packet: previewPacket,
+          dryRun: false,
+        });
+        if (reservedFromPreview.op !== "plan") throw new Error("Expected plan");
+        expect(reservedFromPreview.dryRun).toBe(false);
+        expect(reservedFromPreview.reserved).toBe(true);
+        expect(w.tables(PRODUCT).actions.get("x-replay-guard").state.phase).toBe("Reserved");
+
+        expect(() => cuaRunnerCommand(w, PRODUCT, {
+          op: "outcome",
+          actionId: "x-replay-guard",
+          fingerprint: xReplayFp,
+          platform: "linkedin",
+          surface: "browser",
+          state: "completed",
+          postUrl: "https://x.com/ntwrk_party/status/1900000000000000099",
+          reviewer: REVIEWER,
+        })).toThrow(/does not match action platform x/i);
+
+        cuaRunnerCommand(w, PRODUCT, {
+          op: "outcome",
+          actionId: "x-replay-guard",
+          fingerprint: xReplayFp,
+          surface: "browser",
+          state: "paused_dialog",
+          reason: "Unexpected dialog during submit",
+          reviewer: REVIEWER,
+        });
+        expect(w.tables(PRODUCT).actions.get("x-replay-guard").state.phase).toBe("Uncertain");
+        expect(() => cuaRunnerCommand(w, PRODUCT, { op: "plan", packet: previewPacket })).toThrow(/cannot replay Uncertain/i);
+        expect(() => cuaRunnerCommand(w, PRODUCT, { op: "plan", packet: previewPacket, dryRun: false })).toThrow(/cannot replay Uncertain/i);
+
+        cuaRunnerCommand(w, PRODUCT, {
+          op: "outcome",
+          actionId: "x-replay-guard",
+          fingerprint: xReplayFp,
+          surface: "browser",
+          state: "completed",
+          postUrl: "https://x.com/ntwrk_party/status/1900000000000000099",
+          reviewer: REVIEWER,
+        });
+        expect(w.tables(PRODUCT).actions.get("x-replay-guard").state.phase).toBe("Confirmed");
+        expect(() => cuaRunnerCommand(w, PRODUCT, { op: "plan", packet: previewPacket })).toThrow(/cannot replay Confirmed/i);
+
+        const xCancelFp = approvePost(w, {
+          id: "x-cancel-replay",
+          channel: "x",
+          body: "Cancelled action replay guard https://ntwrk.party/join",
+        });
+        const cancelPacket = cuaHandoffCommand(w, PRODUCT, {
+          op: "prepare",
+          id: "x-cancel-replay",
+          fingerprint: xCancelFp,
+          previewOnly: true,
+        });
+        if (cancelPacket.op !== "prepare") throw new Error("Expected prepare");
+        cuaRunnerCommand(w, PRODUCT, {
+          op: "outcome",
+          actionId: "x-cancel-replay",
+          fingerprint: xCancelFp,
+          surface: "browser",
+          state: "aborted",
+          reason: "Operator aborted before send",
+          reviewer: REVIEWER,
+        });
+        expect(w.tables(PRODUCT).actions.get("x-cancel-replay").state.phase).toBe("Cancelled");
+        expect(() => cuaRunnerCommand(w, PRODUCT, { op: "plan", packet: cancelPacket })).toThrow(/cannot replay Cancelled/i);
       } finally {
         w.close();
       }

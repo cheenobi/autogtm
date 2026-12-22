@@ -19,7 +19,7 @@ module impl {
     type CuaSafetyGates,
     type CuaSurface,
   } from "./cua-handoff.vibe";
-  import { settle } from "./dispatch.vibe";
+  import { reserve, settle } from "./dispatch.vibe";
   import type { Workspace } from "./engine.vibe";
   import { fingerprint, parse, requireThat, sha256Hex } from "./ledger.vibe";
   import { amount, id, label, text, type Action, type Tables } from "./records.vibe";
@@ -728,7 +728,7 @@ module impl {
         ...(input.nativeApp ? { nativeApp: input.nativeApp } : {}),
         ...(input.mediaPath ? { mediaPath: input.mediaPath } : {}),
         ...(input.targetUrl ? { targetUrl: input.targetUrl } : {}),
-        previewOnly: dryRun,
+        previewOnly: true,
       });
       requireThat(prepared.op === "prepare", "Expected prepare packet from cua-handoff");
       packet = prepared;
@@ -740,7 +740,19 @@ module impl {
     verifyPacketIntegrity(productId, packet, row);
     checkSafetyFences(tables, productId, row, at);
 
-    const platform = input.platform ?? resolveCuaPlatform(packet.channel, packet.targetUrl, packet.target);
+    const isEligibleApproved = row.state.phase === "Approved";
+    const isActiveReserved = row.state.phase === "Reserved" && !row.flight && !row.receipt;
+    requireThat(
+      isEligibleApproved || isActiveReserved,
+      "CUA runner requires an Approved or active Reserved action without pending flight/receipt; cannot replay " + row.state.phase + " actions",
+    );
+
+    const expectedPlatform = resolveCuaPlatform(packet.channel, packet.targetUrl, packet.target);
+    requireThat(
+      input.platform === undefined || input.platform === expectedPlatform,
+      "Requested platform " + String(input.platform) + " does not match action platform " + expectedPlatform,
+    );
+    const platform = expectedPlatform;
     const skill = loadSkillFromDir(defaultDir, platform, options);
     requireThat(skill.surfaces.includes(packet.surface),
       "Surface " + packet.surface + " is not permitted by skills/cua/" + platform + ".md");
@@ -756,6 +768,14 @@ module impl {
       "CUA daily pacing limit reached for " + platform + " (" + String(pacing.dailyUsed) + "/" + String(pacing.dailyLimit) + ")");
     requireThat(pacing.allowed,
       "CUA cooldown spacing active for " + platform + "; next allowed at " + new Date(pacing.nextAllowedAt).toISOString());
+
+    let reserved = isActiveReserved;
+    if (!dryRun && isEligibleApproved) {
+      workspace.store.transaction(() => {
+        reserve(tables, productId, packet.actionId, at, packet.fingerprint);
+      });
+      reserved = true;
+    }
 
     const steps = buildExecutionSteps(packet, skill, driver, media);
     const planId = "cua-plan-" + fingerprint([
@@ -790,7 +810,7 @@ module impl {
       sender: packet.sender,
       target: packet.target,
       targetUrl: packet.targetUrl,
-      reserved: packet.reserved,
+      reserved,
       fingerprint: packet.fingerprint,
       contentSha256: packet.contentSha256,
       packetDigest: packet.packetDigest,
@@ -907,7 +927,12 @@ module impl {
       const { packet } = row;
       requireThat(!row.erased && row.fingerprint === input.fingerprint && row.fingerprint === fingerprint(packet),
         "Exact action fingerprint mismatch");
-      const platform = input.platform ?? resolveCuaPlatform(packet.channel, packet.link ?? null, packet.target);
+      const expectedPlatform = resolveCuaPlatform(packet.channel, packet.link ?? null, packet.target);
+      requireThat(
+        input.platform === undefined || input.platform === expectedPlatform,
+        "Outcome platform " + String(input.platform) + " does not match action platform " + expectedPlatform,
+      );
+      const platform = expectedPlatform;
       const skill = loadSkillFromDir(defaultDir, platform, options);
       requireThat(skill.surfaces.includes(input.surface),
         "Outcome surface " + input.surface + " is not permitted by skills/cua/" + platform + ".md");

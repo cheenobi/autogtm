@@ -361,6 +361,131 @@ module t {
           if (dismissed.op !== "triage-dismiss") throw new Error("Expected triage-dismiss");
           expect(dismissed.item.status).toBe("dismissed");
           expect(dismissed.suppressed).toBe(true);
+
+          const reingestedApproved = metaNetworkCommand(w, PRODUCT, {
+            op: "triage-ingest",
+            items: [{
+              externalId: "x-mention-1",
+              platform: "x",
+              sourceType: "api",
+              eventKind: "mention",
+              authorRef: "@curious_nyc",
+              text: "Sounds awesome! Where do I join in NYC?",
+              threadUrl: "https://x.com/curious_nyc/status/1900000000000000101",
+              city: "nyc",
+              door: "ntwrk",
+              campaignId: "the-network-v1-ntwrk-nyc-sf",
+              observedAt: NOW,
+            }],
+          });
+          if (reingestedApproved.op !== "triage-ingest") throw new Error("Expected triage-ingest");
+          expect(reingestedApproved.duplicatesPreserved).toBe(1);
+          expect(reingestedApproved.pendingApproval).toBe(0);
+          expect(reingestedApproved.items[0].status).toBe("approved");
+          expect(reingestedApproved.items[0].approvedBy).toBe(REVIEWER);
+
+          const dmNoContact = metaNetworkCommand(w, PRODUCT, {
+            op: "triage-ingest",
+            items: [{
+              externalId: "x-dm-no-contact",
+              platform: "x",
+              sourceType: "cua_observation",
+              eventKind: "dm",
+              authorRef: "@unlinked_dm_user",
+              text: "Hey! Interested in joining in NYC.",
+              city: "nyc",
+              door: "ntwrk",
+              campaignId: "the-network-v1-ntwrk-nyc-sf",
+              observedAt: NOW,
+            }],
+          });
+          if (dmNoContact.op !== "triage-ingest") throw new Error("Expected triage-ingest");
+          const unlinkedDm = dmNoContact.items[0];
+          expect(() => metaNetworkCommand(w, PRODUCT, {
+            op: "triage-approve",
+            triageId: unlinkedDm.id,
+            draftFingerprint: unlinkedDm.draftFingerprint!,
+            reviewer: REVIEWER,
+            createAction: true,
+            accountId: "acc-x",
+          })).toThrow(/verified contactId/i);
+
+          w.run(PRODUCT, "contact", {
+            id: "c-dm-consented",
+            name: "Sam Chen",
+            company: "Local Studio",
+            segment: "ntwrk-nyc-sf",
+            role: "customer",
+            profiles: { x: "@sam_nyc_dm" },
+            sources: ["https://ntwrk.party/join"],
+            timeZone: "America/New_York",
+            basis: "consent",
+            permission: "Requested NYC room invite via X DM",
+            minor: false,
+            banned: false,
+            fit: { audience: true, market: true, stage: true, size: true },
+          });
+          const dmWithContact = metaNetworkCommand(w, PRODUCT, {
+            op: "triage-ingest",
+            items: [{
+              externalId: "x-dm-consented",
+              platform: "x",
+              sourceType: "cua_observation",
+              eventKind: "dm",
+              authorRef: "@sam_nyc_dm",
+              text: "Yes please send me the link!",
+              city: "nyc",
+              door: "ntwrk",
+              campaignId: "the-network-v1-ntwrk-nyc-sf",
+              contactId: "c-dm-consented",
+              observedAt: NOW,
+            }],
+          });
+          if (dmWithContact.op !== "triage-ingest") throw new Error("Expected triage-ingest");
+          const linkedDm = dmWithContact.items[0];
+          const approvedDm = metaNetworkCommand(w, PRODUCT, {
+            op: "triage-approve",
+            triageId: linkedDm.id,
+            draftFingerprint: linkedDm.draftFingerprint!,
+            reviewer: REVIEWER,
+            createAction: true,
+            accountId: "acc-x",
+          });
+          if (approvedDm.op !== "triage-approve") throw new Error("Expected triage-approve");
+          const dmAction = w.tables(PRODUCT).actions.get(approvedDm.actionId!);
+          expect(dmAction.packet.kind).toBe("message");
+          expect(dmAction.packet.contactId).toBe("c-dm-consented");
+          expect(dmAction.packet.target).toBe("@sam_nyc_dm");
+
+          w.store.transaction(() => {
+            const c = w.tables(PRODUCT).contacts.get("c-dm-consented");
+            w.tables(PRODUCT).contacts.put("c-dm-consented", { ...c, banned: true }, NOW, "banned later");
+          });
+          expect(() => cuaRunnerCommand(w, PRODUCT, {
+            op: "plan",
+            actionId: approvedDm.actionId!,
+            fingerprint: approvedDm.actionFingerprint!,
+          })).toThrow(/minor|banned|suppressed|restricted/i);
+
+          const reingestedEscalated = metaNetworkCommand(w, PRODUCT, {
+            op: "triage-ingest",
+            items: [{
+              externalId: "x-mention-1",
+              platform: "x",
+              sourceType: "api",
+              eventKind: "mention",
+              authorRef: "@curious_nyc",
+              text: "STOP contacting me",
+              city: "nyc",
+              door: "ntwrk",
+              campaignId: "the-network-v1-ntwrk-nyc-sf",
+              observedAt: NOW + 1_000,
+            }],
+          });
+          if (reingestedEscalated.op !== "triage-ingest") throw new Error("Expected triage-ingest");
+          expect(reingestedEscalated.blockedSuppressed).toBe(1);
+          expect(reingestedEscalated.items[0].status).toBe("blocked_suppressed");
+          expect(isSuppressed(w.tables(PRODUCT), { x: "@curious_nyc" })).toBe(true);
         } finally {
           w.close();
         }
