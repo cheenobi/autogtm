@@ -107,7 +107,7 @@
   },
   "limits": {
     "turns": 100,
-    "sends": 20,
+    "sends": 0,
     "perTask": 0,
     "daily": 0,
     "monthly": 0,

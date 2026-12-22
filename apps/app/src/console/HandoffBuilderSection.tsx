@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { CopyLinkButton } from "./CopyLinkButton.tsx";
 import { formatTimestamp, shortDigest } from "./format.ts";
 import {
   type GenerateMetaHandoffInput,
@@ -50,14 +51,6 @@ const CONTEXT_TAG_OPTIONS: readonly { id: string; label: string }[] = [
   { id: "open_salon", label: "open_salon" },
 ];
 
-function copyText(value: string, onCopied: () => void): void {
-  if (typeof navigator !== "undefined" && navigator.clipboard?.writeText) {
-    void navigator.clipboard.writeText(value).then(onCopied, onCopied);
-    return;
-  }
-  onCopied();
-}
-
 function priorityTone(priority: string): string {
   if (priority === "high") return "border-warn/30 bg-warn-wash text-warn";
   if (priority === "medium") return "border-primary/30 bg-accent text-accent-foreground";
@@ -75,28 +68,24 @@ export function HandoffBuilderSection({
   const [city, setCity] = useState<MetaCity>(defaultPreview?.city ?? "nyc");
   const [platform, setPlatform] = useState<string>(defaultPreview?.platform ?? "x");
   const [contextHint, setContextHint] = useState<string>("");
-  const [generated, setGenerated] = useState<MetaHandoffLinkPreview | null>(null);
-  const [copiedField, setCopiedField] = useState<"web" | "sms" | null>(null);
+  const [preview, setPreview] = useState(defaultPreview);
 
-  const preview = generated ?? defaultPreview;
-
-  const markCopied = (field: "web" | "sms") => {
-    setCopiedField(field);
+  const resetPreview = () => {
+    setPreview(null);
   };
 
   const handleBuild = async () => {
-    setCopiedField(null);
     const result = await onGenerateHandoffLink({
       door,
       city,
       platform,
       contextHint: contextHint.trim() || undefined,
     });
-    if (result) setGenerated(result);
+    setPreview(result);
   };
 
   return (
-    <section aria-label="1-tap handoff link builder and demand scout" className="grid gap-4 lg:grid-cols-12">
+    <section aria-label="1-tap handoff link builder and demand scout" className="grid grid-cols-1 gap-4 lg:grid-cols-12">
       <div className="rounded-panel border border-border bg-card p-5 shadow-sm lg:col-span-7">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
@@ -111,13 +100,14 @@ export function HandoffBuilderSection({
           </span>
         </div>
 
-        <div className="mt-4 grid gap-3 sm:grid-cols-3">
+        <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-3">
           <label className="block text-xs font-medium text-muted-foreground">
             Door
             <select
               aria-label="Handoff door"
               value={door}
-              onChange={(event) => setDoor(event.target.value as MetaDoor)}
+              disabled={busyKey !== null}
+              onChange={(event) => { resetPreview(); setDoor(event.target.value as MetaDoor); }}
               className="mt-1 block w-full rounded-md border border-input bg-background px-2.5 py-1.5 text-xs text-foreground"
             >
               {DOOR_OPTIONS.map((option) => (
@@ -132,7 +122,8 @@ export function HandoffBuilderSection({
             <select
               aria-label="Handoff city"
               value={city}
-              onChange={(event) => setCity(event.target.value as MetaCity)}
+              disabled={busyKey !== null}
+              onChange={(event) => { resetPreview(); setCity(event.target.value as MetaCity); }}
               className="mt-1 block w-full rounded-md border border-input bg-background px-2.5 py-1.5 text-xs text-foreground"
             >
               {CITY_OPTIONS.map((option) => (
@@ -147,7 +138,8 @@ export function HandoffBuilderSection({
             <select
               aria-label="Handoff platform"
               value={platform}
-              onChange={(event) => setPlatform(event.target.value)}
+              disabled={busyKey !== null}
+              onChange={(event) => { resetPreview(); setPlatform(event.target.value); }}
               className="mt-1 block w-full rounded-md border border-input bg-background px-2.5 py-1.5 text-xs text-foreground"
             >
               {PLATFORM_OPTIONS.map((option) => (
@@ -165,7 +157,8 @@ export function HandoffBuilderSection({
             <select
               aria-label="Handoff context tag"
               value={contextHint}
-              onChange={(event) => setContextHint(event.target.value)}
+              disabled={busyKey !== null}
+              onChange={(event) => { resetPreview(); setContextHint(event.target.value); }}
               className="mt-1 block w-full rounded-md border border-input bg-background px-2.5 py-1.5 text-xs text-foreground"
             >
               {CONTEXT_TAG_OPTIONS.map((option) => (
@@ -199,13 +192,7 @@ export function HandoffBuilderSection({
             <div className="rounded-md border border-border bg-card p-2.5">
               <div className="flex items-center justify-between gap-2">
                 <span className="font-medium text-muted-foreground">1-Tap Web URL</span>
-                <button
-                  type="button"
-                  onClick={() => copyText(preview.webUrl, () => markCopied("web"))}
-                  className="rounded border border-input bg-background px-2 py-0.5 text-xs font-medium text-foreground hover:bg-accent"
-                >
-                  {copiedField === "web" ? "Copied" : "Copy Web URL"}
-                </button>
+                <CopyLinkButton key={preview.webUrl} value={preview.webUrl} label="Copy Web URL" copied="Copied" />
               </div>
               <div className="mt-1 break-all font-mono text-primary">{preview.webUrl}</div>
             </div>
@@ -213,13 +200,7 @@ export function HandoffBuilderSection({
             <div className="rounded-md border border-border bg-card p-2.5">
               <div className="flex items-center justify-between gap-2">
                 <span className="font-medium text-muted-foreground">SMS Deep Link ({preview.smsNumber})</span>
-                <button
-                  type="button"
-                  onClick={() => copyText(preview.smsUrl, () => markCopied("sms"))}
-                  className="rounded border border-input bg-background px-2 py-0.5 text-xs font-medium text-foreground hover:bg-accent"
-                >
-                  {copiedField === "sms" ? "Copied" : "Copy SMS Link"}
-                </button>
+                <CopyLinkButton key={preview.smsUrl} value={preview.smsUrl} label="Copy SMS Link" copied="Copied" />
               </div>
               <div className="mt-1 break-all font-mono text-foreground">{preview.smsUrl}</div>
               <div className="mt-1.5 text-muted-foreground">Prefill: {preview.prefillText}</div>
@@ -250,7 +231,7 @@ export function HandoffBuilderSection({
 
         <div className="mt-4 space-y-3 text-xs">
           {supplyDeficits && supplyDeficits.cohorts.length > 0 ? (
-            <div className="space-y-2">
+            <div className="space-y-2" data-story='spec/engine/index.md, "Story: Measure acquisition"' data-quint="supplyDemandCellReportable">
               <div className="flex items-center justify-between text-muted-foreground">
                 <span>Supply-Deficit Cohorts ({supplyDeficits.cohorts.length})</span>
                 <span className="font-mono">{formatTimestamp(supplyDeficits.syncedAt)}</span>

@@ -8,10 +8,10 @@ module impl {
   import { suppress } from "../gen/engine.ts";
   import { active } from "./authority.vibe";
   import { classifyPublicComment } from "./community-read.vibe";
-  import { block, isSuppressed } from "./contacts.vibe";
+  import { block, canonical, isSuppressed, linkAliases, targetFor } from "./contacts.vibe";
   import type { CuaSurface } from "./cua-handoff.vibe";
-  import { CUA_PLATFORMS, loadCuaSkill, type CuaPlatform, type CuaRunnerOptions } from "./cua-runner.vibe";
-  import { approve, propose } from "./dispatch.vibe";
+  import { CUA_PLATFORMS, cuaRunnerCommand, loadCuaSkill, type CuaPlatform, type CuaRunnerOptions } from "./cua-runner.vibe";
+  import { approve, metaReplyRoute, propose } from "./dispatch.vibe";
   import type { Workspace } from "./engine.vibe";
   import { replySignals } from "./inbound.vibe";
   import { decode, fingerprint, parse, requireThat, sha256Hex } from "./ledger.vibe";
@@ -145,6 +145,7 @@ module impl {
   const triageDismissSchema = S.Struct({
     op: S.Literal("triage-dismiss"),
     triageId: id,
+    draftFingerprint: sha256Hex,
     reviewer: label,
     reason: opt(label),
     suppressAuthor: opt(S.Boolean),
@@ -184,6 +185,7 @@ module impl {
   });
 
   const commandSchema = S.Union([
+    S.Struct({ op: S.Literal("console-detail"), campaignId: id }),
     handoffLinkInputSchema,
     triageIngestSchema,
     triageQueueSchema,
@@ -430,8 +432,7 @@ module impl {
       city: item.city,
       door: item.door,
       campaignId: item.campaignId,
-      ...(item.threadUrl ? { threadUrl: item.threadUrl.trim() } : {}),
-      ...(item.contactId ? { contactId: item.contactId } : {}),
+
       observedAt: item.observedAt,
       ingestedAt: at,
       privacyRedacted,
@@ -458,12 +459,7 @@ module impl {
       let duplicatesPreserved = 0;
 
       for (const item of input.items) {
-        if (item.threadUrl) {
-          const parsedUrl = publicUrl(item.threadUrl.trim());
-          requireThat(parsedUrl && parsedUrl.protocol === "https:", "Inbound threadUrl must be a clean public HTTPS URL");
-        }
-        const authorNorm = item.authorRef.trim().toLowerCase();
-        const authorHash = fingerprint(["meta-author", item.platform, authorNorm]);
+        const authorHash = fingerprint(canonical(item.platform, item.authorRef));
         const authorRoute = { [item.platform]: item.authorRef.trim(), "$meta": authorHash };
         const triageId = "triage-" + fingerprint([productId, item.platform, item.externalId, authorHash]).slice(0, 16);
         const existing = col.find(triageId);
@@ -476,14 +472,20 @@ module impl {
           ? "minor" as const
           : suppress(publicKind) ? publicKind : signal.type;
 
-        const contact = item.contactId ? tables.contacts.find(item.contactId) : undefined;
+        const candidate = item.contactId ? tables.contacts.find(item.contactId) : undefined;
+        const route = candidate?.profiles[item.platform];
+        const contact = route && fingerprint(canonical(item.platform, route)) === authorHash ? candidate : undefined;
         const contactProfiles = contact ? contact.profiles : {};
         const contactMinor = Boolean(contact?.minor);
         const contactBanned = Boolean(contact?.banned);
-        const base = baseTriageRecord(triageId, item, authorHash, at, privacyRedacted, inboundTextHash);
+        const base = {
+          ...baseTriageRecord(triageId, item, authorHash, at, privacyRedacted, inboundTextHash),
+          ...(contact ? { contactId: contact.id } : {}),
+        };
+        linkAliases(tables, authorRoute, at);
 
         if (classification === "minor" || contactMinor) {
-          block(tables, { ...authorRoute, ...contactProfiles }, at, "minor");
+          block(tables, { ...contactProfiles, ...authorRoute }, at, "minor");
           blockedMinor++;
           if (existing?.status === "blocked_minor") {
             duplicatesPreserved++;
@@ -507,7 +509,7 @@ module impl {
         }
 
         if (classification === "stop" || classification === "report" || contactBanned) {
-          block(tables, { ...authorRoute, ...contactProfiles }, at, contactBanned ? "banned" : classification);
+          block(tables, { ...contactProfiles, ...authorRoute }, at, contactBanned ? "banned" : classification);
           blockedSuppressed++;
           if (existing?.status === "blocked_suppressed") {
             duplicatesPreserved++;
@@ -544,13 +546,14 @@ module impl {
           continue;
         }
 
-        if (existing) {
+        if (existing && !suppress(classification)) {
           duplicatesPreserved++;
           records.push(existing);
           continue;
         }
 
         if (classification === "decline" || classification === "away" || classification === "bounce" || classification === "delay") {
+          if (suppress(classification)) block(tables, { ...contactProfiles, ...authorRoute }, at, classification);
           noReplyNeeded++;
           records.push(col.put(triageId, {
             ...base,
@@ -561,6 +564,19 @@ module impl {
           continue;
         }
 
+        let threadUrl: string | undefined;
+        if (item.threadUrl && item.eventKind !== "dm") {
+          const parsedUrl = publicUrl(item.threadUrl.trim());
+          requireThat(parsedUrl, "Inbound threadUrl must be a clean public HTTPS URL");
+          parsedUrl.search = "";
+          if (item.platform === "x") {
+            const status = /^\/(?:[a-zA-Z0-9_]+|i\/web)\/status\/(\d+)\/?$/u.exec(parsedUrl.pathname);
+            requireThat(status && /^(?:www\.)?(?:x|twitter)\.com$/u.test(parsedUrl.hostname),
+              "Use an X status link for the inbound thread");
+            parsedUrl.pathname = "/i/web/status/" + status[1];
+          }
+          threadUrl = parsedUrl.href;
+        }
         const link = buildHandoffLink(tables, productId, {
           platform: item.platform,
           city: item.city,
@@ -576,6 +592,7 @@ module impl {
           ...base,
           classification,
           status: "pending_approval",
+          ...(threadUrl ? { threadUrl } : {}),
           handoffWebUrl: link.webUrl,
           handoffSmsUrl: link.smsUrl,
           draftReply,
@@ -584,7 +601,7 @@ module impl {
         }, at, "meta triage draft queued for human approval"));
       }
 
-      if (blockedMinor > 0 || blockedSuppressed > 0) workspace.purge(at);
+      if (records.some(item => suppress(item.classification)) || blockedMinor > 0 || blockedSuppressed > 0) workspace.purge(at);
       return {
         op: "triage-ingest" as const,
         autoSend: false as const,
@@ -597,6 +614,11 @@ module impl {
         items: records,
       };
     });
+  }
+
+  function checkDraft(item: MetaTriageItem, expected: string) {
+    requireThat(item.draftReply && item.draftFingerprint === expected &&
+      createHash("sha256").update(item.draftReply, "utf8").digest("hex") === expected, "Draft fingerprint mismatch");
   }
 
   function approveTriageItem(
@@ -612,13 +634,15 @@ module impl {
       const item = col.get(input.triageId);
       requireThat(item.status === "pending_approval" && item.draftReply && item.draftFingerprint,
         "Only pending_approval triage items with a drafted reply can be approved");
-      requireThat(item.draftFingerprint === input.draftFingerprint, "Draft fingerprint mismatch");
+      checkDraft(item, input.draftFingerprint);
       requireThat(
         !isSuppressed(tables, { "$meta": item.authorHash }) && !isSuppressed(tables, { [item.platform]: "*" }),
         "Triage author or platform was suppressed; approval blocked",
       );
       if (item.contactId) {
         const contact = tables.contacts.get(item.contactId);
+        requireThat(fingerprint(canonical(item.platform, targetFor(contact, item.platform))) === item.authorHash,
+          "Contact route no longer matches the inbound author");
         requireThat(!contact.minor && !contact.banned && !isSuppressed(tables, contact.profiles),
           "Contact is minor, banned or suppressed; approval blocked");
       }
@@ -632,8 +656,10 @@ module impl {
         const channel = item.platform === "partiful" && account.channel === "events" ? "events" : item.platform;
         if (item.eventKind === "dm") {
           requireThat(item.contactId, "Outbound DM action requires a verified contactId; never fall back to a public post");
+        } else {
+          requireThat(item.threadUrl, "A public reply requires the inbound thread URL");
         }
-        const draftPayload = item.contactId
+        const draftPayload = item.eventKind === "dm"
           ? {
             id: nextActionId,
             accountId: input.accountId,
@@ -651,7 +677,7 @@ module impl {
             accountId: input.accountId,
             channel,
             kind: "post" as const,
-            target: item.threadUrl ?? "public",
+            target: item.threadUrl,
             body: item.draftReply,
             source: item.threadUrl ?? META_DOOR_JOIN_URLS[item.door],
             campaign: item.campaignId,
@@ -660,6 +686,7 @@ module impl {
           };
         const drafted = propose(tables, productId, draftPayload, at, workspace.simulated);
         approve(tables, { id: nextActionId, fingerprint: drafted.fingerprint, reviewer: input.reviewer }, at);
+        linkAliases(tables, { "$meta": item.authorHash, ...metaReplyRoute(productId, nextActionId) }, at);
         actionId = nextActionId;
         actionFingerprint = drafted.fingerprint;
       }
@@ -1053,8 +1080,29 @@ module impl {
         zeroPiiVerified: true,
       }, at, "meta network demand scout plan");
 
-      return { ...basePlan, planId: recordId, planDigest };
+      const plan = { ...basePlan, planId: recordId, planDigest };
+      options?.publish?.(plan);
+      return plan;
     });
+  }
+
+  // spec/app/index.md, "Story: Browse the workspace"
+  function consoleDetail(workspace: Workspace, productId: string, campaignId: string) {
+    const status = workspace.run(productId, "status");
+    const plan = workspace.run(productId, "plan");
+    let profiles;
+    try {
+      profiles = cuaRunnerCommand(workspace, productId, { op: "profiles" });
+    } catch {
+      profiles = null;
+    }
+    let link;
+    try {
+      link = buildHandoffLink(workspace.tables(productId), productId, { platform: "x", city: "nyc", door: "ntwrk", campaignId });
+    } catch {
+      link = null;
+    }
+    return { op: "console-detail" as const, productId, status, plan, profiles, link };
   }
 
   // spec/engine/index.md, "Story: Attribute replies and honor opt-outs"
@@ -1067,6 +1115,7 @@ module impl {
     options?: CuaRunnerOptions,
   ) {
     const input = parse(commandSchema, rawInput);
+    if (input.op === "console-detail") return consoleDetail(workspace, productId, input.campaignId);
     if (input.op === "handoff-link") {
       const tables = workspace.tables(productId);
       return {
@@ -1111,6 +1160,7 @@ module impl {
         const col = triageCollection(workspace, productId);
         const item = col.get(input.triageId);
         requireThat(item.status === "pending_approval", "Only pending_approval triage items can be dismissed");
+        checkDraft(item, input.draftFingerprint);
         if (input.suppressAuthor) {
           block(tables, { "$meta": item.authorHash }, at, input.reason ?? "dismissed");
           workspace.purge(at);

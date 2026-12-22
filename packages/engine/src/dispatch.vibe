@@ -15,7 +15,7 @@ module impl {
   import { paidWire } from "./measurements.vibe";
   import { nonSubmission, reviewCancellation, type CancellationReview } from "./paid-guard.vibe";
   import { validateAction } from "./browser-surfaces.vibe";
-  import { checkPermission, checkRecipient, counted, day, fitBinding, links, requireOwnBrand, targetFor } from "./contacts.vibe";
+  import { checkPermission, checkRecipient, counted, day, fitBinding, isSuppressed, links, requireOwnBrand, targetFor } from "./contacts.vibe";
   import { fingerprint, parse, requireThat } from "./ledger.vibe";
   import { confirmation, draft, id, label, text, type Action, type Tables, type communityBinding } from "./records.vibe";
 
@@ -253,10 +253,16 @@ module impl {
     return tables.actions.put(decision.id, { ...row, reviewedBy: decision.reviewer, state }, at, "approved");
   }
 
+  // spec/engine/index.md, "Suppression follows the recipient across products and channels"
+  export function metaReplyRoute(productId: string, actionId: string) {
+    return { "$meta-action": fingerprint([productId, actionId]) };
+  }
+
   // spec/engine/index.md, "Story: Lease a healthy account"
   function requireCurrent(tables: Tables, productId: string, row: Action, at: number, expected: string, direct = false) {
     const { packet } = row;
     requireThat(replyIsCurrent(tables, row), replyHold);
+    requireThat(!isSuppressed(tables, metaReplyRoute(productId, packet.id)), "Meta reply author is suppressed");
     checkOriginal(tables, packet);
     checkTracking(tables, packet, at);
     requireList(tables, packet, at, direct);
@@ -402,4 +408,4 @@ module impl {
   }
 
 }
-export { reserved, summarizeCost, Refusal, recordTransition, previewAction, propose, conversationState, replyIsCurrent, approve, recheckSend, reserve, distinctXPost, settle } from impl;
+export { reserved, summarizeCost, Refusal, recordTransition, previewAction, propose, conversationState, replyIsCurrent, metaReplyRoute, approve, recheckSend, reserve, distinctXPost, settle } from impl;

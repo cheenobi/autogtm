@@ -51,6 +51,6 @@ Every `browser`-surface CUA run is bound to a dedicated per-product isolated Chr
 ## Supervised 4-Step Loop
 
 1. **Inspect / verify isolated Chrome profile:** `pnpm gtm cua-runner PRODUCT '{"op":"profiles"}'` and `pnpm gtm cua-runner PRODUCT '{"op":"profile-check","platform":"x","observedAccounts":["@handle"]}'`
-2. **Prepare handoff packet:** `pnpm gtm cua-handoff PRODUCT '{"op":"prepare","id":"...","fingerprint":"<sha256>"}'`
-3. **Generate skill-bound plan (dry-run by default):** `pnpm gtm cua-runner PRODUCT '{"op":"plan","actionId":"...","fingerprint":"<sha256>"}'`
-4. **Record verified outcome or pause gate:** `pnpm gtm cua-runner PRODUCT '{"op":"outcome","actionId":"...","fingerprint":"<sha256>","surface":"browser","profileId":"cua-...","state":"completed","postUrl":"https://...","reviewer":"..."}'`
+2. **Preview the handoff without reserving it.** `pnpm gtm cua-handoff PRODUCT '{"op":"prepare","previewOnly":true,"id":"...","fingerprint":"<sha256>"}'`
+3. **Preview the supervised plan.** `pnpm gtm cua-runner PRODUCT '{"op":"plan","actionId":"...","fingerprint":"<sha256>"}'` For a live reservation, supply `dryRun: false` and the complete `observedAccounts` list from the isolated profile. Verify the signed-in account again before recording completion.
+4. **Record verified outcome or pause gate:** `pnpm gtm cua-runner PRODUCT '{"op":"outcome","actionId":"...","fingerprint":"<sha256>","surface":"browser","profileId":"cua-...","observedAccounts":["@handle"],"state":"completed","postUrl":"https://...","reviewer":"..."}'`

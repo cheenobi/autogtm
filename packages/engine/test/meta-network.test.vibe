@@ -12,6 +12,7 @@ module t {
   import { afterEach, describe, expect, it } from "vitest";
   import { vibelangRegister } from "./cli-paths.vibe";
   import { isSuppressed } from "../src/contacts.vibe";
+  import { cuaHandoffCommand } from "../src/cua-handoff.vibe";
   import { cuaRunnerCommand } from "../src/cua-runner.vibe";
   import { Workspace } from "../src/engine.vibe";
   import { fingerprint } from "../src/ledger.vibe";
@@ -76,6 +77,7 @@ module t {
         try {
           const created = w.create(doc);
           expect(created.product.brief.id).toBe(PRODUCT);
+          expect(created.product.limits).toMatchObject({ armed: false, sends: 0 });
           expect(created.tasks).toBeGreaterThan(20);
           const { brief } = created.product;
           expect(brief.markets).toEqual(["New York City (NYC)", "San Francisco (SF)"]);
@@ -316,10 +318,16 @@ module t {
           const rdItem = queue.items.find(i => i.externalId === "rd-pii-question");
           expect(xItem?.draftReply).toContain("https://ntwrk.party/join");
           expect(xItem?.draftReply).toContain(META_SMS_NUMBER);
+          expect(xItem?.threadUrl).toBe("https://x.com/i/web/status/1900000000000000101");
+          expect(JSON.stringify(xItem)).not.toContain("curious_nyc");
           expect(xItem?.draftReply).toContain("AI-assisted");
           expect(rdItem?.privacyRedacted).toBe(true);
           expect(rdItem?.draftReply).toContain("https://peon.biz/join");
           expect(rdItem?.draftReply).not.toContain("leak@example.org");
+          expect(() => metaNetworkCommand(w, PRODUCT, {
+            op: "triage-approve", triageId: rdItem!.id, draftFingerprint: rdItem!.draftFingerprint,
+            reviewer: REVIEWER, createAction: true, accountId: "acc-reddit",
+          })).toThrow(/thread URL/i);
 
           expect(() => metaNetworkCommand(w, PRODUCT, {
             op: "triage-approve",
@@ -352,8 +360,14 @@ module t {
           expect(plan.autoSend).toBe(false);
           expect(plan.platform).toBe("x");
 
+          expect(() => metaNetworkCommand(w, PRODUCT, {
+            op: "triage-dismiss", triageId: rdItem!.id, draftFingerprint: "0".repeat(64),
+            reviewer: REVIEWER, suppressAuthor: true,
+          })).toThrow(/Draft fingerprint mismatch/i);
+          expect(isSuppressed(w.tables(PRODUCT), { reddit: "u/privacy_sender" })).toBe(false);
           const dismissed = metaNetworkCommand(w, PRODUCT, {
             op: "triage-dismiss",
+            draftFingerprint: rdItem!.draftFingerprint,
             triageId: rdItem!.id,
             reviewer: REVIEWER,
             suppressAuthor: true,
@@ -361,6 +375,9 @@ module t {
           if (dismissed.op !== "triage-dismiss") throw new Error("Expected triage-dismiss");
           expect(dismissed.item.status).toBe("dismissed");
           expect(dismissed.suppressed).toBe(true);
+
+          expect(isSuppressed(w.tables(PRODUCT), { reddit: "u/privacy_sender" })).toBe(true);
+          expect(isSuppressed(w.tables(PRODUCT), { x: "polite_pass" })).toBe(true);
 
           const reingestedApproved = metaNetworkCommand(w, PRODUCT, {
             op: "triage-ingest",
@@ -425,6 +442,21 @@ module t {
             banned: false,
             fit: { audience: true, market: true, stage: true, size: true },
           });
+          const mismatch = metaNetworkCommand(w, PRODUCT, {
+            op: "triage-ingest",
+            items: [{
+              externalId: "x-dm-mismatched", platform: "x", sourceType: "api", eventKind: "dm",
+              authorRef: "@someone_else", text: "Can I join?", city: "nyc", door: "ntwrk",
+              campaignId: "nyc-sf", contactId: "c-dm-consented", observedAt: NOW,
+            }],
+          });
+          if (mismatch.op !== "triage-ingest") throw new Error("Expected triage-ingest");
+          expect(() => metaNetworkCommand(w, PRODUCT, {
+            op: "triage-approve", triageId: mismatch.items[0].id,
+            draftFingerprint: mismatch.items[0].draftFingerprint, reviewer: REVIEWER,
+            createAction: true, accountId: "acc-x",
+          })).toThrow(/verified contactId|author/i);
+          expect(w.tables(PRODUCT).actions.list()).toHaveLength(1);
           const dmWithContact = metaNetworkCommand(w, PRODUCT, {
             op: "triage-ingest",
             items: [{
@@ -456,6 +488,12 @@ module t {
           expect(dmAction.packet.kind).toBe("message");
           expect(dmAction.packet.contactId).toBe("c-dm-consented");
           expect(dmAction.packet.target).toBe("@sam_nyc_dm");
+          const dmPlan = cuaRunnerCommand(w, PRODUCT, {
+            op: "plan", actionId: approvedDm.actionId!, fingerprint: approvedDm.actionFingerprint!,
+          });
+          if (dmPlan.op !== "plan") throw new Error("Expected plan");
+          expect(dmPlan.targetUrl).toBe("https://x.com/messages");
+          expect(dmPlan.steps.find(s => s.phase === "open_surface")?.instruction).toContain("https://x.com/messages");
 
           w.store.transaction(() => {
             const c = w.tables(PRODUCT).contacts.get("c-dm-consented");
@@ -476,6 +514,7 @@ module t {
               eventKind: "mention",
               authorRef: "@curious_nyc",
               text: "STOP contacting me",
+              threadUrl: "not-a-valid-thread",
               city: "nyc",
               door: "ntwrk",
               campaignId: "the-network-v1-ntwrk-nyc-sf",
@@ -486,6 +525,13 @@ module t {
           expect(reingestedEscalated.blockedSuppressed).toBe(1);
           expect(reingestedEscalated.items[0].status).toBe("blocked_suppressed");
           expect(isSuppressed(w.tables(PRODUCT), { x: "@curious_nyc" })).toBe(true);
+          expect(() => cuaRunnerCommand(w, PRODUCT, {
+            op: "plan", actionId: approved.actionId, fingerprint: approved.actionFingerprint,
+          })).toThrow(/suppressed/i);
+          expect(() => cuaHandoffCommand(w, PRODUCT, {
+            id: approved.actionId, fingerprint: approved.actionFingerprint,
+          })).toThrow(/suppressed/i);
+          expect(w.tables(PRODUCT).actions.get(approved.actionId!).state.phase).toBe("Approved");
         } finally {
           w.close();
         }
@@ -622,7 +668,29 @@ module t {
         const linkOut = join(dir, "handoff-link.json");
         const scoutOut = join(dir, "scout-plan.json");
         const w = setupWorkspace(db);
+        const post = w.run(PRODUCT, "draft", {
+          id: "plan-export", channel: "x", kind: "post", accountId: "acc-x", body: "Weekend open house",
+          source: "https://ntwrk.party/join", target: "public", campaign: "the-network-v1-ntwrk-nyc-sf",
+          review: "Human reviewed", rights: "Original copy",
+        }) as { fingerprint: string };
+        w.run(PRODUCT, "approve", { id: "plan-export", fingerprint: post.fingerprint, reviewer: "Human reviewer" });
         w.close();
+
+        await expect(runCli(
+          process.execPath,
+          ["--import", vibelangRegister, cliScript, "--db", db, "meta-network", PRODUCT,
+            JSON.stringify({ op: "triage-ingest", items: [{
+              externalId: "refused-output", platform: "x", sourceType: "api", eventKind: "mention",
+              authorRef: "@nyc", text: "Can I join?", city: "nyc", door: "ntwrk", campaignId: "nyc", observedAt: NOW,
+            }] }), "--out", linkOut],
+          { cwd: dir },
+        )).rejects.toThrow(/Use --out only/i);
+        const reopened = new Workspace(db, true);
+        try {
+          expect(metaNetworkCommand(reopened, PRODUCT, { op: "triage-queue" })).toMatchObject({ total: 0 });
+        } finally {
+          reopened.close();
+        }
 
         const skillsCli = await runCli(
           process.execPath,
@@ -651,6 +719,21 @@ module t {
         const linkDoc = JSON.parse(readFileSync(linkOut, "utf8"));
         expect(linkDoc.link.webUrl).toContain("https://ntwrk.party/join?");
         expect(linkDoc.link.smsUrl).toContain("sms:+18087881821?body=");
+
+        await expect(runCli(
+          process.execPath,
+          ["--import", vibelangRegister, cliScript, "--db", db, "cua-runner", PRODUCT, JSON.stringify({
+            op: "plan", dryRun: false, actionId: "plan-export", fingerprint: post.fingerprint, observedAccounts: ["ntwrk-x"],
+          }), "--out", linkOut],
+          { cwd: dir },
+        )).rejects.toThrow(/EEXIST|already exists/i);
+        expect(JSON.parse(readFileSync(linkOut, "utf8"))).toEqual(linkDoc);
+        const afterConflict = new Workspace(db, true, undefined, "snapshot");
+        try {
+          expect(afterConflict.tables(PRODUCT).actions.get("plan-export").state).toMatchObject({ phase: "Approved", attempts: 0 });
+        } finally {
+          afterConflict.close();
+        }
 
         const scoutCli = await runCli(
           process.execPath,

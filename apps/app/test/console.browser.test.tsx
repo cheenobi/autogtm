@@ -773,7 +773,9 @@ it("renders the Meta & CUA tab with 6 CUA skills, isolated Chrome profiles, tria
 
   const client: ConsoleClient = {
     loadBootstrap: () => Promise.resolve(state.bootstrap),
-    loadProduct: () => Promise.resolve(state.details["the-network-nyc-pilot"]),
+    loadProduct: (productId) => Promise.resolve(productId === "alpha-enterprise-binary-test"
+      ? state.details["alpha-enterprise-binary-test"]
+      : state.details["the-network-nyc-pilot"]),
     loadConnections: () => Promise.resolve({
       connections: state.bootstrap.connections,
       suppressions: state.bootstrap.suppressions,
@@ -886,7 +888,10 @@ it("renders the Meta & CUA tab with 6 CUA skills, isolated Chrome profiles, tria
     />,
   );
 
-  await page.getByRole("button", { name: /Meta & CUA \(2 pending\)/u }).click();
+  const metaTab = page.getByRole("button", { name: /Meta & CUA \(2 pending\)/u });
+  await expect.element(metaTab).toHaveAttribute("data-story", 'spec/app/index.md, "Story: Browse the workspace"');
+  await expect.element(metaTab).toHaveAttribute("data-quint", "open");
+  await metaTab.click();
 
   await expect.element(page.getByText("Pending Triage")).toBeVisible();
   await expect.element(page.getByText("6 CUA Skills")).toBeVisible();
@@ -894,11 +899,17 @@ it("renders the Meta & CUA tab with 6 CUA skills, isolated Chrome profiles, tria
   await expect.element(page.getByRole("heading", { name: "Partiful" })).toBeVisible();
   await expect.element(page.getByText("cua-the-network-nyc-pilot-x-a1b2c3d4e5f6")).toBeVisible();
 
-  await page.getByRole("button", { name: "Approve to Queue" }).click();
+  const approveTriage = page.getByRole("button", { name: "Approve to Queue" });
+  await expect.element(approveTriage).toHaveAttribute("data-story", 'spec/engine/index.md, "Story: Review an action before release"');
+  await expect.element(approveTriage).toHaveAttribute("data-quint", "approve");
+  await approveTriage.click();
   await expect.element(page.getByText(/Approved triage triage-nyc-x-1/u)).toBeVisible();
   expect(state.calls[0]).toBe(`meta-approve:triage-nyc-x-1:${"e".repeat(64)}:true`);
 
-  await page.getByRole("button", { name: "Dismiss + STOP" }).click();
+  const stopTriage = page.getByRole("button", { name: "Dismiss + STOP" });
+  await expect.element(stopTriage).toHaveAttribute("data-story", 'spec/engine/index.md, "Story: Attribute replies and honor opt-outs"');
+  await expect.element(stopTriage).toHaveAttribute("data-quint", "suppress");
+  await stopTriage.click();
   await expect.element(page.getByText(/Dismissed triage-nyc-rd-2 and added author to global STOP/u)).toBeVisible();
   expect(state.calls[1]).toBe(`meta-dismiss:triage-nyc-rd-2:${"7".repeat(64)}:true`);
   await expect.element(page.getByRole("button", { name: /STOP \(2\)/u })).toBeVisible();
@@ -909,4 +920,8 @@ it("renders the Meta & CUA tab with 6 CUA skills, isolated Chrome profiles, tria
   await page.getByRole("button", { name: "Generate 1-Tap Link" }).click();
   await expect.element(page.getByText("https://slop.date/join?utm_source=instagram&city=sf&door=love")).toBeVisible();
   expect(state.calls[2]).toBe("meta-handoff:love:sf:instagram");
+  await page.getByRole("button", { name: /alpha-enterprise-binary-test/u }).click();
+  await expect.element(page.getByLabelText("Handoff door")).toHaveValue("ntwrk");
+  await expect.element(page.getByText("https://slop.date/join?utm_source=instagram&city=sf&door=love")).not.toBeInTheDocument();
+  await expect.element(page.getByText("cua-the-network-nyc-pilot-x-a1b2c3d4e5f6")).not.toBeInTheDocument();
 });

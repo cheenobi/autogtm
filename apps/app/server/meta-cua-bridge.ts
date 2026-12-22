@@ -90,7 +90,28 @@ function defaultCampaignId(productId: string, door: MetaDoor, city: MetaCity): s
   return ID_PATTERN.test(candidate) ? candidate : `meta-${door}-${city}`;
 }
 
-export async function loadProductMetaCua(
+export async function loadConsoleDetail(
+  ctx: Pick<MetaBridgeContext, "dbPath" | "skillsDir" | "dbArgs" | "runEngine" | "makeError">,
+  productId: string,
+  simulated: boolean,
+) {
+  const result = await ctx.runEngine([
+    ...ctx.dbArgs(simulated), "meta-network", productId,
+    JSON.stringify({ op: "console-detail", campaignId: defaultCampaignId(productId, "ntwrk", "nyc") }),
+  ]);
+  if (!isRecord(result) || result.op !== "console-detail" || result.productId !== productId ||
+    !isRecord(result.status) || !Array.isArray(result.plan)) {
+    throw ctx.makeError(502, "Invalid product detail from engine");
+  }
+  const metaCua = readMetaCuaSnapshot(ctx.dbPath, productId, {
+    skillsDir: ctx.skillsDir,
+    engineProfiles: result.profiles,
+    defaultHandoffPreview: parseMetaHandoffLinkPreview(result.link),
+  });
+  return { status: result.status, plan: result.plan, metaCua };
+}
+
+async function loadProductMetaCua(
   ctx: Pick<MetaBridgeContext, "dbPath" | "skillsDir" | "dbArgs" | "runEngine">,
   productId: string,
   simulated: boolean,
@@ -220,6 +241,7 @@ async function handleTriageDismiss(
     const payload: Record<string, unknown> = {
       op: "triage-dismiss",
       triageId,
+      draftFingerprint: expectedFingerprint,
       reviewer,
       ...(reason ? { reason } : {}),
       ...(suppressAuthor ? { suppressAuthor: true } : {}),

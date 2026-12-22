@@ -241,10 +241,12 @@ function ConsoleHeader({
 }
 
 function PortfolioSwitcher({
+  busy,
   portfolio,
   activeProductId,
   onSelectProduct,
 }: {
+  busy: boolean;
   portfolio: PortfolioSummary;
   activeProductId: string | null;
   onSelectProduct: (productId: string) => void;
@@ -265,6 +267,7 @@ function PortfolioSwitcher({
           return (
             <button
               key={row.product}
+              disabled={busy}
               type="button"
               onClick={() => onSelectProduct(row.product)}
               className={
@@ -397,6 +400,8 @@ function ConsoleViewTabs({
           </button>
           <button
             type="button"
+            data-story='spec/app/index.md, "Story: Browse the workspace"'
+            data-quint="open"
             onClick={() => onTabChange("meta")}
             className={
               activeTab === "meta"
@@ -450,7 +455,8 @@ function ConsoleViewTabs({
 
       {activeTab === "meta" ? (
         <MetaCuaPanel
-          snapshot={detail.metaCua ?? fallbackMetaSnapshot(detail.productId)}
+          key={detail.productId}
+          snapshot={detail.metaCua?.productId === detail.productId ? detail.metaCua : fallbackMetaSnapshot(detail.productId)}
           accounts={detail.accounts}
           reviewer={reviewer}
           busyKey={busyKey}
@@ -625,7 +631,8 @@ export function OperatorConsole({
   const isPaused = Boolean(detail?.paused);
   const isArmed = Boolean(detail?.armed);
   const pendingDraftCount = detail?.drafts.filter((draft) => draft.phase === "Draft").length ?? 0;
-  const pendingTriageCount = detail?.metaCua?.triageCounts.pendingApproval ?? 0;
+  const pendingTriageCount = detail && detail.metaCua?.productId === detail.productId
+    ? detail.metaCua.triageCounts.pendingApproval : 0;
   const configuredProviders = bootstrap.connections.providers.filter((provider) =>
     provider.checks.some((check) => check.state === "configured"),
   ).length;
@@ -811,6 +818,7 @@ export function OperatorConsole({
         />
 
         <PortfolioSwitcher
+          busy={busyKey !== null}
           portfolio={bootstrap.portfolio}
           activeProductId={activeProductId}
           onSelectProduct={(productId) => void selectProduct(productId)}

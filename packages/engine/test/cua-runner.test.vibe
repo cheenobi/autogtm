@@ -175,6 +175,10 @@ module t {
         expect(dryPlan1.autoSend).toBe(false);
         expect(dryPlan1.reserved).toBe(false);
         expect(dryPlan1.driver).toBe("chrome-devtools");
+        expect(() => cuaRunnerCommand(w, PRODUCT, {
+          op: "plan", actionId: "x-launch-1", fingerprint: xFp, mediaPath: mp4Path,
+          targetUrl: "https://x.com/messages/compose",
+        })).toThrow(/destination/i);
         expect(dryPlan1.surface).toBe("browser");
         expect(dryPlan1.browserProfile?.productId).toBe(PRODUCT);
         expect(dryPlan1.browserProfile?.singleAccountRequired).toBe(true);
@@ -182,6 +186,7 @@ module t {
         expect(dryPlan1.planDigest).toBe(dryPlan2.planDigest);
         expect(dryPlan1.media?.sha256).toBe(asset.digest);
         expect(dryPlan1.steps.some(s => s.phase === "attach_media")).toBe(true);
+        expect(dryPlan1.steps.map(step => step.index)).toEqual(dryPlan1.steps.map((_, i) => i + 1));
         expect(dryPlan1.steps.some(s => s.phase === "check_safety_gates" && s.requiresHumanConfirm)).toBe(true);
         expect(w.tables(PRODUCT).actions.get("x-launch-1").state.phase).toBe("Approved");
 
@@ -192,7 +197,7 @@ module t {
           mediaPath: mp4Path,
         });
         if (handoff.op !== "prepare") throw new Error("Expected prepare");
-        const livePlan = cuaRunnerCommand(w, PRODUCT, { op: "plan", packet: handoff, dryRun: false });
+        const livePlan = cuaRunnerCommand(w, PRODUCT, { op: "plan", packet: handoff, observedAccounts: ["network-x"], dryRun: false });
         if (livePlan.op !== "plan") throw new Error("Expected plan");
         expect(livePlan.reserved).toBe(true);
         expect(livePlan.dryRun).toBe(false);
@@ -203,6 +208,7 @@ module t {
           actionId: "x-launch-1",
           fingerprint: xFp,
           surface: "browser",
+          observedAccounts: ["network-x"],
           state: "completed",
           postUrl: "https://x.com/network/not-a-status",
           reviewer: REVIEWER,
@@ -213,6 +219,7 @@ module t {
           actionId: "x-launch-1",
           fingerprint: xFp,
           surface: "browser",
+          observedAccounts: ["network-x"],
           state: "completed",
           postUrl: "https://x.com/ntwrk_party/status/1900000000000000042",
           planDigest: livePlan.planDigest,
@@ -275,6 +282,25 @@ module t {
         if (igDone.op !== "outcome") throw new Error("Expected outcome");
         expect(igDone.action.state.phase).toBe("Confirmed");
 
+        const ttFp = approvePost(w, {
+          id: "tt-video", channel: "tiktok", asset: "clip-x", body: "SF weekend video recap",
+        });
+        cuaRunnerCommand(w, PRODUCT, {
+          op: "plan", actionId: "tt-video", fingerprint: ttFp, surface: "browser",
+          dryRun: false, mediaPath: mp4Path, observedAccounts: ["network-tiktok"],
+        });
+        const ttReceipt = {
+          op: "outcome", actionId: "tt-video", fingerprint: ttFp, surface: "browser",
+          state: "completed", observedAccounts: ["network-tiktok"], reviewer: REVIEWER,
+          postUrl: "https://www.tiktok.com/@network_tiktok/video/1900000000000000042",
+        };
+        expect(() => cuaRunnerCommand(w, PRODUCT, {
+          ...ttReceipt, postUrl: ttReceipt.postUrl + "?token=private",
+        })).toThrow(/public HTTPS|format/i);
+        const ttDone = cuaRunnerCommand(w, PRODUCT, ttReceipt);
+        if (ttDone.op !== "outcome") throw new Error("Expected outcome");
+        expect(ttDone.receipt?.evidence).toBe(ttReceipt.postUrl);
+
         const liFp = approvePost(w, {
           id: "li-surface-check",
           channel: "linkedin",
@@ -326,6 +352,18 @@ module t {
           packet: { ...packet1, approvedCopy: { ...packet1.approvedCopy, body: "Tampered body" } },
         })).toThrow(/packetDigest/i);
 
+        const changed = { ...packet1, target: "r/elsewhere", targetUrl: "https://www.reddit.com/r/elsewhere/submit" };
+        const { packetDigest: originalDigest, ...changedBody } = changed;
+        expect(fingerprint(changedBody)).not.toBe(originalDigest);
+        expect(() => cuaRunnerCommand(w, PRODUCT, {
+          op: "plan",
+          packet: { ...changedBody, packetDigest: fingerprint(changedBody) },
+        })).toThrow(/destination|target/i);
+        expect(() => cuaRunnerCommand(w, PRODUCT, {
+          op: "plan", actionId: "rd-1", fingerprint: rdFp1, targetUrl: "https://www.reddit.com/r/elsewhere/submit",
+        })).toThrow(/destination|target/i);
+        expect(w.tables(PRODUCT).actions.get("rd-1").state.phase).toBe("Approved");
+
         w.store.transaction(() => {
           w.tables(PRODUCT).suppressed.put(fingerprint("global:stop"), { at: w.now(), reason: "global-stop" }, w.now(), "stop");
         });
@@ -334,7 +372,7 @@ module t {
           w.tables(PRODUCT).suppressed.erase(fingerprint("global:stop"), w.now());
         });
 
-        cuaRunnerCommand(w, PRODUCT, { op: "plan", actionId: "rd-1", fingerprint: rdFp1, dryRun: false });
+        cuaRunnerCommand(w, PRODUCT, { op: "plan", actionId: "rd-1", fingerprint: rdFp1, observedAccounts: ["network-reddit"], dryRun: false });
         const loginPause = cuaRunnerCommand(w, PRODUCT, {
           op: "outcome",
           actionId: "rd-1",
@@ -372,7 +410,7 @@ module t {
         if (aborted.op !== "outcome") throw new Error("Expected outcome");
         expect(aborted.action.state.phase).toBe("Cancelled");
 
-        cuaRunnerCommand(w, PRODUCT, { op: "plan", actionId: "rd-2", fingerprint: rdFp2, dryRun: false });
+        cuaRunnerCommand(w, PRODUCT, { op: "plan", actionId: "rd-2", fingerprint: rdFp2, observedAccounts: ["network-reddit"], dryRun: false });
         const dialogPause = cuaRunnerCommand(w, PRODUCT, {
           op: "outcome",
           actionId: "rd-2",
@@ -390,6 +428,7 @@ module t {
           actionId: "rd-2",
           fingerprint: rdFp2,
           surface: "browser",
+          observedAccounts: ["network-reddit"],
           state: "completed",
           postUrl: "https://www.reddit.com/r/nycevents/comments/abc123/nyc_meetup/",
           reviewer: REVIEWER,
@@ -407,12 +446,13 @@ module t {
         expect(() => cuaRunnerCommand(w, PRODUCT, { op: "plan", actionId: "rd-3", fingerprint: rdFp3 })).toThrow(/cooldown spacing/i);
 
         w.run(PRODUCT, "advance", { milliseconds: 1_201_000 });
-        cuaRunnerCommand(w, PRODUCT, { op: "plan", actionId: "rd-3", fingerprint: rdFp3, dryRun: false });
+        cuaRunnerCommand(w, PRODUCT, { op: "plan", actionId: "rd-3", fingerprint: rdFp3, observedAccounts: ["network-reddit"], dryRun: false });
         cuaRunnerCommand(w, PRODUCT, {
           op: "outcome",
           actionId: "rd-3",
           fingerprint: rdFp3,
           surface: "browser",
+          observedAccounts: ["network-reddit"],
           state: "completed",
           receipt: "t3_xyz987",
           reviewer: REVIEWER,
@@ -445,7 +485,7 @@ module t {
           body: "TikTok CAPTCHA gate check",
           asset: "sym-clip",
         });
-        cuaRunnerCommand(w, PRODUCT, { op: "plan", actionId: "tt-captcha", fingerprint: ttFp, mediaPath: mp4Path, dryRun: false });
+        cuaRunnerCommand(w, PRODUCT, { op: "plan", actionId: "tt-captcha", fingerprint: ttFp, mediaPath: mp4Path, observedAccounts: ["network-tiktok"], dryRun: false });
         const captchaPause = cuaRunnerCommand(w, PRODUCT, {
           op: "outcome",
           actionId: "tt-captcha",
@@ -463,7 +503,7 @@ module t {
           channel: "linkedin",
           body: "LinkedIn payment gate check",
         });
-        cuaRunnerCommand(w, PRODUCT, { op: "plan", actionId: "li-pay", fingerprint: liPayFp, dryRun: false });
+        cuaRunnerCommand(w, PRODUCT, { op: "plan", actionId: "li-pay", fingerprint: liPayFp, observedAccounts: ["network-linkedin"], dryRun: false });
         const payPause = cuaRunnerCommand(w, PRODUCT, {
           op: "outcome",
           actionId: "li-pay",
@@ -540,12 +580,13 @@ module t {
             channel: "linkedin",
             body: "LinkedIn daily budget run #" + String(i) + " https://peon.biz/join",
           });
-          cuaRunnerCommand(w, PRODUCT, { op: "plan", actionId: "li-daily-" + String(i), fingerprint: fp, dryRun: false });
+          cuaRunnerCommand(w, PRODUCT, { op: "plan", actionId: "li-daily-" + String(i), fingerprint: fp, observedAccounts: ["network-linkedin"], dryRun: false });
           cuaRunnerCommand(w, PRODUCT, {
             op: "outcome",
             actionId: "li-daily-" + String(i),
             fingerprint: fp,
             surface: "browser",
+            observedAccounts: ["network-linkedin"],
             state: "completed",
             postUrl: "https://www.linkedin.com/feed/update/urn:li:activity:700000000000000000" + String(i),
             reviewer: REVIEWER,
@@ -584,6 +625,7 @@ module t {
         const reservedFromPreview = cuaRunnerCommand(w, PRODUCT, {
           op: "plan",
           packet: previewPacket,
+          observedAccounts: ["network-x"],
           dryRun: false,
         });
         if (reservedFromPreview.op !== "plan") throw new Error("Expected plan");
@@ -620,6 +662,7 @@ module t {
           actionId: "x-replay-guard",
           fingerprint: xReplayFp,
           surface: "browser",
+          observedAccounts: ["network-x"],
           state: "completed",
           postUrl: "https://x.com/ntwrk_party/status/1900000000000000099",
           reviewer: REVIEWER,
@@ -815,6 +858,14 @@ module t {
         expect(w.tables(networkId).actions.get("net-x-iso-1").state.phase).toBe("Approved");
         expect(w.tables(networkId).accounts.get("acc-x").takeover).toBe(false);
 
+        for (const observation of [{}, { observedAccount: "@ntwrk_party" }]) {
+          expect(() => cuaRunnerCommand(w, networkId, {
+            op: "plan", actionId: "net-x-iso-1", fingerprint: netFp,
+            profileId: netProfile.profileId, ...observation, dryRun: false,
+          })).toThrow(/observedAccounts/i);
+        }
+        expect(w.tables(networkId).actions.get("net-x-iso-1").state.phase).toBe("Approved");
+
         const okCheck = cuaRunnerCommand(w, networkId, {
           op: "profile-check",
           actionId: "net-x-iso-1",
@@ -866,6 +917,20 @@ module t {
 
         expect(w.tables(networkId).actions.get("net-x-iso-1").state.phase).toBe("Reserved");
 
+        const completion = {
+          op: "outcome", actionId: "net-x-iso-1", fingerprint: netFp,
+          surface: "browser", state: "completed", reviewer: REVIEWER,
+          postUrl: "https://x.com/ntwrk_party/status/1900000000000000777",
+        };
+        expect(() => cuaRunnerCommand(w, networkId, completion)).toThrow(/observedAccounts/i);
+        expect(() => cuaRunnerCommand(w, networkId, {
+          ...completion, observedAccounts: ["@ntwrk_party"], planDigest: "f".repeat(64),
+        })).toThrow(/plan digest/i);
+        expect(() => cuaRunnerCommand(w, networkId, {
+          ...completion, surface: "mac-app",
+        })).toThrow(/surface|plan/i);
+        expect(w.tables(networkId).actions.get("net-x-iso-1").state.phase).toBe("Reserved");
+
         const done = cuaRunnerCommand(w, networkId, {
           op: "outcome",
           actionId: "net-x-iso-1",
@@ -884,6 +949,15 @@ module t {
         expect(done.run.profileId).toBe(netProfile.profileId);
         expect(done.run.profileDir).toBe(netProfile.profileDir);
         expect(done.browserProfile?.profileId).toBe(netProfile.profileId);
+        expect(done.run.planDigest).toBe(livePlan.planDigest);
+        for (const state of ["paused_login", "aborted"]) {
+          expect(() => cuaRunnerCommand(w, networkId, {
+            op: "outcome", actionId: "net-x-iso-1", fingerprint: netFp,
+            surface: "browser", state, reviewer: REVIEWER,
+          })).toThrow(/Confirmed/);
+        }
+        expect(w.tables(networkId).accounts.get("acc-x").takeover).toBe(false);
+        expect(cuaRunnerCommand(w, networkId, { op: "history" })).toMatchObject({ count: 1 });
 
         const nativeFp = approveProductPost(w, networkId, "net-x-native-1", "x", "Native mac-app check: https://ntwrk.party/join");
         w.run(networkId, "advance", { milliseconds: 601_000 });

@@ -48,7 +48,7 @@ export function CuaSkillsGridSection({
             <span className="font-mono text-foreground" title={profileIsolation.profileRoot}>
               {compactPath(profileIsolation.profileRoot)}
             </span>{" "}
-            · Single-account verified · dryRun default · 0 auto-sends.
+            · One signed-in account required · dry run by default · 0 auto-sends.
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-1.5">
@@ -61,7 +61,7 @@ export function CuaSkillsGridSection({
         </div>
       </div>
 
-      <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+      <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
         {skills.map((skill) => {
           const profile = skill.browserProfile;
           const spacingMinutes = Math.max(1, Math.round(skill.minIntervalSeconds / 60));
@@ -128,7 +128,8 @@ export function CuaSkillsGridSection({
               <div className="mt-3 rounded-lg border border-border bg-muted p-2.5 text-xs">
                 <div className="flex flex-wrap items-center justify-between gap-1.5">
                   <span className={`rounded-full border px-2 py-0.5 text-xs font-medium ${profileBadgeClass(profile.status)}`}>
-                    {profile.status === "bound" ? "Isolated Profile Bound" : "Isolated Profile Ready"}
+                    {profile.status === "bound" ? "Isolated Profile Bound"
+                      : profile.status === "unconfigured" ? "No account configured" : "Profile unavailable"}
                   </span>
                   <span className="font-mono text-muted-foreground">1 acct only</span>
                 </div>

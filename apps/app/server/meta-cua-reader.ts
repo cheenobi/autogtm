@@ -438,13 +438,16 @@ function parseSupplyDeficits(db: DatabaseSync, productId: string): SupplyDeficit
     .get(productId);
   const doc = parseDocData(isRecord(row) ? row.data : undefined);
   if (!doc || !isRecord(doc.payload)) return null;
-  const kFloor = Math.max(MIN_K_ANONYMITY_FLOOR, num(doc.kFloor, num(doc.payload.kFloor, MIN_K_ANONYMITY_FLOOR)));
+  const kFloor = Math.max(MIN_K_ANONYMITY_FLOOR, num(doc.kFloor), num(doc.payload.kFloor));
   const rawDeficits = Array.isArray(doc.payload.deficits) ? doc.payload.deficits : [];
   const cohorts: SupplyDeficitCohort[] = [];
   for (const entry of rawDeficits) {
     if (!isRecord(entry)) continue;
     const activeAdults = num(entry.activeAdults);
-    if (activeAdults < kFloor) continue;
+    const waitingAdults = num(entry.waitingAdults, -1);
+    const openTicketCount = num(entry.openTicketCount, -1);
+    if (!Number.isSafeInteger(activeAdults) || activeAdults < kFloor ||
+        [waitingAdults, openTicketCount].some(count => !Number.isSafeInteger(count) || (count !== 0 && count < kFloor))) continue;
     const door = str(entry.appId, "ntwrk");
     const doorKey = parseMetaDoor(door);
     cohorts.push({
@@ -454,8 +457,8 @@ function parseSupplyDeficits(db: DatabaseSync, productId: string): SupplyDeficit
       priority: str(entry.priority, "medium"),
       deficitScore: num(entry.deficitScore),
       activeAdults,
-      waitingAdults: num(entry.waitingAdults),
-      openTicketCount: num(entry.openTicketCount),
+      waitingAdults,
+      openTicketCount,
       topTags: strList(entry.topTags).map((tag) => sanitizeZeroPiiText(tag)),
     });
   }
@@ -554,7 +557,8 @@ function parseEngineBrowserProfiles(
     if (!isRecord(entry)) continue;
     const profileObj = isRecord(entry.browserProfile) ? entry.browserProfile : entry;
     const rawPlatform = str(profileObj.platform || entry.platform).toLowerCase();
-    if (!isCuaPlatform(rawPlatform)) continue;
+    if (!isCuaPlatform(rawPlatform) || profileObj.productId !== productId ||
+        profileObj.singleAccountRequired !== true || profileObj.isolationScope !== "product-platform-account") continue;
     const profileId = str(profileObj.profileId || profileObj.id);
     const profileDir = str(profileObj.profileDir || profileObj.dir);
     if (!profileId || !profileDir) continue;
@@ -595,7 +599,7 @@ function buildFallbackProfile(
     accounts.find((acc) => acc.channel === platform || acc.channel === expectedChannel) ??
     null;
   const root = profileRootOverride ?? `${resolve(dbPath)}.profiles`;
-  const slug = productId.toLowerCase().replace(/[^a-z0-9-]+/gu, "-").slice(0, 24) || "product";
+  const slug = productId.toLowerCase().replace(/[^a-z0-9-]+/gu, "-").replace(/-+/gu, "-").replace(/^-+|-+$/gu, "").slice(0, 32) || "product";
   const dirHash = createHash("sha256")
     .update(JSON.stringify(["cua-browser", productId, platform, match?.id ?? "unassigned"]), "utf8")
     .digest("hex");
@@ -605,14 +609,14 @@ function buildFallbackProfile(
     accountId: match?.id ?? null,
     profileId: `cua-${slug}-${platform}-${dirHash.slice(0, 12)}`,
     profileDir: join(root, `cua-${dirHash.slice(0, 32)}`),
-    expectedAccount: match?.id ?? null,
+    expectedAccount: match?.sender ?? null,
     expectedHandle: match?.sender ?? null,
     singleAccountRequired: true,
     isolatedPerProduct: true,
     isolationScope: "product-platform-account",
     initialized: false,
     profileDigest: null,
-    status: match ? "bound" : fromEngine ? "unconfigured" : "fallback",
+    status: fromEngine && !match ? "unconfigured" : "fallback",
     source: "fallback",
   };
 }
@@ -702,9 +706,7 @@ export function readMetaCuaSnapshot(
       };
     });
 
-    const missingPlatforms = engineProfiles.fromEngine
-      ? engineProfiles.missingPlatforms
-      : skills.filter((item) => item.browserProfile.status !== "bound").map((item) => item.platform);
+    const missingPlatforms = CUA_PLATFORMS.filter(platform => engineProfiles.byPlatform.get(platform)?.status !== "bound");
 
     const profileIsolation: CuaProfileIsolationSummary = {
       isolatedPerProduct: true,

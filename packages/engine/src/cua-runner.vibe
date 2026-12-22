@@ -20,7 +20,7 @@ module impl {
     type CuaSafetyGates,
     type CuaSurface,
   } from "./cua-handoff.vibe";
-  import { reserve, settle } from "./dispatch.vibe";
+  import { metaReplyRoute, reserve, settle } from "./dispatch.vibe";
   import type { Workspace } from "./engine.vibe";
   import { decode, fingerprint, parse, requireThat, sha256Hex } from "./ledger.vibe";
   import { amount, id, label, text, type Action, type Tables } from "./records.vibe";
@@ -193,6 +193,7 @@ module impl {
   }
 
   export interface CuaRunnerOptions {
+    publish?: (value: unknown) => void;
     skillsDir?: string;
     profileRoot?: string;
   }
@@ -351,6 +352,14 @@ module impl {
     planFromPacketSchema,
     planFromActionSchema,
   ]);
+
+  const planBindingSchema = S.Struct({
+    fingerprint: sha256Hex,
+    planDigest: sha256Hex,
+    surface: surfaceSchema,
+    skillSha256: sha256Hex,
+    profileDigest: opt(sha256Hex),
+  });
 
   const cuaReceiptSchema = S.Struct({
     id,
@@ -862,7 +871,6 @@ module impl {
         "Active signed-in account mismatch in isolated Chrome profile " + profile.profileId +
           ": observed " + check.observedAccount + ", expected " + profile.expectedAccount + " for product " + profile.productId,
       );
-      if (observedAccountsCount === null) observedAccountsCount = 1;
       activeAccountVerified = true;
       verifiedObservedAccount = check.observedAccount;
     }
@@ -1035,7 +1043,8 @@ module impl {
     requireThat(!account.takeover && !account.suspended,
       "Account is held in takeover or suspended; resolve challenge before CUA execution");
     requireThat(
-      !isSuppressed(tables, { [packet.channel]: packet.target }) && !isSuppressed(tables, { [packet.channel]: "*" }),
+      !isSuppressed(tables, { [packet.channel]: packet.target, ...metaReplyRoute(productId, packet.id) }) &&
+        !isSuppressed(tables, { [packet.channel]: "*" }),
       "Channel or target is suppressed; CUA runner blocked",
     );
     if (packet.contactId) {
@@ -1055,6 +1064,18 @@ module impl {
     requireThat(!row.erased && !!row.reviewedBy && row.fingerprint === packet.fingerprint &&
       row.fingerprint === fingerprint(row.packet) && row.packet.productId === productId,
     "CUA runner requires a human-approved ledger action matching exact SHA-256 fingerprint");
+    requireThat(packet.actionId === row.packet.id && packet.sender === row.packet.sender &&
+      packet.channel === row.packet.channel && packet.kind === row.packet.kind && packet.target === row.packet.target,
+    "CUA sender, channel, kind or target differs from the approved action");
+    const destination = publicUrl(row.packet.target);
+    if (destination && (packet.surface === "browser" || packet.targetUrl)) {
+      requireThat(packet.targetUrl === destination.href, "CUA destination differs from the approved target");
+    }
+    if (packet.channel === "reddit" && packet.kind === "post" && !destination) {
+      const subreddit = packet.target.replace(/^\/?r\//iu, "").toLowerCase();
+      const path = packet.targetUrl && publicUrl(packet.targetUrl)?.pathname.toLowerCase().replace(/\/$/u, "");
+      requireThat(path === "/r/" + subreddit + "/submit", "Reddit destination must match the approved subreddit target");
+    }
     const expectedSubject = row.packet.subject ?? null;
     requireThat(packet.approvedCopy.subject === expectedSubject && packet.approvedCopy.body === row.packet.body,
       "CUA packet copy drifted from approved ledger action");
@@ -1062,6 +1083,10 @@ module impl {
       .update((row.packet.subject ? row.packet.subject + "\n\n" : "") + row.packet.body, "utf8")
       .digest("hex");
     requireThat(packet.contentSha256 === expectedContentSha, "CUA packet SHA-256 copy fingerprint mismatch");
+  }
+
+  function planCollection(workspace: Workspace, productId: string) {
+    return workspace.store.collection(productId, "cua-plan", planBindingSchema);
   }
 
   function runCollection(workspace: Workspace, productId: string) {
@@ -1179,7 +1204,7 @@ module impl {
         requiresHumanConfirm: false,
       },
       {
-        index: steps.length + 1,
+        index: steps.length + 2,
         phase: "human_preview_confirm",
         driver,
         toolHint: driver === "chrome-devtools" ? "chrome-devtools:take_screenshot" : "lcu:screenshot",
@@ -1187,7 +1212,7 @@ module impl {
         requiresHumanConfirm: true,
       },
       {
-        index: steps.length + 1,
+        index: steps.length + 3,
         phase: "supervised_submit_once",
         driver,
         toolHint: driver === "chrome-devtools" ? "chrome-devtools:click" : "lcu:click_after_confirm",
@@ -1195,7 +1220,7 @@ module impl {
         requiresHumanConfirm: true,
       },
       {
-        index: steps.length + 1,
+        index: steps.length + 4,
         phase: "capture_receipt",
         driver,
         toolHint: driver === "chrome-devtools" ? "chrome-devtools:evaluate_url" : "lcu:capture_receipt",
@@ -1213,7 +1238,6 @@ module impl {
     input: typeof planFromPacketSchema.Type | typeof planFromActionSchema.Type,
     options?: CuaRunnerOptions,
   ): CuaExecutionPlan {
-    const dryRun = input.dryRun ?? true;
     let packet: CuaHandoffPacket;
     if ("packet" in input) {
       packet = input.packet;
@@ -1231,7 +1255,22 @@ module impl {
       requireThat(prepared.op === "prepare", "Expected prepare packet from cua-handoff");
       packet = prepared;
     }
+    return workspace.store.transaction(() => {
+      const plan = planPacket(defaultDir, workspace, productId, packet, input, options);
+      options?.publish?.(plan);
+      return plan;
+    });
+  }
 
+  function planPacket(
+    defaultDir: string,
+    workspace: Workspace,
+    productId: string,
+    packet: CuaHandoffPacket,
+    input: typeof planFromPacketSchema.Type | typeof planFromActionSchema.Type,
+    options?: CuaRunnerOptions,
+  ): CuaExecutionPlan {
+    const dryRun = input.dryRun ?? true;
     const tables = workspace.tables(productId);
     const at = workspace.now();
     const row = tables.actions.get(packet.actionId);
@@ -1245,7 +1284,7 @@ module impl {
       "CUA runner requires an Approved or active Reserved action without pending flight/receipt; cannot replay " + row.state.phase + " actions",
     );
 
-    const expectedPlatform = resolveCuaPlatform(packet.channel, packet.targetUrl, packet.target);
+    const expectedPlatform = resolveCuaPlatform(row.packet.channel, row.packet.link ?? null, row.packet.target);
     requireThat(
       input.platform === undefined || input.platform === expectedPlatform,
       "Requested platform " + String(input.platform) + " does not match action platform " + expectedPlatform,
@@ -1255,8 +1294,16 @@ module impl {
     requireThat(skill.surfaces.includes(packet.surface),
       "Surface " + packet.surface + " is not permitted by skills/cua/" + platform + ".md");
     const driver = skill.driverBySurface[packet.surface] ?? parseDriverForSurface(packet.surface);
-    if (packet.targetUrl) {
-      validateHttpsHost(packet.targetUrl, skill.allowedHosts, "CUA targetUrl");
+    let targetUrl = packet.targetUrl;
+    if (targetUrl) validateHttpsHost(targetUrl, skill.allowedHosts, "CUA targetUrl");
+    if (packet.surface === "browser" && packet.kind === "message") {
+      const inbox = skill.targetUrls.inbox;
+      requireThat(inbox && (targetUrl === inbox || targetUrl === skill.targetUrls.post),
+        "CUA message destination must be the platform inbox");
+      targetUrl = inbox;
+    } else if (packet.kind === "post" && packet.channel !== "reddit" && !publicUrl(packet.target) &&
+      (packet.surface === "browser" || targetUrl)) {
+      requireThat(targetUrl === skill.targetUrls.post, "CUA destination must be the platform composer");
     }
     const media = verifyLocalMedia(tables, row, packet.media, skill);
     const pacing = evaluatePacing(workspace, tables, productId, skill, packet.actionId, at);
@@ -1274,6 +1321,7 @@ module impl {
       browserProfile = resolveProductBrowserProfile(workspace, productId, platform, account, options);
       verifyBrowserProfileBinding(browserProfile, profileCheck);
       if (!dryRun) {
+        requireThat(profileCheck.observedAccounts, "Provide observedAccounts with exactly one signed-in account before reservation");
         browserProfile = resolveProductBrowserProfile(workspace, productId, platform, account, { ...options, ensureDir: true });
       }
     } else {
@@ -1282,13 +1330,11 @@ module impl {
 
     let reserved = isActiveReserved;
     if (!dryRun && isEligibleApproved) {
-      workspace.store.transaction(() => {
-        reserve(tables, productId, packet.actionId, at, packet.fingerprint);
-      });
+      reserve(tables, productId, packet.actionId, at, packet.fingerprint);
       reserved = true;
     }
 
-    const steps = buildExecutionSteps(packet, skill, driver, media, browserProfile);
+    const steps = buildExecutionSteps({ ...packet, targetUrl }, skill, driver, media, browserProfile);
     const planId = "cua-plan-" + fingerprint([
       productId, packet.actionId, packet.fingerprint, skill.sha256, packet.surface, driver, browserProfile?.profileId ?? null, dryRun,
     ]).slice(0, 16);
@@ -1299,7 +1345,7 @@ module impl {
       platform,
       surface: packet.surface,
       driver,
-      ...(browserProfile ? { profileId: browserProfile.profileId } : {}),
+      ...(browserProfile ? { profileId: browserProfile.profileId, observedAccounts: ["<SIGNED_IN_HANDLE>"] } : {}),
       state: "completed",
       ...(packet.surface === "browser" ? { postUrl: "<LIVE_POST_URL>" } : { receipt: "<NATIVE_RECEIPT>" }),
       reviewer: "<OPERATOR_NAME>",
@@ -1322,7 +1368,7 @@ module impl {
       browserProfile,
       sender: packet.sender,
       target: packet.target,
-      targetUrl: packet.targetUrl,
+      targetUrl,
       reserved,
       fingerprint: packet.fingerprint,
       contentSha256: packet.contentSha256,
@@ -1349,7 +1395,17 @@ module impl {
       steps,
       settleCommandHint: "pnpm gtm cua-runner " + productId + " " + JSON.stringify(settleHintPayload),
     };
-    return { ...base, planDigest: fingerprint(base) };
+    const planDigest = fingerprint(base);
+    if (!dryRun) {
+      const plans = planCollection(workspace, productId);
+      const prior = plans.find(packet.actionId);
+      requireThat(!prior, "An execution plan already exists for this action. Inspect history and reconcile the original attempt");
+      plans.put(packet.actionId, {
+        fingerprint: row.fingerprint, planDigest, surface: packet.surface, skillSha256: skill.sha256,
+        ...(browserProfile ? { profileDigest: browserProfile.profileDigest } : {}),
+      }, at, "supervised CUA plan reserved");
+    }
+    return { ...base, planDigest };
   }
 
   function recordCompletedOutcome(
@@ -1370,7 +1426,10 @@ module impl {
     requireThat(row.state.phase === "Reserved" || row.state.phase === "Uncertain",
       "Completed CUA receipt requires a Reserved or Uncertain action");
     requireThat(input.postUrl || input.receipt, "Completed CUA outcome requires postUrl or native receipt");
-    const postUrl = input.postUrl ? validateHttpsHost(input.postUrl, skill.allowedHosts, "CUA postUrl") : undefined;
+    const tiktokVideo = skill.platform === "tiktok" && input.postUrl &&
+      /^https:\/\/(?:www\.)?tiktok\.com\/@[A-Za-z0-9._]{2,24}\/video\/\d+$/u.test(input.postUrl);
+    const postUrl = input.postUrl && !tiktokVideo
+      ? validateHttpsHost(input.postUrl, skill.allowedHosts, "CUA postUrl") : input.postUrl;
     const nativeReceipt = input.receipt?.trim();
     if (nativeReceipt !== undefined) {
       requireThat(nativeReceipt.length >= 4 && !unsafeCopy.test(nativeReceipt),
@@ -1438,16 +1497,21 @@ module impl {
     defaultDir: string,
     workspace: Workspace,
     productId: string,
-    input: typeof outcomeSchema.Type,
+    supplied: typeof outcomeSchema.Type,
     options?: CuaRunnerOptions,
   ) {
     return workspace.store.transaction(() => {
+      const plan = planCollection(workspace, productId).find(supplied.actionId);
+      requireThat(!supplied.planDigest || plan?.planDigest === supplied.planDigest, "CUA plan digest mismatch");
+      const input = plan ? { ...supplied, planDigest: plan.planDigest } : supplied;
       const tables = workspace.tables(productId);
       const at = workspace.now();
       const row = tables.actions.get(input.actionId);
       const { packet } = row;
       requireThat(!row.erased && row.fingerprint === input.fingerprint && row.fingerprint === fingerprint(packet),
         "Exact action fingerprint mismatch");
+      requireThat(row.state.phase === "Approved" || row.state.phase === "Reserved" || row.state.phase === "Uncertain",
+        "Cannot record a CUA outcome for " + row.state.phase + " actions");
       const expectedPlatform = resolveCuaPlatform(packet.channel, packet.link ?? null, packet.target);
       requireThat(
         input.platform === undefined || input.platform === expectedPlatform,
@@ -1466,6 +1530,9 @@ module impl {
       if (input.surface === "browser") {
         browserProfile = resolveProductBrowserProfile(workspace, productId, platform, account, options);
         verifyBrowserProfileBinding(browserProfile, profileCheck);
+        if (input.state === "completed") {
+          requireThat(profileCheck.observedAccounts, "Provide observedAccounts with exactly one signed-in account before recording a receipt");
+        }
       } else {
         rejectBrowserProfileFieldsOnNative(input.surface, profileCheck);
       }
@@ -1475,6 +1542,9 @@ module impl {
       ]).slice(0, 16);
 
       if (input.state === "completed") {
+        requireThat(!plan || (plan.surface === input.surface && plan.fingerprint === row.fingerprint &&
+          plan.skillSha256 === skill.sha256 && plan.profileDigest === browserProfile?.profileDigest),
+        "CUA outcome surface, skill or profile differs from the reserved plan");
         return recordCompletedOutcome(workspace, tables, productId, row, input, skill, driver, browserProfile, runId, at);
       }
 
@@ -1483,9 +1553,7 @@ module impl {
       const evidence = (input.state + ": " + reason).slice(0, 320);
 
       if (input.state === "aborted") {
-        const settled = row.state.phase === "Approved" || row.state.phase === "Reserved" || row.state.phase === "Uncertain"
-          ? settle(tables, { id: input.actionId, outcome: "cancelled", evidence, reviewer: input.reviewer }, at)
-          : row;
+        const settled = settle(tables, { id: input.actionId, outcome: "cancelled", evidence, reviewer: input.reviewer }, at);
         const run = runCollection(workspace, productId).put(runId, {
           id: runId,
           actionId: input.actionId,

@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { CopyLinkButton } from "./CopyLinkButton.tsx";
 import { formatTimestamp, shortDigest } from "./format.ts";
 import {
   type AccountSummary,
@@ -75,14 +76,6 @@ function triageStatusLabel(status: MetaTriageStatus): string {
   }
 }
 
-function copyText(value: string, onCopied: () => void): void {
-  if (typeof navigator !== "undefined" && navigator.clipboard?.writeText) {
-    void navigator.clipboard.writeText(value).then(onCopied, onCopied);
-    return;
-  }
-  onCopied();
-}
-
 interface TriageCardProps {
   item: MetaTriageItem;
   matchingAccounts: AccountSummary[];
@@ -103,19 +96,14 @@ function TriageCard({
   onOpenAction,
 }: TriageCardProps) {
   const [selectedAccountId, setSelectedAccountId] = useState<string>(matchingAccounts[0]?.id ?? "");
-  const [copiedField, setCopiedField] = useState<"web" | "sms" | null>(null);
 
   const effectiveAccountId =
     matchingAccounts.some((acc) => acc.id === selectedAccountId)
       ? selectedAccountId
       : matchingAccounts[0]?.id ?? "";
   const canCreateAction =
-    Boolean(effectiveAccountId) && (item.eventKind !== "dm" || Boolean(item.contactId));
+    Boolean(effectiveAccountId) && Boolean(item.eventKind === "dm" ? item.contactId : item.threadUrl);
   const isPending = item.status === "pending_approval" && Boolean(item.draftFingerprint);
-
-  const markCopied = (field: "web" | "sms") => {
-    setCopiedField(field);
-  };
 
   return (
     <article className="rounded-panel border border-border bg-card p-4 shadow-sm">
@@ -150,22 +138,10 @@ function TriageCard({
               <span className="text-xs font-medium text-muted-foreground">Draft reply</span>
               <div className="flex flex-wrap items-center gap-1.5">
                 {item.handoffWebUrl ? (
-                  <button
-                    type="button"
-                    onClick={() => copyText(item.handoffWebUrl ?? "", () => markCopied("web"))}
-                    className="rounded border border-input bg-background px-2 py-0.5 text-xs font-medium text-foreground hover:bg-accent"
-                  >
-                    {copiedField === "web" ? "Copied URL" : "Copy join link"}
-                  </button>
+                  <CopyLinkButton key={item.handoffWebUrl} value={item.handoffWebUrl} label="Copy join link" copied="Copied URL" />
                 ) : null}
                 {item.handoffSmsUrl ? (
-                  <button
-                    type="button"
-                    onClick={() => copyText(item.handoffSmsUrl ?? "", () => markCopied("sms"))}
-                    className="rounded border border-input bg-background px-2 py-0.5 text-xs font-medium text-foreground hover:bg-accent"
-                  >
-                    {copiedField === "sms" ? "Copied SMS" : "Copy SMS link"}
-                  </button>
+                  <CopyLinkButton key={item.handoffSmsUrl} value={item.handoffSmsUrl} label="Copy SMS link" copied="Copied SMS" />
                 ) : null}
               </div>
             </div>
@@ -217,8 +193,10 @@ function TriageCard({
               ) : (
                 <span>
                   {item.eventKind === "dm" && !item.contactId
-                    ? "DM lacks verified contactId — approves triage record only (never posts publicly)"
-                    : "Approves triage record in ledger (0 live sends)"}
+                    ? "Verify the contact before queuing a direct message."
+                    : item.eventKind !== "dm" && !item.threadUrl
+                      ? "A public reply needs the original thread link."
+                      : "Approves triage record in ledger (0 live sends)"}
                 </span>
               )}
             </div>
@@ -226,6 +204,8 @@ function TriageCard({
               <button
                 type="button"
                 disabled={busyKey !== null}
+                data-story='spec/engine/index.md, "Story: Review an action before release"'
+                data-quint="approve"
                 onClick={() =>
                   onApproveTriage(item, {
                     createAction: canCreateAction,
@@ -256,6 +236,8 @@ function TriageCard({
               <button
                 type="button"
                 disabled={busyKey !== null}
+                data-story='spec/engine/index.md, "Story: Attribute replies and honor opt-outs"'
+                data-quint="suppress"
                 onClick={() =>
                   onDismissTriage(item, {
                     suppressAuthor: true,

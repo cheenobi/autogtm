@@ -818,30 +818,37 @@ module impl {
       const { generateVideoAsset } = await import("./video-generate.vibe");
       return await generateVideoAsset(w, key, value);
     }
-    if (command === "cua-runner") {
-      const { cuaRunnerCommand } = await import("./cua-runner.vibe");
-      const result = cuaRunnerCommand(w, key, value);
-      const exportable = result.op === "plan" || result.op === "skills";
-      requireThat(out === undefined || exportable, "Use --out only when planning or listing CUA skills");
-      return out !== undefined && exportable
-        ? save(output(out, ".json"), JSON.stringify(result, null, 2))
-        : result;
-    }
-    if (command === "meta-network") {
-      const { metaNetworkCommand } = await import("./meta-network.vibe");
-      const result = metaNetworkCommand(w, key, value);
-      const exportable = result.op === "scout-plan" || result.op === "handoff-link";
-      requireThat(out === undefined || exportable, "Use --out only with meta-network scout-plan or handoff-link");
-      return out !== undefined && exportable
-        ? save(output(out, ".json"), JSON.stringify(result, null, 2))
-        : result;
-    }
     const { cuaHandoffCommand } = await import("./cua-handoff.vibe");
     const result = cuaHandoffCommand(w, key, value);
     requireThat(out === undefined || result.op === "prepare", "Use --out only when preparing a CUA handoff packet");
     return out !== undefined && result.op === "prepare"
       ? save(output(out, ".json"), JSON.stringify(result, null, 2))
       : result;
+  }
+
+  // spec/engine/index.md, "Story: Review an action before release"
+  // spec/engine/index.md, "Story: Attribute replies and honor opt-outs"
+  async function supervisedCommand(file: string, simulated: boolean, command: string, key: string, value: unknown, out?: string) {
+    const runner = command === "cua-runner";
+    if (out !== undefined) {
+      const allowed = runner ? S.Struct({ op: S.optionalKey(S.Literals(["plan", "skills"])) })
+        : S.Struct({ op: S.Literals(["scout-plan", "handoff-link"]) });
+      requireThat(S.is(allowed)(value), "Use --out only for CUA plans, skills, scout plans or handoff links");
+      output(out, ".json");
+    }
+    const snapshot = S.is(S.Struct({ op: S.Literals(["profiles", "skills", "history", "handoff-link", "triage-queue"]) }))(value);
+    const w = new Workspace(file, simulated, undefined, snapshot ? "snapshot" : undefined);
+    try {
+      const run = runner ? (await import("./cua-runner.vibe")).cuaRunnerCommand
+        : (await import("./meta-network.vibe")).metaNetworkCommand;
+      return privateResult(out, publish => {
+        const result = run(w, key, value, { publish });
+        if (snapshot) publish?.(result);
+        return result;
+      });
+    } finally {
+      w.close();
+    }
   }
 
   async function workspaceCommand(command: string, first: string | undefined, second: string | undefined,
@@ -852,6 +859,7 @@ module impl {
     requireThat(existsSync(file) || command === "create", "No ledger at " + resolve(file) + ". Check --db, --live and the folder, or start one with create");
     if (command === "candidate-review") return candidateCommand(file, !live, productOf(command, first), second, out);
     if (command === "opportunity-preview") return previewOpportunity(file, !live, productOf(command, first), json(second));
+    if (command === "cua-runner" || command === "meta-network") return supervisedCommand(file, !live, command, productOf(command, first), json(second), out);
     const w = new Workspace(file, !live);
     try {
       if (command === "portfolio") return await portfolioCommand(w, first, out);
@@ -925,7 +933,7 @@ module impl {
           return await eventWatch(w, key, value);
         }
         // spec/engine/index.md, "Story: Publish social posts"
-        case "events-bridge": case "community-broadcast": case "reddit": case "video-generate": case "cua-handoff": case "cua-runner": case "meta-network":
+        case "events-bridge": case "community-broadcast": case "reddit": case "video-generate": case "cua-handoff":
           return await channelCommand(command, w, key, value, out);
         // spec/engine/index.md, "Story: Advance an opportunity"
         case "pipeline": {

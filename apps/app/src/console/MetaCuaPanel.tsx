@@ -39,8 +39,8 @@ export function MetaCuaPanel({
   const blockedTotal = snapshot.triageCounts.blockedSuppressed + snapshot.triageCounts.blockedMinor;
 
   return (
-    <div className="space-y-6">
-      <section aria-label="Meta and CUA summary" className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+    <div className="space-y-6 wrap-anywhere">
+      <section aria-label="Meta and CUA summary" className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <div className="rounded-panel border border-border bg-card p-3.5 shadow-sm">
           <div className="text-xs font-medium text-muted-foreground">Pending Triage</div>
           <div className="mt-1 flex items-baseline justify-between gap-2">
@@ -114,6 +114,7 @@ export function MetaCuaPanel({
       />
 
       <HandoffBuilderSection
+        key={snapshot.defaultHandoffPreview?.linkDigest ?? "no-preview"}
         defaultPreview={snapshot.defaultHandoffPreview}
         supplyDeficits={snapshot.supplyDeficits}
         scoutRuns={snapshot.scoutRuns}

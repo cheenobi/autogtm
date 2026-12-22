@@ -7,7 +7,7 @@ import { dirname, join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { defaultEngineMainPath, startConsoleBridgeServer, type ConsoleHttpServer } from "../server/console-bridge.ts";
-import { readCuaSkillFiles } from "../server/meta-cua-reader.ts";
+import { readCuaSkillFiles, readMetaCuaSnapshot } from "../server/meta-cua-reader.ts";
 import {
   type MetaCuaSnapshot,
   type MetaHandoffLinkResponse,
@@ -280,6 +280,7 @@ describe("Meta & CUA operator console server endpoints", () => {
     expect(serialized).not.toContain("leak@example.org");
     expect(serialized).not.toContain("212-555-0144");
     expect(serialized).not.toContain("@curious_nyc");
+    expect(serialized).not.toContain("curious_nyc");
 
     expect(snapshot.skills.map((skill) => skill.platform)).toEqual([
       "x",
@@ -289,6 +290,10 @@ describe("Meta & CUA operator console server endpoints", () => {
       "partiful",
       "reddit",
     ]);
+    const unavailable = readMetaCuaSnapshot(dbPath, PRODUCT, { engineProfiles: null });
+    expect(unavailable.profileIsolation.boundCount).toBe(0);
+    expect(unavailable.skills.some(skill => skill.browserProfile.status === "bound")).toBe(false);
+
     expect(snapshot.profileIsolation.source).toBe("engine");
     expect(snapshot.profileIsolation.profileRoot.endsWith(".profiles")).toBe(true);
     expect(snapshot.profileIsolation.boundCount).toBe(4);
@@ -496,5 +501,7 @@ describe("Meta & CUA operator console server endpoints", () => {
     expect(productRes.status).toBe(200);
     const detail = (await productRes.json()) as ProductDetail;
     expect(detail.metaCua?.skills).toHaveLength(6);
+    expect(detail.metaCua?.profileIsolation.boundCount).toBe(4);
+    expect(detail.metaCua?.defaultHandoffPreview?.domain).toBe("ntwrk.party");
   }, 90_000);
 });

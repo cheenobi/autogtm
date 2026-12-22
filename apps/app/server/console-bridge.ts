@@ -40,7 +40,7 @@ import {
 import {
   handleMetaGetRoute,
   handleMetaPostRoute,
-  loadProductMetaCua,
+  loadConsoleDetail,
   type MetaBridgeContext,
 } from "./meta-cua-bridge.ts";
 
@@ -714,23 +714,11 @@ export function createConsoleBridge(options: ConsoleBridgeOptions): ConsoleBridg
     if (!meta.productIds.includes(productId)) {
       throw new ConsoleBridgeError(404, `Unknown product: ${productId}`);
     }
-    const baseArgs = dbArgs(meta.mode.simulated);
-    const [statusRaw, planRaw, channelRules, metaCua] = await Promise.all([
-      runEngine(engineMainPath, [...baseArgs, "status", productId]),
-      runEngine(engineMainPath, [...baseArgs, "plan", productId]),
+    const [detail, channelRules] = await Promise.all([
+      loadConsoleDetail(metaContext, productId, meta.mode.simulated),
       getChannelRules(),
-      loadProductMetaCua(
-        {
-          dbPath,
-          skillsDir,
-          dbArgs,
-          runEngine: (args) => runEngine(engineMainPath, args),
-        },
-        productId,
-        meta.mode.simulated,
-      ),
     ]);
-    return assembleProductDetail(dbPath, mediaDir, productId, meta, statusRaw, planRaw, channelRules, metaCua);
+    return assembleProductDetail(dbPath, mediaDir, productId, meta, detail.status, detail.plan, channelRules, detail.metaCua);
   };
 
   const buildMutationResult = async (action: string, productId: string): Promise<ConsoleMutationResponse> => {
