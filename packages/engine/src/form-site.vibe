@@ -30,7 +30,10 @@ export function siteKind(url: string): SiteKind | undefined {
 
 export type AccountBrowser = { profile(): string; open(kind: SiteKind): boolean; claim(): void; release(): void };
 
-export class AccountBrowserBusy extends Error {}
+module impl {
+  export class AccountBrowserBusy extends Error {}
+}
+export { AccountBrowserBusy } from impl;
 
 export type FormPage = {
   url: string;

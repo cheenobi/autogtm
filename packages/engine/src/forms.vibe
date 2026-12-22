@@ -301,7 +301,7 @@ module impl {
 
   const kinds: readonly FieldKind[] = ["text", "textarea", "select", "radio", "checkbox", "file", "password", "combobox"];
 
-  function kindOf(raw: RawField): FieldKind {
+  function fieldKind(raw: RawField): FieldKind {
     if (raw.kind === "buttons") return "radio";
     if (raw.kind === "checkbox_group") return "checkbox";
     return kinds.find(k => k === raw.kind) ?? "text";
@@ -315,6 +315,29 @@ module impl {
       used.add(key);
       return { raw, key };
     });
+  }
+
+  function matches(raw: RawField, value: FilledValue, got: Shown): boolean {
+    if (got === null) return false;
+    if (raw.kind === "file") return typeof value === "string" && got === basename(value);
+    if (raw.kind === "checkbox") return (Array.isArray(got) && got.length > 0) === (value === true);
+    if (["radio", "checkbox_group", "buttons"].includes(raw.kind)) {
+      const wanted = (typeof value === "string" ? [value] : Array.isArray(value) ? [...value] : []).map(t => raw.idx + ":" + raw.options.indexOf(t)).sort();
+      return Array.isArray(got) && JSON.stringify([...got].sort()) === JSON.stringify(wanted);
+    }
+    if (raw.kind === "combobox") return typeof got === "string" && typeof value === "string" && got.toLowerCase().includes(value.toLowerCase());
+    return typeof got === "string" && typeof value === "string" && got.trim() === value.trim();
+  }
+
+  // spec/engine/applications.md, "The click is made only on a prepared application that may be sent now, and nothing else is asked"
+  async function refusal(page: Page): Promise<string | undefined> {
+    const button = page.locator('[data-js-submit="1"]');
+    if (!await button.count()) return "the form has no submit button";
+    const blocked = await button.first().evaluate(b => {
+      const form = b instanceof HTMLButtonElement || b instanceof HTMLInputElement ? b.form : null;
+      return !!form && !form.noValidate && !form.checkValidity();
+    });
+    return blocked ? "the form's own checks refuse it" : undefined;
   }
 
   export function browserFormSite(options: {
@@ -420,7 +443,7 @@ module impl {
     const formOf = (found: Extracted, seen: Seen): FormPage => ({
       url: found.url, ...seen, hasSubmit: found.hasSubmit,
       fields: keyed(found.fields).map(({ raw, key }) => {
-        const kind = kindOf(raw);
+        const kind = fieldKind(raw);
         return { key, label: raw.label, kind, required: raw.required, options: raw.options,
           ...(kind === "file" ? { upload: uploadOf(raw) } : {}) };
       }),
@@ -455,18 +478,6 @@ module impl {
       if (typeof value === "string") await field.fill(value);
     }
 
-    function matches(raw: RawField, value: FilledValue, got: Shown): boolean {
-      if (got === null) return false;
-      if (raw.kind === "file") return typeof value === "string" && got === basename(value);
-      if (raw.kind === "checkbox") return (Array.isArray(got) && got.length > 0) === (value === true);
-      if (["radio", "checkbox_group", "buttons"].includes(raw.kind)) {
-        const wanted = (typeof value === "string" ? [value] : Array.isArray(value) ? [...value] : []).map(t => raw.idx + ":" + raw.options.indexOf(t)).sort();
-        return Array.isArray(got) && JSON.stringify([...got].sort()) === JSON.stringify(wanted);
-      }
-      if (raw.kind === "combobox") return typeof got === "string" && typeof value === "string" && got.toLowerCase().includes(value.toLowerCase());
-      return typeof got === "string" && typeof value === "string" && got.trim() === value.trim();
-    }
-
     async function fillPage(page: Page, values: Filled) {
       const found = await page.evaluate(extract);
       const fields = keyed(found.fields);
@@ -485,17 +496,6 @@ module impl {
         if (!matches(raw, values[key], seen)) readBack = false;
       }
       return { found, readBack, shown: view };
-    }
-
-    // spec/engine/applications.md, "The click is made only on a prepared application that may be sent now, and nothing else is asked"
-    async function refusal(page: Page): Promise<string | undefined> {
-      const button = page.locator('[data-js-submit="1"]');
-      if (!await button.count()) return "the form has no submit button";
-      const blocked = await button.first().evaluate(b => {
-        const form = b instanceof HTMLButtonElement || b instanceof HTMLInputElement ? b.form : null;
-        return !!form && !form.noValidate && !form.checkValidity();
-      });
-      return blocked ? "the form's own checks refuse it" : undefined;
     }
 
     async function classify(page: Page): Promise<SubmitResult> {

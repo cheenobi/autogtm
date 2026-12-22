@@ -389,7 +389,7 @@ module t {
     await expect(call({ op: "schedule", days: [3], fromHour: 17, toHour: 9, sources: [] })).rejects.toThrow("Start the hours before they end");
     await expect(call({ op: "schedule", days: [3], timeZone: "Mars/Olympus", sources: [] })).rejects.toThrow("Name an IANA time zone");
     await expect(call({ op: "schedule", days: [7], sources: [] })).rejects.toThrow();
-    await expect(call({ op: "schedule", days: [3], sources: [{ source: "linkedin" }] })).rejects.toThrow();
+    await expect(call({ op: "schedule", days: [3], sources: [{ source: "indeed" }] })).rejects.toThrow();
     await expect(call({ op: "schedule", days: [3], sources: [{ source: "remotive" }, { source: "workable" }] }))
       .rejects.toThrow("Name the employer's board for smartrecruiters and workable");
     expect(await call({ op: "schedule", days: [3, 3, 1], fromHour: 9, toHour: 17, everyMinutes: 60, timeZone: "America/New_York",
