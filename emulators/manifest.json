@@ -255,7 +255,7 @@
         "packages/engine/src/events-bridge.vibe"
       ],
       "status": "unverified",
-      "contractHash": "bf05a58d071848a8a4590d5ae9dbbe98a1748952c7b69c16f7d3c5932dd4a3e4",
+      "contractHash": "b85117792d5057e2591009c6de6b92861d5b0e15b9d1580b2834f4fe37fd51ea",
       "notes": "Eventbrite v3 discovery API adapter. Offline tests use snapshots or injected HttpTransport and simulated workspaces skip external calls."
     },
     {
@@ -646,7 +646,7 @@
         "packages/engine/src/cua-handoff.vibe"
       ],
       "status": "unverified",
-      "contractHash": "7ae31de30d4e998a1e3d6d92ca4df9cf46a82c6a79dafc937b6803fb1688137a",
+      "contractHash": "9a008ea369494a07bf34d4a0458d993314c7d8b7f34fe5a05e70c83f9444bd21",
       "notes": "Luma public calendar (lu.ma) discovery and CUA handoff URL validation. Offline tests use snapshots or injected HttpTransport."
     },
     {
@@ -665,7 +665,7 @@
         "packages/engine/src/cua-handoff.vibe"
       ],
       "status": "unverified",
-      "contractHash": "7ae31de30d4e998a1e3d6d92ca4df9cf46a82c6a79dafc937b6803fb1688137a",
+      "contractHash": "9a008ea369494a07bf34d4a0458d993314c7d8b7f34fe5a05e70c83f9444bd21",
       "notes": "Luma API (public-api.luma.com) IRL events discovery adapter. Offline tests use snapshots or injected HttpTransport."
     },
     {
@@ -818,7 +818,7 @@
         "packages/engine/src/cua-handoff.vibe"
       ],
       "status": "unverified",
-      "contractHash": "7ae31de30d4e998a1e3d6d92ca4df9cf46a82c6a79dafc937b6803fb1688137a",
+      "contractHash": "9a008ea369494a07bf34d4a0458d993314c7d8b7f34fe5a05e70c83f9444bd21",
       "notes": "Partiful strict supervised handoff (no public write API). Read-only URL validation and human-in-the-loop checklist only."
     },
     {
@@ -1324,9 +1324,13 @@
     }
   ],
   "ignoreHosts": [
+    "friends.help",
     "help.contra.com",
     "help.fiverr.com",
+    "ntwrk.party",
+    "peon.biz",
     "schema.org",
+    "slop.date",
     "support.upwork.com",
     "www.fiverr.com"
   ]
