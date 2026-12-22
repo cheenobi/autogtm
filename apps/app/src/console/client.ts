@@ -11,6 +11,7 @@ import {
   type DraftAction,
   type DraftPacket,
   type LockdownState,
+  type MetaTriageMutationResponse,
   type PlanTask,
   type PortfolioRow,
   type PortfolioSummary,
@@ -21,6 +22,7 @@ import {
   type ProviderSetting,
   type SuppressionEntry,
 } from "./types.ts";
+import { decodeMetaCuaSnapshot, decodeMetaHandoffResponse } from "./meta-client.ts";
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -447,6 +449,7 @@ function decodeProductDetail(raw: unknown): ProductDetail {
     optOuts: decodeOptOuts(doc.optOuts),
     suppressions: decodeSuppressions(doc.suppressions),
     channelRules: decodeChannelRules(doc.channelRules),
+    metaCua: decodeMetaCuaSnapshot(doc.metaCua),
   };
 }
 
@@ -474,6 +477,18 @@ function decodeMutation(raw: unknown): ConsoleMutationResponse {
     detail: decodeProductDetail(doc.detail),
     portfolio: decodePortfolio(doc.portfolio),
     lockdown: decodeLockdown(doc.lockdown),
+  };
+}
+
+function decodeMetaTriageMutation(raw: unknown): MetaTriageMutationResponse {
+  const doc = isRecord(raw) ? raw : {};
+  const base = decodeMutation(raw);
+  return {
+    ...base,
+    triageId: str(doc.triageId),
+    autoSend: false,
+    suppressed: typeof doc.suppressed === "boolean" ? doc.suppressed : undefined,
+    createdActionId: optStr(doc.createdActionId),
   };
 }
 
@@ -533,6 +548,18 @@ export function createHttpConsoleClient(baseUrl = ""): ConsoleClient {
     },
     async unlockWorkspace(reason, reviewer) {
       return decodeMutation(await post("/api/console/unlock", { reason, reviewer }));
+    },
+    async approveMetaTriage(productId, triageId, input) {
+      const path = `/api/console/products/${encodeURIComponent(productId)}/meta/triage/${encodeURIComponent(triageId)}/approve`;
+      return decodeMetaTriageMutation(await post(path, { ...input }));
+    },
+    async dismissMetaTriage(productId, triageId, input) {
+      const path = `/api/console/products/${encodeURIComponent(productId)}/meta/triage/${encodeURIComponent(triageId)}/dismiss`;
+      return decodeMetaTriageMutation(await post(path, { ...input }));
+    },
+    async generateMetaHandoffLink(productId, input) {
+      const path = `/api/console/products/${encodeURIComponent(productId)}/meta/handoff-link`;
+      return decodeMetaHandoffResponse(await post(path, { ...input }));
     },
   };
 }

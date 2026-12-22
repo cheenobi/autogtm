@@ -1,7 +1,7 @@
 // spec/engine/index.md, "Story: Measure acquisition"
 import type { Reach } from "../gen/engine__applications.store.ts";
 import { asOfMark, badge, bar, bind, channelName as networkName, count, counter, dot, duration, escape as escapeHtml, finance, frame, held, hint, icon, jump, label, missing, mode, tip,
-  masthead, money, panel as table, percent, pill, plural, prototype, ring, spend, split, state, toTop, when, withheld, type Frame, type Icon } from "./html-kit.vibe";
+  masthead, money, panel as table, percent, pill, plural, prototype, region, ring, spend, split, state, toTop, when, withheld, type Frame, type Icon } from "./html-kit.vibe";
 
 const applicationsFile = "spec/engine/applications.md";
 const gigsFile = "spec/engine/gigs.md";
@@ -146,13 +146,13 @@ function engagement(channel: string, values: readonly (number | null | undefined
 // spec/engine/index.md, "Story: Review an action before release"
 const panels = {
   audiences: ["audience", bind("Plan a launch", "audienceMatch")],
-  analytics: ["analytics", bind("Measure acquisition", "countSignal")],
-  channels: ["measurement", bind("Measure acquisition", "attributable")],
+  analytics: ["analytics", region("countSignal").binding],
+  channels: ["measurement", region("attributable").binding],
   video: ["video", bind("Produce videos", "videoSample")],
   pipeline: ["pipeline", bind("Qualify contacts", "fitPoints")],
   tasks: ["tasks", bind("Coordinate parallel agents", "assignable")],
   accounts: ["account", bind("Lease a healthy account", "sessionReady")],
-  actions: ["action", bind("Review an action before release", "evidenceLabel")],
+  actions: ["action", region("evidenceLabel").binding],
 } as const satisfies Record<string, readonly [Icon, string]>;
 
 function panel(key: keyof typeof panels, title: string, columns: string[], rows: string[][], options: Parameters<typeof table>[6]): string {
@@ -228,7 +228,7 @@ function videoRows(channels: Dashboard["channels"], videos: Dashboard["videos"])
 // spec/engine/index.md, "Story: Measure acquisition"
 function growth(totals: Dashboard["totals"]) {
   const rate = totals.measuredResponseBps ?? null;
-  return `<section class="panel growth" aria-label="Growth" ${bind("Measure acquisition", "shownRate")}>
+  return `${region("shownRate").open}
 <h2>${icon("growth")}Growth</h2>
 <div class="outreach">
 <div class="rate">
@@ -293,7 +293,7 @@ ${split(total + ": " + parts.map(part => part.title).join(", "), parts)}
 // spec/engine/index.md, "Story: Measure acquisition"
 function experiments(data: Dashboard["operations"]) {
   if (!data) return "";
-  return `<span class="row" role="group" aria-label="Growth experiments" ${bind("Measure acquisition", "experimentDecision")}>${
+  return `${region("experimentDecision").open}${
     counter("stop", data.stop, "stop decisions", "bad", "· a guardrail rate passed its ceiling")}${
     counter("paused", data.hold, "hold decisions", "warn", "· waiting for the window to close, complete data or the minimum sample")}${
     counter("randomized", data.review, "review decisions", "", "· randomized with verified assignment")}${
@@ -355,7 +355,7 @@ export function renderDashboard(snapshot: Dashboard, nav: Frame = {}): string {
   const agents = tasks.some(row => row.agent);
   const work = [...snapshot.applications ? [["#applications", "Applications", "roles"] as const] : [], ...snapshot.gigs ? [["#gigs", "Gigs", "revenue"] as const] : []];
   return frame(page, snapshot.product, masthead(nav) + jump("Dashboard sections", [...Object.entries(panels).map(([key, [symbol]]) => ["#" + key, label(key), symbol] as const), ...work]),
-    `<main aria-label="Campaign dashboard" ${bind("Measure acquisition", "responseBps")} class="wrap">
+    `${region("responseBps").open}
 ${overview(snapshot)}
 ${panel("audiences", "Audiences", ["Audience", "Campaign", "Funnel", "Measured spend", "Goal"],
     (snapshot.audiences ?? []).map(row => [`<b title="${escape(row.hypothesis)}">${escape(row.audience)}</b>`, escape(row.campaign), reach(row),

@@ -2,7 +2,7 @@
 module impl {
   import type { IncomingMessage, ServerResponse } from "node:http";
   import type { Workspace } from "./engine.vibe";
-  import { bind, brand, icon, mode, prototype } from "./html-kit.vibe";
+  import { brand, icon, mode, prototype, region } from "./html-kit.vibe";
   import { unsubscribe } from "./unsubscribe.vibe";
 
   const template = prototype("unsubscribe");
@@ -15,7 +15,7 @@ module impl {
 
   const request = (method: string) => `<section class="panel card" id="request" aria-labelledby="title">${icon("email", 20, "tile-icon")}<h1 id="title">Unsubscribe from emails</h1><p>Stop receiving marketing emails from this sender.</p>
 <form ${method} aria-labelledby="title"><input type="hidden" name="List-Unsubscribe" value="One-Click">
-<button type="submit" class="primary" ${bind("Review an action before release", "unsubscribeAllowed")}>Unsubscribe</button></form>
+${region("unsubscribeAllowed").html}</form>
 </section>`;
   const recorded = (id: string, section = "") => `<section class="panel card"${section} aria-labelledby="${id}">${icon("optOut", 20, "tile-icon ok")}<h1 id="${id}">Unsubscribed</h1></section>`;
 

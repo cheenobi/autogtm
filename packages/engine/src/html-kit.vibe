@@ -13,6 +13,7 @@ module impl {
   const product = [...overview, "productPage"] as const;
   export const prototypes = {
     growth: chart,
+    triage: ["core", "buttons"],
     campaign: chart,
     index: overview,
     coverage: [...overview, "fields", "disclosure"],
@@ -221,8 +222,20 @@ td:first-child:has(b:only-child) { white-space: nowrap }
       return tokens + prototypes[name].map(group => groups[group]).join("");
     }
 
+    const regions = new Map(readFileSync(new URL("./report-regions.html", metaUrl), "utf8").trim().split(/\r?\n/u).map(line => {
+      const match = /^(<\w+ [^>]*?(data-story='[^']+' data-quint="(\w+)")[^>]*>)/u.exec(line);
+      requireThat(match, "Expected a bound report region");
+      return [match[3], { open: match[1], binding: match[2], html: line }] as const;
+    }));
+    function region(name: string) {
+      const found = regions.get(name);
+      requireThat(found, "Missing report region " + name);
+      return found;
+    }
+
     function prototype(name: Prototype) {
       const html = readFileSync(new URL("../../../prototype/" + name + ".html", metaUrl), "utf8");
+      if (name === "handoff") requireThat(html.includes(region("handoffAvailable").open), "Private handoff header does not match its template");
       const { styles, policy, scripts } = inlinePolicy(html);
       requireThat(styles[0] === sharedStyle(name), "prototype/" + name + ".html has a stale shared style. Run pnpm prototypes");
       requireThat(!/style-src 'sha256-/u.test(html) || html.includes("style-src " + policy + ";"), "prototype/" + name + ".html has a stale style policy. Run pnpm prototypes");
@@ -230,7 +243,7 @@ td:first-child:has(b:only-child) { white-space: nowrap }
       return { html, styles: styles.map(css => "<style>" + css + "</style>").join("\n"), policy, scripts };
     }
 
-    return { tokens, sharedStyle, prototype };
+    return { tokens, sharedStyle, prototype, region };
   }
 
   export const escape = (value: string) => value.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;")
@@ -581,4 +594,4 @@ export {
 } from impl;
 import { init } from impl;
 
-export const { tokens, sharedStyle, prototype } = init(import.meta.url);
+export const { tokens, sharedStyle, prototype, region } = init(import.meta.url);

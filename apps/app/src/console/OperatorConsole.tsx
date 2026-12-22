@@ -2,11 +2,16 @@ import { useState } from "react";
 import { ApprovalQueuePanel } from "./ApprovalQueuePanel.tsx";
 import { ConnectionsDrawer } from "./ConnectionsDrawer.tsx";
 import { compactPath, formatTimestamp } from "./format.ts";
+import { MetaCuaPanel } from "./MetaCuaPanel.tsx";
 import { OverviewTasksPanel } from "./OverviewTasksPanel.tsx";
 import {
   type ConsoleBootstrap,
   type ConsoleClient,
   type DraftAction,
+  type GenerateMetaHandoffInput,
+  type MetaCuaSnapshot,
+  type MetaHandoffLinkPreview,
+  type MetaTriageItem,
   type PortfolioSummary,
   type ProductDetail,
 } from "./types.ts";
@@ -20,7 +25,39 @@ const SAFETY_REASONS = [
   "Rehearsal safety check",
 ] as const;
 
-type ConsoleTab = "approvals" | "video" | "overview";
+type ConsoleTab = "approvals" | "video" | "overview" | "meta";
+
+function fallbackMetaSnapshot(productId: string): MetaCuaSnapshot {
+  return {
+    productId,
+    autoSend: false,
+    zeroPiiVerified: true,
+    triageCounts: {
+      total: 0,
+      pendingApproval: 0,
+      approved: 0,
+      dismissed: 0,
+      blockedSuppressed: 0,
+      blockedMinor: 0,
+      noReplyNeeded: 0,
+    },
+    triageItems: [],
+    skills: [],
+    cuaOutcomes: [],
+    profileIsolation: {
+      isolatedPerProduct: true,
+      singleAccountRequired: true,
+      isolationScope: "product-platform-account",
+      profileRoot: "",
+      boundCount: 0,
+      missingPlatforms: [],
+      source: "fallback",
+    },
+    supplyDeficits: null,
+    scoutRuns: [],
+    defaultHandoffPreview: null,
+  };
+}
 
 export interface OperatorConsoleProps {
   initialBootstrap: ConsoleBootstrap;
@@ -204,10 +241,12 @@ function ConsoleHeader({
 }
 
 function PortfolioSwitcher({
+  busy,
   portfolio,
   activeProductId,
   onSelectProduct,
 }: {
+  busy: boolean;
   portfolio: PortfolioSummary;
   activeProductId: string | null;
   onSelectProduct: (productId: string) => void;
@@ -228,6 +267,7 @@ function PortfolioSwitcher({
           return (
             <button
               key={row.product}
+              disabled={busy}
               type="button"
               onClick={() => onSelectProduct(row.product)}
               className={
@@ -281,6 +321,7 @@ function ConsoleViewTabs({
   detail,
   activeTab,
   pendingDraftCount,
+  pendingTriageCount,
   reviewer,
   busyKey,
   selectedDraftId,
@@ -290,10 +331,14 @@ function ConsoleViewTabs({
   onOpenAsset,
   onApprove,
   onReject,
+  onApproveMetaTriage,
+  onDismissMetaTriage,
+  onGenerateMetaHandoffLink,
 }: {
   detail: ProductDetail;
   activeTab: ConsoleTab;
   pendingDraftCount: number;
+  pendingTriageCount: number;
   reviewer: string;
   busyKey: string | null;
   selectedDraftId: string | null;
@@ -303,6 +348,15 @@ function ConsoleViewTabs({
   onOpenAsset: (assetId: string) => void;
   onApprove: (draft: DraftAction) => void;
   onReject: (draft: DraftAction, reason: string) => void;
+  onApproveMetaTriage: (
+    item: MetaTriageItem,
+    options: { createAction: boolean; accountId?: string },
+  ) => void;
+  onDismissMetaTriage: (
+    item: MetaTriageItem,
+    options: { suppressAuthor: boolean; reason: string },
+  ) => void;
+  onGenerateMetaHandoffLink: (input: GenerateMetaHandoffInput) => Promise<MetaHandoffLinkPreview | null>;
 }) {
   return (
     <div className="space-y-4">
@@ -342,7 +396,20 @@ function ConsoleViewTabs({
                 : "rounded-md border border-border bg-card px-4 py-2 text-xs font-medium text-foreground hover:bg-accent"
             }
           >
-            Overview & Tasks ({detail.tasks.length})
+            Overview &amp; Tasks ({detail.tasks.length})
+          </button>
+          <button
+            type="button"
+            data-story='spec/app/index.md, "Story: Browse the workspace"'
+            data-quint="open"
+            onClick={() => onTabChange("meta")}
+            className={
+              activeTab === "meta"
+                ? "rounded-md bg-primary px-4 py-2 text-xs font-semibold text-primary-foreground shadow-sm"
+                : "rounded-md border border-border bg-card px-4 py-2 text-xs font-medium text-foreground hover:bg-accent"
+            }
+          >
+            Meta &amp; CUA ({pendingTriageCount} pending)
           </button>
         </div>
         {detail.alerts.length > 0 ? (
@@ -385,6 +452,23 @@ function ConsoleViewTabs({
       ) : null}
 
       {activeTab === "overview" ? <OverviewTasksPanel detail={detail} /> : null}
+
+      {activeTab === "meta" ? (
+        <MetaCuaPanel
+          key={detail.productId}
+          snapshot={detail.metaCua?.productId === detail.productId ? detail.metaCua : fallbackMetaSnapshot(detail.productId)}
+          accounts={detail.accounts}
+          reviewer={reviewer}
+          busyKey={busyKey}
+          onApproveTriage={onApproveMetaTriage}
+          onDismissTriage={onDismissMetaTriage}
+          onGenerateHandoffLink={onGenerateMetaHandoffLink}
+          onOpenAction={(actionId) => {
+            onSelectDraft(actionId);
+            onTabChange("approvals");
+          }}
+        />
+      ) : null}
     </div>
   );
 }
@@ -427,6 +511,98 @@ function ConsoleBanners({
   );
 }
 
+function createMetaCuaHandlers({
+  activeProductId,
+  reviewer,
+  client,
+  setBusyKey,
+  setNotice,
+  applyMutationResult,
+}: {
+  activeProductId: string | null;
+  reviewer: string;
+  client: ConsoleClient;
+  setBusyKey: (value: string | null) => void;
+  setNotice: (value: { tone: "ok" | "error"; text: string } | null) => void;
+  applyMutationResult: (
+    result: { detail: ProductDetail; portfolio: PortfolioSummary; lockdown: ConsoleBootstrap["lockdown"] },
+    message: string,
+  ) => void;
+}) {
+  const handleApproveMetaTriage = async (
+    item: MetaTriageItem,
+    options: { createAction: boolean; accountId?: string },
+  ) => {
+    if (!activeProductId || !item.draftFingerprint) return;
+    setBusyKey(`meta-approve:${item.id}`);
+    setNotice(null);
+    try {
+      const result = await client.approveMetaTriage(activeProductId, item.id, {
+        draftFingerprint: item.draftFingerprint,
+        reviewer,
+        createAction: options.createAction,
+        accountId: options.accountId,
+      });
+      const queuedNote = result.createdActionId ? ` · queued action ${result.createdActionId}` : "";
+      applyMutationResult(result, `Approved triage ${item.id}${queuedNote} (fingerprint verified · 0 live sends)`);
+    } catch (error) {
+      setNotice({ tone: "error", text: error instanceof Error ? error.message : "Triage approval refused" });
+    } finally {
+      setBusyKey(null);
+    }
+  };
+
+  const handleDismissMetaTriage = async (
+    item: MetaTriageItem,
+    options: { suppressAuthor: boolean; reason: string },
+  ) => {
+    if (!activeProductId || !item.draftFingerprint) return;
+    setBusyKey(options.suppressAuthor ? `meta-stop:${item.id}` : `meta-dismiss:${item.id}`);
+    setNotice(null);
+    try {
+      const result = await client.dismissMetaTriage(activeProductId, item.id, {
+        draftFingerprint: item.draftFingerprint,
+        reviewer,
+        reason: options.reason,
+        suppressAuthor: options.suppressAuthor,
+      });
+      applyMutationResult(
+        result,
+        options.suppressAuthor
+          ? `Dismissed ${item.id} and added author to global STOP`
+          : `Dismissed triage ${item.id} in ledger`,
+      );
+    } catch (error) {
+      setNotice({ tone: "error", text: error instanceof Error ? error.message : "Triage dismissal refused" });
+    } finally {
+      setBusyKey(null);
+    }
+  };
+
+  const handleGenerateMetaHandoffLink = async (
+    input: GenerateMetaHandoffInput,
+  ): Promise<MetaHandoffLinkPreview | null> => {
+    if (!activeProductId) return null;
+    setBusyKey("meta-handoff");
+    setNotice(null);
+    try {
+      const result = await client.generateMetaHandoffLink(activeProductId, input);
+      setNotice({
+        tone: "ok",
+        text: `Generated zero-PII 1-tap handoff link for ${result.link.domain} (${result.link.city.toUpperCase()})`,
+      });
+      return result.link;
+    } catch (error) {
+      setNotice({ tone: "error", text: error instanceof Error ? error.message : "Failed to generate handoff link" });
+      return null;
+    } finally {
+      setBusyKey(null);
+    }
+  };
+
+  return { handleApproveMetaTriage, handleDismissMetaTriage, handleGenerateMetaHandoffLink };
+}
+
 export function OperatorConsole({
   initialBootstrap,
   initialProduct,
@@ -455,6 +631,8 @@ export function OperatorConsole({
   const isPaused = Boolean(detail?.paused);
   const isArmed = Boolean(detail?.armed);
   const pendingDraftCount = detail?.drafts.filter((draft) => draft.phase === "Draft").length ?? 0;
+  const pendingTriageCount = detail && detail.metaCua?.productId === detail.productId
+    ? detail.metaCua.triageCounts.pendingApproval : 0;
   const configuredProviders = bootstrap.connections.providers.filter((provider) =>
     provider.checks.some((check) => check.state === "configured"),
   ).length;
@@ -530,6 +708,15 @@ export function OperatorConsole({
     }));
     setNotice({ tone: "ok", text: message });
   };
+
+  const { handleApproveMetaTriage, handleDismissMetaTriage, handleGenerateMetaHandoffLink } = createMetaCuaHandlers({
+    activeProductId,
+    reviewer,
+    client,
+    setBusyKey,
+    setNotice,
+    applyMutationResult,
+  });
 
   const handleApproveDraft = async (draft: DraftAction) => {
     if (!activeProductId) return;
@@ -631,6 +818,7 @@ export function OperatorConsole({
         />
 
         <PortfolioSwitcher
+          busy={busyKey !== null}
           portfolio={bootstrap.portfolio}
           activeProductId={activeProductId}
           onSelectProduct={(productId) => void selectProduct(productId)}
@@ -641,6 +829,7 @@ export function OperatorConsole({
             detail={detail}
             activeTab={activeTab}
             pendingDraftCount={pendingDraftCount}
+            pendingTriageCount={pendingTriageCount}
             reviewer={reviewer}
             busyKey={busyKey}
             selectedDraftId={selectedDraftId}
@@ -653,6 +842,9 @@ export function OperatorConsole({
             }}
             onApprove={(draft) => void handleApproveDraft(draft)}
             onReject={(draft, reason) => void handleRejectDraft(draft, reason)}
+            onApproveMetaTriage={(item, opts) => void handleApproveMetaTriage(item, opts)}
+            onDismissMetaTriage={(item, opts) => void handleDismissMetaTriage(item, opts)}
+            onGenerateMetaHandoffLink={handleGenerateMetaHandoffLink}
           />
         ) : (
           <section className="rounded-panel border border-border bg-card p-8 text-center text-sm text-muted-foreground shadow-sm">

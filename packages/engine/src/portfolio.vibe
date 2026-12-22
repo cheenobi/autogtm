@@ -3,7 +3,7 @@
 import { Schema as S } from "effect";
 import { portfolioPriority, portfolioSelection } from "../gen/engine.ts";
 import { agenda, type Group } from "./agenda.vibe";
-import { asOfMark, badge, bar, bind, brand, count, counter, dot, escape, frame, held, icon, label, missing, mode, money, tip, nonzero, percent, plural, prototype,
+import { asOfMark, badge, bar, bind, brand, count, counter, dot, escape, frame, held, icon, label, missing, mode, money, tip, nonzero, percent, plural, prototype, region,
   split, stat, toTop, withheld, type Icon } from "./html-kit.vibe";
 import type { Workspace } from "./engine.vibe";
 import { motionName } from "./growth-report.vibe";
@@ -118,7 +118,7 @@ ${badge(symbol, name, "check" + (tone ? " " + tone : ""), guidance)}
 <div class="lanes">${lane("Sends from", "account", bind("Freeze and isolate products", "mayOwn"), row.senders.length
     ? row.senders.map(({ address, held: stopped }) => `<span${stopped ? ' class="bad" title="Held"' : ""}>${escape(address)}</span>`) : [missing("No email sender", "account")])}
 ${lane("Pipeline", "pipeline", bind("Advance an opportunity", "pipelineHistory"), [outcomes(p)])}
-${lane("Outreach", "email", bind("Attribute replies and honor opt-outs", "humanReply"), [counter("recipients", o.delivered, "recipients"),
+${lane("Outreach", "email", region("humanReply").binding, [counter("recipients", o.delivered, "recipients"),
     ...o.delivered ? [counter("replies", o.replies, "responders"), counter("positive", o.positive, "positive replies", "ok")] : [],
     nonzero("ambiguous", o.ambiguousReplies, "ambiguous replies", "warn"), rate(o.measuredResponseBps, o.ambiguousReplies, o.delivered)])}
 ${lane("Spend & revenue", "finance", bind("Buy and reconcile paid placements", "capCharge"), [cash("spend", f.measuredSpendCents, "Measured spend"),
