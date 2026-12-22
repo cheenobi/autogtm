@@ -5,7 +5,7 @@ module impl {
   import { mkdirSync, statSync } from "node:fs";
   import { join } from "node:path";
   import { chromium, type Page } from "playwright";
-  import { browserMailWritable } from "../gen/engine.ts";
+  import { browserMailWritable, browserSentCounts } from "../gen/engine.ts";
   import { fingerprint, requireThat } from "./ledger.vibe";
   import { MailError } from "./mail.vibe";
 
@@ -14,6 +14,11 @@ module impl {
 
   const gmail = "https://mail.google.com";
   const wait = { timeout: 60_000 };
+  const local = (address: string) => {
+    const [name, domain] = address.toLowerCase().split("@");
+    return domain === "gmail.com" ? name.replaceAll(".", "") + "@" + domain : name + "@" + domain;
+  };
+  const sameMailbox = (a: string | undefined, b: string) => !!a && local(a) === local(b);
   const accountLabel = '[aria-label*="Google Account"]';
 
   export function browserProfile(database: string, productId: string, accountId: string) {
@@ -54,7 +59,7 @@ module impl {
     const first = await accountAt(page, base, 0);
     const second = first ? await accountAt(page, base, 1) : undefined;
     const accounts = !first ? 0 : second && second !== first ? 2 : 1;
-    if (!browserMailWritable(accounts, first === sender.toLowerCase(), false, false, false, false)) {
+    if (!browserMailWritable(accounts, sameMailbox(first, sender), true, false, false, false, false, false)) {
       throw new MailError("rejected", accounts === 0 ? "Sign this product's Gmail profile in to its sender with mail-signin" :
         accounts > 1 ? "Sign every other account out of this product's Gmail profile" :
           "This product's Gmail profile is signed in to a different address. Sign in to its sender with mail-signin");
@@ -64,7 +69,11 @@ module impl {
   async function composer(page: Page, sender: string) {
     const dialog = await page.locator('[role="dialog"]:visible').filter({ has: page.locator('[name="subjectbox"]') }).last()
       .elementHandle(wait);
-    requireThat(dialog && await labelled(page) === sender.toLowerCase(), "Compose window unavailable for this sender");
+    requireThat(dialog && sameMailbox(await labelled(page), sender), "Compose window unavailable for this sender");
+    const from = await dialog.$$eval('[name="from"]', nodes => nodes.map(node => node.getAttribute("value") ?? ""));
+    if (from.some(value => !sameMailbox(/([^\s<>]+@[^\s<>]+)/u.exec(value)?.[1], sender))) {
+      throw new MailError("rejected", "Gmail would send this from another address. Set this mailbox's own address as its default under Send mail as");
+    }
     const part = (selector: string) => dialog.waitForSelector(selector, { state: "attached", ...wait });
     return {
       to: () => part('[aria-label="To recipients"]'), subject: () => part('[name="subjectbox"]'),
@@ -81,7 +90,7 @@ module impl {
     await page.goto(`${base}/mail/u/0/#drafts?compose=${draftId}`, wait);
     await page.reload(wait);
     const window = await composer(page, sender);
-    const recipients = (await window.recipients()).filter(value => value.includes("@") && value !== sender.toLowerCase());
+    const recipients = (await window.recipients()).filter(value => value.includes("@") && !sameMailbox(value, sender));
     const unchanged = recipients.length === 1 && recipients[0] === draft.target.toLowerCase() &&
       await (await window.subject()).inputValue() === draft.subject && lines(await (await window.body()).innerText()) === lines(draft.body);
     return { window, unchanged };
@@ -101,12 +110,12 @@ module impl {
   export async function createBrowserDraft(mail: BrowserMail, sender: string, draft: BrowserDraft, claim: () => void) {
     return session(mail, async (page, base) => {
       await requireSender(page, base, sender);
+      await page.goto(`${base}/mail/u/0/#inbox?compose=new`, wait);
+      const window = await composer(page, sender);
+      requireThat(!await (await window.subject()).inputValue() && !(await window.recipients()).some(value => value.includes("@")),
+        "Another draft is open");
       claim();
       try {
-        await page.goto(`${base}/mail/u/0/#inbox?compose=new`, wait);
-        const window = await composer(page, sender);
-        requireThat(!await (await window.subject()).inputValue() && !(await window.recipients()).some(value => value.includes("@")),
-          "Another draft is open");
         const to = await window.to();
         await to.fill(draft.target, wait);
         await to.press("Enter");
@@ -130,25 +139,51 @@ module impl {
     return session(mail, async (page, base) => {
       await requireSender(page, base, sender);
       const { window, unchanged } = await openDraft(page, base, draftId, sender, draft)
-        .catch(() => { throw new MailError("rejected", "The saved Gmail draft could not be opened. Reconcile this action"); });
-      if (!browserMailWritable(1, true, true, true, unchanged, confirmed)) {
+        .catch(error => { throw error instanceof MailError ? error :
+          new MailError("rejected", "The saved Gmail draft could not be opened. Reconcile this action"); });
+      if (!browserMailWritable(1, true, true, true, true, unchanged, confirmed, true)) {
         throw new MailError("rejected", "The Gmail draft changed after review. Discard it and review a new draft");
       }
       const send = await window.send();
       claim();
       try {
         await send.click(wait);
-        await page.locator("#link_vsm").click(wait);
+        await page.locator("#link_vsm").click({ timeout: mail.rehearsal ? 10_000 : wait.timeout });
         await page.waitForFunction(() => /^#(?:sent|inbox|all)\/[\w-]+$/u.test(location.hash), undefined, wait);
         const threadId = /\/([\w-]+)$/u.exec(new URL(page.url()).hash)?.[1];
         const subject = await page.locator("h2.hP").first().innerText(wait);
         requireThat(threadId && subject.trim() === draft.subject, "Sent copy differs");
         return { threadId };
       } catch {
-        throw new MailError("uncertain", "Check Sent in this product's Gmail profile. Do not resend.");
+        throw new MailError("uncertain", "Do not resend. Run mail-confirm again with intent recover to look for the Sent copy.");
       }
     });
   }
+
+  export async function findBrowserSent(mail: BrowserMail, sender: string, draft: BrowserDraft) {
+    return session(mail, async (page, base) => {
+      await requireSender(page, base, sender);
+      const rows = page.locator("tr.zA:visible").filter({ hasText: draft.subject });
+      const open = async () => {
+        await page.goto(`${base}/mail/u/0/#sent`, wait);
+        await rows.first().waitFor({ timeout: 10_000 }).catch(() => undefined);
+        return Math.min(await rows.count(), 10);
+      };
+      for (let index = 0; index < await open(); index++) {
+        await rows.nth(index).click(wait);
+        await page.waitForFunction(() => /^#sent\/[\w-]+$/u.test(location.hash), undefined, wait);
+        await page.locator(".a3s").last().waitFor(wait);
+        const emails = (selector: string) => page.locator(selector).evaluateAll(nodes => nodes.map(node => node.getAttribute("email") ?? ""));
+        const matches = browserSentCounts((await emails(".gD[email]")).some(value => sameMailbox(value, sender)),
+          (await emails(".g2[email]")).some(value => value.toLowerCase() === draft.target.toLowerCase()),
+          (await page.locator("h2.hP").first().innerText(wait)).trim() === draft.subject &&
+            (await page.locator(".a3s").allInnerTexts()).some(text => lines(text) === lines(draft.body)));
+        const threadId = /\/([\w-]+)$/u.exec(new URL(page.url()).hash)?.[1];
+        if (matches && threadId) return { threadId };
+      }
+      throw new MailError("rejected", "No matching Sent copy found. Check Sent and Drafts yourself before recording this action as cancelled");
+    });
+  }
 }
-export { browserProfile, verifyBrowserSender, signInBrowserMail, createBrowserDraft, sendBrowserDraft } from impl;
+export { browserProfile, verifyBrowserSender, signInBrowserMail, createBrowserDraft, sendBrowserDraft, findBrowserSent } from impl;
 export type { BrowserMail, BrowserDraft } from impl;

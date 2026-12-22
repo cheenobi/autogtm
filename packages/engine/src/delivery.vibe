@@ -200,6 +200,8 @@ module impl {
     const { packet } = action;
     requireThat(!packet.tracking, "Use mail-draft to render the approved tracked email");
     requireThat(!packet.community, "Community replies have a dedicated release path");
+    // spec/engine/index.md, "Each product's Gmail runs in its own signed-in browser profile"
+    requireThat(!tables.accounts.get(packet.accountId).browser, "Draft with mail-draft and send with mail-confirm for a browser mail account");
     const provider = !!packet.provider;
     const memberPost = provider && packet.channel === "linkedin";
     requireThat(!memberPost || memberRelease(workspace.simulated,true,!!packet.dueAt,member,action.fingerprint === args.fingerprint),

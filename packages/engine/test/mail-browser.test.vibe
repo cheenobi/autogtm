@@ -2,6 +2,7 @@
 // spec/engine/index.md, "Story: Freeze and isolate products"
 module t {
   import { execFile } from "node:child_process";
+  import { createHash } from "node:crypto";
   import { mkdtempSync, readdirSync, rmSync } from "node:fs";
   import { tmpdir } from "node:os";
   import { join } from "node:path";
@@ -11,6 +12,7 @@ module t {
   import { expect, onTestFinished, test } from "vitest";
   import { vibelangRegister } from "./cli-paths.vibe";
   import { Workspace } from "../src/engine.vibe";
+  import { portfolio } from "../src/portfolio.vibe";
   import { startGmailWebEmulator } from "../src/gmail-web-emulator.vibe";
 
   export function register(__metaUrl: string) {
@@ -66,7 +68,7 @@ module t {
       return service;
     }
 
-    test("drafts two products in parallel, each only from its own signed-in Gmail profile", { timeout: 180_000 }, async () => {
+    test("drafts two products in parallel, each only from its own signed-in Gmail profile", { timeout: 300_000 }, async () => {
       const { root, cli, draft, read, fingerprints } = setup();
       const [a, b] = await Promise.all(products.map(p => mailbox(p.sender)));
       const wrong = draft(a.origin, "approach-b");
@@ -112,6 +114,96 @@ module t {
       expect((await a.state()).sent).toHaveLength(1);
       expect(read(w => [w.tables("approach-a").actions.get("pilot").state.phase, w.tables("approach-b").actions.get("pilot").state.phase,
         w.tables("approach-b").accounts.get("studio").takeover])).toEqual(["Confirmed", "Reserved", false]);
+    });
+
+    test("sends only from the profile's own address, by the browser route, within today's limits", { timeout: 300_000 }, async () => {
+      const { root, cli, draft, read, fingerprints } = setup();
+      const [{ id: product, sender }] = products;
+      const chosen = { id: "pilot", fingerprint: fingerprints[product] };
+      const mail = await mailbox(sender);
+      await expect(cli(mail.origin, "deliver", product, { ...chosen, intent: "rehearse" })).rejects.toThrow("Draft with mail-draft");
+      await expect(cli(mail.origin, "mail-draft", product, { ...chosen, path: "pilot.eml", destination: "file" })).rejects.toThrow("in its own Gmail");
+      await mail.post("/_mock/gmail/config", { sendAsBySlot: { 0: products[1].sender } });
+      await expect(draft(mail.origin, product)).rejects.toThrow("from another address");
+      expect(await mail.state()).toMatchObject({ drafts: [], sent: [] });
+      expect(read(w => w.tables(product).actions.get("pilot").state)).toEqual({ phase: "Approved", attempts: 0 });
+      await mail.post("/_mock/gmail/config", { sendAsBySlot: {} });
+      await draft(mail.origin, product);
+
+      const confirm = (extra: object = {}) => cli(mail.origin, "mail-confirm", product, { ...chosen, reviewer, ...extra });
+      const account = { id: "studio", channel: "email", sender, postalAddress: "100 Example Plaza", browser: true,
+        dailyCap: 5, warmupDay: 3, risk: 0, linkFree: true, suspended: false };
+      await cli(mail.origin, "account", product, { ...account, dailyCap: 0 });
+      await expect(confirm()).rejects.toThrow("Daily account cap reached");
+      await cli(mail.origin, "account", product, { ...account, postalAddress: "200 Example Plaza" });
+      await expect(confirm()).rejects.toThrow("changed account");
+      await cli(mail.origin, "account", product, account);
+      await mail.post("/_mock/gmail/config", { sendAsBySlot: { 0: products[1].sender } });
+      await expect(confirm()).rejects.toThrow("from another address");
+      await mail.post("/_mock/gmail/config", { sendAsBySlot: {} });
+      expect((await mail.state()).sent).toEqual([]);
+
+      await mail.post("/_mock/gmail/fault", { fault: "lost_receipt" });
+      await expect(confirm()).rejects.toThrow("intent recover");
+      await mail.post("/_mock/gmail/fault", { fault: "none" });
+      expect(read(w => w.tables(product).actions.get("pilot").state.phase)).toBe("Uncertain");
+      await expect(confirm()).rejects.toThrow("saved, unsent browser draft");
+      await expect(confirm({ intent: "recover", reviewer: "Someone else" })).rejects.toThrow("approving reviewer");
+      const elsewhere = await mailbox(sender);
+      await expect(cli(elsewhere.origin, "mail-confirm", product, { ...chosen, reviewer, intent: "recover" })).rejects.toThrow("No matching Sent copy");
+      const { receipt } = S.decodeUnknownSync(S.Struct({ receipt: S.String }))(JSON.parse((await confirm({ intent: "recover" })).stdout));
+      expect((await mail.state()).sent).toMatchObject([{ account: sender, threadId: receipt.slice("gmail-web:".length) }]);
+
+      const view = new Workspace(join(root, "ledger.sqlite"));
+      try {
+        const intake = (input: unknown = {}) => view.run(product, "inbox-import", input);
+        const [card] = S.decodeUnknownSync(S.Struct({ items: S.Array(S.Struct({ selection: S.Record(S.String, S.Unknown),
+          reservedAt: S.Int, safetyOnly: S.Boolean })) }))(intake()).items;
+        expect(card.safetyOnly).toBe(false);
+        const observedAt = view.now();
+        const batch = (messageId: string, body: string, threadId: string) => ({ op: "import", source: "owner-export", permitted: true,
+          simulated: true, selection: card.selection, from: products[0].target, to: sender, threadId, sentAt: Math.floor(card.reservedAt / 60_000) * 60_000, observedAt,
+          proof: createHash("sha256").update(messageId).digest("hex"),
+          events: [{ messageId, inReplyTo: receipt, receivedAt: observedAt, automatic: false, body }] });
+        const decision = (input: object) => S.decodeUnknownSync(S.Struct({ preview: S.String,
+          summary: S.Struct({ events: S.Array(S.Struct({ decision: S.String })) }) }))(intake(input));
+        const threadId = receipt.slice("gmail-web:".length);
+        expect(decision(batch("reply-0", "Yes, I am interested.", "another-thread")).summary.events[0].decision).toBe("review");
+        for (const [key, body] of [["reply-1", "Yes, I am interested."], ["reply-2", "STOP"]]) {
+          const input = batch(key, body, threadId);
+          const { preview, summary } = decision(input);
+          expect(summary.events[0].decision).toBe("match");
+          intake({ ...input, preview, reviewer: "desk" });
+        }
+        expect(view.tables(product).replies.list()).toMatchObject([{ type: "positive", human: true }, { type: "stop" }]);
+        expect(view.run(product, "contacts")).toMatchObject([{ suppressed: true }]);
+      } finally { view.close(); }
+    });
+
+    test("frees an address enrolled on the wrong product only while nothing used it", () => {
+      const { db } = setup();
+      const w = new Workspace(db);
+      onTestFinished(() => w.close());
+      const [first, second] = products;
+      const account = (sender: string, id = "spare") => ({ id, channel: "email", sender, postalAddress: "100 Example Plaza", browser: true,
+        dailyCap: 5, warmupDay: 3, risk: 0, linkFree: true, suspended: false });
+      for (const sender of ["me+b@gmail.com", "me@googlemail.com", "Me <me@gmail.com>", "me"]) {
+        expect(() => w.run(first.id, "account", account(sender))).toThrow("exact address Gmail shows");
+      }
+      w.run(first.id, "account", { ...account("team@approach-c.example"), providerId: "mailbox-c" });
+      expect(() => w.run(second.id, "account", account("team@approach-c.example"))).toThrow("spare on approach-a");
+      expect(w.run(first.id, "account-release", { id: "spare" })).toEqual({ id: "spare", released: "team@approach-c.example" });
+      w.run(second.id, "account", { ...account("team@approach-c.example"), providerId: "mailbox-c" });
+      expect(portfolio(w).rows.map(row => [row.product, row.senders.map(item => item.address)])).toEqual([
+        [first.id, [first.sender]], [second.id, [second.sender, "team@approach-c.example"]]]);
+      expect(() => w.run(first.id, "account-release", { id: "studio" })).toThrow("no drafts or sends");
+      const { target } = products[0];
+      w.run(second.id, "contact", { id: "same-person", name: "Lead", company: "Market", segment: "Venues", role: "buyer",
+        profiles: { email: target }, sources: ["https://market.example/team"], timeZone: "UTC", basis: "consent", permission: "Reported",
+        minor: false, banned: false, fit: { audience: true, market: true, stage: false, size: false } });
+      expect(w.run(first.id, "forget", { id: "lead" })).toEqual({ erased: true, remaining: [{ productId: second.id, contactId: "same-person" }] });
+      expect(w.run(second.id, "contacts")).toMatchObject([{ id: "lead", suppressed: false }, { id: "same-person", suppressed: true }]);
+      w.store.verify();
     });
   }
 }

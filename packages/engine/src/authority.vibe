@@ -3,9 +3,10 @@ module impl {
   import { randomBytes, randomUUID } from "node:crypto";
   import { closeSync, constants, fstatSync, openSync, readFileSync, writeFileSync } from "node:fs";
   import { Schema as S } from "effect";
-  import { deviceRelease, handsetBound, handsetClock, handsetDay, handsetFree, mayOwn, operational, placementDevice, sessionReady } from "../gen/engine.ts";
+  import { deviceRelease, handsetBound, handsetClock, handsetDay, handsetFree, mayOwn, operational, placementDevice, senderReleasable, sessionReady } from "../gen/engine.ts";
   import { day, senderKeys } from "./contacts.vibe";
   import { fingerprint, parse, requireThat } from "./ledger.vibe";
+  import { mailbox } from "./mail-mime.vibe";
   import { accountInput, amount, id, inventoryKey, type Tables } from "./records.vibe";
 
   export function operator(database: string, enroll: boolean) {
@@ -27,6 +28,9 @@ module impl {
     return operational(tables.control.find("lockdown")?.locked ?? false, tables.products.get(productId).paused, true);
   }
 
+  const ownership = (channel: string, sender: string, providerId?: string) =>
+    [...senderKeys(channel, sender), ...(providerId ? [channel + ":provider:" + providerId] : [])];
+
   export function enroll(tables: Tables, productId: string, value: unknown, at: number) {
     const input = parse(accountInput, value);
     requireThat(tables.products.get(productId).brief.channels.includes(input.channel), "Channel not selected in plan");
@@ -35,6 +39,8 @@ module impl {
       && input.providerId === previous.providerId && !!input.device === !!previous.device && !!input.browser === !!previous.browser),
     "Account identity is immutable");
     requireThat(!input.browser || input.channel === "email", "Only an email account runs in a browser profile");
+    requireThat(!input.browser || (mailbox(input.sender) && !/\+[^@]*@gmail\.com$|@googlemail\.com$/iu.test(input.sender)),
+      "Use the exact address Gmail shows when signed in, without a name, a plus tag or googlemail.com");
     requireThat(!previous?.deviceId || previous.deviceId === input.deviceId, "Device identity is immutable");
     requireThat(!input.deviceId || input.device, "Use an inventory key only for a device account");
     requireThat(!input.device || input.deviceId || tables.mode.get("clock").simulated, "Enroll a live device with its inventory key");
@@ -56,17 +62,33 @@ module impl {
           "Sender already belongs to another account");
       }
     }
-    if (input.providerId) identities.push(input.channel + ":provider:" + input.providerId);
-    for (const identity of identities) {
+    for (const identity of ownership(input.channel, input.sender, input.providerId)) {
       const key = fingerprint(identity);
       const owner = tables.senders.find(key);
-      requireThat(mayOwn(!!owner, owner?.productId === productId, owner?.accountId === input.id), "Sender already belongs to another account");
+      requireThat(mayOwn(!!owner, owner?.productId === productId, owner?.accountId === input.id),
+        "Sender already belongs to another account" + (owner ? ": " + owner.accountId + " on " + owner.productId : ""));
       if (!owner) tables.senders.put(key, { productId, accountId:input.id }, at, "account owner");
     }
     const saved = tables.accounts.put(input.id, { ...input, productId, takeover:previous?.takeover ?? false,
       created:previous?.created ?? at }, at, "account configured");
     if (saved.suspended) invalidateDevice(tables, saved.id, at);
     return saved;
+  }
+
+  // spec/engine/index.md, "One canonical sender belongs to a single account and product"
+  export function releaseAccount(tables: Tables, productId: string, value: unknown, at: number) {
+    const { id: accountId } = parse(S.Struct({ id }), value);
+    const account = tables.accounts.get(accountId);
+    const actions = tables.actions.list().filter(row => row.packet.accountId === accountId).length;
+    requireThat(account.channel === "email" && senderReleasable(account.productId === productId, actions, account.takeover),
+      "Release only an email account that has no drafts or sends and is not on hold");
+    for (const identity of ownership(account.channel, account.sender, account.providerId)) {
+      const key = fingerprint(identity);
+      const owner = tables.senders.find(key);
+      if (owner?.productId === productId && owner.accountId === accountId) tables.senders.erase(key, at);
+    }
+    tables.accounts.erase(accountId, at);
+    return { id: accountId, released: account.sender };
   }
 
   export function identity(account: ReturnType<Tables["accounts"]["get"]>) {
@@ -179,4 +201,4 @@ module impl {
   }
 
 }
-export { operator, active, enroll, identity, invalidateDevice, holder, lease, reading, devicePreflight, deviceObservation, useDevice } from impl;
+export { operator, active, enroll, releaseAccount, identity, invalidateDevice, holder, lease, reading, devicePreflight, deviceObservation, useDevice } from impl;

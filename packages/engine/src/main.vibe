@@ -73,8 +73,8 @@ module impl {
     "            campaign-signal  campaign-links  landing-review  placement-review  assisted-sales",
     "            funnel  coverage  agent-usage  dashboard",
     "  Agents    tools  tools-http  assistant-offer  assistant-offers  assistant-withdraw",
-    "  Safety    stop  forget  lockdown  unlock  pause  resume  limits  lease  account  challenge",
-    "            resolve  advance  audit  status",
+    "  Safety    stop  forget  lockdown  unlock  pause  resume  limits  lease  account  account-release",
+    "            challenge  resolve  advance  audit  status",
     "",
     "Inputs: packages/engine/fixtures/   Settings and recovery: README.md",
   ].join("\n");
@@ -788,12 +788,18 @@ module impl {
     db: string | undefined, out: string | undefined, live: boolean) {
     const file = dbPath(db, live);
     checkPrivateInput(file, command, second, out);
+    // spec/engine/index.md, "One canonical sender belongs to a single account and product"
+    requireThat(existsSync(file) || command === "create", "No ledger at " + resolve(file) + ". Check --db, --live and the folder, or start one with create");
     if (command === "candidate-review") return candidateCommand(file, !live, parse(id, first), second, out);
     if (command === "opportunity-preview") return previewOpportunity(file, !live, parse(id, first), json(second));
     const w = new Workspace(file, !live);
     try {
       if (command === "portfolio") return await portfolioCommand(w, first, out);
-      if (command === "create") return w.create(json(first), second === undefined ? undefined : json(second));
+      if (command === "create") {
+        const empty = w.store.collection("workspace", "product", S.Unknown).list().length === 0;
+        const made = w.create(json(first), second === undefined ? undefined : json(second));
+        return { ...made, ledger: resolve(file), ...(empty ? { started: "A new ledger. Keep every live product in one ledger." } : {}) };
+      }
       const key = parse(id, first);
       if (command === "tools") return await assistantCommand(w, key, second, out);
       // spec/engine/index.md, "Story: Find openings"

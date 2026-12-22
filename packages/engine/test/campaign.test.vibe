@@ -589,6 +589,9 @@ module t {
             expect(decode(run("campaign-preview", request)).eligible.map(row => row.contactId)).toEqual(["ana"]);
           } else {
             expect(() => run("campaign-preview", request)).toThrow("Isolated brands never share a campaign: field.example and venue.example");
+            expect(() => run("draft", { id: "direct", accountId: account.id, channel: "email", kind: "message", contactId: "ana",
+              campaign: "walks", subject: "A visit", body: "See venue.example/visit", source: "https://field.example/pilot" }))
+              .toThrow("Isolated brands never share a campaign: field.example and venue.example");
             expect(w.tables(brief.id).actions.list()).toEqual([]);
           }
         } finally { w.close(); }
